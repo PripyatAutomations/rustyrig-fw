@@ -326,7 +326,15 @@ static void workspace_allocate(GtkWidget *widget, GtkAllocation *allocation) {
    gint cw = MAX(1, w - l - r), ch = MAX(1, h - t - b);
    gboolean nw = d->horizontal_corner[0], ne = d->horizontal_corner[1];
    gboolean sw = d->horizontal_corner[2], se = d->horizontal_corner[3];
-   workspace_child(d->center, allocation, l, t, cw, ch);
+   /* The dock splitters occupy 12px centered on each region boundary.
+    * Inset the main content past their grab area so the notebook/chat never
+    * renders beneath the movement bars. This is only a visual allocation
+    * margin; saved dock extents and splitter hit targets stay unchanged. */
+   const gint center_inset=9;
+   const gint inset_x=MIN(center_inset,MAX(0,(cw-1)/2));
+   const gint inset_y=MIN(center_inset,MAX(0,(ch-1)/2));
+   workspace_child(d->center, allocation,l+inset_x,t+inset_y,
+                   cw-2*inset_x,ch-2*inset_y);
    workspace_child(d->region[0], allocation, 0, nw ? t : 0, l,
                    h - (nw ? t : 0) - (sw ? b : 0));
    workspace_child(d->region[1], allocation, w-r, ne ? t : 0, r,

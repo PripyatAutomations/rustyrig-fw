@@ -49,6 +49,21 @@ static void rr_list_zebra_cell(GtkTreeViewColumn *column, GtkCellRenderer *cell,
       g_object_set(cell, "cell-background-set", FALSE, NULL);
    }
 
+   /* Country totals are presentation data, not stored roster totals.
+    * Count children of the filtered/sorted model so search, availability,
+    * favorites and connection filters all affect the displayed number. */
+   if (g_object_get_data(G_OBJECT(column),"rr-country-count")) {
+      guint row=0;
+      char *country=NULL;
+      gtk_tree_model_get(model,iter,COL_INDEX,&row,COL_COUNTRY,&country,-1);
+      if (row==G_MAXUINT && country && *country) {
+         gint matches=gtk_tree_model_iter_n_children(model,iter);
+         char *label=g_strdup_printf("%s (%d)",country,matches);
+         g_object_set(cell,"text",label,NULL);
+         g_free(label);
+      }
+      g_free(country);
+   }
    if (path) {
       gtk_tree_path_free(path);
    }
@@ -686,19 +701,6 @@ static void populate(void) {
    GtkTreeIter connected_group;
    gtk_tree_store_append(directory_store, &connected_group, NULL);
    gtk_tree_store_set(directory_store, &connected_group, COL_INDEX, G_MAXUINT, COL_LOCATION, "Connected SDRs", COL_GROUP, "0", -1);
-   GHashTable *country_counts = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
-
-   for (size_t i = 0 ; i < count ; i++) {
-      const receiver_directory_entry_t *r = snapshot_receiver(i);
-
-      if (!r) {
-         continue;
-      }
-      const char *country = r->country && *r->country ? r->country : "Unknown";
-      guint total = GPOINTER_TO_UINT(g_hash_table_lookup(country_counts, country));
-      g_hash_table_replace(country_counts, g_strdup(country), GUINT_TO_POINTER(total + 1));
-   }
-
    for (size_t i = 0 ; i < count ; i++) {
       const receiver_directory_entry_t *r = snapshot_receiver(i);
 
@@ -711,10 +713,8 @@ static void populate(void) {
       if (!parent) {
          parent = g_new0(GtkTreeIter, 1);
          gtk_tree_store_append(directory_store, parent, NULL);
-         guint country_count = GPOINTER_TO_UINT(g_hash_table_lookup(country_counts, country));
-         char *label = g_strdup_printf("%s (%u)", country, country_count);
-         gtk_tree_store_set(directory_store, parent, COL_INDEX, G_MAXUINT, COL_LOCATION, label, COL_GROUP, "1", -1);
-         g_free(label);
+         gtk_tree_store_set(directory_store, parent, COL_INDEX, G_MAXUINT,
+            COL_LOCATION, country, COL_COUNTRY, country, COL_GROUP, "1", -1);
          g_hash_table_insert(groups, g_strdup(country), parent);
       }
       bool local = directory_connected_local(r->url);
@@ -735,7 +735,6 @@ static void populate(void) {
    }
 
    g_hash_table_destroy(groups);
-   g_hash_table_destroy(country_counts);
    GtkTreePath *connected_path = gtk_tree_path_new_from_indices(0, -1);
    gtk_tree_view_expand_row(GTK_TREE_VIEW(directory_tree), connected_path, FALSE);
    gtk_tree_path_free(connected_path);
@@ -1376,6 +1375,9 @@ static gboolean directory_finish_show(gpointer unused) {
       /* Text-heavy columns share surplus width as the directory grows. */
       gtk_tree_view_column_set_expand(column, field == COL_LOCATION || field == COL_NAME || field == COL_URL);
       g_object_set_data(G_OBJECT(column), "rr-zebra-view", directory_tree);
+      if (field == COL_LOCATION) {
+         g_object_set_data(G_OBJECT(column),"rr-country-count",GINT_TO_POINTER(1));
+      }
       gtk_tree_view_column_set_cell_data_func(column, renderer, rr_list_zebra_cell, NULL, NULL);
       gtk_tree_view_column_set_sort_column_id(column, field);
       gtk_tree_view_append_column(GTK_TREE_VIEW(directory_tree), column);
