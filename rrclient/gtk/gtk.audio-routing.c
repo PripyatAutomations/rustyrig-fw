@@ -733,7 +733,7 @@ static void routing_layout_auto(gboolean reset) {
  * stream transported to the server. */
 #define ROUTING_SERIAL_MAX_TARGETS 32
 #define ROUTING_SERIAL_W 210.
-#define ROUTING_SERIAL_H 244.
+#define ROUTING_SERIAL_H 188.
 typedef struct {
    char id[256], profile[128], rig[32], display_path[320];
    char pin_profile[2][128], pin_rig[2][32];
@@ -865,7 +865,7 @@ static void routing_serial_add(const char *id, const char *profile, const char *
    if (pos && !pos->pinned) {
       /* Serial sits in its own lane, away from the PCM topology. */
       pos->x = virtual ? 45. : 485.;
-      pos->y = routing_serial_base_y() + index * 190.;
+      pos->y = routing_serial_base_y() + index * (ROUTING_SERIAL_H + 24.);
    }
    n->x = pos ? pos->x : 45.;
    n->y = pos ? pos->y : 420.;
@@ -975,8 +975,14 @@ static void routing_serial_pin_position(const routing_serial_node_t *n,unsigned 
       routing_position_t *pos=routing_position(id);
       *x=pos->x+(k==3?RR_GTK_GRAPH_NODE_W:0.);
       *y=pos->y+43.;
+   } else if (n->virtual) {
+      /* Preserve logical pin IDs; this table is shared by hit testing,
+       * wire drawing and labels. Audio first, then serial interfaces. */
+      static const double rows[]={146.,168.,124.,124.,66.,88.,66.};
+      *x=n->x+((k<3 || k==6)?ROUTING_SERIAL_W:0.);
+      *y=n->y+rows[k];
    } else {
-      *x=n->x+(n->virtual && (k<3 || k==6)?ROUTING_SERIAL_W:0.);
+      *x=n->x;
       *y=n->y+62.+k*26.;
    }
 }
@@ -1292,14 +1298,32 @@ static void routing_serial_draw(cairo_t *cr) {
       cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
 
       if (n->virtual) {
-         g_snprintf(label, sizeof(label), "CAT: %s  GPS: %s",
-                    n->pin_profile[0][0] ? "bound" : "free",
-                    n->pin_profile[1][0] ? "bound" : "free");
+         g_strlcpy(label,"Virtual Rig",sizeof(label));
       } else {
          g_strlcpy(label, n->modem ? "Modem serial interface" : "Remote rig controls", sizeof(label));
       }
       cairo_move_to(cr, n->x + 12, n->y + 42);
       cairo_show_text(cr, label);
+      if (n->virtual) {
+         cairo_set_source_rgb(cr,.29,.35,.40);
+         cairo_set_line_width(cr,1.);
+         cairo_move_to(cr,n->x,n->y+50.);
+         cairo_line_to(cr,n->x+ROUTING_SERIAL_W,n->y+50.);
+         cairo_move_to(cr,n->x,n->y+106.);
+         cairo_line_to(cr,n->x+ROUTING_SERIAL_W,n->y+106.);
+         cairo_stroke(cr);
+      }
+      bool connected[7]={false};
+      if (n->virtual) {
+         connected[0]=n->pin_profile[0][0] && n->pin_rig[0][0];
+         connected[1]=n->pin_profile[1][0] && n->pin_rig[1][0];
+         connected[2]=n->modem_wire[0]!=0;
+         connected[3]=n->modem_wire[1]!=0;
+         connected[4]=rr_vrig_rx_sources(n->slot,NULL,0)>0;
+         connected[5]=rr_vrig_tx_sources(n->slot,NULL,0)>0;
+         rr_vrig_tx_destination_t target;
+         connected[6]=rr_vrig_tx_destination(n->slot,&target);
+      }
 
       for (guint k = 0 ; k < 7 ; k++) {
          if (!routing_serial_pin_valid(n,k)) { continue; }
@@ -1314,11 +1338,15 @@ static void routing_serial_draw(cairo_t *cr) {
          } else {
             g_snprintf(port, sizeof(port), "%s", k ? "GPS" : "CAT");
          }
-         cairo_set_source_rgb(cr, .88, .91, .94);
-         cairo_move_to(cr, n->x + 14, n->y + 65. + k * 26.);
-         cairo_show_text(cr, port);
          double px,py;
          routing_serial_pin_position(n,k,&px,&py);
+         cairo_text_extents_t extents;
+         cairo_text_extents(cr,port,&extents);
+         bool right=n->virtual && (k<3 || k==6);
+         if (k>=4) { cairo_set_source_rgb(cr,.30,.77,.92); }
+         else { cairo_set_source_rgb(cr,.88,.91,.94); }
+         cairo_move_to(cr,right?px-13.-extents.width-extents.x_bearing:px+13.,py+3.5);
+         cairo_show_text(cr,port);
          if (k>=4) { cairo_set_source_rgb(cr,.30,.77,.92); }
          else { cairo_set_source_rgb(cr,.88,.92,.94); }
          cairo_arc(cr, px, py, 7., 0, 2 * G_PI);
@@ -1326,6 +1354,13 @@ static void routing_serial_draw(cairo_t *cr) {
          if ((k>=4 && k<6) || k < 2 || (n->virtual ? k==3 : k==2)) {
             cairo_set_source_rgb(cr, .04, .05, .06);
             cairo_arc(cr, px, py, 5.3, 0, 2 * G_PI);
+            cairo_fill(cr);
+         }
+         /* A green dot denotes a configured wire, not live PCM or PTT.
+          * Keep the hollow/solid direction and signal-type rim intact. */
+         if (connected[k]) {
+            cairo_set_source_rgb(cr,.32,.86,.43);
+            cairo_arc(cr,right?px-9.:px+9.,py-8.,2.6,0,2*G_PI);
             cairo_fill(cr);
          }
       }
