@@ -28,6 +28,35 @@ int main(void) {
    assert(rr_signal_pin_compatible(inputs[0].pin,(rr_signal_pin_t){RR_SIGNAL_ANY,RR_SIGNAL_ROLE_GENERIC}));
    assert(!rr_signal_pin_compatible(inputs[0].pin,inputs[1].pin));
    assert(!rr_signal_pin_compatible(inputs[3].pin,(rr_signal_pin_t){RR_SIGNAL_BOOL,RR_SIGNAL_ROLE_COS}));
+   rr_signal_pin_t resolved={0};
+   assert(rr_signal_pin_resolve((rr_signal_pin_t){RR_SIGNAL_ANY,RR_SIGNAL_ROLE_GENERIC},
+                                inputs[0].pin,&resolved));
+   assert(resolved.type==RR_SIGNAL_PCM && resolved.role==RR_SIGNAL_ROLE_GENERIC);
+   assert(rr_signal_pin_resolve(inputs[3].pin,
+                                (rr_signal_pin_t){RR_SIGNAL_ANY,RR_SIGNAL_ROLE_GENERIC},&resolved));
+   assert(resolved.type==RR_SIGNAL_BOOL && resolved.role==RR_SIGNAL_ROLE_PTT);
+   assert(!rr_signal_pin_resolve((rr_signal_pin_t){RR_SIGNAL_ANY,RR_SIGNAL_ROLE_GENERIC},
+                                 (rr_signal_pin_t){RR_SIGNAL_ANY,RR_SIGNAL_ROLE_GENERIC},&resolved));
+   assert(!rr_signal_pin_resolve(inputs[0].pin,inputs[1].pin,&resolved));
+   assert(rr_signal_value_matches(inputs[3],resolved));
+   assert(!rr_signal_value_matches(inputs[0],resolved));
+   bool enabled=true;
+   rr_signal_value_t trigger={{RR_SIGNAL_BOOL,RR_SIGNAL_ROLE_GENERIC},
+                              true,&enabled,sizeof(enabled)};
+   rr_signal_value_t out=rr_signal_gate_trigger(inputs[0],trigger);
+   assert(out.valid && out.data==pcm && out.bytes==sizeof(pcm));
+   enabled=false;
+   out=rr_signal_gate_trigger(inputs[0],trigger);
+   assert(!out.valid && !out.data && !out.bytes);
+   enabled=true;
+   trigger.pin.type=RR_SIGNAL_NUMBER;
+   assert(!rr_signal_gate_trigger(inputs[0],trigger).valid);
+   trigger.pin.type=RR_SIGNAL_BOOL;
+   trigger.bytes=0;
+   assert(!rr_signal_gate_trigger(inputs[0],trigger).valid);
+   trigger.bytes=sizeof(enabled);
+   trigger.valid=false;
+   assert(!rr_signal_gate_trigger(inputs[0],trigger).valid);
    puts("PASS: typed signal gate forwarding, invalidation and compatibility");
    return 0;
 }
