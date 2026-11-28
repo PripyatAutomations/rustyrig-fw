@@ -1682,7 +1682,10 @@ static bool rrclient_server_hotkey(tui_window_t *win, unsigned key, unsigned mod
    (void)key;
    (void)user_data;
 
-   if (modifiers & TERMKEY_KEYMOD_SHIFT) {
+   /* Shift+Ctrl+Tab is reserved for reverse navigation, but Alt+S
+    * should work even if the terminal reports the Shift modifier. */
+   if ((modifiers & TERMKEY_KEYMOD_SHIFT) &&
+       !(modifiers & TERMKEY_KEYMOD_ALT)) {
       return false;
    }
 
