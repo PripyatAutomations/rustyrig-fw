@@ -16,13 +16,17 @@ PKG_CONFIG ?= pkg-config
 # GPIO uses the v2 SDK; an absent or older SDK must not block packaging.
 DEB_GPIO := $(shell $(PKG_CONFIG) --atleast-version=2.0 libgpiod 2>/dev/null && echo true || echo false)
 DEB_GPIO_FLAGS := USE_GPIO=$(DEB_GPIO)
+# A client-only build must not require the server's optional Hamlib SDK.
+ifeq ($(RR_BUILD_SERVER),no)
+WITH_HAMLIB := no
+endif
 include mk/optional-modules.mk
 include mk/install-paths.mk
 
 # Follow the selected client/server build profiles unless overridden.
 WITH_MODEMS ?= auto
-CLIENT_PROFILE_MODEMS := $(shell jq -r '(.components.modems // false) | tostring' "config/$(CLIENT_PROFILE).config.json")
-SERVER_PROFILE_MODEMS := $(shell jq -r '(.components.modems // false) | tostring' "config/$(PROFILE).config.json")
+CLIENT_PROFILE_MODEMS := $(if $(filter yes,$(RR_BUILD_CLIENT)),$(shell jq -r '(.components.modems // false) | tostring' "config/$(CLIENT_PROFILE).config.json"),false)
+SERVER_PROFILE_MODEMS := $(if $(filter yes,$(RR_BUILD_SERVER)),$(shell jq -r '(.components.modems // false) | tostring' "config/$(PROFILE).config.json"),false)
 MODEMS_ENABLED := $(if $(filter no false 0,$(WITH_MODEMS)),,$(if $(filter yes true 1,$(WITH_MODEMS)),yes,$(if $(filter true,$(CLIENT_PROFILE_MODEMS) $(SERVER_PROFILE_MODEMS)),yes,)))
 MODEMS_DH_EXCLUDE := $(if $(MODEMS_ENABLED),,-Nrustyrig-modems)
 OPTIONAL_INSTALL_TARGETS := $(if $(filter yes,$(RR_BUILD_SERVER)),$(addprefix install-optional-,$(ENABLED_OPTIONAL_MODULES)))
