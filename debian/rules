@@ -4,6 +4,11 @@ export DH_VERBOSE = 1
 .DEFAULT_GOAL := binary
 PROFILE ?= rrserver
 CLIENT_PROFILE ?= rrclient
+RR_BUILD_SERVER := $(if $(filter pkg.rustyrig.client-only,$(DEB_BUILD_PROFILES)),no,yes)
+RR_BUILD_CLIENT := $(if $(filter pkg.rustyrig.server-only,$(DEB_BUILD_PROFILES)),no,yes)
+ifeq ($(RR_BUILD_SERVER)$(RR_BUILD_CLIENT),nono)
+$(error Conflicting RustyRig Debian build profiles)
+endif
 # Debian packages use the native OpenSSL/wslay transport only.
 # Override profile JSON settings without modifying developer configurations.
 DEB_TRANSPORT_FLAGS := USE_MONGOOSE=false
@@ -20,6 +25,7 @@ CLIENT_PROFILE_MODEMS := $(shell jq -r '(.components.modems // false) | tostring
 SERVER_PROFILE_MODEMS := $(shell jq -r '(.components.modems // false) | tostring' "config/$(PROFILE).config.json")
 MODEMS_ENABLED := $(if $(filter no false 0,$(WITH_MODEMS)),,$(if $(filter yes true 1,$(WITH_MODEMS)),yes,$(if $(filter true,$(CLIENT_PROFILE_MODEMS) $(SERVER_PROFILE_MODEMS)),yes,)))
 MODEMS_DH_EXCLUDE := $(if $(MODEMS_ENABLED),,-Nrustyrig-modems)
+OPTIONAL_INSTALL_TARGETS := $(if $(filter yes,$(RR_BUILD_SERVER)),$(addprefix install-optional-,$(ENABLED_OPTIONAL_MODULES)))
 
 # Optional packages are omitted consistently at every debhelper stage.
 define optional_install_rule
@@ -60,14 +66,18 @@ override_dh_auto_build:
 	# when packaging follows a prior developer build of a different profile.
 	rm -f bin/rrhashpass bin/rrserver bin/rrhashpass bin/rrserver-gps-nmea.so bin/rrserver-gpsd.so bin/rrserver-hamlib.so bin/rrhamlib bin/rr-dds-si5351 bin/fwdsp bin/rrbridge bin/rrbridge-kiwi.so libfwdspmgr.so
 	# Compile server-side binaries and shared helpers with their own profile.
-	$(MAKE) -j$(DEB_BUILD_JOBS) PROFILE=$(PROFILE) $(DEB_TRANSPORT_FLAGS) $(DEB_GPIO_FLAGS) WITH_MODEMS=$(WITH_MODEMS) $(OPTIONAL_MAKE_FLAGS)
+	$(MAKE) -j$(DEB_BUILD_JOBS) PROFILE=$(PROFILE) $(if $(filter no,$(RR_BUILD_SERVER)),BUILD_RRSERVER=false WITH_HAMLIB=no,) $(DEB_TRANSPORT_FLAGS) $(DEB_GPIO_FLAGS) WITH_MODEMS=$(WITH_MODEMS) $(if $(filter yes,$(RR_BUILD_SERVER)),$(OPTIONAL_MAKE_FLAGS),)
+ifeq ($(RR_BUILD_CLIENT),yes)
 	# Executables live in bin/, not build/PROFILE: prevent cross-profile reuse.
 	rm -f bin/rrclient bin/rrclient-gtk.so gmatrix/gmatrix
 	$(MAKE) -j$(DEB_BUILD_JOBS) PROFILE=$(CLIENT_PROFILE) $(DEB_TRANSPORT_FLAGS) $(DEB_GPIO_FLAGS) WITH_HAMLIB=no WITH_MODEMS=$(WITH_MODEMS)
-override_dh_auto_install: $(addprefix install-optional-,$(ENABLED_OPTIONAL_MODULES))
+endif
+override_dh_auto_install: $(OPTIONAL_INSTALL_TARGETS)
 	install -Dm755 packaging/admin-permissions.sh debian/rustyrig-common/usr/lib/rustyrig/admin-permissions
+ifeq ($(RR_BUILD_SERVER),yes)
 	install -Dm755 packaging/seed-remote-admin.py debian/rustyrig-server/usr/lib/rustyrig/seed-remote-admin
 	install -Dm755 packaging/configure-site.py debian/rustyrig-server/usr/lib/rustyrig/configure-site
+endif
 	install -Dm755 bin/rrbridge debian/rustyrig-rrbridge$(LIBEXECDIR)/rrbridge
 	install -Dm755 bin/rrbridge-kiwi.so debian/rustyrig-rrbridge$(MODULEDIR)/rrbridge/rrbridge-kiwi.so
 ifneq ($(MODEMS_ENABLED),)
@@ -75,11 +85,14 @@ ifneq ($(MODEMS_ENABLED),)
 	install -Dm755 modems/rrmodem-olivia debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-olivia
 	install -Dm755 modems/ft8/rrmodem-ft8 debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-ft8
 endif
+ifeq ($(RR_BUILD_SERVER),yes)
 	install -Dm755 bin/rrserver debian/rustyrig-server$(BINDIR)/rrserver
 	install -Dm755 bin/rrhashpass debian/rustyrig-server/usr/lib/rustyrig/rrhashpass
 	install -Dm755 bin/rr-dds-si5351 debian/rustyrig-server$(BINDIR)/rr-dds-si5351
 	install -Dm755 bin/rrserver-gps-nmea.so debian/rustyrig-server$(MODULEDIR)/rrserver/rrserver-gps-nmea.so
 	install -Dm755 bin/rrserver-gpsd.so debian/rustyrig-server-gpsd$(MODULEDIR)/rrserver/rrserver-gpsd.so
+endif
+ifeq ($(RR_BUILD_CLIENT),yes)
 	install -Dm755 bin/rrclient debian/rustyrig-client$(BINDIR)/rrclient
 	install -d debian/rustyrig-client/usr/share/rustyrig/scripts/client/autoload
 	install -m644 doc/examples/scripts/hf-conditions.rrs doc/examples/scripts/ascii-art.rrs debian/rustyrig-client/usr/share/rustyrig/scripts/client/autoload/
@@ -91,7 +104,9 @@ endif
 	$(MAKE) -C gmatrix -f debian/package.mk install DEB_DESTDIR=../debian/gmatrix
 	install -Dm644 packaging/rustyrig-client.desktop debian/rustyrig-client-gtk/usr/share/applications/rustyrig-client.desktop
 	install -Dm644 res/rustyrig.png debian/rustyrig-client-gtk/usr/share/icons/hicolor/48x48/apps/rustyrig.png
+endif
 	install -Dm755 bin/fwdsp debian/rustyrig-fwdsp$(LIBEXECDIR)/fwdsp
+ifeq ($(RR_BUILD_SERVER),yes)
 	install -Dm755 tools/rr-get-audit-log debian/rustyrig-server$(BINDIR)/rr-get-audit-log
 	install -Dm755 tools/rr-get-chat-log debian/rustyrig-server$(BINDIR)/rr-get-chat-log
 	install -Dm755 tools/rr-get-ptt-log debian/rustyrig-server$(BINDIR)/rr-get-ptt-log
@@ -108,14 +123,18 @@ endif
 	install -Dm644 packaging/rustyrig.tmpfiles debian/rustyrig-server/usr/lib/tmpfiles.d/rustyrig.conf
 	cat debian/rustyrig.tmpfiles-acl >> debian/rustyrig-server/usr/lib/tmpfiles.d/rustyrig.conf
 	install -Dm644 packaging/rrserver.service debian/rustyrig-server/usr/lib/systemd/system/rustyrig-server.service
+endif
+ifeq ($(RR_BUILD_CLIENT),yes)
 	install -d -m0775 debian/rustyrig-client/var/lib/rustyrig/db
 	install -d debian/rustyrig-client/var/lib/rustyrig/help
 	install -d -m0775 debian/rustyrig-client/var/lib/rustyrig/recordings/client
 	install -d -m0775 debian/rustyrig-client/var/log/rustyrig
 	install -d debian/rustyrig-client/var/run/rustyrig
 	install -d debian/rustyrig-client-gtk$(MODULEDIR)/rrclient
-	install -d debian/rustyrig-server/etc/rustyrig
 	install -d debian/rustyrig-client/etc/rustyrig
+endif
+ifeq ($(RR_BUILD_SERVER),yes)
+	install -d debian/rustyrig-server/etc/rustyrig
 	# Install only the selected server profile's channel memories, using
 	# radio.channels.json as the reference default when no override exists.
 	# Do not manufacture rrserver.channels.json or rrclient.channels.json.
@@ -127,24 +146,33 @@ endif
 	if test ! -f "$$channels"; then \
 		echo "Missing channel memory configuration: $$channels" >&2; exit 1; \
 	fi; \
-	install -Dm644 "$$channels" debian/rustyrig-server$(CONF_DIR)/channels.json
+	install -Dm644 "$channels" debian/rustyrig-server$(CONF_DIR)/channels.json
+endif
 
 	# Package .cfg and .md plus the selected profile's channels.json above.
 	for cfg in config/*.cfg config/*.md; do \
 		[ -f "$$cfg" ] || continue; \
 		case "$${cfg##*/}" in callsign-lookup.cfg) continue ;; rrclient*) pkg=rustyrig-client ;; *) pkg=rustyrig-server ;; esac; \
+		if [ "$$pkg" = rustyrig-server ] && [ "$(RR_BUILD_SERVER)" != yes ]; then continue; fi; \
+		if [ "$$pkg" = rustyrig-client ] && [ "$(RR_BUILD_CLIENT)" != yes ]; then continue; fi; \
 		install -Dm644 "$$cfg" "debian/$$pkg$(CONF_DIR)/$${cfg##*/}"; \
 	done
+ifeq ($(RR_BUILD_SERVER),yes)
 	install -Dm644 config/ua-bans debian/rustyrig-server$(CONF_DIR)/ua-bans
 	install -Dm755 tools/dummy-rigctld.sh debian/rustyrig-server/var/lib/rustyrig/tools/dummy-rigctld.sh
+endif
+ifeq ($(RR_BUILD_CLIENT),yes)
 	# Generated CSS is not a config/ source file.
 	perl tools/releng-dump-css.pl --css > debian/rustyrig-client$(CONF_DIR)/rrclient.css
 	chmod 644 debian/rustyrig-client$(CONF_DIR)/rrclient.css
 	find help -mindepth 1 -maxdepth 1 ! -name .git -exec cp -a {} debian/rustyrig-client/var/lib/rustyrig/help/ \;
 	# The in-tree web UI was removed; do not attempt to stage a nonexistent www/ tree.
 	install -Dm644 sql/sqlite.client.sql debian/rustyrig-client/var/lib/rustyrig/sql/sqlite.client.sql
+endif
+ifeq ($(RR_BUILD_SERVER),yes)
 	install -Dm644 sql/sqlite.master.sql debian/rustyrig-server/var/lib/rustyrig/sql/sqlite.master.sql
 	install -Dm644 sql/sqlite.master.preload.sql debian/rustyrig-server/var/lib/rustyrig/sql/sqlite.master.preload.sql
+endif
 
 	# fwdsp and its manager shared library are one binary package.
 	install -Dm755 libfwdspmgr.so debian/rustyrig-fwdsp$(LIBDIR)/libfwdspmgr.so.0
@@ -152,19 +180,21 @@ endif
 	install -d debian/rustyrig-fwdsp/usr/include/libfwdspmgr
 	cp -a libfwdspmgr/*.h debian/rustyrig-fwdsp/usr/include/libfwdspmgr/
 
+ifeq ($(RR_BUILD_SERVER),yes)
 	install -d debian/rustyrig-server/usr/share/doc/rustyrig/config
 	for cfg in config/*.cfg config/*.md; do \
 		[ -f "$cfg" ] && cp -a "$cfg" debian/rustyrig-server/usr/share/doc/rustyrig/config/ || true; \
 	done
 	install -Dm644 config/ua-bans debian/rustyrig-server/usr/share/doc/rustyrig/config/ua-bans
 	cp -a doc debian/rustyrig-server/usr/share/doc/rustyrig/
+endif
 
 # Installing RustyRig must never start or enable rrserver without an
 # administrator's explicit choice. Do not interrupt running radio sessions
 # during package upgrades, either. These flags apply to both SysV-style
 # init integration and systemd installations.
 override_dh_installinit:
-	dh_installinit --name=rrserver -p rustyrig-server --no-enable --no-start --no-stop-on-upgrade
+	$(if $(filter yes,$(RR_BUILD_SERVER)),dh_installinit --name=rrserver -p rustyrig-server --no-enable --no-start --no-stop-on-upgrade,:)
 
 override_dh_installsystemd:
 	dh_installsystemd --no-enable --no-start --no-stop-on-upgrade
