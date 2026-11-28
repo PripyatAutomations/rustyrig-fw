@@ -63,6 +63,16 @@ bool ws_handle_talk_msg(rrconn_t *cptr, dict *d) {
       time_t ts = dict_get_time_t(d, "msg.ts", now);
 
       if (from) {
+         /* RRPROTO messages use talk.target; IRC already provides talk.room.
+          * Give transport-neutral consumers (including RustyScript artwork
+          * capture) the same normalized room and message-kind fields. */
+         if (target && !dict_get(d, "talk.room", NULL)) {
+            dict_add(d, "talk.room", target);
+         }
+         if (!msg_type && target) {
+            dict_add(d, "talk.msg_type",
+               (*target == '#' || *target == '&') ? "pub" : "priv");
+         }
          dict_add_bool(d, "talk.self", login_user && !strcasecmp(from, login_user));
          event_emit_dict("talk.msg", cptr, d);
       }
