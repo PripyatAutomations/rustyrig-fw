@@ -940,6 +940,19 @@ static bool patch_connect(const char *source,const char *target,int out,int in){
       if(osc)g_snprintf(req.source,sizeof(req.source),"%s.%c",actual,out?'Q':'I');
       else g_strlcpy(req.source,actual,sizeof(req.source));
       rr_local_modem_request(&req);
+   }else if(g_str_has_prefix(target,"mix.sink.client.") &&
+            a->type==RR_AG_SOURCE && !a->read_only) {
+      unsigned mask=1u<<in;
+      for(unsigned j=0;j<route_snapshot.link_count;j++) {
+         const rr_ag_view_link_t *link=&route_snapshot.links[j];
+         if (link->src>=route_snapshot.node_count ||
+             link->dst>=route_snapshot.node_count) { continue; }
+         if (!strcmp(route_snapshot.nodes[link->src].id,source) &&
+             !strcmp(route_snapshot.nodes[link->dst].id,target)) {
+            mask|=link->dst_channels;
+         }
+      }
+      audio_request_device_mixer(target,source,mask==3?'S':mask==1?'L':'R');
    }else if(tx&&!strcmp(source,"src.client.dsp0")){
       audio_request_mic_tx_channel((unsigned)in,true);
    }else if(tx&&txmod){
@@ -997,6 +1010,20 @@ static bool patch_disconnect(const char *source,const char *target,unsigned out,
    }else if(txmod&&(!strcmp(target,"tx.mix")||!strcmp(target,"rig.sink"))){
       rr_local_modem_request_t req={.action=RR_LOCAL_MODEM_TX_ROUTE,.slot=txmod};
       rr_local_modem_request(&req);
+   }else if(g_str_has_prefix(target,"mix.sink.client.")) {
+      unsigned mask=0;
+      for(unsigned j=0;j<route_snapshot.link_count;j++) {
+         const rr_ag_view_link_t *link=&route_snapshot.links[j];
+         if (link->src>=route_snapshot.node_count ||
+             link->dst>=route_snapshot.node_count) { continue; }
+         if (!strcmp(route_snapshot.nodes[link->src].id,source) &&
+             !strcmp(route_snapshot.nodes[link->dst].id,target)) {
+            mask|=link->dst_channels;
+         }
+      }
+      mask&=~(1u<<in);
+      audio_request_device_mixer(target,source,
+         mask==3?'S':mask==1?'L':mask==2?'R':'M');
    }else if(!strcmp(source,"src.client.dsp0")&&!strcmp(target,"tx.mix")){
       audio_request_mic_tx_channel(in,false);
    }else if(dstfx){
@@ -1101,6 +1128,8 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
       const char *n=patch_edit_id;
       if (patch_serial_slot(n,true)>=0) {
          rr_vrig_block_request(&(rr_vrig_block_request_t){.slot=(unsigned)patch_serial_slot(n,true),.create=false});
+      } else if (g_str_has_prefix(n,"mix.sink.client.")) {
+         audio_request_device_mixer(n,NULL,'D');
       } else if (rr_logic_find(n)) {
          if (!rr_logic_remove(n)) { view_notice(f,"Cannot remove gate.");return; }
          patch_layout(false);
@@ -1121,6 +1150,17 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
    }else if(!strcmp(action,"save")&&kind){
       if (!g_ascii_strcasecmp(kind,"vrig") || !g_ascii_strcasecmp(kind,"virtual rig")) {
          rr_vrig_block_request(&(rr_vrig_block_request_t){.slot=RR_SERCOM_VRIG_MAX,.create=true});
+      } else if (!g_ascii_strcasecmp(kind,"mixer")) {
+         const char *sink=name;
+         if (sink && g_str_has_prefix(sink,"mix.sink.client.")) { sink+=4; }
+         const rr_ag_view_node_t *device=sink?patch_node(sink):NULL;
+         if (!device || device->type!=RR_AG_SINK ||
+             !g_str_has_prefix(sink,"sink.client.") ||
+             !strcmp(sink,"sink.client.dsp0")) {
+            view_notice(f,"Mixer name must be a selected secondary speaker sink.client.ID.");
+            return;
+         }
+         audio_request_device_mixer(sink,NULL,'A');
       } else if (!g_ascii_strcasecmp(kind,"sign") || !g_ascii_strcasecmp(kind,"onair")) {
          const char *label=name&&*name?name:"ON AIR";
          const char *font=rrui_form_value(f,"sign_font");
@@ -1271,6 +1311,9 @@ static void patch_editor_open(bool add){
          rrui_form_set_checked(patch_editor,"sign_border",gate->border);
       }
       rrui_form_set_value(patch_editor,"value",value);
+   }else if(g_str_has_prefix(patch_edit_id,"mix.sink.client.")){
+      rrui_form_set_value(patch_editor,"kind","mixer");
+      rrui_form_set_value(patch_editor,"name",patch_edit_id+4);
    }else if(g_str_has_prefix(patch_edit_id,"control.")){
       rrui_form_set_value(patch_editor,"kind","control");
       rrui_form_set_value(patch_editor,"name",patch_edit_id);
