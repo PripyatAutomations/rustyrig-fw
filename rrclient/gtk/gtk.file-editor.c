@@ -2191,6 +2191,33 @@ static GtkWidget *client_audio_setup_panel(void) {
    return page;
 }
 
+static void on_compact_db_button(GtkButton *button,gpointer userdata) {
+   (void)userdata;
+   GtkWidget *top=gtk_widget_get_toplevel(GTK_WIDGET(button));
+   GtkWindow *parent=GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL;
+   GtkWidget *confirm=gtk_message_dialog_new(parent,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,GTK_MESSAGE_QUESTION,
+      GTK_BUTTONS_NONE,"Compact client.db? Existing settings and saved routes are preserved.");
+   gtk_dialog_add_buttons(GTK_DIALOG(confirm),"_Cancel",GTK_RESPONSE_CANCEL,
+      "_Compact",GTK_RESPONSE_ACCEPT,NULL);
+   gboolean accepted=gtk_dialog_run(GTK_DIALOG(confirm))==GTK_RESPONSE_ACCEPT;
+   gtk_widget_destroy(confirm);
+   if (!accepted) { return; }
+   gint64 before=0,after=0;
+   char *reason=NULL;
+   gboolean ok=rrclient_database_compact(&before,&after,&reason);
+   gchar *message=ok?g_strdup_printf("Database compacted: %" G_GINT64_FORMAT
+      " KiB to %" G_GINT64_FORMAT " KiB.",before/1024,after/1024):
+      g_strdup_printf("Unable to compact client.db: %s",reason?reason:"Unknown error");
+   GtkWidget *done=gtk_message_dialog_new(parent,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      ok?GTK_MESSAGE_INFO:GTK_MESSAGE_ERROR,GTK_BUTTONS_CLOSE,"%s",message);
+   gtk_dialog_run(GTK_DIALOG(done));
+   gtk_widget_destroy(done);
+   g_free(message);
+   g_free(reason);
+}
+
 GtkWidget *init_config_tab(void) {
    GtkWidget *nw = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
 
@@ -2240,6 +2267,10 @@ GtkWidget *init_config_tab(void) {
    GtkWidget *btn_backup = config_action_button("Backup…", "document-save-as-symbolic", "Export encrypted SQL or SQL + private identity keys");
    g_signal_connect(btn_backup, "clicked", G_CALLBACK(gtk_backup_action), GINT_TO_POINTER(0));
    gtk_box_pack_start(GTK_BOX(buttons), btn_backup, FALSE, FALSE, 0);
+   GtkWidget *btn_compact=config_action_button("Compact DB","document-properties-symbolic",
+      "VACUUM client.db to reclaim free pages; saved device routes remain intact");
+   g_signal_connect(btn_compact,"clicked",G_CALLBACK(on_compact_db_button),NULL);
+   gtk_box_pack_start(GTK_BOX(buttons),btn_compact,FALSE,FALSE,0);
    GtkWidget *btn_import =
       config_action_button("Import Backup…", "document-open-symbolic", "Restore a password-protected RustyRig backup; restart afterwards");
    g_signal_connect(btn_import, "clicked", G_CALLBACK(gtk_backup_action), GINT_TO_POINTER(1));
