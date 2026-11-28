@@ -897,8 +897,7 @@ static gboolean rx_engine_maintenance(gpointer unused) {
    audio_lv2_restore();
    audio_extra_maintenance();
 
-   if (failed && !(g_strcmp0(cfg_get("audio.pipeline-mode"),"generated")==0 &&
-                   g_strcmp0(cfg_get("audio.playback-device"),"none")==0)) {
+   if (failed && g_strcmp0(cfg_get("audio.playback-device"),"none")) {
       fwdsp_processor_stop("sink.client.dsp0");
 
       if (audio_client_playback_start()) {
@@ -1310,9 +1309,16 @@ static void audio_restore_effect_parameters(const char *worker) {
    g_free(ids);
 }
 
+/* A pre-picker configuration with "default" did not explicitly select a
+ * microphone. Respect that on upgrade even when custom pipeline mode was saved. */
+static bool audio_primary_capture_selected(void) {
+   const char *device=cfg_get("audio.capture-device");
+   const char *list=cfg_get("audio.capture-devices");
+   return device && *device && strcmp(device,"none") &&
+      (strcmp(device,"default") || (list && *list));
+}
 static bool audio_client_playback_start(void) {
-   if (!g_strcmp0(cfg_get("audio.playback-device"),"none") &&
-       !g_strcmp0(cfg_get("audio.pipeline-mode"),"generated")) {
+   if (!g_strcmp0(cfg_get("audio.playback-device"),"none")) {
       return false;
    }
    char *generated = audio_client_pipeline_recipe(false);
@@ -1606,11 +1612,7 @@ static void audio_extra_stop(void) {
 static bool audio_client_capture_start(void) {
    const char *device=cfg_get("audio.capture-device");
    gboolean generated_mode=!g_strcmp0(cfg_get("audio.pipeline-mode"),"generated");
-   const char *selected=cfg_get("audio.capture-devices");
-   /* Upgrade safety: pre-device-picker configs used "default" and an
-    * implicit capture pipeline. Neither is consent to open the microphone. */
-   if (!g_strcmp0(device,"none") ||
-       ((!selected || !*selected) && (!device || !strcmp(device,"default")))) {
+   if (!audio_primary_capture_selected()) {
       Log(LOG_INFO,"audio.capture","Microphone disabled (no explicit input selection)");
       return true;
    }
@@ -3456,8 +3458,7 @@ static void dcc_pcm(const char *event, const void *data, size_t len, rrconn_t *c
 
    /* A disabled speaker selection must also suppress the legacy
     * per-peer DCC sink instead of opening a hidden secondary device. */
-   if (!g_strcmp0(cfg_get("audio.pipeline-mode"),"generated") &&
-       !g_strcmp0(cfg_get("audio.playback-device"),"none")) {
+   if (!g_strcmp0(cfg_get("audio.playback-device"),"none")) {
       return;
    }
    if (!audio_enabled || len != sizeof(irc_audio_pcm_t)) {
@@ -3582,8 +3583,7 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
    rr_audio_graph_set_health(graph, "rx.mix", rx_engine ? RR_AG_HEALTHY : RR_AG_FAILED);
    rr_audio_graph_set_health(graph, "rx16.resample", rx_engine && hq_engine ? RR_AG_HEALTHY : RR_AG_FAILED);
    rr_audio_graph_set_health(graph, "hq.mix", hq_engine ? RR_AG_HEALTHY : RR_AG_FAILED);
-   bool no_speaker=!g_strcmp0(cfg_get("audio.pipeline-mode"),"generated") &&
-      !g_strcmp0(cfg_get("audio.playback-device"),"none");
+   bool no_speaker=!g_strcmp0(cfg_get("audio.playback-device"),"none");
    rr_audio_graph_set_health(graph, "sink.client.dsp0",
       no_speaker?RR_AG_STOPPED:(audio_enabled?RR_AG_HEALTHY:RR_AG_FAILED));
    rr_audio_graph_add_link(graph, "rx.mix", "rx16.resample", RR_AG_NORMAL);
@@ -3592,8 +3592,7 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
    /* The capture endpoint is a local TX source. LV2 taps are explicit
     * connections; its TX path is unaffected until a processed TX route exists. */
    rr_audio_graph_add_node(graph, "src.client.dsp0", RR_AG_SOURCE);
-   bool no_microphone=!g_strcmp0(cfg_get("audio.pipeline-mode"),"generated") &&
-      !g_strcmp0(cfg_get("audio.capture-device"),"none");
+   bool no_microphone=!audio_primary_capture_selected();
    rr_audio_graph_set_health(graph, "src.client.dsp0",
       no_microphone?RR_AG_STOPPED:(audio_enabled?RR_AG_HEALTHY:RR_AG_FAILED));
    unsigned mic_channels = no_microphone || !strcmp(mic_tx_target, "none") ?
