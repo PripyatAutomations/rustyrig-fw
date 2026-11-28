@@ -3027,6 +3027,12 @@ static void graph_set_channel(guint source, gint channel, gboolean connect);
 static void routing_add_oscillator(GtkButton *button,gpointer unused);
 static void routing_add_numeric_control(GtkButton *button,gpointer unused);
 /* Shared actions on routing blocks; callbacks retain the stable ID rather than pointers into replaceable snapshots. */
+static gboolean routing_block_removable(const char *id) {
+   unsigned slot=0;
+   char tail=0;
+   return g_str_has_prefix(id,"control.") ||
+      (sscanf(id,"osc.%u%c",&slot,&tail)==1 && slot>=1 && slot<=RR_AUDIO_OSC_MAX);
+}
 static void routing_block_action(GtkMenuItem *item, gpointer unused) {
    (void)unused;
    const char *id = g_object_get_data(G_OBJECT(item), "routing-block-id");
@@ -3036,6 +3042,20 @@ static void routing_block_action(GtkMenuItem *item, gpointer unused) {
       return;
    }
 
+   if (action==4 && routing_block_removable(id)) {
+      if (g_str_has_prefix(id,"control.")) {
+         rr_audio_osc_control_request_t req={.action='D'};
+         g_strlcpy(req.source,id,sizeof(req.source));
+         audio_request_oscillator_control(&req);
+      } else {
+         unsigned slot=0;
+         if (sscanf(id,"osc.%u",&slot)==1) {
+            audio_request_oscillator(&(rr_audio_osc_request_t){.action='D',.slot=slot});
+         }
+      }
+      routing_queue();
+      return;
+   }
    if (action == 1 || action == 2) {
       routing_position_t *pos = routing_position(id);
 
@@ -3129,11 +3149,12 @@ static void routing_block_action(GtkMenuItem *item, gpointer unused) {
 
 static void routing_block_menu_items(GtkWidget *menu, const char *id, gboolean disconnect) {
    static const char *labels[] = {
-      "Properties…", "Auto Place", "Reset Saved Position", "Disconnect All"
+      "Properties…", "Auto Place", "Reset Saved Position", "Disconnect All", "Remove"
    };
 
    for (guint i = 0 ; i < G_N_ELEMENTS(labels) ; i++) {
-      if ((i == 3 && !disconnect) || (i == 0 && g_str_has_prefix(id, "modem"))) {
+      if ((i == 3 && !disconnect) || (i == 4 && !routing_block_removable(id)) ||
+          (i == 0 && g_str_has_prefix(id, "modem"))) {
          continue;
       }
       GtkWidget *item = gtk_menu_item_new_with_label(labels[i]);
@@ -4530,7 +4551,7 @@ static gboolean routing_compact_context(GtkWidget *widget, GdkEventButton *event
    }
    GtkWidget *menu = gtk_menu_new();
    const char *items[] = {
-      "Move (drag label)", "Hide", "Delete"
+      "Move (drag label)", "Hide", "Remove"
    };
    const char *actions[] = {
       "move", "hide", "delete"
@@ -5220,6 +5241,17 @@ static void routing_compact_properties(routing_compact_control_t *item) {
       break;
    }
    gtk_widget_destroy(dialog);
+}
+
+static gboolean routing_compact_graph_menu(GdkEventButton *event,double x,double y) {
+   if (!event || !routing_controls_visible || !routing_compact_controls) { return FALSE; }
+   for (gint i=(gint)routing_compact_controls->len-1;i>=0;i--) {
+      routing_compact_control_t *item=g_ptr_array_index(routing_compact_controls,i);
+      double cx=item->x+ROUTING_CONTROL_WIDTH/2.,cy=item->y+ROUTING_CONTROL_HEIGHT/2.;
+      if (fabs(x-cx)/(ROUTING_CONTROL_WIDTH/2.)+fabs(y-cy)/(ROUTING_CONTROL_HEIGHT/2.)>1.15) { continue; }
+      return routing_compact_context(graph_canvas,event,item);
+   }
+   return FALSE;
 }
 
 static gboolean routing_compact_hit(double x, double y, gboolean dbl) {
@@ -7008,6 +7040,7 @@ static void routing_touch_long_pressed(GtkGestureLongPress *gesture, gdouble x, 
       routing_serial_context_menu((GdkEventButton *) event, gx, gy) ||
       routing_lv2_context_menu((GdkEventButton *) event, gx, gy) ||
       routing_modem_context_menu((GdkEventButton *) event, gx, gy) ||
+      routing_compact_graph_menu((GdkEventButton *)event,gx,gy) ||
       routing_common_block_menu((GdkEventButton *) event, gx, gy) ||
       routing_wire_context_menu((GdkEventButton *) event, gx, gy) || routing_serial_wire_menu((GdkEventButton *) event, gx, gy);
 
@@ -7563,6 +7596,7 @@ static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, 
          routing_serial_context_menu(event,gx,gy) ||
          routing_lv2_context_menu(event,gx,gy) ||
          routing_modem_context_menu(event,gx,gy) ||
+         routing_compact_graph_menu(event,gx,gy) ||
          routing_common_block_menu(event,gx,gy) ||
          routing_wire_context_menu(event,gx,gy) ||
          routing_serial_wire_menu(event,gx,gy))

@@ -545,6 +545,11 @@ static void properties_menu_activate(GtkMenuItem *item,gpointer parent) {
    gate_view_t *b=rr_logic_find(g_object_get_data(G_OBJECT(item),"id"));
    if (b) properties(b,GTK_WIDGET(parent));
 }
+static void remove_block_menu_activate(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   const char *id=g_object_get_data(G_OBJECT(item),"id");
+   if (id) { rr_logic_canvas_remove_block(id); }
+}
 gboolean rr_logic_canvas_press(double x,double y,GdkEventButton *event) {
    if (!rr_logic_model || !event) return FALSE;
    for(int i=(int)rr_logic_block_count-1;i>=0;i--) {
@@ -563,6 +568,11 @@ gboolean rr_logic_canvas_press(double x,double y,GdkEventButton *event) {
          for(unsigned w=0;w<rr_logic_wire_count;w++)
             if (!strcmp(rr_logic_wires[w].to,b->id) || !strcmp(rr_logic_wires[w].from,b->id))
                wire_menu(menu,&rr_logic_wires[w],w);
+         GtkWidget *remove=gtk_menu_item_new_with_label("Remove");
+         g_object_set_data_full(G_OBJECT(remove),"id",g_strdup(b->id),g_free);
+         g_signal_connect(remove,"activate",G_CALLBACK(remove_block_menu_activate),NULL);
+         gtk_menu_shell_append(GTK_MENU_SHELL(menu),remove);
+         g_signal_connect_swapped(menu,"selection-done",G_CALLBACK(gtk_widget_destroy),menu);
          gtk_widget_show_all(menu);
          gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
          return TRUE;
