@@ -400,7 +400,10 @@ static void patch_group_save(void) {
 }
 /* A modem has separate RX/TX graph endpoints but only one TUI block. */
 static bool patch_same_visual_node(const char *left,const char *right) {
-   unsigned a=patch_modem_id(left),b=patch_modem_id(right);
+   int left_slot=patch_serial_slot(left,false);
+   int right_slot=patch_serial_slot(right,false);
+   unsigned a=left_slot>0?(unsigned)left_slot:patch_modem_id(left);
+   unsigned b=right_slot>0?(unsigned)right_slot:patch_modem_id(right);
    return (a && a==b) || !strcmp(left,right);
 }
 static GHashTable *patch_pending_connected;
