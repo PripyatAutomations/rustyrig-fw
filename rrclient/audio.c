@@ -4495,6 +4495,16 @@ static void audio_submit_control(const rr_audio_control_request_t *req) {
    event_emit_message(&message);
 }
 
+void audio_request_device_mixer(const char *sink_id,const char *source,char action) {
+   if (!sink_id || !*sink_id || strlen(sink_id)>=64 ||
+       (source && strlen(source)>=96) || !strchr("ADLRSM",action)) { return; }
+   rr_audio_control_request_t req={
+      .kind=RR_AUDIO_CONTROL_DEVICE_MIXER,.output=action
+   };
+   g_strlcpy(req.stream,sink_id,sizeof(req.stream));
+   if (source) { g_strlcpy(req.element,source,sizeof(req.element)); }
+   audio_submit_control(&req);
+}
 void audio_request_mic_tx_channel(unsigned channel, bool connect) {
    if (channel > 1) return;
    rr_audio_control_request_t req = {
