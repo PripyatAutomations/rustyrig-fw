@@ -1,4 +1,4 @@
-# PSK / Olivia / FT8 external modem workers
+# PSK / Olivia / FT8 / optional SSTV external modem workers
 
 This is a staging area for isolated modem processes packaged together as `rustyrig-modems`. Neither
 third-party library is copied or extracted. Build with:
