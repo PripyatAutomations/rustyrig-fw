@@ -9,7 +9,8 @@ int main(void) {
       RR_PIPELINE_CAPTURE_MONO, 48000, 16000, "default"
    };
    char *text = rr_pipeline_recipe_compile(&in);
-   assert(text && strstr(text, "pulsesrc device=default"));
+   assert(text && strstr(text, "pulsesrc  name=processor-mic"));
+   assert(!strstr(text,"device=default"));
    assert(strstr(text, "processor-sink"));
    assert(strstr(text, "rate=16000,channels=1"));
    g_free(text);
@@ -25,6 +26,11 @@ int main(void) {
    assert(strstr(text, "processor-vol"));
    g_free(text);
 
+   out.device = "default";
+   text = rr_pipeline_recipe_compile(&out);
+   assert(text && strstr(text,"pulsesink  name=processor-speaker"));
+   assert(!strstr(text,"device=default"));
+   g_free(text);
    out.device = "x\" ! fakesink name=unsafe";
    text = rr_pipeline_recipe_compile(&out);
    assert(text && strstr(text, "device=\"x\\\" ! fakesink name=unsafe\""));
