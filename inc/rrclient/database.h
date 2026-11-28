@@ -20,6 +20,17 @@ bool rrclient_database_restore_sql(const char *sql, size_t length);
 bool rrclient_database_restart_required(void);
 /* Compact client.db; callers free optional failure reason with g_free(). */
 bool rrclient_database_compact(gint64 *bytes_before,gint64 *bytes_after,char **reason);
+/* Selective cleanup is opt-in. Zero flags means VACUUM only.
+ * Never implicitly remove routes for temporarily missing hardware. */
+enum {
+   RR_DB_CLEAN_UI_WINDOWS     = 1u<<0,
+   RR_DB_CLEAN_UI_LAYOUT      = 1u<<1,
+   RR_DB_CLEAN_AUDIO_PRESETS  = 1u<<2,
+   RR_DB_CLEAN_AUDIO_ROUTES   = 1u<<3,
+   RR_DB_CLEAN_SDR_STATUS     = 1u<<4,
+   RR_DB_CLEAN_SDR_HISTORY    = 1u<<5
+};
+bool rrclient_database_compact_selected(unsigned flags,gint64 *before,gint64 *after,char **reason);
 /* Destructive standalone CLI maintenance; returns EXIT_SUCCESS/EXIT_FAILURE. */
 int rrclient_database_reset(void);
 void rrclient_database_shutdown(void);
