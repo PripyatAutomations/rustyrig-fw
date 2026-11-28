@@ -3394,6 +3394,25 @@ gboolean rr_floating_panel_find_match(const char *pattern,const char *location,
 }
 gboolean rr_floating_panel_move_named(const char *id,const char *location,gint x,gint y) {
    RRFloatPanel *p=script_panel_by_id(id);
+   /* T is a top-center floating placement based on the actual overlay.
+    * Unlike raw coordinates it works after a window resize or DPI change. */
+   if (location && !g_ascii_strcasecmp(location,"T")) {
+      if (!p || p->modal || x!=-1 || y!=-1) { return FALSE; }
+      rr_floating_panel_present(p);
+      GtkRequisition minimum, natural;
+      gtk_widget_get_preferred_size(p->frame,&minimum,&natural);
+      gint width=gtk_widget_get_allocated_width(p->frame);
+      gint height=gtk_widget_get_allocated_height(p->frame);
+      if (width<=1) { width=MAX(1,natural.width); }
+      if (height<=1) { height=MAX(1,natural.height); }
+      gint overlay_width=gtk_widget_get_allocated_width(GTK_WIDGET(p->overlay));
+      if (overlay_width<=1) { return FALSE; }
+      gint min_x,min_y,max_x,max_y;
+      panel_bounds(p,width,height,&min_x,&min_y,&max_x,&max_y);
+      gint centered_x=CLAMP((overlay_width-width)/2,min_x,max_x);
+      /* Moving from a dock must return to the main overlay first. */
+      return rr_floating_panel_move_named(id,"M",centered_x,min_y);
+   }
    gint edge=script_edge(location);
    if(!p||p->modal||edge==-2||(p->floating_only && edge>=0)||x < -1||y < -1||(x==-1)!=(y==-1))return FALSE;
    if(edge>=0 && (!active_chat_docks || p->room_hidden))return FALSE;
