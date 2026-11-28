@@ -101,6 +101,7 @@ void rrclient_send_ptt_command(rrconn_t *connection, const char *vfo, bool on, c
          .sender = "core", .payload = &signal, .length = sizeof(signal)
       };
       event_emit_message(&message);
+      rr_sercom_vrig_ptt_command(connection, room, on);
    }
 }
 
