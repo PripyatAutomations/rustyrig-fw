@@ -226,11 +226,19 @@ rrclient_objs += ws.auth.o
 rrclient_objs += ws.serial.o
 
 # RustyScript provides the shared control graph and scripting host.
-ifeq ($(shell pkg-config --exists librustyscript && echo yes),yes)
+# A maintenance target must not need installed SDKs merely to remove
+# generated objects. Retain the full object list for extra_clean, but
+# enforce the SDK and link checks on actual builds.
+ifneq ($(filter clean distclean uninstall gmatrix-clean,$(MAKECMDGOALS)),)
+RRCLIENT_SCRIPT_SDK_READY := yes
+else
+RRCLIENT_SCRIPT_SDK_READY := $(shell pkg-config --exists librustyscript && echo yes)
+endif
+ifeq ($(RRCLIENT_SCRIPT_SDK_READY),yes)
 rrclient_objs += script.o
 rrclient_objs += rrscript/host.o
-CFLAGS_RRCLI += -DRR_HAVE_RUSTYSCRIPT $(shell pkg-config --cflags librustyscript)
-RRCLIENT_SCRIPT_LIBS := $(shell pkg-config --libs librustyscript)
+CFLAGS_RRCLI += -DRR_HAVE_RUSTYSCRIPT $(shell pkg-config --cflags librustyscript 2>/dev/null)
+RRCLIENT_SCRIPT_LIBS := $(shell pkg-config --libs librustyscript 2>/dev/null)
 # Check the actual linked runtime, not just the existence of librustyscript.pc.
 # A stale .so can satisfy pkg-config but lack the required VM symbols.
 .PHONY: rrclient-rustyscript-link-check
