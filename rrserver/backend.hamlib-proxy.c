@@ -1,3 +1,4 @@
+#include "hamlib.endpoint.h"
 // SPDX-License-Identifier: GPL-2.0-only
 /* The server-side Hamlib backend is an IPC proxy, never a CAT/Hamlib owner.
  * Its callbacks retain the established rr_backend_t interface.
@@ -100,11 +101,14 @@ static bool hp_connect(rr_backend_t *b, hamlib_proxy_t *p) {
    int model = rr_backend_config_get_int(b, "hamlib.model", 2);
    int baud = rr_backend_config_get_int(b, "hamlib.baud", 38400);
    int timeout = rr_backend_config_get_int(b, "hamlib.timeout-ms", 250);
-   char *device = rr_backend_config_get_exp(b, "hamlib.device");
+   char *device = rr_hamlib_endpoint(b, model);
    char *path = rr_backend_config_get_exp(b, "hamlib.worker-path");
    const char *worker = path && *path ? path : "/usr/libexec/rustyrig/rrhamlib";
-   const char *target = device && *device ? device : "127.0.0.1:4532";
-   bool opened = rr_hamlib_transport_open(&p->transport, worker, model, target,
+   const char *target = device;
+   if (!target) {
+      rr_backend_log(b, LOG_CRIT, "backend.hamlib", "%s: invalid Hamlib network endpoint configuration", rr_backend_instance_alias(b));
+   }
+   bool opened = target && rr_hamlib_transport_open(&p->transport, worker, model, target,
       baud, timeout);
    p->transport_active = opened;
    free(path);
