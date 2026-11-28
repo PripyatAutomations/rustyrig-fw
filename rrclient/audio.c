@@ -4503,6 +4503,14 @@ static void audio_control_request(const rr_event_message_t *message, void *unuse
          } else if (req->output=='D') {
             audio_extra_mixer_disable(ep);
             rrclient_database_setting_delete(enabled_key);
+            char *mixer_id=audio_device_mixer_id(ep);
+            for(unsigned ch=0;ch<2;ch++) {
+               char *gain_key=g_strdup_printf("audio.graph.port.%s.%c",
+                  mixer_id,ch?'R':'L');
+               rrclient_database_setting_delete(gain_key);
+               g_free(gain_key);
+            }
+            g_free(mixer_id);
             if (ep->sources) {
                GHashTableIter iter;gpointer source,value;
                g_hash_table_iter_init(&iter,ep->sources);
