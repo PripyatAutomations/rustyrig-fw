@@ -146,6 +146,37 @@ static int visible_count(void) {
    return (int)count;
 }
 
+/* Verify the exact label the GtkTreeView renders, not the stored raw
+ * country name. GtkTreeModelFilter must hide empty country headers. */
+static void assert_country_matches(unsigned expected) {
+   GtkTreeModel *model=gtk_tree_view_get_model(GTK_TREE_VIEW(directory_tree));
+   GtkTreeIter iter;
+   unsigned countries=0;
+   for(gboolean valid=gtk_tree_model_get_iter_first(model,&iter);valid;
+       valid=gtk_tree_model_iter_next(model,&iter)) {
+      char *country=NULL;
+      gtk_tree_model_get(model,&iter,COL_COUNTRY,&country,-1);
+      if(country && *country) {
+         countries++;
+         assert(gtk_tree_model_iter_n_children(model,&iter)==(gint)expected);
+         GtkTreeViewColumn *column=gtk_tree_view_get_column(GTK_TREE_VIEW(directory_tree),1);
+         GList *cells=gtk_cell_layout_get_cells(GTK_CELL_LAYOUT(column));
+         assert(cells && GTK_IS_CELL_RENDERER(cells->data));
+         GtkCellRenderer *renderer=cells->data;
+         rr_list_zebra_cell(column,renderer,model,&iter,NULL);
+         char *shown=NULL;
+         g_object_get(renderer,"text",&shown,NULL);
+         char *wanted=g_strdup_printf("%s (%u)",country,expected);
+         assert(!g_strcmp0(shown,wanted));
+         g_free(wanted);
+         g_free(shown);
+         g_list_free(cells);
+      }
+      g_free(country);
+   }
+   assert(countries==(expected?1u:0u));
+}
+
 /* Metadata changes must update cells in place, not destroy/reinsert the
  * receiver rows (which would reset the cursor, selection and scroll state). */
 static void count_deleted_row(GtkTreeModel *model, GtkTreePath *path, gpointer user) {
@@ -232,15 +263,22 @@ int main(int argc, char **argv) {
    assert(visible_count() == 2);
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(accessible_only), FALSE);
    assert(visible_count() == 5);
+   assert_country_matches(5);
    gtk_entry_set_text(GTK_ENTRY(search_entry), "south");
    filter_changed(NULL, NULL);
    assert(visible_count() == 1);
+   assert_country_matches(1);
    gtk_entry_set_text(GTK_ENTRY(search_entry), "sysop@example.invalid");
    filter_changed(NULL, NULL);
    assert(visible_count() == 1);
+   gtk_entry_set_text(GTK_ENTRY(search_entry), "no-such-receiver-987");
+   filter_changed(NULL,NULL);
+   assert(visible_count()==0);
+   assert_country_matches(0);
    gtk_entry_set_text(GTK_ENTRY(search_entry), "");
    filter_changed(NULL, NULL);
    assert(visible_count() == 5);
+   assert_country_matches(5);
    // No URL configured: repeated opening/filtering causes zero fetches.
    event_emit("client.receiver-directory.show", NULL, NULL);
    assert(!receiver_directory_busy());
