@@ -7331,6 +7331,18 @@ static GtkWidget *routing_add_menu_items(void) {
    }
    gtk_menu_item_set_submenu(GTK_MENU_ITEM(gate_item),gate_menu);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),gate_item);
+   GtkWidget *constant_item=gtk_menu_item_new_with_label("Constant");
+   GtkWidget *constant_menu=gtk_menu_new();
+   routing_add_subitem(constant_menu,"TRUE","true");
+   routing_add_subitem(constant_menu,"FALSE","false");
+   gtk_menu_item_set_submenu(GTK_MENU_ITEM(constant_item),constant_menu);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),constant_item);
+   GtkWidget *indicator_item=gtk_menu_item_new_with_label("Indicator");
+   GtkWidget *indicator_menu=gtk_menu_new();
+   routing_add_subitem(indicator_menu,"ON AIR","onair");
+   routing_add_subitem(indicator_menu,"PTT","ptt");
+   gtk_menu_item_set_submenu(GTK_MENU_ITEM(indicator_item),indicator_menu);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),indicator_item);
    routing_add_subitem(menu,"Effect…","effect");
    routing_add_subitem(menu,"Oscillator (I/Q)…","oscillator");
    routing_add_subitem(menu,"Modem…","modem");
