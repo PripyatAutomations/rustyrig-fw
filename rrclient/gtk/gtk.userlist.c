@@ -872,18 +872,11 @@ static void room_vfo_refresh_one(room_vfo_control_t *control) {
    } else {
       gtk_style_context_remove_class(tx_ctx, "rr-vfo-transmitting");
    }
-   gtk_widget_set_sensitive(control->row, !offline);
-
-   if (offline) {
-      if (control->ptt) {
-         GtkStyleContext *ctx = gtk_widget_get_style_context(control->ptt);
-         gtk_button_set_label(GTK_BUTTON(control->ptt), "OFFLINE");
-         gtk_style_context_remove_class(ctx, "ptt-active");
-         gtk_style_context_remove_class(ctx, "ptt-idle");
-         gtk_style_context_add_class(ctx, "ptt-offline");
-      }
-
-      return;
+   /* A room-state update controls TX permission, not whether VFO readback
+    * can be displayed. CAT data may remain live through another route. */
+   gtk_widget_set_sensitive(control->row, TRUE);
+   if (control->ptt) {
+      gtk_widget_set_sensitive(control->ptt, !offline);
    }
    GtkStyleContext *row_ctx = gtk_widget_get_style_context(control->row);
    bool selected = control->vfo == vfo_state_get_active() && !strcasecmp(control->room, rrclient_media_active_room());
@@ -940,16 +933,25 @@ static void room_vfo_refresh_one(room_vfo_control_t *control) {
    }
    /* Keep the compact control consistent with the main VFO widget.  The active/idle color conveys state; the action remains the familiar PTT OFF release
     * control. */
-   const char *label = talker && talker->name[0] ? talker->name : "PTT OFF";
+   const char *label = offline ? "TX LOCKED" :
+      (talker && talker->name[0] ? talker->name : "PTT OFF");
    /* Keep the actual release target unchanged; only shorten its visible label. A 12-character cap prevents long usernames widening the docked roster. */
    char *short_label = g_utf8_substring(label, 0, MIN(g_utf8_strlen(label, -1), 12));
 
    if (g_strcmp0(gtk_button_get_label(GTK_BUTTON(control->ptt)), short_label)) {
       gtk_button_set_label(GTK_BUTTON(control->ptt), short_label);
    }
-   gtk_widget_set_tooltip_text(control->ptt, talker && talker->name[0] ? talker->name : "Release PTT on this VFO");
+   gtk_widget_set_tooltip_text(control->ptt, offline ?
+      "TX disabled: room owner reported offline; CAT readback may still be available" :
+      (talker && talker->name[0] ? talker->name : "Release PTT on this VFO"));
    g_free(short_label);
    GtkStyleContext *ctx = gtk_widget_get_style_context(control->ptt);
+   if (offline) {
+      gtk_style_context_add_class(ctx, "ptt-offline");
+      gtk_style_context_remove_class(ctx, "ptt-active");
+      gtk_style_context_remove_class(ctx, "ptt-idle");
+      return;
+   }
    gtk_style_context_remove_class(ctx, "ptt-offline");
    const char *active_class = transmitting ? "ptt-active" : "ptt-idle";
    const char *old_class = transmitting ? "ptt-idle" : "ptt-active";
