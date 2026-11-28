@@ -3118,6 +3118,12 @@ static void dcc_pcm(const char *event, const void *data, size_t len, rrconn_t *c
    (void)client;
    (void)user;
 
+   /* A disabled speaker selection must also suppress the legacy
+    * per-peer DCC sink instead of opening a hidden secondary device. */
+   if (!g_strcmp0(cfg_get("audio.pipeline-mode"),"generated") &&
+       !g_strcmp0(cfg_get("audio.playback-device"),"none")) {
+      return;
+   }
    if (!audio_enabled || len != sizeof(irc_audio_pcm_t)) {
       return;
    }
