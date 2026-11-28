@@ -22,6 +22,7 @@
 #include <librrprotocol/rrprotocol.h>
 #include <librrprotocol/ws.serial.h>
 #include <rrclient/cat.h>
+#include <rrclient/audio.h>
 #include <rrclient/sercom.h>
 #include <rrclient/local.modem.h>
 #include <rrclient/database.h>
@@ -568,6 +569,39 @@ void rr_sercom_focus_room(const char *profile, const char *room) {
    /* After redirecting ttyGPS, immediately publish the new rig's last known NMEA so loggers never retain the previous transmitter site. */
    if (rrclient_connection_find(profile) == rrclient_active_connection()) {
       rrclient_media_emit_gps_for_room(room);
+   }
+}
+
+/* A vrig output follows commands for its bound rig, not the selected GUI tab.
+ * Unbound/other-server PTYs are deliberately excluded.  An accepted command
+ * is an intent signal, not proof of RF key-down (same as Local PTT). */
+void rr_sercom_vrig_ptt_command(rrconn_t *connection, const char *room, bool raised) {
+   if (!connection || !room || !*room) {
+      return;
+   }
+   for (unsigned slot = 0; slot < RR_SERCOM_VRIG_MAX; slot++) {
+      char name[32];
+      g_snprintf(name, sizeof(name), "ttyCAT%u", slot);
+      serial_binding_t *b = binding(name);
+      if (!b || !rr_vrig_present(slot) || !b->radio[0] ||
+          binding_connection(b) != connection) {
+         continue;
+      }
+      const char *bound_room = b->focus_room;
+      if (!bound_room[0]) {
+         const dict *radio = rrclient_object_find_alias("rig", NULL, b->radio);
+         bound_room = radio ? dict_get((dict *) radio, "object.room", NULL) : NULL;
+      }
+      if (!bound_room || g_ascii_strcasecmp(bound_room, room)) {
+         continue;
+      }
+      rrclient_routing_ptt_signal_t signal = {.raised = raised};
+      g_snprintf(signal.source, sizeof(signal.source), "vrig%u", slot);
+      rr_event_message_t message = {
+         .name = RRCLIENT_ROUTING_PTT_SIGNAL, .sender = "core",
+         .payload = &signal, .length = sizeof(signal)
+      };
+      event_emit_message(&message);
    }
 }
 
