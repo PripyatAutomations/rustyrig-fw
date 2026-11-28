@@ -448,6 +448,9 @@ typedef struct {
    gboolean pinned;
 } routing_position_t;
 static GHashTable *graph_positions;
+/* A newly created block may arrive in one graph event and gain its automatic
+ * wire in the next. Keep its placement pending until the neighbor exists. */
+static GHashTable *graph_pending_connected;
 static gint graph_node_drag = -1;
 static double graph_node_drag_x, graph_node_drag_y;
 static double graph_node_press_x, graph_node_press_y;
@@ -650,6 +653,9 @@ static void routing_layout_auto(gboolean reset) {
       return;
    }
    const guint count = MIN(graph_snapshot->node_count, RR_AUDIO_GRAPH_MAX_NODES);
+   if (reset && graph_pending_connected) {
+      g_hash_table_remove_all(graph_pending_connected);
+   }
    /* Remember an existing, connected neighbor before ordinary automatic
     * layout creates position entries for newly discovered nodes. Prefer the
     * upstream source: a new modem should sit just to its right. */
@@ -659,7 +665,9 @@ static void routing_layout_auto(gboolean reset) {
       new_neighbor[i]=-1;
       char visual[64];
       const char *id=routing_visual_id(graph_snapshot->nodes[i].id,visual);
-      if (reset || (graph_positions && g_hash_table_contains(graph_positions,id)) ||
+      if (reset || ((graph_positions && g_hash_table_contains(graph_positions,id)) &&
+           (!graph_pending_connected ||
+            !g_hash_table_contains(graph_pending_connected,id))) ||
           (routing_modem_slot_id(graph_snapshot->nodes[i].id) &&
            g_str_has_suffix(graph_snapshot->nodes[i].id,".tx"))) {
          continue;
@@ -805,6 +813,10 @@ static void routing_layout_auto(gboolean reset) {
       if (clear) {
          pos->pinned=TRUE;
          routing_position_save(node->id,pos);
+         if (graph_pending_connected) {
+            char visual[64];
+            g_hash_table_remove(graph_pending_connected,routing_visual_id(node->id,visual));
+         }
       }
    }
 }
@@ -3544,6 +3556,14 @@ static void routing_graph_snapshot_event(const rr_event_message_t *message, void
 
    for (guint j = 0 ; j < incoming->node_count ; j++) {
       if (!matched[j]) {
+         if (graph_snapshot) {
+            if (!graph_pending_connected) {
+               graph_pending_connected=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+            }
+            char visual[64];
+            const char *id=routing_visual_id(incoming->nodes[j].id,visual);
+            g_hash_table_add(graph_pending_connected,g_strdup(id));
+         }
          guint k = merged->node_count++;
          merged->nodes[k] = incoming->nodes[j];
          incoming_to_display[j] = k;
