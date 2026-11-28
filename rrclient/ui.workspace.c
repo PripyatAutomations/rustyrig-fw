@@ -256,7 +256,10 @@ static bool patch_pin_valid(const rr_ag_view_node_t *n,int pin){
    if (!strcmp(n->id,"sink.client.dsp0") &&
        !g_strcmp0(cfg_get("audio.playback-device"),"none")) { return false; }
    if (patch_serial_slot(n->id,true)>=0) {
-      return pin==PIN_SERIAL_RX || pin==PIN_SERIAL_TX || pin==PIN_IN_L || pin==PIN_IN_R;
+      /* Virtual rigs expose both PTT directions alongside serial and PCM.
+        * The core must validate any requested keying route before activation. */
+       return pin==PIN_SERIAL_RX || pin==PIN_SERIAL_TX || pin==PIN_IN_L || pin==PIN_IN_R ||
+          pin==PIN_PTT_IN || pin==PIN_PTT_OUT;
    }
    if (patch_serial_slot(n->id,false)>0) {
       if (pin==PIN_SERIAL_RX || pin==PIN_SERIAL_TX || pin==PIN_IN_L) { return true; }
