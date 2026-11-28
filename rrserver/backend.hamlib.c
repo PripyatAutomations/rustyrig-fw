@@ -1,3 +1,4 @@
+#include "hamlib.endpoint.h"
 // rrserver/backend.hamlib.c: per-instance Hamlib backend
 //    This is part of rustyrig-fw.
 // https://github.com/pripyatautomations/rustyrig-fw
@@ -594,9 +595,7 @@ static bool hl_create(rr_backend_t *backend) {
    if (data->reconnect_interval < 0) {
       data->reconnect_interval = 30;
    }
-   char *configured_device = rr_backend_config_get_exp(backend, "hamlib.device");
-   data->device = configured_device ? strdup(configured_device) : strdup("127.0.0.1:4532");
-   free(configured_device);
+   data->device = rr_hamlib_endpoint(backend, data->model);
 
    if (!data->device) {
       free(data);
