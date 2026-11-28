@@ -85,9 +85,12 @@ typedef struct {
    int sink_fd;
    GMutex sink_lock;
    bool sink_lock_ready;
+   char *pipeline;
+   gint64 retry_at;
 } rr_client_extra_audio_t;
 static rr_client_extra_audio_t extra_audio[RR_CLIENT_EXTRA_AUDIO_MAX];
 static unsigned extra_audio_count;
+static void audio_extra_maintenance(void);
 
 static unsigned mic_route_mask(char route) {
    return route == 'S' ? 3u : route == 'L' ? 1u : route == 'R' ? 2u : 0u;
@@ -892,6 +895,7 @@ static gboolean rx_engine_maintenance(gpointer unused) {
    /* Recover stalled/died effect children outside the realtime callback;
     * when unavailable, their source automatically falls back to dry PCM. */
    audio_lv2_restore();
+   audio_extra_maintenance();
 
    if (failed && !(g_strcmp0(cfg_get("audio.pipeline-mode"),"generated")==0 &&
                    g_strcmp0(cfg_get("audio.playback-device"),"none")==0)) {
@@ -1494,6 +1498,7 @@ static void audio_extra_start(void) {
             recipe=rr_pipeline_recipe_compile(&spec);
          }
          if (recipe) {
+            if (!ep->capture) { ep->pipeline=g_strdup(recipe); }
             ep->started=ep->capture?
                fwdsp_audio_capture_start_rate(ep->id,recipe,audio_hq_capture_rate(),audio_extra_capture_pcm,ep):
                fwdsp_audio_playback_start_rate(ep->id,recipe,audio_hq_output_rate());
@@ -1517,6 +1522,37 @@ static void audio_extra_start(void) {
       g_strfreev(items);
    }
 }
+static void audio_extra_maintenance(void) {
+   gint64 now_us=g_get_monotonic_time();
+   for(unsigned i=0;i<extra_audio_count;i++) {
+      rr_client_extra_audio_t *ep=&extra_audio[i];
+      if (ep->capture || !ep->mixer || !ep->sink_lock_ready) { continue; }
+      g_mutex_lock(&ep->sink_lock);
+      bool missing=ep->sink_fd<0;
+      g_mutex_unlock(&ep->sink_lock);
+      if (!missing) { continue; }
+      int fd=fwdsp_processor_dup_input(ep->id);
+      if (fd<0 && ep->pipeline && now_us>=ep->retry_at) {
+         ep->retry_at=now_us+30000000;
+         fwdsp_processor_stop(ep->id);
+         ep->started=fwdsp_audio_playback_start_rate(ep->id,ep->pipeline,
+            audio_hq_output_rate());
+         if (ep->started) { fd=fwdsp_processor_dup_input(ep->id); }
+         Log(ep->started?LOG_INFO:LOG_WARN,"audio.device",
+            "Reopening secondary speaker %s: %s",ep->device,
+            ep->started?"started":"unavailable");
+      }
+      if (fd>=0) {
+         g_mutex_lock(&ep->sink_lock);
+         if (ep->sink_fd<0) {
+            ep->sink_fd=fd;
+         } else {
+            close(fd);
+         }
+         g_mutex_unlock(&ep->sink_lock);
+      }
+   }
+}
 static void audio_extra_stop(void) {
    for(unsigned i=0;i<extra_audio_count;i++) {
       rr_client_extra_audio_t *ep=&extra_audio[i];
@@ -1530,6 +1566,8 @@ static void audio_extra_stop(void) {
          ep->sources=NULL;
       }
       fwdsp_processor_stop(ep->id);
+      g_free(ep->pipeline);
+      ep->pipeline=NULL;
    }
    memset(extra_audio,0,sizeof(extra_audio));
    extra_audio_count=0;
