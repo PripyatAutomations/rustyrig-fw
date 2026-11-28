@@ -3410,8 +3410,13 @@ gboolean rr_floating_panel_move_named(const char *id,const char *location,gint x
       gint min_x,min_y,max_x,max_y;
       panel_bounds(p,width,height,&min_x,&min_y,&max_x,&max_y);
       gint centered_x=CLAMP((overlay_width-width)/2,min_x,max_x);
-      /* Moving from a dock must return to the main overlay first. */
-      return rr_floating_panel_move_named(id,"M",centered_x,min_y);
+      /* Moving from a dock must return to the main overlay first.
+       * Present again after detaching so this panel is raised above peers. */
+      if (!rr_floating_panel_move_named(id,"M",centered_x,min_y)) {
+         return FALSE;
+      }
+      rr_floating_panel_present(p);
+      return TRUE;
    }
    gint edge=script_edge(location);
    if(!p||p->modal||edge==-2||(p->floating_only && edge>=0)||x < -1||y < -1||(x==-1)!=(y==-1))return FALSE;
