@@ -27,11 +27,18 @@ OLIVIA_OBJECT := $(BUILD_DIR)/olivia/oliviamodem.o
 PSK_LIBRARY := $(BUILD_DIR)/libpsk.a
 OLIVIA_LIBRARY := $(BUILD_DIR)/liboliviamodem.a
 FT8_LIB ?= ../ext/ft8_lib
+# sstv-ref is C11 but does not currently declare a redistribution license.
+# Keep it external and explicitly opt-in; no fetch/bundle on normal builds.
+WITH_SSTV ?= no
+SSTV_SRC ?= $(EXT)/sstv-ref
+SSTV_TARGET := $(if $(filter yes true 1,$(WITH_SSTV)),rrmodem-sstv,)
+SSTV_COMMON := waveform ppm wav vis color utils dsp sstv_decode
+SSTV_SOURCES := $(addprefix $(SSTV_SRC)/src/,$(addsuffix .c,$(SSTV_COMMON)))
 
 PSK_TESTS := $(addprefix $(BUILD_DIR)/tests/psk-,$(strip varicode tx loopback snr modes))
 
 .PHONY: all test test-snr ft8-snr test-ft8 install clean fetch
-all: fetch rrmodem-psk rrmodem-olivia rrmodem-ft8
+all: fetch rrmodem-psk rrmodem-olivia rrmodem-ft8 $(SSTV_TARGET)
 # Fetch once, before any parallel compile. CMake is not used by this build.
 # Preserve existing files and user modifications; restore only *missing*
 # files when the checkout's own HEAD tracks them.
@@ -121,6 +128,15 @@ rrmodem-ft8:
 	fi
 	$(MAKE) -C ft8 FT8_LIB="$(abspath $(FT8_LIB))"
 
+# Does not install, embed, or modify third-party SSTV sources.
+# The operator must obtain the checkout and verify its redistribution terms.
+rrmodem-sstv: sstv/rrmodem-sstv.c
+	@test -f "$(SSTV_SRC)/src/sstv_decode.h" || { \
+		echo "Missing sstv-ref source at $(SSTV_SRC); clone https://github.com/brainwagon/sstv-ref.git there" >&2; exit 1; \
+	}
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -I"$(SSTV_SRC)/src" $(LDFLAGS) \
+		-o "$@" sstv/rrmodem-sstv.c $(SSTV_SOURCES) $(LDLIBS)
+
 test-ft8: rrmodem-ft8
 	@echo "FT8 worker built successfully"
 
@@ -132,6 +148,9 @@ test: all $(PSK_TESTS)
 	@set -e; for t in $(PSK_TESTS); do echo "[TEST] $$t"; "./$$t"; done
 	@./rrmodem-psk BPSK31 1500 4</dev/null >/dev/null
 	@./rrmodem-olivia 8 500 4</dev/null >/dev/null
+ifneq ($(SSTV_TARGET),)
+	@./rrmodem-sstv 4</dev/null >/dev/null
+endif
 
 $(BUILD_DIR)/tests/psk-snr-sweep: tests/psk_snr.c tests/snr_noise.h $(PSK_LIBRARY)
 	@mkdir -p "$(@D)"
@@ -157,7 +176,10 @@ ft8-snr:
 install: all
 	install -d "$(DESTDIR)$(MODEMDIR)"
 	install -m 0755 rrmodem-psk rrmodem-olivia ft8/rrmodem-ft8 "$(DESTDIR)$(MODEMDIR)/"
+ifneq ($(SSTV_TARGET),)
+	install -m 0755 rrmodem-sstv "$(DESTDIR)$(MODEMDIR)/"
+endif
 
 clean:
-	rm -rf "$(BUILD_DIR)" rrmodem-psk rrmodem-olivia
+	rm -rf "$(BUILD_DIR)" rrmodem-psk rrmodem-olivia rrmodem-sstv
 	$(MAKE) -C ft8 clean
