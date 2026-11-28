@@ -104,6 +104,10 @@ static bool hp_connect(rr_backend_t *b, hamlib_proxy_t *p) {
    char *path = rr_backend_config_get_exp(b, "hamlib.worker-path");
    const char *worker = path && *path ? path : "/usr/libexec/rustyrig/rrhamlib";
    const char *target = device && *device ? device : "127.0.0.1:4532";
+   rr_backend_log(b, LOG_INFO, "backend.hamlib",
+      "%s: starting rrhamlib model=%d hamlib.device=%s baud=%d timeout-ms=%d worker=%s%s",
+      rr_backend_instance_alias(b), model, target, baud, timeout, worker,
+      device && *device ? "" : " (default endpoint: hamlib.device missing/empty)");
    bool opened = rr_hamlib_transport_open(&p->transport, worker, model, target,
       baud, timeout);
    p->transport_active = opened;
