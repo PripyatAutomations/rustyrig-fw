@@ -3736,6 +3736,14 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
             /* The upstream converter has its own node and counters. Do not imply that the HQ mix bus itself resamples audio. */
             node->read_only = !strcmp(node->id, "hq.mix");
          } else if (node->type == RR_AG_SINK) {
+            for(unsigned device_slot=0;device_slot<extra_audio_count;device_slot++) {
+               const rr_client_extra_audio_t *ep=&extra_audio[device_slot];
+               if (!ep->capture && !strcmp(ep->id,node->id)) {
+                  g_snprintf(node->rig,sizeof(node->rig),"Speaker: %.77s",ep->device);
+                  node->read_only=FALSE;
+                  break;
+               }
+            }
             node->rate_hz = rr_audio_engine_sample_rate(hq_engine);
             node->downstream_rate_hz = audio_device_rate_request(false);
             node->rate_requested = node->downstream_rate_hz != 0;
@@ -3783,6 +3791,21 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
             }
             continue;
          }
+
+         for(unsigned device_slot=0;device_slot<extra_audio_count;device_slot++) {
+            const rr_client_extra_audio_t *ep=&extra_audio[device_slot];
+            if (ep->capture && !strcmp(node->id,ep->id)) {
+               node->read_only=FALSE;
+               node->rate_hz=audio_device_rate_request(true);
+               node->downstream_rate_hz=16000;
+               node->channels=1;
+               node->sample_format=RR_PCM_S16LE;
+               g_snprintf(node->rig,sizeof(node->rig),"Microphone: %.76s",ep->device);
+               break;
+            }
+         }
+         if (g_str_has_prefix(node->id,"src.client.") &&
+             strcmp(node->id,"src.client.dsp0")) { continue; }
 
          if (!strcmp(node->id, "src.client.dsp0")) {
             node->read_only = TRUE;
