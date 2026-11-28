@@ -6,7 +6,9 @@
 /* Restrict inputs to bounded integer rates and escaped device identifiers. Gst's launch string parser must never treat the device as pipeline syntax. */
 static char *device_argument(const char *device) {
    if (!device || !*device || !strcmp(device, "default")) {
-      return g_strdup("device=default");
+      /* GStreamer uses the PulseAudio server's default when the property
+       * is absent. "default" is not necessarily a real PA sink name. */
+      return g_strdup("");
    }
 
    if (strlen(device) > 255 || !g_utf8_validate(device, -1, NULL)) {
