@@ -102,6 +102,24 @@ static int decode_image(const sstv_mode_t *mode,float *samples,size_t count,
    }
    return decode_pd(samples,(int)count,RATE,mode->width,mode->height,mode->component_ms,pixels);
 }
+/* Create an XDG directory hierarchy without assuming ~/.local exists.
+ * Refuse existing non-directory path components. */
+static int mkdir_tree(const char *path) {
+   if (!path || *path!='/') { return -1; }
+   char copy[PATH_MAX];
+   if (snprintf(copy,sizeof(copy),"%s",path)>=(int)sizeof(copy)) { return -1; }
+   for (char *p=copy+1;;p++) {
+      if (*p!='/' && *p!=0) { continue; }
+      char saved=*p;
+      *p=0;
+      if (*copy && mkdir(copy,0700)<0 && errno!=EEXIST) { return -1; }
+      struct stat st;
+      if (stat(copy,&st)<0 || !S_ISDIR(st.st_mode)) { return -1; }
+      *p=saved;
+      if (!saved) { break; }
+   }
+   return 0;
+}
 static int make_dir(char *out,size_t capacity) {
    const char *base=getenv("XDG_DATA_HOME");
    char fallback[PATH_MAX];
@@ -113,10 +131,9 @@ static int make_dir(char *out,size_t capacity) {
    }
    char root[PATH_MAX];
    if (snprintf(root,sizeof(root),"%s/rustyrig",base)>=(int)sizeof(root)) { return -1; }
-   if ((mkdir(base,0700)<0 && errno!=EEXIST) ||
-       (mkdir(root,0700)<0 && errno!=EEXIST) ||
+   if (mkdir_tree(base)<0 || mkdir_tree(root)<0 ||
        snprintf(out,capacity,"%s/sstv",root)>=(int)capacity ||
-       (mkdir(out,0700)<0 && errno!=EEXIST)) { return -1; }
+       mkdir_tree(out)<0) { return -1; }
    return 0;
 }
 static void publish_image(const sstv_mode_t *mode,float *samples,size_t count,
