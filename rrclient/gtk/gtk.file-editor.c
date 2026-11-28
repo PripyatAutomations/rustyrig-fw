@@ -2191,23 +2191,112 @@ static GtkWidget *client_audio_setup_panel(void) {
    return page;
 }
 
+typedef struct {
+   GtkWidget *checks[6];
+} compact_db_choices_t;
+static void compact_db_toggle_all(GtkButton *button,gpointer userdata) {
+   compact_db_choices_t *choices=userdata;
+   gboolean selected=GPOINTER_TO_INT(g_object_get_data(G_OBJECT(button),"rr-select"));
+   for(unsigned i=0;i<G_N_ELEMENTS(choices->checks);i++) {
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(choices->checks[i]),selected);
+   }
+}
+static void compact_db_category(GtkWidget *parent,const char *name,
+                                compact_db_choices_t *choices,unsigned offset,
+                                const char *const *labels,unsigned count) {
+   GtkWidget *frame=gtk_frame_new(name);
+   GtkWidget *contents=gtk_box_new(GTK_ORIENTATION_VERTICAL,3);
+   gtk_container_set_border_width(GTK_CONTAINER(contents),8);
+   gtk_container_add(GTK_CONTAINER(frame),contents);
+   for(unsigned i=0;i<count;i++) {
+      GtkWidget *check=gtk_check_button_new_with_label(labels[i]);
+      choices->checks[offset+i]=check;
+      gtk_box_pack_start(GTK_BOX(contents),check,FALSE,FALSE,0);
+   }
+   gtk_box_pack_start(GTK_BOX(parent),frame,FALSE,FALSE,4);
+}
 static void on_compact_db_button(GtkButton *button,gpointer userdata) {
    (void)userdata;
    GtkWidget *top=gtk_widget_get_toplevel(GTK_WIDGET(button));
    GtkWindow *parent=GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL;
-   GtkWidget *confirm=gtk_message_dialog_new(parent,
-      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,GTK_MESSAGE_QUESTION,
-      GTK_BUTTONS_NONE,"Compact client.db? Existing settings and saved routes are preserved.");
-   gtk_dialog_add_buttons(GTK_DIALOG(confirm),"_Cancel",GTK_RESPONSE_CANCEL,
-      "_Compact",GTK_RESPONSE_ACCEPT,NULL);
-   gboolean accepted=gtk_dialog_run(GTK_DIALOG(confirm))==GTK_RESPONSE_ACCEPT;
-   gtk_widget_destroy(confirm);
+   GtkWidget *dialog=gtk_dialog_new_with_buttons("Compact client database",parent,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Cancel",GTK_RESPONSE_CANCEL,"_Compact DB",GTK_RESPONSE_ACCEPT,NULL);
+   gtk_window_set_default_size(GTK_WINDOW(dialog),480,420);
+   GtkWidget *area=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);
+   gtk_widget_set_vexpand(scroll,TRUE);
+   gtk_box_pack_start(GTK_BOX(area),scroll,TRUE,TRUE,4);
+   GtkWidget *body=gtk_box_new(GTK_ORIENTATION_VERTICAL,6);
+   gtk_container_set_border_width(GTK_CONTAINER(body),10);
+   gtk_container_add(GTK_CONTAINER(scroll),body);
+   GtkWidget *description=gtk_label_new(
+      "VACUUM always reclaims free SQLite pages. Check any records you also want "
+      "to expire. All boxes start unchecked; temporary offline devices and their "
+      "connections are never deleted automatically.");
+   gtk_label_set_xalign(GTK_LABEL(description),0);
+   gtk_label_set_line_wrap(GTK_LABEL(description),TRUE);
+   gtk_box_pack_start(GTK_BOX(body),description,FALSE,FALSE,4);
+   compact_db_choices_t choices={0};
+   const char *ui_labels[]={
+      "All saved window positions, sizes, and zoom",
+      "Saved patchbay block positions (not connections)"
+   };
+   compact_db_category(body,"UI State",&choices,0,ui_labels,G_N_ELEMENTS(ui_labels));
+   const char *audio_labels[]={
+      "All named audio routing presets",
+      "All saved secondary microphone-to-TX connections"
+   };
+   compact_db_category(body,"Audio",&choices,2,audio_labels,G_N_ELEMENTS(audio_labels));
+   const char *sdr_labels[]={
+      "Unreachable/unknown SDR status older than 90 days",
+      "SDR connection history older than 180 days (favorites preserved)"
+   };
+   compact_db_category(body,"SDR",&choices,4,sdr_labels,G_N_ELEMENTS(sdr_labels));
+   GtkWidget *bulk=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,5);
+   GtkWidget *all=gtk_button_new_with_label("+ All");
+   GtkWidget *none=gtk_button_new_with_label("− All");
+   g_object_set_data(G_OBJECT(all),"rr-select",GINT_TO_POINTER(1));
+   g_signal_connect(all,"clicked",G_CALLBACK(compact_db_toggle_all),&choices);
+   g_signal_connect(none,"clicked",G_CALLBACK(compact_db_toggle_all),&choices);
+   gtk_box_pack_start(GTK_BOX(bulk),all,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(bulk),none,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(body),bulk,FALSE,FALSE,6);
+   gtk_widget_show_all(dialog);
+   gboolean accepted=gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT;
+   unsigned flags=0;
+   const unsigned bits[]={
+      RR_DB_CLEAN_UI_WINDOWS,RR_DB_CLEAN_UI_LAYOUT,
+      RR_DB_CLEAN_AUDIO_PRESETS,RR_DB_CLEAN_AUDIO_ROUTES,
+      RR_DB_CLEAN_SDR_STATUS,RR_DB_CLEAN_SDR_HISTORY
+   };
+   if (accepted) {
+      for(unsigned i=0;i<G_N_ELEMENTS(bits);i++) {
+         if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(choices.checks[i]))) {
+            flags|=bits[i];
+         }
+      }
+   }
+   gtk_widget_destroy(dialog);
    if (!accepted) { return; }
+   if (flags) {
+      GtkWidget *confirm=gtk_message_dialog_new(parent,
+         GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+         GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,
+         "Delete selected saved records and compact the database? This cannot be undone without a backup.");
+      gtk_dialog_add_buttons(GTK_DIALOG(confirm),"_Cancel",GTK_RESPONSE_CANCEL,
+         "_Delete selected records",GTK_RESPONSE_ACCEPT,NULL);
+      accepted=gtk_dialog_run(GTK_DIALOG(confirm))==GTK_RESPONSE_ACCEPT;
+      gtk_widget_destroy(confirm);
+      if (!accepted) { return; }
+   }
    gint64 before=0,after=0;
    char *reason=NULL;
-   gboolean ok=rrclient_database_compact(&before,&after,&reason);
-   gchar *message=ok?g_strdup_printf("Database compacted: %" G_GINT64_FORMAT
-      " KiB to %" G_GINT64_FORMAT " KiB.",before/1024,after/1024):
+   gboolean ok=rrclient_database_compact_selected(flags,&before,&after,&reason);
+   gchar *message=ok?g_strdup_printf(
+      "Database compacted: %" G_GINT64_FORMAT " KiB to %" G_GINT64_FORMAT " KiB.",
+      before/1024,after/1024):
       g_strdup_printf("Unable to compact client.db: %s",reason?reason:"Unknown error");
    GtkWidget *done=gtk_message_dialog_new(parent,
       GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
