@@ -60,6 +60,7 @@ Description: Remote SDR bridge host and KiwiSDR module for RustyRig
  SDR reception without requiring the GTK client.
 
 Package: rustyrig-server
+Build-Profiles: <!pkg.rustyrig.client-only>
 Architecture: any
 Pre-Depends: adduser
 Depends: rustyrig-common (= ${binary:Version}), acl, debconf, jq, sqlite3, python3, rustyrig-fwdsp (= ${binary:Version}), ${shlibs:Depends}, ${misc:Depends}
@@ -69,6 +70,7 @@ Description: RustyRig server
  Backend server for remote radio operation.
 
 Package: rustyrig-client
+Build-Profiles: <!pkg.rustyrig.server-only>
 Architecture: any
 Pre-Depends: adduser
 Depends: hamradio-files, rustyrig-common (= ${binary:Version}), acl, debconf, rustyrig-fwdsp (= ${binary:Version}), ${shlibs:Depends}, ${misc:Depends}
@@ -79,6 +81,7 @@ Description: RustyRig client
  in rustyrig-client-gtk as a loadable module.
 
 Package: rustyrig-client-gtk
+Build-Profiles: <!pkg.rustyrig.server-only>
 Architecture: any
 Depends: rustyrig-client (= ${binary:Version}), extra-xdg-menus, ${shlibs:Depends}, ${misc:Depends}
 Description: RustyRig GTK client module
@@ -87,6 +90,7 @@ Description: RustyRig GTK client module
  client's [modules] configuration.
 
 Package: gmatrix
+Build-Profiles: <!pkg.rustyrig.server-only>
 Architecture: any
 Provides: rrclient-screensaver
 Depends: ${shlibs:Depends}, ${misc:Depends}
@@ -108,6 +112,7 @@ Description: Rusty Rigs shared audio processing engine
  the shared DSP pipeline manager library, and development headers.
 
 Package: rustyrig-server-gpsd
+Build-Profiles: <!pkg.rustyrig.client-only>
 Architecture: any
 Depends: rustyrig-server (= ${binary:Version}), ${shlibs:Depends}, ${misc:Depends}
 Description: GPSD receiver module for RustyRig server
@@ -115,6 +120,7 @@ Description: GPSD receiver module for RustyRig server
  /usr/lib/rustyrig/modules/rrserver. Enable rrserver-gpsd in [modules].
 
 Package: rustyrig-server-hamlib
+Build-Profiles: <!pkg.rustyrig.client-only>
 Architecture: any
 Depends: rustyrig-server (= ${binary:Version}), ${shlibs:Depends}, ${misc:Depends}
 Description: Isolated Hamlib worker and legacy backend for RustyRig
