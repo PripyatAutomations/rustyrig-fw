@@ -5,6 +5,7 @@
 #include <rrclient/database.h>
 #include <rrclient/cmd.h>
 #include <rrclient/audio.h>
+#include <rrclient/logic.model.h>
 #include <rrclient/sercom.h>
 #include <rrclient/vrig.audio.h>
 #include <rrclient/local.modem.h>
@@ -832,8 +833,128 @@ static rrs_value_t *native_vrig_audio(rrs_vm_t *vm,int argc,const rrs_value_t *c
    rr_vrig_audio_request(&req);
    return rrs_boolean(true);
 }
+/* Script operations share the exact Boolean graph edited by GTK and TUI.
+ * These functions do not create a second script-owned graph. */
+static rrs_value_t *native_routing_logic(rrs_vm_t *vm,int argc,
+                                         const rrs_value_t *const args[],void *userdata) {
+   unsigned op=GPOINTER_TO_UINT(userdata);
+   rr_logic_model_init();
+   if (!rr_logic_model) {
+      rrs_vm_raise(vm,"Routing graph is unavailable");
+      return NULL;
+   }
+   if (op==1) {
+      /* routing.logic.create("AND"|"OR"|...|"TRUE"|"FALSE") -> block id */
+      if (argc!=1 || rrs_value_type(args[0])!=RRS_STRING) {
+         rrs_vm_raise(vm,"routing.logic.create(kind)");
+         return NULL;
+      }
+      const char *kind=rrs_value_string(args[0]);
+      gate_view_t *b=NULL;
+      if (!strcmp(kind,"TRUE") || !strcmp(kind,"FALSE")) {
+         b=rr_logic_add(RR_GATE_AND,0,true,!strcmp(kind,"TRUE"));
+      } else {
+         rr_gate_kind_t gate;
+         if (!rr_gate_kind_parse(kind,&gate)) {
+            rrs_vm_raise(vm,"Unknown logic gate kind");
+            return NULL;
+         }
+         b=rr_logic_add(gate,gate==RR_GATE_NOT?1:2,false,false);
+      }
+      if (!b) {
+         rrs_vm_raise(vm,"Unable to add logic block");
+         return NULL;
+      }
+      return rrs_string(b->id);
+   }
+   if (op==2 || op==3) {
+      /* routing.logic.connect(from, to, input_pin_number) */
+      if (argc!=3 || rrs_value_type(args[0])!=RRS_STRING ||
+          rrs_value_type(args[1])!=RRS_STRING ||
+          rrs_value_type(args[2])!=RRS_INT ||
+          rrs_value_int(args[2])<0 || rrs_value_int(args[2])>=32) {
+         rrs_vm_raise(vm,"routing.logic.connect/disconnect(from, to, input 0..31)");
+         return NULL;
+      }
+      const char *from=rrs_value_string(args[0]);
+      const char *to=rrs_value_string(args[1]);
+      unsigned pin=(unsigned)rrs_value_int(args[2]);
+      if (op==2) {
+         return rrs_boolean(rr_logic_connect(from,to,pin,TRUE));
+      }
+      for (unsigned i=0;i<rr_logic_wire_count;i++) {
+         if (!strcmp(rr_logic_wires[i].from,from) &&
+             !strcmp(rr_logic_wires[i].to,to) && rr_logic_wires[i].pin==pin) {
+            return rrs_boolean(rr_logic_disconnect_index(i));
+         }
+      }
+      return rrs_boolean(false);
+   }
+   if (op==4 || op==5 || op==6 || op==7) {
+      if (argc<1 || rrs_value_type(args[0])!=RRS_STRING) {
+         rrs_vm_raise(vm,"Expected logic block id");
+         return NULL;
+      }
+      const char *id=rrs_value_string(args[0]);
+      gate_view_t *b=rr_logic_find(id);
+      if (!b) { return rrs_boolean(false); }
+      if (op==4) {
+         if (argc!=3) {
+            rrs_vm_raise(vm,"routing.logic.move(id, x, y)");
+            return NULL;
+         }
+         double x=0,y=0;
+         if (!native_routing_number(args[1],&x) ||
+             !native_routing_number(args[2],&y) ||
+             x<0 || x>100000 || y<0 || y>100000) {
+            rrs_vm_raise(vm,"Expected finite graph coordinates 0..100000");
+            return NULL;
+         }
+         b->x=x;b->y=y;
+         rr_logic_save();
+         return rrs_boolean(true);
+      }
+      if (op==5) {
+         if (argc!=1) {
+            rrs_vm_raise(vm,"routing.logic.remove(id)");
+            return NULL;
+         }
+         return rrs_boolean(rr_logic_remove(id));
+      }
+      if (op==6) {
+         if (argc!=2 || !b->constant || rrs_value_type(args[1])!=RRS_BOOL) {
+            rrs_vm_raise(vm,"routing.logic.set(id, boolean) requires a constant block");
+            return NULL;
+         }
+         bool level=rrs_value_bool(args[1]);
+         if (!rr_control_graph_source_set(rr_logic_model,id,true,level)) {
+            return rrs_boolean(false);
+         }
+         b->level=level;
+         rr_logic_save();
+         return rrs_boolean(true);
+      }
+      if (argc!=1) {
+         rrs_vm_raise(vm,"routing.logic.state(id)");
+         return NULL;
+      }
+      bool valid=false,high=false;
+      if (!rr_logic_output(id,&valid,&high)) { return rrs_null(); }
+      return valid ? rrs_boolean(high) : rrs_null();
+   }
+   rrs_vm_raise(vm,"Unknown logic routing operation");
+   return NULL;
+}
+
 static bool register_window_api(rrs_vm_t *vm) {
-   return rrs_vm_register_native(vm,"routing.vrig.audio",native_vrig_audio,NULL) &&
+   return rrs_vm_register_native(vm,"routing.logic.create",native_routing_logic,GINT_TO_POINTER(1)) &&
+      rrs_vm_register_native(vm,"routing.logic.connect",native_routing_logic,GINT_TO_POINTER(2)) &&
+      rrs_vm_register_native(vm,"routing.logic.disconnect",native_routing_logic,GINT_TO_POINTER(3)) &&
+      rrs_vm_register_native(vm,"routing.logic.move",native_routing_logic,GINT_TO_POINTER(4)) &&
+      rrs_vm_register_native(vm,"routing.logic.remove",native_routing_logic,GINT_TO_POINTER(5)) &&
+      rrs_vm_register_native(vm,"routing.logic.set",native_routing_logic,GINT_TO_POINTER(6)) &&
+      rrs_vm_register_native(vm,"routing.logic.state",native_routing_logic,GINT_TO_POINTER(7)) &&
+      rrs_vm_register_native(vm,"routing.vrig.audio",native_vrig_audio,NULL) &&
       rrs_vm_register_native(vm,"command.run",native_client_command,NULL) &&
       rrs_vm_register_native(vm,"sdr.connect_favorite",native_sdr_favorite,NULL) &&
       rrs_vm_register_native(vm,"sdr.parse",native_sdr_args,NULL) &&
