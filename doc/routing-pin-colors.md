@@ -64,3 +64,7 @@ It resets user-positioned graph blocks without modifying the actual
 audio connections. Regular graph refreshes leave manually pinned
 positions alone. **Snap** applies one displacement to the whole group,
 so selected blocks keep their relative spacing.
+
+## Signal gate contract
+
+The shared `rrclient/signal.gate.h` contract distinguishes payload type from semantic role (PTT/COS). A signal gate forwards a valid input unchanged only when its enable is valid and asserted. Closed gates invalidate the output rather than queueing data for later release. PCM consumers render silence, numeric consumers use their configured fallback, and Boolean consumers deassert on invalid input. Physical PTT authorization remains outside the gate. This primitive is groundwork; it is not yet registered as a patchable block in either frontend.
