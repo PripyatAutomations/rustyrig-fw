@@ -135,9 +135,7 @@ static void stop_one(unsigned index) {
 }
 
 static const char *worker_path(const char *engine) {
-   const char *exe = !strcmp(engine, "psk") ? "rrmodem-psk" :
-      !strcmp(engine, "olivia") ? "rrmodem-olivia" :
-      !strcmp(engine, "sstv") ? "rrmodem-sstv" : "rrmodem-ft8";
+   const char *exe = !strcmp(engine, "psk") ? "rrmodem-psk" : !strcmp(engine, "olivia") ? "rrmodem-olivia" : "rrmodem-ft8";
    static char candidate[256];
    snprintf(candidate, sizeof(candidate), "/usr/libexec/rustyrig/modems/%s", exe);
 
@@ -625,7 +623,7 @@ static bool start_one(const rr_local_modem_request_t *req) {
    }
    const char *engine = req->engine;
 
-   if (strcmp(engine, "psk") && strcmp(engine, "olivia") && strcmp(engine, "ft8") && strcmp(engine, "sstv")) {
+   if (strcmp(engine, "psk") && strcmp(engine, "olivia") && strcmp(engine, "ft8")) {
       g_strlcpy(last_status, "Unknown decoder engine", sizeof(last_status));
 
       return false;
@@ -706,7 +704,7 @@ static bool start_one(const rr_local_modem_request_t *req) {
    d->text_len = 0;
    d->text[0] = 0;
    d->tx_target[0] = d->ptt_target[0] = 0;
-   d->tx_enabled = req->tx_enabled && strcmp(engine, "ft8") != 0 && strcmp(engine, "sstv") != 0;
+   d->tx_enabled = req->tx_enabled && strcmp(engine, "ft8") != 0;
    d->ptt_owned = d->tx_running = d->tx_was_allowed = false;
    d->stream_active = d->stream_worker_started = d->stream_ending = false;
    d->stream_len = 0;
@@ -871,7 +869,7 @@ static void request_received(const rr_event_message_t *message, void *unused) {
          g_mutex_lock(&decoder_lock);
 
          if (d->active) {
-            d->tx_enabled = req->tx_enabled && strcmp(d->engine, "ft8") != 0 && strcmp(d->engine, "sstv") != 0;
+            d->tx_enabled = req->tx_enabled && strcmp(d->engine, "ft8") != 0;
             d->tx_was_allowed = false;
 
             if (!d->tx_enabled) {
@@ -1086,13 +1084,12 @@ bool cmd_local_modem(int argc, char **argv) {
       g_strlcpy(req.source, argv[3], sizeof(req.source));
       const bool psk = !strcmp(req.engine, "psk");
       const bool ft8 = !strcmp(req.engine, "ft8");
-      const bool sstv = !strcmp(req.engine, "sstv");
-      g_strlcpy(req.option, argc >= 5 ? argv[4] : (psk ? "BPSK31" : (ft8 || sstv) ? "" : "8"), sizeof(req.option));
-      req.value = argc >= 6 ? (unsigned)atoi(argv[5]) : (psk ? 1500u : (ft8 || sstv) ? 0u : 500u);
+      g_strlcpy(req.option, argc >= 5 ? argv[4] : (psk ? "BPSK31" : ft8 ? "" : "8"), sizeof(req.option));
+      req.value = argc >= 6 ? (unsigned)atoi(argv[5]) : (psk ? 1500u : ft8 ? 0u : 500u);
 
       return !start_one(&req);
    }
-   ui_print(NULL, "Usage: /modem [gui] | list | status | stop <slot> | start <psk|olivia|ft8|sstv> <stream> [mode|tones] [carrier|bandwidth] [slot]");
+   ui_print(NULL, "Usage: /modem [gui] | list | status | stop <slot> | start <psk|olivia|ft8> <stream> [mode|tones] [carrier|bandwidth] [slot]");
 
    return true;
 }
