@@ -1682,8 +1682,10 @@ static void decoder_update_listener(void) {
       if (decoder_listening) { rr_af_spectrum_listen(false); }
       decoder_listening=wanted;
       decoder_pending=0;decoder_count=decoder_head=0;decoder_max_hz=0;
-      decoders[slot?slot-1:0].view_low_hz=0;
-      if (slot) { decoders[slot-1].zoom=0; }
+      if (slot) {
+         decoders[slot-1].view_low_hz=0;
+         decoders[slot-1].zoom=0;
+      }
       g_strlcpy(decoder_af_source,source,sizeof(decoder_af_source));
       if (wanted) { rr_af_spectrum_listen(true); }
    }
