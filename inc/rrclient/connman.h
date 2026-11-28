@@ -73,6 +73,7 @@ extern const char *rrclient_connection_iter(unsigned index);
 extern int rrclient_connection_state(const char *name);
 extern bool rrclient_connection_select(const char *name);
 extern bool rrclient_connection_cycle(void);
+extern bool rrclient_connection_cycle_reverse(void);
 extern bool rrclient_connection_cycle_status(bool status_active);
 extern const char *rrclient_window_name(const char *room);
 extern const char *rrclient_window_find_for_connection(const rrconn_t *connection, const char *room);
