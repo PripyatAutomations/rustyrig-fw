@@ -1138,6 +1138,17 @@ static void spectrum_selector_fade(GtkWidget *widget) {
    gtk_widget_set_opacity(widget, 0.36);
 }
 
+static void af_corner_zoom(GtkButton *button,gpointer data) {
+   spectrum_panel_t *p=data;
+   bool inward=GPOINTER_TO_INT(g_object_get_data(G_OBJECT(button),"rr-zoom-in"));
+   unsigned current=p->zoom?p->zoom:2;
+   unsigned next=inward?MIN(8u,current*2):MAX(1u,current/2);
+   if (next==current) { return; }
+   p->zoom=next;
+   p->pan_hz=0.;
+   gtk_widget_queue_draw(p->drawing);
+}
+
 GtkWidget *rr_gtk_spectrum_panel_new(const char *server, const char *room) {
    spectrum_panel_t *p = g_new0(spectrum_panel_t, 1);
    p->server = g_strdup(server ? server : "");
@@ -1194,6 +1205,22 @@ GtkWidget *rr_gtk_spectrum_panel_new(const char *server, const char *room) {
    gtk_widget_set_margin_end(gain_row, 3);
    spectrum_selector_fade(gain_row);
    gtk_overlay_add_overlay(GTK_OVERLAY(overlay), gain_row);
+
+   GtkWidget *af_zoom_controls=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,2);
+   GtkWidget *af_zoom_out=gtk_button_new_with_label("−");
+   GtkWidget *af_zoom_in=gtk_button_new_with_label("+");
+   gtk_widget_set_tooltip_text(af_zoom_out,"Zoom AF waterfall out");
+   gtk_widget_set_tooltip_text(af_zoom_in,"Zoom AF waterfall in");
+   g_object_set_data(G_OBJECT(af_zoom_in),"rr-zoom-in",GINT_TO_POINTER(1));
+   gtk_box_pack_start(GTK_BOX(af_zoom_controls),af_zoom_out,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(af_zoom_controls),af_zoom_in,FALSE,FALSE,0);
+   gtk_widget_set_halign(af_zoom_controls,GTK_ALIGN_END);
+   gtk_widget_set_valign(af_zoom_controls,GTK_ALIGN_END);
+   gtk_widget_set_margin_end(af_zoom_controls,4);
+   gtk_widget_set_margin_bottom(af_zoom_controls,4);
+   gtk_overlay_add_overlay(GTK_OVERLAY(overlay),af_zoom_controls);
+   g_signal_connect(af_zoom_out,"clicked",G_CALLBACK(af_corner_zoom),p);
+   g_signal_connect(af_zoom_in,"clicked",G_CALLBACK(af_corner_zoom),p);
 
    g_signal_connect(p->drawing, "draw", G_CALLBACK(draw_spectrum), p);
    g_signal_connect(p->drawing, "button-press-event", G_CALLBACK(af_click), p);
@@ -2160,6 +2187,14 @@ static void rf_destroy(gpointer data) {
    g_free(p);
 }
 
+static void rf_corner_zoom(GtkButton *button,gpointer data) {
+   rf_strip_t *p=data;
+   GdkEventScroll event={0};
+   event.direction=GPOINTER_TO_INT(g_object_get_data(G_OBJECT(button),"rr-zoom-in"))
+      ? GDK_SCROLL_UP : GDK_SCROLL_DOWN;
+   rf_scroll(p->drawing,&event,p);
+}
+
 GtkWidget *rr_gtk_rf_spectrum_new(void) {
    rf_strip_t *p = g_new0(rf_strip_t, 1);
    p->rf_enabled = true;
@@ -2198,6 +2233,21 @@ GtkWidget *rr_gtk_rf_spectrum_new(void) {
    gtk_widget_set_margin_top(p->gain, 24);
    gtk_widget_set_tooltip_text(p->gain, "RF waterfall display gain (dB); does not alter receiver gain");
    gtk_overlay_add_overlay(GTK_OVERLAY(overlay), p->gain);
+   GtkWidget *rf_zoom_controls=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,2);
+   GtkWidget *rf_zoom_out=gtk_button_new_with_label("−");
+   GtkWidget *rf_zoom_in=gtk_button_new_with_label("+");
+   gtk_widget_set_tooltip_text(rf_zoom_out,"Zoom RF waterfall out");
+   gtk_widget_set_tooltip_text(rf_zoom_in,"Zoom RF waterfall in");
+   g_object_set_data(G_OBJECT(rf_zoom_in),"rr-zoom-in",GINT_TO_POINTER(1));
+   gtk_box_pack_start(GTK_BOX(rf_zoom_controls),rf_zoom_out,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(rf_zoom_controls),rf_zoom_in,FALSE,FALSE,0);
+   gtk_widget_set_halign(rf_zoom_controls,GTK_ALIGN_END);
+   gtk_widget_set_valign(rf_zoom_controls,GTK_ALIGN_END);
+   gtk_widget_set_margin_end(rf_zoom_controls,4);
+   gtk_widget_set_margin_bottom(rf_zoom_controls,4);
+   gtk_overlay_add_overlay(GTK_OVERLAY(overlay),rf_zoom_controls);
+   g_signal_connect(rf_zoom_out,"clicked",G_CALLBACK(rf_corner_zoom),p);
+   g_signal_connect(rf_zoom_in,"clicked",G_CALLBACK(rf_corner_zoom),p);
    g_object_set_data_full(G_OBJECT(overlay), "rr-rf-spectrum", p, rf_destroy);
    g_signal_connect(drawing, "draw", G_CALLBACK(rf_draw), p);
    g_signal_connect(drawing, "scroll-event", G_CALLBACK(rf_scroll), p);
