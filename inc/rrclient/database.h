@@ -42,6 +42,8 @@ bool rrclient_database_config_overlay_into(dict *target);
 /* Persistent UI preferences, independent of rrclient.cfg save prompts. */
 char *rrclient_database_setting_get(const char *key);
 bool rrclient_database_setting_set(const char *key, const char *value);
+/* Enumerate saved prefix keys without exposing the SQLite handle. */
+void rrclient_database_setting_foreach_prefix(const char *prefix,void (*callback)(const char *,const char *,void *),void *user);
 /* GUI-owned geometry preferences, coalesced by key. */
 bool rrclient_database_setting_defer(const char *key,const char *value);
 char *rrclient_database_normalize_url(const char *url);
