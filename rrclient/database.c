@@ -1161,6 +1161,21 @@ char *rrclient_database_setting_get(const char *key) {
    return value;
 }
 
+void rrclient_database_setting_foreach_prefix(const char *prefix,
+      void (*callback)(const char *,const char *,void *),void *user) {
+   if (!client_db || !prefix || !*prefix || !callback) { return; }
+   sqlite3_stmt *stmt=NULL;
+   if (sqlite3_prepare_v2(client_db,
+         "SELECT key,value FROM client_settings WHERE substr(key,1,length(?1))=?1 ORDER BY key",
+         -1,&stmt,NULL)!=SQLITE_OK) { return; }
+   sqlite3_bind_text(stmt,1,prefix,-1,SQLITE_TRANSIENT);
+   while(sqlite3_step(stmt)==SQLITE_ROW) {
+      const char *key=(const char *)sqlite3_column_text(stmt,0);
+      const char *value=(const char *)sqlite3_column_text(stmt,1);
+      if (key && value) { callback(key,value,user); }
+   }
+   sqlite3_finalize(stmt);
+}
 bool rrclient_database_setting_set(const char *key, const char *value) {
    if (!client_db || !key || !*key || !value) {
       return false;
