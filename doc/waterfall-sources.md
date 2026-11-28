@@ -78,6 +78,12 @@ capability and the operator has a resource grant; AF clicks display audio
 frequency or configure a separately authorized audio filter. Never interpret
 an AF bin as an absolute RF tune request.
 
+In the TUI local SDR waterfall, single-click requests a frequency tune;
+mouse-wheel zoom stays centered near the pointer, and Ctrl+Plus/Minus
+zooms around the current tuning. Double-click has no dedicated zoom action.
+The TUI leaves ordinary Tab for widget navigation instead of overloading
+mouse clicking with zoom behavior.
+
 ## Backend responsibilities
 
 - `rrbridge-kiwi` may open a separate `W/F` connection when there is demand,
