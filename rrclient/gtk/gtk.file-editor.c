@@ -21,6 +21,7 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <gtk/gtk.h>
+#include <pulse/pulseaudio.h>
 #include <gio/gio.h>
 #include <librustyaxe/core.h>
 #include <librustyaxe/config.h>
@@ -1908,173 +1909,236 @@ static GtkWidget *watched_calls_panel(void) {
    return panel;
 }
 
-/* Simple client sound device settings; the configured pipeline remains authoritative until the operator explicitly selects Generated. */
+/* Native PulseAudio/PipeWire-Pulse device discovery; the lists contain
+ * stable PA names, never card indexes which change when devices hotplug. */
 typedef struct {
-   GtkWidget *mode, *capture, *playback, *capture_rate, *playback_rate;
+   GtkWidget *mode,*capture,*playback,*capture_rate,*playback_rate,*status;
 } client_audio_setup_t;
-static void client_audio_setup_free(gpointer data) {
-   g_free(data);
-}
-
+typedef struct {
+   pa_mainloop *loop;
+   pa_context *context;
+   GtkWidget *capture,*playback;
+   unsigned pending;
+} client_audio_scan_t;
+static void client_audio_setup_free(gpointer data) { g_free(data); }
 static const char *client_audio_rate_value(GtkWidget *combo) {
-   const char *rate = gtk_combo_box_get_active_id(GTK_COMBO_BOX(combo));
-
-   return rate ? rate : "auto";
+   const char *rate=gtk_combo_box_get_active_id(GTK_COMBO_BOX(combo));
+   return rate?rate:"auto";
 }
-
-static void client_audio_setup_preview(GtkButton *button, gpointer user) {
-   client_audio_setup_t *ui = user;
-   const char *cap = client_audio_rate_value(ui->capture_rate);
-   const char *play = client_audio_rate_value(ui->playback_rate);
-   unsigned capture_hz = !strcmp(cap, "44100") ? 44100 : 48000;
-   unsigned playback_hz = !strcmp(play, "44100") ? 44100 : 48000;
-   rr_pipeline_recipe_t in = {
-      .endpoint = RR_PIPELINE_CAPTURE_MONO, .device_rate_hz = capture_hz,
-      .pcm_rate_hz = 16000,
-      .device = gtk_entry_get_text(GTK_ENTRY(ui->capture))
-   };
-   rr_pipeline_recipe_t out = {
-      .endpoint = RR_PIPELINE_PLAYBACK_STEREO, .device_rate_hz = playback_hz,
-      .pcm_rate_hz = playback_hz,
-      .device = gtk_entry_get_text(GTK_ENTRY(ui->playback))
-   };
-   char *src = rr_pipeline_recipe_compile(&in);
-   char *sink = rr_pipeline_recipe_compile(&out);
-   GtkWidget *parent = gtk_widget_get_toplevel(GTK_WIDGET(button));
-   GtkWidget *dialog = gtk_dialog_new_with_buttons("Generated pipeline preview", GTK_IS_WINDOW(parent) ? GTK_WINDOW(parent) : NULL, GTK_DIALOG_MODAL |
-      GTK_DIALOG_DESTROY_WITH_PARENT, "_Close", GTK_RESPONSE_CLOSE, NULL);
-   gtk_window_set_default_size(GTK_WINDOW(dialog), 690, 390);
-   GtkWidget *content = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
-   GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
-   gtk_widget_set_vexpand(scroll, TRUE);
-   GtkWidget *view = gtk_text_view_new();
-   gtk_text_view_set_editable(GTK_TEXT_VIEW(view), FALSE);
-   gtk_text_view_set_cursor_visible(GTK_TEXT_VIEW(view), FALSE);
-   gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(view), GTK_WRAP_WORD_CHAR);
-   char *preview = src && sink ?
-      g_strdup_printf("Microphone:\n%s\n\nSpeakers:\n%s\n\n"
-      "These pipelines run only inside fwdsp after restarting rrclient.", src, sink) : g_strdup("Invalid audio device name or rate. No changes were applied.");
-   gtk_text_buffer_set_text(gtk_text_view_get_buffer(GTK_TEXT_VIEW(view)), preview, -1);
-   gtk_container_add(GTK_CONTAINER(scroll), view);
-   gtk_box_pack_start(GTK_BOX(content), scroll, TRUE, TRUE, 6);
-   gtk_widget_show_all(dialog);
+static gboolean client_audio_name_present(GtkWidget *list,const char *name) {
+   GList *rows=gtk_container_get_children(GTK_CONTAINER(list));
+   gboolean found=FALSE;
+   for(GList *it=rows;it;it=it->next) {
+      GtkWidget *check=gtk_bin_get_child(GTK_BIN(it->data));
+      if(!g_strcmp0(g_object_get_data(G_OBJECT(check),"pa-name"),name)) { found=TRUE;break; }
+   }
+   g_list_free(rows);
+   return found;
+}
+static gboolean client_audio_saved_has(const char *saved,const char *name) {
+   if(!saved||!*saved||!name) { return FALSE; }
+   gchar **names=g_strsplit(saved,";",-1);
+   gboolean found=FALSE;
+   for(unsigned i=0;names[i];i++) {
+      if(!strcmp(names[i],name)) { found=TRUE;break; }
+   }
+   g_strfreev(names);
+   return found;
+}
+static void client_audio_add(GtkWidget *list,const char *name,const char *description,
+                             const char *saved,gboolean selected) {
+   if(!name||!*name||client_audio_name_present(list,name)) { return; }
+   GtkWidget *check=gtk_check_button_new_with_label(description&&*description?description:name);
+   gtk_widget_set_tooltip_text(check,name);
+   g_object_set_data_full(G_OBJECT(check),"pa-name",g_strdup(name),g_free);
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(check),
+      client_audio_saved_has(saved,name) || (!saved && selected));
+   GtkWidget *row=gtk_list_box_row_new();
+   gtk_container_add(GTK_CONTAINER(row),check);
+   gtk_list_box_insert(GTK_LIST_BOX(list),row,-1);
+   gtk_widget_show_all(row);
+}
+static void client_audio_clear(GtkWidget *list) {
+   GList *rows=gtk_container_get_children(GTK_CONTAINER(list));
+   for(GList *it=rows;it;it=it->next) { gtk_widget_destroy(GTK_WIDGET(it->data)); }
+   g_list_free(rows);
+}
+static gchar *client_audio_collect(GtkWidget *list) {
+   GString *selection=g_string_new("");
+   GList *rows=gtk_container_get_children(GTK_CONTAINER(list));
+   for(GList *it=rows;it;it=it->next) {
+      GtkWidget *check=gtk_bin_get_child(GTK_BIN(it->data));
+      if(!gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(check))) { continue; }
+      const char *name=g_object_get_data(G_OBJECT(check),"pa-name");
+      if(!name) { continue; }
+      if(selection->len) { g_string_append_c(selection,';'); }
+      g_string_append(selection,name);
+   }
+   g_list_free(rows);
+   return g_string_free(selection,FALSE);
+}
+static void client_audio_source_info(pa_context *ctx,const pa_source_info *info,
+                                      int eol,void *userdata) {
+   (void)ctx;
+   client_audio_scan_t *scan=userdata;
+   if(eol) { if(scan->pending) { scan->pending--; }return; }
+   if(!info||info->monitor_of_sink!=PA_INVALID_INDEX) { return; }
+   const char *saved=cfg_get("audio.capture-devices");
+   char *label=g_strdup_printf("%s (%s)",info->description?info->description:info->name,info->name);
+   client_audio_add(scan->capture,info->name,label,saved,
+                    !g_strcmp0(info->name,cfg_get("audio.capture-device")));
+   g_free(label);
+}
+static void client_audio_sink_info(pa_context *ctx,const pa_sink_info *info,
+                                    int eol,void *userdata) {
+   (void)ctx;
+   client_audio_scan_t *scan=userdata;
+   if(eol) { if(scan->pending) { scan->pending--; }return; }
+   if(!info) { return; }
+   const char *saved=cfg_get("audio.playback-devices");
+   char *label=g_strdup_printf("%s (%s)",info->description?info->description:info->name,info->name);
+   client_audio_add(scan->playback,info->name,label,saved,
+                    !g_strcmp0(info->name,cfg_get("audio.playback-device")));
+   g_free(label);
+}
+static void client_audio_keep_missing(GtkWidget *list,const char *saved) {
+   if(!saved||!*saved) { return; }
+   gchar **names=g_strsplit(saved,";",-1);
+   for(unsigned i=0;names[i];i++) {
+      if(!*names[i]||client_audio_name_present(list,names[i])) { continue; }
+      gchar *label=g_strdup_printf("%s (unavailable)",names[i]);
+      client_audio_add(list,names[i],label,saved,FALSE);
+      g_free(label);
+   }
+   g_strfreev(names);
+}
+static void client_audio_setup_refresh(GtkButton *button,gpointer userdata) {
+   (void)button;
+   client_audio_setup_t *ui=userdata;
+   gchar *prior_capture=client_audio_collect(ui->capture);
+   gchar *prior_playback=client_audio_collect(ui->playback);
+   const char *saved_cap=*prior_capture?prior_capture:cfg_get("audio.capture-devices");
+   const char *saved_play=*prior_playback?prior_playback:cfg_get("audio.playback-devices");
+   client_audio_clear(ui->capture);
+   client_audio_clear(ui->playback);
+   client_audio_add(ui->capture,"none","None (no microphone opened)",saved_cap,FALSE);
+   client_audio_add(ui->capture,"src.pink","Pink noise (src.pink)",saved_cap,FALSE);
+   client_audio_add(ui->capture,"src.tone","600 Hz tone (src.tone)",saved_cap,FALSE);
+   client_audio_add(ui->playback,"none","None (no speaker opened)",saved_play,FALSE);
+   client_audio_scan_t scan={.capture=ui->capture,.playback=ui->playback};
+   scan.loop=pa_mainloop_new();
+   if(scan.loop) { scan.context=pa_context_new(pa_mainloop_get_api(scan.loop),"RustyRig device enumeration"); }
+   gboolean ready=FALSE;
+   if(scan.context&&pa_context_connect(scan.context,NULL,PA_CONTEXT_NOAUTOSPAWN,NULL)>=0) {
+      gint64 deadline=g_get_monotonic_time()+1200000;
+      while(g_get_monotonic_time()<deadline) {
+         pa_mainloop_iterate(scan.loop,0,NULL);
+         pa_context_state_t state=pa_context_get_state(scan.context);
+         if(state==PA_CONTEXT_READY) { ready=TRUE;break; }
+         if(state==PA_CONTEXT_FAILED||state==PA_CONTEXT_TERMINATED) { break; }
+         g_usleep(10000);
+      }
+      if(ready) {
+         pa_operation *sources=pa_context_get_source_info_list(scan.context,client_audio_source_info,&scan);
+         pa_operation *sinks=pa_context_get_sink_info_list(scan.context,client_audio_sink_info,&scan);
+         if(sources) { scan.pending++;pa_operation_unref(sources); }
+         if(sinks) { scan.pending++;pa_operation_unref(sinks); }
+         deadline=g_get_monotonic_time()+1200000;
+         while(scan.pending&&g_get_monotonic_time()<deadline) {
+            pa_mainloop_iterate(scan.loop,0,NULL);
+            g_usleep(10000);
+         }
+      }
+   }
+   if(scan.context) { pa_context_disconnect(scan.context);pa_context_unref(scan.context); }
+   if(scan.loop) { pa_mainloop_free(scan.loop); }
+   client_audio_keep_missing(ui->capture,saved_cap);
+   client_audio_keep_missing(ui->playback,saved_play);
+   gtk_label_set_text(GTK_LABEL(ui->status),ready?
+      "PulseAudio/PipeWire devices refreshed. Save selections and restart to activate the primary endpoints.":
+      "PulseAudio/PipeWire unavailable; synthetic/None options and saved devices are shown.");
+   g_free(prior_capture);g_free(prior_playback);
+}
+static void client_audio_setup_apply(GtkButton *button,gpointer userdata) {
+   client_audio_setup_t *ui=userdata;
+   gchar *captures=client_audio_collect(ui->capture);
+   gchar *playbacks=client_audio_collect(ui->playback);
+   gchar **cap=g_strsplit(captures,";",-1);
+   gchar **play=g_strsplit(playbacks,";",-1);
+   const char *primary_capture=cap[0]&&*cap[0]?cap[0]:"none";
+   const char *primary_playback=play[0]&&*play[0]?play[0]:"none";
+   cfg_set_value("audio.capture-devices",captures);
+   cfg_set_value("audio.playback-devices",playbacks);
+   cfg_set_value("audio.capture-device",primary_capture);
+   cfg_set_value("audio.playback-device",primary_playback);
+   cfg_set_value("audio.pipeline-mode","generated");
+   cfg_set_value("audio.capture-rate",client_audio_rate_value(ui->capture_rate));
+   cfg_set_value("audio.playback-rate",client_audio_rate_value(ui->playback_rate));
+   rrclient_config_mark_dirty();
+   GtkWidget *parent=gtk_widget_get_toplevel(GTK_WIDGET(button));
+   GtkWidget *dialog=gtk_message_dialog_new(GTK_IS_WINDOW(parent)?GTK_WINDOW(parent):NULL,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,GTK_MESSAGE_INFO,GTK_BUTTONS_CLOSE,
+      "Selections staged. Save Config and restart. Currently only the first selected microphone "
+      "and speaker are active; additional selections are saved for multi-endpoint routing.");
    gtk_dialog_run(GTK_DIALOG(dialog));
    gtk_widget_destroy(dialog);
-   g_free(src);
-   g_free(sink);
-   g_free(preview);
+   g_strfreev(cap);g_strfreev(play);
+   g_free(captures);g_free(playbacks);
 }
-
-static void client_audio_setup_apply(GtkButton *button, gpointer user) {
-   client_audio_setup_t *ui = user;
-   const char *mode = gtk_combo_box_get_active_id(GTK_COMBO_BOX(ui->mode));
-   const char *cap = gtk_entry_get_text(GTK_ENTRY(ui->capture));
-   const char *play = gtk_entry_get_text(GTK_ENTRY(ui->playback));
-
-   if (!mode) {
-      return;
-   }
-   rr_pipeline_recipe_t in = {
-      RR_PIPELINE_CAPTURE_MONO, 48000, 16000, cap
-   };
-   rr_pipeline_recipe_t out = {
-      RR_PIPELINE_PLAYBACK_STEREO, 48000, 48000, play
-   };
-   char *a = rr_pipeline_recipe_compile(&in);
-   char *b = rr_pipeline_recipe_compile(&out);
-
-   if (!a || !b) {
-      GtkWidget *parent = gtk_widget_get_toplevel(GTK_WIDGET(button));
-      GtkWidget *warning = gtk_message_dialog_new(GTK_IS_WINDOW(parent) ? GTK_WINDOW(parent) : NULL, GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
-         GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE, "Invalid device name.");
-      gtk_dialog_run(GTK_DIALOG(warning));
-      gtk_widget_destroy(warning);
-   } else {
-      cfg_set_value("audio.pipeline-mode", mode);
-      cfg_set_value("audio.capture-device", cap);
-      cfg_set_value("audio.playback-device", play);
-      cfg_set_value("audio.capture-rate", client_audio_rate_value(ui->capture_rate));
-      cfg_set_value("audio.playback-rate", client_audio_rate_value(ui->playback_rate));
-      rrclient_config_mark_dirty();
-      GtkWidget *parent = gtk_widget_get_toplevel(GTK_WIDGET(button));
-      GtkWidget *note = gtk_message_dialog_new(GTK_IS_WINDOW(parent) ? GTK_WINDOW(parent) : NULL, GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
-         GTK_MESSAGE_INFO, GTK_BUTTONS_CLOSE, "Settings staged. Click Save Config to persist, then restart rrclient. "
-         "Configured pipelines remain supported and are the default.");
-      gtk_dialog_run(GTK_DIALOG(note));
-      gtk_widget_destroy(note);
-   }
-   g_free(a);
-   g_free(b);
-}
-
 static GtkWidget *client_audio_setup_panel(void) {
-   GtkWidget *page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
-   gtk_container_set_border_width(GTK_CONTAINER(page), 12);
-   GtkWidget *info = gtk_label_new("Choose sound devices without writing GStreamer. Configured pipelines "
-      "remain the default; generated endpoints are opt-in. Changes take effect " "after saving configuration and restarting rrclient.");
-   gtk_label_set_xalign(GTK_LABEL(info), 0);
-   gtk_label_set_line_wrap(GTK_LABEL(info), TRUE);
-   gtk_box_pack_start(GTK_BOX(page), info, FALSE, FALSE, 0);
-   GtkWidget *grid = gtk_grid_new();
-   gtk_grid_set_row_spacing(GTK_GRID(grid), 8);
-   gtk_grid_set_column_spacing(GTK_GRID(grid), 10);
-   gtk_box_pack_start(GTK_BOX(page), grid, FALSE, FALSE, 0);
-   client_audio_setup_t *ui = g_new0(client_audio_setup_t, 1);
-   g_object_set_data_full(G_OBJECT(page), "rr-audio-setup", ui, client_audio_setup_free);
-   ui->mode = gtk_combo_box_text_new();
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ui->mode), "configured", "Configured pipelines");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ui->mode), "generated", "Generated device pipelines");
-   const char *mode = cfg_get("audio.pipeline-mode");
-   gtk_combo_box_set_active_id(GTK_COMBO_BOX(ui->mode), mode && !strcmp(mode, "generated") ? "generated" : "configured");
-   ui->capture = gtk_entry_new();
-   ui->playback = gtk_entry_new();
-   gtk_entry_set_text(GTK_ENTRY(ui->capture), cfg_get("audio.capture-device") ? cfg_get("audio.capture-device") : "default");
-   gtk_entry_set_text(GTK_ENTRY(ui->playback), cfg_get("audio.playback-device") ? cfg_get("audio.playback-device") : "default");
-   gtk_entry_set_placeholder_text(GTK_ENTRY(ui->capture), "default");
-   gtk_entry_set_placeholder_text(GTK_ENTRY(ui->playback), "default");
-   ui->capture_rate = gtk_combo_box_text_new();
-   ui->playback_rate = gtk_combo_box_text_new();
-   GtkWidget *rates[] = {
-      ui->capture_rate, ui->playback_rate
-   };
-   const char *keys[] = {
-      "audio.capture-rate", "audio.playback-rate"
-   };
-
-   for (int i = 0 ; i < 2 ; i++) {
-      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rates[i]), "auto", "Auto (48 kHz)");
-      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rates[i]), "44100", "44.1 kHz");
-      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rates[i]), "48000", "48 kHz");
-      const char *value = cfg_get(keys[i]);
-      gtk_combo_box_set_active_id(GTK_COMBO_BOX(rates[i]), value && (!strcmp(value, "44100") || !strcmp(value, "48000")) ? value : "auto");
+   GtkWidget *page=gtk_box_new(GTK_ORIENTATION_VERTICAL,8);
+   gtk_container_set_border_width(GTK_CONTAINER(page),12);
+   GtkWidget *intro=gtk_label_new("Select physical or synthetic audio endpoints. None disables device access. "
+      "Device IDs are stable PulseAudio/PipeWire names, not transient sound-card numbers. "
+      "Multiple selections are saved; additional independent routing endpoints are not yet activated.");
+   gtk_label_set_line_wrap(GTK_LABEL(intro),TRUE);
+   gtk_label_set_xalign(GTK_LABEL(intro),0);
+   gtk_box_pack_start(GTK_BOX(page),intro,FALSE,FALSE,0);
+   client_audio_setup_t *ui=g_new0(client_audio_setup_t,1);
+   g_object_set_data_full(G_OBJECT(page),"rr-audio-setup",ui,client_audio_setup_free);
+   GtkWidget *columns=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,12);
+   gtk_box_pack_start(GTK_BOX(page),columns,TRUE,TRUE,0);
+   GtkWidget *lists[]={gtk_list_box_new(),gtk_list_box_new()};
+   ui->capture=lists[0];ui->playback=lists[1];
+   for(int i=0;i<2;i++) {
+      GtkWidget *column=gtk_box_new(GTK_ORIENTATION_VERTICAL,5);
+      gtk_box_pack_start(GTK_BOX(columns),column,TRUE,TRUE,0);
+      gtk_box_pack_start(GTK_BOX(column),gtk_label_new(i?"Speakers / outputs":"Microphones / inputs"),FALSE,FALSE,0);
+      GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
+      gtk_widget_set_size_request(scroll,240,170);
+      gtk_widget_set_vexpand(scroll,TRUE);
+      gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
+      gtk_container_add(GTK_CONTAINER(scroll),lists[i]);
+      gtk_box_pack_start(GTK_BOX(column),scroll,TRUE,TRUE,0);
    }
-
-   GtkWidget *values[] = {
-      ui->mode, ui->capture, ui->playback,
-      ui->capture_rate, ui->playback_rate
-   };
-   const char *names[] = {
-      "Pipeline mode", "Microphone device", "Speaker device",
-      "Microphone rate", "Speaker rate"
-   };
-
-   for (int i = 0 ; i < 5 ; i++) {
-      GtkWidget *label = gtk_label_new(names[i]);
-      gtk_widget_set_halign(label, GTK_ALIGN_END);
-      gtk_grid_attach(GTK_GRID(grid), label, 0, i, 1, 1);
-      gtk_widget_set_hexpand(values[i], TRUE);
-      gtk_grid_attach(GTK_GRID(grid), values[i], 1, i, 1, 1);
+   GtkWidget *rates=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
+   gtk_box_pack_start(GTK_BOX(page),rates,FALSE,FALSE,0);
+   ui->capture_rate=gtk_combo_box_text_new();
+   ui->playback_rate=gtk_combo_box_text_new();
+   GtkWidget *rate_widgets[]={ui->capture_rate,ui->playback_rate};
+   const char *rate_keys[]={"audio.capture-rate","audio.playback-rate"};
+   for(int i=0;i<2;i++) {
+      gtk_box_pack_start(GTK_BOX(rates),gtk_label_new(i?"Speaker rate":"Microphone rate"),FALSE,FALSE,0);
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rate_widgets[i]),"auto","Auto (48 kHz)");
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rate_widgets[i]),"44100","44.1 kHz");
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rate_widgets[i]),"48000","48 kHz");
+      const char *rate=cfg_get(rate_keys[i]);
+      gtk_combo_box_set_active_id(GTK_COMBO_BOX(rate_widgets[i]),rate&&!strcmp(rate,"44100")?"44100":rate&&!strcmp(rate,"48000")?"48000":"auto");
+      gtk_box_pack_start(GTK_BOX(rates),rate_widgets[i],FALSE,FALSE,0);
    }
-
-   GtkWidget *buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-   GtkWidget *preview = gtk_button_new_with_label("Preview generated pipelines");
-   GtkWidget *apply = gtk_button_new_with_label("Apply Settings");
-   gtk_box_pack_start(GTK_BOX(buttons), preview, FALSE, FALSE, 0);
-   gtk_box_pack_start(GTK_BOX(buttons), apply, FALSE, FALSE, 0);
-   g_signal_connect(preview, "clicked", G_CALLBACK(client_audio_setup_preview), ui);
-   g_signal_connect(apply, "clicked", G_CALLBACK(client_audio_setup_apply), ui);
-   gtk_box_pack_start(GTK_BOX(page), buttons, FALSE, FALSE, 4);
-
+   ui->status=gtk_label_new("");
+   gtk_label_set_xalign(GTK_LABEL(ui->status),0);
+   gtk_label_set_line_wrap(GTK_LABEL(ui->status),TRUE);
+   gtk_box_pack_start(GTK_BOX(page),ui->status,FALSE,FALSE,0);
+   GtkWidget *buttons=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
+   GtkWidget *refresh=gtk_button_new_with_label("Refresh devices");
+   GtkWidget *apply=gtk_button_new_with_label("Apply selections");
+   gtk_box_pack_start(GTK_BOX(buttons),refresh,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(buttons),apply,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(page),buttons,FALSE,FALSE,0);
+   g_signal_connect(refresh,"clicked",G_CALLBACK(client_audio_setup_refresh),ui);
+   g_signal_connect(apply,"clicked",G_CALLBACK(client_audio_setup_apply),ui);
+   client_audio_setup_refresh(NULL,ui);
    return page;
 }
 
