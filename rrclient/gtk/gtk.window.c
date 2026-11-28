@@ -698,6 +698,7 @@ bool gui_init(void) {
 
    if (admin_tab) {
       g_object_set_data(G_OBJECT(admin_tab), "rr-tab-hidden", GINT_TO_POINTER(1));
+      g_object_set_data(G_OBJECT(admin_tab), "rr-main-zoom", GINT_TO_POINTER(1));
       GtkWidget *label = gtk_label_new("Admin");
       gtk_notebook_append_page(GTK_NOTEBOOK(main_notebook), admin_tab, label);
       gtk_widget_set_no_show_all(label, TRUE);
@@ -706,6 +707,7 @@ bool gui_init(void) {
 
    if (config_tab) {
       g_object_set_data(G_OBJECT(config_tab), "rr-tab-hidden", GINT_TO_POINTER(1));
+      g_object_set_data(G_OBJECT(config_tab), "rr-main-zoom", GINT_TO_POINTER(1));
       GtkWidget *label = gtk_label_new("Config");
       gtk_notebook_append_page(GTK_NOTEBOOK(main_notebook), config_tab, label);
       gtk_widget_set_no_show_all(label, TRUE);
