@@ -403,9 +403,10 @@ static bool patch_same_visual_node(const char *left,const char *right) {
    unsigned a=patch_modem_id(left),b=patch_modem_id(right);
    return (a && a==b) || !strcmp(left,right);
 }
-static void patch_place_by_connection(patch_pos_t *p,
+static GHashTable *patch_pending_connected;
+static bool patch_place_by_connection(patch_pos_t *p,
       const patch_pos_t *old,unsigned old_count) {
-   if (!p || !old_count) { return; }
+   if (!p || !old_count) { return false; }
    const patch_pos_t *anchor=NULL;
    bool downstream=false;
    for(unsigned k=0;k<route_snapshot.link_count;k++) {
@@ -427,7 +428,7 @@ static void patch_place_by_connection(patch_pos_t *p,
       }
       if (anchor && downstream) { break; }
    }
-   if (!anchor) { return; }
+   if (!anchor) { return false; }
    const int stride=PATCH_W+5;
    int x=CLAMP(anchor->x+(downstream?stride:-stride),0,4000-PATCH_W);
    int y=CLAMP(anchor->y,0,4000-PATCH_H);
@@ -437,18 +438,22 @@ static void patch_place_by_connection(patch_pos_t *p,
       if(patch_space(patch_count-1,patch_count,x,candidate_y)) {
          p->x=x;
          p->y=candidate_y;
-         return;
+         return true;
       }
    }
    /* The usual collision mover remains the fallback if the local area
     * is full. No unbounded search or overwrite of existing positions. */
    p->x=x;
    p->y=y;
+   return true;
 }
 static void patch_layout(bool reset){
    patch_pos_t old[RR_AUDIO_GRAPH_MAX_NODES+MAX_UI_GATES+1+RR_SERCOM_VRIG_MAX+RR_LOCAL_MODEM_MAX];
    unsigned old_count=patch_count;
    memcpy(old,patch_pos,sizeof(old));patch_count=0;
+   if (reset && patch_pending_connected) {
+      g_hash_table_remove_all(patch_pending_connected);
+   }
    int lane[4]={0};
    unsigned base=route_snapshot.node_count+rr_logic_block_count;
    for(unsigned i=0;i<base+1+RR_SERCOM_VRIG_MAX+RR_LOCAL_MODEM_MAX;i++){
@@ -483,11 +488,24 @@ static void patch_layout(bool reset){
             if(value&&sscanf(value,"%d,%d%c",&x,&y,&tail)==2&&x>=0&&x<=4000&&y>=0&&y<=4000){p->x=x;p->y=y;found=true;}
             g_free(value);g_free(key);
          }
-         if(!found) {
-            patch_place_by_connection(p,old,old_count);
-            /* Even untouched placements are persisted so a refreshed graph
-             * cannot send the block back to a type-based distant lane. */
-            patch_save(p);
+         /* A modem's RX worker can appear before its source wire. Keep
+          * the new block eligible for proximity placement on the next
+          * snapshot, rather than freezing a far-away initial position. */
+         bool pending=patch_pending_connected &&
+            g_hash_table_contains(patch_pending_connected,p->id);
+         if (!found || pending) {
+            bool near=patch_place_by_connection(p,old,old_count);
+            if (near) {
+               patch_save(p);
+               if (pending) { g_hash_table_remove(patch_pending_connected,p->id); }
+            } else if (!found && old_count &&
+                       g_str_has_prefix(p->id,"modem")) {
+               if (!patch_pending_connected) {
+                  patch_pending_connected=g_hash_table_new_full(
+                     g_str_hash,g_str_equal,g_free,NULL);
+               }
+               g_hash_table_add(patch_pending_connected,g_strdup(p->id));
+            }
          }
       }
       bool moved=false;
