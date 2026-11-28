@@ -423,9 +423,12 @@ TX interlocks rather than pretending RF hardware is a client audio bus.
 
 Config → Audio Devices enumerates real PulseAudio/PipeWire-Pulse sources and sinks
 using native libpulse names. Check one or more devices, then Apply selections,
-Save Config and restart rrclient. The first microphone and first speaker keep
-the compatibility `src.client.dsp0` and `sink.client.dsp0` endpoints and their
-default TX/RX paths. Choose **None** to open no device in that direction;
+Save Config and restart rrclient. A fresh installation (or an older
+configuration with no explicit microphone selection) starts with **no microphone**
+and the **PulseAudio default speaker**. The first explicitly selected microphone
+and speaker retain the compatibility `src.client.dsp0` and `sink.client.dsp0`
+endpoints and their default TX/RX paths. Choose **None** to open no device in
+that direction;
 the microphone list also offers **src.pink** and **src.tone** (600 Hz). No
 physical microphone is opened for either synthetic source.
 
@@ -434,6 +437,14 @@ with a stable `src.client.<hash>` or `sink.client.<hash>` routing ID, derived
 from its device name rather than its position in a checklist. Additional
 microphones are initially disconnected from TX; an explicitly patched TX
 connection still obeys PTT and codec interlocks.
+
+Selected extra device blocks appear in Routing even when inactive; selecting
+a checkbox alone does **not** spawn fwdsp. Each secondary microphone's fwdsp
+capture starts only when its TX patch is connected and stops when disconnected.
+Each secondary speaker's fwdsp playback starts only when its user-created
+mixer has at least one connected source, and stops after the last wire is
+removed. Saved connections are restored across restarts, and temporarily
+unplugged devices retain their identities and wiring.
 
 Additional speakers start **unconnected**. In GTK Routing use **Add →
 Mixer** to create an independent mixer for a selected secondary speaker.
