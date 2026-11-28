@@ -1269,6 +1269,7 @@ static void resource_create(void) {
    /* Explorer is a persistent main-notebook tool page, selected from the toolbar. Keep its tree and subscriptions alive when another page wins. */
    browser->page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
    g_object_set_data(G_OBJECT(browser->page), "rr-tab-hidden", GINT_TO_POINTER(1));
+    g_object_set_data(G_OBJECT(browser->page), "rr-main-zoom", GINT_TO_POINTER(1));
    GtkWidget *label = gtk_label_new("Explorer");
    gtk_notebook_append_page(GTK_NOTEBOOK(main_notebook), browser->page, label);
    gtk_widget_set_no_show_all(label, TRUE);
