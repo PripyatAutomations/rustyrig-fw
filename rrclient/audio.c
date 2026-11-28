@@ -4893,6 +4893,7 @@ bool audio_init(void) {
       g_mutex_clear(&rx_sink_lock);
       audio_extra_stop();
       fwdsp_processor_stop("src.client.dsp0");
+      primary_capture_running=false;
       fwdsp_processor_stop("sink.client.dsp0");
 
       return true;
