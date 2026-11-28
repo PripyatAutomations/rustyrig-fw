@@ -5953,9 +5953,20 @@ static void routing_control_kind_changed(GtkComboBox *selector, gpointer data) {
    }
 }
 
-static void routing_compact_create(GtkButton *button, gpointer unused) {
-   (void)unused;
-   GtkWidget *parent = gtk_widget_get_toplevel(GTK_WIDGET(button));
+static const struct { const char *id,*label; } routing_control_kinds[]={
+   {"horizontal","Horizontal slider"},
+   {"vertical","Vertical slider"},
+   {"knob","Rotary knob"},
+   {"selector","Numeric dropdown"},
+   {"enum","Enum string dropdown"},
+   {"onair","ON AIR indicator"},
+   {"gate","Boolean logic gate"},
+   {"true","Constant TRUE"},
+   {"false","Constant FALSE"},
+   {"ptt","Local PTT boolean output"}
+};
+static void routing_compact_create(GtkButton *button, gpointer preferred_kind) {
+   GtkWidget *parent = graph_canvas?gtk_widget_get_toplevel(graph_canvas):gtk_widget_get_toplevel(GTK_WIDGET(button));
    GtkWidget *dialog = gtk_dialog_new_with_buttons("Add Routing Control", GTK_IS_WINDOW(parent) ? GTK_WINDOW(parent) : NULL, GTK_DIALOG_MODAL |
       GTK_DIALOG_DESTROY_WITH_PARENT, "_Cancel", GTK_RESPONSE_CANCEL, "_Add", GTK_RESPONSE_ACCEPT, NULL);
    GtkWidget *content = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
@@ -5974,17 +5985,13 @@ static void routing_compact_create(GtkButton *button, gpointer unused) {
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ear), "0", "Left");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ear), "1", "Right");
    gtk_combo_box_set_active(GTK_COMBO_BOX(ear), 0);
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(widget_kind), "horizontal", "Horizontal slider");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(widget_kind), "vertical", "Vertical slider");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(widget_kind), "knob", "Rotary knob");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(widget_kind), "selector", "Numeric dropdown");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(widget_kind), "enum", "Enum string dropdown");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(widget_kind), "onair", "ON AIR indicator");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(widget_kind),"gate","Boolean logic gate");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(widget_kind),"true","Constant TRUE");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(widget_kind),"false","Constant FALSE");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(widget_kind),"ptt","Local PTT boolean output");
-   gtk_combo_box_set_active(GTK_COMBO_BOX(widget_kind), 0);
+   for (unsigned i=0;i<G_N_ELEMENTS(routing_control_kinds);i++) {
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(widget_kind),routing_control_kinds[i].id,routing_control_kinds[i].label);
+   }
+   gtk_combo_box_set_active(GTK_COMBO_BOX(widget_kind),0);
+   if (preferred_kind) {
+      gtk_combo_box_set_active_id(GTK_COMBO_BOX(widget_kind),preferred_kind);
+   }
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(target), "", "Unbound — connect green pin");
    routing_effect_choices(GTK_COMBO_BOX_TEXT(target), effect_ports);
 
@@ -6016,6 +6023,7 @@ static void routing_compact_create(GtkButton *button, gpointer unused) {
    };
    g_object_set_data_full(G_OBJECT(widget_kind), "routing-control-fields", g_memdup2(dependent, sizeof(dependent)), g_free);
    g_signal_connect(widget_kind, "changed", G_CALLBACK(routing_control_kind_changed), g_object_get_data(G_OBJECT(widget_kind), "routing-control-fields"));
+   routing_control_kind_changed(GTK_COMBO_BOX(widget_kind),g_object_get_data(G_OBJECT(widget_kind),"routing-control-fields"));
    const char *names[] = {
       "Label", "Parameter", "Channel", "Widget"
    };
@@ -7212,8 +7220,8 @@ static void routing_canvas_add_action(GtkMenuItem *item,gpointer unused) {
    const char *kind=g_object_get_data(G_OBJECT(item),"routing-create");
    if(!kind)return;
    GtkWidget *toplevel=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
-   if(!strcmp(kind,"control")) {
-      routing_compact_create((GtkButton *)item,NULL);
+   if(g_str_has_prefix(kind,"widget:")) {
+      routing_compact_create((GtkButton *)item,(gpointer)(kind+7));
    } else if(!strcmp(kind,"effect")) {
       routing_add_effect((GtkButton *)item,NULL);
    } else if(!strcmp(kind,"oscillator")) {
@@ -7272,18 +7280,14 @@ static GtkWidget *routing_add_menu_items(void) {
    GtkWidget *menu=gtk_menu_new();
    GtkWidget *controls=gtk_menu_item_new_with_label("Control");
    GtkWidget *control_menu=gtk_menu_new();
-   routing_add_subitem(control_menu,"Control…","control");
+   for (unsigned i=0;i<G_N_ELEMENTS(routing_control_kinds);i++) {
+      char *action=g_strconcat("widget:",routing_control_kinds[i].id,NULL);
+      routing_add_subitem(control_menu,routing_control_kinds[i].label,action);
+      g_free(action);
+   }
    routing_add_subitem(control_menu,"Numeric Value…","numeric");
-   routing_add_subitem(control_menu,"TRUE","true");
-   routing_add_subitem(control_menu,"FALSE","false");
-   routing_add_subitem(control_menu,"ON AIR","onair");
-   routing_add_subitem(control_menu,"PTT display","ptt");
    gtk_menu_item_set_submenu(GTK_MENU_ITEM(controls),control_menu);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),controls);
-   routing_add_subitem(menu,"Effect…","effect");
-   routing_add_subitem(menu,"Oscillator (I/Q)…","oscillator");
-   routing_add_subitem(menu,"Modem…","modem");
-   routing_add_subitem(menu,"Virtual Rig","vrig");
    GtkWidget *gate_item=gtk_menu_item_new_with_label("Gate");
    GtkWidget *gate_menu=gtk_menu_new();
    for(unsigned g=0;g<=RR_GATE_XNOR;g++) {
@@ -7294,6 +7298,10 @@ static GtkWidget *routing_add_menu_items(void) {
    }
    gtk_menu_item_set_submenu(GTK_MENU_ITEM(gate_item),gate_menu);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),gate_item);
+   routing_add_subitem(menu,"Effect…","effect");
+   routing_add_subitem(menu,"Oscillator (I/Q)…","oscillator");
+   routing_add_subitem(menu,"Modem…","modem");
+   routing_add_subitem(menu,"Virtual Rig","vrig");
    return menu;
 }
 static gboolean routing_canvas_add_menu(GdkEventButton *event,double x,double y) {
