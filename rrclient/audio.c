@@ -70,6 +70,19 @@ static char mic_tx_target[64] = "auto";
  * negotiated TX encoder remains mono and downsamples only at its boundary.
  * This route is core-domain owned, not accessed by the microphone callback. */
 static char mic_tx_channels = 'S';
+/* Secondary physical/synthetic endpoints use stable IDs derived from the
+ * PulseAudio device name. A checklist reorder must not renumber graph wires.
+ * Additional endpoints remain disconnected until an explicit audio patch
+ * supplies a destination; merely selecting a sound card is not a TX grant. */
+#define RR_CLIENT_EXTRA_AUDIO_MAX 16
+typedef struct {
+   char id[64];
+   char device[256];
+   bool capture,started;
+} rr_client_extra_audio_t;
+static rr_client_extra_audio_t extra_audio[RR_CLIENT_EXTRA_AUDIO_MAX];
+static unsigned extra_audio_count;
+
 static unsigned mic_route_mask(char route) {
    return route == 'S' ? 3u : route == 'L' ? 1u : route == 'R' ? 2u : 0u;
 }
@@ -1302,6 +1315,88 @@ static bool audio_client_playback_start(void) {
    g_free(generated);
 
    return ok;
+}
+
+static void audio_extra_capture_pcm(const char *name,const void *samples,
+                                     size_t length,void *user) {
+   (void)name;
+   rr_client_extra_audio_t *ep=user;
+   if (!ep || !samples || !length || (length&1)) { return; }
+   const rr_pcm_stream_format_t format={16000,1,RR_PCM_S16LE};
+   rr_vrig_rx_feed(ep->id,samples,length/sizeof(int16_t),&format);
+   audio_lv2_feed(ep->id,samples,length);
+   /* No implicit TX route: device access and the PTT safety interlock
+    * are distinct concerns. */
+}
+static void audio_extra_start(void) {
+   if (g_strcmp0(cfg_get("audio.pipeline-mode"),"generated")) { return; }
+   struct { const char *key,*primary;bool capture; } groups[]={
+      {"audio.capture-devices",cfg_get("audio.capture-device"),true},
+      {"audio.playback-devices",cfg_get("audio.playback-device"),false}
+   };
+   for(unsigned group=0;group<G_N_ELEMENTS(groups);group++) {
+      const char *value=cfg_get(groups[group].key);
+      if (!value || !*value) { continue; }
+      gchar **items=g_strsplit(value,";",RR_CLIENT_EXTRA_AUDIO_MAX+2);
+      for(unsigned i=0;items[i] && extra_audio_count<RR_CLIENT_EXTRA_AUDIO_MAX;i++) {
+         const char *device=items[i];
+         if (!*device || !strcmp(device,"none") ||
+             !strcmp(device,groups[group].primary?groups[group].primary:"")) { continue; }
+         if (!groups[group].capture && g_str_has_prefix(device,"src.")) { continue; }
+         if (strlen(device)>=sizeof(extra_audio[0].device)) { continue; }
+         gchar *hash=g_compute_checksum_for_string(G_CHECKSUM_SHA256,device,-1);
+         if (!hash) { continue; }
+         char id[64];
+         g_snprintf(id,sizeof(id),"%s.client.%.16s",
+            groups[group].capture?"src":"sink",hash);
+         g_free(hash);
+         bool duplicate=false;
+         for(unsigned j=0;j<extra_audio_count;j++) {
+            if (!strcmp(extra_audio[j].id,id)) { duplicate=true;break; }
+         }
+         if (duplicate) { continue; }
+         rr_client_extra_audio_t *ep=&extra_audio[extra_audio_count++];
+         g_strlcpy(ep->id,id,sizeof(ep->id));
+         g_strlcpy(ep->device,device,sizeof(ep->device));
+         ep->capture=groups[group].capture;
+         char *recipe=NULL;
+         if (ep->capture && (!strcmp(device,"src.pink") || !strcmp(device,"src.tone"))) {
+            recipe=g_strdup_printf(
+               "audiotestsrc is-live=true do-timestamp=true wave=%s %s ! "
+               "audioconvert ! audioresample ! "
+               "audio/x-raw,format=S16LE,rate=16000,channels=1,layout=interleaved ! "
+               "queue max-size-buffers=8 leaky=downstream ! "
+               "appsink name=processor-sink emit-signals=false sync=false max-buffers=5 drop=true",
+               !strcmp(device,"src.tone")?"sine":"pink-noise",
+               !strcmp(device,"src.tone")?"freq=600":"");
+         } else {
+            rr_pipeline_recipe_t spec={
+               .endpoint=ep->capture?RR_PIPELINE_CAPTURE_MONO:RR_PIPELINE_PLAYBACK_STEREO,
+               .device_rate_hz=ep->capture?audio_hq_capture_rate():audio_hq_output_rate(),
+               .pcm_rate_hz=ep->capture?16000:audio_hq_output_rate(),
+               .device=device
+            };
+            recipe=rr_pipeline_recipe_compile(&spec);
+         }
+         if (recipe) {
+            ep->started=ep->capture?
+               fwdsp_audio_capture_start_rate(ep->id,recipe,audio_hq_capture_rate(),audio_extra_capture_pcm,ep):
+               fwdsp_audio_playback_start_rate(ep->id,recipe,audio_hq_output_rate());
+         }
+         Log(ep->started?LOG_INFO:LOG_WARN,"audio.device",
+             "%s endpoint %s (%s): %s",ep->capture?"Input":"Output",
+             ep->id,ep->device,ep->started?"started":"unavailable");
+         g_free(recipe);
+      }
+      g_strfreev(items);
+   }
+}
+static void audio_extra_stop(void) {
+   for(unsigned i=0;i<extra_audio_count;i++) {
+      fwdsp_processor_stop(extra_audio[i].id);
+   }
+   memset(extra_audio,0,sizeof(extra_audio));
+   extra_audio_count=0;
 }
 
 static bool audio_client_capture_start(void) {
@@ -3269,6 +3364,15 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
       rr_audio_graph_add_channel_link(graph, "src.client.dsp0", "tx.mix",
                                      RR_AG_NORMAL, mic_channels);
    }
+   for(unsigned i=0;i<extra_audio_count;i++) {
+      const rr_client_extra_audio_t *ep=&extra_audio[i];
+      if (!rr_audio_graph_add_node(graph,ep->id,
+            ep->capture?RR_AG_SOURCE:RR_AG_SINK)) { continue; }
+      rr_audio_graph_set_health(graph,ep->id,
+         ep->started?RR_AG_HEALTHY:RR_AG_FAILED);
+      /* Only explicitly patched routes should attach these endpoints.
+       * A checked box is not an implicit connection to the master bus. */
+   }
    /* The native I/Q oscillator has two phase-locked audio outputs.
     * The actual samples are mixed directly on the HQ audio clock. */
    for(unsigned i=0;i<RR_AUDIO_OSC_MAX;i++) {
@@ -4293,6 +4397,7 @@ bool audio_init(void) {
 
    bool mic_ok = audio_client_capture_start();
    bool speaker_ok = audio_client_playback_start();
+   audio_extra_start();
 
    /* TX capture and RX playback are independent. Failure to open a microphone must never disable received audio or its sound card. A failed speaker endpoint
     * starts with fd=-1 and is retried by the core maintenance timer while the mixing engines keep running. */
@@ -4688,6 +4793,7 @@ void ws_audio_shutdown(void) {
    }
    audio_stop_codec(false);
    audio_stop_codec(true);
+   audio_extra_stop();
    fwdsp_processor_stop("src.client.dsp0");
    fwdsp_processor_stop("sink.client.dsp0");
    audio_enabled = false;
