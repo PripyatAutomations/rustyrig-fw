@@ -4884,7 +4884,9 @@ bool audio_init(void) {
    const rr_pcm_stream_format_t modem_format = {16000,1,RR_PCM_S16LE};
    for(unsigned i=0;tx_ok && i<extra_audio_count;i++) {
       rr_client_extra_audio_t *ep=&extra_audio[i];
-      if (!ep->capture || !ep->started) { continue; }
+      if (!ep->capture) { continue; }
+      /* A selected microphone can be patched later: register its TX input
+       * even when capture fwdsp is intentionally dormant at startup. */
       tx_ok=rr_audio_engine_add_stream_format(tx_engine,ep->id,&modem_format);
    }
    for (unsigned slot = 1 ; tx_ok && slot <= RR_LOCAL_MODEM_MAX ; slot++) {
@@ -4897,7 +4899,7 @@ bool audio_init(void) {
       rr_audio_engine_route(tx_engine, "src.client.dsp0", mic_tx_channels);
       for(unsigned i=0;i<extra_audio_count;i++) {
          rr_client_extra_audio_t *ep=&extra_audio[i];
-         if(ep->capture && ep->started) {
+         if(ep->capture) {
             rr_audio_engine_route(tx_engine,ep->id,
                mic_route_from_mask(g_atomic_int_get(&ep->route_mask)));
          }
