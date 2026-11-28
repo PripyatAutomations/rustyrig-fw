@@ -1821,6 +1821,9 @@ static void decoder_draw(tui_window_t *w,int rows,int cols,void *data) {
       }
    }
    if (!d->collapsed) {
+      if (waterfall>0 && width>=12) {
+         rrui_canvas_text(c,width-10,waterfall,10,"[-]  [+]",0xffff70);
+      }
       for (int x=0;x<width;x++) { rrui_canvas_put(c,x,waterfall+1,0x2500,0x7396a8); }
       g_snprintf(header,sizeof(header),"%u–%u Hz  zoom %ux  [wheel/Ctrl+/- zoom; drag divider]",low,high,1u<<d->zoom);
       rrui_canvas_text(c,0,waterfall+1,width,header,0xbad8e8);
@@ -1922,6 +1925,12 @@ static bool decoder_key(tui_window_t *w,unsigned key,unsigned mods,void *data) {
 static bool decoder_mouse(tui_window_t *w,int row,int col,int button,int action,unsigned mods,void *data) {
    (void)w;(void)mods;
    decoder_view_t *d=data;
+   if (action==TERMKEY_MOUSE_PRESS && button==1 && !d->collapsed &&
+       row==d->divider && tui_cols()>=13) {
+      int offset=col-(tui_cols()-1-10+1);
+      if (offset>=0 && offset<3) { decoder_change_zoom(d,-1,-1,0);return true; }
+      if (offset>=5 && offset<8) { decoder_change_zoom(d,1,-1,0);return true; }
+   }
    if (action==TERMKEY_MOUSE_PRESS && (button==4 || button==5) &&
        !d->collapsed && row>=3 && row<d->divider+1) {
       decoder_change_zoom(d,button==4?1:-1,col-1,MAX(1,tui_cols()-1));
