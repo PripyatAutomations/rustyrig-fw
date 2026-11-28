@@ -246,6 +246,15 @@ static bool patch_output(int pin){
 }
 static bool patch_pin_valid(const rr_ag_view_node_t *n,int pin){
    if (!n || pin<0 || pin>=PIN_COUNT) { return false; }
+   /* The main graph may retain a stopped placeholder for a disabled
+    * primary device, but None cannot expose a patchable hardware socket. */
+   if (!strcmp(n->id,"src.client.dsp0") &&
+       (!g_strcmp0(cfg_get("audio.capture-device"),"none") ||
+        (!g_strcmp0(cfg_get("audio.capture-device"),"default") &&
+         (!cfg_get("audio.capture-devices") ||
+          !*cfg_get("audio.capture-devices"))))) { return false; }
+   if (!strcmp(n->id,"sink.client.dsp0") &&
+       !g_strcmp0(cfg_get("audio.playback-device"),"none")) { return false; }
    if (patch_serial_slot(n->id,true)>=0) {
       return pin==PIN_SERIAL_RX || pin==PIN_SERIAL_TX || pin==PIN_IN_L || pin==PIN_IN_R;
    }
