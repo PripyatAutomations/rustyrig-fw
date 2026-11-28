@@ -330,10 +330,12 @@ static void workspace_allocate(GtkWidget *widget, GtkAllocation *allocation) {
                    w - (nw ? 0 : l) - (ne ? 0 : r), t);
    workspace_child(d->region[3], allocation, sw ? 0 : l, h-b,
                    w - (sw ? 0 : l) - (se ? 0 : r), b);
-   workspace_child(d->divider[0], allocation, l-3, t, 6, ch);
-   workspace_child(d->divider[1], allocation, w-r-3, t, 6, ch);
-   workspace_child(d->divider[2], allocation, l, t-3, cw, 6);
-   workspace_child(d->divider[3], allocation, l, h-b-3, cw, 6);
+   /* A generous centered grab region remains reachable when a dock is
+    * squeezed to its minimum. Keep it above the region children. */
+   workspace_child(d->divider[0], allocation, l-6, t, 12, ch);
+   workspace_child(d->divider[1], allocation, w-r-6, t, 12, ch);
+   workspace_child(d->divider[2], allocation, l, t-6, cw, 12);
+   workspace_child(d->divider[3], allocation, l, h-b-6, cw, 12);
    for (guint i = 0; i < 4; i++) {
       workspace_child(d->junction[i], allocation,
          (i & 1 ? w-r : l)-6, (i & 2 ? h-b : t)-6, 12, 12);
@@ -411,12 +413,24 @@ static gboolean workspace_handle_motion(GtkWidget *widget, GdkEventMotion *event
    d->drag_moved = TRUE;
    if (d->drag_corner) {
       d->horizontal_corner[index] = fabs(dx) >= fabs(dy);
-   } else if (!d->collapsed[index]) {
+   } else {
       gint delta = index < 2 ? (gint)dx : (gint)dy;
       if (index == RR_DOCK_RIGHT || index == RR_DOCK_BOTTOM) {
          delta = -delta;
       }
-      d->extent[index] = CLAMP(d->drag_extent + delta, 40, 1400);
+      /* A dock collapsed to its minimum is still draggable. Restore it on
+       * outward motion, rather than trapping the pointer at a 12px strip. */
+      if (d->user_collapsed[index] && delta > 0) {
+         d->user_collapsed[index] = FALSE;
+         char *key = dock_collapsed_key(d,index,d->width_bucket ? d->width_bucket : 2);
+         rrclient_database_setting_defer(key,"false");
+         g_free(key);
+         dock_edge_refresh(d,index);
+      }
+      if (!d->collapsed[index]) {
+         gint baseline=MAX(40,d->drag_extent);
+         d->extent[index] = CLAMP(baseline + delta, 40, 1400);
+      }
    }
    gtk_widget_queue_resize(d->root);
    return TRUE;
