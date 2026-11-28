@@ -3530,6 +3530,14 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
             rr_audio_graph_add_channel_link(graph,ep->id,"tx.mix",
                RR_AG_NORMAL,mask);
          }
+      } else if (ep->mixer) {
+         char *id=audio_device_mixer_id(ep);
+         if (rr_audio_graph_add_node(graph,id,RR_AG_MIXER)) {
+            rr_audio_graph_set_health(graph,id,
+               ep->started?RR_AG_HEALTHY:RR_AG_STOPPED);
+            rr_audio_graph_add_link(graph,id,ep->id,RR_AG_NORMAL);
+         }
+         g_free(id);
       }
    }
    /* The native I/Q oscillator has two phase-locked audio outputs.
@@ -3747,6 +3755,23 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
       }
    }
 
+   /* Saved receiver-to-speaker patches are rendered only when both
+    * endpoints currently exist. Unplugging a device never destroys its
+    * connection record; it will be restored by its stable PA identity. */
+   for(unsigned i=0;i<extra_audio_count;i++) {
+      rr_client_extra_audio_t *ep=&extra_audio[i];
+      if (ep->capture || !ep->mixer || !ep->sources) { continue; }
+      char *mix_id=audio_device_mixer_id(ep);
+      GHashTableIter iter;gpointer key,value;
+      g_hash_table_iter_init(&iter,ep->sources);
+      while(g_hash_table_iter_next(&iter,&key,&value)) {
+         unsigned channels=mic_route_mask((char)GPOINTER_TO_INT(value));
+         if (!channels) { continue; }
+         rr_audio_graph_add_channel_link(graph,(const char *)key,mix_id,
+            RR_AG_NORMAL,channels);
+      }
+      g_free(mix_id);
+   }
    /* Snapshot the two real post-mixer pin gain stages. */
    rr_audio_graph_snapshot_t *snapshot = g_new0(rr_audio_graph_snapshot_t, 1);
 
@@ -3873,6 +3898,23 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
             node->sample_format = RR_PCM_S16LE;
          }
 
+         if (g_str_has_prefix(node->id,"mix.sink.client.")) {
+            for(unsigned i=0;i<extra_audio_count;i++) {
+               rr_client_extra_audio_t *ep=&extra_audio[i];
+               char *mixer=audio_device_mixer_id(ep);
+               bool matched=!strcmp(node->id,mixer);
+               g_free(mixer);
+               if (matched) {
+                  g_snprintf(node->rig,sizeof(node->rig),
+                     "Independent speaker mixer: %.70s",ep->device);
+                  node->rate_hz=audio_hq_output_rate();
+                  node->channels=2;
+                  node->sample_format=RR_PCM_S16LE;
+                  node->read_only=FALSE;
+                  break;
+               }
+            }
+         }
          if (node->type == RR_AG_MIXER || node->type == RR_AG_SINK) {
             rr_audio_engine_t *owner = !strcmp(node->id, "tx.mix") ?
                tx_engine : node->type == RR_AG_MIXER && !strcmp(node->id, "rx.mix") ? rx_engine : hq_engine;
