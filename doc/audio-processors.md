@@ -417,3 +417,40 @@ events. Likewise, LV2 input is currently 16 kHz regardless of whether
 the native oscillator could render 44.1/48 kHz. The future server-side
 RF/DDS backend must use explicit hardware output types, authorization and
 TX interlocks rather than pretending RF hardware is a client audio bus.
+
+
+## Multiple client sound cards and persistent routing
+
+Config → Audio Devices enumerates real PulseAudio/PipeWire-Pulse sources and sinks
+using native libpulse names. Check one or more devices, then Apply selections,
+Save Config and restart rrclient. The first microphone and first speaker keep
+the compatibility `src.client.dsp0` and `sink.client.dsp0` endpoints and their
+default TX/RX paths. Choose **None** to open no device in that direction;
+the microphone list also offers **src.pink** and **src.tone** (600 Hz). No
+physical microphone is opened for either synthetic source.
+
+Each *additional* selected device receives an independent fwdsp endpoint
+with a stable `src.client.<hash>` or `sink.client.<hash>` routing ID, derived
+from its device name rather than its position in a checklist. Additional
+microphones are initially disconnected from TX; an explicitly patched TX
+connection still obeys PTT and codec interlocks.
+
+Additional speakers start **unconnected**. In GTK Routing use **Add →
+Mixer** to create an independent mixer for a selected secondary speaker.
+In the TUI Routing editor, add a block of kind `mixer` with
+`sink.client.<hash>` in its Name field. The mixer receives its own 16 kHz
+decoder PCM streams, resamples to the speaker rate, and sends stereo to that
+speaker's dedicated fwdsp worker. Connect source L/R pins to the mixer input
+pins; disconnect wires or remove the mixer using its context menu or TUI
+editor. Connections and mixer existence are persisted in `client.db` by
+source and sound-card identity, so device order changes do not redirect
+audio. A missing or unplugged card does not implicitly erase its saved
+patches; explicit mixer removal does.
+
+Config → **Compact DB** supports safe VACUUM without deleting records,
+or opt-in expiration grouped under UI State, Audio and SDR. The **+ All**
+and **− All** controls operate on every category; nothing is selected by
+default. The Audio cleanup category can intentionally discard all saved
+secondary-device mixer and route settings. Window positions are separately
+auto-expired after five unused client sessions; unplugged device connections
+are never considered stale solely because the card is absent.
