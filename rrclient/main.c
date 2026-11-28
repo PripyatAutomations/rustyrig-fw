@@ -1192,6 +1192,8 @@ static int tui_local_focus = -1;
 static void tui_local_sdr_draw(tui_window_t *,int,int,void *);
 static unsigned tui_local_digit=3;
 static int tui_local_freq_row,tui_local_freq_col,tui_local_buttons_row,tui_local_plot_rows,tui_local_plot_cols;
+static gint64 tui_local_digit_click_at;
+static int tui_local_digit_click_index=-1;
 static unsigned tui_local_zoom;
 static bool tui_local_zoom_known;
 static uint64_t tui_local_zoom_span;
@@ -1311,6 +1313,23 @@ static bool tui_local_tune_delta(int64_t delta) {
    return rrclient_local_bridge_set_frequency(tui_local_vfo, target);
 }
 
+/* Absolute digit replacement, not an increment: e.g. 14.074 -> 14.004
+ * when replacing the 10 kHz digit with zero. Backend validates limits. */
+static bool tui_local_replace_digit(unsigned digit,unsigned value) {
+   if (digit>=G_N_ELEMENTS(tui_local_steps) || value>9) { return false; }
+   uint64_t hz=0;
+   if (!rrclient_local_bridge_state_vfo(tui_local_vfo,&hz,NULL)) { return false; }
+   uint64_t step=tui_local_steps[digit];
+   uint64_t old=(hz/step)%10u;
+   uint64_t target=hz-old*step+value*step;
+   if (target==hz) { return true; }
+   if (!rrclient_local_bridge_set_frequency(tui_local_vfo,target)) {
+      g_strlcpy(tui_local_message,"Digit tune rejected; check receiver limits.",sizeof(tui_local_message));
+      return false;
+   }
+   tui_redraw_request();
+   return true;
+}
 static bool tui_local_set_frequency(void) {
    char *end = NULL;
    double mhz = g_ascii_strtod(tui_local_freq, &end);
@@ -1445,6 +1464,11 @@ static void tui_local_sdr_draw(tui_window_t *win,int rows,int cols,void *unused)
          rrui_canvas_put(c,x,1,0x25bc,0xffff70);
       }
    }else rrui_canvas_text(c,2,2,width-2,state.connected?"Waiting for RF waterfall...":"Waiting for receiver...",0xc2d1da);
+   /* Bottom-right controls are painted over the last waterfall row.
+    * Keep them independent from the frequency axis and tuner clicks. */
+   if (plot>0 && width>=12) {
+      rrui_canvas_text(c,width-10,plot+1,10,"[-]  [+]",0xffff70);
+   }
    int y=plot+2;
    for(int x=0;x<width;x++)rrui_canvas_put(c,x,y,0x2500,0x8baab8);
    g_snprintf(label,sizeof(label),"VFO %c   %s   %s   Zoom %u",tui_local_vfo,state.mode[0]?state.mode:"---",state.connected?"Online (RX only)":"Connecting",tui_local_zoom);
@@ -1573,7 +1597,12 @@ static bool tui_local_sdr_key(tui_window_t *win, unsigned key, unsigned mods, vo
    }
 
    if(tui_local_focus==-1&&(key==TERMKEY_SYM_LEFT||key==TERMKEY_SYM_RIGHT)){
-      tui_local_digit=(unsigned)CLAMP((int)tui_local_digit+(key==TERMKEY_SYM_RIGHT?1:-1),0,8);return true;
+      tui_local_digit=(unsigned)(((int)tui_local_digit+(key==TERMKEY_SYM_RIGHT?1:8))%9);
+      return true;
+   }
+   if(tui_local_focus==-1 && key>='0' && key<='9'){
+      tui_local_replace_digit(tui_local_digit,key-'0');
+      return true;
    }
    if(tui_local_focus==-1&&(key==TERMKEY_SYM_UP||key==TERMKEY_SYM_DOWN)){
       int64_t step=(int64_t)tui_local_steps[tui_local_digit];
@@ -1615,6 +1644,11 @@ static bool tui_local_sdr_mouse(tui_window_t *win,int row,int col,int button,int
    (void)win;(void)mods;(void)unused;
    if(action!=TERMKEY_MOUSE_PRESS)return false;
    if(row>=3&&row<4+tui_local_plot_rows){
+      if(button==1 && row==tui_local_plot_rows+2 && tui_local_plot_cols>=12) {
+         int offset=col-(tui_local_plot_cols-10+1);
+         if(offset>=0 && offset<3) { tui_local_change_zoom(-1,0);return true; }
+         if(offset>=5 && offset<8) { tui_local_change_zoom(1,0);return true; }
+      }
       if(button==4||button==5){
          tui_local_change_zoom(button==4?1:-1,col);
          return true;
@@ -1633,8 +1667,22 @@ static bool tui_local_sdr_mouse(tui_window_t *win,int row,int col,int button,int
       if(d>=0&&d<9){
          tui_local_digit=(unsigned)d;tui_local_focus=-1;
          int64_t step=(int64_t)tui_local_steps[d];
-         if(button==4||(button==1&&row<tui_local_freq_row))tui_local_tune_delta(step);
-         else if(button==5||(button==1&&row>tui_local_freq_row))tui_local_tune_delta(-step);
+         if(button==1 && row==tui_local_freq_row){
+            gint64 now=g_get_monotonic_time();
+            if(tui_local_digit_click_index==d && now-tui_local_digit_click_at<400000){
+               tui_local_replace_digit((unsigned)d,0);
+               tui_local_digit_click_at=0;
+               tui_local_digit_click_index=-1;
+            } else {
+               tui_local_digit_click_at=now;
+               tui_local_digit_click_index=d;
+            }
+         } else {
+            tui_local_digit_click_at=0;
+            tui_local_digit_click_index=-1;
+            if(button==4||(button==1&&row<tui_local_freq_row))tui_local_tune_delta(step);
+            else if(button==5||(button==1&&row>tui_local_freq_row))tui_local_tune_delta(-step);
+         }
          return true;
       }
    }
