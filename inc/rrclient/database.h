@@ -5,6 +5,7 @@
 #define RRCLIENT_DATABASE_H
 #include <stdbool.h>
 #include <stddef.h>
+#include <glib.h>
 #include <librustyaxe/core.h>
 /* Opens and initializes the persistent client settings database. */
 /* Current schema version, kept in sync with sql/sqlite.client.sql. */
@@ -17,6 +18,8 @@ char *rrclient_database_dump_sql(size_t *length);
 bool rrclient_database_restore_sql(const char *sql, size_t length);
 /* True after import: current in-memory settings must not write over restored DB. */
 bool rrclient_database_restart_required(void);
+/* Compact client.db; callers free optional failure reason with g_free(). */
+bool rrclient_database_compact(gint64 *bytes_before,gint64 *bytes_after,char **reason);
 /* Destructive standalone CLI maintenance; returns EXIT_SUCCESS/EXIT_FAILURE. */
 int rrclient_database_reset(void);
 void rrclient_database_shutdown(void);
