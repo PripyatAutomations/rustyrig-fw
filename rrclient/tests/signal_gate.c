@@ -57,6 +57,28 @@ int main(void) {
    trigger.bytes=sizeof(enabled);
    trigger.valid=false;
    assert(!rr_signal_gate_trigger(inputs[0],trigger).valid);
+   /* A host application uses the same socket rules for synth, radio and
+    * automation blocks; neither the GTK renderer nor DSP owns the types. */
+   rr_signal_port_t source={"data.out",
+      {RR_SIGNAL_PCM,RR_SIGNAL_ROLE_GENERIC},RR_SIGNAL_OUTPUT};
+   rr_signal_port_t sink={"gate.in",
+      {RR_SIGNAL_ANY,RR_SIGNAL_ROLE_GENERIC},RR_SIGNAL_INPUT};
+   assert(rr_signal_patch_resolve(&source,&sink,&resolved));
+   assert(resolved.type==RR_SIGNAL_PCM);
+   source.direction=RR_SIGNAL_INPUT;
+   assert(!rr_signal_patch_resolve(&source,&sink,&resolved));
+   source.direction=RR_SIGNAL_OUTPUT;
+   sink.direction=RR_SIGNAL_OUTPUT;
+   assert(!rr_signal_patch_resolve(&source,&sink,&resolved));
+   sink.direction=RR_SIGNAL_INPUT;
+   sink.pin.type=RR_SIGNAL_SERIAL;
+   assert(!rr_signal_patch_resolve(&source,&sink,&resolved));
+   sink.pin.type=RR_SIGNAL_ANY;
+   source.id="";
+   assert(!rr_signal_patch_resolve(&source,&sink,&resolved));
+   source.id="data.out";
+   assert(!rr_signal_patch_resolve(NULL,&sink,&resolved));
+   assert(!rr_signal_patch_resolve(&source,&sink,NULL));
    puts("PASS: typed signal gate forwarding, invalidation and compatibility");
    return 0;
 }
