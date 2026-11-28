@@ -1701,6 +1701,19 @@ static bool serial_disconnect(const char *name) {
       return false;
    }
    serial_binding_t *b = *link;
+   /* A removed/rebound CAT endpoint must not leave its PTT output HIGH. */
+   unsigned vrig_slot = 0;
+   int consumed = 0;
+   if (sscanf(b->name, "ttyCAT%u%n", &vrig_slot, &consumed) == 1 &&
+       consumed && !b->name[consumed] && vrig_slot < RR_SERCOM_VRIG_MAX) {
+      rrclient_routing_ptt_signal_t signal = {.raised = false};
+      g_snprintf(signal.source, sizeof(signal.source), "vrig%u", vrig_slot);
+      rr_event_message_t message = {
+         .name = RRCLIENT_ROUTING_PTT_SIGNAL, .sender = "core",
+         .payload = &signal, .length = sizeof(signal)
+      };
+      event_emit_message(&message);
+   }
    *link = b->next;
 
    if (host_binding(b)) {
