@@ -661,6 +661,52 @@ static gboolean database_window_flush(gpointer unused) {
    }
    return G_SOURCE_REMOVE;
 }
+bool rrclient_database_compact_selected(unsigned flags,gint64 *before,gint64 *after,char **reason) {
+   const unsigned allowed=RR_DB_CLEAN_UI_WINDOWS|RR_DB_CLEAN_UI_LAYOUT|
+      RR_DB_CLEAN_AUDIO_PRESETS|RR_DB_CLEAN_AUDIO_ROUTES|
+      RR_DB_CLEAN_SDR_STATUS|RR_DB_CLEAN_SDR_HISTORY;
+   if (reason) { *reason=NULL; }
+   if (flags & ~allowed) {
+      if (reason) { *reason=g_strdup("Invalid cleanup categories"); }
+      return false;
+   }
+   if (!client_db || backup_imported) {
+      if (reason) { *reason=g_strdup("Client database unavailable or import requires restart"); }
+      return false;
+   }
+   if (!flags) { return rrclient_database_compact(before,after,reason); }
+   if (window_save_timer) { g_source_remove(window_save_timer);window_save_timer=0; }
+   database_window_flush(NULL);
+   /* Explicit selections only. Missing device IDs are NOT stale: USB,
+    * Bluetooth and network sinks may legitimately reappear months later. */
+   static const struct { unsigned flag; const char *sql; } jobs[]={
+      {RR_DB_CLEAN_UI_WINDOWS,"DELETE FROM window_states"},
+      {RR_DB_CLEAN_UI_LAYOUT,"DELETE FROM client_settings WHERE key LIKE 'audio.graph.layout.%'"},
+      {RR_DB_CLEAN_AUDIO_PRESETS,"DELETE FROM audio_profiles"},
+      {RR_DB_CLEAN_AUDIO_ROUTES,"DELETE FROM client_settings WHERE key LIKE 'audio.graph.device.%.route'"},
+      {RR_DB_CLEAN_SDR_STATUS,"DELETE FROM receiver_state WHERE state IN ('unknown','unreachable') AND updated_at < strftime('%s','now')-90*86400"},
+      {RR_DB_CLEAN_SDR_HISTORY,"DELETE FROM receiver_connections WHERE last_connected < strftime('%s','now')-180*86400"}
+   };
+   if (sqlite3_exec(client_db,"BEGIN IMMEDIATE",NULL,NULL,NULL)!=SQLITE_OK) {
+      if (reason) { *reason=g_strdup(sqlite3_errmsg(client_db)); }
+      return false;
+   }
+   bool ok=true;
+   for(unsigned i=0;i<G_N_ELEMENTS(jobs);i++) {
+      if (!(flags&jobs[i].flag)) { continue; }
+      if (sqlite3_exec(client_db,jobs[i].sql,NULL,NULL,NULL)!=SQLITE_OK) {
+         ok=false;
+         break;
+      }
+   }
+   if (ok) { ok=sqlite3_exec(client_db,"COMMIT",NULL,NULL,NULL)==SQLITE_OK; }
+   if (!ok) {
+      if (reason) { *reason=g_strdup(sqlite3_errmsg(client_db)); }
+      sqlite3_exec(client_db,"ROLLBACK",NULL,NULL,NULL);
+      return false;
+   }
+   return rrclient_database_compact(before,after,reason);
+}
 bool rrclient_database_compact(gint64 *bytes_before,gint64 *bytes_after,char **reason) {
    if (reason) { *reason=NULL; }
    if (!client_db || backup_imported) {
