@@ -243,6 +243,43 @@ LV2 processors and modems must exist before being connected. TX mixer
 connections remain subject to existing interlocks and do **not** key PTT. For server-side RF DDS devices, a future hardware
 provider uses compatible controls without claiming to generate client audio.
 
+## Live Boolean routing graph
+
+The C control graph remains authoritative. These RustyScript calls edit the
+same saved Boolean gates and wires used by the GTK Routing canvas; they do
+not instantiate a VM-local graph. UI drawing and actual PTT authorization
+remain separate from script execution.
+
+```c
+string source = routing.logic.create("TRUE")
+string gate = routing.logic.create("AND")
+routing.logic.connect_ports(source, "out_a", gate, "in_a")
+routing.logic.move(gate, 320, 160)
+routing.logic.set(source, true)
+bool high = routing.logic.state(source)
+array blocks = routing.logic.blocks()
+array wires = routing.logic.wires()
+routing.logic.disconnect_ports(source, "out_a", gate, "in_a")
+routing.logic.remove(gate)
+routing.logic.remove(source)
+```
+
+`routing.logic.create(kind)` returns a stable block ID. Supported kinds are
+the existing Boolean gate names (AND, OR, XOR, NAND, NOR, XNOR, NOT),
+plus TRUE and FALSE constant sources. `routing.logic.configure(id,kind,inputs)`
+updates a gate without dropping connected pins; NOT takes exactly one
+input. `routing.logic.connect(from,to,pin_index)` and
+`routing.logic.disconnect(from,to,pin_index)` are zero-based alternatives
+to the named-port operations. `routing.logic.state(id)` returns `null`
+for an invalid/stale signal. All updates use the normal C graph validation
+and persistence, including cycle rejection. A successful Boolean return
+means the graph mutation succeeded, not that any physical PTT action occurred.
+
+This API currently covers the Boolean graph. The broader typed patchbay
+topology API is in `librustyscript/patchbay.h` and still needs to be
+adopted by the audio/serial frontend and backend providers before a script
+can wire every block family through the same generic interface.
+
 ## Initial registration syntax
 
 ```c
