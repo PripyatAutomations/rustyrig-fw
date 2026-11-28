@@ -36,6 +36,29 @@ static inline bool rr_signal_pin_compatible(rr_signal_pin_t from,rr_signal_pin_t
       (from.role==RR_SIGNAL_ROLE_GENERIC || to.role==RR_SIGNAL_ROLE_GENERIC || from.role==to.role);
 }
 
+/* Resolve polymorphic sockets at connection time, never while forwarding.
+ * Both endpoints must agree on a concrete payload and compatible roles. */
+static inline bool rr_signal_pin_resolve(rr_signal_pin_t from,rr_signal_pin_t to,
+                                         rr_signal_pin_t *resolved) {
+   if (!resolved || !rr_signal_pin_compatible(from,to)) { return false; }
+   rr_signal_type_t type=from.type!=RR_SIGNAL_ANY?from.type:to.type;
+   if (type==RR_SIGNAL_ANY) { return false; }
+   rr_signal_role_t role=from.role!=RR_SIGNAL_ROLE_GENERIC?from.role:to.role;
+   if (role!=RR_SIGNAL_ROLE_GENERIC && type!=RR_SIGNAL_BOOL) { return false; }
+   *resolved=(rr_signal_pin_t){type,role};
+   return true;
+}
+
+/* A cable's runtime value must match the type resolved at patch time.
+ * This prevents ANY from becoming an untyped escape hatch. */
+static inline bool rr_signal_value_matches(rr_signal_value_t value,
+                                            rr_signal_pin_t patched) {
+   return value.valid && value.data && value.bytes &&
+      patched.type!=RR_SIGNAL_ANY &&
+      value.pin.type==patched.type &&
+      rr_signal_pin_compatible(value.pin,patched);
+}
+
 /* A gate forwards a borrowed payload unchanged. Closed means absent,
  * not a fabricated numeric value or a buffered packet. Consumers choose
  * silence/invalid/deassertion as appropriate for their type. */
@@ -47,5 +70,15 @@ static inline rr_signal_value_t rr_signal_gate(rr_signal_value_t input,bool enab
       input.bytes=0;
    }
    return input;
+}
+/* Typed Boolean trigger path used by any gate, including PCM and serial.
+ * An invalid or non-Boolean trigger closes the gate (fail-safe). */
+static inline rr_signal_value_t rr_signal_gate_trigger(rr_signal_value_t input,
+                                                       rr_signal_value_t trigger) {
+   bool enabled=false;
+   bool valid=trigger.valid && trigger.pin.type==RR_SIGNAL_BOOL &&
+      trigger.data && trigger.bytes>=sizeof(enabled);
+   if (valid) { memcpy(&enabled,trigger.data,sizeof(enabled)); }
+   return rr_signal_gate(input,valid,enabled);
 }
 #endif
