@@ -524,6 +524,27 @@ bool rrclient_connection_cycle(void) {
    return false;
 }
 
+/* Reverse server cycling without changing the linked-list order. Skip
+ * disconnected profiles exactly as the forward cycle does. */
+bool rrclient_connection_cycle_reverse(void) {
+   if (!servers) { return false; }
+   client_server_t *last=NULL,*previous=NULL;
+   for (client_server_t *s=servers;s;s=s->next) {
+      if (s->connected<=0) { continue; }
+      last=s;
+      if (s==selected) { break; }
+      previous=s;
+   }
+   if (!selected) { return last && rrclient_connection_select(last->name); }
+   if (previous) { return rrclient_connection_select(previous->name); }
+   /* Selected was first, or isn't currently online: wrap to last online. */
+   last=NULL;
+   for (client_server_t *s=servers;s;s=s->next) {
+      if (s->connected>0) { last=s; }
+   }
+   return last && rrclient_connection_select(last->name);
+}
+
 /* Stable, bounded window keys keep equal room names on different servers separate without changing their wire names or storing stale socket pointers. */
 typedef struct client_window {
    char key[64];
