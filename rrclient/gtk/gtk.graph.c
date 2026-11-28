@@ -98,10 +98,28 @@ void rr_gtk_graph_typed_port_draw(cairo_t *cr, double x, double y,
    cairo_save(cr);
    switch (signal) {
       case RR_GTK_GRAPH_SIGNAL_BOOLEAN: cairo_set_source_rgb(cr,.96,.20,.20); break;
-      case RR_GTK_GRAPH_SIGNAL_NUMBER: cairo_set_source_rgb(cr,.34,.78,.93); break;
+      case RR_GTK_GRAPH_SIGNAL_NUMBER: cairo_set_source_rgb(cr,.29,.84,.46); break;
       default: cairo_set_source_rgb(cr,.34,.78,.93); break;
    }
    pin(cr,x,y,FALSE,!output);
+   cairo_restore(cr);
+}
+
+/* Named sockets are visible on both graph orientations. */
+static void graph_typed_port_label(cairo_t *cr,const rr_gtk_graph_port_t *port,
+                                   double node_x,double node_y) {
+   if (!cr || !port || !port->name || !*port->name) { return; }
+   cairo_save(cr);
+   cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_NORMAL);
+   cairo_set_font_size(cr,8.);
+   cairo_set_source_rgb(cr,.86,.92,.94);
+   cairo_text_extents_t ext;
+   cairo_text_extents(cr,port->name,&ext);
+   double px=node_x+port->x;
+   double py=node_y+port->y;
+   double tx=port->output ? px-9.-ext.width-ext.x_bearing : px+9.-ext.x_bearing;
+   cairo_move_to(cr,tx,py-(ext.y_bearing+ext.height/2.));
+   cairo_show_text(cr,port->name);
    cairo_restore(cr);
 }
 
@@ -257,6 +275,7 @@ void rr_gtk_graph_draw_vertical(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                continue;
             rr_gtk_graph_typed_port_draw(cr,n->x+port->x,n->y+port->y,
                                          port->signal,port->output);
+             graph_typed_port_label(cr,port,n->x,n->y);
          }
          continue;
       }
@@ -481,6 +500,7 @@ void rr_gtk_graph_draw(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_no
                continue;
             rr_gtk_graph_typed_port_draw(cr,n->x+port->x,n->y+port->y,
                                          port->signal,port->output);
+             graph_typed_port_label(cr,port,n->x,n->y);
          }
          continue;
       }
