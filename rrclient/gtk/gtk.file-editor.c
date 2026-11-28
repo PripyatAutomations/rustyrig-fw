@@ -1912,13 +1912,14 @@ static GtkWidget *watched_calls_panel(void) {
 /* Native PulseAudio/PipeWire-Pulse device discovery; the lists contain
  * stable PA names, never card indexes which change when devices hotplug. */
 typedef struct {
-   GtkWidget *mode,*capture,*playback,*capture_rate,*playback_rate,*status;
+   GtkWidget *capture,*playback,*capture_rate,*playback_rate,*status;
 } client_audio_setup_t;
 typedef struct {
    pa_mainloop *loop;
    pa_context *context;
    GtkWidget *capture,*playback;
    unsigned pending;
+   char *default_source,*default_sink;
 } client_audio_scan_t;
 static void client_audio_setup_free(gpointer data) { g_free(data); }
 static const char *client_audio_rate_value(GtkWidget *combo) {
@@ -1945,6 +1946,22 @@ static gboolean client_audio_saved_has(const char *saved,const char *name) {
    g_strfreev(names);
    return found;
 }
+static void client_audio_choice_changed(GtkToggleButton *button,gpointer userdata) {
+   if (!gtk_toggle_button_get_active(button)) { return; }
+   GtkWidget *list=userdata;
+   const char *selected=g_object_get_data(G_OBJECT(button),"pa-name");
+   gboolean none=!g_strcmp0(selected,"none");
+   GList *rows=gtk_container_get_children(GTK_CONTAINER(list));
+   for(GList *it=rows;it;it=it->next) {
+      GtkWidget *other=gtk_bin_get_child(GTK_BIN(it->data));
+      const char *name=g_object_get_data(G_OBJECT(other),"pa-name");
+      if(other==GTK_WIDGET(button)) { continue; }
+      if(none || !g_strcmp0(name,"none")) {
+         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(other),FALSE);
+      }
+   }
+   g_list_free(rows);
+}
 static void client_audio_add(GtkWidget *list,const char *name,const char *description,
                              const char *saved,gboolean selected) {
    if(!name||!*name||client_audio_name_present(list,name)) { return; }
@@ -1956,7 +1973,20 @@ static void client_audio_add(GtkWidget *list,const char *name,const char *descri
    GtkWidget *row=gtk_list_box_row_new();
    gtk_container_add(GTK_CONTAINER(row),check);
    gtk_list_box_insert(GTK_LIST_BOX(list),row,-1);
+   g_signal_connect(check,"toggled",G_CALLBACK(client_audio_choice_changed),list);
    gtk_widget_show_all(row);
+}
+static void client_audio_set_checked(GtkWidget *list,const char *name) {
+   if(!name) { return; }
+   GList *rows=gtk_container_get_children(GTK_CONTAINER(list));
+   for(GList *it=rows;it;it=it->next) {
+      GtkWidget *check=gtk_bin_get_child(GTK_BIN(it->data));
+      if(!g_strcmp0(g_object_get_data(G_OBJECT(check),"pa-name"),name)) {
+         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(check),TRUE);
+         break;
+      }
+   }
+   g_list_free(rows);
 }
 static void client_audio_clear(GtkWidget *list) {
    GList *rows=gtk_container_get_children(GTK_CONTAINER(list));
@@ -2001,6 +2031,15 @@ static void client_audio_sink_info(pa_context *ctx,const pa_sink_info *info,
                     !g_strcmp0(info->name,cfg_get("audio.playback-device")));
    g_free(label);
 }
+static void client_audio_server_info(pa_context *ctx,const pa_server_info *info,void *userdata) {
+   (void)ctx;
+   client_audio_scan_t *scan=userdata;
+   if(info) {
+      scan->default_source=g_strdup(info->default_source_name);
+      scan->default_sink=g_strdup(info->default_sink_name);
+   }
+   if(scan->pending) { scan->pending--; }
+}
 static void client_audio_keep_missing(GtkWidget *list,const char *saved) {
    if(!saved||!*saved) { return; }
    gchar **names=g_strsplit(saved,";",-1);
@@ -2041,8 +2080,10 @@ static void client_audio_setup_refresh(GtkButton *button,gpointer userdata) {
       if(ready) {
          pa_operation *sources=pa_context_get_source_info_list(scan.context,client_audio_source_info,&scan);
          pa_operation *sinks=pa_context_get_sink_info_list(scan.context,client_audio_sink_info,&scan);
+         pa_operation *server=pa_context_get_server_info(scan.context,client_audio_server_info,&scan);
          if(sources) { scan.pending++;pa_operation_unref(sources); }
          if(sinks) { scan.pending++;pa_operation_unref(sinks); }
+         if(server) { scan.pending++;pa_operation_unref(server); }
          deadline=g_get_monotonic_time()+1200000;
          while(scan.pending&&g_get_monotonic_time()<deadline) {
             pa_mainloop_iterate(scan.loop,0,NULL);
@@ -2054,6 +2095,14 @@ static void client_audio_setup_refresh(GtkButton *button,gpointer userdata) {
    if(scan.loop) { pa_mainloop_free(scan.loop); }
    client_audio_keep_missing(ui->capture,saved_cap);
    client_audio_keep_missing(ui->playback,saved_play);
+   if((!saved_cap || !*saved_cap) && !g_strcmp0(cfg_get("audio.capture-device"),"default")) {
+      client_audio_set_checked(ui->capture,scan.default_source);
+   }
+   if((!saved_play || !*saved_play) && !g_strcmp0(cfg_get("audio.playback-device"),"default")) {
+      client_audio_set_checked(ui->playback,scan.default_sink);
+   }
+   g_free(scan.default_source);
+   g_free(scan.default_sink);
    gtk_label_set_text(GTK_LABEL(ui->status),ready?
       "PulseAudio/PipeWire devices refreshed. Save selections and restart to activate the primary endpoints.":
       "PulseAudio/PipeWire unavailable; synthetic/None options and saved devices are shown.");
