@@ -2513,7 +2513,7 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
             graph_missing_since[i] ? "Disconnected" : routing_modem_slot_id(n->id) ? "" : format_details[i], .failed = n->health == RR_AG_FAILED, .stale =
             graph_missing_since[i] != 0, .selected = routing_graph_is_selected(n->id)
             || !g_strcmp0(graph_focus_id, n->id), .bypass_pins = FALSE, .stereo_pins = n->channels == 2 || (source
-            && !n->read_only), .io =
+            && !n->read_only && !g_str_has_prefix(n->id,"src.client.")), .io =
             n->type == RR_AG_SOURCE ? RR_GTK_GRAPH_IO_SOURCE : n->type == RR_AG_SINK ? RR_GTK_GRAPH_IO_SINK : RR_GTK_GRAPH_IO_BOTH, .gain_pins =
             !g_str_has_prefix(n->id, "modem") && routing_gain_supported(n), .ptt_pin = g_str_has_prefix(n->id, "modem")
             && g_str_has_suffix(n->id, ".tx"), .ptt_input = g_str_has_prefix(n->id, "rig.") && (g_str_has_suffix(n->id, ".tx")
@@ -6305,8 +6305,9 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
       gint closest = -1;
       double best = radius;
 
-      for (gint ch = 0 ; ch < (!strcmp(n->id, "src.client.dsp0") ? 1 : 2) ; ch++) {
-         double port_y = !strcmp(n->id, "src.client.dsp0") ? 68. : (ch ? 79. : 60.);
+      gboolean hardware_mono=g_str_has_prefix(n->id,"src.client.") && n->channels==1;
+      for (gint ch = 0 ; ch < (hardware_mono ? 1 : 2) ; ch++) {
+         double port_y = hardware_mono ? 68. : (ch ? 79. : 60.);
          double distance = hypot(x - px, y - py - port_y);
 
          if (!inactive && distance <= best) {
