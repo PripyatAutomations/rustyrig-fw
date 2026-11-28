@@ -3042,6 +3042,7 @@ static gboolean routing_block_removable(const char *id) {
    unsigned slot=0;
    char tail=0;
    return g_str_has_prefix(id,"control.") ||
+      g_str_has_prefix(id,"mix.sink.client.") ||
       (sscanf(id,"osc.%u%c",&slot,&tail)==1 && slot>=1 && slot<=RR_AUDIO_OSC_MAX);
 }
 static void routing_block_action(GtkMenuItem *item, gpointer unused) {
@@ -3054,6 +3055,11 @@ static void routing_block_action(GtkMenuItem *item, gpointer unused) {
    }
 
    if (action==4 && routing_block_removable(id)) {
+      if (g_str_has_prefix(id,"mix.sink.client.")) {
+         audio_request_device_mixer(id,NULL,'D');
+         routing_queue();
+         return;
+      }
       if (g_str_has_prefix(id,"control.")) {
          rr_audio_osc_control_request_t req={.action='D'};
          g_strlcpy(req.source,id,sizeof(req.source));
@@ -6517,6 +6523,10 @@ static gboolean routing_link_disconnectable(const rr_ag_view_link_t *link) {
    if (g_str_has_prefix(from, "src.client.") && !strcmp(to, "tx.mix")) {
       return TRUE;
    }
+   if (g_str_has_prefix(to,"mix.sink.client.") &&
+       graph_snapshot->nodes[link->src].type==RR_AG_SOURCE) {
+      return TRUE;
+   }
 
    if(g_str_has_prefix(from,"osc."))return TRUE;
    if (g_str_has_prefix(from, "modem") || g_str_has_prefix(to, "modem")) {
@@ -6651,6 +6661,10 @@ static gboolean routing_disconnect_link(guint index, gint channel) {
       rr_local_modem_request(&modem);
    } else if (!strcmp(src, "src.client.dsp0") && !strcmp(dst, "tx.mix")) {
       audio_request_mic_tx_channel((unsigned)channel, false);
+   } else if (g_str_has_prefix(dst,"mix.sink.client.")) {
+      unsigned mask=(link->dst_channels &
+         ~(channel?RR_AG_CHANNEL_RIGHT:RR_AG_CHANNEL_LEFT));
+      audio_request_device_mixer(dst,src,mask==3?'S':mask==1?'L':mask==2?'R':'M');
    } else if (g_str_has_prefix(dst, "proc.lv2.")) {
       unsigned fx = 0;
       if (sscanf(dst, "proc.lv2.%u", &fx) != 1 || fx < 1 || fx > RR_AUDIO_EFFECT_MAX) {
@@ -7274,6 +7288,9 @@ static void routing_canvas_add_action(GtkMenuItem *item,gpointer unused) {
       routing_add_numeric_control((GtkButton *)item,NULL);
    } else if(!strcmp(kind,"modem")) {
       routing_new_modem((GtkButton *)item,NULL);
+   } else if (g_str_has_prefix(kind,"mixer:")) {
+      audio_request_device_mixer(kind+6,NULL,'A');
+      routing_queue();
    } else if (!strcmp(kind,"vrig")) {
       rr_vrig_block_request(&(rr_vrig_block_request_t){.slot=RR_SERCOM_VRIG_MAX,.create=TRUE});
       routing_queue();
@@ -7357,6 +7374,36 @@ static GtkWidget *routing_add_menu_items(void) {
    routing_add_subitem(menu,"Effect…","effect");
    routing_add_subitem(menu,"Oscillator (I/Q)…","oscillator");
    routing_add_subitem(menu,"Modem…","modem");
+   GtkWidget *mixers=gtk_menu_item_new_with_label("Mixer");
+   GtkWidget *mixer_menu=gtk_menu_new();
+   unsigned available=0;
+   if (graph_snapshot) {
+      for(guint i=0;i<graph_snapshot->node_count;i++) {
+         const rr_ag_view_node_t *n=&graph_snapshot->nodes[i];
+         if (!g_str_has_prefix(n->id,"sink.client.") ||
+             !strcmp(n->id,"sink.client.dsp0")) { continue; }
+         char *mixer_id=g_strdup_printf("mix.%s",n->id);
+         bool exists=false;
+         for(guint j=0;j<graph_snapshot->node_count;j++) {
+            if (!strcmp(graph_snapshot->nodes[j].id,mixer_id)) {
+               exists=true;break;
+            }
+         }
+         g_free(mixer_id);
+         if (exists) { continue; }
+         char *action=g_strdup_printf("mixer:%s",n->id);
+         routing_add_subitem(mixer_menu,n->rig[0]?n->rig:n->id,action);
+         g_free(action);
+         available++;
+      }
+   }
+   if (!available) {
+      GtkWidget *empty=gtk_menu_item_new_with_label("No unpatched speaker devices");
+      gtk_widget_set_sensitive(empty,FALSE);
+      gtk_menu_shell_append(GTK_MENU_SHELL(mixer_menu),empty);
+   }
+   gtk_menu_item_set_submenu(GTK_MENU_ITEM(mixers),mixer_menu);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),mixers);
    routing_add_subitem(menu,"Virtual Rig","vrig");
    return menu;
 }
