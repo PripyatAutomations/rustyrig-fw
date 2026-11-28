@@ -142,16 +142,14 @@ ifeq ($(RR_BUILD_SERVER),yes)
 	# Install only the selected server profile's channel memories, using
 	# radio.channels.json as the reference default when no override exists.
 	# Do not manufacture rrserver.channels.json or rrclient.channels.json.
-	@set -e; \
-	if test -f "config/$(PROFILE).channels.json"; then \
-		channels="config/$(PROFILE).channels.json"; \
+	@if test -f "config/$(PROFILE).channels.json"; then \
+		install -Dm644 "config/$(PROFILE).channels.json" debian/rustyrig-server$(CONF_DIR)/channels.json; \
+	elif test -f "config/radio.channels.json"; then \
+		install -Dm644 "config/radio.channels.json" debian/rustyrig-server$(CONF_DIR)/channels.json; \
 	else \
-		channels="config/radio.channels.json"; \
-	fi; \
-	if test ! -f "$channels"; then \
-		echo "Missing channel memory configuration: $channels" >&2; exit 1; \
-	fi; \
-	install -Dm644 "$channels" debian/rustyrig-server$(CONF_DIR)/channels.json
+		echo "Missing config/$(PROFILE).channels.json and config/radio.channels.json" >&2; \
+		exit 1; \
+	fi
 endif
 
 	# Package .cfg and .md plus the selected profile's channels.json above.
