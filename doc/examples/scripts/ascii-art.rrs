@@ -11,11 +11,16 @@
 // Both IRC and RRPROTO deliver talk.msg. Do not subscribe to irc.privmsg
 // as well, or IRC messages would be captured twice.
 event talk.msg {
-    if (event.self != true && event.kind == "pub" && string.regex(event.room, "^[#&]")) {
+    // RRPROTO may echo our own posts; capture manual artwork but not a
+    // running /artwork playback (which would recapture its own output).
+    if ((event.self != true || state.get("artwork.play.body") == null) &&
+        (event.kind == "pub" || event.kind == "action") &&
+        string.regex(event.room, "^[#&]")) {
         char key = "artwork.capture-" + string.hash(event.room + "|" + event.nick)
         char line = event.text
         bool colored = string.regex(line, string.chr(3) + "[0-9]{1,2}") ||
                        string.regex(line, string.chr(4) + "[0-9A-Fa-f]{6}") ||
+                       string.regex(line, string.chr(27) + "\\\\[[0-9;]*m") ||
                        string.regex(line, "[█▄▀▌▐░▒▓▖▗▘▙▚▛▜▝▞▟]")
         char body = state.get(key + ".body")
 
