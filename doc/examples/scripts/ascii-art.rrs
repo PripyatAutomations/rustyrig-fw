@@ -20,7 +20,7 @@ event talk.msg {
         char line = event.text
         bool colored = string.regex(line, string.chr(3) + "[0-9]{1,2}") ||
                        string.regex(line, string.chr(4) + "[0-9A-Fa-f]{6}") ||
-                       string.regex(line, string.chr(27) + "\\\\[[0-9;]*m") ||
+                       string.regex(line, string.chr(27) + "\\[[0-9;]*m") ||
                        string.regex(line, "[█▄▀▌▐░▒▓▖▗▘▙▚▛▜▝▞▟]")
         char body = state.get(key + ".body")
 
