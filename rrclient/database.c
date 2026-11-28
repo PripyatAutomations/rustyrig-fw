@@ -705,7 +705,14 @@ bool rrclient_database_compact_selected(unsigned flags,gint64 *before,gint64 *af
       sqlite3_exec(client_db,"ROLLBACK",NULL,NULL,NULL);
       return false;
    }
-   return rrclient_database_compact(before,after,reason);
+   bool compacted=rrclient_database_compact(before,after,reason);
+   if (!compacted && reason) {
+      char *detail=*reason;
+      *reason=g_strdup_printf("Selected cleanup was committed, but SQLite VACUUM failed: %s",
+         detail?detail:"unknown error");
+      g_free(detail);
+   }
+   return compacted;
 }
 bool rrclient_database_compact(gint64 *bytes_before,gint64 *bytes_after,char **reason) {
    if (reason) { *reason=NULL; }
