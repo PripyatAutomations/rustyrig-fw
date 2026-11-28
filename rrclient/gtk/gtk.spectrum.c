@@ -1862,8 +1862,13 @@ static void rf_toggle(GtkToggleButton *button, gpointer data) {
    rf_strip_t *p = data;
    p->rf_enabled = gtk_toggle_button_get_active(button);
 
-   if (!p->remote_id[0]) {
-      rf_request(p, p->rf_enabled, p->zoom, 0);
+   /* This checkbox controls the viewer, not the receiver's lifetime.
+    * Disabling upstream W/F closes Kiwi's independent WebSocket and can
+    * make some receivers briefly drop/reallocate the SND audio channel.
+    * Leave acquisition running; simply stop painting/accumulating rows.
+    * Re-enabling reapplies the requested center/zoom. */
+   if (p->rf_enabled && !p->remote_id[0]) {
+      rf_request(p, true, p->zoom, 0);
    }
 
    if (!p->rf_enabled) {
