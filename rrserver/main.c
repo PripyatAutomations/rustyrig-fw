@@ -787,6 +787,13 @@ int main(int argc, char **argv) {
       exit(1);
    }
 
+   /* A user-level rrserver.cfg takes priority over /etc/rustyrig/rrserver.cfg.
+    * Always report the actual loaded file; otherwise Hamlib defaults can look
+    * like a silently ignored hamlib.device override. */
+   Log(LOG_INFO, "config", "Loaded server configuration from %s", config_file);
+   const char *instances = cfg_get("rig.instances");
+   Log(LOG_INFO, "config", "Configured rig.instances=%s", instances ? instances : "(unset)");
+
    if (mesh_join) {
       return mesh_join_prepare(mesh_join_path);
    }
