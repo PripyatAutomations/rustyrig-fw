@@ -2070,6 +2070,7 @@ static gboolean graph_drag_lv2_output, graph_drag_lv2_tx;
 static gint graph_drag_lv2_dest_channel;
 static gint graph_drag_lv2_source_channel;
 static char graph_drag_osc_bus[16];
+static char graph_drag_device_mixer[64];
 static gint graph_drag_numeric_target=-1;
 static unsigned graph_drag_numeric_property;
 static double graph_drag_start_x, graph_drag_start_y, graph_drag_x, graph_drag_y;
@@ -2157,9 +2158,12 @@ static gboolean routing_source_can_feed_mix(const rr_ag_view_node_t *source,
       g_str_has_prefix(source->id,"osc.") && mix &&
       (!strcmp(mix,"rx.mix")||!strcmp(mix,"hq.mix")))
       return TRUE;
-   if (!source || source->type != RR_AG_SOURCE || source->read_only ||
-       !mix || (strcmp(mix,"rx.mix") && strcmp(mix,"hq.mix")))
+   if (!source || source->type != RR_AG_SOURCE || source->read_only || !mix) {
       return FALSE;
+   }
+   /* Each user-created speaker mixer owns its own input resampler. */
+   if (g_str_has_prefix(mix,"mix.sink.client.")) { return TRUE; }
+   if (strcmp(mix,"rx.mix") && strcmp(mix,"hq.mix")) { return FALSE; }
    return rr_audio_graph_listen_bus(source->downstream_rate_hz,mix) != NULL;
 }
 
@@ -2180,7 +2184,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
    gboolean from_lv2 = !graph_drag_mixer && g_str_has_prefix(origin_node->id, "proc.lv2.");
    gboolean from_osc = !graph_drag_mixer && g_str_has_prefix(origin_node->id,"osc.");
    gboolean from_lv2_input = graph_drag_mixer && g_str_has_prefix(origin_node->id, "proc.lv2.");
-   gboolean from_mic = !graph_drag_mixer && !strcmp(origin_node->id, "src.client.dsp0");
+   gboolean from_mic = !graph_drag_mixer && g_str_has_prefix(origin_node->id, "src.client.");
    gboolean from_modem_tx = !graph_drag_mixer && g_str_has_prefix(origin_node->id, "modem") && g_str_has_suffix(origin_node->id, ".tx");
    gboolean from_tx_mix = graph_drag_mixer && !strcmp(origin_node->id, "tx.mix");
    gboolean from_rig_sink = graph_drag_mixer && !strcmp(origin_node->id, "rig.sink");
@@ -2199,6 +2203,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
    graph_drag_lv2_dest_channel = 0;
    graph_drag_lv2_source_channel = 0;
    graph_drag_osc_bus[0]=0;
+   graph_drag_device_mixer[0]=0;
    graph_drag_numeric_target=-1;
 
    /* Numeric signal paths have separate green input pins, not PCM sockets. */
@@ -2261,7 +2266,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       gboolean tx_input =
          ((from_mic || from_osc || (from_modem_tx && !graph_drag_channel)) &&
             !strcmp(n->id, "tx.mix")) ||
-         (from_tx_mix && (!strcmp(n->id, "src.client.dsp0") || (g_str_has_prefix(n->id, "modem") && g_str_has_suffix(n->id, ".tx"))));
+         (from_tx_mix && (g_str_has_prefix(n->id, "src.client.") || (g_str_has_prefix(n->id, "modem") && g_str_has_suffix(n->id, ".tx"))));
       /* Audio and PTT are separate modem pins. Direct audio targets only
        * the active rig sink; PTT may target any real TX rig resource. */
       gboolean rig_target = from_modem_tx &&
@@ -2345,6 +2350,12 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       if(from_osc && n->type==RR_AG_MIXER)
          g_strlcpy(graph_drag_osc_bus,n->id,sizeof(graph_drag_osc_bus));
       else graph_drag_osc_bus[0]=0;
+      const char *device_mixer=graph_drag_mixer?origin_node->id:n->id;
+      if (g_str_has_prefix(device_mixer,"mix.sink.client.")) {
+         g_strlcpy(graph_drag_device_mixer,device_mixer,sizeof(graph_drag_device_mixer));
+      } else {
+         graph_drag_device_mixer[0]=0;
+      }
       if (lv2_connection) {
          const rr_ag_view_node_t *effect = (to_lv2 || lv2_reverse_output) ? n : origin_node;
          graph_drag_lv2_output = lv2_output;
@@ -8572,6 +8583,24 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
                audio_request_oscillator(&req);
                routing_queue();
             }
+         } else if (graph_drag_device_mixer[0]) {
+            const rr_ag_view_node_t *node=&graph_snapshot->nodes[source_index];
+            if (node->type==RR_AG_SOURCE) {
+               unsigned mask=0;
+               for(guint e=0;e<graph_snapshot->link_count;e++) {
+                  const rr_ag_view_link_t *link=&graph_snapshot->links[e];
+                  if (link->src!=(guint)source_index ||
+                      link->dst>=graph_snapshot->node_count ||
+                      strcmp(graph_snapshot->nodes[link->dst].id,graph_drag_device_mixer)) {
+                     continue;
+                  }
+                  mask|=link->dst_channels;
+               }
+               mask|=graph_drag_channel?RR_AG_CHANNEL_RIGHT:RR_AG_CHANNEL_LEFT;
+               audio_request_device_mixer(graph_drag_device_mixer,node->id,
+                  mask==3?'S':mask==1?'L':'R');
+               routing_queue();
+            }
          } else graph_set_channel((guint) source_index,graph_drag_channel,TRUE);
       }
    }
@@ -8585,6 +8614,7 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
    graph_drag_lv2_dest_channel = 0;
    graph_drag_lv2_source_channel = 0;
    graph_drag_osc_bus[0]=0;
+   graph_drag_device_mixer[0]=0;
    graph_drag_numeric_target=-1;
    graph_drag_mixer = graph_drag_moved = FALSE;
    graph_canvas_update_size();
