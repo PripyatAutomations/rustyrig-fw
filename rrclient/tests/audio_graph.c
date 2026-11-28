@@ -169,6 +169,30 @@ int main(void) {
    assert(numeric->links[1].control_pin==1);
    g_free(numeric);
    rr_audio_graph_free(g);
+   /* A secondary speaker never inherits the first speaker's wires.
+    * An operator-created mixer owns independent receiver inputs. */
+   g=rr_audio_graph_new();
+   assert(g);
+   assert(rr_audio_graph_add_node(g,"decoder.alpha",RR_AG_SOURCE));
+   assert(rr_audio_graph_add_node(g,"decoder.beta",RR_AG_SOURCE));
+   assert(rr_audio_graph_add_node(g,"sink.client.dsp0",RR_AG_SINK));
+   assert(rr_audio_graph_add_node(g,"sink.client.abcd",RR_AG_SINK));
+   assert(rr_audio_graph_add_node(g,"mix.sink.client.abcd",RR_AG_MIXER));
+   assert(rr_audio_graph_add_link(g,"mix.sink.client.abcd",
+      "sink.client.abcd",RR_AG_NORMAL));
+   assert(rr_audio_graph_add_channel_link(g,"decoder.alpha",
+      "mix.sink.client.abcd",RR_AG_NORMAL,RR_AG_CHANNEL_LEFT));
+   assert(rr_audio_graph_add_channel_link(g,"decoder.beta",
+      "mix.sink.client.abcd",RR_AG_NORMAL,RR_AG_CHANNEL_RIGHT));
+   assert(rr_audio_graph_link_count(g)==3);
+   assert(rr_audio_graph_input(g,"sink.client.dsp0")==NULL);
+   assert(!strcmp(rr_audio_graph_input(g,"sink.client.abcd"),
+      "mix.sink.client.abcd"));
+   rr_audio_graph_snapshot_t *devices=g_new0(rr_audio_graph_snapshot_t,1);
+   assert(rr_audio_graph_snapshot(g,devices));
+   assert(devices->link_count==3);
+   g_free(devices);
+   rr_audio_graph_free(g);
    puts("audio graph bypass and direct modem TX routing passed");
 
    return 0;
