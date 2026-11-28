@@ -3240,15 +3240,22 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
    rr_audio_graph_set_health(graph, "rx.mix", rx_engine ? RR_AG_HEALTHY : RR_AG_FAILED);
    rr_audio_graph_set_health(graph, "rx16.resample", rx_engine && hq_engine ? RR_AG_HEALTHY : RR_AG_FAILED);
    rr_audio_graph_set_health(graph, "hq.mix", hq_engine ? RR_AG_HEALTHY : RR_AG_FAILED);
-   rr_audio_graph_set_health(graph, "sink.client.dsp0", audio_enabled ? RR_AG_HEALTHY : RR_AG_FAILED);
+   bool no_speaker=!g_strcmp0(cfg_get("audio.pipeline-mode"),"generated") &&
+      !g_strcmp0(cfg_get("audio.playback-device"),"none");
+   rr_audio_graph_set_health(graph, "sink.client.dsp0",
+      no_speaker?RR_AG_STOPPED:(audio_enabled?RR_AG_HEALTHY:RR_AG_FAILED));
    rr_audio_graph_add_link(graph, "rx.mix", "rx16.resample", RR_AG_NORMAL);
    rr_audio_graph_add_link(graph, "rx16.resample", "hq.mix", RR_AG_NORMAL);
    rr_audio_graph_add_link(graph, "hq.mix", "sink.client.dsp0", RR_AG_NORMAL);
    /* The capture endpoint is a local TX source. LV2 taps are explicit
     * connections; its TX path is unaffected until a processed TX route exists. */
    rr_audio_graph_add_node(graph, "src.client.dsp0", RR_AG_SOURCE);
-   rr_audio_graph_set_health(graph, "src.client.dsp0", audio_enabled ? RR_AG_HEALTHY : RR_AG_FAILED);
-   unsigned mic_channels = !strcmp(mic_tx_target, "none") ? 0u : mic_route_mask(mic_tx_channels);
+   bool no_microphone=!g_strcmp0(cfg_get("audio.pipeline-mode"),"generated") &&
+      !g_strcmp0(cfg_get("audio.capture-device"),"none");
+   rr_audio_graph_set_health(graph, "src.client.dsp0",
+      no_microphone?RR_AG_STOPPED:(audio_enabled?RR_AG_HEALTHY:RR_AG_FAILED));
+   unsigned mic_channels = no_microphone || !strcmp(mic_tx_target, "none") ?
+      0u : mic_route_mask(mic_tx_channels);
    rr_audio_graph_set_route(graph, "src.client.dsp0", mic_route_from_mask(mic_channels));
 
    if (mic_channels) {
