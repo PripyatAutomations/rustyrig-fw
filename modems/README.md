@@ -116,6 +116,36 @@ live rrmodem-ft8 worker's wall-clock and 16-to-12 kHz resampler.
 For an exact production sensitivity test, add worker-end-to-end test fixtures
 and check both decoding and false positives with noise-only inputs.
 
+## Experimental SSTV decoder (C, sstv-ref)
+
+An optional **C11** SSTV worker, `rrmodem-sstv`, uses
+[brainwagon/sstv-ref](https://github.com/brainwagon/sstv-ref), whose upstream
+contains both an encoder and a decoder. RustyRig currently enables only
+**receive**, using the regular 16 kHz signed mono PCM stream on fd 4. Completed
+images are saved as PPM under `$XDG_DATA_HOME/rustyrig/sstv` (or
+`~/.local/share/rustyrig/sstv`). GTK displays them in the modem decoder
+tab; TUI shows the saved image paths.
+
+The upstream currently **does not state a redistribution license**.
+Consequently RustyRig does not bundle the code, download it automatically,
+or include an SSTV worker in official DEB builds. The following opt-in
+workflow is for evaluating a locally obtained checkout, subject to upstream
+permissions:
+
+```sh
+git clone https://github.com/brainwagon/sstv-ref.git ext/sstv-ref
+make -C modems WITH_SSTV=yes rrmodem-sstv
+make -C modems test-sstv
+# Start rrclient from the rustyrig-fw root to find modems/rrmodem-sstv.
+/modem start sstv <stream-id>
+```
+
+`make -C modems test-sstv` builds the upstream C encoder and sends a
+generated Martin M1 test waveform into the worker over fd 4; the test
+requires a decoded PPM. This integration is experimental and has **not**
+yet passed an end-to-end local build or off-air RX test. Decodes are
+buffered until a complete image is received. No TX/PTT path is available.
+
 ## Packaging
 
 Debian, RPM and Arch package all three external workers as `rustyrig-modems`.
