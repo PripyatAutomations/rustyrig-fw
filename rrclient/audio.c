@@ -70,6 +70,7 @@ static char mic_tx_target[64] = "auto";
  * negotiated TX encoder remains mono and downsamples only at its boundary.
  * This route is core-domain owned, not accessed by the microphone callback. */
 static char mic_tx_channels = 'S';
+static bool primary_capture_running;
 /* Secondary physical/synthetic endpoints use stable IDs derived from the
  * PulseAudio device name. A checklist reorder must not renumber graph wires.
  * Additional endpoints remain disconnected until an explicit audio patch
@@ -1609,13 +1610,18 @@ static void audio_extra_stop(void) {
    extra_audio_count=0;
 }
 
+static bool audio_primary_capture_connected(void) {
+   return audio_primary_capture_selected() &&
+      strcmp(mic_tx_target,"none") && mic_route_mask(mic_tx_channels);
+}
 static bool audio_client_capture_start(void) {
    const char *device=cfg_get("audio.capture-device");
    gboolean generated_mode=!g_strcmp0(cfg_get("audio.pipeline-mode"),"generated");
-   if (!audio_primary_capture_selected()) {
-      Log(LOG_INFO,"audio.capture","Microphone disabled (no explicit input selection)");
+   if (!audio_primary_capture_connected()) {
+      Log(LOG_INFO,"audio.capture","Microphone idle (disabled or no TX mixer wire)");
       return true;
    }
+   if (primary_capture_running) { return true; }
    char *generated=NULL;
    if (generated_mode && (!g_strcmp0(device,"src.pink") || !g_strcmp0(device,"src.tone"))) {
       generated=g_strdup_printf(
@@ -1633,11 +1639,24 @@ static bool audio_client_capture_start(void) {
    bool ok = fwdsp_audio_capture_start_rate("src.client.dsp0", pipeline, audio_hq_capture_rate(), client_mic_pcm, NULL);
 
    if (ok) {
+      primary_capture_running=true;
       audio_restore_effect_parameters("src.client.dsp0");
    }
    g_free(generated);
 
    return ok;
+}
+static void audio_primary_capture_reconcile(void) {
+   if (!audio_primary_capture_connected()) {
+      if (primary_capture_running) {
+         fwdsp_processor_stop("src.client.dsp0");
+         primary_capture_running=false;
+      }
+   } else if (!primary_capture_running) {
+      if (!audio_client_capture_start()) {
+         Log(LOG_WARN,"audio.capture","Unable to activate connected microphone");
+      }
+   }
 }
 
 typedef struct rx_route {
@@ -4466,6 +4485,7 @@ static void audio_control_request(const rr_event_message_t *message, void *unuse
          if (tx_engine) {
             rr_audio_engine_route(tx_engine, "src.client.dsp0", mic_tx_channels);
          }
+         audio_primary_capture_reconcile();
          event_emit("client.audio.route.changed", NULL, NULL);
          break;
       }
@@ -4490,8 +4510,10 @@ static void audio_control_request(const rr_event_message_t *message, void *unuse
                                        route == 'S' ? "S" : route == 'L' ? "L" :
                                        route == 'R' ? "R" : "M");
          rrclient_database_setting_set("audio.tx.mic.target", mic_tx_target);
-         if (tx_engine)
+         if (tx_engine) {
             rr_audio_engine_route(tx_engine, "src.client.dsp0", route);
+         }
+         audio_primary_capture_reconcile();
          event_emit("client.audio.route.changed", NULL, NULL);
          break;
       }
@@ -5237,6 +5259,7 @@ void ws_audio_shutdown(void) {
    audio_stop_codec(true);
    audio_extra_stop();
    fwdsp_processor_stop("src.client.dsp0");
+   primary_capture_running=false;
    fwdsp_processor_stop("sink.client.dsp0");
    audio_enabled = false;
    gst_active = false;
