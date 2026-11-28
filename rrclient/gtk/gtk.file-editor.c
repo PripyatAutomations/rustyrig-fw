@@ -2234,7 +2234,8 @@ static void on_compact_db_button(GtkButton *button,gpointer userdata) {
    GtkWidget *description=gtk_label_new(
       "VACUUM always reclaims free SQLite pages. Check any records you also want "
       "to expire. All boxes start unchecked; temporary offline devices and their "
-      "connections are never deleted automatically.");
+      "connections are never deleted automatically. Restart rrclient after "
+      "removing saved audio routes or UI state to clear active in-memory state.");
    gtk_label_set_xalign(GTK_LABEL(description),0);
    gtk_label_set_line_wrap(GTK_LABEL(description),TRUE);
    gtk_box_pack_start(GTK_BOX(body),description,FALSE,FALSE,4);
