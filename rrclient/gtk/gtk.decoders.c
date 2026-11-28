@@ -374,6 +374,43 @@ static gchar *decode_format_line(const rr_local_modem_decode_t *d, char **plain)
    return prefix;
 }
 
+/* Display decoded SSTV pictures inside the modem's ordinary RX tab.
+ * File creation happens exclusively in the worker; GTK never decodes RF
+ * samples or stalls the core/audio thread on image processing. */
+static void decode_sstv_picture(decode_tab_t *tab,const char *path) {
+   if (!tab || !tab->list || !path || !g_path_is_absolute(path)) {
+      return;
+   }
+   GError *error=NULL;
+   GdkPixbuf *picture=gdk_pixbuf_new_from_file_at_scale(path,640,512,TRUE,&error);
+   if (!picture) {
+      g_warning("SSTV image could not be displayed: %s",error?error->message:"invalid PNG");
+      g_clear_error(&error);
+      return;
+   }
+   GtkWidget *row=gtk_list_box_row_new();
+   GtkWidget *box=gtk_box_new(GTK_ORIENTATION_VERTICAL,4);
+   GtkWidget *label=gtk_label_new(path);
+   gtk_label_set_xalign(GTK_LABEL(label),0);
+   gtk_label_set_selectable(GTK_LABEL(label),TRUE);
+   gtk_label_set_ellipsize(GTK_LABEL(label),PANGO_ELLIPSIZE_MIDDLE);
+   GtkWidget *image=gtk_image_new_from_pixbuf(picture);
+   g_object_unref(picture);
+   gtk_box_pack_start(GTK_BOX(box),label,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(box),image,FALSE,FALSE,0);
+   gtk_container_add(GTK_CONTAINER(row),box);
+   gtk_list_box_insert(GTK_LIST_BOX(tab->list),row,-1);
+   gtk_widget_show_all(row);
+   if (++tab->rows>1000) {
+      GtkListBoxRow *first=gtk_list_box_get_row_at_index(GTK_LIST_BOX(tab->list),0);
+      if (first) {
+         gtk_widget_destroy(GTK_WIDGET(first));
+      }
+   }
+   if (tab->follow && !tab->follow_idle) {
+      tab->follow_idle=g_idle_add(decode_follow_idle,tab);
+   }
+}
 static void decode_received(const rr_event_message_t *message, void *unused) {
    (void)unused;
 
@@ -385,6 +422,11 @@ static void decode_received(const rr_event_message_t *message, void *unused) {
    decode_tab_t *tab = decode_tab_for(d);
 
    if (!tab) {
+      return;
+   }
+   if (!g_ascii_strcasecmp(d->engine,"sstv") &&
+       g_str_has_prefix(d->line,"SSTV_IMAGE ")) {
+      decode_sstv_picture(tab,d->line+11);
       return;
    }
    char *body = NULL;
