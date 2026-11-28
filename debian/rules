@@ -99,7 +99,7 @@ endif
 ifeq ($(RR_BUILD_CLIENT),yes)
 	install -Dm755 bin/rrclient debian/rustyrig-client$(BINDIR)/rrclient
 	install -d debian/rustyrig-client/usr/share/rustyrig/scripts/client/autoload
-	install -m644 doc/examples/scripts/hf-conditions.rrs doc/examples/scripts/ascii-art.rrs debian/rustyrig-client/usr/share/rustyrig/scripts/client/autoload/
+	install -m644 doc/examples/scripts/hf-conditions.rrs doc/examples/scripts/ascii-art.rrs doc/examples/scripts/vfo.rrs debian/rustyrig-client/usr/share/rustyrig/scripts/client/autoload/
 	install -d debian/rustyrig-client/usr/share/rustyrig/scripts/client/ui
 	install -m644 doc/examples/scripts/ui/*.rrs doc/examples/scripts/ui/default.theme debian/rustyrig-client/usr/share/rustyrig/scripts/client/ui/
 	install -d debian/rustyrig-client$(CONF_DIR)/scripts/client/ui
