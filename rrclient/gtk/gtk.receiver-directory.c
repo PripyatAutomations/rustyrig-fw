@@ -576,7 +576,7 @@ static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointe
       GtkTreeIter child;
 
       if (!gtk_tree_model_iter_children(model, &child, iter)) {
-         return TRUE;
+         return FALSE;
       }
       do {
          if (visible_receiver(model, &child, unused)) {
