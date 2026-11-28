@@ -1380,6 +1380,36 @@ static void audio_extra_mixer_pcm(const int16_t *pcm,size_t frames,void *user) {
    }
    g_mutex_unlock(&ep->sink_lock);
 }
+static bool audio_extra_activate(rr_client_extra_audio_t *ep) {
+   if (!ep || !ep->pipeline || !*ep->pipeline) { return false; }
+   bool connected=ep->capture ?
+      (g_atomic_int_get(&ep->route_mask)!=0) :
+      (ep->mixer && ep->sources && g_hash_table_size(ep->sources)>0);
+   if (!connected) { return false; }
+   if (ep->started) { return true; }
+   ep->started=ep->capture?
+      fwdsp_audio_capture_start_rate(ep->id,ep->pipeline,audio_hq_capture_rate(),
+         audio_extra_capture_pcm,ep):
+      fwdsp_audio_playback_start_rate(ep->id,ep->pipeline,audio_hq_output_rate());
+   if (ep->started && !ep->capture && ep->sink_lock_ready) {
+      int fd=fwdsp_processor_dup_input(ep->id);
+      g_mutex_lock(&ep->sink_lock);
+      if (ep->sink_fd<0) { ep->sink_fd=fd; }
+      else if (fd>=0) { close(fd); }
+      g_mutex_unlock(&ep->sink_lock);
+   }
+   return ep->started;
+}
+static void audio_extra_deactivate(rr_client_extra_audio_t *ep) {
+   if (!ep || !ep->started) { return; }
+   if (ep->sink_lock_ready) {
+      g_mutex_lock(&ep->sink_lock);
+      if (ep->sink_fd>=0) { close(ep->sink_fd);ep->sink_fd=-1; }
+      g_mutex_unlock(&ep->sink_lock);
+   }
+   fwdsp_processor_stop(ep->id);
+   ep->started=false;
+}
 static bool audio_extra_mixer_enable(rr_client_extra_audio_t *ep) {
    if (!ep || ep->capture) { return false; }
    if (ep->mixer) { return true; }
@@ -1420,16 +1450,14 @@ static bool audio_extra_mixer_enable(rr_client_extra_audio_t *ep) {
       return false;
    }
    ep->mixer=engine;
-   if (ep->started) {
-      int fd=fwdsp_processor_dup_input(ep->id);
-      g_mutex_lock(&ep->sink_lock);
-      ep->sink_fd=fd;
-      g_mutex_unlock(&ep->sink_lock);
-   }
+   /* A newly created mixer has no input and must not open a sound card.
+    * Restored, connected mixers activate their endpoint on demand. */
+   audio_extra_activate(ep);
    return true;
 }
 static void audio_extra_mixer_disable(rr_client_extra_audio_t *ep) {
    if (!ep || !ep->mixer) { return; }
+   audio_extra_deactivate(ep);
    rr_audio_engine_free(ep->mixer);
    ep->mixer=NULL;
    if (ep->sink_lock_ready) {
@@ -1439,7 +1467,8 @@ static void audio_extra_mixer_disable(rr_client_extra_audio_t *ep) {
    }
 }
 static void audio_extra_start(void) {
-   if (g_strcmp0(cfg_get("audio.pipeline-mode"),"generated")) { return; }
+   /* Selection only registers a graph endpoint. Launch workers when
+    * a saved or newly patched connection actually needs PCM. */
    struct { const char *key,*primary;bool capture; } groups[]={
       {"audio.capture-devices",cfg_get("audio.capture-device"),true},
       {"audio.playback-devices",cfg_get("audio.playback-device"),false}
@@ -1497,15 +1526,10 @@ static void audio_extra_start(void) {
             };
             recipe=rr_pipeline_recipe_compile(&spec);
          }
-         if (recipe) {
-            if (!ep->capture) { ep->pipeline=g_strdup(recipe); }
-            ep->started=ep->capture?
-               fwdsp_audio_capture_start_rate(ep->id,recipe,audio_hq_capture_rate(),audio_extra_capture_pcm,ep):
-               fwdsp_audio_playback_start_rate(ep->id,recipe,audio_hq_output_rate());
+         ep->pipeline=recipe?g_strdup(recipe):NULL;
+         if (!ep->pipeline) {
+            Log(LOG_WARN,"audio.device","Unable to construct pipeline for %s",ep->device);
          }
-         Log(ep->started?LOG_INFO:LOG_WARN,"audio.device",
-             "%s endpoint %s (%s): %s",ep->capture?"Input":"Output",
-             ep->id,ep->device,ep->started?"started":"unavailable");
          if (!ep->capture) {
             char *prefix=g_strdup_printf("audio.graph.device.%s.source.",ep->id);
             rrclient_database_setting_foreach_prefix(prefix,audio_extra_route_restore,ep);
@@ -1516,7 +1540,12 @@ static void audio_extra_start(void) {
                Log(LOG_WARN,"audio.device","Unable to restore speaker mixer for %s",ep->device);
             }
             g_free(saved);g_free(key);
+         } else {
+            audio_extra_activate(ep);
          }
+         Log(LOG_INFO,"audio.device","Registered %s %s (%s), fwdsp %s",
+             ep->capture?"microphone":"speaker",ep->id,ep->device,
+             ep->started?"active":"on-demand");
          g_free(recipe);
       }
       g_strfreev(items);
