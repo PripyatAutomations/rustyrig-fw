@@ -890,6 +890,92 @@ static rrs_value_t *native_routing_logic(rrs_vm_t *vm,int argc,
       }
       return rrs_boolean(false);
    }
+   if (op==8 || op==9) {
+      if (argc!=0) {
+         rrs_vm_raise(vm,"routing.logic.blocks/wires takes no arguments");
+         return NULL;
+      }
+      rrs_value_t *list=rrs_array();
+      if (!list) { return NULL; }
+      unsigned count=op==8?rr_logic_block_count:rr_logic_wire_count;
+      for (unsigned i=0;i<count;i++) {
+         rrs_value_t *item=rrs_dictionary();
+         if (!item) { rrs_value_free(list); return NULL; }
+         if (op==8) {
+            const gate_view_t *b=&rr_logic_blocks[i];
+            rrs_value_t *v=rrs_string(b->id);
+            rrs_dict_put(item,"id",v);rrs_value_free(v);
+            const char *kind=b->sign?"SIGN":b->constant?(b->level?"TRUE":"FALSE"):
+               rr_gate_kind_name(b->kind);
+            v=rrs_string(kind);
+            rrs_dict_put(item,"kind",v);rrs_value_free(v);
+            v=rrs_floating(b->x);
+            rrs_dict_put(item,"x",v);rrs_value_free(v);
+            v=rrs_floating(b->y);
+            rrs_dict_put(item,"y",v);rrs_value_free(v);
+         } else {
+            const wire_view_t *w=&rr_logic_wires[i];
+            rrs_value_t *v=rrs_string(w->from);
+            rrs_dict_put(item,"from",v);rrs_value_free(v);
+            v=rrs_string(w->to);
+            rrs_dict_put(item,"to",v);rrs_value_free(v);
+            char name[16];
+            if (rr_control_graph_port_name(false,w->pin,name,sizeof(name))) {
+               v=rrs_string(name);
+               rrs_dict_put(item,"input",v);rrs_value_free(v);
+            }
+         }
+         bool ok=rrs_array_append(list,item);
+         rrs_value_free(item);
+         if (!ok) { rrs_value_free(list); return NULL; }
+      }
+      return list;
+   }
+   if (op==10 || op==11) {
+      /* Named connections use the same core port validation as the editor. */
+      if (argc!=4 || rrs_value_type(args[0])!=RRS_STRING ||
+          rrs_value_type(args[1])!=RRS_STRING ||
+          rrs_value_type(args[2])!=RRS_STRING ||
+          rrs_value_type(args[3])!=RRS_STRING) {
+         rrs_vm_raise(vm,"routing.logic.connect_ports(from, out_a, to, in_a)");
+         return NULL;
+      }
+      bool output=false,input=false;
+      unsigned src_index=0,dst_index=0;
+      if (!rr_control_graph_port_index(rrs_value_string(args[1]),&output,&src_index) ||
+          !output || src_index ||
+          !rr_control_graph_port_index(rrs_value_string(args[3]),&input,&dst_index) ||
+          input) {
+         rrs_vm_raise(vm,"Invalid routing pin names or directions");
+         return NULL;
+      }
+      const char *from=rrs_value_string(args[0]),*to=rrs_value_string(args[2]);
+      if (op==10) { return rrs_boolean(rr_logic_connect(from,to,dst_index,TRUE)); }
+      for (unsigned i=0;i<rr_logic_wire_count;i++) {
+         if (!strcmp(rr_logic_wires[i].from,from) &&
+             !strcmp(rr_logic_wires[i].to,to) &&
+             rr_logic_wires[i].pin==dst_index) {
+            return rrs_boolean(rr_logic_disconnect_index(i));
+         }
+      }
+      return rrs_boolean(false);
+   }
+   if (op==12) {
+      if (argc!=3 || rrs_value_type(args[0])!=RRS_STRING ||
+          rrs_value_type(args[1])!=RRS_STRING ||
+          rrs_value_type(args[2])!=RRS_INT ||
+          rrs_value_int(args[2])<1 || rrs_value_int(args[2])>32) {
+         rrs_vm_raise(vm,"routing.logic.configure(id, kind, inputs)");
+         return NULL;
+      }
+      rr_gate_kind_t kind;
+      if (!rr_gate_kind_parse(rrs_value_string(args[1]),&kind)) {
+         rrs_vm_raise(vm,"Unknown logic gate kind");
+         return NULL;
+      }
+      return rrs_boolean(rr_logic_configure(rrs_value_string(args[0]),kind,
+         (unsigned)rrs_value_int(args[2])));
+   }
    if (op==4 || op==5 || op==6 || op==7) {
       if (argc<1 || rrs_value_type(args[0])!=RRS_STRING) {
          rrs_vm_raise(vm,"Expected logic block id");
@@ -954,6 +1040,11 @@ static bool register_window_api(rrs_vm_t *vm) {
       rrs_vm_register_native(vm,"routing.logic.remove",native_routing_logic,GINT_TO_POINTER(5)) &&
       rrs_vm_register_native(vm,"routing.logic.set",native_routing_logic,GINT_TO_POINTER(6)) &&
       rrs_vm_register_native(vm,"routing.logic.state",native_routing_logic,GINT_TO_POINTER(7)) &&
+      rrs_vm_register_native(vm,"routing.logic.blocks",native_routing_logic,GINT_TO_POINTER(8)) &&
+      rrs_vm_register_native(vm,"routing.logic.wires",native_routing_logic,GINT_TO_POINTER(9)) &&
+      rrs_vm_register_native(vm,"routing.logic.connect_ports",native_routing_logic,GINT_TO_POINTER(10)) &&
+      rrs_vm_register_native(vm,"routing.logic.disconnect_ports",native_routing_logic,GINT_TO_POINTER(11)) &&
+      rrs_vm_register_native(vm,"routing.logic.configure",native_routing_logic,GINT_TO_POINTER(12)) &&
       rrs_vm_register_native(vm,"routing.vrig.audio",native_vrig_audio,NULL) &&
       rrs_vm_register_native(vm,"command.run",native_client_command,NULL) &&
       rrs_vm_register_native(vm,"sdr.connect_favorite",native_sdr_favorite,NULL) &&
