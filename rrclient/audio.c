@@ -3588,7 +3588,9 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
       no_speaker?RR_AG_STOPPED:(audio_enabled?RR_AG_HEALTHY:RR_AG_FAILED));
    rr_audio_graph_add_link(graph, "rx.mix", "rx16.resample", RR_AG_NORMAL);
    rr_audio_graph_add_link(graph, "rx16.resample", "hq.mix", RR_AG_NORMAL);
-   rr_audio_graph_add_link(graph, "hq.mix", "sink.client.dsp0", RR_AG_NORMAL);
+   if (!no_speaker) {
+      rr_audio_graph_add_link(graph, "hq.mix", "sink.client.dsp0", RR_AG_NORMAL);
+   }
    /* The capture endpoint is a local TX source. LV2 taps are explicit
     * connections; its TX path is unaffected until a processed TX route exists. */
    rr_audio_graph_add_node(graph, "src.client.dsp0", RR_AG_SOURCE);
