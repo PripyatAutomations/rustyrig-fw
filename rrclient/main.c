@@ -1690,8 +1690,20 @@ static bool rrclient_server_hotkey(tui_window_t *win, unsigned key, unsigned mod
       return false;
    }
 
-   /* Directory browsing is a shared view too: its selected server controls proxy receiver connections, just as Status/Client Log/Host Log do. */
-   return rrclient_connection_cycle_status(win && (rrclient_window_is_shared(win->title) || !strcasecmp(win->title, "SDR Directory") || !strcasecmp(win->title, "Admin")));
+   /* On most terminals Ctrl+Tab is sent as plain Tab, which is needed
+    * for field navigation. Alt+S is the dependable terminal alternative.
+    * From a server-owned chat tab move to Status first: otherwise its
+    * window context would immediately select the old server again. */
+   if (win && !rrclient_window_is_shared(win->title) &&
+       strcasecmp(win->title, "SDR Directory") &&
+       strcasecmp(win->title, "Admin")) {
+      tui_window_focus("status");
+   }
+   if (!rrclient_connection_cycle()) {
+      return false;
+   }
+   tui_redraw_request();
+   return true;
 }
 
 static void *tui_nick_completion;
