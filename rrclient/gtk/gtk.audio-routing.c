@@ -7230,6 +7230,7 @@ static GtkWidget *routing_add_menu_items(void) {
    GtkWidget *controls=gtk_menu_item_new_with_label("Control");
    GtkWidget *control_menu=gtk_menu_new();
    routing_add_subitem(control_menu,"Control…","control");
+   routing_add_subitem(control_menu,"Numeric Value…","numeric");
    routing_add_subitem(control_menu,"TRUE","true");
    routing_add_subitem(control_menu,"FALSE","false");
    routing_add_subitem(control_menu,"ON AIR","onair");
@@ -7238,7 +7239,6 @@ static GtkWidget *routing_add_menu_items(void) {
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),controls);
    routing_add_subitem(menu,"Effect…","effect");
    routing_add_subitem(menu,"Oscillator (I/Q)…","oscillator");
-   routing_add_subitem(menu,"Numeric Control…","numeric");
    routing_add_subitem(menu,"Modem…","modem");
    routing_add_subitem(menu,"Virtual Rig","vrig");
    GtkWidget *gate_item=gtk_menu_item_new_with_label("Gate");
