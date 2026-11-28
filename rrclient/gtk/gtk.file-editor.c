@@ -2246,7 +2246,7 @@ static void on_compact_db_button(GtkButton *button,gpointer userdata) {
    compact_db_category(body,"UI State",&choices,0,ui_labels,G_N_ELEMENTS(ui_labels));
    const char *audio_labels[]={
       "All named audio routing presets",
-      "All saved secondary microphone-to-TX connections"
+      "All secondary audio-device mixers and saved connections"
    };
    compact_db_category(body,"Audio",&choices,2,audio_labels,G_N_ELEMENTS(audio_labels));
    const char *sdr_labels[]={
