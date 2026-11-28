@@ -64,6 +64,7 @@ extern defconfig_t defcfg[];
 #include <rrclient/config.layers.h>
 #include <rrclient/database.h>
 #include <rrclient/cat.h>
+#include <rrclient/sercom.h>
 #include <rrclient/connman.h>
 #include <rrclient/userlist.h>
 #include <rrclient/vfo.h>
