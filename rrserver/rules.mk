@@ -165,11 +165,17 @@ rrserver_objs += hamlib.transport.o     # Per-rig socketpair and process supervi
 endif
 
 # RustyScript provides the shared control graph and scripting host.
-ifeq ($(shell pkg-config --exists librustyscript && echo yes),yes)
+# Clean targets cannot assume that the development SDK is installed.
+ifneq ($(filter clean distclean uninstall gmatrix-clean,$(MAKECMDGOALS)),)
+RRSERVER_SCRIPT_SDK_READY := yes
+else
+RRSERVER_SCRIPT_SDK_READY := $(shell pkg-config --exists librustyscript && echo yes)
+endif
+ifeq ($(RRSERVER_SCRIPT_SDK_READY),yes)
 rrserver_objs += script.o
 rrserver_objs += rrscript/host.o
-CFLAGS_RRSERVER += -DRR_HAVE_RUSTYSCRIPT $(shell pkg-config --cflags librustyscript)
-RRSERVER_SCRIPT_LIBS := $(shell pkg-config --libs librustyscript)
+CFLAGS_RRSERVER += -DRR_HAVE_RUSTYSCRIPT $(shell pkg-config --cflags librustyscript 2>/dev/null)
+RRSERVER_SCRIPT_LIBS := $(shell pkg-config --libs librustyscript 2>/dev/null)
 # Check the actual linked runtime, not just the existence of librustyscript.pc.
 # A stale .so can satisfy pkg-config but lack the required VM symbols.
 .PHONY: rrserver-rustyscript-link-check
