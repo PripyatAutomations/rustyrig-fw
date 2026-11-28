@@ -661,6 +661,49 @@ static gboolean database_window_flush(gpointer unused) {
    }
    return G_SOURCE_REMOVE;
 }
+bool rrclient_database_compact(gint64 *bytes_before,gint64 *bytes_after,char **reason) {
+   if (reason) { *reason=NULL; }
+   if (!client_db || backup_imported) {
+      if (reason) { *reason=g_strdup("Client database is unavailable or awaiting restart after import."); }
+      return false;
+   }
+   if (window_save_timer) { g_source_remove(window_save_timer);window_save_timer=0; }
+   database_window_flush(NULL);
+   sqlite3_int64 before=0,after=0;
+   sqlite3_stmt *stmt=NULL;
+   if (sqlite3_prepare_v2(client_db,"PRAGMA page_count",-1,&stmt,NULL)==SQLITE_OK &&
+       sqlite3_step(stmt)==SQLITE_ROW) {
+      before=sqlite3_column_int64(stmt,0);
+   }
+   sqlite3_finalize(stmt);
+   stmt=NULL;
+   if (sqlite3_prepare_v2(client_db,"PRAGMA page_size",-1,&stmt,NULL)==SQLITE_OK &&
+       sqlite3_step(stmt)==SQLITE_ROW) {
+      before*=sqlite3_column_int64(stmt,0);
+   }
+   sqlite3_finalize(stmt);
+   /* VACUUM compacts the main database without throwing away unplugged
+    * devices, saved connections, or historical user preferences. */
+   int rc=sqlite3_exec(client_db,"VACUUM",NULL,NULL,NULL);
+   if (rc!=SQLITE_OK) {
+      if (reason) { *reason=g_strdup(sqlite3_errmsg(client_db)); }
+      return false;
+   }
+   if (sqlite3_prepare_v2(client_db,"PRAGMA page_count",-1,&stmt,NULL)==SQLITE_OK &&
+       sqlite3_step(stmt)==SQLITE_ROW) {
+      after=sqlite3_column_int64(stmt,0);
+   }
+   sqlite3_finalize(stmt);
+   stmt=NULL;
+   if (sqlite3_prepare_v2(client_db,"PRAGMA page_size",-1,&stmt,NULL)==SQLITE_OK &&
+       sqlite3_step(stmt)==SQLITE_ROW) {
+      after*=sqlite3_column_int64(stmt,0);
+   }
+   sqlite3_finalize(stmt);
+   if (bytes_before) { *bytes_before=before; }
+   if (bytes_after) { *bytes_after=after; }
+   return true;
+}
 void rrclient_database_shutdown(void) {
    if(window_save_timer)g_source_remove(window_save_timer);
    database_window_flush(NULL);
