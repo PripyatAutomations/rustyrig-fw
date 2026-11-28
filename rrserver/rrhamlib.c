@@ -276,15 +276,30 @@ static int run(int fd, pid_t parent, int model, const char *device, int baud, in
    int flags = fcntl(fd, F_GETFL);
    if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK)) return 3;
    RIG *rig = rig_init(model);
-   if (!rig) return 4;
+   if (!rig) {
+      fprintf(stderr, "rrhamlib: rig_init(model=%d) failed for hamlib.device=%s\n", model, device);
+      return 4;
+   }
    char speed[32], timeout_string[32];
    snprintf(speed, sizeof(speed), "%d", baud);
    snprintf(timeout_string, sizeof(timeout_string), "%d", timeout);
-   rig_set_conf(rig, rig_token_lookup(rig, "rig_pathname"), device);
+   int configured = rig_set_conf(rig, rig_token_lookup(rig, "rig_pathname"), device);
+   if (configured != RIG_OK) {
+      fprintf(stderr, "rrhamlib: cannot set rig_pathname=%s (model=%d): %s\n",
+         device, model, rigerror(configured));
+      rig_cleanup(rig);
+      return 4;
+   }
    rig_set_conf(rig, rig_token_lookup(rig, "serial_speed"), speed);
    rig_set_conf(rig, rig_token_lookup(rig, "timeout"), timeout_string);
    rig_set_conf(rig, rig_token_lookup(rig, "retry"), "0");
-   if (rig_open(rig) != RIG_OK) { rig_cleanup(rig); return 4; }
+   int opened = rig_open(rig);
+   if (opened != RIG_OK) {
+      fprintf(stderr, "rrhamlib: rig_open failed for model=%d hamlib.device=%s: %s\n",
+         model, device, rigerror(opened));
+      rig_cleanup(rig);
+      return 4;
+   }
 
    /* The worker never assumes a transmitter is unkeyed after a failure.
     * Do not announce readiness without independent CAT confirmation.
