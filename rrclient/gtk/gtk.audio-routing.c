@@ -650,6 +650,35 @@ static void routing_layout_auto(gboolean reset) {
       return;
    }
    const guint count = MIN(graph_snapshot->node_count, RR_AUDIO_GRAPH_MAX_NODES);
+   /* Remember an existing, connected neighbor before ordinary automatic
+    * layout creates position entries for newly discovered nodes. Prefer the
+    * upstream source: a new modem should sit just to its right. */
+   gint new_neighbor[RR_AUDIO_GRAPH_MAX_NODES];
+   gboolean new_downstream[RR_AUDIO_GRAPH_MAX_NODES]={FALSE};
+   for (guint i=0;i<count;i++) {
+      new_neighbor[i]=-1;
+      char visual[64];
+      const char *id=routing_visual_id(graph_snapshot->nodes[i].id,visual);
+      if (reset || (graph_positions && g_hash_table_contains(graph_positions,id)) ||
+          (routing_modem_slot_id(graph_snapshot->nodes[i].id) &&
+           g_str_has_suffix(graph_snapshot->nodes[i].id,".tx"))) {
+         continue;
+      }
+      for (guint j=0;j<graph_snapshot->link_count;j++) {
+         const rr_ag_view_link_t *edge=&graph_snapshot->links[j];
+         if (edge->src>=count || edge->dst>=count) { continue; }
+         gboolean downstream=edge->dst==i;
+         if (!downstream && edge->src!=i) { continue; }
+         guint other=downstream?edge->src:edge->dst;
+         char other_visual[64];
+         const char *other_id=routing_visual_id(graph_snapshot->nodes[other].id,other_visual);
+         if (!strcmp(id,other_id) || !graph_positions ||
+             !g_hash_table_contains(graph_positions,other_id)) { continue; }
+         new_neighbor[i]=(gint)other;
+         new_downstream[i]=downstream;
+         if (downstream) { break; }
+      }
+   }
    /* Three 300px blocks plus room for pin labels and wires on tablets. A wide desktop can accommodate a fourth column. */
    const gint width = graph_canvas ? gtk_widget_get_allocated_width(graph_canvas) : 0;
    const guint columns = width >= 1650 ? 4 : 3;
@@ -739,6 +768,43 @@ static void routing_layout_auto(gboolean reset) {
             }
          } while (collision);
          if (p->pinned) { routing_position_save(graph_snapshot->nodes[i].id,p); }
+      }
+   }
+   /* On first appearance, put wired blocks beside the block they connect to,
+    * not at the end of a type-based lane. Existing manual positions win. */
+   for (guint i=0;i<count;i++) {
+      if (new_neighbor[i]<0) { continue; }
+      const rr_ag_view_node_t *node=&graph_snapshot->nodes[i];
+      routing_position_t *pos=routing_position(node->id);
+      const rr_ag_view_node_t *neighbor=&graph_snapshot->nodes[new_neighbor[i]];
+      routing_position_t *anchor=routing_position(neighbor->id);
+      if (!pos || !anchor || pos==anchor || pos->pinned) { continue; }
+      double dir=new_downstream[i]?1.:-1.;
+      double x=MAX(GRAPH_LAYOUT_MARGIN,anchor->x+dir*GRAPH_LAYOUT_GAP_X);
+      double y=anchor->y;
+      gboolean clear=FALSE;
+      for (unsigned ring=0;ring<30 && !clear;ring++) {
+         for (unsigned side=0;side<3 && !clear;side++) {
+            double cx=x+(side==2?dir*GRAPH_LAYOUT_GAP_X:0.);
+            double cy=MAX(GRAPH_LAYOUT_MARGIN,y+
+               (ring==0?0.:((ring+1)/2)*GRAPH_LAYOUT_GAP_Y*(ring%2?1.:-1.)));
+            if (cx<GRAPH_LAYOUT_MARGIN || cx>99000. || cy>99000.) { continue; }
+            clear=TRUE;
+            for (guint j=0;j<count;j++) {
+               if (i==j) { continue; }
+               routing_position_t *other=routing_position(graph_snapshot->nodes[j].id);
+               if (!other || other==pos) { continue; }
+               if (routing_rect_overlap(cx,cy,RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H,
+                     other->x,other->y,RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H)) {
+                  clear=FALSE;break;
+               }
+            }
+            if (clear) { pos->x=cx;pos->y=cy; }
+         }
+      }
+      if (clear) {
+         pos->pinned=TRUE;
+         routing_position_save(node->id,pos);
       }
    }
 }
