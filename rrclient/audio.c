@@ -4410,6 +4410,77 @@ static void audio_control_request(const rr_event_message_t *message, void *unuse
          }
          break;
       }
+      case RR_AUDIO_CONTROL_DEVICE_MIXER: {
+         if (!memchr(req->stream,0,sizeof(req->stream))) { break; }
+         const char *sink=req->stream;
+         if (g_str_has_prefix(sink,"mix.sink.client.")) { sink+=4; }
+         rr_client_extra_audio_t *ep=NULL;
+         for(unsigned i=0;i<extra_audio_count;i++) {
+            if (!extra_audio[i].capture && !strcmp(extra_audio[i].id,sink)) {
+               ep=&extra_audio[i];
+               break;
+            }
+         }
+         if (!ep) { break; }
+         char *enabled_key=audio_device_mixer_key(ep);
+         if (req->output=='A') {
+            if (audio_extra_mixer_enable(ep)) {
+               rrclient_database_setting_set(enabled_key,"true");
+               event_emit("client.audio.route.changed",NULL,NULL);
+            }
+         } else if (req->output=='D') {
+            audio_extra_mixer_disable(ep);
+            rrclient_database_setting_delete(enabled_key);
+            if (ep->sources) {
+               GHashTableIter iter;gpointer source,value;
+               g_hash_table_iter_init(&iter,ep->sources);
+               while(g_hash_table_iter_next(&iter,&source,&value)) {
+                  char *key=audio_device_route_key(ep,source);
+                  rrclient_database_setting_delete(key);
+                  g_free(key);
+               }
+               g_hash_table_remove_all(ep->sources);
+            }
+            event_emit("client.audio.route.changed",NULL,NULL);
+         } else if (strchr("LRSM",req->output) &&
+                    memchr(req->element,0,sizeof(req->element)) && ep->mixer) {
+            const char *source=audio_resolve_rig_source(req->element);
+            if (!source || !*source || strlen(source)>=64) { g_free(enabled_key);break; }
+            bool valid=false;
+            for(rx_route_t *route=rx_routes;route;route=route->next) {
+               if (!strcmp(route->identity,source)) { valid=true;break; }
+            }
+            if (!valid) {
+               Log(LOG_WARN,"audio.device","Unknown decoder source for speaker patch: %s",source);
+               g_free(enabled_key);break;
+            }
+            char *key=audio_device_route_key(ep,source);
+            if (req->output=='M') {
+               if (rrclient_database_setting_delete(key)) {
+                  if (ep->sources) { g_hash_table_remove(ep->sources,source); }
+                  rr_audio_engine_route(ep->mixer,source,'M');
+                  event_emit("client.audio.route.changed",NULL,NULL);
+               }
+            } else {
+               char *saved=g_strdup_printf("%c:%s",req->output,source);
+               if (rrclient_database_setting_set(key,saved)) {
+                  if (!ep->sources) {
+                     ep->sources=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+                  }
+                  g_hash_table_replace(ep->sources,g_strdup(source),
+                     GINT_TO_POINTER((gint)req->output));
+                  const rr_pcm_stream_format_t fmt={16000,1,RR_PCM_S16LE};
+                  rr_audio_engine_add_stream_format(ep->mixer,source,&fmt);
+                  rr_audio_engine_route(ep->mixer,source,req->output);
+                  event_emit("client.audio.route.changed",NULL,NULL);
+               }
+               g_free(saved);
+            }
+            g_free(key);
+         }
+         g_free(enabled_key);
+         break;
+      }
       default: {
          break;
       }
