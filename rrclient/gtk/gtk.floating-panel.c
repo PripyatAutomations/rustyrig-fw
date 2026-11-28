@@ -960,7 +960,8 @@ static void panel_room_visibility(RRFloatPanel *p) {
 
    if (p->room_hidden) {
       gtk_widget_hide(p->frame);
-   } else if (!p->minimized && !p->explicitly_hidden && !p->temporarily_hidden && !(panel_hide_reasons && !p->temporary_override)) {
+   } else if (!p->minimized && !p->explicitly_hidden && !p->temporarily_hidden && !(panel_hide_reasons && !p->temporary_override &&
+         (g_strcmp0(p->id, "client-recordings") || (panel_hide_reasons & RR_FLOATING_HIDE_MANUAL)))) {
       gtk_widget_show(p->frame);
    }
 
@@ -1323,7 +1324,10 @@ static void panel_temporary_visibility(RRFloatPanel *p) {
       return;
    }
 
-   if (panel_hide_reasons && !p->temporary_override && !p->rooted_workspace) {
+   /* Recordings remain accessible across all main tabs; explicit Panels hiding still applies. */
+   guint effective_hide = g_strcmp0(p->id, "client-recordings") ? panel_hide_reasons :
+      (panel_hide_reasons & ~RR_FLOATING_HIDE_TAB);
+   if (effective_hide && !p->temporary_override && !p->rooted_workspace) {
       if (!p->minimized && gtk_widget_get_visible(p->frame)) {
          p->temporarily_hidden = TRUE;
       }
