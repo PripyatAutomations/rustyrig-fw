@@ -27,11 +27,16 @@ OLIVIA_OBJECT := $(BUILD_DIR)/olivia/oliviamodem.o
 PSK_LIBRARY := $(BUILD_DIR)/libpsk.a
 OLIVIA_LIBRARY := $(BUILD_DIR)/liboliviamodem.a
 FT8_LIB ?= ../ext/ft8_lib
+CARGO ?= cargo
+WITH_SSTV ?= auto
+SSTV_CARGO_PRESENT := $(shell command -v $(CARGO) >/dev/null 2>&1 && echo yes || echo no)
+SSTV_ENABLED := $(if $(filter yes true 1,$(WITH_SSTV)),yes,$(if $(filter no false 0,$(WITH_SSTV)),no,$(SSTV_CARGO_PRESENT)))
+SSTV_TARGET := $(if $(filter yes,$(SSTV_ENABLED)),rrmodem-sstv,)
 
 PSK_TESTS := $(addprefix $(BUILD_DIR)/tests/psk-,$(strip varicode tx loopback snr modes))
 
 .PHONY: all test test-snr ft8-snr test-ft8 install clean fetch
-all: fetch rrmodem-psk rrmodem-olivia rrmodem-ft8
+all: fetch rrmodem-psk rrmodem-olivia rrmodem-ft8 $(SSTV_TARGET)
 # Fetch once, before any parallel compile. CMake is not used by this build.
 # Preserve existing files and user modifications; restore only *missing*
 # files when the checkout's own HEAD tracks them.
@@ -121,6 +126,10 @@ rrmodem-ft8:
 	fi
 	$(MAKE) -C ft8 FT8_LIB="$(abspath $(FT8_LIB))"
 
+rrmodem-sstv: sstv/Cargo.toml sstv/src/main.rs
+	$(CARGO) build --release --locked --manifest-path sstv/Cargo.toml --target-dir $(BUILD_DIR)/sstv
+	cp $(BUILD_DIR)/sstv/release/rrmodem-sstv $@
+
 test-ft8: rrmodem-ft8
 	@echo "FT8 worker built successfully"
 
@@ -132,6 +141,9 @@ test: all $(PSK_TESTS)
 	@set -e; for t in $(PSK_TESTS); do echo "[TEST] $$t"; "./$$t"; done
 	@./rrmodem-psk BPSK31 1500 4</dev/null >/dev/null
 	@./rrmodem-olivia 8 500 4</dev/null >/dev/null
+ifeq ($(SSTV_ENABLED),yes)
+	@./rrmodem-sstv 4</dev/null >/dev/null
+endif
 
 $(BUILD_DIR)/tests/psk-snr-sweep: tests/psk_snr.c tests/snr_noise.h $(PSK_LIBRARY)
 	@mkdir -p "$(@D)"
@@ -157,7 +169,10 @@ ft8-snr:
 install: all
 	install -d "$(DESTDIR)$(MODEMDIR)"
 	install -m 0755 rrmodem-psk rrmodem-olivia ft8/rrmodem-ft8 "$(DESTDIR)$(MODEMDIR)/"
+ifeq ($(SSTV_ENABLED),yes)
+	install -m 0755 rrmodem-sstv "$(DESTDIR)$(MODEMDIR)/"
+endif
 
 clean:
-	rm -rf "$(BUILD_DIR)" rrmodem-psk rrmodem-olivia
+	rm -rf "$(BUILD_DIR)" rrmodem-psk rrmodem-olivia rrmodem-sstv
 	$(MAKE) -C ft8 clean
