@@ -1644,7 +1644,7 @@ static bool tui_local_sdr_mouse(tui_window_t *win,int row,int col,int button,int
    (void)win;(void)mods;(void)unused;
    if(action!=TERMKEY_MOUSE_PRESS)return false;
    if(row>=3&&row<4+tui_local_plot_rows){
-      if(button==1 && row==tui_local_plot_rows+2 && tui_local_plot_cols>=12) {
+      if(button==1 && row==tui_local_plot_rows+3 && tui_local_plot_cols>=12) {
          int offset=col-(tui_local_plot_cols-10+1);
          if(offset>=0 && offset<3) { tui_local_change_zoom(-1,0);return true; }
          if(offset>=5 && offset<8) { tui_local_change_zoom(1,0);return true; }
