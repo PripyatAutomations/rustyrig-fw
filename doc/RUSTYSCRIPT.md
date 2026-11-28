@@ -720,6 +720,7 @@ Both `window` and `panel` are aliases for this first API:
 | `window.find(pattern)` | Find the first title matching a case-insensitive GLib regular expression; exact panel ID also accepted |
 | `window.find(pattern, location)` | Restrict discovery to one location |
 | `window.move(id, location[, x, y])` | Move an existing panel to a dock or the main overlay, with optional coordinates |
+| `window.move(id, "T")` | Present a panel floating, raised at the top and horizontally centered in the main window |
 | `window.zoom(id, percent)` | Set local panel zoom, 10–200 percent |
 | `window.opacity(id, percent)` | Set panel opacity, 30–100 percent |
 
