@@ -365,7 +365,10 @@ static void decode_bytes(decoder_t *d, unsigned slot, const char *bytes, size_t 
                .name = RR_LOCAL_MODEM_DECODE, .payload = &item, .length = sizeof(item)
             };
             event_emit_message(&msg);
-            notify_decode_callsigns(&item);
+            /* SSTV_IMAGE is a local picture path, not callsign text. */
+            if (strcmp(d->engine,"sstv")) {
+               notify_decode_callsigns(&item);
+            }
             d->line_len = 0;
          }
       } else if (ch >= 32 || ch == '\t') {
