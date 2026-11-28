@@ -2148,7 +2148,8 @@ static GtkWidget *client_audio_setup_panel(void) {
    gtk_container_set_border_width(GTK_CONTAINER(page),12);
    GtkWidget *intro=gtk_label_new("Select physical or synthetic audio endpoints. None disables device access. "
       "Device IDs are stable PulseAudio/PipeWire names, not transient sound-card numbers. "
-      "Multiple selections are saved; additional independent routing endpoints are not yet activated.");
+      "Defaults: no microphone and the PulseAudio default speaker. "
+      "Selected devices appear in Routing after restart; secondary endpoints open only when wired.");
    gtk_label_set_line_wrap(GTK_LABEL(intro),TRUE);
    gtk_label_set_xalign(GTK_LABEL(intro),0);
    gtk_box_pack_start(GTK_BOX(page),intro,FALSE,FALSE,0);
