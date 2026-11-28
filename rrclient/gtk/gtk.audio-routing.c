@@ -6114,6 +6114,48 @@ static const struct { const char *id,*label; } routing_control_kinds[]={
    {"false","Constant FALSE"},
    {"ptt","Local PTT boolean output"}
 };
+/* Numeric controls are already wired to their target when created. Keep
+ * their initial visual placement close to the target, not the viewport
+ * midpoint, and avoid covering existing graph blocks or other controls. */
+static gboolean routing_compact_place_by_target(routing_compact_control_t *control,
+                                                const char *target_id) {
+   if (!graph_snapshot || !target_id || !*target_id) { return FALSE; }
+   for (guint i=0;i<graph_snapshot->node_count;i++) {
+      const rr_ag_view_node_t *node=&graph_snapshot->nodes[i];
+      if (strcmp(node->id,target_id)) { continue; }
+      double x=routing_node_x(node)-ROUTING_CONTROL_WIDTH-24.;
+      if (x<GRAPH_LAYOUT_MARGIN) { x=routing_node_x(node)+RR_GTK_GRAPH_NODE_W+24.; }
+      double y=routing_node_y(node)+15.;
+      for (unsigned ring=0;ring<30;ring++) {
+         double cy=MAX(GRAPH_LAYOUT_MARGIN,y+
+            (ring==0?0.:((ring+1)/2)*80.*(ring%2?1.:-1.)));
+         gboolean clear=TRUE;
+         for (guint j=0;j<graph_snapshot->node_count;j++) {
+            const rr_ag_view_node_t *other=&graph_snapshot->nodes[j];
+            if (routing_rect_overlap(x,cy,ROUTING_CONTROL_WIDTH,ROUTING_CONTROL_HEIGHT,
+                  routing_node_x(other),routing_node_y(other),
+                  RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H)) { clear=FALSE;break; }
+         }
+         if (clear && routing_compact_controls) {
+            for (guint j=0;j<routing_compact_controls->len;j++) {
+               const routing_compact_control_t *other=g_ptr_array_index(routing_compact_controls,j);
+               if (other==control) { continue; }
+               if (routing_rect_overlap(x,cy,ROUTING_CONTROL_WIDTH,ROUTING_CONTROL_HEIGHT,
+                     other->x,other->y,ROUTING_CONTROL_WIDTH,ROUTING_CONTROL_HEIGHT)) {
+                  clear=FALSE;break;
+               }
+            }
+         }
+         if (clear) {
+            control->x=x;
+            control->y=cy;
+            return TRUE;
+         }
+      }
+      break;
+   }
+   return FALSE;
+}
 static void routing_compact_create(GtkButton *button, gpointer preferred_kind) {
    GtkWidget *parent = graph_canvas?gtk_widget_get_toplevel(graph_canvas):gtk_widget_get_toplevel(GTK_WIDGET(button));
    GtkWidget *dialog = gtk_dialog_new_with_buttons("Add Routing Control", GTK_IS_WINDOW(parent) ? GTK_WINDOW(parent) : NULL, GTK_DIALOG_MODAL |
@@ -6223,6 +6265,9 @@ static void routing_compact_create(GtkButton *button, gpointer preferred_kind) {
             double x,y;routing_creation_point(&x,&y);
             new_control->x=MAX(0.,x-ROUTING_CONTROL_WIDTH/2.);
             new_control->y=MAX(0.,y-ROUTING_CONTROL_HEIGHT/2.);
+            if (id && (*id=='I' || *id=='P')) {
+               routing_compact_place_by_target(new_control,id+1);
+            }
             routing_compact_save(new_control);
             routing_graph_select(new_control->uuid,TRUE);
             graph_canvas_update_size();
