@@ -6503,7 +6503,7 @@ static gboolean routing_link_disconnectable(const rr_ag_view_link_t *link) {
    const char *to = graph_snapshot->nodes[link->dst].id;
 
    if(link->kind==RR_AG_NUMBER)return TRUE;
-   if (!strcmp(from, "src.client.dsp0") && !strcmp(to, "tx.mix")) {
+   if (g_str_has_prefix(from, "src.client.") && !strcmp(to, "tx.mix")) {
       return TRUE;
    }
 
@@ -8441,6 +8441,11 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
             }
          } else if (!strcmp(src->id, "src.client.dsp0")) {
             audio_request_mic_tx_channel((unsigned)graph_drag_tx_mix_channel, true);
+         } else if (g_str_has_prefix(src->id,"src.client.")) {
+            unsigned mask=graph_route_mask(src->route);
+            mask|=graph_drag_tx_mix_channel?RR_AG_CHANNEL_RIGHT:RR_AG_CHANNEL_LEFT;
+            char output=mask==3?'S':mask==1?'L':mask==2?'R':'M';
+            audio_request_rx_stream_route(src->id,output);
          } else {
             unsigned slot = 0;
             char tail = 0;
