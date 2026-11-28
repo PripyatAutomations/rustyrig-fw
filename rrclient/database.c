@@ -683,7 +683,7 @@ bool rrclient_database_compact_selected(unsigned flags,gint64 *before,gint64 *af
       {RR_DB_CLEAN_UI_WINDOWS,"DELETE FROM window_states"},
       {RR_DB_CLEAN_UI_LAYOUT,"DELETE FROM client_settings WHERE key LIKE 'audio.graph.layout.%'"},
       {RR_DB_CLEAN_AUDIO_PRESETS,"DELETE FROM audio_profiles"},
-      {RR_DB_CLEAN_AUDIO_ROUTES,"DELETE FROM client_settings WHERE key LIKE 'audio.graph.device.%.route'"},
+      {RR_DB_CLEAN_AUDIO_ROUTES,"DELETE FROM client_settings WHERE key LIKE 'audio.graph.device.%'"},
       {RR_DB_CLEAN_SDR_STATUS,"DELETE FROM receiver_state WHERE state IN ('unknown','unreachable') AND updated_at < strftime('%s','now')-90*86400"},
       {RR_DB_CLEAN_SDR_HISTORY,"DELETE FROM receiver_connections WHERE last_connected < strftime('%s','now')-180*86400"}
    };
