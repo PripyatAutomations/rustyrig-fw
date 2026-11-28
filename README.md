@@ -37,6 +37,14 @@ Additional tools include remote serial/GPS access, audio recording, administrati
 | --- | --- |
 | ![SDR Browser](doc/screenshot-sdr-directory.png) | ![SDR RX](doc/screenshot-gtk-rxsdr.png) |
 
+| FT8 modem | TUI routing |
+| --- | --- |
+| ![GTK FT8 modem](doc/screenshot-gtk-ft8modem.png) | ![TUI routing graph](doc/screenshot-tui-routing.png) |
+
+### Macros
+
+![Macros](doc/screenshot-macros.png)
+
 ### Resource Explorer
 
 ![Resource Explorer](doc/screenshot-explorer.png)
