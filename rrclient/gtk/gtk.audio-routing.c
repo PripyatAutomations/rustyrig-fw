@@ -66,6 +66,20 @@ static gboolean routing_logic_visible = TRUE;
 /* Hide only the view representation. Underlying DSP/modem graph stays intact. */
 static gboolean routing_pcm_node_visible(const rr_ag_view_node_t *node) {
    if(!node)return FALSE;
+   /* "None" is not an audio device. Keep disconnected but selected cards
+    * visible; hide only the implicit legacy ports when their direction is
+    * explicitly disabled. */
+   if(!strcmp(node->id,"src.client.dsp0") &&
+      (!g_strcmp0(cfg_get("audio.capture-device"),"none") ||
+       (!g_strcmp0(cfg_get("audio.capture-device"),"default") &&
+        (!cfg_get("audio.capture-devices") ||
+         !*cfg_get("audio.capture-devices"))))) {
+      return FALSE;
+   }
+   if(!strcmp(node->id,"sink.client.dsp0") &&
+      !g_strcmp0(cfg_get("audio.playback-device"),"none")) {
+      return FALSE;
+   }
    if(!routing_modems_visible && g_str_has_prefix(node->id,"modem"))
       return FALSE;
    if(!routing_effects_visible && g_str_has_prefix(node->id,"proc.lv2."))
