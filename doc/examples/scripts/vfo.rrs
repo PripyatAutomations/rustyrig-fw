@@ -1,0 +1,9 @@
+// Packaged client autoload script. /vfo brings the shared VFO controls
+// into the main overlay, centered horizontally at the top of the window.
+// Exact panel ID avoids matching KiwiSDR VFOs or unrelated titles.
+script("/vfo", {
+    dict w = window.find("rig-vfo", "*")
+    if (w != null) {
+        window.move(w.id, "T")
+    }
+});
