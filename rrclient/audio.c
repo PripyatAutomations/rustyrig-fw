@@ -3033,6 +3033,22 @@ static void client_channel_pcm(const char *name, const void *samples, size_t len
    const rr_pcm_stream_format_t format={16000,1,RR_PCM_S16LE};
    rr_vrig_rx_feed(route->identity,samples,len/sizeof(int16_t),&format);
    audio_lv2_feed(route->identity,samples,len);
+   /* A user-created speaker mixer receives only explicitly connected
+    * decoder streams. Its routing is independent of the primary RX bus. */
+   if (len) {
+      const rr_pcm_stream_format_t pcm16={16000,1,RR_PCM_S16LE};
+      for(unsigned i=0;i<extra_audio_count;i++) {
+         rr_client_extra_audio_t *ep=&extra_audio[i];
+         if (ep->capture || !ep->mixer || !ep->sources) { continue; }
+         if (!g_hash_table_lookup(ep->sources,route->identity)) { continue; }
+         if (!rr_audio_engine_stream_format(ep->mixer,route->identity,NULL)) {
+            rr_audio_engine_add_stream_format(ep->mixer,route->identity,&pcm16);
+            rr_audio_engine_route(ep->mixer,route->identity,
+               (char)GPOINTER_TO_INT(g_hash_table_lookup(ep->sources,route->identity)));
+         }
+         rr_audio_engine_push(ep->mixer,route->identity,samples,len/sizeof(int16_t));
+      }
+   }
    /* The RX route remains independently owned by the operator. Adding
     * an effect input must not silently disconnect or replace it. */
    if (route->output == 'M') {
