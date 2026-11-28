@@ -17,6 +17,8 @@ bool rr_sercom_info(const char *name, rr_sercom_info_t *info);
 #define RR_SERCOM_VRIG_MAX 8
 /* Persistent graph block inventory. Legacy populated slots are imported. */
 bool rr_vrig_present(unsigned slot);
+/* Publish an accepted CAT/VFO PTT command to the matched virtual rig outputs. */
+void rr_sercom_vrig_ptt_command(rrconn_t *connection, const char *room, bool raised);
 /* Core only: close numbered PTYs and erase saved serial connections. */
 bool rr_sercom_vrig_remove(unsigned slot);
 #define RR_VRIG_BLOCK_REQUEST "client.routing.vrig.block.request"
