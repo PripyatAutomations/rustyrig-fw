@@ -59,6 +59,30 @@ static inline bool rr_signal_value_matches(rr_signal_value_t value,
       rr_signal_pin_compatible(value.pin,patched);
 }
 
+/* Host-independent socket definition for any modular graph. The host owns
+ * placement, persistence and execution; socket direction and compatibility
+ * are shared by radio, audio and automation applications. */
+typedef enum {
+   RR_SIGNAL_INPUT=0, RR_SIGNAL_OUTPUT=1
+} rr_signal_direction_t;
+typedef struct {
+   const char *id;                 /* Stable within its owning module. */
+   rr_signal_pin_t pin;
+   rr_signal_direction_t direction;
+} rr_signal_port_t;
+
+/* Output -> input only. The resolved type belongs to this connection,
+ * not globally to a polymorphic socket (which may have many cables). */
+static inline bool rr_signal_patch_resolve(const rr_signal_port_t *source,
+                                           const rr_signal_port_t *sink,
+                                           rr_signal_pin_t *resolved) {
+   if (!source || !sink || !source->id || !*source->id ||
+       !sink->id || !*sink->id || !resolved ||
+       source->direction!=RR_SIGNAL_OUTPUT ||
+       sink->direction!=RR_SIGNAL_INPUT) { return false; }
+   return rr_signal_pin_resolve(source->pin,sink->pin,resolved);
+}
+
 /* A gate forwards a borrowed payload unchanged. Closed means absent,
  * not a fabricated numeric value or a buffered packet. Consumers choose
  * silence/invalid/deassertion as appropriate for their type. */
