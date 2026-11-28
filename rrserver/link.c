@@ -1594,7 +1594,8 @@ bool rrserver_links_init(void) {
    links.autoconnect_after = mono_ms() + (long long)startup_delay * 1000LL;
    const char *node = rr_rig_registry_node(rig.rigs);
 
-   if (!node) {
+   if (!node || !*node) {
+      Log(LOG_CRIT, "link", "Cannot initialize mesh links: rig registry has no server UUID; check registry/database initialization");
       return false;
    }
    snprintf(links.node, sizeof(links.node), "%s", node);
@@ -1756,6 +1757,7 @@ bool rrserver_links_init(void) {
       }
 
       if (count == MAX_PEERS) {
+         Log(LOG_CRIT, "link", "Too many configured peer sections: limit=%u; excess section [%s]", (unsigned)MAX_PEERS, section);
          return false;
       }
       strcpy(sections[count++], section);
@@ -1907,6 +1909,7 @@ bool rrserver_links_init(void) {
    int retry = cfg_get_int("links.retry-seconds", 60), timeout = cfg_get_int("links.handshake-seconds", 10);
 
    if (retry < 1 || retry > 3600 || timeout < 1 || timeout > 120) {
+      Log(LOG_CRIT, "link", "Invalid mesh timing: links.retry-seconds=%d (allowed 1..3600), links.handshake-seconds=%d (allowed 1..120)", retry, timeout);
       return false;
    }
    links.tree = rr_link_tree_new(node, cfg_get_int("links.max-servers", 128));
@@ -1925,6 +1928,7 @@ bool rrserver_links_init(void) {
    }
 
    if (!links.tree) {
+      Log(LOG_CRIT, "link", "Cannot initialize mesh topology tree: links.max-servers=%d; verify configured limit and available memory", cfg_get_int("links.max-servers", 128));
       return false;
    }
 
