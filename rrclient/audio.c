@@ -874,7 +874,8 @@ static gboolean rx_engine_maintenance(gpointer unused) {
     * when unavailable, their source automatically falls back to dry PCM. */
    audio_lv2_restore();
 
-   if (failed) {
+   if (failed && !(g_strcmp0(cfg_get("audio.pipeline-mode"),"generated")==0 &&
+                   g_strcmp0(cfg_get("audio.playback-device"),"none")==0)) {
       fwdsp_processor_stop("sink.client.dsp0");
 
       if (audio_client_playback_start()) {
@@ -1287,6 +1288,10 @@ static void audio_restore_effect_parameters(const char *worker) {
 }
 
 static bool audio_client_playback_start(void) {
+   if (!g_strcmp0(cfg_get("audio.playback-device"),"none") &&
+       !g_strcmp0(cfg_get("audio.pipeline-mode"),"generated")) {
+      return false;
+   }
    char *generated = audio_client_pipeline_recipe(false);
    const char *pipeline = generated ? generated : cfg_get("pipeline:sink.client.mix");
    bool ok = fwdsp_audio_playback_start_rate("sink.client.dsp0", pipeline, audio_hq_output_rate());
@@ -1300,7 +1305,25 @@ static bool audio_client_playback_start(void) {
 }
 
 static bool audio_client_capture_start(void) {
-   char *generated = audio_client_pipeline_recipe(true);
+   const char *device=cfg_get("audio.capture-device");
+   gboolean generated_mode=!g_strcmp0(cfg_get("audio.pipeline-mode"),"generated");
+   if (generated_mode && !g_strcmp0(device,"none")) {
+      Log(LOG_INFO,"audio.capture","Microphone disabled by Audio Devices setting");
+      return true;
+   }
+   char *generated=NULL;
+   if (generated_mode && (!g_strcmp0(device,"src.pink") || !g_strcmp0(device,"src.tone"))) {
+      generated=g_strdup_printf(
+         "audiotestsrc is-live=true do-timestamp=true wave=%s %s ! "
+         "audioconvert ! audioresample ! "
+         "audio/x-raw,format=S16LE,rate=16000,channels=1,layout=interleaved ! "
+         "queue max-size-buffers=8 max-size-time=100000000 leaky=downstream ! "
+         "appsink name=processor-sink emit-signals=false sync=false max-buffers=5 drop=true",
+         !strcmp(device,"src.pink")?"pink-noise":"sine",
+         !strcmp(device,"src.tone")?"freq=600":"");
+   } else {
+      generated=audio_client_pipeline_recipe(true);
+   }
    const char *pipeline = generated ? generated : cfg_get("pipeline:src.client.dsp0");
    bool ok = fwdsp_audio_capture_start_rate("src.client.dsp0", pipeline, audio_hq_capture_rate(), client_mic_pcm, NULL);
 
@@ -4264,7 +4287,7 @@ bool audio_init(void) {
       Log(LOG_WARN, "audio.tx", "Microphone capture unavailable; RX playback remains enabled");
    }
 
-   if (!speaker_ok) {
+   if (!speaker_ok && g_strcmp0(cfg_get("audio.playback-device"),"none")) {
       Log(LOG_WARN, "audio.playback", "Speaker fwdsp endpoint did not start; RX will retry independently");
    }
 
