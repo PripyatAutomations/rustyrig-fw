@@ -1478,7 +1478,7 @@ static void tui_local_sdr_draw(tui_window_t *win,int rows,int cols,void *unused)
       }
       bx+=n+1;
    }
-   rrui_canvas_text(c,0,height-1,width,tui_local_message[0]?tui_local_message:"Left/Right digit | Up/Down tune | Tab controls | +/- zoom (waterfall wheel) | Esc back",0xc2d1da);
+   rrui_canvas_text(c,0,height-1,width,tui_local_message[0]?tui_local_message:"Click RF: tune | Wheel/Ctrl+/-: zoom RF | Tab: controls | Esc: back",0xc2d1da);
    rrui_canvas_draw(c,2,1);rrui_canvas_free(c);
 }
 
@@ -1559,6 +1559,15 @@ static bool tui_local_sdr_key(tui_window_t *win, unsigned key, unsigned mods, vo
       return true;
    }
 
+   /* On the SDR view the waterfall is the zoom target. Ctrl+Plus/Minus
+    * should never fall through to frequency editing or chat input. */
+   if (mods & TERMKEY_KEYMOD_CTRL) {
+      if (key=='+' || key=='=' || key=='-') {
+         tui_local_change_zoom(key=='-'?-1:1,0);
+         return true;
+      }
+      return false;
+   }
    if (mods) {
       return false;
    }
