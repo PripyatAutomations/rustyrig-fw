@@ -293,6 +293,11 @@ static void workspace_child(GtkWidget *child, const GtkAllocation *outer,
 
 static void workspace_allocate(GtkWidget *widget, GtkAllocation *allocation) {
    gtk_widget_set_allocation(widget, allocation);
+   /* GtkFixed normally manages its clip during size_allocate. Our custom
+    * allocator must do the same: otherwise dragging a dock divider changes
+    * the child allocations but leaves chat/log/notebook painting clipped to
+    * the previous viewport. */
+   gtk_widget_set_clip(widget, allocation);
    RRChatDocks *d = g_object_get_data(G_OBJECT(widget), "rr-docks");
    if (!d) {
       return;
@@ -432,7 +437,10 @@ static gboolean workspace_handle_motion(GtkWidget *widget, GdkEventMotion *event
          d->extent[index] = CLAMP(baseline + delta, 40, 1400);
       }
    }
-   gtk_widget_queue_resize(d->root);
+   /* The workspace's requisition is intentionally constant. Reallocate its
+    * actual child rectangles, not merely their preferred sizes. */
+   gtk_widget_queue_allocate(d->root);
+   gtk_widget_queue_draw(d->root);
    return TRUE;
 }
 
