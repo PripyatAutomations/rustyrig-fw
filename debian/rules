@@ -64,6 +64,12 @@ override_dh_auto_clean:
 	$(MAKE) -C modems clean || true
 	$(MAKE) -C modems/ft8 clean || true
 
+# Resolve optional GPIO capability once for both the compiler and the
+# installed package's description. Missing libgpiod-v2 disables GPIO.
+override_dh_gencontrol:
+	@printf 'gpiod:Description=%s\n' '$(if $(filter true,$(DEB_GPIO)),enabled (libgpiod v2),disabled (libgpiod v2 development files unavailable))' >> debian/rustyrig-server.substvars
+	dh_gencontrol $(OPTIONAL_DH_EXCLUDES) $(MODEMS_DH_EXCLUDE)
+
 override_dh_auto_build:
 	@echo "Optional modules enabled: $(ENABLED_OPTIONAL_MODULES); skipped: $(DISABLED_OPTIONAL_MODULES)"
 	# Binary destinations are shared; force outputs to match their profile even
