@@ -47,8 +47,13 @@ literal. This template is TUI-specific;
 GTK and the browser continue using their own displays of the same radio state.
 
 The TUI has one Status, one Client Log and one Host Log tab shared by all
-servers. Each line identifies its source server. Ctrl-Tab in any of these
-three tabs cycles the globally active server; their input prompt shows that
-server (or `no server`). Switching between them preserves the selection.
-Commands use that server, and these system tabs are not chat destinations.
-The prompt is separate from the configurable top row and the bottom tab list.
+servers. Each line identifies its source server. **Alt+S** cycles the
+connected servers from any TUI tab. If invoked in a room chat tab, it first
+focuses Status so that the room's server context does not immediately override
+the chosen server. Ctrl+Tab also works when the terminal sends it as a
+distinct key sequence; most terminals send plain Tab instead, so Alt+S is
+the reliable shortcut. **Alt+X** opens the server picker to select a particular
+profile or connect an offline server. The shared system tabs' prompt shows
+the selected server (or `no server`). Commands use that server; these tabs
+are not chat destinations. The prompt is separate from the configurable top
+row and the bottom tab list.
