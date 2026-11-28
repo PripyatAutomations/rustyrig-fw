@@ -148,8 +148,8 @@ defconfig_t defcfg[] = {
       "audio.mute-talkback", "true", "Mute RX stream during TX to suppress talkback", DEFCONFIG_BOOL, NULL
    },
    {
-      "audio.pipeline-mode", "configured",
-      "configured: existing config-file GStreamer pipelines (default); generated: opt into programmatic capture/playback recipes"
+      "audio.pipeline-mode", "generated",
+      "generated: selected PulseAudio devices (default); configured: explicit custom GStreamer pipelines"
    },
    {
       "audio.capture-devices", "", "Semicolon-separated selected microphone and synthetic source IDs; multiple endpoints are staged for routing support"
@@ -158,7 +158,7 @@ defconfig_t defcfg[] = {
       "audio.playback-devices", "", "Semicolon-separated selected PulseAudio speaker IDs; multiple endpoints are staged for routing support"
    },
    {
-      "audio.capture-device", "default", "Active primary input: PulseAudio source, none, src.pink, or src.tone"
+      "audio.capture-device", "none", "Active primary input: none (default), PulseAudio source, src.pink, or src.tone"
    },
    {
       "audio.playback-device", "default", "Output device for generated client audio pipelines (PulseAudio / PipeWire-Pulse)"
