@@ -80,6 +80,11 @@ typedef struct {
    char device[256];
    bool capture,started;
    gint route_mask; /* atomic L/R patch bits; zero means disconnected */
+   rr_audio_engine_t *mixer; /* created ONLY by an explicit operator patch */
+   GHashTable *sources; /* decoder stream ID -> 'L'/'R'/'S' */
+   int sink_fd;
+   GMutex sink_lock;
+   bool sink_lock_ready;
 } rr_client_extra_audio_t;
 static rr_client_extra_audio_t extra_audio[RR_CLIENT_EXTRA_AUDIO_MAX];
 static unsigned extra_audio_count;
@@ -1338,6 +1343,83 @@ static void audio_extra_capture_pcm(const char *name,const void *samples,
        !tx_codec[0] || !selected || strncmp(selected,tx_codec,4)) { return; }
    rr_audio_engine_push(tx_engine,ep->id,samples,length/sizeof(int16_t));
 }
+static char *audio_device_mixer_id(const rr_client_extra_audio_t *ep) {
+   return g_strdup_printf("mix.%s",ep->id);
+}
+static char *audio_device_mixer_key(const rr_client_extra_audio_t *ep) {
+   return g_strdup_printf("audio.graph.device.%s.mixer",ep->id);
+}
+static char *audio_device_route_key(const rr_client_extra_audio_t *ep,const char *source) {
+   char *hash=g_compute_checksum_for_string(G_CHECKSUM_SHA256,source,-1);
+   char *key=g_strdup_printf("audio.graph.device.%s.source.%.24s",ep->id,hash);
+   g_free(hash);
+   return key;
+}
+static void audio_extra_route_restore(const char *key,const char *value,void *user) {
+   (void)key;
+   rr_client_extra_audio_t *ep=user;
+   if (!ep || !value || !value[0] || value[1]!=':' ||
+       !strchr("LRS",value[0]) || !value[2] || strlen(value+2)>=64) { return; }
+   if (!ep->sources) {
+      ep->sources=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+   }
+   g_hash_table_replace(ep->sources,g_strdup(value+2),GINT_TO_POINTER((gint)value[0]));
+}
+static void audio_extra_mixer_pcm(const int16_t *pcm,size_t frames,void *user) {
+   rr_client_extra_audio_t *ep=user;
+   if (!ep || !ep->sink_lock_ready || !pcm || !frames) { return; }
+   g_mutex_lock(&ep->sink_lock);
+   if (ep->sink_fd>=0 && !fwdsp_pcm_write_fd(ep->sink_fd,pcm,
+         frames*2*sizeof(int16_t))) {
+      close(ep->sink_fd);
+      ep->sink_fd=-1;
+   }
+   g_mutex_unlock(&ep->sink_lock);
+}
+static bool audio_extra_mixer_enable(rr_client_extra_audio_t *ep) {
+   if (!ep || ep->capture) { return false; }
+   if (ep->mixer) { return true; }
+   if (!ep->sink_lock_ready) {
+      g_mutex_init(&ep->sink_lock);
+      ep->sink_lock_ready=true;
+      ep->sink_fd=-1;
+   }
+   rr_audio_engine_t *engine=rr_audio_engine_new_rate(audio_hq_output_rate(),
+      audio_extra_mixer_pcm,ep);
+   if (!engine) { return false; }
+   if (ep->sources) {
+      GHashTableIter iter;gpointer key,value;
+      const rr_pcm_stream_format_t format={16000,1,RR_PCM_S16LE};
+      g_hash_table_iter_init(&iter,ep->sources);
+      while(g_hash_table_iter_next(&iter,&key,&value)) {
+         if (rr_audio_engine_add_stream_format(engine,key,&format)) {
+            rr_audio_engine_route(engine,key,(char)GPOINTER_TO_INT(value));
+         }
+      }
+   }
+   if (!rr_audio_engine_start(engine)) {
+      rr_audio_engine_free(engine);
+      return false;
+   }
+   ep->mixer=engine;
+   if (ep->started) {
+      int fd=fwdsp_processor_dup_input(ep->id);
+      g_mutex_lock(&ep->sink_lock);
+      ep->sink_fd=fd;
+      g_mutex_unlock(&ep->sink_lock);
+   }
+   return true;
+}
+static void audio_extra_mixer_disable(rr_client_extra_audio_t *ep) {
+   if (!ep || !ep->mixer) { return; }
+   rr_audio_engine_free(ep->mixer);
+   ep->mixer=NULL;
+   if (ep->sink_lock_ready) {
+      g_mutex_lock(&ep->sink_lock);
+      if (ep->sink_fd>=0) { close(ep->sink_fd);ep->sink_fd=-1; }
+      g_mutex_unlock(&ep->sink_lock);
+   }
+}
 static void audio_extra_start(void) {
    if (g_strcmp0(cfg_get("audio.pipeline-mode"),"generated")) { return; }
    struct { const char *key,*primary;bool capture; } groups[]={
@@ -1369,6 +1451,7 @@ static void audio_extra_start(void) {
          g_strlcpy(ep->id,id,sizeof(ep->id));
          g_strlcpy(ep->device,device,sizeof(ep->device));
          ep->capture=groups[group].capture;
+         ep->sink_fd=-1;
          if (ep->capture) {
             char *key=g_strdup_printf("audio.graph.device.%s.route",ep->id);
             char *saved=rrclient_database_setting_get(key);
@@ -1404,6 +1487,17 @@ static void audio_extra_start(void) {
          Log(ep->started?LOG_INFO:LOG_WARN,"audio.device",
              "%s endpoint %s (%s): %s",ep->capture?"Input":"Output",
              ep->id,ep->device,ep->started?"started":"unavailable");
+         if (!ep->capture) {
+            char *prefix=g_strdup_printf("audio.graph.device.%s.source.",ep->id);
+            rrclient_database_setting_foreach_prefix(prefix,audio_extra_route_restore,ep);
+            g_free(prefix);
+            char *key=audio_device_mixer_key(ep);
+            char *saved=rrclient_database_setting_get(key);
+            if (saved && !strcmp(saved,"true") && !audio_extra_mixer_enable(ep)) {
+               Log(LOG_WARN,"audio.device","Unable to restore speaker mixer for %s",ep->device);
+            }
+            g_free(saved);g_free(key);
+         }
          g_free(recipe);
       }
       g_strfreev(items);
@@ -1411,7 +1505,17 @@ static void audio_extra_start(void) {
 }
 static void audio_extra_stop(void) {
    for(unsigned i=0;i<extra_audio_count;i++) {
-      fwdsp_processor_stop(extra_audio[i].id);
+      rr_client_extra_audio_t *ep=&extra_audio[i];
+      audio_extra_mixer_disable(ep);
+      if (ep->sink_lock_ready) {
+         g_mutex_clear(&ep->sink_lock);
+         ep->sink_lock_ready=false;
+      }
+      if (ep->sources) {
+         g_hash_table_unref(ep->sources);
+         ep->sources=NULL;
+      }
+      fwdsp_processor_stop(ep->id);
    }
    memset(extra_audio,0,sizeof(extra_audio));
    extra_audio_count=0;
