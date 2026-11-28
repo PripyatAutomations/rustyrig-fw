@@ -4002,12 +4002,12 @@ static void routing_compact_apply_hints(routing_compact_control_t *control) {
     * bindings can replace this hint provider without changing UI. */
    if (!control->has_minimum) {
       control->minimum = control->effect_worker[0] ? control->hint_min :
-         !strcmp(control->kind, "selector") && !control->id[0] ? 0. : GRAPH_GAIN_MIN;
+         !control->id[0] ? 0. : GRAPH_GAIN_MIN;
    }
 
    if (!control->has_maximum) {
       control->maximum = control->effect_worker[0] ? control->hint_max :
-         !strcmp(control->kind, "selector") && !control->id[0] ? 7. : GRAPH_GAIN_MAX;
+         !control->id[0] ? (!strcmp(control->kind,"selector")?7.:100.) : GRAPH_GAIN_MAX;
    }
 
    if (!control->has_step) {
@@ -4015,12 +4015,14 @@ static void routing_compact_apply_hints(routing_compact_control_t *control) {
    }
 
    if (!control->has_unit) {
-      g_strlcpy(control->unit, control->effect_worker[0] ? "" : "dB", sizeof(control->unit));
+      g_strlcpy(control->unit, control->effect_worker[0] || !control->id[0] ? "" : "dB", sizeof(control->unit));
    }
 
    if (!control->has_label) {
       if (control->effect_worker[0]) {
          g_strlcpy(control->label, control->effect_property, sizeof(control->label));
+      } else if (!control->id[0]) {
+         g_strlcpy(control->label,"Value",sizeof(control->label));
       } else {
          g_snprintf(control->label, sizeof(control->label), "%s %c gain", control->port ? "Output" : "Input", control->channel ? 'R' : 'L');
       }
@@ -4098,6 +4100,14 @@ static void routing_compact_selector_sync(routing_compact_control_t *control) {
    control->updating = was_updating;
 }
 
+/* Every numeric widget has a stable source identity, independent of its
+ * optional legacy gain/effect binding. The core owns oscillator fanout. */
+static void routing_compact_numeric_publish(const routing_compact_control_t *control,char action) {
+   if (!strcmp(control->kind,"enum")) { return; }
+   rr_audio_osc_control_request_t req={.action=action,.value=control->effect_value};
+   g_snprintf(req.source,sizeof(req.source),"control.%s",control->uuid);
+   audio_request_oscillator_control(&req);
+}
 static void routing_compact_schedule_save(routing_compact_control_t *control);
 static void routing_compact_selector_changed(GtkComboBox *combo, gpointer data) {
    routing_compact_control_t *control = data;
@@ -4217,6 +4227,7 @@ static gboolean routing_compact_flush_value(gpointer user) {
               enumeration?"selected-string":"value");
    g_ascii_dtostr(value,sizeof(value),control->effect_value);
    rrclient_database_setting_set(key,enumeration?control->enum_value:value);
+   routing_compact_numeric_publish(control,'S');
    return G_SOURCE_REMOVE;
 }
 
@@ -4233,6 +4244,7 @@ static void routing_compact_changed(GtkRange *range, gpointer user) {
    }
    double db = gtk_range_get_value(range);
    control->effect_value=db;
+   routing_compact_numeric_publish(control,'V');
    routing_compact_schedule_save(control);
    if (control->selector) routing_compact_selector_sync(control);
    if (!control->id[0] && !control->effect_worker[0]) {
@@ -4426,6 +4438,7 @@ static gboolean routing_compact_delete_idle(gpointer data) {
          if (strcmp(control->uuid, uuid)) {
             continue;
          }
+         routing_compact_numeric_publish(control,'D');
          g_ptr_array_remove_index(routing_compact_controls, i);
 
          if (routing_compact_controls->len) {
@@ -4692,12 +4705,14 @@ static void routing_compact_add(const char *node_id, unsigned channel, gboolean 
    g_ptr_array_add(routing_compact_controls, control);
 
    if (!saved_uuid) {
+      control->effect_value=gtk_range_get_value(GTK_RANGE(control->value));
+      routing_compact_numeric_publish(control,'S');
       routing_compact_save(control);
    }
    graph_canvas_update_size();
    gtk_widget_show_all(body);
    gboolean bound = !!control->id[0] || !!control->effect_worker[0];
-   gtk_widget_set_sensitive(control->value, bound || selector);
+   gtk_widget_set_sensitive(control->value, bound || strcmp(control->kind,"enum") || selector);
    if (control->selector) gtk_widget_set_sensitive(control->selector, bound || selector);
    rr_floating_panel_fit_content(control->panel);
 
@@ -4887,6 +4902,8 @@ static void routing_compact_restore(void) {
             }
             routing_compact_apply_hints(item);
             routing_compact_apply_widget(item);
+            item->effect_value=gtk_range_get_value(GTK_RANGE(item->value));
+            routing_compact_numeric_publish(item,'S');
 
             if (!g_strcmp0(hidden, "true")) {
                item->hidden = TRUE;
@@ -5156,9 +5173,9 @@ static void routing_compact_properties(routing_compact_control_t *item) {
       const char *str_max = gtk_entry_get_text(GTK_ENTRY(fields[2]));
       const char *str_step = gtk_entry_get_text(GTK_ENTRY(fields[3]));
       double allowed_min = item->effect_worker[0] ? item->hint_min :
-         !strcmp(item->kind, "selector") && !item->id[0] ? 0. : GRAPH_GAIN_MIN;
+         !item->id[0] ? -1000000000. : GRAPH_GAIN_MIN;
       double allowed_max = item->effect_worker[0] ? item->hint_max :
-         !strcmp(item->kind, "selector") && !item->id[0] ? 255. : GRAPH_GAIN_MAX;
+         !item->id[0] ? 1000000000. : GRAPH_GAIN_MAX;
       double mn = allowed_min, mx = allowed_max, st = item->step;
       gboolean hm = routing_compact_parse_number(str_min, &mn);
       gboolean hx = routing_compact_parse_number(str_max, &mx);
@@ -5196,6 +5213,8 @@ static void routing_compact_properties(routing_compact_control_t *item) {
       g_strlcpy(item->choices, labels, sizeof(item->choices));
       routing_compact_apply_hints(item);
       routing_compact_apply_widget(item);
+      item->effect_value=gtk_range_get_value(GTK_RANGE(item->value));
+      routing_compact_numeric_publish(item,'S');
       routing_compact_save(item);
       graph_canvas_update_size();
       break;
@@ -5271,6 +5290,28 @@ static gboolean routing_compact_drag_release(double x, double y) {
    routing_compact_control_t *item = g_ptr_array_index(routing_compact_controls, routing_control_drag_index);
 
    if (routing_control_drag_wire) {
+      if (graph_snapshot && strcmp(item->kind,"enum")) {
+         for (guint j=0;j<graph_snapshot->node_count;j++) {
+            const rr_ag_view_node_t *node=&graph_snapshot->nodes[j];
+            unsigned slot=0;
+            if (!g_str_has_prefix(node->id,"osc.") || sscanf(node->id,"osc.%u",&slot)!=1 ||
+                slot<1 || slot>RR_AUDIO_OSC_MAX || graph_missing_since[j]) { continue; }
+            const char *properties[]={"frequency","level","waveform"};
+            for (unsigned k=0;k<G_N_ELEMENTS(properties);k++) {
+               if (hypot(x-routing_node_x(node),y-routing_node_y(node)-55.-19.*k)>routing_pin_radius()) { continue; }
+               rr_audio_osc_control_request_t req={.action='B',.slot=slot};
+               g_snprintf(req.source,sizeof(req.source),"control.%s",item->uuid);
+               g_strlcpy(req.property,properties[k],sizeof(req.property));
+               routing_compact_numeric_publish(item,'S');
+               audio_request_oscillator_control(&req);
+               routing_control_drag_index=-1;
+               routing_control_drag_wire=FALSE;
+               routing_queue();
+               graph_canvas_update_size();
+               return TRUE;
+            }
+         }
+      }
       routing_effect_port_t effect = {
          0
       };
@@ -5892,6 +5933,8 @@ static void routing_compact_set_effect(routing_compact_control_t *control, const
       g_strlcpy(control->enum_value, port->initial_string, sizeof(control->enum_value));
    routing_compact_apply_hints(control);
    routing_compact_apply_widget(control);
+   control->effect_value=gtk_range_get_value(GTK_RANGE(control->value));
+   routing_compact_numeric_publish(control,'S');
    gtk_widget_set_sensitive(control->value, TRUE);
    if (control->selector) gtk_widget_set_sensitive(control->selector, TRUE);
    routing_compact_save(control);
