@@ -4,6 +4,7 @@
 #include <rrclient/logic.model.h>
 #include <rrclient/audio.h>
 #include <rrclient/local.modem.h>
+#include <rrclient/sercom.h>
 #include <rrclient/database.h>
 #include <math.h>
 #include <stdio.h>
@@ -156,6 +157,12 @@ done:
    g_key_file_unref(k);
 }
 static void register_baseline_sources(rr_control_graph_t *graph) {
+   for (unsigned i = 0; i < RR_SERCOM_VRIG_MAX; i++) {
+      char id[64];
+      g_snprintf(id, sizeof(id), "vrig%u", i);
+      rr_control_graph_source_add(graph, id);
+      rr_control_graph_source_set(graph, id, true, false);
+   }
    rr_control_graph_source_add(graph,RRCLIENT_ROUTING_PTT_LOCAL);
    rr_control_graph_source_set(graph,RRCLIENT_ROUTING_PTT_LOCAL,true,false);
    for(unsigned i=1;i<=RR_LOCAL_MODEM_MAX;i++) {
@@ -224,6 +231,11 @@ void rr_logic_signal(const char *name,bool valid,bool high) {
 }
 void rr_logic_reset_sources(void) {
    if (!rr_logic_model) return;
+   for (unsigned i = 0; i < RR_SERCOM_VRIG_MAX; i++) {
+      char id[64];
+      g_snprintf(id, sizeof(id), "vrig%u", i);
+      rr_control_graph_source_set(rr_logic_model, id, false, false);
+   }
    rr_control_graph_source_set(rr_logic_model,RRCLIENT_ROUTING_PTT_LOCAL,false,false);
    for(unsigned i=1;i<=RR_LOCAL_MODEM_MAX;i++) {
       char id[64];g_snprintf(id,sizeof(id),"modem%u.ptt",i);
