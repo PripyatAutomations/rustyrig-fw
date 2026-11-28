@@ -3041,7 +3041,8 @@ static void client_channel_pcm(const char *name, const void *samples, size_t len
          rr_client_extra_audio_t *ep=&extra_audio[i];
          if (ep->capture || !ep->mixer || !ep->sources) { continue; }
          if (!g_hash_table_lookup(ep->sources,route->identity)) { continue; }
-         if (!rr_audio_engine_stream_format(ep->mixer,route->identity,NULL)) {
+         rr_pcm_stream_format_t registered={0};
+         if (!rr_audio_engine_stream_format(ep->mixer,route->identity,&registered)) {
             rr_audio_engine_add_stream_format(ep->mixer,route->identity,&pcm16);
             rr_audio_engine_route(ep->mixer,route->identity,
                (char)GPOINTER_TO_INT(g_hash_table_lookup(ep->sources,route->identity)));
