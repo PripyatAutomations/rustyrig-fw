@@ -152,7 +152,13 @@ defconfig_t defcfg[] = {
       "configured: existing config-file GStreamer pipelines (default); generated: opt into programmatic capture/playback recipes"
    },
    {
-      "audio.capture-device", "default", "Input device for generated client audio pipelines (PulseAudio / PipeWire-Pulse)"
+      "audio.capture-devices", "", "Semicolon-separated selected microphone and synthetic source IDs; multiple endpoints are staged for routing support"
+   },
+   {
+      "audio.playback-devices", "", "Semicolon-separated selected PulseAudio speaker IDs; multiple endpoints are staged for routing support"
+   },
+   {
+      "audio.capture-device", "default", "Active primary input: PulseAudio source, none, src.pink, or src.tone"
    },
    {
       "audio.playback-device", "default", "Output device for generated client audio pipelines (PulseAudio / PipeWire-Pulse)"
