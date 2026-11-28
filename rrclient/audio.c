@@ -79,6 +79,7 @@ typedef struct {
    char id[64];
    char device[256];
    bool capture,started;
+   gint route_mask; /* atomic L/R patch bits; zero means disconnected */
 } rr_client_extra_audio_t;
 static rr_client_extra_audio_t extra_audio[RR_CLIENT_EXTRA_AUDIO_MAX];
 static unsigned extra_audio_count;
@@ -1325,8 +1326,17 @@ static void audio_extra_capture_pcm(const char *name,const void *samples,
    const rr_pcm_stream_format_t format={16000,1,RR_PCM_S16LE};
    rr_vrig_rx_feed(ep->id,samples,length/sizeof(int16_t),&format);
    audio_lv2_feed(ep->id,samples,length);
-   /* No implicit TX route: device access and the PTT safety interlock
-    * are distinct concerns. */
+   if (!g_atomic_int_get(&ep->route_mask) || !tx_engine ||
+       rr_local_modem_tx_in_progress()) { return; }
+   char target[64];
+   audio_mic_tx_target_copy(target);
+   if (!strcmp(target,"none") ||
+       (strcmp(target,"auto") && !rrclient_media_rx_is_active_tx(target))) { return; }
+   char vfo[2]={vfo_state_get_active(),0};
+   const char *selected=rrclient_media_current_codec(true);
+   if (!(ptt_active || vfo_state_get_bool(vfo,"cat.state.ptt",false)) ||
+       !tx_codec[0] || !selected || strncmp(selected,tx_codec,4)) { return; }
+   rr_audio_engine_push(tx_engine,ep->id,samples,length/sizeof(int16_t));
 }
 static void audio_extra_start(void) {
    if (g_strcmp0(cfg_get("audio.pipeline-mode"),"generated")) { return; }
@@ -1359,6 +1369,14 @@ static void audio_extra_start(void) {
          g_strlcpy(ep->id,id,sizeof(ep->id));
          g_strlcpy(ep->device,device,sizeof(ep->device));
          ep->capture=groups[group].capture;
+         if (ep->capture) {
+            char *key=g_strdup_printf("audio.graph.device.%s.route",ep->id);
+            char *saved=rrclient_database_setting_get(key);
+            gint mask=saved&&saved[0]?mic_route_mask(saved[0]):0;
+            g_atomic_int_set(&ep->route_mask,mask);
+            g_free(saved);
+            g_free(key);
+         }
          char *recipe=NULL;
          if (ep->capture && (!strcmp(device,"src.pink") || !strcmp(device,"src.tone"))) {
             recipe=g_strdup_printf(
@@ -1557,6 +1575,20 @@ static const char *audio_resolve_rig_source(const char *id) {
 bool audio_set_rx_stream_route(const char *id, char output) {
    if (!id || !output || !strchr("LRSM", output)) {
       return false;
+   }
+   for(unsigned i=0;i<extra_audio_count;i++) {
+      rr_client_extra_audio_t *ep=&extra_audio[i];
+      if (!ep->capture || strcmp(id,ep->id)) { continue; }
+      unsigned mask=mic_route_mask(output);
+      char *key=g_strdup_printf("audio.graph.device.%s.route",ep->id);
+      bool saved=rrclient_database_setting_set(key,
+         output=='L'?"L":output=='R'?"R":output=='S'?"S":"M");
+      g_free(key);
+      if (!saved) { return false; }
+      g_atomic_int_set(&ep->route_mask,(gint)mask);
+      if (tx_engine) { rr_audio_engine_route(tx_engine,ep->id,output); }
+      event_emit("client.audio.route.changed",NULL,NULL);
+      return true;
    }
    id = audio_resolve_rig_source(id);
 
@@ -3370,8 +3402,14 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
             ep->capture?RR_AG_SOURCE:RR_AG_SINK)) { continue; }
       rr_audio_graph_set_health(graph,ep->id,
          ep->started?RR_AG_HEALTHY:RR_AG_FAILED);
-      /* Only explicitly patched routes should attach these endpoints.
-       * A checked box is not an implicit connection to the master bus. */
+      if (ep->capture) {
+         unsigned mask=g_atomic_int_get(&ep->route_mask)&3u;
+         rr_audio_graph_set_route(graph,ep->id,mic_route_from_mask(mask));
+         if (mask) {
+            rr_audio_graph_add_channel_link(graph,ep->id,"tx.mix",
+               RR_AG_NORMAL,mask);
+         }
+      }
    }
    /* The native I/Q oscillator has two phase-locked audio outputs.
     * The actual samples are mixed directly on the HQ audio clock. */
@@ -4442,6 +4480,7 @@ bool audio_init(void) {
       }
       rx_sink_set_fd(-1);
       g_mutex_clear(&rx_sink_lock);
+      audio_extra_stop();
       fwdsp_processor_stop("src.client.dsp0");
       fwdsp_processor_stop("sink.client.dsp0");
 
@@ -4454,6 +4493,11 @@ bool audio_init(void) {
    /* Modem workers produce 16 kHz mono S16LE; the mixer resamples when
     * its output clock differs instead of requiring a manual converter. */
    const rr_pcm_stream_format_t modem_format = {16000,1,RR_PCM_S16LE};
+   for(unsigned i=0;tx_ok && i<extra_audio_count;i++) {
+      rr_client_extra_audio_t *ep=&extra_audio[i];
+      if (!ep->capture || !ep->started) { continue; }
+      tx_ok=rr_audio_engine_add_stream_format(tx_engine,ep->id,&modem_format);
+   }
    for (unsigned slot = 1 ; tx_ok && slot <= RR_LOCAL_MODEM_MAX ; slot++) {
       char id[32];
       g_snprintf(id, sizeof(id), "modem%u.tx", slot);
@@ -4462,6 +4506,13 @@ bool audio_init(void) {
 
    if (tx_ok) {
       rr_audio_engine_route(tx_engine, "src.client.dsp0", mic_tx_channels);
+      for(unsigned i=0;i<extra_audio_count;i++) {
+         rr_client_extra_audio_t *ep=&extra_audio[i];
+         if(ep->capture && ep->started) {
+            rr_audio_engine_route(tx_engine,ep->id,
+               mic_route_from_mask(g_atomic_int_get(&ep->route_mask)));
+         }
+      }
 
       for (unsigned slot = 1 ; slot <= RR_LOCAL_MODEM_MAX ; slot++) {
          char id[32];
