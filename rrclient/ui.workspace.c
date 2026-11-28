@@ -398,6 +398,53 @@ static void patch_group_save(void) {
       if (patch_pos[i].selected) { patch_save(&patch_pos[i]); }
    }
 }
+/* A modem has separate RX/TX graph endpoints but only one TUI block. */
+static bool patch_same_visual_node(const char *left,const char *right) {
+   unsigned a=patch_modem_id(left),b=patch_modem_id(right);
+   return (a && a==b) || !strcmp(left,right);
+}
+static void patch_place_by_connection(patch_pos_t *p,
+      const patch_pos_t *old,unsigned old_count) {
+   if (!p || !old_count) { return; }
+   const patch_pos_t *anchor=NULL;
+   bool downstream=false;
+   for(unsigned k=0;k<route_snapshot.link_count;k++) {
+      const rr_ag_view_link_t *link=&route_snapshot.links[k];
+      if(link->src>=route_snapshot.node_count ||
+         link->dst>=route_snapshot.node_count) { continue; }
+      const char *src=route_snapshot.nodes[link->src].id;
+      const char *dst=route_snapshot.nodes[link->dst].id;
+      bool input=patch_same_visual_node(p->id,dst);
+      if (!input && !patch_same_visual_node(p->id,src)) { continue; }
+      const char *other=input?src:dst;
+      for(unsigned j=0;j<old_count;j++) {
+         if(patch_same_visual_node(old[j].id,other) &&
+            !patch_same_visual_node(old[j].id,p->id)) {
+            anchor=&old[j];
+            downstream=input;
+            break;
+         }
+      }
+      if (anchor && downstream) { break; }
+   }
+   if (!anchor) { return; }
+   const int stride=PATCH_W+5;
+   int x=CLAMP(anchor->x+(downstream?stride:-stride),0,4000-PATCH_W);
+   int y=CLAMP(anchor->y,0,4000-PATCH_H);
+   for(int ring=0;ring<80;ring++) {
+      int candidate_y=y+(ring%2 ? (ring+1)/2 : -(ring/2))*(PATCH_H+2);
+      if(candidate_y<0 || candidate_y>4000-PATCH_H) { continue; }
+      if(patch_space(patch_count-1,patch_count,x,candidate_y)) {
+         p->x=x;
+         p->y=candidate_y;
+         return;
+      }
+   }
+   /* The usual collision mover remains the fallback if the local area
+    * is full. No unbounded search or overwrite of existing positions. */
+   p->x=x;
+   p->y=y;
+}
 static void patch_layout(bool reset){
    patch_pos_t old[RR_AUDIO_GRAPH_MAX_NODES+MAX_UI_GATES+1+RR_SERCOM_VRIG_MAX+RR_LOCAL_MODEM_MAX];
    unsigned old_count=patch_count;
@@ -435,6 +482,12 @@ static void patch_layout(bool reset){
             char *value=rrclient_database_setting_get(key);int x,y;char tail;
             if(value&&sscanf(value,"%d,%d%c",&x,&y,&tail)==2&&x>=0&&x<=4000&&y>=0&&y<=4000){p->x=x;p->y=y;found=true;}
             g_free(value);g_free(key);
+         }
+         if(!found) {
+            patch_place_by_connection(p,old,old_count);
+            /* Even untouched placements are persisted so a refreshed graph
+             * cannot send the block back to a type-based distant lane. */
+            patch_save(p);
          }
       }
       bool moved=false;
