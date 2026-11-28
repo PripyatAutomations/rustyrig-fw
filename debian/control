@@ -68,6 +68,7 @@ Recommends: rustyrig-rrbridge (= ${binary:Version}), rustyrig-callsign-lookup (>
 Suggests: rustyrig-server-hamlib
 Description: RustyRig server
  Backend server for remote radio operation.
+ GPIO support: ${gpiod:Description}.
 
 Package: rustyrig-client
 Build-Profiles: <!pkg.rustyrig.server-only>
