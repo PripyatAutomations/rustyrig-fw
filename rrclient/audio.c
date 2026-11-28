@@ -1555,7 +1555,8 @@ static void audio_extra_maintenance(void) {
    gint64 now_us=g_get_monotonic_time();
    for(unsigned i=0;i<extra_audio_count;i++) {
       rr_client_extra_audio_t *ep=&extra_audio[i];
-      if (ep->capture || !ep->mixer || !ep->sink_lock_ready) { continue; }
+      if (ep->capture || !ep->mixer || !ep->sink_lock_ready ||
+          !ep->sources || !g_hash_table_size(ep->sources)) { continue; }
       g_mutex_lock(&ep->sink_lock);
       bool missing=ep->sink_fd<0;
       g_mutex_unlock(&ep->sink_lock);
@@ -1605,8 +1606,12 @@ static void audio_extra_stop(void) {
 static bool audio_client_capture_start(void) {
    const char *device=cfg_get("audio.capture-device");
    gboolean generated_mode=!g_strcmp0(cfg_get("audio.pipeline-mode"),"generated");
-   if (generated_mode && !g_strcmp0(device,"none")) {
-      Log(LOG_INFO,"audio.capture","Microphone disabled by Audio Devices setting");
+   const char *selected=cfg_get("audio.capture-devices");
+   /* Upgrade safety: pre-device-picker configs used "default" and an
+    * implicit capture pipeline. Neither is consent to open the microphone. */
+   if (!g_strcmp0(device,"none") ||
+       ((!selected || !*selected) && (!device || !strcmp(device,"default")))) {
+      Log(LOG_INFO,"audio.capture","Microphone disabled (no explicit input selection)");
       return true;
    }
    char *generated=NULL;
@@ -1771,6 +1776,8 @@ bool audio_set_rx_stream_route(const char *id, char output) {
       g_free(key);
       if (!saved) { return false; }
       g_atomic_int_set(&ep->route_mask,(gint)mask);
+      if (mask) { audio_extra_activate(ep); }
+      else { audio_extra_deactivate(ep); }
       if (tx_engine) { rr_audio_engine_route(tx_engine,ep->id,output); }
       event_emit("client.audio.route.changed",NULL,NULL);
       return true;
@@ -3603,7 +3610,8 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
       if (!rr_audio_graph_add_node(graph,ep->id,
             ep->capture?RR_AG_SOURCE:RR_AG_SINK)) { continue; }
       rr_audio_graph_set_health(graph,ep->id,
-         ep->started?RR_AG_HEALTHY:RR_AG_FAILED);
+         ep->started?RR_AG_HEALTHY:
+         ep->pipeline?RR_AG_STOPPED:RR_AG_FAILED);
       if (ep->capture) {
          unsigned mask=g_atomic_int_get(&ep->route_mask)&3u;
          rr_audio_graph_set_route(graph,ep->id,mic_route_from_mask(mask));
@@ -4568,6 +4576,9 @@ static void audio_control_request(const rr_event_message_t *message, void *unuse
                if (rrclient_database_setting_delete(key)) {
                   if (ep->sources) { g_hash_table_remove(ep->sources,source); }
                   rr_audio_engine_route(ep->mixer,source,'M');
+                  if (!ep->sources || !g_hash_table_size(ep->sources)) {
+                     audio_extra_deactivate(ep);
+                  }
                   event_emit("client.audio.route.changed",NULL,NULL);
                }
             } else {
@@ -4581,6 +4592,7 @@ static void audio_control_request(const rr_event_message_t *message, void *unuse
                   const rr_pcm_stream_format_t fmt={16000,1,RR_PCM_S16LE};
                   rr_audio_engine_add_stream_format(ep->mixer,source,&fmt);
                   rr_audio_engine_route(ep->mixer,source,req->output);
+                  audio_extra_activate(ep);
                   event_emit("client.audio.route.changed",NULL,NULL);
                }
                g_free(saved);
