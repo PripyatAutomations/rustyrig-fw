@@ -1397,6 +1397,20 @@ static bool audio_extra_mixer_enable(rr_client_extra_audio_t *ep) {
          }
       }
    }
+   char *mix_id=audio_device_mixer_id(ep);
+   for(unsigned ch=0;ch<2;ch++) {
+      char *key=g_strdup_printf("audio.graph.port.%s.%c",mix_id,ch?'R':'L');
+      char *saved=rrclient_database_setting_get(key);
+      if(saved) {
+         char *end=NULL;
+         double gain=g_ascii_strtod(saved,&end);
+         if(end!=saved && !*end && isfinite(gain) && gain>=-60. && gain<=12.) {
+            rr_audio_engine_port_gain(engine,false,ch,gain);
+         }
+      }
+      g_free(saved);g_free(key);
+   }
+   g_free(mix_id);
    if (!rr_audio_engine_start(engine)) {
       rr_audio_engine_free(engine);
       return false;
@@ -3918,7 +3932,15 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
          if (node->type == RR_AG_MIXER || node->type == RR_AG_SINK) {
             rr_audio_engine_t *owner = !strcmp(node->id, "tx.mix") ?
                tx_engine : node->type == RR_AG_MIXER && !strcmp(node->id, "rx.mix") ? rx_engine : hq_engine;
-
+            if(g_str_has_prefix(node->id,"mix.sink.client.")) {
+               for(unsigned j=0;j<extra_audio_count;j++) {
+                  rr_client_extra_audio_t *ep=&extra_audio[j];
+                  char *id=audio_device_mixer_id(ep);
+                  bool matched=!strcmp(id,node->id);
+                  g_free(id);
+                  if(matched && ep->mixer) { owner=ep->mixer;break; }
+               }
+            }
             for (unsigned ch = 0 ; ch < 2 ; ch++) {
                node->port_gain_db[ch] = rr_audio_engine_port_gain_get(owner, node->type == RR_AG_SINK, ch);
             }
@@ -4286,13 +4308,25 @@ static void audio_control_request(const rr_event_message_t *message, void *unuse
          bool hq_mix = !strcmp(req->stream, "hq.mix");
          bool tx_mix = !strcmp(req->stream, "tx.mix");
 
-         if (!sink_input && !hq_mix && !tx_mix && strcmp(req->stream, "rx.mix")) {
+         rr_audio_engine_t *custom=NULL;
+         if(g_str_has_prefix(req->stream,"mix.sink.client.")) {
+            for(unsigned i=0;i<extra_audio_count;i++) {
+               rr_client_extra_audio_t *ep=&extra_audio[i];
+               char *id=audio_device_mixer_id(ep);
+               bool match=!strcmp(id,req->stream);
+               g_free(id);
+               if(match) { custom=ep->mixer;break; }
+            }
+         }
+         if (!custom && !sink_input && !hq_mix && !tx_mix && strcmp(req->stream, "rx.mix")) {
             break;
          }
-         rr_audio_engine_t *owner = tx_mix ? tx_engine : sink_input || hq_mix ? hq_engine : rx_engine;
+         rr_audio_engine_t *owner = custom?custom:tx_mix?tx_engine:sink_input||hq_mix?hq_engine:rx_engine;
 
          if (rr_audio_engine_port_gain(owner, sink_input, req->channel, req->gain_db)) {
-            char *key = g_strdup_printf("audio.graph.port.%s.%c", sink_input ? "sink" : hq_mix ? "hq" : tx_mix ? "tx" : "mix", req->channel ? 'R' : 'L');
+            char *key = custom?
+               g_strdup_printf("audio.graph.port.%s.%c",req->stream,req->channel?'R':'L'):
+               g_strdup_printf("audio.graph.port.%s.%c", sink_input ? "sink" : hq_mix ? "hq" : tx_mix ? "tx" : "mix", req->channel ? 'R' : 'L');
             char val[G_ASCII_DTOSTR_BUF_SIZE];
             g_ascii_formatd(val, sizeof(val), "%.2f", req->gain_db);
             audio_gain_defer(key,val);
