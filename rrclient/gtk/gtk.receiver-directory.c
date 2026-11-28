@@ -590,6 +590,19 @@ static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointe
    if (!r) {
       return FALSE;
    }
+   /* The connected group is an unfiltered live-session inventory. */
+   GtkTreeIter parent;
+   if (gtk_tree_model_iter_parent(model, &parent, iter)) {
+      char *group = NULL;
+      gtk_tree_model_get(model, &parent, COL_LOCATION, &group, -1);
+      gboolean connected_group = g_strcmp0(group, "Connected SDRs") == 0;
+      g_free(group);
+      if (connected_group) {
+         return directory_connected_local(r->url) ||
+            directory_connected_remote(r->url);
+      }
+   }
+
 
    if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(accessible_only)) && !receiver_directory_entry_accessible(r)) {
       return FALSE;
