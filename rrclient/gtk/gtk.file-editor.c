@@ -2095,11 +2095,20 @@ static void client_audio_setup_refresh(GtkButton *button,gpointer userdata) {
    if(scan.loop) { pa_mainloop_free(scan.loop); }
    client_audio_keep_missing(ui->capture,saved_cap);
    client_audio_keep_missing(ui->playback,saved_play);
-   if((!saved_cap || !*saved_cap) && !g_strcmp0(cfg_get("audio.capture-device"),"default")) {
-      client_audio_set_checked(ui->capture,scan.default_source);
+   if(!saved_cap || !*saved_cap) {
+      /* Legacy configurations had a default microphone even if no device
+       * was explicitly chosen. Do not silently re-enable it on upgrade. */
+      client_audio_set_checked(ui->capture,"none");
    }
-   if((!saved_play || !*saved_play) && !g_strcmp0(cfg_get("audio.playback-device"),"default")) {
-      client_audio_set_checked(ui->playback,scan.default_sink);
+   if(!saved_play || !*saved_play) {
+      const char *previous=cfg_get("audio.playback-device");
+      if (previous && *previous && strcmp(previous,"default") && strcmp(previous,"none")) {
+         client_audio_set_checked(ui->playback,previous);
+      } else if (!g_strcmp0(previous,"none")) {
+         client_audio_set_checked(ui->playback,"none");
+      } else {
+         client_audio_set_checked(ui->playback,scan.default_sink);
+      }
    }
    g_free(scan.default_source);
    g_free(scan.default_sink);
@@ -2115,7 +2124,7 @@ static void client_audio_setup_apply(GtkButton *button,gpointer userdata) {
    gchar **cap=g_strsplit(captures,";",-1);
    gchar **play=g_strsplit(playbacks,";",-1);
    const char *primary_capture=cap[0]&&*cap[0]?cap[0]:"none";
-   const char *primary_playback=play[0]&&*play[0]?play[0]:"none";
+   const char *primary_playback=play[0]&&*play[0]?play[0]:"default";
    cfg_set_value("audio.capture-devices",captures);
    cfg_set_value("audio.playback-devices",playbacks);
    cfg_set_value("audio.capture-device",primary_capture);
@@ -2127,8 +2136,8 @@ static void client_audio_setup_apply(GtkButton *button,gpointer userdata) {
    GtkWidget *parent=gtk_widget_get_toplevel(GTK_WIDGET(button));
    GtkWidget *dialog=gtk_message_dialog_new(GTK_IS_WINDOW(parent)?GTK_WINDOW(parent):NULL,
       GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,GTK_MESSAGE_INFO,GTK_BUTTONS_CLOSE,
-      "Selections staged. Save Config and restart. Currently only the first selected microphone "
-      "and speaker are active; additional selections are saved for multi-endpoint routing.");
+      "Selections staged. Save Config and restart. All selected devices will appear in Routing, "
+      "but extra devices will not open an fwdsp worker until their graph connections require one.");
    gtk_dialog_run(GTK_DIALOG(dialog));
    gtk_widget_destroy(dialog);
    g_strfreev(cap);g_strfreev(play);
