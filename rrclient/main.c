@@ -1682,27 +1682,19 @@ static bool rrclient_server_hotkey(tui_window_t *win, unsigned key, unsigned mod
    (void)key;
    (void)user_data;
 
-   /* Shift+Ctrl+Tab is reserved for reverse navigation, but Alt+S
-    * should work even if the terminal reports the Shift modifier. */
-   if ((modifiers & TERMKEY_KEYMOD_SHIFT) &&
-       !(modifiers & TERMKEY_KEYMOD_ALT)) {
+   if (!(modifiers & TERMKEY_KEYMOD_ALT) || (key != 's' && key != 'S')) {
       return false;
    }
 
-   if ((modifiers & TERMKEY_KEYMOD_ALT) && key != 's' && key != 'S') {
-      return false;
-   }
-
-   /* On most terminals Ctrl+Tab is sent as plain Tab, which is needed
-    * for field navigation. Alt+S is the dependable terminal alternative.
-    * From a server-owned chat tab move to Status first: otherwise its
+   /* From a server-owned chat tab move to Status first: otherwise its
     * window context would immediately select the old server again. */
    if (win && !rrclient_window_is_shared(win->title) &&
        strcasecmp(win->title, "SDR Directory") &&
        strcasecmp(win->title, "Admin")) {
       tui_window_focus("status");
    }
-   if (!rrclient_connection_cycle()) {
+   bool reverse=(modifiers & TERMKEY_KEYMOD_SHIFT) || key=='S';
+   if (!(reverse ? rrclient_connection_cycle_reverse() : rrclient_connection_cycle())) {
       return false;
    }
    tui_redraw_request();
@@ -2457,8 +2449,7 @@ int main(int argc, char *argv[]) {
    if (ui_mode == UI_MODE_TUI) {
       tui_set_completion_handler(rrclient_tui_chat_completion);
       tui_set_completion_describer(client_cmd_completion_describe);
-      tui_hotkey_register(TERMKEY_SYM_TAB, TERMKEY_KEYMOD_CTRL, rrclient_server_hotkey, NULL);
-      /* Ctrl-Tab is indistinguishable from Tab in many terminals. */
+      /* Terminal-portable server switching: Alt+S next, Shift+Alt+S previous. */
       tui_hotkey_register('s', TERMKEY_KEYMOD_ALT, rrclient_server_hotkey, NULL);
       tui_hotkey_register('S', TERMKEY_KEYMOD_ALT, rrclient_server_hotkey, NULL);
       tui_hotkey_register('v', TERMKEY_KEYMOD_ALT, rrclient_tui_audio_hotkey, NULL);
