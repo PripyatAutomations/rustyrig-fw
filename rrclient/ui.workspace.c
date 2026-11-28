@@ -1635,6 +1635,8 @@ typedef struct {
    char input[256];
    size_t input_len;
    int height,divider,rows,scroll;
+   unsigned zoom;
+   uint32_t view_low_hz;
    bool collapsed,dragging,editing,stream_owned;
 } decoder_view_t;
 static decoder_view_t decoders[RR_LOCAL_MODEM_MAX];
@@ -1680,6 +1682,8 @@ static void decoder_update_listener(void) {
       if (decoder_listening) { rr_af_spectrum_listen(false); }
       decoder_listening=wanted;
       decoder_pending=0;decoder_count=decoder_head=0;decoder_max_hz=0;
+      decoders[slot?slot-1:0].view_low_hz=0;
+      if (slot) { decoders[slot-1].zoom=0; }
       g_strlcpy(decoder_af_source,source,sizeof(decoder_af_source));
       if (wanted) { rr_af_spectrum_listen(true); }
    }
@@ -1757,6 +1761,28 @@ static uint32_t decoder_color(float db) {
    unsigned b=(unsigned)(60.f+195.f*CLAMP(x*3.f,0.f,1.f)*(1.f-x));
    return (r<<16)|(g<<8)|b;
 }
+/* The AF waterfall is a frequency viewport; its zoom is independent of
+ * the terminal's text scrollback and of each modem's persisted height. */
+static void decoder_change_zoom(decoder_view_t *d,int delta,int col,int width) {
+   if (!d || d->collapsed) { return; }
+   const uint32_t full=decoder_max_hz?decoder_max_hz:RR_AF_MAX_HZ;
+   if (full<2) { return; }
+   unsigned next=(unsigned)CLAMP((int)d->zoom+delta,0,6);
+   if (next==d->zoom) { return; }
+   uint32_t old_span=MAX(1u,full>>d->zoom);
+   uint32_t new_span=MAX(1u,full>>next);
+   uint32_t old_low=MIN(d->view_low_hz,full-old_span);
+   uint64_t anchor=old_low+(uint64_t)old_span/2;
+   uint32_t fraction=500;
+   if (col>=0 && width>0) {
+      fraction=(uint32_t)CLAMP(((int64_t)col*1000)/width,0,1000);
+      anchor=old_low+(uint64_t)old_span*fraction/1000;
+   }
+   int64_t low=(int64_t)anchor-(int64_t)new_span*fraction/1000;
+   d->view_low_hz=(uint32_t)CLAMP(low,INT64_C(0),(int64_t)(full-new_span));
+   d->zoom=next;
+   tui_redraw_request();
+}
 static void decoder_open(unsigned slot);
 static void terminal_manager(void);
 static void decoder_draw(tui_window_t *w,int rows,int cols,void *data) {
@@ -1773,15 +1799,20 @@ static void decoder_draw(tui_window_t *w,int rows,int cols,void *data) {
    char header[180];
    g_snprintf(header,sizeof(header),"%s AF | %s | %s | %s",d->collapsed?"[+]":"[-]",e->engine,e->source,e->tx_on?"ON AIR":e->tx_enabled?"TX enabled":"RX");
    rrui_canvas_text(c,0,0,width,header,e->tx_on?0xff6060:0xbad8e8);
-   unsigned hz=decoder_max_hz?decoder_max_hz:RR_AF_MAX_HZ;
-   unsigned maxbin=MIN(RR_AF_BINS-1,(unsigned)((uint64_t)hz*RR_AF_FFT_N/RR_AF_SAMPLE_RATE));
+   unsigned full=decoder_max_hz?decoder_max_hz:RR_AF_MAX_HZ;
+   unsigned span=MAX(1u,full>>d->zoom);
+   unsigned low=MIN(d->view_low_hz,full-span),high=low+span;
+   unsigned lowbin=MIN(RR_AF_BINS-1,(unsigned)((uint64_t)low*RR_AF_FFT_N/RR_AF_SAMPLE_RATE));
+   unsigned highbin=MIN(RR_AF_BINS-1,(unsigned)((uint64_t)high*RR_AF_FFT_N/RR_AF_SAMPLE_RATE));
+   unsigned range=highbin-lowbin;
    for (int y=0;y<waterfall;y++) {
       for (int x=0;x<width;x++) {
          if ((unsigned)y>=decoder_count || decoder_listening!=slot) {
             rrui_canvas_put(c,x,y+1,0x2588,0x101020);continue;
          }
          unsigned row=(decoder_head+DECODER_HISTORY-1-(unsigned)y)%DECODER_HISTORY;
-         unsigned lo=(unsigned)((uint64_t)x*maxbin/width),hi=(unsigned)((uint64_t)(x+1)*maxbin/width);
+         unsigned lo=lowbin+(unsigned)((uint64_t)x*range/width);
+         unsigned hi=lowbin+(unsigned)((uint64_t)(x+1)*range/width);
          float peak=-140.f;
          for (unsigned k=lo;k<=hi;k++) { peak=MAX(peak,decoder_waterfall[row][k]); }
          rrui_canvas_put(c,x,y+1,0x2588,decoder_color(peak));
@@ -1789,7 +1820,7 @@ static void decoder_draw(tui_window_t *w,int rows,int cols,void *data) {
    }
    if (!d->collapsed) {
       for (int x=0;x<width;x++) { rrui_canvas_put(c,x,waterfall+1,0x2500,0x7396a8); }
-      g_snprintf(header,sizeof(header),"0 Hz  /  %u Hz  [drag to resize]",hz);
+      g_snprintf(header,sizeof(header),"%u–%u Hz  zoom %ux  [wheel/Ctrl+/- zoom; drag divider]",low,high,1u<<d->zoom);
       rrui_canvas_text(c,0,waterfall+1,width,header,0xbad8e8);
    }
    int top=d->collapsed?1:waterfall+2;
@@ -1833,6 +1864,10 @@ static bool decoder_key(tui_window_t *w,unsigned key,unsigned mods,void *data) {
    decoder_view_t *d=data;unsigned slot=(unsigned)(d-decoders)+1;
    const rr_local_modem_entry_t *e=&modem_snapshot.entries[slot-1];
    if (mods&TERMKEY_KEYMOD_CTRL) {
+      if (key=='+' || key=='=' || key=='-') {
+         decoder_change_zoom(d,key=='-'?-1:1,-1,0);
+         return true;
+      }
       if (key=='m' || key=='M') { terminal_manager();return true; }
       if (key=='n' || key=='N' || key=='p' || key=='P') {
          int step=(key=='n'||key=='N')?1:-1;
@@ -1883,9 +1918,13 @@ static bool decoder_key(tui_window_t *w,unsigned key,unsigned mods,void *data) {
    tui_redraw_request();return true;
 }
 static bool decoder_mouse(tui_window_t *w,int row,int col,int button,int action,unsigned mods,void *data) {
-   (void)w;(void)col;(void)mods;
+   (void)w;(void)mods;
    decoder_view_t *d=data;
-   if (action==TERMKEY_MOUSE_PRESS && button==1 && row==2) { d->collapsed=!d->collapsed;decoder_update_listener(); }
+   if (action==TERMKEY_MOUSE_PRESS && (button==4 || button==5) &&
+       !d->collapsed && row>=3 && row<d->divider+1) {
+      decoder_change_zoom(d,button==4?1:-1,col-1,MAX(1,tui_cols()-1));
+   }
+   else if (action==TERMKEY_MOUSE_PRESS && button==1 && row==2) { d->collapsed=!d->collapsed;decoder_update_listener(); }
    else if (action==TERMKEY_MOUSE_PRESS && button==1 && !d->collapsed && row==d->divider+1) { d->dragging=true; }
    else if (action==TERMKEY_MOUSE_DRAG && d->dragging) {
       d->height=CLAMP(row-3,0,MAX(1,d->rows-7));d->collapsed=d->height==0;decoder_update_listener();
