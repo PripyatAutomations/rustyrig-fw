@@ -78,11 +78,15 @@ capability and the operator has a resource grant; AF clicks display audio
 frequency or configure a separately authorized audio filter. Never interpret
 an AF bin as an absolute RF tune request.
 
-In the TUI local SDR waterfall, single-click requests a frequency tune;
-mouse-wheel zoom stays centered near the pointer, and Ctrl+Plus/Minus
-zooms around the current tuning. Double-click has no dedicated zoom action.
-The TUI leaves ordinary Tab for widget navigation instead of overloading
-mouse clicking with zoom behavior.
+In both implemented TUI waterfall views, Ctrl+Plus/Minus zooms the
+waterfall (not the enclosing terminal or the chat text). The mouse wheel
+zooms only when hovering over the waterfall, centered near the pointer.
+Outside the Terminal decoder waterfall, the wheel continues scrolling the
+text output. The local SDR waterfall uses single-click to tune and does
+not assign zoom to double-click; the decoder AF waterfall does not tune
+on click. The decoder viewport shows its low/high audio frequency bounds
+and retains its zoom independently of the RF waterfall.
+Tab remains available for ordinary widget navigation.
 
 ## Backend responsibilities
 
