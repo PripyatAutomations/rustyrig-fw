@@ -1176,6 +1176,17 @@ void rrclient_database_setting_foreach_prefix(const char *prefix,
    }
    sqlite3_finalize(stmt);
 }
+bool rrclient_database_setting_delete(const char *key) {
+   if (!client_db || !key || !*key) { return false; }
+   if (geometry_pending) { g_hash_table_remove(geometry_pending,key); }
+   sqlite3_stmt *stmt=NULL;
+   if (sqlite3_prepare_v2(client_db,"DELETE FROM client_settings WHERE key=?1",
+         -1,&stmt,NULL)!=SQLITE_OK) { return false; }
+   sqlite3_bind_text(stmt,1,key,-1,SQLITE_TRANSIENT);
+   bool ok=sqlite3_step(stmt)==SQLITE_DONE;
+   sqlite3_finalize(stmt);
+   return ok;
+}
 bool rrclient_database_setting_set(const char *key, const char *value) {
    if (!client_db || !key || !*key || !value) {
       return false;
