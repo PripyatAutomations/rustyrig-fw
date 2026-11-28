@@ -141,6 +141,7 @@ ${BUILD_DIR}/.stamp:
 # Modem workers are selected by config/$(PROFILE).config.json, just like
 # the other components. A command-line WITH_MODEMS=yes/no overrides the profile.
 WITH_MODEMS ?= auto
+WITH_SSTV ?= no
 ifneq ($(filter auto yes true 1 no false 0,$(WITH_MODEMS)),$(WITH_MODEMS))
 $(error WITH_MODEMS must be auto, yes or no)
 endif
@@ -153,7 +154,7 @@ MODEMS_ENABLED := $(if $(filter auto,$(WITH_MODEMS)),$(PROFILE_MODEMS),$(if $(fi
 ifeq ($(MODEMS_ENABLED),true)
 modem-workers:
 	$(MAKE) -C modems fetch
-	$(MAKE) -C modems all
+	$(MAKE) -C modems all WITH_SSTV=$(WITH_SSTV)
 after-config: modem-workers
 endif
 
