@@ -31,6 +31,10 @@ bool rrclient_local_bridge_connect_driver(const char *url,const char *driver) {
    (void)url;(void)driver;
    return true;
 }
+bool rrclient_connection_select(const char *name) {
+   (void)name;
+   return true;
+}
 
 time_t now = 1792080000;
 
