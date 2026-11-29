@@ -38,6 +38,7 @@
 #include <librrprotocol/connman.h>
 #include <rrclient/dcc.h>
 #include <rrclient/audio.h>
+#include <rrclient/soundboard.h>
 #include <rrclient/vrig.audio.h>
 #include <rrclient/vrig.mix.h>
 #include <rrclient/sercom.h>
@@ -577,6 +578,21 @@ bool audio_local_rx_start_format(const char *id, const rr_pcm_stream_format_t *f
    return true;
 }
 
+/* The board's single mono output can be patched to the RX ears or
+ * to the independent TX mixer. Neither route itself grants PTT. */
+bool audio_soundboard_set_route(const char *id,char route) {
+   if (!id || !g_str_has_prefix(id,"soundboard.") || !strchr("LRSMT",route)) {
+      return false;
+   }
+   rr_audio_engine_t *owner=audio_stream_engine(id);
+   if (!owner) { return false; }
+   if (!rr_audio_engine_route(owner,id,route=='T'?'M':route)) {
+      return false;
+   }
+   audio_tx_source_route(id,route=='T');
+   event_emit("client.audio.route.changed",NULL,NULL);
+   return true;
+}
 bool audio_local_rx_start(const char *id) {
    const rr_pcm_stream_format_t legacy = {
       16000, 1, RR_PCM_S16LE
@@ -1807,6 +1823,9 @@ bool audio_set_rx_stream_route(const char *id, char output) {
       if (tx_engine) { rr_audio_engine_route(tx_engine,ep->id,output); }
       event_emit("client.audio.route.changed",NULL,NULL);
       return true;
+   }
+   if (g_str_has_prefix(id,"soundboard.")) {
+      return audio_soundboard_set_route(id,output);
    }
    id = audio_resolve_rig_source(id);
 
@@ -3728,6 +3747,25 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
       }
    }
 
+   for(unsigned b=1;b<=RR_SOUNDBOARD_MAX;b++) {
+      rr_soundboard_info_t board;
+      if(!rr_soundboard_get(b,&board)) { continue; }
+      char id[32];
+      g_snprintf(id,sizeof(id),"soundboard.%u",b);
+      if(!rr_audio_graph_add_node(graph,id,RR_AG_SOURCE)) { continue; }
+      rr_audio_graph_set_health(graph,id,
+         board.playing?RR_AG_HEALTHY:RR_AG_STOPPED);
+      rr_audio_graph_set_route(graph,id,board.route=='T'?'M':board.route);
+      if(board.route=='T') {
+         rr_audio_graph_add_channel_link(graph,id,"tx.mix",
+            RR_AG_NORMAL,RR_AG_CHANNEL_STEREO);
+      } else if(board.route!='M') {
+         rr_audio_graph_add_channel_link(graph,id,"rx.mix",
+            RR_AG_NORMAL,board.route=='L'?RR_AG_CHANNEL_LEFT:
+            board.route=='R'?RR_AG_CHANNEL_RIGHT:RR_AG_CHANNEL_STEREO);
+      }
+   }
+
    /* Each standalone LV2 instance is a genuine one-in/one-out audio processor, not a synthetic UI-only control node. */
    for (guint slot = 1 ; slot <= RR_AUDIO_EFFECT_MAX ; slot++) {
       rr_lv2_effect_t *fx = &lv2_effects[slot - 1];
@@ -5089,6 +5127,7 @@ bool audio_init(void) {
    audio_enabled = true;
    gst_active = true;
    rr_vrig_audio_init();
+   rr_soundboard_init();
    audio_lv2_restore();
    /* Restore only explicitly saved oscillator patches. Unpatched blocks
     * remain silent, even if they were enabled at the previous shutdown. */
@@ -5270,6 +5309,7 @@ void ws_audio_shutdown(void) {
       audio_lv2_stop(slot, FALSE);
    }
 
+   rr_soundboard_shutdown();
    rr_local_modem_shutdown();
 
    if (tx_drain_source) {
