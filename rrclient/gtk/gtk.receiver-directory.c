@@ -1316,7 +1316,7 @@ static gboolean directory_populate_idle(gpointer unused) {
 static void add_sdr_clicked(GtkButton *button,gpointer unused) {
    (void)button;(void)unused;
    GtkWidget *parent=directory_page?gtk_widget_get_toplevel(directory_page):main_window;
-   GtkWidget *dialog=gtk_dialog_new_with_buttons("Add Kiwi SDR",
+   GtkWidget *dialog=gtk_dialog_new_with_buttons("Add SDR",
       GTK_IS_WINDOW(parent)?GTK_WINDOW(parent):NULL,
       GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
       "_Cancel",GTK_RESPONSE_CANCEL,"_Add SDR",GTK_RESPONSE_ACCEPT,NULL);
@@ -1328,6 +1328,12 @@ static void add_sdr_clicked(GtkButton *button,gpointer unused) {
       grid,TRUE,TRUE,0);
    GtkWidget *url=gtk_entry_new(),*name=gtk_entry_new();
    GtkWidget *username=gtk_entry_new(),*password=gtk_entry_new();
+   GtkWidget *profile_entry=gtk_entry_new();
+   GtkWidget *driver=gtk_combo_box_text_new();
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver),"kiwi","KiwiSDR");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver),"openwebrx","OpenWebRX / OpenWebRX+");
+   gtk_combo_box_set_active(GTK_COMBO_BOX(driver),0);
+   gtk_entry_set_placeholder_text(GTK_ENTRY(profile_entry),"Optional SDR ID|profile ID");
    GtkWidget *proxy=gtk_combo_box_text_new();
    GtkWidget *server=gtk_combo_box_text_new();
    GtkWidget *connect=gtk_check_button_new_with_label("Connect after adding");
@@ -1354,9 +1360,9 @@ static void add_sdr_clicked(GtkButton *button,gpointer unused) {
       gtk_combo_box_set_active(GTK_COMBO_BOX(server),0);
    }
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(connect),TRUE);
-   GtkWidget *fields[]={url,name,username,password,proxy,server,connect};
-   const char *labels[]={"Kiwi URL","Name","User / identifier","Password",
-                          "Bridge","rrserver proxy",""};
+   GtkWidget *fields[]={driver,url,name,profile_entry,username,password,proxy,server,connect};
+   const char *labels[]={"SDR protocol","Receiver URL","Name","OpenWebRX profile",
+      "Kiwi identifier","Kiwi password","Bridge","rrserver proxy",""};
    for(unsigned i=0;i<G_N_ELEMENTS(fields);i++) {
       if(*labels[i]) {
          GtkWidget *label=gtk_label_new(labels[i]);
@@ -1366,14 +1372,16 @@ static void add_sdr_clicked(GtkButton *button,gpointer unused) {
       gtk_grid_attach(GTK_GRID(grid),fields[i],1,(gint)i,1,1);
    }
    GtkWidget *notice=gtk_label_new(
-      "Password is held only for this client session.\n"
-      "Authenticated Kiwi receivers require Local rrbridge.");
+      "OpenWebRX uses the selected SDR profile; tuning stays inside its bandwidth.\n"
+      "Kiwi credentials require a local bridge and are session-only.");
    gtk_label_set_xalign(GTK_LABEL(notice),0.);
-   gtk_grid_attach(GTK_GRID(grid),notice,0,7,2,1);
+   gtk_grid_attach(GTK_GRID(grid),notice,0,9,2,1);
    gtk_widget_show_all(dialog);
    while(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
       rr_receiver_manual_add_t req={0};
       const char *entered=gtk_entry_get_text(GTK_ENTRY(url));
+      const char *driver_id=gtk_combo_box_get_active_id(GTK_COMBO_BOX(driver));
+      const char *requested_profile=gtk_entry_get_text(GTK_ENTRY(profile_entry));
       const char *selected=gtk_combo_box_get_active_id(GTK_COMBO_BOX(proxy));
       GUri *parsed=g_uri_parse(entered,G_URI_FLAGS_NONE,NULL);
       gboolean valid=parsed && g_uri_get_host(parsed) &&
@@ -1384,8 +1392,23 @@ static void add_sdr_clicked(GtkButton *button,gpointer unused) {
       if(!valid || strlen(entered)>=sizeof(req.url) ||
          strlen(gtk_entry_get_text(GTK_ENTRY(name)))>=sizeof(req.name) ||
          strlen(gtk_entry_get_text(GTK_ENTRY(username)))>=sizeof(req.username) ||
-         strlen(gtk_entry_get_text(GTK_ENTRY(password)))>=sizeof(req.password)) {
-         gtk_label_set_text(GTK_LABEL(notice),"Enter a valid HTTP(S) Kiwi URL and shorter field values.");
+         strlen(gtk_entry_get_text(GTK_ENTRY(password)))>=sizeof(req.password) ||
+         strlen(requested_profile)>=sizeof(req.profile)) {
+         gtk_label_set_text(GTK_LABEL(notice),"Enter a valid HTTP(S) SDR URL and shorter field values.");
+         continue;
+      }
+      g_strlcpy(req.driver,driver_id?driver_id:"kiwi",sizeof(req.driver));
+      g_strlcpy(req.profile,requested_profile,sizeof(req.profile));
+      if(!strcmp(req.driver,"openwebrx") &&
+         (*gtk_entry_get_text(GTK_ENTRY(username)) ||
+          *gtk_entry_get_text(GTK_ENTRY(password)))) {
+         gtk_label_set_text(GTK_LABEL(notice),
+            "OpenWebRX receiver login isn't supported yet. Leave Kiwi credentials blank.");
+         continue;
+      }
+      if(strcmp(req.driver,"openwebrx") && *requested_profile) {
+         gtk_label_set_text(GTK_LABEL(notice),
+            "SDR profile applies only to OpenWebRX.");
          continue;
       }
       req.proxy=selected && !strcmp(selected,"remote");
@@ -1418,7 +1441,7 @@ static void add_sdr_clicked(GtkButton *button,gpointer unused) {
       });
       memset(&req,0,sizeof(req));
       gtk_label_set_text(GTK_LABEL(directory_status),
-         "Manual Kiwi SDR add request submitted.");
+         "SDR add request submitted.");
       break;
    }
    gtk_widget_destroy(dialog);
