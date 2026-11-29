@@ -46,7 +46,7 @@ struct owrx_receiver {
     rrp_sdr_host_t host;
     rr_transport_t *ws;
     char url[640], mode[16], wanted_mode[16], profile[160];
-    bool started, handshake, configured, online, stopped, failed;
+    bool started, handshake, configured, dsp_started, online, stopped, failed;
     bool compressed_audio, compressed_fft, fft_enabled;
     uint64_t center, span, hz, wanted_hz, request, deadline, retry;
     uint64_t traffic_rx, traffic_tx, last_rx, last_tx, reported;
@@ -197,8 +197,11 @@ static bool message_config(struct owrx_receiver *r,dict *d) {
         snprintf(r->wanted_mode,sizeof(r->wanted_mode),"%s",t?t:"usb");
     }
     if(!r->started) { return true; }
-    if(!ws_send(r,"{\"type\":\"dspcontrol\",\"action\":\"start\"}")) {
-        return false;
+    if(!r->dsp_started) {
+        if(!ws_send(r,"{\"type\":\"dspcontrol\",\"action\":\"start\"}")) {
+            return false;
+        }
+        r->dsp_started=true;
     }
     if(!send_tune(r,r->wanted_hz,r->wanted_mode)) { return false; }
     return true;
@@ -214,6 +217,12 @@ static bool receive_message(struct owrx_receiver *r,const uint8_t *data,size_t s
         if(!ws_send(r,
             "{\"type\":\"connectionproperties\",\"params\":{\"output_rate\":12000,\"hd_output_rate\":12000}}")) {
             free(text);return false;
+        }
+        if(r->profile[0]) {
+            char request[280];
+            snprintf(request,sizeof(request),
+                "{\"type\":\"selectprofile\",\"params\":{\"profile\":\"%s\"}}",r->profile);
+            if(!ws_send(r,request)) { free(text);return false; }
         }
         free(text);return true;
     }
@@ -449,7 +458,8 @@ static void owrx_poll(void *instance) {
     uint64_t now=tick();
     if(!r->ws && r->attempts<OWRX_RETRY_MAX && now>=r->retry) {
         r->attempts++;
-        r->failed=false;r->handshake=false;r->configured=false;r->online=false;
+        r->failed=false;r->handshake=false;r->configured=false;
+        r->dsp_started=false;r->online=false;
         adpcm_reset(&r->audio);
         rr_wss_client_options_t options={.user_agent="RustyRig/rrbridge-openwebrx"};
         r->ws=rr_transport_wss_connect(r->url,&options,websocket,r);
@@ -459,7 +469,7 @@ static void owrx_poll(void *instance) {
     if(r->ws) {
         rr_transport_poll(r->ws,0);
         uint64_t rx=0,tx=0;
-        rr_transport_traffic(r->ws,&rx,&tx);
+        rr_transport_wss_traffic(r->ws,&rx,&tx);
         if(rx>=r->last_rx) { r->traffic_rx+=rx-r->last_rx; }
         if(tx>=r->last_tx) { r->traffic_tx+=tx-r->last_tx; }
         r->last_rx=rx;r->last_tx=tx;
