@@ -18,6 +18,7 @@
 #include <rrclient/database.h>
 #include "gtk.audio-routing.h"
 #include "gtk.soundboard.h"
+#include "gtk.file-editor.h"
 #include <rrclient/soundboard.h>
 #include <rrclient/audio.blocks.h>
 #include "gtk.canvas-marks.h"
@@ -8038,6 +8039,8 @@ static void routing_canvas_add_action(GtkMenuItem *item,gpointer unused) {
       routing_add_numeric_control((GtkButton *)item,NULL);
    } else if(!strcmp(kind,"modem")) {
       routing_new_modem((GtkButton *)item,NULL);
+   } else if(!strcmp(kind,"pulse-device")) {
+      gtk_client_audio_setup_open();
    } else if(g_str_has_prefix(kind,"utility:")) {
       routing_utility_dialog(kind[8],0);
    } else if(!strcmp(kind,"soundboard")) {
@@ -8154,6 +8157,7 @@ static GtkWidget *routing_add_menu_items(void) {
    routing_add_subitem(audio_menu,"Comfort Noise…","utility:N");
    routing_add_subitem(audio_menu,"Limiter / Clipper…","utility:L");
    routing_add_subitem(audio_menu,"A/B Switch…","utility:W");
+   routing_add_subitem(audio_menu,"PulseAudio / PipeWire Device…","pulse-device");
    routing_add_subitem(audio_menu,"Soundboard…","soundboard");
    for(unsigned slot=1;slot<=RR_SOUNDBOARD_MAX;slot++) {
       char key[96];
