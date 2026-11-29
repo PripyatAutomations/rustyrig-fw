@@ -76,7 +76,8 @@ void rr_logic_save(void) {
 gboolean rr_logic_connect(const char *src,const char *dst,unsigned pin,gboolean save) {
    gate_view_t *target=rr_logic_find(dst),*source=rr_logic_find(src);
    if (!rr_logic_model || !src || !target || target->constant ||
-       (source && source->sign) || rr_logic_wire_count>=MAX_UI_WIRES) { return FALSE; }
+       target->note || (source && source->sign) ||
+       rr_logic_wire_count>=MAX_UI_WIRES) { return FALSE; }
    if (target->sign) {
       bool valid=false,high=false;
       if (pin || !rr_control_graph_output(rr_logic_model,src,&valid,&high)) { return FALSE; }
