@@ -163,6 +163,18 @@ static void board_play(rr_board_t *board,unsigned pad) {
    g_free(location);
    g_free(path);
 }
+/* Notify scripted frontends only after the authoritative board state changes. */
+static void board_notify(unsigned slot,const char *action) {
+   rr_soundboard_info_t info={0};
+   rr_soundboard_get(slot,&info);
+   dict *details=dict_new();
+   dict_add_uint(details,"slot",slot);
+   dict_add(details,"action",(char *)action);
+   dict_add_uint(details,"columns",info.columns);
+   dict_add_uint(details,"rows",info.rows);
+   event_emit_dict("soundboard.changed",NULL,details);
+   dict_free(details);
+}
 static void board_apply(const rr_soundboard_request_t *req) {
    if(!req || !req->board || req->board>RR_SOUNDBOARD_MAX) { return; }
    rr_board_t *board=&boards[req->board-1];
@@ -187,6 +199,7 @@ static void board_apply(const rr_soundboard_request_t *req) {
       snprintf(size,sizeof(size),"%u",board->info.rows);
       board_persist(board,"rows",size);
       event_emit("client.audio.route.changed",NULL,NULL);
+      board_notify(req->board,"add");
       return;
    }
    if(!board->info.board) { return; }
@@ -200,6 +213,7 @@ static void board_apply(const rr_soundboard_request_t *req) {
       board->trigger_high=false;
       memset(&board->info,0,sizeof(board->info));
       event_emit("client.audio.route.changed",NULL,NULL);
+      board_notify(req->board,"remove");
    } else if(req->action=='S') {
       board->info.columns=CLAMP(req->columns,1,8);
       board->info.rows=CLAMP(req->rows,1,8);
@@ -212,6 +226,7 @@ static void board_apply(const rr_soundboard_request_t *req) {
       snprintf(value,sizeof(value),"%u",board->info.rows);
       board_persist(board,"rows",value);
       event_emit("client.audio.route.changed",NULL,NULL);
+      board_notify(req->board,"size");
    } else if(req->action=='F') {
       if(req->pad<1 || req->pad>RR_SOUNDBOARD_PADS) { return; }
       if(req->path[0] && (!memchr(req->path,0,sizeof(req->path)) ||
