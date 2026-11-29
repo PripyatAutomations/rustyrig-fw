@@ -3881,8 +3881,6 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
          numeric && numeric->valid?RR_AG_HEALTHY:RR_AG_STOPPED);
       rr_audio_graph_add_numeric_link(graph,board.numeric_source,id,0);
    }
-   /* Actual, core-owned utility block instances and their signal wires. */
-   rr_audio_utility_publish(graph);
    /* Each standalone LV2 instance is a genuine one-in/one-out audio processor, not a synthetic UI-only control node. */
    for (guint slot = 1 ; slot <= RR_AUDIO_EFFECT_MAX ; slot++) {
       rr_lv2_effect_t *fx = &lv2_effects[slot - 1];
@@ -4041,6 +4039,9 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
       }
       g_free(mix_id);
    }
+   /* Publish utility blocks after physical sources and their original
+    * routes, to avoid stealing source IDs during node registration. */
+   rr_audio_utility_publish(graph);
    /* Snapshot the two real post-mixer pin gain stages. */
    rr_audio_graph_snapshot_t *snapshot = g_new0(rr_audio_graph_snapshot_t, 1);
 
