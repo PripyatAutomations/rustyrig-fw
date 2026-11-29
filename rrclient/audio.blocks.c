@@ -54,7 +54,7 @@ static void util_init_slot(unsigned slot,char kind) {
    u->info.active=true;
    u->info.kind=kind;
    u->info.route='M';
-   u->info.threshold=kind=='S'?.6f:kind=='L'?-1.f:-36.f;
+   u->info.threshold=kind=='V'?.5f:kind=='S'?.6f:kind=='L'?-1.f:-36.f;
    u->info.offset=15.f;
    u->info.value=kind=='W'?0.f:-48.f;
    u->info.adaptive=true;
@@ -138,7 +138,7 @@ static void util_apply(const rr_audio_utility_request_t *r) {
    } else if(r->action=='C') {
       if((u->info.kind!='G' && u->info.kind!='S' &&
           u->info.kind!='W' && u->info.kind!='N' &&
-          u->info.kind!='C') ||
+          u->info.kind!='C' && u->info.kind!='V') ||
          !memchr(r->source,0,sizeof(r->source)) ||
          (r->source[0] && !g_str_has_prefix(r->source,"control.") &&
           !g_str_has_prefix(r->source,"proc.utility."))) { return; }
@@ -164,7 +164,9 @@ static void util_apply(const rr_audio_utility_request_t *r) {
          return;
       }
       if(!strcmp(r->property,"threshold")) {
-         if(u->info.kind=='S') {
+         if(u->info.kind=='V') {
+            u->info.threshold=constrain(r->value,0.f,1.f);
+         } else if(u->info.kind=='S') {
             u->info.threshold=constrain(r->value,.05f,1.f);
             rr_audio_squelch_set(&u->gate.gate,u->info.threshold,
                MAX(.00001f,u->info.threshold-.2f));
@@ -248,7 +250,8 @@ static float util_control(utility_t *u) {
    if(u->info.control[0] && audio_numeric_source_value(u->info.control,&value)) {
       return constrain((float)value,0.f,1.f);
    }
-   return u->info.kind=='S'?-1.f:u->info.value;
+   return u->info.kind=='S'?-1.f:
+      u->info.kind=='V'?u->info.threshold:u->info.value;
 }
 static void util_process(utility_t *u,const char *id,const int16_t *in,
                          size_t frames) {
@@ -278,6 +281,7 @@ static void util_process(utility_t *u,const char *id,const int16_t *in,
             break;
          case 'V':
             u->info.score=rr_speech_detector_process(&u->vad,samples,n);
+            u->info.speech_detected=u->info.score>=control;
             memcpy(out,samples,n*sizeof(float));
             break;
          case 'W':
