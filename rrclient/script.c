@@ -1074,6 +1074,17 @@ static rrs_value_t *native_soundboard(rrs_vm_t *vm,int argc,
          return NULL;
       }
       req.action='P';req.pad=(uint8_t)pad;
+   } else if(!strcmp(action,"select") && argc==3 &&
+      rrs_value_type(argv[2])==RRS_INT) {
+      gint64 pad=rrs_value_int(argv[2]);
+      if(pad<1 || pad>RR_SOUNDBOARD_PADS) {
+         rrs_vm_raise(vm,"Soundboard selector must be 1..64");
+         return NULL;
+      }
+      req.action='N';req.selector=(double)pad;
+   } else if(!strcmp(action,"trigger") && argc==3 &&
+      rrs_value_type(argv[2])==RRS_BOOL) {
+      req.action='T';req.trigger=rrs_value_bool(argv[2]);
    } else if(!strcmp(action,"file") && argc==4 &&
       rrs_value_type(argv[2])==RRS_INT &&
       rrs_value_type(argv[3])==RRS_STRING) {
@@ -1093,7 +1104,7 @@ static rrs_value_t *native_soundboard(rrs_vm_t *vm,int argc,
    } else if(!strcmp(action,"remove") && argc==2) {
       req.action='D';
    } else {
-      rrs_vm_raise(vm,"Use add/size(board,cols,rows), play(board,pad), file(board,pad,path), remove(board)");
+      rrs_vm_raise(vm,"Use add/size(board,cols,rows), select(board,pad), trigger(board,bool), play(board,pad), file(board,pad,path), remove(board)");
       return NULL;
    }
    rr_soundboard_request(&req);
