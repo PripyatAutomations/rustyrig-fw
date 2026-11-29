@@ -5027,10 +5027,14 @@ static void routing_context_select(GtkMenuItem *item,gpointer unused) {
    (void)unused;
    routing_select_all_blocks();
 }
+typedef struct {
+   const char *id;
+   gboolean found;
+} RoutingLogicLookup;
 static void routing_context_logic_lookup(const char *id,double x,double y,
    double w,double h,gpointer data) {
    (void)x;(void)y;(void)w;(void)h;
-   struct { const char *id; gboolean found; } *lookup=data;
+   RoutingLogicLookup *lookup=data;
    if(!strcmp(id,lookup->id)) { lookup->found=TRUE; }
 }
 static gboolean routing_context_can_delete(const char *id) {
@@ -5052,7 +5056,7 @@ static gboolean routing_context_can_delete(const char *id) {
          if(!strcmp(c->uuid,id)) { return TRUE; }
       }
    }
-   struct { const char *id; gboolean found; } lookup={id,FALSE};
+   RoutingLogicLookup lookup={id,FALSE};
    if(routing_logic_visible) {
       rr_logic_canvas_foreach_block(routing_context_logic_lookup,&lookup);
    }
