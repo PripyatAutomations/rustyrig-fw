@@ -657,3 +657,25 @@ default. The Audio cleanup category can intentionally discard all saved
 secondary-device mixer and route settings. Window positions are separately
 auto-expired after five unused client sessions; unplugged device connections
 are never considered stale solely because the card is absent.
+
+### Routing Add menu and block removal
+
+The GTK patchbay Add menu uses the same categories from the toolbar and
+canvas context menu:
+
+- **Audio → Sources**: PulseAudio/PipeWire, I/Q oscillator, comfort noise,
+  soundboard; an **Existing Soundboards** submenu appears only when needed
+- **Audio → Processors**: noise gate, squelch/CNG, speech detector,
+  limiter/clipper, A/B switch, LV2 effects, modem
+- **Audio → Routing**: mixer and virtual rig
+- **Controls**: configurable graph controls and numeric value
+- **Logic → Gates / Constants**, **Indicators**, and **Misc → Note**
+
+The common block menu ends with **Remove** for user-created oscillators,
+soundboards, utility DSP blocks, numeric control sources, and independent
+speaker mixers. LV2, modem, virtual rig, logic gates, notes, compact controls,
+and graphical ON AIR/PTT indicators keep their dedicated Remove actions.
+Physical devices, receiver streams, server-owned resources, and VAD-derived
+`control.speech.N` outputs cannot be removed independently through the
+generic block menu. Removing a block requests deletion through its existing
+core owner rather than merely hiding the graphic.
