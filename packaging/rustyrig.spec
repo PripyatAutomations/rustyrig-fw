@@ -77,6 +77,7 @@ install -Dpm0755 modems/rrmodem-olivia %{buildroot}%{_prefix}/libexec/rustyrig/m
 install -Dpm0755 modems/ft8/rrmodem-ft8 %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-ft8
 install -Dpm0755 bin/rrbridge %{buildroot}%{_bindir}/rrbridge
 install -Dpm0755 bin/rrbridge-kiwi.so %{buildroot}/usr/lib/rustyrig/modules/rrbridge/rrbridge-kiwi.so
+install -Dpm0755 bin/rrbridge-openwebrx.so %{buildroot}/usr/lib/rustyrig/modules/rrbridge/rrbridge-openwebrx.so
 install -Dpm0755 bin/rrserver %{buildroot}%{_bindir}/rrserver
 install -Dpm0755 bin/rrhashpass %{buildroot}/usr/lib/rustyrig/rrhashpass
 for module in bin/rrserver-gps*.so; do install -Dpm0755 "$module" "%{buildroot}/usr/lib/rustyrig/modules/rrserver/${module##*/}"; done
