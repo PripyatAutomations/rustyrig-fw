@@ -504,7 +504,7 @@ static rrs_value_t *script_gui_native(rrs_vm_t *vm,int argc,
    }
    if(action==RR_GUI_BACKGROUND) {
       const char *color=rrs_value_string(argv[1]);
-      if(strlen(color)!=7 || color[0]!=\x27#\x27 ||
+      if(strlen(color)!=7 || color[0]!='#' ||
          strspn(color+1,"0123456789abcdefABCDEF")!=6) {
          rrs_vm_raise(vm,"ui.background(id, color) requires #RRGGBB");
          return NULL;
