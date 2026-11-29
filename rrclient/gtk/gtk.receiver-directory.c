@@ -1322,6 +1322,7 @@ static void add_sdr_clicked(GtkButton *button,gpointer unused) {
    GtkWidget *url=gtk_entry_new(),*name=gtk_entry_new();
    GtkWidget *username=gtk_entry_new(),*password=gtk_entry_new();
    GtkWidget *proxy=gtk_combo_box_text_new();
+   GtkWidget *server=gtk_combo_box_text_new();
    GtkWidget *connect=gtk_check_button_new_with_label("Connect after adding");
    gtk_entry_set_placeholder_text(GTK_ENTRY(url),"http://receiver.example:8073");
    gtk_entry_set_placeholder_text(GTK_ENTRY(name),"Optional receiver name");
@@ -1332,10 +1333,23 @@ static void add_sdr_clicked(GtkButton *button,gpointer unused) {
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(proxy),"remote","Proxy via connected rrserver");
    gtk_combo_box_set_active(GTK_COMBO_BOX(proxy),
       proxy_bridge && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(proxy_bridge))?1:0);
+   const char *selected_profile=rrclient_selected_server();
+   for(unsigned i=0;;i++) {
+      const char *profile=rrclient_connection_iter(i);
+      if(!profile) { break; }
+      rrconn_t *connection=rrclient_connection_find(profile);
+      if(!connection || !connection->is_ws || !connection->authenticated ||
+         rrclient_connection_state(profile)!=1) { continue; }
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(server),profile,profile);
+   }
+   if(!selected_profile ||
+      !gtk_combo_box_set_active_id(GTK_COMBO_BOX(server),selected_profile)) {
+      gtk_combo_box_set_active(GTK_COMBO_BOX(server),0);
+   }
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(connect),TRUE);
-   GtkWidget *fields[]={url,name,username,password,proxy,connect};
+   GtkWidget *fields[]={url,name,username,password,proxy,server,connect};
    const char *labels[]={"Kiwi URL","Name","User / identifier","Password",
-                          "Bridge",""};
+                          "Bridge","rrserver proxy",""};
    for(unsigned i=0;i<G_N_ELEMENTS(fields);i++) {
       if(*labels[i]) {
          GtkWidget *label=gtk_label_new(labels[i]);
@@ -1348,7 +1362,7 @@ static void add_sdr_clicked(GtkButton *button,gpointer unused) {
       "Password is held only for this client session.\n"
       "Authenticated Kiwi receivers require Local rrbridge.");
    gtk_label_set_xalign(GTK_LABEL(notice),0.);
-   gtk_grid_attach(GTK_GRID(grid),notice,0,6,2,1);
+   gtk_grid_attach(GTK_GRID(grid),notice,0,7,2,1);
    gtk_widget_show_all(dialog);
    while(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
       rr_receiver_manual_add_t req={0};
@@ -1368,6 +1382,14 @@ static void add_sdr_clicked(GtkButton *button,gpointer unused) {
          continue;
       }
       req.proxy=selected && !strcmp(selected,"remote");
+      const char *profile=gtk_combo_box_get_active_id(GTK_COMBO_BOX(server));
+      if(req.proxy && !profile) {
+         gtk_label_set_text(GTK_LABEL(notice),"No authenticated rrserver available.");
+         continue;
+      }
+      if(profile) {
+         g_strlcpy(req.proxy_profile,profile,sizeof(req.proxy_profile));
+      }
       req.connect=gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(connect));
       if(req.proxy && !proxy_server_online()) {
          gtk_label_set_text(GTK_LABEL(notice),"Select an online rrserver or use Local rrbridge.");
