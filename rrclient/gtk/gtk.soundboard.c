@@ -67,17 +67,17 @@ static void board_color(GtkWidget *button,unsigned index) {
 }
 static char *board_pad_label(unsigned pad,const char *path) {
    if(!path || !*path) {
-      return g_strdup_printf("%u\\n(empty)",pad);
+      return g_strdup_printf("%u\n(empty)",pad);
    }
    char *base=g_path_get_basename(path);
    if(g_utf8_validate(base,-1,NULL) && g_utf8_strlen(base,-1)>14) {
       char *shortened=g_utf8_substring(base,0,13);
-      char *label=g_strdup_printf("%u\\n%s…",pad,shortened);
+      char *label=g_strdup_printf("%u\n%s…",pad,shortened);
       g_free(shortened);
       g_free(base);
       return label;
    }
-   char *label=g_strdup_printf("%u\\n%s",pad,base);
+   char *label=g_strdup_printf("%u\n%s",pad,base);
    g_free(base);
    return label;
 }
