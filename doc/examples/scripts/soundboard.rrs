@@ -6,14 +6,6 @@ int sb_current() {
     return ui.val("sb_board")
 }
 
-void sb_pad_label(int pad) {
-    int board = sb_current()
-    string path = setting.get("unused")
-    // Soundboard paths belong to the core settings namespace, not script.*.
-    // A native status lookup can later supply filenames for these labels.
-    ui.set("sb_status", "Board " + string.str(board) + ", pad " + string.str(pad))
-}
-
 void sb_make_grid() {
     // Recreate the script-owned pad container when dimensions change.
     ui.destroy("sb_pads")
@@ -88,7 +80,7 @@ event ui.click {
         int pad = ui.val("sb_selected")
         string path = ui.val("sb_file")
         if (event.id == "sb_assign_browser") { path = ui.val("sb_browser") }
-        if (path != null && string.regex(path, "[.](ogg|wav|mp3)$")) {
+        if (path != null && string.regex(path, "[.](ogg|wav|mp3|OGG|WAV|MP3)$")) {
             soundboard.request("file", sb_current(), pad, path)
             ui.set("sb_status", "Assigned pad " + string.str(pad) + ": " + path)
         } else {
