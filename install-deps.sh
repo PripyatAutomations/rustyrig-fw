@@ -10,7 +10,7 @@ usage() {
    echo "Auto-detects from /etc/os-release; defaults to deb if unknown."
    echo "Runs package manager as the invoking user (use sudo externally if needed)."
    echo "Only USE_EEPROM=true (or profile features.eeprom=true) installs EEPROM Perl modules."
-   echo "USE_RTLSDR=true installs optional RTL-SDR and channelizer SDKs."
+   echo "RTL-SDR SDKs are installed by default; USE_RTLSDR=false disables them."
    echo "Mongoose does not enable the EEPROM/Perl toolchain."
 }
 distro=""
@@ -76,8 +76,7 @@ enabled() { [[ "$(jq -r "$1 // false | tostring" "$config")" == true ]]; }
 # Native TLS, Argon2 and encrypted backups do not depend on Mongoose.
 mongoose_enabled=false
 eeprom_enabled=false
-rtlsdr_enabled=false
-if enabled '.features.rtlsdr'; then rtlsdr_enabled=true; fi
+rtlsdr_enabled=$(jq -r 'if .features.rtlsdr == null then true else .features.rtlsdr end | tostring' "$config")
 if [[ -n ${USE_RTLSDR:-} ]]; then rtlsdr_enabled=$USE_RTLSDR; fi
 if enabled '.features.mongoose'; then mongoose_enabled=true; fi
 if enabled '.features.eeprom'; then eeprom_enabled=true; fi
