@@ -3725,19 +3725,6 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
       rr_audio_graph_set_health(graph,osc_numeric[i].id,
           osc_numeric[i].valid?RR_AG_HEALTHY:RR_AG_STOPPED);
    }
-   for(unsigned b=1;b<=RR_SOUNDBOARD_MAX;b++) {
-      rr_soundboard_info_t board;
-      if(!rr_soundboard_get(b,&board) || !board.numeric_source[0]) {
-         continue;
-      }
-      char id[32];
-      g_snprintf(id,sizeof(id),"soundboard.%u",b);
-      rr_audio_graph_add_node(graph,board.numeric_source,RR_AG_SOURCE);
-      rr_osc_numeric_t *numeric=audio_osc_numeric_slot(board.numeric_source,FALSE);
-      rr_audio_graph_set_health(graph,board.numeric_source,
-         numeric && numeric->valid?RR_AG_HEALTHY:RR_AG_STOPPED);
-      rr_audio_graph_add_numeric_link(graph,board.numeric_source,id,0);
-   }
    /* The playback source is always present, including while stopped. */
    rr_audio_graph_add_node(graph, RECORDING_PLAYBACK_ID, RR_AG_SOURCE);
    rr_audio_graph_add_node(graph, "legacy.speaker", RR_AG_SOURCE);
@@ -3794,6 +3781,19 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
       }
    }
 
+   for(unsigned b=1;b<=RR_SOUNDBOARD_MAX;b++) {
+      rr_soundboard_info_t board;
+      if(!rr_soundboard_get(b,&board) || !board.numeric_source[0]) {
+         continue;
+      }
+      char id[32];
+      g_snprintf(id,sizeof(id),"soundboard.%u",b);
+      rr_audio_graph_add_node(graph,board.numeric_source,RR_AG_SOURCE);
+      rr_osc_numeric_t *numeric=audio_osc_numeric_slot(board.numeric_source,FALSE);
+      rr_audio_graph_set_health(graph,board.numeric_source,
+         numeric && numeric->valid?RR_AG_HEALTHY:RR_AG_STOPPED);
+      rr_audio_graph_add_numeric_link(graph,board.numeric_source,id,0);
+   }
    /* Each standalone LV2 instance is a genuine one-in/one-out audio processor, not a synthetic UI-only control node. */
    for (guint slot = 1 ; slot <= RR_AUDIO_EFFECT_MAX ; slot++) {
       rr_lv2_effect_t *fx = &lv2_effects[slot - 1];
