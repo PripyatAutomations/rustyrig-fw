@@ -13,6 +13,7 @@ typedef struct {
    float attack_ms,release_ms,hang_ms;
    unsigned sample_rate,channels;
    float gain,energy;
+   float meter_coeff,attack_coeff,release_coeff; /* precomputed per sample rate */
    unsigned hang_frames;
    bool open;
 } rr_audio_gate_t;
