@@ -158,7 +158,7 @@ static void util_apply(const rr_audio_utility_request_t *r) {
          util_save_num(slot,"threshold",u->info.threshold);
       } else if(!strcmp(r->property,"offset")) {
          u->info.offset=constrain(r->value,3.f,36.f);
-         rr_audio_inline_gate_set_adaptive(&u->gate,true,u->info.offset);
+         rr_audio_inline_gate_set_adaptive(&u->gate,u->info.adaptive,u->info.offset);
          util_save_num(slot,"offset",u->info.offset);
       } else if(!strcmp(r->property,"level")) {
          u->info.value=constrain(r->value,-100.f,-18.f);
