@@ -281,6 +281,7 @@ static bool patch_pin_valid(const rr_ag_view_node_t *n,int pin){
    }
    gate_view_t *gate=rr_logic_find(n->id);
    if (!strcmp(n->id,RRCLIENT_ROUTING_PTT_LOCAL)) { return pin==PIN_PTT_OUT; }
+   if (gate && gate->note) { return false; }
    if (gate && gate->sign) { return pin==PIN_PTT_IN; }
    if (gate) { return pin==PIN_PTT_OUT || (pin>=PIN_GATE_A && (unsigned)(pin-PIN_GATE_A)<gate->inputs); }
    if (pin>=PIN_GATE_A) { return false; }
@@ -1372,6 +1373,25 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
             return;
          }
          audio_request_device_mixer(sink,NULL,'A');
+      } else if (!g_ascii_strcasecmp(kind,"note")) {
+         gate_view_t *existing=rr_logic_find(patch_edit_id);
+         if(existing && !existing->note) {
+            view_notice(f,"Selected block is not a note.");
+            return;
+         }
+         if(!existing) {
+            existing=rr_logic_add_note(name&&*name?name:"Note");
+            if(!existing) { view_notice(f,"Cannot add note.");return; }
+         }
+         if(name && !rr_logic_note_set_text(existing->id,name)) {
+            view_notice(f,"Note must be valid UTF-8 and at most 1023 bytes.");
+            return;
+         }
+         double width=existing->width,height=existing->height;
+         if(patch_number(f,"level",120,1200,&level)) { width=level; }
+         if(patch_number(f,"wave",90,900,&wave)) { height=wave; }
+         rr_logic_note_resize(existing->id,width,height);
+         patch_layout(false);
       } else if (!g_ascii_strcasecmp(kind,"sign") || !g_ascii_strcasecmp(kind,"onair")) {
          const char *label=name&&*name?name:"ON AIR";
          const char *font=rrui_form_value(f,"sign_font");
@@ -1510,7 +1530,8 @@ static void patch_editor_open(bool add){
    }else if(rr_logic_find(patch_edit_id)){
       gate_view_t *gate=rr_logic_find(patch_edit_id);
       char value[24];g_snprintf(value,sizeof(value),"%u",gate->constant?(unsigned)gate->level:gate->inputs);
-      rrui_form_set_value(patch_editor,"kind",gate->sign?"sign":gate->constant?"constant":"gate");
+      rrui_form_set_value(patch_editor,"kind",gate->note?"note":
+         gate->sign?"sign":gate->constant?"constant":"gate");
       rrui_form_set_value(patch_editor,"name",gate->sign?gate->label:rr_gate_kind_name(gate->kind));
       if (gate->sign) {
          const char *fields[]={"sign_on_fg","option","sign_off_fg","sign_off_bg"};
@@ -1522,6 +1543,13 @@ static void patch_editor_open(bool add){
          rrui_form_set_checked(patch_editor,"sign_border",gate->border);
       }
       rrui_form_set_value(patch_editor,"value",value);
+      if(gate->note) {
+         char size[32];
+         g_snprintf(size,sizeof(size),"%.0f",gate->width);
+         rrui_form_set_value(patch_editor,"level",size);
+         g_snprintf(size,sizeof(size),"%.0f",gate->height);
+         rrui_form_set_value(patch_editor,"wave",size);
+      }
    }else if((slot=patch_slot(patch_edit_id,"proc.utility.%u%n",RR_AUDIO_UTILITY_MAX))){
       rr_audio_utility_info_t state;
       if(rr_audio_utility_get(slot,&state)) {
