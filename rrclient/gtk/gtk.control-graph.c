@@ -452,6 +452,74 @@ gboolean rr_logic_canvas_remove_block(const char *id) {
    drag_block=drag_wire=-1;changed();return TRUE;
 }
 static void properties(gate_view_t *b,GtkWidget *parent) {
+   if (b->note) {
+      GtkWidget *dialog=gtk_dialog_new_with_buttons("Note properties",
+         GTK_IS_WINDOW(parent)?GTK_WINDOW(parent):NULL,
+         GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+         "_Cancel",GTK_RESPONSE_CANCEL,"_Remove",GTK_RESPONSE_REJECT,
+         "_Apply",GTK_RESPONSE_ACCEPT,NULL);
+      GtkWidget *box=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+      gtk_container_set_border_width(GTK_CONTAINER(box),10);
+      GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
+      gtk_widget_set_size_request(scroll,380,170);
+      GtkWidget *editor=gtk_text_view_new();
+      gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(editor),GTK_WRAP_WORD_CHAR);
+      gtk_text_buffer_set_text(gtk_text_view_get_buffer(GTK_TEXT_VIEW(editor)),b->label,-1);
+      gtk_container_add(GTK_CONTAINER(scroll),editor);
+      gtk_box_pack_start(GTK_BOX(box),scroll,TRUE,TRUE,5);
+      GtkWidget *sizes=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,10);
+      GtkWidget *width=gtk_spin_button_new_with_range(120.,1200.,10.);
+      GtkWidget *height=gtk_spin_button_new_with_range(90.,900.,10.);
+      gtk_spin_button_set_value(GTK_SPIN_BUTTON(width),b->width);
+      gtk_spin_button_set_value(GTK_SPIN_BUTTON(height),b->height);
+      gtk_box_pack_start(GTK_BOX(sizes),gtk_label_new("Width"),FALSE,FALSE,0);
+      gtk_box_pack_start(GTK_BOX(sizes),width,FALSE,FALSE,0);
+      gtk_box_pack_start(GTK_BOX(sizes),gtk_label_new("Height"),FALSE,FALSE,0);
+      gtk_box_pack_start(GTK_BOX(sizes),height,FALSE,FALSE,0);
+      gtk_box_pack_start(GTK_BOX(box),sizes,FALSE,FALSE,4);
+      GtkWidget *tint=gtk_color_button_new();
+      GdkRGBA initial={
+         ((b->off_bg>>16)&255)/255.,((b->off_bg>>8)&255)/255.,
+         (b->off_bg&255)/255.,1.
+      };
+      gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(tint),&initial);
+      gtk_box_pack_start(GTK_BOX(box),tint,FALSE,FALSE,4);
+      gtk_widget_show_all(dialog);
+      int response=gtk_dialog_run(GTK_DIALOG(dialog));
+      if(response==GTK_RESPONSE_REJECT) {
+         char id[RR_CONTROL_NAME_LEN];
+         g_strlcpy(id,b->id,sizeof(id));
+         rr_logic_canvas_remove_block(id);
+      } else if(response==GTK_RESPONSE_ACCEPT) {
+         GtkTextIter start,end;
+         GtkTextBuffer *buffer=gtk_text_view_get_buffer(GTK_TEXT_VIEW(editor));
+         gtk_text_buffer_get_bounds(buffer,&start,&end);
+         gchar *text=gtk_text_buffer_get_text(buffer,&start,&end,FALSE);
+         if(strlen(text)<sizeof(b->label) &&
+            rr_logic_note_set_text(b->id,text)) {
+            rr_logic_note_resize(b->id,
+               gtk_spin_button_get_value(GTK_SPIN_BUTTON(width)),
+               gtk_spin_button_get_value(GTK_SPIN_BUTTON(height)));
+            GdkRGBA rgba;
+            gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(tint),&rgba);
+            b->off_bg=((uint32_t)lround(rgba.red*255.)<<16)|
+               ((uint32_t)lround(rgba.green*255.)<<8)|
+               (uint32_t)lround(rgba.blue*255.);
+            rr_logic_save();
+            changed();
+         } else {
+            GtkWidget *warning=gtk_message_dialog_new(
+               GTK_IS_WINDOW(parent)?GTK_WINDOW(parent):NULL,
+               GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_OK,
+               "Note text must be valid UTF-8 and no more than 1023 bytes.");
+            gtk_dialog_run(GTK_DIALOG(warning));
+            gtk_widget_destroy(warning);
+         }
+         g_free(text);
+      }
+      gtk_widget_destroy(dialog);
+      return;
+   }
    if (b->sign) {
       GtkWidget *dialog=gtk_dialog_new_with_buttons("Sign properties",GTK_IS_WINDOW(parent)?GTK_WINDOW(parent):NULL,
          GTK_DIALOG_MODAL,"_Cancel",GTK_RESPONSE_CANCEL,"_Remove",GTK_RESPONSE_REJECT,"_Apply",GTK_RESPONSE_ACCEPT,NULL);
@@ -620,11 +688,13 @@ gboolean rr_logic_canvas_press(double x,double y,GdkEventButton *event) {
    if (!rr_logic_model || !event) return FALSE;
    for(int i=(int)rr_logic_block_count-1;i>=0;i--) {
       gate_view_t *b=&rr_logic_blocks[i];
-      if (x<b->x-14 || x>b->x+RR_GTK_GRAPH_NODE_W+14 ||
-          y<b->y-14 || y>b->y+RR_GTK_GRAPH_NODE_H+14) continue;
+      double bw=b->note?b->width:RR_GTK_GRAPH_NODE_W;
+      double bh=b->note?b->height:RR_GTK_GRAPH_NODE_H;
+      if (x<b->x-14 || x>b->x+bw+14 ||
+          y<b->y-14 || y>b->y+bh+14) { continue; }
       if (event->button==GDK_BUTTON_SECONDARY &&
-          x>=b->x && y>=b->y && x<=b->x+RR_GTK_GRAPH_NODE_W &&
-          y<=b->y+RR_GTK_GRAPH_NODE_H) {
+          x>=b->x && y>=b->y && x<=b->x+bw &&
+          y<=b->y+bh) {
          GtkWidget *menu=gtk_menu_new(),*edit=gtk_menu_item_new_with_label("Properties…");
          g_object_set_data_full(G_OBJECT(edit),"id",g_strdup(b->id),g_free);
          g_signal_connect(edit,"activate",G_CALLBACK(properties_menu_activate),
@@ -643,8 +713,30 @@ gboolean rr_logic_canvas_press(double x,double y,GdkEventButton *event) {
          gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
          return TRUE;
       }
-      if (event->button!=GDK_BUTTON_PRIMARY || event->type!=GDK_BUTTON_PRESS)
+      if(b->note && event->button==GDK_BUTTON_PRIMARY &&
+         event->type==GDK_2BUTTON_PRESS &&
+         x>=b->x && y>=b->y && x<=b->x+bw && y<=b->y+bh) {
+         drag_block=resize_note=-1;
+         GtkWidget *parent=GTK_IS_WIDGET(callback_user)?
+            gtk_widget_get_toplevel(GTK_WIDGET(callback_user)):NULL;
+         properties(b,parent);
+         return TRUE;
+      }
+      if (event->button!=GDK_BUTTON_PRIMARY || event->type!=GDK_BUTTON_PRESS) {
          continue;
+      }
+      if(b->note && x>=b->x+bw-22. && x<=b->x+bw+4. &&
+         y>=b->y+bh-22. && y<=b->y+bh+4.) {
+         resize_note=i;
+         resize_origin_w=bw;resize_origin_h=bh;
+         resize_start_x=x;resize_start_y=y;
+         return TRUE;
+      }
+      if(b->note && x>=b->x && x<=b->x+bw &&
+         y>=b->y && y<=b->y+bh) {
+         drag_block=i;drag_dx=x-b->x;drag_dy=y-b->y;
+         return TRUE;
+      }
       if (!b->sign && hypot(x-output_x(b),y-b->y-56.)<connection_snap_radius) {
          drag_wire=i;
          reverse_drag=FALSE;
@@ -671,6 +763,18 @@ gboolean rr_logic_canvas_press(double x,double y,GdkEventButton *event) {
    return FALSE;
 }
 gboolean rr_logic_canvas_motion(double x,double y,guint modifiers) {
+   if(resize_note>=0) {
+      gate_view_t *b=&rr_logic_blocks[resize_note];
+      double w=CLAMP(resize_origin_w+x-resize_start_x,120.,1200.);
+      double h=CLAMP(resize_origin_h+y-resize_start_y,90.,900.);
+      if(modifiers&GDK_CONTROL_MASK) {
+         w=round(w/20.)*20.;
+         h=round(h/20.)*20.;
+      }
+      b->width=w;b->height=h;
+      changed();
+      return TRUE;
+   }
    if (drag_block>=0) {
       gate_view_t *b=&rr_logic_blocks[drag_block];
       b->x=CLAMP(x-drag_dx,0.,100000.);
@@ -694,6 +798,11 @@ gboolean rr_logic_canvas_connect_source(const char *src,double x,double y) {
    return connect_one(src,dest->id,pin,TRUE);
 }
 gboolean rr_logic_canvas_release(double x,double y,gboolean at_onair) {
+   if(resize_note>=0) {
+      resize_note=-1;
+      save_model();
+      return TRUE;
+   }
    if (drag_block>=0) {
       drag_block=-1;save_model();return TRUE;
    }
