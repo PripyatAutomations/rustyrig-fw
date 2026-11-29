@@ -23,6 +23,9 @@ typedef struct {
    bool trigger_high;
 } rr_board_t;
 static rr_board_t boards[RR_SOUNDBOARD_MAX];
+/* A stalled core must not grow an unbounded queue of decoded sound samples. */
+static volatile gint board_pending[RR_SOUNDBOARD_MAX];
+#define RR_BOARD_MAX_PENDING 8
 static rr_event_token_t board_request_token;
 typedef struct {
    unsigned slot;
@@ -46,6 +49,7 @@ static gboolean board_pcm_core(gpointer data) {
          audio_local_rx_push_pcm(board->id,chunk->pcm,chunk->frames);
       }
    }
+   g_atomic_int_add(&board_pending[chunk->slot],-1);
    g_free(chunk);
    return G_SOURCE_REMOVE;
 }
@@ -78,7 +82,9 @@ static gpointer board_read_pcm(gpointer data) {
       gboolean ok=g_input_stream_read_all(stream,chunk->pcm,sizeof(chunk->pcm),
                                            &bytes,NULL,&error);
       chunk->frames=(guint)(bytes/sizeof(int16_t));
-      if(chunk->frames) {
+      if(chunk->frames &&
+         g_atomic_int_get(&board_pending[reader->slot])<RR_BOARD_MAX_PENDING) {
+         g_atomic_int_inc(&board_pending[reader->slot]);
          g_main_context_invoke_full(rrclient_core_context(),G_PRIORITY_DEFAULT,
                                     board_pcm_core,chunk,NULL);
          /* Throttle at the audio clock: a file decoder must not overflow
