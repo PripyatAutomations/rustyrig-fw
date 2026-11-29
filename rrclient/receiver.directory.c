@@ -1224,7 +1224,7 @@ bool receiver_directory_learn(const char *endpoint, dict *fields) {
    if (ok && record) {
       ok = sqlite3_prepare_v2(cache_db,
          manual ?
-         "INSERT INTO receiver_records(url,record,last_seen,deleted,offline,provider,pinned) VALUES(?,?,?,0,0,'manual',1) ON CONFLICT(url) DO UPDATE SET record=excluded.record,deleted=0,offline=0,provider='manual',pinned=1,last_seen=excluded.last_seen" :
+         "INSERT INTO receiver_records(url,record,last_seen,deleted,offline,provider,pinned,missing_upstream) VALUES(?,?,?,0,0,'manual',1,0) ON CONFLICT(url) DO UPDATE SET record=excluded.record,deleted=0,offline=0,provider='manual',pinned=1,missing_upstream=0,last_seen=excluded.last_seen" :
          "INSERT INTO receiver_records(url,record,last_seen,deleted,offline) VALUES(?,?,?,1,0) ON CONFLICT(url) DO UPDATE SET last_seen=MAX(receiver_records.last_seen,excluded.last_seen)",
          -1, &statement, NULL) == SQLITE_OK;
 
