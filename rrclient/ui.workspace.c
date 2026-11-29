@@ -750,6 +750,7 @@ static uint32_t patch_boolean_light(const char *id,int pin) {
    }
    return !valid?0x777777:high?0x55ee66:0xff5555;
 }
+static unsigned patch_slot(const char *id,const char *pattern,unsigned max);
 static void patch_draw(tui_window_t *w,int rows,int cols,void *unused){
    (void)w;(void)unused;
    if(rows<8||cols<24)return;
