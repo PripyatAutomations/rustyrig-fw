@@ -2169,6 +2169,10 @@ static char graph_drag_osc_bus[16];
 static char graph_drag_device_mixer[64];
 static gint graph_drag_numeric_target=-1;
 static unsigned graph_drag_numeric_property;
+/* A real utility request is issued on release, not while previewing a wire. */
+static unsigned graph_drag_utility_slot;
+static char graph_drag_utility_action;
+static char graph_drag_utility_route;
 static double graph_drag_start_x, graph_drag_start_y, graph_drag_x, graph_drag_y;
 /* Locate a valid port on the opposite end of a patch cord. Use the same hit/clock-domain rules for live preview and final connection. */
 static gboolean routing_modem_slot(const rr_ag_view_node_t *n, unsigned *slot) {
@@ -2303,6 +2307,85 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
    graph_drag_osc_bus[0]=0;
    graph_drag_device_mixer[0]=0;
    graph_drag_numeric_target=-1;
+   graph_drag_utility_slot=0;
+   graph_drag_utility_action=0;
+   graph_drag_utility_route=0;
+
+   /* Utility pin matching is independent of the legacy LV2/rig mixer
+    * rules. Only 16 kHz mono PCM can enter the current utility DSP host;
+    * number/boolean controls use distinct numeric pins. */
+   for(guint i=0;i<graph_snapshot->node_count;i++) {
+      const rr_ag_view_node_t *target=&graph_snapshot->nodes[i];
+      if(graph_missing_since[i] || (gint)i==origin ||
+         !routing_pcm_node_visible(target)) { continue; }
+      const rr_ag_view_node_t *u=graph_drag_mixer?origin_node:target;
+      const rr_ag_view_node_t *other=graph_drag_mixer?target:origin_node;
+      if(!g_str_has_prefix(u->id,"proc.utility.")) { continue; }
+      unsigned slot=0;char tail=0;
+      rr_audio_utility_info_t info;
+      if(sscanf(u->id,"proc.utility.%u%c",&slot,&tail)!=1 ||
+         !rr_audio_utility_get(slot,&info)) { continue; }
+      gboolean numeric=g_str_has_prefix(other->id,"control.");
+      gboolean pcm=(other->type==RR_AG_SOURCE ||
+         g_str_has_prefix(other->id,"proc.utility.")) &&
+         !other->read_only && other->channels==1 &&
+         other->rate_hz==16000;
+      unsigned pin=graph_drag_mixer?(unsigned)graph_drag_channel:0;
+      char action=0;
+      double px=0.,py=0.;
+      if(graph_drag_mixer) {
+         /* Dragging backward from a utility's input port. */
+         if((info.kind=='N' && pin==0) ||
+            (info.kind=='W' && pin==2) ||
+            (info.kind!='N' && info.kind!='W' && pin==1)) {
+            if(numeric) { action='C'; }
+         } else if(pcm && info.kind!='N') {
+            action=pin==0?'I':'J';
+         }
+         px=routing_node_x(other)+RR_GTK_GRAPH_NODE_W;
+         py=routing_node_y(other)+68.;
+      } else {
+         /* Dragging a source's output to a utility input. */
+         if(numeric) {
+            action=info.kind=='S'||info.kind=='W'||info.kind=='N'?'C':0;
+            px=routing_node_x(u);
+            py=routing_node_y(u)+(info.kind=='W'?88.:83.);
+         } else if(pcm && info.kind!='N') {
+            px=routing_node_x(u);
+            py=routing_node_y(u)+(info.kind=='W'?
+               (fabs(y-routing_node_y(u)-65.)<
+                fabs(y-routing_node_y(u)-40.)?65.:40.):50.);
+            action=info.kind=='W' && py>routing_node_y(u)+50.?'J':'I';
+         }
+      }
+      if(!action || hypot(x-px,y-py)>=best) { continue; }
+      best=hypot(x-px,y-py);
+      graph_drag_utility_slot=slot;
+      graph_drag_utility_action=action;
+      *source_index=graph_drag_mixer?(gint)i:origin;
+      *snap_x=px;*snap_y=py;
+   }
+   if(graph_drag_utility_slot) { return TRUE; }
+
+   /* Utility outputs also connect to RX mixer ears; no implicit TX. */
+   if(!graph_drag_mixer && g_str_has_prefix(origin_node->id,"proc.utility.")) {
+      for(guint i=0;i<graph_snapshot->node_count;i++) {
+         const rr_ag_view_node_t *target=&graph_snapshot->nodes[i];
+         if(strcmp(target->id,"rx.mix")) { continue; }
+         const double px=routing_node_x(target);
+         unsigned right=fabs(y-routing_node_y(target)-79.)<
+            fabs(y-routing_node_y(target)-60.);
+         const double py=routing_node_y(target)+(right?79.:60.);
+         if(hypot(x-px,y-py)<best) {
+            graph_drag_utility_slot=(unsigned)g_ascii_strtoull(
+               origin_node->id+13,NULL,10);
+            graph_drag_utility_action='O';
+            graph_drag_utility_route=right?'R':'L';
+            *source_index=origin;*snap_x=px;*snap_y=py;
+            return TRUE;
+         }
+      }
+   }
 
    /* Numeric signal paths have separate green input pins, not PCM sockets. */
    const gboolean from_numeric=!graph_drag_mixer &&
@@ -6593,6 +6676,34 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
       }
 
       if(!graph_missing_since[i] &&
+         g_str_has_prefix(graph_snapshot->nodes[i].id,"proc.utility.")) {
+         const rr_ag_view_node_t *u=&graph_snapshot->nodes[i];
+         rr_audio_utility_info_t info;
+         unsigned slot=0;char tail=0;
+         if(sscanf(u->id,"proc.utility.%u%c",&slot,&tail)==1 &&
+            rr_audio_utility_get(slot,&info)) {
+            const double xx=routing_node_x(u), yy=routing_node_y(u);
+            if(hypot(x-xx-RR_GTK_GRAPH_NODE_W,y-yy-65.)<=radius) {
+               *source=(gint)i;*channel=0;*mixer=FALSE;return TRUE;
+            }
+            if(info.kind!='N') {
+               unsigned num=info.kind=='W'?3:2;
+               for(unsigned n=0;n<num;n++) {
+                  double py=info.kind=='W'?(n==0?40.:n==1?65.:88.):
+                     n==0?50.:83.;
+                  if(hypot(x-xx,y-yy-py)<=radius) {
+                     *source=-(gint)i-1;
+                     *channel=(gint)n;
+                     *mixer=TRUE;
+                     return TRUE;
+                  }
+               }
+            } else if(hypot(x-xx,y-yy-83.)<=radius) {
+               *source=-(gint)i-1;*channel=0;*mixer=TRUE;return TRUE;
+            }
+         }
+      }
+      if(!graph_missing_since[i] &&
          g_str_has_prefix(graph_snapshot->nodes[i].id,"soundboard.")) {
          const double px=routing_node_x(&graph_snapshot->nodes[i]);
          const double py=routing_node_y(&graph_snapshot->nodes[i])+55.;
@@ -9170,7 +9281,16 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
    gboolean hit = graph_pointer(event->x, event->y, &gx, &gy) && routing_drag_target(gx, gy, &source_index, &snap_x, &snap_y);
 
    if (graph_drag_moved && hit && source_index >= 0) {
-      if(graph_drag_numeric_target>=0) {
+      if(graph_drag_utility_slot) {
+         rr_audio_utility_request_t req={.action=graph_drag_utility_action,
+            .slot=graph_drag_utility_slot,.route=graph_drag_utility_route};
+         if(req.action!='O') {
+            g_strlcpy(req.source,graph_snapshot->nodes[source_index].id,
+               sizeof(req.source));
+         }
+         rr_audio_utility_request(&req);
+         routing_queue();
+      } else if(graph_drag_numeric_target>=0) {
          const rr_ag_view_node_t *control=&graph_snapshot->nodes[source_index];
          const rr_ag_view_node_t *target=&graph_snapshot->nodes[graph_drag_numeric_target];
          unsigned slot=0;
@@ -9379,6 +9499,8 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
    graph_drag_osc_bus[0]=0;
    graph_drag_device_mixer[0]=0;
    graph_drag_numeric_target=-1;
+   graph_drag_utility_slot=0;
+   graph_drag_utility_action=graph_drag_utility_route=0;
    graph_drag_mixer = graph_drag_moved = FALSE;
    graph_canvas_update_size();
 
