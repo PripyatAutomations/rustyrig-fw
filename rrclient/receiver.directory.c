@@ -1833,7 +1833,12 @@ static gpointer fetch(gpointer user) {
    }
 
    if (j->result == CURLE_OK && j->status == 200) {
-      j->parsed = parse(j->body->str, j->body->len);
+      dict *root=json2dict(j->body->str);
+      const char *provider=root?dict_get(root,"provider","kiwi"):NULL;
+      if(provider && !g_strcmp0(provider,j->provider)) {
+         j->parsed=parse(j->body->str,j->body->len);
+      }
+      if(root) { dict_free(root); }
    }
    g_atomic_int_set(&j->done, 1);
 
@@ -1864,6 +1869,33 @@ static gboolean finish(gpointer unused) {
    if (!g_atomic_int_get(&job->done)) {
       return G_SOURCE_CONTINUE;
    }
+   /* The OpenWebRX provider has a wholly separate cache and deadline. A
+    * malformed/failed response cannot modify Kiwi rows or mark stale SDRs. */
+   if(job->provider && !strcmp(job->provider,"openwebrx")) {
+      GPtrArray *incoming=job->parsed;
+      job->parsed=NULL;
+      if(incoming) {
+         g_ptr_array_free(receivers,TRUE);
+         receivers=incoming;
+         merge_records("openwebrx");
+         restore_states();
+         provider_record_success("openwebrx",job->url,
+                                 job->body->str,job->body->len);
+         last_fetch_error[0]=0;
+         g_snprintf(status_text,sizeof(status_text),
+            "OpenWebRX directory updated; %u cached receivers across providers.",
+            receivers->len);
+      } else {
+         g_snprintf(last_fetch_error,sizeof(last_fetch_error),
+            "OpenWebRX directory fetch/validation failed (HTTP %ld)",job->status);
+         g_snprintf(status_text,sizeof(status_text),
+            "OpenWebRX refresh failed; retaining %u cached SDRs.",receivers->len);
+      }
+      job_free();
+      completion_source=0;
+      changed();
+      return G_SOURCE_REMOVE;
+   }
    GPtrArray *list = job->parsed;
    job->parsed = NULL;
    bool unchanged = job->result == CURLE_OK && job->status == 304 && payload;
@@ -1893,9 +1925,10 @@ static gboolean finish(gpointer unused) {
       g_snprintf(status_text, sizeof(status_text), "Directory refresh failed: %s. Keeping %u cached receivers.", last_fetch_error, receivers->len);
    }
 
-   /* Successful validations are daily. Failed mirror requests retry after an hour, unless Retry-After asks us to back off longer. */
+   /* Every automatic HTTP attempt is at least 24 hours apart,
+    * even after errors or invalid responses. Respect longer Retry-After. */
    if (!list && !unchanged) {
-      job->delay = MAX(3600u, job->retry_after);
+      job->delay = MAX(DIRECTORY_INTERVAL,job->retry_after);
    }
    next_request = now + job->delay;
 
