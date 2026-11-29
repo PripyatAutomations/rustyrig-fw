@@ -833,7 +833,7 @@ static void reload_records(void) {
    }
    sqlite3_stmt *statement = NULL;
 
-   if (sqlite3_prepare_v2(cache_db, "SELECT record,last_seen,deleted,offline,provider FROM receiver_records ORDER BY deleted,last_seen DESC,url LIMIT 10000", -1
+   if (sqlite3_prepare_v2(cache_db, "SELECT record,last_seen,deleted,offline,provider,missing_upstream FROM receiver_records ORDER BY deleted,last_seen DESC,url LIMIT 10000", -1
       , &statement, NULL) != SQLITE_OK) {
       return;
    }
@@ -855,6 +855,7 @@ static void reload_records(void) {
          r->last_seen = sqlite3_column_int64(statement, 1);
          r->deleted = sqlite3_column_int(statement, 2);
          r->offline = sqlite3_column_int(statement, 3);
+         r->missing_upstream = sqlite3_column_int(statement, 5)!=0;
          apply_details(r, details);
          infer_country(r, NULL);
          g_ptr_array_add(list, r);
@@ -892,7 +893,7 @@ static void merge_records(void) {
       provider = g_strdup("kiwi");
    }
 
-   bool ok = sqlite3_prepare_v2(cache_db, "UPDATE receiver_records SET deleted=1 WHERE provider=? AND pinned=0", -1, &statement, NULL) == SQLITE_OK;
+   bool ok = sqlite3_prepare_v2(cache_db, "UPDATE receiver_records SET missing_upstream=1,deleted=CASE WHEN pinned=1 THEN 0 ELSE 1 END WHERE provider=? AND provider!='manual'", -1, &statement, NULL) == SQLITE_OK;
 
    if (ok) {
       ok = sqlite3_bind_text(statement, 1, provider, -1, SQLITE_TRANSIENT) == SQLITE_OK && sqlite3_step(statement) == SQLITE_DONE;
@@ -903,7 +904,7 @@ static void merge_records(void) {
 
    if (ok) {
       ok = sqlite3_prepare_v2(cache_db,
-         "INSERT INTO receiver_records(url,record,last_seen,deleted,offline,provider) VALUES(?,?,?,0,?,?) ON CONFLICT(url) DO UPDATE SET record=excluded.record,last_seen=MAX(receiver_records.last_seen,excluded.last_seen),deleted=0,offline=excluded.offline,provider=excluded.provider WHERE receiver_records.provider!='manual'",
+         "INSERT INTO receiver_records(url,record,last_seen,deleted,offline,provider,missing_upstream) VALUES(?,?,?,0,?,?,0) ON CONFLICT(url) DO UPDATE SET record=excluded.record,last_seen=MAX(receiver_records.last_seen,excluded.last_seen),deleted=0,offline=excluded.offline,provider=excluded.provider,missing_upstream=0 WHERE receiver_records.provider!='manual'",
          -1, &statement, NULL) == SQLITE_OK;
    }
 
@@ -1107,7 +1108,7 @@ static void ensure(void) {
 
       if (sqlite3_exec(cache_db,
          "CREATE TABLE IF NOT EXISTS directory_cache(id INTEGER PRIMARY KEY CHECK(id=1),source TEXT,payload TEXT,etag TEXT,modified TEXT,next_request INTEGER);"
-         "CREATE TABLE IF NOT EXISTS receiver_records(url TEXT PRIMARY KEY,record TEXT NOT NULL,last_seen INTEGER NOT NULL,deleted INTEGER NOT NULL DEFAULT 0,offline INTEGER NOT NULL DEFAULT 0,provider TEXT NOT NULL DEFAULT 'kiwi',pinned INTEGER NOT NULL DEFAULT 0);"
+         "CREATE TABLE IF NOT EXISTS receiver_records(url TEXT PRIMARY KEY,record TEXT NOT NULL,last_seen INTEGER NOT NULL,deleted INTEGER NOT NULL DEFAULT 0,offline INTEGER NOT NULL DEFAULT 0,provider TEXT NOT NULL DEFAULT 'kiwi',pinned INTEGER NOT NULL DEFAULT 0,missing_upstream INTEGER NOT NULL DEFAULT 0);"
          "CREATE TABLE IF NOT EXISTS receiver_details(url TEXT,key TEXT,value TEXT NOT NULL,origin TEXT NOT NULL,updated_at INTEGER NOT NULL,PRIMARY KEY(url,key));"
          "CREATE TABLE IF NOT EXISTS receiver_state(url TEXT PRIMARY KEY,state TEXT NOT NULL CHECK(state IN ('unknown','unreachable','restricted','good')),reason TEXT NOT NULL,updated_at INTEGER NOT NULL);"
          "CREATE TABLE IF NOT EXISTS receiver_connections(url TEXT PRIMARY KEY,last_connected INTEGER NOT NULL);"
@@ -1124,6 +1125,7 @@ static void ensure(void) {
       sqlite3_exec(cache_db, "ALTER TABLE receiver_records ADD COLUMN offline INTEGER NOT NULL DEFAULT 0", NULL, NULL, NULL);
       sqlite3_exec(cache_db, "ALTER TABLE receiver_records ADD COLUMN provider TEXT NOT NULL DEFAULT 'kiwi'", NULL, NULL, NULL);
       sqlite3_exec(cache_db, "ALTER TABLE receiver_records ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0", NULL, NULL, NULL);
+      sqlite3_exec(cache_db, "ALTER TABLE receiver_records ADD COLUMN missing_upstream INTEGER NOT NULL DEFAULT 0", NULL, NULL, NULL);
       /* Only migrate the old CHECK constraint once. Modern caches need no
        * table rewrite (or write transaction) on every startup. */
       sqlite3_stmt *schema = NULL;
