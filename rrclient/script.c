@@ -490,7 +490,7 @@ static rrs_value_t *script_gui_native(rrs_vm_t *vm,int argc,
    if(action==RR_GUI_DIALOG && argc>=3)action=RR_GUI_MESSAGE;
    int wanted=(action==RR_GUI_PANEL||action==RR_GUI_DIALOG||action==RR_GUI_UTILITY)?2:
               (action==RR_GUI_MESSAGE||action==RR_GUI_TAB)?3:
-              action==RR_GUI_ADD?4:(action==RR_GUI_SET||action==RR_GUI_BIND)?2:1;
+              action==RR_GUI_ADD?4:(action==RR_GUI_SET||action==RR_GUI_BIND||action==RR_GUI_BACKGROUND)?2:1;
    if(argc!=wanted && !(action==RR_GUI_ADD && argc==5) &&
       !(action==RR_GUI_MESSAGE && argc==4)) {
       rrs_vm_raise(vm,"GUI arguments: panel/dialog(id,title), message(id,title,text[,ok|yesno]), add(parent,type,id,label[,value]), set(id,value), show/hide/destroy(id)");
@@ -499,6 +499,14 @@ static rrs_value_t *script_gui_native(rrs_vm_t *vm,int argc,
    for(int i=0;i<argc;i++) {
       if(rrs_value_type(argv[i])!=RRS_STRING && !(action==RR_GUI_SET && i==1)) {
          rrs_vm_raise(vm,"GUI arguments must be strings (set also accepts numbers and booleans)");
+         return NULL;
+      }
+   }
+   if(action==RR_GUI_BACKGROUND) {
+      const char *color=rrs_value_string(argv[1]);
+      if(strlen(color)!=7 || color[0]!=\x27#\x27 ||
+         strspn(color+1,"0123456789abcdefABCDEF")!=6) {
+         rrs_vm_raise(vm,"ui.background(id, color) requires #RRGGBB");
          return NULL;
       }
    }
@@ -565,7 +573,7 @@ static rrs_value_t *script_gui_native(rrs_vm_t *vm,int argc,
             g_free(choice);
          } else script_gui_save(command.owner,command.id,command.kind,command.value);
       }
-   } else if(action==RR_GUI_BIND) {
+   } else if(action==RR_GUI_BIND || action==RR_GUI_BACKGROUND) {
       g_strlcpy(command.value,rrs_value_string(argv[1]),sizeof(command.value));
    } else if(action==RR_GUI_SET) {
       switch(rrs_value_type(argv[1])) {
@@ -626,6 +634,7 @@ static bool register_gui_api(rrs_vm_t *vm) {
       rrs_vm_register_native(vm,"ui.destroy",script_gui_native,GINT_TO_POINTER(RR_GUI_DESTROY)) &&
       rrs_vm_register_native(vm,"ui.set",script_gui_native,GINT_TO_POINTER(RR_GUI_SET)) &&
       rrs_vm_register_native(vm,"ui.bind",script_gui_native,GINT_TO_POINTER(RR_GUI_BIND)) &&
+      rrs_vm_register_native(vm,"ui.background",script_gui_native,GINT_TO_POINTER(RR_GUI_BACKGROUND)) &&
       rrs_vm_register_native(vm,"ui.root",script_gui_geometry,GINT_TO_POINTER(RR_GUI_ROOT)) &&
       rrs_vm_register_native(vm,"ui.shrinkwrap",script_gui_geometry,GINT_TO_POINTER(RR_GUI_SHRINKWRAP)) &&
       rrs_vm_register_native(vm,"ui.size",script_gui_geometry,GINT_TO_POINTER(RR_GUI_SIZE)) &&
