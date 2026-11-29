@@ -1807,8 +1807,14 @@ static void websdr_request(const char *event, const void *data, size_t length, r
    const char *error = "Invalid or unsupported WebSDR endpoint";
    struct bridge_child *b = NULL;
    char *host = NULL;
-   unsigned port;
+   unsigned port=0;
+   bool secure=false;
    const char *driver = request ? dict_get(request, "driver", "") : "";
+   const char *profile=request?dict_get(request,"profile",""):"";
+   bool valid_profile=(!*profile ||
+      (!strcmp(driver,"openwebrx") && strlen(profile)<160 &&
+       strspn(profile,
+          "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-|.")==strlen(profile)));
    uint64_t initial_hz = request ? dict_get_ulong(request, "initial.frequency", 0) : 0;
    const char *initial_mode = request ? dict_get(request, "initial.mode", "") : "";
    bool initial = initial_hz || *initial_mode;
@@ -1833,7 +1839,10 @@ static void websdr_request(const char *event, const void *data, size_t length, r
       driver, request ? dict_get(request, "url", "") : "(missing)", auto_room ? "yes" : "no", request ? dict_get(request, "room", "(none)") : "(no request)", *
       requested_room ? requested_room : "(none)");
 
-   if (initial && (!auto_room || initial_hz == 0 || initial_hz > 30000000 ||
+   if (!valid_profile) {
+      error="Invalid OpenWebRX profile identifier";
+   } else if (initial && (!auto_room || initial_hz == 0 ||
+       initial_hz > (!strcmp(driver,"openwebrx") ? UINT64_C(10000000000) : UINT64_C(30000000)) ||
        !*initial_mode || strlen(initial_mode) >= 16)) {
       error = "Invalid initial SDR tuning";
    } else if (auto_room && !*generated_room) {
@@ -1846,8 +1855,8 @@ static void websdr_request(const char *event, const void *data, size_t length, r
       /* A live SDR must have a listening room, never an implicit site -rigN. */
       error =
          "SDR room allocation failed: no listening room supplied or generated. Client and server may be running incompatible versions; rebuild and restart both.";
-   } else if (request && websdr_endpoint(driver, dict_get(request, "url", ""), &host, &port)) {
-      b = websdr_find(driver, host, port);
+   } else if (request && websdr_endpoint(driver, dict_get(request, "url", ""), &host, &port, &secure)) {
+      b = websdr_find(driver, host, port, secure, profile);
 
       if (release) {
          if (!b || !b->temporary || !b->attached_room[0] || strcasecmp(b->initiated_by, client->chatname)) {
@@ -1865,7 +1874,7 @@ static void websdr_request(const char *event, const void *data, size_t length, r
       } else if (b && initial) {
          b = NULL;
          error = "Initial tuning requires a new receiver; existing listeners are not retuned";
-      } else if (!b && !(b = websdr_create(driver, host, port, requested_room))) {
+      } else if (!b && !(b = websdr_create(driver, host, port, secure, profile, requested_room))) {
          error = "SDR backend creation failed: check websdr.max-temporary, bridge configuration path, receiver VFO registration and server sdr.status log";
       }
 
