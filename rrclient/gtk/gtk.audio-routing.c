@@ -2700,7 +2700,13 @@ static void soundboard_trigger_draw(cairo_t *cr) {
       if(sscanf(node->id,"soundboard.%u",&slot)!=1 ||
          slot<1 || slot>RR_SOUNDBOARD_MAX) { continue; }
       const char *source=soundboard_trigger_sources[slot-1];
-      double x0=0.,y0=0.,x1=routing_node_x(node),y1=routing_node_y(node)+85.;
+
+      guint count=0;
+      const rr_gtk_graph_port_t *ports=rr_gtk_graph_soundboard_ports(&count);
+      if(count<2) { continue; }
+      double x0=0.,y0=0.;
+      double x1=routing_node_x(node)+ports[1].x;
+      double y1=routing_node_y(node)+ports[1].y;
       if((gint)slot==soundboard_trigger_drag) {
          x0=soundboard_trigger_x;
          y0=soundboard_trigger_y;
