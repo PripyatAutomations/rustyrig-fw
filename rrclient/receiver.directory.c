@@ -892,7 +892,7 @@ static void merge_records(void) {
       provider = g_strdup("kiwi");
    }
 
-   bool ok = sqlite3_prepare_v2(cache_db, "UPDATE receiver_records SET deleted=1 WHERE provider=?", -1, &statement, NULL) == SQLITE_OK;
+   bool ok = sqlite3_prepare_v2(cache_db, "UPDATE receiver_records SET deleted=1 WHERE provider=? AND pinned=0", -1, &statement, NULL) == SQLITE_OK;
 
    if (ok) {
       ok = sqlite3_bind_text(statement, 1, provider, -1, SQLITE_TRANSIENT) == SQLITE_OK && sqlite3_step(statement) == SQLITE_DONE;
@@ -903,7 +903,7 @@ static void merge_records(void) {
 
    if (ok) {
       ok = sqlite3_prepare_v2(cache_db,
-         "INSERT INTO receiver_records(url,record,last_seen,deleted,offline,provider) VALUES(?,?,?,0,?,?) ON CONFLICT(url) DO UPDATE SET record=excluded.record,last_seen=MAX(receiver_records.last_seen,excluded.last_seen),deleted=0,offline=excluded.offline,provider=excluded.provider",
+         "INSERT INTO receiver_records(url,record,last_seen,deleted,offline,provider) VALUES(?,?,?,0,?,?) ON CONFLICT(url) DO UPDATE SET record=excluded.record,last_seen=MAX(receiver_records.last_seen,excluded.last_seen),deleted=0,offline=excluded.offline,provider=excluded.provider WHERE receiver_records.provider!='manual'",
          -1, &statement, NULL) == SQLITE_OK;
    }
 
@@ -950,8 +950,8 @@ static void merge_records(void) {
       return;
    }
    // Keep historical offline/missing entries until absent for ninety days.
-   char *purge = sqlite3_mprintf("DELETE FROM receiver_details WHERE url IN(SELECT url FROM receiver_records WHERE deleted=1 AND last_seen<%lld);"
-      "DELETE FROM receiver_records WHERE deleted=1 AND last_seen<%lld;COMMIT;", (long long)now - 90 * 86400, (long long)now - 90 * 86400);
+   char *purge = sqlite3_mprintf("DELETE FROM receiver_details WHERE url IN(SELECT url FROM receiver_records WHERE deleted=1 AND pinned=0 AND provider!='manual' AND last_seen<%lld);"
+      "DELETE FROM receiver_records WHERE deleted=1 AND pinned=0 AND provider!='manual' AND last_seen<%lld;COMMIT;", (long long)now - 90 * 86400, (long long)now - 90 * 86400);
 
    if (!purge || sqlite3_exec(cache_db, purge, NULL, NULL, NULL) != SQLITE_OK) {
       Log(LOG_WARN, "receiver.directory", "Directory cache purge/commit failed: %s", sqlite3_errmsg(cache_db));
@@ -1072,7 +1072,7 @@ static void ensure(void) {
 
       if (sqlite3_exec(cache_db,
          "CREATE TABLE IF NOT EXISTS directory_cache(id INTEGER PRIMARY KEY CHECK(id=1),source TEXT,payload TEXT,etag TEXT,modified TEXT,next_request INTEGER);"
-         "CREATE TABLE IF NOT EXISTS receiver_records(url TEXT PRIMARY KEY,record TEXT NOT NULL,last_seen INTEGER NOT NULL,deleted INTEGER NOT NULL DEFAULT 0,offline INTEGER NOT NULL DEFAULT 0,provider TEXT NOT NULL DEFAULT 'kiwi');"
+         "CREATE TABLE IF NOT EXISTS receiver_records(url TEXT PRIMARY KEY,record TEXT NOT NULL,last_seen INTEGER NOT NULL,deleted INTEGER NOT NULL DEFAULT 0,offline INTEGER NOT NULL DEFAULT 0,provider TEXT NOT NULL DEFAULT 'kiwi',pinned INTEGER NOT NULL DEFAULT 0);"
          "CREATE TABLE IF NOT EXISTS receiver_details(url TEXT,key TEXT,value TEXT NOT NULL,origin TEXT NOT NULL,updated_at INTEGER NOT NULL,PRIMARY KEY(url,key));"
          "CREATE TABLE IF NOT EXISTS receiver_state(url TEXT PRIMARY KEY,state TEXT NOT NULL CHECK(state IN ('unknown','unreachable','restricted','good')),reason TEXT NOT NULL,updated_at INTEGER NOT NULL);"
          "CREATE TABLE IF NOT EXISTS receiver_connections(url TEXT PRIMARY KEY,last_connected INTEGER NOT NULL);"
@@ -1088,6 +1088,7 @@ static void ensure(void) {
    if (cache_db) {
       sqlite3_exec(cache_db, "ALTER TABLE receiver_records ADD COLUMN offline INTEGER NOT NULL DEFAULT 0", NULL, NULL, NULL);
       sqlite3_exec(cache_db, "ALTER TABLE receiver_records ADD COLUMN provider TEXT NOT NULL DEFAULT 'kiwi'", NULL, NULL, NULL);
+      sqlite3_exec(cache_db, "ALTER TABLE receiver_records ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0", NULL, NULL, NULL);
       /* Only migrate the old CHECK constraint once. Modern caches need no
        * table rewrite (or write transaction) on every startup. */
       sqlite3_stmt *schema = NULL;
@@ -1186,7 +1187,7 @@ bool receiver_directory_learn(const char *endpoint, dict *fields) {
    if (ok && record) {
       ok = sqlite3_prepare_v2(cache_db,
          manual ?
-         "INSERT INTO receiver_records(url,record,last_seen,deleted,offline,provider) VALUES(?,?,?,0,0,'manual') ON CONFLICT(url) DO UPDATE SET record=excluded.record,deleted=0,offline=0,provider='manual',last_seen=excluded.last_seen" :
+         "INSERT INTO receiver_records(url,record,last_seen,deleted,offline,provider,pinned) VALUES(?,?,?,0,0,'manual',1) ON CONFLICT(url) DO UPDATE SET record=excluded.record,deleted=0,offline=0,provider='manual',pinned=1,last_seen=excluded.last_seen" :
          "INSERT INTO receiver_records(url,record,last_seen,deleted,offline) VALUES(?,?,?,1,0) ON CONFLICT(url) DO UPDATE SET last_seen=MAX(receiver_records.last_seen,excluded.last_seen)",
          -1, &statement, NULL) == SQLITE_OK;
 
