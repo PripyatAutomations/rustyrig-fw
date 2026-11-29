@@ -251,6 +251,9 @@ request operations on the existing C-owned audio soundboard. Supported calls:
 ```c
 soundboard.request("add", 1, 4, 4)
 soundboard.request("file", 1, 1, "/home/user/Music/cue.ogg")
+soundboard.request("select", 1, 1)
+soundboard.request("trigger", 1, true)
+soundboard.request("trigger", 1, false)
 soundboard.request("play", 1, 1)
 soundboard.request("size", 1, 6, 4)
 soundboard.request("remove", 1)
@@ -264,7 +267,7 @@ routing graph or PTT interlocks. Packaged `soundboard.rrs` offers a
 autoloaded script-defined pad panel opened by Routing → Add → Audio → Soundboard with pad grid and a searchable local file
 browser. The Routing Add menu and double-click on soundboard nodes open the script panel
 when scripting support is compiled in. Existing GTK pads remain the fallback
-without scripting. Script-defined per-pad coloring is not yet integrated.
+without scripting. Script-defined pads use `ui.background(id, "#RRGGBB")` to set an isolated\nbutton background, with distinct colors for all 64 pads. GTK renders the\ncolors without exposing CSS or native widget pointers to RustyScript.\n`select` updates the chosen pad without playback; `trigger` is\nrising-edge-sensitive, and `play` is an independent one-shot request.
 
 ## Live Boolean routing graph
 
