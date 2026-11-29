@@ -9,6 +9,7 @@ ui.add(dict { kind="list"; id="proxy"; parent="editor"; label="Proxy"; height_ro
 ui.add(dict { kind="list"; id="network"; parent="editor"; label="Server group"; height_rows=2; });
 ui.add(dict { kind="entry"; id="rooms"; parent="editor"; label="Autojoin rooms"; max_length=4096; });
 ui.add(dict { kind="checkbox"; id="direct"; parent="editor"; label="Prefer direct RTP audio"; });
+ui.add(dict { kind="checkbox"; id="autoconnect"; parent="editor"; label="Auto-Connect on startup"; });
 ui.add(dict { kind="entry"; id="node"; parent="editor"; label="Expected node name"; max_length=253; });
 ui.add(dict { kind="checkbox"; id="tofu"; parent="editor"; label="Allow self-signed certificates (TOFU)"; });
 ui.add(dict { kind="checkbox"; id="ignore"; parent="editor"; label="Ignore TLS hostname"; });
