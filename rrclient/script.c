@@ -5,6 +5,7 @@
 #include <rrclient/database.h>
 #include <rrclient/cmd.h>
 #include <rrclient/audio.h>
+#include <rrclient/soundboard.h>
 #include <rrclient/logic.model.h>
 #include <rrclient/sercom.h>
 #include <rrclient/vrig.audio.h>
@@ -1032,8 +1033,74 @@ static rrs_value_t *native_routing_logic(rrs_vm_t *vm,int argc,
    return NULL;
 }
 
+
+/* Script soundboard commands only enqueue core-owned requests. */
+static rrs_value_t *native_soundboard(rrs_vm_t *vm,int argc,
+   const rrs_value_t *const argv[],void *unused) {
+   (void)unused;
+   if(argc<2 || rrs_value_type(argv[0])!=RRS_STRING ||
+      rrs_value_type(argv[1])!=RRS_INT) {
+      rrs_vm_raise(vm,"soundboard.request(action,board[,value[,value]])");
+      return NULL;
+   }
+   const char *action=rrs_value_string(argv[0]);
+   gint64 slot=rrs_value_int(argv[1]);
+   if(slot<1 || slot>RR_SOUNDBOARD_MAX) {
+      rrs_vm_raise(vm,"Soundboard slot must be 1..8");
+      return NULL;
+   }
+   rr_soundboard_request_t req={.board=(uint8_t)slot};
+   if(!strcmp(action,"add") && argc==4 &&
+      rrs_value_type(argv[2])==RRS_INT && rrs_value_type(argv[3])==RRS_INT) {
+      gint64 cols=rrs_value_int(argv[2]),rows=rrs_value_int(argv[3]);
+      if(cols<1 || cols>8 || rows<1 || rows>8) {
+         rrs_vm_raise(vm,"Soundboard rows/columns must be 1..8");
+         return NULL;
+      }
+      req.action='A';req.columns=(uint8_t)cols;req.rows=(uint8_t)rows;
+   } else if(!strcmp(action,"size") && argc==4 &&
+      rrs_value_type(argv[2])==RRS_INT && rrs_value_type(argv[3])==RRS_INT) {
+      gint64 cols=rrs_value_int(argv[2]),rows=rrs_value_int(argv[3]);
+      if(cols<1 || cols>8 || rows<1 || rows>8) {
+         rrs_vm_raise(vm,"Soundboard rows/columns must be 1..8");
+         return NULL;
+      }
+      req.action='S';req.columns=(uint8_t)cols;req.rows=(uint8_t)rows;
+   } else if(!strcmp(action,"play") && argc==3 &&
+      rrs_value_type(argv[2])==RRS_INT) {
+      gint64 pad=rrs_value_int(argv[2]);
+      if(pad<1 || pad>RR_SOUNDBOARD_PADS) {
+         rrs_vm_raise(vm,"Soundboard pad must be 1..64");
+         return NULL;
+      }
+      req.action='P';req.pad=(uint8_t)pad;
+   } else if(!strcmp(action,"file") && argc==4 &&
+      rrs_value_type(argv[2])==RRS_INT &&
+      rrs_value_type(argv[3])==RRS_STRING) {
+      gint64 pad=rrs_value_int(argv[2]);
+      const char *path=rrs_value_string(argv[3]);
+      if(pad<1 || pad>RR_SOUNDBOARD_PADS || strlen(path)>=sizeof(req.path) ||
+         (path[0] && (!g_path_is_absolute(path) ||
+          (!g_str_has_suffix(path,".ogg") && !g_str_has_suffix(path,".wav") &&
+           !g_str_has_suffix(path,".mp3"))))) {
+         rrs_vm_raise(vm,"Expected pad 1..64 and absolute .ogg/.wav/.mp3 path");
+         return NULL;
+      }
+      req.action='F';req.pad=(uint8_t)pad;
+      g_strlcpy(req.path,path,sizeof(req.path));
+   } else if(!strcmp(action,"remove") && argc==2) {
+      req.action='D';
+   } else {
+      rrs_vm_raise(vm,"Use add/size(board,cols,rows), play(board,pad), file(board,pad,path), remove(board)");
+      return NULL;
+   }
+   rr_soundboard_request(&req);
+   return rrs_boolean(true); /* Enqueued; not an execution acknowledgement. */
+}
+
 static bool register_window_api(rrs_vm_t *vm) {
-   return rrs_vm_register_native(vm,"routing.logic.create",native_routing_logic,GINT_TO_POINTER(1)) &&
+   return rrs_vm_register_native(vm,"soundboard.request",native_soundboard,NULL) &&
+      rrs_vm_register_native(vm,"routing.logic.create",native_routing_logic,GINT_TO_POINTER(1)) &&
       rrs_vm_register_native(vm,"routing.logic.connect",native_routing_logic,GINT_TO_POINTER(2)) &&
       rrs_vm_register_native(vm,"routing.logic.disconnect",native_routing_logic,GINT_TO_POINTER(3)) &&
       rrs_vm_register_native(vm,"routing.logic.move",native_routing_logic,GINT_TO_POINTER(4)) &&
