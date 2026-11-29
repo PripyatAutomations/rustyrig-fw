@@ -1293,9 +1293,16 @@ static gboolean rf_selected_state(const rf_strip_t *p, rr_local_bridge_ui_state_
 }
 
 static bool rf_request(const rf_strip_t *p, bool enabled, unsigned zoom, uint64_t center) {
+   /* rf_enabled is a DISPLAY switch, not the bridge's W/F acquisition
+    * switch. Callers including selector refresh and zoom initialization used
+    * to send enabled=false while unchecked; that closes the Kiwi waterfall
+    * socket and can cause the SND audio channel to be reallocated. */
+   if (!enabled) {
+      return true;
+   }
    char vfo = rf_selected_vfo(p);
-
-   return vfo >= 'A' && vfo <= 'Z' && rrclient_local_bridge_request_waterfall_vfo(vfo, enabled, zoom, center);
+   return vfo >= 'A' && vfo <= 'Z' &&
+      rrclient_local_bridge_request_waterfall_vfo(vfo, true, zoom, center);
 }
 
 static void rf_clear_history(rf_strip_t *p) {
