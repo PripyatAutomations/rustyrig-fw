@@ -1731,7 +1731,20 @@ static gboolean onair_source_position(const char *source, double *x, double *y) 
    }
    unsigned slot = 0;
    char junk = 0;
-
+   if(sscanf(source,"proc.utility.%u%c",&slot,&junk)==1 &&
+      slot>=1 && slot<=RR_AUDIO_UTILITY_MAX && graph_snapshot) {
+      rr_audio_utility_info_t info;
+      if(!rr_audio_utility_get(slot,&info) || info.kind!='V') { return FALSE; }
+      for(guint i=0;i<graph_snapshot->node_count;i++) {
+         const rr_ag_view_node_t *n=&graph_snapshot->nodes[i];
+         if(!strcmp(n->id,source) && !graph_missing_since[i]) {
+            *x=routing_node_x(n)+RR_GTK_GRAPH_NODE_W;
+            *y=routing_node_y(n)+86.;
+            return TRUE;
+         }
+      }
+      return FALSE;
+   }
    if (sscanf(source, "modem%u.ptt%c", &slot, &junk) != 1 || slot < 1 || slot > RR_LOCAL_MODEM_MAX || !graph_snapshot) {
       return FALSE;
    }
