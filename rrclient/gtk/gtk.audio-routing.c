@@ -2928,6 +2928,20 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          continue;
       }
 
+      /* A mono pin can feed both destination ears. Represent each
+       * destination wire separately, even when the graph has one link
+       * whose destination channel mask is stereo. */
+      if ((link->src_channels==RR_AG_CHANNEL_LEFT) &&
+          (link->dst_channels==RR_AG_CHANNEL_STEREO)) {
+         for(guint channel=0;channel<2;channel++) {
+            edges[edge_count++]=(rr_gtk_graph_edge_t){
+               .from=link->src,.to=link->dst,.kind=kind,
+               .src_pin=RR_GTK_GRAPH_PIN_LEFT,
+               .dst_pin=channel?RR_GTK_GRAPH_PIN_RIGHT:RR_GTK_GRAPH_PIN_LEFT
+            };
+         }
+         continue;
+      }
       if (link->src_channels & RR_AG_CHANNEL_LEFT) {
          edges[edge_count++] = (rr_gtk_graph_edge_t) {
             .from=link->src,.to=link->dst,.kind=kind,
@@ -7180,7 +7194,7 @@ static gboolean graph_link_at(double x, double y, guint *link_index, gint *chann
       for (int ch = 0 ; ch < 2 ; ch++) {
          if(link->kind==RR_AG_NUMBER && ch)continue;
          if (link->kind != RR_AG_CONTROL && link->kind!=RR_AG_NUMBER &&
-             !(link->channels & (ch ? RR_AG_CHANNEL_RIGHT : RR_AG_CHANNEL_LEFT))) {
+             !(link->dst_channels & (ch ? RR_AG_CHANNEL_RIGHT : RR_AG_CHANNEL_LEFT))) {
             continue;
          }
 
@@ -7226,7 +7240,7 @@ static gboolean routing_disconnect_link(guint index, gint channel) {
    if (!routing_link_disconnectable(link) || channel < 0 || channel > 2 ||
        (link->kind == RR_AG_NUMBER ? channel != link->control_pin :
         link->kind == RR_AG_CONTROL ? channel != 0 :
-        channel>1 || !(link->channels & (channel ? RR_AG_CHANNEL_RIGHT : RR_AG_CHANNEL_LEFT)))) {
+        channel>1 || !(link->dst_channels & (channel ? RR_AG_CHANNEL_RIGHT : RR_AG_CHANNEL_LEFT)))) {
       return FALSE;
    }
    const char *src = graph_snapshot->nodes[link->src].id;
@@ -7338,7 +7352,7 @@ static void routing_wire_remove(GtkMenuItem *item, gpointer unused) {
          link->dst >= graph_snapshot->node_count || link->kind != kind ||
          (link->kind == RR_AG_NUMBER ? ch!=link->control_pin :
           link->kind != RR_AG_CONTROL &&
-          !(link->channels & (ch ? RR_AG_CHANNEL_RIGHT : RR_AG_CHANNEL_LEFT))) ||
+          !(link->dst_channels & (ch ? RR_AG_CHANNEL_RIGHT : RR_AG_CHANNEL_LEFT))) ||
          strcmp(from, graph_snapshot->nodes[link->src].id) || strcmp(to, graph_snapshot->nodes[link->dst].id)) {
          continue;
       }
