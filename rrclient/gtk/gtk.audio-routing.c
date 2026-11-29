@@ -3408,9 +3408,19 @@ static void routing_add_numeric_control(GtkButton *button,gpointer unused);
 static gboolean routing_block_removable(const char *id) {
    unsigned slot=0;
    char tail=0;
-   return g_str_has_prefix(id,"control.") ||
-      g_str_has_prefix(id,"mix.sink.client.") ||
-      (sscanf(id,"osc.%u%c",&slot,&tail)==1 && slot>=1 && slot<=RR_AUDIO_OSC_MAX);
+   if(!id) { return FALSE; }
+   /* A speech-confidence control belongs to its VAD, not an independent
+    * numeric control. Physical/remote endpoints are never deleted here. */
+   if(g_str_has_prefix(id,"control.speech.")) { return FALSE; }
+   if(g_str_has_prefix(id,"control.")) { return TRUE; }
+   if(g_str_has_prefix(id,"mix.sink.client.")) { return TRUE; }
+   if(sscanf(id,"osc.%u%c",&slot,&tail)==1 &&
+      slot>=1 && slot<=RR_AUDIO_OSC_MAX) { return TRUE; }
+   if(sscanf(id,"soundboard.%u%c",&slot,&tail)==1 &&
+      slot>=1 && slot<=RR_SOUNDBOARD_MAX) { return TRUE; }
+   if(sscanf(id,"proc.utility.%u%c",&slot,&tail)==1 &&
+      slot>=1 && slot<=RR_AUDIO_UTILITY_MAX) { return TRUE; }
+   return FALSE;
 }
 static void routing_block_action(GtkMenuItem *item, gpointer unused) {
    (void)unused;
@@ -3422,6 +3432,28 @@ static void routing_block_action(GtkMenuItem *item, gpointer unused) {
    }
 
    if (action==4 && routing_block_removable(id)) {
+      if(g_str_has_prefix(id,"soundboard.")) {
+         unsigned slot=0;char tail=0;
+         if(sscanf(id,"soundboard.%u%c",&slot,&tail)==1 &&
+            slot>=1 && slot<=RR_SOUNDBOARD_MAX) {
+            rr_soundboard_request(&(rr_soundboard_request_t){
+               .action='D',.board=(uint8_t)slot
+            });
+            routing_queue();
+         }
+         return;
+      }
+      if(g_str_has_prefix(id,"proc.utility.")) {
+         unsigned slot=0;char tail=0;
+         if(sscanf(id,"proc.utility.%u%c",&slot,&tail)==1 &&
+            slot>=1 && slot<=RR_AUDIO_UTILITY_MAX) {
+            rr_audio_utility_request(&(rr_audio_utility_request_t){
+               .action='D',.slot=slot
+            });
+            routing_queue();
+         }
+         return;
+      }
       if (g_str_has_prefix(id,"mix.sink.client.")) {
          audio_request_device_mixer(id,NULL,'D');
          routing_queue();
@@ -3551,6 +3583,14 @@ static void routing_block_menu_items(GtkWidget *menu, const char *id, gboolean d
 }
 
 static void routing_add_oscillator(GtkButton *button,gpointer unused);
+static void routing_soundboard_panel(unsigned slot,gboolean create);
+static void routing_soundboard_open_menu(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   unsigned slot=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"soundboard-slot"));
+   if(slot>=1 && slot<=RR_SOUNDBOARD_MAX) {
+      routing_soundboard_panel(slot,FALSE);
+   }
+}
 static gboolean routing_utility_dialog(char kind,unsigned existing);
 static void routing_utility_menu(GtkMenuItem *item,gpointer data) {
    (void)data;
@@ -3590,14 +3630,22 @@ static gboolean routing_common_block_menu(GdkEventButton *event, double x, doubl
          unsigned slot=0;char tail=0;
          if(sscanf(n->id,"proc.utility.%u%c",&slot,&tail)==1 &&
             slot>=1 && slot<=RR_AUDIO_UTILITY_MAX) {
-            for(unsigned action=1;action<=2;action++) {
-               GtkWidget *mi=gtk_menu_item_new_with_label(action==1?
-                  "Configure processor…":"Remove processor");
-               g_object_set_data(G_OBJECT(mi),"utility-slot",GUINT_TO_POINTER(slot));
-               g_object_set_data(G_OBJECT(mi),"utility-action",GUINT_TO_POINTER(action));
-               g_signal_connect(mi,"activate",G_CALLBACK(routing_utility_menu),NULL);
-               gtk_menu_shell_append(GTK_MENU_SHELL(menu),mi);
-            }
+            GtkWidget *mi=gtk_menu_item_new_with_label("Configure processor…");
+            g_object_set_data(G_OBJECT(mi),"utility-slot",GUINT_TO_POINTER(slot));
+            g_object_set_data(G_OBJECT(mi),"utility-action",GUINT_TO_POINTER(1));
+            g_signal_connect(mi,"activate",G_CALLBACK(routing_utility_menu),NULL);
+            gtk_menu_shell_append(GTK_MENU_SHELL(menu),mi);
+         }
+      }
+      if(g_str_has_prefix(n->id,"soundboard.")) {
+         unsigned slot=0;char tail=0;
+         if(sscanf(n->id,"soundboard.%u%c",&slot,&tail)==1 &&
+            slot>=1 && slot<=RR_SOUNDBOARD_MAX) {
+            GtkWidget *open=gtk_menu_item_new_with_label("Open Soundboard…");
+            g_object_set_data(G_OBJECT(open),"soundboard-slot",GUINT_TO_POINTER(slot));
+            g_signal_connect(open,"activate",
+               G_CALLBACK(routing_soundboard_open_menu),NULL);
+            gtk_menu_shell_append(GTK_MENU_SHELL(menu),open);
          }
       }
       if(g_str_has_prefix(n->id,"osc.")) {
