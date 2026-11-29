@@ -55,9 +55,10 @@ event script.init {
     ui.hide("sb_panel")
 }
 
-script("/soundboard", {
+event routing.soundboard.open {
+    ui.set("sb_board", event.slot)
     sb_open()
-})
+}
 
 event ui.click {
     if (event.id == "sb_create") {
