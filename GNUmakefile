@@ -98,6 +98,7 @@ ${BUILD_DIR}/%.o: | ${EEPROM_GENERATED}
 include libfwdspmgr/rules.mk
 include librrsdrutils/rules.mk
 include rrbridge/rules.mk
+include rrsdr/rules.mk
 
 ifeq (${BUILD_RRCLIENT},true)
 include rrclient/rules.mk
