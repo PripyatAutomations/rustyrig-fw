@@ -684,6 +684,17 @@ static void remove_block_menu_activate(GtkMenuItem *item,gpointer unused) {
    const char *id=g_object_get_data(G_OBJECT(item),"id");
    if (id) { rr_logic_canvas_remove_block(id); }
 }
+gboolean rr_logic_canvas_note_grip_at(double x,double y) {
+   for(int i=(int)rr_logic_block_count-1;i>=0;i--) {
+      const gate_view_t *b=&rr_logic_blocks[i];
+      if(!b->note) { continue; }
+      if(x>=b->x+b->width-22. && x<=b->x+b->width+4. &&
+         y>=b->y+b->height-22. && y<=b->y+b->height+4.) {
+         return TRUE;
+      }
+   }
+   return FALSE;
+}
 gboolean rr_logic_canvas_press(double x,double y,GdkEventButton *event) {
    if (!rr_logic_model || !event) return FALSE;
    for(int i=(int)rr_logic_block_count-1;i>=0;i--) {
@@ -744,7 +755,7 @@ gboolean rr_logic_canvas_press(double x,double y,GdkEventButton *event) {
          mouse_x=x;mouse_y=y;
          return TRUE;
       }
-      for (unsigned pin=0;pin<b->inputs;pin++)
+      for (unsigned pin=0;pin<(b->note?0:b->inputs);pin++)
          if (hypot(x-input_x(b,pin),y-pin_y(b,pin))<connection_snap_radius) {
             drag_wire=i;
             reverse_drag=TRUE;
