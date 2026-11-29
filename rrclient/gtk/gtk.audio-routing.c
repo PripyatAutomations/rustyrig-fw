@@ -2161,6 +2161,7 @@ static gboolean graph_drag_mixer, graph_drag_moved;
 static gint graph_drag_modem_target = -1;
 static gboolean graph_drag_tx_mix;
 static gint graph_drag_tx_mix_channel;
+static gint graph_drag_dest_channel; /* 0 L, 1 R, 2 both */
 static gint graph_drag_rig_target = -1;
 static gint graph_drag_lv2_target = -1;
 static gboolean graph_drag_lv2_output, graph_drag_lv2_tx;
@@ -2269,6 +2270,16 @@ static gboolean routing_source_can_feed_mix(const rr_ag_view_node_t *source,
 }
 
 /* Audio sources can be dragged to modem RX inputs, and modem inputs can be dragged back to a source. The modem path ignores speaker L/R routing. */
+/* Mono output dropped on a stereo input: top=L, middle=both,
+ * bottom=R. The center is deliberately wide enough to select at zoom. */
+static gint routing_mono_stereo_drop(double local_y) {
+   if(local_y<65.5) { return 0; }
+   if(local_y>73.5) { return 1; }
+   return 2;
+}
+static double routing_stereo_drop_y(gint channel) {
+   return channel==2?69.5:channel==1?79.:60.;
+}
 static gboolean routing_drag_target(double x, double y, gint *source_index, double *snap_x, double *snap_y) {
    if (!graph_snapshot || graph_drag_channel < 0) {
       return FALSE;
@@ -2300,6 +2311,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
    graph_drag_modem_target = -1;
    graph_drag_tx_mix = FALSE;
    graph_drag_tx_mix_channel = 0;
+   graph_drag_dest_channel = 0;
    graph_drag_rig_target = -1;
    graph_drag_lv2_target = -1;
    graph_drag_lv2_output = graph_drag_lv2_tx = FALSE;
@@ -2480,6 +2492,14 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
          continue;
       }
       gint dest_channel = graph_drag_channel;
+      /* Destination-side selection applies only when dragging the output
+       * of a mono block to stereo inputs. Reverse drags retain their pin. */
+      const gboolean mono_stereo_drop=!graph_drag_mixer &&
+         origin_node->channels==1 && n->channels==2 &&
+         (n->type==RR_AG_MIXER || to_lv2);
+      if(mono_stereo_drop) {
+         dest_channel=routing_mono_stereo_drop(y-routing_node_y(n));
+      }
 
       if (tx_input && !from_tx_mix && !from_modem_tx) {
          /* The microphone is mono but each TX mixer destination ear is
@@ -2490,10 +2510,12 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       if (lv2_reverse_output) {
          dest_channel=graph_drag_channel;
       } else if (lv2_output || (to_lv2 && n->channels == 2)) {
-         /* Independently patch L/R stereo destinations, including a mono
-          * source dragged to only the right input. */
-         double ny0 = routing_node_y(n);
-         dest_channel = fabs(y - ny0 - 79.) < fabs(y - ny0 - 60.) ? 1 : 0;
+         /* Stereo sources remain pinned to L/R. Mono outputs may choose
+          * the center to patch both independent destination inputs. */
+         if(!mono_stereo_drop) {
+            double ny0 = routing_node_y(n);
+            dest_channel = fabs(y - ny0 - 79.) < fabs(y - ny0 - 60.) ? 1 : 0;
+         }
       } else if (to_lv2 && n->channels == 1) {
          /* A mono processor can explicitly accept L, R or BOTH outputs
           * of a stereo effect; the core averages two attached sources. */
@@ -2520,9 +2542,10 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
          (graph_drag_channel ? RR_GTK_GRAPH_NODE_H - 16. : 68.) :
          lv2_connection ? (lv2_reverse_output ? (n->channels==2 ? (source_channel?79.:60.) : 68.) : lv2_output ? (dest_channel ? 79. : 60.) :
             (to_lv2 && n->channels == 2) ?
-            (dest_channel ? 79. : 60.) :
+            routing_stereo_drop_y(dest_channel) :
             (lv2_reverse_input && n->channels == 2) ?
-            (source_channel ? 79. : 60.) : 68.) : modem_connection ? (from_modem ? 60. : 68.) : (graph_drag_channel ? 79. : 60.));
+            (source_channel ? 79. : 60.) : 68.) : modem_connection ? (from_modem ? 60. : 68.) :
+            (mono_stereo_drop?routing_stereo_drop_y(dest_channel):(graph_drag_channel ? 79. : 60.)));
       double dist = hypot(x - nx, y - ny);
 
       if (dist >= best) {
@@ -2537,6 +2560,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       graph_drag_modem_target = modem_connection ? (gint) (from_modem ? modem_slot : target_slot) : -1;
       graph_drag_rig_target = rig_target ? (gint) i : rig_reverse ? origin : -1;
       graph_drag_tx_mix = tx_input;
+      graph_drag_dest_channel=mono_stereo_drop?dest_channel:graph_drag_channel;
       if (tx_input)
          graph_drag_tx_mix_channel = from_tx_mix ? graph_drag_channel : dest_channel;
 
@@ -9518,6 +9542,13 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
                g_strlcpy(req.source, origin->id, sizeof(req.source));
             }
          }
+         if(!graph_drag_lv2_output && graph_drag_lv2_dest_channel==2) {
+            /* Core stores inputs by channel, so two requests are two
+             * independently removable connections. */
+            req.channel=0;
+            audio_request_effect_block(&req);
+            req.channel=1;
+         }
          audio_request_effect_block(&req);
          routing_queue();
       } else if (graph_drag_rig_target >= 0) {
@@ -9622,12 +9653,19 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
                   }
                   mask|=link->dst_channels;
                }
-               mask|=graph_drag_channel?RR_AG_CHANNEL_RIGHT:RR_AG_CHANNEL_LEFT;
+               mask|=graph_drag_dest_channel==2 ?
+                  (RR_AG_CHANNEL_LEFT|RR_AG_CHANNEL_RIGHT) :
+                  graph_drag_dest_channel==1?RR_AG_CHANNEL_RIGHT:RR_AG_CHANNEL_LEFT;
                audio_request_device_mixer(graph_drag_device_mixer,node->id,
                   mask==3?'S':mask==1?'L':'R');
                routing_queue();
             }
-         } else graph_set_channel((guint) source_index,graph_drag_channel,TRUE);
+         } else if(graph_drag_dest_channel==2) {
+            graph_set_channel((guint)source_index,0,TRUE);
+            graph_set_channel((guint)source_index,1,TRUE);
+         } else {
+            graph_set_channel((guint)source_index,graph_drag_dest_channel,TRUE);
+         }
       }
    }
    /* Plain taps do not connect/disconnect. Double-click is reserved for removal. */
@@ -9635,6 +9673,7 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
    graph_drag_modem_target = graph_drag_rig_target = -1;
    graph_drag_tx_mix = FALSE;
    graph_drag_tx_mix_channel = 0;
+   graph_drag_dest_channel = 0;
    graph_drag_lv2_target = -1;
    graph_drag_lv2_output = graph_drag_lv2_tx = FALSE;
    graph_drag_lv2_dest_channel = 0;
