@@ -4,6 +4,7 @@
 #include <rrclient/audio.blocks.h>
 #include <rrclient/audio.processors.h>
 #include <rrclient/audio.h>
+#include <rrclient/rrclient.h>
 #include <rrclient/database.h>
 #include <librustyaxe/event-bus.h>
 #include <glib.h>
