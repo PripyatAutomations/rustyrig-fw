@@ -1561,7 +1561,8 @@ static void patch_editor_open(bool add){
       return;
    }
    const rrclient_ui_required_t required[]={
-      {"kind",RRUI_ENTRY,false},{"name",RRUI_ENTRY,false},{"value",RRUI_ENTRY,false},
+      {"kind",RRUI_LIST,false},{"name",RRUI_ENTRY,false},{"value",RRUI_ENTRY,false},
+      {"gate_kind",RRUI_LIST,false},{"modem_engine",RRUI_LIST,false},
       {"source",RRUI_ENTRY,false},{"option",RRUI_ENTRY,false},{"level",RRUI_ENTRY,false},
       {"wave",RRUI_ENTRY,false},{"speech_threshold",RRUI_LIST,false},
       {"wires",RRUI_LIST,false}
@@ -1572,7 +1573,40 @@ static void patch_editor_open(bool add){
       return;
    }
    g_strlcpy(patch_edit_id,add?"":patch_selected,sizeof(patch_edit_id));
+   const struct { const char *id,*label; } block_types[]={
+      {"oscillator","Audio / Oscillator"},
+      {"noise","Audio / Noise Gate"},
+      {"squelch","Audio / Squelch + CNG"},
+      {"comfort","Audio / Comfort Noise"},
+      {"generator","Audio / Noise Generator"},
+      {"speech","Audio / Speech Detector"},
+      {"limiter","Audio / Limiter"},
+      {"switch","Audio / A/B Switch"},
+      {"mixer","Audio / Mixer"},
+      {"vrig","Routing / Virtual Rig"},
+      {"lv2","Audio / LV2 Plugin"},
+      {"modem","Digital / Modem"},
+      {"speech-select","Control / Speech Threshold Dropdown"},
+      {"control","Control / Numeric Source"},
+      {"gate","Logic / Gate"},
+      {"constant","Logic / Constant"},
+      {"sign","Control / ON AIR Sign"},
+      {"note","UI / Sticky Note"}
+   };
+   for(unsigned i=0;i<G_N_ELEMENTS(block_types);i++) {
+      rrui_form_list_append(patch_editor,"kind",block_types[i].id,block_types[i].label);
+   }
+   const char *gates[]={"AND","OR","XOR","NAND","NOR","XNOR","NOT"};
+   for(unsigned i=0;i<G_N_ELEMENTS(gates);i++) {
+      rrui_form_list_append(patch_editor,"gate_kind",gates[i],gates[i]);
+   }
+   const char *engines[]={"psk","olivia","ft8","sstv"};
+   for(unsigned i=0;i<G_N_ELEMENTS(engines);i++) {
+      rrui_form_list_append(patch_editor,"modem_engine",engines[i],engines[i]);
+   }
    rrui_form_set_value(patch_editor,"kind","oscillator");
+   rrui_form_set_value(patch_editor,"gate_kind","AND");
+   rrui_form_set_value(patch_editor,"modem_engine","psk");
    rrui_form_set_checked(patch_editor,"sign_border",true);
    rrui_form_set_value(patch_editor,"value","1200");
    rrui_form_set_value(patch_editor,"level","-18");
@@ -1603,7 +1637,10 @@ static void patch_editor_open(bool add){
       char value[24];g_snprintf(value,sizeof(value),"%u",gate->constant?(unsigned)gate->level:gate->inputs);
       rrui_form_set_value(patch_editor,"kind",gate->note?"note":
          gate->sign?"sign":gate->constant?"constant":"gate");
-      rrui_form_set_value(patch_editor,"name",gate->sign?gate->label:rr_gate_kind_name(gate->kind));
+      rrui_form_set_value(patch_editor,"name",gate->sign?gate->label:"");
+      if(!gate->sign && !gate->constant) {
+         rrui_form_set_value(patch_editor,"gate_kind",rr_gate_kind_name(gate->kind));
+      }
       if (gate->sign) {
          const char *fields[]={"sign_on_fg","option","sign_off_fg","sign_off_bg"};
          const uint32_t colors[]={gate->on_fg,gate->color,gate->off_fg,gate->off_bg};
