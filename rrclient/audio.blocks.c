@@ -4,6 +4,7 @@
 #include <rrclient/audio.blocks.h>
 #include <rrclient/audio.processors.h>
 #include <rrclient/audio.h>
+#include <rrclient/logic.model.h>
 #include <rrclient/rrclient.h>
 #include <rrclient/database.h>
 #include <librustyaxe/event-bus.h>
@@ -22,6 +23,7 @@ typedef struct {
    float other[320];
    bool other_valid;
    gint64 other_updated_us;
+   gint64 speech_updated_us;
 } utility_t;
 static utility_t utilities[RR_AUDIO_UTILITY_MAX];
 static rr_event_token_t utility_token;
@@ -113,6 +115,7 @@ static void util_apply(const rr_audio_utility_request_t *r) {
    } else if(!u->info.active) {
       return;
    } else if(r->action=='D') {
+      rr_logic_signal(id,false,false);
       audio_local_rx_stop(id);
       util_save(slot,"kind","");
       util_save(slot,"input","");
@@ -284,6 +287,8 @@ static void util_process(utility_t *u,const char *id,const int16_t *in,
          case 'V':
             u->info.score=rr_speech_detector_process(&u->vad,samples,n);
             u->info.speech_detected=u->info.score>=control;
+            u->speech_updated_us=g_get_monotonic_time();
+            rr_logic_signal(id,true,u->info.speech_detected);
             memcpy(out,samples,n*sizeof(float));
             break;
          case 'W':
@@ -336,7 +341,15 @@ static gboolean noise_tick(gpointer unused) {
    if(!audio_enabled) { return G_SOURCE_CONTINUE; }
    for(unsigned s=1;s<=RR_AUDIO_UTILITY_MAX;s++) {
       utility_t *u=&utilities[s-1];
-      if(!u->info.active || u->info.kind!='N') { continue; }
+      if(!u->info.active) { continue; }
+      if(u->info.kind=='V' && u->speech_updated_us &&
+         g_get_monotonic_time()-u->speech_updated_us>200000) {
+         u->info.speech_detected=false;
+         u->speech_updated_us=0;
+         char id[64];util_id(s,id,sizeof(id));
+         rr_logic_signal(id,false,false);
+      }
+      if(u->info.kind!='N') { continue; }
       float out[320];int16_t pcm[320];
       bool enabled=!u->info.control[0] || util_control(u)>=.5f;
       rr_comfort_noise_process(&u->noise,out,320,enabled);
@@ -455,6 +468,7 @@ void rr_audio_utility_stop(void) {
    for(unsigned slot=1;slot<=RR_AUDIO_UTILITY_MAX;slot++) {
       if(utilities[slot-1].info.active) {
          char id[64];util_id(slot,id,sizeof(id));
+         rr_logic_signal(id,false,false);
          audio_local_rx_stop(id);
       }
    }
