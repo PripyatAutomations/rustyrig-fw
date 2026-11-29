@@ -2787,6 +2787,12 @@ static const rr_gtk_graph_port_t utility_graph_ports[]={
    {"CTRL",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,0.,83.},
    {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,160.,65.}
 };
+static const rr_gtk_graph_port_t utility_speech_ports[]={
+   {"IN",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,0.,37.},
+   {"THRESHOLD",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,0.,84.},
+   {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,160.,40.},
+   {"COS",RR_GTK_GRAPH_SIGNAL_BOOLEAN,TRUE,160.,86.}
+};
 static const rr_gtk_graph_port_t utility_simple_ports[]={
    {"IN",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,0.,50.},
    {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,160.,65.}
@@ -2896,8 +2902,11 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          } else if(!strcmp(n->rig,"Comfort Noise")) {
             nodes[i].ports=utility_noise_ports;
             nodes[i].port_count=G_N_ELEMENTS(utility_noise_ports);
-         } else if(!strcmp(n->rig,"Limiter") ||
+         } else if(!strncmp(n->rig,"Speech:",7) ||
                    !strcmp(n->rig,"Speech Detector")) {
+            nodes[i].ports=utility_speech_ports;
+            nodes[i].port_count=G_N_ELEMENTS(utility_speech_ports);
+         } else if(!strcmp(n->rig,"Limiter")) {
             nodes[i].ports=utility_simple_ports;
             nodes[i].port_count=G_N_ELEMENTS(utility_simple_ports);
          }
@@ -8128,11 +8137,11 @@ static void routing_mixer_rate_dialog(void) {
  * travels through the actual utility DSP host. This dialog also edits an
  * existing block without changing its stable routing identity. */
 static gboolean routing_utility_dialog(char kind,unsigned existing) {
-   if(!strchr("GSLVNW",kind)) { return FALSE; }
+   if(!strchr("GSLVNWC",kind)) { return FALSE; }
    GtkWidget *parent=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
    const char *name=kind=='G'?"Noise Gate":kind=='S'?"Squelch + CNG":
       kind=='L'?"Limiter":kind=='V'?"Speech Detector":
-      kind=='N'?"Comfort Noise":"A/B Switch";
+      kind=='N'?"Noise Generator":kind=='C'?"Comfort Noise":"A/B Switch";
    char *title=g_strdup_printf("%s %s",existing?"Configure":"Add",name);
    GtkWidget *dialog=gtk_dialog_new_with_buttons(title,
       parent&&GTK_IS_WINDOW(parent)?GTK_WINDOW(parent):NULL,
@@ -8151,8 +8160,20 @@ static gboolean routing_utility_dialog(char kind,unsigned existing) {
    GtkWidget *control=gtk_combo_box_text_new_with_entry();
    GtkWidget *output=gtk_combo_box_text_new();
    GtkWidget *level=gtk_spin_button_new_with_range(
-      kind=='S'?.05:kind=='L'?-40.:-100.,
-      kind=='S'?1.:kind=='N'?-18.:0.,kind=='S'?.05:1.);
+      kind=='S'?.05:kind=='V'?0.:kind=='L'?-40.:-100.,
+      (kind=='S'||kind=='V')?1.:kind=='N'?-18.:0.,
+      (kind=='S'||kind=='V')?.05:1.);
+   GtkWidget *speech_choice=gtk_combo_box_text_new();
+   const struct { const char *id,*label; } speech_options[]={
+      {"0","Not Speech (0%)"},{"0.2","Maybe Speech (20%)"},
+      {"0.5","Probably Speech (50%)"},{"0.65","Speech (65%)"},
+      {"0.85","Definitely Speech (85%)"}
+   };
+   for(unsigned i=0;i<G_N_ELEMENTS(speech_options);i++) {
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(speech_choice),
+         speech_options[i].id,speech_options[i].label);
+   }
+   gtk_combo_box_set_active_id(GTK_COMBO_BOX(speech_choice),"0.5");
    GtkWidget *comfort=gtk_check_button_new_with_label("Generate comfort noise when closed");
    GtkWidget *adaptive=gtk_check_button_new_with_label("Track previous audio level");
    GtkWidget *offset=gtk_spin_button_new_with_range(3.,36.,1.);
@@ -8196,10 +8217,15 @@ static gboolean routing_utility_dialog(char kind,unsigned existing) {
          gtk_combo_box_set_active_id(GTK_COMBO_BOX(limiter_mode),mode_id);
          gtk_spin_button_set_value(GTK_SPIN_BUTTON(level),
             kind=='N'?info.value:info.threshold);
+         if(kind=='V') {
+            gtk_combo_box_set_active(GTK_COMBO_BOX(speech_choice),
+               info.threshold>=.85f?4:info.threshold>=.65f?3:
+               info.threshold>=.5f?2:info.threshold>=.2f?1:0);
+         }
       }
    } else {
       gtk_spin_button_set_value(GTK_SPIN_BUTTON(level),
-         kind=='L'?-1.:kind=='N'?-48.:kind=='S'?.6:-36.);
+         kind=='L'?-1.:kind=='N'?-48.:kind=='S'?.6:kind=='V'?.5:-36.);
    }
    gtk_entry_set_text(GTK_ENTRY(gtk_bin_get_child(GTK_BIN(source))),stored_a);
    gtk_entry_set_text(GTK_ENTRY(gtk_bin_get_child(GTK_BIN(second))),stored_b);
@@ -8213,11 +8239,15 @@ static gboolean routing_utility_dialog(char kind,unsigned existing) {
          gtk_grid_attach(GTK_GRID(grid),second,1,row++,1,1);
       }
    }
-   if(kind=='W'||kind=='S'||kind=='N') {
+   if(kind=='W'||kind=='S'||kind=='N'||kind=='C'||kind=='V') {
       gtk_grid_attach(GTK_GRID(grid),gtk_label_new("Control source (optional):"),0,row,1,1);
       gtk_grid_attach(GTK_GRID(grid),control,1,row++,1,1);
    }
-   if(kind=='G'||kind=='S'||kind=='L'||kind=='N') {
+   if(kind=='V') {
+      gtk_grid_attach(GTK_GRID(grid),gtk_label_new("COS threshold:"),0,row,1,1);
+      gtk_grid_attach(GTK_GRID(grid),speech_choice,1,row++,1,1);
+   }
+   if(kind=='G'||kind=='S'||kind=='L'||kind=='N'||kind=='C') {
       gtk_grid_attach(GTK_GRID(grid),gtk_label_new(
          kind=='L'?"Peak ceiling (dBFS):":kind=='N'?"Noise level (dBFS):":
          kind=='S'?"Speech confidence to open (0..1):":"Gate threshold (dBFS):"),0,row,1,1);
@@ -8269,15 +8299,18 @@ static gboolean routing_utility_dialog(char kind,unsigned existing) {
                gtk_bin_get_child(GTK_BIN(second)))),sizeof(req.source));
             rr_audio_utility_request(&req);
          }
-         if(kind=='W'||kind=='S'||kind=='N') {
+         if(kind=='W'||kind=='S'||kind=='N'||kind=='C'||kind=='V') {
             rr_audio_utility_request_t req={.action='C',.slot=slot};
             g_strlcpy(req.source,gtk_entry_get_text(GTK_ENTRY(
                gtk_bin_get_child(GTK_BIN(control)))),sizeof(req.source));
             rr_audio_utility_request(&req);
          }
-         if(kind=='G'||kind=='S'||kind=='L'||kind=='N') {
+         if(kind=='G'||kind=='S'||kind=='L'||kind=='N'||kind=='C'||kind=='V') {
             rr_audio_utility_request_t req={.action='P',.slot=slot,
-               .value=(float)gtk_spin_button_get_value(GTK_SPIN_BUTTON(level))};
+               .value=kind=='V'?
+                  (float)g_ascii_strtod(gtk_combo_box_get_active_id(
+                     GTK_COMBO_BOX(speech_choice)),NULL):
+                  (float)gtk_spin_button_get_value(GTK_SPIN_BUTTON(level))};
             g_strlcpy(req.property,kind=='L'?"ceiling":
                kind=='N'?"level":"threshold",sizeof(req.property));
             rr_audio_utility_request(&req);
