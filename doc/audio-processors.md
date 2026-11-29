@@ -295,6 +295,33 @@ block with typed audio/control pins and connect the DSP's input and output
 to live graph edges. This C DSP API alone does not create a functioning
 Add-menu item.
 
+### Adaptive CNG and limiter/clipper DSP
+
+An inline squelch/noise gate can optionally follow the recent level of the
+audio it actually passed. With CNG enabled, its `rr_audio_inline_gate_t`
+tracks open-gate PCM power using a 1.2-second smoothing time, holds the value
+when closed, and targets **15 dB below recent input RMS** by default. The
+offset is configurable from 3 to 36 dB. The generator compensates for its
+own low-pass shaping and caps its amplitude at -18 dBFS by default; this is a
+safety ceiling, *not* the usual operating noise level. If no valid history
+exists yet, it uses the existing configured static level. CNG always remains
+an opt-in feature.
+
+A new `rr_audio_limiter_t` offers three modes: linked stereo instantaneous
+sample-peak limiting with configurable release, hard clipping, and a smooth
+soft clipper (`tanh`). Threshold is -40..0 dBFS, with a default -1 dBFS
+limiter ceiling. These operate on mono or stereo normalized float PCM and
+support in-place processing. The limiter has **no lookahead or oversampling**;
+it is not a true-peak broadcast limiter and cannot prevent reconstructed
+inter-sample overs.
+
+Regression assertions cover quiet/loud adaptive CNG and holding the tracked
+level through silence, stereo-linked limiting, release, and hard/soft clipping.
+
+**Graph wiring remains outstanding:** an actual persistent Limiter/Clipper
+node with PCM IN/OUT pins, its settings, and rate-adaptation edges still
+needs adding to the patchbay; the DSP function alone is not such a node.
+
 ### Comfort noise and squelch
 
 The GTK-independent `rrclient/audio.processors.c` now contains a reusable
