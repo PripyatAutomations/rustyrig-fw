@@ -7,6 +7,7 @@
 #include <rrclient/logic.model.h>
 #include <rrclient/audio.h>
 #include <rrclient/local.modem.h>
+#include <rrclient/audio.blocks.h>
 #include <rrclient/database.h>
 #include <rrclient/gtk/gtk.graph.h>
 #include "gtk.wire-sag.h"
@@ -149,6 +150,17 @@ static gboolean output_hit(double x,double y,char out[RR_CONTROL_NAME_LEN]) {
          char id[64];
          g_snprintf(id,sizeof(id),"modem%u.ptt",i);
          if (source_position(id,&sx,&sy,callback_user) && hypot(x-sx,y-sy)<15.) {
+            g_strlcpy(out,id,RR_CONTROL_NAME_LEN);
+            return TRUE;
+         }
+      }
+      for(unsigned i=1;i<=RR_AUDIO_UTILITY_MAX;i++) {
+         rr_audio_utility_info_t info;
+         if(!rr_audio_utility_get(i,&info) || info.kind!='V') { continue; }
+         char id[64];
+         g_snprintf(id,sizeof(id),"proc.utility.%u",i);
+         if(source_position(id,&sx,&sy,callback_user) &&
+            hypot(x-sx,y-sy)<connection_snap_radius) {
             g_strlcpy(out,id,RR_CONTROL_NAME_LEN);
             return TRUE;
          }
