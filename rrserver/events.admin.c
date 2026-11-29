@@ -115,6 +115,19 @@ static void admin_pa_sink(pa_context *ctx,const pa_sink_info *info,
    dict_free(row);
 }
 static void admin_audio_devices_list(rrconn_t *client) {
+   /* The protocol event thread also services radio controls. Never stall
+    * an active transmission while probing the host Pulse socket. */
+   if (whos_talking()) {
+      dict *busy=dict_new();
+      rrserver_admin_send(client,"audio-devices","begin",NULL);
+      if (busy) {
+         dict_add(busy,"message","Device enumeration deferred while a radio is transmitting");
+         dict_add_bool(busy,"complete",false);
+         rrserver_admin_send(client,"audio-devices","end",busy);
+         dict_free(busy);
+      }
+      return;
+   }
    rr_admin_pa_scan_t scan={.client=client};
    pa_mainloop *loop=pa_mainloop_new();
    pa_context *context=loop?pa_context_new(pa_mainloop_get_api(loop),
@@ -123,7 +136,7 @@ static void admin_audio_devices_list(rrconn_t *client) {
    /* No autospawn: root/system daemons must not create an unexpected
     * per-user PulseAudio daemon merely because an admin opened the tab. */
    if(context && pa_context_connect(context,NULL,PA_CONTEXT_NOAUTOSPAWN,NULL)>=0) {
-      gint64 deadline=g_get_monotonic_time()+1500000;
+      gint64 deadline=g_get_monotonic_time()+500000;
       while(g_get_monotonic_time()<deadline) {
          pa_mainloop_iterate(loop,0,NULL);
          pa_context_state_t state=pa_context_get_state(context);
@@ -140,7 +153,7 @@ static void admin_audio_devices_list(rrconn_t *client) {
       else { scan.failed=TRUE; }
       if(sinks) { scan.pending++;pa_operation_unref(sinks); }
       else { scan.failed=TRUE; }
-      gint64 deadline=g_get_monotonic_time()+1500000;
+      gint64 deadline=g_get_monotonic_time()+500000;
       while(scan.pending && g_get_monotonic_time()<deadline) {
          pa_mainloop_iterate(loop,0,NULL);
          if(pa_context_get_state(context)!=PA_CONTEXT_READY) {
