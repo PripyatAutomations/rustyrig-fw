@@ -2462,7 +2462,7 @@ void connman_autoconnect(void) {
    GHashTable *queued=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
    if (list && *list) {
       char *save=NULL;
-      for(char *name=strtok_r(list,", \\t",&save);name;name=strtok_r(NULL,", \\t",&save)) {
+      for(char *name=strtok_r(list,", \t",&save);name;name=strtok_r(NULL,", \t",&save)) {
          if (get_server_property(name,"server.url") &&
              *get_server_property(name,"server.url")) {
             g_hash_table_add(queued,g_strdup(name));
