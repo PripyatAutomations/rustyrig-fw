@@ -6,6 +6,9 @@ $(error Installed librustyui-curses development headers/library required for rrc
 endif
 endif
 CFLAGS_RRCLI += $(shell $(RUSTYUI_PKG_CONFIG) --cflags librustyui-curses 2>/dev/null)
+# Soundboard GSubprocess/GInputStream live in libgio (core, not GTK).
+CFLAGS_RRCLI += $(shell pkg-config --cflags gio-2.0)
+LDFLAGS_RRCLI += $(shell pkg-config --libs gio-2.0)
 RRCLIENT_UI_LIBS := $(shell $(RUSTYUI_PKG_CONFIG) --libs librustyui-curses 2>/dev/null)
 # Fail before compiling if the installed backend metadata is broken.
 ifeq ($(filter clean distclean uninstall gmatrix-clean,$(MAKECMDGOALS)),)
