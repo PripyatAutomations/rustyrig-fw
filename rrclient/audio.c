@@ -622,14 +622,31 @@ bool audio_local_rx_start(const char *id) {
 }
 
 bool audio_local_rx_push_pcm(const char *id, const void *interleaved, size_t frames) {
-   /* A soundboard's mono pin can also feed independently patched speaker
-    * mixers; a route to rx.mix must not be its only possible destination. */
-   if(id && g_str_has_prefix(id,"soundboard.") && interleaved && frames) {
+   /* A patched secondary mixer takes source-native PCM. Each mixer owns
+    * its own producer-side FIR into its selected output clock; do not
+    * downsample HQ sources through the 16 kHz legacy RX bus first. */
+   rr_audio_engine_t *source_engine=id?audio_stream_engine(id):NULL;
+   rr_pcm_stream_format_t source_format={0};
+   if(id && interleaved && frames && source_engine &&
+      rr_audio_engine_stream_format(source_engine,id,&source_format)) {
       for(unsigned i=0;i<extra_audio_count;i++) {
          rr_client_extra_audio_t *ep=&extra_audio[i];
          if(ep->capture || !ep->mixer || !ep->sources ||
-            !g_hash_table_contains(ep->sources,id)) {
-            continue;
+            !g_hash_table_contains(ep->sources,id)) { continue; }
+         rr_pcm_stream_format_t registered={0};
+         if(rr_audio_engine_stream_format(ep->mixer,id,&registered) &&
+            (registered.sample_rate_hz!=source_format.sample_rate_hz ||
+             registered.channels!=source_format.channels ||
+             registered.format!=source_format.format)) {
+            rr_audio_engine_remove_stream(ep->mixer,id);
+            memset(&registered,0,sizeof(registered));
+         }
+         if(!registered.sample_rate_hz) {
+            if(!rr_audio_engine_add_stream_format(ep->mixer,id,&source_format)) {
+               continue;
+            }
+            rr_audio_engine_route(ep->mixer,id,
+               (char)GPOINTER_TO_INT(g_hash_table_lookup(ep->sources,id)));
          }
          rr_audio_engine_push_pcm(ep->mixer,id,interleaved,frames);
       }
@@ -1500,10 +1517,15 @@ static bool audio_extra_mixer_enable(rr_client_extra_audio_t *ep) {
    if (!engine) { return false; }
    if (ep->sources) {
       GHashTableIter iter;gpointer key,value;
-      const rr_pcm_stream_format_t format={16000,1,RR_PCM_S16LE};
+      const rr_pcm_stream_format_t legacy={16000,1,RR_PCM_S16LE};
       g_hash_table_iter_init(&iter,ep->sources);
       while(g_hash_table_iter_next(&iter,&key,&value)) {
-         if (rr_audio_engine_add_stream_format(engine,key,&format)) {
+         rr_pcm_stream_format_t format=legacy;
+         rr_audio_engine_t *owner=audio_stream_engine((const char *)key);
+         if(owner) {
+            rr_audio_engine_stream_format(owner,(const char *)key,&format);
+         }
+         if(rr_audio_engine_add_stream_format(engine,key,&format)) {
             rr_audio_engine_route(engine,key,(char)GPOINTER_TO_INT(value));
          }
       }
@@ -4844,9 +4866,21 @@ static void audio_control_request(const rr_event_message_t *message, void *unuse
                   }
                   g_hash_table_replace(ep->sources,g_strdup(source),
                      GINT_TO_POINTER((gint)req->output));
-                  const rr_pcm_stream_format_t fmt={16000,1,RR_PCM_S16LE};
-                  rr_audio_engine_add_stream_format(ep->mixer,source,&fmt);
-                  rr_audio_engine_route(ep->mixer,source,req->output);
+                  rr_pcm_stream_format_t fmt={16000,1,RR_PCM_S16LE};
+                  rr_audio_engine_t *owner=audio_stream_engine(source);
+                  if(owner) {
+                     rr_audio_engine_stream_format(owner,source,&fmt);
+                  }
+                  rr_pcm_stream_format_t registered={0};
+                  if(rr_audio_engine_stream_format(ep->mixer,source,&registered) &&
+                     (registered.sample_rate_hz!=fmt.sample_rate_hz ||
+                      registered.channels!=fmt.channels ||
+                      registered.format!=fmt.format)) {
+                     rr_audio_engine_remove_stream(ep->mixer,source);
+                  }
+                  if(rr_audio_engine_add_stream_format(ep->mixer,source,&fmt)) {
+                     rr_audio_engine_route(ep->mixer,source,req->output);
+                  }
                   audio_extra_activate(ep);
                   event_emit("client.audio.route.changed",NULL,NULL);
                }
