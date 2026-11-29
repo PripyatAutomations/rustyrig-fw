@@ -79,6 +79,7 @@ static void receiver_free(gpointer value) {
    g_free(r->hardware);
    g_free(r->grid);
    g_free(r->profile);
+   g_free(r->profile_summary);
    g_free(r->properties);
    g_free(r->local_state);
    g_free(r->local_reason);
@@ -491,6 +492,52 @@ static bool directory_url_allowed(const char *url) {
    return ok;
 }
 
+/* A server may expose unrelated 80m, 2m and broadcast profiles.
+ * Store separate named passbands, never pretend they form a tunable range.
+ * Profiles without an explicit identifier are informational only; their
+ * display name is NOT a valid OpenWebRX selectprofile ID. */
+static char *profile_summary(dict *json,const char *prefix,int *total) {
+   GString *summary=g_string_sized_new(192);
+   *total=0;
+   for(unsigned i=0;i<64;i++) {
+      char key[180],base[140];
+      g_snprintf(base,sizeof(base),"%s.profiles[%u]",prefix,i);
+      g_snprintf(key,sizeof(key),"%s.name",base);
+      if(dict_get_type(json,key)==VAL_END) { break; }
+      const char *name=dict_get(json,key,"Profile");
+      g_snprintf(key,sizeof(key),"%s.center_freq",base);
+      long long center=dict_get_llong(json,key,0);
+      g_snprintf(key,sizeof(key),"%s.sample_rate",base);
+      long long span=dict_get_llong(json,key,0);
+      if(span<=0) {
+         g_snprintf(key,sizeof(key),"%s.samp_rate",base);
+         span=dict_get_llong(json,key,0);
+      }
+      if(center<=0 || span<=0 || span>1000000000LL || center<span/2) {
+         continue;
+      }
+      g_snprintf(key,sizeof(key),"%s.id",base);
+      const char *id=dict_get(json,key,"");
+      char *safe_name=field(json,"invalid");
+      g_free(safe_name);
+      char *valid=g_utf8_make_valid(name,-1);
+      for(char *p=valid;*p;p++) {
+         if((unsigned char)*p<32 || *p==127) { *p=' '; }
+      }
+      if(summary->len) { g_string_append_c(summary,'\n'); }
+      g_string_append_printf(summary,"%.*s: %.6f–%.6f MHz",
+         70,valid,(double)(center-span/2)/1000000.0,
+         (double)(center+span/2)/1000000.0);
+      if(id && *id && strlen(id)<160 &&
+         strspn(id,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-|.")==strlen(id)) {
+         g_string_append_printf(summary," (profile %s)",id);
+      }
+      g_free(valid);
+      (*total)++;
+   }
+   return g_string_free(summary,FALSE);
+}
+
 static GPtrArray *parse_kiwi(const char *data, size_t length) {
    if (!data || !length || length > DIRECTORY_MAX_BODY || memchr(data, 0, length)) {
       return NULL;
@@ -582,6 +629,14 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
          r->high_hz = high;
       }
       r->properties = receiver_properties(json, prefix);
+      if(!strcmp(r->driver,"openwebrx")) {
+         r->profile_summary=profile_summary(json,prefix,&r->profile_count);
+         if(r->profile_count>1) {
+            /* Do not advertise disjoint hardware profiles as one VFO range. */
+            r->low_hz=0;
+            r->high_hz=0;
+         }
+      }
       char *description = entry_field(json, prefix, "description");
 
       if (!*description) {
