@@ -461,6 +461,42 @@ be passed to mutable parameters. Host-native functions retain their existing
 value-copy API. Nested member mutation and recursively enforced const are not
 yet supported, nor is a cyclic tracing GC. See below for available statistics.
 
+## While loops
+
+Condition-controlled loops use a parenthesized condition and mandatory
+braces. RustyScript re-evaluates the condition before each iteration.
+
+```c
+int slot = 1
+while (slot <= 8) {
+    log.info(string.str(slot))
+    slot++
+}
+```
+
+A `return` exits an enclosing function or handler, including from
+inside a loop. `break` exits the innermost while loop; `continue`
+skips the rest of that loop body and rechecks its condition.
+Both keywords are invalid outside a while loop. RustyScript intentionally
+has no `for` loop.
+
+Each while loop defaults to a limit of **1,000 iterations**. A script
+requiring more can declare an override at the top of its source file,
+before any script code:
+
+```c
+// rustyscript: while_limit=5000
+```
+
+A leading `# rustyscript: while_limit=5000` is also accepted.
+The allowed range is **1–1,000,000**. Zero, overflow, unknown or
+duplicate directives reject the new script; the last successfully loaded
+version remains available. The limit applies independently to each while
+loop, not as one lifetime-wide counter. A failing loop reports its limit.
+
+Declarations currently use function-level scope, so initialize repeatedly
+updated loop variables outside the body.
+
 ## Mutation operators
 
 RustyScript supports `++` and `--` in prefix and postfix forms,

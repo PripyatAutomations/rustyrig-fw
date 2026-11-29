@@ -93,12 +93,13 @@ const rr_gtk_graph_port_t *rr_gtk_graph_threshold_ports(guint *count) {
 }
 
 const rr_gtk_graph_port_t *rr_gtk_graph_soundboard_ports(guint *count) {
-   /* Keep input sockets on the actual block edge so wires terminate
-    * at the same coordinates as the visible pin centers. */
+   /* Utility silhouette has a vertical wall at 9%..91% of width
+    * between 23%..77% of height. Match sockets to that real wall,
+    * not the outer rectangular bounds (which made pins float). */
    static const rr_gtk_graph_port_t ports[]={
-      {"SELECT",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,0.,75.},
-      {"TRIGGER",RR_GTK_GRAPH_SIGNAL_BOOLEAN,FALSE,0.,96.},
-      {"MONO OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,150.,75.}
+      {"SELECT",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,14.4,54.},
+      {"TRIGGER",RR_GTK_GRAPH_SIGNAL_BOOLEAN,FALSE,14.4,77.},
+      {"MONO OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,66.}
    };
    if(count) { *count=G_N_ELEMENTS(ports); }
    return ports;

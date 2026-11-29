@@ -59,6 +59,7 @@ static void routing_compact_sync(void);
 static void routing_compact_draw(cairo_t *cr);
 static gboolean routing_compact_hit(double x, double y, gboolean double_click);
 static gboolean routing_delete_selected(void);
+static void routing_context_append_actions(GtkWidget *menu,const char *target);
 static gboolean routing_compact_drag_motion(double x, double y);
 static gboolean routing_compact_drag_release(double x, double y);
 static void routing_compact_restore(void);
@@ -214,10 +215,20 @@ static gboolean routing_marks_release_event(GdkEventButton *e) {
    return TRUE;
 }
 
+static void routing_select_all_blocks(void);
 static gboolean routing_marks_key(GtkWidget *w, GdkEventKey *e, gpointer unused) {
    (void)w;
    (void)unused;
-
+   if ((e->state & GDK_CONTROL_MASK) &&
+       (e->keyval==GDK_KEY_a || e->keyval==GDK_KEY_A)) {
+      routing_select_all_blocks();
+      return TRUE;
+   }
+   if (e->keyval==GDK_KEY_Escape) {
+      routing_graph_clear_selection();
+      graph_canvas_update_size();
+      return TRUE;
+   }
    if (!routing_marks) {
       return FALSE;
    }
@@ -2161,6 +2172,7 @@ static gboolean graph_drag_mixer, graph_drag_moved;
 static gint graph_drag_modem_target = -1;
 static gboolean graph_drag_tx_mix;
 static gint graph_drag_tx_mix_channel;
+static gint graph_drag_dest_channel; /* 0 L, 1 R, 2 both */
 static gint graph_drag_rig_target = -1;
 static gint graph_drag_lv2_target = -1;
 static gboolean graph_drag_lv2_output, graph_drag_lv2_tx;
@@ -2269,6 +2281,16 @@ static gboolean routing_source_can_feed_mix(const rr_ag_view_node_t *source,
 }
 
 /* Audio sources can be dragged to modem RX inputs, and modem inputs can be dragged back to a source. The modem path ignores speaker L/R routing. */
+/* Mono output dropped on a stereo input: top=L, middle=both,
+ * bottom=R. The center is deliberately wide enough to select at zoom. */
+static gint routing_mono_stereo_drop(double local_y) {
+   if(local_y<65.5) { return 0; }
+   if(local_y>73.5) { return 1; }
+   return 2;
+}
+static double routing_stereo_drop_y(gint channel) {
+   return channel==2?69.5:channel==1?79.:60.;
+}
 static gboolean routing_drag_target(double x, double y, gint *source_index, double *snap_x, double *snap_y) {
    if (!graph_snapshot || graph_drag_channel < 0) {
       return FALSE;
@@ -2300,6 +2322,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
    graph_drag_modem_target = -1;
    graph_drag_tx_mix = FALSE;
    graph_drag_tx_mix_channel = 0;
+   graph_drag_dest_channel = 0;
    graph_drag_rig_target = -1;
    graph_drag_lv2_target = -1;
    graph_drag_lv2_output = graph_drag_lv2_tx = FALSE;
@@ -2403,10 +2426,16 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
          if(from_numeric && !g_str_has_prefix(node->id,"osc.") &&
             !g_str_has_prefix(node->id,"soundboard."))continue;
          if(reverse_numeric && !g_str_has_prefix(node->id,"control."))continue;
-         const double px=routing_node_x(node)+(reverse_numeric?RR_GTK_GRAPH_NODE_W:0);
+         const gboolean soundboard_target=g_str_has_prefix(node->id,"soundboard.");
+         guint ports_count=0;
+         const rr_gtk_graph_port_t *ports=soundboard_target?
+            rr_gtk_graph_soundboard_ports(&ports_count):NULL;
+         const double px=routing_node_x(node)+
+            (reverse_numeric?RR_GTK_GRAPH_NODE_W:(ports?ports[0].x:0.));
          if(from_numeric) {
-            for(unsigned p=0;p<(g_str_has_prefix(node->id,"soundboard.")?1u:3u);p++) {
-               const double py=routing_node_y(node)+55.+19.*p;
+            for(unsigned p=0;p<(soundboard_target?1u:3u);p++) {
+               const double py=routing_node_y(node)+
+                  (ports?ports[0].y:55.+19.*p);
                const double distance=hypot(x-px,y-py);
                if(distance<closest) {
                   closest=distance;graph_drag_numeric_target=(gint)i;
@@ -2474,6 +2503,14 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
          continue;
       }
       gint dest_channel = graph_drag_channel;
+      /* Destination-side selection applies only when dragging the output
+       * of a mono block to stereo inputs. Reverse drags retain their pin. */
+      const gboolean mono_stereo_drop=!graph_drag_mixer &&
+         origin_node->channels==1 && n->channels==2 &&
+         (n->type==RR_AG_MIXER || to_lv2);
+      if(mono_stereo_drop) {
+         dest_channel=routing_mono_stereo_drop(y-routing_node_y(n));
+      }
 
       if (tx_input && !from_tx_mix && !from_modem_tx) {
          /* The microphone is mono but each TX mixer destination ear is
@@ -2484,10 +2521,12 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       if (lv2_reverse_output) {
          dest_channel=graph_drag_channel;
       } else if (lv2_output || (to_lv2 && n->channels == 2)) {
-         /* Independently patch L/R stereo destinations, including a mono
-          * source dragged to only the right input. */
-         double ny0 = routing_node_y(n);
-         dest_channel = fabs(y - ny0 - 79.) < fabs(y - ny0 - 60.) ? 1 : 0;
+         /* Stereo sources remain pinned to L/R. Mono outputs may choose
+          * the center to patch both independent destination inputs. */
+         if(!mono_stereo_drop) {
+            double ny0 = routing_node_y(n);
+            dest_channel = fabs(y - ny0 - 79.) < fabs(y - ny0 - 60.) ? 1 : 0;
+         }
       } else if (to_lv2 && n->channels == 1) {
          /* A mono processor can explicitly accept L, R or BOTH outputs
           * of a stereo effect; the core averages two attached sources. */
@@ -2512,11 +2551,12 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       double ny = routing_node_y(n) + (tx_input ?
          (from_tx_mix || from_soundboard ? 68. : (from_mic ? (dest_channel ? 79. : 60.) : 60.)) : (rig_target || rig_reverse) ?
          (graph_drag_channel ? RR_GTK_GRAPH_NODE_H - 16. : 68.) :
-         lv2_connection ? (lv2_reverse_output ? (n->channels==2 ? (source_channel?79.:60.) : 68.) : lv2_output ? (dest_channel ? 79. : 60.) :
+         lv2_connection ? (lv2_reverse_output ? (n->channels==2 ? (source_channel?79.:60.) : 68.) : lv2_output ? routing_stereo_drop_y(dest_channel) :
             (to_lv2 && n->channels == 2) ?
-            (dest_channel ? 79. : 60.) :
+            routing_stereo_drop_y(dest_channel) :
             (lv2_reverse_input && n->channels == 2) ?
-            (source_channel ? 79. : 60.) : 68.) : modem_connection ? (from_modem ? 60. : 68.) : (graph_drag_channel ? 79. : 60.));
+            (source_channel ? 79. : 60.) : 68.) : modem_connection ? (from_modem ? 60. : 68.) :
+            (mono_stereo_drop?routing_stereo_drop_y(dest_channel):(graph_drag_channel ? 79. : 60.)));
       double dist = hypot(x - nx, y - ny);
 
       if (dist >= best) {
@@ -2531,6 +2571,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       graph_drag_modem_target = modem_connection ? (gint) (from_modem ? modem_slot : target_slot) : -1;
       graph_drag_rig_target = rig_target ? (gint) i : rig_reverse ? origin : -1;
       graph_drag_tx_mix = tx_input;
+      graph_drag_dest_channel=mono_stereo_drop?dest_channel:graph_drag_channel;
       if (tx_input)
          graph_drag_tx_mix_channel = from_tx_mix ? graph_drag_channel : dest_channel;
 
@@ -2694,7 +2735,13 @@ static void soundboard_trigger_draw(cairo_t *cr) {
       if(sscanf(node->id,"soundboard.%u",&slot)!=1 ||
          slot<1 || slot>RR_SOUNDBOARD_MAX) { continue; }
       const char *source=soundboard_trigger_sources[slot-1];
-      double x0=0.,y0=0.,x1=routing_node_x(node),y1=routing_node_y(node)+85.;
+
+      guint count=0;
+      const rr_gtk_graph_port_t *ports=rr_gtk_graph_soundboard_ports(&count);
+      if(count<2) { continue; }
+      double x0=0.,y0=0.;
+      double x1=routing_node_x(node)+ports[1].x;
+      double y1=routing_node_y(node)+ports[1].y;
       if((gint)slot==soundboard_trigger_drag) {
          x0=soundboard_trigger_x;
          y0=soundboard_trigger_y;
@@ -2719,7 +2766,11 @@ static gint soundboard_trigger_hit(double x,double y) {
       unsigned slot=0;
       if(sscanf(node->id,"soundboard.%u",&slot)!=1 ||
          slot<1 || slot>RR_SOUNDBOARD_MAX) { continue; }
-      if(hypot(x-routing_node_x(node),y-routing_node_y(node)-85.)<=routing_pin_radius()) {
+      guint count=0;
+      const rr_gtk_graph_port_t *ports=rr_gtk_graph_soundboard_ports(&count);
+      if(count>1 &&
+         hypot(x-routing_node_x(node)-ports[1].x,
+               y-routing_node_y(node)-ports[1].y)<=routing_pin_radius()) {
          return (gint)slot;
       }
    }
@@ -2878,6 +2929,20 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          continue;
       }
 
+      /* A mono pin can feed both destination ears. Represent each
+       * destination wire separately, even when the graph has one link
+       * whose destination channel mask is stereo. */
+      if ((link->src_channels==RR_AG_CHANNEL_LEFT) &&
+          (link->dst_channels==RR_AG_CHANNEL_STEREO)) {
+         for(guint channel=0;channel<2;channel++) {
+            edges[edge_count++]=(rr_gtk_graph_edge_t){
+               .from=link->src,.to=link->dst,.kind=kind,
+               .src_pin=RR_GTK_GRAPH_PIN_LEFT,
+               .dst_pin=channel?RR_GTK_GRAPH_PIN_RIGHT:RR_GTK_GRAPH_PIN_LEFT
+            };
+         }
+         continue;
+      }
       if (link->src_channels & RR_AG_CHANNEL_LEFT) {
          edges[edge_count++] = (rr_gtk_graph_edge_t) {
             .from=link->src,.to=link->dst,.kind=kind,
@@ -3557,15 +3622,6 @@ static void routing_block_action(GtkMenuItem *item, gpointer unused) {
    }
 }
 
-static void routing_block_remove_item(GtkWidget *menu,const char *id) {
-   if(!routing_block_removable(id)) { return; }
-   GtkWidget *item=gtk_menu_item_new_with_label("Remove");
-   gtk_widget_set_size_request(item,-1,44);
-   g_object_set_data_full(G_OBJECT(item),"routing-block-id",g_strdup(id),g_free);
-   g_object_set_data(G_OBJECT(item),"routing-block-action",GUINT_TO_POINTER(4));
-   g_signal_connect(item,"activate",G_CALLBACK(routing_block_action),NULL);
-   gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
-}
 static void routing_block_menu_items(GtkWidget *menu, const char *id, gboolean disconnect) {
    static const char *labels[] = {
       "Properties…", "Auto Place", "Reset Saved Position", "Disconnect All"
@@ -3589,6 +3645,14 @@ static void routing_soundboard_open_menu(GtkMenuItem *item,gpointer unused) {
    unsigned slot=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"soundboard-slot"));
    if(slot>=1 && slot<=RR_SOUNDBOARD_MAX) {
       routing_soundboard_panel(slot,FALSE);
+   }
+}
+/* Always offer a native setup panel even when an autoloaded script fails. */
+static void routing_soundboard_native_menu(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   unsigned slot=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"soundboard-slot"));
+   if(slot>=1 && slot<=RR_SOUNDBOARD_MAX) {
+      gtk_soundboard_open(slot,FALSE);
    }
 }
 static gboolean routing_utility_dialog(char kind,unsigned existing);
@@ -3646,6 +3710,11 @@ static gboolean routing_common_block_menu(GdkEventButton *event, double x, doubl
             g_signal_connect(open,"activate",
                G_CALLBACK(routing_soundboard_open_menu),NULL);
             gtk_menu_shell_append(GTK_MENU_SHELL(menu),open);
+            GtkWidget *native=gtk_menu_item_new_with_label("Open native soundboard controls…");
+            g_object_set_data(G_OBJECT(native),"soundboard-slot",GUINT_TO_POINTER(slot));
+            g_signal_connect(native,"activate",
+               G_CALLBACK(routing_soundboard_native_menu),NULL);
+            gtk_menu_shell_append(GTK_MENU_SHELL(menu),native);
          }
       }
       if(g_str_has_prefix(n->id,"osc.")) {
@@ -3657,10 +3726,8 @@ static gboolean routing_common_block_menu(GdkEventButton *event, double x, doubl
             gtk_menu_shell_append(GTK_MENU_SHELL(menu),configure);
          }
       }
-      if(routing_block_removable(n->id)) {
-         gtk_menu_shell_append(GTK_MENU_SHELL(menu),gtk_separator_menu_item_new());
-         routing_block_remove_item(menu,n->id);
-      }
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),gtk_separator_menu_item_new());
+      routing_context_append_actions(menu,n->id);
       g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
       gtk_widget_show_all(menu);
       gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *) event);
@@ -3669,20 +3736,6 @@ static gboolean routing_common_block_menu(GdkEventButton *event, double x, doubl
    }
 
    return FALSE;
-}
-
-static void routing_serial_menu_action(GtkMenuItem *item, gpointer unused) {
-   (void)unused;
-   unsigned slot = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item), "slot"));
-   unsigned action = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item), "action"));
-
-   if (slot >= RR_SERCOM_VRIG_MAX) {
-      return;
-   }
-
-   (void)action;
-   rr_vrig_block_request(&(rr_vrig_block_request_t){.slot=slot,.create=FALSE});
-   routing_queue();
 }
 
 static void routing_serial_wire_remove(GtkMenuItem *item, gpointer unused) {
@@ -3771,17 +3824,10 @@ static gboolean routing_serial_context_menu(GdkEventButton *event, double x, dou
          }
          }
          gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
-         const char *labels[] = { "Remove Virtual Rig" };
 
-         for (guint action = 0 ; action < G_N_ELEMENTS(labels) ; action++) {
-            GtkWidget *item = gtk_menu_item_new_with_label(labels[action]);
-            gtk_widget_set_size_request(item, -1, 44);
-            g_object_set_data(G_OBJECT(item), "slot", GUINT_TO_POINTER(n->slot));
-            g_object_set_data(G_OBJECT(item), "action", GUINT_TO_POINTER(action));
-            g_signal_connect(item, "activate", G_CALLBACK(routing_serial_menu_action), NULL);
-            gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
-         }
       }
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),gtk_separator_menu_item_new());
+      routing_context_append_actions(menu,n->id);
       g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
       gtk_widget_show_all(menu);
       gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *) event);
@@ -3829,10 +3875,10 @@ static gboolean routing_modem_context_menu(GdkEventButton *event, double x, doub
       routing_block_menu_items(menu, n->id, FALSE);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
       const char *titles[] = {
-         "Disconnect All", "Remove Modem"
+         "Disconnect All"
       };
 
-      for (unsigned j = 0 ; j < 2 ; j++) {
+      for (unsigned j = 0 ; j < 1 ; j++) {
          GtkWidget *item = gtk_menu_item_new_with_label(titles[j]);
          g_object_set_data(G_OBJECT(item), "modem-slot", GUINT_TO_POINTER(slot));
          g_object_set_data(G_OBJECT(item), "modem-action", GUINT_TO_POINTER(j + 1));
@@ -3840,6 +3886,7 @@ static gboolean routing_modem_context_menu(GdkEventButton *event, double x, doub
          gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
       }
 
+      routing_context_append_actions(menu,n->id);
       g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
       gtk_widget_show_all(menu);
       gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *) event);
@@ -4110,28 +4157,6 @@ static GtkWidget *pipeline_page_new(void) {
 #endif
 }
 
-static void routing_lv2_remove_clicked(GtkMenuItem *item, gpointer unused) {
-   (void)unused;
-   unsigned slot = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item), "lv2-slot"));
-
-   if (!slot || slot > RR_AUDIO_EFFECT_MAX) {
-      return;
-   }
-   GtkWidget *parent = gtk_widget_get_toplevel(graph_canvas);
-   GtkWidget *dialog = gtk_message_dialog_new(GTK_IS_WINDOW(parent) ? GTK_WINDOW(parent) : NULL, GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
-      GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE, "Remove LV2 effect %u and stop its subprocess?", slot);
-   gtk_dialog_add_buttons(GTK_DIALOG(dialog), "_Cancel", GTK_RESPONSE_CANCEL, "_Remove", GTK_RESPONSE_ACCEPT, NULL);
-   gboolean remove = gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT;
-   gtk_widget_destroy(dialog);
-
-   if (remove) {
-      rr_audio_effect_request_t req = {
-         .action = 'D', .slot = slot
-      };
-      audio_request_effect_block(&req);
-   }
-}
-
 static void routing_lv2_disconnect(GtkMenuItem *item, gpointer unused) {
    (void)unused;
    guint slot = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item), "lv2-slot"));
@@ -4184,10 +4209,7 @@ static gboolean routing_lv2_context_menu(GdkEventButton *event, double gx, doubl
       }
 
       gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
-      GtkWidget *remove = gtk_menu_item_new_with_label("Remove LV2 Effect…");
-      g_object_set_data(G_OBJECT(remove), "lv2-slot", GUINT_TO_POINTER(slot));
-      g_signal_connect(remove, "activate", G_CALLBACK(routing_lv2_remove_clicked), NULL);
-      gtk_menu_shell_append(GTK_MENU_SHELL(menu), remove);
+      routing_context_append_actions(menu,node->id);
       g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
       gtk_widget_show_all(menu);
       gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *) event);
@@ -4992,6 +5014,151 @@ static gboolean routing_delete_selected(void) {
    return removed;
 }
 
+/* Shared context actions for empty space and individual blocks.
+ * Never offer multi-delete: the menu must stay safe for group selections. */
+static void routing_context_unselect(GtkMenuItem *item,gpointer unused) {
+   (void)item;
+   (void)unused;
+   routing_graph_clear_selection();
+   graph_canvas_update_size();
+}
+static void routing_context_select(GtkMenuItem *item,gpointer unused) {
+   (void)item;
+   (void)unused;
+   routing_select_all_blocks();
+}
+typedef struct {
+   const char *id;
+   gboolean found;
+} RoutingLogicLookup;
+static void routing_context_logic_lookup(const char *id,double x,double y,
+   double w,double h,gpointer data) {
+   (void)x;(void)y;(void)w;(void)h;
+   RoutingLogicLookup *lookup=data;
+   if(!strcmp(id,lookup->id)) { lookup->found=TRUE; }
+}
+static gboolean routing_context_can_delete(const char *id) {
+   if(!id || !*id) { return FALSE; }
+   if(routing_block_removable(id) ||
+      !strcmp(id,"ui.onair") || !strcmp(id,"ui.ptt") ||
+      g_str_has_prefix(id,"proc.lv2.") ||
+      g_str_has_prefix(id,"modem") ||
+      g_str_has_prefix(id,"control.")) { return TRUE; }
+   if(g_str_has_prefix(id,"serial.")) {
+      for(guint i=0;i<routing_serial_count;i++) {
+         if(!strcmp(routing_serial_nodes[i].id,id))
+            return routing_serial_nodes[i].virtual;
+      }
+   }
+   if(routing_compact_controls) {
+      for(guint i=0;i<routing_compact_controls->len;i++) {
+         routing_compact_control_t *c=g_ptr_array_index(routing_compact_controls,i);
+         if(!strcmp(c->uuid,id)) { return TRUE; }
+      }
+   }
+   RoutingLogicLookup lookup={id,FALSE};
+   if(routing_logic_visible) {
+      rr_logic_canvas_foreach_block(routing_context_logic_lookup,&lookup);
+   }
+   return lookup.found;
+}
+static void routing_context_delete(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   const char *target=g_object_get_data(G_OBJECT(item),"routing-delete-id");
+   guint selected=graph_selection?g_hash_table_size(graph_selection):0;
+   if(selected>1) { return; }
+   if(!target && selected==1) {
+      GHashTableIter it;
+      gpointer key;
+      g_hash_table_iter_init(&it,graph_selection);
+      if(g_hash_table_iter_next(&it,&key,NULL)) { target=key; }
+   }
+   if(!routing_context_can_delete(target)) { return; }
+   char *id=g_strdup(target);
+   GtkWidget *top=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
+   GtkWidget *dialog=gtk_message_dialog_new(GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,GTK_MESSAGE_WARNING,
+      GTK_BUTTONS_NONE,"Delete routing block %s?",id);
+   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
+      "This removes the block and its connections. This cannot be undone.");
+   gtk_dialog_add_buttons(GTK_DIALOG(dialog),"_Cancel",GTK_RESPONSE_CANCEL,
+      "_Delete",GTK_RESPONSE_ACCEPT,NULL);
+   gboolean confirmed=gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT;
+   gtk_widget_destroy(dialog);
+   if(!confirmed || (graph_selection && g_hash_table_size(graph_selection)>1)) {
+      g_free(id);
+      return;
+   }
+   unsigned slot=0;
+   char tail=0;
+   if(routing_block_removable(id)) {
+      /* The existing block callback owns core requests and persistence. */
+      GtkWidget *proxy=gtk_menu_item_new();
+      g_object_set_data_full(G_OBJECT(proxy),"routing-block-id",g_strdup(id),g_free);
+      g_object_set_data(G_OBJECT(proxy),"routing-block-action",GUINT_TO_POINTER(4));
+      routing_block_action(GTK_MENU_ITEM(proxy),NULL);
+      gtk_widget_destroy(proxy);
+   } else if(sscanf(id,"proc.lv2.%u%c",&slot,&tail)==1 &&
+             slot>=1 && slot<=RR_AUDIO_EFFECT_MAX) {
+      audio_request_effect_block(&(rr_audio_effect_request_t){.action='D',.slot=slot});
+      routing_queue();
+   } else if(sscanf(id,"modem%u.",&slot)==1 &&
+             slot>=1 && slot<=RR_LOCAL_MODEM_MAX) {
+      rr_local_modem_request(&(rr_local_modem_request_t){
+         .action=RR_LOCAL_MODEM_STOP,.slot=slot
+      });
+      routing_queue();
+   } else if(g_str_has_prefix(id,"serial.")) {
+      for(guint i=0;i<routing_serial_count;i++) {
+         if(!strcmp(routing_serial_nodes[i].id,id) &&
+            routing_serial_nodes[i].virtual) {
+            rr_vrig_block_request(&(rr_vrig_block_request_t){
+               .slot=routing_serial_nodes[i].slot,.create=FALSE
+            });
+            routing_queue();
+            break;
+         }
+      }
+   } else {
+      /* Reuse the existing logic, compact-widget, ON AIR/PTT delete path. */
+      routing_graph_clear_selection();
+      routing_graph_select(id,TRUE);
+      routing_delete_selected();
+   }
+   routing_graph_clear_selection();
+   graph_canvas_update_size();
+   g_free(id);
+}
+static void routing_context_append_actions(GtkWidget *menu,const char *target) {
+   GtkWidget *all=gtk_menu_item_new_with_label("Select All Blocks (Ctrl+A)");
+   g_signal_connect(all,"activate",G_CALLBACK(routing_context_select),NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),all);
+   GtkWidget *none=gtk_menu_item_new_with_label("Unselect All Blocks (Esc)");
+   gtk_widget_set_sensitive(none,graph_selection && g_hash_table_size(graph_selection)>0);
+   g_signal_connect(none,"activate",G_CALLBACK(routing_context_unselect),NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),none);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),gtk_separator_menu_item_new());
+   GtkWidget *del=gtk_menu_item_new_with_label("Delete Block…");
+   guint selected=graph_selection?g_hash_table_size(graph_selection):0;
+   const char *id=target;
+   if(!id && selected==1) {
+      GHashTableIter it;
+      gpointer key;
+      g_hash_table_iter_init(&it,graph_selection);
+      if(g_hash_table_iter_next(&it,&key,NULL)) { id=key; }
+   }
+   gtk_widget_set_sensitive(del,selected<=1 && routing_context_can_delete(id));
+   if(target) {
+      g_object_set_data_full(G_OBJECT(del),"routing-delete-id",g_strdup(target),g_free);
+   }
+   g_signal_connect(del,"activate",G_CALLBACK(routing_context_delete),NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),del);
+}
+/* Other patchbay canvases, including the logic-note layer, reuse
+ * the same guarded menu and deletion confirmation. */
+void rr_gtk_routing_append_context_actions(GtkWidget *menu,const char *id) {
+   routing_context_append_actions(menu,id);
+}
 static void routing_compact_menu_action(GtkMenuItem *item, gpointer data) {
    routing_compact_control_t *control = data;
    const char *action = g_object_get_data(G_OBJECT(item), "control-action");
@@ -5025,10 +5192,10 @@ static gboolean routing_compact_context(GtkWidget *widget, GdkEventButton *event
    }
    GtkWidget *menu = gtk_menu_new();
    const char *items[] = {
-      "Move (drag label)", "Hide", "Remove"
+      "Move (drag label)", "Hide"
    };
    const char *actions[] = {
-      "move", "hide", "delete"
+      "move", "hide"
    };
 
    for (guint i = 0 ; i < G_N_ELEMENTS(items) ; i++) {
@@ -5038,6 +5205,8 @@ static gboolean routing_compact_context(GtkWidget *widget, GdkEventButton *event
       gtk_menu_shell_append(GTK_MENU_SHELL(menu), entry);
    }
 
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),gtk_separator_menu_item_new());
+   routing_context_append_actions(menu,control->uuid);
    g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
    gtk_widget_show_all(menu);
    gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *) event);
@@ -7117,7 +7286,7 @@ static gboolean graph_link_at(double x, double y, guint *link_index, gint *chann
       for (int ch = 0 ; ch < 2 ; ch++) {
          if(link->kind==RR_AG_NUMBER && ch)continue;
          if (link->kind != RR_AG_CONTROL && link->kind!=RR_AG_NUMBER &&
-             !(link->channels & (ch ? RR_AG_CHANNEL_RIGHT : RR_AG_CHANNEL_LEFT))) {
+             !(link->dst_channels & (ch ? RR_AG_CHANNEL_RIGHT : RR_AG_CHANNEL_LEFT))) {
             continue;
          }
 
@@ -7163,7 +7332,7 @@ static gboolean routing_disconnect_link(guint index, gint channel) {
    if (!routing_link_disconnectable(link) || channel < 0 || channel > 2 ||
        (link->kind == RR_AG_NUMBER ? channel != link->control_pin :
         link->kind == RR_AG_CONTROL ? channel != 0 :
-        channel>1 || !(link->channels & (channel ? RR_AG_CHANNEL_RIGHT : RR_AG_CHANNEL_LEFT)))) {
+        channel>1 || !(link->dst_channels & (channel ? RR_AG_CHANNEL_RIGHT : RR_AG_CHANNEL_LEFT)))) {
       return FALSE;
    }
    const char *src = graph_snapshot->nodes[link->src].id;
@@ -7275,7 +7444,7 @@ static void routing_wire_remove(GtkMenuItem *item, gpointer unused) {
          link->dst >= graph_snapshot->node_count || link->kind != kind ||
          (link->kind == RR_AG_NUMBER ? ch!=link->control_pin :
           link->kind != RR_AG_CONTROL &&
-          !(link->channels & (ch ? RR_AG_CHANNEL_RIGHT : RR_AG_CHANNEL_LEFT))) ||
+          !(link->dst_channels & (ch ? RR_AG_CHANNEL_RIGHT : RR_AG_CHANNEL_LEFT))) ||
          strcmp(from, graph_snapshot->nodes[link->src].id) || strcmp(to, graph_snapshot->nodes[link->dst].id)) {
          continue;
       }
@@ -7291,6 +7460,11 @@ static gint routing_source_pin_for_link(const rr_ag_view_link_t *link,gint click
       return clicked;
    if(g_str_has_prefix(graph_snapshot->nodes[link->src].id,"osc."))
       return link->src_channels&RR_AG_CHANNEL_RIGHT?1:0;
+   /* For a single mono output the clicked source pin is always 0,
+    * but the independently removable destination may be right-only. */
+   if(link->src_channels==RR_AG_CHANNEL_LEFT &&
+      link->dst_channels==RR_AG_CHANNEL_RIGHT)
+      return 1;
    return clicked;
 }
 static gboolean routing_audio_pin_disconnect(gint hit_source,gint channel,
@@ -8234,10 +8408,10 @@ static GtkWidget *routing_add_menu_items(void) {
    routing_add_subitem(processors,"Squelch + Comfort Noise…","utility:S");
    routing_add_subitem(processors,"Speech Detector…","utility:V");
    routing_add_subitem(processors,"Limiter / Clipper…","utility:L");
-   routing_add_subitem(processors,"A/B Switch…","utility:W");
    routing_add_subitem(processors,"LV2 Effect…","effect");
    routing_add_subitem(processors,"Modem…","modem");
    GtkWidget *audio_routing=routing_add_category(audio,"Routing");
+   routing_add_subitem(audio_routing,"A/B Switch…","utility:W");
    routing_add_subitem(audio_routing,"Mixer…","mixer");
    routing_add_subitem(audio_routing,"Virtual Rig…","vrig");
 
@@ -8267,6 +8441,7 @@ static GtkWidget *routing_add_menu_items(void) {
    routing_add_subitem(misc,"Note","note");
    return menu;
 }
+static void routing_select_all_blocks(void);
 static gboolean routing_canvas_add_menu(GdkEventButton *event,double x,double y) {
    if(!event)return FALSE;
    routing_create_x=x;routing_create_y=y;
@@ -8274,6 +8449,7 @@ static gboolean routing_canvas_add_menu(GdkEventButton *event,double x,double y)
    GtkWidget *add=gtk_menu_item_new_with_label("Add");
    gtk_menu_item_set_submenu(GTK_MENU_ITEM(add),routing_add_menu_items());
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),add);
+   routing_context_append_actions(menu,NULL);
    g_signal_connect(menu,"selection-done",
                     G_CALLBACK(routing_canvas_add_menu_done),NULL);
    gtk_widget_show_all(menu);
@@ -8348,6 +8524,19 @@ static GPtrArray *group_collect(void) {
    if (onair_visible) { group_add(list,"ui.onair",GROUP_ONAIR,onair_x,onair_y,ONAIR_W,ONAIR_H); }
    if (ptt_visible) { group_add(list,"ui.ptt",GROUP_PTT,ptt_x,ptt_y,150.,70.); }
    return list;
+}
+/* Includes PCM, serial, LV2, control widgets, logic blocks, notes,
+ * PTT and ON AIR in one stable-ID selection. Drag any selected body to
+ * translate the complete layout without touching routing connections. */
+static void routing_select_all_blocks(void) {
+   GPtrArray *blocks=group_collect();
+   routing_graph_clear_selection();
+   for(guint i=0;i<blocks->len;i++) {
+      const group_block_t *block=g_ptr_array_index(blocks,i);
+      routing_graph_select(block->id,TRUE);
+   }
+   g_ptr_array_unref(blocks);
+   graph_canvas_update_size();
 }
 static group_block_t *group_hit(GPtrArray *list,double x,double y) {
    for (gint i=(gint)list->len-1;i>=0;i--) {
@@ -9476,7 +9665,11 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
 
          if (graph_drag_lv2_output) {
             req.channel=(unsigned)graph_drag_lv2_source_channel;
-            req.output = graph_drag_lv2_tx ? (graph_drag_lv2_dest_channel?'Y':'X') : (graph_drag_lv2_dest_channel?'R':'L');
+            req.output = graph_drag_lv2_tx ?
+               (graph_drag_lv2_dest_channel==2?'Z':
+                graph_drag_lv2_dest_channel==1?'Y':'X') :
+               (graph_drag_lv2_dest_channel==2?'S':
+                graph_drag_lv2_dest_channel==1?'R':'L');
          } else {
             const rr_ag_view_node_t *origin = &graph_snapshot->nodes[source_index];
             if(g_str_has_prefix(origin->id,"osc.")) {
@@ -9488,6 +9681,13 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
             } else {
                g_strlcpy(req.source, origin->id, sizeof(req.source));
             }
+         }
+         if(!graph_drag_lv2_output && graph_drag_lv2_dest_channel==2) {
+            /* Core stores inputs by channel, so two requests are two
+             * independently removable connections. */
+            req.channel=0;
+            audio_request_effect_block(&req);
+            req.channel=1;
          }
          audio_request_effect_block(&req);
          routing_queue();
@@ -9593,12 +9793,19 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
                   }
                   mask|=link->dst_channels;
                }
-               mask|=graph_drag_channel?RR_AG_CHANNEL_RIGHT:RR_AG_CHANNEL_LEFT;
+               mask|=graph_drag_dest_channel==2 ?
+                  (RR_AG_CHANNEL_LEFT|RR_AG_CHANNEL_RIGHT) :
+                  graph_drag_dest_channel==1?RR_AG_CHANNEL_RIGHT:RR_AG_CHANNEL_LEFT;
                audio_request_device_mixer(graph_drag_device_mixer,node->id,
                   mask==3?'S':mask==1?'L':'R');
                routing_queue();
             }
-         } else graph_set_channel((guint) source_index,graph_drag_channel,TRUE);
+         } else if(graph_drag_dest_channel==2) {
+            graph_set_channel((guint)source_index,0,TRUE);
+            graph_set_channel((guint)source_index,1,TRUE);
+         } else {
+            graph_set_channel((guint)source_index,graph_drag_dest_channel,TRUE);
+         }
       }
    }
    /* Plain taps do not connect/disconnect. Double-click is reserved for removal. */
@@ -9606,6 +9813,7 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
    graph_drag_modem_target = graph_drag_rig_target = -1;
    graph_drag_tx_mix = FALSE;
    graph_drag_tx_mix_channel = 0;
+   graph_drag_dest_channel = 0;
    graph_drag_lv2_target = -1;
    graph_drag_lv2_output = graph_drag_lv2_tx = FALSE;
    graph_drag_lv2_dest_channel = 0;
@@ -10123,8 +10331,8 @@ void gtk_audio_graph_present(void) {
       g_signal_connect(graph_canvas, "key-press-event", G_CALLBACK(routing_marks_key), NULL);
       gtk_widget_set_size_request(graph_canvas, 1, 1);
       gtk_widget_set_has_tooltip(graph_canvas, TRUE);
-      gtk_widget_set_tooltip_text(tools, "Shift-drag empty canvas to select enclosed blocks; Ctrl+Shift adds. "
-         "Drag selected audio blocks as a group. Middle/Alt-drag pans; wheel zooms. " "Double-click trim resets to 0 dB.");
+      gtk_widget_set_tooltip_text(tools, "Ctrl+A selects all blocks; drag any selected block to move the entire layout. "
+         "Shift-drag selects enclosed blocks; Ctrl+Shift adds. Middle/Alt-drag pans; wheel zooms. " "Double-click trim resets to 0 dB.");
       g_signal_connect(graph_canvas, "query-tooltip", G_CALLBACK(routing_graph_tooltip), NULL);
       gtk_widget_set_hexpand(graph_canvas, TRUE);
       gtk_widget_set_vexpand(graph_canvas, TRUE);
