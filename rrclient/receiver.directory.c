@@ -1357,7 +1357,7 @@ static void manual_add_request(const rr_event_message_t *message,void *unused) {
    const rr_receiver_manual_add_t *req=message->payload;
    if(!receiver_directory_add_manual(req)) {
       event_emit("client.receiver-directory.failed",NULL,
-         "Cannot add Kiwi SDR. Check its URL and credentials; password-protected receivers currently require the local bridge.");
+         "Cannot add SDR. Check its URL, selected backend and profile; Kiwi credentials require the local bridge.");
       return;
    }
    if(req->connect) {
@@ -1369,7 +1369,8 @@ static void manual_add_request(const rr_event_message_t *message,void *unused) {
          }
          rrclient_receiver_connect_room_ex(req->url,false,NULL,true);
       } else {
-         rrclient_local_bridge_connect_driver(req->url,"kiwi");
+         rrclient_local_bridge_connect_driver(req->url,
+            req->driver[0]?req->driver:"kiwi");
       }
    }
 }
