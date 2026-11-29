@@ -7,6 +7,9 @@
 #include "gtk.freqentry.h"
 #include "gtk.floating-panel.h"
 #include "gtk.scripts.h"
+#include "gtk.help.h"
+#include "gtk.fm-mode.h"
+#include "gtk.serverpick.h"
 #include "gtk.chat.h"
 #include "gtk.tabs.h"
 #include "gtk.winmgr.h"
@@ -43,7 +46,7 @@ static GtkWidget *toolbar_action_labels[RR_TOOLBAR_ACTIONS];
 static unsigned toolbar_action_count;
 static bool toolbar_titles_visible;
 static GtkWidget *toolbar_action_viewport;
-static GtkWidget *panels_toggle;
+static GtkWidget *panels_button;
 
 static void toolbar_titles_update(int available) {
    if (!GTK_IS_WIDGET(rr_main_toolbar) || available <= 0) {
@@ -309,11 +312,168 @@ static gboolean on_window_delete(GtkWidget *widget, GdkEvent *event, gpointer da
 
 static GtkWidget *rr_client_overlay;
 /* Keep this independent of panel close/minimize state: manual hiding survives leaving Status/Log until the operator toggles it back. */
-static void main_toolbar_panels_toggled(GtkToggleButton *button, gpointer unused) {
+/* The right-hand Panels button is a live registry, not a global hide
+ * switch. Build it on each opening so script-created and closed panels
+ * are represented without stale GtkWidget pointers. */
+typedef struct {
+   char *id,*title,*location;
+   gboolean visible;
+} MainPanelEntry;
+static void main_panel_entry_free(gpointer value) {
+   MainPanelEntry *entry=value;
+   g_free(entry->id);
+   g_free(entry->title);
+   g_free(entry->location);
+   g_free(entry);
+}
+static void main_panel_collect(const char *id,const char *title,
+      gboolean visible,const char *location,gpointer user) {
+   GPtrArray *panels=user;
+   MainPanelEntry *entry=g_new0(MainPanelEntry,1);
+   entry->id=g_strdup(id);
+   entry->title=g_strdup(title&&*title?title:id);
+   entry->location=g_strdup(location);
+   entry->visible=visible;
+   g_ptr_array_add(panels,entry);
+}
+static gint main_panel_compare(gconstpointer a,gconstpointer b) {
+   const MainPanelEntry *left=*(MainPanelEntry *const *)a;
+   const MainPanelEntry *right=*(MainPanelEntry *const *)b;
+   return g_utf8_collate(left->title,right->title);
+}
+static unsigned main_panel_category(const char *id) {
+   if(g_str_has_prefix(id,"soundboard") || g_str_has_prefix(id,"audio") ||
+      g_str_has_prefix(id,"af-") || g_str_has_prefix(id,"rf-") ||
+      g_str_has_prefix(id,"rig-") || g_str_has_prefix(id,"fm-") ||
+      g_str_has_prefix(id,"kiwi")) { return 0; }
+   if(g_str_has_prefix(id,"script")) { return 1; }
+   if(g_str_has_prefix(id,"server") || g_str_has_prefix(id,"tls-") ||
+      g_str_has_prefix(id,"connecting") || g_str_has_prefix(id,"supervision")) { return 2; }
+   if(g_str_has_prefix(id,"client-") || g_str_has_prefix(id,"remote-") ||
+      g_str_has_prefix(id,"file-")) { return 3; }
+   return 4;
+}
+static GtkWidget *main_panel_action(GtkWidget *menu,const char *label,
+      GCallback callback,const char *id,const char *location) {
+   GtkWidget *item=gtk_menu_item_new_with_label(label);
+   if(id) { g_object_set_data_full(G_OBJECT(item),"rr-panel-id",g_strdup(id),g_free); }
+   if(location) { g_object_set_data(G_OBJECT(item),"rr-panel-location",(gpointer)location); }
+   g_signal_connect(item,"activate",callback,NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
+   return item;
+}
+static void main_panel_visibility(GtkMenuItem *item,gpointer unused) {
    (void)unused;
-   gboolean hide = gtk_toggle_button_get_active(button);
-   rr_floating_panels_set_hidden(RR_FLOATING_HIDE_MANUAL, hide);
-   gtk_widget_set_tooltip_text(GTK_WIDGET(button), hide ? "Show previously visible floating panels" : "Temporarily hide floating panels");
+   const char *id=g_object_get_data(G_OBJECT(item),"rr-panel-id");
+   if(id) {
+      rr_floating_panel_set_visible_named(id,
+         !rr_floating_panel_visible_named(id));
+   }
+}
+static void main_panel_move(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   const char *id=g_object_get_data(G_OBJECT(item),"rr-panel-id");
+   const char *where=g_object_get_data(G_OBJECT(item),"rr-panel-location");
+   if(id && where) {
+      rr_floating_panel_set_visible_named(id,TRUE);
+      rr_floating_panel_move_named(id,where,-1,-1);
+   }
+}
+static void main_panel_open_tool(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   const char *action=g_object_get_data(G_OBJECT(item),"rr-panel-id");
+   if(!action) { return; }
+   if(!strcmp(action,"help")) { gtk_help_show(); }
+   else if(!strcmp(action,"scripts")) { gtk_scripts_open(); }
+   else if(!strcmp(action,"scripts-debugger")) { gtk_scripts_debug_open(); }
+   else if(!strcmp(action,"serverpick")) { gtk_show_server_chooser(); }
+   else if(!strcmp(action,"fm-mode")) { fm_dialog_show(); }
+   else if(!strcmp(action,"explorer")) { event_emit("client.resources.open",NULL,NULL); }
+   else if(!strcmp(action,"sdr-directory")) {
+      event_emit("client.receiver-directory.show",NULL,NULL);
+   } else if(!strcmp(action,"client-recordings")) {
+      event_emit("client.recordings.open",NULL,NULL);
+   } else if(!strcmp(action,"remote-files")) {
+      event_emit("client.files.open",NULL,NULL);
+   } else if(!strcmp(action,"audio")) { gtk_audio_graph_present(); }
+}
+static void main_panels_popup(GtkButton *button,gpointer unused) {
+   (void)unused;
+   static const char *groups[]={
+      "Radio & Audio","Scripting","Connections","Resources","Other Panels"
+   };
+   static const struct {
+      const char *id,*label;
+      unsigned group;
+   } launchers[]={
+      {"audio","Routing / Patchbay",0},
+      {"fm-mode","FM Settings",0},
+      {"scripts","Scripts Manager",1},
+      {"scripts-debugger","Script Console",1},
+      {"serverpick","Server Picker",2},
+      {"explorer","Explorer",3},
+      {"sdr-directory","Receiver Directory",3},
+      {"client-recordings","Recordings",3},
+      {"remote-files","Remote Files",3},
+      {"help","Help",4}
+   };
+   GPtrArray *panels=g_ptr_array_new_with_free_func(main_panel_entry_free);
+   rr_floating_panel_foreach(main_panel_collect,panels);
+   g_ptr_array_sort(panels,main_panel_compare);
+   GtkWidget *menu=gtk_menu_new();
+   GtkWidget *sections[G_N_ELEMENTS(groups)];
+   for(guint group=0;group<G_N_ELEMENTS(groups);group++) {
+      GtkWidget *item=gtk_menu_item_new_with_label(groups[group]);
+      sections[group]=gtk_menu_new();
+      gtk_menu_item_set_submenu(GTK_MENU_ITEM(item),sections[group]);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
+   }
+   for(guint i=0;i<panels->len;i++) {
+      const MainPanelEntry *panel=g_ptr_array_index(panels,i);
+      GtkWidget *submenu=gtk_menu_new();
+      char *label=g_strdup_printf("%s  [%s]",panel->title,
+         panel->visible?"Shown":"Hidden");
+      GtkWidget *entry=gtk_menu_item_new_with_label(label);
+      g_free(label);
+      gtk_menu_item_set_submenu(GTK_MENU_ITEM(entry),submenu);
+      gtk_menu_shell_append(GTK_MENU_SHELL(
+         sections[main_panel_category(panel->id)]),entry);
+      main_panel_action(submenu,panel->visible?"Hide":"Show",
+         G_CALLBACK(main_panel_visibility),panel->id,NULL);
+      GtkWidget *move=gtk_menu_item_new_with_label("Move to");
+      GtkWidget *places=gtk_menu_new();
+      gtk_menu_item_set_submenu(GTK_MENU_ITEM(move),places);
+      gtk_menu_shell_append(GTK_MENU_SHELL(submenu),move);
+      static const char *labels[]={"Floating","Left dock","Right dock",
+         "Top dock","Bottom dock","Top center"};
+      static const char *locations[]={"M","W","E","N","S","T"};
+      for(guint j=0;j<G_N_ELEMENTS(labels);j++) {
+         main_panel_action(places,labels[j],
+            G_CALLBACK(main_panel_move),panel->id,locations[j]);
+      }
+   }
+   for(guint i=0;i<G_N_ELEMENTS(launchers);i++) {
+      gboolean exists=FALSE;
+      for(guint j=0;j<panels->len;j++) {
+         MainPanelEntry *p=g_ptr_array_index(panels,j);
+         if(!strcmp(p->id,launchers[i].id)) {
+            exists=TRUE;
+            break;
+         }
+      }
+      if(!exists) {
+         char *label=g_strdup_printf("%s  [Not opened]",launchers[i].label);
+         main_panel_action(sections[launchers[i].group],label,
+            G_CALLBACK(main_panel_open_tool),launchers[i].id,NULL);
+         g_free(label);
+      }
+   }
+   gtk_widget_show_all(menu);
+   g_signal_connect_swapped(menu,"selection-done",
+      G_CALLBACK(gtk_widget_destroy),menu);
+   gtk_menu_popup_at_widget(GTK_MENU(menu),GTK_WIDGET(button),
+      GDK_GRAVITY_SOUTH_EAST,GDK_GRAVITY_NORTH_EAST,NULL);
+   g_ptr_array_unref(panels);
 }
 
 static void main_panels_page_switched(GtkNotebook *book, GtkWidget *page, guint number, gpointer unused) {
@@ -565,7 +725,7 @@ bool gui_init(void) {
    memset(toolbar_action_labels, 0, sizeof(toolbar_action_labels));
    toolbar_titles_visible = false;
    toolbar_action_viewport = NULL;
-   panels_toggle = NULL;
+   panels_button = NULL;
    /* Rebuilt UIs must not inherit a stale previous window's manual mask. */
    rr_floating_panels_set_hidden(RR_FLOATING_HIDE_MANUAL, FALSE);
    rr_floating_panels_set_hidden(RR_FLOATING_HIDE_TAB, FALSE);
@@ -726,24 +886,19 @@ bool gui_init(void) {
    main_toolbar_tool(rr_main_toolbar, "Recordings", "media-record-symbolic", "recordings", "Record and manage client audio recordings");
    main_toolbar_tool(rr_main_toolbar, "Scripts", "accessories-text-editor-symbolic", "scripts", "Manage RustyScript files, loading and editing");
    main_toolbar_tool(rr_main_toolbar, "Routing", "network-wired-symbolic", "audio", "Routing: Audio, control signals, serial ports, virtual rigs and DSP pipelines");
-   /* Toggle, not a window-manager hide action: it preserves panel placement and minimized tabs. The pressed state indicates manual suppression. */
-   panels_toggle = gtk_toggle_button_new();
-   GtkWidget *panels_label = gtk_label_new("Panels");
-   GtkWidget *panels_icon = gtk_image_new_from_icon_name("view-grid-symbolic", GTK_ICON_SIZE_MENU);
-   GtkWidget *panels_contents = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
-   gtk_box_pack_start(GTK_BOX(panels_contents), panels_icon, FALSE, FALSE, 0);
-   gtk_box_pack_start(GTK_BOX(panels_contents), panels_label, FALSE, FALSE, 0);
-   gtk_container_add(GTK_CONTAINER(panels_toggle), panels_contents);
-   gtk_button_set_relief(GTK_BUTTON(panels_toggle), GTK_RELIEF_NONE);
-   gtk_widget_set_tooltip_text(panels_toggle, "Temporarily hide floating panels");
-   gtk_widget_set_tooltip_text(panels_icon, "Temporarily hide floating panels");
-   gtk_widget_set_no_show_all(panels_label, TRUE);
-   gtk_widget_hide(panels_label);
-   g_signal_connect(panels_toggle, "toggled", G_CALLBACK(main_toolbar_panels_toggled), NULL);
+   /* Always-visible manager for instantiated and not-yet-opened panels. */
+   panels_button=gtk_button_new();
+   GtkWidget *panels_icon=gtk_image_new_from_icon_name(
+      "view-grid-symbolic",GTK_ICON_SIZE_MENU);
+   gtk_container_add(GTK_CONTAINER(panels_button),panels_icon);
+   gtk_button_set_relief(GTK_BUTTON(panels_button),GTK_RELIEF_NONE);
+   gtk_widget_set_tooltip_text(panels_button,
+      "Browse panels, show or hide them, and move them between docks");
+   g_signal_connect(panels_button,"clicked",G_CALLBACK(main_panels_popup),NULL);
    /* Fixed window controls, from left to right: minimize the main window, temporarily hide floating panels, and quit. Keep all three outside the
     * clipped/scrollable toolbar so the X stays reachable. */
    gtk_box_pack_start(GTK_BOX(toolbar_right), minimize, FALSE, FALSE, 0);
-   gtk_box_pack_start(GTK_BOX(toolbar_right), panels_toggle, FALSE, FALSE, 0);
+   gtk_box_pack_start(GTK_BOX(toolbar_right), panels_button, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(toolbar_right), quit_button, FALSE, FALSE, 0);
    main_toolbar_tool(rr_main_toolbar, "Admin", "preferences-other-symbolic", "admin", "Admin: Administer the server/cluster");
    main_toolbar_tool(rr_main_toolbar, "Config", "preferences-system-symbolic", "config", "Config: Edit client configuration");
