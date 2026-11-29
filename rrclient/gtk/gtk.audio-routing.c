@@ -8189,74 +8189,74 @@ static void routing_canvas_add_menu_done(GtkWidget *menu,gpointer unused) {
 }
 /* One Add menu model for pointer context and toolbar. Context-click places
  * graph items at the pointer; toolbar insertion uses the canvas center. */
+/* Keep pointer, toolbar and keyboard Add menus identical. Categories follow
+ * the signal flow rather than mixing source, processing and widget actions. */
+static GtkWidget *routing_add_category(GtkWidget *parent,const char *label) {
+   GtkWidget *item=gtk_menu_item_new_with_label(label);
+   GtkWidget *submenu=gtk_menu_new();
+   gtk_menu_item_set_submenu(GTK_MENU_ITEM(item),submenu);
+   gtk_menu_shell_append(GTK_MENU_SHELL(parent),item);
+   return submenu;
+}
 static GtkWidget *routing_add_menu_items(void) {
    GtkWidget *menu=gtk_menu_new();
-   GtkWidget *controls=gtk_menu_item_new_with_label("Control");
-   GtkWidget *control_menu=gtk_menu_new();
-   for (unsigned i=0;i<G_N_ELEMENTS(routing_control_kinds);i++) {
-      char *action=g_strconcat("widget:",routing_control_kinds[i].id,NULL);
-      routing_add_subitem(control_menu,routing_control_kinds[i].label,action);
-      g_free(action);
-   }
-   routing_add_subitem(control_menu,"Numeric Value…","numeric");
-   gtk_menu_item_set_submenu(GTK_MENU_ITEM(controls),control_menu);
-   gtk_menu_shell_append(GTK_MENU_SHELL(menu),controls);
-   GtkWidget *gate_item=gtk_menu_item_new_with_label("Gate");
-   GtkWidget *gate_menu=gtk_menu_new();
-   for(unsigned g=0;g<=RR_GATE_XNOR;g++) {
-      const char *name=rr_gate_kind_name((rr_gate_kind_t)g);
-      gchar *action=g_strconcat("gate:",name,NULL);
-      routing_add_subitem(gate_menu,name,action);
-      g_free(action);
-   }
-   gtk_menu_item_set_submenu(GTK_MENU_ITEM(gate_item),gate_menu);
-   gtk_menu_shell_append(GTK_MENU_SHELL(menu),gate_item);
-   GtkWidget *constant_item=gtk_menu_item_new_with_label("Constant");
-   GtkWidget *constant_menu=gtk_menu_new();
-   routing_add_subitem(constant_menu,"TRUE","true");
-   routing_add_subitem(constant_menu,"FALSE","false");
-   gtk_menu_item_set_submenu(GTK_MENU_ITEM(constant_item),constant_menu);
-   gtk_menu_shell_append(GTK_MENU_SHELL(menu),constant_item);
-   GtkWidget *indicator_item=gtk_menu_item_new_with_label("Indicator");
-   GtkWidget *indicator_menu=gtk_menu_new();
-   routing_add_subitem(indicator_menu,"ON AIR","onair");
-   routing_add_subitem(indicator_menu,"PTT","ptt");
-   gtk_menu_item_set_submenu(GTK_MENU_ITEM(indicator_item),indicator_menu);
-   gtk_menu_shell_append(GTK_MENU_SHELL(menu),indicator_item);
-   routing_add_subitem(menu,"Effect…","effect");
-   routing_add_subitem(menu,"Oscillator (I/Q)…","oscillator");
-   routing_add_subitem(menu,"Modem…","modem");
-   GtkWidget *audio_item=gtk_menu_item_new_with_label("Audio");
-   GtkWidget *audio_menu=gtk_menu_new();
-   routing_add_subitem(audio_menu,"Noise Gate…","utility:G");
-   routing_add_subitem(audio_menu,"Squelch / Comfort Noise…","utility:S");
-   routing_add_subitem(audio_menu,"Speech Gate…","utility:V");
-   routing_add_subitem(audio_menu,"Comfort Noise…","utility:N");
-   routing_add_subitem(audio_menu,"Limiter / Clipper…","utility:L");
-   routing_add_subitem(audio_menu,"A/B Switch…","utility:W");
-   routing_add_subitem(audio_menu,"PulseAudio / PipeWire Device…","pulse-device");
-   routing_add_subitem(audio_menu,"Soundboard…","soundboard");
+   GtkWidget *audio=routing_add_category(menu,"Audio");
+   GtkWidget *sources=routing_add_category(audio,"Sources");
+   routing_add_subitem(sources,"PulseAudio / PipeWire Device…","pulse-device");
+   routing_add_subitem(sources,"Oscillator (I/Q)…","oscillator");
+   routing_add_subitem(sources,"Comfort Noise…","utility:N");
+   routing_add_subitem(sources,"Soundboard…","soundboard");
+   GtkWidget *boards=NULL;
    for(unsigned slot=1;slot<=RR_SOUNDBOARD_MAX;slot++) {
       char key[96];
       g_snprintf(key,sizeof(key),"audio.soundboard.%u.enabled",slot);
       char *enabled=rrclient_database_setting_get(key);
       if(enabled && !g_ascii_strcasecmp(enabled,"true")) {
-         char *label=g_strdup_printf("Open Soundboard %u",slot);
+         if(!boards) { boards=routing_add_category(sources,"Existing Soundboards"); }
+         char *label=g_strdup_printf("Soundboard %u",slot);
          char *action=g_strdup_printf("soundboard:%u",slot);
-         routing_add_subitem(audio_menu,label,action);
-         g_free(label);g_free(action);
+         routing_add_subitem(boards,label,action);
+         g_free(label);
+         g_free(action);
       }
       g_free(enabled);
    }
-   gtk_menu_item_set_submenu(GTK_MENU_ITEM(audio_item),audio_menu);
-   gtk_menu_shell_append(GTK_MENU_SHELL(menu),audio_item);
-   routing_add_subitem(menu,"Mixer…","mixer");
-   routing_add_subitem(menu,"Virtual Rig","vrig");
-   GtkWidget *misc=gtk_menu_item_new_with_label("Misc");
-   GtkWidget *misc_items=gtk_menu_new();
-   routing_add_subitem(misc_items,"Note","note");
-   gtk_menu_item_set_submenu(GTK_MENU_ITEM(misc),misc_items);
-   gtk_menu_shell_append(GTK_MENU_SHELL(menu),misc);
+   GtkWidget *processors=routing_add_category(audio,"Processors");
+   routing_add_subitem(processors,"Noise Gate…","utility:G");
+   routing_add_subitem(processors,"Squelch + Comfort Noise…","utility:S");
+   routing_add_subitem(processors,"Speech Detector…","utility:V");
+   routing_add_subitem(processors,"Limiter / Clipper…","utility:L");
+   routing_add_subitem(processors,"A/B Switch…","utility:W");
+   routing_add_subitem(processors,"LV2 Effect…","effect");
+   routing_add_subitem(processors,"Modem…","modem");
+   GtkWidget *audio_routing=routing_add_category(audio,"Routing");
+   routing_add_subitem(audio_routing,"Mixer…","mixer");
+   routing_add_subitem(audio_routing,"Virtual Rig…","vrig");
+
+   GtkWidget *controls=routing_add_category(menu,"Controls");
+   for(unsigned i=0;i<G_N_ELEMENTS(routing_control_kinds);i++) {
+      char *action=g_strconcat("widget:",routing_control_kinds[i].id,NULL);
+      routing_add_subitem(controls,routing_control_kinds[i].label,action);
+      g_free(action);
+   }
+   routing_add_subitem(controls,"Numeric Value…","numeric");
+
+   GtkWidget *logic=routing_add_category(menu,"Logic");
+   GtkWidget *gates=routing_add_category(logic,"Gates");
+   for(unsigned g=0;g<=RR_GATE_XNOR;g++) {
+      const char *name=rr_gate_kind_name((rr_gate_kind_t)g);
+      gchar *action=g_strconcat("gate:",name,NULL);
+      routing_add_subitem(gates,name,action);
+      g_free(action);
+   }
+   GtkWidget *constant=routing_add_category(logic,"Constants");
+   routing_add_subitem(constant,"TRUE","true");
+   routing_add_subitem(constant,"FALSE","false");
+   GtkWidget *indicator=routing_add_category(menu,"Indicators");
+   routing_add_subitem(indicator,"ON AIR","onair");
+   routing_add_subitem(indicator,"PTT","ptt");
+   GtkWidget *misc=routing_add_category(menu,"Misc");
+   routing_add_subitem(misc,"Note","note");
    return menu;
 }
 static gboolean routing_canvas_add_menu(GdkEventButton *event,double x,double y) {
