@@ -7588,8 +7588,7 @@ static void routing_soundboard_panel(unsigned slot,gboolean create) {
    gtk_soundboard_open(slot,create);
 #endif
 }
-static void routing_mixer_rate_dialog(const char *sink) {
-   if(!sink || !g_str_has_prefix(sink,"sink.client.")) { return; }
+static void routing_mixer_rate_dialog(void) {
    GtkWidget *parent=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
    GtkWidget *dialog=gtk_dialog_new_with_buttons("Add Mixer",
       parent && GTK_IS_WINDOW(parent)?GTK_WINDOW(parent):NULL,
@@ -7601,6 +7600,33 @@ static void routing_mixer_rate_dialog(const char *sink) {
    gtk_box_pack_start(GTK_BOX(area),row,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(row),
       gtk_label_new("Output sample rate:"),FALSE,FALSE,0);
+   GtkWidget *speakers=gtk_combo_box_text_new();
+   unsigned speaker_count=0;
+   if(graph_snapshot) {
+      for(guint i=0;i<graph_snapshot->node_count;i++) {
+         const rr_ag_view_node_t *n=&graph_snapshot->nodes[i];
+         if(!g_str_has_prefix(n->id,"sink.client.") ||
+            !strcmp(n->id,"sink.client.dsp0")) { continue; }
+         char *mix_id=g_strdup_printf("mix.%s",n->id);
+         gboolean exists=FALSE;
+         for(guint j=0;j<graph_snapshot->node_count;j++) {
+            if(!strcmp(graph_snapshot->nodes[j].id,mix_id)) {
+               exists=TRUE;
+               break;
+            }
+         }
+         g_free(mix_id);
+         if(exists) { continue; }
+         gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(speakers),
+            n->id,n->rig[0]?n->rig:n->id);
+         speaker_count++;
+      }
+   }
+   if(speaker_count) { gtk_combo_box_set_active(GTK_COMBO_BOX(speakers),0); }
+   if(speaker_count>1) {
+      gtk_box_pack_start(GTK_BOX(row),gtk_label_new("Speaker:"),FALSE,FALSE,0);
+      gtk_box_pack_start(GTK_BOX(row),speakers,FALSE,FALSE,0);
+   }
    GtkWidget *rates=gtk_combo_box_text_new();
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rates),"16000","16 kHz");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rates),"44100","44.1 kHz");
@@ -7608,9 +7634,16 @@ static void routing_mixer_rate_dialog(const char *sink) {
    gtk_combo_box_set_active_id(GTK_COMBO_BOX(rates),"48000");
    gtk_box_pack_start(GTK_BOX(row),rates,FALSE,FALSE,0);
    gtk_widget_show_all(area);
+   if(!speaker_count) {
+      GtkWidget *note=gtk_label_new("Configure a secondary playback device first.");
+      gtk_box_pack_start(GTK_BOX(area),note,FALSE,FALSE,0);
+      gtk_widget_show(note);
+      gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog),GTK_RESPONSE_ACCEPT,FALSE);
+   }
    if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
       const char *value=gtk_combo_box_get_active_id(GTK_COMBO_BOX(rates));
-      if(value) {
+      const char *sink=gtk_combo_box_get_active_id(GTK_COMBO_BOX(speakers));
+      if(value && sink) {
          unsigned rate=(unsigned)g_ascii_strtoull(value,NULL,10);
          audio_request_device_mixer_rate(sink,rate);
          routing_queue();
@@ -7650,8 +7683,8 @@ static void routing_canvas_add_action(GtkMenuItem *item,gpointer unused) {
    } else if(g_str_has_prefix(kind,"soundboard:")) {
       unsigned slot=(unsigned)g_ascii_strtoull(kind+11,NULL,10);
       routing_soundboard_panel(slot,FALSE);
-   } else if (g_str_has_prefix(kind,"mixer:")) {
-      routing_mixer_rate_dialog(kind+6);
+   } else if (!strcmp(kind,"mixer")) {
+      routing_mixer_rate_dialog();
    } else if (!strcmp(kind,"vrig")) {
       rr_vrig_block_request(&(rr_vrig_block_request_t){.slot=RR_SERCOM_VRIG_MAX,.create=TRUE});
       routing_queue();
@@ -7752,36 +7785,7 @@ static GtkWidget *routing_add_menu_items(void) {
    }
    gtk_menu_item_set_submenu(GTK_MENU_ITEM(audio_item),audio_menu);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),audio_item);
-   GtkWidget *mixers=gtk_menu_item_new_with_label("Mixer");
-   GtkWidget *mixer_menu=gtk_menu_new();
-   unsigned available=0;
-   if (graph_snapshot) {
-      for(guint i=0;i<graph_snapshot->node_count;i++) {
-         const rr_ag_view_node_t *n=&graph_snapshot->nodes[i];
-         if (!g_str_has_prefix(n->id,"sink.client.") ||
-             !strcmp(n->id,"sink.client.dsp0")) { continue; }
-         char *mixer_id=g_strdup_printf("mix.%s",n->id);
-         bool exists=false;
-         for(guint j=0;j<graph_snapshot->node_count;j++) {
-            if (!strcmp(graph_snapshot->nodes[j].id,mixer_id)) {
-               exists=true;break;
-            }
-         }
-         g_free(mixer_id);
-         if (exists) { continue; }
-         char *action=g_strdup_printf("mixer:%s",n->id);
-         routing_add_subitem(mixer_menu,n->rig[0]?n->rig:n->id,action);
-         g_free(action);
-         available++;
-      }
-   }
-   if (!available) {
-      GtkWidget *empty=gtk_menu_item_new_with_label("No unpatched speaker devices");
-      gtk_widget_set_sensitive(empty,FALSE);
-      gtk_menu_shell_append(GTK_MENU_SHELL(mixer_menu),empty);
-   }
-   gtk_menu_item_set_submenu(GTK_MENU_ITEM(mixers),mixer_menu);
-   gtk_menu_shell_append(GTK_MENU_SHELL(menu),mixers);
+   routing_add_subitem(menu,"Mixer…","mixer");
    routing_add_subitem(menu,"Virtual Rig","vrig");
    return menu;
 }
