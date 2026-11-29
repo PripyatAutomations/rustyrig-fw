@@ -1935,7 +1935,18 @@ static void client_audio_applied(const rr_event_message_t *message,void *userdat
    if (!ui || !ui->status || !message || !message->payload ||
        message->length!=sizeof(rr_audio_devices_result_t)) { return; }
    const rr_audio_devices_result_t *result=message->payload;
-   gtk_label_set_text(GTK_LABEL(ui->status),result->status);
+   if (result->applied) {
+      if (rrclient_config_save()) {
+         char status[256];
+         g_snprintf(status,sizeof(status),"%s. Saved to client.db.",result->status);
+         gtk_label_set_text(GTK_LABEL(ui->status),status);
+      } else {
+         gtk_label_set_text(GTK_LABEL(ui->status),
+            "Audio devices applied, but saving to client.db failed. Use Save Config to retry.");
+      }
+   } else {
+      gtk_label_set_text(GTK_LABEL(ui->status),result->status);
+   }
 }
 static const char *client_audio_rate_value(GtkWidget *combo) {
    const char *rate=gtk_combo_box_get_active_id(GTK_COMBO_BOX(combo));
@@ -2150,7 +2161,7 @@ static void client_audio_setup_apply(GtkButton *button,gpointer userdata) {
    rrclient_config_mark_dirty();
    (void)button;
    gtk_label_set_text(GTK_LABEL(ui->status),
-      "Applying audio devices on the client core… Save Config to retain them across restarts.");
+      "Applying and saving audio device selections…");
    audio_request_devices_apply();
    g_strfreev(cap);g_strfreev(play);
    g_free(captures);g_free(playbacks);
@@ -2161,7 +2172,7 @@ static GtkWidget *client_audio_setup_panel(void) {
    GtkWidget *intro=gtk_label_new("Select physical or synthetic audio endpoints. None disables device access. "
       "Device IDs are stable PulseAudio/PipeWire names, not transient sound-card numbers. "
       "Defaults: no microphone and the PulseAudio default speaker. "
-      "Apply selections updates fwdsp and Routing immediately; secondary endpoints open only when wired.");
+      "Apply selections updates fwdsp and Routing immediately and saves settings; secondary endpoints open only when wired.");
    gtk_label_set_line_wrap(GTK_LABEL(intro),TRUE);
    gtk_label_set_xalign(GTK_LABEL(intro),0);
    gtk_box_pack_start(GTK_BOX(page),intro,FALSE,FALSE,0);
