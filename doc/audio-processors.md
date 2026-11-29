@@ -268,10 +268,13 @@ In GTK, use **Routing → Add → Audio** for:
 - **Squelch / Comfort Noise**: audio IN, CTRL (e.g. speech confidence),
   audio OUT; confidence threshold/hysteresis, optional CNG with adaptive
   level tracking
-- **Speech Gate**: audio IN/OUT (dry monitor) and a separate
+- **Speech Detector**: audio IN/OUT (dry monitor) and a separate
   `control.speech.N` numeric 0..1 score source. A four-color readout shows
   Not/Maybe/Probably/Definitely Speech. It is a **simple heuristic**, not
-  calibrated or neural VAD
+  calibrated or neural VAD. It defaults to a muted audio output, so tapping
+  an SDR does not create a second listening path; patch its OUT explicitly
+  only when audio pass-through is wanted. Its status is polled more frequently
+  while the routing page is visible
 - **Limiter / Clipper**: audio IN/OUT; peak ceiling and limiter/hard/soft
   clipper selection. No lookahead, intersample true-peak or oversampling
 - **Comfort Noise**: independent noise source with optional numeric ENABLE
@@ -666,8 +669,10 @@ canvas context menu:
 - **Audio → Sources**: PulseAudio/PipeWire, I/Q oscillator, comfort noise,
   soundboard; an **Existing Soundboards** submenu appears only when needed
 - **Audio → Processors**: noise gate, squelch/CNG, speech detector,
-  limiter/clipper, A/B switch, LV2 effects, modem
-- **Audio → Routing**: mixer and virtual rig
+  limiter/clipper
+- **Audio**: LV2 effect
+- **Audio → Routing**: A/B switch, mixer and virtual rig
+- **Add (top level)**: modem
 - **Controls**: configurable graph controls and numeric value
 - **Logic → Gates / Constants**, **Indicators**, and **Misc → Note**
 
