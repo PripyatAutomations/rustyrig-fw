@@ -10,6 +10,8 @@
 #include <librustyaxe/config.h>
 #include <glib.h>
 void gtk_file_editor_shutdown(void);
+/* Choose native PulseAudio / PipeWire-Pulse sources and sinks for Routing. */
+void gtk_client_audio_setup_open(void);
 void gui_file_editor_open(const char *filepath);
 /* Callback owns data on success; caller retains it on failure. */
 bool gui_file_editor_open_notify(const char *filepath,GDestroyNotify notify,gpointer data);
