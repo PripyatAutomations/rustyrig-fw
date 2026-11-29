@@ -107,7 +107,7 @@ void rr_audio_limiter_process(rr_audio_limiter_t *limiter,const float *input,
 
 /* A cheap, explicitly non-neural speech-likelihood estimator. Its score is
  * not a calibrated probability. Production VAD can replace this detector
- * without changing the score / 4-state control contract. */
+ * without changing the normalized score / 5-state display contract. */
 typedef struct {
    unsigned sample_rate;
    float score;
@@ -118,11 +118,13 @@ typedef enum {
    RR_SPEECH_NONE=0,
    RR_SPEECH_MAYBE=1,
    RR_SPEECH_PROBABLY=2,
-   RR_SPEECH_DEFINITELY=3
+   RR_SPEECH_YES=3,
+   RR_SPEECH_DEFINITELY=4
 } rr_speech_level_t;
 void rr_speech_detector_init(rr_speech_detector_t *vad,unsigned rate);
 float rr_speech_detector_process(rr_speech_detector_t *vad,
                                  const float *mono,size_t frames);
 rr_speech_level_t rr_speech_level(float score);
+const char *rr_speech_level_name(rr_speech_level_t level);
 
 #endif
