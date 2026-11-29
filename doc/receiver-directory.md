@@ -199,8 +199,16 @@ Choose **Local rrbridge** or select a specific authenticated **rrserver
 proxy**. The Connect option starts listening after adding; otherwise the
 receiver is added to the directory and favorites for later connection.
 
-Manual Kiwi records are marked separately from downloaded catalog entries
-and are not marked deleted on subsequent public directory refreshes.
+Manual Kiwi records use `provider='manual'` and `pinned=1` in
+`receiver_records`, separate from downloaded catalog entries. They are
+automatically added to favorites. Favorited public receivers are also
+persistently pinned. Directory refreshes cannot mark pinned entries deleted;
+the 90-day stale-record purge excludes them. Public favorites can receive
+updated directory metadata while preserving their favorite status. Manually
+added receiver metadata is preserved even if a public catalog later lists
+the same URL. Unfavoriting a public receiver manually releases its pin;
+manually added entries remain pinned independently.
+
 A manually added receiver is an explicit operator choice and does not imply
 the public directory has granted API access to that endpoint.
 
