@@ -331,38 +331,90 @@ static void board_choose_file(gtk_soundboard_t *panel,unsigned pad) {
    board_library_save(list,panel->board);
    gtk_widget_destroy(dialog);
 }
+static void board_select(gtk_soundboard_t *panel,unsigned pad) {
+   rr_soundboard_request(&(rr_soundboard_request_t){
+      .action='N',.board=(uint8_t)panel->board,.selector=(double)pad
+   });
+   if(panel->selected_label) {
+      char label[48];
+      g_snprintf(label,sizeof(label),"Selected: %u",pad);
+      gtk_label_set_text(GTK_LABEL(panel->selected_label),label);
+   }
+}
+static gboolean board_hold_timeout(gpointer data) {
+   gtk_soundboard_t *panel=data;
+   panel->hold_timer=0;
+   if(!panel->held_button) { return G_SOURCE_REMOVE; }
+   unsigned pad=GPOINTER_TO_UINT(
+      g_object_get_data(G_OBJECT(panel->held_button),"rr-pad"));
+   if(pad) {
+      board_select(panel,pad);
+      board_request_simple(panel->board,'P',pad);
+      panel->hold_active=TRUE;
+      panel->suppress_click=TRUE;
+   }
+   return G_SOURCE_REMOVE;
+}
 static gboolean board_pad_press(GtkWidget *widget,GdkEventButton *event,
                                 gpointer data) {
    gtk_soundboard_t *panel=data;
    unsigned pad=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(widget),"rr-pad"));
    if(event->button==3) {
-      board_choose_color(panel,widget,pad);
+      if(event->state&GDK_SHIFT_MASK) {
+         board_choose_color(panel,widget,pad);
+      } else {
+         board_choose_file(panel,pad);
+      }
       return TRUE;
    }
    if(event->button==1 && (event->state&GDK_SHIFT_MASK)) {
       board_choose_file(panel,pad);
-      /* Recreate pad labels without destroying widgets during this event. */
-      char field[48];
-      g_snprintf(field,sizeof(field),"pad.%u.file",pad);
-      char *path=board_setting(panel->board,field);
-      char *label=board_pad_label(pad,path);
-      gtk_button_set_label(GTK_BUTTON(widget),label);
-      gtk_widget_set_tooltip_text(widget,path?path:"Shift-click to assign audio");
-      g_free(label);g_free(path);
       return TRUE;
    }
+   if(event->button==1) {
+      if(panel->hold_timer) { g_source_remove(panel->hold_timer); }
+      panel->hold_timer=0;
+      panel->held_button=widget;
+      panel->hold_active=FALSE;
+      panel->suppress_click=FALSE;
+      panel->hold_timer=g_timeout_add(1300,board_hold_timeout,panel);
+   }
+   return FALSE;
+}
+static gboolean board_pad_release(GtkWidget *widget,GdkEventButton *event,
+                                  gpointer data) {
+   gtk_soundboard_t *panel=data;
+   if(event->button!=1 || panel->held_button!=widget) { return FALSE; }
+   if(panel->hold_timer) {
+      g_source_remove(panel->hold_timer);
+      panel->hold_timer=0;
+   }
+   if(panel->hold_active) {
+      board_request_simple(panel->board,'X',0);
+      panel->hold_active=FALSE;
+   }
+   panel->held_button=NULL;
    return FALSE;
 }
 static void board_pad_clicked(GtkButton *button,gpointer data) {
    gtk_soundboard_t *panel=data;
+   if(panel->suppress_click) {
+      panel->suppress_click=FALSE;
+      return;
+   }
    unsigned pad=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(button),"rr-pad"));
-   /* SELECT first, then issue the core's independent one-shot trigger.
-    * Unlike synthesizing T=true/T=false, P never resets a wired gate's
-    * trigger_high state or suppresses a click while that gate is held. */
-   rr_soundboard_request(&(rr_soundboard_request_t){
-      .action='N',.board=(uint8_t)panel->board,.selector=(double)pad
-   });
+   board_select(panel,pad);
    board_request_simple(panel->board,'P',pad);
+}
+static void board_trigger(GtkButton *button,gpointer data) {
+   (void)button;
+   gtk_soundboard_t *panel=data;
+   board_request_simple(panel->board,'P',0);
+}
+static void board_stop_all(GtkButton *button,gpointer data) {
+   (void)button;
+   (void)data;
+   board_request_simple(0,'X',0);
 }
 static void board_build_grid(gtk_soundboard_t *panel) {
    GList *children=gtk_container_get_children(GTK_CONTAINER(panel->grid));
@@ -380,15 +432,16 @@ static void board_build_grid(gtk_soundboard_t *panel) {
       char *label=board_pad_label(pad,path);
       gtk_button_set_label(GTK_BUTTON(button),label);
       gtk_widget_set_tooltip_text(button,path && *path?path:
-         "Click: play · Shift-click: assign sound · Right-click: choose color");
+         "Click: play | Right-click: assign file | Hold 1.3s: play until release | Shift-right: color");
       gtk_widget_set_size_request(button,70,60);
       gtk_widget_set_hexpand(button,TRUE);
       gtk_widget_set_vexpand(button,TRUE);
       board_color(button,panel->board,i);
       gtk_grid_attach(GTK_GRID(panel->grid),button,i%panel->columns,
                       i/panel->columns,1,1);
-      gtk_widget_add_events(button,GDK_BUTTON_PRESS_MASK);
+      gtk_widget_add_events(button,GDK_BUTTON_PRESS_MASK|GDK_BUTTON_RELEASE_MASK);
       g_signal_connect(button,"button-press-event",G_CALLBACK(board_pad_press),panel);
+      g_signal_connect(button,"button-release-event",G_CALLBACK(board_pad_release),panel);
       g_signal_connect(button,"clicked",G_CALLBACK(board_pad_clicked),panel);
       g_free(label);g_free(path);
    }
