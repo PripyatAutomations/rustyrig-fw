@@ -53,6 +53,15 @@ bool receiver_directory_import(const char *path);
 bool receiver_directory_import_snapshot(const char *data, size_t length, const char *origin);
 void receiver_directory_clear_server_snapshot(void);
 void receiver_directory_queue_learn(const char *url, dict *fields);
+/* Manual receivers are kept separate from refreshed public catalog entries.
+ * Credentials are intentionally not persisted in receiver metadata. */
+#define RR_RECEIVER_MANUAL_ADD_EVENT "client.receiver.manual.add"
+typedef struct {
+   char url[512], name[256], username[128], password[129];
+   bool proxy, connect;
+} rr_receiver_manual_add_t;
+bool receiver_directory_add_manual(const rr_receiver_manual_add_t *request);
+const char *receiver_directory_manual_password(const char *url);
 bool receiver_directory_learn(const char *url, dict *fields);
 bool receiver_directory_record_connection(const char *url);
 bool receiver_directory_set_favorite(const char *url, bool favorite);
