@@ -62,6 +62,7 @@ typedef struct {
 } rr_receiver_manual_add_t;
 bool receiver_directory_add_manual(const rr_receiver_manual_add_t *request);
 const char *receiver_directory_manual_password(const char *url);
+const char *receiver_directory_manual_username(const char *url);
 bool receiver_directory_learn(const char *url, dict *fields);
 bool receiver_directory_record_connection(const char *url);
 bool receiver_directory_set_favorite(const char *url, bool favorite);
