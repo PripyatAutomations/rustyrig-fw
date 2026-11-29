@@ -246,6 +246,20 @@ int main(int argc, char **argv) {
    const receiver_directory_entry_t *added=receiver_directory_find_url(manual.url);
    assert(added && receiver_directory_entry_accessible(added));
    assert(!strcmp(added->name,"Manual test Kiwi"));
+   assert(added->favorite);
+   /* Neither catalog replacement nor the aging purge may discard manual
+    * entries or favorites that the new mirror omits. */
+   const char *empty_catalog="{\"schema\":1,\"provider\":\"kiwi\",\"receivers\":[]}";
+   assert(receiver_directory_import_snapshot(empty_catalog,strlen(empty_catalog),"rrserver"));
+   added=receiver_directory_find_url(manual.url);
+   assert(added && !added->deleted && added->favorite);
+   const receiver_directory_entry_t *favorite=receiver_directory_find_url("http://allowed.invalid:8073/");
+   /* Earlier tests explicitly unfavorited this record; pin it again now. */
+   assert(favorite);
+   assert(receiver_directory_set_favorite(favorite->url,true));
+   assert(receiver_directory_import_snapshot(empty_catalog,strlen(empty_catalog),"rrserver"));
+   favorite=receiver_directory_find_url("http://allowed.invalid:8073/");
+   assert(favorite && !favorite->deleted && favorite->favorite);
    assert(receiver_directory_manual_password(added->url) &&
           !strcmp(receiver_directory_manual_password(added->url),"test-secret"));
    receiver_directory_shutdown();
