@@ -243,6 +243,11 @@ void rr_audio_inline_gate_process(rr_audio_inline_gate_t *block,
          }
       }
       float amplitude=cap;
+      if(block->comfort_adaptive && !block->recent_valid) {
+         /* Avoid the safety ceiling becoming a loud startup noise bed:
+          * there is no prior audio to establish a listening level yet. */
+         amplitude=fminf(cap,powf(10.f,-48.f/20.f));
+      }
       if(block->comfort_adaptive && block->recent_valid) {
          float wanted=sqrtf(block->recent_power)*
             powf(10.f,-block->comfort_below_db/20.f)/.218f;
