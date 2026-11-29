@@ -17,6 +17,7 @@
 #include <rrclient/receiver.catalog.h>
 #include <rrclient/receiver.connect.h>
 #include <rrclient/local.bridge.h>
+#include <rrclient/connman.h>
 #include <rrclient/rrclient.h>
 
 #define DIRECTORY_MAX_BODY (8 * 1024 * 1024)
@@ -1238,7 +1239,8 @@ bool receiver_directory_add_manual(const rr_receiver_manual_add_t *request) {
    if(!request || !memchr(request->url,0,sizeof(request->url)) ||
       !memchr(request->name,0,sizeof(request->name)) ||
       !memchr(request->username,0,sizeof(request->username)) ||
-      !memchr(request->password,0,sizeof(request->password))) { return false; }
+      !memchr(request->password,0,sizeof(request->password)) ||
+      !memchr(request->proxy_profile,0,sizeof(request->proxy_profile))) { return false; }
    char *url=canonical_url(request->url);
    if(!url || strlen(url)>511 || !*request->url ||
       strlen(request->password)>128 ||
@@ -1287,6 +1289,11 @@ static void manual_add_request(const rr_event_message_t *message,void *unused) {
    }
    if(req->connect) {
       if(req->proxy) {
+         if(req->proxy_profile[0] && !rrclient_connection_select(req->proxy_profile)) {
+            event_emit("client.receiver-directory.failed",NULL,
+               "Selected rrserver proxy is not available.");
+            return;
+         }
          rrclient_receiver_connect_room_ex(req->url,false,NULL,true);
       } else {
          rrclient_local_bridge_connect_driver(req->url,"kiwi");
