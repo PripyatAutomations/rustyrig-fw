@@ -10,7 +10,7 @@
 #include <librustyaxe/dict.h>
 typedef struct {
    const char *driver;          // First provider: kiwi. Other receiver types use their own policy.
-   char *url, *name, *description, *location, *country, *contact, *antenna, *hardware, *grid, *properties;
+   char *url, *name, *description, *location, *country, *contact, *antenna, *hardware, *grid, *profile, *properties;
    int users, users_max, ext_api;
    bool offline, flagged, deleted, favorite, missing_upstream;
    long long last_seen, learned_at;
@@ -21,7 +21,7 @@ typedef struct {
 /* Copied cross-thread catalog row; no borrowed pointers cross to GTK. */
 typedef struct {
    char driver[32], url[512], name[512], description[512], location[512],
-      country[128], contact[512], antenna[512], hardware[512], grid[64], properties[512], local_state[128], local_reason[512];
+      country[128], contact[512], antenna[512], hardware[512], grid[64], profile[160], properties[512], local_state[128], local_reason[512];
    int users, users_max, ext_api;
    bool offline, flagged, deleted, favorite, missing_upstream;
    long long last_seen, learned_at, state_updated, last_connected;
@@ -57,7 +57,7 @@ void receiver_directory_queue_learn(const char *url, dict *fields);
  * Credentials are intentionally not persisted in receiver metadata. */
 #define RR_RECEIVER_MANUAL_ADD_EVENT "client.receiver.manual.add"
 typedef struct {
-   char url[512], name[256], username[128], password[129], proxy_profile[128];
+   char url[512], name[256], driver[32], profile[160], username[128], password[129], proxy_profile[128];
    bool proxy, connect;
 } rr_receiver_manual_add_t;
 bool receiver_directory_add_manual(const rr_receiver_manual_add_t *request);
