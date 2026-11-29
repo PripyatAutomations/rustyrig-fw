@@ -12,7 +12,8 @@ enum {
    RR_SDR_SOURCE_OPENWEBRX = 2u,
    RR_SDR_SOURCE_MANUAL = 4u,
    RR_SDR_SOURCE_OTHER = 8u,
-   RR_SDR_SOURCE_ALL = 15u
+   RR_SDR_SOURCE_CLUSTER = 16u,
+   RR_SDR_SOURCE_ALL = 31u
 };
 
 static inline char *rr_sdr_source_prefs_path(void) {
@@ -52,6 +53,9 @@ static inline gboolean rr_sdr_sources_save(guint mask) {
    return ok;
 }
 static inline guint rr_sdr_source_for(const char *driver,gboolean manual) {
+   if(driver && (!strcmp(driver,"cluster") || !strcmp(driver,"rtl_cluster"))) {
+      return RR_SDR_SOURCE_CLUSTER;
+   }
    if(manual) { return RR_SDR_SOURCE_MANUAL; }
    if(driver && !strcmp(driver,"kiwi")) { return RR_SDR_SOURCE_KIWI; }
    if(driver && !strcmp(driver,"openwebrx")) { return RR_SDR_SOURCE_OPENWEBRX; }
