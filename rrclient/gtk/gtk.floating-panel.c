@@ -314,7 +314,12 @@ static void workspace_allocate(GtkWidget *widget, GtkAllocation *allocation) {
    /* Preserve a usable center; proportionally compress both sides when
     * space is scarce, without replacing their stored preferred extents. */
    gint horizontal = MAX(2, w - MIN(120, w / 2));
-   gint vertical = MAX(2, h - MIN(100, h / 2));
+   /* A chat page has an entry and a Send button beneath its scrollable
+    * transcript. Keep enough *allocated* center height for both controls
+    * when the top/bottom docks compete for space. The transcript, not the
+    * composer, is the part that should shrink. This does not rewrite the
+    * user's saved dock extents. */
+   gint vertical = MAX(2, h - MIN(160, h / 2));
    if (l + r > horizontal) {
       l = MAX(1, l * horizontal / (l + r));
       r = MAX(1, horizontal - l);
