@@ -57,7 +57,12 @@ static void speech_test(void) {
    assert(rr_speech_level(.1f)==RR_SPEECH_NONE);
    assert(rr_speech_level(.3f)==RR_SPEECH_MAYBE);
    assert(rr_speech_level(.6f)==RR_SPEECH_PROBABLY);
+   assert(rr_speech_level(.7f)==RR_SPEECH_YES);
    assert(rr_speech_level(.9f)==RR_SPEECH_DEFINITELY);
+   assert(rr_speech_level(.55f)==RR_SPEECH_PROBABLY);
+   assert(rr_speech_level(.84f)==RR_SPEECH_YES);
+   assert(rr_speech_level(.85f)==RR_SPEECH_DEFINITELY);
+   assert(rr_speech_level_name(RR_SPEECH_YES)[0]=='S');
    float voice_like[320];
    for(unsigned i=0;i<320;i++) {
       voice_like[i]=.35f*sinf(2.f*3.14159265358979323846f*180.f*i/16000.f);
