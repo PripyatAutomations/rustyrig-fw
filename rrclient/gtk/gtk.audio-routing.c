@@ -3563,22 +3563,28 @@ static void routing_block_action(GtkMenuItem *item, gpointer unused) {
    }
 }
 
+static void routing_block_remove_item(GtkWidget *menu,const char *id) {
+   if(!routing_block_removable(id)) { return; }
+   GtkWidget *item=gtk_menu_item_new_with_label("Remove");
+   gtk_widget_set_size_request(item,-1,44);
+   g_object_set_data_full(G_OBJECT(item),"routing-block-id",g_strdup(id),g_free);
+   g_object_set_data(G_OBJECT(item),"routing-block-action",GUINT_TO_POINTER(4));
+   g_signal_connect(item,"activate",G_CALLBACK(routing_block_action),NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
+}
 static void routing_block_menu_items(GtkWidget *menu, const char *id, gboolean disconnect) {
    static const char *labels[] = {
-      "Properties…", "Auto Place", "Reset Saved Position", "Disconnect All", "Remove"
+      "Properties…", "Auto Place", "Reset Saved Position", "Disconnect All"
    };
-
-   for (guint i = 0 ; i < G_N_ELEMENTS(labels) ; i++) {
-      if ((i == 3 && !disconnect) || (i == 4 && !routing_block_removable(id)) ||
-          (i == 0 && g_str_has_prefix(id, "modem"))) {
-         continue;
-      }
-      GtkWidget *item = gtk_menu_item_new_with_label(labels[i]);
-      gtk_widget_set_size_request(item, -1, 44);
-      g_object_set_data_full(G_OBJECT(item), "routing-block-id", g_strdup(id), g_free);
-      g_object_set_data(G_OBJECT(item), "routing-block-action", GUINT_TO_POINTER(i));
-      g_signal_connect(item, "activate", G_CALLBACK(routing_block_action), NULL);
-      gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+   for(guint i=0;i<G_N_ELEMENTS(labels);i++) {
+      if((i==3 && !disconnect) ||
+         (i==0 && g_str_has_prefix(id,"modem"))) { continue; }
+      GtkWidget *item=gtk_menu_item_new_with_label(labels[i]);
+      gtk_widget_set_size_request(item,-1,44);
+      g_object_set_data_full(G_OBJECT(item),"routing-block-id",g_strdup(id),g_free);
+      g_object_set_data(G_OBJECT(item),"routing-block-action",GUINT_TO_POINTER(i));
+      g_signal_connect(item,"activate",G_CALLBACK(routing_block_action),NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
    }
 }
 
@@ -3656,6 +3662,10 @@ static gboolean routing_common_block_menu(GdkEventButton *event, double x, doubl
             g_signal_connect(configure,"activate",G_CALLBACK(routing_add_oscillator),NULL);
             gtk_menu_shell_append(GTK_MENU_SHELL(menu),configure);
          }
+      }
+      if(routing_block_removable(n->id)) {
+         gtk_menu_shell_append(GTK_MENU_SHELL(menu),gtk_separator_menu_item_new());
+         routing_block_remove_item(menu,n->id);
       }
       g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
       gtk_widget_show_all(menu);
