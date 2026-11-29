@@ -268,6 +268,13 @@ In GTK, use **Routing → Add → Audio** for:
 - **Squelch / Comfort Noise**: audio IN, CTRL (e.g. speech confidence),
   audio OUT; confidence threshold/hysteresis, optional CNG with adaptive
   level tracking
+- **Comfort Noise**: inline mono audio IN/OUT. Input-level detection passes
+  active audio and fades in shaped noise during silence. The numeric CTRL
+  pin sets the noise level using a normalized 0..1 mapping (-100 to -18 dBFS);
+  without CTRL the saved `level` property defaults to -48 dBFS. This is
+  distinct from the standalone CNG source. The DSP primitive already uses
+  a single noise sample per stereo frame, but the utility transport remains
+  16 kHz mono until the stereo routing path is implemented.
 - **Speech Detector**: audio IN/OUT (dry monitor) and a separate
   `control.speech.N` numeric 0..1 score source. A four-color readout shows
   Not/Maybe/Probably/Definitely Speech. It is a **simple heuristic**, not
