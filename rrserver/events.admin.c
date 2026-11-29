@@ -15,6 +15,7 @@
 #include <ctype.h>
 #include <stdio.h>
 #include <glib.h>
+#include <pulse/pulseaudio.h>
 #include <errno.h>
 
 #include <librustyaxe/core.h>
@@ -54,6 +55,118 @@ extern struct GlobalState rig;
 #ifdef RR_HAVE_RUSTYSCRIPT
 #include <rrscript/host.h>
 extern rrscript_host_t *rrserver_script_host;
+#endif
+
+/* Enumerate local PulseAudio/PipeWire-Pulse endpoints by stable name.
+ * This is a read-only, authenticated admin operation; selection of a
+ * hardware device cannot grant a TX path or rewrite a live pipeline. */
+#ifdef USE_SQLITE
+typedef struct {
+   rrconn_t *client;
+   unsigned pending, count;
+   gboolean failed;
+   char error[160];
+} rr_admin_pa_scan_t;
+static void admin_pa_source(pa_context *ctx,const pa_source_info *info,
+                            int eol,void *userdata) {
+   (void)ctx;
+   rr_admin_pa_scan_t *scan=userdata;
+   if (eol) {
+      if (eol<0) { scan->failed=TRUE; }
+      if (scan->pending) { scan->pending--; }
+      return;
+   }
+   if (!info || info->monitor_of_sink!=PA_INVALID_INDEX || scan->count>=256) { return; }
+   dict *row=dict_new();
+   if (!row) { return; }
+   dict_add(row,"direction","capture");
+   dict_add(row,"name",info->name?info->name:"");
+   dict_add(row,"description",info->description?info->description:"");
+   dict_add(row,"state",pa_source_state_to_string(info->state));
+   if (rrserver_admin_send(scan->client,"audio-devices","row",row)) {
+      scan->count++;
+   }
+   dict_free(row);
+}
+static void admin_pa_sink(pa_context *ctx,const pa_sink_info *info,
+                          int eol,void *userdata) {
+   (void)ctx;
+   rr_admin_pa_scan_t *scan=userdata;
+   if (eol) {
+      if (eol<0) { scan->failed=TRUE; }
+      if (scan->pending) { scan->pending--; }
+      return;
+   }
+   if (!info || scan->count>=256) { return; }
+   dict *row=dict_new();
+   if (!row) { return; }
+   dict_add(row,"direction","playback");
+   dict_add(row,"name",info->name?info->name:"");
+   dict_add(row,"description",info->description?info->description:"");
+   dict_add(row,"state",pa_sink_state_to_string(info->state));
+   if (rrserver_admin_send(scan->client,"audio-devices","row",row)) {
+      scan->count++;
+   }
+   dict_free(row);
+}
+static void admin_audio_devices_list(rrconn_t *client) {
+   rr_admin_pa_scan_t scan={.client=client};
+   pa_mainloop *loop=pa_mainloop_new();
+   pa_context *context=loop?pa_context_new(pa_mainloop_get_api(loop),
+                                            "RustyRig server audio discovery"):NULL;
+   gboolean ready=FALSE;
+   /* No autospawn: root/system daemons must not create an unexpected
+    * per-user PulseAudio daemon merely because an admin opened the tab. */
+   if(context && pa_context_connect(context,NULL,PA_CONTEXT_NOAUTOSPAWN,NULL)>=0) {
+      gint64 deadline=g_get_monotonic_time()+1500000;
+      while(g_get_monotonic_time()<deadline) {
+         pa_mainloop_iterate(loop,0,NULL);
+         pa_context_state_t state=pa_context_get_state(context);
+         if(state==PA_CONTEXT_READY) { ready=TRUE;break; }
+         if(state==PA_CONTEXT_FAILED || state==PA_CONTEXT_TERMINATED) { break; }
+         g_usleep(10000);
+      }
+   }
+   rrserver_admin_send(client,"audio-devices","begin",NULL);
+   if(ready) {
+      pa_operation *sources=pa_context_get_source_info_list(context,admin_pa_source,&scan);
+      pa_operation *sinks=pa_context_get_sink_info_list(context,admin_pa_sink,&scan);
+      if(sources) { scan.pending++;pa_operation_unref(sources); }
+      else { scan.failed=TRUE; }
+      if(sinks) { scan.pending++;pa_operation_unref(sinks); }
+      else { scan.failed=TRUE; }
+      gint64 deadline=g_get_monotonic_time()+1500000;
+      while(scan.pending && g_get_monotonic_time()<deadline) {
+         pa_mainloop_iterate(loop,0,NULL);
+         if(pa_context_get_state(context)!=PA_CONTEXT_READY) {
+            scan.failed=TRUE;
+            break;
+         }
+         g_usleep(10000);
+      }
+      if(scan.pending) { scan.failed=TRUE; }
+   } else {
+      scan.failed=TRUE;
+      g_strlcpy(scan.error,
+         "PulseAudio/PipeWire-Pulse is unavailable to the rrserver account",
+         sizeof(scan.error));
+   }
+   /* Cancel pending callbacks by disconnecting their context before the
+    * stack-allocated scan is released. */
+   if(context) { pa_context_disconnect(context);pa_context_unref(context); }
+   if(loop) { pa_mainloop_free(loop); }
+   dict *end=dict_new();
+   if(end) {
+      dict_add_uint(end,"count",scan.count);
+      dict_add_bool(end,"complete",!scan.failed);
+      if(scan.failed) {
+         dict_add(end,"message",*scan.error?scan.error:
+                  "Audio device enumeration failed or timed out");
+      }
+      rrserver_admin_send(client,"audio-devices","end",end);
+      dict_free(end);
+   }
+}
 #endif
 
 /* PARITY: rrclient/gtk/gtk.admin.c and www/js/webui.admin.js admin results. SQLite and access control stay in the server; no credential fields leave it. */
@@ -1558,6 +1671,12 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
    /* Node controls are exported through one generic, typed namespace. The old /admin backlight spelling remains an alias for clients that have not yet switched
     * to /admin control display.brightness. */
    const char *admin_data = dict_get(request, "talk.data", "");
+   if (!strcmp(admin_data,"audio-devices") || !strcmp(action,"audio-devices-list")) {
+      admin_audio_devices_list(client);
+      dict_free(request);
+      return;
+   }
+
 
    if (!strcmp(action, "rig-access") || !strcmp(action, "room-access")) {
       const char *subject = dict_get(request, "talk.target", "");
