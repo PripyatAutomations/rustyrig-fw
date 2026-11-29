@@ -5027,6 +5027,12 @@ static void routing_context_select(GtkMenuItem *item,gpointer unused) {
    (void)unused;
    routing_select_all_blocks();
 }
+static void routing_context_logic_lookup(const char *id,double x,double y,
+   double w,double h,gpointer data) {
+   (void)x;(void)y;(void)w;(void)h;
+   struct { const char *id; gboolean found; } *lookup=data;
+   if(!strcmp(id,lookup->id)) { lookup->found=TRUE; }
+}
 static gboolean routing_context_can_delete(const char *id) {
    if(!id || !*id) { return FALSE; }
    if(routing_block_removable(id) ||
@@ -5046,8 +5052,11 @@ static gboolean routing_context_can_delete(const char *id) {
          if(!strcmp(c->uuid,id)) { return TRUE; }
       }
    }
-   /* Core rejects removal of protected logic resources. */
-   return g_str_has_prefix(id,"logic.") || g_str_has_prefix(id,"note.");
+   struct { const char *id; gboolean found; } lookup={id,FALSE};
+   if(routing_logic_visible) {
+      rr_logic_canvas_foreach_block(routing_context_logic_lookup,&lookup);
+   }
+   return lookup.found;
 }
 static void routing_context_delete(GtkMenuItem *item,gpointer unused) {
    (void)unused;
@@ -5140,6 +5149,11 @@ static void routing_context_append_actions(GtkWidget *menu,const char *target) {
    }
    g_signal_connect(del,"activate",G_CALLBACK(routing_context_delete),NULL);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),del);
+}
+/* Other patchbay canvases, including the logic-note layer, reuse
+ * the same guarded menu and deletion confirmation. */
+void rr_gtk_routing_append_context_actions(GtkWidget *menu,const char *id) {
+   routing_context_append_actions(menu,id);
 }
 static void routing_compact_menu_action(GtkMenuItem *item, gpointer data) {
    routing_compact_control_t *control = data;
