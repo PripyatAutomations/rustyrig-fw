@@ -260,14 +260,22 @@ soundboard.request("remove", 1)
 ```
 
 Boards are 1..8, pad indices are 1..64, and grids are 1..8 rows and columns.
-The file operation accepts absolute Ogg, WAV, or MP3 paths; actual file
-existence and decode success are checked when played. These APIs enqueue
-requests to the core and do not signal completion. Scripts cannot bypass the
-routing graph or PTT interlocks. Packaged `soundboard.rrs` offers a
-autoloaded script-defined pad panel opened by Routing → Add → Audio → Soundboard with pad grid and a searchable local file
-browser. The Routing Add menu and double-click on soundboard nodes open the script panel
-when scripting support is compiled in. Existing GTK pads remain the fallback
-without scripting. Script-defined pads use `ui.background(id, "#RRGGBB")` to set an isolated\nbutton background, with distinct colors for all 64 pads. GTK renders the\ncolors without exposing CSS or native widget pointers to RustyScript.\n`select` updates the chosen pad without playback; `trigger` is\nrising-edge-sensitive, and `play` is an independent one-shot request.
+`soundboard.info(slot)` returns a dictionary with `slot`, `columns`, `rows`,
+and `selected`, or `null` when the board does not exist. The file operation
+accepts absolute Ogg, WAV, or MP3 paths; actual file existence and decode
+success are checked when played. Requests are asynchronous; scripts cannot
+bypass routing or PTT interlocks.
+
+Packaged `soundboard.rrs` is installed under the client autoload directory.
+It creates one script-owned colored pad widget per live soundboard, rooted
+in Routing/Srv Routing rather than the main chat workspace. On startup it
+enumerates restored boards; `soundboard.changed` events create, resize, and
+remove the corresponding panel. Add Soundboard and double-click on a node
+select the same scripted controls. A native GTK panel remains available if
+the scripting host is unavailable. `ui.background(id, "#RRGGBB")` gives
+each pad a distinct color without exposing GTK or CSS to scripts.
+`select` changes the pad without playback; `trigger` reacts to rising edges;
+`play` issues a one-shot playback request.
 
 ## Live Boolean routing graph
 
