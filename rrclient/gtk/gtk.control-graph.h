@@ -19,6 +19,7 @@ const char *rr_logic_canvas_last_created(void);
 gboolean rr_logic_canvas_disconnect_at(double x,double y,GdkEventButton *event);
 void rr_logic_canvas_draw(cairo_t *cr);
 gboolean rr_logic_canvas_press(double x,double y,GdkEventButton *event);
+gboolean rr_logic_canvas_note_grip_at(double x,double y);
 gboolean rr_logic_canvas_motion(double x,double y,guint modifiers);
 gboolean rr_logic_canvas_release(double x,double y,gboolean at_onair);
 gboolean rr_logic_canvas_connect_source(const char *source,double x,double y);
