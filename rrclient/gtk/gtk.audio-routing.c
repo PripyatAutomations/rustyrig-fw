@@ -2891,7 +2891,7 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
             nodes[i].ports=utility_noise_ports;
             nodes[i].port_count=G_N_ELEMENTS(utility_noise_ports);
          } else if(!strcmp(n->rig,"Limiter") ||
-                   !strcmp(n->rig,"Speech Likelihood")) {
+                   !strcmp(n->rig,"Speech Detector")) {
             nodes[i].ports=utility_simple_ports;
             nodes[i].port_count=G_N_ELEMENTS(utility_simple_ports);
          }
