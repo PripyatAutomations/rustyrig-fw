@@ -4083,7 +4083,8 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
                   state.kind=='S'?"Squelch + CNG":
                   state.kind=='L'?"Limiter":
                   state.kind=='V'?"Speech Detector":
-                  state.kind=='N'?"Comfort Noise":"A/B Switch";
+                  state.kind=='N'?"Noise Generator":
+                  state.kind=='C'?"Comfort Noise":"A/B Switch";
                g_strlcpy(node->rig,name,sizeof(node->rig));
                node->rate_hz=16000;
                node->channels=1;
