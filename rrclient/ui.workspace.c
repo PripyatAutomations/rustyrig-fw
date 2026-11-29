@@ -277,7 +277,7 @@ static bool patch_pin_valid(const rr_ag_view_node_t *n,int pin){
       if(!rr_audio_utility_get(util_slot,&u)) { return false; }
       return pin==PIN_OUT_L || (pin==PIN_IN_L && u.kind!='N') ||
          (pin==PIN_IN_R && u.kind=='W') ||
-         (pin==PIN_FREQ && (u.kind=='S'||u.kind=='W'||u.kind=='N'));
+         (pin==PIN_FREQ && (u.kind=='S'||u.kind=='W'||u.kind=='N'||u.kind=='C'));
    }
    gate_view_t *gate=rr_logic_find(n->id);
    if (!strcmp(n->id,RRCLIENT_ROUTING_PTT_LOCAL)) { return pin==PIN_PTT_OUT; }
@@ -1317,7 +1317,7 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
             !g_ascii_strcasecmp(kind,"squelch")?'S':
             !g_ascii_strcasecmp(kind,"speech")?'V':
             !g_ascii_strcasecmp(kind,"limiter")?'L':
-            !g_ascii_strcasecmp(kind,"comfort")?'N':'W';
+            !g_ascii_strcasecmp(kind,"comfort")?'C':'W';
          unsigned slot=patch_slot(patch_edit_id,"proc.utility.%u%n",RR_AUDIO_UTILITY_MAX);
          if(!slot) {
             for(unsigned j=1;j<=RR_AUDIO_UTILITY_MAX;j++) {
@@ -1337,14 +1337,14 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
             g_strlcpy(req.source,name?name:"",sizeof(req.source));
             rr_audio_utility_request(&req);
          }
-         if(type=='W'||type=='S'||type=='N') {
+         if(type=='W'||type=='S'||type=='N'||type=='C') {
             req.action='C';
             g_strlcpy(req.source,option?option:"",sizeof(req.source));
             rr_audio_utility_request(&req);
          }
-         if(type=='G'||type=='S'||type=='L'||type=='N') {
-            const char *param=type=='L'?"ceiling":type=='N'?"level":"threshold";
-            double fallback=type=='L'?-1.:type=='N'?-48.:-36.;
+         if(type=='G'||type=='S'||type=='L'||type=='N'||type=='C') {
+            const char *param=type=='L'?"ceiling":(type=='N'||type=='C')?"level":"threshold";
+            double fallback=type=='L'?-1.:(type=='N'||type=='C')?-48.:-36.;
             if(!patch_number(f,"value",-100,0,&value)) { value=fallback; }
             req=(rr_audio_utility_request_t){.action='P',.slot=slot,.value=(float)value};
             g_strlcpy(req.property,param,sizeof(req.property));
