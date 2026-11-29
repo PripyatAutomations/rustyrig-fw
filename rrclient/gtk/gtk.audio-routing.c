@@ -7839,23 +7839,9 @@ static void routing_add_numeric_control(GtkButton *button,gpointer unused) {
 }
 /* Native fallback stays available when scripting support is disabled. */
 static void routing_soundboard_panel(unsigned slot,gboolean create) {
-#ifdef RR_HAVE_RUSTYSCRIPT
-   if(create) {
-      rr_soundboard_request(&(rr_soundboard_request_t){
-         .action='A',.board=(uint8_t)slot,.columns=4,.rows=4
-      });
-   }
-   dict *payload=dict_new();
-   if(payload) {
-      char value[16];
-      g_snprintf(value,sizeof(value),"%u",slot);
-      dict_add(payload,"slot",value);
-      event_emit_dict("soundboard.open",NULL,payload);
-      dict_free(payload);
-   }
-#else
+   /* Always use the reusable native control panel; the script-defined
+    * example is optional and must not replace the real colored pad widget. */
    gtk_soundboard_open(slot,create);
-#endif
 }
 static void routing_mixer_rate_dialog(void) {
    GtkWidget *parent=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
