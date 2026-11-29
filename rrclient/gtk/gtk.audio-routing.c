@@ -2347,7 +2347,8 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       } else {
          /* Dragging a source's output to a utility input. */
          if(numeric) {
-            action=info.kind=='S'||info.kind=='W'||info.kind=='N'?'C':0;
+            action=info.kind=='G'||info.kind=='S'||
+               info.kind=='W'||info.kind=='N'?'C':0;
             px=routing_node_x(u);
             py=routing_node_y(u)+(info.kind=='W'?88.:83.);
          } else if(pcm && info.kind!='N') {
@@ -2728,6 +2729,14 @@ static const rr_gtk_graph_port_t utility_graph_ports[]={
    {"CTRL",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,0.,83.},
    {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,160.,65.}
 };
+static const rr_gtk_graph_port_t utility_simple_ports[]={
+   {"IN",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,0.,50.},
+   {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,160.,65.}
+};
+static const rr_gtk_graph_port_t utility_noise_ports[]={
+   {"ENABLE",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,0.,83.},
+   {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,160.,65.}
+};
 static const rr_gtk_graph_port_t utility_switch_ports[]={
    {"A",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,0.,40.},
    {"B",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,0.,65.},
@@ -2827,6 +2836,13 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          if(!strcmp(n->rig,"A/B Switch")) {
             nodes[i].ports=utility_switch_ports;
             nodes[i].port_count=G_N_ELEMENTS(utility_switch_ports);
+         } else if(!strcmp(n->rig,"Comfort Noise")) {
+            nodes[i].ports=utility_noise_ports;
+            nodes[i].port_count=G_N_ELEMENTS(utility_noise_ports);
+         } else if(!strcmp(n->rig,"Limiter") ||
+                   !strcmp(n->rig,"Speech Likelihood")) {
+            nodes[i].ports=utility_simple_ports;
+            nodes[i].port_count=G_N_ELEMENTS(utility_simple_ports);
          }
          nodes[i].stereo_pins=FALSE;
          nodes[i].gain_pins=FALSE;
@@ -6687,7 +6703,8 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
                *source=(gint)i;*channel=0;*mixer=FALSE;return TRUE;
             }
             if(info.kind!='N') {
-               unsigned num=info.kind=='W'?3:2;
+               unsigned num=info.kind=='W'?3:
+                  (info.kind=='L'||info.kind=='V')?1:2;
                for(unsigned n=0;n<num;n++) {
                   double py=info.kind=='W'?(n==0?40.:n==1?65.:88.):
                      n==0?50.:83.;
