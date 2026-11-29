@@ -318,6 +318,12 @@ GtkWidget *gtk_soundboard_widget_new(unsigned slot) {
    GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
       GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
+   gtk_scrolled_window_set_propagate_natural_width(
+      GTK_SCROLLED_WINDOW(scroll),FALSE);
+   gtk_scrolled_window_set_propagate_natural_height(
+      GTK_SCROLLED_WINDOW(scroll),FALSE);
+   gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(scroll),120);
+   gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(scroll),100);
    gtk_box_pack_start(GTK_BOX(outer),scroll,TRUE,TRUE,0);
    panel->grid=gtk_grid_new();
    gtk_grid_set_row_spacing(GTK_GRID(panel->grid),4);
