@@ -52,6 +52,7 @@ extern defconfig_t defcfg[];
 #include <rrclient/audio.h>
 #include <rrclient/frontend.h>
 #include <rrclient/receiver.directory.h>
+#include <rrclient/receiver.sources.h>
 #include <rrclient/ui.layout.h>
 #include <librustyui/form.h>
 #include <librustyui/canvas.h>
@@ -463,7 +464,8 @@ time_t poll_block_expire = 0;   // Here we set this to now +
 
 /* Scripted receiver directory: stable URL keys, no catalog traversal in draw. */
 static rrui_form_t *sdr_form,*sdr_detail,*sdr_mark_form;
-static rrui_form_t *sdr_add_form;
+static rrui_form_t *sdr_add_form,*sdr_sources_form;
+static guint tui_sdr_sources=RR_SDR_SOURCE_ALL;
 static tui_window_t *sdr_tab;
 static bool tui_sdr_availability,tui_sdr_connected,tui_sdr_favorites,tui_sdr_proxy_bridge;
 static char tui_sdr_search[128],tui_sdr_message[256];
@@ -493,6 +495,9 @@ static bool tui_sdr_contains(const char *text, const char *needle) {
 static bool tui_sdr_matches(const receiver_directory_entry_t *r) {
    /* GTK shows deleted/stale catalog entries when Availability is off. Only the Availability predicate should hide them. */
    if (!r) {
+      return false;
+   }
+   if(!rr_sdr_source_visible(r->driver,r->manual,tui_sdr_sources)) {
       return false;
    }
 
@@ -832,10 +837,71 @@ static void sdr_add_open(void) {
    rrui_form_set_checked(sdr_add_form,"connect",true);
    if(!rrui_tui_open(sdr_add_form)) { sdr_add_close(); }
 }
+static void sdr_sources_close(void) {
+   if(sdr_sources_form) {
+      rrui_tui_close(sdr_sources_form);
+      rrui_form_free(sdr_sources_form);
+      sdr_sources_form=NULL;
+   }
+}
+static void sdr_sources_action(rrui_form_t *f,const char *id,
+                               const char *action,void *unused) {
+   (void)id;(void)unused;
+   if(!strcmp(action,"apply") || !strcmp(action,"all")) {
+      guint mask=0;
+      if(!strcmp(action,"all") || rrui_form_checked(f,"kiwi")) {
+         mask|=RR_SDR_SOURCE_KIWI;
+      }
+      if(!strcmp(action,"all") || rrui_form_checked(f,"openwebrx")) {
+         mask|=RR_SDR_SOURCE_OPENWEBRX;
+      }
+      if(!strcmp(action,"all") || rrui_form_checked(f,"manual")) {
+         mask|=RR_SDR_SOURCE_MANUAL;
+      }
+      if(!strcmp(action,"all") || rrui_form_checked(f,"cluster")) {
+         mask|=RR_SDR_SOURCE_CLUSTER;
+      }
+      if(!strcmp(action,"all") || rrui_form_checked(f,"other")) {
+         mask|=RR_SDR_SOURCE_OTHER;
+      }
+      tui_sdr_sources=mask;
+      rr_sdr_sources_save(mask);
+   }
+   sdr_sources_close();
+   sdr_rebuild(true);
+}
+static void sdr_sources_open(void) {
+   if(sdr_sources_form || rrui_tui_modal_active()) { return; }
+   const rrclient_ui_required_t fields[]={
+      {"kiwi",RRUI_CHECKBOX,false},
+      {"openwebrx",RRUI_CHECKBOX,false},
+      {"manual",RRUI_CHECKBOX,false},
+      {"cluster",RRUI_CHECKBOX,false},
+      {"other",RRUI_CHECKBOX,false}
+   };
+   sdr_sources_form=rrclient_ui_layout_load("sdr-sources.rrs",RRUI_DIALOG,
+      fields,G_N_ELEMENTS(fields),sdr_sources_action);
+   if(!sdr_sources_form) { return; }
+   const struct {const char *id;guint flag;} options[]={
+      {"kiwi",RR_SDR_SOURCE_KIWI},
+      {"openwebrx",RR_SDR_SOURCE_OPENWEBRX},
+      {"manual",RR_SDR_SOURCE_MANUAL},
+      {"cluster",RR_SDR_SOURCE_CLUSTER},
+      {"other",RR_SDR_SOURCE_OTHER}
+   };
+   for(guint i=0;i<G_N_ELEMENTS(options);i++) {
+      rrui_form_set_checked(sdr_sources_form,options[i].id,
+         (tui_sdr_sources & options[i].flag)!=0);
+   }
+   if(!rrui_tui_open(sdr_sources_form)) { sdr_sources_close(); }
+}
 static void sdr_action(rrui_form_t *f,const char *id,const char *action,void *unused){
    (void)id;(void)unused;
    if(!strcmp(action,"add")) {
       sdr_add_open();return;
+   }
+   if(!strcmp(action,"sources")) {
+      sdr_sources_open();return;
    }
    if(!strcmp(action,"reset")){
       rrui_form_set_value(f,"search","");
@@ -880,6 +946,7 @@ static void sdr_action(rrui_form_t *f,const char *id,const char *action,void *un
 }
 static bool sdr_init(tui_window_t *w){
    const rrclient_ui_required_t req[]={{"receivers",RRUI_LIST,false},{"search",RRUI_ENTRY,false},{"available",RRUI_CHECKBOX,false},{"connected",RRUI_CHECKBOX,false},{"favorites",RRUI_CHECKBOX,false},{"proxy",RRUI_CHECKBOX,false}};
+   tui_sdr_sources=rr_sdr_sources_load();
    sdr_form=rrclient_ui_layout_load("sdr-directory.rrs",RRUI_PANEL,req,G_N_ELEMENTS(req),sdr_action);
    if(!sdr_form)return false;
    if(!rrui_tui_tab_attach(w,sdr_form)){rrui_form_free(sdr_form);sdr_form=NULL;return false;}
@@ -891,6 +958,7 @@ static void sdr_tick(void){
    }
 }
 static void sdr_shutdown(void){
+   sdr_sources_close();
    sdr_add_close();
    if(sdr_tab)rrui_tui_tab_detach(sdr_tab);
    rrui_form_free(sdr_form);rrui_form_free(sdr_detail);rrui_form_free(sdr_mark_form);
