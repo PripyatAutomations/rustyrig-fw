@@ -52,6 +52,17 @@ static inline gboolean rr_sdr_sources_save(guint mask) {
    g_free(path);
    return ok;
 }
+static inline const char *rr_sdr_platform_label(const char *driver) {
+   if(!driver) { return "SDR"; }
+   if(!strcmp(driver,"kiwi")) { return "KiwiSDR"; }
+   if(!strcmp(driver,"openwebrx")) { return "OpenWebRX"; }
+   if(!strcmp(driver,"cluster") || !strcmp(driver,"rtl_cluster")) {
+      return "Cluster";
+   }
+   if(!strcmp(driver,"rtl_tcp")) { return "RTL-SDR"; }
+   if(!strcmp(driver,"spyserver")) { return "SpyServer"; }
+   return driver;
+}
 static inline guint rr_sdr_source_for(const char *driver,gboolean manual) {
    if(driver && (!strcmp(driver,"cluster") || !strcmp(driver,"rtl_cluster"))) {
       return RR_SDR_SOURCE_CLUSTER;
