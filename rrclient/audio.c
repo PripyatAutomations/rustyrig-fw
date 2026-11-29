@@ -4337,6 +4337,79 @@ static void audio_snapshot_request(const rr_event_message_t *unused_message, voi
    g_free(snapshot);
 }
 
+/* Device selection is committed in the config editor; all fwdsp
+ * lifecycle and engine edits happen here, on the core event domain.
+ * Do not restart the RX codecs or radio transport: only local hardware
+ * endpoints need to change. Secondary connection settings are in SQLite. */
+static void audio_devices_apply_core(const rr_event_message_t *message,void *unused) {
+   (void)message;
+   (void)unused;
+   rr_audio_devices_result_t result={0};
+   if (!audio_enabled || !hq_engine || !rx_engine) {
+      g_strlcpy(result.status,"Audio engine is not running",sizeof(result.status));
+   } else if (ptt_active || rr_local_modem_tx_in_progress()) {
+      g_strlcpy(result.status,"Audio devices not changed: release PTT and stop modem TX first",
+                sizeof(result.status));
+   } else {
+      /* Stop device callbacks before invalidating their stable endpoint
+       * records; the individual PCM buses remain alive. */
+      if (tx_engine) {
+         for (unsigned i=0;i<extra_audio_count;i++) {
+            if (extra_audio[i].capture) {
+               rr_audio_engine_route(tx_engine,extra_audio[i].id,'M');
+               rr_audio_engine_remove_stream(tx_engine,extra_audio[i].id);
+            }
+         }
+      }
+      audio_extra_stop();
+      if (primary_capture_running) {
+         fwdsp_processor_stop("src.client.dsp0");
+         primary_capture_running=false;
+      }
+      rx_sink_set_fd(-1);
+      fwdsp_processor_stop("sink.client.dsp0");
+
+      /* Primary capture only starts when an explicit TX mixer wire needs
+       * it. No auto-PTT or automatic microphone-to-rig connection. */
+      bool capture_ok=audio_client_capture_start();
+      bool playback_ok=audio_client_playback_start();
+      if (playback_ok) {
+         fwdsp_processor_setvol("sink.client.dsp0",cfg_get_int("audio.volume.rx",30));
+         rx_sink_set_fd(fwdsp_processor_dup_input("sink.client.dsp0"));
+      }
+      audio_extra_start();
+      const rr_pcm_stream_format_t format={16000,1,RR_PCM_S16LE};
+      if (tx_engine) {
+         for (unsigned i=0;i<extra_audio_count;i++) {
+            rr_client_extra_audio_t *ep=&extra_audio[i];
+            if (!ep->capture) { continue; }
+            if (rr_audio_engine_add_stream_format(tx_engine,ep->id,&format)) {
+               rr_audio_engine_route(tx_engine,ep->id,
+                  mic_route_from_mask(g_atomic_int_get(&ep->route_mask)));
+            } else {
+               Log(LOG_WARN,"audio.device","Could not register TX mixer stream %s",ep->id);
+            }
+         }
+      }
+      result.applied=true;
+      g_snprintf(result.status,sizeof(result.status),
+         "Audio devices applied: %u secondary endpoints; primary capture %s, playback %s",
+         extra_audio_count,capture_ok?"ready":"unavailable",
+         playback_ok?"ready":"unavailable");
+      Log(LOG_INFO,"audio.device","%s",result.status);
+      /* Trigger immediate graph refresh; the normal snapshot path also
+       * publishes typed node identities and their health. */
+      audio_snapshot_request(NULL,NULL);
+      event_emit("client.audio.route.changed",NULL,NULL);
+   }
+   event_emit_message(&(rr_event_message_t){
+      .name=RRCLIENT_AUDIO_DEVICES_RESULT,.payload=&result,.length=sizeof(result)
+   });
+}
+void audio_request_devices_apply(void) {
+   event_emit_message(&(rr_event_message_t){.name=RRCLIENT_AUDIO_DEVICES_APPLY});
+}
+
 /* Coalesce live gain adjustments by setting key on the core context.
  * The DSP is updated immediately; only SQLite persistence is delayed. */
 static GHashTable *audio_gain_pending;
@@ -4826,6 +4899,7 @@ bool audio_init(void) {
    event_on_message_domain_token(RRCLIENT_AUDIO_EFFECT_REQUEST, audio_lv2_request, NULL, "core");
    event_on_message_domain_token(RRCLIENT_AUDIO_CONTROL_REQUEST, audio_control_request, NULL, "core");
    event_on_message_domain_token(RRCLIENT_AUDIO_SNAPSHOT_REQUEST, audio_snapshot_request, NULL, "core");
+   event_on_message_domain_token(RRCLIENT_AUDIO_DEVICES_APPLY, audio_devices_apply_core, NULL, "core");
    event_on_message_domain_token(RRCLIENT_AF_SPECTRUM_REQUEST, audio_af_spectrum_request, NULL, "core");
    rr_local_modem_init();
    if(!osc_pump_source) {
