@@ -21,6 +21,7 @@ typedef struct {
    rr_comfort_noise_t noise;
    float other[320];
    bool other_valid;
+   gint64 other_updated_us;
 } utility_t;
 static utility_t utilities[RR_AUDIO_UTILITY_MAX];
 static rr_event_token_t utility_token;
@@ -125,7 +126,7 @@ static void util_apply(const rr_audio_utility_request_t *r) {
           strlen(r->source)>=64)) { return; }
       char *dest=r->action=='I'?u->info.source_a:u->info.source_b;
       g_strlcpy(dest,r->source,64);
-      if(r->action=='J') { u->other_valid=false; }
+      if(r->action=='J') { u->other_valid=false;u->other_updated_us=0; }
       util_save(slot,r->action=='I'?"input":"input_b",dest);
    } else if(r->action=='C') {
       if((u->info.kind!='G' && u->info.kind!='S' &&
@@ -271,13 +272,19 @@ unsigned rr_audio_utility_feed(const char *source,const int16_t *pcm,size_t fram
       utility_t *u=&utilities[s-1];
       if(!u->info.active || u->info.kind=='N') { continue; }
       if(u->info.kind=='W' && !strcmp(u->info.source_b,source)) {
+         /* Keep a bounded latest-frame cache, never replay an old B stream
+          * indefinitely after its source disconnects or stops producing. */
          size_t n=MIN(frames,(size_t)320);
-         for(size_t i=0;i<n;i++) { u->other[i]=(float)pcm[i]/32768.f; }
+         for(size_t i=0;i<320;i++) {
+            u->other[i]=i<n?(float)pcm[i]/32768.f:0.f;
+         }
          u->other_valid=true;
+         u->other_updated_us=g_get_monotonic_time();
       }
       if(strcmp(u->info.source_a,source)) { continue; }
-      if(u->info.kind=='W' && u->info.source_b[0] && !u->other_valid) {
-         continue;
+      if(u->info.kind=='W' && u->other_valid &&
+         g_get_monotonic_time()-u->other_updated_us>120000) {
+         u->other_valid=false;
       }
       char id[64];util_id(s,id,sizeof(id));
       util_process(u,id,pcm,frames);
