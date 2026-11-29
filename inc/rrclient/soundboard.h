@@ -19,12 +19,14 @@ typedef struct {
    bool trigger;
    char route; /* L,R,S,M: default M (unpatched) */
    char path[2048];
-   char source[64]; /* B/U: control.* numeric source */
+   char source[64]; /* B/U: control.* numeric source; C/W: mixer ID */
+   uint8_t port, destination; /* C/W: source and destination audio pin */
 } rr_soundboard_request_t;
 typedef struct {
    uint8_t board,columns,rows,selected;
    char route;
    bool playing;
+   uint8_t mixer_mask[2][3]; /* source L/R, RX/HQ/TX, destination mask */
    char numeric_source[64];
 } rr_soundboard_info_t;
 void rr_soundboard_request(const rr_soundboard_request_t *request);
