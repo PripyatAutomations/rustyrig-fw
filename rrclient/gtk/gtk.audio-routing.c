@@ -3622,15 +3622,6 @@ static void routing_block_action(GtkMenuItem *item, gpointer unused) {
    }
 }
 
-static void routing_block_remove_item(GtkWidget *menu,const char *id) {
-   if(!routing_block_removable(id)) { return; }
-   GtkWidget *item=gtk_menu_item_new_with_label("Remove");
-   gtk_widget_set_size_request(item,-1,44);
-   g_object_set_data_full(G_OBJECT(item),"routing-block-id",g_strdup(id),g_free);
-   g_object_set_data(G_OBJECT(item),"routing-block-action",GUINT_TO_POINTER(4));
-   g_signal_connect(item,"activate",G_CALLBACK(routing_block_action),NULL);
-   gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
-}
 static void routing_block_menu_items(GtkWidget *menu, const char *id, gboolean disconnect) {
    static const char *labels[] = {
       "Properties…", "Auto Place", "Reset Saved Position", "Disconnect All"
@@ -3745,20 +3736,6 @@ static gboolean routing_common_block_menu(GdkEventButton *event, double x, doubl
    }
 
    return FALSE;
-}
-
-static void routing_serial_menu_action(GtkMenuItem *item, gpointer unused) {
-   (void)unused;
-   unsigned slot = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item), "slot"));
-   unsigned action = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item), "action"));
-
-   if (slot >= RR_SERCOM_VRIG_MAX) {
-      return;
-   }
-
-   (void)action;
-   rr_vrig_block_request(&(rr_vrig_block_request_t){.slot=slot,.create=FALSE});
-   routing_queue();
 }
 
 static void routing_serial_wire_remove(GtkMenuItem *item, gpointer unused) {
@@ -4178,28 +4155,6 @@ static GtkWidget *pipeline_page_new(void) {
 
    return editor;
 #endif
-}
-
-static void routing_lv2_remove_clicked(GtkMenuItem *item, gpointer unused) {
-   (void)unused;
-   unsigned slot = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item), "lv2-slot"));
-
-   if (!slot || slot > RR_AUDIO_EFFECT_MAX) {
-      return;
-   }
-   GtkWidget *parent = gtk_widget_get_toplevel(graph_canvas);
-   GtkWidget *dialog = gtk_message_dialog_new(GTK_IS_WINDOW(parent) ? GTK_WINDOW(parent) : NULL, GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
-      GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE, "Remove LV2 effect %u and stop its subprocess?", slot);
-   gtk_dialog_add_buttons(GTK_DIALOG(dialog), "_Cancel", GTK_RESPONSE_CANCEL, "_Remove", GTK_RESPONSE_ACCEPT, NULL);
-   gboolean remove = gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT;
-   gtk_widget_destroy(dialog);
-
-   if (remove) {
-      rr_audio_effect_request_t req = {
-         .action = 'D', .slot = slot
-      };
-      audio_request_effect_block(&req);
-   }
 }
 
 static void routing_lv2_disconnect(GtkMenuItem *item, gpointer unused) {
@@ -8469,11 +8424,6 @@ static GtkWidget *routing_add_menu_items(void) {
    return menu;
 }
 static void routing_select_all_blocks(void);
-static void routing_select_all_menu(GtkMenuItem *item,gpointer unused) {
-   (void)item;
-   (void)unused;
-   routing_select_all_blocks();
-}
 static gboolean routing_canvas_add_menu(GdkEventButton *event,double x,double y) {
    if(!event)return FALSE;
    routing_create_x=x;routing_create_y=y;
