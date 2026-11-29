@@ -1286,11 +1286,20 @@ const char *receiver_directory_manual_username(const char *url) {
 bool receiver_directory_add_manual(const rr_receiver_manual_add_t *request) {
    if(!request || !memchr(request->url,0,sizeof(request->url)) ||
       !memchr(request->name,0,sizeof(request->name)) ||
+      !memchr(request->driver,0,sizeof(request->driver)) ||
+      !memchr(request->profile,0,sizeof(request->profile)) ||
       !memchr(request->username,0,sizeof(request->username)) ||
       !memchr(request->password,0,sizeof(request->password)) ||
       !memchr(request->proxy_profile,0,sizeof(request->proxy_profile))) { return false; }
+   const char *driver=request->driver[0]?request->driver:"kiwi";
+   bool owrx=!strcmp(driver,"openwebrx");
    char *url=canonical_url(request->url);
-   if(!url || strlen(url)>511 || !*request->url ||
+   if((strcmp(driver,"kiwi") && !owrx) ||
+      !url || strlen(url)>511 || !*request->url ||
+      (owrx && (request->username[0] || request->password[0])) ||
+      (request->profile[0] &&
+       (!owrx || strspn(request->profile,
+          "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-|.")!=strlen(request->profile))) ||
       strlen(request->password)>128 ||
       strpbrk(request->password," \r\n") ||
       strpbrk(request->username,"\r\n") ||
@@ -1302,8 +1311,11 @@ bool receiver_directory_add_manual(const rr_receiver_manual_add_t *request) {
     * informational label, not HTTP basic authentication. */
    dict *fields=dict_new();
    if(!fields) { g_free(url);return false; }
-   dict_add(fields,"driver","kiwi");
+   dict_add(fields,"driver",driver);
    dict_add(fields,"manual","1");
+   if(request->profile[0]) {
+      dict_add(fields,"profile",request->profile);
+   }
    dict_add(fields,"name",request->name[0]?request->name:url);
    dict_add(fields,"ext_api","1");
    bool ok=receiver_directory_learn(url,fields);
