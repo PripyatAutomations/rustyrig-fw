@@ -8382,7 +8382,6 @@ static GtkWidget *routing_add_category(GtkWidget *parent,const char *label) {
 }
 static GtkWidget *routing_add_menu_items(void) {
    GtkWidget *menu=gtk_menu_new();
-   routing_add_subitem(menu,"Modem…","modem");
    GtkWidget *audio=routing_add_category(menu,"Audio");
    routing_add_subitem(audio,"LV2 Effect…","effect");
    GtkWidget *sources=routing_add_category(audio,"Sources");
@@ -8415,6 +8414,7 @@ static GtkWidget *routing_add_menu_items(void) {
    routing_add_subitem(audio_routing,"Mixer…","mixer");
    routing_add_subitem(audio_routing,"Virtual Rig…","vrig");
 
+   routing_add_subitem(menu,"Modem…","modem");
    GtkWidget *controls=routing_add_category(menu,"Controls");
    for(unsigned i=0;i<G_N_ELEMENTS(routing_control_kinds);i++) {
       char *action=g_strconcat("widget:",routing_control_kinds[i].id,NULL);
