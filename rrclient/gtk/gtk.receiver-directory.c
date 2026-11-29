@@ -250,6 +250,8 @@ static void snapshot_received(const rr_event_message_t *message, void *unused) {
       VIEW_FIELD(hardware);
       VIEW_FIELD(grid);
       VIEW_FIELD(profile);
+      VIEW_FIELD(profile_summary);
+      e->profile_count=r->profile_count;
       VIEW_FIELD(properties);
       VIEW_FIELD(local_reason);
 #undef VIEW_FIELD
