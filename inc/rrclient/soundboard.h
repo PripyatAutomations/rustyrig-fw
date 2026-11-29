@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#ifndef RRCLIENT_SOUNDBOARD_H
+#define RRCLIENT_SOUNDBOARD_H
+#include <stdbool.h>
+#include <stdint.h>
+#include <librustyaxe/core.h>
+#define RR_SOUNDBOARD_MAX 8
+#define RR_SOUNDBOARD_PADS 64
+#define RR_SOUNDBOARD_EVENT "client.audio.soundboard.request"
+/* Requests always cross to the client core. Board/pad slots are 1-based.
+ * Numeric input selects a pad (1..columns*rows); TRIGGER plays selected.
+ * No soundboard action can arm PTT or create an implicit TX connection. */
+typedef struct {
+   char action; /* A add, D delete, S size, F file, P play, N select, T trigger, R route */
+   uint8_t board, pad, columns, rows;
+   double selector;
+   bool trigger;
+   char route; /* L,R,S,M: default M (unpatched) */
+   char path[2048];
+} rr_soundboard_request_t;
+typedef struct {
+   uint8_t board,columns,rows,selected;
+   char route;
+   bool playing;
+} rr_soundboard_info_t;
+void rr_soundboard_request(const rr_soundboard_request_t *request);
+void rr_soundboard_init(void);
+void rr_soundboard_shutdown(void);
+bool rr_soundboard_get(unsigned board,rr_soundboard_info_t *info);
+#endif
