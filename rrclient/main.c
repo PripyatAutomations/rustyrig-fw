@@ -462,6 +462,29 @@ time_t poll_block_expire = 0;   // Here we set this to now +
                                 // config:cat.poll-blocking to prevent rig
                                 // polling from sclearing local controls
 
+/* Mouse tracking is terminal state, not a process-local setting. A lingering
+ * 1000/1002/1003/1006 sequence traps tmux pane selection even after rrclient
+ * exits. Write to the controlling tty rather than stdout (which may be piped),
+ * and register an exit fallback for early termination after TUI startup.
+ * Only the TUI owns mouse modes: GTK must never enable them. */
+static bool rrclient_tui_mouse_owned;
+static void rrclient_terminal_mouse_release(void) {
+#ifndef _WIN32
+   if(!rrclient_tui_mouse_owned) { return; }
+   static const char reset[]="\033[?1000l\033[?1002l\033[?1003l\033[?1006l"
+                              "\033[?1015l\033[?1005l";
+   int fd=open("/dev/tty",O_WRONLY|O_NOCTTY|O_CLOEXEC);
+   if(fd>=0) {
+      (void)write(fd,reset,sizeof(reset)-1u);
+      close(fd);
+   }
+#endif
+   rrclient_tui_mouse_owned=false;
+}
+static void rrclient_terminal_mouse_atexit(void) {
+   rrclient_terminal_mouse_release();
+}
+
 /* Scripted receiver directory: stable URL keys, no catalog traversal in draw. */
 static rrui_form_t *sdr_form,*sdr_detail,*sdr_mark_form;
 static rrui_form_t *sdr_add_form,*sdr_sources_form;
@@ -2245,6 +2268,7 @@ bool rrclient_cleanup(void) {
       rrclient_tui_workspace_shutdown();
       rrclient_tui_script_picker_shutdown();
       tui_fini();
+      rrclient_terminal_mouse_release();
    }
 
    logger_end();
@@ -2713,6 +2737,8 @@ int main(int argc, char *argv[]) {
       tui_readline_cb = parse_chat_input_real;
       tui_set_topline_renderer(rrclient_tui_topline);
       tui_set_prompt_renderer(rrclient_tui_prompt);
+      rrclient_tui_mouse_owned=true;
+      atexit(rrclient_terminal_mouse_atexit);
       tui_init();
       // One shared tab per system output type, independent of server count.
       tui_window_create("host log");
