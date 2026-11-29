@@ -14,7 +14,10 @@
 
 typedef struct {
    unsigned board,columns,rows;
-   GtkWidget *root,*grid,*columns_spin,*rows_spin,*route;
+   GtkWidget *root,*grid,*columns_spin,*rows_spin,*route,*selected_label;
+   guint hold_timer;
+   GtkWidget *held_button;
+   gboolean hold_active,suppress_click;
    RRFloatPanel *floating;
 } gtk_soundboard_t;
 static RRFloatPanel *open_boards[RR_SOUNDBOARD_MAX];
@@ -40,6 +43,7 @@ static void board_request_simple(unsigned board,char action,unsigned pad) {
 static void board_widget_destroy(gpointer data) {
    gtk_soundboard_t *panel=data;
    if(!panel) { return; }
+   if(panel->hold_timer) { g_source_remove(panel->hold_timer); }
    if(panel->board && panel->board<=RR_SOUNDBOARD_MAX) {
       if(board_ui[panel->board-1]==panel) {
          board_ui[panel->board-1]=NULL;
@@ -143,50 +147,189 @@ static char *board_pad_label(unsigned pad,const char *path) {
    g_free(base);
    return label;
 }
-static void board_choose_file(gtk_soundboard_t *panel,unsigned pad) {
-   GtkWidget *top=gtk_widget_get_toplevel(panel->root);
-   GtkWidget *chooser=gtk_file_chooser_dialog_new("Choose sound for pad",
-      GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,GTK_FILE_CHOOSER_ACTION_OPEN,
-      "_Cancel",GTK_RESPONSE_CANCEL,"_Use sound",GTK_RESPONSE_ACCEPT,NULL);
-   GtkFileFilter *audio=gtk_file_filter_new();
-   gtk_file_filter_set_name(audio,"Audio files (Ogg, WAV, MP3)");
+/* The board owns a small searchable list of imported audio files. Import
+ * can add many files; each pad still stores exactly one absolute filename. */
+static gboolean board_audio_path(const char *path) {
+   if(!path || !g_path_is_absolute(path) ||
+      !g_file_test(path,G_FILE_TEST_IS_REGULAR)) { return FALSE; }
+   const char *ext=strrchr(path,'.');
+   return ext && (!g_ascii_strcasecmp(ext,".ogg") ||
+                  !g_ascii_strcasecmp(ext,".wav") ||
+                  !g_ascii_strcasecmp(ext,".mp3"));
+}
+static char *board_library_key(unsigned board) {
+   return g_strdup_printf("audio.soundboard.%u.library",board);
+}
+static gboolean board_library_contains(GtkWidget *list,const char *path) {
+   GList *rows=gtk_container_get_children(GTK_CONTAINER(list));
+   gboolean found=FALSE;
+   for(GList *it=rows;it;it=it->next) {
+      const char *stored=g_object_get_data(G_OBJECT(it->data),"rr-sound-path");
+      if(!g_strcmp0(stored,path)) { found=TRUE; break; }
+   }
+   g_list_free(rows);
+   return found;
+}
+static GtkWidget *board_library_add(GtkWidget *list,const char *path) {
+   if(!board_audio_path(path) || strchr(path,'\\n')) { return NULL; }
+   if(board_library_contains(list,path)) { return NULL; }
+   char *base=g_path_get_basename(path);
+   GtkWidget *label=gtk_label_new(base);
+   gtk_label_set_xalign(GTK_LABEL(label),0.);
+   gtk_widget_set_tooltip_text(label,path);
+   gtk_widget_set_margin_start(label,6);
+   gtk_widget_set_margin_end(label,6);
+   gtk_widget_set_margin_top(label,4);
+   gtk_widget_set_margin_bottom(label,4);
+   gtk_list_box_insert(GTK_LIST_BOX(list),label,-1);
+   GtkWidget *row=gtk_widget_get_parent(label);
+   g_object_set_data_full(G_OBJECT(row),"rr-sound-path",g_strdup(path),g_free);
+   gtk_widget_show_all(row);
+   g_free(base);
+   return row;
+}
+static void board_library_save(GtkWidget *list,unsigned board) {
+   GString *paths=g_string_new("");
+   GList *rows=gtk_container_get_children(GTK_CONTAINER(list));
+   for(GList *it=rows;it;it=it->next) {
+      const char *path=g_object_get_data(G_OBJECT(it->data),"rr-sound-path");
+      if(!path) { continue; }
+      if(paths->len) { g_string_append_c(paths,'\\n'); }
+      g_string_append(paths,path);
+   }
+   g_list_free(rows);
+   char *key=board_library_key(board);
+   rrclient_database_setting_set(key,paths->str);
+   g_free(key);
+   g_string_free(paths,TRUE);
+}
+static gboolean board_library_filter(GtkListBoxRow *row,gpointer user) {
+   GtkWidget *search=user;
+   const char *query=gtk_entry_get_text(GTK_ENTRY(search));
+   if(!query || !*query) { return TRUE; }
+   const char *path=g_object_get_data(G_OBJECT(row),"rr-sound-path");
+   if(!path) { return FALSE; }
+   char *haystack=g_utf8_casefold(path,-1);
+   char *needle=g_utf8_casefold(query,-1);
+   gboolean show=strstr(haystack,needle)!=NULL;
+   g_free(haystack);
+   g_free(needle);
+   return show;
+}
+static void board_library_import(GtkButton *button,gpointer user) {
+   (void)button;
+   GtkWidget *dialog=user;
+   GtkWidget *list=g_object_get_data(G_OBJECT(dialog),"rr-library-list");
+   unsigned board=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(dialog),"rr-board"));
+   GtkWidget *chooser=gtk_file_chooser_dialog_new("Import sound files",
+      GTK_WINDOW(dialog),GTK_FILE_CHOOSER_ACTION_OPEN,
+      "_Cancel",GTK_RESPONSE_CANCEL,"_Add files",GTK_RESPONSE_ACCEPT,NULL);
+   gtk_file_chooser_set_select_multiple(GTK_FILE_CHOOSER(chooser),TRUE);
+   GtkFileFilter *filter=gtk_file_filter_new();
+   gtk_file_filter_set_name(filter,"Ogg, WAV and MP3");
    const char *patterns[]={"*.ogg","*.wav","*.mp3","*.OGG","*.WAV","*.MP3"};
    for(unsigned i=0;i<G_N_ELEMENTS(patterns);i++) {
-      gtk_file_filter_add_pattern(audio,patterns[i]);
+      gtk_file_filter_add_pattern(filter,patterns[i]);
    }
-   gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(chooser),audio);
-   GtkFileFilter *all=gtk_file_filter_new();
-   gtk_file_filter_set_name(all,"All files");
-   gtk_file_filter_add_pattern(all,"*");
-   gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(chooser),all);
+   gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(chooser),filter);
+   if(gtk_dialog_run(GTK_DIALOG(chooser))==GTK_RESPONSE_ACCEPT) {
+      GSList *files=gtk_file_chooser_get_filenames(GTK_FILE_CHOOSER(chooser));
+      for(GSList *it=files;it;it=it->next) {
+         board_library_add(list,it->data);
+      }
+      g_slist_free_full(files,g_free);
+      board_library_save(list,board);
+   }
+   gtk_widget_destroy(chooser);
+}
+static void board_pad_refresh(gtk_soundboard_t *panel,unsigned pad) {
+   GtkWidget *button=gtk_grid_get_child_at(GTK_GRID(panel->grid),
+      (pad-1)%panel->columns,(pad-1)/panel->columns);
+   if(!GTK_IS_BUTTON(button)) { return; }
+   char field[48];
+   g_snprintf(field,sizeof(field),"pad.%u.file",pad);
+   char *path=board_setting(panel->board,field);
+   char *label=board_pad_label(pad,path);
+   gtk_button_set_label(GTK_BUTTON(button),label);
+   gtk_widget_set_tooltip_text(button,path&&*path?path:
+      "Click: play | Right-click: select audio | Hold: play until release");
+   g_free(label);
+   g_free(path);
+}
+static void board_choose_file(gtk_soundboard_t *panel,unsigned pad) {
+   GtkWidget *top=gtk_widget_get_toplevel(panel->root);
+   GtkWidget *dialog=gtk_dialog_new_with_buttons("Select sound for pad",
+      GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Cancel",GTK_RESPONSE_CANCEL,"_Assign to pad",GTK_RESPONSE_ACCEPT,NULL);
+   gtk_window_set_default_size(GTK_WINDOW(dialog),480,360);
+   GtkWidget *box=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   GtkWidget *search=gtk_search_entry_new();
+   gtk_entry_set_placeholder_text(GTK_ENTRY(search),"Filter available sound files…");
+   gtk_box_pack_start(GTK_BOX(box),search,FALSE,FALSE,5);
+   GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
+      GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);
+   gtk_widget_set_vexpand(scroll,TRUE);
+   gtk_box_pack_start(GTK_BOX(box),scroll,TRUE,TRUE,5);
+   GtkWidget *list=gtk_list_box_new();
+   gtk_list_box_set_selection_mode(GTK_LIST_BOX(list),GTK_SELECTION_SINGLE);
+   gtk_list_box_set_filter_func(GTK_LIST_BOX(list),
+      board_library_filter,search,NULL);
+   g_signal_connect_swapped(search,"changed",
+      G_CALLBACK(gtk_list_box_invalidate_filter),list);
+   gtk_container_add(GTK_CONTAINER(scroll),list);
+   g_object_set_data(G_OBJECT(dialog),"rr-library-list",list);
+   g_object_set_data(G_OBJECT(dialog),"rr-board",GUINT_TO_POINTER(panel->board));
+   char *key=board_library_key(panel->board);
+   char *saved=rrclient_database_setting_get(key);
+   char **paths=g_strsplit(saved?saved:"","\\n",-1);
+   for(unsigned i=0;paths[i];i++) {
+      board_library_add(list,paths[i]);
+   }
+   g_strfreev(paths);
+   g_free(saved);
+   g_free(key);
    char field[48];
    g_snprintf(field,sizeof(field),"pad.%u.file",pad);
    char *existing=board_setting(panel->board,field);
+   GtkWidget *selected=NULL;
    if(existing && *existing) {
-      gtk_file_chooser_set_filename(GTK_FILE_CHOOSER(chooser),existing);
-   } else {
-      gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(chooser),
-                                          g_get_user_special_dir(G_USER_DIRECTORY_MUSIC)?
-                                          g_get_user_special_dir(G_USER_DIRECTORY_MUSIC):
-                                          g_get_home_dir());
+      selected=board_library_add(list,existing);
+      if(!selected) {
+         GList *rows=gtk_container_get_children(GTK_CONTAINER(list));
+         for(GList *it=rows;it;it=it->next) {
+            if(!g_strcmp0(existing,
+               g_object_get_data(G_OBJECT(it->data),"rr-sound-path"))) {
+               selected=it->data;
+               break;
+            }
+         }
+         g_list_free(rows);
+      }
    }
+   if(selected) { gtk_list_box_select_row(GTK_LIST_BOX(list),GTK_LIST_BOX_ROW(selected)); }
    g_free(existing);
-   /* The native GTK chooser provides filename search (Ctrl+F) in addition
-    * to these extension filters; no shell-based file enumeration. */
-   if(gtk_dialog_run(GTK_DIALOG(chooser))==GTK_RESPONSE_ACCEPT) {
-      char *path=gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(chooser));
-      if(path && strlen(path)<sizeof(((rr_soundboard_request_t *)0)->path)) {
+   GtkWidget *import=gtk_button_new_with_label("Add files from computer…");
+   g_signal_connect(import,"clicked",G_CALLBACK(board_library_import),dialog);
+   gtk_box_pack_start(GTK_BOX(box),import,FALSE,FALSE,5);
+   gtk_widget_show_all(box);
+   if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
+      GtkListBoxRow *row=gtk_list_box_get_selected_row(GTK_LIST_BOX(list));
+      const char *path=row?g_object_get_data(G_OBJECT(row),"rr-sound-path"):NULL;
+      if(path) {
          rr_soundboard_request_t req={.action='F',.board=panel->board,.pad=pad};
          g_strlcpy(req.path,path,sizeof(req.path));
          rr_soundboard_request(&req);
-         /* UI lookup is persisted through the core; display immediately. */
-         char key[112];
-         g_snprintf(key,sizeof(key),"audio.soundboard.%u.%s",panel->board,field);
-         rrclient_database_setting_set(key,path);
+         char storage[112];
+         g_snprintf(storage,sizeof(storage),"audio.soundboard.%u.pad.%u.file",
+            panel->board,pad);
+         rrclient_database_setting_set(storage,path);
+         board_pad_refresh(panel,pad);
       }
-      g_free(path);
    }
-   gtk_widget_destroy(chooser);
+   board_library_save(list,panel->board);
+   gtk_widget_destroy(dialog);
 }
 static gboolean board_pad_press(GtkWidget *widget,GdkEventButton *event,
                                 gpointer data) {
