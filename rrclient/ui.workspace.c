@@ -3228,7 +3228,10 @@ static bool sdr_key(tui_window_t *w,unsigned key,unsigned mods,void *unused) {
    else if (key=='f' || key=='F') { sdr_favorites=!sdr_favorites;sdr_project(); }
    else if (key=='a' || key=='A') { sdr_available=!sdr_available;sdr_project(); }
    else if (key=='c' || key=='C') { sdr_connected=!sdr_connected;sdr_project(); }
-   else if (key=='r' || key=='R') { rrclient_receiver_catalog_request(true); }
+   else if (key=='r' || key=='R') {
+      receiver_directory_refresh_force(true);
+      rrclient_receiver_catalog_request(true);
+   }
    else if (key=='n' || key=='N') { sdr_add_open(); }
    else if (key=='d' || key=='D') { sdr_sources_open(); }
    else if (key==TERMKEY_SYM_ENTER || key=='*' || key=='i' || key=='I') {
