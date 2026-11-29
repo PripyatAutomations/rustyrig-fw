@@ -99,7 +99,8 @@ const rr_gtk_graph_port_t *rr_gtk_graph_soundboard_ports(guint *count) {
    static const rr_gtk_graph_port_t ports[]={
       {"SELECT",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,14.4,54.},
       {"TRIGGER",RR_GTK_GRAPH_SIGNAL_BOOLEAN,FALSE,14.4,77.},
-      {"MONO OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,66.}
+      {"L",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,54.},
+      {"R",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,77.}
    };
    if(count) { *count=G_N_ELEMENTS(ports); }
    return ports;
@@ -368,14 +369,15 @@ void rr_gtk_graph_draw(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_no
          }
          cairo_set_dash(cr, NULL, 0, 0);
       }
-      const gboolean soundboard_output=a->ports && a->port_count>=3 &&
+      const gboolean soundboard_output=a->ports && a->port_count>=4 &&
          a->ports[0].name && !strcmp(a->ports[0].name,"SELECT") &&
-         a->ports[2].name && !strcmp(a->ports[2].name,"MONO OUT");
+         a->ports[2].name && !strcmp(a->ports[2].name,"L");
+       const unsigned board_pin=e->src_pin==RR_GTK_GRAPH_PIN_RIGHT?3:2;
       if(soundboard_output && !control && !number && !cos) {
-         from_y=a->y+a->ports[2].y;
+         from_y=a->y+a->ports[board_pin].y;
       }
       const double sx = a->x +
-         (soundboard_output?a->ports[2].x:RR_GTK_GRAPH_NODE_W);
+         (soundboard_output?a->ports[board_pin].x:RR_GTK_GRAPH_NODE_W);
       /* A soundboard's SELECT socket is inset inside its drawn face;
        * normal destination pins keep their original outer-wire endpoint. */
       const gboolean soundboard_pins=b->ports && b->port_count>=2 &&
