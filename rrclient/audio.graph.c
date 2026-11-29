@@ -161,7 +161,8 @@ bool rr_audio_graph_add_port_link(rr_audio_graph_t *g,const char *src,const char
          return false;
       }
 
-      if (e->src == (guint) a && e->src_channels==e->dst_channels &&
+      if(e->src==(guint)a && e->src_channels==src_channels && e->dst_channels==dst_channels) { return false; }
+      if (!g_str_has_prefix(from->id,"soundboard.") && e->src == (guint) a && e->src_channels==e->dst_channels &&
           src_channels==dst_channels) {
          if (e->channels & src_channels) {
             return false;
