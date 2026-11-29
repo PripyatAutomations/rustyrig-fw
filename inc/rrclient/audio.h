@@ -79,6 +79,8 @@ extern bool audio_init(void);
 /* Low-rate local SDR PCM joins the 16 kHz radio bus, shared with remote codecs/modems; higher-rate sources enter the 44.1/48 kHz HQ mixer directly. PCM formats
  * are internal and never advertised as codecs. */
 bool audio_local_rx_start(const char *id);
+/* Core-only: a soundboard mono output is independently patchable to RX/HQ/TX mixers. */
+bool audio_soundboard_set_route(const char *id,char route);
 bool audio_local_rx_start_format(const char *id, const rr_pcm_stream_format_t *format);
 bool audio_local_rx_push_pcm(const char *id, const void *interleaved, size_t frames);
 bool audio_local_rx_push(const char *id, const int16_t *pcm, size_t frames);
