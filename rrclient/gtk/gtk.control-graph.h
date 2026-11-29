@@ -11,6 +11,7 @@ void rr_logic_canvas_init(rr_logic_source_position_cb position,
 void rr_logic_canvas_add(GtkWidget *parent);
 void rr_logic_canvas_add_constant(gboolean high);
 void rr_logic_canvas_add_sign(void);
+void rr_logic_canvas_add_note(void);
 void rr_logic_canvas_add_kind(unsigned kind);
 /* One-shot placement consumed by the next Add operation. */
 void rr_logic_canvas_place_next(double x,double y);
