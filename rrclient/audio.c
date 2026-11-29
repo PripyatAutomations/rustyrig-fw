@@ -153,6 +153,17 @@ static rr_osc_numeric_t *audio_osc_numeric_slot(const char *source,gboolean crea
    if(free_slot)g_strlcpy(free_slot->id,source,sizeof(free_slot->id));
    return free_slot;
 }
+bool audio_numeric_source_value(const char *name,double *value) {
+   if(!name || !value || !audio_osc_control_source(name)) {
+      return false;
+   }
+   rr_osc_numeric_t *source=audio_osc_numeric_slot(name,FALSE);
+   if(!source || !source->valid || !isfinite(source->value)) {
+      return false;
+   }
+   *value=source->value;
+   return true;
+}
 static void audio_osc_control_save_list(void) {
    GString *list=g_string_new(NULL);
    for(unsigned i=0;i<RR_OSC_CONTROL_SOURCES;i++) {
