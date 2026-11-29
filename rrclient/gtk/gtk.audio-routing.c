@@ -2557,7 +2557,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       } else if (to_lv2 && n->channels == 1) {
          /* A mono processor can explicitly accept L, R or BOTH outputs
           * of a stereo effect; the core averages two attached sources. */
-         dest_channel = from_lv2 && origin_node->channels==2 ?
+         dest_channel = (from_lv2 || from_soundboard) && origin_node->channels==2 ?
             graph_drag_channel : 0;
       }
       gint source_channel = 0;
@@ -2992,12 +2992,12 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
       /* A mono pin can feed both destination ears. Represent each
        * destination wire separately, even when the graph has one link
        * whose destination channel mask is stereo. */
-      if ((link->src_channels==RR_AG_CHANNEL_LEFT) &&
+      if ((link->src_channels==RR_AG_CHANNEL_LEFT || link->src_channels==RR_AG_CHANNEL_RIGHT) &&
           (link->dst_channels==RR_AG_CHANNEL_STEREO)) {
          for(guint channel=0;channel<2;channel++) {
             edges[edge_count++]=(rr_gtk_graph_edge_t){
                .from=link->src,.to=link->dst,.kind=kind,
-               .src_pin=RR_GTK_GRAPH_PIN_LEFT,
+               .src_pin=link->src_channels==RR_AG_CHANNEL_RIGHT?RR_GTK_GRAPH_PIN_RIGHT:RR_GTK_GRAPH_PIN_LEFT,
                .dst_pin=channel?RR_GTK_GRAPH_PIN_RIGHT:RR_GTK_GRAPH_PIN_LEFT
             };
          }
@@ -9961,6 +9961,7 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
       } else if (graph_drag_modem_target > 0) {
          routing_modem_connect((unsigned)graph_drag_modem_target,
             graph_snapshot->nodes[source_index].id,
+            g_str_has_prefix(graph_snapshot->nodes[source_index].id,"soundboard.")?graph_drag_board_port:
             (unsigned)(graph_drag_channel>=0?graph_drag_channel:0));
       } else {
          const rr_ag_view_node_t *src=&graph_snapshot->nodes[source_index];
