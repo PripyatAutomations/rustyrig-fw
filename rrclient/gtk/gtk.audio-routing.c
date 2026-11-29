@@ -3017,7 +3017,7 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
    rr_marks_draw(routing_marks, cr);
    rr_gtk_graph_draw(cr, nodes, g->node_count, edges, edge_count);
 
-   /* Four-state speech-likelihood readout. This is a *heuristic* score,
+   /* Five-state speech-likelihood readout. This is a *heuristic* score,
     * not speech recognition and not a calibrated probability. Read only
     * the immutable snapshot, never mutable core-owned DSP state. */
    for(guint i=0;i<g->node_count;i++) {
@@ -3025,17 +3025,21 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
       if(!node->signal_valid || graph_missing_since[i] ||
          !routing_pcm_node_visible(node)) { continue; }
       const float value=CLAMP(node->signal_level,0.f,1.f);
-      const unsigned level=value<.2f?0:value<.5f?1:value<.8f?2:3;
-      const double colors[4][3]={
-         {.42,.45,.50},{.86,.66,.25},{.47,.77,.35},{.10,.78,.31}
+      const unsigned level=value<.2f?0:value<.5f?1:
+         value<.65f?2:value<.85f?3:4;
+      const double colors[5][3]={
+         {.42,.45,.50},{.86,.66,.25},{.60,.78,.33},
+         {.35,.80,.32},{.10,.78,.31}
       };
-      const char *labels[]={"NO SPEECH","MAYBE","PROBABLY","DEFINITELY"};
+      const char *labels[]={
+         "NOT SPEECH","MAYBE","PROBABLY","SPEECH","DEFINITELY"
+      };
       double x=routing_node_x(node)+15.;
       double y=routing_node_y(node)+RR_GTK_GRAPH_NODE_H-25.;
-      for(unsigned step=0;step<4;step++) {
+      for(unsigned step=0;step<5;step++) {
          cairo_set_source_rgba(cr,colors[step][0],colors[step][1],
             colors[step][2],step<=level?.95:.20);
-         cairo_rectangle(cr,x+step*34.,y,29.,7.);
+         cairo_rectangle(cr,x+step*27.,y,22.,7.);
          cairo_fill(cr);
       }
       cairo_set_source_rgb(cr,.94,.94,.95);
