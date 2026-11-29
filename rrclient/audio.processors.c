@@ -38,38 +38,44 @@ void rr_audio_squelch_set(rr_audio_gate_t *g,float open_level,float close_level)
    g->threshold_open_db=dbfs(on);
    g->threshold_close_db=dbfs(off);
 }
+/* One state transition per PCM frame. Noise gate and externally controlled
+ * squelch intentionally share this envelope, hysteresis and hang timer. */
+static float gate_frame(rr_audio_gate_t *g,const float *sample,float control) {
+   float peak=0.f;
+   for(unsigned ch=0;ch<g->channels;ch++) {
+      float v=sample[ch];
+      peak=fmaxf(peak,fabsf(isfinite(v)?v:0.f));
+   }
+   float signal=control>=0.f?bounded(control,0.f,1.f):peak;
+   g->energy+=(signal-g->energy)*coefficient(10.f,g->sample_rate);
+   float measured=dbfs(g->energy);
+   unsigned maxhang=(unsigned)(g->hang_ms*.001f*g->sample_rate);
+   if(measured>=g->threshold_open_db) {
+      g->open=true;
+      g->hang_frames=maxhang;
+   } else if(g->open && measured>=g->threshold_close_db) {
+      g->hang_frames=maxhang;
+   } else if(g->hang_frames) {
+      g->hang_frames--;
+   } else {
+      g->open=false;
+   }
+   float target=g->open?1.f:0.f;
+   g->gain+=(target-g->gain)*coefficient(g->open?g->attack_ms:g->release_ms,
+                                        g->sample_rate);
+   g->gain=bounded(g->gain,0.f,1.f);
+   return g->gain;
+}
 float rr_audio_gate_process(rr_audio_gate_t *g,const float *in,float *out,
                             size_t frames,float control) {
    if(!g || !in || !out || !g->sample_rate ||
       (g->channels!=1 && g->channels!=2)) { return 0.f; }
-   float attack=coefficient(g->attack_ms,g->sample_rate);
-   float release=coefficient(g->release_ms,g->sample_rate);
-   float meter=coefficient(10.f,g->sample_rate);
-   unsigned maxhang=(unsigned)(g->hang_ms*.001f*g->sample_rate);
    for(size_t f=0;f<frames;f++) {
-      float peak=0.f;
+      size_t base=f*g->channels;
+      float gain=gate_frame(g,in+base,control);
       for(unsigned ch=0;ch<g->channels;ch++) {
-         float v=in[f*g->channels+ch];
-         peak=fmaxf(peak,fabsf(isfinite(v)?v:0.f));
-      }
-      float signal=control>=0.f?bounded(control,0.f,1.f):peak;
-      g->energy+=(signal-g->energy)*meter;
-      float measured=dbfs(g->energy);
-      if(measured>=g->threshold_open_db) {
-         g->open=true;
-         g->hang_frames=maxhang;
-      } else if(g->open && measured>=g->threshold_close_db) {
-         g->hang_frames=maxhang;
-      } else if(g->hang_frames) {
-         g->hang_frames--;
-      } else {
-         g->open=false;
-      }
-      float target=g->open?1.f:0.f;
-      g->gain+=(target-g->gain)*(g->open?attack:release);
-      for(unsigned ch=0;ch<g->channels;ch++) {
-         float v=in[f*g->channels+ch];
-         out[f*g->channels+ch]=(isfinite(v)?v:0.f)*g->gain;
+         float v=in[base+ch];
+         out[base+ch]=(isfinite(v)?v:0.f)*gain;
       }
    }
    return g->gain;
@@ -171,6 +177,45 @@ void rr_audio_squelch_comfort(rr_comfort_noise_t *noise,const rr_audio_gate_t *g
          noise->dc[ch]+=.002f*(noise->lowpass[ch]-noise->dc[ch]);
          pcm[i*noise->channels+ch]+=(noise->lowpass[ch]-noise->dc[ch])*
                                     amplitude*noise->gain;
+      }
+   }
+}
+
+void rr_audio_inline_gate_init(rr_audio_inline_gate_t *block,
+                               unsigned rate,unsigned channels,uint32_t seed) {
+   if(!block) { return; }
+   memset(block,0,sizeof(*block));
+   rr_audio_gate_init(&block->gate,rate,channels);
+   rr_comfort_noise_init(&block->noise,rate,channels,seed);
+   /* Opt-in: traditional silence unless the operator enables CNG. */
+   block->comfort_enabled=false;
+}
+void rr_audio_inline_gate_process(rr_audio_inline_gate_t *block,
+                                  const float *in,float *out,size_t frames,
+                                  float control) {
+   if(!block || !in || !out || !block->gate.sample_rate ||
+      (block->gate.channels!=1 && block->gate.channels!=2) ||
+      block->gate.sample_rate!=block->noise.sample_rate ||
+      block->gate.channels!=block->noise.channels) { return; }
+   rr_audio_gate_t *g=&block->gate;
+   rr_comfort_noise_t *noise=&block->noise;
+   const float fade=coefficient(noise->fade_ms,noise->sample_rate);
+   const float amplitude=powf(10.f,noise->level_db/20.f);
+   for(size_t f=0;f<frames;f++) {
+      size_t base=f*g->channels;
+      float gain=gate_frame(g,in+base,control);
+      /* Complement the audio envelope, rather than toggling from the
+       * end-of-buffer gate state: avoids audible block-edge steps. */
+      float target=block->comfort_enabled?(1.f-gain):0.f;
+      noise->gain+=(target-noise->gain)*fade;
+      noise->gain=bounded(noise->gain,0.f,1.f);
+      for(unsigned ch=0;ch<g->channels;ch++) {
+         float input=in[base+ch];
+         float white=(float)((comfort_next(noise)>>8)*(1.0/8388608.0)-1.0);
+         noise->lowpass[ch]+=.18f*(white-noise->lowpass[ch]);
+         noise->dc[ch]+=.002f*(noise->lowpass[ch]-noise->dc[ch]);
+         float bed=(noise->lowpass[ch]-noise->dc[ch])*amplitude*noise->gain;
+         out[base+ch]=(isfinite(input)?input:0.f)*gain+bed;
       }
    }
 }
