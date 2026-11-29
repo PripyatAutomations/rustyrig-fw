@@ -65,6 +65,8 @@ typedef struct {
    gboolean rate_requested;     /* rate_hz is configured/requested, not measured. */
    gboolean resampling;         /* A real converter is in this node's signal path. */
    gboolean read_only;          /* Never offer routing/gain edits for this node. */
+   gboolean signal_valid;       /* Core-published scalar detector status. */
+   float signal_level;          /* 0..1; no GTK access to live core state. */
    guint32 queued_ms;           /* Buffered PCM in the mix clock domain. */
    guint64 dropped_frames;      /* Overruns since source registration. */
    guint64 starvation_events;   /* Recovery/rebuffer events since registration. */
