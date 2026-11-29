@@ -171,7 +171,7 @@ static gboolean board_library_contains(GtkWidget *list,const char *path) {
    return found;
 }
 static GtkWidget *board_library_add(GtkWidget *list,const char *path) {
-   if(!board_audio_path(path) || strchr(path,'\\n')) { return NULL; }
+   if(!board_audio_path(path) || strchr(path,'\n')) { return NULL; }
    if(board_library_contains(list,path)) { return NULL; }
    char *base=g_path_get_basename(path);
    GtkWidget *label=gtk_label_new(base);
@@ -194,7 +194,7 @@ static void board_library_save(GtkWidget *list,unsigned board) {
    for(GList *it=rows;it;it=it->next) {
       const char *path=g_object_get_data(G_OBJECT(it->data),"rr-sound-path");
       if(!path) { continue; }
-      if(paths->len) { g_string_append_c(paths,'\\n'); }
+      if(paths->len) { g_string_append_c(paths,'\n'); }
       g_string_append(paths,path);
    }
    g_list_free(rows);
@@ -283,7 +283,7 @@ static void board_choose_file(gtk_soundboard_t *panel,unsigned pad) {
    g_object_set_data(G_OBJECT(dialog),"rr-board",GUINT_TO_POINTER(panel->board));
    char *key=board_library_key(panel->board);
    char *saved=rrclient_database_setting_get(key);
-   char **paths=g_strsplit(saved?saved:"","\\n",-1);
+   char **paths=g_strsplit(saved?saved:"","\n",-1);
    for(unsigned i=0;paths[i];i++) {
       board_library_add(list,paths[i]);
    }
@@ -417,6 +417,18 @@ static void board_stop_all(GtkButton *button,gpointer data) {
    board_request_simple(0,'X',0);
 }
 static void board_build_grid(gtk_soundboard_t *panel) {
+   /* A grid resize can destroy the held pad. Cancel the callback before
+    * GTK frees its widget and stop any hold-triggered playback. */
+   if(panel->hold_timer) {
+      g_source_remove(panel->hold_timer);
+      panel->hold_timer=0;
+   }
+   if(panel->hold_active) {
+      board_request_simple(panel->board,'X',0);
+   }
+   panel->held_button=NULL;
+   panel->hold_active=FALSE;
+   panel->suppress_click=FALSE;
    GList *children=gtk_container_get_children(GTK_CONTAINER(panel->grid));
    for(GList *item=children;item;item=item->next) {
       gtk_widget_destroy(GTK_WIDGET(item->data));
@@ -623,6 +635,7 @@ void gtk_soundboard_open(unsigned slot,gboolean create) {
    rr_floating_panel_set_resizable(floating,TRUE);
    rr_floating_panel_set_closable(floating,TRUE);
    rr_floating_panel_set_dimensions(floating,420,390);
+   rr_floating_panel_reset_saved_size(floating);
    GtkWidget *controls=gtk_soundboard_widget_new(slot);
    if(!controls) {
       open_boards[slot-1]=NULL;
