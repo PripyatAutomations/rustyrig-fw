@@ -493,24 +493,12 @@ GtkWidget *gtk_soundboard_widget_new(unsigned slot) {
    panel->rows=rows?CLAMP(atoi(rows),1,8):4;
    g_free(columns);
    g_free(rows);
-   GtkWidget *outer=gtk_box_new(GTK_ORIENTATION_VERTICAL,6);
+
+   GtkWidget *outer=gtk_box_new(GTK_ORIENTATION_VERTICAL,4);
    panel->root=outer;
-   gtk_container_set_border_width(GTK_CONTAINER(outer),10);
+   gtk_container_set_border_width(GTK_CONTAINER(outer),4);
    g_object_set_data_full(G_OBJECT(outer),"rr-soundboard-ui",panel,
                           board_widget_destroy);
-   GtkWidget *tools=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
-   gtk_box_pack_start(GTK_BOX(outer),tools,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(tools),gtk_label_new("Columns"),FALSE,FALSE,0);
-   panel->columns_spin=gtk_spin_button_new_with_range(1,8,1);
-   gtk_spin_button_set_value(GTK_SPIN_BUTTON(panel->columns_spin),panel->columns);
-   gtk_box_pack_start(GTK_BOX(tools),panel->columns_spin,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(tools),gtk_label_new("Rows"),FALSE,FALSE,0);
-   panel->rows_spin=gtk_spin_button_new_with_range(1,8,1);
-   gtk_spin_button_set_value(GTK_SPIN_BUTTON(panel->rows_spin),panel->rows);
-   gtk_box_pack_start(GTK_BOX(tools),panel->rows_spin,FALSE,FALSE,0);
-   GtkWidget *resize=gtk_button_new_with_label("Apply size");
-   gtk_box_pack_start(GTK_BOX(tools),resize,FALSE,FALSE,0);
-   g_signal_connect(resize,"clicked",G_CALLBACK(board_apply_size),panel);
    GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
       GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
@@ -529,9 +517,48 @@ GtkWidget *gtk_soundboard_widget_new(unsigned slot) {
    gtk_widget_set_hexpand(panel->grid,TRUE);
    gtk_widget_set_vexpand(panel->grid,TRUE);
    gtk_container_add(GTK_CONTAINER(scroll),panel->grid);
+
+   /* Only the pad grid and one compact action row are permanently visible.
+    * All configuration controls live in the gear popover. */
    GtkWidget *footer=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
    gtk_box_pack_start(GTK_BOX(outer),footer,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(footer),gtk_label_new("Output"),FALSE,FALSE,0);
+   GtkWidget *trigger=gtk_button_new_with_label("Trigger");
+   gtk_widget_set_tooltip_text(trigger,"Play the currently selected pad");
+   g_signal_connect(trigger,"clicked",G_CALLBACK(board_trigger),panel);
+   gtk_box_pack_start(GTK_BOX(footer),trigger,FALSE,FALSE,0);
+   GtkWidget *stop=gtk_button_new_with_label("Stop");
+   gtk_widget_set_tooltip_text(stop,"Stop audio from all soundboards");
+   g_signal_connect(stop,"clicked",G_CALLBACK(board_stop_all),panel);
+   gtk_box_pack_start(GTK_BOX(footer),stop,FALSE,FALSE,0);
+   panel->selected_label=gtk_label_new("Selected: 1");
+   gtk_label_set_xalign(GTK_LABEL(panel->selected_label),0.);
+   gtk_box_pack_start(GTK_BOX(footer),panel->selected_label,TRUE,TRUE,0);
+   GtkWidget *gear=gtk_menu_button_new();
+   GtkWidget *image=gtk_image_new_from_icon_name(
+      "emblem-system-symbolic",GTK_ICON_SIZE_BUTTON);
+   gtk_container_add(GTK_CONTAINER(gear),image);
+   gtk_widget_set_tooltip_text(gear,"Soundboard settings");
+   gtk_box_pack_end(GTK_BOX(footer),gear,FALSE,FALSE,0);
+
+   GtkWidget *settings=gtk_popover_new(gear);
+   GtkWidget *options=gtk_box_new(GTK_ORIENTATION_VERTICAL,8);
+   gtk_container_set_border_width(GTK_CONTAINER(options),10);
+   GtkWidget *dimensions=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
+   gtk_box_pack_start(GTK_BOX(options),dimensions,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(dimensions),gtk_label_new("Columns"),FALSE,FALSE,0);
+   panel->columns_spin=gtk_spin_button_new_with_range(1,8,1);
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(panel->columns_spin),panel->columns);
+   gtk_box_pack_start(GTK_BOX(dimensions),panel->columns_spin,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(dimensions),gtk_label_new("Rows"),FALSE,FALSE,0);
+   panel->rows_spin=gtk_spin_button_new_with_range(1,8,1);
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(panel->rows_spin),panel->rows);
+   gtk_box_pack_start(GTK_BOX(dimensions),panel->rows_spin,FALSE,FALSE,0);
+   GtkWidget *resize=gtk_button_new_with_label("Apply grid size");
+   gtk_box_pack_start(GTK_BOX(options),resize,FALSE,FALSE,0);
+   g_signal_connect(resize,"clicked",G_CALLBACK(board_apply_size),panel);
+   GtkWidget *route_row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
+   gtk_box_pack_start(GTK_BOX(options),route_row,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(route_row),gtk_label_new("Output"),FALSE,FALSE,0);
    panel->route=gtk_combo_box_text_new();
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(panel->route),"M","Unconnected");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(panel->route),"L","RX left");
@@ -543,14 +570,18 @@ GtkWidget *gtk_soundboard_widget_new(unsigned slot) {
       saved_route && strchr("LRSMT",*saved_route)?saved_route:"M");
    g_free(saved_route);
    g_signal_connect(panel->route,"changed",G_CALLBACK(board_route_changed),panel);
-   gtk_box_pack_start(GTK_BOX(footer),panel->route,FALSE,FALSE,0);
-   GtkWidget *remove=gtk_button_new_with_label("Remove board");
-   gtk_box_pack_end(GTK_BOX(footer),remove,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(route_row),panel->route,FALSE,FALSE,0);
+   GtkWidget *note=gtk_label_new(
+      "Right-click pad: assign audio. Shift-right-click: pad color.\n"
+      "Hold pad 1.3 seconds to play only while held.");
+   gtk_label_set_xalign(GTK_LABEL(note),0.);
+   gtk_box_pack_start(GTK_BOX(options),note,FALSE,FALSE,0);
+   GtkWidget *remove=gtk_button_new_with_label("Remove board…");
+   gtk_box_pack_start(GTK_BOX(options),remove,FALSE,FALSE,0);
    g_signal_connect(remove,"clicked",G_CALLBACK(board_remove),panel);
-   GtkWidget *hint=gtk_label_new(
-      "Click: play  ·  Shift-click: assign Ogg/WAV/MP3  ·  Right-click: pad color");
-   gtk_label_set_xalign(GTK_LABEL(hint),0);
-   gtk_box_pack_start(GTK_BOX(outer),hint,FALSE,FALSE,0);
+   gtk_container_add(GTK_CONTAINER(settings),options);
+   gtk_widget_show_all(options);
+   gtk_menu_button_set_popover(GTK_MENU_BUTTON(gear),settings);
    board_build_grid(panel);
    return outer;
 }
@@ -591,7 +622,7 @@ void gtk_soundboard_open(unsigned slot,gboolean create) {
    rr_floating_panel_set_initial_centered(floating,TRUE);
    rr_floating_panel_set_resizable(floating,TRUE);
    rr_floating_panel_set_closable(floating,TRUE);
-   rr_floating_panel_set_dimensions(floating,520,480);
+   rr_floating_panel_set_dimensions(floating,420,390);
    GtkWidget *controls=gtk_soundboard_widget_new(slot);
    if(!controls) {
       open_boards[slot-1]=NULL;
