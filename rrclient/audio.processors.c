@@ -107,6 +107,74 @@ void rr_audio_switch_process(rr_audio_switch_t *sw,const float *a,
       }
    }
 }
+/* Independent low-level, gently colored noise source. A first-order LP
+ * softens harsh white noise while a slow high-pass removes DC buildup.
+ * All state is per instance, so different soundboards/mixers do not correlate. */
+static uint32_t comfort_next(rr_comfort_noise_t *noise) {
+   uint32_t x=noise->rng;
+   x^=x<<13;
+   x^=x>>17;
+   x^=x<<5;
+   noise->rng=x;
+   return x;
+}
+void rr_comfort_noise_init(rr_comfort_noise_t *noise,unsigned rate,
+                           unsigned channels,uint32_t seed) {
+   if(!noise) { return; }
+   memset(noise,0,sizeof(*noise));
+   noise->sample_rate=rate;
+   noise->channels=channels;
+   noise->rng=seed?seed:0x5ec8f159u;
+   rr_comfort_noise_set(noise,-48.f,80.f);
+}
+void rr_comfort_noise_set(rr_comfort_noise_t *noise,float level_db,float fade_ms) {
+   if(!noise) { return; }
+   /* Prevent an accidentally loud noise bed: comfort noise is limited to
+    * -18 dBFS even when driven from a script or patched control. */
+   noise->level_db=bounded(level_db,-100.f,-18.f);
+   noise->fade_ms=bounded(fade_ms,0.f,5000.f);
+}
+void rr_comfort_noise_process(rr_comfort_noise_t *noise,float *out,
+                              size_t frames,bool enabled) {
+   if(!noise || !out || !noise->sample_rate ||
+      (noise->channels!=1 && noise->channels!=2)) { return; }
+   float step=coefficient(noise->fade_ms,noise->sample_rate);
+   float amplitude=powf(10.f,noise->level_db/20.f);
+   for(size_t i=0;i<frames;i++) {
+      noise->gain+=((enabled?1.f:0.f)-noise->gain)*step;
+      /* Fade gain is already bounded by a first order envelope. */
+      noise->gain=bounded(noise->gain,0.f,1.f);
+      for(unsigned ch=0;ch<noise->channels;ch++) {
+         float white=(float)((comfort_next(noise)>>8)*(1.0/8388608.0)-1.0);
+         noise->lowpass[ch]+=.18f*(white-noise->lowpass[ch]);
+         noise->dc[ch]+=.002f*(noise->lowpass[ch]-noise->dc[ch]);
+         out[i*noise->channels+ch]=
+            (noise->lowpass[ch]-noise->dc[ch])*amplitude*noise->gain;
+      }
+   }
+}
+void rr_audio_squelch_comfort(rr_comfort_noise_t *noise,const rr_audio_gate_t *gate,
+                              float *pcm,size_t frames,bool enabled) {
+   if(!noise || !gate || !pcm || noise->channels!=gate->channels ||
+      noise->sample_rate!=gate->sample_rate) { return; }
+   float step=coefficient(noise->fade_ms,noise->sample_rate);
+   float amplitude=powf(10.f,noise->level_db/20.f);
+   for(size_t i=0;i<frames;i++) {
+      /* External enabled flag allows a standalone comfort-noise source.
+       * For the squelch blend, the detector's open state controls it. */
+      float target=(enabled && !gate->open)?1.f:0.f;
+      noise->gain+=(target-noise->gain)*step;
+      noise->gain=bounded(noise->gain,0.f,1.f);
+      for(unsigned ch=0;ch<noise->channels;ch++) {
+         float white=(float)((comfort_next(noise)>>8)*(1.0/8388608.0)-1.0);
+         noise->lowpass[ch]+=.18f*(white-noise->lowpass[ch]);
+         noise->dc[ch]+=.002f*(noise->lowpass[ch]-noise->dc[ch]);
+         pcm[i*noise->channels+ch]+=(noise->lowpass[ch]-noise->dc[ch])*
+                                    amplitude*noise->gain;
+      }
+   }
+}
+
 void rr_speech_detector_init(rr_speech_detector_t *vad,unsigned rate) {
    if(!vad) { return; }
    memset(vad,0,sizeof(*vad));
