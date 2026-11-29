@@ -729,6 +729,20 @@ static void websocket(rr_transport_t *t, enum rr_transport_event event, rr_trans
 
       if (!send_command(k, auth)) {
          fail(k, "Cannot send Kiwi authentication");
+         return;
+      }
+      const char *username=setting(k,"username");
+      if(username && *username) {
+         if(strlen(username)>127 || strpbrk(username,"\\r\\n")) {
+            fail(k,"Invalid Kiwi user identifier");
+            return;
+         }
+         char ident[160];
+         snprintf(ident,sizeof(ident),"SET ident_user=%s",username);
+         if(!send_command(k,ident)) {
+            fail(k,"Cannot send Kiwi user identifier");
+            return;
+         }
       }
    } else if ((event == RR_TRANSPORT_EVENT_MESSAGE || event == RR_TRANSPORT_EVENT_BINARY_MESSAGE) && !k->failed) {
       if (!kiwi_receive(k, data, len)) {
