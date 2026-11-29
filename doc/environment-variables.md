@@ -40,3 +40,5 @@ Removed in the November 2026 cleanup:
 
 The last two removals change only the legacy test path and the DSP worker's
 default debugging environment, not the receiver/network protocol.
+
+`RRCLIENT_OPENWEBRX_DIRECTORY_URL` overrides the optional normalized OpenWebRX HTTPS catalog source (`receiver-directory.openwebrx-url`). When unset/empty, no OpenWebRX upstream catalog is fetched. Successful and failed automatic attempts are rate-limited to one per provider per 24 hours, persisted in SQLite; Force Refresh bypasses the deadline.
