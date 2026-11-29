@@ -437,8 +437,10 @@ static bool owrx_start(void *instance) {
     bool tls=secure && (!strcasecmp(secure,"true") || !strcmp(secure,"1") ||
                          !strcasecmp(secure,"yes"));
     if(profile && *profile) {
-        if(strlen(profile)>=sizeof(r->profile) || strchr(profile,'\"') ||
-           strpbrk(profile,"\\\r\n")) { return false; }
+        if(strlen(profile)>=sizeof(r->profile) ||
+           strspn(profile,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-|.") != strlen(profile)) {
+            return false;
+        }
         snprintf(r->profile,sizeof(r->profile),"%s",profile);
     }
     if(frequency && *frequency) {
