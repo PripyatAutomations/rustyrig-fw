@@ -3012,10 +3012,12 @@ static void sdr_project(void) {
       for (unsigned i=0;i<connected_entries->len;i++) {
          const receiver_directory_entry_t *e=g_ptr_array_index(connected_entries,i);
          char *id=g_strdup_printf("connected-receiver:%s",e->url);
-         char *entry_label=g_strdup_printf("%s%s | %s | %d/%d",
-            e->favorite?"* ":"",e->name&&*e->name?e->name:e->url,
+         char *entry_label=g_strdup_printf("%s%s%s | %s | %d/%d",
+            e->favorite?"* ":"",e->favorite&&e->missing_upstream?"[REMOVED UPSTREAM] ":"",
+            e->name&&*e->name?e->name:e->url,
             e->location?e->location:"",e->users,e->users_max);
-         rrui_tree_add(sdr_tree,id,"connected",entry_label,0x55dd88,false);
+         rrui_tree_add(sdr_tree,id,"connected",entry_label,
+            e->favorite&&e->missing_upstream?0xffaa33:0x55dd88,false);
          g_free(id);g_free(entry_label);
       }
    }
@@ -3033,9 +3035,11 @@ static void sdr_project(void) {
       char *id=g_strdup_printf("receiver:%s",e->url);
       char *parent=g_strdup_printf("country:%s",e->country&&*e->country?e->country:"Unknown country");
       bool connected=rrclient_receiver_is_connected_any(e->url);
-      char *label=g_strdup_printf("%s%s%s | %s | %d/%d",e->favorite?"* ":"",connected?"[connected] ":"",
+      char *label=g_strdup_printf("%s%s%s%s | %s | %d/%d",e->favorite?"* ":"",
+         e->favorite&&e->missing_upstream?"[REMOVED UPSTREAM] ":"",connected?"[connected] ":"",
          e->name&&*e->name?e->name:e->url,e->location?e->location:"",e->users,e->users_max);
-      rrui_tree_add(sdr_tree,id,parent,label,connected?0x55dd88:e->offline?0x777777:0xc2d1da,false);
+      rrui_tree_add(sdr_tree,id,parent,label,
+         e->favorite&&e->missing_upstream?0xffaa33:connected?0x55dd88:e->offline?0x777777:0xc2d1da,false);
       g_free(id);g_free(parent);g_free(label);
    }
    g_list_free(countries);g_hash_table_unref(counts);
@@ -3072,8 +3076,15 @@ static void sdr_draw(tui_window_t *w,int rows,int cols,void *unused) {
       rrui_tree_row_t row;
       if (!rrui_tree_row(sdr_tree,sdr_top+(unsigned)y,&row)) { break; }
       bool active=selected&&!strcmp(row.id,selected);
-      uint32_t fg=active?0xffff70:row.color,bg=active?0x263c50:UINT32_MAX;
-      if (active) { for (int x=0;x<width;x++) { rrui_canvas_put_pair(c,x,y+1,' ',fg,bg); } }
+      bool warned=row.id && (g_str_has_prefix(row.id,"receiver:") ||
+         g_str_has_prefix(row.id,"connected-receiver:")) && row.color==0xffaa33;
+      uint32_t fg=warned?0xffffff:active?0xffff70:row.color;
+      uint32_t bg=warned?0x9b500c:active?0x263c50:UINT32_MAX;
+      if(active || warned) {
+         for(int x=0;x<width;x++) {
+            rrui_canvas_put_pair(c,x,y+1,' ',fg,bg);
+         }
+      }
       int x=(int)row.depth*2;
       rrui_canvas_put_pair(c,x,y+1,row.branch?(row.expanded?0x25be:0x25b8):0x2022,fg,bg);
       char *valid=g_utf8_make_valid(row.label,-1);
