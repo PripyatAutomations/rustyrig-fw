@@ -57,6 +57,27 @@ int main(void) {
    assert(ports[4].signal==RR_GTK_GRAPH_SIGNAL_BOOLEAN && !ports[4].output);
    assert(!g_strcmp0(ports[6].name,"TRUE"));
    assert(ports[6].signal==RR_GTK_GRAPH_SIGNAL_BOOLEAN && ports[6].output);
+   /* Soundboard sockets must share a drawing/hit-test coordinate source,
+    * remain inside the utility silhouette, and retain their signal types. */
+   guint soundboard_count=0;
+   const rr_gtk_graph_port_t *soundboard=
+      rr_gtk_graph_soundboard_ports(&soundboard_count);
+   assert(soundboard && soundboard_count==3);
+   assert(!g_strcmp0(soundboard[0].name,"SELECT") &&
+          soundboard[0].signal==RR_GTK_GRAPH_SIGNAL_NUMBER &&
+          !soundboard[0].output);
+   assert(!g_strcmp0(soundboard[1].name,"TRIGGER") &&
+          soundboard[1].signal==RR_GTK_GRAPH_SIGNAL_BOOLEAN &&
+          !soundboard[1].output);
+   assert(!g_strcmp0(soundboard[2].name,"MONO OUT") &&
+          soundboard[2].signal==RR_GTK_GRAPH_SIGNAL_AUDIO &&
+          soundboard[2].output);
+   for(guint i=0;i<soundboard_count;i++) {
+      assert(soundboard[i].x>0 && soundboard[i].x<RR_GTK_GRAPH_NODE_W);
+      assert(soundboard[i].y>0 && soundboard[i].y<RR_GTK_GRAPH_NODE_H);
+      assert(rr_gtk_graph_shape_contains(RR_GTK_GRAPH_SHAPE_UTILITY,
+                                          soundboard[i].x,soundboard[i].y));
+   }
    cairo_surface_t *surface=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,220,150);
    cairo_t *cr=cairo_create(surface);
    rr_gtk_graph_node_t threshold={.x=20,.y=15,.title="THRESHOLD",
@@ -65,6 +86,6 @@ int main(void) {
    assert(cairo_status(cr)==CAIRO_STATUS_SUCCESS);
    cairo_destroy(cr);
    cairo_surface_destroy(surface);
-   puts("GTK graph logic/threshold/utility silhouettes and typed pins passed");
+   puts("GTK graph utility silhouettes and soundboard typed pin geometry passed");
    return 0;
 }
