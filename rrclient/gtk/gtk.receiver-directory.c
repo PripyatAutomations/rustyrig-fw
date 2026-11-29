@@ -1391,8 +1391,9 @@ static void add_sdr_clicked(GtkButton *button,gpointer unused) {
          g_strlcpy(req.proxy_profile,profile,sizeof(req.proxy_profile));
       }
       req.connect=gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(connect));
-      if(req.proxy && !proxy_server_online()) {
-         gtk_label_set_text(GTK_LABEL(notice),"Select an online rrserver or use Local rrbridge.");
+      if(req.proxy && (!profile || rrclient_connection_state(profile)!=1)) {
+         gtk_label_set_text(GTK_LABEL(notice),
+            "Choose an authenticated online rrserver proxy.");
          continue;
       }
       if(req.proxy && *gtk_entry_get_text(GTK_ENTRY(password))) {
