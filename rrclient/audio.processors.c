@@ -189,6 +189,18 @@ void rr_audio_inline_gate_init(rr_audio_inline_gate_t *block,
    rr_comfort_noise_init(&block->noise,rate,channels,seed);
    /* Opt-in: traditional silence unless the operator enables CNG. */
    block->comfort_enabled=false;
+   block->comfort_adaptive=true;
+   block->comfort_below_db=15.f;
+}
+void rr_audio_inline_gate_set_adaptive(rr_audio_inline_gate_t *block,
+                                       bool enabled,float below_db) {
+   if(!block) { return; }
+   block->comfort_adaptive=enabled;
+   block->comfort_below_db=bounded(below_db,3.f,36.f);
+}
+float rr_audio_inline_gate_recent_db(const rr_audio_inline_gate_t *block) {
+   if(!block || !block->recent_valid) { return -120.f; }
+   return dbfs(sqrtf(block->recent_power));
 }
 void rr_audio_inline_gate_process(rr_audio_inline_gate_t *block,
                                   const float *in,float *out,size_t frames,
@@ -200,10 +212,39 @@ void rr_audio_inline_gate_process(rr_audio_inline_gate_t *block,
    rr_audio_gate_t *g=&block->gate;
    rr_comfort_noise_t *noise=&block->noise;
    const float fade=coefficient(noise->fade_ms,noise->sample_rate);
-   const float amplitude=powf(10.f,noise->level_db/20.f);
+   /* The noise generator is low-pass shaped; approximately 0.218 RMS
+    * for a unity-amplitude white-noise source. Calibrate requested CNG
+    * RMS accordingly, but always honor the configured safety ceiling. */
+   const float cap=powf(10.f,noise->level_db/20.f);
+   const float tracking=coefficient(1200.f,g->sample_rate);
    for(size_t f=0;f<frames;f++) {
       size_t base=f*g->channels;
       float gain=gate_frame(g,in+base,control);
+      /* Only learn from actual audio while the gate is decisively open.
+       * Freeze the held value across the closed/silent interval; otherwise
+       * the CNG floor would fall continuously toward absolute silence. */
+      if(g->open && gain>.98f) {
+         float power=0.f;
+         for(unsigned ch=0;ch<g->channels;ch++) {
+            float s=bounded(in[base+ch],-1.f,1.f);
+            power+=s*s;
+         }
+         power/=(float)g->channels;
+         if(power>1e-7f) {
+            if(!block->recent_valid) {
+               block->recent_power=power;
+               block->recent_valid=true;
+            } else {
+               block->recent_power+=tracking*(power-block->recent_power);
+            }
+         }
+      }
+      float amplitude=cap;
+      if(block->comfort_adaptive && block->recent_valid) {
+         float wanted=sqrtf(block->recent_power)*
+            powf(10.f,-block->comfort_below_db/20.f)/.218f;
+         amplitude=fminf(cap,wanted);
+      }
       /* Complement the audio envelope, rather than toggling from the
        * end-of-buffer gate state: avoids audible block-edge steps. */
       float target=block->comfort_enabled?(1.f-gain):0.f;
@@ -216,6 +257,60 @@ void rr_audio_inline_gate_process(rr_audio_inline_gate_t *block,
          noise->dc[ch]+=.002f*(noise->lowpass[ch]-noise->dc[ch]);
          float bed=(noise->lowpass[ch]-noise->dc[ch])*amplitude*noise->gain;
          out[base+ch]=(isfinite(input)?input:0.f)*gain+bed;
+      }
+   }
+}
+
+void rr_audio_limiter_init(rr_audio_limiter_t *limiter,unsigned rate,
+                           unsigned channels) {
+   if(!limiter) { return; }
+   memset(limiter,0,sizeof(*limiter));
+   limiter->sample_rate=rate;
+   limiter->channels=channels;
+   limiter->gain=1.f;
+   rr_audio_limiter_set(limiter,RR_AUDIO_LIMITER,-1.f,80.f);
+}
+void rr_audio_limiter_set(rr_audio_limiter_t *limiter,rr_audio_limit_mode_t mode,
+                          float ceiling_db,float release_ms) {
+   if(!limiter) { return; }
+   limiter->mode=(mode==RR_AUDIO_CLIP_HARD || mode==RR_AUDIO_CLIP_SOFT)?
+      mode:RR_AUDIO_LIMITER;
+   limiter->ceiling_db=bounded(ceiling_db,-40.f,0.f);
+   limiter->release_ms=bounded(release_ms,0.f,5000.f);
+}
+void rr_audio_limiter_process(rr_audio_limiter_t *limiter,const float *input,
+                              float *output,size_t frames) {
+   if(!limiter || !input || !output || !limiter->sample_rate ||
+      (limiter->channels!=1 && limiter->channels!=2)) { return; }
+   float ceiling=powf(10.f,limiter->ceiling_db/20.f);
+   float release=coefficient(limiter->release_ms,limiter->sample_rate);
+   for(size_t f=0;f<frames;f++) {
+      size_t base=f*limiter->channels;
+      float peak=0.f;
+      for(unsigned ch=0;ch<limiter->channels;ch++) {
+         float v=input[base+ch];
+         peak=fmaxf(peak,fabsf(isfinite(v)?v:0.f));
+      }
+      if(limiter->mode==RR_AUDIO_LIMITER) {
+         float needed=peak>ceiling?ceiling/peak:1.f;
+         if(needed<limiter->gain) {
+            limiter->gain=needed; /* Instant sample-peak attack. */
+         } else {
+            limiter->gain+=(needed-limiter->gain)*release;
+         }
+      }
+      for(unsigned ch=0;ch<limiter->channels;ch++) {
+         float v=input[base+ch];
+         v=isfinite(v)?v:0.f;
+         if(limiter->mode==RR_AUDIO_LIMITER) {
+            output[base+ch]=v*limiter->gain;
+         } else if(limiter->mode==RR_AUDIO_CLIP_HARD) {
+            output[base+ch]=bounded(v,-ceiling,ceiling);
+         } else {
+            /* Continuous knee, normalized so the asymptotic peak is
+             * exactly the selected ceiling, with no out-of-range PCM. */
+            output[base+ch]=ceiling*tanhf(v/ceiling);
+         }
       }
    }
 }
