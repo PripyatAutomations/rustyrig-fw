@@ -16,6 +16,8 @@ PKG_CONFIG ?= pkg-config
 # GPIO uses the v2 SDK; an absent or older SDK must not block packaging.
 DEB_GPIO := $(shell $(PKG_CONFIG) --atleast-version=2.0 libgpiod 2>/dev/null && echo true || echo false)
 DEB_GPIO_FLAGS := USE_GPIO=$(DEB_GPIO)
+USE_RTLSDR ?= $(if $(filter pkg.rustyrig.rtlsdr,$(DEB_BUILD_PROFILES)),true,false)
+DEB_RTL_FLAGS := USE_RTLSDR=$(USE_RTLSDR)
 # A client-only build must not require the server's optional Hamlib SDK.
 ifeq ($(RR_BUILD_SERVER),no)
 WITH_HAMLIB := no
@@ -74,13 +76,13 @@ override_dh_auto_build:
 	@echo "Optional modules enabled: $(ENABLED_OPTIONAL_MODULES); skipped: $(DISABLED_OPTIONAL_MODULES)"
 	# Binary destinations are shared; force outputs to match their profile even
 	# when packaging follows a prior developer build of a different profile.
-	rm -f bin/rrhashpass bin/rrserver bin/rrhashpass bin/rrserver-gps-nmea.so bin/rrserver-gpsd.so bin/rrserver-hamlib.so bin/rrhamlib bin/rr-dds-si5351 bin/fwdsp bin/rrbridge bin/rrbridge-kiwi.so bin/rrbridge-openwebrx.so libfwdspmgr.so
+	rm -f bin/rrhashpass bin/rrserver bin/rrhashpass bin/rrserver-gps-nmea.so bin/rrserver-gpsd.so bin/rrserver-hamlib.so bin/rrhamlib bin/rr-dds-si5351 bin/fwdsp bin/rrbridge bin/rrbridge-kiwi.so bin/rrbridge-openwebrx.so bin/rrbridge-rtlsdr.so libfwdspmgr.so
 	# Compile server-side binaries and shared helpers with their own profile.
-	$(MAKE) -j$(DEB_BUILD_JOBS) PROFILE=$(PROFILE) $(if $(filter no,$(RR_BUILD_SERVER)),BUILD_RRSERVER=false WITH_HAMLIB=no,) $(DEB_TRANSPORT_FLAGS) $(DEB_GPIO_FLAGS) WITH_MODEMS=$(WITH_MODEMS) $(if $(filter yes,$(RR_BUILD_SERVER)),$(OPTIONAL_MAKE_FLAGS),)
+	$(MAKE) -j$(DEB_BUILD_JOBS) PROFILE=$(PROFILE) $(if $(filter no,$(RR_BUILD_SERVER)),BUILD_RRSERVER=false WITH_HAMLIB=no,) $(DEB_TRANSPORT_FLAGS) $(DEB_GPIO_FLAGS) $(DEB_RTL_FLAGS) WITH_MODEMS=$(WITH_MODEMS) $(if $(filter yes,$(RR_BUILD_SERVER)),$(OPTIONAL_MAKE_FLAGS),)
 ifeq ($(RR_BUILD_CLIENT),yes)
 	# Executables live in bin/, not build/PROFILE: prevent cross-profile reuse.
 	rm -f bin/rrclient bin/rrclient-gtk.so gmatrix/gmatrix
-	$(MAKE) -j$(DEB_BUILD_JOBS) PROFILE=$(CLIENT_PROFILE) $(DEB_TRANSPORT_FLAGS) $(DEB_GPIO_FLAGS) WITH_HAMLIB=no WITH_MODEMS=$(WITH_MODEMS)
+	$(MAKE) -j$(DEB_BUILD_JOBS) PROFILE=$(CLIENT_PROFILE) $(DEB_TRANSPORT_FLAGS) $(DEB_GPIO_FLAGS) $(DEB_RTL_FLAGS) WITH_HAMLIB=no WITH_MODEMS=$(WITH_MODEMS)
 endif
 override_dh_auto_install: $(OPTIONAL_INSTALL_TARGETS)
 	install -Dm755 packaging/admin-permissions.sh debian/rustyrig-common/usr/lib/rustyrig/admin-permissions
@@ -91,6 +93,9 @@ endif
 	install -Dm755 bin/rrbridge debian/rustyrig-rrbridge$(LIBEXECDIR)/rrbridge
 	install -Dm755 bin/rrbridge-kiwi.so debian/rustyrig-rrbridge$(MODULEDIR)/rrbridge/rrbridge-kiwi.so
 	install -Dm755 bin/rrbridge-openwebrx.so debian/rustyrig-rrbridge$(MODULEDIR)/rrbridge/rrbridge-openwebrx.so
+ifeq ($(USE_RTLSDR),true)
+	install -Dm755 bin/rrbridge-rtlsdr.so debian/rustyrig-rrbridge$(MODULEDIR)/rrbridge/rrbridge-rtlsdr.so
+endif
 ifneq ($(MODEMS_ENABLED),)
 	install -Dm755 modems/rrmodem-psk debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-psk
 	install -Dm755 modems/rrmodem-olivia debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-olivia
