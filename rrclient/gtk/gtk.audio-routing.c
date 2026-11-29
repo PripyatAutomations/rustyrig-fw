@@ -2540,7 +2540,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       double ny = routing_node_y(n) + (tx_input ?
          (from_tx_mix || from_soundboard ? 68. : (from_mic ? (dest_channel ? 79. : 60.) : 60.)) : (rig_target || rig_reverse) ?
          (graph_drag_channel ? RR_GTK_GRAPH_NODE_H - 16. : 68.) :
-         lv2_connection ? (lv2_reverse_output ? (n->channels==2 ? (source_channel?79.:60.) : 68.) : lv2_output ? (dest_channel ? 79. : 60.) :
+         lv2_connection ? (lv2_reverse_output ? (n->channels==2 ? (source_channel?79.:60.) : 68.) : lv2_output ? routing_stereo_drop_y(dest_channel) :
             (to_lv2 && n->channels == 2) ?
             routing_stereo_drop_y(dest_channel) :
             (lv2_reverse_input && n->channels == 2) ?
@@ -9529,7 +9529,11 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
 
          if (graph_drag_lv2_output) {
             req.channel=(unsigned)graph_drag_lv2_source_channel;
-            req.output = graph_drag_lv2_tx ? (graph_drag_lv2_dest_channel?'Y':'X') : (graph_drag_lv2_dest_channel?'R':'L');
+            req.output = graph_drag_lv2_tx ?
+               (graph_drag_lv2_dest_channel==2?'Z':
+                graph_drag_lv2_dest_channel==1?'Y':'X') :
+               (graph_drag_lv2_dest_channel==2?'S':
+                graph_drag_lv2_dest_channel==1?'R':'L');
          } else {
             const rr_ag_view_node_t *origin = &graph_snapshot->nodes[source_index];
             if(g_str_has_prefix(origin->id,"osc.")) {
