@@ -7734,8 +7734,19 @@ static gboolean routing_utility_dialog(char kind,unsigned existing) {
    GtkWidget *second=gtk_combo_box_text_new_with_entry();
    GtkWidget *control=gtk_combo_box_text_new_with_entry();
    GtkWidget *output=gtk_combo_box_text_new();
-   GtkWidget *level=gtk_spin_button_new_with_range(-80.,0.,1.);
+   GtkWidget *level=gtk_spin_button_new_with_range(
+      kind=='S'?.05:kind=='L'?-40.:-100.,
+      kind=='S'?1.:kind=='N'?-18.:0.,kind=='S'?.05:1.);
    GtkWidget *comfort=gtk_check_button_new_with_label("Generate comfort noise when closed");
+   GtkWidget *adaptive=gtk_check_button_new_with_label("Track previous audio level");
+   GtkWidget *offset=gtk_spin_button_new_with_range(3.,36.,1.);
+   GtkWidget *limiter_mode=gtk_combo_box_text_new();
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(limiter_mode),"0","Peak limiter");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(limiter_mode),"1","Hard clipper");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(limiter_mode),"2","Soft clipper");
+   gtk_combo_box_set_active_id(GTK_COMBO_BOX(limiter_mode),"0");
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(offset),15.);
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(adaptive),TRUE);
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(output),"M","Muted (default)");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(output),"S","RX stereo");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(output),"L","RX left");
@@ -7763,13 +7774,16 @@ static gboolean routing_utility_dialog(char kind,unsigned existing) {
          char route[2]={info.route,0};
          gtk_combo_box_set_active_id(GTK_COMBO_BOX(output),route);
          gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(comfort),info.comfort);
+         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(adaptive),info.adaptive);
+         gtk_spin_button_set_value(GTK_SPIN_BUTTON(offset),info.offset);
+         char mode_id[4];g_snprintf(mode_id,sizeof(mode_id),"%u",info.limiter_mode);
+         gtk_combo_box_set_active_id(GTK_COMBO_BOX(limiter_mode),mode_id);
          gtk_spin_button_set_value(GTK_SPIN_BUTTON(level),
-            kind=='L'?(info.threshold==0.f?-1.f:info.threshold):
             kind=='N'?info.value:info.threshold);
       }
    } else {
       gtk_spin_button_set_value(GTK_SPIN_BUTTON(level),
-         kind=='L'?-1.:kind=='N'?-48.:-36.);
+         kind=='L'?-1.:kind=='N'?-48.:kind=='S'?.6:-36.);
    }
    gtk_entry_set_text(GTK_ENTRY(gtk_bin_get_child(GTK_BIN(source))),stored_a);
    gtk_entry_set_text(GTK_ENTRY(gtk_bin_get_child(GTK_BIN(second))),stored_b);
@@ -7789,11 +7803,19 @@ static gboolean routing_utility_dialog(char kind,unsigned existing) {
    }
    if(kind=='G'||kind=='S'||kind=='L'||kind=='N') {
       gtk_grid_attach(GTK_GRID(grid),gtk_label_new(
-         kind=='L'?"Peak ceiling (dBFS):":kind=='N'?"Noise level (dBFS):":"Gate threshold (dBFS):"),0,row,1,1);
+         kind=='L'?"Peak ceiling (dBFS):":kind=='N'?"Noise level (dBFS):":
+         kind=='S'?"Speech confidence to open (0..1):":"Gate threshold (dBFS):"),0,row,1,1);
       gtk_grid_attach(GTK_GRID(grid),level,1,row++,1,1);
    }
    if(kind=='G'||kind=='S') {
       gtk_grid_attach(GTK_GRID(grid),comfort,0,row++,2,1);
+      gtk_grid_attach(GTK_GRID(grid),adaptive,0,row++,2,1);
+      gtk_grid_attach(GTK_GRID(grid),gtk_label_new("Noise below audio (dB):"),0,row,1,1);
+      gtk_grid_attach(GTK_GRID(grid),offset,1,row++,1,1);
+   }
+   if(kind=='L') {
+      gtk_grid_attach(GTK_GRID(grid),gtk_label_new("Limiter mode:"),0,row,1,1);
+      gtk_grid_attach(GTK_GRID(grid),limiter_mode,1,row++,1,1);
    }
    gtk_grid_attach(GTK_GRID(grid),gtk_label_new("Audio output:"),0,row,1,1);
    gtk_grid_attach(GTK_GRID(grid),output,1,row++,1,1);
@@ -7848,6 +7870,19 @@ static gboolean routing_utility_dialog(char kind,unsigned existing) {
             rr_audio_utility_request_t req={.action='P',.slot=slot,
                .value=gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(comfort))?1.f:0.f};
             g_strlcpy(req.property,"comfort",sizeof(req.property));
+            rr_audio_utility_request(&req);
+            req.value=gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(adaptive))?1.f:0.f;
+            g_strlcpy(req.property,"adaptive",sizeof(req.property));
+            rr_audio_utility_request(&req);
+            req.value=(float)gtk_spin_button_get_value(GTK_SPIN_BUTTON(offset));
+            g_strlcpy(req.property,"offset",sizeof(req.property));
+            rr_audio_utility_request(&req);
+         }
+         if(kind=='L') {
+            const char *mode=gtk_combo_box_get_active_id(GTK_COMBO_BOX(limiter_mode));
+            rr_audio_utility_request_t req={.action='P',.slot=slot,
+               .value=mode?(float)g_ascii_strtoull(mode,NULL,10):0.f};
+            g_strlcpy(req.property,"mode",sizeof(req.property));
             rr_audio_utility_request(&req);
          }
          const char *route=gtk_combo_box_get_active_id(GTK_COMBO_BOX(output));
