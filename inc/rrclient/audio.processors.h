@@ -58,6 +58,22 @@ void rr_comfort_noise_process(rr_comfort_noise_t *noise,float *out,
 void rr_audio_squelch_comfort(rr_comfort_noise_t *noise,const rr_audio_gate_t *gate,
                               float *pcm,size_t frames,bool enabled);
 
+/* Inline squelch/noise-gate processor: the same audio path carries audio
+ * when open and optional shaped comfort noise when closed. No PCM buffers
+ * are allocated in the processing call. Control < 0 selects signal-level
+ * noise gating; otherwise control is a normalized external detector input.
+ * Comfort noise defaults OFF and never keys PTT. */
+typedef struct {
+   rr_audio_gate_t gate;
+   rr_comfort_noise_t noise;
+   bool comfort_enabled;
+} rr_audio_inline_gate_t;
+void rr_audio_inline_gate_init(rr_audio_inline_gate_t *block,
+                               unsigned rate,unsigned channels,uint32_t seed);
+void rr_audio_inline_gate_process(rr_audio_inline_gate_t *block,
+                                  const float *in,float *out,size_t frames,
+                                  float control);
+
 /* A cheap, explicitly non-neural speech-likelihood estimator. Its score is
  * not a calibrated probability. Production VAD can replace this detector
  * without changing the score / 4-state control contract. */
