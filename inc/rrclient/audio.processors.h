@@ -70,11 +70,13 @@ typedef struct {
    bool comfort_enabled;
    bool comfort_adaptive; /* track recent open-gate PCM for CNG level */
    float comfort_below_db; /* target noise RMS below recent audio RMS */
+   float comfort_max_db; /* adaptive-only amplitude safety ceiling */
    float recent_power; /* smoothed average power, held while closed */
    bool recent_valid;
 } rr_audio_inline_gate_t;
 void rr_audio_inline_gate_set_adaptive(rr_audio_inline_gate_t *block,
                                        bool enabled,float below_db);
+void rr_audio_inline_gate_set_max_level(rr_audio_inline_gate_t *block,float max_db);
 float rr_audio_inline_gate_recent_db(const rr_audio_inline_gate_t *block);
 void rr_audio_inline_gate_init(rr_audio_inline_gate_t *block,
                                unsigned rate,unsigned channels,uint32_t seed);
