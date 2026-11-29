@@ -38,6 +38,26 @@ void rr_audio_switch_set(rr_audio_switch_t *sw,float on,float off,float fade_ms)
 void rr_audio_switch_process(rr_audio_switch_t *sw,const float *a,
                              const float *b,float *out,size_t frames,float select);
 
+/* Source block: shaped, uncorrelated comfort noise with a smooth enable
+ * envelope. Independent mono/stereo PCM output, not a carrier or PTT gate.
+ * An optional squelch wire can drive enable=1 while squelch is closed.
+ * Seed is per-instance; zero selects a deterministic nonzero fallback. */
+typedef struct {
+   unsigned sample_rate,channels;
+   uint32_t rng;
+   float level_db,fade_ms,gain;
+   float lowpass[2],dc[2];
+} rr_comfort_noise_t;
+void rr_comfort_noise_init(rr_comfort_noise_t *noise,unsigned rate,
+                           unsigned channels,uint32_t seed);
+void rr_comfort_noise_set(rr_comfort_noise_t *noise,float level_db,float fade_ms);
+void rr_comfort_noise_process(rr_comfort_noise_t *noise,float *out,
+                              size_t frames,bool enabled);
+/* Add comfort noise beneath squelched PCM; returns the same destination.
+ * Noise is suppressed whenever the gate's speech/audio path is open. */
+void rr_audio_squelch_comfort(rr_comfort_noise_t *noise,const rr_audio_gate_t *gate,
+                              float *pcm,size_t frames,bool enabled);
+
 /* A cheap, explicitly non-neural speech-likelihood estimator. Its score is
  * not a calibrated probability. Production VAD can replace this detector
  * without changing the score / 4-state control contract. */
