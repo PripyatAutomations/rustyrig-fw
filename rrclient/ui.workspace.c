@@ -1374,7 +1374,17 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
          if(type=='G'||type=='S'||type=='L'||type=='N'||type=='C'||type=='V') {
             const char *param=type=='L'?"ceiling":(type=='N'||type=='C')?"level":"threshold";
             double fallback=type=='L'?-1.:(type=='N'||type=='C')?-48.:type=='V'?.5:-36.;
-            if(!patch_number(f,"value",type=='V'?0:-100,type=='V'?1:0,&value)) { value=fallback; }
+            if(type=='V') {
+               /* A five-choice TUI list uses exactly the same threshold
+                * values as the GTK selector; no GUI-only control. */
+               const char *preset=rrui_form_value(f,"speech_threshold");
+               if(preset && !strcmp(preset,"not")) { value=0.; }
+               else if(preset && !strcmp(preset,"maybe")) { value=.2; }
+               else if(preset && !strcmp(preset,"probably")) { value=.5; }
+               else if(preset && !strcmp(preset,"speech")) { value=.65; }
+               else if(preset && !strcmp(preset,"definitely")) { value=.85; }
+               else if(!patch_number(f,"value",0,1,&value)) { value=fallback; }
+            } else if(!patch_number(f,"value",-100,0,&value)) { value=fallback; }
             req=(rr_audio_utility_request_t){.action='P',.slot=slot,.value=(float)value};
             g_strlcpy(req.property,param,sizeof(req.property));
             rr_audio_utility_request(&req);
@@ -1532,7 +1542,8 @@ static void patch_editor_open(bool add){
    const rrclient_ui_required_t required[]={
       {"kind",RRUI_ENTRY,false},{"name",RRUI_ENTRY,false},{"value",RRUI_ENTRY,false},
       {"source",RRUI_ENTRY,false},{"option",RRUI_ENTRY,false},{"level",RRUI_ENTRY,false},
-      {"wave",RRUI_ENTRY,false},{"wires",RRUI_LIST,false}
+      {"wave",RRUI_ENTRY,false},{"speech_threshold",RRUI_LIST,false},
+      {"wires",RRUI_LIST,false}
    };
    patch_editor=rrclient_ui_layout_load("routing-editor.rrs",RRUI_DIALOG,required,G_N_ELEMENTS(required),patch_editor_action);
    if(!patch_editor){
@@ -1545,6 +1556,16 @@ static void patch_editor_open(bool add){
    rrui_form_set_value(patch_editor,"value","1200");
    rrui_form_set_value(patch_editor,"level","-18");
    rrui_form_set_value(patch_editor,"wave","0");
+   const struct { const char *id,*label; } speech_presets[]={
+      {"not","Not Speech (0%)"},{"maybe","Maybe Speech (20%)"},
+      {"probably","Probably Speech (50%)"},{"speech","Speech (65%)"},
+      {"definitely","Definitely Speech (85%)"}
+   };
+   for(unsigned i=0;i<G_N_ELEMENTS(speech_presets);i++) {
+      rrui_form_list_append(patch_editor,"speech_threshold",
+         speech_presets[i].id,speech_presets[i].label);
+   }
+   rrui_form_set_value(patch_editor,"speech_threshold","probably");
    unsigned slot=patch_slot(patch_edit_id,"osc.%u%n",RR_AUDIO_OSC_MAX);
    if(slot){
       char key[96];g_snprintf(key,sizeof(key),"audio.osc.%u",slot);
@@ -1594,6 +1615,13 @@ static void patch_editor_open(bool add){
             (state.kind=='N'||state.kind=='C')?state.value:
             state.kind=='W'?state.value:state.threshold);
          rrui_form_set_value(patch_editor,"value",number);
+         if(state.kind=='V') {
+            const char *choice=state.threshold>=.85f?"definitely":
+               state.threshold>=.65f?"speech":
+               state.threshold>=.5f?"probably":
+               state.threshold>=.2f?"maybe":"not";
+            rrui_form_set_value(patch_editor,"speech_threshold",choice);
+         }
          rrui_form_set_value(patch_editor,"wave",state.comfort?"1":"0");
       }
    }else if(g_str_has_prefix(patch_edit_id,"mix.sink.client.")){
