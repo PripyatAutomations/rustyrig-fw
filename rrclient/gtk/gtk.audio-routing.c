@@ -59,6 +59,7 @@ static void routing_compact_sync(void);
 static void routing_compact_draw(cairo_t *cr);
 static gboolean routing_compact_hit(double x, double y, gboolean double_click);
 static gboolean routing_delete_selected(void);
+static void routing_context_append_actions(GtkWidget *menu,const char *target);
 static gboolean routing_compact_drag_motion(double x, double y);
 static gboolean routing_compact_drag_release(double x, double y);
 static void routing_compact_restore(void);
@@ -5069,6 +5070,133 @@ static gboolean routing_delete_selected(void) {
    return removed;
 }
 
+/* Shared context actions for empty space and individual blocks.
+ * Never offer multi-delete: the menu must stay safe for group selections. */
+static void routing_context_unselect(GtkMenuItem *item,gpointer unused) {
+   (void)item;
+   (void)unused;
+   routing_graph_clear_selection();
+   graph_canvas_update_size();
+}
+static void routing_context_select(GtkMenuItem *item,gpointer unused) {
+   (void)item;
+   (void)unused;
+   routing_select_all_blocks();
+}
+static gboolean routing_context_can_delete(const char *id) {
+   if(!id || !*id) { return FALSE; }
+   if(routing_block_removable(id) ||
+      !strcmp(id,"ui.onair") || !strcmp(id,"ui.ptt") ||
+      g_str_has_prefix(id,"proc.lv2.") ||
+      g_str_has_prefix(id,"modem") ||
+      g_str_has_prefix(id,"control.")) { return TRUE; }
+   if(g_str_has_prefix(id,"serial.")) {
+      for(guint i=0;i<routing_serial_count;i++) {
+         if(!strcmp(routing_serial_nodes[i].id,id))
+            return routing_serial_nodes[i].virtual;
+      }
+   }
+   if(routing_compact_controls) {
+      for(guint i=0;i<routing_compact_controls->len;i++) {
+         routing_compact_control_t *c=g_ptr_array_index(routing_compact_controls,i);
+         if(!strcmp(c->uuid,id)) { return TRUE; }
+      }
+   }
+   /* Core rejects removal of protected logic resources. */
+   return g_str_has_prefix(id,"logic.") || g_str_has_prefix(id,"note.");
+}
+static void routing_context_delete(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   const char *target=g_object_get_data(G_OBJECT(item),"routing-delete-id");
+   guint selected=graph_selection?g_hash_table_size(graph_selection):0;
+   if(selected>1) { return; }
+   if(!target && selected==1) {
+      GHashTableIter it;
+      gpointer key;
+      g_hash_table_iter_init(&it,graph_selection);
+      if(g_hash_table_iter_next(&it,&key,NULL)) { target=key; }
+   }
+   if(!routing_context_can_delete(target)) { return; }
+   char *id=g_strdup(target);
+   GtkWidget *top=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
+   GtkWidget *dialog=gtk_message_dialog_new(GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,GTK_MESSAGE_WARNING,
+      GTK_BUTTONS_NONE,"Delete routing block %s?",id);
+   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
+      "This removes the block and its connections. This cannot be undone.");
+   gtk_dialog_add_buttons(GTK_DIALOG(dialog),"_Cancel",GTK_RESPONSE_CANCEL,
+      "_Delete",GTK_RESPONSE_ACCEPT,NULL);
+   gboolean confirmed=gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT;
+   gtk_widget_destroy(dialog);
+   if(!confirmed || (graph_selection && g_hash_table_size(graph_selection)>1)) {
+      g_free(id);
+      return;
+   }
+   unsigned slot=0;
+   char tail=0;
+   if(routing_block_removable(id)) {
+      /* The existing block callback owns core requests and persistence. */
+      GtkWidget *proxy=gtk_menu_item_new();
+      g_object_set_data_full(G_OBJECT(proxy),"routing-block-id",g_strdup(id),g_free);
+      g_object_set_data(G_OBJECT(proxy),"routing-block-action",GUINT_TO_POINTER(4));
+      routing_block_action(GTK_MENU_ITEM(proxy),NULL);
+      gtk_widget_destroy(proxy);
+   } else if(sscanf(id,"proc.lv2.%u%c",&slot,&tail)==1 &&
+             slot>=1 && slot<=RR_AUDIO_EFFECT_MAX) {
+      audio_request_effect_block(&(rr_audio_effect_request_t){.action='D',.slot=slot});
+      routing_queue();
+   } else if(sscanf(id,"modem%u.",&slot)==1 &&
+             slot>=1 && slot<=RR_LOCAL_MODEM_MAX) {
+      rr_local_modem_request(&(rr_local_modem_request_t){
+         .action=RR_LOCAL_MODEM_STOP,.slot=slot
+      });
+      routing_queue();
+   } else if(g_str_has_prefix(id,"serial.")) {
+      for(guint i=0;i<routing_serial_count;i++) {
+         if(!strcmp(routing_serial_nodes[i].id,id) &&
+            routing_serial_nodes[i].virtual) {
+            rr_vrig_block_request(&(rr_vrig_block_request_t){
+               .slot=routing_serial_nodes[i].slot,.create=FALSE
+            });
+            routing_queue();
+            break;
+         }
+      }
+   } else {
+      /* Reuse the existing logic, compact-widget, ON AIR/PTT delete path. */
+      routing_graph_clear_selection();
+      routing_graph_select(id,TRUE);
+      routing_delete_selected();
+   }
+   routing_graph_clear_selection();
+   graph_canvas_update_size();
+   g_free(id);
+}
+static void routing_context_append_actions(GtkWidget *menu,const char *target) {
+   GtkWidget *all=gtk_menu_item_new_with_label("Select All Blocks (Ctrl+A)");
+   g_signal_connect(all,"activate",G_CALLBACK(routing_context_select),NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),all);
+   GtkWidget *none=gtk_menu_item_new_with_label("Unselect All Blocks (Esc)");
+   gtk_widget_set_sensitive(none,graph_selection && g_hash_table_size(graph_selection)>0);
+   g_signal_connect(none,"activate",G_CALLBACK(routing_context_unselect),NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),none);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),gtk_separator_menu_item_new());
+   GtkWidget *del=gtk_menu_item_new_with_label("Delete Block…");
+   guint selected=graph_selection?g_hash_table_size(graph_selection):0;
+   const char *id=target;
+   if(!id && selected==1) {
+      GHashTableIter it;
+      gpointer key;
+      g_hash_table_iter_init(&it,graph_selection);
+      if(g_hash_table_iter_next(&it,&key,NULL)) { id=key; }
+   }
+   gtk_widget_set_sensitive(del,selected<=1 && routing_context_can_delete(id));
+   if(target) {
+      g_object_set_data_full(G_OBJECT(del),"routing-delete-id",g_strdup(target),g_free);
+   }
+   g_signal_connect(del,"activate",G_CALLBACK(routing_context_delete),NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),del);
+}
 static void routing_compact_menu_action(GtkMenuItem *item, gpointer data) {
    routing_compact_control_t *control = data;
    const char *action = g_object_get_data(G_OBJECT(item), "control-action");
