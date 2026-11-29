@@ -1287,6 +1287,10 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
          patch_layout(false);
       } else if((slot=patch_slot(n,"osc.%u%n",RR_AUDIO_OSC_MAX))){
          audio_request_oscillator(&(rr_audio_osc_request_t){.action='D',.slot=slot});
+      }else if((slot=patch_slot(n,"proc.utility.%u%n",RR_AUDIO_UTILITY_MAX))){
+         rr_audio_utility_request(&(rr_audio_utility_request_t){
+            .action='D',.slot=slot
+         });
       }else if((slot=patch_slot(n,"proc.lv2.%u%n",RR_AUDIO_EFFECT_MAX))){
          audio_request_effect_block(&(rr_audio_effect_request_t){.action='D',.slot=slot});
       }else if((slot=patch_slot(n,"modem%u%n",RR_LOCAL_MODEM_MAX))||(slot=patch_slot(n,"modem%u.rx%n",RR_LOCAL_MODEM_MAX))||(slot=patch_slot(n,"modem%u.tx%n",RR_LOCAL_MODEM_MAX))){
@@ -1302,6 +1306,61 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
    }else if(!strcmp(action,"save")&&kind){
       if (!g_ascii_strcasecmp(kind,"vrig") || !g_ascii_strcasecmp(kind,"virtual rig")) {
          rr_vrig_block_request(&(rr_vrig_block_request_t){.slot=RR_SERCOM_VRIG_MAX,.create=true});
+      } else if (!g_ascii_strcasecmp(kind,"noise") ||
+                 !g_ascii_strcasecmp(kind,"squelch") ||
+                 !g_ascii_strcasecmp(kind,"speech") ||
+                 !g_ascii_strcasecmp(kind,"limiter") ||
+                 !g_ascii_strcasecmp(kind,"comfort") ||
+                 !g_ascii_strcasecmp(kind,"switch")) {
+         char type=!g_ascii_strcasecmp(kind,"noise")?'G':
+            !g_ascii_strcasecmp(kind,"squelch")?'S':
+            !g_ascii_strcasecmp(kind,"speech")?'V':
+            !g_ascii_strcasecmp(kind,"limiter")?'L':
+            !g_ascii_strcasecmp(kind,"comfort")?'N':'W';
+         unsigned slot=patch_slot(patch_edit_id,"proc.utility.%u%n",RR_AUDIO_UTILITY_MAX);
+         if(!slot) {
+            for(unsigned j=1;j<=RR_AUDIO_UTILITY_MAX;j++) {
+               char id[64];g_snprintf(id,sizeof(id),"proc.utility.%u",j);
+               if(!patch_node(id)) { slot=j;break; }
+            }
+            if(!slot) { view_notice(f,"No utility processor slots free.");return; }
+            rr_audio_utility_request(&(rr_audio_utility_request_t){
+               .action='A',.slot=slot,.kind=type
+            });
+         }
+         rr_audio_utility_request_t req={.action='I',.slot=slot};
+         if(source) { g_strlcpy(req.source,source,sizeof(req.source)); }
+         if(type!='N') { rr_audio_utility_request(&req); }
+         if(type=='W') {
+            req.action='J';
+            g_strlcpy(req.source,name?name:"",sizeof(req.source));
+            rr_audio_utility_request(&req);
+         }
+         if(type=='W'||type=='S'||type=='N') {
+            req.action='C';
+            g_strlcpy(req.source,option?option:"",sizeof(req.source));
+            rr_audio_utility_request(&req);
+         }
+         if(type=='G'||type=='S'||type=='L'||type=='N') {
+            const char *param=type=='L'?"ceiling":type=='N'?"level":"threshold";
+            double fallback=type=='L'?-1.:type=='N'?-48.:-36.;
+            if(!patch_number(f,"value",-100,0,&value)) { value=fallback; }
+            req=(rr_audio_utility_request_t){.action='P',.slot=slot,.value=(float)value};
+            g_strlcpy(req.property,param,sizeof(req.property));
+            rr_audio_utility_request(&req);
+         }
+         if(type=='G'||type=='S') {
+            if(!patch_number(f,"wave",0,1,&wave)) { wave=0.; }
+            req=(rr_audio_utility_request_t){.action='P',.slot=slot,.value=(float)wave};
+            g_strlcpy(req.property,"comfort",sizeof(req.property));
+            rr_audio_utility_request(&req);
+         }
+         req=(rr_audio_utility_request_t){.action='O',.slot=slot,.route='M'};
+         if(patch_edit_id[0]) {
+            rr_audio_utility_info_t state;
+            if(rr_audio_utility_get(slot,&state)) { req.route=state.route; }
+         }
+         rr_audio_utility_request(&req);
       } else if (!g_ascii_strcasecmp(kind,"mixer")) {
          const char *sink=name;
          if (sink && g_str_has_prefix(sink,"mix.sink.client.")) { sink+=4; }
@@ -1463,6 +1522,22 @@ static void patch_editor_open(bool add){
          rrui_form_set_checked(patch_editor,"sign_border",gate->border);
       }
       rrui_form_set_value(patch_editor,"value",value);
+   }else if((slot=patch_slot(patch_edit_id,"proc.utility.%u%n",RR_AUDIO_UTILITY_MAX))){
+      rr_audio_utility_info_t state;
+      if(rr_audio_utility_get(slot,&state)) {
+         rrui_form_set_value(patch_editor,"kind",
+            state.kind=='G'?"noise":state.kind=='S'?"squelch":
+            state.kind=='L'?"limiter":state.kind=='V'?"speech":
+            state.kind=='N'?"comfort":"switch");
+         rrui_form_set_value(patch_editor,"source",state.source_a);
+         rrui_form_set_value(patch_editor,"name",state.source_b);
+         rrui_form_set_value(patch_editor,"option",state.control);
+         char number[G_ASCII_DTOSTR_BUF_SIZE];
+         g_ascii_dtostr(number,sizeof(number),
+            state.kind=='N'?state.value:state.kind=='W'?state.value:state.threshold);
+         rrui_form_set_value(patch_editor,"value",number);
+         rrui_form_set_value(patch_editor,"wave",state.comfort?"1":"0");
+      }
    }else if(g_str_has_prefix(patch_edit_id,"mix.sink.client.")){
       rrui_form_set_value(patch_editor,"kind","mixer");
       rrui_form_set_value(patch_editor,"name",patch_edit_id+4);
