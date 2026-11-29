@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-/* Soundboards: one independently patchable mono PCM source per board.
+/* Soundboards: two independently patchable PCM outputs per board.
  * Decode in separate gst-launch processes; only the client core modifies
  * mixer state. The GTK thread sends small immutable event requests. */
 #include <rrclient/soundboard.h>
@@ -17,7 +17,7 @@
 
 typedef struct {
    rr_soundboard_info_t info;
-   char id[32];
+   char id[32],right_id[40];
    GSubprocess *player;
    guint64 generation;
    bool trigger_high;
@@ -36,18 +36,28 @@ typedef struct {
    unsigned slot;
    guint64 generation;
    guint frames;
-   int16_t pcm[320];
+   unsigned channels;
+   int16_t pcm[640];
 } rr_board_pcm_t;
 static gboolean board_pcm_core(gpointer data) {
    rr_board_pcm_t *chunk=data;
    rr_board_t *board=&boards[chunk->slot];
    if(board->info.board && board->generation==chunk->generation &&
       chunk->frames) {
-      if(board->info.route=='T') {
-         audio_tx_source_push(board->id,chunk->pcm,chunk->frames);
-      } else {
-         audio_local_rx_push_pcm(board->id,chunk->pcm,chunk->frames);
+      bool right_connected=audio_soundboard_has_consumer(board->right_id);
+      for(unsigned bus=0;bus<3;bus++) {
+         right_connected |= board->info.mixer_mask[1][bus]!=0;
       }
+      int16_t left[320],right[320];
+      for(unsigned i=0;i<chunk->frames;i++) {
+         int16_t l=chunk->pcm[i*chunk->channels];
+         int16_t r=chunk->channels==2?chunk->pcm[i*2+1]:0;
+         left[i]=chunk->channels==2 && !right_connected?
+            (int16_t)(((int32_t)l+r)/2):l;
+         right[i]=r;
+      }
+      audio_soundboard_feed(board->id,left,chunk->frames);
+      audio_soundboard_feed(board->right_id,right,chunk->frames);
    }
    g_atomic_int_add(&board_pending[chunk->slot],-1);
    g_free(chunk);
@@ -70,18 +80,55 @@ static gboolean board_done_core(gpointer data) {
    g_free(reader);
    return G_SOURCE_REMOVE;
 }
+/* wavenc supplies the negotiated channel count without guessing whether
+ * audioconvert duplicated a mono input. Pipe lengths may be placeholders. */
+static bool board_read_exact(GInputStream *stream,void *out,gsize n) {
+   gsize bytes=0;
+   return g_input_stream_read_all(stream,out,n,&bytes,NULL,NULL) && bytes==n;
+}
+static unsigned board_wav_channels(GInputStream *stream) {
+   uint8_t head[12];
+   if(!board_read_exact(stream,head,sizeof(head)) ||
+      memcmp(head,"RIFF",4) || memcmp(head+8,"WAVE",4)) { return 0; }
+   unsigned channels=0;
+   for(unsigned i=0;i<64;i++) {
+      uint8_t chunk[8];
+      if(!board_read_exact(stream,chunk,sizeof(chunk))) { return 0; }
+      uint32_t size=(uint32_t)chunk[4]|((uint32_t)chunk[5]<<8)|
+         ((uint32_t)chunk[6]<<16)|((uint32_t)chunk[7]<<24);
+      if(!memcmp(chunk,"data",4)) { return channels; }
+      if(size>65536) { return 0; }
+      uint8_t *body=g_malloc(size+(size&1u)+1);
+      bool ok=board_read_exact(stream,body,size+(size&1u));
+      if(ok && !memcmp(chunk,"fmt ",4)) {
+         if(size<16 || body[0]!=1 || body[1] || body[3] ||
+            (body[2]!=1 && body[2]!=2) || body[4]!=0x80 ||
+            body[5]!=0x3e || body[6] || body[7] ||
+            body[14]!=16 || body[15]) { ok=false; }
+         else { channels=body[2]; }
+      }
+      g_free(body);
+      if(!ok) { return 0; }
+   }
+   return 0;
+}
 static gpointer board_read_pcm(gpointer data) {
    rr_board_reader_t *reader=data;
    GInputStream *stream=g_subprocess_get_stdout_pipe(reader->player);
-   for(;;) {
+   unsigned channels=board_wav_channels(stream);
+   if(!channels) { g_subprocess_force_exit(reader->player); }
+   while(channels) {
       rr_board_pcm_t *chunk=g_new0(rr_board_pcm_t,1);
       chunk->slot=reader->slot;
       chunk->generation=reader->generation;
       gsize bytes=0;
       GError *error=NULL;
-      gboolean ok=g_input_stream_read_all(stream,chunk->pcm,sizeof(chunk->pcm),
+      chunk->channels=channels;
+      gsize wanted=320*channels*sizeof(int16_t);
+      gboolean ok=g_input_stream_read_all(stream,chunk->pcm,wanted,
                                            &bytes,NULL,&error);
-      chunk->frames=(guint)(bytes/sizeof(int16_t));
+      chunk->frames=(guint)(bytes/(channels*sizeof(int16_t)));
+      for(unsigned i=0;i<chunk->frames*channels;i++) { chunk->pcm[i]=GINT16_FROM_LE(chunk->pcm[i]); }
       if(chunk->frames &&
          g_atomic_int_get(&board_pending[reader->slot])<RR_BOARD_MAX_PENDING) {
          g_atomic_int_inc(&board_pending[reader->slot]);
@@ -93,10 +140,10 @@ static gpointer board_read_pcm(gpointer data) {
       /* Always consume at PCM clock speed, even when dropping an
        * overfull queue. Otherwise a stalled core could skip a whole file. */
       if(bytes>=sizeof(int16_t)) {
-         g_usleep((gulong)(bytes/sizeof(int16_t))*G_USEC_PER_SEC/16000);
+         g_usleep((gulong)(bytes/(channels*sizeof(int16_t)))*G_USEC_PER_SEC/16000);
       }
       if(error) { g_error_free(error); }
-      if(!ok || bytes!=sizeof(((rr_board_pcm_t *)0)->pcm)) { break; }
+      if(!ok || bytes!=wanted) { break; }
    }
    /* Reap the child before reporting completion/exit status on core. */
    g_subprocess_wait(reader->player,NULL,NULL);
@@ -142,7 +189,8 @@ static void board_play(rr_board_t *board,unsigned pad) {
    char *location=g_strdup_printf("location=%s",path);
    const char *args[]={"gst-launch-1.0","-q","filesrc",location,"!",
       "decodebin","!","audioconvert","!","audioresample","!",
-      "audio/x-raw,format=S16LE,channels=1,rate=16000","!",
+      "audio/x-raw,format=S16LE,channels=(int)[1,2],rate=16000","!",
+      "wavenc","!",
       "fdsink","fd=1",NULL};
    GError *error=NULL;
    board->player=g_subprocess_newv(args,
@@ -175,6 +223,16 @@ static void board_notify(unsigned slot,const char *action) {
    event_emit_dict("soundboard.changed",NULL,details);
    dict_free(details);
 }
+static bool board_patch(rr_board_t *board,unsigned port,unsigned bus,unsigned mask) {
+   if(port>1 || bus>2 || mask>3) { return false; }
+   const char *id=port?board->right_id:board->id;
+   if(!audio_soundboard_patch(id,bus,mask)) { return false; }
+   board->info.mixer_mask[port][bus]=(uint8_t)mask;
+   char field[40],value[2]={(char)('0'+mask),0};
+   snprintf(field,sizeof(field),"patch.%u.%u",port,bus);
+   board_persist(board,field,value);
+   return true;
+}
 static void board_apply(const rr_soundboard_request_t *req) {
    if(!req) { return; }
    if(req->action=='X' && req->board==0) {
@@ -195,13 +253,18 @@ static void board_apply(const rr_soundboard_request_t *req) {
          .board=req->board,.columns=req->columns?CLAMP(req->columns,1,8):4,
          .rows=req->rows?CLAMP(req->rows,1,8):4,.selected=1,.route='M'};
       snprintf(board->id,sizeof(board->id),"soundboard.%u",req->board);
-      if(!audio_local_rx_start(board->id)) {
+      snprintf(board->right_id,sizeof(board->right_id),"%s.R",board->id);
+      if(!audio_local_rx_start(board->id) || !audio_local_rx_start(board->right_id)) {
+         audio_local_rx_stop(board->id);
+         audio_local_rx_stop(board->right_id);
          memset(&board->info,0,sizeof(board->info));
          return;
       }
       const rr_pcm_stream_format_t format={16000,1,RR_PCM_S16LE};
       audio_tx_source_register(board->id,&format);
-      audio_soundboard_set_route(board->id,'M');
+      audio_tx_source_register(board->right_id,&format);
+      audio_soundboard_patch(board->id,0,0);
+      audio_soundboard_patch(board->right_id,0,0);
       board_persist(board,"enabled","true");
       char size[12];
       snprintf(size,sizeof(size),"%u",board->info.columns);
@@ -222,6 +285,16 @@ static void board_apply(const rr_soundboard_request_t *req) {
       board_stop(board);
       audio_local_rx_stop(board->id);
       audio_soundboard_unregister(board->id);
+      audio_local_rx_stop(board->right_id);
+      audio_soundboard_unregister(board->right_id);
+      for(unsigned port=0;port<2;port++) {
+         for(unsigned bus=0;bus<3;bus++) {
+            char field[40];
+            snprintf(field,sizeof(field),"patch.%u.%u",port,bus);
+            board_persist(board,field,"0");
+         }
+      }
+      board_persist(board,"route","M");
       board_persist(board,"enabled","false");
       board_persist(board,"selector.source","");
       board_persist(board,"trigger.source","");
@@ -290,9 +363,22 @@ static void board_apply(const rr_soundboard_request_t *req) {
          board->info.selected=(uint8_t)pad;
          board_play(board,pad);
       }
-   } else if(req->action=='R' && strchr("LRSMT",req->route)) {
+   } else if((req->action=='C' || req->action=='W') && req->port<2 &&
+             req->destination<2 && memchr(req->source,0,sizeof(req->source))) {
+      unsigned bus=!strcmp(req->source,"rx.mix")?0:
+         !strcmp(req->source,"hq.mix")?1:!strcmp(req->source,"tx.mix")?2:3;
+      if(bus<3) {
+         unsigned bit=1u<<req->destination;
+         unsigned mask=board->info.mixer_mask[req->port][bus];
+         if(board_patch(board,req->port,bus,req->action=='C'?mask|bit:mask&~bit)) {
+            event_emit("client.audio.route.changed",NULL,NULL);
+         }
+      }
+   } else if(req->action=='R' && req->route && strchr("LRSMT",req->route)) {
       board->info.route=req->route;
-      audio_soundboard_set_route(board->id,req->route);
+      unsigned mask=req->route=='L'?1:req->route=='R'?2:req->route=='S'?3:0;
+      board_patch(board,0,0,mask);
+      board_patch(board,0,2,req->route=='T'?3:0);
       char value[2]={req->route,0};
       board_persist(board,"route",value);
       event_emit("client.audio.route.changed",NULL,NULL);
@@ -361,10 +447,25 @@ void rr_soundboard_init(void) {
       g_free(v);
       board_key(key,sizeof(key),i,"route");
       v=rrclient_database_setting_get(key);
-      if(v && strchr("LRSMT",v[0])) {
-         board_apply(&(rr_soundboard_request_t){.action='R',.board=i,.route=v[0]});
-      }
+      char legacy=v && *v && strchr("LRSMT",v[0])?v[0]:'M';
       g_free(v);
+      bool have_patches=false;
+      for(unsigned port=0;port<2;port++) {
+         for(unsigned bus=0;bus<3;bus++) {
+            char field[40];
+            snprintf(field,sizeof(field),"patch.%u.%u",port,bus);
+            board_key(key,sizeof(key),i,field);
+            v=rrclient_database_setting_get(key);
+            if(v && strlen(v)==1 && v[0]>='0' && v[0]<='3') {
+               have_patches=true;
+               board_patch(&boards[i-1],port,bus,(unsigned)(v[0]-'0'));
+            }
+            g_free(v);
+         }
+      }
+      if(!have_patches) {
+         board_apply(&(rr_soundboard_request_t){.action='R',.board=i,.route=legacy});
+      }
    }
 }
 void rr_soundboard_shutdown(void) {
