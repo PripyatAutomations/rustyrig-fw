@@ -32,17 +32,18 @@ static void rr_list_zebra_cell(GtkTreeViewColumn *column, GtkCellRenderer *cell,
 
    char *connected_color = NULL;
    gtk_tree_model_get(model, iter, COL_CONNECTED_COLOR, &connected_color, -1);
-   gboolean connected = connected_color && *connected_color;
+   gboolean connected = connected_color && !strcmp(connected_color,"connected");
+   gboolean missing = connected_color && !strcmp(connected_color,"missing");
    g_free(connected_color);
 
-   if ((connected || odd) && !selected && view) {
+   if ((connected || missing || odd) && !selected && view) {
       GtkStyleContext *style = gtk_widget_get_style_context(view);
       GdkRGBA base, ink, shade;
       gtk_style_context_get_background_color(style, GTK_STATE_FLAG_NORMAL, &base);
       gtk_style_context_get_color(style, GTK_STATE_FLAG_NORMAL, &ink);
-      shade.red = connected ? base.red * 0.82 + 0.10 : base.red * 0.915 + ink.red * 0.085;
-      shade.green = connected ? base.green * 0.82 + 0.18 : base.green * 0.915 + ink.green * 0.085;
-      shade.blue = connected ? base.blue * 0.82 + 0.10 : base.blue * 0.915 + ink.blue * 0.085;
+      shade.red = missing ? 0.78 : connected ? base.red * 0.82 + 0.10 : base.red * 0.915 + ink.red * 0.085;
+      shade.green = missing ? 0.39 : connected ? base.green * 0.82 + 0.18 : base.green * 0.915 + ink.green * 0.085;
+      shade.blue = missing ? 0.10 : connected ? base.blue * 0.82 + 0.10 : base.blue * 0.915 + ink.blue * 0.085;
       shade.alpha = 1.0;
       g_object_set(cell, "cell-background-rgba", &shade, "cell-background-set", TRUE, NULL);
    } else {
@@ -259,6 +260,7 @@ static void snapshot_received(const rr_event_message_t *message, void *unused) {
       e->flagged = r->flagged;
       e->deleted = r->deleted;
       e->favorite = r->favorite;
+      e->missing_upstream = r->missing_upstream;
       e->last_seen = r->last_seen;
       e->learned_at = r->learned_at;
       e->state_updated = r->state_updated;
@@ -459,6 +461,9 @@ static const char *api_policy(const receiver_directory_entry_t *r) {
 }
 
 static const char *receiver_state(const receiver_directory_entry_t *r) {
+   if (r->missing_upstream && r->favorite) {
+      return "Warning: removed upstream (favorite retained)";
+   }
    if (r->local_state && strcmp(r->local_state, "unknown")) {
       return r->local_state;
    }
@@ -663,7 +668,8 @@ static gboolean directory_update_rows_in_place(gboolean refilter, gboolean selec
          const char *state=local?"Local":remote?"Connected (server)":receiver_state(r);
          const char *name=*r->name?r->name:r->url;
          const char *type=!strcmp(r->driver,"kiwi")?"KiwiSDR":r->driver;
-         const char *color=local||remote?"connected":NULL;
+         const char *color=r->favorite&&r->missing_upstream?"missing":
+            local||remote?"connected":NULL;
          char users[32];
          g_snprintf(users,sizeof(users),"%d / %d",r->users,r->users_max);
          const char *values[] = {name,r->location,r->country,users,api_policy(r),
@@ -742,8 +748,8 @@ static void populate(void) {
          gtk_tree_store_append(directory_store, &iter, group);
          gtk_tree_store_set(directory_store, &iter, COL_INDEX, (guint) i, COL_NAME, *r->name ? r->name : r->url, COL_LOCATION, r->location, COL_COUNTRY, r->
             country, COL_USERS, users, COL_API, api_policy(r), COL_STATE, local ? "Local" : remote ? "Connected (server)" : receiver_state(r),
-            COL_CONNECTED_COLOR, local
-            || remote ? "connected" : NULL, COL_URL, r->url, COL_TYPE, !strcmp(r->driver, "kiwi") ? "KiwiSDR" : r->driver, COL_GROUP, "2", -1);
+            COL_CONNECTED_COLOR, r->favorite && r->missing_upstream ?
+               "missing" : (local || remote ? "connected" : NULL), COL_URL, r->url, COL_TYPE, !strcmp(r->driver, "kiwi") ? "KiwiSDR" : r->driver, COL_GROUP, "2", -1);
       }
    }
 
