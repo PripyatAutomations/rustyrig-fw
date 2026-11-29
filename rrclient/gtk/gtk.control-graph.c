@@ -17,7 +17,8 @@
 static rr_logic_source_position_cb source_position;
 static rr_logic_sink_attach_cb sink_attach;
 static gpointer callback_user;
-static gint drag_block=-1,drag_wire=-1;
+static gint drag_block=-1,drag_wire=-1,resize_note=-1;
+static double resize_origin_w,resize_origin_h,resize_start_x,resize_start_y;
 static double connection_snap_radius=16.;
 void rr_logic_canvas_set_snap_distance(double radius) {
    connection_snap_radius=CLAMP(radius,6.,80.);
@@ -184,8 +185,9 @@ void rr_logic_canvas_reset_sources(void) {
 }
 void rr_logic_canvas_bounds(double *width,double *height) {
    for(unsigned i=0;i<rr_logic_block_count;i++) {
-      *width=MAX(*width,rr_logic_blocks[i].x+RR_GTK_GRAPH_NODE_W+45.);
-      *height=MAX(*height,rr_logic_blocks[i].y+RR_GTK_GRAPH_NODE_H+45.);
+      gate_view_t *b=&rr_logic_blocks[i];
+      *width=MAX(*width,b->x+(b->note?b->width:RR_GTK_GRAPH_NODE_W)+45.);
+      *height=MAX(*height,b->y+(b->note?b->height:RR_GTK_GRAPH_NODE_H)+45.);
    }
 }
 /* LEDs are separate from connectors: rim for legibility, green HIGH,
@@ -206,6 +208,68 @@ static void logic_status_light(cairo_t *cr,double x,double y,
    else if(high) cairo_set_source_rgb(cr,.25,.91,.38);
    else cairo_set_source_rgb(cr,.91,.25,.27);
    cairo_fill(cr);
+   cairo_restore(cr);
+}
+/* Original, plain-paper annotation motif: warm face, small folded
+ * corner, thin shadow and a diagonal resize grip; no branded artwork. */
+static void draw_note(cairo_t *cr,const gate_view_t *b) {
+   double x=b->x,y=b->y,w=b->width>0?b->width:220.;
+   double h=b->height>0?b->height:160.,fold=17.;
+   cairo_save(cr);
+   cairo_set_source_rgba(cr,0.,0.,0.,.23);
+   cairo_rectangle(cr,x+4.,y+5.,w,h);
+   cairo_fill(cr);
+   cairo_new_path(cr);
+   cairo_move_to(cr,x,y);
+   cairo_line_to(cr,x+w-fold,y);
+   cairo_line_to(cr,x+w,y+fold);
+   cairo_line_to(cr,x+w,y+h);
+   cairo_line_to(cr,x,y+h);
+   cairo_close_path(cr);
+   uint32_t rgb=b->off_bg;
+   double r=((rgb>>16)&255)/255.,g=((rgb>>8)&255)/255.,bl=(rgb&255)/255.;
+   cairo_set_source_rgb(cr,r,g,bl);
+   cairo_fill_preserve(cr);
+   cairo_set_line_width(cr,1.1);
+   cairo_set_source_rgba(cr,.31,.27,.16,.52);
+   cairo_stroke(cr);
+   cairo_new_path(cr);
+   cairo_move_to(cr,x+w-fold,y);
+   cairo_line_to(cr,x+w-fold,y+fold);
+   cairo_line_to(cr,x+w,y+fold);
+   cairo_close_path(cr);
+   cairo_set_source_rgb(cr,r*.88,g*.88,bl*.84);
+   cairo_fill_preserve(cr);
+   cairo_set_source_rgba(cr,.38,.32,.20,.45);
+   cairo_stroke(cr);
+   cairo_set_source_rgba(cr,.36,.30,.17,.18);
+   cairo_set_line_width(cr,.8);
+   cairo_move_to(cr,x+10.,y+35.);
+   cairo_line_to(cr,x+w-10.,y+35.);
+   cairo_stroke(cr);
+   PangoLayout *layout=pango_cairo_create_layout(cr);
+   PangoFontDescription *font=pango_font_description_from_string(b->font);
+   pango_layout_set_font_description(layout,font);
+   pango_layout_set_text(layout,b->label,-1);
+   pango_layout_set_width(layout,(int)((w-24.)*PANGO_SCALE));
+   pango_layout_set_wrap(layout,PANGO_WRAP_WORD_CHAR);
+   pango_layout_set_ellipsize(layout,PANGO_ELLIPSIZE_END);
+   pango_layout_set_height(layout,(int)((h-50.)*PANGO_SCALE));
+   cairo_set_source_rgb(cr,((b->off_fg>>16)&255)/255.,
+      ((b->off_fg>>8)&255)/255.,(b->off_fg&255)/255.);
+   cairo_move_to(cr,x+12.,y+12.);
+   pango_cairo_show_layout(cr,layout);
+   pango_font_description_free(font);
+   g_object_unref(layout);
+   /* Bottom-right corner is also the draggable size affordance. */
+   cairo_set_source_rgba(cr,.35,.30,.19,.60);
+   cairo_set_line_width(cr,1.);
+   for(unsigned i=0;i<3;i++) {
+      double d=5.+i*5.;
+      cairo_move_to(cr,x+w-d,y+h-3.);
+      cairo_line_to(cr,x+w-3.,y+h-d);
+   }
+   cairo_stroke(cr);
    cairo_restore(cr);
 }
 void rr_logic_canvas_draw(cairo_t *cr) {
@@ -254,6 +318,7 @@ void rr_logic_canvas_draw(cairo_t *cr) {
 skip_preview:;
    for (unsigned i=0;i<rr_logic_block_count;i++) {
       gate_view_t *b=&rr_logic_blocks[i];
+      if(b->note) { draw_note(cr,b);continue; }
       bool valid=false,high=false;
       if (b->sign) { rr_logic_sign_state(b->id,&valid,&high); }
       else { rr_logic_output(b->id,&valid,&high); }
@@ -347,13 +412,14 @@ void rr_logic_canvas_foreach_block(rr_logic_canvas_block_cb cb,gpointer user) {
    if (!cb) return;
    for (unsigned i=0;i<rr_logic_block_count;i++)
       cb(rr_logic_blocks[i].id,rr_logic_blocks[i].x,rr_logic_blocks[i].y,
-         RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H,user);
+         rr_logic_blocks[i].note?rr_logic_blocks[i].width:RR_GTK_GRAPH_NODE_W,
+         rr_logic_blocks[i].note?rr_logic_blocks[i].height:RR_GTK_GRAPH_NODE_H,user);
 }
 const char *rr_logic_canvas_hit_block(double x,double y) {
    for (int i=(int)rr_logic_block_count-1;i>=0;i--) {
       const gate_view_t *b=&rr_logic_blocks[i];
-      if (x>=b->x && x<=b->x+RR_GTK_GRAPH_NODE_W &&
-          y>=b->y && y<=b->y+RR_GTK_GRAPH_NODE_H)
+      if (x>=b->x && x<=b->x+(b->note?b->width:RR_GTK_GRAPH_NODE_W) &&
+          y>=b->y && y<=b->y+(b->note?b->height:RR_GTK_GRAPH_NODE_H))
          return b->id;
    }
    return NULL;
