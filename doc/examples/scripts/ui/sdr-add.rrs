@@ -3,7 +3,7 @@ ui.add(dict {kind="dialog";id="add-sdr";label="Add Kiwi SDR";});
 ui.add(dict {kind="entry";id="url";parent="add-sdr";label="Kiwi URL (http(s)://host:port)";max_length=511;});
 ui.add(dict {kind="entry";id="name";parent="add-sdr";label="Receiver name (optional)";max_length=255;});
 ui.add(dict {kind="entry";id="username";parent="add-sdr";label="User / identifier (optional)";max_length=127;});
-ui.add(dict {kind="entry";id="password";parent="add-sdr";label="Kiwi password (local bridge only)";max_length=128;secret=true;});
+ui.add(dict {kind="entry";id="password";parent="add-sdr";label="Kiwi password (local bridge only)";max_length=128;masked=true;});
 ui.add(dict {kind="list";id="bridge";parent="add-sdr";label="Connection path";height_rows=2;action="select";});
 ui.add(dict {kind="checkbox";id="connect";parent="add-sdr";label="Connect after adding";});
 ui.add(dict {kind="label";id="message";parent="add-sdr";label="Credentials are session-only. Proxy + password not supported.";max_length=256;});
