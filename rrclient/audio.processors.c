@@ -189,9 +189,8 @@ void rr_audio_inline_gate_init(rr_audio_inline_gate_t *block,
    memset(block,0,sizeof(*block));
    rr_audio_gate_init(&block->gate,rate,channels);
    rr_comfort_noise_init(&block->noise,rate,channels,seed);
-   /* -18 dBFS is an amplitude safety ceiling, not the normal noise
-    * level. Adaptive RMS tracking determines the actual much lower bed. */
-   rr_comfort_noise_set(&block->noise,-18.f,80.f);
+   /* Preserve -48 dBFS for fixed noise; adaptive level has its own cap. */
+   block->comfort_max_db=-18.f;
    /* Opt-in: traditional silence unless the operator enables CNG. */
    block->comfort_enabled=false;
    block->comfort_adaptive=true;
@@ -202,6 +201,10 @@ void rr_audio_inline_gate_set_adaptive(rr_audio_inline_gate_t *block,
    if(!block) { return; }
    block->comfort_adaptive=enabled;
    block->comfort_below_db=bounded(below_db,3.f,36.f);
+}
+void rr_audio_inline_gate_set_max_level(rr_audio_inline_gate_t *block,float max_db) {
+   if(!block) { return; }
+   block->comfort_max_db=bounded(max_db,-100.f,-18.f);
 }
 float rr_audio_inline_gate_recent_db(const rr_audio_inline_gate_t *block) {
    if(!block || !block->recent_valid) { return -120.f; }
@@ -220,7 +223,8 @@ void rr_audio_inline_gate_process(rr_audio_inline_gate_t *block,
    /* The noise generator is low-pass shaped; approximately 0.218 RMS
     * for a unity-amplitude white-noise source. Calibrate requested CNG
     * RMS accordingly, but always honor the configured safety ceiling. */
-   const float cap=powf(10.f,noise->level_db/20.f);
+   const float cap=powf(10.f,(block->comfort_adaptive?
+      block->comfort_max_db:noise->level_db)/20.f);
    const float tracking=coefficient(1200.f,g->sample_rate);
    for(size_t f=0;f<frames;f++) {
       size_t base=f*g->channels;
