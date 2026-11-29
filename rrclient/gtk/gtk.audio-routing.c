@@ -214,10 +214,20 @@ static gboolean routing_marks_release_event(GdkEventButton *e) {
    return TRUE;
 }
 
+static void routing_select_all_blocks(void);
 static gboolean routing_marks_key(GtkWidget *w, GdkEventKey *e, gpointer unused) {
    (void)w;
    (void)unused;
-
+   if ((e->state & GDK_CONTROL_MASK) &&
+       (e->keyval==GDK_KEY_a || e->keyval==GDK_KEY_A)) {
+      routing_select_all_blocks();
+      return TRUE;
+   }
+   if (e->keyval==GDK_KEY_Escape) {
+      routing_graph_clear_selection();
+      graph_canvas_update_size();
+      return TRUE;
+   }
    if (!routing_marks) {
       return FALSE;
    }
@@ -8320,6 +8330,12 @@ static GtkWidget *routing_add_menu_items(void) {
    routing_add_subitem(misc,"Note","note");
    return menu;
 }
+static void routing_select_all_blocks(void);
+static void routing_select_all_menu(GtkMenuItem *item,gpointer unused) {
+   (void)item;
+   (void)unused;
+   routing_select_all_blocks();
+}
 static gboolean routing_canvas_add_menu(GdkEventButton *event,double x,double y) {
    if(!event)return FALSE;
    routing_create_x=x;routing_create_y=y;
@@ -8327,6 +8343,9 @@ static gboolean routing_canvas_add_menu(GdkEventButton *event,double x,double y)
    GtkWidget *add=gtk_menu_item_new_with_label("Add");
    gtk_menu_item_set_submenu(GTK_MENU_ITEM(add),routing_add_menu_items());
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),add);
+   GtkWidget *select_all=gtk_menu_item_new_with_label("Select All Blocks (Ctrl+A)");
+   g_signal_connect(select_all,"activate",G_CALLBACK(routing_select_all_menu),NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),select_all);
    g_signal_connect(menu,"selection-done",
                     G_CALLBACK(routing_canvas_add_menu_done),NULL);
    gtk_widget_show_all(menu);
@@ -8401,6 +8420,19 @@ static GPtrArray *group_collect(void) {
    if (onair_visible) { group_add(list,"ui.onair",GROUP_ONAIR,onair_x,onair_y,ONAIR_W,ONAIR_H); }
    if (ptt_visible) { group_add(list,"ui.ptt",GROUP_PTT,ptt_x,ptt_y,150.,70.); }
    return list;
+}
+/* Includes PCM, serial, LV2, control widgets, logic blocks, notes,
+ * PTT and ON AIR in one stable-ID selection. Drag any selected body to
+ * translate the complete layout without touching routing connections. */
+static void routing_select_all_blocks(void) {
+   GPtrArray *blocks=group_collect();
+   routing_graph_clear_selection();
+   for(guint i=0;i<blocks->len;i++) {
+      const group_block_t *block=g_ptr_array_index(blocks,i);
+      routing_graph_select(block->id,TRUE);
+   }
+   g_ptr_array_unref(blocks);
+   graph_canvas_update_size();
 }
 static group_block_t *group_hit(GPtrArray *list,double x,double y) {
    for (gint i=(gint)list->len-1;i>=0;i--) {
@@ -10195,8 +10227,8 @@ void gtk_audio_graph_present(void) {
       g_signal_connect(graph_canvas, "key-press-event", G_CALLBACK(routing_marks_key), NULL);
       gtk_widget_set_size_request(graph_canvas, 1, 1);
       gtk_widget_set_has_tooltip(graph_canvas, TRUE);
-      gtk_widget_set_tooltip_text(tools, "Shift-drag empty canvas to select enclosed blocks; Ctrl+Shift adds. "
-         "Drag selected audio blocks as a group. Middle/Alt-drag pans; wheel zooms. " "Double-click trim resets to 0 dB.");
+      gtk_widget_set_tooltip_text(tools, "Ctrl+A selects all blocks; drag any selected block to move the entire layout. "
+         "Shift-drag selects enclosed blocks; Ctrl+Shift adds. Middle/Alt-drag pans; wheel zooms. " "Double-click trim resets to 0 dB.");
       g_signal_connect(graph_canvas, "query-tooltip", G_CALLBACK(routing_graph_tooltip), NULL);
       gtk_widget_set_hexpand(graph_canvas, TRUE);
       gtk_widget_set_vexpand(graph_canvas, TRUE);
