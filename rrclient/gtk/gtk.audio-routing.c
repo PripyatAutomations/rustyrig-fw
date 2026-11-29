@@ -2543,6 +2543,7 @@ static void routing_lv2_short_name(const char *full,char *out,gsize size) {
  * state crosses into the core as an edge-sensitive soundboard request. */
 static char soundboard_trigger_sources[RR_SOUNDBOARD_MAX][64];
 static gboolean soundboard_trigger_states[RR_SOUNDBOARD_MAX];
+static guint soundboard_trigger_timer;
 static gint soundboard_trigger_drag=-1;
 static double soundboard_trigger_x,soundboard_trigger_y;
 static void soundboard_trigger_store(unsigned slot,const char *source) {
@@ -2566,6 +2567,11 @@ static void soundboard_trigger_restore(void) {
       g_snprintf(key,sizeof(key),"audio.soundboard.%u.trigger.source",slot);
       char *source=rrclient_database_setting_get(key);
       if(g_strcmp0(soundboard_trigger_sources[slot-1],source?source:"")) {
+         if(soundboard_trigger_states[slot-1]) {
+            rr_soundboard_request(&(rr_soundboard_request_t){
+               .action='T',.board=(uint8_t)slot,.trigger=FALSE
+            });
+         }
          g_strlcpy(soundboard_trigger_sources[slot-1],source?source:"",
                    sizeof(soundboard_trigger_sources[slot-1]));
          soundboard_trigger_states[slot-1]=FALSE;
@@ -9534,7 +9540,9 @@ void gtk_audio_graph_present(void) {
       graph_canvas = gtk_drawing_area_new();
       rr_logic_canvas_init(routing_logic_source_position,routing_logic_attach_onair,graph_canvas);
       soundboard_trigger_restore();
-      g_timeout_add(60,soundboard_trigger_poll,NULL);
+      if(!soundboard_trigger_timer) {
+         soundboard_trigger_timer=g_timeout_add(60,soundboard_trigger_poll,NULL);
+      }
       rr_logic_canvas_set_selected_cb(routing_logic_selected,NULL);
       gtk_widget_set_can_focus(graph_canvas, TRUE);
       g_signal_connect(graph_canvas, "key-press-event", G_CALLBACK(routing_marks_key), NULL);
