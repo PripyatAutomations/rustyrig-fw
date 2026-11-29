@@ -156,6 +156,10 @@ static void inline_gate_test(void) {
       stereo[2*i+1]=-.3f;
    }
    for(unsigned k=0;k<10;k++) {
+      for(size_t i=0;i<480;i++) {
+         stereo[2*i]=.3f;
+         stereo[2*i+1]=-.3f;
+      }
       rr_audio_inline_gate_process(&block,stereo,stereo,480,-1.f);
    }
    assert(block.gate.open);
