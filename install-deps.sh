@@ -10,6 +10,7 @@ usage() {
    echo "Auto-detects from /etc/os-release; defaults to deb if unknown."
    echo "Runs package manager as the invoking user (use sudo externally if needed)."
    echo "Only USE_EEPROM=true (or profile features.eeprom=true) installs EEPROM Perl modules."
+   echo "USE_RTLSDR=true installs optional RTL-SDR and channelizer SDKs."
    echo "Mongoose does not enable the EEPROM/Perl toolchain."
 }
 distro=""
@@ -75,14 +76,17 @@ enabled() { [[ "$(jq -r "$1 // false | tostring" "$config")" == true ]]; }
 # Native TLS, Argon2 and encrypted backups do not depend on Mongoose.
 mongoose_enabled=false
 eeprom_enabled=false
+rtlsdr_enabled=false
+if enabled '.features.rtlsdr'; then rtlsdr_enabled=true; fi
+if [[ -n ${USE_RTLSDR:-} ]]; then rtlsdr_enabled=$USE_RTLSDR; fi
 if enabled '.features.mongoose'; then mongoose_enabled=true; fi
 if enabled '.features.eeprom'; then eeprom_enabled=true; fi
 # Make command-line overrides take precedence over profile defaults.
 if [[ -n ${USE_MONGOOSE:-} ]]; then mongoose_enabled=$USE_MONGOOSE; fi
 if [[ -n ${USE_EEPROM:-} ]]; then eeprom_enabled=$USE_EEPROM; fi
-for option in "$mongoose_enabled" "$eeprom_enabled"; do
+for option in "$mongoose_enabled" "$eeprom_enabled" "$rtlsdr_enabled"; do
    [[ "$option" == true || "$option" == false ]] || {
-      echo "USE_MONGOOSE and USE_EEPROM must be true or false" >&2
+      echo "USE_MONGOOSE, USE_EEPROM and USE_RTLSDR must be true or false" >&2
       exit 2
    }
 done
@@ -97,6 +101,7 @@ case "$distro" in
          packages+=(perl libjson-perl libhash-merge-perl
             libstring-crc32-perl libmojolicious-perl)
       fi
+      [[ "$rtlsdr_enabled" == true ]] && packages+=(librtlsdr-dev libliquid-dev libfftw3-dev)
       enabled '.components.rrclient' && packages+=(libflac-dev libogg-dev libvorbis-dev libpulse-dev)
       enabled '.backend.hamlib' && packages+=(libhamlib-dev)
       enabled '.features.gtk' && packages+=(libgtk-3-dev libvte-2.91-dev)
@@ -121,6 +126,7 @@ case "$distro" in
       if [[ "$eeprom_enabled" == true ]]; then
          packages+=(perl perl-json perl-hash-merge perl-string-crc32 perl-mojolicious)
       fi
+      [[ "$rtlsdr_enabled" == true ]] && packages+=(rtl-sdr liquid-dsp fftw)
       enabled '.components.rrclient' && packages+=(flac libogg libvorbis)
       enabled '.backend.hamlib' && packages+=(hamlib)
       enabled '.features.gtk' && packages+=(gtk3 vte3)
@@ -142,6 +148,7 @@ case "$distro" in
       if [[ "$eeprom_enabled" == true ]]; then
          packages+=(perl perl-JSON perl-Hash-Merge perl-String-CRC32 perl-Mojolicious)
       fi
+      [[ "$rtlsdr_enabled" == true ]] && packages+=(rtl-sdr-devel liquid-dsp-devel fftw-devel)
       enabled '.components.rrclient' && packages+=(flac-devel libogg-devel libvorbis-devel)
       enabled '.backend.hamlib' && packages+=(hamlib-devel)
       enabled '.features.gtk' && packages+=(gtk3-devel vte291-devel)
