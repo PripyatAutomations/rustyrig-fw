@@ -148,6 +148,7 @@ static void board_apply(const rr_soundboard_request_t *req) {
    rr_board_t *board=&boards[req->board-1];
    if(req->action=='A') {
       if(board->info.board) { return; }
+      board->trigger_high=false;
       board->info=(rr_soundboard_info_t){
          .board=req->board,.columns=req->columns?CLAMP(req->columns,1,8):4,
          .rows=req->rows?CLAMP(req->rows,1,8):4,.selected=1,.route='M'};
@@ -176,6 +177,7 @@ static void board_apply(const rr_soundboard_request_t *req) {
       board_persist(board,"enabled","false");
       board_persist(board,"selector.source","");
       board_persist(board,"trigger.source","");
+      board->trigger_high=false;
       memset(&board->info,0,sizeof(board->info));
       event_emit("client.audio.route.changed",NULL,NULL);
    } else if(req->action=='S') {
@@ -316,6 +318,7 @@ void rr_soundboard_shutdown(void) {
    }
    for(unsigned i=0;i<RR_SOUNDBOARD_MAX;i++) {
       board_stop(&boards[i]);
+      boards[i].trigger_high=false;
       memset(&boards[i].info,0,sizeof(boards[i].info));
    }
 }
