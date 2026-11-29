@@ -13,6 +13,14 @@ the link and blocks both outgoing retries and incoming redials until OPEN or
 server restart. Commands do not rewrite configuration or bypass authentication,
 ACLs, or tree admission.
 
+The GTK and TUI **Server Editor** includes **Auto-Connect on startup**.
+Each checked profile stores `server.auto-connect=true` in its own
+`[server:name]` section in the client database. On startup, these profiles
+connect alongside those in the legacy global `server.auto-connect` list;
+a profile appearing in both is connected only once. The `-s profile`
+command-line option explicitly selects just that profile. Checking this
+option never bypasses authentication, TOFU/SPKI trust, or TX permissions.
+
 Native client connections use `[general] server.reconnect-interval=60`, with
 `server.reconnect-interval` in `[server:name]` as an optional override. Values
 are seconds, 1..3600; invalid values fall back to 60. The existing ten-attempt
