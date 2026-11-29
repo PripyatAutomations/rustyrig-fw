@@ -67,10 +67,50 @@ static void speech_test(void) {
    }
    assert(vad.score>.2f);
 }
+static void comfort_test(void) {
+   rr_comfort_noise_t a,b;
+   rr_comfort_noise_init(&a,16000,1,0x10203040u);
+   rr_comfort_noise_init(&b,16000,1,0x50607080u);
+   rr_comfort_noise_set(&a,-45.f,5.f);
+   rr_comfort_noise_set(&b,-45.f,5.f);
+   float x[320],y[320];
+   rr_comfort_noise_process(&a,x,320,true);
+   rr_comfort_noise_process(&b,y,320,true);
+   double power=0.;
+   bool different=false;
+   for(size_t i=0;i<320;i++) {
+      assert(isfinite(x[i]) && fabsf(x[i])<.03f);
+      power+=(double)x[i]*x[i];
+      if(fabsf(x[i]-y[i])>1e-8f) { different=true; }
+   }
+   assert(different && power>1e-9);
+   rr_comfort_noise_process(&a,x,320,false);
+   float halfway=a.gain;
+   assert(halfway>0.f && halfway<1.f);
+   for(unsigned n=0;n<20;n++) {
+      rr_comfort_noise_process(&a,x,320,false);
+   }
+   assert(a.gain<.001f);
+
+   rr_audio_gate_t gate;
+   rr_audio_gate_init(&gate,16000,1);
+   float speech[320];
+   for(size_t i=0;i<320;i++) { speech[i]=.2f; }
+   gate.open=true;
+   rr_audio_squelch_comfort(&a,&gate,speech,320,true);
+   for(size_t i=0;i<320;i++) { assert(fabsf(speech[i]-.2f)<1e-6f); }
+   gate.open=false;
+   for(size_t i=0;i<320;i++) { speech[i]=0.f; }
+   rr_audio_squelch_comfort(&a,&gate,speech,320,true);
+   double bed=0.;
+   for(size_t i=0;i<320;i++) { bed+=speech[i]*speech[i]; }
+   assert(bed>1e-10);
+}
 int main(void) {
    gate_test();
    switch_test();
    speech_test();
+   comfort_test();
    puts("PASS: audio gate, external squelch, hysteretic A/B switch, speech levels");
    return 0;
 }
