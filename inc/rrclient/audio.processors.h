@@ -67,12 +67,40 @@ typedef struct {
    rr_audio_gate_t gate;
    rr_comfort_noise_t noise;
    bool comfort_enabled;
+   bool comfort_adaptive; /* track recent open-gate PCM for CNG level */
+   float comfort_below_db; /* target noise RMS below recent audio RMS */
+   float recent_power; /* smoothed average power, held while closed */
+   bool recent_valid;
 } rr_audio_inline_gate_t;
+void rr_audio_inline_gate_set_adaptive(rr_audio_inline_gate_t *block,
+                                       bool enabled,float below_db);
+float rr_audio_inline_gate_recent_db(const rr_audio_inline_gate_t *block);
 void rr_audio_inline_gate_init(rr_audio_inline_gate_t *block,
                                unsigned rate,unsigned channels,uint32_t seed);
 void rr_audio_inline_gate_process(rr_audio_inline_gate_t *block,
                                   const float *in,float *out,size_t frames,
                                   float control);
+
+/* Zero-latency sample-peak limiter or clipper, not a true-peak
+ * oversampled broadcast limiter. Both channels share the same peak
+ * detector to preserve stereo image. */
+typedef enum {
+   RR_AUDIO_LIMITER=0,
+   RR_AUDIO_CLIP_HARD=1,
+   RR_AUDIO_CLIP_SOFT=2
+} rr_audio_limit_mode_t;
+typedef struct {
+   unsigned sample_rate,channels;
+   rr_audio_limit_mode_t mode;
+   float ceiling_db,release_ms;
+   float gain; /* linked stereo peak envelope */
+} rr_audio_limiter_t;
+void rr_audio_limiter_init(rr_audio_limiter_t *limiter,unsigned rate,
+                           unsigned channels);
+void rr_audio_limiter_set(rr_audio_limiter_t *limiter,rr_audio_limit_mode_t mode,
+                          float ceiling_db,float release_ms);
+void rr_audio_limiter_process(rr_audio_limiter_t *limiter,const float *input,
+                              float *output,size_t frames);
 
 /* A cheap, explicitly non-neural speech-likelihood estimator. Its score is
  * not a calibrated probability. Production VAD can replace this detector
