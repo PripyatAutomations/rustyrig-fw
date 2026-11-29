@@ -28,6 +28,9 @@ void rr_audio_gate_set(rr_audio_gate_t *g,float open_db,float close_db,
    g->attack_ms=bounded(attack_ms,0.f,5000.f);
    g->release_ms=bounded(release_ms,0.f,5000.f);
    g->hang_ms=bounded(hang_ms,0.f,10000.f);
+   g->meter_coeff=coefficient(10.f,g->sample_rate);
+   g->attack_coeff=coefficient(g->attack_ms,g->sample_rate);
+   g->release_coeff=coefficient(g->release_ms,g->sample_rate);
 }
 void rr_audio_squelch_set(rr_audio_gate_t *g,float open_level,float close_level) {
    if(!g) { return; }
@@ -47,7 +50,7 @@ static float gate_frame(rr_audio_gate_t *g,const float *sample,float control) {
       peak=fmaxf(peak,fabsf(isfinite(v)?v:0.f));
    }
    float signal=control>=0.f?bounded(control,0.f,1.f):peak;
-   g->energy+=(signal-g->energy)*coefficient(10.f,g->sample_rate);
+   g->energy+=(signal-g->energy)*g->meter_coeff;
    float measured=dbfs(g->energy);
    unsigned maxhang=(unsigned)(g->hang_ms*.001f*g->sample_rate);
    if(measured>=g->threshold_open_db) {
@@ -61,8 +64,7 @@ static float gate_frame(rr_audio_gate_t *g,const float *sample,float control) {
       g->open=false;
    }
    float target=g->open?1.f:0.f;
-   g->gain+=(target-g->gain)*coefficient(g->open?g->attack_ms:g->release_ms,
-                                        g->sample_rate);
+   g->gain+=(target-g->gain)*(g->open?g->attack_coeff:g->release_coeff);
    g->gain=bounded(g->gain,0.f,1.f);
    return g->gain;
 }
