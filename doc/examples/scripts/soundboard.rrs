@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Soundboard control panel: UI is script-defined; decoding and routing stay in C.
-// Routing > Add > Audio > Soundboard opens the panel.
+// Optional script-controlled soundboard demonstration; decoding and routing stay in C.
+// The default Routing soundboard control is now a reusable native GTK grid,
+// dockable inside RustyRig. This example remains useful for RustyScript UI work.
 // Soundboard slots and pad numbers are 1-based.
 int sb_current() {
     return ui.val("sb_board")
