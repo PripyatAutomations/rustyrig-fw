@@ -266,7 +266,10 @@ through a short-lived `gst-launch-1.0` subprocess, sends signed mono
 PCM over a pipe and feeds it to the normal core mixer. There is no
 `/dev/snd` direct access, shell expansion, or implicit PTT. The backend
 uses the GStreamer decodebin plugins installed for WAV, Ogg/Vorbis and MP3.
-The initial implementation has not yet undergone a full client build and
+Run `python3 rrclient/tests/soundboard_decode.py` to smoke-test
+the exact WAV-to-mono PCM subprocess pipeline without starting a radio or
+keying PTT. This tests GStreamer conversion, not live graph wiring. The
+initial implementation has not yet undergone a full client build and
 live patchbay playback test.
 
 ### Standalone LV2 blocks in Routing
