@@ -1222,6 +1222,9 @@ bool audio_modem_tx_pcm(unsigned slot, const char *target, const int16_t *pcm, s
 static void client_mic_pcm(const char *name, const void *samples, size_t len, void *user_data) {
    (void)name;
    (void)user_data;
+   if(samples && len && !(len&1)) {
+      rr_audio_utility_feed("src.client.dsp0",samples,len/sizeof(int16_t));
+   }
    rrclient_dcc_capture(samples, len);
    /* Capture is already 16 kHz mono S16 here. Feed LV2 before TX gating so
     * monitoring/processing is not conditional on PTT. The normal microphone
@@ -1425,6 +1428,7 @@ static void audio_extra_capture_pcm(const char *name,const void *samples,
    (void)name;
    rr_client_extra_audio_t *ep=user;
    if (!ep || !samples || !length || (length&1)) { return; }
+   rr_audio_utility_feed(ep->id,samples,length/sizeof(int16_t));
    const rr_pcm_stream_format_t format={16000,1,RR_PCM_S16LE};
    rr_vrig_rx_feed(ep->id,samples,length/sizeof(int16_t),&format);
    audio_lv2_feed(ep->id,samples,length);
