@@ -81,6 +81,8 @@ extern bool audio_init(void);
 bool audio_local_rx_start(const char *id);
 /* Core-only: a soundboard mono output is independently patchable to RX/HQ/TX mixers. */
 bool audio_soundboard_set_route(const char *id,char route);
+/* Read a validated numeric source on the core event thread. */
+bool audio_numeric_source_value(const char *name,double *value);
 void audio_soundboard_unregister(const char *id);
 bool audio_local_rx_start_format(const char *id, const rr_pcm_stream_format_t *format);
 bool audio_local_rx_push_pcm(const char *id, const void *interleaved, size_t frames);
