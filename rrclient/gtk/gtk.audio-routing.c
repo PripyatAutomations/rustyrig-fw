@@ -2926,6 +2926,35 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
    rr_marks_draw(routing_marks, cr);
    rr_gtk_graph_draw(cr, nodes, g->node_count, edges, edge_count);
 
+   /* Four-state speech-likelihood readout. This is a *heuristic* score,
+    * not speech recognition and not a calibrated probability. Read only
+    * the immutable snapshot, never mutable core-owned DSP state. */
+   for(guint i=0;i<g->node_count;i++) {
+      const rr_ag_view_node_t *node=&g->nodes[i];
+      if(!node->signal_valid || graph_missing_since[i] ||
+         !routing_pcm_node_visible(node)) { continue; }
+      const float value=CLAMP(node->signal_level,0.f,1.f);
+      const unsigned level=value<.2f?0:value<.5f?1:value<.8f?2:3;
+      const double colors[4][3]={
+         {.42,.45,.50},{.86,.66,.25},{.47,.77,.35},{.10,.78,.31}
+      };
+      const char *labels[]={"NO SPEECH","MAYBE","PROBABLY","DEFINITELY"};
+      double x=routing_node_x(node)+15.;
+      double y=routing_node_y(node)+RR_GTK_GRAPH_NODE_H-25.;
+      for(unsigned step=0;step<4;step++) {
+         cairo_set_source_rgba(cr,colors[step][0],colors[step][1],
+            colors[step][2],step<=level?.95:.20);
+         cairo_rectangle(cr,x+step*34.,y,29.,7.);
+         cairo_fill(cr);
+      }
+      cairo_set_source_rgb(cr,.94,.94,.95);
+      cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,
+         CAIRO_FONT_WEIGHT_BOLD);
+      cairo_set_font_size(cr,9.);
+      cairo_move_to(cr,x,y+18.);
+      cairo_show_text(cr,labels[level]);
+   }
+
    /* Output trims inside each source block; backed by the existing per-stream L/R gains rather than by speaker/master volume. */
    for (guint i = 0 ; i < g->node_count ; i++) {
       const rr_ag_view_node_t *node = &g->nodes[i];
