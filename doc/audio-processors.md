@@ -233,115 +233,88 @@ radio/SDR/effect mix graph. The default
 unless the Audio Devices editor explicitly chooses Generated mode.
 
 
-### New patchbay utility processors
+### Utility blocks in Routing (client GTK and TUI)
 
-The GTK-free `audio.processors` module now implements the first DSP
-building blocks for a speech-likelihood detector, an RMS-triggered noise gate,
-an externally controlled squelch sharing the same gain envelope, and a
-hysteretic/crossfaded A/B audio switch. Its functions take native interleaved
-float PCM and operate without GTK. The detector's four categories are heuristic
-signal levels, **not** calibrated speech probabilities or a trained VAD.
+The patchbay now has a core-owned utility processor host in
+`rrclient/audio.blocks.c` (maximum 16 persistent instances). Both GTK and TUI
+submit value-copy `RR_AUDIO_UTILITY_EVENT` requests to the core; neither UI
+owns DSP buffers. Blocks use stable `proc.utility.N` IDs, stored input A/B,
+numeric-control bindings, mute/routing, and properties in `client.db`.
+Their outputs are independent **16 kHz mono** RX PCM sources and are created
+**muted**. Connections can chain utility blocks; graph edges are validated
+against cycles, and the host bounds recursive PCM dispatch.
 
-`Misc → Note` is a new graph annotation built on persisted sign metadata,
-with no input or output pins. Notes use the existing sign edit and positioning
-machinery; their default appearance is a yellow annotation.
+In GTK, use **Routing → Add → Audio** for:
 
-**Implementation status:** these processor algorithms have regression
-assertions, but the live DSP routing graph still needs persistent processor
-instances, typed pins, control wiring and block property dialogs before
-Noise Gate, Squelch, Speech Gate or A/B Switch can be added as runnable
-patchbay nodes. PulseAudio device blocks likewise still need their graph
-instance and picker UI. Do not mistake this algorithm implementation for
-live patchbay integration.
+- **Noise Gate**: audio IN, optional normalized CTRL, audio OUT; fixed RMS
+  threshold, hang, shared gain envelope; optional comfort noise
+- **Squelch / Comfort Noise**: audio IN, CTRL (e.g. speech confidence),
+  audio OUT; confidence threshold/hysteresis, optional CNG with adaptive
+  level tracking
+- **Speech Gate**: audio IN/OUT (dry monitor) and a separate
+  `control.speech.N` numeric 0..1 score source. A four-color readout shows
+  Not/Maybe/Probably/Definitely Speech. It is a **simple heuristic**, not
+  calibrated or neural VAD
+- **Limiter / Clipper**: audio IN/OUT; peak ceiling and limiter/hard/soft
+  clipper selection. No lookahead, intersample true-peak or oversampling
+- **Comfort Noise**: independent noise source with optional numeric ENABLE
+  and audio OUT
+- **A/B Switch**: audio A/B, numeric SELECT, audio OUT; 0.4/0.6 hysteresis,
+  short fade. The secondary side is a bounded latest-frame cache, not
+  sample-synchronized mixing; stale B PCM expires after 120ms
+- **PulseAudio / PipeWire Device**: opens the existing native PulseAudio
+  selection panel; applying adds sources/sinks via the established
+  GStreamer/fwdsp device path, with stable IDs and no implicit microphone
+  or TX grant
+- **Soundboard**, already available separately
 
-### Inline squelch with optional comfort noise
+Double-click a utility block to configure it; right-click for Configure
+or Remove. In the TUI Routing editor, Add a block with `kind` equal to
+`noise`, `squelch`, `speech`, `limiter`, `comfort`, or `switch`.
+`source` is input A, `name` is input B for `switch`,
+`option` is a `control.*` numeric source, `value` is threshold/level,
+and `wave=1` enables comfort noise on the gate. The routing TUI has
+matching audio/control pin semantics and supports connection removal.
 
-The DSP also exposes `rr_audio_inline_gate_t` for a single in-path
-processor, sharing `rr_audio_gate_t` with the noise gate and externally
-controlled squelch. It has one PCM input, one PCM output, an optional
-normalized control input, and an opt-in shaped comfort-noise bed.
+**Important operating constraints:** processor inputs currently accept
+**16 kHz mono S16LE** only; 44.1/48 kHz and stereo DSP input conversion is
+not yet part of this host. The generated output can be resampled further
+by an independently clocked speaker mixer. The original, unprocessed
+source does **not** get disconnected automatically: to hear only processed
+audio, route/mute the dry input accordingly and route `proc.utility.N`
+to `rx.mix`. No utility can implicitly transmit or key PTT.
 
 ```text
-Audio source ──> [ Squelch / Noise Gate + optional Comfort Noise ] ──> Mixer
-                         ↑
-                   VAD confidence
-                    (optional)
+[decoded receiver] --AUDIO--> [Speech Gate] --score control.speech.N---+
+      |                                                              |
+      +----AUDIO----> [Squelch + optional adaptive CNG] <----CTRL-----+
+                             |
+                        processed PCM
+                             |
+                           rx.mix
 ```
 
-The control is external when nonnegative; a negative value makes the block
-detect level from its own PCM. Both modes use the **same** attack, release,
-hysteresis, and hang-time envelope. The output crossfades between the input
-stream and shaped noise at the individual PCM-frame level, including when
-source PCM is silent. It does not require running a second audio mixer or
-changing the upstream audio format. CNG is disabled by default and never
-affects PTT. Sample formats and rates are handled by the surrounding
-patchbay engine, not this DSP primitive.
+Squelch and noise gate share the **same** gain envelope, 10ms detector
+smoothing, attack/release, hysteresis, and hang-time implementation.
+When inline CNG is enabled, the signal and shaped noise crossfade
+per PCM frame. CNG tracks open-gate PCM RMS over approximately 1.2s
+and targets **15dB below previous audio**, adjustable from 3 to 36dB.
+The tracked level freezes during silence; the static starting level is
+-48dBFS. Its adaptive ceiling is independently capped at -18dBFS by
+default. Neither CNG nor any of the other utility blocks asserts PTT.
 
-```c
-rr_audio_inline_gate_t processor;
-rr_audio_inline_gate_init(&processor,16000,1,0x12345u);
-rr_audio_squelch_set(&processor.gate,.65f,.45f);
-processor.comfort_enabled=true;
-rr_audio_inline_gate_process(&processor,input,output,frames,confidence);
+Run the independent DSP and graph tests after rebuilding:
+
+```sh
+sh rrclient/tests/test_audio_processors.sh
+sh rrclient/tests/test_audio_graph.sh
 ```
 
-The same function supports `input == output` and mono or stereo PCM.
-Source/target buffers are normalized floating point, as in the other
-processor helpers. Regression assertions cover the transition from
-audio to CNG and back, comfort-noise disable, and in-place stereo.
-
-**Integration still needed:** create/persist the actual in-path routing
-block with typed audio/control pins and connect the DSP's input and output
-to live graph edges. This C DSP API alone does not create a functioning
-Add-menu item.
-
-### Adaptive CNG and limiter/clipper DSP
-
-An inline squelch/noise gate can optionally follow the recent level of the
-audio it actually passed. With CNG enabled, its `rr_audio_inline_gate_t`
-tracks open-gate PCM power using a 1.2-second smoothing time, holds the value
-when closed, and targets **15 dB below recent input RMS** by default. The
-offset is configurable from 3 to 36 dB. The generator compensates for its
-own low-pass shaping and caps adaptive amplitude at -18 dBFS by default;
-that safety ceiling is independently configurable and is *not* the usual
-operating noise level. Before valid history exists, or if adaptation is
-disabled, the static level defaults to -48 dBFS. CNG always remains opt-in.
-
-A new `rr_audio_limiter_t` offers three modes: linked stereo instantaneous
-sample-peak limiting with configurable release, hard clipping, and a smooth
-soft clipper (`tanh`). Threshold is -40..0 dBFS, with a default -1 dBFS
-limiter ceiling. These operate on mono or stereo normalized float PCM and
-support in-place processing. The limiter has **no lookahead or oversampling**;
-it is not a true-peak broadcast limiter and cannot prevent reconstructed
-inter-sample overs.
-
-Regression assertions cover quiet/loud adaptive CNG and holding the tracked
-level through silence, stereo-linked limiting, release, and hard/soft clipping.
-
-**Graph wiring remains outstanding:** an actual persistent Limiter/Clipper
-node with PCM IN/OUT pins, its settings, and rate-adaptation edges still
-needs adding to the patchbay; the DSP function alone is not such a node.
-
-### Comfort noise and squelch
-
-The GTK-independent `rrclient/audio.processors.c` now contains a reusable
-comfort-noise generator (`rr_comfort_noise_*`) and an optional
-`rr_audio_squelch_comfort()` blend. It produces gently shaped noise at
--48 dBFS by default, with a configurable bounded level (-100 to -18 dBFS)
-and fade time (default 80 ms). The generator has a private PRNG per instance;
-it neither asserts PTT nor uses receiver noise samples as a source.
-
-Planned routing is `Comfort Noise MONO/STEREO OUT -> mixer`, with
-`Squelch CLOSED -> Comfort Noise ENABLE` (boolean or numeric control).
-The same squelch continues to feed its ordinary audio output. The optional
-blend helper suppresses comfort noise while squelch is open, without
-suddenly dropping the listening bus to digital silence. Leave comfort noise
-unpatched to retain a fully silent squelch.
-
-**Implementation status:** DSP primitive and C regression assertions are
-present; a persistent comfort-noise graph source, typed ENABLE/audio pins,
-properties UI, and the actual graph wire executor are **not yet wired**.
-This is not yet an Add-menu-operable block.
+**Validation status:** utility-host/GTK/TUI integration has been committed
+but not compiled or exercised with a live receiver in the development
+environment. In particular the A/B secondary source cache is not
+phase/time-aligned; that is an explicit limitation, not a transparent
+multichannel routing engine.
 
 ### Soundboard blocks in Routing
 
