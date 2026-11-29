@@ -232,6 +232,43 @@ radio/SDR/effect mix graph. The default
 `pipeline:src.client.dsp0` and `pipeline:sink.client.mix` launch strings
 unless the Audio Devices editor explicitly chooses Generated mode.
 
+### Soundboard blocks in Routing
+
+Choose **Routing → Add → Audio → Soundboard…** to create a persistent
+`soundboard.N` source. Each board is a **16 kHz, mono S16LE audio source**,
+initially unconnected, with three distinct typed pins:
+
+- **MONO OUT** (cyan): drag to `rx.mix` for the local speakers,
+  `tx.mix` for an explicitly authorized TX path, a compatible LV2
+  processor, or a secondary speaker mixer. Dragging to the HQ listening
+  bus uses the existing 16 kHz-to-HQ resampling bridge. Playing a pad
+  never keys PTT; the TX path still enforces its usual key-down interlocks.
+- **SELECT** (green number): drag from a `control.*` numeric source to
+  choose a 1-based pad index; values outside the board's current
+  dimensions are ignored. Double-click the connection to unbind it.
+- **TRIGGER** (red boolean): drag from the board's trigger socket to
+  a logic gate's output. The pad plays **once on the rising edge**.
+  Double-click the trigger input to disconnect. This logic binding
+  currently executes from the GTK routing view; a headless TUI
+  trigger executor is not yet provided.
+
+Double-click the soundboard block to open its pad window. **Columns** and
+**Rows** are each 1–8 (default 4×4, maximum 64 pads). Each pad has a
+different deterministic color. **Shift-click** a pad to choose its
+`.ogg`, `.wav` or `.mp3` file through the GTK file chooser; use its
+extension filters and filename search (Ctrl+F). Clicking a pad starts
+playback, replacing the previous file playing on that board. Separate
+boards can play concurrently; their output sockets are separate.
+
+Pad paths, dimensions, output route and numeric/boolean bindings persist
+in `client.db`. Up to eight soundboards are supported. Playback decodes
+through a short-lived `gst-launch-1.0` subprocess, sends signed mono
+PCM over a pipe and feeds it to the normal core mixer. There is no
+`/dev/snd` direct access, shell expansion, or implicit PTT. The backend
+uses the GStreamer decodebin plugins installed for WAV, Ogg/Vorbis and MP3.
+The initial implementation has not yet undergone a full client build and
+live patchbay playback test.
+
 ### Standalone LV2 blocks in Routing
 
 Routing → **Add Effect…** enumerates installed GStreamer LV2 factories and
