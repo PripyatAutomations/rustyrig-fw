@@ -2384,10 +2384,19 @@ GtkWidget *init_config_tab(void) {
    gtk_notebook_append_page(GTK_NOTEBOOK(sections), client_audio_setup_panel(), gtk_label_new("Audio Devices"));
    gtk_notebook_append_page(GTK_NOTEBOOK(sections), watched_calls_panel(), gtk_label_new("Watched Calls"));
 
+   /* The complete action row must not set the notebook's minimum width.
+    * At narrow dock widths, scroll the actions instead of hiding the
+    * rightmost controls or forcing the main workspace offscreen. */
+   GtkWidget *action_scroll=gtk_scrolled_window_new(NULL,NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(action_scroll),
+      GTK_POLICY_AUTOMATIC,GTK_POLICY_NEVER);
+   gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(action_scroll),1);
+   gtk_widget_set_hexpand(action_scroll,TRUE);
    GtkWidget *buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
    gtk_container_set_border_width(GTK_CONTAINER(buttons), 6);
    gtk_widget_set_halign(buttons, GTK_ALIGN_START);
-   gtk_box_pack_start(GTK_BOX(nw), buttons, FALSE, FALSE, 0);
+   gtk_container_add(GTK_CONTAINER(action_scroll),buttons);
+   gtk_box_pack_start(GTK_BOX(nw),action_scroll,FALSE,FALSE,0);
 
    GtkWidget *btn_savecfg = config_action_button("Save Config", "document-save-symbolic", "Save client configuration to client.db");
    g_signal_connect(btn_savecfg, "clicked", G_CALLBACK(on_save_config_button), NULL);
