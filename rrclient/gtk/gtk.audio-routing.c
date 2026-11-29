@@ -2304,17 +2304,19 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
    const gboolean from_numeric=!graph_drag_mixer &&
        g_str_has_prefix(origin_node->id,"control.");
    const gboolean reverse_numeric=graph_drag_mixer &&
-       g_str_has_prefix(origin_node->id,"osc.");
+       (g_str_has_prefix(origin_node->id,"osc.") ||
+        g_str_has_prefix(origin_node->id,"soundboard."));
    if(from_numeric || reverse_numeric) {
       double closest=limit;
       for(guint i=0;i<graph_snapshot->node_count;i++) {
          const rr_ag_view_node_t *node=&graph_snapshot->nodes[i];
          if(graph_missing_since[i] || (gint)i==origin)continue;
-         if(from_numeric && !g_str_has_prefix(node->id,"osc."))continue;
+         if(from_numeric && !g_str_has_prefix(node->id,"osc.") &&
+            !g_str_has_prefix(node->id,"soundboard."))continue;
          if(reverse_numeric && !g_str_has_prefix(node->id,"control."))continue;
          const double px=routing_node_x(node)+(reverse_numeric?RR_GTK_GRAPH_NODE_W:0);
          if(from_numeric) {
-            for(unsigned p=0;p<3;p++) {
+            for(unsigned p=0;p<(g_str_has_prefix(node->id,"soundboard.")?1u:3u);p++) {
                const double py=routing_node_y(node)+55.+19.*p;
                const double distance=hypot(x-px,y-py);
                if(distance<closest) {
@@ -2473,7 +2475,8 @@ static gboolean routing_gain_supported(const rr_ag_view_node_t *n) {
    /* Modem RX/TX and rig TX ports do not have controllable mixer faders. In particular, showing +/- dB on a modem sink implies a working gain stage that does
     * not exist. */
    if (g_str_has_prefix(n->id,"osc.") ||
-       g_str_has_prefix(n->id,"control."))return FALSE;
+       g_str_has_prefix(n->id,"control.") ||
+       g_str_has_prefix(n->id,"soundboard."))return FALSE;
    if (g_str_has_prefix(n->id, "modem") || !strcmp(n->id, "rig.sink") || (g_str_has_prefix(n->id, "rig.") && g_str_has_suffix(n->id, ".tx"))) {
       return FALSE;
    }
@@ -2532,6 +2535,11 @@ static void routing_lv2_short_name(const char *full,char *out,gsize size) {
    g_free(prefix);
 }
 
+static const rr_gtk_graph_port_t soundboard_graph_ports[]={
+   {"SELECT",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,0.,55.},
+   {"TRIGGER",RR_GTK_GRAPH_SIGNAL_BOOLEAN,FALSE,0.,85.},
+   {"MONO OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,160.,68.}
+};
 static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unused) {
    (void)widget;
    (void)unused;
@@ -2613,6 +2621,13 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
             && g_str_has_suffix(n->id, ".tx"), .ptt_input = g_str_has_prefix(n->id, "rig.") && (g_str_has_suffix(n->id, ".tx")
             || !strcmp(n->id, "rig.sink")), .fwdsp = (n->type == RR_AG_SINK && !strcmp(n->id, "sink.client.dsp0")) || g_str_has_prefix(n->id, "proc.lv2.")
       };
+      if(g_str_has_prefix(n->id,"soundboard.")) {
+         nodes[i].shape=RR_GTK_GRAPH_SHAPE_UTILITY;
+         nodes[i].ports=soundboard_graph_ports;
+         nodes[i].port_count=G_N_ELEMENTS(soundboard_graph_ports);
+         nodes[i].stereo_pins=FALSE;
+         nodes[i].gain_pins=FALSE;
+      }
    }
 
    guint edge_count = 0;
@@ -6420,6 +6435,17 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
       }
 
       if(!graph_missing_since[i] &&
+         g_str_has_prefix(graph_snapshot->nodes[i].id,"soundboard.")) {
+         const double px=routing_node_x(&graph_snapshot->nodes[i]);
+         const double py=routing_node_y(&graph_snapshot->nodes[i])+55.;
+         if(hypot(x-px,y-py)<=radius) {
+            *source=-(gint)i-1;
+            *channel=0;
+            *mixer=TRUE;
+            return TRUE;
+         }
+      }
+      if(!graph_missing_since[i] &&
          g_str_has_prefix(graph_snapshot->nodes[i].id,"osc.")) {
          for(gint p=0;p<3;p++) {
             const double px=routing_node_x(&graph_snapshot->nodes[i]);
@@ -6453,7 +6479,8 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
       gint closest = -1;
       double best = radius;
 
-      gboolean hardware_mono=g_str_has_prefix(n->id,"src.client.") && n->channels==1;
+      gboolean hardware_mono=(g_str_has_prefix(n->id,"src.client.") ||
+         g_str_has_prefix(n->id,"soundboard.")) && n->channels==1;
       for (gint ch = 0 ; ch < (hardware_mono ? 1 : 2) ; ch++) {
          double port_y = hardware_mono ? 68. : (ch ? 79. : 60.);
          double distance = hypot(x - px, y - py - port_y);
@@ -6726,7 +6753,8 @@ static gboolean graph_link_at(double x, double y, guint *link_index, gint *chann
             continue;
          }
          const gboolean mono_src = src->channels == 1 &&
-            (g_str_has_prefix(src->id, "modem") || g_str_has_prefix(src->id, "proc.lv2.") || !strcmp(src->id, "src.client.dsp0"));
+            (g_str_has_prefix(src->id, "modem") || g_str_has_prefix(src->id, "proc.lv2.") ||
+             g_str_has_prefix(src->id,"soundboard.") || !strcmp(src->id, "src.client.dsp0"));
          const gboolean mono_dst = dst->channels == 1 &&
             (g_str_has_prefix(dst->id, "modem") || g_str_has_prefix(dst->id, "proc.lv2.") || g_str_has_prefix(dst->id, "rig."));
          double x0 = routing_node_x(src) + RR_GTK_GRAPH_NODE_W;
@@ -6773,7 +6801,13 @@ static gboolean routing_disconnect_link(guint index, gint channel) {
       .slot = 0
    };
 
-   if(link->kind==RR_AG_NUMBER) {
+   if(link->kind==RR_AG_NUMBER && g_str_has_prefix(dst,"soundboard.")) {
+      unsigned board=0;
+      if(sscanf(dst,"soundboard.%u",&board)!=1 ||
+         board<1 || board>RR_SOUNDBOARD_MAX) { return FALSE; }
+      rr_soundboard_request_t request={.action='U',.board=(uint8_t)board};
+      rr_soundboard_request(&request);
+   } else if(link->kind==RR_AG_NUMBER) {
       unsigned oscillator=0;
       if(sscanf(dst,"osc.%u",&oscillator)!=1 ||
          oscillator<1 || oscillator>RR_AUDIO_OSC_MAX)return FALSE;
@@ -8660,6 +8694,14 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
          const rr_ag_view_node_t *target=&graph_snapshot->nodes[graph_drag_numeric_target];
          unsigned slot=0;
          if(g_str_has_prefix(control->id,"control.") &&
+            g_str_has_prefix(target->id,"soundboard.") &&
+            sscanf(target->id,"soundboard.%u",&slot)==1 &&
+            slot>=1 && slot<=RR_SOUNDBOARD_MAX) {
+            rr_soundboard_request_t req={.action='B',.board=(uint8_t)slot};
+            g_strlcpy(req.source,control->id,sizeof(req.source));
+            rr_soundboard_request(&req);
+            routing_queue();
+         } else if(g_str_has_prefix(control->id,"control.") &&
             sscanf(target->id,"osc.%u",&slot)==1 &&
             slot>=1 && slot<=RR_AUDIO_OSC_MAX) {
             rr_audio_osc_control_request_t request={.action='B',.slot=slot};
