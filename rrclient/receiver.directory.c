@@ -1282,7 +1282,9 @@ bool receiver_directory_add_manual(const rr_receiver_manual_add_t *request) {
    bool ok=receiver_directory_learn(url,fields);
    dict_free(fields);
    if(ok) {
-      receiver_directory_set_favorite(url,true);
+      ok=receiver_directory_set_favorite(url,true);
+   }
+   if(ok) {
       if(!manual_passwords) {
          manual_passwords=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
       }
