@@ -50,6 +50,7 @@ static void manual_add_request(const rr_event_message_t *message,void *unused);
 
 struct directory_job {
    char *url, *etag, *modified;
+   char *provider;
    char *proxy;
    GString *body;
    GPtrArray *parsed;
@@ -824,6 +825,67 @@ static void open_preferences(void) {
    g_free(path);
 }
 
+/* Per-provider refresh state. Keeping this separate from directory_cache
+ * prevents an OpenWebRX check from resetting the independent Kiwi deadline.
+ * Persist the attempt BEFORE starting HTTP, including on failures/restarts. */
+static const char *openwebrx_directory_url(void) {
+   const char *url=g_getenv("RRCLIENT_OPENWEBRX_DIRECTORY_URL");
+   return url && *url ? url : cfg_get("receiver-directory.openwebrx-url");
+}
+static time_t provider_next_request(const char *provider,const char *url) {
+   if(!cache_db) { return LLONG_MAX; }
+   sqlite3_stmt *statement=NULL;
+   time_t due=0;
+   if(sqlite3_prepare_v2(cache_db,
+      "SELECT source,next_request FROM directory_provider_cache WHERE provider=?",
+      -1,&statement,NULL)==SQLITE_OK) {
+      sqlite3_bind_text(statement,1,provider,-1,SQLITE_TRANSIENT);
+      if(sqlite3_step(statement)==SQLITE_ROW) {
+         const char *old=(const char *)sqlite3_column_text(statement,0);
+         if(!g_strcmp0(old,url)) {
+            due=(time_t)sqlite3_column_int64(statement,1);
+         }
+      }
+   }
+   sqlite3_finalize(statement);
+   return due;
+}
+static bool provider_record_attempt(const char *provider,const char *url,
+                                    time_t next) {
+   if(!cache_db) { return false; }
+   sqlite3_stmt *statement=NULL;
+   bool ok=sqlite3_prepare_v2(cache_db,
+      "INSERT INTO directory_provider_cache(provider,source,next_request,last_attempt)"
+      " VALUES(?,?,?,?) ON CONFLICT(provider) DO UPDATE SET "
+      "source=excluded.source,next_request=excluded.next_request,"
+      "last_attempt=excluded.last_attempt",-1,&statement,NULL)==SQLITE_OK;
+   if(ok) {
+      sqlite3_bind_text(statement,1,provider,-1,SQLITE_TRANSIENT);
+      sqlite3_bind_text(statement,2,url,-1,SQLITE_TRANSIENT);
+      sqlite3_bind_int64(statement,3,next);
+      sqlite3_bind_int64(statement,4,time(NULL));
+      ok=sqlite3_step(statement)==SQLITE_DONE;
+   }
+   sqlite3_finalize(statement);
+   return ok;
+}
+static void provider_record_success(const char *provider,const char *url,
+                                    const char *json,size_t size) {
+   if(!cache_db) { return; }
+   sqlite3_stmt *statement=NULL;
+   if(sqlite3_prepare_v2(cache_db,
+      "UPDATE directory_provider_cache SET payload=?,last_success=?"
+      " WHERE provider=? AND source=?",-1,&statement,NULL)==SQLITE_OK) {
+      sqlite3_bind_text(statement,1,json,(int)size,SQLITE_TRANSIENT);
+      sqlite3_bind_int64(statement,2,time(NULL));
+      sqlite3_bind_text(statement,3,provider,-1,SQLITE_TRANSIENT);
+      sqlite3_bind_text(statement,4,url,-1,SQLITE_TRANSIENT);
+      if(sqlite3_step(statement)!=SQLITE_DONE) {
+         Log(LOG_WARN,"receiver.directory","Cannot persist %s directory payload",provider);
+      }
+   }
+   sqlite3_finalize(statement);
+}
 static void cache_write(void) {
    if (!cache_db) {
       return;
@@ -1179,6 +1241,7 @@ static void ensure(void) {
       if (sqlite3_exec(cache_db,
          "CREATE TABLE IF NOT EXISTS directory_cache(id INTEGER PRIMARY KEY CHECK(id=1),source TEXT,payload TEXT,etag TEXT,modified TEXT,next_request INTEGER);"
          "CREATE TABLE IF NOT EXISTS receiver_records(url TEXT PRIMARY KEY,record TEXT NOT NULL,last_seen INTEGER NOT NULL,deleted INTEGER NOT NULL DEFAULT 0,offline INTEGER NOT NULL DEFAULT 0,provider TEXT NOT NULL DEFAULT 'kiwi',pinned INTEGER NOT NULL DEFAULT 0,missing_upstream INTEGER NOT NULL DEFAULT 0);"
+         "CREATE TABLE IF NOT EXISTS directory_provider_cache(provider TEXT PRIMARY KEY,source TEXT NOT NULL,next_request INTEGER NOT NULL DEFAULT 0,last_attempt INTEGER NOT NULL DEFAULT 0,last_success INTEGER NOT NULL DEFAULT 0,payload TEXT);"
          "CREATE TABLE IF NOT EXISTS receiver_details(url TEXT,key TEXT,value TEXT NOT NULL,origin TEXT NOT NULL,updated_at INTEGER NOT NULL,PRIMARY KEY(url,key));"
          "CREATE TABLE IF NOT EXISTS receiver_state(url TEXT PRIMARY KEY,state TEXT NOT NULL CHECK(state IN ('unknown','unreachable','restricted','good')),reason TEXT NOT NULL,updated_at INTEGER NOT NULL);"
          "CREATE TABLE IF NOT EXISTS receiver_connections(url TEXT PRIMARY KEY,last_connected INTEGER NOT NULL);"
@@ -1780,6 +1843,7 @@ static gpointer fetch(gpointer user) {
 static void job_free(void) {
    g_thread_join(job->thread);
    g_free(job->url);
+   g_free(job->provider);
    g_free(job->etag);
    g_free(job->modified);
    g_free(job->proxy);
