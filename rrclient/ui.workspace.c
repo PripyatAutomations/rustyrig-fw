@@ -223,7 +223,7 @@ static const rr_ag_view_node_t *patch_node(const char *id){
 /* Stable named ports; signal compatibility is independent of channel index. */
 enum { PATCH_AUDIO=1, PATCH_NUMBER, PATCH_BOOLEAN, PATCH_SERIAL };
 enum { PIN_IN_L, PIN_IN_R, PIN_OUT_L, PIN_OUT_R, PIN_FREQ, PIN_LEVEL,
-       PIN_WAVE, PIN_VALUE, PIN_PTT_IN, PIN_PTT_OUT, PIN_GATE_A, PIN_GATE_B, PIN_GATE_C, PIN_GATE_D, PIN_SERIAL_RX, PIN_SERIAL_TX, PIN_COUNT };
+       PIN_WAVE, PIN_VALUE, PIN_PTT_IN, PIN_PTT_OUT, PIN_GATE_A, PIN_GATE_B, PIN_GATE_C, PIN_GATE_D, PIN_SERIAL_RX, PIN_SERIAL_TX, PIN_THRESHOLD, PIN_COUNT };
 static const rrui_pin_t patch_ports[PIN_COUNT]={
    {"in_l",PATCH_AUDIO,RRUI_PIN_INPUT,RRUI_PIN_LEFT,1./(PATCH_H-1)},
    {"in_r",PATCH_AUDIO,RRUI_PIN_INPUT,RRUI_PIN_LEFT,2./(PATCH_H-1)},
@@ -240,7 +240,8 @@ static const rrui_pin_t patch_ports[PIN_COUNT]={
    {"in_c",PATCH_BOOLEAN,RRUI_PIN_INPUT,RRUI_PIN_LEFT,3./(PATCH_H-1)},
    {"in_d",PATCH_BOOLEAN,RRUI_PIN_INPUT,RRUI_PIN_LEFT,4./(PATCH_H-1)},
    {"serial_rx",PATCH_SERIAL,RRUI_PIN_INPUT,RRUI_PIN_LEFT,4./(PATCH_H-1)},
-   {"serial_tx",PATCH_SERIAL,RRUI_PIN_OUTPUT,RRUI_PIN_RIGHT,4./(PATCH_H-1)}
+   {"serial_tx",PATCH_SERIAL,RRUI_PIN_OUTPUT,RRUI_PIN_RIGHT,4./(PATCH_H-1)},
+   {"threshold",PATCH_NUMBER,RRUI_PIN_INPUT,RRUI_PIN_LEFT,3./(PATCH_H-1)}
 };
 static bool patch_output(int pin){
    return pin>=0 && pin<PIN_COUNT && patch_ports[pin].direction==RRUI_PIN_OUTPUT;
@@ -278,7 +279,8 @@ static bool patch_pin_valid(const rr_ag_view_node_t *n,int pin){
       return pin==PIN_OUT_L || (pin==PIN_VALUE && u.kind=='V') ||
          (pin==PIN_IN_L && u.kind!='N') ||
          (pin==PIN_IN_R && u.kind=='W') ||
-         (pin==PIN_FREQ && (u.kind=='S'||u.kind=='W'||u.kind=='N'||u.kind=='C'||u.kind=='V'));
+         (pin==PIN_FREQ && (u.kind=='S'||u.kind=='W'||u.kind=='N'||u.kind=='C')) ||
+         (pin==PIN_THRESHOLD && u.kind=='V');
    }
    gate_view_t *gate=rr_logic_find(n->id);
    if (!strcmp(n->id,RRCLIENT_ROUTING_PTT_LOCAL)) { return pin==PIN_PTT_OUT; }
@@ -769,6 +771,12 @@ static void patch_draw(tui_window_t *w,int rows,int cols,void *unused){
          if (l->kind==RR_AG_NUMBER) {
             if (l->control_pin>2) { continue; }
             sp=PIN_VALUE; dp=PIN_FREQ+l->control_pin;
+            unsigned target_slot=patch_slot(route_snapshot.nodes[l->dst].id,
+                                              "proc.utility.%u%n",RR_AUDIO_UTILITY_MAX);
+            rr_audio_utility_info_t target_info;
+            if(l->control_pin==0 && target_slot &&
+               rr_audio_utility_get(target_slot,&target_info) &&
+               target_info.kind=='V') { dp=PIN_THRESHOLD; }
          } else if (l->kind==RR_AG_CONTROL) {
             sp=PIN_PTT_OUT; dp=PIN_PTT_IN;
          }
@@ -981,7 +989,7 @@ static bool patch_connect(const char *source,const char *target,int out,int in){
    if (patch_serial_slot(target,false)>0) { g_snprintf(dst_backend,sizeof(dst_backend),"%s.rx",target);target=dst_backend; }
    if (patch_ports[out].type==PATCH_NUMBER) {
       unsigned utility=patch_slot(target,"proc.utility.%u%n",RR_AUDIO_UTILITY_MAX);
-      if(utility && in==PIN_FREQ &&
+      if(utility && (in==PIN_FREQ || in==PIN_THRESHOLD) &&
          (g_str_has_prefix(source,"control.") ||
           (out==PIN_VALUE && g_str_has_prefix(source,"proc.utility.")))) {
          rr_audio_utility_request_t req={.action='C',.slot=utility};
