@@ -188,3 +188,27 @@ User favorites, marks and last-connected history are stored in persistent
 Existing user metadata is copied once from the legacy cache database, including
 entries missing from the current catalog. Clearing the receiver cache does not
 remove these preferences. Explicitly clearing a mark or favorite is permanent.
+
+## Manually added Kiwi receivers
+
+The GTK SDR Directory provides **Add SDR…**. In the TUI receiver directory,
+use **Add SDR**, or press **N** in the graphical TUI directory. Enter a
+`http://` or `https://` Kiwi URL (including the port when needed), an
+optional display name and user identifier, and an optional Kiwi password.
+Choose **Local rrbridge** or select a specific authenticated **rrserver
+proxy**. The Connect option starts listening after adding; otherwise the
+receiver is added to the directory and favorites for later connection.
+
+Manual Kiwi records are marked separately from downloaded catalog entries
+and are not marked deleted on subsequent public directory refreshes.
+A manually added receiver is an explicit operator choice and does not imply
+the public directory has granted API access to that endpoint.
+
+Kiwi passwords and user identifiers are **session-only**: they are not
+stored in the receiver catalog or client database. The local bridge passes
+the password through its private temporary configuration to Kiwi
+authentication. The bridge sends the optional user identifier to Kiwi.
+Credentials must be re-entered after client restart. **Password-protected
+Kiwi connections are currently local-only**; rrserver proxy credential
+forwarding is not implemented and the Add SDR dialog rejects that
+combination rather than silently ignoring the password.
