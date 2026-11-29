@@ -10,6 +10,7 @@
 #include <glib/gstdio.h>
 #include <curl/curl.h>
 #include <librustyaxe/core.h>
+#include <librustyaxe/event-bus.h>
 #include <librustyaxe/json.h>
 #include <librrprotocol/rrprotocol.h>
 #include <rrclient/receiver.directory.h>
