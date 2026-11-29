@@ -173,6 +173,8 @@ static void board_apply(const rr_soundboard_request_t *req) {
       audio_local_rx_stop(board->id);
       audio_soundboard_unregister(board->id);
       board_persist(board,"enabled","false");
+      board_persist(board,"selector.source","");
+      board_persist(board,"trigger.source","");
       memset(&board->info,0,sizeof(board->info));
       event_emit("client.audio.route.changed",NULL,NULL);
    } else if(req->action=='S') {
@@ -212,6 +214,12 @@ static void board_apply(const rr_soundboard_request_t *req) {
          board->info.numeric_source[0]=0;
       }
       board_persist(board,"selector.source",board->info.numeric_source);
+      if(board->info.numeric_source[0]) {
+         double current=0.;
+         if(audio_numeric_source_value(board->info.numeric_source,&current)) {
+            rr_soundboard_numeric_source_changed(board->info.numeric_source,current);
+         }
+      }
       event_emit("client.audio.route.changed",NULL,NULL);
    } else if(req->action=='T') {
       /* Trigger inputs are edge-sensitive, so a sustained TRUE from a
