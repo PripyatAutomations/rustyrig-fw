@@ -7835,11 +7835,25 @@ static void routing_add_numeric_control(GtkButton *button,gpointer unused) {
    }
    gtk_widget_destroy(dlg);
 }
-/* Native fallback stays available when scripting support is disabled. */
+/* Script panels follow live soundboard instances automatically.
+ * Keep the native GTK widget as fallback when RustyScript is unavailable. */
+extern bool rrclient_soundboard_script_enabled(void);
 static void routing_soundboard_panel(unsigned slot,gboolean create) {
-   /* Always use the reusable native control panel; the script-defined
-    * example is optional and must not replace the real colored pad widget. */
-   gtk_soundboard_open(slot,create);
+   if(slot<1 || slot>RR_SOUNDBOARD_MAX) { return; }
+   if(!rrclient_soundboard_script_enabled()) {
+      gtk_soundboard_open(slot,create);
+      return;
+   }
+   if(create) {
+      rr_soundboard_request_t req={.action='A',.board=(uint8_t)slot,
+                                  .columns=4,.rows=4};
+      rr_soundboard_request(&req);
+      return; /* soundboard.changed creates and shows the script panel */
+   }
+   dict *details=dict_new();
+   dict_add_uint(details,"slot",slot);
+   event_emit_dict("soundboard.open",NULL,details);
+   dict_free(details);
 }
 static void routing_mixer_rate_dialog(void) {
    GtkWidget *parent=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
