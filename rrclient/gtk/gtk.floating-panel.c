@@ -3354,6 +3354,33 @@ static gint script_edge(const char *location) {
       default:return -2;
    }
 }
+void rr_floating_panel_foreach(RRFloatPanelVisitor visit,gpointer user) {
+   if(!visit) { return; }
+   for(GList *it=floating_panels;it;it=it->next) {
+      RRFloatPanel *p=it->data;
+      if(!p || p->modal || !p->frame || !p->id) { continue; }
+      gboolean visible=!p->explicitly_hidden && !p->minimized &&
+         gtk_widget_get_visible(p->frame);
+      /* Temporarily masked panels remain logically visible in the manager. */
+      if(p->temporarily_hidden && !p->explicitly_hidden && !p->minimized) {
+         visible=TRUE;
+      }
+      visit(p->id,p->title?gtk_label_get_text(GTK_LABEL(p->title)):p->id,
+         visible,script_location(p),user);
+   }
+}
+gboolean rr_floating_panel_visible_named(const char *id) {
+   RRFloatPanel *p=script_panel_by_id(id);
+   return p && !p->explicitly_hidden && !p->minimized &&
+      (gtk_widget_get_visible(p->frame) || p->temporarily_hidden);
+}
+gboolean rr_floating_panel_set_visible_named(const char *id,gboolean visible) {
+   RRFloatPanel *p=script_panel_by_id(id);
+   if(!p || p->modal) { return FALSE; }
+   if(visible) { rr_floating_panel_present(p); }
+   else { rr_floating_panel_hide(p); }
+   return TRUE;
+}
 gboolean rr_floating_panel_find_match(const char *pattern,const char *location,
                                       char **id,char **title,char **where) {
    if(id)*id=NULL;
