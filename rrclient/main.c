@@ -639,7 +639,7 @@ static void sdr_rebuild(bool force){
          countries=g_list_prepend(countries,g_strdup(country));
       }
       g_array_append_val(indices,i);
-      g_string_append_printf(sig,"%s\037%s\037%s\037%s\037%s\037%d,%d,%d,%d,%d\n",r->url,country,r->name?r->name:"",r->location?r->location:"",r->local_state?r->local_state:"",r->favorite,tui_sdr_is_connected(r),receiver_directory_entry_accessible(r),r->users,r->users_max);
+      g_string_append_printf(sig,"%s\037%s\037%s\037%s\037%s\037%d,%d,%d,%d,%d,%d\n",r->url,country,r->name?r->name:"",r->location?r->location:"",r->local_state?r->local_state:"",r->favorite,tui_sdr_is_connected(r),receiver_directory_entry_accessible(r),r->users,r->users_max,r->missing_upstream);
    }
    char *digest=g_compute_checksum_for_string(G_CHECKSUM_SHA256,sig->str,sig->len);
    g_string_free(sig,TRUE);
@@ -660,13 +660,13 @@ static void sdr_rebuild(bool force){
          for(guint j=0;j<indices->len;j++){
             const receiver_directory_entry_t *r=receiver_directory_receiver(g_array_index(indices,size_t,j));
             bool connected=tui_sdr_is_connected(r),available=receiver_directory_entry_accessible(r);
-            const char *state=connected?"Connected":r->deleted?"Deleted":r->flagged?"Flagged":r->offline?"Reported offline":
+            const char *state=r->favorite&&r->missing_upstream?"WARNING: Removed upstream":connected?"Connected":r->deleted?"Deleted":r->flagged?"Flagged":r->offline?"Reported offline":
                r->local_state&&strcmp(r->local_state,"unknown")&&strcmp(r->local_state,"good")?r->local_state:
                !r->driver||strcmp(r->driver,"kiwi")?"Unsupported":r->ext_api<=0?"No API access":
                available?"Available":"Unavailable";
             label=g_strdup_printf(" %s %-28s  %-20s %d/%d  %s",r->favorite?"*":" ",r->name&&*r->name?r->name:r->url,r->location?r->location:"",r->users,r->users_max,state);
             clean=sdr_clean(label);
-            if(rrui_form_list_append_color(sdr_form,"receivers",r->url,clean,connected?0x70d898:available?UINT32_MAX:0xb5a0a0)){
+            if(rrui_form_list_append_color(sdr_form,"receivers",r->url,clean,r->favorite&&r->missing_upstream?0xffaa33:connected?0x70d898:available?UINT32_MAX:0xb5a0a0)){
                if(first==SIZE_MAX)first=row;
                if(!strcmp(saved,r->url))chosen=row;
                row++;
