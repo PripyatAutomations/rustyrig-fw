@@ -408,10 +408,15 @@ static void owrx_destroy(void *instance) {
     free(r);
 }
 static bool owrx_capabilities(void *instance,rrp_sdr_capabilities_t *out) {
-    if(!instance || !out) { return false; }
+    struct owrx_receiver *r=instance;
+    if(!r || !out) { return false; }
+    /* A profile's tuning range is its own sample window, not the union
+     * of every unrelated device/profile advertised by a server. */
+    uint64_t half=r->configured?r->span/2u:0u;
     *out=(rrp_sdr_capabilities_t){
         .rx=true,.rx_audio=true,.rx_waterfall=true,
-        .rx_min_hz=0,.rx_max_hz=UINT64_C(10000000000),
+        .rx_min_hz=r->configured && r->center>half?r->center-half:0,
+        .rx_max_hz=r->configured?r->center+half:UINT64_C(10000000000),
         .rx_modes="USB LSB AM NFM WFM CW"
     };
     return true;
