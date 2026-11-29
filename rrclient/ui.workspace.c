@@ -1256,6 +1256,27 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
       patch_editor_close();
       return;
    }
+   if(!strcmp(action,"select")) {
+      /* Set useful defaults when choosing a new type. Existing blocks
+       * retain their saved parameter values while changing selection. */
+      if(id && !strcmp(id,"kind") && !patch_edit_id[0]) {
+         const char *selected=rrui_form_value(f,"kind");
+         const char *initial=
+            !g_strcmp0(selected,"gate")?"2":
+            !g_strcmp0(selected,"constant")?"1":
+            !g_strcmp0(selected,"speech")?"0.5":
+            !g_strcmp0(selected,"speech-select")?"0.5":
+            !g_strcmp0(selected,"squelch")?"0.6":
+            !g_strcmp0(selected,"limiter")?"-1":
+            !g_strcmp0(selected,"noise")?"-36":
+            !g_strcmp0(selected,"comfort")?"-48":
+            !g_strcmp0(selected,"generator")?"-48":
+            !g_strcmp0(selected,"switch")?"0":
+            !g_strcmp0(selected,"control")?"0":"1200";
+         rrui_form_set_value(f,"value",initial);
+      }
+      return;
+   }
    const char *kind=rrui_form_value(f,"kind");
    const char *name=rrui_form_value(f,"name");
    const char *source=rrui_form_value(f,"source");
