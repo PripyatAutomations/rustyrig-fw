@@ -8591,6 +8591,14 @@ static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, 
       }
    }
 
+   /* Corner grips resize notes rather than starting a generic group
+    * move. This must precede group_begin(), which otherwise owns the
+    * entire logic-block rectangle. */
+   if(event->type==GDK_BUTTON_PRESS && routing_logic_visible &&
+      rr_logic_canvas_note_grip_at(gx,gy) &&
+      rr_logic_canvas_press(gx,gy,event)) {
+      return TRUE;
+   }
    if (event->type==GDK_BUTTON_PRESS && group_begin(gx,gy,event->state)) {
       return TRUE;
    }
