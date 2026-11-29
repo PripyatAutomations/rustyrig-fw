@@ -7695,6 +7695,10 @@ static void routing_canvas_add_action(GtkMenuItem *item,gpointer unused) {
       routing_create_position_logic();
       rr_logic_canvas_add_constant(!strcmp(kind,"true"));
       routing_create_select_logic();
+   } else if(!strcmp(kind,"note")) {
+      routing_create_position_logic();
+      rr_logic_canvas_add_note();
+      routing_create_select_logic();
    } else if(!strcmp(kind,"onair")) {
       double x,y;routing_creation_point(&x,&y);
       onair_x=MAX(0.,x-ONAIR_W/2.);
@@ -7790,6 +7794,11 @@ static GtkWidget *routing_add_menu_items(void) {
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),audio_item);
    routing_add_subitem(menu,"Mixer…","mixer");
    routing_add_subitem(menu,"Virtual Rig","vrig");
+   GtkWidget *misc=gtk_menu_item_new_with_label("Misc");
+   GtkWidget *misc_items=gtk_menu_new();
+   routing_add_subitem(misc_items,"Note","note");
+   gtk_menu_item_set_submenu(GTK_MENU_ITEM(misc),misc_items);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),misc);
    return menu;
 }
 static gboolean routing_canvas_add_menu(GdkEventButton *event,double x,double y) {
