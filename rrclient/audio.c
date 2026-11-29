@@ -611,6 +611,11 @@ static bool soundboard_port(const char *id,unsigned *slot,unsigned *port) {
    if(port) { *port=fields==2; }
    return true;
 }
+bool audio_soundboard_source_present(const char *id) {
+   unsigned slot=0;
+   rr_soundboard_info_t board;
+   return soundboard_port(id,&slot,NULL) && rr_soundboard_get(slot,&board);
+}
 bool audio_soundboard_patch(const char *id,unsigned bus,unsigned mask) {
    if(!soundboard_port(id,NULL,NULL) || bus>2 || mask>3) { return false; }
    rr_audio_engine_t *engine=bus==0?rx_engine:bus==1?hq_engine:tx_engine;
