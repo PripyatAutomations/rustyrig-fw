@@ -1949,7 +1949,11 @@ static gboolean finish(gpointer unused) {
    job_free();
    completion_source = 0;
    changed();
-
+   if(force_openwebrx_after_kiwi) {
+      force_openwebrx_after_kiwi=false;
+      force_openwebrx_next=true;
+      receiver_directory_refresh_force(true);
+   }
    return G_SOURCE_REMOVE;
 }
 
@@ -2222,6 +2226,8 @@ void receiver_directory_shutdown(void) {
       preferences_db = NULL;
    }
    next_request = 0;
+   force_openwebrx_after_kiwi=false;
+   force_openwebrx_next=false;
    initialized = false;
 }
 
