@@ -14,6 +14,8 @@
 #include <librrprotocol/rrprotocol.h>
 #include <rrclient/receiver.directory.h>
 #include <rrclient/receiver.catalog.h>
+#include <rrclient/receiver.connect.h>
+#include <rrclient/local.bridge.h>
 #include <rrclient/rrclient.h>
 
 #define DIRECTORY_MAX_BODY (8 * 1024 * 1024)
@@ -40,6 +42,9 @@ static guint directory_attach_source(GSource *source) {
 
 static guint completion_source, learn_source;
 static GHashTable *pending_learn;
+static GHashTable *manual_passwords;
+static rr_event_token_t manual_add_token;
+
 struct directory_job {
    char *url, *etag, *modified;
    char *proxy;
@@ -1052,6 +1057,8 @@ static void ensure(void) {
    }
    gint64 loading_since = g_get_monotonic_time();
    initialized = true;
+   manual_add_token=event_on_message_domain_token(
+      RR_RECEIVER_MANUAL_ADD_EVENT,manual_add_request,NULL,"core");
    receivers = g_ptr_array_new_with_free_func(receiver_free);
    char *path = cache_path(), *parent = g_path_get_dirname(path);
 
@@ -1215,6 +1222,64 @@ bool receiver_directory_learn(const char *endpoint, dict *fields) {
    g_free(url);
 
    return true;
+}
+
+const char *receiver_directory_manual_password(const char *url) {
+   return manual_passwords && url ? g_hash_table_lookup(manual_passwords,url) : NULL;
+}
+
+bool receiver_directory_add_manual(const rr_receiver_manual_add_t *request) {
+   if(!request || !memchr(request->url,0,sizeof(request->url)) ||
+      !memchr(request->name,0,sizeof(request->name)) ||
+      !memchr(request->username,0,sizeof(request->username)) ||
+      !memchr(request->password,0,sizeof(request->password))) { return false; }
+   char *url=canonical_url(request->url);
+   if(!url || strlen(url)>511 || !*request->url ||
+      strlen(request->password)>128 ||
+      strpbrk(request->password," \\r\\n") ||
+      (request->proxy && request->password[0])) {
+      g_free(url);
+      return false;
+   }
+   /* Kiwi supports a password for the local bridge. Its user name is an
+    * informational label, not HTTP basic authentication. */
+   dict *fields=dict_new();
+   if(!fields) { g_free(url);return false; }
+   dict_add(fields,"driver","kiwi");
+   dict_add(fields,"manual","1");
+   dict_add(fields,"name",request->name[0]?request->name:url);
+   dict_add(fields,"ext_api","1");
+   bool ok=receiver_directory_learn(url,fields);
+   dict_free(fields);
+   if(ok) {
+      receiver_directory_set_favorite(url,true);
+      if(!manual_passwords) {
+         manual_passwords=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
+      }
+      g_hash_table_replace(manual_passwords,g_strdup(url),
+         g_strdup(request->password));
+   }
+   g_free(url);
+   return ok;
+}
+
+static void manual_add_request(const rr_event_message_t *message,void *unused) {
+   (void)unused;
+   if(!message || !message->payload ||
+      message->length!=sizeof(rr_receiver_manual_add_t)) { return; }
+   const rr_receiver_manual_add_t *req=message->payload;
+   if(!receiver_directory_add_manual(req)) {
+      event_emit("client.receiver-directory.failed",NULL,
+         "Cannot add Kiwi SDR. Check its URL and credentials; password-protected receivers currently require the local bridge.");
+      return;
+   }
+   if(req->connect) {
+      if(req->proxy) {
+         rrclient_receiver_connect_room_ex(req->url,false,NULL,true);
+      } else {
+         rrclient_local_bridge_connect_driver(req->url,"kiwi");
+      }
+   }
 }
 
 static gboolean flush_learn(gpointer unused) {
@@ -1863,6 +1928,8 @@ bool receiver_directory_import(const char *path) {
 
 void receiver_directory_shutdown(void) {
    rrclient_receiver_catalog_shutdown();
+   if(manual_add_token) { event_off_token(manual_add_token);manual_add_token=0; }
+   if(manual_passwords) { g_hash_table_destroy(manual_passwords);manual_passwords=NULL; }
 
    if (learn_source) {
       rrclient_core_source_cancel(&learn_source);
