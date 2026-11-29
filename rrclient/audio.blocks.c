@@ -140,7 +140,17 @@ static void util_apply(const rr_audio_utility_request_t *r) {
           u->info.kind!='W' && u->info.kind!='N' &&
           u->info.kind!='C') ||
          !memchr(r->source,0,sizeof(r->source)) ||
-         (r->source[0] && !g_str_has_prefix(r->source,"control."))) { return; }
+         (r->source[0] && !g_str_has_prefix(r->source,"control.") &&
+          !g_str_has_prefix(r->source,"proc.utility."))) { return; }
+      if(g_str_has_prefix(r->source,"proc.utility.")) {
+         unsigned parent=0;
+         char extra=0;
+         if(sscanf(r->source,"proc.utility.%u%c",&parent,&extra)!=1 ||
+            !parent || parent>RR_AUDIO_UTILITY_MAX ||
+            !utilities[parent-1].info.active ||
+            utilities[parent-1].info.kind!='V' ||
+            util_reaches(slot,parent,0)) { return; }
+      }
       g_strlcpy(u->info.control,r->source,64);
       util_save(slot,"control",u->info.control);
    } else if(r->action=='O') {
