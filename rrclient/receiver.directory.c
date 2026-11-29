@@ -2129,6 +2129,23 @@ bool receiver_directory_import_snapshot(const char *data, size_t length, const c
    if (!list) {
       return false;
    }
+   dict *meta=json2dict(data);
+   const char *provider=meta?dict_get(meta,"provider","kiwi"):"kiwi";
+   bool openwebrx=!strcmp(provider,"openwebrx");
+   if(openwebrx) {
+      /* Independent provider import: preserve Kiwi cache validators/deadline
+       * and any unrelated manual/cluster receivers. */
+      g_ptr_array_free(receivers,TRUE);
+      receivers=list;
+      merge_records("openwebrx");
+      restore_states();
+      g_snprintf(status_text,sizeof(status_text),
+         "Imported OpenWebRX provider: %u receivers cached.",receivers->len);
+      dict_free(meta);
+      changed();
+      return true;
+   }
+   if(meta) { dict_free(meta); }
    /* A server may republish the same generation every few hours. Do not push the independent HTTPS revalidation deadline forward for identical data: otherwise
     * the daily check can be deferred forever. */
    gboolean unchanged = payload && strlen(payload) == length && !memcmp(payload, data, length);
@@ -2175,7 +2192,7 @@ bool receiver_directory_import(const char *path) {
    g_free(data);
 
    if (!imported) {
-      g_strlcpy(status_text, "Import failed: invalid schema-1 Kiwi directory JSON; cached list retained.", sizeof(status_text));
+      g_strlcpy(status_text, "Import failed: invalid schema-1 SDR provider catalog JSON; cache retained.", sizeof(status_text));
       changed();
    }
 
