@@ -11,6 +11,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#include <gio/gio.h>
+#ifdef RR_HAVE_GSTREAMER
+#include <gst/pbutils/pbutils.h>
+#endif
 
 typedef struct {
    unsigned board,columns,rows;
@@ -232,6 +236,111 @@ static void board_library_import(GtkButton *button,gpointer user) {
    }
    gtk_widget_destroy(chooser);
 }
+/* Discover lazily on hover, off the GTK thread. Keep the result on the
+ * pad until its assigned path changes. A weak reference handles grid rebuilds. */
+typedef struct {
+   GWeakRef button;
+   char *path;
+} board_duration_job;
+static char *board_title(const char *path) {
+   char *base=g_filename_display_basename(path);
+   char *dot=strrchr(base,'.');
+   if(dot && dot!=base) { *dot=0; }
+   return base;
+}
+#ifdef RR_HAVE_GSTREAMER
+static void board_duration_free(gpointer data) {
+   board_duration_job *job=data;
+   g_weak_ref_clear(&job->button);
+   g_free(job->path);
+   g_free(job);
+}
+static void board_duration_worker(GTask *task,gpointer source,gpointer data,GCancellable *cancel) {
+   (void)source;
+   (void)cancel;
+   board_duration_job *job=data;
+   GError *error=NULL;
+   GstClockTime duration=GST_CLOCK_TIME_NONE;
+   if(gst_init_check(NULL,NULL,&error)) {
+      GstDiscoverer *discoverer=gst_discoverer_new(3*GST_SECOND,&error);
+      if(discoverer) {
+         char *uri=g_filename_to_uri(job->path,NULL,NULL);
+         GstDiscovererInfo *info=uri?gst_discoverer_discover_uri(discoverer,uri,&error):NULL;
+         if(info) {
+            duration=gst_discoverer_info_get_duration(info);
+            gst_discoverer_info_unref(info);
+         }
+         g_free(uri);
+         g_object_unref(discoverer);
+      }
+   }
+   g_clear_error(&error);
+   char *value=GST_CLOCK_TIME_IS_VALID(duration)?
+      g_strdup_printf("%" G_GUINT64_FORMAT ":%02u",(guint64)(duration/GST_SECOND/60),
+         (unsigned)(duration/GST_SECOND%60)):g_strdup("Length unavailable");
+   g_task_return_pointer(task,value,g_free);
+}
+static void board_duration_ready(GObject *source,GAsyncResult *result,gpointer unused) {
+   (void)source;
+   (void)unused;
+   GTask *task=G_TASK(result);
+   board_duration_job *job=g_task_get_task_data(task);
+   char *duration=g_task_propagate_pointer(task,NULL);
+   GtkWidget *button=g_weak_ref_get(&job->button);
+   if(button) {
+      const char *path=g_object_get_data(G_OBJECT(button),"rr-pad-path");
+      if(!g_strcmp0(path,job->path)) {
+         g_object_set_data_full(G_OBJECT(button),"rr-pad-duration",g_strdup(duration),g_free);
+         gtk_tooltip_trigger_tooltip_query(gtk_widget_get_display(button));
+      }
+      g_object_unref(button);
+   }
+   g_free(duration);
+}
+#endif
+static gboolean board_pad_tooltip(GtkWidget *button,gint x,gint y,
+                                  gboolean keyboard,GtkTooltip *tooltip,gpointer unused) {
+   (void)x;
+   (void)y;
+   (void)keyboard;
+   (void)unused;
+   const char *path=g_object_get_data(G_OBJECT(button),"rr-pad-path");
+   if(!path || !*path) {
+      gtk_tooltip_set_text(tooltip,"Click: play | Right-click: assign file | Hold: play until release");
+      return TRUE;
+   }
+   const char *duration=g_object_get_data(G_OBJECT(button),"rr-pad-duration");
+#ifdef RR_HAVE_GSTREAMER
+   if(!duration && !g_object_get_data(G_OBJECT(button),"rr-pad-probing")) {
+      g_object_set_data(G_OBJECT(button),"rr-pad-probing",GINT_TO_POINTER(1));
+      board_duration_job *job=g_new0(board_duration_job,1);
+      g_weak_ref_init(&job->button,G_OBJECT(button));
+      job->path=g_strdup(path);
+      GTask *task=g_task_new(NULL,NULL,board_duration_ready,NULL);
+      g_task_set_task_data(task,job,board_duration_free);
+      g_task_run_in_thread(task,board_duration_worker);
+      g_object_unref(task);
+   }
+   if(!duration) { duration="Reading length…"; }
+#else
+   if(!duration) { duration="Length unavailable"; }
+#endif
+   char *title=board_title(path);
+   char *label=g_strdup_printf("%s\n%s",title,duration);
+   gtk_tooltip_set_text(tooltip,label);
+   g_free(label);
+   g_free(title);
+   return TRUE;
+}
+static void board_pad_set_path(GtkWidget *button,const char *path) {
+   const char *old=g_object_get_data(G_OBJECT(button),"rr-pad-path");
+   if(g_strcmp0(old,path)) {
+      g_object_set_data_full(G_OBJECT(button),"rr-pad-path",g_strdup(path),g_free);
+      g_object_set_data(G_OBJECT(button),"rr-pad-duration",NULL);
+      g_object_set_data(G_OBJECT(button),"rr-pad-probing",NULL);
+   }
+   gtk_widget_set_has_tooltip(button,TRUE);
+}
 static void board_pad_refresh(gtk_soundboard_t *panel,unsigned pad) {
    GtkWidget *button=gtk_grid_get_child_at(GTK_GRID(panel->grid),
       (pad-1)%panel->columns,(pad-1)/panel->columns);
@@ -241,8 +350,7 @@ static void board_pad_refresh(gtk_soundboard_t *panel,unsigned pad) {
    char *path=board_setting(panel->board,field);
    char *label=board_pad_label(pad,path);
    gtk_button_set_label(GTK_BUTTON(button),label);
-   gtk_widget_set_tooltip_text(button,path&&*path?path:
-      "Click: play | Right-click: select audio | Hold: play until release");
+   board_pad_set_path(button,path);
    g_free(label);
    g_free(path);
 }
@@ -433,8 +541,8 @@ static void board_build_grid(gtk_soundboard_t *panel) {
       char *path=board_setting(panel->board,field);
       char *label=board_pad_label(pad,path);
       gtk_button_set_label(GTK_BUTTON(button),label);
-      gtk_widget_set_tooltip_text(button,path && *path?path:
-         "Click: play | Right-click: assign file | Hold 1.3s: play until release | Shift-right: color");
+      board_pad_set_path(button,path);
+      g_signal_connect(button,"query-tooltip",G_CALLBACK(board_pad_tooltip),NULL);
       gtk_widget_set_size_request(button,30,30);
       gtk_widget_set_hexpand(button,TRUE);
       gtk_widget_set_vexpand(button,TRUE);
