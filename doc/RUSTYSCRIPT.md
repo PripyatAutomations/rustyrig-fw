@@ -261,10 +261,10 @@ The file operation accepts absolute Ogg, WAV, or MP3 paths; actual file
 existence and decode success are checked when played. These APIs enqueue
 requests to the core and do not signal completion. Scripts cannot bypass the
 routing graph or PTT interlocks. Packaged `soundboard.rrs` offers a
-script-defined `/soundboard` panel with pad grid and a searchable local file
-browser. The existing GTK routing Add menu and colored panel remain in place;
-script-defined per-pad coloring and opening the script panel from the Add menu
-are not yet integrated.
+autoloaded script-defined pad panel opened by Routing → Add → Audio → Soundboard with pad grid and a searchable local file
+browser. The Routing Add menu and double-click on soundboard nodes open the script panel
+when scripting support is compiled in. Existing GTK pads remain the fallback
+without scripting. Script-defined per-pad coloring is not yet integrated.
 
 ## Live Boolean routing graph
 
