@@ -128,7 +128,9 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       if(r->action=='J') { u->other_valid=false; }
       util_save(slot,r->action=='I'?"input":"input_b",dest);
    } else if(r->action=='C') {
-      if(!memchr(r->source,0,sizeof(r->source)) ||
+      if((u->info.kind!='G' && u->info.kind!='S' &&
+          u->info.kind!='W' && u->info.kind!='N') ||
+         !memchr(r->source,0,sizeof(r->source)) ||
          (r->source[0] && !g_str_has_prefix(r->source,"control."))) { return; }
       g_strlcpy(u->info.control,r->source,64);
       util_save(slot,"control",u->info.control);
