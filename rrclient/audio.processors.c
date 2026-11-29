@@ -187,6 +187,9 @@ void rr_audio_inline_gate_init(rr_audio_inline_gate_t *block,
    memset(block,0,sizeof(*block));
    rr_audio_gate_init(&block->gate,rate,channels);
    rr_comfort_noise_init(&block->noise,rate,channels,seed);
+   /* -18 dBFS is an amplitude safety ceiling, not the normal noise
+    * level. Adaptive RMS tracking determines the actual much lower bed. */
+   rr_comfort_noise_set(&block->noise,-18.f,80.f);
    /* Opt-in: traditional silence unless the operator enables CNG. */
    block->comfort_enabled=false;
    block->comfort_adaptive=true;
