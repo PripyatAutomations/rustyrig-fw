@@ -15,12 +15,18 @@ void memory_load() {
     string width = setting.get(memory_key(slot, "width"))
     string vfo = setting.get(memory_key(slot, "vfo"))
     string notes = setting.get(memory_key(slot, "notes"))
-    ui.set("memory_name", name == null ? "" : name)
-    ui.set("memory_frequency", freq == null ? "" : freq)
-    ui.set("memory_mode", mode == null ? "" : mode)
-    ui.set("memory_width", width == null ? "" : width)
-    ui.set("memory_vfo", vfo == null ? "" : vfo)
-    ui.set("memory_notes", notes == null ? "" : notes)
+    if (name == null) { name = "" }
+    ui.set("memory_name", name)
+    if (freq == null) { freq = "" }
+    ui.set("memory_frequency", freq)
+    if (mode == null) { mode = "" }
+    ui.set("memory_mode", mode)
+    if (width == null) { width = "" }
+    ui.set("memory_width", width)
+    if (vfo == null) { vfo = "" }
+    ui.set("memory_vfo", vfo)
+    if (notes == null) { notes = "" }
+    ui.set("memory_notes", notes)
     ui.set("memory_status", "Memory " + string.str(slot) + " loaded into editor (rig unchanged)")
 }
 
