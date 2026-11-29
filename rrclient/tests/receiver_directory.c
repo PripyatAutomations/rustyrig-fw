@@ -177,7 +177,10 @@ int main(int argc, char **argv) {
    assert(!receiver_directory_find_url("http://allowed.invalid:8073/")->deleted);
    assert(!strcmp(receiver_directory_receiver(0)->contact, "learned@example.invalid"));
    receiver_directory_shutdown();
-   assert(receiver_directory_count() == 6 && receiver_directory_receiver(0)->deleted);
+   assert(receiver_directory_count() == 6);
+   assert(receiver_directory_find_url("http://allowed.invalid:8073/")->favorite);
+   assert(!receiver_directory_find_url("http://allowed.invalid:8073/")->deleted);
+   assert(receiver_directory_find_url("http://allowed.invalid:8073/")->missing_upstream);
    now += 2 * 86400;
    assert(receiver_directory_import(path));
    assert(receiver_directory_count() == 1);
