@@ -252,13 +252,16 @@ initially unconnected, with three distinct typed pins:
   currently executes from the GTK routing view; a headless TUI
   trigger executor is not yet provided.
 
-Double-click the soundboard block to open its pad window. **Columns** and
-**Rows** are each 1–8 (default 4×4, maximum 64 pads). Each pad has a
-different deterministic color. **Shift-click** a pad to choose its
-`.ogg`, `.wav` or `.mp3` file through the GTK file chooser; use its
-extension filters and filename search (Ctrl+F). Clicking a pad starts
-playback, replacing the previous file playing on that board. Separate
-boards can play concurrently; their output sockets are separate.
+With RustyScript enabled, **Add → Audio → Soundboard** and a double-click
+on a soundboard block open the autoloaded script-owned pad panel, not a
+slash command. The panel has a configurable grid (1–8 rows and columns;
+4×4 default), file assignment and a searchable sounds directory.
+Shift-click selects which pad to assign; choose an Ogg/WAV/MP3 file
+and click Assign. The old native GTK panel remains available in builds
+without scripting. The old panel has distinct deterministic pad colors,
+while per-pad coloring of script-owned buttons is still outstanding.
+Clicking a pad starts playback, replacing the previous file playing on
+that board. Separate boards can play concurrently.
 
 Pad paths, dimensions, output route and numeric/boolean bindings persist
 in `client.db`. Up to eight soundboards are supported. Playback decodes
@@ -528,11 +531,14 @@ removed. Saved connections are restored across restarts, and temporarily
 unplugged devices retain their identities and wiring.
 
 Additional speakers start **unconnected**. In GTK Routing use **Add →
-Mixer** to create an independent mixer for a selected secondary speaker.
-In the TUI Routing editor, add a block of kind `mixer` with
-`sink.client.<hash>` in its Name field. The mixer receives its own 16 kHz
-decoder PCM streams, resamples to the speaker rate, and sends stereo to that
-speaker's dedicated fwdsp worker. Connect source L/R pins to the mixer input
+Mixer…** to open a compact output-rate chooser (16, 44.1, or 48 kHz).
+The only eligible secondary speaker is selected automatically; if several
+are available, choose one in the same dialog. The chosen rate persists
+per speaker in client.db and clocks both the independent mixer and its
+dedicated fwdsp playback worker. The PCM mixer resamples incoming 16 kHz
+decoder streams into that output clock. In the TUI Routing editor, add
+a block of kind `mixer` with `sink.client.<hash>` in its Name field;
+that legacy path uses the saved or default output clock. Connect source L/R pins to the mixer input
 pins; disconnect wires or remove the mixer using its context menu or TUI
 editor. Connections and mixer existence are persisted in `client.db` by
 source and sound-card identity, so device order changes do not redirect
