@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include <rrclient/audio.processors.h>
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+static void gate_test(void) {
+   rr_audio_gate_t g;
+   rr_audio_gate_init(&g,16000,1);
+   rr_audio_gate_set(&g,-30.f,-36.f,1.f,20.f,5.f);
+   float in[320],out[320];
+   for(unsigned i=0;i<320;i++) { in[i]=.25f; }
+   for(unsigned n=0;n<6;n++) {
+      rr_audio_gate_process(&g,in,out,320,-1.f);
+   }
+   assert(g.open && g.gain>.95f && out[319]>.20f);
+   for(unsigned i=0;i<320;i++) { in[i]=0.f; }
+   for(unsigned n=0;n<20;n++) {
+      rr_audio_gate_process(&g,in,out,320,-1.f);
+   }
+   assert(!g.open && g.gain<.01f);
+   rr_audio_squelch_set(&g,.6f,.4f);
+   for(unsigned i=0;i<320;i++) { in[i]=.25f; }
+   for(unsigned n=0;n<6;n++) {
+      rr_audio_gate_process(&g,in,out,320,.9f);
+   }
+   assert(g.open && g.gain>.95f);
+   for(unsigned n=0;n<20;n++) {
+      rr_audio_gate_process(&g,in,out,320,0.f);
+   }
+   assert(!g.open);
+}
+static void switch_test(void) {
+   rr_audio_switch_t s;
+   rr_audio_switch_init(&s,48000,2);
+   rr_audio_switch_set(&s,.65f,.35f,1.f);
+   float a[960],b[960],out[960];
+   for(unsigned i=0;i<960;i++) { a[i]=.1f;b[i]=-.5f; }
+   rr_audio_switch_process(&s,a,b,out,480,1.f);
+   assert(s.select_b && s.blend>.99f);
+   assert(out[958]<-.49f);
+   rr_audio_switch_process(&s,a,b,out,480,.5f);
+   assert(s.select_b); /* hysteresis */
+   rr_audio_switch_process(&s,a,b,out,480,0.f);
+   assert(!s.select_b && s.blend<.01f);
+   assert(out[958]>.09f);
+}
+static void speech_test(void) {
+   rr_speech_detector_t vad;
+   rr_speech_detector_init(&vad,16000);
+   float silence[320]={0};
+   for(unsigned n=0;n<30;n++) {
+      rr_speech_detector_process(&vad,silence,320);
+   }
+   assert(rr_speech_level(vad.score)==RR_SPEECH_NONE);
+   assert(rr_speech_level(.1f)==RR_SPEECH_NONE);
+   assert(rr_speech_level(.3f)==RR_SPEECH_MAYBE);
+   assert(rr_speech_level(.6f)==RR_SPEECH_PROBABLY);
+   assert(rr_speech_level(.9f)==RR_SPEECH_DEFINITELY);
+   float voice_like[320];
+   for(unsigned i=0;i<320;i++) {
+      voice_like[i]=.35f*sinf(2.f*3.14159265358979323846f*180.f*i/16000.f);
+   }
+   for(unsigned n=0;n<30;n++) {
+      rr_speech_detector_process(&vad,voice_like,320);
+   }
+   assert(vad.score>.2f);
+}
+int main(void) {
+   gate_test();
+   switch_test();
+   speech_test();
+   puts("PASS: audio gate, external squelch, hysteretic A/B switch, speech levels");
+   return 0;
+}
