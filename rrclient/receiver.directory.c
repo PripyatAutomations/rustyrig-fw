@@ -842,10 +842,9 @@ static time_t provider_next_request(const char *provider,const char *url) {
       -1,&statement,NULL)==SQLITE_OK) {
       sqlite3_bind_text(statement,1,provider,-1,SQLITE_TRANSIENT);
       if(sqlite3_step(statement)==SQLITE_ROW) {
-         const char *old=(const char *)sqlite3_column_text(statement,0);
-         if(!g_strcmp0(old,url)) {
-            due=(time_t)sqlite3_column_int64(statement,1);
-         }
+         /* An automatic source URL change must not bypass the per-provider
+          * 24-hour request limit. Force Refresh explicitly may do so. */
+         due=(time_t)sqlite3_column_int64(statement,1);
       }
    }
    sqlite3_finalize(statement);
@@ -2139,6 +2138,14 @@ bool receiver_directory_import_snapshot(const char *data, size_t length, const c
       receivers=list;
       merge_records("openwebrx");
       restore_states();
+      /* An imported catalog counts as fresh for the same provider; don't
+       * immediately contact its upstream after a local import/restart. */
+      const char *feed=openwebrx_directory_url();
+      if(feed && *feed && directory_url_allowed(feed)) {
+         provider_record_attempt("openwebrx",feed,
+                                 time(NULL)+DIRECTORY_INTERVAL);
+         provider_record_success("openwebrx",feed,data,length);
+      }
       g_snprintf(status_text,sizeof(status_text),
          "Imported OpenWebRX provider: %u receivers cached.",receivers->len);
       dict_free(meta);
