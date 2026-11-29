@@ -19,6 +19,7 @@
 #include <rrclient/vfo.h>
 #include <rrclient/audio.h>
 #include <rrclient/audio.graph.h>
+#include <rrclient/audio.blocks.h>
 #include <rrclient/logic.model.h>
 #include <rrclient/local.bridge.h>
 #include <rrclient/local.modem.h>
@@ -269,6 +270,15 @@ static bool patch_pin_valid(const rr_ag_view_node_t *n,int pin){
       return false;
    }
    if (pin==PIN_SERIAL_RX || pin==PIN_SERIAL_TX) { return false; }
+   unsigned util_slot=0;int consumed=0;
+   if(sscanf(n->id,"proc.utility.%u%n",&util_slot,&consumed)==1 &&
+      consumed && !n->id[consumed]) {
+      rr_audio_utility_info_t u;
+      if(!rr_audio_utility_get(util_slot,&u)) { return false; }
+      return pin==PIN_OUT_L || (pin==PIN_IN_L && u.kind!='N') ||
+         (pin==PIN_IN_R && u.kind=='W') ||
+         (pin==PIN_FREQ && (u.kind=='S'||u.kind=='W'||u.kind=='N'));
+   }
    gate_view_t *gate=rr_logic_find(n->id);
    if (!strcmp(n->id,RRCLIENT_ROUTING_PTT_LOCAL)) { return pin==PIN_PTT_OUT; }
    if (gate && gate->sign) { return pin==PIN_PTT_IN; }
@@ -968,6 +978,14 @@ static bool patch_connect(const char *source,const char *target,int out,int in){
    if (patch_serial_slot(source,false)>0) { g_snprintf(src_backend,sizeof(src_backend),"%s.tx",source);source=src_backend; }
    if (patch_serial_slot(target,false)>0) { g_snprintf(dst_backend,sizeof(dst_backend),"%s.rx",target);target=dst_backend; }
    if (patch_ports[out].type==PATCH_NUMBER) {
+      unsigned utility=patch_slot(target,"proc.utility.%u%n",RR_AUDIO_UTILITY_MAX);
+      if(utility && in==PIN_FREQ && g_str_has_prefix(source,"control.")) {
+         rr_audio_utility_request_t req={.action='C',.slot=utility};
+         g_strlcpy(req.source,source,sizeof(req.source));
+         rr_audio_utility_request(&req);
+         routing_request();
+         return true;
+      }
       unsigned slot=patch_slot(target,"osc.%u%n",RR_AUDIO_OSC_MAX);
       if (!slot || in<PIN_FREQ || in>PIN_WAVE) { return false; }
       rr_audio_osc_control_request_t req={.action='B',.slot=slot};
@@ -993,6 +1011,35 @@ static bool patch_connect(const char *source,const char *target,int out,int in){
       g_strlcpy(req.source,target,sizeof(req.source));
       rr_local_modem_request(&req);
       routing_request(); return true;
+   }
+   unsigned target_utility=patch_slot(target,"proc.utility.%u%n",RR_AUDIO_UTILITY_MAX);
+   if(target_utility) {
+      if(in!=PIN_IN_L && in!=PIN_IN_R) { return false; }
+      if(g_str_has_prefix(source,"osc.") ||
+         (patch_node(source)->rate_hz &&
+          patch_node(source)->rate_hz!=16000 &&
+          patch_node(source)->downstream_rate_hz!=16000)) {
+         patch_notice("Utility input currently requires decoded 16 kHz mono PCM.");
+         return false;
+      }
+      rr_audio_utility_request_t req={.action=in==PIN_IN_L?'I':'J',
+         .slot=target_utility};
+      g_strlcpy(req.source,source,sizeof(req.source));
+      rr_audio_utility_request(&req);
+      routing_request();
+      return true;
+   }
+   unsigned source_utility=patch_slot(source,"proc.utility.%u%n",RR_AUDIO_UTILITY_MAX);
+   if(source_utility) {
+      if(strcmp(target,"rx.mix") || out!=PIN_OUT_L || in>PIN_IN_R) {
+         patch_notice("Utility output currently routes into rx.mix (16 kHz).");
+         return false;
+      }
+      rr_audio_utility_request(&(rr_audio_utility_request_t){
+         .action='O',.slot=source_utility,.route=in==PIN_IN_L?'L':'R'
+      });
+      routing_request();
+      return true;
    }
    out-=PIN_OUT_L;
    const rr_ag_view_node_t *a=patch_node(source);
@@ -1058,6 +1105,26 @@ static bool patch_connect(const char *source,const char *target,int out,int in){
 /* Disconnect exactly the chosen graph edge, never an entire mixer by
  * accident. The immutable snapshot is revalidated against stable IDs. */
 static bool patch_disconnect(const char *source,const char *target,unsigned out,unsigned in,rr_ag_link_type_t kind,unsigned property){
+   unsigned dstutility=patch_slot(target,"proc.utility.%u%n",RR_AUDIO_UTILITY_MAX);
+   unsigned srcutility=patch_slot(source,"proc.utility.%u%n",RR_AUDIO_UTILITY_MAX);
+   if(dstutility && kind==RR_AG_NUMBER) {
+      rr_audio_utility_request(&(rr_audio_utility_request_t){
+         .action='C',.slot=dstutility
+      });
+      return true;
+   }
+   if(dstutility && kind==RR_AG_NORMAL) {
+      rr_audio_utility_request(&(rr_audio_utility_request_t){
+         .action=in?'J':'I',.slot=dstutility
+      });
+      return true;
+   }
+   if(srcutility && kind==RR_AG_NORMAL && !strcmp(target,"rx.mix")) {
+      rr_audio_utility_request(&(rr_audio_utility_request_t){
+         .action='O',.slot=srcutility,.route='M'
+      });
+      return true;
+   }
    const rr_ag_view_node_t *a=patch_node(source);
    if(!a||!patch_node(target)){
       return false;
