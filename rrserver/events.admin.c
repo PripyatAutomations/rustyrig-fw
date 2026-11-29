@@ -61,6 +61,9 @@ extern rrscript_host_t *rrserver_script_host;
  * This is a read-only, authenticated admin operation; selection of a
  * hardware device cannot grant a TX path or rewrite a live pipeline. */
 #ifdef USE_SQLITE
+/* Shared admin reply serializer is defined below in this module. */
+bool rrserver_admin_send(rrconn_t *client,const char *table,
+                         const char *action,dict *row);
 typedef struct {
    rrconn_t *client;
    unsigned pending, count;
@@ -82,7 +85,8 @@ static void admin_pa_source(pa_context *ctx,const pa_source_info *info,
    dict_add(row,"direction","capture");
    dict_add(row,"name",info->name?info->name:"");
    dict_add(row,"description",info->description?info->description:"");
-   dict_add(row,"state",pa_source_state_to_string(info->state));
+   dict_add(row,"state",info->state==PA_SOURCE_RUNNING?"running":
+      info->state==PA_SOURCE_SUSPENDED?"suspended":"idle");
    if (rrserver_admin_send(scan->client,"audio-devices","row",row)) {
       scan->count++;
    }
@@ -103,7 +107,8 @@ static void admin_pa_sink(pa_context *ctx,const pa_sink_info *info,
    dict_add(row,"direction","playback");
    dict_add(row,"name",info->name?info->name:"");
    dict_add(row,"description",info->description?info->description:"");
-   dict_add(row,"state",pa_sink_state_to_string(info->state));
+   dict_add(row,"state",info->state==PA_SINK_RUNNING?"running":
+      info->state==PA_SINK_SUSPENDED?"suspended":"idle");
    if (rrserver_admin_send(scan->client,"audio-devices","row",row)) {
       scan->count++;
    }
