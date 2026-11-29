@@ -11,4 +11,6 @@ ui.add(dict {kind="label";id="hardware";parent="info";label="hardware: ";max_len
 ui.add(dict {kind="label";id="description";parent="info";label="description: ";max_length=512;});
 ui.add(dict {kind="label";id="state";parent="info";label="state: ";max_length=512;});
 ui.add(dict {kind="label";id="reason";parent="info";label="reason: ";max_length=512;});
+ui.add(dict {kind="label";id="profiles";parent="info";label="Separate SDR profiles / frequency ranges";max_length=2048;});
+ui.add(dict {kind="label";id="selected_profile";parent="info";label="Selected profile";max_length=160;});
 ui.add(dict {kind="button";id="close";parent="info";label="Close";action="close";});
