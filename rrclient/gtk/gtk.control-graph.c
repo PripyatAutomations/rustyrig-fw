@@ -272,12 +272,12 @@ skip_preview:;
       rr_gtk_graph_node_t view={.x=b->x,.y=b->y,
          .title=b->sign?b->label:b->constant ? (b->level?"TRUE":"FALSE") : rr_gate_kind_name(b->kind),
          .shape=(b->constant || b->sign) ? RR_GTK_GRAPH_SHAPE_UTILITY : shape_for(b->kind),
-         .ports=ports,.port_count=b->inputs+(b->sign?0:1),
+         .ports=ports,.port_count=b->note?0:b->inputs+(b->sign?0:1),
          .io=RR_GTK_GRAPH_IO_BOTH,.selected=selected_cb && selected_cb(b->id,selected_user)};
       rr_gtk_graph_draw(cr,&view,1,NULL,0);
       cairo_set_source_rgb(cr,.96,.20,.20);
       cairo_set_font_size(cr,10.);
-      for(unsigned j=0;j<b->inputs;j++) {
+      for(unsigned j=0;j<(b->note?0:b->inputs);j++) {
          double px=input_x(b,j),py=pin_y(b,j);
          cairo_text_extents_t ext;
          cairo_text_extents(cr,names[j],&ext);
@@ -362,7 +362,7 @@ gboolean rr_logic_canvas_pin_at(double x,double y) {
    for (unsigned i=0;i<rr_logic_block_count;i++) {
       const gate_view_t *b=&rr_logic_blocks[i];
       if (!b->sign && hypot(x-output_x(b),y-b->y-56.)<connection_snap_radius) { return TRUE; }
-      for (unsigned pin=0;pin<b->inputs;pin++) {
+      for (unsigned pin=0;pin<(b->note?0:b->inputs);pin++) {
          if (hypot(x-input_x(b,pin),y-pin_y(b,pin))<connection_snap_radius) { return TRUE; }
       }
    }
@@ -680,6 +680,14 @@ void rr_logic_canvas_add(GtkWidget *parent) {
 
 /* Static boolean blocks are ordinary source nodes, no extra input wires or
  * special PTT privileges. Instances persist independently. */
+void rr_logic_canvas_add_note(void) {
+   last_created[0]=0;
+   gate_view_t *b=rr_logic_add_note("Double-click to edit note");
+   if(!b) { place_pending=FALSE;return; }
+   placement(b);
+   g_strlcpy(last_created,b->id,sizeof(last_created));
+   save_model();
+}
 void rr_logic_canvas_add_sign(void) {
    last_created[0]=0;
    gate_view_t *b=rr_logic_add_sign("ON AIR",0xcc0000);
