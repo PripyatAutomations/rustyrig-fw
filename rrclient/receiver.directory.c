@@ -1177,8 +1177,9 @@ bool receiver_directory_learn(const char *endpoint, dict *fields) {
    sqlite3_stmt *statement = NULL;
    bool manual=fields && !g_strcmp0(dict_get(fields,"manual",""),"1");
    char *escaped = json_escape(url);
-   char *record = escaped ? g_strdup_printf("{\"url\":\"%s\",\"name\":\"Manual Kiwi\",\"ext_api\":%d}",
-         escaped,manual?1:0) : NULL;
+   char *record = escaped ? (manual ?
+      g_strdup_printf("{\"url\":\"%s\",\"name\":\"Manual Kiwi\",\"ext_api\":1}",escaped) :
+      g_strdup_printf("{\"url\":\"%s\"}",escaped)) : NULL;
    free(escaped);
 
    if (ok && record) {
