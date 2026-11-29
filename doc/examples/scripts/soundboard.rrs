@@ -1,8 +1,18 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Optional script-controlled soundboard demonstration; decoding and routing stay in C.
-// The default Routing soundboard control is now a reusable native GTK grid,
-// dockable inside RustyRig. This example remains useful for RustyScript UI work.
+// Frontend-neutral scripted pad layout; decoding and routing remain in C.
 // Soundboard slots and pad numbers are 1-based.
+array sb_colors = [
+    "#ad3b3b", "#3bad5c", "#7e3bad", "#ad9f3b", "#3b9aad", "#ad3b79", "#57ad3b", "#403bad",
+    "#ad613b", "#3bad83", "#a43bad", "#95ad3b", "#3b74ad", "#ad3b52", "#3bad44", "#663bad",
+    "#ad873b", "#3bada9", "#ad3b90", "#6fad3b", "#3b4dad", "#ad493b", "#3bad6b", "#8c3bad",
+    "#adad3b", "#3b8cad", "#ad3b6a", "#49ad3b", "#4e3bad", "#ad703b", "#3bad91", "#ad3ba8",
+    "#87ad3b", "#3b65ad", "#ad3b44", "#3bad53", "#753bad", "#ad963b", "#3ba3ad", "#ad3b82",
+    "#60ad3b", "#3b3fad", "#ad583b", "#3bad79", "#9b3bad", "#9ead3b", "#3b7dad", "#ad3b5b",
+    "#3bad3b", "#5d3bad", "#ad7e3b", "#3bada0", "#ad3b99", "#78ad3b", "#3b57ad", "#ad403b",
+    "#3bad62", "#833bad", "#ada53b", "#3b95ad", "#ad3b73", "#52ad3b", "#453bad", "#ad673b"
+]
+
 int sb_current() {
     return ui.val("sb_board")
 }
@@ -20,7 +30,9 @@ void sb_make_grid(int columns, int rows) {
         int x = 0
         while (x < columns) {
             int pad = y * columns + x + 1
-            ui.add(row, "button", "sb_pad_" + string.str(pad), string.str(pad))
+            string id = "sb_pad_" + string.str(pad)
+            ui.add(row, "button", id, string.str(pad))
+            ui.background(id, sb_colors[pad - 1])
             x = x + 1
         }
         y = y + 1
@@ -46,7 +58,9 @@ event script.init {
     ui.add("sb_layout", "column", "sb_pads", "")
     ui.add("sb_layout", "label", "sb_hint", "Click: play. Shift-click: select a pad for file assignment.")
     ui.add("sb_layout", "row", "sb_select", "")
-    ui.add("sb_select", "spin", "sb_selected", "Assign pad", "1:64:1:1")
+    ui.add("sb_select", "spin", "sb_selected", "Selected pad", "1:64:1:1")
+    ui.add("sb_select", "button", "sb_select_only", "Select only")
+    ui.add("sb_select", "button", "sb_trigger", "Trigger")
     ui.add("sb_select", "file", "sb_file", "Choose Ogg / WAV / MP3")
     ui.add("sb_select", "button", "sb_assign", "Assign chosen file")
     ui.add("sb_layout", "filelist", "sb_browser", "Search sounds folder", sounds)
@@ -76,6 +90,15 @@ event ui.click {
         soundboard.request("remove", sb_current())
         ui.set("sb_status", "Board removal requested")
     }
+    if (event.id == "sb_select_only") {
+        soundboard.request("select", sb_current(), ui.val("sb_selected"))
+    }
+    if (event.id == "sb_trigger") {
+        soundboard.request("select", sb_current(), ui.val("sb_selected"))
+        soundboard.request("trigger", sb_current(), false)
+        soundboard.request("trigger", sb_current(), true)
+        soundboard.request("trigger", sb_current(), false)
+    }
     if (event.id == "sb_assign" || event.id == "sb_assign_browser") {
         int pad = ui.val("sb_selected")
         string path = ui.val("sb_file")
@@ -94,6 +117,8 @@ event ui.click {
                 ui.set("sb_selected", n)
                 ui.set("sb_status", "Choose a file for pad " + string.str(n))
             } else {
+                ui.set("sb_selected", n)
+                soundboard.request("select", sb_current(), n)
                 soundboard.request("play", sb_current(), n)
             }
         }
