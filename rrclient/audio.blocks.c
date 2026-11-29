@@ -91,6 +91,12 @@ static void util_apply(const rr_audio_utility_request_t *r) {
    if(r->action=='A') {
       if(!valid_kind(r->kind) || u->info.active) { return; }
       if(!audio_local_rx_start(id)) { return; }
+      /* add_stream_format() defaults to stereo; a new graph block must
+       * remain silent until the operator explicitly connects its output. */
+      if(!audio_utility_set_pcm_route(id,'M')) {
+         audio_local_rx_stop(id);
+         return;
+      }
       util_init_slot(slot,r->kind);
       if(r->slot==0 || !r->property[0]) {
          util_save(slot,"kind",(char[]){r->kind,0});
