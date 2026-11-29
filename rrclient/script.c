@@ -1081,8 +1081,10 @@ static rrs_value_t *native_soundboard(rrs_vm_t *vm,int argc,
       const char *path=rrs_value_string(argv[3]);
       if(pad<1 || pad>RR_SOUNDBOARD_PADS || strlen(path)>=sizeof(req.path) ||
          (path[0] && (!g_path_is_absolute(path) ||
-          (!g_str_has_suffix(path,".ogg") && !g_str_has_suffix(path,".wav") &&
-           !g_str_has_suffix(path,".mp3"))))) {
+          !(strrchr(path,'.') &&
+            (!g_ascii_strcasecmp(strrchr(path,'.'),".ogg") ||
+             !g_ascii_strcasecmp(strrchr(path,'.'),".wav") ||
+             !g_ascii_strcasecmp(strrchr(path,'.'),".mp3")))))) {
          rrs_vm_raise(vm,"Expected pad 1..64 and absolute .ogg/.wav/.mp3 path");
          return NULL;
       }
