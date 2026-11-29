@@ -2391,9 +2391,11 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
          /* Dragging a source's output to a utility input. */
          if(numeric) {
             action=info.kind=='G'||info.kind=='S'||
-               info.kind=='W'||info.kind=='N'?'C':0;
+               info.kind=='W'||info.kind=='N'||info.kind=='C'||
+               info.kind=='V'?'C':0;
             px=routing_node_x(u);
-            py=routing_node_y(u)+(info.kind=='W'?88.:83.);
+            py=routing_node_y(u)+(info.kind=='W'?88.:
+               info.kind=='V'?84.:83.);
          } else if(pcm && info.kind!='N') {
             px=routing_node_x(u);
             py=routing_node_y(u)+(info.kind=='W'?
@@ -4578,17 +4580,20 @@ static void routing_compact_apply_hints(routing_compact_control_t *control) {
    /* Explicit overrides are retained; absent values use metadata supplied by the active binding. Mixer gain ports currently publish dB/-60/+12/1. Future LV2
     * bindings can replace this hint provider without changing UI. */
    if (!control->has_minimum) {
-      control->minimum = control->effect_worker[0] ? control->hint_min :
+      control->minimum = !strcmp(control->kind,"speech") ? 0. :
+         control->effect_worker[0] ? control->hint_min :
          !control->id[0] ? 0. : GRAPH_GAIN_MIN;
    }
 
    if (!control->has_maximum) {
-      control->maximum = control->effect_worker[0] ? control->hint_max :
+      control->maximum = !strcmp(control->kind,"speech") ? 1. :
+         control->effect_worker[0] ? control->hint_max :
          !control->id[0] ? (!strcmp(control->kind,"selector")?7.:100.) : GRAPH_GAIN_MAX;
    }
 
    if (!control->has_step) {
-      control->step = control->effect_worker[0] ? control->hint_step : 1.;
+      control->step = !strcmp(control->kind,"speech") ? .05 :
+         control->effect_worker[0] ? control->hint_step : 1.;
    }
 
    if (!control->has_unit) {
@@ -4642,6 +4647,25 @@ static void routing_compact_selector_sync(routing_compact_control_t *control) {
       return;
    }
    GtkComboBoxText *combo = GTK_COMBO_BOX_TEXT(control->selector);
+   if(!strcmp(control->kind,"speech")) {
+      gboolean old=control->updating;
+      control->updating=TRUE;
+      gtk_combo_box_text_remove_all(combo);
+      const char *ids[]={"0","0.2","0.5","0.65","0.85"};
+      const char *names[]={"Not Speech","Maybe Speech","Probably Speech",
+                           "Speech","Definitely Speech"};
+      unsigned closest=0;
+      double error=G_MAXDOUBLE;
+      double current=gtk_range_get_value(GTK_RANGE(control->value));
+      for(unsigned i=0;i<G_N_ELEMENTS(ids);i++) {
+         gtk_combo_box_text_append(combo,ids[i],names[i]);
+         double distance=fabs(current-g_ascii_strtod(ids[i],NULL));
+         if(distance<error) { error=distance;closest=i; }
+      }
+      gtk_combo_box_set_active(GTK_COMBO_BOX(combo),closest);
+      control->updating=old;
+      return;
+   }
    gboolean was_updating = control->updating;
    control->updating = TRUE;
    gtk_combo_box_text_remove_all(combo);
@@ -5332,6 +5356,9 @@ static void routing_compact_add(const char *node_id, unsigned channel, gboolean 
       control->has_label = TRUE;
    }
    g_strlcpy(control->kind, kind ? kind : "horizontal", sizeof(control->kind));
+   if(!saved_uuid && !strcmp(control->kind,"speech")) {
+      control->effect_value=.5; /* Probably Speech */
+   }
    routing_compact_apply_hints(control);
    /* Distribute newly created graph controls rather than stacking all unbound/LV2 controls at the same point. Saved positions win below. */
    guint ordinal = routing_compact_controls->len;
@@ -5384,7 +5411,8 @@ static void routing_compact_add(const char *node_id, unsigned channel, gboolean 
 
    gboolean vertical = !g_strcmp0(kind, "vertical");
    gboolean knob = !g_strcmp0(kind, "knob");
-   gboolean selector = !g_strcmp0(kind, "selector") || !g_strcmp0(kind, "enum");
+   gboolean selector = !g_strcmp0(kind, "selector") ||
+      !g_strcmp0(kind, "enum") || !g_strcmp0(kind, "speech");
    GtkWidget *scale =
       gtk_scale_new_with_range(vertical ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL, control->minimum, control->maximum, control->step);
    control->value = scale;
@@ -5408,6 +5436,8 @@ static void routing_compact_add(const char *node_id, unsigned channel, gboolean 
       gtk_widget_set_size_request(control->selector, 92, -1);
       gtk_widget_set_tooltip_text(control->selector, !strcmp(kind, "enum") ?
          "Enum selector: sends the selected string unchanged to the bound backend property" :
+         !strcmp(kind,"speech")?
+         "Five speech threshold presets; emits a normalized numeric value":
          "Numeric selector: labels are display-only; sends integer values");
       gtk_box_pack_start(GTK_BOX(body), control->selector, FALSE, FALSE, 0);
       g_signal_connect(control->selector, "changed", G_CALLBACK(routing_compact_selector_changed), control);
@@ -6697,6 +6727,7 @@ static const struct { const char *id,*label; } routing_control_kinds[]={
    {"vertical","Vertical slider"},
    {"knob","Rotary knob"},
    {"selector","Numeric dropdown"},
+   {"speech","Speech threshold dropdown"},
    {"enum","Enum string dropdown"},
    {"onair","ON AIR indicator"},
    {"gate","Boolean logic gate"},
