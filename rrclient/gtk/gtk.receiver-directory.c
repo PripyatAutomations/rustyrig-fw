@@ -930,9 +930,9 @@ static void directory_changed(const char *event, const char *data, rrconn_t *con
 static void refresh_clicked(GtkButton *button, gpointer unused) {
    (void)button;
    (void)unused;
-   GdkModifierType modifiers = 0;
-   gboolean force = gtk_get_current_event_state(&modifiers) && (modifiers & GDK_SHIFT_MASK);
-   directory_refresh_with_wait(force);
+   /* The explicit button bypasses the disk deadline. Passive periodic checks
+    * are the only HTTP traffic limited to once per provider per 24 hours. */
+   directory_refresh_with_wait(TRUE);
 }
 
 typedef struct {
@@ -1637,8 +1637,8 @@ static gboolean directory_finish_show(gpointer unused) {
    g_signal_connect(favorite_button, "clicked", G_CALLBACK(favorite_clicked), NULL);
    GtkWidget *import = gtk_button_new_with_label("Import JSON…");
    url_button = gtk_button_new_with_label("Copy URL");
-   refresh_button = gtk_button_new_with_label("Refresh list");
-   gtk_widget_set_tooltip_text(refresh_button, "Use cached receivers for one hour; Shift+click forces a mirror refresh");
+   refresh_button = gtk_button_new_with_label("Force Refresh");
+   gtk_widget_set_tooltip_text(refresh_button, "Force-refresh both configured SDR directory feeds; automatic checks are limited to once per provider every 24 hours");
    gtk_box_pack_start(GTK_BOX(buttons), import, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(buttons), url_button, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(buttons), refresh_button, FALSE, FALSE, 0);
