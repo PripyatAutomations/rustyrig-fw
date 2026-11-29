@@ -182,6 +182,34 @@ to the configured launch string. This is an initial, opt-in endpoint generator,
 **not** a distributed graph compiler or live LV2 effect host yet. The
 configured pipeline path remains an indefinitely supported advanced option.
 
+## Server PulseAudio / PipeWire device discovery
+
+Authenticated server admins and owners can request the server machine's
+capture and playback device inventory over RRProtocol:
+
+```text
+/admin audio-devices
+```
+
+The same list appears in GTK **Admin → Audio Devices** for the selected
+server, with a Refresh action and a selectable stable Pulse device ID.
+**Copy selected device ID** copies the device name for a configured rig
+capture/source or playback/sink pipeline. Rows contain direction,
+stable name, description, and current device state. The result is sent as
+structured `talk.cmd=admin`, `talk.target=audio-devices`, with
+`begin`, `row`, and `end` actions; non-admin users are rejected using
+the same local/remote privilege rules as other administration requests.
+Remote forwarding still requires the site's `remote-admin` grant.
+
+The server queries the Pulse compatibility socket using `libpulse`;
+PipeWire-Pulse is supported. It does not spawn a sound server.
+If rrserver runs under a separate system account without a reachable
+Pulse socket, the response explicitly reports that device discovery is
+unavailable. The operation is **read-only**; merely choosing/copying a
+device does not rewrite live rig source/sink pipelines, restart fwdsp,
+or authorize PTT. Live server-side device assignment needs a separate
+verified pipeline-apply operation.
+
 ## Guided client devices and compact controls
 
 Config → **Audio Devices** lets you select multiple stable PulseAudio/PipeWire
