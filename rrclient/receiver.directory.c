@@ -78,6 +78,7 @@ static void receiver_free(gpointer value) {
    g_free(r->antenna);
    g_free(r->hardware);
    g_free(r->grid);
+   g_free(r->profile);
    g_free(r->properties);
    g_free(r->local_state);
    g_free(r->local_reason);
@@ -525,7 +526,14 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
          break;
       }
       receiver_directory_entry_t *r = g_new0(receiver_directory_entry_t, 1);
-      r->driver = "kiwi";
+      char driver_key[128];
+      entry_key(driver_key,prefix,"driver");
+      const char *driver=dict_get(json,driver_key,"kiwi");
+      if(strcmp(driver,"kiwi") && strcmp(driver,"openwebrx")) {
+         g_free(r);
+         continue;
+      }
+      r->driver=!strcmp(driver,"openwebrx")?"openwebrx":"kiwi";
       r->url = entry_field(json, prefix, "url");
       GUri *uri = http_uri(r->url);
 
@@ -550,6 +558,7 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
       r->antenna = entry_field(json, prefix, "antenna");
       r->hardware = entry_field(json, prefix, "sdr_hw");
       r->grid = entry_field(json, prefix, "grid");
+      r->profile = entry_field(json,prefix,"profile");
       r->users = CLAMP(entry_integer(json, prefix, "users", 0), 0, INT_MAX);
       r->users_max = CLAMP(entry_integer(json, prefix, "users_max", 0), 0, INT_MAX);
       /* API opt-in is provider policy, not a display field: reject a
@@ -603,7 +612,7 @@ static GPtrArray *parse(const char *data, size_t length) {
 }
 
 bool receiver_directory_entry_accessible(const receiver_directory_entry_t *r) {
-   return r && r->driver && !strcmp(r->driver, "kiwi") && r->ext_api > 0 && !r->flagged && !r->offline && !r->deleted &&
+   return r && r->driver && (!strcmp(r->driver,"kiwi") || !strcmp(r->driver,"openwebrx")) && r->ext_api > 0 && !r->flagged && !r->offline && !r->deleted &&
           (!r->local_state || !strcmp(r->local_state, "unknown") || !strcmp(r->local_state, "good"));
 }
 
@@ -769,7 +778,7 @@ static void cache_write(void) {
 }
 
 static const char *detail_keys[] = {
-   "name", "location", "contact", "antenna", "hardware", "grid", "low_hz", "high_hz", "ext_api"
+   "name", "location", "contact", "antenna", "hardware", "grid", "profile", "low_hz", "high_hz", "ext_api"
 };
 static bool detail_set(const char *url, const char *key, const char *value, bool live, time_t stamp) {
    if (!cache_db || !url || !key) {
@@ -806,7 +815,8 @@ static void apply_details(receiver_directory_entry_t *r, sqlite3_stmt *statement
       const char *key = (const char *)sqlite3_column_text(statement, 0);
       const char *value = (const char *)sqlite3_column_text(statement, 1);
       char **field = !strcmp(key, "name") ? &r->name : !strcmp(key, "location") ? &r->location : !strcmp(key, "contact") ? &r->contact :
-         !strcmp(key, "antenna") ? &r->antenna : !strcmp(key, "hardware") ? &r->hardware : !strcmp(key, "grid") ? &r->grid : NULL;
+         !strcmp(key, "antenna") ? &r->antenna : !strcmp(key, "hardware") ? &r->hardware :
+         !strcmp(key, "grid") ? &r->grid : !strcmp(key,"profile") ? &r->profile : NULL;
 
       if (field) {
          g_free(*field);
@@ -1191,11 +1201,11 @@ bool receiver_directory_learn(const char *endpoint, dict *fields) {
    char *url = canonical_url(endpoint);
    const char *driver = fields ? dict_get(fields, "driver", "kiwi") : "kiwi";
 
-   if (strcmp(driver, "kiwi")) {
+   if (strcmp(driver, "kiwi") && strcmp(driver,"openwebrx")) {
       g_free(url);
 
       return false;
-   }                            // Needs its own provider adapter.
+   }                            // Only registered receiver adapters are accepted.
    GUri *uri = http_uri(url);
 
    if (!cache_db || !uri || !fields) {
@@ -1217,8 +1227,8 @@ bool receiver_directory_learn(const char *endpoint, dict *fields) {
    bool manual=fields && !g_strcmp0(dict_get(fields,"manual",""),"1");
    char *escaped = json_escape(url);
    char *record = escaped ? (manual ?
-      g_strdup_printf("{\"url\":\"%s\",\"name\":\"Manual Kiwi\",\"ext_api\":1}",escaped) :
-      g_strdup_printf("{\"url\":\"%s\"}",escaped)) : NULL;
+      g_strdup_printf("{\"url\":\"%s\",\"name\":\"Manual SDR\",\"driver\":\"%s\",\"ext_api\":1}",escaped,driver) :
+      g_strdup_printf("{\"url\":\"%s\",\"driver\":\"%s\"}",escaped,driver)) : NULL;
    free(escaped);
 
    if (ok && record) {
