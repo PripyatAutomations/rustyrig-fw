@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 ui.add(dict {kind="dialog";id="editor";label="Routing block / connections";});
-ui.add(dict {kind="entry";id="kind";parent="editor";label="Type (speech / speech-select / control / mixer / oscillator / gate / etc.)";max_length=16;});
-ui.add(dict {kind="entry";id="name";parent="editor";label="Name / speaker sink.client.ID / LV2 factory / modem engine / gate";max_length=95;});
+ui.add(dict {kind="list";id="kind";parent="editor";label="Block / widget type (arrows, PgUp/PgDn, Enter)";height_rows=6;action="select";});
+ui.add(dict {kind="entry";id="name";parent="editor";label="Name / ID (only where needed)";max_length=95;});
+ui.add(dict {kind="list";id="gate_kind";parent="editor";label="Logic gate function";height_rows=3;action="select";});
+ui.add(dict {kind="list";id="modem_engine";parent="editor";label="Modem engine";height_rows=3;action="select";});
 ui.add(dict {kind="entry";id="source";parent="editor";label="Initial audio source (optional)";max_length=63;});
 ui.add(dict {kind="entry";id="option";parent="editor";label="Modem mode / tones / sign ON BG";max_length=23;});
 ui.add(dict {kind="entry";id="sign_on_fg";parent="editor";label="Sign ON FG (RRGGBB)";max_length=7;});
