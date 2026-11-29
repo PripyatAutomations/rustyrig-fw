@@ -71,22 +71,25 @@ void sb_color(int pad, auto id) {
 }
 
 void sb_draw_columns(int slot, int columns, int y, int x, auto row) {
-    if (x >= columns) { return }
-    int pad = y * columns + x + 1
-    auto id = "sb_" + string.str(slot) + "_pad_" + string.str(pad)
-    ui.add(row, "button", id, string.str(pad))
-    sb_color(pad, id)
-    sb_draw_columns(slot, columns, y, x + 1, row)
+    int pad = 0
+    auto id = ""
+    while (x < columns) {
+        pad = y * columns + x + 1
+        id = "sb_" + string.str(slot) + "_pad_" + string.str(pad)
+        ui.add(row, "button", id, string.str(pad))
+        sb_color(pad, id)
+        x++
+    }
 }
-
 void sb_draw_rows(int slot, int columns, int rows, int y, auto pads) {
-    if (y >= rows) { return }
-    auto row = "sb_" + string.str(slot) + "_row_" + string.str(y)
-    ui.add(pads, "row", row, "")
-    sb_draw_columns(slot, columns, y, 0, row)
-    sb_draw_rows(slot, columns, rows, y + 1, pads)
+    auto row = ""
+    while (y < rows) {
+        row = "sb_" + string.str(slot) + "_row_" + string.str(y)
+        ui.add(pads, "row", row, "")
+        sb_draw_columns(slot, columns, y, 0, row)
+        y++
+    }
 }
-
 void sb_show(int slot, int columns, int rows) {
     if (slot < 1 || slot > 8) { return }
     if (columns < 1 || columns > 8) { columns = 4 }
@@ -118,14 +121,15 @@ void sb_show(int slot, int columns, int rows) {
 
 // Walk the eight available soundboard slots, without relying on while loops.
 void sb_restore(int slot) {
-    if (slot > 8) { return }
-    dict info = soundboard.info(slot)
-    if (info != null) {
-        sb_show(slot, info.columns, info.rows)
+    dict info
+    while (slot <= 8) {
+        info = soundboard.info(slot)
+        if (info != null) {
+            sb_show(slot, info.columns, info.rows)
+        }
+        slot++
     }
-    sb_restore(slot + 1)
 }
-
 event script.init {
     sb_restore(1)
 }
@@ -148,62 +152,67 @@ event soundboard.open {
 // Split grid scans by row/column; keeps script call depth well below 64.
 void sb_press_columns(int slot, int columns, int y, int x, auto prefix,
                       auto event_id, bool shift) {
-    if (x >= columns) { return }
-    int pad = y * columns + x + 1
-    if (event_id == prefix + "pad_" + string.str(pad)) {
-        ui.set(prefix + "selected", pad)
-        soundboard.request("select", slot, pad)
-        if (!shift) { soundboard.request("play", slot, pad) }
+    int pad = 0
+    while (x < columns) {
+        pad = y * columns + x + 1
+        if (event_id == prefix + "pad_" + string.str(pad)) {
+            ui.set(prefix + "selected", pad)
+            soundboard.request("select", slot, pad)
+            if (!shift) { soundboard.request("play", slot, pad) }
+        }
+        x++
     }
-    sb_press_columns(slot, columns, y, x + 1, prefix, event_id, shift)
 }
-
 void sb_press_rows(int slot, int columns, int rows, int y, auto prefix,
                    auto event_id, bool shift) {
-    if (y >= rows) { return }
-    sb_press_columns(slot, columns, y, 0, prefix, event_id, shift)
-    sb_press_rows(slot, columns, rows, y + 1, prefix, event_id, shift)
+    while (y < rows) {
+        sb_press_columns(slot, columns, y, 0, prefix, event_id, shift)
+        y++
+    }
 }
-
 void sb_click_slot(int slot, auto event_id, bool shift) {
-    if (slot > 8) { return }
-    auto prefix = "sb_" + string.str(slot) + "_"
-    if (event_id == prefix + "resize") {
-        soundboard.request("size", slot, ui.val(prefix + "columns"), ui.val(prefix + "rows"))
-    }
-    if (event_id == prefix + "select") {
-        soundboard.request("select", slot, ui.val(prefix + "selected"))
-    }
-    if (event_id == prefix + "trigger") {
-        soundboard.request("select", slot, ui.val(prefix + "selected"))
-        soundboard.request("trigger", slot, false)
-        soundboard.request("trigger", slot, true)
-        soundboard.request("trigger", slot, false)
-    }
-    if (event_id == prefix + "assign") {
-        int pad = ui.val(prefix + "selected")
-        auto path = ui.val(prefix + "browser")
-        if (path != null && string.regex(path, "[.](ogg|wav|mp3|OGG|WAV|MP3)$")) {
-            soundboard.request("file", slot, pad, path)
+    auto prefix = ""
+    dict info
+    int pad = 0
+    auto path = ""
+    while (slot <= 8) {
+        prefix = "sb_" + string.str(slot) + "_"
+        if (event_id == prefix + "resize") {
+            soundboard.request("size", slot, ui.val(prefix + "columns"), ui.val(prefix + "rows"))
         }
+        if (event_id == prefix + "select") {
+            soundboard.request("select", slot, ui.val(prefix + "selected"))
+        }
+        if (event_id == prefix + "trigger") {
+            soundboard.request("select", slot, ui.val(prefix + "selected"))
+            soundboard.request("trigger", slot, false)
+            soundboard.request("trigger", slot, true)
+            soundboard.request("trigger", slot, false)
+        }
+        if (event_id == prefix + "assign") {
+            pad = ui.val(prefix + "selected")
+            path = ui.val(prefix + "browser")
+            if (path != null && string.regex(path, "[.](ogg|wav|mp3|OGG|WAV|MP3)$")) {
+                soundboard.request("file", slot, pad, path)
+            }
+        }
+        info = soundboard.info(slot)
+        if (info != null) {
+            sb_press_rows(slot, info.columns, info.rows, 0, prefix, event_id, shift)
+        }
+        slot++
     }
-    dict info = soundboard.info(slot)
-    if (info != null) {
-        sb_press_rows(slot, info.columns, info.rows, 0, prefix, event_id, shift)
-    }
-    sb_click_slot(slot + 1, event_id, shift)
 }
-
 event ui.click {
     sb_click_slot(1, event.id, event.shift)
 }
 
 void sb_close(int slot) {
-    if (slot > 8) { return }
-    ui.destroy("sb_" + string.str(slot) + "_panel")
-    sb_close(slot + 1)
+    while (slot <= 8) {
+        ui.destroy("sb_" + string.str(slot) + "_panel")
+        slot++
+    }
 }
-
 event script.fini {
     sb_close(1)
 }
