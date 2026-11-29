@@ -85,6 +85,7 @@ typedef struct {
    bool capture,started;
    gint route_mask; /* atomic L/R patch bits; zero means disconnected */
    rr_audio_engine_t *mixer; /* created ONLY by an explicit operator patch */
+   unsigned mixer_rate_hz; /* selected clock, persisted per speaker */
    GHashTable *sources; /* decoder stream ID -> 'L'/'R'/'S' */
    int sink_fd;
    GMutex sink_lock;
@@ -1412,6 +1413,23 @@ static char *audio_device_mixer_id(const rr_client_extra_audio_t *ep) {
 static char *audio_device_mixer_key(const rr_client_extra_audio_t *ep) {
    return g_strdup_printf("audio.graph.device.%s.mixer",ep->id);
 }
+static char *audio_device_mixer_rate_key(const rr_client_extra_audio_t *ep) {
+   return g_strdup_printf("audio.graph.device.%s.mixer-rate",ep->id);
+}
+static unsigned audio_device_mixer_rate(rr_client_extra_audio_t *ep) {
+   if(ep->mixer_rate_hz==16000 || ep->mixer_rate_hz==44100 ||
+      ep->mixer_rate_hz==48000) { return ep->mixer_rate_hz; }
+   char *key=audio_device_mixer_rate_key(ep);
+   char *saved=rrclient_database_setting_get(key);
+   unsigned rate=saved?(unsigned)g_ascii_strtoull(saved,NULL,10):0;
+   g_free(saved);g_free(key);
+   if(rate!=16000 && rate!=44100 && rate!=48000) {
+      rate=audio_hq_output_rate();
+   }
+   ep->mixer_rate_hz=rate;
+   return rate;
+}
+
 static char *audio_device_route_key(const rr_client_extra_audio_t *ep,const char *source) {
    char *hash=g_compute_checksum_for_string(G_CHECKSUM_SHA256,source,-1);
    char *key=g_strdup_printf("audio.graph.device.%s.source.%.24s",ep->id,hash);
@@ -1449,7 +1467,7 @@ static bool audio_extra_activate(rr_client_extra_audio_t *ep) {
    ep->started=ep->capture?
       fwdsp_audio_capture_start_rate(ep->id,ep->pipeline,audio_hq_capture_rate(),
          audio_extra_capture_pcm,ep):
-      fwdsp_audio_playback_start_rate(ep->id,ep->pipeline,audio_hq_output_rate());
+      fwdsp_audio_playback_start_rate(ep->id,ep->pipeline,audio_device_mixer_rate(ep));
    if (ep->started && !ep->capture && ep->sink_lock_ready) {
       int fd=fwdsp_processor_dup_input(ep->id);
       g_mutex_lock(&ep->sink_lock);
@@ -1477,7 +1495,7 @@ static bool audio_extra_mixer_enable(rr_client_extra_audio_t *ep) {
       ep->sink_lock_ready=true;
       ep->sink_fd=-1;
    }
-   rr_audio_engine_t *engine=rr_audio_engine_new_rate(audio_hq_output_rate(),
+   rr_audio_engine_t *engine=rr_audio_engine_new_rate(audio_device_mixer_rate(ep),
       audio_extra_mixer_pcm,ep);
    if (!engine) { return false; }
    if (ep->sources) {
@@ -4134,7 +4152,7 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
                if (matched) {
                   g_snprintf(node->rig,sizeof(node->rig),
                      "Independent speaker mixer: %.70s",ep->device);
-                  node->rate_hz=audio_hq_output_rate();
+                  node->rate_hz=audio_device_mixer_rate(ep);
                   node->channels=2;
                   node->sample_format=RR_PCM_S16LE;
                   node->read_only=FALSE;
@@ -4747,6 +4765,22 @@ static void audio_control_request(const rr_event_message_t *message, void *unuse
          if (!ep) { break; }
          char *enabled_key=audio_device_mixer_key(ep);
          if (req->output=='A') {
+            unsigned requested=(unsigned)req->percent;
+            if(requested && requested!=16000 && requested!=44100 &&
+               requested!=48000) { g_free(enabled_key);break; }
+            if(requested && ep->mixer) {
+               /* Existing graph is not re-clocked by a duplicate Add. */
+               g_free(enabled_key);
+               break;
+            }
+            if(requested) {
+               ep->mixer_rate_hz=requested;
+               char *rate_key=audio_device_mixer_rate_key(ep);
+               char value[16];
+               g_snprintf(value,sizeof(value),"%u",requested);
+               rrclient_database_setting_set(rate_key,value);
+               g_free(rate_key);
+            }
             if (audio_extra_mixer_enable(ep)) {
                rrclient_database_setting_set(enabled_key,"true");
                event_emit("client.audio.route.changed",NULL,NULL);
@@ -4837,6 +4871,15 @@ static void audio_submit_control(const rr_audio_control_request_t *req) {
    event_emit_message(&message);
 }
 
+void audio_request_device_mixer_rate(const char *sink_id,unsigned rate) {
+   if(!sink_id || !*sink_id || strlen(sink_id)>=64 ||
+      (rate!=16000 && rate!=44100 && rate!=48000)) { return; }
+   rr_audio_control_request_t req={
+      .kind=RR_AUDIO_CONTROL_DEVICE_MIXER,.output='A',.percent=(int)rate
+   };
+   g_strlcpy(req.stream,sink_id,sizeof(req.stream));
+   audio_submit_control(&req);
+}
 void audio_request_device_mixer(const char *sink_id,const char *source,char action) {
    if (!sink_id || !*sink_id || strlen(sink_id)>=64 ||
        (source && strlen(source)>=96) || !strchr("ADLRSM",action)) { return; }
