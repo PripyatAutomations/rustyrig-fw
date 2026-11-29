@@ -23,6 +23,7 @@ typedef struct {
    bool trigger_high;
 } rr_board_t;
 static rr_board_t boards[RR_SOUNDBOARD_MAX];
+static rr_event_token_t board_request_token;
 typedef struct {
    unsigned slot;
    guint64 generation;
@@ -271,7 +272,10 @@ bool rr_soundboard_get(unsigned slot,rr_soundboard_info_t *info) {
    return true;
 }
 void rr_soundboard_init(void) {
-   event_on_message_domain_token(RR_SOUNDBOARD_EVENT,board_request_core,NULL,"core");
+   if(!board_request_token) {
+      board_request_token=event_on_message_domain_token(
+         RR_SOUNDBOARD_EVENT,board_request_core,NULL,"core");
+   }
    for(unsigned i=1;i<=RR_SOUNDBOARD_MAX;i++) {
       char key[96],*v;
       board_key(key,sizeof(key),i,"enabled");
@@ -306,7 +310,12 @@ void rr_soundboard_init(void) {
    }
 }
 void rr_soundboard_shutdown(void) {
+   if(board_request_token) {
+      event_off_token(board_request_token);
+      board_request_token=0;
+   }
    for(unsigned i=0;i<RR_SOUNDBOARD_MAX;i++) {
       board_stop(&boards[i]);
+      memset(&boards[i].info,0,sizeof(boards[i].info));
    }
 }
