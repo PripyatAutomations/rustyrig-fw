@@ -3601,6 +3601,14 @@ static void routing_soundboard_open_menu(GtkMenuItem *item,gpointer unused) {
       routing_soundboard_panel(slot,FALSE);
    }
 }
+/* Always offer a native setup panel even when an autoloaded script fails. */
+static void routing_soundboard_native_menu(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   unsigned slot=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"soundboard-slot"));
+   if(slot>=1 && slot<=RR_SOUNDBOARD_MAX) {
+      gtk_soundboard_open(slot,FALSE);
+   }
+}
 static gboolean routing_utility_dialog(char kind,unsigned existing);
 static void routing_utility_menu(GtkMenuItem *item,gpointer data) {
    (void)data;
@@ -3656,6 +3664,11 @@ static gboolean routing_common_block_menu(GdkEventButton *event, double x, doubl
             g_signal_connect(open,"activate",
                G_CALLBACK(routing_soundboard_open_menu),NULL);
             gtk_menu_shell_append(GTK_MENU_SHELL(menu),open);
+            GtkWidget *native=gtk_menu_item_new_with_label("Open native soundboard controls…");
+            g_object_set_data(G_OBJECT(native),"soundboard-slot",GUINT_TO_POINTER(slot));
+            g_signal_connect(native,"activate",
+               G_CALLBACK(routing_soundboard_native_menu),NULL);
+            gtk_menu_shell_append(GTK_MENU_SHELL(menu),native);
          }
       }
       if(g_str_has_prefix(n->id,"osc.")) {
