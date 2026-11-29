@@ -788,6 +788,7 @@ static void receiver_snapshot_request(const rr_event_message_t *message, void *u
       dst->deleted = src->deleted;
       dst->favorite = src->favorite;
       dst->missing_upstream = src->missing_upstream;
+      dst->manual = src->manual;
       dst->last_seen = src->last_seen;
       dst->learned_at = src->learned_at;
       dst->state_updated = src->state_updated;
