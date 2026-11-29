@@ -84,6 +84,7 @@ bool audio_soundboard_set_route(const char *id,char route);
 bool audio_soundboard_patch(const char *id,unsigned bus,unsigned mask);
 void audio_soundboard_feed(const char *id,const int16_t *pcm,size_t frames);
 bool audio_soundboard_has_consumer(const char *id);
+bool audio_soundboard_source_present(const char *id);
 /* Core-only utility PCM source output route, no PTT/TX permissions. */
 bool audio_utility_set_pcm_route(const char *id,char route);
 /* Read a validated numeric source on the core event thread. */
