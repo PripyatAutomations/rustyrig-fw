@@ -6,6 +6,7 @@
 
 #include <gtk/gtk.h>
 #include <rrclient/receiver.directory.h>
+#include <rrclient/receiver.sources.h>
 #include <rrclient/receiver.connect.h>
 #include <rrclient/local.bridge.h>
 #include <rrclient/connman.h>
@@ -73,6 +74,7 @@ static void rr_list_zebra_cell(GtkTreeViewColumn *column, GtkCellRenderer *cell,
 extern GtkWidget *main_window, *main_notebook;
 static GtkWidget *directory_page, *search_entry, *accessible_only, *connected_only, *favorites_only, *proxy_bridge, *directory_tree;
 static GtkWidget *directory_status, *directory_details, *refresh_button, *url_button;
+static guint directory_sources_mask=RR_SDR_SOURCE_ALL;
 static GtkWidget *connect_button, *favorite_button;
 static GtkWidget *download_status, *download_spinner;
 static GtkTreeStore *directory_store;
@@ -597,6 +599,9 @@ static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointe
    if (!r) {
       return FALSE;
    }
+   if(!rr_sdr_source_visible(r->driver,r->manual,directory_sources_mask)) {
+      return FALSE;
+   }
    /* The connected group is an unfiltered live-session inventory. */
    GtkTreeIter parent;
    if (gtk_tree_model_iter_parent(model, &parent, iter)) {
@@ -637,6 +642,49 @@ static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointe
    g_free(folded);
 
    return visible;
+}
+
+static void directory_source_toggled(GtkToggleButton *toggle,gpointer unused) {
+   (void)unused;
+   guint flag=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(toggle),"source-flag"));
+   if(gtk_toggle_button_get_active(toggle)) {
+      directory_sources_mask|=flag;
+   } else {
+      directory_sources_mask&=~flag;
+   }
+   rr_sdr_sources_save(directory_sources_mask);
+   if(directory_filter) {
+      gtk_tree_model_filter_refilter(directory_filter);
+   }
+}
+
+static GtkWidget *directory_source_menu(void) {
+   GtkWidget *button=gtk_menu_button_new();
+   gtk_button_set_label(GTK_BUTTON(button),"Directories");
+   gtk_widget_set_tooltip_text(button,"Choose which cached SDR directories are shown");
+   GtkWidget *popover=gtk_popover_new(button);
+   GtkWidget *list=gtk_box_new(GTK_ORIENTATION_VERTICAL,6);
+   gtk_container_set_border_width(GTK_CONTAINER(list),10);
+   const struct { const char *label; guint flag; } sources[]={
+      {"KiwiSDR",RR_SDR_SOURCE_KIWI},
+      {"OpenWebRX / OpenWebRX+",RR_SDR_SOURCE_OPENWEBRX},
+      {"Manual / Local",RR_SDR_SOURCE_MANUAL},
+      {"Other providers",RR_SDR_SOURCE_OTHER}
+   };
+   for(guint i=0;i<G_N_ELEMENTS(sources);i++) {
+      GtkWidget *check=gtk_check_button_new_with_label(sources[i].label);
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(check),
+         (directory_sources_mask & sources[i].flag)!=0);
+      g_object_set_data(G_OBJECT(check),"source-flag",
+         GUINT_TO_POINTER(sources[i].flag));
+      g_signal_connect(check,"toggled",
+         G_CALLBACK(directory_source_toggled),NULL);
+      gtk_box_pack_start(GTK_BOX(list),check,FALSE,FALSE,0);
+   }
+   gtk_container_add(GTK_CONTAINER(popover),list);
+   gtk_widget_show_all(list);
+   gtk_menu_button_set_popover(GTK_MENU_BUTTON(button),popover);
+   return button;
 }
 
 static void filter_changed(GtkWidget *widget, gpointer unused) {
@@ -1476,6 +1524,8 @@ static gboolean directory_finish_show(gpointer unused) {
    gtk_box_pack_start(GTK_BOX(box), search_entry, FALSE, FALSE, 0);
    GtkWidget *filters = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
    gtk_box_pack_start(GTK_BOX(box), filters, FALSE, FALSE, 0);
+   directory_sources_mask=rr_sdr_sources_load();
+   gtk_box_pack_start(GTK_BOX(filters),directory_source_menu(),FALSE,FALSE,0);
    accessible_only = gtk_check_button_new_with_label("Availability");
    gtk_widget_set_tooltip_text(accessible_only,
       "Show only receivers whose directory API policy permits access and which have no known restriction or reported connection failure. This does not guarantee that a receiver is currently online.");
