@@ -1064,3 +1064,17 @@ UUIDs to distinguish identically named resources on linked sites.
 `rrclient/gtk/gtk.matrix.c` is an optional GTK-only Unicode rain widget with
 local opacity, brightness and speed controls. It has no protocol, shared
 client state or browser counterpart; embedding/activation is chosen by its host.
+
+## GTK main-pane resize and Config actions
+
+Config → Settings uses the action order **Save Config · Reload · Compact DB ·
+Backup · Import · Certificates · Toggle Fullscreen**. The actions are kept
+in a horizontally scrollable row, rather than forcing a narrow main notebook
+to grow past its assigned workspace width.
+
+The GTK chat transcript has no fixed 200px height minimum: the vertical chat
+box keeps its input and Send button beneath the flexible scroller. The shared
+workspace reserves 160px of center height when the viewport permits (or half
+the viewport when very small), compressing preferred top/bottom dock sizes
+rather than pushing the chat composer below the visible window. Dock extents
+stored in client.db are unchanged by that temporary allocation constraint.
