@@ -34,7 +34,7 @@ rrclient_curl_cflags := $(shell pkg-config --cflags libcurl sqlite3)
 rrclient_curl_libs := $(shell pkg-config --libs libcurl sqlite3)
 ${BUILD_DIR}/rrclient/receiver.directory.o: extra_cflags += ${rrclient_curl_cflags}
 
-rrclient_objs += audio.o vrig.audio.o vrig.mix.o
+rrclient_objs += audio.o soundboard.o vrig.audio.o vrig.mix.o
 RRCLIENT_PULSE_LIBS := $(shell pkg-config --libs libpulse)
 ${BUILD_DIR}/rrclient/vrig.audio.o: extra_cflags += $(shell pkg-config --cflags libpulse)
 rrclient_objs += recordings.o # Local Ogg/FLAC recording and playback
@@ -132,6 +132,7 @@ gtk_module_objs += gtk/gtk.admin.selection.o # Administrative table selection an
 gtk_module_objs += gtk/gtk.alertdialog.o # alert/error/warning dialogs
 gtk_module_objs += gtk/gtk.graph.o # Shared graph canvas for routing and pipeline editor
 gtk_module_objs += gtk/gtk.audio-routing.o # RX ear routing window
+gtk_module_objs += gtk/gtk.soundboard.o # Colored soundboard pad panels
 gtk_module_objs += gtk/gtk.control-graph.o # Boolean gate block view and wiring
 gtk_module_objs += gtk/gtk.server-routing.o # Remote revisioned server graph configuration editor
 gtk_module_objs += gtk/gtk.modem-terminal.o # Keyboard-mode terminal, streaming TX and key-down timer
