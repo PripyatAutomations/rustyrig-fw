@@ -126,8 +126,10 @@ static void restore_model(const gchar *saved) {
          b->constant=constant;b->level=level;b->x=x;b->y=y;b->sign=sign;
          b->note=sign && g_key_file_get_boolean(k,group,"note",NULL);
          if(b->note) {
-            double w=g_key_file_get_double(k,group,"width",NULL);
-            double h=g_key_file_get_double(k,group,"height",NULL);
+            double w=g_key_file_has_key(k,group,"width",NULL)?
+               g_key_file_get_double(k,group,"width",NULL):220.;
+            double h=g_key_file_has_key(k,group,"height",NULL)?
+               g_key_file_get_double(k,group,"height",NULL):160.;
             b->width=isfinite(w)?CLAMP(w,120.,1200.):220.;
             b->height=isfinite(h)?CLAMP(h,90.,900.):160.;
          }
