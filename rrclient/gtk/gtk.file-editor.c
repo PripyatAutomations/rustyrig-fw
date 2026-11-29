@@ -2226,6 +2226,16 @@ static GtkWidget *client_audio_setup_panel(void) {
    return page;
 }
 
+/* Device instances selected here become real GStreamer/fwdsp graph endpoints.
+ * Keep the selector reusable from Routing > Add > Audio. */
+void gtk_client_audio_setup_open(void) {
+   GtkWidget *window=gtk_window_new(GTK_WINDOW_TOPLEVEL);
+   gtk_window_set_title(GTK_WINDOW(window),"PulseAudio / PipeWire Devices");
+   gtk_window_set_default_size(GTK_WINDOW(window),720,440);
+   gtk_container_add(GTK_CONTAINER(window),client_audio_setup_panel());
+   gtk_widget_show_all(window);
+}
+
 typedef struct {
    GtkWidget *checks[6];
 } compact_db_choices_t;
