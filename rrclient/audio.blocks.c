@@ -1,0 +1,375 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* Persistent utility DSP blocks, single core-thread owner. No GTK or TX.
+ * Each block has an independently routable, initially muted PCM output. */
+#include <rrclient/audio.blocks.h>
+#include <rrclient/audio.processors.h>
+#include <rrclient/audio.h>
+#include <rrclient/database.h>
+#include <librustyaxe/event-bus.h>
+#include <glib.h>
+#include <math.h>
+#include <string.h>
+#include <stdio.h>
+
+typedef struct {
+   rr_audio_utility_info_t info;
+   rr_audio_inline_gate_t gate;
+   rr_audio_limiter_t limiter;
+   rr_audio_switch_t sw;
+   rr_speech_detector_t vad;
+   rr_comfort_noise_t noise;
+   float other[320];
+   bool other_valid;
+} utility_t;
+static utility_t utilities[RR_AUDIO_UTILITY_MAX];
+static rr_event_token_t utility_token;
+static GSource *noise_timer;
+static unsigned recursion_depth;
+static gboolean valid_kind(char kind) {
+   return strchr("GSLVNW",kind)!=NULL;
+}
+static void util_key(char *out,size_t size,unsigned slot,const char *name) {
+   g_snprintf(out,size,"audio.utility.%u.%s",slot,name);
+}
+static void util_save(unsigned slot,const char *name,const char *value) {
+   char key[96];util_key(key,sizeof(key),slot,name);
+   rrclient_database_setting_set(key,value);
+}
+static void util_save_num(unsigned slot,const char *name,float value) {
+   char number[G_ASCII_DTOSTR_BUF_SIZE];
+   g_ascii_formatd(number,sizeof(number),"%.4f",value);
+   util_save(slot,name,number);
+}
+static void util_id(unsigned slot,char *id,size_t size) {
+   g_snprintf(id,size,"proc.utility.%u",slot);
+}
+static float constrain(float x,float lo,float hi) {
+   return isfinite(x)?CLAMP(x,lo,hi):lo;
+}
+static void util_init_slot(unsigned slot,char kind) {
+   utility_t *u=&utilities[slot-1];
+   memset(u,0,sizeof(*u));
+   u->info.active=true;
+   u->info.kind=kind;
+   u->info.route='M';
+   u->info.threshold=-36.f;
+   u->info.offset=15.f;
+   u->info.value=-48.f;
+   rr_audio_inline_gate_init(&u->gate,16000,1,0xbed00000u+slot*109u);
+   rr_audio_limiter_init(&u->limiter,16000,1);
+   rr_audio_switch_init(&u->sw,16000,1);
+   rr_speech_detector_init(&u->vad,16000);
+   rr_comfort_noise_init(&u->noise,16000,1,0xface0000u+slot*17u);
+}
+static bool util_reaches(unsigned current,unsigned target,unsigned depth) {
+   if(current==target) { return true; }
+   if(depth>RR_AUDIO_UTILITY_MAX) { return true; }
+   char id[64];util_id(current,id,sizeof(id));
+   for(unsigned s=1;s<=RR_AUDIO_UTILITY_MAX;s++) {
+      const utility_t *u=&utilities[s-1];
+      if(!u->info.active) { continue; }
+      if(!strcmp(u->info.source_a,id) || !strcmp(u->info.source_b,id)) {
+         if(util_reaches(s,target,depth+1)) { return true; }
+      }
+   }
+   return false;
+}
+static void util_apply(const rr_audio_utility_request_t *r) {
+   if(!r) { return; }
+   unsigned slot=r->slot;
+   if(r->action=='A' && slot==0) {
+      for(unsigned i=1;i<=RR_AUDIO_UTILITY_MAX;i++) {
+         if(!utilities[i-1].info.active) { slot=i;break; }
+      }
+   }
+   if(!slot || slot>RR_AUDIO_UTILITY_MAX) { return; }
+   utility_t *u=&utilities[slot-1];
+   char id[64];util_id(slot,id,sizeof(id));
+   if(r->action=='A') {
+      if(!valid_kind(r->kind) || u->info.active) { return; }
+      if(!audio_local_rx_start(id)) { return; }
+      util_init_slot(slot,r->kind);
+      util_save(slot,"kind",(char[]){r->kind,0});
+      util_save(slot,"route","M");
+   } else if(!u->info.active) {
+      return;
+   } else if(r->action=='D') {
+      audio_local_rx_stop(id);
+      util_save(slot,"kind","");
+      util_save(slot,"input","");
+      util_save(slot,"input_b","");
+      util_save(slot,"control","");
+      memset(u,0,sizeof(*u));
+   } else if(r->action=='I' || r->action=='J') {
+      if(!memchr(r->source,0,sizeof(r->source))) { return; }
+      if(r->action=='J' && u->info.kind!='W') { return; }
+      /* Source identity is validated against a registered upstream PCM
+       * stream when packets arrive; never allow self-links or graph cycles. */
+      unsigned parent=0;char extra=0;
+      if(sscanf(r->source,"proc.utility.%u%c",&parent,&extra)==1 &&
+         parent>=1 && parent<=RR_AUDIO_UTILITY_MAX &&
+         util_reaches(slot,parent,0)) { return; }
+      char *dest=r->action=='I'?u->info.source_a:u->info.source_b;
+      g_strlcpy(dest,r->source,64);
+      if(r->action=='J') { u->other_valid=false; }
+      util_save(slot,r->action=='I'?"input":"input_b",dest);
+   } else if(r->action=='C') {
+      if(!memchr(r->source,0,sizeof(r->source)) ||
+         (r->source[0] && !g_str_has_prefix(r->source,"control."))) { return; }
+      g_strlcpy(u->info.control,r->source,64);
+      util_save(slot,"control",u->info.control);
+   } else if(r->action=='O') {
+      if(!strchr("LRSM",r->route)) { return; }
+      /* Generic source registration uses this same PCM hub. */
+      if(!audio_set_rx_stream_route(id,r->route)) {
+         /* A core-only utility may not be handled by the legacy route
+          * dispatcher; use the dedicated utility route adapter. */
+         extern bool audio_utility_set_pcm_route(const char *,char);
+         if(!audio_utility_set_pcm_route(id,r->route)) { return; }
+      }
+      u->info.route=r->route;
+      util_save(slot,"route",(char[]){r->route,0});
+   } else if(r->action=='P') {
+      if(!memchr(r->property,0,sizeof(r->property)) || !isfinite(r->value)) {
+         return;
+      }
+      if(!strcmp(r->property,"threshold")) {
+         u->info.threshold=constrain(r->value,-80.f,0.f);
+         rr_audio_gate_set(&u->gate.gate,u->info.threshold,
+            u->info.threshold-6.f,5.f,120.f,150.f);
+         util_save_num(slot,"threshold",u->info.threshold);
+      } else if(!strcmp(r->property,"offset")) {
+         u->info.offset=constrain(r->value,3.f,36.f);
+         rr_audio_inline_gate_set_adaptive(&u->gate,true,u->info.offset);
+         util_save_num(slot,"offset",u->info.offset);
+      } else if(!strcmp(r->property,"level")) {
+         u->info.value=constrain(r->value,-100.f,-18.f);
+         rr_comfort_noise_set(&u->noise,u->info.value,80.f);
+         rr_comfort_noise_set(&u->gate.noise,u->info.value,80.f);
+         util_save_num(slot,"level",u->info.value);
+      } else if(!strcmp(r->property,"ceiling")) {
+         u->info.threshold=constrain(r->value,-40.f,0.f);
+         rr_audio_limiter_set(&u->limiter,RR_AUDIO_LIMITER,u->info.threshold,80.f);
+         util_save_num(slot,"ceiling",u->info.threshold);
+      } else if(!strcmp(r->property,"comfort")) {
+         u->info.comfort=r->value>=.5f;
+         u->gate.comfort_enabled=u->info.comfort;
+         util_save(slot,"comfort",u->info.comfort?"1":"0");
+      } else if(!strcmp(r->property,"select")) {
+         u->info.value=constrain(r->value,0.f,1.f);
+         util_save_num(slot,"select",u->info.value);
+      } else {
+         return;
+      }
+   } else {
+      return;
+   }
+   event_emit("client.audio.route.changed",NULL,NULL);
+}
+static void util_request_core(const rr_event_message_t *msg,void *unused) {
+   (void)unused;
+   if(msg && msg->payload && msg->length==sizeof(rr_audio_utility_request_t)) {
+      util_apply(msg->payload);
+   }
+}
+void rr_audio_utility_request(const rr_audio_utility_request_t *r) {
+   if(!r) { return; }
+   event_emit_message(&(rr_event_message_t){
+      .name=RR_AUDIO_UTILITY_EVENT,.payload=r,.length=sizeof(*r)
+   });
+}
+bool rr_audio_utility_get(unsigned slot,rr_audio_utility_info_t *out) {
+   if(!slot || slot>RR_AUDIO_UTILITY_MAX || !out ||
+      !utilities[slot-1].info.active) { return false; }
+   *out=utilities[slot-1].info;
+   return true;
+}
+bool rr_audio_utility_score(const char *id,double *out) {
+   unsigned slot=0;char extra=0;
+   if(!id || !out || sscanf(id,"control.speech.%u%c",&slot,&extra)!=1 ||
+      !slot || slot>RR_AUDIO_UTILITY_MAX) { return false; }
+   utility_t *u=&utilities[slot-1];
+   if(!u->info.active || u->info.kind!='V') { return false; }
+   *out=u->info.score;
+   return true;
+}
+static float util_control(utility_t *u) {
+   double value=0.;
+   if(u->info.control[0] && audio_numeric_source_value(u->info.control,&value)) {
+      return constrain((float)value,0.f,1.f);
+   }
+   return u->info.kind=='S'?-1.f:u->info.value;
+}
+static void util_process(utility_t *u,const char *id,const int16_t *in,
+                         size_t frames) {
+   if(!frames) { return; }
+   float samples[320],other[320],out[320];
+   for(size_t offset=0;offset<frames;offset+=320) {
+      size_t n=MIN((size_t)320,frames-offset);
+      for(size_t i=0;i<n;i++) { samples[i]=(float)in[offset+i]/32768.f; }
+      float control=util_control(u);
+      switch(u->info.kind) {
+         case 'G':
+         case 'S':
+            rr_audio_inline_gate_process(&u->gate,samples,out,n,control);
+            break;
+         case 'L':
+            rr_audio_limiter_process(&u->limiter,samples,out,n);
+            break;
+         case 'V':
+            u->info.score=rr_speech_detector_process(&u->vad,samples,n);
+            memcpy(out,samples,n*sizeof(float));
+            break;
+         case 'W':
+            for(size_t i=0;i<n;i++) { other[i]=u->other_valid?u->other[i]:0.f; }
+            rr_audio_switch_process(&u->sw,samples,other,out,n,control);
+            break;
+         default:
+            return;
+      }
+      int16_t pcm[320];
+      for(size_t i=0;i<n;i++) {
+         pcm[i]=(int16_t)lrintf(constrain(out[i],-1.f,32767.f/32768.f)*32768.f);
+      }
+      audio_local_rx_push_pcm(id,pcm,n);
+   }
+}
+unsigned rr_audio_utility_feed(const char *source,const int16_t *pcm,size_t frames) {
+   if(!source || !pcm || !frames || recursion_depth>=RR_AUDIO_UTILITY_MAX) {
+      return 0;
+   }
+   recursion_depth++;
+   unsigned count=0;
+   for(unsigned s=1;s<=RR_AUDIO_UTILITY_MAX;s++) {
+      utility_t *u=&utilities[s-1];
+      if(!u->info.active || u->info.kind=='N') { continue; }
+      if(u->info.kind=='W' && !strcmp(u->info.source_b,source)) {
+         size_t n=MIN(frames,(size_t)320);
+         for(size_t i=0;i<n;i++) { u->other[i]=(float)pcm[i]/32768.f; }
+         u->other_valid=true;
+      }
+      if(strcmp(u->info.source_a,source)) { continue; }
+      char id[64];util_id(s,id,sizeof(id));
+      util_process(u,id,pcm,frames);
+      count++;
+   }
+   recursion_depth--;
+   return count;
+}
+static gboolean noise_tick(gpointer unused) {
+   (void)unused;
+   if(!audio_enabled) { return G_SOURCE_CONTINUE; }
+   for(unsigned s=1;s<=RR_AUDIO_UTILITY_MAX;s++) {
+      utility_t *u=&utilities[s-1];
+      if(!u->info.active || u->info.kind!='N') { continue; }
+      float out[320];int16_t pcm[320];
+      bool enabled=!u->info.control[0] || util_control(u)>=.5f;
+      rr_comfort_noise_process(&u->noise,out,320,enabled);
+      for(unsigned i=0;i<320;i++) {
+         pcm[i]=(int16_t)lrintf(constrain(out[i],-1.f,32767.f/32768.f)*32768.f);
+      }
+      char id[64];util_id(s,id,sizeof(id));
+      audio_local_rx_push_pcm(id,pcm,320);
+   }
+   return G_SOURCE_CONTINUE;
+}
+void rr_audio_utility_publish(rr_audio_graph_t *graph) {
+   if(!graph) { return; }
+   for(unsigned slot=1;slot<=RR_AUDIO_UTILITY_MAX;slot++) {
+      utility_t *u=&utilities[slot-1];
+      if(!u->info.active) { continue; }
+      char id[64];util_id(slot,id,sizeof(id));
+      if(!rr_audio_graph_add_node(graph,id,RR_AG_PROCESSOR)) { continue; }
+      rr_audio_graph_set_health(graph,id,RR_AG_HEALTHY);
+      rr_audio_graph_set_route(graph,id,u->info.route);
+      if(u->info.source_a[0]) {
+         rr_audio_graph_add_node(graph,u->info.source_a,RR_AG_SOURCE);
+         rr_audio_graph_add_link(graph,u->info.source_a,id,RR_AG_NORMAL);
+      }
+      if(u->info.source_b[0]) {
+         rr_audio_graph_add_node(graph,u->info.source_b,RR_AG_SOURCE);
+         rr_audio_graph_add_link(graph,u->info.source_b,id,RR_AG_NORMAL);
+      }
+      if(u->info.control[0]) {
+         rr_audio_graph_add_node(graph,u->info.control,RR_AG_SOURCE);
+         rr_audio_graph_add_numeric_link(graph,u->info.control,id,0);
+      }
+      if(u->info.route!='M') {
+         rr_audio_graph_add_channel_link(graph,id,"rx.mix",RR_AG_NORMAL,
+            u->info.route=='L'?RR_AG_CHANNEL_LEFT:
+            u->info.route=='R'?RR_AG_CHANNEL_RIGHT:RR_AG_CHANNEL_STEREO);
+      }
+      if(u->info.kind=='V') {
+         char score[64];
+         g_snprintf(score,sizeof(score),"control.speech.%u",slot);
+         rr_audio_graph_add_node(graph,score,RR_AG_SOURCE);
+         rr_audio_graph_set_health(graph,score,RR_AG_HEALTHY);
+      }
+   }
+}
+void rr_audio_utility_init(void) {
+   if(!utility_token) {
+      utility_token=event_on_message_domain_token(
+         RR_AUDIO_UTILITY_EVENT,util_request_core,NULL,"core");
+   }
+   for(unsigned slot=1;slot<=RR_AUDIO_UTILITY_MAX;slot++) {
+      char key[96];util_key(key,sizeof(key),slot,"kind");
+      char *kind=rrclient_database_setting_get(key);
+      if(!kind || !kind[0] || !valid_kind(kind[0])) { g_free(kind);continue; }
+      util_apply(&(rr_audio_utility_request_t){.action='A',.slot=slot,.kind=kind[0]});
+      g_free(kind);
+      const struct { const char *key;char action; } binds[]={
+         {"input",'I'},{"input_b",'J'},{"control",'C'}
+      };
+      for(unsigned i=0;i<G_N_ELEMENTS(binds);i++) {
+         util_key(key,sizeof(key),slot,binds[i].key);
+         char *value=rrclient_database_setting_get(key);
+         if(value && *value) {
+            rr_audio_utility_request_t req={.slot=slot,.action=binds[i].action};
+            g_strlcpy(req.source,value,sizeof(req.source));
+            util_apply(&req);
+         }
+         g_free(value);
+      }
+      util_key(key,sizeof(key),slot,"route");
+      char *route=rrclient_database_setting_get(key);
+      if(route && strchr("LRSM",route[0])) {
+         util_apply(&(rr_audio_utility_request_t){.slot=slot,.action='O',.route=route[0]});
+      }
+      g_free(route);
+      const char *props[]={"threshold","offset","level","ceiling","comfort","select"};
+      for(unsigned i=0;i<G_N_ELEMENTS(props);i++) {
+         util_key(key,sizeof(key),slot,props[i]);
+         char *value=rrclient_database_setting_get(key);
+         if(value && *value) {
+            char *end=NULL;
+            double v=g_ascii_strtod(value,&end);
+            if(end!=value && !*end && isfinite(v)) {
+               rr_audio_utility_request_t req={.action='P',.slot=slot,.value=(float)v};
+               g_strlcpy(req.property,props[i],sizeof(req.property));
+               util_apply(&req);
+            }
+         }
+         g_free(value);
+      }
+   }
+   if(!noise_timer) {
+      noise_timer=g_timeout_source_new(20);
+      g_source_set_callback(noise_timer,noise_tick,NULL,NULL);
+      g_source_attach(noise_timer,rrclient_core_context());
+   }
+}
+void rr_audio_utility_stop(void) {
+   if(noise_timer) {
+      g_source_destroy(noise_timer);
+      g_source_unref(noise_timer);
+      noise_timer=NULL;
+   }
+   for(unsigned slot=1;slot<=RR_AUDIO_UTILITY_MAX;slot++) {
+      if(utilities[slot-1].info.active) {
+         char id[64];util_id(slot,id,sizeof(id));
+         audio_local_rx_stop(id);
+      }
+   }
+   memset(utilities,0,sizeof(utilities));
+}
