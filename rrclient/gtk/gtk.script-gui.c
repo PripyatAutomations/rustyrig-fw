@@ -841,6 +841,35 @@ static void script_gui_command(const rr_event_message_t *message,void *unused) {
       return;
    }
    if(!entry||!entry->widget)return;
+   if(cmd.action==RR_GUI_BACKGROUND) {
+      if(!GTK_IS_BUTTON(entry->widget) || strlen(cmd.value)!=7 ||
+         cmd.value[0]!='#' ||
+         strspn(cmd.value+1,"0123456789abcdefABCDEF")!=6) {
+         return;
+      }
+      /* A private provider per script-owned widget; never allow raw CSS
+       * from scripts to affect other widgets or the whole application. */
+      GtkStyleContext *context=gtk_widget_get_style_context(entry->widget);
+      GtkCssProvider *old=g_object_get_data(G_OBJECT(entry->widget),
+                                            "rr-script-background");
+      if(old) {
+         gtk_style_context_remove_provider(context,GTK_STYLE_PROVIDER(old));
+         g_object_set_data(G_OBJECT(entry->widget),"rr-script-background",NULL);
+      }
+      GtkCssProvider *provider=gtk_css_provider_new();
+      char css[256];
+      g_snprintf(css,sizeof(css),
+         "button {background-image:none;background-color:%s;"
+         "color:white;font-weight:bold;}"
+         "button:hover {background-image:none;background-color:%s;}",
+         cmd.value,cmd.value);
+      gtk_css_provider_load_from_data(provider,css,-1,NULL);
+      gtk_style_context_add_provider(context,GTK_STYLE_PROVIDER(provider),
+                                     GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+      g_object_set_data_full(G_OBJECT(entry->widget),"rr-script-background",
+                             provider,g_object_unref);
+      return;
+   }
    if(cmd.action==RR_GUI_SET) {
       GtkWidget *w=entry->widget;
       if(!strcmp(entry->kind,"filelist"))rr_local_browser_refresh(w);
