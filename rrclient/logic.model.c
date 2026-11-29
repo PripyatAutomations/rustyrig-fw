@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <rrclient/logic.model.h>
 #include <rrclient/audio.h>
+#include <rrclient/audio.blocks.h>
 #include <rrclient/local.modem.h>
 #include <rrclient/sercom.h>
 #include <rrclient/database.h>
@@ -185,6 +186,13 @@ static void register_baseline_sources(rr_control_graph_t *graph) {
       rr_control_graph_source_add(graph,id);
       rr_control_graph_source_set(graph,id,true,false);
    }
+   /* Speech detector COS is a boolean output of the utility block, not
+    * another visual block. Register stable IDs before saved wires reload. */
+   for(unsigned i=1;i<=RR_AUDIO_UTILITY_MAX;i++) {
+      char id[64];g_snprintf(id,sizeof(id),"proc.utility.%u",i);
+      rr_control_graph_source_add(graph,id);
+      rr_control_graph_source_set(graph,id,false,false);
+   }
 }
 
 /* Import the historical GTK-only indicator once. Keep its PTT display
@@ -246,6 +254,10 @@ void rr_logic_signal(const char *name,bool valid,bool high) {
 }
 void rr_logic_reset_sources(void) {
    if (!rr_logic_model) return;
+   for(unsigned i=1;i<=RR_AUDIO_UTILITY_MAX;i++) {
+      char id[64];g_snprintf(id,sizeof(id),"proc.utility.%u",i);
+      rr_control_graph_source_set(rr_logic_model,id,false,false);
+   }
    for (unsigned i = 0; i < RR_SERCOM_VRIG_MAX; i++) {
       char id[64];
       g_snprintf(id, sizeof(id), "vrig%u", i);
