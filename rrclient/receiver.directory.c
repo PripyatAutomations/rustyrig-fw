@@ -518,8 +518,6 @@ static char *profile_summary(dict *json,const char *prefix,int *total) {
       }
       g_snprintf(key,sizeof(key),"%s.id",base);
       const char *id=dict_get(json,key,"");
-      char *safe_name=field(json,"invalid");
-      g_free(safe_name);
       char *valid=g_utf8_make_valid(name,-1);
       for(char *p=valid;*p;p++) {
          if((unsigned char)*p<32 || *p==127) { *p=' '; }
