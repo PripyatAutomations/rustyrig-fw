@@ -2876,6 +2876,7 @@ static unsigned sdr_top;
 static int sdr_span;
 static bool sdr_favorites,sdr_available,sdr_connected,sdr_searching;
 static char sdr_search[128],sdr_notice[256];
+static void sdr_project(void);
 static rrui_form_t *sdr_add_form;
 static void sdr_add_close(void) {
    if(!sdr_add_form) { return; }
