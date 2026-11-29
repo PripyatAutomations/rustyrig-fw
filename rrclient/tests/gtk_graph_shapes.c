@@ -62,16 +62,18 @@ int main(void) {
    guint soundboard_count=0;
    const rr_gtk_graph_port_t *soundboard=
       rr_gtk_graph_soundboard_ports(&soundboard_count);
-   assert(soundboard && soundboard_count==3);
+   assert(soundboard && soundboard_count==4);
    assert(!g_strcmp0(soundboard[0].name,"SELECT") &&
           soundboard[0].signal==RR_GTK_GRAPH_SIGNAL_NUMBER &&
           !soundboard[0].output);
    assert(!g_strcmp0(soundboard[1].name,"TRIGGER") &&
           soundboard[1].signal==RR_GTK_GRAPH_SIGNAL_BOOLEAN &&
           !soundboard[1].output);
-   assert(!g_strcmp0(soundboard[2].name,"MONO OUT") &&
+   assert(!g_strcmp0(soundboard[2].name,"L") &&
           soundboard[2].signal==RR_GTK_GRAPH_SIGNAL_AUDIO &&
           soundboard[2].output);
+   assert(!g_strcmp0(soundboard[3].name,"R") &&
+          soundboard[3].signal==RR_GTK_GRAPH_SIGNAL_AUDIO && soundboard[3].output);
    for(guint i=0;i<soundboard_count;i++) {
       assert(soundboard[i].x>0 && soundboard[i].x<RR_GTK_GRAPH_NODE_W);
       assert(soundboard[i].y>0 && soundboard[i].y<RR_GTK_GRAPH_NODE_H);
