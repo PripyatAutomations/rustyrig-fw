@@ -21,17 +21,19 @@ static double resource_health_number(const char *description, const char *label)
    return (tail == p || (!g_ascii_isdigit(*p) && *p != '.')) ? -1 : value;
 }
 
-/* Optional profiling is an intentional build choice, not failed telemetry.
- * The server emits state="disabled" for unavailable profiling features;
- * keep those rows visible but exclude them from failure counts and alerts. */
+/* Older servers reported intentionally disabled optional profiling as
+ * Unavailable. Recognize the explicit descriptor, not the generic state,
+ * so genuine counter failures remain warnings. */
 static gboolean resource_health_profiling_disabled(const char *name,const char *state,
    const char *details) {
-   if(!state || g_ascii_strcasecmp(state,"disabled")) { return FALSE; }
-   return (name && (!g_strcmp0(name,"Catalog profiling") ||
-                   !g_strcmp0(name,"Event dispatch"))) ||
-      (details && (strstr(details,"features.profiling") ||
-                   strstr(details,"profiling is disabled") ||
-                   strstr(details,"timing is disabled")));
+   (void)name;
+   if(state && !g_ascii_strcasecmp(state,"Disabled")) { return TRUE; }
+   if(!details) { return FALSE; }
+   char *normalized=g_ascii_strdown(details,-1);
+   gboolean disabled=strstr(normalized,"features.profiling") &&
+      strstr(normalized,"disabled");
+   g_free(normalized);
+   return disabled;
 }
 
 static void resource_health_raise(unsigned *severity, GString *reasons, unsigned level, const char *reason) {
@@ -349,7 +351,9 @@ static void resource_health_performance(GtkTreeIter *source, gboolean available,
       }
       resource_set_string(&dst, NAME, name);
       resource_set_string(&dst, KIND, kind);
-      resource_set_string(&dst, STATE, state);
+      resource_set_string(&dst, STATE,
+         resource_health_profiling_disabled(name,state,details) ?
+         "Disabled" : state);
       resource_set_string(&dst, DETAILS, details);
       /* Mirrored diagnostics are read-only: no commands or stale remote resource bindings should be inherited from source rows. */
       ++index;
