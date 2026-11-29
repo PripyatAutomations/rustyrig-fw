@@ -2888,6 +2888,7 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
    routing_effect_draw(cr);
    routing_serial_draw(cr);
    if(routing_logic_visible)rr_logic_canvas_draw(cr);
+   soundboard_trigger_draw(cr);
    onair_draw(cr);
    routing_marquee_draw(cr);
 
@@ -8058,6 +8059,21 @@ static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, 
       return TRUE;
    }
 
+   if(event->button==GDK_BUTTON_PRIMARY &&
+      (event->type==GDK_BUTTON_PRESS || event->type==GDK_2BUTTON_PRESS)) {
+      gint slot=soundboard_trigger_hit(gx,gy);
+      if(slot>0) {
+         if(event->type==GDK_2BUTTON_PRESS) {
+            soundboard_trigger_store((unsigned)slot,"");
+         } else {
+            soundboard_trigger_drag=slot;
+            soundboard_trigger_x=gx;
+            soundboard_trigger_y=gy;
+         }
+         return TRUE;
+      }
+   }
+
    if (event->type==GDK_BUTTON_PRESS && group_begin(gx,gy,event->state)) {
       return TRUE;
    }
@@ -8325,6 +8341,11 @@ static gboolean routing_graph_motion(GtkWidget *widget, GdkEventMotion *event, g
    (void)widget;
    (void)unused;
 
+   if(soundboard_trigger_drag>0) {
+      graph_pointer(event->x,event->y,&soundboard_trigger_x,&soundboard_trigger_y);
+      graph_canvas_update_size();
+      return TRUE;
+   }
    if (graph_marquee_active) {
       graph_marquee_x1 = (event->x - graph_offset_x) / MAX(.01, graph_scale);
       graph_marquee_y1 = (event->y - graph_offset_y) / MAX(.01, graph_scale);
@@ -8507,6 +8528,17 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
    (void)widget;
    (void)unused;
 
+   if(soundboard_trigger_drag>0 && event->button==GDK_BUTTON_PRIMARY) {
+      double gx,gy;
+      char source[64];
+      if(graph_pointer(event->x,event->y,&gx,&gy) &&
+         rr_logic_canvas_output_at(gx,gy,source,sizeof(source))) {
+         soundboard_trigger_store((unsigned)soundboard_trigger_drag,source);
+      }
+      soundboard_trigger_drag=-1;
+      graph_canvas_update_size();
+      return TRUE;
+   }
    if (graph_marquee_active && event->button == GDK_BUTTON_PRIMARY) {
       graph_marquee_x1 = (event->x - graph_offset_x) / MAX(.01, graph_scale);
       graph_marquee_y1 = (event->y - graph_offset_y) / MAX(.01, graph_scale);
@@ -9482,6 +9514,8 @@ void gtk_audio_graph_present(void) {
       gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroller), GTK_POLICY_NEVER, GTK_POLICY_NEVER);
       graph_canvas = gtk_drawing_area_new();
       rr_logic_canvas_init(routing_logic_source_position,routing_logic_attach_onair,graph_canvas);
+      soundboard_trigger_restore();
+      g_timeout_add(60,soundboard_trigger_poll,NULL);
       rr_logic_canvas_set_selected_cb(routing_logic_selected,NULL);
       gtk_widget_set_can_focus(graph_canvas, TRUE);
       g_signal_connect(graph_canvas, "key-press-event", G_CALLBACK(routing_marks_key), NULL);
@@ -9709,6 +9743,7 @@ static void routing_live_changed(const char *event, const char *data, rrconn_t *
    (void)connection;
    (void)unused;
 
+   soundboard_trigger_restore();
    /* Refresh the GUI-owned control-port catalog after a worker is added, removed or rebound. Only view metadata is inspected on GTK. */
    if (graph_page && graph_canvas && gtk_widget_get_mapped(graph_page)) {
       routing_effect_refresh();
