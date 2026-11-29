@@ -349,7 +349,7 @@ gboolean rr_logic_note_set_text(const char *id,const char *text) {
       !g_utf8_validate(text,-1,NULL)) { return FALSE; }
    for(const char *p=text;*p;p=g_utf8_next_char(p)) {
       gunichar ch=g_utf8_get_char(p);
-      if(g_unichar_iscntrl(ch) && ch!='\\n' && ch!='\\t') { return FALSE; }
+      if(g_unichar_iscntrl(ch) && ch!='\n' && ch!='\t') { return FALSE; }
    }
    g_strlcpy(b->label,text,sizeof(b->label));
    rr_logic_save();
