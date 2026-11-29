@@ -53,10 +53,12 @@ static void util_init_slot(unsigned slot,char kind) {
    u->info.active=true;
    u->info.kind=kind;
    u->info.route='M';
-   u->info.threshold=-36.f;
+   u->info.threshold=kind=='S'?.6f:kind=='L'?-1.f:-36.f;
    u->info.offset=15.f;
-   u->info.value=-48.f;
+   u->info.value=kind=='W'?0.f:-48.f;
+   u->info.adaptive=true;
    rr_audio_inline_gate_init(&u->gate,16000,1,0xbed00000u+slot*109u);
+   if(kind=='S') { rr_audio_squelch_set(&u->gate.gate,.6f,.4f); }
    rr_audio_limiter_init(&u->limiter,16000,1);
    rr_audio_switch_init(&u->sw,16000,1);
    rr_speech_detector_init(&u->vad,16000);
@@ -135,9 +137,15 @@ static void util_apply(const rr_audio_utility_request_t *r) {
          return;
       }
       if(!strcmp(r->property,"threshold")) {
-         u->info.threshold=constrain(r->value,-80.f,0.f);
-         rr_audio_gate_set(&u->gate.gate,u->info.threshold,
-            u->info.threshold-6.f,5.f,120.f,150.f);
+         if(u->info.kind=='S') {
+            u->info.threshold=constrain(r->value,.05f,1.f);
+            rr_audio_squelch_set(&u->gate.gate,u->info.threshold,
+               MAX(.00001f,u->info.threshold-.2f));
+         } else {
+            u->info.threshold=constrain(r->value,-80.f,0.f);
+            rr_audio_gate_set(&u->gate.gate,u->info.threshold,
+               u->info.threshold-6.f,5.f,120.f,150.f);
+         }
          util_save_num(slot,"threshold",u->info.threshold);
       } else if(!strcmp(r->property,"offset")) {
          u->info.offset=constrain(r->value,3.f,36.f);
@@ -150,8 +158,18 @@ static void util_apply(const rr_audio_utility_request_t *r) {
          util_save_num(slot,"level",u->info.value);
       } else if(!strcmp(r->property,"ceiling")) {
          u->info.threshold=constrain(r->value,-40.f,0.f);
-         rr_audio_limiter_set(&u->limiter,RR_AUDIO_LIMITER,u->info.threshold,80.f);
+         rr_audio_limiter_set(&u->limiter,(rr_audio_limit_mode_t)u->info.limiter_mode,
+            u->info.threshold,80.f);
          util_save_num(slot,"ceiling",u->info.threshold);
+      } else if(!strcmp(r->property,"mode")) {
+         u->info.limiter_mode=(unsigned)constrain(r->value,0.f,2.f);
+         rr_audio_limiter_set(&u->limiter,(rr_audio_limit_mode_t)u->info.limiter_mode,
+            u->info.threshold,80.f);
+         util_save_num(slot,"mode",(float)u->info.limiter_mode);
+      } else if(!strcmp(r->property,"adaptive")) {
+         u->info.adaptive=r->value>=.5f;
+         rr_audio_inline_gate_set_adaptive(&u->gate,u->info.adaptive,u->info.offset);
+         util_save(slot,"adaptive",u->info.adaptive?"1":"0");
       } else if(!strcmp(r->property,"comfort")) {
          u->info.comfort=r->value>=.5f;
          u->gate.comfort_enabled=u->info.comfort;
@@ -341,7 +359,7 @@ void rr_audio_utility_init(void) {
          util_apply(&(rr_audio_utility_request_t){.slot=slot,.action='O',.route=route[0]});
       }
       g_free(route);
-      const char *props[]={"threshold","offset","level","ceiling","comfort","select"};
+      const char *props[]={"threshold","offset","level","ceiling","mode","adaptive","comfort","select"};
       for(unsigned i=0;i<G_N_ELEMENTS(props);i++) {
          util_key(key,sizeof(key),slot,props[i]);
          char *value=rrclient_database_setting_get(key);
