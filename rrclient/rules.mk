@@ -277,8 +277,8 @@ endif
 GTK_CFLAGS := ${GTK_MODULE_CFLAGS} ${VTE_CFLAGS} $(shell pkg-config --cflags libpulse)
 GTK_LDFLAGS := $(shell pkg-config --libs gtk+-3.0 libpulse) ${VTE_LIBS} $(RRCLIENT_UI_LIBS) -lm
 ifeq (${USE_GSTREAMER},true)
-GTK_CFLAGS += $(shell pkg-config --cflags gstreamer-1.0) -DRR_HAVE_GSTREAMER=1
-GTK_LDFLAGS += $(shell pkg-config --libs gstreamer-1.0)
+GTK_CFLAGS += $(shell pkg-config --cflags gstreamer-1.0 gstreamer-pbutils-1.0) -DRR_HAVE_GSTREAMER=1
+GTK_LDFLAGS += $(shell pkg-config --libs gstreamer-1.0 gstreamer-pbutils-1.0)
 endif
 
 # Generate a catalog of literal log subsystems for the GTK level composer.
