@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Soundboard control panel: UI is script-defined; decoding and routing stay in C.
-// /soundboard opens the panel. Existing GTK colored panel remains available.
+// Routing > Add > Audio > Soundboard opens the panel.
 // Soundboard slots and pad numbers are 1-based.
 int sb_current() {
     return ui.val("sb_board")
@@ -55,7 +55,7 @@ event script.init {
     ui.hide("sb_panel")
 }
 
-event routing.soundboard.open {
+event soundboard.open {
     ui.set("sb_board", event.slot)
     sb_open()
 }
