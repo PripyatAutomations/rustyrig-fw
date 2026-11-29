@@ -11,12 +11,6 @@ rrclient: Finish remote controls (brightness etc)
 [Audio rooms]
 * Implement rooms without VFO but mixed audio bus and PTT for audio chats
 
-[Floating panels]
-* go to the position they were at when dropped into a side panel
-
-[side panels]
-* double clicking the divider line makes them snap to minimal width/height as appropriate to fit all
-
 [VFO widget]
 * mini view mode; same stuff just much smaller until double clicked
 * get rid of borders around 
@@ -49,23 +43,13 @@ rrclient: Finish remote controls (brightness etc)
   - Later expose the generic widget through RustyScript for custom editors.
   - Resume by defining the common model/API and extracting pure graph logic,
     then migrate TUI and GTK in small testable passes. Design only for now.
-* fix disconnecting lines (esp tx.mix -> tx.transport)
-* make effects and controls selectable in group (shift/ctrl)
-* Resampler block(s) for TX, like RX, so we can downsample if need
 * Make streaming TX codecs take 44.1/48khz and downsample as needed
 * On adding new modem/effect/control, keep the new item(s) selected, ready to drop by clicking
-* Allow chaining effects
 * Add visibility toggles for Annotations, Serial, Audio, Controls and PTT,
   hiding each category's blocks and associated wiring
   - replace +Control/Effect/Modem text buttons with 
     an icon (matching the layer toggle) with a red plus overlaid
     in a corner
-* Allow connections to multiple input pins from one output
-* Make *all* blocks keep position and restore on restart
-
-[Explorer]
-* Cluster Health
-  - Need to make disabled profiling not show as warning state
 
 rrserver: Confirm Enable Password user flag
    - disable passwd login after first auth by default
