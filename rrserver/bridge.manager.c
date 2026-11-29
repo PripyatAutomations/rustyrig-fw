@@ -1661,7 +1661,9 @@ static bool websdr_autoroom_name(const char *room) {
    return true;
 }
 
-static struct bridge_child *websdr_create(const char *driver, const char *host, unsigned port, const char *room) {
+static struct bridge_child *websdr_create(const char *driver, const char *host,
+                                          unsigned port,bool secure,const char *profile,
+                                          const char *room) {
    unsigned temporary = 0;
 
    for (struct bridge_child *b = children ; b ; b = b->next) {
@@ -1682,6 +1684,10 @@ static struct bridge_child *websdr_create(const char *driver, const char *host, 
    runtime_setting(alias, "driver", driver);
    runtime_setting(alias, "host", host);
    runtime_setting(alias, "port", number);
+   runtime_setting(alias, "secure", secure ? "true":"false");
+   if(profile && *profile) {
+      runtime_setting(alias,"profile",profile);
+   }
    rr_server_rig_t *radio = rr_rig_registry_add(rig.rigs, uuid, alias, host, &type);
 
    if (!radio) {
@@ -1701,8 +1707,9 @@ static struct bridge_child *websdr_create(const char *driver, const char *host, 
    if (user_agent && (strpbrk(user_agent, "\r\n") || strlen(user_agent) > 384)) {
       user_agent = NULL;
    }
-   char *contents = g_strdup_printf("[bridge]\nmodules = %s\nuser-agent = %s\n[bridge:%s]\ndriver = %s\nhost = %s\nport = %u\n", modules ? modules : "auto",
-      user_agent ? user_agent : "", alias, driver, host, port);
+   char *contents = g_strdup_printf("[bridge]\nmodules = %s\nuser-agent = %s\n[bridge:%s]\ndriver = %s\nhost = %s\nport = %u\nsecure = %s\nprofile = %s\n",
+      modules ? modules : "auto",user_agent ? user_agent : "",alias,driver,
+      host,port,secure?"true":"false",profile?profile:"");
    bool file_ok = fd >= 0 && write(fd, contents, strlen(contents)) == (ssize_t) strlen(contents);
 
    if (fd >= 0) {
@@ -1736,10 +1743,14 @@ static bool websdr_save(struct bridge_child *b) {
       return false;
    }
    const char *host = rrp_bridge_config_get(b->name, "host"), *port = rrp_bridge_config_get(b->name, "port");
+   const char *secure=rrp_bridge_config_get(b->name,"secure");
+   const char *profile=rrp_bridge_config_get(b->name,"profile");
    const char *roster = cfg_get("bridge.instances");
    char *names = g_strdup_printf("%s %s", roster ? roster : "", b->name);
    char *updated =
-      g_strdup_printf("%s\n[bridge]\ninstances = %s\n[bridge:%s]\ndriver = %s\nhost = %s\nport = %s\n", old, names, b->name, b->driver, host, port);
+      g_strdup_printf("%s\n[bridge]\ninstances = %s\n[bridge:%s]\ndriver = %s\nhost = %s\nport = %s\nsecure = %s\nprofile = %s\n",
+      old,names,b->name,b->driver,host,port,secure?secure:"false",
+      profile?profile:"");
    bool ok = g_file_set_contents(config_path, updated, -1, NULL);
 
    if (ok) {
