@@ -1306,6 +1306,94 @@ static gboolean directory_populate_idle(gpointer unused) {
    return G_SOURCE_REMOVE;
 }
 
+static void add_sdr_clicked(GtkButton *button,gpointer unused) {
+   (void)button;(void)unused;
+   GtkWidget *parent=directory_page?gtk_widget_get_toplevel(directory_page):main_window;
+   GtkWidget *dialog=gtk_dialog_new_with_buttons("Add Kiwi SDR",
+      GTK_IS_WINDOW(parent)?GTK_WINDOW(parent):NULL,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Cancel",GTK_RESPONSE_CANCEL,"_Add SDR",GTK_RESPONSE_ACCEPT,NULL);
+   GtkWidget *grid=gtk_grid_new();
+   gtk_grid_set_row_spacing(GTK_GRID(grid),7);
+   gtk_grid_set_column_spacing(GTK_GRID(grid),10);
+   gtk_container_set_border_width(GTK_CONTAINER(grid),12);
+   gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dialog))),
+      grid,TRUE,TRUE,0);
+   GtkWidget *url=gtk_entry_new(),*name=gtk_entry_new();
+   GtkWidget *username=gtk_entry_new(),*password=gtk_entry_new();
+   GtkWidget *proxy=gtk_combo_box_text_new();
+   GtkWidget *connect=gtk_check_button_new_with_label("Connect after adding");
+   gtk_entry_set_placeholder_text(GTK_ENTRY(url),"http://receiver.example:8073");
+   gtk_entry_set_placeholder_text(GTK_ENTRY(name),"Optional receiver name");
+   gtk_entry_set_placeholder_text(GTK_ENTRY(username),"Optional display/identifier");
+   gtk_entry_set_visibility(GTK_ENTRY(password),FALSE);
+   gtk_entry_set_input_purpose(GTK_ENTRY(password),GTK_INPUT_PURPOSE_PASSWORD);
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(proxy),"local","Local rrbridge");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(proxy),"remote","Proxy via connected rrserver");
+   gtk_combo_box_set_active(GTK_COMBO_BOX(proxy),
+      proxy_bridge && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(proxy_bridge))?1:0);
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(connect),TRUE);
+   GtkWidget *fields[]={url,name,username,password,proxy,connect};
+   const char *labels[]={"Kiwi URL","Name","User / identifier","Password",
+                          "Bridge",""};
+   for(unsigned i=0;i<G_N_ELEMENTS(fields);i++) {
+      if(*labels[i]) {
+         GtkWidget *label=gtk_label_new(labels[i]);
+         gtk_widget_set_halign(label,GTK_ALIGN_END);
+         gtk_grid_attach(GTK_GRID(grid),label,0,(gint)i,1,1);
+      }
+      gtk_grid_attach(GTK_GRID(grid),fields[i],1,(gint)i,1,1);
+   }
+   GtkWidget *notice=gtk_label_new(
+      "Password is held only for this client session.\n"
+      "Authenticated Kiwi receivers require Local rrbridge.");
+   gtk_label_set_xalign(GTK_LABEL(notice),0.);
+   gtk_grid_attach(GTK_GRID(grid),notice,0,6,2,1);
+   gtk_widget_show_all(dialog);
+   while(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
+      rr_receiver_manual_add_t req={0};
+      const char *entered=gtk_entry_get_text(GTK_ENTRY(url));
+      const char *selected=gtk_combo_box_get_active_id(GTK_COMBO_BOX(proxy));
+      GUri *parsed=g_uri_parse(entered,G_URI_FLAGS_NONE,NULL);
+      gboolean valid=parsed && g_uri_get_host(parsed) &&
+         *g_uri_get_host(parsed) && !g_uri_get_userinfo(parsed) &&
+         (!g_ascii_strcasecmp(g_uri_get_scheme(parsed),"http") ||
+          !g_ascii_strcasecmp(g_uri_get_scheme(parsed),"https"));
+      if(parsed) { g_uri_unref(parsed); }
+      if(!valid || strlen(entered)>=sizeof(req.url) ||
+         strlen(gtk_entry_get_text(GTK_ENTRY(name)))>=sizeof(req.name) ||
+         strlen(gtk_entry_get_text(GTK_ENTRY(username)))>=sizeof(req.username) ||
+         strlen(gtk_entry_get_text(GTK_ENTRY(password)))>=sizeof(req.password)) {
+         gtk_label_set_text(GTK_LABEL(notice),"Enter a valid HTTP(S) Kiwi URL and shorter field values.");
+         continue;
+      }
+      req.proxy=selected && !strcmp(selected,"remote");
+      req.connect=gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(connect));
+      if(req.proxy && !proxy_server_online()) {
+         gtk_label_set_text(GTK_LABEL(notice),"Select an online rrserver or use Local rrbridge.");
+         continue;
+      }
+      if(req.proxy && *gtk_entry_get_text(GTK_ENTRY(password))) {
+         gtk_label_set_text(GTK_LABEL(notice),
+            "Proxy credential forwarding isn't supported yet. Choose Local rrbridge.");
+         continue;
+      }
+      g_strlcpy(req.url,entered,sizeof(req.url));
+      g_strlcpy(req.name,gtk_entry_get_text(GTK_ENTRY(name)),sizeof(req.name));
+      g_strlcpy(req.username,gtk_entry_get_text(GTK_ENTRY(username)),sizeof(req.username));
+      g_strlcpy(req.password,gtk_entry_get_text(GTK_ENTRY(password)),sizeof(req.password));
+      if(req.connect && !req.proxy) { gtk_chat_room_add("&local-sdr"); }
+      event_emit_message(&(rr_event_message_t){
+         .name=RR_RECEIVER_MANUAL_ADD_EVENT,.payload=&req,.length=sizeof(req)
+      });
+      memset(&req,0,sizeof(req));
+      gtk_label_set_text(GTK_LABEL(directory_status),
+         "Manual Kiwi SDR add request submitted.");
+      break;
+   }
+   gtk_widget_destroy(dialog);
+}
+
 static gboolean directory_finish_show(gpointer unused) {
    (void)unused;
 
@@ -1417,6 +1505,9 @@ static gboolean directory_finish_show(gpointer unused) {
    gtk_box_pack_start(GTK_BOX(box), directory_status, FALSE, FALSE, 0);
    GtkWidget *buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
    gtk_box_pack_start(GTK_BOX(box), buttons, FALSE, FALSE, 0);
+   GtkWidget *add_sdr=gtk_button_new_with_label("Add SDR…");
+   gtk_box_pack_start(GTK_BOX(buttons),add_sdr,FALSE,FALSE,0);
+   g_signal_connect(add_sdr,"clicked",G_CALLBACK(add_sdr_clicked),NULL);
    connect_button = gtk_button_new_with_label("Connect");
    favorite_button = gtk_button_new_with_label("Add to favorites");
    gtk_widget_set_tooltip_text(connect_button, "Connect to the SDR using the selected local or rrserver bridge policy");
