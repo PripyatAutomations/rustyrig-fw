@@ -94,6 +94,10 @@ defconfig_t defcfg[] = {
       "receiver-directory.url", "https://cdn.aethersdr.com/kiwi.json", "Temporary HTTPS receiver directory mirror; empty disables fetching"
    },
    {
+      "receiver-directory.openwebrx-url", "",
+      "Optional OpenWebRX schema-1 HTTPS JSON catalog; empty keeps only the offline cache until an approved feed is configured"
+   },
+   {
       "receiver-directory.cache", "", "Local directory cache file; empty uses the user cache directory"
    },
    {
