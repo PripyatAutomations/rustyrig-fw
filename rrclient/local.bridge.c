@@ -1690,6 +1690,15 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
       char *combined=g_strconcat(text,extra,NULL);
       g_free(text);g_free(extra);text=combined;
    }
+   if(!strcmp(driver,"openwebrx") && manual_entry && manual_entry->profile &&
+      *manual_entry->profile &&
+      strspn(manual_entry->profile,
+         "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-|.") ==
+      strlen(manual_entry->profile)) {
+      char *extra=g_strdup_printf("profile=%s\n",manual_entry->profile);
+      char *combined=g_strconcat(text,extra,NULL);
+      g_free(text);g_free(extra);text=combined;
+   }
    bool written = g_file_set_contents(config, text, -1, NULL);
    g_free(text);
    g_uri_unref(uri);
