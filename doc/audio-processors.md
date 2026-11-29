@@ -302,10 +302,10 @@ audio it actually passed. With CNG enabled, its `rr_audio_inline_gate_t`
 tracks open-gate PCM power using a 1.2-second smoothing time, holds the value
 when closed, and targets **15 dB below recent input RMS** by default. The
 offset is configurable from 3 to 36 dB. The generator compensates for its
-own low-pass shaping and caps its amplitude at -18 dBFS by default; this is a
-safety ceiling, *not* the usual operating noise level. If no valid history
-exists yet, it uses the existing configured static level. CNG always remains
-an opt-in feature.
+own low-pass shaping and caps adaptive amplitude at -18 dBFS by default;
+that safety ceiling is independently configurable and is *not* the usual
+operating noise level. Before valid history exists, or if adaptation is
+disabled, the static level defaults to -48 dBFS. CNG always remains opt-in.
 
 A new `rr_audio_limiter_t` offers three modes: linked stereo instantaneous
 sample-peak limiting with configurable release, hard clipping, and a smooth
