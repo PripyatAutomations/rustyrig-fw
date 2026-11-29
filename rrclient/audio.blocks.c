@@ -306,11 +306,13 @@ void rr_audio_utility_publish(rr_audio_graph_t *graph) {
       rr_audio_graph_set_route(graph,id,u->info.route);
       if(u->info.source_a[0]) {
          rr_audio_graph_add_node(graph,u->info.source_a,RR_AG_SOURCE);
-         rr_audio_graph_add_link(graph,u->info.source_a,id,RR_AG_NORMAL);
+         rr_audio_graph_add_port_link(graph,u->info.source_a,id,
+            RR_AG_NORMAL,RR_AG_CHANNEL_LEFT,RR_AG_CHANNEL_LEFT);
       }
       if(u->info.source_b[0]) {
          rr_audio_graph_add_node(graph,u->info.source_b,RR_AG_SOURCE);
-         rr_audio_graph_add_link(graph,u->info.source_b,id,RR_AG_NORMAL);
+         rr_audio_graph_add_port_link(graph,u->info.source_b,id,
+            RR_AG_NORMAL,RR_AG_CHANNEL_LEFT,RR_AG_CHANNEL_RIGHT);
       }
       if(u->info.control[0]) {
          rr_audio_graph_add_node(graph,u->info.control,RR_AG_SOURCE);
