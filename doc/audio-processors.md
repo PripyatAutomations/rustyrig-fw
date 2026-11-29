@@ -233,6 +233,27 @@ radio/SDR/effect mix graph. The default
 unless the Audio Devices editor explicitly chooses Generated mode.
 
 
+### New patchbay utility processors
+
+The GTK-free `audio.processors` module now implements the first DSP
+building blocks for a speech-likelihood detector, an RMS-triggered noise gate,
+an externally controlled squelch sharing the same gain envelope, and a
+hysteretic/crossfaded A/B audio switch. Its functions take native interleaved
+float PCM and operate without GTK. The detector's four categories are heuristic
+signal levels, **not** calibrated speech probabilities or a trained VAD.
+
+`Misc → Note` is a new graph annotation built on persisted sign metadata,
+with no input or output pins. Notes use the existing sign edit and positioning
+machinery; their default appearance is a yellow annotation.
+
+**Implementation status:** these processor algorithms have regression
+assertions, but the live DSP routing graph still needs persistent processor
+instances, typed pins, control wiring and block property dialogs before
+Noise Gate, Squelch, Speech Gate or A/B Switch can be added as runnable
+patchbay nodes. PulseAudio device blocks likewise still need their graph
+instance and picker UI. Do not mistake this algorithm implementation for
+live patchbay integration.
+
 ### Comfort noise and squelch
 
 The GTK-independent `rrclient/audio.processors.c` now contains a reusable
