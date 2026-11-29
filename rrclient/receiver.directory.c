@@ -509,7 +509,10 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
       return NULL;
    }
 
-   if (integer(json, "schema", -1) != 1 || strcmp(dict_get(json, "provider", "kiwi"), "kiwi") || !strstr(data, "\"receivers\"")) {
+   const char *provider=dict_get(json,"provider","kiwi");
+   if (integer(json, "schema", -1) != 1 ||
+      (strcmp(provider,"kiwi") && strcmp(provider,"openwebrx")) ||
+      !strstr(data, "\"receivers\"")) {
       dict_free(json);
 
       return NULL;
@@ -528,7 +531,7 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
       receiver_directory_entry_t *r = g_new0(receiver_directory_entry_t, 1);
       char driver_key[128];
       entry_key(driver_key,prefix,"driver");
-      const char *driver=dict_get(json,driver_key,"kiwi");
+      const char *driver=dict_get(json,driver_key,provider);
       if(strcmp(driver,"kiwi") && strcmp(driver,"openwebrx")) {
          g_free(r);
          continue;
@@ -894,7 +897,7 @@ static void reload_records(void) {
    receivers = list;
 }
 
-static void merge_records(void) {
+static void merge_records(const char *refreshed_provider) {
    if (!cache_db) {
       return;
    }
@@ -906,14 +909,8 @@ static void merge_records(void) {
       return;
    }
    sqlite3_stmt *statement = NULL;
-   dict *provider_json = payload ? json2dict(payload) : NULL;
-   char *provider = provider_json ? field(provider_json, "provider") : g_strdup("");
-   dict_free(provider_json);
-
-   if (!*provider) {
-      g_free(provider);
-      provider = g_strdup("kiwi");
-   }
+   const char *provider=refreshed_provider && *refreshed_provider ?
+      refreshed_provider:"kiwi";
 
    bool ok = sqlite3_prepare_v2(cache_db, "UPDATE receiver_records SET missing_upstream=1,deleted=CASE WHEN pinned=1 THEN 0 ELSE 1 END WHERE provider=? AND provider!='manual'", -1, &statement, NULL) == SQLITE_OK;
 
@@ -922,8 +919,6 @@ static void merge_records(void) {
    }
    sqlite3_finalize(statement);
    statement = NULL;
-   g_free(provider);
-
    if (ok) {
       ok = sqlite3_prepare_v2(cache_db,
          "INSERT INTO receiver_records(url,record,last_seen,deleted,offline,provider,missing_upstream) VALUES(?,?,?,0,?,?,0) ON CONFLICT(url) DO UPDATE SET record=excluded.record,last_seen=MAX(receiver_records.last_seen,excluded.last_seen),deleted=0,offline=excluded.offline,provider=excluded.provider,missing_upstream=0 WHERE receiver_records.provider!='manual'",
@@ -1793,10 +1788,10 @@ static gboolean finish(gpointer unused) {
       if (fresh) {
          g_ptr_array_free(receivers, TRUE);
          receivers = fresh;
-         merge_records();
+         merge_records("kiwi");
       }
    } else if (list) {
-      merge_records();
+      merge_records("kiwi");
    }
    restore_states();
    cache_write();
@@ -1992,7 +1987,7 @@ bool receiver_directory_import_snapshot(const char *data, size_t length, const c
    g_clear_pointer(&etag, g_free);
    g_clear_pointer(&modified, g_free);
    next_request = time(NULL) + DIRECTORY_INTERVAL;
-   merge_records();
+   merge_records("kiwi");
    restore_states();
    cache_write();
    g_snprintf(status_text, sizeof(status_text), "Server catalog: %u receivers. Cached locally for offline use.", receivers->len);
