@@ -733,7 +733,7 @@ static void websocket(rr_transport_t *t, enum rr_transport_event event, rr_trans
       }
       const char *username=setting(k,"username");
       if(username && *username) {
-         if(strlen(username)>127 || strpbrk(username,"\\r\\n")) {
+         if(strlen(username)>127 || strpbrk(username,"\r\n")) {
             fail(k,"Invalid Kiwi user identifier");
             return;
          }
