@@ -621,6 +621,18 @@ bool audio_local_rx_start(const char *id) {
 }
 
 bool audio_local_rx_push_pcm(const char *id, const void *interleaved, size_t frames) {
+   /* A soundboard's mono pin can also feed independently patched speaker
+    * mixers; a route to rx.mix must not be its only possible destination. */
+   if(id && g_str_has_prefix(id,"soundboard.") && interleaved && frames) {
+      for(unsigned i=0;i<extra_audio_count;i++) {
+         rr_client_extra_audio_t *ep=&extra_audio[i];
+         if(ep->capture || !ep->mixer || !ep->sources ||
+            !g_hash_table_contains(ep->sources,id)) {
+            continue;
+         }
+         rr_audio_engine_push_pcm(ep->mixer,id,interleaved,frames);
+      }
+   }
    rr_pcm_stream_format_t fmt;
    if (id && interleaved && frames && rr_audio_engine_stream_format(audio_stream_engine(id),id,&fmt)) {
       rr_vrig_rx_feed(id,interleaved,frames,&fmt);
@@ -2070,6 +2082,13 @@ static gboolean audio_lv2_would_cycle(guint destination, const char *source) {
 
 static gboolean audio_lv2_source_present(const char *id) {
    if(audio_oscillator_source_present(id))return TRUE;
+   if(id && g_str_has_prefix(id,"soundboard.")) {
+      unsigned slot=0;
+      char extra=0;
+      rr_soundboard_info_t board;
+      return sscanf(id,"soundboard.%u%c",&slot,&extra)==1 &&
+         rr_soundboard_get(slot,&board);
+   }
    /* The capture endpoint is local, not an entry in audio_rx_streams(). */
    if (id && !strcmp(id,"src.client.dsp0"))return TRUE;
    if (audio_lv2_output_owner(id) >= 0) return TRUE;
@@ -4762,8 +4781,15 @@ static void audio_control_request(const rr_event_message_t *message, void *unuse
             for(rx_route_t *route=rx_routes;route;route=route->next) {
                if (!strcmp(route->identity,source)) { valid=true;break; }
             }
+            if(!valid && g_str_has_prefix(source,"soundboard.")) {
+               unsigned slot=0;
+               char extra=0;
+               rr_soundboard_info_t board;
+               valid=sscanf(source,"soundboard.%u%c",&slot,&extra)==1 &&
+                  rr_soundboard_get(slot,&board);
+            }
             if (!valid) {
-               Log(LOG_WARN,"audio.device","Unknown decoder source for speaker patch: %s",source);
+               Log(LOG_WARN,"audio.device","Unknown decoder or soundboard source for speaker patch: %s",source);
                g_free(enabled_key);break;
             }
             char *key=audio_device_route_key(ep,source);
