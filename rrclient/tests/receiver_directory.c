@@ -263,21 +263,25 @@ int main(int argc, char **argv) {
    assert(favorite && receiver_directory_set_favorite(favorite->url,true));
    assert(receiver_directory_import_snapshot(empty_catalog,strlen(empty_catalog),"rrserver"));
    added=receiver_directory_find_url(manual.url);
-   assert(added && !added->deleted && added->favorite);
+   assert(added && !added->deleted && added->favorite && !added->missing_upstream);
    favorite=receiver_directory_find_url("http://allowed.invalid:8073/");
-   assert(favorite && !favorite->deleted && favorite->favorite);
+   assert(favorite && !favorite->deleted && favorite->favorite && favorite->missing_upstream);
    const char *another_catalog="{\"schema\":1,\"provider\":\"kiwi\",\"fetched_at\":\"different\",\"receivers\":[]}";
    assert(receiver_directory_import_snapshot(another_catalog,strlen(another_catalog),"rrserver"));
    added=receiver_directory_find_url(manual.url);
    favorite=receiver_directory_find_url("http://allowed.invalid:8073/");
    assert(added && !added->deleted && added->favorite);
-   assert(favorite && !favorite->deleted && favorite->favorite);
+   assert(favorite && !favorite->deleted && favorite->favorite && favorite->missing_upstream);
+   assert(receiver_directory_import_snapshot(fixture,strlen(fixture),"rrserver"));
+   favorite=receiver_directory_find_url("http://allowed.invalid:8073/");
+   assert(favorite && favorite->favorite && !favorite->missing_upstream);
    assert(receiver_directory_manual_password(added->url) &&
           !strcmp(receiver_directory_manual_password(added->url),"test-secret"));
    receiver_directory_shutdown();
    added=receiver_directory_find_url(manual.url);
    assert(added && receiver_directory_entry_accessible(added));
    assert(!strcmp(added->name,"Manual test Kiwi"));
+   assert(!added->missing_upstream);
    assert(!receiver_directory_manual_password(added->url));
    receiver_directory_shutdown();
    char *preferences_file = test_preferences_path();
