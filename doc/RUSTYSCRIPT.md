@@ -475,9 +475,27 @@ while (slot <= 8) {
 ```
 
 A `return` exits an enclosing function or handler, including from
-inside a loop. Runaway loops raise an error after 1,000,000 iterations
-of an individual loop. Declarations currently use function-level scope,
-so initialize repeatedly updated loop variables outside the body.
+inside a loop. `break` exits the innermost while loop; `continue`
+skips the rest of that loop body and rechecks its condition.
+Both keywords are invalid outside a while loop. RustyScript intentionally
+has no `for` loop.
+
+Each while loop defaults to a limit of **1,000 iterations**. A script
+requiring more can declare an override at the top of its source file,
+before any script code:
+
+```c
+// rustyscript: while_limit=5000
+```
+
+A leading `# rustyscript: while_limit=5000` is also accepted.
+The allowed range is **1–1,000,000**. Zero, overflow, unknown or
+duplicate directives reject the new script; the last successfully loaded
+version remains available. The limit applies independently to each while
+loop, not as one lifetime-wide counter. A failing loop reports its limit.
+
+Declarations currently use function-level scope, so initialize repeatedly
+updated loop variables outside the body.
 
 ## Mutation operators
 
