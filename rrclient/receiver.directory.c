@@ -1240,8 +1240,8 @@ bool receiver_directory_add_manual(const rr_receiver_manual_add_t *request) {
    char *url=canonical_url(request->url);
    if(!url || strlen(url)>511 || !*request->url ||
       strlen(request->password)>128 ||
-      strpbrk(request->password," \\r\\n") ||
-      strpbrk(request->username,"\\r\\n") ||
+      strpbrk(request->password," \r\n") ||
+      strpbrk(request->username,"\r\n") ||
       (request->proxy && request->password[0])) {
       g_free(url);
       return false;
