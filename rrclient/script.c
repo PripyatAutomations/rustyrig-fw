@@ -1043,6 +1043,31 @@ static rrs_value_t *native_routing_logic(rrs_vm_t *vm,int argc,
 }
 
 
+/* Snapshot lookup for scripted pad panels; null means no live graph block. */
+static rrs_value_t *native_soundboard_info(rrs_vm_t *vm,int argc,
+   const rrs_value_t *const args[],void *unused) {
+   (void)unused;
+   if(argc!=1 || rrs_value_type(args[0])!=RRS_INT ||
+      rrs_value_int(args[0])<1 || rrs_value_int(args[0])>RR_SOUNDBOARD_MAX) {
+      rrs_vm_raise(vm,"soundboard.info(slot): expected 1..8");
+      return NULL;
+   }
+   rr_soundboard_info_t info={0};
+   if(!rr_soundboard_get((unsigned)rrs_value_int(args[0]),&info)) {
+      return rrs_null();
+   }
+   rrs_value_t *result=rrs_dictionary();
+   rrs_value_t *value=rrs_integer(info.board);
+   rrs_dict_put(result,"slot",value);rrs_value_free(value);
+   value=rrs_integer(info.columns);
+   rrs_dict_put(result,"columns",value);rrs_value_free(value);
+   value=rrs_integer(info.rows);
+   rrs_dict_put(result,"rows",value);rrs_value_free(value);
+   value=rrs_integer(info.selected);
+   rrs_dict_put(result,"selected",value);rrs_value_free(value);
+   return result;
+}
+
 /* Script soundboard commands only enqueue core-owned requests. */
 static rrs_value_t *native_soundboard(rrs_vm_t *vm,int argc,
    const rrs_value_t *const argv[],void *unused) {
@@ -1121,7 +1146,8 @@ static rrs_value_t *native_soundboard(rrs_vm_t *vm,int argc,
 }
 
 static bool register_window_api(rrs_vm_t *vm) {
-   return rrs_vm_register_native(vm,"soundboard.request",native_soundboard,NULL) &&
+   return rrs_vm_register_native(vm,"soundboard.info",native_soundboard_info,NULL) &&
+      rrs_vm_register_native(vm,"soundboard.request",native_soundboard,NULL) &&
       rrs_vm_register_native(vm,"routing.logic.create",native_routing_logic,GINT_TO_POINTER(1)) &&
       rrs_vm_register_native(vm,"routing.logic.connect",native_routing_logic,GINT_TO_POINTER(2)) &&
       rrs_vm_register_native(vm,"routing.logic.disconnect",native_routing_logic,GINT_TO_POINTER(3)) &&
