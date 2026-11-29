@@ -2394,20 +2394,20 @@ GtkWidget *init_config_tab(void) {
    gtk_box_pack_start(GTK_BOX(buttons), btn_savecfg, FALSE, FALSE, 0);
 
    GtkWidget *btn_reloadcfg =
-      config_action_button("Reload Config", "view-refresh-symbolic", "Choose whether to reload file bootstrap or saved database configuration");
+      config_action_button("Reload", "view-refresh-symbolic", "Choose whether to reload file bootstrap or saved database configuration");
    g_signal_connect(btn_reloadcfg, "clicked", G_CALLBACK(on_reload_config_button), (gpointer) config_file);
    gtk_box_pack_start(GTK_BOX(buttons), btn_reloadcfg, FALSE, FALSE, 0);
 
    event_on_message_domain_token(RRCLIENT_BACKUP_RESULT, gtk_backup_feedback, NULL, "gtk");
-   GtkWidget *btn_backup = config_action_button("Backup…", "document-save-as-symbolic", "Export encrypted SQL or SQL + private identity keys");
-   g_signal_connect(btn_backup, "clicked", G_CALLBACK(gtk_backup_action), GINT_TO_POINTER(0));
-   gtk_box_pack_start(GTK_BOX(buttons), btn_backup, FALSE, FALSE, 0);
    GtkWidget *btn_compact=config_action_button("Compact DB","document-properties-symbolic",
       "VACUUM client.db to reclaim free pages; saved device routes remain intact");
    g_signal_connect(btn_compact,"clicked",G_CALLBACK(on_compact_db_button),NULL);
    gtk_box_pack_start(GTK_BOX(buttons),btn_compact,FALSE,FALSE,0);
+   GtkWidget *btn_backup = config_action_button("Backup", "document-save-as-symbolic", "Export encrypted SQL or SQL + private identity keys");
+   g_signal_connect(btn_backup, "clicked", G_CALLBACK(gtk_backup_action), GINT_TO_POINTER(0));
+   gtk_box_pack_start(GTK_BOX(buttons), btn_backup, FALSE, FALSE, 0);
    GtkWidget *btn_import =
-      config_action_button("Import Backup…", "document-open-symbolic", "Restore a password-protected RustyRig backup; restart afterwards");
+      config_action_button("Import", "document-open-symbolic", "Restore a password-protected RustyRig backup; restart afterwards");
    g_signal_connect(btn_import, "clicked", G_CALLBACK(gtk_backup_action), GINT_TO_POINTER(1));
    gtk_box_pack_start(GTK_BOX(buttons), btn_import, FALSE, FALSE, 0);
 
