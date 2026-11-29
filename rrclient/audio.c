@@ -236,8 +236,10 @@ static void audio_osc_control_request(const rr_event_message_t *message,void *un
          rrclient_database_setting_set(key,number);
          audio_osc_control_save_list();
       }
-      for(unsigned slot=1;slot<=RR_AUDIO_OSC_MAX;slot++)
+      for(unsigned slot=1;slot<=RR_AUDIO_OSC_MAX;slot++) {
          audio_osc_apply_controls(slot);
+      }
+      rr_soundboard_numeric_source_changed(source->id,source->value);
       if(new_source || request.action=='S')event_emit("client.audio.route.changed",NULL,NULL);
       return;
    }
@@ -1831,7 +1833,14 @@ bool audio_set_rx_stream_route(const char *id, char output) {
       return true;
    }
    if (g_str_has_prefix(id,"soundboard.")) {
-      return audio_soundboard_set_route(id,output);
+      unsigned slot=0;
+      char extra=0;
+      if(sscanf(id,"soundboard.%u%c",&slot,&extra)!=1 ||
+         slot<1 || slot>RR_SOUNDBOARD_MAX) { return false; }
+      rr_soundboard_request(&(rr_soundboard_request_t){
+         .action='R',.board=(uint8_t)slot,.route=output
+      });
+      return true;
    }
    id = audio_resolve_rig_source(id);
 
@@ -3716,6 +3725,19 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
       rr_audio_graph_set_health(graph,osc_numeric[i].id,
           osc_numeric[i].valid?RR_AG_HEALTHY:RR_AG_STOPPED);
    }
+   for(unsigned b=1;b<=RR_SOUNDBOARD_MAX;b++) {
+      rr_soundboard_info_t board;
+      if(!rr_soundboard_get(b,&board) || !board.numeric_source[0]) {
+         continue;
+      }
+      char id[32];
+      g_snprintf(id,sizeof(id),"soundboard.%u",b);
+      rr_audio_graph_add_node(graph,board.numeric_source,RR_AG_SOURCE);
+      rr_osc_numeric_t *numeric=audio_osc_numeric_slot(board.numeric_source,FALSE);
+      rr_audio_graph_set_health(graph,board.numeric_source,
+         numeric && numeric->valid?RR_AG_HEALTHY:RR_AG_STOPPED);
+      rr_audio_graph_add_numeric_link(graph,board.numeric_source,id,0);
+   }
    /* The playback source is always present, including while stopped. */
    rr_audio_graph_add_node(graph, RECORDING_PLAYBACK_ID, RR_AG_SOURCE);
    rr_audio_graph_add_node(graph, "legacy.speaker", RR_AG_SOURCE);
@@ -3947,6 +3969,22 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
                node->channels = fx->channels;
                node->sample_format = RR_PCM_S16LE;
                node->read_only = TRUE;
+            }
+            continue;
+         }
+
+         if (g_str_has_prefix(node->id,"soundboard.")) {
+            unsigned slot=0;
+            if(sscanf(node->id,"soundboard.%u",&slot)==1) {
+               rr_soundboard_info_t board;
+               if(rr_soundboard_get(slot,&board)) {
+                  g_snprintf(node->rig,sizeof(node->rig),
+                     "%ux%u colored pads | select %u",board.columns,
+                     board.rows,board.selected);
+                  node->channels=1;
+                  node->rate_hz=16000;
+                  node->sample_format=RR_PCM_S16LE;
+               }
             }
             continue;
          }
