@@ -2910,7 +2910,7 @@ static void sdr_add_action(rrui_form_t *f,const char *id,const char *action,
    const char *profile=rrui_form_value(f,"proxy_server");
    if(req.proxy && (!profile || !*profile ||
       strlen(profile)>=sizeof(req.proxy_profile))) {
-      rrui_form_set_value(form,"message","Choose an online rrserver proxy.");
+      rrui_form_set_value(f,"message","Choose an online rrserver proxy.");
       return;
    }
    if(profile) {
