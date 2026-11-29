@@ -40,9 +40,13 @@ static void board_request_simple(unsigned board,char action,unsigned pad) {
 static void board_widget_destroy(gpointer data) {
    gtk_soundboard_t *panel=data;
    if(!panel) { return; }
-   if(panel->board && panel->board<=RR_SOUNDBOARD_MAX &&
-      board_ui[panel->board-1]==panel) {
-      board_ui[panel->board-1]=NULL;
+   if(panel->board && panel->board<=RR_SOUNDBOARD_MAX) {
+      if(board_ui[panel->board-1]==panel) {
+         board_ui[panel->board-1]=NULL;
+         /* The enclosing floating panel may be destroyed when the main
+          * window is rebuilt. Never retain a dangling pointer. */
+         open_boards[panel->board-1]=NULL;
+      }
    }
    g_free(panel);
 }
