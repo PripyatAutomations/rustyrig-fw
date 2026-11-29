@@ -9,9 +9,10 @@
 #define RR_SOUNDBOARD_EVENT "client.audio.soundboard.request"
 /* Requests always cross to the client core. Board/pad slots are 1-based.
  * Numeric input selects a pad (1..columns*rows); TRIGGER plays selected.
- * No soundboard action can arm PTT or create an implicit TX connection. */
+ * X stops one board, or every board when board=0. P with pad=0 plays
+ * the currently selected pad. No action can arm PTT or create an implicit TX connection. */
 typedef struct {
-   char action; /* A add, D delete, S size, F file, P play, N select, T trigger,
+   char action; /* A add, D delete, S size, F file, P play, N select, T trigger, X stop,
                   * R route, B bind numeric selector, U unbind selector */
    uint8_t board, pad, columns, rows;
    double selector;
