@@ -619,7 +619,7 @@ bool audio_soundboard_set_route(const char *id,char route) {
  * request TX or PTT; a valid output route only enters the RX listening hub. */
 bool audio_utility_set_pcm_route(const char *id,char route) {
    if(!id || !g_str_has_prefix(id,"proc.utility.") ||
-      !strchr("LRSM",route)) { return false; }
+      !route || !strchr("LRSM",route)) { return false; }
    rr_audio_engine_t *owner=audio_stream_engine(id);
    return owner && rr_audio_engine_route(owner,id,route);
 }
@@ -3275,6 +3275,13 @@ static void client_channel_pcm(const char *name, const void *samples, size_t len
     * decoder streams. Its routing is independent of the primary RX bus. */
    if (len) {
       rr_audio_utility_feed(route->identity,samples,len/sizeof(int16_t));
+      /* rig.src is the patchbay's active receiver alias, not a decoded
+       * stream ID. Feed it only from the active receiver, so a patch
+       * continues to work when the user changes the selected station. */
+      const char *active=audio_resolve_rig_source("rig.src");
+      if(active && !strcmp(active,route->identity)) {
+         rr_audio_utility_feed("rig.src",samples,len/sizeof(int16_t));
+      }
       const rr_pcm_stream_format_t pcm16={16000,1,RR_PCM_S16LE};
       for(unsigned i=0;i<extra_audio_count;i++) {
          rr_client_extra_audio_t *ep=&extra_audio[i];
