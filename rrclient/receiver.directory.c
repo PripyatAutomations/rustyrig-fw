@@ -63,6 +63,7 @@ struct directory_job {
    GThread *thread;
 };
 static struct directory_job *job;
+static bool force_openwebrx_next,force_openwebrx_after_kiwi;
 
 static void changed(void) {
    event_emit("client.receiver-directory.changed", NULL, NULL);
@@ -1960,41 +1961,41 @@ bool receiver_directory_refresh_force(bool force) {
    }
    rrclient_receiver_catalog_init();
 
-   const char *url = g_getenv("RRCLIENT_RECEIVER_DIRECTORY_URL");
-
-   if (!url || !*url) {
-      url = cfg_get("receiver-directory.url");
+   const char *kiwi_url=g_getenv("RRCLIENT_RECEIVER_DIRECTORY_URL");
+   if(!kiwi_url || !*kiwi_url) {
+      kiwi_url=cfg_get("receiver-directory.url");
    }
-
-   if (!url || !*url) {
-      g_snprintf(status_text, sizeof(status_text), receivers && receivers->len ?
-         "Showing %u locally cached SDRs. Configure receiver-directory.url for an independent HTTPS refresh." :
-         "No SDR catalog cached. Configure receiver-directory.url to an HTTPS mirror or import JSON.", receivers ? receivers->len : 0);
+   const char *open_url=openwebrx_directory_url();
+   bool kiwi_enabled=kiwi_url && *kiwi_url && directory_url_allowed(kiwi_url);
+   bool open_enabled=open_url && *open_url && directory_url_allowed(open_url);
+   time_t current=time(NULL);
+   bool kiwi_due=kiwi_enabled && current>=next_request;
+   bool open_due=open_enabled &&
+      current>=provider_next_request("openwebrx",open_url);
+   bool open_requested=force_openwebrx_next ||
+      (!kiwi_due && open_due && !force);
+   force_openwebrx_next=false;
+   bool open_provider=open_enabled && (open_requested || !kiwi_enabled);
+   const char *url=open_provider?open_url:kiwi_url;
+   if(!kiwi_enabled && !open_enabled) {
+      g_snprintf(status_text,sizeof(status_text),
+         "Showing %u cached SDRs. Configure independent HTTPS directory feeds.",
+         receivers?receivers->len:0);
       changed();
-
       return false;
    }
-
-   if (!directory_url_allowed(url)) {
-      g_strlcpy(status_text, "Use an HTTPS mirror, not the KiwiSDR directory origin. No request sent.", sizeof(status_text));
-      changed();
-
+   if(!force && !kiwi_due && !open_due) {
+      /* No HTTP requests at startup: the SQLite listing is authoritative
+       * until its provider-specific 24-hour attempt deadline expires. */
       return false;
    }
-
-   /* Display cached records immediately. A periodic core timer checks this persisted daily deadline. */
-   if (!force && receivers && receivers->len && next_request > now) {
-      g_snprintf(status_text, sizeof(status_text), "Using %u cached receivers; refresh in %lld seconds.", receivers->len, (long long)(next_request - now));
-      changed();
-
-      return false;
+   if(force && kiwi_enabled && open_enabled && !open_provider) {
+      force_openwebrx_after_kiwi=true;
    }
-
-   if (!force && !g_strcmp0(source, url) && now < next_request) {
-      g_snprintf(status_text, sizeof(status_text), "Using %u cached receivers. Next refresh allowed in %lld seconds.", receivers->len, (long long)(next_request
-         - now));
+   if(!directory_url_allowed(url)) {
+      g_strlcpy(status_text,"Invalid directory HTTPS URL; no request sent.",
+                sizeof(status_text));
       changed();
-
       return false;
    }
    static gsize curl_ready;
@@ -2009,8 +2010,9 @@ bool receiver_directory_refresh_force(bool force) {
    }
    last_fetch_error[0] = 0;
    job = g_new0(struct directory_job, 1);
-   job->started = now;
+   job->started = current;
    job->url = g_strdup(url);
+   job->provider=g_strdup(open_provider?"openwebrx":"kiwi");
    /* Host-scoped HTTP download proxy. No effect on WebSocket server links, RTP/media, or a different HTTP origin. */
    GUri *uri = g_uri_parse(url, G_URI_FLAGS_NONE, NULL);
    const char *host = uri ? g_uri_get_host(uri) : NULL;
@@ -2027,6 +2029,7 @@ bool receiver_directory_refresh_force(bool force) {
             g_uri_unref(uri);
          }
          g_free(job->url);
+         g_free(job->provider);
          g_free(job);
          job = NULL;
          changed();
@@ -2044,21 +2047,33 @@ bool receiver_directory_refresh_force(bool force) {
    job->delay = DIRECTORY_INTERVAL;
 
    /* Shift+Refresh explicitly downloads the complete JSON again rather than performing a conditional HTTP validation against the mirror. */
-   if (!force && !g_strcmp0(source, url) && payload) {
+   if (!open_provider && !force && !g_strcmp0(source, url) && payload) {
       job->etag = g_strdup(etag);
       job->modified = g_strdup(modified);
    }
 
-   if (g_strcmp0(source, url)) {
-      directory_invalidate_published();
-      g_clear_pointer(&payload, g_free);
-      g_clear_pointer(&etag, g_free);
-      g_clear_pointer(&modified, g_free);
+   if(open_provider) {
+      if(!provider_record_attempt("openwebrx",url,current+DIRECTORY_INTERVAL)) {
+         g_free(job->url);
+         g_free(job->provider);
+         g_free(job->proxy);
+         g_string_free(job->body,TRUE);
+         g_free(job);
+         job=NULL;
+         return false;
+      }
+   } else {
+      if(g_strcmp0(source,url)) {
+         directory_invalidate_published();
+         g_clear_pointer(&payload,g_free);
+         g_clear_pointer(&etag,g_free);
+         g_clear_pointer(&modified,g_free);
+      }
+      g_free(source);
+      source=g_strdup(url);
+      next_request=current+DIRECTORY_INTERVAL;
+      cache_write();
    }
-   g_free(source);
-   source = g_strdup(url);
-   next_request = now + DIRECTORY_INTERVAL;
-   cache_write();               // Persist the attempt so a restart cannot hammer the mirror.
    job->thread = g_thread_new("receiver-directory", fetch, job);
    GSource *source_timer = g_timeout_source_new(50);
    g_source_set_callback(source_timer, finish, NULL, NULL);
@@ -2072,23 +2087,17 @@ bool receiver_directory_refresh_force(bool force) {
 /* Called on the client core context by the passive daily scheduler. Do not emit UI change events or fetch anything while the cache is fresh. */
 bool receiver_directory_refresh_due(void) {
    ensure();
-   const char *url = g_getenv("RRCLIENT_RECEIVER_DIRECTORY_URL");
-
-   if (!url || !*url) {
-      url = cfg_get("receiver-directory.url");
+   if(job) { return false; }
+   const char *kiwi_url=g_getenv("RRCLIENT_RECEIVER_DIRECTORY_URL");
+   if(!kiwi_url || !*kiwi_url) {
+      kiwi_url=cfg_get("receiver-directory.url");
    }
-
-   if (!url || !*url || !directory_url_allowed(url) || job) {
-      return false;
-   }
-
-   /* A mirror change is due immediately; the old cached list remains available until the replacement validates successfully. */
-   /* Server-catalog snapshots are not a mirror URL change. Observe the persisted daily deadline even when their source is "rrserver". */
-   if (source && !strcmp(source, "rrserver")) {
-      return time(NULL) >= next_request;
-   }
-
-   return g_strcmp0(source, url) != 0 || time(NULL) >= next_request;
+   const char *open_url=openwebrx_directory_url();
+   time_t current=time(NULL);
+   return (kiwi_url && *kiwi_url && directory_url_allowed(kiwi_url) &&
+           current>=next_request) ||
+          (open_url && *open_url && directory_url_allowed(open_url) &&
+           current>=provider_next_request("openwebrx",open_url));
 }
 
 bool receiver_directory_refresh(void) {
