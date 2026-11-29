@@ -1465,7 +1465,10 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
       } else if (!g_ascii_strcasecmp(kind,"gate") || !g_ascii_strcasecmp(kind,"constant")) {
          bool constant=!g_ascii_strcasecmp(kind,"constant");
          rr_gate_kind_t type=RR_GATE_AND;
-         if (!constant && (!name || !rr_gate_kind_parse(name,&type))) { view_notice(f,"Gate name: AND OR XOR NAND NOR XNOR NOT.");return; }
+         const char *gate_choice=rrui_form_value(f,"gate_kind");
+         if(!constant && (!gate_choice || !rr_gate_kind_parse(gate_choice,&type))) {
+            view_notice(f,"Choose a logic function from the list.");return;
+         }
          if (!patch_number(f,"value",constant?0:1,constant?1:4,&value) || value!=(unsigned)value) { view_notice(f,"Inputs 1..4; constant 0 or 1.");return; }
          if (!constant && type==RR_GATE_NOT) { value=1; }
          gate_view_t *existing=rr_logic_find(patch_edit_id);
@@ -1530,18 +1533,19 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
          g_strlcpy(req.source,source?source:"",sizeof(req.source));
          audio_request_effect_block(&req);
       }else if(!strcmp(kind,"modem")&&!*patch_edit_id){
-         if(!name||(strcmp(name,"psk")&&strcmp(name,"olivia")&&strcmp(name,"ft8")&&strcmp(name,"sstv"))||
+         const char *engine=rrui_form_value(f,"modem_engine");
+         if(!engine||(strcmp(engine,"psk")&&strcmp(engine,"olivia")&&strcmp(engine,"ft8")&&strcmp(engine,"sstv"))||
             (source&&strlen(source)>=64)||(option&&strlen(option)>=24)){
             view_notice(f,"Modem engine: psk, olivia, ft8 or sstv.");
             return;
          }
-         bool psk=!strcmp(name,"psk"),rx_only=!strcmp(name,"ft8")||!strcmp(name,"sstv");
+         bool psk=!strcmp(engine,"psk"),rx_only=!strcmp(engine,"ft8")||!strcmp(engine,"sstv");
          if(!rx_only&&(!patch_number(f,"value",100,3500,&value)||value!=(unsigned)value)){
             view_notice(f,"Enter carrier Hz (PSK) or bandwidth (Olivia).");
             return;
          }
          rr_local_modem_request_t req={.action=RR_LOCAL_MODEM_START,.value=(unsigned)value,.tx_enabled=false};
-         g_strlcpy(req.engine,name,sizeof(req.engine));
+         g_strlcpy(req.engine,engine,sizeof(req.engine));
          g_strlcpy(req.source,source?source:"",sizeof(req.source));
          g_strlcpy(req.option,option&&*option?option:psk?"BPSK31":rx_only?"":"8",sizeof(req.option));
          rr_local_modem_request(&req);
