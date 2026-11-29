@@ -580,6 +580,12 @@ bool audio_local_rx_start_format(const char *id, const rr_pcm_stream_format_t *f
 
 /* The board's single mono output can be patched to the RX ears or
  * to the independent TX mixer. Neither route itself grants PTT. */
+void audio_soundboard_unregister(const char *id) {
+   if(tx_engine && id && g_str_has_prefix(id,"soundboard.")) {
+      rr_audio_engine_route(tx_engine,id,'M');
+      rr_audio_engine_remove_stream(tx_engine,id);
+   }
+}
 bool audio_soundboard_set_route(const char *id,char route) {
    if (!id || !g_str_has_prefix(id,"soundboard.") || !strchr("LRSMT",route)) {
       return false;
