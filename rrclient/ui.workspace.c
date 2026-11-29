@@ -3082,9 +3082,9 @@ static void sdr_project(void) {
       for (unsigned i=0;i<connected_entries->len;i++) {
          const receiver_directory_entry_t *e=g_ptr_array_index(connected_entries,i);
          char *id=g_strdup_printf("connected-receiver:%s",e->url);
-         char *entry_label=g_strdup_printf("%s%s%s | %s | %d/%d",
+         char *entry_label=g_strdup_printf("%s%s[%s] %s | %s | %d/%d",
             e->favorite?"* ":"",e->favorite&&e->missing_upstream?"[REMOVED UPSTREAM] ":"",
-            e->name&&*e->name?e->name:e->url,
+            rr_sdr_platform_label(e->driver),e->name&&*e->name?e->name:e->url,
             e->location?e->location:"",e->users,e->users_max);
          rrui_tree_add(sdr_tree,id,"connected",entry_label,
             e->favorite&&e->missing_upstream?0xffaa33:0x55dd88,false);
@@ -3105,9 +3105,9 @@ static void sdr_project(void) {
       char *id=g_strdup_printf("receiver:%s",e->url);
       char *parent=g_strdup_printf("country:%s",e->country&&*e->country?e->country:"Unknown country");
       bool connected=rrclient_receiver_is_connected_any(e->url);
-      char *label=g_strdup_printf("%s%s%s%s | %s | %d/%d",e->favorite?"* ":"",
+      char *label=g_strdup_printf("%s%s%s[%s] %s | %s | %d/%d",e->favorite?"* ":"",
          e->favorite&&e->missing_upstream?"[REMOVED UPSTREAM] ":"",connected?"[connected] ":"",
-         e->name&&*e->name?e->name:e->url,e->location?e->location:"",e->users,e->users_max);
+         rr_sdr_platform_label(e->driver),e->name&&*e->name?e->name:e->url,e->location?e->location:"",e->users,e->users_max);
       rrui_tree_add(sdr_tree,id,parent,label,
          e->favorite&&e->missing_upstream?0xffaa33:connected?0x55dd88:e->offline?0x777777:0xc2d1da,false);
       g_free(id);g_free(parent);g_free(label);
