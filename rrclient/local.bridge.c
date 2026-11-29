@@ -1668,8 +1668,13 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    uint64_t start_hz=prior && prior->hz ? prior->hz:
       bridge_plugin_initial_frequency(driver);
    const char *start_mode=prior && *prior->mode?prior->mode:bridge_plugin_initial_mode(driver);
+   const receiver_directory_entry_t *manual_entry=
+      receiver_directory_find_url(url);
+   const char *lookup_url=manual_entry?manual_entry->url:url;
    const char *password=!strcmp(driver,"kiwi")?
-      receiver_directory_manual_password(url):NULL;
+      receiver_directory_manual_password(lookup_url):NULL;
+   const char *username=!strcmp(driver,"kiwi")?
+      receiver_directory_manual_username(lookup_url):NULL;
    /* Temporary configuration is mode 0600 and unlinked on bridge stop.
     * Keep the password out of the public directory and CLI arguments. */
    char *text =
@@ -1677,6 +1682,11 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
       , host, port, tls ? "true" : "false", start_hz,start_mode);
    if(password && *password) {
       char *extra=g_strdup_printf("password=%s\n",password);
+      char *combined=g_strconcat(text,extra,NULL);
+      g_free(text);g_free(extra);text=combined;
+   }
+   if(username && *username) {
+      char *extra=g_strdup_printf("username=%s\n",username);
       char *combined=g_strconcat(text,extra,NULL);
       g_free(text);g_free(extra);text=combined;
    }
