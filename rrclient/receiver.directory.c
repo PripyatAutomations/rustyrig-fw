@@ -14,6 +14,7 @@
 #include <librustyaxe/json.h>
 #include <librrprotocol/rrprotocol.h>
 #include <rrclient/receiver.directory.h>
+#include <rrclient/receiver.sources.h>
 #include <rrclient/receiver.catalog.h>
 #include <rrclient/receiver.connect.h>
 #include <rrclient/local.bridge.h>
@@ -834,6 +835,7 @@ static const char *openwebrx_directory_url(void) {
    return url && *url ? url : cfg_get("receiver-directory.openwebrx-url");
 }
 static time_t provider_next_request(const char *provider,const char *url) {
+   (void)url;
    if(!cache_db) { return LLONG_MAX; }
    sqlite3_stmt *statement=NULL;
    time_t due=0;
@@ -2273,7 +2275,11 @@ char *receiver_directory_display(const char *url){
    char *location=receiver_display_component(r?r->location:NULL);
    char *country=receiver_display_component(r?r->country:NULL);
    char *address=receiver_display_component(url);
-   GString *out=g_string_new(*name?name:"SDR");
+   GString *out=g_string_new(NULL);
+   if(r) {
+      g_string_append_printf(out,"[%s] ",rr_sdr_platform_label(r->driver));
+   }
+   g_string_append(out,*name?name:"SDR");
    if(*location)g_string_append_printf(out," — %s",location);
    if(*country&&g_ascii_strcasecmp(country,location)&&!strstr(location,country))g_string_append_printf(out,", %s",country);
    if(*address)g_string_append_printf(out," (%s)",address);
