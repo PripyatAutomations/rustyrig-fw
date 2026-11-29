@@ -3422,6 +3422,22 @@ static void routing_block_menu_items(GtkWidget *menu, const char *id, gboolean d
 }
 
 static void routing_add_oscillator(GtkButton *button,gpointer unused);
+static gboolean routing_utility_dialog(char kind,unsigned existing);
+static void routing_utility_menu(GtkMenuItem *item,gpointer data) {
+   (void)data;
+   unsigned slot=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"utility-slot"));
+   unsigned action=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"utility-action"));
+   rr_audio_utility_info_t info;
+   if(!rr_audio_utility_get(slot,&info)) { return; }
+   if(action==1) {
+      routing_utility_dialog(info.kind,slot);
+   } else if(action==2) {
+      rr_audio_utility_request(&(rr_audio_utility_request_t){
+         .action='D',.slot=slot
+      });
+      routing_queue();
+   }
+}
 static gboolean routing_common_block_menu(GdkEventButton *event, double x, double y) {
    if (!graph_snapshot) {
       return FALSE;
@@ -3441,6 +3457,20 @@ static gboolean routing_common_block_menu(GdkEventButton *event, double x, doubl
       GtkWidget *menu = gtk_menu_new();
       routing_block_menu_items(menu,n->id,n->type==RR_AG_SOURCE &&
          !n->read_only && !g_str_has_prefix(n->id,"control."));
+      if(g_str_has_prefix(n->id,"proc.utility.")) {
+         unsigned slot=0;char tail=0;
+         if(sscanf(n->id,"proc.utility.%u%c",&slot,&tail)==1 &&
+            slot>=1 && slot<=RR_AUDIO_UTILITY_MAX) {
+            for(unsigned action=1;action<=2;action++) {
+               GtkWidget *mi=gtk_menu_item_new_with_label(action==1?
+                  "Configure processor…":"Remove processor");
+               g_object_set_data(G_OBJECT(mi),"utility-slot",GUINT_TO_POINTER(slot));
+               g_object_set_data(G_OBJECT(mi),"utility-action",GUINT_TO_POINTER(action));
+               g_signal_connect(mi,"activate",G_CALLBACK(routing_utility_menu),NULL);
+               gtk_menu_shell_append(GTK_MENU_SHELL(menu),mi);
+            }
+         }
+      }
       if(g_str_has_prefix(n->id,"osc.")) {
          unsigned slot=0;
          if(sscanf(n->id,"osc.%u",&slot)==1 && slot>=1 && slot<=RR_AUDIO_OSC_MAX) {
@@ -8305,6 +8335,19 @@ static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, 
    if(event->type==GDK_2BUTTON_PRESS && graph_snapshot) {
       for(guint i=0;i<graph_snapshot->node_count;i++) {
          const rr_ag_view_node_t *node=&graph_snapshot->nodes[i];
+         if(g_str_has_prefix(node->id,"proc.utility.")) {
+            double x=routing_node_x(node),y=routing_node_y(node);
+            if(gx>=x+14 && gx<x+RR_GTK_GRAPH_NODE_W-14 &&
+               gy>=y+14 && gy<y+RR_GTK_GRAPH_NODE_H-14) {
+               unsigned slot=0;char tail=0;
+               rr_audio_utility_info_t info;
+               if(sscanf(node->id,"proc.utility.%u%c",&slot,&tail)==1 &&
+                  rr_audio_utility_get(slot,&info)) {
+                  routing_utility_dialog(info.kind,slot);
+                  return TRUE;
+               }
+            }
+         }
          if(!g_str_has_prefix(node->id,"soundboard.")) { continue; }
          double x=routing_node_x(node),y=routing_node_y(node);
          if(gx>=x+14 && gx<x+RR_GTK_GRAPH_NODE_W-14 &&
