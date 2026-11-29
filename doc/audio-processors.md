@@ -193,10 +193,13 @@ speakers open on demand when a mixer is connected. Local RX/remote media
 codecs are left running; Apply never keys the transmitter or grants TX.
 While PTT or modem TX is active, Apply refuses to replace any devices.
 
-**Save Config** still persists the selected devices for the next launch.
-Changing the *HQ speaker sample rate* requires restarting the client, since
-that changes the already-running HQ mixer clock; Apply reports this rather
-than connecting endpoints at a mismatched sample rate. The default
+**Apply selections automatically saves to client.db** after the core
+confirms reconfiguration. Save Config is still available for other settings
+and as a retry if persistence fails. The HQ mixer's internal PCM clock stays
+at 48 kHz, while generated fwdsp sink recipes resample to the requested
+44.1/48 kHz **hardware** rate. Consequently changing the playback sample
+rate also takes effect on Apply without restarting or rebuilding the
+radio/SDR/effect mix graph. The default
 **Configured pipelines** mode continues using the existing
 `pipeline:src.client.dsp0` and `pipeline:sink.client.mix` launch strings
 unless the Audio Devices editor explicitly chooses Generated mode.
