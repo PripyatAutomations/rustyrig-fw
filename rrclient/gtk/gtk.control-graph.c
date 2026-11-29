@@ -1,4 +1,3 @@
-extern void rr_gtk_routing_append_context_actions(GtkWidget *menu,const char *id);
 #include <pango/pangocairo.h>
 // SPDX-License-Identifier: GPL-2.0-only
 /* GTK-only view/controller for the bounded, generic boolean control graph.
@@ -15,6 +14,7 @@ extern void rr_gtk_routing_append_context_actions(GtkWidget *menu,const char *id
 #include <stdio.h>
 #include <string.h>
 
+extern void rr_gtk_routing_append_context_actions(GtkWidget *menu,const char *id);
 static rr_logic_source_position_cb source_position;
 static rr_logic_sink_attach_cb sink_attach;
 static gpointer callback_user;
