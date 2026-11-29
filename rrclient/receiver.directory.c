@@ -1040,6 +1040,7 @@ static void restore_states(void) {
          receiver_directory_entry_t *r = g_hash_table_lookup(by_url, sqlite3_column_text(statement, 0));
          if (r) {
             r->favorite = true;
+            r->deleted = false;
          }
          receiver_record_pin((const char *)sqlite3_column_text(statement,0),true);
       }
@@ -1446,6 +1447,7 @@ bool receiver_directory_set_favorite(const char *endpoint, bool favorite) {
 
          if (!strcmp(r->url, url)) {
             r->favorite = favorite;
+            if(favorite) { r->deleted=false; }
          }
       }
 
