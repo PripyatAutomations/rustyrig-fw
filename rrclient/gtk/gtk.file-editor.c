@@ -8,6 +8,7 @@
 //
 #define __RRCLI 1
 #include <rrclient/database.h>
+#include <rrclient/audio.h>
 #include <libfwdspmgr/pipeline.recipe.h>
 #include <rrclient/backup.h>
 #include <stddef.h>
@@ -1913,6 +1914,7 @@ static GtkWidget *watched_calls_panel(void) {
  * stable PA names, never card indexes which change when devices hotplug. */
 typedef struct {
    GtkWidget *capture,*playback,*capture_rate,*playback_rate,*status;
+   rr_event_token_t result_token;
 } client_audio_setup_t;
 typedef struct {
    pa_mainloop *loop;
@@ -1921,7 +1923,20 @@ typedef struct {
    unsigned pending;
    char *default_source,*default_sink;
 } client_audio_scan_t;
-static void client_audio_setup_free(gpointer data) { g_free(data); }
+static void client_audio_setup_free(gpointer data) {
+   client_audio_setup_t *ui=data;
+   if (ui && ui->result_token) {
+      event_off_token(ui->result_token);
+   }
+   g_free(ui);
+}
+static void client_audio_applied(const rr_event_message_t *message,void *userdata) {
+   client_audio_setup_t *ui=userdata;
+   if (!ui || !ui->status || !message || !message->payload ||
+       message->length!=sizeof(rr_audio_devices_result_t)) { return; }
+   const rr_audio_devices_result_t *result=message->payload;
+   gtk_label_set_text(GTK_LABEL(ui->status),result->status);
+}
 static const char *client_audio_rate_value(GtkWidget *combo) {
    const char *rate=gtk_combo_box_get_active_id(GTK_COMBO_BOX(combo));
    return rate?rate:"auto";
@@ -2113,7 +2128,7 @@ static void client_audio_setup_refresh(GtkButton *button,gpointer userdata) {
    g_free(scan.default_source);
    g_free(scan.default_sink);
    gtk_label_set_text(GTK_LABEL(ui->status),ready?
-      "PulseAudio/PipeWire devices refreshed. Save selections and restart to activate the primary endpoints.":
+      "PulseAudio/PipeWire devices refreshed. Apply selections to update fwdsp and Routing without restarting.":
       "PulseAudio/PipeWire unavailable; synthetic/None options and saved devices are shown.");
    g_free(prior_capture);g_free(prior_playback);
 }
@@ -2133,13 +2148,10 @@ static void client_audio_setup_apply(GtkButton *button,gpointer userdata) {
    cfg_set_value("audio.capture-rate",client_audio_rate_value(ui->capture_rate));
    cfg_set_value("audio.playback-rate",client_audio_rate_value(ui->playback_rate));
    rrclient_config_mark_dirty();
-   GtkWidget *parent=gtk_widget_get_toplevel(GTK_WIDGET(button));
-   GtkWidget *dialog=gtk_message_dialog_new(GTK_IS_WINDOW(parent)?GTK_WINDOW(parent):NULL,
-      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,GTK_MESSAGE_INFO,GTK_BUTTONS_CLOSE,
-      "Selections staged. Save Config and restart. All selected devices will appear in Routing, "
-      "but extra devices will not open an fwdsp worker until their graph connections require one.");
-   gtk_dialog_run(GTK_DIALOG(dialog));
-   gtk_widget_destroy(dialog);
+   (void)button;
+   gtk_label_set_text(GTK_LABEL(ui->status),
+      "Applying audio devices on the client core… Save Config to retain them across restarts.");
+   audio_request_devices_apply();
    g_strfreev(cap);g_strfreev(play);
    g_free(captures);g_free(playbacks);
 }
@@ -2149,7 +2161,7 @@ static GtkWidget *client_audio_setup_panel(void) {
    GtkWidget *intro=gtk_label_new("Select physical or synthetic audio endpoints. None disables device access. "
       "Device IDs are stable PulseAudio/PipeWire names, not transient sound-card numbers. "
       "Defaults: no microphone and the PulseAudio default speaker. "
-      "Selected devices appear in Routing after restart; secondary endpoints open only when wired.");
+      "Apply selections updates fwdsp and Routing immediately; secondary endpoints open only when wired.");
    gtk_label_set_line_wrap(GTK_LABEL(intro),TRUE);
    gtk_label_set_xalign(GTK_LABEL(intro),0);
    gtk_box_pack_start(GTK_BOX(page),intro,FALSE,FALSE,0);
@@ -2186,6 +2198,8 @@ static GtkWidget *client_audio_setup_panel(void) {
       gtk_box_pack_start(GTK_BOX(rates),rate_widgets[i],FALSE,FALSE,0);
    }
    ui->status=gtk_label_new("");
+   ui->result_token=event_on_message_domain_token(RRCLIENT_AUDIO_DEVICES_RESULT,
+      client_audio_applied,ui,"gtk");
    gtk_label_set_xalign(GTK_LABEL(ui->status),0);
    gtk_label_set_line_wrap(GTK_LABEL(ui->status),TRUE);
    gtk_box_pack_start(GTK_BOX(page),ui->status,FALSE,FALSE,0);
