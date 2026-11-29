@@ -72,6 +72,42 @@ typedef struct panel_position {
 #define PANEL_GAP 12
 static GList *floating_panels;
 static guint panel_hide_reasons;
+static char *panel_active_view;
+/* Include the room identity where applicable so a panel can be enabled
+ * for one chat room but not every room on the same server. */
+static char *panel_view_name(GtkWidget *page) {
+   if(!GTK_IS_WIDGET(page)) { return g_strdup("main"); }
+   GtkWidget *parent=gtk_widget_get_parent(page);
+   const char *server=g_object_get_data(G_OBJECT(page),"rr-chat-server");
+   const char *room=g_object_get_data(G_OBJECT(page),"rr-chat-name");
+   if(room && *room) {
+      return g_strdup_printf("room:%s:%s",server?server:"",room);
+   }
+   if(GTK_IS_NOTEBOOK(parent)) {
+      const char *title=gtk_notebook_get_tab_label_text(GTK_NOTEBOOK(parent),page);
+      if(title && *title) { return g_strdup_printf("tab:%s",title); }
+      return g_strdup_printf("page:%d",gtk_notebook_page_num(GTK_NOTEBOOK(parent),page));
+   }
+   return g_strdup("main");
+}
+static char *panel_view_pref(const char *id) {
+   char *identity=g_strdup_printf("%s/%s",panel_active_view?panel_active_view:"main",id?id:"");
+   char *hash=g_compute_checksum_for_string(G_CHECKSUM_SHA256,identity,-1);
+   char *key=g_strdup_printf("ui.panel.view-visible.%s",hash);
+   g_free(identity);
+   g_free(hash);
+   return key;
+}
+gboolean rr_floating_panel_visible_in_view(const char *id) {
+   if(!id || !*id) { return TRUE; }
+   char *key=panel_view_pref(id);
+   char *saved=rrclient_database_setting_get(key);
+   gboolean visible=!saved || strcmp(saved,"false")!=0;
+   g_free(saved);
+   g_free(key);
+   return visible;
+}
+
 
 /* Chat workspace: four independent edge regions and a central content region. */
 enum {
@@ -965,7 +1001,8 @@ static void panel_room_visibility(RRFloatPanel *p) {
 
    if (p->room_hidden) {
       gtk_widget_hide(p->frame);
-   } else if (!p->minimized && !p->explicitly_hidden && !p->temporarily_hidden && !(panel_hide_reasons && !p->temporary_override &&
+   } else if (!p->minimized && !p->explicitly_hidden && !p->temporarily_hidden &&
+      rr_floating_panel_visible_in_view(p->id) && !(panel_hide_reasons && !p->temporary_override &&
          (g_strcmp0(p->id, "client-recordings") || (panel_hide_reasons & RR_FLOATING_HIDE_MANUAL)))) {
       gtk_widget_show(p->frame);
    }
@@ -1332,7 +1369,8 @@ static void panel_temporary_visibility(RRFloatPanel *p) {
    /* Recordings remain accessible across all main tabs; explicit Panels hiding still applies. */
    guint effective_hide = g_strcmp0(p->id, "client-recordings") ? panel_hide_reasons :
       (panel_hide_reasons & ~RR_FLOATING_HIDE_TAB);
-   if (effective_hide && !p->temporary_override && !p->rooted_workspace) {
+   gboolean view_hidden=!rr_floating_panel_visible_in_view(p->id);
+   if (view_hidden || (effective_hide && !p->temporary_override && !p->rooted_workspace)) {
       if (!p->minimized && gtk_widget_get_visible(p->frame)) {
          p->temporarily_hidden = TRUE;
       }
@@ -1354,6 +1392,24 @@ static void panel_temporary_visibility(RRFloatPanel *p) {
    }
 }
 
+void rr_floating_panels_view_changed(GtkWidget *page) {
+   char *name=panel_view_name(page);
+   if(!g_strcmp0(name,panel_active_view)) {
+      g_free(name);
+      return;
+   }
+   g_free(panel_active_view);
+   panel_active_view=name;
+   for(GList *it=floating_panels;it;it=it->next) {
+      RRFloatPanel *panel=it->data;
+      if(!panel || panel->modal) { continue; }
+      /* Explicit presentation on another view should not leak through
+       * its tab-wide visibility mask after switching views. */
+      panel->temporary_override=FALSE;
+      panel_temporary_visibility(panel);
+      panel_room_visibility(panel);
+   }
+}
 void rr_floating_panels_set_hidden(guint reason, gboolean hidden) {
    const guint supported = RR_FLOATING_HIDE_MANUAL | RR_FLOATING_HIDE_TAB;
    reason &= supported;
@@ -3360,18 +3416,34 @@ void rr_floating_panel_foreach(RRFloatPanelVisitor visit,gpointer user) {
       RRFloatPanel *p=it->data;
       if(!p || p->modal || !p->frame || !p->id) { continue; }
       gboolean visible=!p->explicitly_hidden && !p->minimized &&
+         rr_floating_panel_visible_in_view(p->id) &&
          gtk_widget_get_visible(p->frame);
       /* Temporarily masked panels remain logically visible in the manager. */
-      if(p->temporarily_hidden && !p->explicitly_hidden && !p->minimized) {
+      if(p->temporarily_hidden && !p->explicitly_hidden && !p->minimized &&
+         rr_floating_panel_visible_in_view(p->id)) {
          visible=TRUE;
       }
       visit(p->id,p->title?gtk_label_get_text(GTK_LABEL(p->title)):p->id,
          visible,script_location(p),user);
    }
 }
+void rr_floating_panel_set_visible_in_view(const char *id,gboolean visible) {
+   if(!id || !*id) { return; }
+   char *key=panel_view_pref(id);
+   rrclient_database_setting_set(key,visible?"true":"false");
+   g_free(key);
+   RRFloatPanel *panel=script_panel_by_id(id);
+   if(!panel || panel->modal) { return; }
+   if(visible && (panel->explicitly_hidden || panel->minimized)) {
+      rr_floating_panel_present(panel);
+   }
+   panel_temporary_visibility(panel);
+   panel_room_visibility(panel);
+}
 gboolean rr_floating_panel_visible_named(const char *id) {
    RRFloatPanel *p=script_panel_by_id(id);
    return p && !p->explicitly_hidden && !p->minimized &&
+      rr_floating_panel_visible_in_view(id) &&
       (gtk_widget_get_visible(p->frame) || p->temporarily_hidden);
 }
 gboolean rr_floating_panel_set_visible_named(const char *id,gboolean visible) {
