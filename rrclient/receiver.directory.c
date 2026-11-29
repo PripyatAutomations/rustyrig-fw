@@ -873,6 +873,7 @@ static void reload_records(void) {
 
       if (entry && entry->len == 1) {
          receiver_directory_entry_t *r = g_ptr_array_steal_index(entry, 0);
+         r->manual = !g_strcmp0((const char *)sqlite3_column_text(statement,4),"manual");
          r->last_seen = sqlite3_column_int64(statement, 1);
          r->deleted = sqlite3_column_int(statement, 2);
          r->offline = sqlite3_column_int(statement, 3);
