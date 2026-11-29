@@ -28,7 +28,7 @@ static rr_event_token_t utility_token;
 static GSource *noise_timer;
 static unsigned recursion_depth;
 static gboolean valid_kind(char kind) {
-   return kind!=0 && strchr("GSLVNW",kind)!=NULL;
+   return kind!=0 && strchr("GSLVNWC",kind)!=NULL;
 }
 static void util_key(char *out,size_t size,unsigned slot,const char *name) {
    g_snprintf(out,size,"audio.utility.%u.%s",slot,name);
@@ -60,6 +60,13 @@ static void util_init_slot(unsigned slot,char kind) {
    u->info.adaptive=true;
    rr_audio_inline_gate_init(&u->gate,16000,1,0xbed00000u+slot*109u);
    if(kind=='S') { rr_audio_squelch_set(&u->gate.gate,.6f,.4f); }
+   if(kind=='C') {
+      u->info.comfort=true;
+      u->info.adaptive=false;
+      u->gate.comfort_enabled=true;
+      rr_audio_inline_gate_set_adaptive(&u->gate,false,15.f);
+      rr_comfort_noise_set(&u->gate.noise,-48.f,80.f);
+   }
    rr_audio_limiter_init(&u->limiter,16000,1);
    rr_audio_switch_init(&u->sw,16000,1);
    rr_speech_detector_init(&u->vad,16000);
@@ -130,7 +137,8 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       util_save(slot,r->action=='I'?"input":"input_b",dest);
    } else if(r->action=='C') {
       if((u->info.kind!='G' && u->info.kind!='S' &&
-          u->info.kind!='W' && u->info.kind!='N') ||
+          u->info.kind!='W' && u->info.kind!='N' &&
+          u->info.kind!='C') ||
          !memchr(r->source,0,sizeof(r->source)) ||
          (r->source[0] && !g_str_has_prefix(r->source,"control."))) { return; }
       g_strlcpy(u->info.control,r->source,64);
@@ -239,6 +247,16 @@ static void util_process(utility_t *u,const char *id,const int16_t *in,
       switch(u->info.kind) {
          case 'G':
          case 'S':
+         case 'C':
+            if(u->info.kind=='C') {
+               /* Volume pin is normalized, with a hard -18 dBFS ceiling. */
+               float level=u->info.value;
+               if(u->info.control[0]) {
+                  level=-100.f+82.f*control;
+               }
+               rr_comfort_noise_set(&u->gate.noise,level,80.f);
+               control=-1.f; /* Always detect silence from incoming PCM. */
+            }
             rr_audio_inline_gate_process(&u->gate,samples,out,n,control);
             break;
          case 'L':
