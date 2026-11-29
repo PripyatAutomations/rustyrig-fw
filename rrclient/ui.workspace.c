@@ -275,7 +275,8 @@ static bool patch_pin_valid(const rr_ag_view_node_t *n,int pin){
       consumed && !n->id[consumed]) {
       rr_audio_utility_info_t u;
       if(!rr_audio_utility_get(util_slot,&u)) { return false; }
-      return pin==PIN_OUT_L || (pin==PIN_IN_L && u.kind!='N') ||
+      return pin==PIN_OUT_L || (pin==PIN_VALUE && u.kind=='V') ||
+         (pin==PIN_IN_L && u.kind!='N') ||
          (pin==PIN_IN_R && u.kind=='W') ||
          (pin==PIN_FREQ && (u.kind=='S'||u.kind=='W'||u.kind=='N'||u.kind=='C'));
    }
@@ -980,8 +981,17 @@ static bool patch_connect(const char *source,const char *target,int out,int in){
    if (patch_serial_slot(target,false)>0) { g_snprintf(dst_backend,sizeof(dst_backend),"%s.rx",target);target=dst_backend; }
    if (patch_ports[out].type==PATCH_NUMBER) {
       unsigned utility=patch_slot(target,"proc.utility.%u%n",RR_AUDIO_UTILITY_MAX);
-      if(utility && in==PIN_FREQ && g_str_has_prefix(source,"control.")) {
+      if(utility && in==PIN_FREQ &&
+         (g_str_has_prefix(source,"control.") ||
+          (out==PIN_VALUE && g_str_has_prefix(source,"proc.utility.")))) {
          rr_audio_utility_request_t req={.action='C',.slot=utility};
+         if(g_str_has_prefix(source,"proc.utility.")) {
+            unsigned speech=patch_slot(source,"proc.utility.%u%n",
+                                       RR_AUDIO_UTILITY_MAX);
+            rr_audio_utility_info_t info;
+            if(!speech || !rr_audio_utility_get(speech,&info) ||
+               info.kind!='V') { return false; }
+         }
          g_strlcpy(req.source,source,sizeof(req.source));
          rr_audio_utility_request(&req);
          routing_request();
