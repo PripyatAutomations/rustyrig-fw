@@ -1495,16 +1495,30 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
          }
          audio_request_oscillator(&(rr_audio_osc_request_t){.action='A',.slot=slot,
             .config={.active=true,.frequency_hz=value,.level_db=level,.waveform=(unsigned)wave,.route='M'}});
-      }else if(!strcmp(kind,"control")){
+      }else if(!strcmp(kind,"control") || !strcmp(kind,"speech-select")){
+         bool preset=!strcmp(kind,"speech-select");
          const char *n=g_str_has_prefix(patch_edit_id,"control.")?patch_edit_id:name;
-         if(!n||!g_str_has_prefix(n,"control.")||strlen(n)<=8||strlen(n)>=64||
-            !patch_number(f,"value",-1e9,1e9,&value)){
-            view_notice(f,"Use control.NAME and a finite numeric value.");
+         if(!n||!g_str_has_prefix(n,"control.")||strlen(n)<=8||strlen(n)>=64){
+            view_notice(f,"Use control.NAME for the numeric output.");
+            return;
+         }
+         if(preset) {
+            const char *choice=rrui_form_value(f,"speech_threshold");
+            if(choice && !strcmp(choice,"not")) { value=0.; }
+            else if(choice && !strcmp(choice,"maybe")) { value=.2; }
+            else if(choice && !strcmp(choice,"speech")) { value=.65; }
+            else if(choice && !strcmp(choice,"definitely")) { value=.85; }
+            else { value=.5; }
+         } else if(!patch_number(f,"value",-1e9,1e9,&value)) {
+            view_notice(f,"Enter a finite numeric value.");
             return;
          }
          rr_audio_osc_control_request_t req={.action='S',.value=value};
          g_strlcpy(req.source,n,sizeof(req.source));
          audio_request_oscillator_control(&req);
+         char key[128];
+         g_snprintf(key,sizeof(key),"audio.control.%s.speech-select",n);
+         rrclient_database_setting_set(key,preset?"1":"0");
       }else if(!strcmp(kind,"lv2")&&!*patch_edit_id){
          if(!name||!*name||strlen(name)>=96||!patch_number(f,"wave",1,2,&wave)||wave!=(unsigned)wave||
             (source&&strlen(source)>=64)){
@@ -1635,11 +1649,22 @@ static void patch_editor_open(bool add){
       rrui_form_set_value(patch_editor,"kind","mixer");
       rrui_form_set_value(patch_editor,"name",patch_edit_id+4);
    }else if(g_str_has_prefix(patch_edit_id,"control.")){
-      rrui_form_set_value(patch_editor,"kind","control");
+      char key[128];
+      g_snprintf(key,sizeof(key),"audio.control.%s.speech-select",patch_edit_id);
+      char *is_speech=rrclient_database_setting_get(key);
+      bool preset=is_speech && !strcmp(is_speech,"1");
+      g_free(is_speech);
+      rrui_form_set_value(patch_editor,"kind",preset?"speech-select":"control");
       rrui_form_set_value(patch_editor,"name",patch_edit_id);
-      char key[96];g_snprintf(key,sizeof(key),"audio.control.%s",patch_edit_id);
+      g_snprintf(key,sizeof(key),"audio.control.%s",patch_edit_id);
       char *saved=rrclient_database_setting_get(key);
-      rrui_form_set_value(patch_editor,"value",saved?saved:"0");
+      rrui_form_set_value(patch_editor,"value",saved?saved:preset?"0.5":"0");
+      if(preset) {
+         double threshold=saved?g_ascii_strtod(saved,NULL):.5;
+         rrui_form_set_value(patch_editor,"speech_threshold",
+            threshold>=.85?"definitely":threshold>=.65?"speech":
+            threshold>=.5?"probably":threshold>=.2?"maybe":"not");
+      }
       g_free(saved);
    }else if(!add){
       rrui_form_set_value(patch_editor,"kind","");
