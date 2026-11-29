@@ -457,6 +457,37 @@ int main(void) {
    tick(engine, cd_stereo, &active);
    assert(active && cd_stereo[200] > 0 && cd_stereo[201] < 0);
    rr_audio_engine_free(engine);
+   /* A user-created mixer must accept native-rate 48 kHz stereo and
+    * narrowband 16 kHz mono on the same 44.1 kHz output clock. Neither
+    * input is preconverted to the lowest common rate. */
+   engine=rr_audio_engine_new_rate(44100,NULL,NULL);
+   assert(engine);
+   const rr_pcm_stream_format_t mixer_low={16000,1,RR_PCM_S16LE};
+   const rr_pcm_stream_format_t mixer_high={48000,2,RR_PCM_S16LE};
+   assert(rr_audio_engine_add_stream_format(engine,"mixer.low",&mixer_low));
+   assert(rr_audio_engine_add_stream_format(engine,"mixer.high",&mixer_high));
+   rr_audio_stream_status_t low_status={0},high_status={0};
+   assert(rr_audio_engine_stream_status(engine,"mixer.low",&low_status));
+   assert(rr_audio_engine_stream_status(engine,"mixer.high",&high_status));
+   assert(low_status.resampling && high_status.resampling);
+   assert(low_status.mixer_rate_hz==44100 && high_status.mixer_rate_hz==44100);
+   int16_t narrow[1600],stereo_high[4800*2];
+   for(size_t i=0;i<G_N_ELEMENTS(narrow);i++) { narrow[i]=1200; }
+   for(size_t i=0;i<4800;i++) {
+      stereo_high[2*i]=2400;
+      stereo_high[2*i+1]=-600;
+   }
+   assert(rr_audio_engine_push_pcm(engine,"mixer.low",narrow,1600));
+   assert(rr_audio_engine_push_pcm(engine,"mixer.high",stereo_high,4800));
+   stream_t *l=find_stream(engine,"mixer.low");
+   stream_t *h=find_stream(engine,"mixer.high");
+   assert(l && h && l->count>3000 && h->count>3000);
+   /* Stereo high source keeps its separate L/R values on conversion. */
+   unsigned index=(unsigned)((h->head+900)%AUDIO_CAPACITY);
+   assert(h->samples[2*index]>2200 && h->samples[2*index]<2600);
+   assert(h->samples[2*index+1]<-450 && h->samples[2*index+1]>-750);
+   rr_audio_engine_free(engine);
+
    puts("PASS: native 16k, 44.1/48k stereo, independent gains, bandlimited resampling, EOF");
 
    return 0;
