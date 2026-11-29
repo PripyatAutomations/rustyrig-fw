@@ -93,11 +93,11 @@ const rr_gtk_graph_port_t *rr_gtk_graph_threshold_ports(guint *count) {
 }
 
 const rr_gtk_graph_port_t *rr_gtk_graph_soundboard_ports(guint *count) {
-   /* Inset on the utility face: a pin at x=0 sits outside the
-    * bevel/rounding and looks detached from the block. */
+   /* Keep input sockets on the actual block edge so wires terminate
+    * at the same coordinates as the visible pin centers. */
    static const rr_gtk_graph_port_t ports[]={
-      {"SELECT",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,10.,75.},
-      {"TRIGGER",RR_GTK_GRAPH_SIGNAL_BOOLEAN,FALSE,10.,96.},
+      {"SELECT",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,0.,75.},
+      {"TRIGGER",RR_GTK_GRAPH_SIGNAL_BOOLEAN,FALSE,0.,96.},
       {"MONO OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,150.,75.}
    };
    if(count) { *count=G_N_ELEMENTS(ports); }
