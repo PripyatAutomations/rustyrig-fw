@@ -28,7 +28,7 @@ static rr_event_token_t utility_token;
 static GSource *noise_timer;
 static unsigned recursion_depth;
 static gboolean valid_kind(char kind) {
-   return strchr("GSLVNW",kind)!=NULL;
+   return kind!=0 && strchr("GSLVNW",kind)!=NULL;
 }
 static void util_key(char *out,size_t size,unsigned slot,const char *name) {
    g_snprintf(out,size,"audio.utility.%u.%s",slot,name);
@@ -136,7 +136,7 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       g_strlcpy(u->info.control,r->source,64);
       util_save(slot,"control",u->info.control);
    } else if(r->action=='O') {
-      if(!strchr("LRSM",r->route)) { return; }
+      if(!r->route || !strchr("LRSM",r->route)) { return; }
       /* Generic source registration uses this same PCM hub. */
       if(!audio_utility_set_pcm_route(id,r->route)) { return; }
       u->info.route=r->route;
@@ -378,7 +378,7 @@ void rr_audio_utility_init(void) {
       }
       util_key(key,sizeof(key),slot,"route");
       char *route=rrclient_database_setting_get(key);
-      if(route && strchr("LRSM",route[0])) {
+      if(route && route[0] && strchr("LRSM",route[0])) {
          util_apply(&(rr_audio_utility_request_t){.slot=slot,.action='O',.route=route[0]});
       }
       g_free(route);
