@@ -907,6 +907,14 @@ static void merge_records(void) {
          -1, &statement, NULL) == SQLITE_OK;
    }
 
+   /* A public catalog must not replace a manually entered receiver's
+    * operator-maintained name or details even when URLs collide. */
+   sqlite3_stmt *is_manual=NULL;
+   if(ok) {
+      ok=sqlite3_prepare_v2(cache_db,
+         "SELECT 1 FROM receiver_records WHERE url=? AND provider='manual'",
+         -1,&is_manual,NULL)==SQLITE_OK;
+   }
    for (guint i = 0 ; ok && i < receivers->len ; i++) {
       receiver_directory_entry_t *r = g_ptr_array_index(receivers, i);
       ok = sqlite3_bind_text(statement, 1, r->url, -1, SQLITE_TRANSIENT) == SQLITE_OK &&
@@ -916,6 +924,11 @@ static void merge_records(void) {
          sqlite3_bind_text(statement, 5, r->driver, -1, SQLITE_TRANSIENT) == SQLITE_OK && sqlite3_step(statement) == SQLITE_DONE;
       sqlite3_reset(statement);
       sqlite3_clear_bindings(statement);
+      sqlite3_bind_text(is_manual,1,r->url,-1,SQLITE_TRANSIENT);
+      bool keep_local=sqlite3_step(is_manual)==SQLITE_ROW;
+      sqlite3_reset(is_manual);
+      sqlite3_clear_bindings(is_manual);
+      if(keep_local) { continue; }
       const char *values[] = {
          r->name, r->location, r->contact, r->antenna, r->hardware, r->grid
       };
@@ -942,6 +955,7 @@ static void merge_records(void) {
    }
 
    sqlite3_finalize(statement);
+   sqlite3_finalize(is_manual);
 
    if (!ok) {
       sqlite3_exec(cache_db, "ROLLBACK", NULL, NULL, NULL);
