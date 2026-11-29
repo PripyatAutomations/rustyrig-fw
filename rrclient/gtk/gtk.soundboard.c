@@ -6,6 +6,7 @@
 #include <rrclient/database.h>
 #include <glib.h>
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
 
