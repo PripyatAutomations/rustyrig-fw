@@ -617,41 +617,52 @@ bool receiver_directory_entry_accessible(const receiver_directory_entry_t *r) {
 }
 
 char *receiver_directory_bridge_config(const receiver_directory_entry_t *r) {
-   if (!receiver_directory_entry_accessible(r) || strcmp(r->driver, "kiwi")) {
+   if (!receiver_directory_entry_accessible(r)) {
       return NULL;
    }
    GUri *uri = http_uri(r->url);
-
-   /* The current bridge driver supports plaintext root-host Kiwi endpoints. */
    if (!uri) {
       return NULL;
    }
    const char *host = g_uri_get_host(uri), *path = g_uri_get_path(uri);
+   const char *scheme = g_uri_get_scheme(uri);
+   bool kiwi=!strcmp(r->driver,"kiwi");
+   bool secure=!g_ascii_strcasecmp(scheme,"https");
 
    for (const char *p = host ; *p ; p++) {
-      if (!g_ascii_isalnum(*p) && *p != '.' && *p != '-' && *p != '_') {
+      if (!g_ascii_isalnum(*p) && *p != '.' && *p != '-') {
          g_uri_unref(uri);
-
          return NULL;
       }
    }
-
-   if (g_ascii_strcasecmp(g_uri_get_scheme(uri), "http") || strchr(host, ':') ||
-      (path && *path && strcmp(path, "/")) || g_uri_get_query(uri) || g_uri_get_fragment(uri)) {
+   if((kiwi && secure) || strchr(host, ':') ||
+      (path && *path && strcmp(path, "/")) || g_uri_get_query(uri) ||
+      g_uri_get_fragment(uri)) {
       g_uri_unref(uri);
-
+      return NULL;
+   }
+   const char *profile=r->profile?r->profile:"";
+   if(*profile && (kiwi || strspn(profile,
+      "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-|.")!=strlen(profile))) {
+      g_uri_unref(uri);
       return NULL;
    }
    int port = g_uri_get_port(uri);
+   if(port<0) { port=secure?443:80; }
    char *coverage =
-      r->high_hz ? g_strdup_printf("rx-min-hz = %" G_GUINT64_FORMAT "\nrx-max-hz = %" G_GUINT64_FORMAT "\n", r->low_hz, r->high_hz) : g_strdup("");
+      r->high_hz ? g_strdup_printf("rx-min-hz = %" G_GUINT64_FORMAT
+         "\nrx-max-hz = %" G_GUINT64_FORMAT "\n", r->low_hz, r->high_hz)
+         : g_strdup("");
    char *config =
-      g_strdup_printf("; Directory hints only; add receiver-selected to [bridge] instances.\n" "; Operator API allowance: %d channels. Limits may apply.\n"
-      "[bridge:receiver-selected]\nenabled = true\ndriver = kiwi\nhost = %s\nport = %d\nrig = receiver-selected\n"
-      "%srx-modes = USB LSB AM CW\nrx-audio = true\ntx-supported = false\n", r->ext_api, host, port < 0 ? 80 : port, coverage);
+      g_strdup_printf("; Receiver-selected SDR; operator limits still apply.\n"
+      "[bridge:receiver-selected]\nenabled = true\ndriver = %s\n"
+      "host = %s\nport = %d\nsecure = %s\n"
+      "profile = %s\nrig = receiver-selected\n"
+      "%srx-modes = %s\nrx-audio = true\ntx-supported = false\n",
+      r->driver,host,port,secure?"true":"false",profile,coverage,
+      kiwi?"USB LSB AM CW":"USB LSB AM NFM WFM CW");
    g_free(coverage);
    g_uri_unref(uri);
-
    return config;
 }
 
