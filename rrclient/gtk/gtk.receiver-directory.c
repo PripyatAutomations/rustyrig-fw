@@ -717,8 +717,9 @@ static gboolean directory_update_rows_in_place(gboolean refilter, gboolean selec
          gboolean local=directory_connected_local(r->url);
          gboolean remote=directory_connected_remote(r->url);
          const char *state=local?"Local":remote?"Connected (server)":receiver_state(r);
-         const char *name=*r->name?r->name:r->url;
-         const char *type=!strcmp(r->driver,"kiwi")?"KiwiSDR":r->driver;
+         char *name=g_strdup_printf("[%s] %s",rr_sdr_platform_label(r->driver),
+            *r->name?r->name:r->url);
+         const char *type=rr_sdr_platform_label(r->driver);
          const char *color=r->favorite&&r->missing_upstream?"missing":
             local||remote?"connected":NULL;
          char users[32];
@@ -734,6 +735,7 @@ static gboolean directory_update_rows_in_place(gboolean refilter, gboolean selec
                gtk_tree_store_set(directory_store,&iter,cols[j],values[j],-1);
             g_free(old);
          }
+         g_free(name);
       }
    }
    guint expected=0;
@@ -792,16 +794,19 @@ static void populate(void) {
       directory_connection_layout[i] = (local ? 1 : 0) | (remote ? 2 : 0);
       char users[32];
       g_snprintf(users, sizeof(users), "%d / %d", r->users, r->users_max);
+      char *display_name=g_strdup_printf("[%s] %s",
+         rr_sdr_platform_label(r->driver),*r->name?r->name:r->url);
 
       for (unsigned copy = 0 ; copy < ((local || remote) ? 2u : 1u) ; copy++) {
          GtkTreeIter iter;
          GtkTreeIter *group = (local || remote) && !copy ? &connected_group : parent;
          gtk_tree_store_append(directory_store, &iter, group);
-         gtk_tree_store_set(directory_store, &iter, COL_INDEX, (guint) i, COL_NAME, *r->name ? r->name : r->url, COL_LOCATION, r->location, COL_COUNTRY, r->
+         gtk_tree_store_set(directory_store, &iter, COL_INDEX, (guint) i, COL_NAME, display_name, COL_LOCATION, r->location, COL_COUNTRY, r->
             country, COL_USERS, users, COL_API, api_policy(r), COL_STATE, local ? "Local" : remote ? "Connected (server)" : receiver_state(r),
             COL_CONNECTED_COLOR, r->favorite && r->missing_upstream ?
-               "missing" : (local || remote ? "connected" : NULL), COL_URL, r->url, COL_TYPE, !strcmp(r->driver, "kiwi") ? "KiwiSDR" : r->driver, COL_GROUP, "2", -1);
+               "missing" : (local || remote ? "connected" : NULL), COL_URL, r->url, COL_TYPE, rr_sdr_platform_label(r->driver), COL_GROUP, "2", -1);
       }
+      g_free(display_name);
    }
 
    g_hash_table_destroy(groups);
