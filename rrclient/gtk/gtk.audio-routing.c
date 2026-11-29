@@ -2403,10 +2403,16 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
          if(from_numeric && !g_str_has_prefix(node->id,"osc.") &&
             !g_str_has_prefix(node->id,"soundboard."))continue;
          if(reverse_numeric && !g_str_has_prefix(node->id,"control."))continue;
-         const double px=routing_node_x(node)+(reverse_numeric?RR_GTK_GRAPH_NODE_W:0);
+         const gboolean soundboard_target=g_str_has_prefix(node->id,"soundboard.");
+         guint ports_count=0;
+         const rr_gtk_graph_port_t *ports=soundboard_target?
+            rr_gtk_graph_soundboard_ports(&ports_count):NULL;
+         const double px=routing_node_x(node)+
+            (reverse_numeric?RR_GTK_GRAPH_NODE_W:(ports?ports[0].x:0.));
          if(from_numeric) {
-            for(unsigned p=0;p<(g_str_has_prefix(node->id,"soundboard.")?1u:3u);p++) {
-               const double py=routing_node_y(node)+55.+19.*p;
+            for(unsigned p=0;p<(soundboard_target?1u:3u);p++) {
+               const double py=routing_node_y(node)+
+                  (ports?ports[0].y:55.+19.*p);
                const double distance=hypot(x-px,y-py);
                if(distance<closest) {
                   closest=distance;graph_drag_numeric_target=(gint)i;
@@ -2719,7 +2725,11 @@ static gint soundboard_trigger_hit(double x,double y) {
       unsigned slot=0;
       if(sscanf(node->id,"soundboard.%u",&slot)!=1 ||
          slot<1 || slot>RR_SOUNDBOARD_MAX) { continue; }
-      if(hypot(x-routing_node_x(node),y-routing_node_y(node)-85.)<=routing_pin_radius()) {
+      guint count=0;
+      const rr_gtk_graph_port_t *ports=rr_gtk_graph_soundboard_ports(&count);
+      if(count>1 &&
+         hypot(x-routing_node_x(node)-ports[1].x,
+               y-routing_node_y(node)-ports[1].y)<=routing_pin_radius()) {
          return (gint)slot;
       }
    }
