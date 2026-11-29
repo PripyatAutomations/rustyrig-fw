@@ -44,6 +44,7 @@ static guint completion_source, learn_source;
 static GHashTable *pending_learn;
 static GHashTable *manual_passwords;
 static rr_event_token_t manual_add_token;
+static void manual_add_request(const rr_event_message_t *message,void *unused);
 
 struct directory_job {
    char *url, *etag, *modified;
