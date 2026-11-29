@@ -53,6 +53,14 @@ void rr_floating_panel_set_response_callback(RRFloatPanel *panel, void (*callbac
 void rr_floating_panel_response(RRFloatPanel *panel, gint response);
 GtkWidget *rr_floating_panel_add_response(RRFloatPanel *panel, GtkWidget *button_box, const char *label, gint response);
 gboolean rr_floating_panel_is_minimized(const RRFloatPanel *panel);
+/* Enumerate instantiated panels, including ones explicitly hidden or minimized.
+ * Iteration is synchronous on the GTK owner thread; do not retain the strings. */
+typedef void (*RRFloatPanelVisitor)(const char *id,const char *title,
+   gboolean visible,const char *location,gpointer user);
+void rr_floating_panel_foreach(RRFloatPanelVisitor visit,gpointer user);
+gboolean rr_floating_panel_visible_named(const char *id);
+gboolean rr_floating_panel_set_visible_named(const char *id,gboolean visible);
+
 /* Transient, GTK-thread-only visibility masks. These never persist panel state, change minimization, or restore panels which were already hidden. */
 #define RR_FLOATING_HIDE_MANUAL (1u << 0)
 #define RR_FLOATING_HIDE_TAB (1u << 1)
