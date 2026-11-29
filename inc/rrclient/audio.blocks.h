@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#ifndef RRCLIENT_AUDIO_BLOCKS_H
+#define RRCLIENT_AUDIO_BLOCKS_H
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <rrclient/audio.graph.h>
+#define RR_AUDIO_UTILITY_MAX 16
+#define RR_AUDIO_UTILITY_EVENT "client.audio.utility.request"
+/* All requests are value-copied across the GTK/TUI -> core event boundary.
+ * A: add (slot=0 next free), D: delete, I/J: input A/B, C: control
+ * O: output route L/R/S/M, P: property name/value.
+ * Kinds: G noise gate, S squelch, L limiter, V speech analyzer,
+ * N comfort noise source, W A/B switch.
+ */
+typedef struct {
+   char action,kind,route;
+   unsigned slot;
+   char source[64],property[32];
+   float value;
+} rr_audio_utility_request_t;
+typedef struct {
+   bool active;
+   char kind,route;
+   char source_a[64],source_b[64],control[64];
+   float value,threshold,offset,score;
+   bool comfort;
+} rr_audio_utility_info_t;
+void rr_audio_utility_request(const rr_audio_utility_request_t *request);
+void rr_audio_utility_init(void);
+void rr_audio_utility_stop(void);
+void rr_audio_utility_publish(rr_audio_graph_t *graph);
+bool rr_audio_utility_get(unsigned slot,rr_audio_utility_info_t *out);
+bool rr_audio_utility_score(const char *id,double *out);
+/* Core-only, accepts 16 kHz mono S16LE; returns number of processors fed. */
+unsigned rr_audio_utility_feed(const char *source,const int16_t *pcm,size_t frames);
+#endif
