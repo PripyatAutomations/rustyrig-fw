@@ -8,6 +8,7 @@
 #include <rrclient/sercom.h>
 #include <rrclient/connman.h>
 #include <librustyaxe/json.h>
+#include <librustyaxe/event-bus.h>
 #include <librustyaxe/config.h>
 #include <rrclient/audio.h>
 #include <rrclient/audio.logic.h>
@@ -7567,6 +7568,56 @@ static void routing_add_numeric_control(GtkButton *button,gpointer unused) {
    }
    gtk_widget_destroy(dlg);
 }
+/* Native fallback stays available when scripting support is disabled. */
+static void routing_soundboard_panel(unsigned slot,gboolean create) {
+#ifdef RR_HAVE_RUSTYSCRIPT
+   if(create) {
+      rr_soundboard_request(&(rr_soundboard_request_t){
+         .action='A',.board=(uint8_t)slot,.columns=4,.rows=4
+      });
+   }
+   dict *payload=dict_new();
+   if(payload) {
+      char value[16];
+      g_snprintf(value,sizeof(value),"%u",slot);
+      dict_add(payload,"slot",value);
+      event_emit_dict("routing.soundboard.open",NULL,payload);
+      dict_free(payload);
+   }
+#else
+   gtk_soundboard_open(slot,create);
+#endif
+}
+static void routing_mixer_rate_dialog(const char *sink) {
+   if(!sink || !g_str_has_prefix(sink,"sink.client.")) { return; }
+   GtkWidget *parent=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
+   GtkWidget *dialog=gtk_dialog_new_with_buttons("Add Mixer",
+      parent && GTK_IS_WINDOW(parent)?GTK_WINDOW(parent):NULL,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Cancel",GTK_RESPONSE_CANCEL,"_Add",GTK_RESPONSE_ACCEPT,NULL);
+   GtkWidget *area=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   GtkWidget *row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
+   gtk_container_set_border_width(GTK_CONTAINER(row),12);
+   gtk_box_pack_start(GTK_BOX(area),row,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(row),
+      gtk_label_new("Output sample rate:"),FALSE,FALSE,0);
+   GtkWidget *rates=gtk_combo_box_text_new();
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rates),"16000","16 kHz");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rates),"44100","44.1 kHz");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rates),"48000","48 kHz");
+   gtk_combo_box_set_active_id(GTK_COMBO_BOX(rates),"48000");
+   gtk_box_pack_start(GTK_BOX(row),rates,FALSE,FALSE,0);
+   gtk_widget_show_all(area);
+   if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
+      const char *value=gtk_combo_box_get_active_id(GTK_COMBO_BOX(rates));
+      if(value) {
+         unsigned rate=(unsigned)g_ascii_strtoull(value,NULL,10);
+         audio_request_device_mixer_rate(sink,rate);
+         routing_queue();
+      }
+   }
+   gtk_widget_destroy(dialog);
+}
 static void routing_canvas_add_action(GtkMenuItem *item,gpointer unused) {
    (void)unused;
    const char *kind=g_object_get_data(G_OBJECT(item),"routing-create");
@@ -7583,14 +7634,24 @@ static void routing_canvas_add_action(GtkMenuItem *item,gpointer unused) {
    } else if(!strcmp(kind,"modem")) {
       routing_new_modem((GtkButton *)item,NULL);
    } else if(!strcmp(kind,"soundboard")) {
-      gtk_soundboard_add();
-      routing_queue();
+      unsigned slot=0;
+      for(unsigned i=1;i<=RR_SOUNDBOARD_MAX;i++) {
+         char key[96];
+         g_snprintf(key,sizeof(key),"audio.soundboard.%u.enabled",i);
+         char *enabled=rrclient_database_setting_get(key);
+         gboolean in_use=enabled && !g_ascii_strcasecmp(enabled,"true");
+         g_free(enabled);
+         if(!in_use) { slot=i;break; }
+      }
+      if(slot) {
+         routing_soundboard_panel(slot,TRUE);
+         routing_queue();
+      }
    } else if(g_str_has_prefix(kind,"soundboard:")) {
       unsigned slot=(unsigned)g_ascii_strtoull(kind+11,NULL,10);
-      gtk_soundboard_open(slot,FALSE);
+      routing_soundboard_panel(slot,FALSE);
    } else if (g_str_has_prefix(kind,"mixer:")) {
-      audio_request_device_mixer(kind+6,NULL,'A');
-      routing_queue();
+      routing_mixer_rate_dialog(kind+6);
    } else if (!strcmp(kind,"vrig")) {
       rr_vrig_block_request(&(rr_vrig_block_request_t){.slot=RR_SERCOM_VRIG_MAX,.create=TRUE});
       routing_queue();
@@ -8049,7 +8110,7 @@ static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, 
          if(gx>=x+14 && gx<x+RR_GTK_GRAPH_NODE_W-14 &&
             gy>=y+14 && gy<y+RR_GTK_GRAPH_NODE_H-14) {
             unsigned slot=(unsigned)g_ascii_strtoull(node->id+11,NULL,10);
-            gtk_soundboard_open(slot,FALSE);
+            routing_soundboard_panel(slot,FALSE);
             return TRUE;
          }
       }
