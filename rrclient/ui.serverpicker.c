@@ -75,7 +75,7 @@ static rrui_form_t *load_form(const char *file,bool editor) {
    const rrclient_ui_required_t fields[]={{"name",RRUI_ENTRY,false},{"url",RRUI_ENTRY,false},
       {"user",RRUI_ENTRY,false},{"password",RRUI_ENTRY,true},{"identity",RRUI_LIST,false},
       {"node",RRUI_ENTRY,false},{"tofu",RRUI_CHECKBOX,false},{"ignore",RRUI_CHECKBOX,false},
-      {"proxy",RRUI_LIST,false},{"network",RRUI_LIST,false},{"rooms",RRUI_ENTRY,false},{"direct",RRUI_CHECKBOX,false}};
+      {"proxy",RRUI_LIST,false},{"network",RRUI_LIST,false},{"rooms",RRUI_ENTRY,false},{"direct",RRUI_CHECKBOX,false},{"autoconnect",RRUI_CHECKBOX,false}};
    return rrclient_ui_layout_load(file,RRUI_DIALOG,editor?fields:picker,
       editor?G_N_ELEMENTS(fields):G_N_ELEMENTS(picker),action);
 }
@@ -333,6 +333,10 @@ static void open_editor(const char *profile) {
    rrui_form_set_value(next,"node",property(name,"server.node-name"));
    rrui_form_set_checked(next,"tofu",!name||!g_ascii_strcasecmp(property(name,"server.tls-trust-on-first-use"),"true")||!strcmp(property(name,"server.tls-trust-on-first-use"),"1"));
    rrui_form_set_checked(next,"ignore",!name||!g_ascii_strcasecmp(property(name,"server.tls-ignore-hostname"),"true")||!strcmp(property(name,"server.tls-ignore-hostname"),"1"));
+   rrui_form_set_checked(next,"autoconnect",name&&
+      (!g_ascii_strcasecmp(property(name,"server.auto-connect"),"true")||
+       !g_ascii_strcasecmp(property(name,"server.auto-connect"),"yes")||
+       !strcmp(property(name,"server.auto-connect"),"1")));
    const char *saved=property(name,"client.identity.path");
    rrui_form_list_append(next,"identity","@none", "No certificate");
    size_t chosen=0,count=1;
@@ -383,6 +387,9 @@ static void save_editor(void) {
    }
    if(!rrclient_database_server_set(name,"server.tls-trust-on-first-use",rrui_form_checked(form,"tofu")?"true":"false")||
       !rrclient_database_server_set(name,"server.tls-ignore-hostname",rrui_form_checked(form,"ignore")?"true":"false")){notice("Unable to save TLS preferences.");return;}
+   if(!rrclient_database_server_set(name,"server.auto-connect",rrui_form_checked(form,"autoconnect")?"true":"false")) {
+      notice("Unable to save Auto-Connect preference.");return;
+   }
    if(!rrclient_database_server_set(name,"media.direct.prefer",rrui_form_checked(form,"direct")?"true":"false")||
       !rrclient_database_server_set(name,"autojoin.rig","")){notice("Unable to save media/room preferences.");return;}
    rrclient_direct_apply_preferences();
