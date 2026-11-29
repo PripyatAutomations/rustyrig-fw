@@ -3901,6 +3901,11 @@ void rr_floating_panel_set_dimensions(RRFloatPanel *p,gint width,gint height) {
    panel_state_save(p);
 }
 
+void rr_floating_panel_set_default_dimensions(RRFloatPanel *p,gint width,gint height) {
+   if(!p || p->loaded_state) { return; }
+   rr_floating_panel_set_dimensions(p,width,height);
+}
+
 void rr_floating_panel_set_content_sized(RRFloatPanel *p) {
    if (!p || !p->frame)
       return;
