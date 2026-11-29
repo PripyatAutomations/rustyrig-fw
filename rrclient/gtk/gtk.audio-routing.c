@@ -2857,7 +2857,11 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
       nodes[i] = (rr_gtk_graph_node_t) {
          .x = routing_node_x(n), .y = routing_node_y(n),
          /* The stable routing path is the bold headline. Receiver/device description occupies the regular-weight line beneath it. */
-         .title = n->id, .hidden = !routing_pcm_node_visible(n), .ports_only = routing_modem_slot_id(n->id) && g_str_has_suffix(n->id,".tx"), .subtitle =
+         .title = g_str_has_prefix(n->id,"proc.utility.") && n->rig[0] ?
+            n->rig : n->id,
+         .hidden = !routing_pcm_node_visible(n),
+         .ports_only = routing_modem_slot_id(n->id) && g_str_has_suffix(n->id,".tx"), .subtitle =
+            g_str_has_prefix(n->id,"proc.utility.") ? n->id :
             lv2_subtitles[i][0] ? lv2_subtitles[i] :
             n->rig[0] ? n->rig :
             g_str_has_prefix(n->id, "modem") ?
@@ -8103,7 +8107,7 @@ static gboolean routing_utility_dialog(char kind,unsigned existing) {
    if(!strchr("GSLVNW",kind)) { return FALSE; }
    GtkWidget *parent=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
    const char *name=kind=='G'?"Noise Gate":kind=='S'?"Squelch + CNG":
-      kind=='L'?"Limiter":kind=='V'?"Speech Gate":
+      kind=='L'?"Limiter":kind=='V'?"Speech Detector":
       kind=='N'?"Comfort Noise":"A/B Switch";
    char *title=g_strdup_printf("%s %s",existing?"Configure":"Add",name);
    GtkWidget *dialog=gtk_dialog_new_with_buttons(title,
