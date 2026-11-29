@@ -802,10 +802,17 @@ static void patch_draw(tui_window_t *w,int rows,int cols,void *unused){
          char *suffix=strrchr(id,'.');if (suffix) { strcpy(suffix,".tx");a=patch_find(id); }
       }
       if (a<0 || b<0 || wire->pin>3) { continue; }
+      int src_pin=PIN_PTT_OUT;
+      unsigned speech=patch_slot(wire->from,"proc.utility.%u%n",
+                                RR_AUDIO_UTILITY_MAX);
+      rr_audio_utility_info_t info;
+      if(speech && rr_audio_utility_get(speech,&info) && info.kind=='V') {
+         src_pin=PIN_COS_OUT;
+      }
       int x1,y1,x2,y2;
-      if (patch_pin_point(&patch_pos[a],PIN_PTT_OUT,&x1,&y1) &&
+      if (patch_pin_point(&patch_pos[a],src_pin,&x1,&y1) &&
           patch_pin_point(&patch_pos[b],rr_logic_find(wire->to)&&rr_logic_find(wire->to)->sign?PIN_PTT_IN:PIN_GATE_A+(int)wire->pin,&x2,&y2)) {
-         unsigned net=patch_net(a,PIN_PTT_OUT);
+         unsigned net=patch_net(a,src_pin);
          patch_paint_wire(c,cells,patch_branch(x1+1,y1,x2-1,y2,used,net),0xf06060,used,net,(patch_point_t){x1+1,y1});
       }
    }
