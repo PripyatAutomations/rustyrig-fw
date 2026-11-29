@@ -9,6 +9,9 @@ CFLAGS_RRSERVER += -pthread
 CFLAGS_RRSERVER += $(shell pkg-config --cflags openssl gio-2.0)
 LDFLAGS_RRSERVER += $(shell pkg-config --libs openssl gio-2.0) -lwslay
 LDFLAGS_RRSERVER += -pthread $(SERVER_EXPORT_FLAGS) $(shell pkg-config --libs libcurl sqlite3)
+# Admin-only host audio device enumeration; libpulse also speaks PipeWire-Pulse.
+CFLAGS_RRSERVER += $(shell pkg-config --cflags libpulse)
+LDFLAGS_RRSERVER += $(shell pkg-config --libs libpulse)
 ${BUILD_DIR}/rrserver/receiver.directory.o: CFLAGS_RRSERVER += $(shell pkg-config --cflags libcurl sqlite3)
 CFLAGS_RRSERVER += -DRRSERVER
 rrserver := bin/rrserver
