@@ -29,6 +29,7 @@
 #include <rrclient/config.layers.h>
 #include <rrclient/objects.h>
 #include <rrclient/receiver.directory.h>
+#include <rrclient/receiver.sources.h>
 #include <rrclient/receiver.connect.h>
 #include <rrclient/receiver.catalog.h>
 #include <rrclient/media.h>
@@ -2875,8 +2876,59 @@ static rr_event_token_t sdr_show_token,sdr_change_token;
 static unsigned sdr_top;
 static int sdr_span;
 static bool sdr_favorites,sdr_available,sdr_connected,sdr_searching;
+static guint sdr_sources_mask=RR_SDR_SOURCE_ALL;
+static rrui_form_t *sdr_sources_form;
 static char sdr_search[128],sdr_notice[256];
 static void sdr_project(void);
+static void sdr_sources_close(void) {
+   if(sdr_sources_form) {
+      rrui_tui_close(sdr_sources_form);
+      rrui_form_free(sdr_sources_form);
+      sdr_sources_form=NULL;
+   }
+}
+static void sdr_sources_action(rrui_form_t *form,const char *id,
+                               const char *action,void *unused) {
+   (void)id;(void)unused;
+   if(!strcmp(action,"apply") || !strcmp(action,"all")) {
+      guint mask=0;
+      const struct {const char *id;guint flag;} options[]={
+         {"kiwi",RR_SDR_SOURCE_KIWI},{"openwebrx",RR_SDR_SOURCE_OPENWEBRX},
+         {"manual",RR_SDR_SOURCE_MANUAL},{"cluster",RR_SDR_SOURCE_CLUSTER},
+         {"other",RR_SDR_SOURCE_OTHER}
+      };
+      for(guint i=0;i<G_N_ELEMENTS(options);i++) {
+         if(!strcmp(action,"all") || rrui_form_checked(form,options[i].id)) {
+            mask|=options[i].flag;
+         }
+      }
+      sdr_sources_mask=mask;
+      rr_sdr_sources_save(mask);
+   }
+   sdr_sources_close();
+   sdr_project();
+}
+static void sdr_sources_open(void) {
+   if(sdr_sources_form || rrui_tui_modal_active()) { return; }
+   const rrclient_ui_required_t required[]={
+      {"kiwi",RRUI_CHECKBOX,false},{"openwebrx",RRUI_CHECKBOX,false},
+      {"manual",RRUI_CHECKBOX,false},{"cluster",RRUI_CHECKBOX,false},
+      {"other",RRUI_CHECKBOX,false}
+   };
+   sdr_sources_form=rrclient_ui_layout_load("sdr-sources.rrs",RRUI_DIALOG,
+      required,G_N_ELEMENTS(required),sdr_sources_action);
+   if(!sdr_sources_form) { return; }
+   const struct {const char *id;guint flag;} options[]={
+      {"kiwi",RR_SDR_SOURCE_KIWI},{"openwebrx",RR_SDR_SOURCE_OPENWEBRX},
+      {"manual",RR_SDR_SOURCE_MANUAL},{"cluster",RR_SDR_SOURCE_CLUSTER},
+      {"other",RR_SDR_SOURCE_OTHER}
+   };
+   for(guint i=0;i<G_N_ELEMENTS(options);i++) {
+      rrui_form_set_checked(sdr_sources_form,options[i].id,
+         (sdr_sources_mask & options[i].flag)!=0);
+   }
+   if(!rrui_tui_open(sdr_sources_form)) { sdr_sources_close(); }
+}
 static rrui_form_t *sdr_add_form;
 static void sdr_add_close(void) {
    if(!sdr_add_form) { return; }
@@ -3004,7 +3056,10 @@ static void sdr_project(void) {
    char *needle=g_utf8_casefold(sdr_search,-1);
    for (size_t i=0;i<receiver_directory_count();i++) {
       const receiver_directory_entry_t *e=receiver_directory_receiver(i);
-      if (!e || !e->url || !*e->url || e->deleted) { continue; }
+      if (!e || !e->url || !*e->url || e->deleted ||
+          !rr_sdr_source_visible(e->driver,e->manual,sdr_sources_mask)) {
+         continue;
+      }
       bool connected=rrclient_receiver_is_connected_any(e->url);
       if (connected) { g_ptr_array_add(connected_entries,(void *)e); }
       if ((sdr_favorites&&!e->favorite) || (sdr_available&&!receiver_directory_entry_accessible(e)) ||
@@ -3112,7 +3167,7 @@ static void sdr_draw(tui_window_t *w,int rows,int cols,void *unused) {
    rrui_canvas_text(c,0,height-4,width,receiver_directory_status(),0x92a6b3);
    rrui_canvas_text(c,0,height-3,width,sdr_notice,0xc2d1da);
    rrui_canvas_text(c,0,height-2,width,"Arrows / Enter expand or connect | / search | F favorites | A available",0xbad8e8);
-   rrui_canvas_text(c,0,height-1,width,"N Add SDR | C connected | * favorite | I info | R refresh | Esc clear search",0xbad8e8);
+   rrui_canvas_text(c,0,height-1,width,"N Add SDR | D Directories | C connected | * favorite | I info | R refresh",0xbad8e8);
    rrui_canvas_draw(c,2,1);rrui_canvas_free(c);
 }
 static bool sdr_key(tui_window_t *w,unsigned key,unsigned mods,void *unused) {
@@ -3136,6 +3191,7 @@ static bool sdr_key(tui_window_t *w,unsigned key,unsigned mods,void *unused) {
    else if (key=='c' || key=='C') { sdr_connected=!sdr_connected;sdr_project(); }
    else if (key=='r' || key=='R') { rrclient_receiver_catalog_request(true); }
    else if (key=='n' || key=='N') { sdr_add_open(); }
+   else if (key=='d' || key=='D') { sdr_sources_open(); }
    else if (key==TERMKEY_SYM_ENTER || key=='*' || key=='i' || key=='I') {
       const char *selected=sdr_selected_url();
       if (!selected) {
@@ -3186,11 +3242,13 @@ static void sdr_changed(const char *event,const char *payload,rrconn_t *conn,voi
    sdr_project();
 }
 static void sdr_init(void) {
+   sdr_sources_mask=rr_sdr_sources_load();
    sdr_tree=rrui_tree_new();
    sdr_show_token=event_on_domain_token("client.receiver-directory.show",sdr_show,NULL,"core");
    sdr_change_token=event_on_domain_token("client.receiver-directory.changed",sdr_changed,NULL,"core");
 }
 static void sdr_shutdown(void) {
+   sdr_sources_close();
    sdr_add_close();
    if (sdr_show_token) { event_off_token(sdr_show_token);sdr_show_token=0; }
    if (sdr_change_token) { event_off_token(sdr_change_token);sdr_change_token=0; }
