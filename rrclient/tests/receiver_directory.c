@@ -168,13 +168,17 @@ int main(int argc, char **argv) {
    assert(g_file_set_contents(path, empty, -1, NULL));
    now += 89 * 86400;
    assert(receiver_directory_import(path));
-   assert(receiver_directory_count() == 6 && receiver_directory_receiver(0)->deleted);
+   assert(receiver_directory_count() == 6);
+   assert(receiver_directory_find_url("http://allowed.invalid:8073/")->favorite);
+   assert(!receiver_directory_find_url("http://allowed.invalid:8073/")->deleted);
    assert(!strcmp(receiver_directory_receiver(0)->contact, "learned@example.invalid"));
    receiver_directory_shutdown();
    assert(receiver_directory_count() == 6 && receiver_directory_receiver(0)->deleted);
    now += 2 * 86400;
    assert(receiver_directory_import(path));
-   assert(receiver_directory_count() == 0);
+   assert(receiver_directory_count() == 1);
+   assert(receiver_directory_find_url("http://allowed.invalid:8073/")->favorite);
+   assert(!receiver_directory_find_url("http://allowed.invalid:8073/")->deleted);
    assert(receiver_directory_import_snapshot(fixture, strlen(fixture), "rrserver"));
    assert(receiver_directory_find_url("http://allowed.invalid:8073/")->favorite);
    assert(!strcmp(receiver_directory_find_url("http://allowed.invalid:8073/")->local_state, "restricted"));
@@ -250,15 +254,19 @@ int main(int argc, char **argv) {
    /* Neither catalog replacement nor the aging purge may discard manual
     * entries or favorites that the new mirror omits. */
    const char *empty_catalog="{\"schema\":1,\"provider\":\"kiwi\",\"receivers\":[]}";
+   assert(receiver_directory_import_snapshot(fixture,strlen(fixture),"rrserver"));
+   const receiver_directory_entry_t *favorite=receiver_directory_find_url("http://allowed.invalid:8073/");
+   assert(favorite && receiver_directory_set_favorite(favorite->url,true));
    assert(receiver_directory_import_snapshot(empty_catalog,strlen(empty_catalog),"rrserver"));
    added=receiver_directory_find_url(manual.url);
    assert(added && !added->deleted && added->favorite);
-   const receiver_directory_entry_t *favorite=receiver_directory_find_url("http://allowed.invalid:8073/");
-   /* Earlier tests explicitly unfavorited this record; pin it again now. */
-   assert(favorite);
-   assert(receiver_directory_set_favorite(favorite->url,true));
-   assert(receiver_directory_import_snapshot(empty_catalog,strlen(empty_catalog),"rrserver"));
    favorite=receiver_directory_find_url("http://allowed.invalid:8073/");
+   assert(favorite && !favorite->deleted && favorite->favorite);
+   const char *another_catalog="{\"schema\":1,\"provider\":\"kiwi\",\"fetched_at\":\"different\",\"receivers\":[]}";
+   assert(receiver_directory_import_snapshot(another_catalog,strlen(another_catalog),"rrserver"));
+   added=receiver_directory_find_url(manual.url);
+   favorite=receiver_directory_find_url("http://allowed.invalid:8073/");
+   assert(added && !added->deleted && added->favorite);
    assert(favorite && !favorite->deleted && favorite->favorite);
    assert(receiver_directory_manual_password(added->url) &&
           !strcmp(receiver_directory_manual_password(added->url),"test-secret"));
