@@ -152,7 +152,12 @@ static void emit_performance(rr_performance_emit_fn emit, void *ctx, const char 
       return;
    }
    dict_add(row, "inventory.description", description);
-   dict_add(row, "inventory.state", ready ? "Sampled" : "Unavailable");
+   /* Missing process data is unavailable; optional profiling that was
+    * intentionally disabled is a neutral configuration state. */
+   const bool profiling_disabled=!ready && description &&
+      strstr(description,"disabled") && strstr(description,"features.profiling");
+   dict_add(row, "inventory.state",
+      ready ? "Sampled" : profiling_disabled ? "Disabled" : "Unavailable");
    dict_add(row, "inventory.access", "read-only");
    emit(row, ctx);              /* Takes ownership and frees the row. */
 }
