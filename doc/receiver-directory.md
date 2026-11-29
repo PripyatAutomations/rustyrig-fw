@@ -225,3 +225,89 @@ Credentials must be re-entered after client restart. **Password-protected
 Kiwi connections are currently local-only**; rrserver proxy credential
 forwarding is not implemented and the Add SDR dialog rejects that
 combination rather than silently ignoring the password.
+
+## Unified directories: KiwiSDR, OpenWebRX, Manual and Cluster
+
+One SDR Directory merges the supported provider catalogs and locally added
+receivers. GTK's **Directories** dropdown and the TUI's **Directories** popup
+allow multiple checkboxes simultaneously: KiwiSDR, OpenWebRX / OpenWebRX+,
+Manual / Local, Cluster and Other. The graphical TUI opens the same
+multi-select with **D**. The setting is preserved in
+`~/.config/rustyrig/receiver-directories.ini`. Hiding a source only changes
+visibility: favorites, marks and cached receivers are never deleted by a
+checkbox. The Cluster category is reserved for upcoming receiver sharing
+through other RustyRig nodes; checking it does not yet publish RTL-SDRs.
+
+Receiver names are explicitly prefixed with the platform, such as
+`[KiwiSDR] Station A` and `[OpenWebRX] Station B`, in GTK, TUI and
+connection notices. The display name itself remains unchanged in SQLite.
+
+### OpenWebRX catalog and independent daily cache
+
+An optional, separately permissioned HTTPS feed can be configured:
+
+```ini
+[general]
+receiver-directory.url = https://cdn.aethersdr.com/kiwi.json
+receiver-directory.openwebrx-url =
+```
+
+`RRCLIENT_OPENWEBRX_DIRECTORY_URL` overrides the OpenWebRX setting. No
+Receiverbook HTML scraper or automatic remote receiver probing is used.
+Until an agreed JSON feed exists, leave the second URL empty and import
+provider JSON by file (or add receivers manually). Each provider's successful
+catalog is stored in the existing SQLite receiver records. A separate
+`directory_provider_cache` stores its source, payload, last attempt/success
+and next allowed automatic attempt. Every automatic HTTP attempt, including
+a failed one, is rate-limited to **at most once per provider per 24 hours**
+across restarts. **Force Refresh** bypasses that deadline, fetching both
+configured providers sequentially; a failed feed leaves existing receiver
+rows intact. A successful Kiwi refresh cannot mark OpenWebRX entries removed,
+nor the reverse. Pinned favorites remain visible with their existing
+orange `Removed upstream` warning when absent from that specific feed.
+
+### Normalized OpenWebRX feed format (for agreement with maintainers)
+
+```json
+{
+  "schema": 1,
+  "provider": "openwebrx",
+  "receivers": [
+    {
+      "driver": "openwebrx",
+      "url": "https://receiver.example.org/",
+      "name": "Example multi-band receiver",
+      "location": "Example City",
+      "country": "Example Country",
+      "ext_api": 1,
+      "profiles": [
+        {
+          "id": "hf|80m",
+          "name": "80 meters",
+          "center_freq": 3650000,
+          "sample_rate": 192000
+        },
+        {
+          "id": "vhf|2m",
+          "name": "2 meters",
+          "center_freq": 145000000,
+          "sample_rate": 2048000
+        }
+      ]
+    }
+  ]
+}
+```
+
+The `ext_api` field is an explicit authorization/policy hint supplied by
+the feed operator, **not** something RustyRig infers from a website being
+public. Without permission, display metadata only. A profile's
+`center_freq ± sample_rate/2` gives its **individual** receive band,
+not an overall continuous tuning range. The profile ID is optional in
+informational listings but should be the real `SDR ID|profile ID` value
+if supplied, not an invented ID based on the human-readable name.
+OpenWebRX's `/status.json` typically supplies profile names, center
+frequencies and sample rates but not necessarily selection IDs. Profile
+switching depends on valid IDs and the receiver operator's shared-device
+policy. The OpenWebRX bridge dynamically advertises the currently active
+profile's tuning limits once connected.
