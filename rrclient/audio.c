@@ -4082,7 +4082,7 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
                const char *name=state.kind=='G'?"Noise Gate":
                   state.kind=='S'?"Squelch + CNG":
                   state.kind=='L'?"Limiter":
-                  state.kind=='V'?"Speech Likelihood":
+                  state.kind=='V'?"Speech Detector":
                   state.kind=='N'?"Comfort Noise":"A/B Switch";
                g_strlcpy(node->rig,name,sizeof(node->rig));
                node->rate_hz=16000;
