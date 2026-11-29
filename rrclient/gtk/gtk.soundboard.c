@@ -626,7 +626,7 @@ void gtk_soundboard_open(unsigned slot,gboolean create) {
    rr_floating_panel_set_closable(floating,TRUE);
    /* Compact 4x4 grid by default; user resizing and dock zoom remain
     * independent, with the pad grid consuming available panel space. */
-   rr_floating_panel_set_dimensions(floating,240,260);
+   rr_floating_panel_set_default_dimensions(floating,240,260);
    GtkWidget *controls=gtk_soundboard_widget_new(slot);
    if(!controls) {
       open_boards[slot-1]=NULL;
