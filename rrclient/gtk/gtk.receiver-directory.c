@@ -262,6 +262,7 @@ static void snapshot_received(const rr_event_message_t *message, void *unused) {
       e->deleted = r->deleted;
       e->favorite = r->favorite;
       e->missing_upstream = r->missing_upstream;
+      e->manual = r->manual;
       e->last_seen = r->last_seen;
       e->learned_at = r->learned_at;
       e->state_updated = r->state_updated;
