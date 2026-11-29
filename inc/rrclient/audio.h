@@ -114,6 +114,14 @@ typedef struct {
    unsigned channels;           /* A: plugin audio layout 1 mono / 2 stereo (persistent) */
 } rr_audio_effect_request_t;
 void audio_request_effect_block(const rr_audio_effect_request_t *request);
+/* Apply Audio Devices selections on the core event domain, not GTK. */
+#define RRCLIENT_AUDIO_DEVICES_APPLY "client.audio.devices.apply"
+#define RRCLIENT_AUDIO_DEVICES_RESULT "client.audio.devices.result"
+typedef struct {
+   bool applied;
+   char status[192];
+} rr_audio_devices_result_t;
+void audio_request_devices_apply(void);
 #define RRCLIENT_AUDIO_CONTROL_REQUEST "client.audio.control.request"
 typedef enum {
    RR_AUDIO_CONTROL_MASTER = 1,
