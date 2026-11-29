@@ -964,6 +964,25 @@ static void merge_records(void) {
    reload_records();
 }
 
+/* Favorite protection lives with cached receiver records so a mirror
+ * refresh cannot delete or age-purge entries selected by the operator. */
+static bool receiver_record_pin(const char *url,bool favorite) {
+   if(!cache_db || !url) { return false; }
+   sqlite3_stmt *stmt=NULL;
+   bool ok=sqlite3_prepare_v2(cache_db,
+      "UPDATE receiver_records SET pinned=CASE WHEN provider='manual' THEN 1 ELSE ? END,"
+      "deleted=CASE WHEN ? THEN 0 ELSE deleted END WHERE url=?",
+      -1,&stmt,NULL)==SQLITE_OK;
+   if(ok) {
+      sqlite3_bind_int(stmt,1,favorite?1:0);
+      sqlite3_bind_int(stmt,2,favorite?1:0);
+      sqlite3_bind_text(stmt,3,url,-1,SQLITE_TRANSIENT);
+      ok=sqlite3_step(stmt)==SQLITE_DONE;
+   }
+   sqlite3_finalize(stmt);
+   return ok;
+}
+
 static void restore_states(void) {
    if (!preferences_db) {
       return;
@@ -1008,6 +1027,7 @@ static void restore_states(void) {
          if (r) {
             r->favorite = true;
          }
+         receiver_record_pin((const char *)sqlite3_column_text(statement,0),true);
       }
    }
    sqlite3_finalize(statement);
@@ -1400,6 +1420,9 @@ bool receiver_directory_set_favorite(const char *endpoint, bool favorite) {
       Log(LOG_WARN, "receiver.directory", "Cannot save favorite: %s", sqlite3_errmsg(preferences_db));
    }
    sqlite3_finalize(stmt);
+   if(ok) {
+      ok=receiver_record_pin(url,favorite);
+   }
 
    if (ok) {
       for (guint i = 0 ; i < receivers->len ; i++) {
