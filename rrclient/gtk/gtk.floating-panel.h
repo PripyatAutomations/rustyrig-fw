@@ -60,6 +60,11 @@ typedef void (*RRFloatPanelVisitor)(const char *id,const char *title,
 void rr_floating_panel_foreach(RRFloatPanelVisitor visit,gpointer user);
 gboolean rr_floating_panel_visible_named(const char *id);
 gboolean rr_floating_panel_set_visible_named(const char *id,gboolean visible);
+/* Per-notebook-view visibility; independent of global Show/Hide and docking.
+ * The policy is saved under the panel ID and the current view identity. */
+void rr_floating_panels_view_changed(GtkWidget *page);
+gboolean rr_floating_panel_visible_in_view(const char *id);
+void rr_floating_panel_set_visible_in_view(const char *id,gboolean visible);
 
 /* Transient, GTK-thread-only visibility masks. These never persist panel state, change minimization, or restore panels which were already hidden. */
 #define RR_FLOATING_HIDE_MANUAL (1u << 0)
