@@ -838,7 +838,8 @@ static void reload_records(void) {
    GPtrArray *list = g_ptr_array_new_with_free_func(receiver_free);
    while (sqlite3_step(statement) == SQLITE_ROW) {
       const char *record = (const char *)sqlite3_column_text(statement, 0);
-      char *wrapped = g_strdup_printf("{\"schema\":1,\"provider\":\"%s\",\"receivers\":[%s]}", (const char *)sqlite3_column_text(statement, 4), record);
+      char *wrapped = g_strdup_printf("{\"schema\":1,\"provider\":\"%s\",\"receivers\":[%s]}", !g_strcmp0((const char *)sqlite3_column_text(statement, 4),"manual")?
+         "kiwi":(const char *)sqlite3_column_text(statement, 4), record);
       GPtrArray *entry = parse(wrapped, strlen(wrapped));
 
       if (entry && entry->len == 1) {
@@ -1165,12 +1166,16 @@ bool receiver_directory_learn(const char *endpoint, dict *fields) {
    }
    bool ok = sqlite3_exec(cache_db, "BEGIN IMMEDIATE", NULL, NULL, NULL) == SQLITE_OK;
    sqlite3_stmt *statement = NULL;
+   bool manual=fields && !g_strcmp0(dict_get(fields,"manual",""),"1");
    char *escaped = json_escape(url);
-   char *record = escaped ? g_strdup_printf("{\"url\":\"%s\"}", escaped) : NULL;
+   char *record = escaped ? g_strdup_printf("{\"url\":\"%s\",\"name\":\"Manual Kiwi\",\"ext_api\":%d}",
+         escaped,manual?1:0) : NULL;
    free(escaped);
 
    if (ok && record) {
       ok = sqlite3_prepare_v2(cache_db,
+         manual ?
+         "INSERT INTO receiver_records(url,record,last_seen,deleted,offline,provider) VALUES(?,?,?,0,0,'manual') ON CONFLICT(url) DO UPDATE SET record=excluded.record,deleted=0,offline=0,provider='manual',last_seen=excluded.last_seen" :
          "INSERT INTO receiver_records(url,record,last_seen,deleted,offline) VALUES(?,?,?,1,0) ON CONFLICT(url) DO UPDATE SET last_seen=MAX(receiver_records.last_seen,excluded.last_seen)",
          -1, &statement, NULL) == SQLITE_OK;
 
