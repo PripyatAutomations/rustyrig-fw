@@ -28,6 +28,12 @@ test-rrbridge-kiwi:
 	@${CC} ${MEDIA_CFLAGS} -Wno-unknown-warning-option -Wall -Wextra $(RR_WARNING_FLAGS) -I. -o ${BUILD_DIR}/rrbridge/test.kiwi rrbridge/module.kiwi.c rrbridge/tests/kiwi.c -L. -Wl,-rpath,"${CURDIR}" -lrrprotocol -lrustyaxe ${MEDIA_LDFLAGS}
 	@${BUILD_DIR}/rrbridge/test.kiwi
 
+.PHONY: test-rrbridge-openwebrx
+test-rrbridge-openwebrx:
+	@mkdir -p ${BUILD_DIR}/rrbridge
+	@${CC} ${MEDIA_CFLAGS} -Wno-unknown-warning-option -Wall -Wextra $(RR_WARNING_FLAGS) -I. -o ${BUILD_DIR}/rrbridge/test.openwebrx rrbridge/module.openwebrx.c rrbridge/tests/openwebrx.c -L. -Wl,-rpath,"${CURDIR}" -lrrprotocol -lrustyaxe ${MEDIA_LDFLAGS}
+	@${BUILD_DIR}/rrbridge/test.openwebrx
+
 # Bridge host uses the same named-section parser as rrserver (one source of truth).
 ifneq ($(OS),DARWIN)
 ifeq (${PLATFORM},posix)
