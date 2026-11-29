@@ -1782,6 +1782,74 @@ static bool safe_validator(const char *value) {
    return true;
 }
 
+/* Temporary, explicitly configured test source. The public map embeds a JSON
+ * array of sites; do not execute JavaScript or contact individual receivers.
+ * A listing is not consent to third-party streaming, nor a hardware profile. */
+#define RECEIVERBOOK_TEST_URL "https://www.receiverbook.de/map?type=openwebrx"
+static bool receiverbook_test_url(const char *url) {
+   return !g_strcmp0(url,RECEIVERBOOK_TEST_URL);
+}
+
+static GString *receiverbook_normalize(const char *html) {
+   GRegex *regex=g_regex_new("\\bvar\\s+receivers\\s*=\\s*(\\[.*?\\])\\s*;",
+      G_REGEX_DOTALL,0,NULL);
+   GMatchInfo *match=NULL;
+   char *array=NULL;
+   if(regex && g_regex_match(regex,html,0,&match)) {
+      array=g_match_info_fetch(match,1);
+   }
+   if(match) { g_match_info_free(match); }
+   if(regex) { g_regex_unref(regex); }
+   if(!array) { return NULL; }
+   char *wrapped=g_strdup_printf("{\"sites\":%s}",array);
+   g_free(array);
+   dict *data=json2dict(wrapped);
+   g_free(wrapped);
+   if(!data) { return NULL; }
+   GString *out=g_string_new("{\"schema\":1,\"provider\":\"openwebrx\",\"receivers\":[");
+   unsigned count=0;
+   for(unsigned i=0;i<DIRECTORY_MAX_ROWS && count<DIRECTORY_MAX_ROWS;i++) {
+      char site[64],key[128];
+      g_snprintf(site,sizeof(site),"sites[%u]",i);
+      entry_key(key,site,"label");
+      if(dict_get_type(data,key)==VAL_END) { break; }
+      char *location=entry_field(data,site,"label");
+      for(unsigned j=0;j<DIRECTORY_MAX_ROWS && count<DIRECTORY_MAX_ROWS;j++) {
+         char rx[100];
+         g_snprintf(rx,sizeof(rx),"%s.receivers[%u]",site,j);
+         entry_key(key,rx,"url");
+         if(dict_get_type(data,key)==VAL_END) { break; }
+         char *url=entry_field(data,rx,"url");
+         GUri *uri=http_uri(url);
+         if(uri) {
+            char *label=entry_field(data,rx,"label");
+            char *version=entry_field(data,rx,"version");
+            char *u=json_escape(url);
+            char *n=json_escape(*label?label:location);
+            char *l=json_escape(location);
+            char *v=json_escape(version);
+            g_string_append_printf(out,
+               "%s{\"url\":\"%s\",\"name\":\"%s\",\"loc\":\"%s\","
+               "\"description\":\"Receiverbook (experimental): %s\","
+               "\"driver\":\"openwebrx\"}",count?",":"",u,n,l,v);
+            count++;
+            g_free(u); g_free(n); g_free(l); g_free(v);
+            g_free(label); g_free(version);
+            g_uri_unref(uri);
+         }
+         g_free(url);
+      }
+      g_free(location);
+   }
+   dict_free(data);
+   g_string_append(out,"]}");
+   if(!count || count>=DIRECTORY_MAX_ROWS || out->len>DIRECTORY_MAX_BODY) {
+      g_string_free(out,TRUE);
+      return NULL;
+   }
+   return out;
+}
+
 static gpointer fetch(gpointer user) {
    struct directory_job *j = user;
    CURL *curl = curl_easy_init();
@@ -1835,6 +1903,13 @@ static gpointer fetch(gpointer user) {
    }
 
    if (j->result == CURLE_OK && j->status == 200) {
+      if(receiverbook_test_url(j->url) && !strcmp(j->provider,"openwebrx")) {
+         GString *normalized=receiverbook_normalize(j->body->str);
+         if(normalized) {
+            g_string_free(j->body,TRUE);
+            j->body=normalized;
+         }
+      }
       dict *root=json2dict(j->body->str);
       const char *provider=root?dict_get(root,"provider","kiwi"):NULL;
       if(provider && !g_strcmp0(provider,j->provider)) {
@@ -1977,6 +2052,11 @@ bool receiver_directory_refresh_force(bool force) {
    bool kiwi_due=kiwi_enabled && current>=next_request;
    bool open_due=open_enabled &&
       current>=provider_next_request("openwebrx",open_url);
+   /* A Receiverbook test must never exceed one request per 24 hours,
+    * including repeated Force Refresh clicks. */
+   if(receiverbook_test_url(open_url) && !open_due) {
+      open_enabled=false;
+   }
    bool open_requested=force_openwebrx_next ||
       (!kiwi_due && open_due && !force);
    force_openwebrx_next=false;
