@@ -86,6 +86,8 @@ gboolean rr_gtk_graph_shape_contains(rr_gtk_graph_shape_t shape,
 /* Return standard geometry for a comparator (five input, two output pins).
  * Caller owns the returned pointer only as a borrowed, static reference. */
 const rr_gtk_graph_port_t *rr_gtk_graph_threshold_ports(guint *count);
+/* Shared soundboard pin geometry for painting and pointer hit testing. */
+const rr_gtk_graph_port_t *rr_gtk_graph_soundboard_ports(guint *count);
 void rr_gtk_graph_typed_port_draw(cairo_t *cr, double x, double y,
                                   rr_gtk_graph_signal_t signal, gboolean output);
 
