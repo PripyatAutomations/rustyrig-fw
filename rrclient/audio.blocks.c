@@ -242,7 +242,9 @@ bool rr_audio_utility_score(const char *id,double *out) {
    if(!slot || slot>RR_AUDIO_UTILITY_MAX) { return false; }
    utility_t *u=&utilities[slot-1];
    if(!u->info.active || u->info.kind!='V') { return false; }
-   *out=u->info.score;
+   /* The block's output is the thresholded speech decision.
+    * Preserve the historical control.speech.N raw score for scripts. */
+   *out=legacy?u->info.score:(u->info.speech_detected?1.0:0.0);
    return true;
 }
 static float util_control(utility_t *u) {
