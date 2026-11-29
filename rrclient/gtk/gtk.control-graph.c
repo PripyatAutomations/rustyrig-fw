@@ -254,10 +254,10 @@ static void draw_note(cairo_t *cr,const gate_view_t *b) {
    pango_layout_set_width(layout,(int)((w-24.)*PANGO_SCALE));
    pango_layout_set_wrap(layout,PANGO_WRAP_WORD_CHAR);
    pango_layout_set_ellipsize(layout,PANGO_ELLIPSIZE_END);
-   pango_layout_set_height(layout,(int)((h-50.)*PANGO_SCALE));
+   pango_layout_set_height(layout,(int)((h-56.)*PANGO_SCALE));
    cairo_set_source_rgb(cr,((b->off_fg>>16)&255)/255.,
       ((b->off_fg>>8)&255)/255.,(b->off_fg&255)/255.);
-   cairo_move_to(cr,x+12.,y+12.);
+   cairo_move_to(cr,x+12.,y+44.);
    pango_cairo_show_layout(cr,layout);
    pango_font_description_free(font);
    g_object_unref(layout);
