@@ -2279,6 +2279,8 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
    gboolean from_osc = !graph_drag_mixer && g_str_has_prefix(origin_node->id,"osc.");
    gboolean from_lv2_input = graph_drag_mixer && g_str_has_prefix(origin_node->id, "proc.lv2.");
    gboolean from_mic = !graph_drag_mixer && g_str_has_prefix(origin_node->id, "src.client.");
+   gboolean from_soundboard=!graph_drag_mixer &&
+      g_str_has_prefix(origin_node->id,"soundboard.");
    gboolean from_modem_tx = !graph_drag_mixer && g_str_has_prefix(origin_node->id, "modem") && g_str_has_suffix(origin_node->id, ".tx");
    gboolean from_tx_mix = graph_drag_mixer && !strcmp(origin_node->id, "tx.mix");
    gboolean from_rig_sink = graph_drag_mixer && !strcmp(origin_node->id, "rig.sink");
@@ -2360,9 +2362,11 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
          (routing_lv2_source(n) || reverse_from_effect);
       gboolean lv2_connection = to_lv2 || lv2_output || lv2_reverse_input;
       gboolean tx_input =
-         ((from_mic || from_osc || (from_modem_tx && !graph_drag_channel)) &&
+         ((from_mic || from_soundboard || from_osc || (from_modem_tx && !graph_drag_channel)) &&
             !strcmp(n->id, "tx.mix")) ||
-         (from_tx_mix && (g_str_has_prefix(n->id, "src.client.") || (g_str_has_prefix(n->id, "modem") && g_str_has_suffix(n->id, ".tx"))));
+         (from_tx_mix && (g_str_has_prefix(n->id, "src.client.") ||
+            g_str_has_prefix(n->id,"soundboard.") ||
+            (g_str_has_prefix(n->id, "modem") && g_str_has_suffix(n->id, ".tx"))));
       /* Audio and PTT are separate modem pins. Direct audio targets only
        * the active rig sink; PTT may target any real TX rig resource. */
       gboolean rig_target = from_modem_tx &&
@@ -2419,7 +2423,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       }
       double nx = routing_node_x(n) + (graph_drag_mixer ? RR_GTK_GRAPH_NODE_W : 0.);
       double ny = routing_node_y(n) + (tx_input ?
-         (from_tx_mix ? 68. : (from_mic ? (dest_channel ? 79. : 60.) : 60.)) : (rig_target || rig_reverse) ?
+         (from_tx_mix || from_soundboard ? 68. : (from_mic ? (dest_channel ? 79. : 60.) : 60.)) : (rig_target || rig_reverse) ?
          (graph_drag_channel ? RR_GTK_GRAPH_NODE_H - 16. : 68.) :
          lv2_connection ? (lv2_reverse_output ? (n->channels==2 ? (source_channel?79.:60.) : 68.) : lv2_output ? (dest_channel ? 79. : 60.) :
             (to_lv2 && n->channels == 2) ?
@@ -6936,6 +6940,13 @@ static gboolean routing_disconnect_link(guint index, gint channel) {
       modem.slot = slot;
       modem.action = link->kind == RR_AG_CONTROL ? RR_LOCAL_MODEM_PTT_ROUTE : RR_LOCAL_MODEM_TX_ROUTE;
       rr_local_modem_request(&modem);
+   } else if (g_str_has_prefix(src,"soundboard.") && !strcmp(dst,"tx.mix")) {
+      unsigned slot=0;
+      if(sscanf(src,"soundboard.%u",&slot)!=1 ||
+         slot<1 || slot>RR_SOUNDBOARD_MAX) { return FALSE; }
+      rr_soundboard_request(&(rr_soundboard_request_t){
+         .action='R',.board=(uint8_t)slot,.route='M'
+      });
    } else if (!strcmp(src, "src.client.dsp0") && !strcmp(dst, "tx.mix")) {
       audio_request_mic_tx_channel((unsigned)channel, false);
    } else if (g_str_has_prefix(dst,"mix.sink.client.")) {
@@ -8848,6 +8859,14 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
                      .port=(unsigned)graph_drag_channel};
                g_strlcpy(req.target,"tx.mix",sizeof(req.target));
                audio_request_oscillator(&req);
+            }
+         } else if (g_str_has_prefix(src->id,"soundboard.")) {
+            unsigned slot=0;
+            if(sscanf(src->id,"soundboard.%u",&slot)==1 &&
+               slot>=1 && slot<=RR_SOUNDBOARD_MAX) {
+               rr_soundboard_request(&(rr_soundboard_request_t){
+                  .action='R',.board=(uint8_t)slot,.route='T'
+               });
             }
          } else if (!strcmp(src->id, "src.client.dsp0")) {
             audio_request_mic_tx_channel((unsigned)graph_drag_tx_mix_channel, true);
