@@ -215,6 +215,34 @@ int main(void) {
    assert(devices->link_count==3);
    g_free(devices);
    rr_audio_graph_free(g);
+   /* Utility A/B and normalized control pins must be genuine graph edges.
+    * Crossed inputs and control values are distinct from audio routing. */
+   g=rr_audio_graph_new();
+   assert(g);
+   assert(rr_audio_graph_add_node(g,"decoder.a",RR_AG_SOURCE));
+   assert(rr_audio_graph_add_node(g,"decoder.b",RR_AG_SOURCE));
+   assert(rr_audio_graph_add_node(g,"control.speech.1",RR_AG_SOURCE));
+   assert(rr_audio_graph_add_node(g,"proc.utility.1",RR_AG_PROCESSOR));
+   assert(rr_audio_graph_add_node(g,"rx.mix",RR_AG_MIXER));
+   assert(rr_audio_graph_add_port_link(g,"decoder.a","proc.utility.1",
+      RR_AG_NORMAL,RR_AG_CHANNEL_LEFT,RR_AG_CHANNEL_LEFT));
+   assert(rr_audio_graph_add_port_link(g,"decoder.b","proc.utility.1",
+      RR_AG_NORMAL,RR_AG_CHANNEL_LEFT,RR_AG_CHANNEL_RIGHT));
+   assert(rr_audio_graph_add_numeric_link(g,"control.speech.1","proc.utility.1",0));
+   assert(!rr_audio_graph_add_numeric_link(g,"control.speech.1","proc.utility.1",0));
+   assert(rr_audio_graph_add_channel_link(g,"proc.utility.1","rx.mix",
+      RR_AG_NORMAL,RR_AG_CHANNEL_STEREO));
+   assert(!rr_audio_graph_add_channel_link(g,"proc.utility.1","decoder.a",
+      RR_AG_NORMAL,RR_AG_CHANNEL_LEFT));
+   rr_audio_graph_snapshot_t *utility_view=g_new0(rr_audio_graph_snapshot_t,1);
+   assert(rr_audio_graph_snapshot(g,utility_view));
+   assert(utility_view->node_count==5 && utility_view->link_count==4);
+   assert(utility_view->links[0].dst_channels==RR_AG_CHANNEL_LEFT);
+   assert(utility_view->links[1].dst_channels==RR_AG_CHANNEL_RIGHT);
+   assert(utility_view->links[2].kind==RR_AG_NUMBER);
+   assert(utility_view->links[2].control_pin==0);
+   g_free(utility_view);
+   rr_audio_graph_free(g);
    puts("audio graph bypass and direct modem TX routing passed");
 
    return 0;
