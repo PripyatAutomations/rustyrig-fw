@@ -37,9 +37,9 @@ void sb_show(int slot, int columns, int rows) {
             string id = prefix + "pad_" + string.str(pad)
             ui.add(row, "button", id, string.str(pad))
             ui.background(id, sb_colors[pad - 1])
-            x = x + 1
+            x++
         }
-        y = y + 1
+        y++
     }
     ui.add(prefix + "layout", "row", prefix + "controls", "")
     ui.add(prefix + "controls", "spin", prefix + "selected", "Pad", "1:64:1:1")
@@ -60,7 +60,7 @@ event script.init {
         if (info != null) {
             sb_show(slot, info.columns, info.rows)
         }
-        slot = slot + 1
+        slot++
     }
 }
 
@@ -113,9 +113,9 @@ event ui.click {
                     soundboard.request("play", slot, pad)
                 }
             }
-            pad = pad + 1
+            pad++
         }
-        slot = slot + 1
+        slot++
     }
 }
 
@@ -123,6 +123,6 @@ event script.fini {
     int slot = 1
     while (slot <= 8) {
         ui.destroy("sb_" + string.str(slot) + "_panel")
-        slot = slot + 1
+        slot++
     }
 }
