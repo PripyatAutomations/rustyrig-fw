@@ -92,6 +92,18 @@ const rr_gtk_graph_port_t *rr_gtk_graph_threshold_ports(guint *count) {
    return ports;
 }
 
+const rr_gtk_graph_port_t *rr_gtk_graph_soundboard_ports(guint *count) {
+   /* Inset on the utility face: a pin at x=0 sits outside the
+    * bevel/rounding and looks detached from the block. */
+   static const rr_gtk_graph_port_t ports[]={
+      {"SELECT",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,10.,75.},
+      {"TRIGGER",RR_GTK_GRAPH_SIGNAL_BOOLEAN,FALSE,10.,96.},
+      {"MONO OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,150.,75.}
+   };
+   if(count) { *count=G_N_ELEMENTS(ports); }
+   return ports;
+}
+
 void rr_gtk_graph_typed_port_draw(cairo_t *cr, double x, double y,
                                   rr_gtk_graph_signal_t signal, gboolean output) {
    if (!cr) return;
@@ -325,7 +337,10 @@ void rr_gtk_graph_draw(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_no
       gboolean cos = e->kind == RR_GTK_GRAPH_COS;
       gboolean number = e->kind == RR_GTK_GRAPH_NUMBER;
       double from_y = number ? a->y + 68. : cos ? a->y + 14 : control ? a->y + RR_GTK_GRAPH_NODE_H - 16 : pin_y(a, e->src_pin, bypass);
-      double to_y = number ? b->y + 55. + 19. * MIN(e->control_pin,2) :
+      double to_y = number ?
+         b->y + (b->ports && b->port_count &&
+                 b->ports[0].signal==RR_GTK_GRAPH_SIGNAL_NUMBER ?
+                 b->ports[0].y : 55. + 19. * MIN(e->control_pin,2)) :
          cos ? b->y + 14 : control ? b->y + RR_GTK_GRAPH_NODE_H - 16 : pin_y(b, e->dst_pin, bypass);
 
       if (number) {
@@ -352,9 +367,16 @@ void rr_gtk_graph_draw(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_no
          }
          cairo_set_dash(cr, NULL, 0, 0);
       }
-      const double sx = a->x + RR_GTK_GRAPH_NODE_W;
-      /* PCM and PTT receiving sockets are on the block edge. */
-      const double ex = b->x - 9.;
+      const gboolean soundboard_output=a->ports && a->port_count>=3 &&
+         a->ports[0].name && !strcmp(a->ports[0].name,"SELECT") &&
+         a->ports[2].name && !strcmp(a->ports[2].name,"MONO OUT");
+      const double sx = a->x +
+         (soundboard_output?a->ports[2].x:RR_GTK_GRAPH_NODE_W);
+      /* A soundboard's SELECT socket is inset inside its drawn face;
+       * normal destination pins keep their original outer-wire endpoint. */
+      const gboolean soundboard_input=number && b->ports && b->port_count>=2 &&
+         b->ports[0].name && !strcmp(b->ports[0].name,"SELECT");
+      const double ex = b->x + (soundboard_input?b->ports[0].x:b->ports?0.:-9.);
       double cx,cy0,cy1;
       rr_patchbay_wire_controls(sx,from_y,ex,to_y,graph_wire_sag,
                                 &cx,&cy0,&cy1);
