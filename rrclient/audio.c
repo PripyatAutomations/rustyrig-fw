@@ -4082,6 +4082,10 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
                node->channels=1;
                node->sample_format=RR_PCM_S16LE;
                node->read_only=FALSE;
+               if(state.kind=='V') {
+                  node->signal_valid=TRUE;
+                  node->signal_level=CLAMP(state.score,0.f,1.f);
+               }
             }
             continue;
          }
