@@ -777,6 +777,8 @@ static void receiver_snapshot_request(const rr_event_message_t *message, void *u
       COPY_FIELD(hardware);
       COPY_FIELD(grid);
       COPY_FIELD(profile);
+      COPY_FIELD(profile_summary);
+      dst->profile_count=src->profile_count;
       COPY_FIELD(properties);
       COPY_FIELD(local_state);
       COPY_FIELD(local_reason);
