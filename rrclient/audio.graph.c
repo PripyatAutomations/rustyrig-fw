@@ -188,7 +188,8 @@ bool rr_audio_graph_add_numeric_link(rr_audio_graph_t *g,const char *source,
    gint a=lookup(g,source),b=lookup(g,oscillator);
    if(a<0 || b<0 || a==b || input>2 || g->edges->len>=512 ||
       !g_str_has_prefix(source,"control.") ||
-      !g_str_has_prefix(oscillator,"osc.") ||
+      !(g_str_has_prefix(oscillator,"osc.") ||
+        (g_str_has_prefix(oscillator,"soundboard.") && input==0)) ||
       g_array_index(g->nodes,rr_ag_node_t,(guint)a).type!=RR_AG_SOURCE ||
       g_array_index(g->nodes,rr_ag_node_t,(guint)b).type!=RR_AG_SOURCE)
       return false;
