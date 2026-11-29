@@ -5507,6 +5507,7 @@ void ws_audio_shutdown(void) {
    }
 
    rr_soundboard_shutdown();
+   rr_audio_utility_stop();
    rr_local_modem_shutdown();
 
    if (tx_drain_source) {
@@ -5576,7 +5577,6 @@ void ws_audio_shutdown(void) {
    }
    audio_stop_codec(false);
    audio_stop_codec(true);
-   rr_audio_utility_stop();
    audio_extra_stop();
    fwdsp_processor_stop("src.client.dsp0");
    primary_capture_running=false;
