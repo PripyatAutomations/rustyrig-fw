@@ -106,11 +106,67 @@ static void comfort_test(void) {
    for(size_t i=0;i<320;i++) { bed+=speech[i]*speech[i]; }
    assert(bed>1e-10);
 }
+static void inline_gate_test(void) {
+   rr_audio_inline_gate_t block;
+   rr_audio_inline_gate_init(&block,16000,1,0x39afe120u);
+   rr_audio_squelch_set(&block.gate,.60f,.40f);
+   rr_audio_gate_set(&block.gate,block.gate.threshold_open_db,
+                     block.gate.threshold_close_db,1.f,15.f,10.f);
+   rr_comfort_noise_set(&block.noise,-42.f,10.f);
+   block.comfort_enabled=true;
+   float in[320],out[320];
+   for(size_t i=0;i<320;i++) { in[i]=.24f; }
+   for(unsigned k=0;k<10;k++) {
+      rr_audio_inline_gate_process(&block,in,out,320,.95f);
+   }
+   assert(block.gate.open && block.gate.gain>.999f);
+   assert(block.noise.gain<.001f);
+   assert(fabsf(out[319]-.24f)<.001f);
+   /* Closed squelch produces an audible bed instead of hard silence. */
+   for(size_t i=0;i<320;i++) { in[i]=0.f; }
+   for(unsigned k=0;k<20;k++) {
+      rr_audio_inline_gate_process(&block,in,out,320,0.f);
+   }
+   assert(!block.gate.open && block.gate.gain<.001f);
+   assert(block.noise.gain>.99f);
+   double power=0.;
+   for(size_t i=0;i<320;i++) { power+=out[i]*out[i]; }
+   assert(power>1e-10);
+   /* Reopening smoothly fades the noise away and restores speech PCM. */
+   for(size_t i=0;i<320;i++) { in[i]=.24f; }
+   for(unsigned k=0;k<10;k++) {
+      rr_audio_inline_gate_process(&block,in,out,320,.95f);
+   }
+   assert(block.gate.open && block.gate.gain>.999f);
+   assert(block.noise.gain<.001f);
+   assert(fabsf(out[319]-.24f)<.001f);
+   /* Explicit disable returns to a fully silent closed squelch. */
+   block.comfort_enabled=false;
+   for(size_t i=0;i<320;i++) { in[i]=0.f; }
+   for(unsigned k=0;k<20;k++) {
+      rr_audio_inline_gate_process(&block,in,out,320,0.f);
+   }
+   assert(block.noise.gain<.001f);
+   assert(fabsf(out[319])<.0001f);
+   /* In-place processing is supported, including stereo channels. */
+   rr_audio_inline_gate_init(&block,48000,2,0x9a62d4f1u);
+   float stereo[960];
+   for(size_t i=0;i<480;i++) {
+      stereo[2*i]=.3f;
+      stereo[2*i+1]=-.3f;
+   }
+   for(unsigned k=0;k<10;k++) {
+      rr_audio_inline_gate_process(&block,stereo,stereo,480,-1.f);
+   }
+   assert(block.gate.open);
+   assert(stereo[958]>.29f && stereo[959]<-.29f);
+}
 int main(void) {
    gate_test();
    switch_test();
    speech_test();
    comfort_test();
+   inline_gate_test();
    puts("PASS: audio gate, external squelch, hysteretic A/B switch, speech levels");
    return 0;
 }
