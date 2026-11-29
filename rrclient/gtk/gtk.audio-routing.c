@@ -2744,11 +2744,6 @@ static const rr_gtk_graph_port_t utility_switch_ports[]={
    {"SELECT",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,0.,88.},
    {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,160.,65.}
 };
-static const rr_gtk_graph_port_t soundboard_graph_ports[]={
-   {"SELECT",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,0.,55.},
-   {"TRIGGER",RR_GTK_GRAPH_SIGNAL_BOOLEAN,FALSE,0.,85.},
-   {"MONO OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,160.,68.}
-};
 static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unused) {
    (void)widget;
    (void)unused;
@@ -2850,8 +2845,7 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
       }
       if(g_str_has_prefix(n->id,"soundboard.")) {
          nodes[i].shape=RR_GTK_GRAPH_SHAPE_UTILITY;
-         nodes[i].ports=soundboard_graph_ports;
-         nodes[i].port_count=G_N_ELEMENTS(soundboard_graph_ports);
+         nodes[i].ports=rr_gtk_graph_soundboard_ports(&nodes[i].port_count);
          nodes[i].stereo_pins=FALSE;
          nodes[i].gain_pins=FALSE;
       }
@@ -6810,12 +6804,16 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
       }
       if(!graph_missing_since[i] &&
          g_str_has_prefix(graph_snapshot->nodes[i].id,"soundboard.")) {
-         const double px=routing_node_x(&graph_snapshot->nodes[i]);
-         const double py=routing_node_y(&graph_snapshot->nodes[i])+55.;
-         if(hypot(x-px,y-py)<=radius) {
-            *source=-(gint)i-1;
-            *channel=0;
-            *mixer=TRUE;
+         const rr_ag_view_node_t *board=&graph_snapshot->nodes[i];
+         guint count=0;
+         const rr_gtk_graph_port_t *pins=rr_gtk_graph_soundboard_ports(&count);
+         for(guint p=0;p<count;p++) {
+            const double px=routing_node_x(board)+pins[p].x;
+            const double py=routing_node_y(board)+pins[p].y;
+            if(hypot(x-px,y-py)>radius) { continue; }
+            *source=pins[p].output?(gint)i:-(gint)i-1;
+            *channel=pins[p].output?0:(gint)p;
+            *mixer=!pins[p].output;
             return TRUE;
          }
       }
