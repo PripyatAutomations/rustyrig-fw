@@ -2535,6 +2535,99 @@ static void routing_lv2_short_name(const char *full,char *out,gsize size) {
    g_free(prefix);
 }
 
+/* Boolean trigger wires are owned by the GTK logic canvas; their resolved
+ * state crosses into the core as an edge-sensitive soundboard request. */
+static char soundboard_trigger_sources[RR_SOUNDBOARD_MAX][64];
+static gboolean soundboard_trigger_states[RR_SOUNDBOARD_MAX];
+static gint soundboard_trigger_drag=-1;
+static double soundboard_trigger_x,soundboard_trigger_y;
+static void soundboard_trigger_store(unsigned slot,const char *source) {
+   if(slot<1 || slot>RR_SOUNDBOARD_MAX) { return; }
+   char key[96];
+   g_snprintf(key,sizeof(key),"audio.soundboard.%u.trigger.source",slot);
+   g_strlcpy(soundboard_trigger_sources[slot-1],source?source:"",
+             sizeof(soundboard_trigger_sources[slot-1]));
+   rrclient_database_setting_set(key,soundboard_trigger_sources[slot-1]);
+   if(soundboard_trigger_states[slot-1]) {
+      rr_soundboard_request(&(rr_soundboard_request_t){
+         .action='T',.board=(uint8_t)slot,.trigger=FALSE
+      });
+   }
+   soundboard_trigger_states[slot-1]=FALSE;
+   graph_canvas_update_size();
+}
+static void soundboard_trigger_restore(void) {
+   for(unsigned slot=1;slot<=RR_SOUNDBOARD_MAX;slot++) {
+      char key[96];
+      g_snprintf(key,sizeof(key),"audio.soundboard.%u.trigger.source",slot);
+      char *source=rrclient_database_setting_get(key);
+      if(g_strcmp0(soundboard_trigger_sources[slot-1],source?source:"")) {
+         g_strlcpy(soundboard_trigger_sources[slot-1],source?source:"",
+                   sizeof(soundboard_trigger_sources[slot-1]));
+         soundboard_trigger_states[slot-1]=FALSE;
+      }
+      g_free(source);
+   }
+}
+static gboolean soundboard_trigger_poll(gpointer unused) {
+   (void)unused;
+   if(!graph_canvas) { return G_SOURCE_CONTINUE; }
+   for(unsigned slot=1;slot<=RR_SOUNDBOARD_MAX;slot++) {
+      const char *name=soundboard_trigger_sources[slot-1];
+      if(!*name) { continue; }
+      bool valid=FALSE,high=FALSE;
+      bool level=rr_logic_canvas_output(name,&valid,&high) && valid && high;
+      if(level!=soundboard_trigger_states[slot-1]) {
+         soundboard_trigger_states[slot-1]=level;
+         rr_soundboard_request(&(rr_soundboard_request_t){
+            .action='T',.board=(uint8_t)slot,.trigger=level
+         });
+      }
+   }
+   return G_SOURCE_CONTINUE;
+}
+static void soundboard_trigger_draw(cairo_t *cr) {
+   if(!graph_snapshot) { return; }
+   cairo_save(cr);
+   cairo_set_line_width(cr,2.0);
+   cairo_set_source_rgb(cr,.95,.28,.28);
+   for(guint i=0;i<graph_snapshot->node_count;i++) {
+      const rr_ag_view_node_t *node=&graph_snapshot->nodes[i];
+      unsigned slot=0;
+      if(sscanf(node->id,"soundboard.%u",&slot)!=1 ||
+         slot<1 || slot>RR_SOUNDBOARD_MAX) { continue; }
+      const char *source=soundboard_trigger_sources[slot-1];
+      double x0=0.,y0=0.,x1=routing_node_x(node),y1=routing_node_y(node)+85.;
+      if((gint)slot==soundboard_trigger_drag) {
+         x0=soundboard_trigger_x;
+         y0=soundboard_trigger_y;
+      } else if(!*source ||
+                (!rr_logic_canvas_output_position(source,&x0,&y0) &&
+                 !routing_logic_source_position(source,&x0,&y0,graph_canvas))) {
+         continue;
+      }
+      cairo_move_to(cr,x0,y0);
+      double cx,cy0,cy1;
+      rr_patchbay_wire_controls(x0,y0,x1,y1,
+         rr_gtk_graph_wire_sag(),&cx,&cy0,&cy1);
+      cairo_curve_to(cr,cx,cy0,cx,cy1,x1,y1);
+      cairo_stroke(cr);
+   }
+   cairo_restore(cr);
+}
+static gint soundboard_trigger_hit(double x,double y) {
+   if(!graph_snapshot) { return -1; }
+   for(guint i=0;i<graph_snapshot->node_count;i++) {
+      const rr_ag_view_node_t *node=&graph_snapshot->nodes[i];
+      unsigned slot=0;
+      if(sscanf(node->id,"soundboard.%u",&slot)!=1 ||
+         slot<1 || slot>RR_SOUNDBOARD_MAX) { continue; }
+      if(hypot(x-routing_node_x(node),y-routing_node_y(node)-85.)<=routing_pin_radius()) {
+         return (gint)slot;
+      }
+   }
+   return -1;
+}
 static const rr_gtk_graph_port_t soundboard_graph_ports[]={
    {"SELECT",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,0.,55.},
    {"TRIGGER",RR_GTK_GRAPH_SIGNAL_BOOLEAN,FALSE,0.,85.},
