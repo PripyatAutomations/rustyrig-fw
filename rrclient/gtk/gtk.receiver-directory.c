@@ -526,15 +526,23 @@ static void selection_changed(GtkTreeSelection *selection, gpointer unused) {
 
    GDateTime *date = r && r->state_updated > 0 ? g_date_time_new_from_unix_local(r->state_updated) : NULL;
    char *stamp = date ? g_date_time_format(date, "%Y-%m-%d %H:%M:%S %Z") : g_strdup("No local report");
-   char *coverage = r && r->high_hz ? g_strdup_printf("%" G_GUINT64_FORMAT " – %" G_GUINT64_FORMAT " Hz", r->low_hz, r->high_hz) : g_strdup("Not published");
+   char *coverage = r && r->profile_count>0 ?
+      g_strdup("See separate hardware profiles below") :
+      r && r->high_hz ? g_strdup_printf("%" G_GUINT64_FORMAT " – %" G_GUINT64_FORMAT " Hz", r->low_hz, r->high_hz) :
+      g_strdup("Not published");
    char *allowance = r && r->ext_api >= 0 ? g_strdup_printf("%d channels", r->ext_api) : g_strdup("not published");
    char *seen = observation_time(r ? r->last_seen : 0), *learned = observation_time(r ? r->learned_at : 0);
    char *last_connected = r && r->last_connected ? observation_time(r->last_connected) : g_strdup("Never");
    char *text = r ? g_strdup_printf("%s\nURL: %s\nLocation: %s  Country: %s  Grid: %s\nContact: %s\n"
       "Antenna: %s\nHardware / limits: %s\nUsers (published): %d / %d\nExternal API: %s (%s)\n"
-      "Coverage hint: %s\nStatus: %s\nLocal report: %s — %s\nLast seen: %s\nLast connected: %s\nLive metadata learned: %s\n\nPublished properties:\n%s", r->name
+      "Coverage hint: %s\nProfiles (%d independent hardware passbands):\n%s\n"
+      "Selected profile: %s\nStatus: %s\nLocal report: %s — %s\nLast seen: %s\n"
+      "Last connected: %s\nLive metadata learned: %s\n\nPublished properties:\n%s", r->name
       , r->url, r->location, *r->country ? r->country : "Not published", r->grid, *r->contact ? r->contact : "Not published", r->antenna, r->hardware, r->users,
-      r->users_max, api_policy(r), allowance, coverage, receiver_state(r), r->local_reason ? r->local_reason : "None", stamp, seen, last_connected, learned, r->
+      r->users_max, api_policy(r), allowance, coverage,r->profile_count,
+      r->profile_summary?r->profile_summary:"Not published",
+      r->profile && *r->profile?r->profile:"Default",
+      receiver_state(r), r->local_reason ? r->local_reason : "None", stamp, seen, last_connected, learned, r->
       properties) : g_strdup("Select a receiver to view its published details.\nBrowsing does not contact receivers.");
 
    if (date) {
