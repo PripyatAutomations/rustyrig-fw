@@ -379,6 +379,17 @@ rr_speech_level_t rr_speech_level(float score) {
    score=bounded(score,0.f,1.f);
    if(score<.2f) { return RR_SPEECH_NONE; }
    if(score<.5f) { return RR_SPEECH_MAYBE; }
-   if(score<.8f) { return RR_SPEECH_PROBABLY; }
+   if(score<.65f) { return RR_SPEECH_PROBABLY; }
+   if(score<.85f) { return RR_SPEECH_YES; }
    return RR_SPEECH_DEFINITELY;
+}
+const char *rr_speech_level_name(rr_speech_level_t level) {
+   switch(level) {
+      case RR_SPEECH_NONE: return "Not Speech";
+      case RR_SPEECH_MAYBE: return "Maybe Speech";
+      case RR_SPEECH_PROBABLY: return "Probably Speech";
+      case RR_SPEECH_YES: return "Speech";
+      case RR_SPEECH_DEFINITELY: return "Definitely Speech";
+      default: return "Unknown";
+   }
 }
