@@ -371,6 +371,14 @@ static void main_panel_visibility(GtkMenuItem *item,gpointer unused) {
          !rr_floating_panel_visible_named(id));
    }
 }
+static void main_panel_view_visibility(GtkCheckMenuItem *item,gpointer unused) {
+   (void)unused;
+   const char *id=g_object_get_data(G_OBJECT(item),"rr-panel-id");
+   if(id) {
+      rr_floating_panel_set_visible_in_view(id,
+         gtk_check_menu_item_get_active(item));
+   }
+}
 static void main_panel_move(GtkMenuItem *item,gpointer unused) {
    (void)unused;
    const char *id=g_object_get_data(G_OBJECT(item),"rr-panel-id");
@@ -443,6 +451,14 @@ static void main_panels_popup(GtkButton *button,gpointer unused) {
          sections[main_panel_category(panel->id)]),entry);
       main_panel_action(submenu,panel->visible?"Hide":"Show",
          G_CALLBACK(main_panel_visibility),panel->id,NULL);
+      GtkWidget *this_view=gtk_check_menu_item_new_with_label("Visible in this view");
+      g_object_set_data_full(G_OBJECT(this_view),"rr-panel-id",
+         g_strdup(panel->id),g_free);
+      gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(this_view),
+         rr_floating_panel_visible_in_view(panel->id));
+      g_signal_connect(this_view,"toggled",
+         G_CALLBACK(main_panel_view_visibility),NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(submenu),this_view);
       GtkWidget *move=gtk_menu_item_new_with_label("Move to");
       GtkWidget *places=gtk_menu_new();
       gtk_menu_item_set_submenu(GTK_MENU_ITEM(move),places);
@@ -489,6 +505,7 @@ static void main_panels_page_switched(GtkNotebook *book, GtkWidget *page, guint 
       g_object_get_data(G_OBJECT(page), "rr-main-zoom"));
    rr_floating_panels_set_hidden(RR_FLOATING_HIDE_TAB, zoom);
    rr_floating_panel_chat_activate(page);
+   rr_floating_panels_view_changed(page);
 }
 
 static void main_toolbar_tool_clicked(GtkButton *button, gpointer data) {
