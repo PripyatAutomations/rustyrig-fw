@@ -66,6 +66,29 @@ static void speech_test(void) {
       rr_speech_detector_process(&vad,voice_like,320);
    }
    assert(vad.score>.2f);
+   /* Typical received AM voice may have a very modest audio RMS; it must
+    * register without turning quiet broadband receiver hiss into speech. */
+   rr_speech_detector_init(&vad,16000);
+   for(unsigned n=0;n<30;n++) {
+      for(unsigned i=0;i<320;i++) {
+         voice_like[i]=.0045f*sinf(2.f*3.14159265358979323846f*
+                                  180.f*(i+320u*n)/16000.f);
+      }
+      rr_speech_detector_process(&vad,voice_like,320);
+   }
+   assert(rr_speech_level(vad.score)>=RR_SPEECH_MAYBE);
+   rr_speech_detector_init(&vad,16000);
+   uint32_t seed=0x12345678u;
+   for(unsigned n=0;n<30;n++) {
+      for(unsigned i=0;i<320;i++) {
+         seed^=seed<<13;
+         seed^=seed>>17;
+         seed^=seed<<5;
+         voice_like[i]=.04f*((float)(seed&65535u)/32768.f-1.f);
+      }
+      rr_speech_detector_process(&vad,voice_like,320);
+   }
+   assert(rr_speech_level(vad.score)==RR_SPEECH_NONE);
 }
 static void comfort_test(void) {
    rr_comfort_noise_t a,b;
