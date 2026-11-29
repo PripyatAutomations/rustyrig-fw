@@ -53,6 +53,11 @@ static gboolean board_done_core(gpointer data) {
    rr_board_reader_t *reader=data;
    rr_board_t *board=&boards[reader->slot];
    if(board->generation==reader->generation) {
+      if(!g_subprocess_get_successful(reader->player)) {
+         Log(LOG_WARN,"soundboard",
+             "Soundboard %u decoder exited unsuccessfully; check installed GStreamer audio plugins",
+             reader->slot+1);
+      }
       board->info.playing=false;
       g_clear_object(&board->player);
       event_emit("client.audio.route.changed",NULL,NULL);
@@ -85,6 +90,8 @@ static gpointer board_read_pcm(gpointer data) {
       if(error) { g_error_free(error); }
       if(!ok || bytes!=sizeof(((rr_board_pcm_t *)0)->pcm)) { break; }
    }
+   /* Reap the child before reporting completion/exit status on core. */
+   g_subprocess_wait(reader->player,NULL,NULL);
    g_main_context_invoke_full(rrclient_core_context(),G_PRIORITY_DEFAULT,
                               board_done_core,reader,NULL);
    return NULL;
