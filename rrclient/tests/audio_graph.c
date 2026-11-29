@@ -6,6 +6,28 @@
 #include <rrclient/audio.graph.h>
 
 int main(void) {
+   /* Soundboard is a mono source with a numeric selector input. The
+    * selector must be a distinct typed edge, not a PCM connection. */
+   rr_audio_graph_t *board_graph=rr_audio_graph_new();
+   assert(board_graph);
+   assert(rr_audio_graph_add_node(board_graph,"soundboard.1",RR_AG_SOURCE));
+   assert(rr_audio_graph_add_node(board_graph,"control.pad",RR_AG_SOURCE));
+   assert(rr_audio_graph_add_node(board_graph,"rx.mix",RR_AG_MIXER));
+   assert(rr_audio_graph_add_node(board_graph,"tx.mix",RR_AG_MIXER));
+   assert(rr_audio_graph_add_numeric_link(board_graph,"control.pad","soundboard.1",0));
+   assert(!rr_audio_graph_add_numeric_link(board_graph,"control.pad","soundboard.1",0));
+   assert(!rr_audio_graph_add_numeric_link(board_graph,"control.pad","soundboard.1",1));
+   assert(rr_audio_graph_add_channel_link(board_graph,"soundboard.1","rx.mix",
+      RR_AG_NORMAL,RR_AG_CHANNEL_STEREO));
+   rr_audio_graph_snapshot_t *board_view=g_new0(rr_audio_graph_snapshot_t,1);
+   assert(rr_audio_graph_snapshot(board_graph,board_view));
+   assert(board_view->node_count==4 && board_view->link_count==2);
+   assert(board_view->links[0].kind==RR_AG_NUMBER);
+   assert(board_view->links[0].control_pin==0);
+   assert(board_view->links[1].kind==RR_AG_NORMAL);
+   g_free(board_view);
+   rr_audio_graph_free(board_graph);
+
    rr_audio_graph_t *g = rr_audio_graph_new();
    assert(g);
    assert(rr_audio_graph_add_node(g, "sdr", RR_AG_SOURCE));
