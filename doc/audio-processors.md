@@ -690,8 +690,9 @@ separate desktop window or the optional RustyScript example. Each board has a
 user-chosen 1–8-column by 1–8-row layout (up to 64 pads); golden-angle color
 progression gives different pad colors without external assets. Sizes and
 sample paths persist per board; Shift-click selects Ogg/WAV/MP3 files and
-clicking a pad sends a numeric **SELECT** followed by a rising and falling
-**TRIGGER** event to the core soundboard. Audio decoding and PCM routing remain
+clicking a pad updates the numeric **SELECT** and sends an independent
+one-shot play request equivalent to **TRIGGER**. The one-shot does not
+interfere with the state of a separately wired trigger gate. Audio decoding and PCM routing remain
 core-owned and cannot bypass TX/PTT authorization.
 
 Graph drawing, numeric-wire endpoints, and mouse hit testing use the same
