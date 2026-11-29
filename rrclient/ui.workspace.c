@@ -2876,6 +2876,84 @@ static unsigned sdr_top;
 static int sdr_span;
 static bool sdr_favorites,sdr_available,sdr_connected,sdr_searching;
 static char sdr_search[128],sdr_notice[256];
+static rrui_form_t *sdr_add_form;
+static void sdr_add_close(void) {
+   if(!sdr_add_form) { return; }
+   rrui_tui_close(sdr_add_form);
+   rrui_form_free(sdr_add_form);
+   sdr_add_form=NULL;
+}
+static void sdr_add_action(rrui_form_t *f,const char *id,const char *action,
+                           void *unused) {
+   (void)id;(void)unused;
+   if(!action) { return; }
+   if(!strcmp(action,"cancel") || !strcmp(action,"dialog.close")) {
+      sdr_add_close();
+      return;
+   }
+   if(strcmp(action,"save")) { return; }
+   rr_receiver_manual_add_t req={0};
+   const char *url=rrui_form_value(f,"url");
+   const char *name=rrui_form_value(f,"name");
+   const char *username=rrui_form_value(f,"username");
+   const char *password=rrui_form_value(f,"password");
+   const char *bridge=rrui_form_value(f,"bridge");
+   if(!url || strlen(url)>=sizeof(req.url) ||
+      (name && strlen(name)>=sizeof(req.name)) ||
+      (username && strlen(username)>=sizeof(req.username)) ||
+      (password && strlen(password)>=sizeof(req.password))) {
+      rrui_form_set_value(f,"message","Invalid URL or field too long.");
+      return;
+   }
+   req.proxy=bridge && !strcmp(bridge,"remote");
+   if(req.proxy && password && *password) {
+      rrui_form_set_value(f,"message",
+         "Kiwi password requires local bridge; proxy forwarding unavailable.");
+      return;
+   }
+   g_strlcpy(req.url,url,sizeof(req.url));
+   g_strlcpy(req.name,name?name:"",sizeof(req.name));
+   g_strlcpy(req.username,username?username:"",sizeof(req.username));
+   g_strlcpy(req.password,password?password:"",sizeof(req.password));
+   req.connect=rrui_form_checked(f,"connect");
+   if(!receiver_directory_add_manual(&req)) {
+      rrui_form_set_value(f,"message",
+         "Cannot add receiver. Check URL, password, and bridge selection.");
+      memset(&req,0,sizeof(req));
+      return;
+   }
+   bool connected=true;
+   if(req.connect) {
+      connected=req.proxy?
+         rrclient_receiver_connect_room_ex(req.url,false,NULL,true):
+         rrclient_local_bridge_connect_driver(req.url,"kiwi");
+   }
+   memset(&req,0,sizeof(req));
+   g_strlcpy(sdr_notice,connected?"Kiwi SDR added.":"SDR added; connection request failed.",
+      sizeof(sdr_notice));
+   sdr_add_close();
+   sdr_project();
+}
+static void sdr_add_open(void) {
+   if(sdr_add_form || rrui_tui_modal_active()) { return; }
+   const rrclient_ui_required_t required[]={
+      {"url",RRUI_ENTRY,false},{"name",RRUI_ENTRY,false},
+      {"username",RRUI_ENTRY,false},{"password",RRUI_ENTRY,true},
+      {"bridge",RRUI_LIST,false},{"connect",RRUI_CHECKBOX,false}
+   };
+   sdr_add_form=rrclient_ui_layout_load("sdr-add.rrs",RRUI_DIALOG,required,
+      G_N_ELEMENTS(required),sdr_add_action);
+   if(!sdr_add_form) {
+      g_strlcpy(sdr_notice,"Add SDR dialog unavailable.",sizeof(sdr_notice));
+      return;
+   }
+   rrui_form_list_append(sdr_add_form,"bridge","local","Local rrbridge");
+   rrui_form_list_append(sdr_add_form,"bridge","remote",
+      "Proxy through connected rrserver");
+   rrui_form_set_value(sdr_add_form,"bridge","local");
+   rrui_form_set_checked(sdr_add_form,"connect",true);
+   if(!rrui_tui_open(sdr_add_form)) { sdr_add_close(); }
+}
 static void sdr_project(void) {
    if (!sdr_tree) { return; }
    rrui_tree_clear(sdr_tree);
@@ -2982,7 +3060,7 @@ static void sdr_draw(tui_window_t *w,int rows,int cols,void *unused) {
    rrui_canvas_text(c,0,height-4,width,receiver_directory_status(),0x92a6b3);
    rrui_canvas_text(c,0,height-3,width,sdr_notice,0xc2d1da);
    rrui_canvas_text(c,0,height-2,width,"Arrows / Enter expand or connect | / search | F favorites | A available",0xbad8e8);
-   rrui_canvas_text(c,0,height-1,width,"C connected | * favorite | I info | R refresh | Esc clear search",0xbad8e8);
+   rrui_canvas_text(c,0,height-1,width,"N Add SDR | C connected | * favorite | I info | R refresh | Esc clear search",0xbad8e8);
    rrui_canvas_draw(c,2,1);rrui_canvas_free(c);
 }
 static bool sdr_key(tui_window_t *w,unsigned key,unsigned mods,void *unused) {
@@ -3005,6 +3083,7 @@ static bool sdr_key(tui_window_t *w,unsigned key,unsigned mods,void *unused) {
    else if (key=='a' || key=='A') { sdr_available=!sdr_available;sdr_project(); }
    else if (key=='c' || key=='C') { sdr_connected=!sdr_connected;sdr_project(); }
    else if (key=='r' || key=='R') { rrclient_receiver_catalog_request(true); }
+   else if (key=='n' || key=='N') { sdr_add_open(); }
    else if (key==TERMKEY_SYM_ENTER || key=='*' || key=='i' || key=='I') {
       const char *selected=sdr_selected_url();
       if (!selected) {
@@ -3060,6 +3139,7 @@ static void sdr_init(void) {
    sdr_change_token=event_on_domain_token("client.receiver-directory.changed",sdr_changed,NULL,"core");
 }
 static void sdr_shutdown(void) {
+   sdr_add_close();
    if (sdr_show_token) { event_off_token(sdr_show_token);sdr_show_token=0; }
    if (sdr_change_token) { event_off_token(sdr_change_token);sdr_change_token=0; }
    tui_window_t *w=tui_window_find("SDR Directory");
