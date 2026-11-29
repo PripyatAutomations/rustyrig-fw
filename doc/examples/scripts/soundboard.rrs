@@ -130,22 +130,18 @@ void sb_restore(int slot) {
         slot++
     }
 }
-event script.init {
-    sb_restore(1)
-}
-
+// This example no longer auto-opens on startup or when a soundboard is
+// created. Routing uses the native compact pad panel by default.
 event soundboard.changed {
     if (event.action == "remove") {
         ui.destroy("sb_" + string.str(event.slot) + "_panel")
-    } else {
-        sb_show(event.slot, event.columns, event.rows)
     }
 }
 
 event soundboard.open {
     dict info = soundboard.info(event.slot)
     if (info != null) {
-        ui.show("sb_" + string.str(event.slot) + "_panel")
+        sb_show(event.slot, info.columns, info.rows)
     }
 }
 
