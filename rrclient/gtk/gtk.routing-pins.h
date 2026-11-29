@@ -18,7 +18,8 @@ static inline gboolean rr_routing_pin_matches_link(
       return FALSE;
    if(link->kind==RR_AG_NUMBER) {
       if(incoming)return pin==link->control_pin &&
-         g_str_has_prefix(snapshot->nodes[node].id,"osc.");
+         (g_str_has_prefix(snapshot->nodes[node].id,"osc.") ||
+          g_str_has_prefix(snapshot->nodes[node].id,"soundboard."));
       return pin==0 && g_str_has_prefix(snapshot->nodes[node].id,"control.");
    }
    if(pin>1)return FALSE;
