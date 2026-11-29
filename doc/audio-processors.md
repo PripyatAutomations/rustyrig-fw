@@ -282,6 +282,15 @@ In GTK, use **Routing → Add → Audio** for:
   or changed in the editor. The block displays one of five states:
   Not Speech, Maybe Speech, Probably Speech, Speech, Definitely Speech.
   The routed speech output is 0/1 (below/at-or-above threshold).
+  The **COS** pin is a separate boolean output backed by the shared
+  logic graph. It can feed AND/OR/etc. independently of the dry audio
+  path and is forced low on detector removal, shutdown or stale PCM.
+  Both GTK and TUI provide five named threshold selections. GTK's
+  patchable **Speech threshold dropdown** is a reusable numeric
+  control; TUI's `speech-select` block creates a `control.NAME`
+  numeric source with the same five selections. Connect either
+  numeric source to the Speech Detector THRESHOLD pin; no autoload
+  RustyScript is required.
   Legacy `control.speech.N` bindings retain the raw 0..1 heuristic score
   for compatibility but do not create standalone graph nodes.
   The detector is **not** a calibrated probability estimator or neural VAD. It defaults to a muted audio output, so tapping
