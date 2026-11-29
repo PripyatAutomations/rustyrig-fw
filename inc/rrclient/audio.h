@@ -158,6 +158,8 @@ void audio_request_rx_stream_route(const char *id, char output);
  * L/R/S = connect source to mixer ear(s), M = disconnect source.
  * Both endpoints use their stable routing graph IDs. */
 void audio_request_device_mixer(const char *sink_id,const char *source,char action);
+/* Create a speaker mixer at 16/44.1/48 kHz; source PCM is resampled at ingress. */
+void audio_request_device_mixer_rate(const char *sink_id,unsigned rate);
 /* Route local microphone into a real rig TX media channel (RX UUID),
  * "auto" follows the selected TX channel, "none" disconnects. */
 void audio_request_mic_tx_route(const char *rx_uuid);
