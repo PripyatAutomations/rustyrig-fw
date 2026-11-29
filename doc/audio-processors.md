@@ -712,6 +712,17 @@ containers can reuse the exported GTK constructor without duplicating
 playback or file-decoding logic.
 
 The grid stretches uniformly with the panel. Each pad starts with a
-deterministic distinct hue; **right-click** a pad to choose an individual
-color, persisted as `audio.soundboard.N.pad.P.color`. The selector remains
-responsive after a 3×3, 4×4 or other supported dimension change.
+deterministic distinct hue. The native panel shows only the pad grid and
+a compact **Trigger / Stop / Selected / Settings (gear)** row. Clicking a pad
+selects it and plays its assigned file. Trigger plays the selected pad;
+Stop terminates audio from all soundboards. Holding a pad for at least 1.3
+seconds starts its sound and releasing stops that board's playback.
+
+**Right-click** a pad to open its searchable file library and assign one
+Ogg/WAV/MP3 file. **Add files from computer…** opens the system GTK file
+chooser with multi-selection; imported filenames remain in that board's
+library for future assignment. **Shift-right-click** sets an individual
+pad color, persisted as `audio.soundboard.N.pad.P.color`. The Settings
+gear contains grid rows/columns, output routing, and board removal.
+The selector remains responsive after a 3×3, 4×4 or other supported
+dimension change.
