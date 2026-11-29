@@ -128,6 +128,7 @@ getent passwd rustyrig-modems >/dev/null || useradd -r -g rustyrig-modems -d /va
 %files -n rustyrig-rrbridge
 %{_bindir}/rrbridge
 /usr/lib/rustyrig/modules/rrbridge/rrbridge-kiwi.so
+/usr/lib/rustyrig/modules/rrbridge/rrbridge-openwebrx.so
 %files libs
 %{_libdir}/libfwdspmgr.so.0
 %files server
