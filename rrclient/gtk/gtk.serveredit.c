@@ -162,8 +162,8 @@ typedef struct {
    bool creating;
    GtkWidget *fields[5];
    char *initial[5];
-   GtkWidget *error, *direct, *tls_hostname, *tls_tofu, *node_name;
-   bool initial_direct, initial_tls_hostname, initial_tls_tofu;
+   GtkWidget *error, *direct, *auto_connect, *tls_hostname, *tls_tofu, *node_name;
+   bool initial_direct, initial_auto_connect, initial_tls_hostname, initial_tls_tofu;
 } GtkServerEditor;
 
 static void editor_refresh_certificates(GtkServerEditor *editor) {
@@ -460,6 +460,15 @@ static void server_editor_save(GtkButton *button, gpointer data) {
          return;
       }
    }
+   bool auto_connect=gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(editor->auto_connect));
+   if (editor->creating || auto_connect!=editor->initial_auto_connect) {
+      if (!rrclient_database_server_set(profile,"server.auto-connect",
+                                        auto_connect?"true":"false")) {
+         gtk_label_set_text(GTK_LABEL(editor->error),
+            "Unable to save Auto-Connect preference.");
+         return;
+      }
+   }
    bool direct = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(editor->direct));
 
    if (editor->creating ? direct : direct != editor->initial_direct) {
@@ -640,14 +649,24 @@ GtkWidget *gtk_show_server_editor(const char *profile) {
    gtk_widget_set_tooltip_text(editor->direct,
       "If checked, try direct RTP audio, then RTP to the nearest server (proxy-rtp), before trying proxy-media. Unchecked tries proxy-media first. This is less desirable but can avoid firewall issues.");
    gtk_grid_attach(GTK_GRID(grid), editor->direct, 0, 8, 2, 1);
+   const char *auto_value=profile?get_server_property(profile,"server.auto-connect"):NULL;
+   editor->initial_auto_connect=auto_value&&(!g_ascii_strcasecmp(auto_value,"true")||
+      !g_ascii_strcasecmp(auto_value,"yes")||!strcmp(auto_value,"1"));
+   editor->auto_connect=gtk_check_button_new_with_label("Auto-Connect on startup");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(editor->auto_connect),
+                                editor->initial_auto_connect);
+   gtk_widget_set_tooltip_text(editor->auto_connect,
+      "Automatically connect to this server on client startup. "
+      "Does not skip certificate trust, authentication, or transmit permissions.");
+   gtk_grid_attach(GTK_GRID(grid),editor->auto_connect,0,9,2,1);
    editor->node_name = gtk_entry_new();
    const char *existing_node = profile ? get_server_property(profile, "server.node-name") : NULL;
    gtk_entry_set_text(GTK_ENTRY(editor->node_name), existing_node ? existing_node : "");
    gtk_entry_set_placeholder_text(GTK_ENTRY(editor->node_name), "dsmiia00.ham.example.net");
    gtk_widget_set_tooltip_text(editor->node_name,
       "Expected station and domain identity. Used for TLS certificate name matching and verified against the station's announced identity.");
-   gtk_grid_attach(GTK_GRID(grid), gtk_label_new("Node Name"), 0, 9, 1, 1);
-   gtk_grid_attach(GTK_GRID(grid), editor->node_name, 1, 9, 1, 1);
+   gtk_grid_attach(GTK_GRID(grid), gtk_label_new("Node Name"), 0, 10, 1, 1);
+   gtk_grid_attach(GTK_GRID(grid), editor->node_name, 1, 10, 1, 1);
    const char *hostname_value = profile ? get_server_property(profile, "server.tls-ignore-hostname") : NULL;
    editor->initial_tls_hostname = !profile || (hostname_value && (!g_ascii_strcasecmp(hostname_value, "true") || !strcmp(hostname_value, "1")));
    editor->tls_hostname = gtk_check_button_new_with_label("Ignore TLS hostname");
@@ -655,20 +674,20 @@ GtkWidget *gtk_show_server_editor(const char *profile) {
    gtk_widget_set_tooltip_text(editor->tls_hostname, "Use the expected Node Name as the certificate DNS name instead of the URL dial hostname/IP. "
       "Does not disable TLS certificate trust checks or change the saved SPKI public-key pin. "
       "If Node Name is not configured yet, RustyRig can learn it after approved trust and an authenticated station announcement.");
-   gtk_grid_attach(GTK_GRID(grid), editor->tls_hostname, 0, 10, 2, 1);
+   gtk_grid_attach(GTK_GRID(grid), editor->tls_hostname, 0, 11, 2, 1);
    const char *tofu_value = profile ? get_server_property(profile, "server.tls-trust-on-first-use") : NULL;
    editor->initial_tls_tofu = !profile || (tofu_value && (!g_ascii_strcasecmp(tofu_value, "true") || !strcmp(tofu_value, "1")));
    editor->tls_tofu = gtk_check_button_new_with_label("Allow self-signed certificates");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(editor->tls_tofu), editor->initial_tls_tofu);
    gtk_widget_set_tooltip_text(editor->tls_tofu, "Separately permit trust-on-first-use for self-signed certificates; "
       "the first public key must be approved before any credentials are sent. " "Normal trusted-CA connections are verified and pinned automatically.");
-   gtk_grid_attach(GTK_GRID(grid), editor->tls_tofu, 0, 11, 2, 1);
+   gtk_grid_attach(GTK_GRID(grid), editor->tls_tofu, 0, 12, 2, 1);
    editor->error = gtk_label_new("");
-   gtk_grid_attach(GTK_GRID(grid), editor->error, 0, 12, 2, 1);
+   gtk_grid_attach(GTK_GRID(grid), editor->error, 0, 13, 2, 1);
    GtkWidget *save = gtk_button_new_with_label("Save");
    GtkWidget *cancel = gtk_button_new_with_label("Cancel");
-   gtk_grid_attach(GTK_GRID(grid), cancel, 0, 13, 1, 1);
-   gtk_grid_attach(GTK_GRID(grid), save, 1, 13, 1, 1);
+   gtk_grid_attach(GTK_GRID(grid), cancel, 0, 14, 1, 1);
+   gtk_grid_attach(GTK_GRID(grid), save, 1, 14, 1, 1);
    g_signal_connect_swapped(cancel, "clicked", G_CALLBACK(server_editor_close), NULL);
    g_signal_connect(save, "clicked", G_CALLBACK(server_editor_save), window);
    /* A direct New/Edit action must be visible even when the Status/Log page auto-hides other floating panels. Do not clear that mask. */
