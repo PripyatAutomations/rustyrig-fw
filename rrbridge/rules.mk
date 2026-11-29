@@ -2,13 +2,21 @@
 # rr_transport client. No Mongoose transport exists in this bridge.
 ifneq ($(OS),DARWIN)
 ifeq (${PLATFORM},posix)
-rrbridge_modules := bin/rrbridge-kiwi.so
+rrbridge_modules := bin/rrbridge-kiwi.so bin/rrbridge-openwebrx.so
 bins += ${rrbridge_modules}
 extra_clean += ${BUILD_DIR}/rrbridge/module.kiwi.o ${rrbridge_modules}
 ${BUILD_DIR}/rrbridge/module.kiwi.o: rrbridge/module.kiwi.c ${BUILD_HEADERS} ${OBJECT_ORDER_ONLY}
 	@mkdir -p $(dir $@)
 	@${CC} ${MEDIA_CFLAGS} -fPIC -c -o $@ $<
 bin/rrbridge-kiwi.so: ${BUILD_DIR}/rrbridge/module.kiwi.o ${librrprotocol} ${librustyaxe}
+	@mkdir -p bin
+	@${CC} ${LIB_LDFLAGS} -o $@ $< -lrrprotocol -lrustyaxe ${MEDIA_LDFLAGS}
+# OpenWebRX(+) uses the same native OpenSSL/wslay transport and bridge IPC.
+extra_clean += ${BUILD_DIR}/rrbridge/module.openwebrx.o
+${BUILD_DIR}/rrbridge/module.openwebrx.o: rrbridge/module.openwebrx.c ${BUILD_HEADERS} ${OBJECT_ORDER_ONLY}
+	@mkdir -p $(dir $@)
+	@${CC} ${MEDIA_CFLAGS} -fPIC -c -o $@ $<
+bin/rrbridge-openwebrx.so: ${BUILD_DIR}/rrbridge/module.openwebrx.o ${librrprotocol} ${librustyaxe}
 	@mkdir -p bin
 	@${CC} ${LIB_LDFLAGS} -o $@ $< -lrrprotocol -lrustyaxe ${MEDIA_LDFLAGS}
 endif
@@ -37,4 +45,4 @@ endif
 
 .PHONY: check-rrbridge-native
 check-rrbridge-native:
-	@! grep -En 'mongoose\.h|\bmg_[[:alnum:]_]+\b|\bMG_EV_' rrbridge/main.c rrbridge/module.kiwi.c || { echo 'Unexpected Mongoose dependency in rrbridge' >&2; exit 1; }
+	@! grep -En 'mongoose\.h|\bmg_[[:alnum:]_]+\b|\bMG_EV_' rrbridge/main.c rrbridge/module.kiwi.c rrbridge/module.openwebrx.c || { echo 'Unexpected Mongoose dependency in rrbridge' >&2; exit 1; }
