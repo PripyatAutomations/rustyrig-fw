@@ -65,6 +65,22 @@ static void board_color(GtkWidget *button,unsigned index) {
    gtk_style_context_add_class(gtk_widget_get_style_context(button),"rr-sound-pad");
    g_object_unref(provider);
 }
+static char *board_pad_label(unsigned pad,const char *path) {
+   if(!path || !*path) {
+      return g_strdup_printf("%u\\n(empty)",pad);
+   }
+   char *base=g_path_get_basename(path);
+   if(g_utf8_validate(base,-1,NULL) && g_utf8_strlen(base,-1)>14) {
+      char *shortened=g_utf8_substring(base,0,13);
+      char *label=g_strdup_printf("%u\\n%s…",pad,shortened);
+      g_free(shortened);
+      g_free(base);
+      return label;
+   }
+   char *label=g_strdup_printf("%u\\n%s",pad,base);
+   g_free(base);
+   return label;
+}
 static void board_choose_file(gtk_soundboard_t *panel,unsigned pad) {
    GtkWidget *chooser=gtk_file_chooser_dialog_new("Choose sound for pad",
       GTK_WINDOW(panel->window),GTK_FILE_CHOOSER_ACTION_OPEN,
@@ -119,11 +135,10 @@ static gboolean board_pad_press(GtkWidget *widget,GdkEventButton *event,
       char field[48];
       g_snprintf(field,sizeof(field),"pad.%u.file",pad);
       char *path=board_setting(panel->board,field);
-      char *base=path && *path?g_path_get_basename(path):NULL;
-      char *label=g_strdup_printf("%u\n%s",pad,base?base:"(empty)");
+      char *label=board_pad_label(pad,path);
       gtk_button_set_label(GTK_BUTTON(widget),label);
       gtk_widget_set_tooltip_text(widget,path?path:"Shift-click to assign audio");
-      g_free(label);g_free(base);g_free(path);
+      g_free(label);g_free(path);
       return TRUE;
    }
    return FALSE;
@@ -146,8 +161,7 @@ static void board_build_grid(gtk_soundboard_t *panel) {
       char field[48];
       g_snprintf(field,sizeof(field),"pad.%u.file",pad);
       char *path=board_setting(panel->board,field);
-      char *base=path && *path?g_path_get_basename(path):NULL;
-      char *label=g_strdup_printf("%u\n%s",pad,base?base:"(empty)");
+      char *label=board_pad_label(pad,path);
       gtk_button_set_label(GTK_BUTTON(button),label);
       gtk_widget_set_tooltip_text(button,path && *path?path:
          "Click to play; Shift-click to choose Ogg, WAV or MP3");
@@ -158,7 +172,7 @@ static void board_build_grid(gtk_soundboard_t *panel) {
       gtk_widget_add_events(button,GDK_BUTTON_PRESS_MASK);
       g_signal_connect(button,"button-press-event",G_CALLBACK(board_pad_press),panel);
       g_signal_connect(button,"clicked",G_CALLBACK(board_pad_clicked),panel);
-      g_free(label);g_free(base);g_free(path);
+      g_free(label);g_free(path);
    }
    gtk_widget_show_all(panel->grid);
 }
