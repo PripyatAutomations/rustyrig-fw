@@ -8408,10 +8408,10 @@ static GtkWidget *routing_add_menu_items(void) {
    routing_add_subitem(processors,"Squelch + Comfort Noise…","utility:S");
    routing_add_subitem(processors,"Speech Detector…","utility:V");
    routing_add_subitem(processors,"Limiter / Clipper…","utility:L");
-   routing_add_subitem(processors,"A/B Switch…","utility:W");
    routing_add_subitem(processors,"LV2 Effect…","effect");
    routing_add_subitem(processors,"Modem…","modem");
    GtkWidget *audio_routing=routing_add_category(audio,"Routing");
+   routing_add_subitem(audio_routing,"A/B Switch…","utility:W");
    routing_add_subitem(audio_routing,"Mixer…","mixer");
    routing_add_subitem(audio_routing,"Virtual Rig…","vrig");
 
