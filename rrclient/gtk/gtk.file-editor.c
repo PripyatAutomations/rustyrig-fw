@@ -2226,14 +2226,36 @@ static GtkWidget *client_audio_setup_panel(void) {
    return page;
 }
 
-/* Device instances selected here become real GStreamer/fwdsp graph endpoints.
- * Keep the selector reusable from Routing > Add > Audio. */
+/* The Routing device picker belongs inside RustyRig, just like Scripts
+ * and the Server Picker. Keep the Config tab's own Audio Devices page
+ * separate; each instance owns its device-list event subscription. */
+static RRFloatPanel *client_audio_picker;
 void gtk_client_audio_setup_open(void) {
-   GtkWidget *window=gtk_window_new(GTK_WINDOW_TOPLEVEL);
-   gtk_window_set_title(GTK_WINDOW(window),"PulseAudio / PipeWire Devices");
-   gtk_window_set_default_size(GTK_WINDOW(window),720,440);
-   gtk_container_add(GTK_CONTAINER(window),client_audio_setup_panel());
-   gtk_widget_show_all(window);
+   if(client_audio_picker) {
+      rr_floating_panel_present(client_audio_picker);
+      return;
+   }
+   GtkWidget *root=main_window?
+      gtk_bin_get_child(GTK_BIN(main_window)):NULL;
+   if(!GTK_IS_OVERLAY(root) || !GTK_IS_NOTEBOOK(main_notebook)) {
+      return;
+   }
+   client_audio_picker=rr_floating_panel_new(GTK_OVERLAY(root),
+      GTK_NOTEBOOK(main_notebook),"pulse-pipewire-devices",
+      "PulseAudio / PipeWire Devices");
+   if(!client_audio_picker) {
+      return;
+   }
+   rr_floating_panel_set_floating_only(client_audio_picker);
+   rr_floating_panel_set_initial_centered(client_audio_picker,TRUE);
+   rr_floating_panel_set_resizable(client_audio_picker,TRUE);
+   rr_floating_panel_set_closable(client_audio_picker,TRUE);
+   rr_floating_panel_set_dimensions(client_audio_picker,720,440);
+   GtkWidget *page=client_audio_setup_panel();
+   gtk_box_pack_start(GTK_BOX(rr_floating_panel_body(client_audio_picker)),
+      page,TRUE,TRUE,0);
+   gtk_widget_show_all(page);
+   rr_floating_panel_present(client_audio_picker);
 }
 
 typedef struct {
