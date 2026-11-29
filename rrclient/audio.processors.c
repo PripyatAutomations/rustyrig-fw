@@ -348,13 +348,16 @@ float rr_speech_detector_process(rr_speech_detector_t *vad,
       last=v;
    }
    float rms=sqrtf((float)(power/frames));
-   /* Energy and zero-crossing rates reject silence and some tones/noise.
-    * This is deliberately only a signal heuristic, not actual speech VAD. */
-   float energy=bounded((dbfs(rms)+55.f)/45.f,0.f,1.f);
+   /* Quiet AM/SSB speech may be around -45 to -55 dBFS. The former
+    * -55 dBFS floor and narrow ZCR window frequently reported NO SPEECH
+    * despite an audible QSO. Bias toward low-level voiced speech, while
+    * suppressing broadband hiss with excessive zero-crossing rates.
+    * This remains a heuristic, not a calibrated VAD probability. */
+   float energy=bounded((dbfs(rms)+70.f)/42.f,0.f,1.f);
    float zcr=(float)crossings/(float)frames;
-   float speech_band=bounded((zcr-.01f)/.07f,0.f,1.f)*
-                     bounded((.30f-zcr)/.15f,0.f,1.f);
-   float estimate=energy*(.25f+.75f*speech_band);
+   float speech_band=bounded((zcr-.004f)/.045f,0.f,1.f)*
+                     bounded((.33f-zcr)/.15f,0.f,1.f);
+   float estimate=energy*(.20f+.80f*speech_band);
    float weight=bounded((float)frames/(vad->sample_rate*.08f),0.f,1.f);
    if(estimate>vad->score) {
       vad->score+=weight*(estimate-vad->score);
