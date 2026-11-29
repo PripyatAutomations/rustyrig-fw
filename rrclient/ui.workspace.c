@@ -2907,6 +2907,15 @@ static void sdr_add_action(rrui_form_t *f,const char *id,const char *action,
       return;
    }
    req.proxy=bridge && !strcmp(bridge,"remote");
+   const char *profile=rrui_form_value(form,"proxy_server");
+   if(req.proxy && (!profile || !*profile ||
+      strlen(profile)>=sizeof(req.proxy_profile))) {
+      rrui_form_set_value(form,"message","Choose an online rrserver proxy.");
+      return;
+   }
+   if(profile) {
+      g_strlcpy(req.proxy_profile,profile,sizeof(req.proxy_profile));
+   }
    if(req.proxy && password && *password) {
       rrui_form_set_value(f,"message",
          "Kiwi password requires local bridge; proxy forwarding unavailable.");
@@ -2925,9 +2934,12 @@ static void sdr_add_action(rrui_form_t *f,const char *id,const char *action,
    }
    bool connected=true;
    if(req.connect) {
-      connected=req.proxy?
-         rrclient_receiver_connect_room_ex(req.url,false,NULL,true):
-         rrclient_local_bridge_connect_driver(req.url,"kiwi");
+      if(req.proxy) {
+         connected=rrclient_connection_select(req.proxy_profile) &&
+            rrclient_receiver_connect_room_ex(req.url,false,NULL,true);
+      } else {
+         connected=rrclient_local_bridge_connect_driver(req.url,"kiwi");
+      }
    }
    memset(&req,0,sizeof(req));
    g_strlcpy(sdr_notice,connected?"Kiwi SDR added.":"SDR added; connection request failed.",
@@ -2940,7 +2952,8 @@ static void sdr_add_open(void) {
    const rrclient_ui_required_t required[]={
       {"url",RRUI_ENTRY,false},{"name",RRUI_ENTRY,false},
       {"username",RRUI_ENTRY,false},{"password",RRUI_ENTRY,true},
-      {"bridge",RRUI_LIST,false},{"connect",RRUI_CHECKBOX,false}
+      {"bridge",RRUI_LIST,false},{"proxy_server",RRUI_LIST,false},
+      {"connect",RRUI_CHECKBOX,false}
    };
    sdr_add_form=rrclient_ui_layout_load("sdr-add.rrs",RRUI_DIALOG,required,
       G_N_ELEMENTS(required),sdr_add_action);
@@ -2952,6 +2965,18 @@ static void sdr_add_open(void) {
    rrui_form_list_append(sdr_add_form,"bridge","remote",
       "Proxy through connected rrserver");
    rrui_form_set_value(sdr_add_form,"bridge","local");
+   const char *selected=rrclient_selected_server();
+   for(unsigned i=0;;i++) {
+      const char *profile=rrclient_connection_iter(i);
+      if(!profile) { break; }
+      rrconn_t *connection=rrclient_connection_find(profile);
+      if(!connection || !connection->is_ws || !connection->authenticated ||
+         rrclient_connection_state(profile)!=1) { continue; }
+      rrui_form_list_append(sdr_add_form,"proxy_server",profile,profile);
+   }
+   if(selected) {
+      rrui_form_set_value(sdr_add_form,"proxy_server",selected);
+   }
    rrui_form_set_checked(sdr_add_form,"connect",true);
    if(!rrui_tui_open(sdr_add_form)) { sdr_add_close(); }
 }
