@@ -704,8 +704,8 @@ static void sdr_show_detail(const receiver_directory_entry_t *r){
    const rrclient_ui_required_t req[]={{"name",RRUI_LABEL,false},{"url",RRUI_LABEL,false}};
    sdr_detail=rrclient_ui_layout_load("sdr-info.rrs",RRUI_DIALOG,req,G_N_ELEMENTS(req),sdr_detail_action);
    if(!sdr_detail)return;
-   const char *ids[]={"name","url","location","country","grid","contact","antenna","hardware","description","state","reason"};
-   const char *values[]={r->name,r->url,r->location,r->country,r->grid,r->contact,r->antenna,r->hardware,r->description,r->local_state,r->local_reason};
+   const char *ids[]={"name","url","location","country","grid","contact","antenna","hardware","description","state","reason","profiles","selected_profile"};
+   const char *values[]={r->name,r->url,r->location,r->country,r->grid,r->contact,r->antenna,r->hardware,r->description,r->local_state,r->local_reason,r->profile_summary,r->profile};
    for(unsigned i=0;i<G_N_ELEMENTS(ids);i++)sdr_label(sdr_detail,ids[i],values[i]);
    if(!rrui_tui_open(sdr_detail)){rrui_form_free(sdr_detail);sdr_detail=NULL;}
 }
