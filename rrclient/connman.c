@@ -2455,33 +2455,43 @@ bool connect_or_disconnect(const char *name) {
    return connect_server(name);
 }
 
+/* Honor both the historical global comma/space-separated startup list
+ * and per-server Auto-Connect flags. Never dial a profile twice. */
 void connman_autoconnect(void) {
-   char *list = (char *)cfg_get_exp("server.auto-connect");
-
-   if (!list || !*list) {
-      free(list);
-      show_server_chooser();
-
-      return;
-   }
-   char *save = NULL;
-   bool any = false;
-
-   for (char *name = strtok_r(list, ", \t", &save) ; name ; name = strtok_r(NULL, ", \t", &save)) {
-      const char *url = get_server_property(name, "server.url");
-
-      if (!url || !*url) {
-         continue;              /* Stale legacy config preference. */
+   char *list=(char *)cfg_get_exp("server.auto-connect");
+   GHashTable *queued=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+   if (list && *list) {
+      char *save=NULL;
+      for(char *name=strtok_r(list,", \\t",&save);name;name=strtok_r(NULL,", \\t",&save)) {
+         if (get_server_property(name,"server.url") &&
+             *get_server_property(name,"server.url")) {
+            g_hash_table_add(queued,g_strdup(name));
+         }
       }
-      any = true;
-      connect_server(name);
    }
-
    free(list);
-
-   if (!any) {
-      show_server_chooser();
+   int rank=0;
+   const char *key=NULL;
+   char *value=NULL;
+   while((rank=dict_enumerate(cfg,rank,&key,&value))>=0) {
+      char name[512];
+      if(!rrclient_server_profile_name(key,name,sizeof(name))) { continue; }
+      const char *enabled=get_server_property(name,"server.auto-connect");
+      if(enabled && (!g_ascii_strcasecmp(enabled,"true") ||
+                     !g_ascii_strcasecmp(enabled,"yes") ||
+                     !strcmp(enabled,"1"))) {
+         g_hash_table_add(queued,g_strdup(name));
+      }
    }
+   bool any=g_hash_table_size(queued)>0;
+   GHashTableIter iter;
+   gpointer profile;
+   g_hash_table_iter_init(&iter,queued);
+   while(g_hash_table_iter_next(&iter,&profile,NULL)) {
+      connect_server((const char *)profile);
+   }
+   g_hash_table_unref(queued);
+   if(!any) { show_server_chooser(); }
 }
 
 /* /quit supplies the reason before the common shutdown path runs. */
