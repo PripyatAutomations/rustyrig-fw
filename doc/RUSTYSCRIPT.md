@@ -461,6 +461,27 @@ be passed to mutable parameters. Host-native functions retain their existing
 value-copy API. Nested member mutation and recursively enforced const are not
 yet supported, nor is a cyclic tracing GC. See below for available statistics.
 
+## Mutation operators
+
+RustyScript supports `++` and `--` in prefix and postfix forms,
+plus `+=`, `-=`, `*=`, and `/=` for existing mutable variables.
+
+```c
+int slot = 1
+slot++
+++slot
+slot += 4
+slot -= 1
+slot *= 2
+slot /= 2
+```
+
+Prefix increments return the new value; postfix increments return the old
+value when used in expressions. Numeric operations support `int` and `float`,
+`+=` also accepts string concatenation, and division yields a `float`.
+They honor managed aliases (`:=`) and reject writes to `const`.
+Dividing by zero raises a runtime error without changing the variable.
+
 ## Execution and language limits
 
 The current interpreter supports `int`, `float`, `bool`, `char`,
