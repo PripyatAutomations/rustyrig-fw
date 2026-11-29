@@ -39,6 +39,7 @@
 #include <rrclient/dcc.h>
 #include <rrclient/audio.h>
 #include <rrclient/soundboard.h>
+#include <rrclient/audio.blocks.h>
 #include <rrclient/vrig.audio.h>
 #include <rrclient/vrig.mix.h>
 #include <rrclient/sercom.h>
@@ -155,6 +156,7 @@ static rr_osc_numeric_t *audio_osc_numeric_slot(const char *source,gboolean crea
    return free_slot;
 }
 bool audio_numeric_source_value(const char *name,double *value) {
+   if(rr_audio_utility_score(name,value)) { return true; }
    if(!name || !value || !audio_osc_control_source(name)) {
       return false;
    }
@@ -613,6 +615,14 @@ bool audio_soundboard_set_route(const char *id,char route) {
    event_emit("client.audio.route.changed",NULL,NULL);
    return true;
 }
+/* Utility processors have a standard muted PCM source. They cannot
+ * request TX or PTT; a valid output route only enters the RX listening hub. */
+bool audio_utility_set_pcm_route(const char *id,char route) {
+   if(!id || !g_str_has_prefix(id,"proc.utility.") ||
+      !strchr("LRSM",route)) { return false; }
+   rr_audio_engine_t *owner=audio_stream_engine(id);
+   return owner && rr_audio_engine_route(owner,id,route);
+}
 bool audio_local_rx_start(const char *id) {
    const rr_pcm_stream_format_t legacy = {
       16000, 1, RR_PCM_S16LE
@@ -627,6 +637,12 @@ bool audio_local_rx_push_pcm(const char *id, const void *interleaved, size_t fra
     * downsample HQ sources through the 16 kHz legacy RX bus first. */
    rr_audio_engine_t *source_engine=id?audio_stream_engine(id):NULL;
    rr_pcm_stream_format_t source_format={0};
+   if(id && interleaved && frames && source_engine &&
+      rr_audio_engine_stream_format(source_engine,id,&source_format) &&
+      source_format.sample_rate_hz==16000 && source_format.channels==1 &&
+      source_format.format==RR_PCM_S16LE) {
+      rr_audio_utility_feed(id,interleaved,frames);
+   }
    if(id && interleaved && frames && source_engine &&
       rr_audio_engine_stream_format(source_engine,id,&source_format)) {
       for(unsigned i=0;i<extra_audio_count;i++) {
@@ -3254,6 +3270,7 @@ static void client_channel_pcm(const char *name, const void *samples, size_t len
    /* A user-created speaker mixer receives only explicitly connected
     * decoder streams. Its routing is independent of the primary RX bus. */
    if (len) {
+      rr_audio_utility_feed(route->identity,samples,len/sizeof(int16_t));
       const rr_pcm_stream_format_t pcm16={16000,1,RR_PCM_S16LE};
       for(unsigned i=0;i<extra_audio_count;i++) {
          rr_client_extra_audio_t *ep=&extra_audio[i];
@@ -3864,6 +3881,8 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
          numeric && numeric->valid?RR_AG_HEALTHY:RR_AG_STOPPED);
       rr_audio_graph_add_numeric_link(graph,board.numeric_source,id,0);
    }
+   /* Actual, core-owned utility block instances and their signal wires. */
+   rr_audio_utility_publish(graph);
    /* Each standalone LV2 instance is a genuine one-in/one-out audio processor, not a synthetic UI-only control node. */
    for (guint slot = 1 ; slot <= RR_AUDIO_EFFECT_MAX ; slot++) {
       rr_lv2_effect_t *fx = &lv2_effects[slot - 1];
@@ -4043,6 +4062,24 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
             continue;
          }
 
+         if (g_str_has_prefix(node->id,"proc.utility.")) {
+            unsigned slot=0;char extra=0;
+            rr_audio_utility_info_t state;
+            if(sscanf(node->id,"proc.utility.%u%c",&slot,&extra)==1 &&
+               rr_audio_utility_get(slot,&state)) {
+               const char *name=state.kind=='G'?"Noise Gate":
+                  state.kind=='S'?"Squelch + CNG":
+                  state.kind=='L'?"Limiter":
+                  state.kind=='V'?"Speech Likelihood":
+                  state.kind=='N'?"Comfort Noise":"A/B Switch";
+               g_strlcpy(node->rig,name,sizeof(node->rig));
+               node->rate_hz=16000;
+               node->channels=1;
+               node->sample_format=RR_PCM_S16LE;
+               node->read_only=FALSE;
+            }
+            continue;
+         }
          if (g_str_has_prefix(node->id,"soundboard.")) {
             unsigned slot=0;
             if(sscanf(node->id,"soundboard.%u",&slot)==1) {
@@ -5286,6 +5323,7 @@ bool audio_init(void) {
    gst_active = true;
    rr_vrig_audio_init();
    rr_soundboard_init();
+   rr_audio_utility_init();
    audio_lv2_restore();
    /* Restore only explicitly saved oscillator patches. Unpatched blocks
     * remain silent, even if they were enabled at the previous shutdown. */
@@ -5537,6 +5575,7 @@ void ws_audio_shutdown(void) {
    }
    audio_stop_codec(false);
    audio_stop_codec(true);
+   rr_audio_utility_stop();
    audio_extra_stop();
    fwdsp_processor_stop("src.client.dsp0");
    primary_capture_running=false;
