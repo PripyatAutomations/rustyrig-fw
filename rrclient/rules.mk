@@ -56,6 +56,7 @@ recording_codec_libs := $(shell pkg-config --libs $(recording_codec_pkgs) 2>/dev
 ${BUILD_DIR}/rrclient/recordings.codec.o: extra_cflags += ${recording_codec_cflags}
 rrclient_objs += audio.engine.o
 rrclient_objs += audio.processors.o # Shared switch/gate/VAD DSP, no GTK dependency
+rrclient_objs += audio.blocks.o # Core-owned persistent utility processor instances
 rrclient_objs += audio.graph.o # GTK-free logical routing and bypass policies
 rrclient_objs += control.graph.codec.o logic.model.o # Shared profile/import validation and topology
 rrclient_objs += cat.o
