@@ -370,13 +370,16 @@ void rr_gtk_graph_draw(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_no
       const gboolean soundboard_output=a->ports && a->port_count>=3 &&
          a->ports[0].name && !strcmp(a->ports[0].name,"SELECT") &&
          a->ports[2].name && !strcmp(a->ports[2].name,"MONO OUT");
+      if(soundboard_output && !control && !number && !cos) {
+         from_y=a->y+a->ports[2].y;
+      }
       const double sx = a->x +
          (soundboard_output?a->ports[2].x:RR_GTK_GRAPH_NODE_W);
       /* A soundboard's SELECT socket is inset inside its drawn face;
        * normal destination pins keep their original outer-wire endpoint. */
       const gboolean soundboard_input=number && b->ports && b->port_count>=2 &&
          b->ports[0].name && !strcmp(b->ports[0].name,"SELECT");
-      const double ex = b->x + (soundboard_input?b->ports[0].x:b->ports?0.:-9.);
+      const double ex = b->x + (soundboard_input?b->ports[0].x:-9.);
       double cx,cy0,cy1;
       rr_patchbay_wire_controls(sx,from_y,ex,to_y,graph_wire_sag,
                                 &cx,&cy0,&cy1);
