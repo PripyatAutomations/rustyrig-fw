@@ -24,7 +24,8 @@ typedef struct {
    char kind,route;
    char source_a[64],source_b[64],control[64];
    float value,threshold,offset,score;
-   bool comfort;
+   unsigned limiter_mode;
+   bool comfort,adaptive;
 } rr_audio_utility_info_t;
 void rr_audio_utility_request(const rr_audio_utility_request_t *request);
 void rr_audio_utility_init(void);
