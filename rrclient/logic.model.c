@@ -39,6 +39,10 @@ void rr_logic_save(void) {
       g_key_file_set_integer(k,group,"inputs",(int)rr_logic_blocks[i].inputs);
       if (rr_logic_blocks[i].sign) {
          g_key_file_set_boolean(k,group,"note",rr_logic_blocks[i].note);
+         if(rr_logic_blocks[i].note) {
+            g_key_file_set_double(k,group,"width",rr_logic_blocks[i].width);
+            g_key_file_set_double(k,group,"height",rr_logic_blocks[i].height);
+         }
          g_key_file_set_string(k,group,"label",rr_logic_blocks[i].label);
          g_key_file_set_integer(k,group,"color",(int)rr_logic_blocks[i].color);
          g_key_file_set_integer(k,group,"on_fg",(int)rr_logic_blocks[i].on_fg);
@@ -121,6 +125,12 @@ static void restore_model(const gchar *saved) {
          b->inputs=constant?0u:(unsigned)inputs;
          b->constant=constant;b->level=level;b->x=x;b->y=y;b->sign=sign;
          b->note=sign && g_key_file_get_boolean(k,group,"note",NULL);
+         if(b->note) {
+            double w=g_key_file_get_double(k,group,"width",NULL);
+            double h=g_key_file_get_double(k,group,"height",NULL);
+            b->width=isfinite(w)?CLAMP(w,120.,1200.):220.;
+            b->height=isfinite(h)?CLAMP(h,90.,900.):160.;
+         }
          if (sign) {
             char *label=g_key_file_get_string(k,group,"label",NULL);
             g_strlcpy(b->label,label?label:"ON AIR",sizeof(b->label));g_free(label);
@@ -315,15 +325,40 @@ gate_view_t *rr_logic_add_sign(const char *label,uint32_t color) {
    g_strlcpy(b->id,id,sizeof(b->id));g_strlcpy(b->label,label,sizeof(b->label));rr_logic_save();return b;
 }
 gate_view_t *rr_logic_add_note(const char *label) {
-   gate_view_t *b=rr_logic_add_sign(label?label:"Note",0xffec99);
+   gate_view_t *b=rr_logic_add_sign("Note",0xffec99);
    if(!b) { return NULL; }
    b->note=TRUE;
+   b->width=220.;
+   b->height=160.;
    b->off_bg=0xffec99;
    b->off_fg=0x27211c;
    b->on_fg=0x27211c;
    g_strlcpy(b->font,"Sans 11",sizeof(b->font));
+   if(label && g_utf8_validate(label,-1,NULL) && strlen(label)<sizeof(b->label)) {
+      g_strlcpy(b->label,label,sizeof(b->label));
+   }
    rr_logic_save();
    return b;
+}
+gboolean rr_logic_note_set_text(const char *id,const char *text) {
+   gate_view_t *b=rr_logic_find(id);
+   if(!b || !b->note || !text || strlen(text)>=sizeof(b->label) ||
+      !g_utf8_validate(text,-1,NULL)) { return FALSE; }
+   for(const char *p=text;*p;p=g_utf8_next_char(p)) {
+      gunichar ch=g_utf8_get_char(p);
+      if(g_unichar_iscntrl(ch) && ch!='\\n' && ch!='\\t') { return FALSE; }
+   }
+   g_strlcpy(b->label,text,sizeof(b->label));
+   rr_logic_save();
+   return TRUE;
+}
+gboolean rr_logic_note_resize(const char *id,double width,double height) {
+   gate_view_t *b=rr_logic_find(id);
+   if(!b || !b->note || !isfinite(width) || !isfinite(height)) { return FALSE; }
+   b->width=CLAMP(width,120.,1200.);
+   b->height=CLAMP(height,90.,900.);
+   rr_logic_save();
+   return TRUE;
 }
 gboolean rr_logic_sign_configure(const char *id,const char *label,uint32_t color) {
    gate_view_t *b=rr_logic_find(id);
