@@ -2473,6 +2473,7 @@ void connman_autoconnect(void) {
    int rank=0;
    const char *key=NULL;
    char *value=NULL;
+   if (!cfg_get_bool("server.auto-connect.cli-override",false)) {
    while((rank=dict_enumerate(cfg,rank,&key,&value))>=0) {
       char name[512];
       if(!rrclient_server_profile_name(key,name,sizeof(name))) { continue; }
@@ -2482,6 +2483,7 @@ void connman_autoconnect(void) {
                      !strcmp(enabled,"1"))) {
          g_hash_table_add(queued,g_strdup(name));
       }
+   }
    }
    bool any=g_hash_table_size(queued)>0;
    GHashTableIter iter;
