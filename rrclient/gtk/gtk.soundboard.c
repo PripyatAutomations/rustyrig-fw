@@ -50,30 +50,82 @@ static void board_widget_destroy(gpointer data) {
    }
    g_free(panel);
 }
-static void board_color(GtkWidget *button,unsigned index) {
-   /* Golden-angle hue progression avoids adjacent identical pad colors. */
+static void board_color(GtkWidget *button,unsigned board,unsigned index) {
+   /* Golden-angle progression gives each pad a distinct default hue.
+    * Users can override any pad individually; colors persist in client.db. */
    double hue=fmod((double)index*137.508,360.)/60.;
-   double c=.38,x=c*(1.-fabs(fmod(hue,2.)-1.)),m=.27;
+   double chroma=.38,x=chroma*(1.-fabs(fmod(hue,2.)-1.)),m=.27;
    double r=0.,g=0.,b=0.;
    switch((unsigned)hue) {
-      case 0:r=c;g=x;break;
-      case 1:r=x;g=c;break;
-      case 2:g=c;b=x;break;
-      case 3:g=x;b=c;break;
-      case 4:r=x;b=c;break;
-      default:r=c;b=x;break;
+      case 0: r=chroma;g=x;break;
+      case 1: r=x;g=chroma;break;
+      case 2: g=chroma;b=x;break;
+      case 3: g=x;b=chroma;break;
+      case 4: r=x;b=chroma;break;
+      default: r=chroma;b=x;break;
    }
-   char css[220];
-   g_snprintf(css,sizeof(css),"button.rr-sound-pad { background-image:none;"
-      "background-color:rgb(%d,%d,%d);color:#fff;font-weight:bold;"
-      "border:1px solid rgba(255,255,255,.35);min-height:48px;min-width:64px;}",
-      (int)((r+m)*255.),(int)((g+m)*255.),(int)((b+m)*255.));
+   unsigned red=(unsigned)round((r+m)*255.);
+   unsigned green=(unsigned)round((g+m)*255.);
+   unsigned blue=(unsigned)round((b+m)*255.);
+   char field[48];
+   g_snprintf(field,sizeof(field),"pad.%u.color",index+1);
+   char *saved=board_setting(board,field);
+   unsigned sr=0,sg=0,sb=0;char extra=0;
+   if(saved && sscanf(saved,"#%02x%02x%02x%c",
+                      &sr,&sg,&sb,&extra)==3 &&
+      strlen(saved)==7 && sr<=255 && sg<=255 && sb<=255) {
+      red=sr;green=sg;blue=sb;
+   }
+   g_free(saved);
+   char css[420];
+   g_snprintf(css,sizeof(css),
+      "button.rr-sound-pad {background-image:none;"
+      "background-color:rgb(%u,%u,%u);color:#fff;font-weight:bold;"
+      "border:1px solid rgba(255,255,255,.35);"
+      "min-height:48px;min-width:64px;}"
+      "button.rr-sound-pad:hover {background-image:none;"
+      "background-color:rgb(%u,%u,%u);}"
+      "button.rr-sound-pad:focus {outline:2px solid white;}",
+      red,green,blue,red,green,blue);
+   GtkStyleContext *context=gtk_widget_get_style_context(button);
+   GtkCssProvider *old=g_object_get_data(G_OBJECT(button),"rr-pad-css");
+   if(old) {
+      gtk_style_context_remove_provider(context,GTK_STYLE_PROVIDER(old));
+      g_object_set_data(G_OBJECT(button),"rr-pad-css",NULL);
+   }
    GtkCssProvider *provider=gtk_css_provider_new();
    gtk_css_provider_load_from_data(provider,css,-1,NULL);
-   gtk_style_context_add_provider(gtk_widget_get_style_context(button),
-      GTK_STYLE_PROVIDER(provider),GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
-   gtk_style_context_add_class(gtk_widget_get_style_context(button),"rr-sound-pad");
-   g_object_unref(provider);
+   gtk_style_context_add_provider(context,GTK_STYLE_PROVIDER(provider),
+                                  GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+   gtk_style_context_add_class(context,"rr-sound-pad");
+   g_object_set_data_full(G_OBJECT(button),"rr-pad-css",provider,g_object_unref);
+}
+static void board_choose_color(gtk_soundboard_t *panel,GtkWidget *button,
+                               unsigned pad) {
+   GtkWidget *top=gtk_widget_get_toplevel(panel->root);
+   GtkWidget *dialog=gtk_color_chooser_dialog_new("Soundboard pad color",
+      GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL);
+   char field[48];
+   g_snprintf(field,sizeof(field),"pad.%u.color",pad);
+   char *stored=board_setting(panel->board,field);
+   GdkRGBA initial={.red=.35,.green=.42,.blue=.65,.alpha=1.};
+   if(stored) { gdk_rgba_parse(&initial,stored); }
+   gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(dialog),&initial);
+   if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_OK) {
+      GdkRGBA choice;
+      gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(dialog),&choice);
+      char value[16];
+      g_snprintf(value,sizeof(value),"#%02x%02x%02x",
+         (unsigned)CLAMP(lround(choice.red*255.),0,255),
+         (unsigned)CLAMP(lround(choice.green*255.),0,255),
+         (unsigned)CLAMP(lround(choice.blue*255.),0,255));
+      char key[112];
+      g_snprintf(key,sizeof(key),"audio.soundboard.%u.%s",panel->board,field);
+      rrclient_database_setting_set(key,value);
+      board_color(button,panel->board,pad-1);
+   }
+   g_free(stored);
+   gtk_widget_destroy(dialog);
 }
 static char *board_pad_label(unsigned pad,const char *path) {
    if(!path || !*path) {
@@ -140,6 +192,10 @@ static gboolean board_pad_press(GtkWidget *widget,GdkEventButton *event,
                                 gpointer data) {
    gtk_soundboard_t *panel=data;
    unsigned pad=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(widget),"rr-pad"));
+   if(event->button==3) {
+      board_choose_color(panel,widget,pad);
+      return TRUE;
+   }
    if(event->button==1 && (event->state&GDK_SHIFT_MASK)) {
       board_choose_file(panel,pad);
       /* Recreate pad labels without destroying widgets during this event. */
@@ -185,9 +241,11 @@ static void board_build_grid(gtk_soundboard_t *panel) {
       char *label=board_pad_label(pad,path);
       gtk_button_set_label(GTK_BUTTON(button),label);
       gtk_widget_set_tooltip_text(button,path && *path?path:
-         "Click to play; Shift-click to choose Ogg, WAV or MP3");
+         "Click: play · Shift-click: assign sound · Right-click: choose color");
       gtk_widget_set_size_request(button,70,60);
-      board_color(button,i);
+      gtk_widget_set_hexpand(button,TRUE);
+      gtk_widget_set_vexpand(button,TRUE);
+      board_color(button,panel->board,i);
       gtk_grid_attach(GTK_GRID(panel->grid),button,i%panel->columns,
                       i/panel->columns,1,1);
       gtk_widget_add_events(button,GDK_BUTTON_PRESS_MASK);
@@ -268,6 +326,10 @@ GtkWidget *gtk_soundboard_widget_new(unsigned slot) {
    panel->grid=gtk_grid_new();
    gtk_grid_set_row_spacing(GTK_GRID(panel->grid),4);
    gtk_grid_set_column_spacing(GTK_GRID(panel->grid),4);
+   gtk_grid_set_row_homogeneous(GTK_GRID(panel->grid),TRUE);
+   gtk_grid_set_column_homogeneous(GTK_GRID(panel->grid),TRUE);
+   gtk_widget_set_hexpand(panel->grid,TRUE);
+   gtk_widget_set_vexpand(panel->grid,TRUE);
    gtk_container_add(GTK_CONTAINER(scroll),panel->grid);
    GtkWidget *footer=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
    gtk_box_pack_start(GTK_BOX(outer),footer,FALSE,FALSE,0);
@@ -288,7 +350,7 @@ GtkWidget *gtk_soundboard_widget_new(unsigned slot) {
    gtk_box_pack_end(GTK_BOX(footer),remove,FALSE,FALSE,0);
    g_signal_connect(remove,"clicked",G_CALLBACK(board_remove),panel);
    GtkWidget *hint=gtk_label_new(
-      "Click a pad to play. Shift-click to choose an .ogg, .wav or .mp3 file.");
+      "Click: play  ·  Shift-click: assign Ogg/WAV/MP3  ·  Right-click: pad color");
    gtk_label_set_xalign(GTK_LABEL(hint),0);
    gtk_box_pack_start(GTK_BOX(outer),hint,FALSE,FALSE,0);
    board_build_grid(panel);
