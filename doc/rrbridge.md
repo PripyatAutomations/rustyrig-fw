@@ -333,3 +333,57 @@ First run `make -C librustyaxe check` after rebuilding its package and
 Live testing should exercise plain and TLS Kiwi endpoints, redirecting proxies,
 tuning, stream loss, independent waterfall reconnect and IPC frame counting.
 The transport migration has not yet been validated against a live receiver.
+
+## OpenWebRX / OpenWebRX+ native addon
+
+`rrbridge-openwebrx.so` is a second native, receive-only bridge driver.
+It uses the OpenWebRX `/ws/` WebSocket protocol (no browser or Python runtime
+required), shares the ordinary `rrbridge` IPC/audio path with KiwiSDR, and
+feeds the RF waterfall through the existing spectrum-row IPC socket.
+It supports both OpenWebRX and OpenWebRX+ protocol variants that use the
+documented receiver handshake and `dspcontrol` JSON commands.
+
+Build and run its offline tests:
+
+```sh
+make bin/rrbridge-openwebrx.so
+make test-rrbridge-openwebrx
+```
+
+Example receiver configuration:
+
+```ini
+[bridge]
+modules = auto
+instances = hf-web
+
+[bridge:hf-web]
+enabled = true
+driver = openwebrx
+host = example.net
+port = 443
+secure = true
+profile = sdr1|hf
+frequency = 7074000
+mode = USB
+```
+
+The optional `profile` value is the OpenWebRX `SDR ID|profile ID` pair.
+Without it the receiver's default profile is used. Because OpenWebRX SDR
+profiles have a defined center frequency and bandwidth, RustyRig can tune
+*within the selected profile*, not across unrelated bands. A different
+profile requires a new selection; the plugin does not retune the SDR's
+shared hardware center frequency. Audio is 12 kHz mono and supports both
+uncompressed PCM16 and OpenWebRX's synchronized IMA ADPCM. RF FFT frames
+support PCM float32 or ADPCM spectrum data and are translated to RustyRig's
+1024-bin waterfall. There is no transmit capability.
+
+The SDR directory's **Add SDR** dialog can select **OpenWebRX /
+OpenWebRX+**, save the URL and optional profile as a persistent manual
+favorite, and connect through either a local rrbridge or selected rrserver.
+Manually entered receivers are protected against upstream directory purges.
+OpenWebRX account authentication is **not implemented**. Use public/guest
+receivers only; do not enter credentials into the SDR URL.
+
+Online server tests and actual receiver compatibility still require testing
+against a receiver owned by the operator or permitting third-party clients.
