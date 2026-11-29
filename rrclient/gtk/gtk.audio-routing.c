@@ -220,6 +220,7 @@ static gboolean routing_marks_release_event(GdkEventButton *e) {
 }
 
 static void routing_select_all_blocks(void);
+static void routing_graph_clear_selection(void);
 static gboolean routing_marks_key(GtkWidget *w, GdkEventKey *e, gpointer unused) {
    (void)w;
    (void)unused;
