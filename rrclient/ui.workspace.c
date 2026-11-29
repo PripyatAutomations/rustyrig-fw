@@ -1521,9 +1521,20 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
             .config={.active=true,.frequency_hz=value,.level_db=level,.waveform=(unsigned)wave,.route='M'}});
       }else if(!strcmp(kind,"control") || !strcmp(kind,"speech-select")){
          bool preset=!strcmp(kind,"speech-select");
+         char generated[64]={0};
          const char *n=g_str_has_prefix(patch_edit_id,"control.")?patch_edit_id:name;
-         if(!n||!g_str_has_prefix(n,"control.")||strlen(n)<=8||strlen(n)>=64){
-            view_notice(f,"Use control.NAME for the numeric output.");
+         if(!n || !*n) {
+            char *uuid=g_uuid_string_random();
+            g_snprintf(generated,sizeof(generated),"control.%s.%.8s",
+               preset?"speech_threshold":"value",uuid);
+            g_free(uuid);
+            n=generated;
+         } else if(!g_str_has_prefix(n,"control.")) {
+            g_snprintf(generated,sizeof(generated),"control.%s",n);
+            n=generated;
+         }
+         if(strlen(n)<=8||strlen(n)>=64) {
+            view_notice(f,"Control name is too long or empty.");
             return;
          }
          if(preset) {
