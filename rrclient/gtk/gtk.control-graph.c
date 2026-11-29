@@ -42,8 +42,8 @@ void rr_logic_canvas_place_next(double x,double y) {
 const char *rr_logic_canvas_last_created(void) { return last_created; }
 static void placement(gate_view_t *b) {
    if(!place_pending) return;
-   b->x=CLAMP(place_x-RR_GTK_GRAPH_NODE_W/2.,0.,100000.);
-   b->y=CLAMP(place_y-RR_GTK_GRAPH_NODE_H/2.,0.,100000.);
+   b->x=CLAMP(place_x-(b->note?b->width:RR_GTK_GRAPH_NODE_W)/2.,0.,100000.);
+   b->y=CLAMP(place_y-(b->note?b->height:RR_GTK_GRAPH_NODE_H)/2.,0.,100000.);
    place_pending=FALSE;
 }
 /* These positions follow the actual Cairo gate silhouettes rather than
@@ -270,6 +270,12 @@ static void draw_note(cairo_t *cr,const gate_view_t *b) {
       cairo_line_to(cr,x+w-3.,y+h-d);
    }
    cairo_stroke(cr);
+   if(selected_cb && selected_cb(b->id,selected_user)) {
+      cairo_set_source_rgba(cr,.20,.55,.93,.90);
+      cairo_set_line_width(cr,2.);
+      cairo_rectangle(cr,x-3.,y-3.,w+6.,h+6.);
+      cairo_stroke(cr);
+   }
    cairo_restore(cr);
 }
 void rr_logic_canvas_draw(cairo_t *cr) {
