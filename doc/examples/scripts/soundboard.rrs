@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Optional script-controlled soundboard demonstration; decoding and routing stay in C.
-// Frontend-neutral scripted pad layout; decoding and routing remain in C.
-// Soundboard slots and pad numbers are 1-based.
-int sb_current() {
-    return ui.val("sb_board")
-}
-
-void sb_make_grid(int columns, int rows) {
+// Script-owned soundboard controls, one patchbay panel per live C audio source.
+// This script is installed in the client autoload directory.
+void sb_show(int slot, int columns, int rows) {
+    if (slot < 1 || slot > 8) { return }
+    if (columns < 1 || columns > 8) { columns = 4 }
+    if (rows < 1 || rows > 8) { rows = 4 }
     array sb_colors = [
         "#ad3b3b", "#3bad5c", "#7e3bad", "#ad9f3b", "#3b9aad", "#ad3b79", "#57ad3b", "#403bad",
         "#ad613b", "#3bad83", "#a43bad", "#95ad3b", "#3b74ad", "#ad3b52", "#3bad44", "#663bad",
@@ -17,114 +15,114 @@ void sb_make_grid(int columns, int rows) {
         "#3bad3b", "#5d3bad", "#ad7e3b", "#3bada0", "#ad3b99", "#78ad3b", "#3b57ad", "#ad403b",
         "#3bad62", "#833bad", "#ada53b", "#3b95ad", "#ad3b73", "#52ad3b", "#453bad", "#ad673b"
     ]
-    // Recreate the script-owned pad container when dimensions change.
-    ui.destroy("sb_pads")
-    ui.add("sb_layout", "column", "sb_pads", "")
-    if (columns < 1 || columns > 8) { columns = 4 }
-    if (rows < 1 || rows > 8) { rows = 4 }
+    string prefix = "sb_" + string.str(slot) + "_"
+    string panel = prefix + "panel"
+    ui.destroy(panel)
+    ui.panel(panel, "Soundboard " + string.str(slot))
+    ui.root(panel, "patchbay")
+    ui.size(panel, 400, 400)
+    ui.add(panel, "column", prefix + "layout", "")
+    ui.add(prefix + "layout", "row", prefix + "options", "")
+    ui.add(prefix + "options", "spin", prefix + "columns", "Columns", "1:8:1:" + string.str(columns))
+    ui.add(prefix + "options", "spin", prefix + "rows", "Rows", "1:8:1:" + string.str(rows))
+    ui.add(prefix + "options", "button", prefix + "resize", "Apply size")
+    ui.add(prefix + "layout", "column", prefix + "pads", "")
     int y = 0
     while (y < rows) {
-        string row = "sb_row_" + string.str(y)
-        ui.add("sb_pads", "row", row, "")
+        string row = prefix + "row_" + string.str(y)
+        ui.add(prefix + "pads", "row", row, "")
         int x = 0
         while (x < columns) {
             int pad = y * columns + x + 1
-            string id = "sb_pad_" + string.str(pad)
+            string id = prefix + "pad_" + string.str(pad)
             ui.add(row, "button", id, string.str(pad))
             ui.background(id, sb_colors[pad - 1])
             x = x + 1
         }
         y = y + 1
     }
-}
-
-void sb_open() {
-    ui.show("sb_panel")
+    ui.add(prefix + "layout", "row", prefix + "controls", "")
+    ui.add(prefix + "controls", "spin", prefix + "selected", "Pad", "1:64:1:1")
+    ui.add(prefix + "controls", "button", prefix + "select", "Select")
+    ui.add(prefix + "controls", "button", prefix + "trigger", "Trigger")
+    string sounds = env.data_dir() + "/rustyrig/sounds"
+    file.mkdir(sounds)
+    ui.add(prefix + "layout", "filelist", prefix + "browser", "Search audio files", sounds)
+    ui.add(prefix + "layout", "button", prefix + "assign", "Assign file to selected pad")
+    ui.add(prefix + "layout", "label", prefix + "hint", "Click: play    Shift-click: select pad for assignment")
+    ui.show(panel)
 }
 
 event script.init {
-    string sounds = env.data_dir() + "/rustyrig/sounds"
-    file.mkdir(sounds)
-    ui.panel("sb_panel", "Soundboard")
-    ui.add("sb_panel", "column", "sb_layout", "")
-    ui.add("sb_layout", "row", "sb_options", "")
-    ui.add("sb_options", "spin", "sb_board", "Board", "1:8:1:1")
-    ui.add("sb_options", "spin", "sb_columns", "Columns", "1:8:1:4")
-    ui.add("sb_options", "spin", "sb_rows", "Rows", "1:8:1:4")
-    ui.add("sb_options", "button", "sb_create", "Add board")
-    ui.add("sb_options", "button", "sb_resize", "Apply size")
-    ui.add("sb_options", "button", "sb_remove", "Remove board")
-    ui.add("sb_layout", "column", "sb_pads", "")
-    ui.add("sb_layout", "label", "sb_hint", "Click: play. Shift-click: select a pad for file assignment.")
-    ui.add("sb_layout", "row", "sb_select", "")
-    ui.add("sb_select", "spin", "sb_selected", "Selected pad", "1:64:1:1")
-    ui.add("sb_select", "button", "sb_select_only", "Select only")
-    ui.add("sb_select", "button", "sb_trigger", "Trigger")
-    ui.add("sb_select", "file", "sb_file", "Choose Ogg / WAV / MP3")
-    ui.add("sb_select", "button", "sb_assign", "Assign chosen file")
-    ui.add("sb_layout", "filelist", "sb_browser", "Search sounds folder", sounds)
-    ui.add("sb_layout", "button", "sb_assign_browser", "Assign selected sound")
-    ui.add("sb_layout", "label", "sb_status", "Soundboard audio output is patched in Routing.")
-    sb_make_grid(4, 4)
-    ui.hide("sb_panel")
+    int slot = 1
+    while (slot <= 8) {
+        dict info = soundboard.info(slot)
+        if (info != null) {
+            sb_show(slot, info.columns, info.rows)
+        }
+        slot = slot + 1
+    }
+}
+
+event soundboard.changed {
+    if (event.action == "remove") {
+        ui.destroy("sb_" + string.str(event.slot) + "_panel")
+    } else {
+        sb_show(event.slot, event.columns, event.rows)
+    }
 }
 
 event soundboard.open {
-    ui.set("sb_board", event.slot)
-    sb_open()
+    dict info = soundboard.info(event.slot)
+    if (info != null) {
+        ui.show("sb_" + string.str(event.slot) + "_panel")
+    }
 }
 
 event ui.click {
-    if (event.id == "sb_create") {
-        soundboard.request("add", sb_current(), ui.val("sb_columns"), ui.val("sb_rows"))
-        sb_make_grid(ui.val("sb_columns"), ui.val("sb_rows"))
-        ui.set("sb_status", "Board creation requested; patch its output in Routing")
-    }
-    if (event.id == "sb_resize") {
-        soundboard.request("size", sb_current(), ui.val("sb_columns"), ui.val("sb_rows"))
-        sb_make_grid(ui.val("sb_columns"), ui.val("sb_rows"))
-        ui.set("sb_status", "Board resize requested")
-    }
-    if (event.id == "sb_remove") {
-        soundboard.request("remove", sb_current())
-        ui.set("sb_status", "Board removal requested")
-    }
-    if (event.id == "sb_select_only") {
-        soundboard.request("select", sb_current(), ui.val("sb_selected"))
-    }
-    if (event.id == "sb_trigger") {
-        soundboard.request("select", sb_current(), ui.val("sb_selected"))
-        soundboard.request("trigger", sb_current(), false)
-        soundboard.request("trigger", sb_current(), true)
-        soundboard.request("trigger", sb_current(), false)
-    }
-    if (event.id == "sb_assign" || event.id == "sb_assign_browser") {
-        int pad = ui.val("sb_selected")
-        string path = ui.val("sb_file")
-        if (event.id == "sb_assign_browser") { path = ui.val("sb_browser") }
-        if (path != null && string.regex(path, "[.](ogg|wav|mp3|OGG|WAV|MP3)$")) {
-            soundboard.request("file", sb_current(), pad, path)
-            ui.set("sb_status", "Assigned pad " + string.str(pad) + ": " + path)
-        } else {
-            ui.set("sb_status", "Select a .ogg, .wav or .mp3 sound file")
+    int slot = 1
+    while (slot <= 8) {
+        string prefix = "sb_" + string.str(slot) + "_"
+        if (event.id == prefix + "resize") {
+            soundboard.request("size", slot, ui.val(prefix + "columns"), ui.val(prefix + "rows"))
         }
-    }
-    int n = 1
-    while (n <= 64) {
-        if (event.id == "sb_pad_" + string.str(n)) {
-            if (event.shift) {
-                ui.set("sb_selected", n)
-                ui.set("sb_status", "Choose a file for pad " + string.str(n))
-            } else {
-                ui.set("sb_selected", n)
-                soundboard.request("select", sb_current(), n)
-                soundboard.request("play", sb_current(), n)
+        if (event.id == prefix + "select") {
+            soundboard.request("select", slot, ui.val(prefix + "selected"))
+        }
+        if (event.id == prefix + "trigger") {
+            soundboard.request("select", slot, ui.val(prefix + "selected"))
+            soundboard.request("trigger", slot, false)
+            soundboard.request("trigger", slot, true)
+            soundboard.request("trigger", slot, false)
+        }
+        if (event.id == prefix + "assign") {
+            int pad = ui.val(prefix + "selected")
+            string path = ui.val(prefix + "browser")
+            if (path != null && string.regex(path, "[.](ogg|wav|mp3|OGG|WAV|MP3)$")) {
+                soundboard.request("file", slot, pad, path)
             }
         }
-        n = n + 1
+        int pad = 1
+        while (pad <= 64) {
+            if (event.id == prefix + "pad_" + string.str(pad)) {
+                ui.set(prefix + "selected", pad)
+                if (event.shift) {
+                    // Select a pad before using the file browser.
+                    soundboard.request("select", slot, pad)
+                } else {
+                    soundboard.request("play", slot, pad)
+                }
+            }
+            pad = pad + 1
+        }
+        slot = slot + 1
     }
 }
 
 event script.fini {
-    ui.destroy("sb_panel")
+    int slot = 1
+    while (slot <= 8) {
+        ui.destroy("sb_" + string.str(slot) + "_panel")
+        slot = slot + 1
+    }
 }
