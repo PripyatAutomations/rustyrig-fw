@@ -60,6 +60,7 @@ static void routing_compact_draw(cairo_t *cr);
 static gboolean routing_compact_hit(double x, double y, gboolean double_click);
 static gboolean routing_delete_selected(void);
 static void routing_context_append_actions(GtkWidget *menu,const char *target);
+static void routing_refresh_menu(GtkMenuItem *item,gpointer unused);
 static gboolean routing_compact_drag_motion(double x, double y);
 static gboolean routing_compact_drag_release(double x, double y);
 static void routing_compact_restore(void);
@@ -10560,13 +10561,27 @@ static void routing_queue(void) {
 
 static gboolean routing_watchdog(gpointer unused) {
    (void)unused;
-
-   /* Refresh topology while visible, even if a stream disappears without producing a route.changed event. The core returns an immutable snapshot;
-    * no GTK calls touch the mixer or network thread. */
-   if ((graph_page && gtk_widget_get_mapped(graph_page)) || snapshot_waiting) {
+   static gint64 last_request;
+   const gint64 now=g_get_monotonic_time();
+   gboolean speech_active=FALSE;
+   /* Short VAD confidence bursts are invisible at the normal 1.5-second
+    * topology poll rate. Poll more frequently only while a speech
+    * detector is present and the graph is actually displayed. */
+   if(graph_page && gtk_widget_get_mapped(graph_page)) {
+      for(unsigned slot=1;slot<=RR_AUDIO_UTILITY_MAX;slot++) {
+         rr_audio_utility_info_t info;
+         if(rr_audio_utility_get(slot,&info) && info.kind=='V') {
+            speech_active=TRUE;
+            break;
+         }
+      }
+   }
+   const gint64 interval=speech_active?250000:1500000;
+   if(now-last_request>=interval &&
+      ((graph_page && gtk_widget_get_mapped(graph_page)) || snapshot_waiting)) {
+      last_request=now;
       routing_queue();
    }
-
    return G_SOURCE_CONTINUE;
 }
 
@@ -10776,7 +10791,7 @@ void gtk_audio_routing_init(void) {
    snapshot_token = event_on_message_domain_token(RRCLIENT_AUDIO_SNAPSHOT_RESULT, routing_snapshot_event, NULL, "gtk");
    graph_token = event_on_message_domain_token(RRCLIENT_AUDIO_GRAPH_RESULT, routing_graph_snapshot_event, NULL, "gtk");
    routes_token = event_on_domain_token("client.audio.route.changed", routing_live_changed, NULL, "gtk");
-   routing_watchdog_source = g_timeout_add(1500, routing_watchdog, NULL);
+   routing_watchdog_source = g_timeout_add(250, routing_watchdog, NULL);
    routing_queue();
    routing_compact_restore();
    routing_effect_refresh();
