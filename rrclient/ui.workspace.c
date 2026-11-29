@@ -1312,12 +1312,14 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
                  !g_ascii_strcasecmp(kind,"speech") ||
                  !g_ascii_strcasecmp(kind,"limiter") ||
                  !g_ascii_strcasecmp(kind,"comfort") ||
+                 !g_ascii_strcasecmp(kind,"generator") ||
                  !g_ascii_strcasecmp(kind,"switch")) {
          char type=!g_ascii_strcasecmp(kind,"noise")?'G':
             !g_ascii_strcasecmp(kind,"squelch")?'S':
             !g_ascii_strcasecmp(kind,"speech")?'V':
             !g_ascii_strcasecmp(kind,"limiter")?'L':
-            !g_ascii_strcasecmp(kind,"comfort")?'C':'W';
+            !g_ascii_strcasecmp(kind,"comfort")?'C':
+            !g_ascii_strcasecmp(kind,"generator")?'N':'W';
          unsigned slot=patch_slot(patch_edit_id,"proc.utility.%u%n",RR_AUDIO_UTILITY_MAX);
          if(!slot) {
             for(unsigned j=1;j<=RR_AUDIO_UTILITY_MAX;j++) {
@@ -1556,13 +1558,14 @@ static void patch_editor_open(bool add){
          rrui_form_set_value(patch_editor,"kind",
             state.kind=='G'?"noise":state.kind=='S'?"squelch":
             state.kind=='L'?"limiter":state.kind=='V'?"speech":
-            state.kind=='N'?"comfort":"switch");
+            state.kind=='N'?"generator":state.kind=='C'?"comfort":"switch");
          rrui_form_set_value(patch_editor,"source",state.source_a);
          rrui_form_set_value(patch_editor,"name",state.source_b);
          rrui_form_set_value(patch_editor,"option",state.control);
          char number[G_ASCII_DTOSTR_BUF_SIZE];
          g_ascii_dtostr(number,sizeof(number),
-            state.kind=='N'?state.value:state.kind=='W'?state.value:state.threshold);
+            (state.kind=='N'||state.kind=='C')?state.value:
+            state.kind=='W'?state.value:state.threshold);
          rrui_form_set_value(patch_editor,"value",number);
          rrui_form_set_value(patch_editor,"wave",state.comfort?"1":"0");
       }
