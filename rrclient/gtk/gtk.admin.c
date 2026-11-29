@@ -119,6 +119,11 @@ static admin_table_t tables[] = {
       }
 
    },
+   {
+      .name = "audio-devices", .fields = {
+         "direction", "name", "description", "state"
+      }
+   },
 };
 
 enum {
@@ -377,6 +382,31 @@ static void admin_refresh_profile(admin_table_t *table, const char *profile) {
    }
 }
 
+/* Select a server audio endpoint by its stable Pulse name. Do not connect
+ * it to a rig simply because an admin enumerated or copied the row. */
+static void admin_copy_audio_device(GtkButton *button,gpointer userdata) {
+   (void)button;
+   admin_table_t *table=userdata;
+   if(!table || !table->tree) { return; }
+   GtkTreeModel *model=NULL;
+   GtkTreeIter iter;
+   if(!gtk_tree_selection_get_selected(
+         gtk_tree_view_get_selection(GTK_TREE_VIEW(table->tree)),&model,&iter)) {
+      gtk_label_set_text(GTK_LABEL(table->status),"Select a device row first");
+      return;
+   }
+   gchar *name=NULL,*direction=NULL;
+   gtk_tree_model_get(model,&iter,0,&direction,1,&name,-1);
+   if(name && *name) {
+      gtk_clipboard_set_text(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD),name,-1);
+      char *note=g_strdup_printf("Selected %s (%s); copied stable device ID",
+          name,direction?direction:"device");
+      gtk_label_set_text(GTK_LABEL(table->status),note);
+      g_free(note);
+   }
+   g_free(name);
+   g_free(direction);
+}
 static void admin_refresh(GtkButton *button, gpointer data) {
    (void)button;
    admin_refresh_profile(data, admin_selected_profile);
@@ -1579,6 +1609,17 @@ void gtk_admin_result_profile(const char *data, const char *profile) {
             explorer_target_name[0] = 0;
          }
       } else if (!strcmp(action, "end")) {
+         if (!strcmp(table->name,"audio-devices")) {
+            const char *message=dict_get(row,"message","");
+            if (*message) {
+               gtk_label_set_text(GTK_LABEL(table->status),message);
+            } else {
+               char *info=g_strdup_printf("Found %u server audio devices",
+                   dict_get_uint(row,"count",0));
+               gtk_label_set_text(GTK_LABEL(table->status),info);
+               g_free(info);
+            }
+         }
          snprintf(table->next, sizeof(table->next), "%s", dict_get(row, "next", "0"));
          gtk_widget_set_sensitive(table->older, strcmp(table->next, "0") != 0);
       }
@@ -1730,6 +1771,15 @@ GtkWidget *init_admin_tab(void) {
       gtk_widget_set_sensitive(table->older, FALSE);
       g_signal_connect(refresh, "clicked", G_CALLBACK(admin_refresh), table);
       g_signal_connect(table->older, "clicked", G_CALLBACK(admin_older), table);
+
+      if (!strcmp(table->name, "audio-devices")) {
+         GtkWidget *pick=gtk_button_new_with_label("Copy selected device ID");
+         gtk_widget_set_tooltip_text(pick,
+            "Choose a server Pulse/PipeWire device and copy its stable name "
+            "for the rig audio pipeline configuration. Does not open or key TX.");
+         g_signal_connect(pick,"clicked",G_CALLBACK(admin_copy_audio_device),table);
+         gtk_box_pack_start(GTK_BOX(buttons),pick,FALSE,FALSE,0);
+      }
 
       if (!strcmp(table->name, "sessions")) {
          GtkWidget *kick = gtk_button_new_with_label("Disconnect selected");
