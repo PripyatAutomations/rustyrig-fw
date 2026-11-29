@@ -2877,7 +2877,46 @@ static unsigned sdr_top;
 static int sdr_span;
 static bool sdr_favorites,sdr_available,sdr_connected,sdr_searching;
 static guint sdr_sources_mask=RR_SDR_SOURCE_ALL;
-static rrui_form_t *sdr_sources_form;
+static rrui_form_t *sdr_sources_form,*sdr_info_form;
+static void sdr_info_close(void) {
+   if(sdr_info_form) {
+      rrui_tui_close(sdr_info_form);
+      rrui_form_free(sdr_info_form);
+      sdr_info_form=NULL;
+   }
+}
+static void sdr_info_action(rrui_form_t *form,const char *id,
+                            const char *action,void *unused) {
+   (void)form;(void)id;(void)action;(void)unused;
+   sdr_info_close();
+}
+static void sdr_info_open(const receiver_directory_entry_t *entry) {
+   if(!entry || sdr_info_form || rrui_tui_modal_active()) { return; }
+   const rrclient_ui_required_t required[]={
+      {"name",RRUI_LABEL,false},{"url",RRUI_LABEL,false},
+      {"profiles",RRUI_LABEL,false},{"selected_profile",RRUI_LABEL,false}
+   };
+   sdr_info_form=rrclient_ui_layout_load("sdr-info.rrs",RRUI_DIALOG,
+      required,G_N_ELEMENTS(required),sdr_info_action);
+   if(!sdr_info_form) { return; }
+   const struct {const char *id,*value;} fields[]={
+      {"name",entry->name},{"url",entry->url},
+      {"location",entry->location},{"country",entry->country},
+      {"grid",entry->grid},{"contact",entry->contact},
+      {"antenna",entry->antenna},{"hardware",entry->hardware},
+      {"description",entry->description},{"state",entry->local_state},
+      {"reason",entry->local_reason},
+      {"profiles",entry->profile_summary && *entry->profile_summary?
+       entry->profile_summary:"No individual profile ranges published"},
+      {"selected_profile",entry->profile && *entry->profile?
+       entry->profile:"Server default"}
+   };
+   for(guint i=0;i<G_N_ELEMENTS(fields);i++) {
+      rrui_form_set_value(sdr_info_form,fields[i].id,
+         fields[i].value?fields[i].value:"");
+   }
+   if(!rrui_tui_open(sdr_info_form)) { sdr_info_close(); }
+}
 static char sdr_search[128],sdr_notice[256];
 static void sdr_project(void);
 static void sdr_sources_close(void) {
@@ -3201,7 +3240,7 @@ static bool sdr_key(tui_window_t *w,unsigned key,unsigned mods,void *unused) {
          const receiver_directory_entry_t *e=receiver_directory_find_url(url);
          if (key=='*' && e) { receiver_directory_set_favorite(url,!e->favorite); }
          else if ((key=='i' || key=='I') && e) {
-            g_snprintf(sdr_notice,sizeof(sdr_notice),"%s | %s | %s",e->url,e->antenna?e->antenna:"",e->hardware?e->hardware:"");
+            sdr_info_open(e);
          } else if (key==TERMKEY_SYM_ENTER) {
             bool ok=rrclient_receiver_is_connected(url)?rrclient_receiver_disconnect(url):rrclient_receiver_connect_room_ex(url,false,NULL,true);
             g_strlcpy(sdr_notice,ok?"Receiver request submitted":"Receiver request failed",sizeof(sdr_notice));
@@ -3248,6 +3287,7 @@ static void sdr_init(void) {
    sdr_change_token=event_on_domain_token("client.receiver-directory.changed",sdr_changed,NULL,"core");
 }
 static void sdr_shutdown(void) {
+   sdr_info_close();
    sdr_sources_close();
    sdr_add_close();
    if (sdr_show_token) { event_off_token(sdr_show_token);sdr_show_token=0; }
