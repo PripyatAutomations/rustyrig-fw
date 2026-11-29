@@ -535,8 +535,12 @@ Mixer…** to open a compact output-rate chooser (16, 44.1, or 48 kHz).
 The only eligible secondary speaker is selected automatically; if several
 are available, choose one in the same dialog. The chosen rate persists
 per speaker in client.db and clocks both the independent mixer and its
-dedicated fwdsp playback worker. The PCM mixer resamples incoming 16 kHz
-decoder streams into that output clock. In the TUI Routing editor, add
+dedicated fwdsp playback worker. Each input is registered with its native PCM rate, channel count and sample
+format where available. The mixer uses the existing producer-side bandlimited
+FIR to convert each stream independently to its selected output clock, without
+forcing HQ audio through the 16 kHz RX bus first. Mono is duplicated to L/R;
+stereo preserves its separate channels. Legacy decoded rig streams remain
+16 kHz mono. In the TUI Routing editor, add
 a block of kind `mixer` with `sink.client.<hash>` in its Name field;
 that legacy path uses the saved or default output clock. Connect source L/R pins to the mixer input
 pins; disconnect wires or remove the mixer using its context menu or TUI
