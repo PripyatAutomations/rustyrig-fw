@@ -213,17 +213,13 @@ static gboolean board_pad_press(GtkWidget *widget,GdkEventButton *event,
 static void board_pad_clicked(GtkButton *button,gpointer data) {
    gtk_soundboard_t *panel=data;
    unsigned pad=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(button),"rr-pad"));
-   /* Use the same SELECT + rising TRIGGER interface as a patched
-    * controller. The trailing low edge rearms the next press. */
+   /* SELECT first, then issue the core's independent one-shot trigger.
+    * Unlike synthesizing T=true/T=false, P never resets a wired gate's
+    * trigger_high state or suppresses a click while that gate is held. */
    rr_soundboard_request(&(rr_soundboard_request_t){
       .action='N',.board=(uint8_t)panel->board,.selector=(double)pad
    });
-   rr_soundboard_request(&(rr_soundboard_request_t){
-      .action='T',.board=(uint8_t)panel->board,.trigger=true
-   });
-   rr_soundboard_request(&(rr_soundboard_request_t){
-      .action='T',.board=(uint8_t)panel->board,.trigger=false
-   });
+   board_request_simple(panel->board,'P',pad);
 }
 static void board_build_grid(gtk_soundboard_t *panel) {
    GList *children=gtk_container_get_children(GTK_CONTAINER(panel->grid));
