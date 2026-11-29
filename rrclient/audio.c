@@ -71,8 +71,7 @@ static char mic_tx_target[64] = "auto";
  * This route is core-domain owned, not accessed by the microphone callback. */
 static char mic_tx_channels = 'S';
 static bool primary_capture_running;
-/* The HQ output mixer cannot change sample rate without rebuilding the
- * entire RX bus. A device-only Apply must not feed it mismatched PCM. */
+/* The HQ output mixer keeps the same clock while fwdsp hardware changes. */
 static uint32_t active_hq_output_rate;
 /* Secondary physical/synthetic endpoints use stable IDs derived from the
  * PulseAudio device name. A checklist reorder must not renumber graph wires.
@@ -1187,20 +1186,23 @@ static void client_mic_pcm(const char *name, const void *samples, size_t len, vo
    }
 }
 
-/* A separate HQ endpoint takes the final 44.1/48 kHz stereo mix. The original 16 kHz codec bus is converted before reaching that mix. Capture always converts
- * back to the legacy 16 kHz mono encoder contract. */
+/* The HQ mixer has a stable 48-kHz clock for its entire lifetime.
+ * Hardware sinks may run at 44.1 or 48 kHz: the generated fwdsp
+ * boundary resamples between the fixed PCM bus and device clock.
+ * This permits live device-rate changes without rebuilding every
+ * live SDR/effect/oscillator stream or losing graph connections. */
 static uint32_t audio_hq_output_rate(void) {
-   const char *rate = cfg_get("audio.playback-rate");
-
-   if (!rate || !strcmp(rate, "auto") || !strcmp(rate, "48000")) {
+   return 48000;
+}
+static uint32_t audio_hq_device_rate(void) {
+   const char *rate=cfg_get("audio.playback-rate");
+   if (!rate || !strcmp(rate,"auto") || !strcmp(rate,"48000")) {
       return 48000;
    }
-
-   if (!strcmp(rate, "44100")) {
+   if (!strcmp(rate,"44100")) {
       return 44100;
    }
-   Log(LOG_WARN, "audio", "Invalid audio.playback-rate=%s (using 48000)", rate);
-
+   Log(LOG_WARN,"audio","Invalid audio.playback-rate=%s (using 48000)",rate);
    return 48000;
 }
 
@@ -1229,7 +1231,7 @@ static char *audio_client_pipeline_recipe(bool capture) {
    rr_pipeline_recipe_t recipe = {
       .endpoint = capture ? RR_PIPELINE_CAPTURE_MONO : RR_PIPELINE_PLAYBACK_STEREO,
       .pcm_rate_hz = capture ? 16000u : audio_hq_output_rate(),
-      .device_rate_hz = capture ? audio_hq_capture_rate() : audio_hq_output_rate(),
+      .device_rate_hz = capture ? audio_hq_capture_rate() : audio_hq_device_rate(),
       .device = cfg_get(capture ? "audio.capture-device" : "audio.playback-device")
    };
    char *description = rr_pipeline_recipe_compile(&recipe);
@@ -1530,7 +1532,7 @@ static void audio_extra_start(void) {
          } else {
             rr_pipeline_recipe_t spec={
                .endpoint=ep->capture?RR_PIPELINE_CAPTURE_MONO:RR_PIPELINE_PLAYBACK_STEREO,
-               .device_rate_hz=ep->capture?audio_hq_capture_rate():audio_hq_output_rate(),
+               .device_rate_hz=ep->capture?audio_hq_capture_rate():audio_hq_device_rate(),
                .pcm_rate_hz=ep->capture?16000:audio_hq_output_rate(),
                .device=device
             };
@@ -4353,10 +4355,6 @@ static void audio_devices_apply_core(const rr_event_message_t *message,void *unu
    } else if (ptt_active || rr_local_modem_tx_in_progress()) {
       g_strlcpy(result.status,"Audio devices not changed: release PTT and stop modem TX first",
                 sizeof(result.status));
-   } else if (audio_hq_output_rate()!=active_hq_output_rate) {
-      g_strlcpy(result.status,
-         "Speaker sample-rate change requires restart; devices were not reconfigured",
-         sizeof(result.status));
    } else {
       /* Stop device callbacks before invalidating their stable endpoint
        * records; the individual PCM buses remain alive. */
