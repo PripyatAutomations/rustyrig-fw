@@ -356,16 +356,18 @@ initially unconnected, with three distinct typed pins:
   currently executes from the GTK routing view; a headless TUI
   trigger executor is not yet provided.
 
-With RustyScript enabled, **Add → Audio → Soundboard** and a double-click
-on a soundboard block open the autoloaded script-owned pad panel, not a
-slash command. The panel has a configurable grid (1–8 rows and columns;
-4×4 default), file assignment and a searchable sounds directory.
-Shift-click selects which pad to assign; choose an Ogg/WAV/MP3 file
-and click Assign. The old native GTK panel remains available in builds
-without scripting. The old panel has distinct deterministic pad colors,
-while per-pad coloring of script-owned buttons is still outstanding.
-Clicking a pad starts playback, replacing the previous file playing on
-that board. Separate boards can play concurrently.
+**Add → Audio → Sources → Soundboard** and double-clicking a
+soundboard block now open the native, compact GTK pad panel regardless of
+whether RustyScript is enabled. The bundled RustyScript soundboard remains
+an optional example and no longer auto-creates a second panel. Newly opened
+boards begin with a 4×4 grid of small numeric-only pads, with no library
+table in the main view; the pad grid expands to occupy the available window
+area, while the floating-panel zoom and saved manual resize remain intact.
+The Settings gear contains grid dimensions and output route. Right-click
+a pad for the cached, searchable audio library and to import multiple
+files with GTK's system chooser. Each pad stores one assigned file.
+Clicking a pad starts playback, replacing any previous file on that board;
+separate boards can play concurrently.
 
 Pad paths, dimensions, output route and numeric/boolean bindings persist
 in `client.db`. Up to eight soundboards are supported. Playback decodes
