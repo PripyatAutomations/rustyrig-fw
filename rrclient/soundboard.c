@@ -176,7 +176,17 @@ static void board_notify(unsigned slot,const char *action) {
    dict_free(details);
 }
 static void board_apply(const rr_soundboard_request_t *req) {
-   if(!req || !req->board || req->board>RR_SOUNDBOARD_MAX) { return; }
+   if(!req) { return; }
+   if(req->action=='X' && req->board==0) {
+      for(unsigned i=0;i<RR_SOUNDBOARD_MAX;i++) {
+         if(boards[i].info.board) {
+            board_stop(&boards[i]);
+         }
+      }
+      event_emit("client.audio.route.changed",NULL,NULL);
+      return;
+   }
+   if(!req->board || req->board>RR_SOUNDBOARD_MAX) { return; }
    rr_board_t *board=&boards[req->board-1];
    if(req->action=='A') {
       if(board->info.board) { return; }
@@ -203,6 +213,11 @@ static void board_apply(const rr_soundboard_request_t *req) {
       return;
    }
    if(!board->info.board) { return; }
+   if(req->action=='X') {
+      board_stop(board);
+      event_emit("client.audio.route.changed",NULL,NULL);
+      return;
+   }
    if(req->action=='D') {
       board_stop(board);
       audio_local_rx_stop(board->id);
@@ -270,8 +285,11 @@ static void board_apply(const rr_soundboard_request_t *req) {
       }
       board->trigger_high=req->trigger;
    } else if(req->action=='P') {
-      board->info.selected=req->pad;
-      board_play(board,req->pad);
+      unsigned pad=req->pad?req->pad:board->info.selected;
+      if(pad>=1 && pad<=board->info.columns*board->info.rows) {
+         board->info.selected=(uint8_t)pad;
+         board_play(board,pad);
+      }
    } else if(req->action=='R' && strchr("LRSMT",req->route)) {
       board->info.route=req->route;
       audio_soundboard_set_route(board->id,req->route);
