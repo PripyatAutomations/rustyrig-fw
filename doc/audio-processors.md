@@ -233,6 +233,23 @@ radio/SDR/effect mix graph. The default
 unless the Audio Devices editor explicitly chooses Generated mode.
 
 
+### Resizable paper notes
+
+**Routing → Add → Misc → Note** creates a pinless annotation, independently
+sized and positioned. GTK draws a warm paper face with a tiny folded corner,
+soft shadow and bottom-right resize grip; double-click opens a multiline
+note editor with paper color and numerical width/height. Ctrl-dragging the
+corner snaps dimensions to 20px increments. The annotation is original
+Cairo/Pango vector artwork, not a reproduction of a branded note design.
+
+Notes persist in the control graph's existing `audio.graph.control.v2`
+record and move/export with the patchbay. Default size is 220×160px;
+permitted range is 120–1200px wide and 90–900px tall. Multiline text
+is validated UTF-8 (up to 1023 bytes), and older notes without dimensions
+recover the default size. The TUI editor accepts `kind=note`,
+`name` for text, `level` for width, `wave` for height. Notes have
+no signal pins and never participate in control wiring.
+
 ### Utility blocks in Routing (client GTK and TUI)
 
 The patchbay now has a core-owned utility processor host in
