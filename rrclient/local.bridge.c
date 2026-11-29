@@ -1668,9 +1668,18 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    uint64_t start_hz=prior && prior->hz ? prior->hz:
       bridge_plugin_initial_frequency(driver);
    const char *start_mode=prior && *prior->mode?prior->mode:bridge_plugin_initial_mode(driver);
+   const char *password=!strcmp(driver,"kiwi")?
+      receiver_directory_manual_password(url):NULL;
+   /* Temporary configuration is mode 0600 and unlinked on bridge stop.
+    * Keep the password out of the public directory and CLI arguments. */
    char *text =
       g_strdup_printf("[bridge]\nmodules = auto\n[bridge:local]\ndriver=%s\nhost=%s\nport=%d\nsecure=%s\nwaterfall=true\nfrequency=%" G_GUINT64_FORMAT "\nmode=%s\n", driver
       , host, port, tls ? "true" : "false", start_hz,start_mode);
+   if(password && *password) {
+      char *extra=g_strdup_printf("password=%s\n",password);
+      char *combined=g_strconcat(text,extra,NULL);
+      g_free(text);g_free(extra);text=combined;
+   }
    bool written = g_file_set_contents(config, text, -1, NULL);
    g_free(text);
    g_uri_unref(uri);
