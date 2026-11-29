@@ -232,6 +232,28 @@ radio/SDR/effect mix graph. The default
 `pipeline:src.client.dsp0` and `pipeline:sink.client.mix` launch strings
 unless the Audio Devices editor explicitly chooses Generated mode.
 
+
+### Comfort noise and squelch
+
+The GTK-independent `rrclient/audio.processors.c` now contains a reusable
+comfort-noise generator (`rr_comfort_noise_*`) and an optional
+`rr_audio_squelch_comfort()` blend. It produces gently shaped noise at
+-48 dBFS by default, with a configurable bounded level (-100 to -18 dBFS)
+and fade time (default 80 ms). The generator has a private PRNG per instance;
+it neither asserts PTT nor uses receiver noise samples as a source.
+
+Planned routing is `Comfort Noise MONO/STEREO OUT -> mixer`, with
+`Squelch CLOSED -> Comfort Noise ENABLE` (boolean or numeric control).
+The same squelch continues to feed its ordinary audio output. The optional
+blend helper suppresses comfort noise while squelch is open, without
+suddenly dropping the listening bus to digital silence. Leave comfort noise
+unpatched to retain a fully silent squelch.
+
+**Implementation status:** DSP primitive and C regression assertions are
+present; a persistent comfort-noise graph source, typed ENABLE/audio pins,
+properties UI, and the actual graph wire executor are **not yet wired**.
+This is not yet an Add-menu-operable block.
+
 ### Soundboard blocks in Routing
 
 Choose **Routing → Add → Audio → Soundboard…** to create a persistent
