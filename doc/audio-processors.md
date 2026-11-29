@@ -184,12 +184,22 @@ configured pipeline path remains an indefinitely supported advanced option.
 
 ## Guided client devices and compact controls
 
-Config → **Audio Devices** provides a separate capture/playback device and rate
-form, an opt-in **Generated** mode, and a preview of what will run inside
-`fwdsp`. Apply Settings stages config changes; use **Save Config** and restart
-the client to start them. The default **Configured pipelines** mode continues
-using the existing `pipeline:src.client.dsp0` and
-`pipeline:sink.client.mix` launch strings.
+Config → **Audio Devices** lets you select multiple stable PulseAudio/PipeWire
+capture and playback endpoints and their hardware rates. **Apply selections**
+now sends a core-domain request that stops/restarts local fwdsp device workers,
+re-registers secondary capture/speaker blocks and saved mixer routes, and
+publishes a fresh Routing graph **without restarting rrclient**. Extra
+speakers open on demand when a mixer is connected. Local RX/remote media
+codecs are left running; Apply never keys the transmitter or grants TX.
+While PTT or modem TX is active, Apply refuses to replace any devices.
+
+**Save Config** still persists the selected devices for the next launch.
+Changing the *HQ speaker sample rate* requires restarting the client, since
+that changes the already-running HQ mixer clock; Apply reports this rather
+than connecting endpoints at a mismatched sample rate. The default
+**Configured pipelines** mode continues using the existing
+`pipeline:src.client.dsp0` and `pipeline:sink.client.mix` launch strings
+unless the Audio Devices editor explicitly chooses Generated mode.
 
 ### Standalone LV2 blocks in Routing
 
