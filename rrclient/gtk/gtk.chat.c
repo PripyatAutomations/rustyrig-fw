@@ -2025,7 +2025,13 @@ static GtkWidget *create_chat_box_for_room(bool is_rig, const char *room, bool i
       room_af_panel_show();
    }
    GtkWidget *scrolled = gtk_scrolled_window_new(NULL, NULL);
-   gtk_widget_set_size_request(scrolled, -1, 200);
+   /* The workspace can shrink vertically when bottom/top docks grow.
+    * Never give the transcript a hard 200px minimum: that makes GtkBox
+    * allocate the entry and Send button outside the visible center pane.
+    * Scrolling, rather than the page height, owns chat history overflow. */
+   gtk_widget_set_size_request(scrolled, -1, 1);
+   gtk_widget_set_vexpand(scrolled, TRUE);
+   gtk_widget_set_valign(scrolled, GTK_ALIGN_FILL);
    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scrolled), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
    /* Text wraps at the viewport allocation, not at the text view's natural width. Keep a small usable chat minimum while the roster grows. */
    gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(scrolled), 160);
