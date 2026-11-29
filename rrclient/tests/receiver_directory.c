@@ -200,6 +200,43 @@ int main(int argc, char **argv) {
    receiver_directory_shutdown();
    assert(!receiver_directory_find_url("http://allowed.invalid:8073")->favorite);
    assert(!receiver_directory_find_url("http://allowed.invalid:8073")->local_state);
+   /* OpenWebRX profiles are distinct passbands. They must survive cache
+    * reload and never be combined into a false 3 MHz to 145 MHz VFO span. */
+   const char *openweb_fixture=
+      "{\"schema\":1,\"provider\":\"openwebrx\",\"receivers\":[{"
+      "\"url\":\"https://owrx.example.invalid/\",\"name\":\"Mixed-band station\","
+      "\"ext_api\":1,\"profiles\":["
+      "{\"name\":\"80 meters\",\"center_freq\":3600000,\"sample_rate\":192000,"
+      "\"id\":\"hf|80m\"},"
+      "{\"name\":\"2 meters\",\"center_freq\":145000000,\"sample_rate\":2048000,"
+      "\"id\":\"vhf|2m\"}]}]}";
+   assert(receiver_directory_import_snapshot(openweb_fixture,
+      strlen(openweb_fixture),"import"));
+   const receiver_directory_entry_t *owrx=
+      receiver_directory_find_url("https://owrx.example.invalid/");
+   assert(owrx && !strcmp(owrx->driver,"openwebrx"));
+   assert(owrx->profile_count==2 && owrx->profile_summary);
+   assert(strstr(owrx->profile_summary,"80 meters"));
+   assert(strstr(owrx->profile_summary,"2 meters"));
+   assert(strstr(owrx->profile_summary,"hf|80m"));
+   assert(strstr(owrx->profile_summary,"vhf|2m"));
+   assert(owrx->high_hz==0 && owrx->low_hz==0);
+   receiver_directory_shutdown();
+   owrx=receiver_directory_find_url("https://owrx.example.invalid/");
+   assert(owrx && owrx->profile_count==2 &&
+      strstr(owrx->profile_summary,"145."));
+   /* A Kiwi-only refresh cannot hide a different provider. */
+   assert(receiver_directory_import_snapshot(fixture,strlen(fixture),"rrserver"));
+   owrx=receiver_directory_find_url("https://owrx.example.invalid/");
+   assert(owrx && !owrx->deleted && !owrx->missing_upstream);
+   assert(provider_record_attempt("openwebrx",
+      "https://feed.example.invalid/openwebrx.json",
+      time(NULL)+DIRECTORY_INTERVAL));
+   assert(provider_next_request("openwebrx",
+      "https://feed.example.invalid/openwebrx.json")>time(NULL));
+   assert(provider_next_request("openwebrx",
+      "https://other.example.invalid/openwebrx.json")==0);
+   puts("PASS: OpenWebRX disjoint profiles and separate daily provider cache");
    const char *live = g_getenv("RRCLIENT_KIWI_TEST_LIVE_JSON");
 
    if (live) {
