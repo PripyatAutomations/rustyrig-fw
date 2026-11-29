@@ -463,6 +463,7 @@ time_t poll_block_expire = 0;   // Here we set this to now +
 
 /* Scripted receiver directory: stable URL keys, no catalog traversal in draw. */
 static rrui_form_t *sdr_form,*sdr_detail,*sdr_mark_form;
+static rrui_form_t *sdr_add_form;
 static tui_window_t *sdr_tab;
 static bool tui_sdr_availability,tui_sdr_connected,tui_sdr_favorites,tui_sdr_proxy_bridge;
 static char tui_sdr_search[128],tui_sdr_message[256];
@@ -719,8 +720,83 @@ static void sdr_show_mark(const receiver_directory_entry_t *r){
    rrui_form_select(sdr_mark_form,sdr_field(sdr_mark_form,"states"),3);
    if(!rrui_tui_open(sdr_mark_form)){rrui_form_free(sdr_mark_form);sdr_mark_form=NULL;g_clear_pointer(&sdr_target,g_free);}
 }
+static void sdr_add_close(void) {
+   if(!sdr_add_form) { return; }
+   rrui_tui_close(sdr_add_form);
+   rrui_form_free(sdr_add_form);
+   sdr_add_form=NULL;
+}
+static void sdr_add_action(rrui_form_t *form,const char *id,const char *action,void *unused) {
+   (void)id;(void)unused;
+   if(!strcmp(action,"cancel") || !strcmp(action,"dialog.close")) {
+      sdr_add_close();return;
+   }
+   if(strcmp(action,"save")) { return; }
+   rr_receiver_manual_add_t req={0};
+   const char *url=rrui_form_value(form,"url");
+   const char *name=rrui_form_value(form,"name");
+   const char *username=rrui_form_value(form,"username");
+   const char *password=rrui_form_value(form,"password");
+   const char *bridge=rrui_form_value(form,"bridge");
+   if(!url || strlen(url)>=sizeof(req.url) ||
+      (name && strlen(name)>=sizeof(req.name)) ||
+      (username && strlen(username)>=sizeof(req.username)) ||
+      (password && strlen(password)>=sizeof(req.password))) {
+      rrui_form_set_value(form,"message","Invalid URL or field too long.");
+      return;
+   }
+   req.proxy=bridge && !strcmp(bridge,"remote");
+   if(req.proxy && password && *password) {
+      rrui_form_set_value(form,"message",
+         "Password-protected Kiwi requires local bridge (no proxy forwarding).");
+      return;
+   }
+   g_strlcpy(req.url,url,sizeof(req.url));
+   g_strlcpy(req.name,name?name:"",sizeof(req.name));
+   g_strlcpy(req.username,username?username:"",sizeof(req.username));
+   g_strlcpy(req.password,password?password:"",sizeof(req.password));
+   req.connect=rrui_form_checked(form,"connect");
+   if(!receiver_directory_add_manual(&req)) {
+      memset(&req,0,sizeof(req));
+      rrui_form_set_value(form,"message","Invalid Kiwi URL or credentials.");
+      return;
+   }
+   bool connected=true;
+   if(req.connect) {
+      connected=req.proxy?
+         rrclient_receiver_connect_room_ex(req.url,false,NULL,true):
+         rrclient_local_bridge_connect_driver(req.url,"kiwi");
+   }
+   memset(&req,0,sizeof(req));
+   sdr_add_close();
+   sdr_notice(connected?"Kiwi SDR added.":"Kiwi SDR added; connection failed.");
+   sdr_rebuild(true);
+}
+static void sdr_add_open(void) {
+   if(sdr_add_form || rrui_tui_modal_active()) { return; }
+   const rrclient_ui_required_t required[]={
+      {"url",RRUI_ENTRY,false},{"name",RRUI_ENTRY,false},
+      {"username",RRUI_ENTRY,false},{"password",RRUI_ENTRY,true},
+      {"bridge",RRUI_LIST,false},{"connect",RRUI_CHECKBOX,false}
+   };
+   sdr_add_form=rrclient_ui_layout_load("sdr-add.rrs",RRUI_DIALOG,required,
+      G_N_ELEMENTS(required),sdr_add_action);
+   if(!sdr_add_form) {
+      sdr_notice("Add SDR dialog unavailable.");
+      return;
+   }
+   rrui_form_list_append(sdr_add_form,"bridge","local","Local rrbridge");
+   rrui_form_list_append(sdr_add_form,"bridge","remote","Proxy via rrserver");
+   rrui_form_set_value(sdr_add_form,"bridge",
+      tui_sdr_proxy_bridge?"remote":"local");
+   rrui_form_set_checked(sdr_add_form,"connect",true);
+   if(!rrui_tui_open(sdr_add_form)) { sdr_add_close(); }
+}
 static void sdr_action(rrui_form_t *f,const char *id,const char *action,void *unused){
    (void)id;(void)unused;
+   if(!strcmp(action,"add")) {
+      sdr_add_open();return;
+   }
    if(!strcmp(action,"reset")){
       rrui_form_set_value(f,"search","");
       rrui_form_set_checked(f,"available",false);rrui_form_set_checked(f,"connected",false);rrui_form_set_checked(f,"favorites",false);
@@ -775,6 +851,7 @@ static void sdr_tick(void){
    }
 }
 static void sdr_shutdown(void){
+   sdr_add_close();
    if(sdr_tab)rrui_tui_tab_detach(sdr_tab);
    rrui_form_free(sdr_form);rrui_form_free(sdr_detail);rrui_form_free(sdr_mark_form);
    sdr_form=sdr_detail=sdr_mark_form=NULL;sdr_tab=NULL;
