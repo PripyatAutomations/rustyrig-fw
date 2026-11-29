@@ -222,8 +222,12 @@ bool rr_audio_utility_get(unsigned slot,rr_audio_utility_info_t *out) {
 }
 bool rr_audio_utility_score(const char *id,double *out) {
    unsigned slot=0;char extra=0;
-   if(!id || !out || sscanf(id,"control.speech.%u%c",&slot,&extra)!=1 ||
-      !slot || slot>RR_AUDIO_UTILITY_MAX) { return false; }
+   if(!id || !out) { return false; }
+   bool legacy=sscanf(id,"control.speech.%u%c",&slot,&extra)==1;
+   if(!legacy && sscanf(id,"proc.utility.%u%c",&slot,&extra)!=1) {
+      return false;
+   }
+   if(!slot || slot>RR_AUDIO_UTILITY_MAX) { return false; }
    utility_t *u=&utilities[slot-1];
    if(!u->info.active || u->info.kind!='V') { return false; }
    *out=u->info.score;
@@ -341,12 +345,6 @@ void rr_audio_utility_publish(rr_audio_graph_t *graph) {
       if(!rr_audio_graph_add_node(graph,id,RR_AG_PROCESSOR)) { continue; }
       rr_audio_graph_set_health(graph,id,RR_AG_HEALTHY);
       rr_audio_graph_set_route(graph,id,u->info.route);
-      if(u->info.kind=='V') {
-         char score[64];
-         g_snprintf(score,sizeof(score),"control.speech.%u",slot);
-         rr_audio_graph_add_node(graph,score,RR_AG_SOURCE);
-         rr_audio_graph_set_health(graph,score,RR_AG_HEALTHY);
-      }
    }
    for(unsigned slot=1;slot<=RR_AUDIO_UTILITY_MAX;slot++) {
       utility_t *u=&utilities[slot-1];
@@ -361,7 +359,17 @@ void rr_audio_utility_publish(rr_audio_graph_t *graph) {
             RR_AG_NORMAL,RR_AG_CHANNEL_LEFT,RR_AG_CHANNEL_RIGHT);
       }
       if(u->info.control[0]) {
-         rr_audio_graph_add_numeric_link(graph,u->info.control,id,0);
+         char source[64];
+         g_strlcpy(source,u->info.control,sizeof(source));
+         unsigned speech_slot=0;
+         char extra=0;
+         if(sscanf(source,"control.speech.%u%c",&speech_slot,&extra)==1 &&
+            speech_slot>=1 && speech_slot<=RR_AUDIO_UTILITY_MAX &&
+            utilities[speech_slot-1].info.active &&
+            utilities[speech_slot-1].info.kind=='V') {
+            util_id(speech_slot,source,sizeof(source));
+         }
+         rr_audio_graph_add_numeric_link(graph,source,id,0);
       }
       if(u->info.route!='M') {
          rr_audio_graph_add_channel_link(graph,id,"rx.mix",RR_AG_NORMAL,
