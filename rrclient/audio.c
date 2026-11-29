@@ -4007,7 +4007,8 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
             node->rate_hz = rr_audio_engine_sample_rate(hq_engine);
             node->downstream_rate_hz = audio_device_rate_request(false);
             node->rate_requested = node->downstream_rate_hz != 0;
-            node->resampling = node->rate_requested && node->downstream_rate_hz != mix_rate;
+            node->resampling = node->rate_requested &&
+               node->downstream_rate_hz != rr_audio_engine_sample_rate(hq_engine);
             node->channels = 2;
             node->sample_format = RR_PCM_S16LE;
          }
