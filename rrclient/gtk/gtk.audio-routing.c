@@ -9978,6 +9978,13 @@ void gtk_audio_routing_shutdown(void) {
    graph_node_drag = -1;
    memset(graph_missing_since, 0, sizeof(graph_missing_since));
 
+   if(soundboard_trigger_timer) {
+      g_source_remove(soundboard_trigger_timer);
+      soundboard_trigger_timer=0;
+   }
+   soundboard_trigger_drag=-1;
+   memset(soundboard_trigger_states,0,sizeof(soundboard_trigger_states));
+
    if (graph_page) {
       if (GTK_IS_NOTEBOOK(main_notebook)) {
          gint page = gtk_notebook_page_num(GTK_NOTEBOOK(main_notebook), graph_page);
