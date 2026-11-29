@@ -87,11 +87,13 @@ static gpointer board_read_pcm(gpointer data) {
          g_atomic_int_inc(&board_pending[reader->slot]);
          g_main_context_invoke_full(rrclient_core_context(),G_PRIORITY_DEFAULT,
                                     board_pcm_core,chunk,NULL);
-         /* Throttle at the audio clock: a file decoder must not overflow
-          * the realtime mixer by submitting an entire song at once. */
-         g_usleep((gulong)chunk->frames*G_USEC_PER_SEC/16000);
       } else {
          g_free(chunk);
+      }
+      /* Always consume at PCM clock speed, even when dropping an
+       * overfull queue. Otherwise a stalled core could skip a whole file. */
+      if(bytes>=sizeof(int16_t)) {
+         g_usleep((gulong)(bytes/sizeof(int16_t))*G_USEC_PER_SEC/16000);
       }
       if(error) { g_error_free(error); }
       if(!ok || bytes!=sizeof(((rr_board_pcm_t *)0)->pcm)) { break; }
