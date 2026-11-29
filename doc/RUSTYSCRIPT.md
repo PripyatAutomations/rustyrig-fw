@@ -243,6 +243,29 @@ LV2 processors and modems must exist before being connected. TX mixer
 connections remain subject to existing interlocks and do **not** key PTT. For server-side RF DDS devices, a future hardware
 provider uses compatible controls without claiming to generate client audio.
 
+## Script-controlled soundboard pads
+
+Client scripts can use `soundboard.request(action,board[,value[,value]])` to
+request operations on the existing C-owned audio soundboard. Supported calls:
+
+```c
+soundboard.request("add", 1, 4, 4)
+soundboard.request("file", 1, 1, "/home/user/Music/cue.ogg")
+soundboard.request("play", 1, 1)
+soundboard.request("size", 1, 6, 4)
+soundboard.request("remove", 1)
+```
+
+Boards are 1..8, pad indices are 1..64, and grids are 1..8 rows and columns.
+The file operation accepts absolute Ogg, WAV, or MP3 paths; actual file
+existence and decode success are checked when played. These APIs enqueue
+requests to the core and do not signal completion. Scripts cannot bypass the
+routing graph or PTT interlocks. Packaged `soundboard.rrs` offers a
+script-defined `/soundboard` panel with pad grid and a searchable local file
+browser. The existing GTK routing Add menu and colored panel remain in place;
+script-defined per-pad coloring and opening the script panel from the Add menu
+are not yet integrated.
+
 ## Live Boolean routing graph
 
 The C control graph remains authoritative. These RustyScript calls edit the
