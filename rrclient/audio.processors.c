@@ -333,7 +333,8 @@ void rr_speech_detector_init(rr_speech_detector_t *vad,unsigned rate) {
    if(!vad) { return; }
    memset(vad,0,sizeof(*vad));
    vad->sample_rate=rate;
-   vad->hang_ms=120.f;
+   /* Hold speech long enough for the patchbay's 250 ms status sampling. */
+   vad->hang_ms=450.f;
 }
 float rr_speech_detector_process(rr_speech_detector_t *vad,
                                  const float *mono,size_t frames) {
