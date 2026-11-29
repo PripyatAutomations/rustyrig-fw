@@ -128,7 +128,9 @@ bool rr_audio_graph_add_port_link(rr_audio_graph_t *g,const char *src,const char
       if (e->dst != (guint) b || e->type != type) {
          continue;
       }
-      gboolean stereo_processor = to->type == RR_AG_PROCESSOR && g_str_has_prefix(to->id, "proc.lv2.");
+      gboolean stereo_processor = to->type == RR_AG_PROCESSOR &&
+         (g_str_has_prefix(to->id, "proc.lv2.") ||
+          g_str_has_prefix(to->id, "proc.utility."));
       /* rig.sink exposes a logical modem audio patch alongside its real TX
        * transport feed. Both ultimately use the same encoder bus, so this
        * metadata edge is not a second physical audio input to the rig. */
@@ -189,9 +191,12 @@ bool rr_audio_graph_add_numeric_link(rr_audio_graph_t *g,const char *source,
    if(a<0 || b<0 || a==b || input>2 || g->edges->len>=512 ||
       !g_str_has_prefix(source,"control.") ||
       !(g_str_has_prefix(oscillator,"osc.") ||
-        (g_str_has_prefix(oscillator,"soundboard.") && input==0)) ||
+        (g_str_has_prefix(oscillator,"soundboard.") && input==0) ||
+        (g_str_has_prefix(oscillator,"proc.utility.") && input==0)) ||
       g_array_index(g->nodes,rr_ag_node_t,(guint)a).type!=RR_AG_SOURCE ||
-      g_array_index(g->nodes,rr_ag_node_t,(guint)b).type!=RR_AG_SOURCE)
+      (g_array_index(g->nodes,rr_ag_node_t,(guint)b).type!=RR_AG_SOURCE &&
+       !(g_str_has_prefix(oscillator,"proc.utility.") &&
+         g_array_index(g->nodes,rr_ag_node_t,(guint)b).type==RR_AG_PROCESSOR)))
       return false;
    for(guint i=0;i<g->edges->len;i++) {
       const rr_ag_edge_t *edge=&g_array_index(g->edges,rr_ag_edge_t,i);
