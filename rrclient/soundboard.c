@@ -38,7 +38,11 @@ static gboolean board_pcm_core(gpointer data) {
    rr_board_t *board=&boards[chunk->slot];
    if(board->info.board && board->generation==chunk->generation &&
       chunk->frames) {
-      audio_local_rx_push_pcm(board->id,chunk->pcm,chunk->frames);
+      if(board->info.route=='T') {
+         audio_tx_source_push(board->id,chunk->pcm,chunk->frames);
+      } else {
+         audio_local_rx_push_pcm(board->id,chunk->pcm,chunk->frames);
+      }
    }
    g_free(chunk);
    return G_SOURCE_REMOVE;
@@ -150,6 +154,9 @@ static void board_apply(const rr_soundboard_request_t *req) {
          memset(&board->info,0,sizeof(board->info));
          return;
       }
+      const rr_pcm_stream_format_t format={16000,1,RR_PCM_S16LE};
+      audio_tx_source_register(board->id,&format);
+      audio_soundboard_set_route(board->id,'M');
       board_persist(board,"enabled","true");
       char size[12];
       snprintf(size,sizeof(size),"%u",board->info.columns);
@@ -163,6 +170,7 @@ static void board_apply(const rr_soundboard_request_t *req) {
    if(req->action=='D') {
       board_stop(board);
       audio_local_rx_stop(board->id);
+      audio_soundboard_unregister(board->id);
       board_persist(board,"enabled","false");
       memset(&board->info,0,sizeof(board->info));
       event_emit("client.audio.route.changed",NULL,NULL);
@@ -195,7 +203,7 @@ static void board_apply(const rr_soundboard_request_t *req) {
    } else if(req->action=='P') {
       board->info.selected=req->pad;
       board_play(board,req->pad);
-   } else if(req->action=='R' && strchr("LRSM",req->route)) {
+   } else if(req->action=='R' && strchr("LRSMT",req->route)) {
       board->info.route=req->route;
       audio_soundboard_set_route(board->id,req->route);
       char value[2]={req->route,0};
@@ -243,7 +251,7 @@ void rr_soundboard_init(void) {
       board_apply(&req);
       board_key(key,sizeof(key),i,"route");
       v=rrclient_database_setting_get(key);
-      if(v && strchr("LRSM",v[0])) {
+      if(v && strchr("LRSMT",v[0])) {
          board_apply(&(rr_soundboard_request_t){.action='R',.board=i,.route=v[0]});
       }
       g_free(v);
