@@ -10,6 +10,7 @@ ui.add(dict {kind="button";id="random";parent="filters";label="Random SDR";actio
 ui.add(dict {kind="label";id="summary";parent="directory";label="";max_length=512;});
 ui.add(dict {kind="list";id="receivers";parent="directory";label="Receivers (Enter to connect/disconnect)";expand_y=true;action="connect";});
 ui.add(dict {kind="row";id="actions";parent="directory";layout="flow";});
+ui.add(dict {kind="button";id="add";parent="actions";label="Add SDR";action="add";});
 ui.add(dict {kind="button";id="connect";parent="actions";label="Connect/Disconnect";action="connect";});
 ui.add(dict {kind="button";id="info";parent="actions";label="Info";action="info";});
 ui.add(dict {kind="button";id="favorite";parent="actions";label="Favorite";action="favorite";});
