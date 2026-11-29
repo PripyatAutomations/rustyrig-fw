@@ -1190,6 +1190,9 @@ static bool register_window_api(rrs_vm_t *vm) {
 }
 
 rrscript_host_t *rrclient_script_host;
+bool rrclient_soundboard_script_enabled(void) {
+   return rrclient_script_host!=NULL;
+}
 
 void rrclient_script_init(void) {
    const char *path=cfg_get("security.scripting.path");
