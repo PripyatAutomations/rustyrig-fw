@@ -216,6 +216,13 @@ static bool receiver_connect_tuned(const char *url, bool save, const char *room,
    dict *fields = dict_new();
    dict_add(fields, "url", receiver ? receiver->url : url);
    dict_add(fields, "driver", receiver ? receiver->driver : "kiwi");
+   if(receiver && receiver->profile && *receiver->profile &&
+      strlen(receiver->profile)<160 &&
+      strspn(receiver->profile,
+         "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-|.") ==
+      strlen(receiver->profile)) {
+      dict_add(fields,"profile",receiver->profile);
+   }
    dict_add(fields, "request", id);
    if (hz && mode) {
       dict_add_ulong(fields, "initial.frequency", hz);
