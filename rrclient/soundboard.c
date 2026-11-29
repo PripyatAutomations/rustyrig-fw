@@ -20,6 +20,7 @@ typedef struct {
    char id[32];
    GSubprocess *player;
    guint64 generation;
+   bool trigger_high;
 } rr_board_t;
 static rr_board_t boards[RR_SOUNDBOARD_MAX];
 typedef struct {
@@ -198,8 +199,27 @@ static void board_apply(const rr_soundboard_request_t *req) {
          req->selector<=board->info.columns*board->info.rows) {
          board->info.selected=(uint8_t)req->selector;
       }
+   } else if(req->action=='B' || req->action=='U') {
+      if(req->action=='B' &&
+         (!g_str_has_prefix(req->source,"control.") ||
+          !memchr(req->source,0,sizeof(req->source)))) {
+         return;
+      }
+      if(req->action=='B') {
+         g_strlcpy(board->info.numeric_source,req->source,
+                   sizeof(board->info.numeric_source));
+      } else {
+         board->info.numeric_source[0]=0;
+      }
+      board_persist(board,"selector.source",board->info.numeric_source);
+      event_emit("client.audio.route.changed",NULL,NULL);
    } else if(req->action=='T') {
-      if(req->trigger) { board_play(board,board->info.selected); }
+      /* Trigger inputs are edge-sensitive, so a sustained TRUE from a
+       * control gate plays once rather than repeatedly retriggering. */
+      if(req->trigger && !board->trigger_high) {
+         board_play(board,board->info.selected);
+      }
+      board->trigger_high=req->trigger;
    } else if(req->action=='P') {
       board->info.selected=req->pad;
       board_play(board,req->pad);
@@ -223,6 +243,18 @@ void rr_soundboard_request(const rr_soundboard_request_t *request) {
    event_emit_message(&(rr_event_message_t){
       .name=RR_SOUNDBOARD_EVENT,.payload=request,.length=sizeof(*request)
    });
+}
+void rr_soundboard_numeric_source_changed(const char *source,double value) {
+   if(!source || !isfinite(value)) { return; }
+   for(unsigned i=0;i<RR_SOUNDBOARD_MAX;i++) {
+      rr_board_t *board=&boards[i];
+      if(!board->info.board ||
+         strcmp(board->info.numeric_source,source)) { continue; }
+      if(value>=1. && value<=board->info.columns*board->info.rows &&
+         value==floor(value)) {
+         board->info.selected=(uint8_t)value;
+      }
+   }
 }
 bool rr_soundboard_get(unsigned slot,rr_soundboard_info_t *info) {
    if(!slot || slot>RR_SOUNDBOARD_MAX || !info ||
@@ -249,6 +281,14 @@ void rr_soundboard_init(void) {
       if(v) { req.rows=(uint8_t)CLAMP(atoi(v),1,8); }
       g_free(v);
       board_apply(&req);
+      board_key(key,sizeof(key),i,"selector.source");
+      v=rrclient_database_setting_get(key);
+      if(v && g_str_has_prefix(v,"control.") && strlen(v)<64) {
+         rr_soundboard_request_t bind={.action='B',.board=i};
+         g_strlcpy(bind.source,v,sizeof(bind.source));
+         board_apply(&bind);
+      }
+      g_free(v);
       board_key(key,sizeof(key),i,"route");
       v=rrclient_database_setting_get(key);
       if(v && strchr("LRSMT",v[0])) {
