@@ -3735,10 +3735,8 @@ static gboolean routing_common_block_menu(GdkEventButton *event, double x, doubl
             gtk_menu_shell_append(GTK_MENU_SHELL(menu),configure);
          }
       }
-      if(routing_block_removable(n->id)) {
-         gtk_menu_shell_append(GTK_MENU_SHELL(menu),gtk_separator_menu_item_new());
-         routing_block_remove_item(menu,n->id);
-      }
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),gtk_separator_menu_item_new());
+      routing_context_append_actions(menu,n->id);
       g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
       gtk_widget_show_all(menu);
       gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *) event);
@@ -3849,17 +3847,10 @@ static gboolean routing_serial_context_menu(GdkEventButton *event, double x, dou
          }
          }
          gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
-         const char *labels[] = { "Remove Virtual Rig" };
 
-         for (guint action = 0 ; action < G_N_ELEMENTS(labels) ; action++) {
-            GtkWidget *item = gtk_menu_item_new_with_label(labels[action]);
-            gtk_widget_set_size_request(item, -1, 44);
-            g_object_set_data(G_OBJECT(item), "slot", GUINT_TO_POINTER(n->slot));
-            g_object_set_data(G_OBJECT(item), "action", GUINT_TO_POINTER(action));
-            g_signal_connect(item, "activate", G_CALLBACK(routing_serial_menu_action), NULL);
-            gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
-         }
       }
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),gtk_separator_menu_item_new());
+      routing_context_append_actions(menu,n->id);
       g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
       gtk_widget_show_all(menu);
       gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *) event);
@@ -3907,10 +3898,10 @@ static gboolean routing_modem_context_menu(GdkEventButton *event, double x, doub
       routing_block_menu_items(menu, n->id, FALSE);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
       const char *titles[] = {
-         "Disconnect All", "Remove Modem"
+         "Disconnect All"
       };
 
-      for (unsigned j = 0 ; j < 2 ; j++) {
+      for (unsigned j = 0 ; j < 1 ; j++) {
          GtkWidget *item = gtk_menu_item_new_with_label(titles[j]);
          g_object_set_data(G_OBJECT(item), "modem-slot", GUINT_TO_POINTER(slot));
          g_object_set_data(G_OBJECT(item), "modem-action", GUINT_TO_POINTER(j + 1));
@@ -3918,6 +3909,7 @@ static gboolean routing_modem_context_menu(GdkEventButton *event, double x, doub
          gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
       }
 
+      routing_context_append_actions(menu,n->id);
       g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
       gtk_widget_show_all(menu);
       gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *) event);
@@ -4262,10 +4254,7 @@ static gboolean routing_lv2_context_menu(GdkEventButton *event, double gx, doubl
       }
 
       gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
-      GtkWidget *remove = gtk_menu_item_new_with_label("Remove LV2 Effect…");
-      g_object_set_data(G_OBJECT(remove), "lv2-slot", GUINT_TO_POINTER(slot));
-      g_signal_connect(remove, "activate", G_CALLBACK(routing_lv2_remove_clicked), NULL);
-      gtk_menu_shell_append(GTK_MENU_SHELL(menu), remove);
+      routing_context_append_actions(menu,node->id);
       g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
       gtk_widget_show_all(menu);
       gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *) event);
@@ -5230,10 +5219,10 @@ static gboolean routing_compact_context(GtkWidget *widget, GdkEventButton *event
    }
    GtkWidget *menu = gtk_menu_new();
    const char *items[] = {
-      "Move (drag label)", "Hide", "Remove"
+      "Move (drag label)", "Hide"
    };
    const char *actions[] = {
-      "move", "hide", "delete"
+      "move", "hide"
    };
 
    for (guint i = 0 ; i < G_N_ELEMENTS(items) ; i++) {
@@ -5243,6 +5232,8 @@ static gboolean routing_compact_context(GtkWidget *widget, GdkEventButton *event
       gtk_menu_shell_append(GTK_MENU_SHELL(menu), entry);
    }
 
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),gtk_separator_menu_item_new());
+   routing_context_append_actions(menu,control->uuid);
    g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
    gtk_widget_show_all(menu);
    gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *) event);
@@ -8490,9 +8481,7 @@ static gboolean routing_canvas_add_menu(GdkEventButton *event,double x,double y)
    GtkWidget *add=gtk_menu_item_new_with_label("Add");
    gtk_menu_item_set_submenu(GTK_MENU_ITEM(add),routing_add_menu_items());
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),add);
-   GtkWidget *select_all=gtk_menu_item_new_with_label("Select All Blocks (Ctrl+A)");
-   g_signal_connect(select_all,"activate",G_CALLBACK(routing_select_all_menu),NULL);
-   gtk_menu_shell_append(GTK_MENU_SHELL(menu),select_all);
+   routing_context_append_actions(menu,NULL);
    g_signal_connect(menu,"selection-done",
                     G_CALLBACK(routing_canvas_add_menu_done),NULL);
    gtk_widget_show_all(menu);
