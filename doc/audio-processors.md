@@ -275,12 +275,16 @@ In GTK, use **Routing → Add → Audio** for:
   distinct from the standalone CNG source. The DSP primitive already uses
   a single noise sample per stereo frame, but the utility transport remains
   16 kHz mono until the stereo routing path is implemented.
-- **Speech Detector**: audio IN/OUT (dry monitor) plus a numeric
-  0..1 speech-confidence output pin on the same block. Legacy
-  `control.speech.N` bindings remain readable but do not create
-  standalone graph nodes. A four-color readout shows
-  Not/Maybe/Probably/Definitely Speech. It is a **simple heuristic**, not
-  calibrated or neural VAD. It defaults to a muted audio output, so tapping
+- **Speech Detector**: audio IN/OUT (dry monitor), a numeric threshold
+  input pin and a thresholded speech-detected output on the same block.
+  Threshold defaults to **Probably Speech** (0.50 of the detector's
+  uncalibrated heuristic scale) and can be driven by another numeric control
+  or changed in the editor. The block displays one of five states:
+  Not Speech, Maybe Speech, Probably Speech, Speech, Definitely Speech.
+  The routed speech output is 0/1 (below/at-or-above threshold).
+  Legacy `control.speech.N` bindings retain the raw 0..1 heuristic score
+  for compatibility but do not create standalone graph nodes.
+  The detector is **not** a calibrated probability estimator or neural VAD. It defaults to a muted audio output, so tapping
   an SDR does not create a second listening path; patch its OUT explicitly
   only when audio pass-through is wanted. Its status is polled more frequently
   while the routing page is visible
