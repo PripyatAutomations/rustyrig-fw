@@ -104,6 +104,9 @@ static gboolean routing_effect_release(void);
 /* Preserve display order through transient disconnects. Only GTK owns this history: the core graph and audio routing never contain retired nodes. */
 #define GRAPH_GHOST_US (15 * G_USEC_PER_SEC)
 static gint64 graph_missing_since[RR_AUDIO_GRAPH_MAX_NODES];
+/* Explicit user refresh skips the normal 15-second vanished-node grace. */
+static gboolean graph_force_prune;
+
 /* Fit when practical, but never shrink the default canvas below 80% just to squeeze a wide patchbay into a small window. Wheel/panel zoom may still zoom
  * further out. */
 static double graph_zoom = 1.0, graph_wheel_zoom = 1.0;
@@ -2156,6 +2159,7 @@ static bool snapshot_waiting;
 
 /* Initial integrated audio graph view. It renders GTK-owned inventory snapshots only; fwdsp, mixer and supervisor never run in this window. */
 static void routing_queue(void);
+static void routing_force_refresh(void);
 static gboolean graph_pointer(double x, double y, double *gx, double *gy);
 static gint graph_drag_source = -1, graph_drag_channel = -1;
 static gint gain_drag_source = -1, gain_drag_channel = -1;
@@ -3924,6 +3928,8 @@ static void routing_graph_snapshot_event(const rr_event_message_t *message, void
    };
    guint ghosts = 0;
    gboolean topology_changed = FALSE;
+   const gboolean force_prune=graph_force_prune;
+   graph_force_prune=FALSE;
 
    /* Reuse slots by stable node ID, keeping their screen locations unchanged. A vanished source becomes an inert grey ghost until the grace period expires.
     * Reserve capacity for every live node before keeping ghosts. */
@@ -3946,7 +3952,7 @@ static void routing_graph_snapshot_event(const rr_event_message_t *message, void
          } else {
             gint64 since = graph_missing_since[i] ? graph_missing_since[i] : now;
 
-            if (now - since < GRAPH_GHOST_US && incoming->node_count + ghosts < RR_AUDIO_GRAPH_MAX_NODES) {
+            if (!force_prune && now - since < GRAPH_GHOST_US && incoming->node_count + ghosts < RR_AUDIO_GRAPH_MAX_NODES) {
                guint k = merged->node_count++;
                merged->nodes[k] = *old;
                missing[k] = since;
@@ -4005,6 +4011,28 @@ static void routing_graph_snapshot_event(const rr_event_message_t *message, void
    graph_snapshot = merged;
    memcpy(graph_missing_since, missing, sizeof(missing));
    routing_compact_sync();
+   if(force_prune) {
+      /* A selection or focus referring to a deleted node must not leave
+       * a detached handle, but positions for surviving nodes are retained. */
+      if(graph_selection) {
+         GHashTableIter it;
+         gpointer key;
+         g_hash_table_iter_init(&it,graph_selection);
+         while(g_hash_table_iter_next(&it,&key,NULL)) {
+            gboolean found=FALSE;
+            for(guint i=0;i<graph_snapshot->node_count;i++) {
+               if(!strcmp((const char *)key,graph_snapshot->nodes[i].id)) {
+                  found=TRUE;
+                  break;
+               }
+            }
+            if(!found) { g_hash_table_iter_remove(&it); }
+         }
+      }
+      if(graph_pending_connected) {
+         g_hash_table_remove_all(graph_pending_connected);
+      }
+   }
 
    /* A periodic topology refresh must never steal a node from the pointer while the user is dragging it. Reflow after drag release instead. */
    if (graph_node_drag < 0) {
@@ -5134,6 +5162,10 @@ static void routing_context_delete(GtkMenuItem *item,gpointer unused) {
    g_free(id);
 }
 static void routing_context_append_actions(GtkWidget *menu,const char *target) {
+   GtkWidget *refresh=gtk_menu_item_new_with_label("Refresh Graph");
+   g_signal_connect(refresh,"activate",G_CALLBACK(routing_refresh_menu),NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),refresh);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),gtk_separator_menu_item_new());
    GtkWidget *all=gtk_menu_item_new_with_label("Select All Blocks (Ctrl+A)");
    g_signal_connect(all,"activate",G_CALLBACK(routing_context_select),NULL);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),all);
@@ -8461,6 +8493,16 @@ static gboolean routing_canvas_add_menu(GdkEventButton *event,double x,double y)
    gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
    return TRUE;
 }
+static void routing_refresh_clicked(GtkWidget *widget,gpointer unused) {
+   (void)widget;
+   (void)unused;
+   routing_force_refresh();
+}
+static void routing_refresh_menu(GtkMenuItem *item,gpointer unused) {
+   (void)item;
+   (void)unused;
+   routing_force_refresh();
+}
 static void routing_toolbar_add_clicked(GtkButton *button,gpointer unused) {
    (void)unused;
    routing_create_at_cursor=FALSE;
@@ -10316,6 +10358,12 @@ void gtk_audio_graph_present(void) {
       g_signal_connect(add_button,"clicked",
                        G_CALLBACK(routing_toolbar_add_clicked),NULL);
       gtk_flow_box_insert(GTK_FLOW_BOX(tools),add_button,-1);
+      GtkWidget *refresh_button=gtk_button_new_with_label("Refresh");
+      gtk_widget_set_tooltip_text(refresh_button,
+         "Reload routing from live core and immediately prune deleted or stale graph blocks");
+      g_signal_connect(refresh_button,"clicked",
+         G_CALLBACK(routing_refresh_clicked),NULL);
+      gtk_flow_box_insert(GTK_FLOW_BOX(tools),refresh_button,-1);
       gtk_box_pack_start(GTK_BOX(routing_page), profiles, FALSE, FALSE, 0);
       gtk_box_pack_start(GTK_BOX(routing_page), tools, FALSE, FALSE, 0);
       graph_profile_refresh(NULL);
@@ -10489,6 +10537,13 @@ static void routing_snapshot_event(const rr_event_message_t *message, void *unus
 }
 
 /* A request can be sent before audio_init() installs the core handler. Never let that leave the routing panel permanently waiting for a reply. */
+static void routing_force_refresh(void) {
+   /* Do not delete live DSP, control instances, or saved placement. Merely
+    * discard the GTK ghost history at the next authoritative snapshot. */
+   graph_force_prune=TRUE;
+   routing_effect_refresh();
+   routing_queue();
+}
 static void routing_queue(void) {
    if (snapshot_waiting && g_get_monotonic_time() - snapshot_sent_at < G_USEC_PER_SEC) {
       return;
