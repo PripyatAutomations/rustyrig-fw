@@ -16,6 +16,8 @@
 #include <rrclient/gtk/gtk.core.h>
 #include <rrclient/database.h>
 #include "gtk.audio-routing.h"
+#include "gtk.soundboard.h"
+#include <rrclient/soundboard.h>
 #include "gtk.canvas-marks.h"
 #include "gtk.floating-panel.h"
 #include "gtk.serial.h"
@@ -7435,6 +7437,12 @@ static void routing_canvas_add_action(GtkMenuItem *item,gpointer unused) {
       routing_add_numeric_control((GtkButton *)item,NULL);
    } else if(!strcmp(kind,"modem")) {
       routing_new_modem((GtkButton *)item,NULL);
+   } else if(!strcmp(kind,"soundboard")) {
+      gtk_soundboard_add();
+      routing_queue();
+   } else if(g_str_has_prefix(kind,"soundboard:")) {
+      unsigned slot=(unsigned)g_ascii_strtoull(kind+11,NULL,10);
+      gtk_soundboard_open(slot,FALSE);
    } else if (g_str_has_prefix(kind,"mixer:")) {
       audio_request_device_mixer(kind+6,NULL,'A');
       routing_queue();
@@ -7521,6 +7529,23 @@ static GtkWidget *routing_add_menu_items(void) {
    routing_add_subitem(menu,"Effect…","effect");
    routing_add_subitem(menu,"Oscillator (I/Q)…","oscillator");
    routing_add_subitem(menu,"Modem…","modem");
+   GtkWidget *audio_item=gtk_menu_item_new_with_label("Audio");
+   GtkWidget *audio_menu=gtk_menu_new();
+   routing_add_subitem(audio_menu,"Soundboard…","soundboard");
+   for(unsigned slot=1;slot<=RR_SOUNDBOARD_MAX;slot++) {
+      char key[96];
+      g_snprintf(key,sizeof(key),"audio.soundboard.%u.enabled",slot);
+      char *enabled=rrclient_database_setting_get(key);
+      if(enabled && !g_ascii_strcasecmp(enabled,"true")) {
+         char *label=g_strdup_printf("Open Soundboard %u",slot);
+         char *action=g_strdup_printf("soundboard:%u",slot);
+         routing_add_subitem(audio_menu,label,action);
+         g_free(label);g_free(action);
+      }
+      g_free(enabled);
+   }
+   gtk_menu_item_set_submenu(GTK_MENU_ITEM(audio_item),audio_menu);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),audio_item);
    GtkWidget *mixers=gtk_menu_item_new_with_label("Mixer");
    GtkWidget *mixer_menu=gtk_menu_new();
    unsigned available=0;
@@ -7871,6 +7896,19 @@ static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, 
       return FALSE;
    }
 
+   if(event->type==GDK_2BUTTON_PRESS && graph_snapshot) {
+      for(guint i=0;i<graph_snapshot->node_count;i++) {
+         const rr_ag_view_node_t *node=&graph_snapshot->nodes[i];
+         if(!g_str_has_prefix(node->id,"soundboard.")) { continue; }
+         double x=routing_node_x(node),y=routing_node_y(node);
+         if(gx>=x+14 && gx<x+RR_GTK_GRAPH_NODE_W-14 &&
+            gy>=y+14 && gy<y+RR_GTK_GRAPH_NODE_H-14) {
+            unsigned slot=(unsigned)g_ascii_strtoull(node->id+11,NULL,10);
+            gtk_soundboard_open(slot,FALSE);
+            return TRUE;
+         }
+      }
+   }
    if (routing_logic_visible && event->type == GDK_2BUTTON_PRESS &&
        rr_logic_canvas_disconnect_at(gx,gy,event)) {
       graph_canvas_update_size();
