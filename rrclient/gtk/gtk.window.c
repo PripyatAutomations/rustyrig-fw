@@ -47,6 +47,7 @@ static unsigned toolbar_action_count;
 static bool toolbar_titles_visible;
 static GtkWidget *toolbar_action_viewport;
 static GtkWidget *panels_button;
+extern void gtk_webcam_show(bool show);
 
 static void toolbar_titles_update(int available) {
    if (!GTK_IS_WIDGET(rr_main_toolbar) || available <= 0) {
@@ -383,11 +384,12 @@ static void main_panel_open_tool(GtkMenuItem *item,gpointer unused) {
    (void)unused;
    const char *action=g_object_get_data(G_OBJECT(item),"rr-panel-id");
    if(!action) { return; }
-   if(!strcmp(action,"help")) { gtk_help_show(); }
+   if(!strcmp(action,"client-help")) { gtk_help_show(); }
    else if(!strcmp(action,"scripts")) { gtk_scripts_open(); }
    else if(!strcmp(action,"scripts-debugger")) { gtk_scripts_debug_open(); }
    else if(!strcmp(action,"serverpick")) { gtk_show_server_chooser(); }
    else if(!strcmp(action,"fm-mode")) { fm_dialog_show(); }
+   else if(!strcmp(action,"webcam")) { gtk_webcam_show(true); }
    else if(!strcmp(action,"explorer")) { event_emit("client.resources.open",NULL,NULL); }
    else if(!strcmp(action,"sdr-directory")) {
       event_emit("client.receiver-directory.show",NULL,NULL);
@@ -408,6 +410,7 @@ static void main_panels_popup(GtkButton *button,gpointer unused) {
    } launchers[]={
       {"audio","Routing / Patchbay",0},
       {"fm-mode","FM Settings",0},
+      {"webcam","Webcam",0},
       {"scripts","Scripts Manager",1},
       {"scripts-debugger","Script Console",1},
       {"serverpick","Server Picker",2},
@@ -415,7 +418,7 @@ static void main_panels_popup(GtkButton *button,gpointer unused) {
       {"sdr-directory","Receiver Directory",3},
       {"client-recordings","Recordings",3},
       {"remote-files","Remote Files",3},
-      {"help","Help",4}
+      {"client-help","Help",4}
    };
    GPtrArray *panels=g_ptr_array_new_with_free_func(main_panel_entry_free);
    rr_floating_panel_foreach(main_panel_collect,panels);
@@ -895,7 +898,7 @@ bool gui_init(void) {
    gtk_widget_set_tooltip_text(panels_button,
       "Browse panels, show or hide them, and move them between docks");
    g_signal_connect(panels_button,"clicked",G_CALLBACK(main_panels_popup),NULL);
-   /* Fixed window controls, from left to right: minimize the main window, temporarily hide floating panels, and quit. Keep all three outside the
+   /* Fixed window controls, from left to right: minimize the main window, browse/manage panels, and quit. Keep all three outside the
     * clipped/scrollable toolbar so the X stays reachable. */
    gtk_box_pack_start(GTK_BOX(toolbar_right), minimize, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(toolbar_right), panels_button, FALSE, FALSE, 0);
