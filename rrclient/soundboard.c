@@ -112,16 +112,21 @@ static void board_persist(rr_board_t *board,const char *field,const char *value)
    board_key(key,sizeof(key),board->info.board,field);
    rrclient_database_setting_set(key,value);
 }
+static gboolean board_supported_audio(const char *path) {
+   const char *dot=path?strrchr(path,'.'):NULL;
+   return dot && (!g_ascii_strcasecmp(dot,".ogg") ||
+                  !g_ascii_strcasecmp(dot,".wav") ||
+                  !g_ascii_strcasecmp(dot,".mp3"));
+}
 static void board_play(rr_board_t *board,unsigned pad) {
    if(!pad || pad>(unsigned)board->info.columns*board->info.rows) { return; }
    char field[40],key[96];
    snprintf(field,sizeof(field),"pad.%u.file",pad);
    board_key(key,sizeof(key),board->info.board,field);
    char *path=rrclient_database_setting_get(key);
-   if(!path || !g_path_is_absolute(path) || !g_file_test(path,G_FILE_TEST_IS_REGULAR) ||
-      !(g_str_has_suffix(path,".ogg") || g_str_has_suffix(path,".wav") ||
-        g_str_has_suffix(path,".mp3") || g_str_has_suffix(path,".OGG") ||
-        g_str_has_suffix(path,".WAV") || g_str_has_suffix(path,".MP3"))) {
+   if(!path || !g_path_is_absolute(path) ||
+      !g_file_test(path,G_FILE_TEST_IS_REGULAR) ||
+      !board_supported_audio(path)) {
       g_free(path);
       return;
    }
@@ -202,7 +207,10 @@ static void board_apply(const rr_soundboard_request_t *req) {
    } else if(req->action=='F') {
       if(req->pad<1 || req->pad>RR_SOUNDBOARD_PADS) { return; }
       if(req->path[0] && (!memchr(req->path,0,sizeof(req->path)) ||
-         !g_path_is_absolute(req->path))) { return; }
+         !g_path_is_absolute(req->path) ||
+         !board_supported_audio(req->path))) {
+         return;
+      }
       char field[40];
       snprintf(field,sizeof(field),"pad.%u.file",req->pad);
       board_persist(board,field,req->path);
