@@ -37,7 +37,7 @@ static const int ima_index[16] = {
     -1,-1,-1,-1,2,4,6,8,-1,-1,-1,-1,2,4,6,8
 };
 typedef struct {
-    int predictor, index, phase;
+    int predictor, index, step, phase;
     unsigned sync, count, sync_bytes;
     uint8_t sync_state[4];
 } owrx_adpcm;
@@ -69,7 +69,10 @@ static void adpcm_reset(owrx_adpcm *d) {
 }
 static int16_t adpcm_sample(owrx_adpcm *d, unsigned nibble) {
     nibble &= 15u;
-    int step=ima_steps[d->index];
+    d->index+=ima_index[nibble];
+    if(d->index<0) { d->index=0; }
+    if(d->index>88) { d->index=88; }
+    int step=d->step;
     int delta=step>>3;
     if(nibble&1u) { delta+=step>>2; }
     if(nibble&2u) { delta+=step>>1; }
@@ -78,9 +81,7 @@ static int16_t adpcm_sample(owrx_adpcm *d, unsigned nibble) {
     d->predictor+=delta;
     if(d->predictor>32767) { d->predictor=32767; }
     if(d->predictor< -32768) { d->predictor=-32768; }
-    d->index+=ima_index[nibble];
-    if(d->index<0) { d->index=0; }
-    if(d->index>88) { d->index=88; }
+    d->step=ima_steps[d->index];
     return (int16_t)d->predictor;
 }
 /* Audio ADPCM has periodic "SYNC" + 16-bit index/predictor state.
@@ -251,14 +252,18 @@ static bool receive_message(struct owrx_receiver *r,const uint8_t *data,size_t s
 }
 static void audio_frame(struct owrx_receiver *r,const uint8_t *data,size_t len) {
     if(!r->configured || !len) { return; }
+    bool emitted=false;
     if(r->compressed_audio) {
         /* Fixed-size chunks avoid unbounded allocation from a remote peer. */
         int16_t pcm[8192];
         while(len) {
             size_t take=len>sizeof(pcm)/4?sizeof(pcm)/4:len;
             size_t count=adpcm_audio(&r->audio,data,take,pcm,8192);
-            if(count && r->host.audio_pcm16) {
-                r->host.audio_pcm16(r->host.user,pcm,count,OWRX_RATE);
+            if(count) {
+                emitted=true;
+                if(r->host.audio_pcm16) {
+                    r->host.audio_pcm16(r->host.user,pcm,count,OWRX_RATE);
+                }
             }
             data+=take;len-=take;
         }
@@ -272,12 +277,14 @@ static void audio_frame(struct owrx_receiver *r,const uint8_t *data,size_t len) 
                 pcm[i]=(int16_t)((uint16_t)data[i*2u] |
                     ((uint16_t)data[i*2u+1u]<<8));
             }
+            emitted=true;
             if(r->host.audio_pcm16) {
                 r->host.audio_pcm16(r->host.user,pcm,samples,OWRX_RATE);
             }
             data+=samples*2u;len-=samples*2u;
         }
     }
+    if(!emitted) { return; }
     r->last_audio=tick();
     if(!r->online) {
         r->online=true;
@@ -306,9 +313,9 @@ static void fft_frame(struct owrx_receiver *r,const uint8_t *data,size_t len) {
             values[count++]=(float)adpcm_sample(&decoder,data[i]&15u)/100.0f;
             values[count++]=(float)adpcm_sample(&decoder,data[i]>>4)/100.0f;
         }
-        if(count<=4u) { return; }
-        memmove(values,values+4,(count-4u)*sizeof(*values));
-        count-=4u;
+        if(count<=10u) { return; }
+        memmove(values,values+10,(count-10u)*sizeof(*values));
+        count-=10u;
     } else {
         if((len&3u) || len/4u>32768u) { return; }
         count=len/4u;
