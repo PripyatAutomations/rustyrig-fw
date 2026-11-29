@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 ui.add(dict {kind="dialog";id="editor";label="Routing block / connections";});
-ui.add(dict {kind="entry";id="kind";parent="editor";label="Type (mixer / oscillator / control / lv2 / modem / gate / constant / sign)";max_length=16;});
+ui.add(dict {kind="entry";id="kind";parent="editor";label="Type (speech / speech-select / control / mixer / oscillator / gate / etc.)";max_length=16;});
 ui.add(dict {kind="entry";id="name";parent="editor";label="Name / speaker sink.client.ID / LV2 factory / modem engine / gate";max_length=95;});
 ui.add(dict {kind="entry";id="source";parent="editor";label="Initial audio source (optional)";max_length=63;});
 ui.add(dict {kind="entry";id="option";parent="editor";label="Modem mode / tones / sign ON BG";max_length=23;});
