@@ -4,6 +4,7 @@ ui.add(dict {kind="dialog";id="sdr-sources";label="Directories shown";});
 ui.add(dict {kind="checkbox";id="kiwi";parent="sdr-sources";label="KiwiSDR";});
 ui.add(dict {kind="checkbox";id="openwebrx";parent="sdr-sources";label="OpenWebRX / OpenWebRX+";});
 ui.add(dict {kind="checkbox";id="manual";parent="sdr-sources";label="Manual / Local";});
+ui.add(dict {kind="checkbox";id="cluster";parent="sdr-sources";label="Cluster (shared receivers)";});
 ui.add(dict {kind="checkbox";id="other";parent="sdr-sources";label="Other providers";});
 ui.add(dict {kind="row";id="actions";parent="sdr-sources";layout="flow";});
 ui.add(dict {kind="button";id="apply";parent="actions";label="Apply";action="apply";});
