@@ -86,7 +86,7 @@ static void board_color(GtkWidget *button,unsigned board,unsigned index) {
       "button.rr-sound-pad {background-image:none;"
       "background-color:rgb(%u,%u,%u);color:#fff;font-weight:bold;"
       "border:1px solid rgba(255,255,255,.35);"
-      "min-height:48px;min-width:64px;}"
+      "min-height:28px;min-width:28px;}"
       "button.rr-sound-pad:hover {background-image:none;"
       "background-color:rgb(%u,%u,%u);}"
       "button.rr-sound-pad:focus {outline:2px solid white;}",
@@ -131,21 +131,11 @@ static void board_choose_color(gtk_soundboard_t *panel,GtkWidget *button,
    g_free(stored);
    gtk_widget_destroy(dialog);
 }
+/* Keep the pad face numeric at every zoom factor. Filenames belong in
+ * tooltips and the searchable settings library, not on the pad itself. */
 static char *board_pad_label(unsigned pad,const char *path) {
-   if(!path || !*path) {
-      return g_strdup_printf("%u\n(empty)",pad);
-   }
-   char *base=g_path_get_basename(path);
-   if(g_utf8_validate(base,-1,NULL) && g_utf8_strlen(base,-1)>14) {
-      char *shortened=g_utf8_substring(base,0,13);
-      char *label=g_strdup_printf("%u\n%s…",pad,shortened);
-      g_free(shortened);
-      g_free(base);
-      return label;
-   }
-   char *label=g_strdup_printf("%u\n%s",pad,base);
-   g_free(base);
-   return label;
+   (void)path;
+   return g_strdup_printf("%u",pad);
 }
 /* The board owns a small searchable list of imported audio files. Import
  * can add many files; each pad still stores exactly one absolute filename. */
@@ -445,7 +435,7 @@ static void board_build_grid(gtk_soundboard_t *panel) {
       gtk_button_set_label(GTK_BUTTON(button),label);
       gtk_widget_set_tooltip_text(button,path && *path?path:
          "Click: play | Right-click: assign file | Hold 1.3s: play until release | Shift-right: color");
-      gtk_widget_set_size_request(button,70,60);
+      gtk_widget_set_size_request(button,30,30);
       gtk_widget_set_hexpand(button,TRUE);
       gtk_widget_set_vexpand(button,TRUE);
       board_color(button,panel->board,i);
@@ -634,8 +624,9 @@ void gtk_soundboard_open(unsigned slot,gboolean create) {
    rr_floating_panel_set_initial_centered(floating,TRUE);
    rr_floating_panel_set_resizable(floating,TRUE);
    rr_floating_panel_set_closable(floating,TRUE);
-   rr_floating_panel_set_dimensions(floating,420,390);
-   rr_floating_panel_reset_saved_size(floating);
+   /* Compact 4x4 grid by default; user resizing and dock zoom remain
+    * independent, with the pad grid consuming available panel space. */
+   rr_floating_panel_set_dimensions(floating,240,260);
    GtkWidget *controls=gtk_soundboard_widget_new(slot);
    if(!controls) {
       open_boards[slot-1]=NULL;
