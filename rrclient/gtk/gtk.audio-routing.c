@@ -7368,6 +7368,11 @@ static gint routing_source_pin_for_link(const rr_ag_view_link_t *link,gint click
       return clicked;
    if(g_str_has_prefix(graph_snapshot->nodes[link->src].id,"osc."))
       return link->src_channels&RR_AG_CHANNEL_RIGHT?1:0;
+   /* For a single mono output the clicked source pin is always 0,
+    * but the independently removable destination may be right-only. */
+   if(link->src_channels==RR_AG_CHANNEL_LEFT &&
+      link->dst_channels==RR_AG_CHANNEL_RIGHT)
+      return 1;
    return clicked;
 }
 static gboolean routing_audio_pin_disconnect(gint hit_source,gint channel,
