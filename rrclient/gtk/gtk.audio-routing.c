@@ -7581,7 +7581,7 @@ static void routing_soundboard_panel(unsigned slot,gboolean create) {
       char value[16];
       g_snprintf(value,sizeof(value),"%u",slot);
       dict_add(payload,"slot",value);
-      event_emit_dict("routing.soundboard.open",NULL,payload);
+      event_emit_dict("soundboard.open",NULL,payload);
       dict_free(payload);
    }
 #else
@@ -7626,6 +7626,8 @@ static void routing_mixer_rate_dialog(void) {
    if(speaker_count>1) {
       gtk_box_pack_start(GTK_BOX(row),gtk_label_new("Speaker:"),FALSE,FALSE,0);
       gtk_box_pack_start(GTK_BOX(row),speakers,FALSE,FALSE,0);
+   } else {
+      g_object_ref_sink(speakers);
    }
    GtkWidget *rates=gtk_combo_box_text_new();
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rates),"16000","16 kHz");
@@ -7650,6 +7652,7 @@ static void routing_mixer_rate_dialog(void) {
       }
    }
    gtk_widget_destroy(dialog);
+   if(speaker_count<=1) { g_object_unref(speakers); }
 }
 static void routing_canvas_add_action(GtkMenuItem *item,gpointer unused) {
    (void)unused;
