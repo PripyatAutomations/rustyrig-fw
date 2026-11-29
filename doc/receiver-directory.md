@@ -203,7 +203,12 @@ Manual Kiwi records use `provider='manual'` and `pinned=1` in
 `receiver_records`, separate from downloaded catalog entries. They are
 automatically added to favorites. Favorited public receivers are also
 persistently pinned. Directory refreshes cannot mark pinned entries deleted;
-the 90-day stale-record purge excludes them. Public favorites can receive
+the 90-day stale-record purge excludes them. If a pinned public favorite
+is absent from a successful upstream refresh, its independent
+`missing_upstream` flag is set. The SDR directory retains the entry, marks
+it **Removed upstream**, and shows an orange warning (orange row background
+in GTK and graphical TUI; orange warning text in scripted TUI).
+The flag clears automatically when a subsequent catalog includes that URL. Public favorites can receive
 updated directory metadata while preserving their favorite status. Manually
 added receiver metadata is preserved even if a public catalog later lists
 the same URL. Unfavoriting a public receiver manually releases its pin;
