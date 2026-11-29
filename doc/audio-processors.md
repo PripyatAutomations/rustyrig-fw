@@ -254,6 +254,47 @@ patchbay nodes. PulseAudio device blocks likewise still need their graph
 instance and picker UI. Do not mistake this algorithm implementation for
 live patchbay integration.
 
+### Inline squelch with optional comfort noise
+
+The DSP also exposes `rr_audio_inline_gate_t` for a single in-path
+processor, sharing `rr_audio_gate_t` with the noise gate and externally
+controlled squelch. It has one PCM input, one PCM output, an optional
+normalized control input, and an opt-in shaped comfort-noise bed.
+
+```text
+Audio source ──> [ Squelch / Noise Gate + optional Comfort Noise ] ──> Mixer
+                         ↑
+                   VAD confidence
+                    (optional)
+```
+
+The control is external when nonnegative; a negative value makes the block
+detect level from its own PCM. Both modes use the **same** attack, release,
+hysteresis, and hang-time envelope. The output crossfades between the input
+stream and shaped noise at the individual PCM-frame level, including when
+source PCM is silent. It does not require running a second audio mixer or
+changing the upstream audio format. CNG is disabled by default and never
+affects PTT. Sample formats and rates are handled by the surrounding
+patchbay engine, not this DSP primitive.
+
+```c
+rr_audio_inline_gate_t processor;
+rr_audio_inline_gate_init(&processor,16000,1,0x12345u);
+rr_audio_squelch_set(&processor.gate,.65f,.45f);
+processor.comfort_enabled=true;
+rr_audio_inline_gate_process(&processor,input,output,frames,confidence);
+```
+
+The same function supports `input == output` and mono or stereo PCM.
+Source/target buffers are normalized floating point, as in the other
+processor helpers. Regression assertions cover the transition from
+audio to CNG and back, comfort-noise disable, and in-place stereo.
+
+**Integration still needed:** create/persist the actual in-path routing
+block with typed audio/control pins and connect the DSP's input and output
+to live graph edges. This C DSP API alone does not create a functioning
+Add-menu item.
+
 ### Comfort noise and squelch
 
 The GTK-independent `rrclient/audio.processors.c` now contains a reusable
