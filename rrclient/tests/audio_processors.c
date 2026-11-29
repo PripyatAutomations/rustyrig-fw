@@ -165,12 +165,92 @@ static void inline_gate_test(void) {
    assert(block.gate.open);
    assert(stereo[958]>.29f && stereo[959]<-.29f);
 }
+static void adaptive_comfort_test(void) {
+   rr_audio_inline_gate_t quiet,loud;
+   rr_audio_inline_gate_init(&quiet,16000,1,0xabc12345u);
+   rr_audio_inline_gate_init(&loud,16000,1,0xabc12345u);
+   rr_audio_squelch_set(&quiet.gate,.6f,.4f);
+   rr_audio_squelch_set(&loud.gate,.6f,.4f);
+   quiet.comfort_enabled=true;
+   loud.comfort_enabled=true;
+   rr_audio_inline_gate_set_adaptive(&quiet,true,15.f);
+   rr_audio_inline_gate_set_adaptive(&loud,true,15.f);
+   float low[320],high[320],out_low[320],out_high[320];
+   for(size_t i=0;i<320;i++) {
+      low[i]=.02f;
+      high[i]=.16f;
+   }
+   for(unsigned n=0;n<30;n++) {
+      rr_audio_inline_gate_process(&quiet,low,out_low,320,.95f);
+      rr_audio_inline_gate_process(&loud,high,out_high,320,.95f);
+   }
+   assert(quiet.recent_valid && loud.recent_valid);
+   assert(rr_audio_inline_gate_recent_db(&loud)>
+          rr_audio_inline_gate_recent_db(&quiet)+17.f);
+   const float held_low=quiet.recent_power;
+   const float held_high=loud.recent_power;
+   for(size_t i=0;i<320;i++) {
+      low[i]=0.f;
+      high[i]=0.f;
+   }
+   for(unsigned n=0;n<35;n++) {
+      rr_audio_inline_gate_process(&quiet,low,out_low,320,0.f);
+      rr_audio_inline_gate_process(&loud,high,out_high,320,0.f);
+   }
+   assert(!quiet.gate.open && !loud.gate.open);
+   assert(fabsf(quiet.recent_power-held_low)<1e-7f);
+   assert(fabsf(loud.recent_power-held_high)<1e-7f);
+   double power_low=0.,power_high=0.;
+   for(size_t i=0;i<320;i++) {
+      power_low+=(double)out_low[i]*out_low[i];
+      power_high+=(double)out_high[i]*out_high[i];
+   }
+   assert(power_low>1e-11);
+   assert(power_high>power_low*10.);
+   assert(power_high<.02);
+   rr_audio_inline_gate_set_adaptive(&quiet,false,15.f);
+   assert(!quiet.comfort_adaptive);
+}
+static void limiter_test(void) {
+   rr_audio_limiter_t limiter;
+   rr_audio_limiter_init(&limiter,48000,2);
+   rr_audio_limiter_set(&limiter,RR_AUDIO_LIMITER,-6.f,100.f);
+   float in[960],out[960];
+   for(size_t i=0;i<480;i++) {
+      in[2*i]=1.5f;
+      in[2*i+1]=-.75f;
+   }
+   rr_audio_limiter_process(&limiter,in,out,480);
+   const float ceiling=powf(10.f,-6.f/20.f);
+   for(size_t i=0;i<960;i++) {
+      assert(isfinite(out[i]) && fabsf(out[i])<=ceiling+1e-6f);
+   }
+   assert(out[958]>0.f && out[959]<0.f);
+   assert(fabsf(out[958]/out[959]+2.f)<.01f);
+   for(size_t i=0;i<960;i++) { in[i]=.05f; }
+   float previous=limiter.gain;
+   rr_audio_limiter_process(&limiter,in,out,480);
+   assert(limiter.gain>previous && limiter.gain<=1.f);
+   rr_audio_limiter_set(&limiter,RR_AUDIO_CLIP_HARD,-6.f,0.f);
+   for(size_t i=0;i<960;i++) { in[i]=(i&1)?-2.f:2.f; }
+   rr_audio_limiter_process(&limiter,in,out,480);
+   assert(fabsf(out[0]-ceiling)<1e-5f);
+   assert(fabsf(out[1]+ceiling)<1e-5f);
+   rr_audio_limiter_set(&limiter,RR_AUDIO_CLIP_SOFT,-6.f,0.f);
+   rr_audio_limiter_process(&limiter,in,out,480);
+   assert(out[0]>0.f && out[0]<ceiling);
+   assert(out[1]<0.f && out[1]>-ceiling);
+   rr_audio_limiter_process(&limiter,in,in,480);
+   assert(isfinite(in[0]) && in[0]<ceiling);
+}
 int main(void) {
    gate_test();
    switch_test();
    speech_test();
    comfort_test();
    inline_gate_test();
+   adaptive_comfort_test();
+   limiter_test();
    puts("PASS: audio gate, external squelch, hysteretic A/B switch, speech levels");
    return 0;
 }
