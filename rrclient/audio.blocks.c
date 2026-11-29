@@ -89,8 +89,10 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       if(!valid_kind(r->kind) || u->info.active) { return; }
       if(!audio_local_rx_start(id)) { return; }
       util_init_slot(slot,r->kind);
-      util_save(slot,"kind",(char[]){r->kind,0});
-      util_save(slot,"route","M");
+      if(r->slot==0 || !r->property[0]) {
+         util_save(slot,"kind",(char[]){r->kind,0});
+         util_save(slot,"route","M");
+      }
    } else if(!u->info.active) {
       return;
    } else if(r->action=='D') {
@@ -98,6 +100,7 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       util_save(slot,"kind","");
       util_save(slot,"input","");
       util_save(slot,"input_b","");
+      util_save(slot,"route","M");
       util_save(slot,"control","");
       memset(u,0,sizeof(*u));
    } else if(r->action=='I' || r->action=='J') {
@@ -109,6 +112,8 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       if(sscanf(r->source,"proc.utility.%u%c",&parent,&extra)==1 &&
          parent>=1 && parent<=RR_AUDIO_UTILITY_MAX &&
          util_reaches(slot,parent,0)) { return; }
+      if(r->source[0] && (!g_utf8_validate(r->source,-1,NULL) ||
+          strlen(r->source)>=64)) { return; }
       char *dest=r->action=='I'?u->info.source_a:u->info.source_b;
       g_strlcpy(dest,r->source,64);
       if(r->action=='J') { u->other_valid=false; }
@@ -121,12 +126,7 @@ static void util_apply(const rr_audio_utility_request_t *r) {
    } else if(r->action=='O') {
       if(!strchr("LRSM",r->route)) { return; }
       /* Generic source registration uses this same PCM hub. */
-      if(!audio_set_rx_stream_route(id,r->route)) {
-         /* A core-only utility may not be handled by the legacy route
-          * dispatcher; use the dedicated utility route adapter. */
-         extern bool audio_utility_set_pcm_route(const char *,char);
-         if(!audio_utility_set_pcm_route(id,r->route)) { return; }
-      }
+      if(!audio_utility_set_pcm_route(id,r->route)) { return; }
       u->info.route=r->route;
       util_save(slot,"route",(char[]){r->route,0});
    } else if(r->action=='P') {
@@ -249,6 +249,9 @@ unsigned rr_audio_utility_feed(const char *source,const int16_t *pcm,size_t fram
          u->other_valid=true;
       }
       if(strcmp(u->info.source_a,source)) { continue; }
+      if(u->info.kind=='W' && u->info.source_b[0] && !u->other_valid) {
+         continue;
+      }
       char id[64];util_id(s,id,sizeof(id));
       util_process(u,id,pcm,frames);
       count++;
@@ -316,7 +319,7 @@ void rr_audio_utility_init(void) {
       char key[96];util_key(key,sizeof(key),slot,"kind");
       char *kind=rrclient_database_setting_get(key);
       if(!kind || !kind[0] || !valid_kind(kind[0])) { g_free(kind);continue; }
-      util_apply(&(rr_audio_utility_request_t){.action='A',.slot=slot,.kind=kind[0]});
+      util_apply(&(rr_audio_utility_request_t){.action='A',.slot=slot,.kind=kind[0],.property="restore"});
       g_free(kind);
       const struct { const char *key;char action; } binds[]={
          {"input",'I'},{"input_b",'J'},{"control",'C'}
