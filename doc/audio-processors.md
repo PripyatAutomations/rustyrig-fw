@@ -679,3 +679,28 @@ Physical devices, receiver streams, server-owned resources, and VAD-derived
 `control.speech.N` outputs cannot be removed independently through the
 generic block menu. Removing a block requests deletion through its existing
 core owner rather than merely hiding the graphic.
+
+### Embeddable soundboard controls and socket geometry
+
+Soundboard controls now expose `gtk_soundboard_widget_new(slot)`, an ordinary
+GTK widget that can be placed in any in-client panel or container. Routing's
+**Open Soundboard** and **Add → Audio → Sources → Soundboard** launch the
+native reusable control in a RustyRig floating/dockable panel rather than a
+separate desktop window or the optional RustyScript example. Each board has a
+user-chosen 1–8-column by 1–8-row layout (up to 64 pads); golden-angle color
+progression gives different pad colors without external assets. Sizes and
+sample paths persist per board; Shift-click selects Ogg/WAV/MP3 files and
+clicking a pad sends a numeric **SELECT** followed by a rising and falling
+**TRIGGER** event to the core soundboard. Audio decoding and PCM routing remain
+core-owned and cannot bypass TX/PTT authorization.
+
+Graph drawing, numeric-wire endpoints, and mouse hit testing use the same
+`rr_gtk_graph_soundboard_ports()` geometry: two inbound sockets inset at
+(10,75) and (10,96), with the mono audio output at (150,75) inside the
+160×112 block. In particular, the displayed SELECT socket is no longer
+positioned separately from its numeric connection endpoint.
+
+The pad widget is a control surface, not a new DSP graph node: multiple GTK
+surfaces can address the same core soundboard slot independently. Other UI
+containers can reuse the exported GTK constructor without duplicating
+playback or file-decoding logic.
