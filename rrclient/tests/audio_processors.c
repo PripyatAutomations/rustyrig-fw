@@ -234,6 +234,37 @@ static void adaptive_comfort_test(void) {
    rr_audio_inline_gate_set_adaptive(&quiet,false,15.f);
    assert(!quiet.comfort_adaptive);
 }
+static void shared_stereo_comfort_test(void) {
+   rr_comfort_noise_t source;
+   rr_comfort_noise_init(&source,16000,2,0x12345678u);
+   rr_comfort_noise_set(&source,-45.f,5.f);
+   float out[640];
+   rr_comfort_noise_process(&source,out,320,true);
+   for(size_t i=0;i<320;i++) {
+      assert(out[2*i]==out[2*i+1]);
+   }
+
+   rr_audio_inline_gate_t block;
+   rr_audio_inline_gate_init(&block,16000,2,0xaabbccdd);
+   rr_audio_gate_set(&block.gate,-36.f,-42.f,5.f,30.f,20.f);
+   rr_audio_inline_gate_set_adaptive(&block,false,15.f);
+   block.comfort_enabled=true;
+   float input[640]={0};
+   for(unsigned n=0;n<30;n++) {
+      rr_audio_inline_gate_process(&block,input,out,320,-1.f);
+   }
+   assert(block.noise.gain>.9f);
+   for(size_t i=0;i<320;i++) {
+      assert(out[2*i]==out[2*i+1]);
+   }
+   for(size_t i=0;i<640;i++) { input[i]=.2f; }
+   for(unsigned n=0;n<15;n++) {
+      rr_audio_inline_gate_process(&block,input,out,320,-1.f);
+   }
+   assert(block.gate.open);
+   assert(block.noise.gain<.01f);
+   assert(fabsf(out[638]-.2f)<.005f);
+}
 static void limiter_test(void) {
    rr_audio_limiter_t limiter;
    rr_audio_limiter_init(&limiter,48000,2);
@@ -273,6 +304,7 @@ int main(void) {
    comfort_test();
    inline_gate_test();
    adaptive_comfort_test();
+   shared_stereo_comfort_test();
    limiter_test();
    puts("PASS: audio gate, external squelch, hysteretic A/B switch, speech levels");
    return 0;
