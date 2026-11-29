@@ -738,11 +738,22 @@ static void sdr_add_action(rrui_form_t *form,const char *id,const char *action,v
    const char *username=rrui_form_value(form,"username");
    const char *password=rrui_form_value(form,"password");
    const char *bridge=rrui_form_value(form,"bridge");
+   const char *driver=rrui_form_value(form,"driver");
+   const char *sdr_profile=rrui_form_value(form,"profile");
    if(!url || strlen(url)>=sizeof(req.url) ||
       (name && strlen(name)>=sizeof(req.name)) ||
       (username && strlen(username)>=sizeof(req.username)) ||
-      (password && strlen(password)>=sizeof(req.password))) {
+      (password && strlen(password)>=sizeof(req.password)) ||
+      (sdr_profile && strlen(sdr_profile)>=sizeof(req.profile))) {
       rrui_form_set_value(form,"message","Invalid URL or field too long.");
+      return;
+   }
+   g_strlcpy(req.driver,driver?driver:"kiwi",sizeof(req.driver));
+   g_strlcpy(req.profile,sdr_profile?sdr_profile:"",sizeof(req.profile));
+   if(!strcmp(req.driver,"openwebrx") &&
+      ((username && *username) || (password && *password))) {
+      rrui_form_set_value(form,"message",
+         "OpenWebRX authentication is not supported; leave Kiwi credentials blank.");
       return;
    }
    req.proxy=bridge && !strcmp(bridge,"remote");
@@ -767,7 +778,7 @@ static void sdr_add_action(rrui_form_t *form,const char *id,const char *action,v
    req.connect=rrui_form_checked(form,"connect");
    if(!receiver_directory_add_manual(&req)) {
       memset(&req,0,sizeof(req));
-      rrui_form_set_value(form,"message","Invalid Kiwi URL or credentials.");
+      rrui_form_set_value(form,"message","Invalid SDR URL, driver, profile or credentials.");
       return;
    }
    bool connected=true;
@@ -776,18 +787,19 @@ static void sdr_add_action(rrui_form_t *form,const char *id,const char *action,v
          connected=rrclient_connection_select(req.proxy_profile) &&
             rrclient_receiver_connect_room_ex(req.url,false,NULL,true);
       } else {
-         connected=rrclient_local_bridge_connect_driver(req.url,"kiwi");
+         connected=rrclient_local_bridge_connect_driver(req.url,req.driver);
       }
    }
    memset(&req,0,sizeof(req));
    sdr_add_close();
-   sdr_notice(connected?"Kiwi SDR added.":"Kiwi SDR added; connection failed.");
+   sdr_notice(connected?"SDR added.":"SDR added; connection failed.");
    sdr_rebuild(true);
 }
 static void sdr_add_open(void) {
    if(sdr_add_form || rrui_tui_modal_active()) { return; }
    const rrclient_ui_required_t required[]={
       {"url",RRUI_ENTRY,false},{"name",RRUI_ENTRY,false},
+      {"driver",RRUI_LIST,false},{"profile",RRUI_ENTRY,false},
       {"username",RRUI_ENTRY,false},{"password",RRUI_ENTRY,true},
       {"bridge",RRUI_LIST,false},{"proxy_server",RRUI_LIST,false},
       {"connect",RRUI_CHECKBOX,false}
@@ -798,6 +810,9 @@ static void sdr_add_open(void) {
       sdr_notice("Add SDR dialog unavailable.");
       return;
    }
+   rrui_form_list_append(sdr_add_form,"driver","kiwi","KiwiSDR");
+   rrui_form_list_append(sdr_add_form,"driver","openwebrx","OpenWebRX / OpenWebRX+");
+   rrui_form_set_value(sdr_add_form,"driver","kiwi");
    rrui_form_list_append(sdr_add_form,"bridge","local","Local rrbridge");
    rrui_form_list_append(sdr_add_form,"bridge","remote","Proxy via rrserver");
    rrui_form_set_value(sdr_add_form,"bridge",
