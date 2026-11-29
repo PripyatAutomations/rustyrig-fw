@@ -2,6 +2,8 @@
 /* Configurable, persistent colored soundboard pads. GTK never decodes audio:
  * one core-domain request plays a file into the board's PCM source. */
 #include "gtk.soundboard.h"
+#include "gtk.floating-panel.h"
+#include "gtk.core.h"
 #include <rrclient/soundboard.h>
 #include <rrclient/database.h>
 #include <glib.h>
@@ -12,9 +14,12 @@
 
 typedef struct {
    unsigned board,columns,rows;
-   GtkWidget *window,*grid,*columns_spin,*rows_spin,*route;
+   GtkWidget *root,*grid,*columns_spin,*rows_spin,*route;
+   RRFloatPanel *floating;
 } gtk_soundboard_t;
-static GtkWidget *open_boards[RR_SOUNDBOARD_MAX];
+static RRFloatPanel *open_boards[RR_SOUNDBOARD_MAX];
+static gtk_soundboard_t *board_ui[RR_SOUNDBOARD_MAX];
+extern GtkWidget *main_window,*main_notebook;
 
 static char *board_setting(unsigned board,const char *field) {
    char key[112];
@@ -32,11 +37,12 @@ static void board_request_simple(unsigned board,char action,unsigned pad) {
                                 .pad=(uint8_t)pad};
    rr_soundboard_request(&req);
 }
-static void board_window_destroy(GtkWidget *widget,gpointer data) {
+static void board_widget_destroy(gpointer data) {
    gtk_soundboard_t *panel=data;
+   if(!panel) { return; }
    if(panel->board && panel->board<=RR_SOUNDBOARD_MAX &&
-      open_boards[panel->board-1]==widget) {
-      open_boards[panel->board-1]=NULL;
+      board_ui[panel->board-1]==panel) {
+      board_ui[panel->board-1]=NULL;
    }
    g_free(panel);
 }
@@ -82,8 +88,9 @@ static char *board_pad_label(unsigned pad,const char *path) {
    return label;
 }
 static void board_choose_file(gtk_soundboard_t *panel,unsigned pad) {
+   GtkWidget *top=gtk_widget_get_toplevel(panel->root);
    GtkWidget *chooser=gtk_file_chooser_dialog_new("Choose sound for pad",
-      GTK_WINDOW(panel->window),GTK_FILE_CHOOSER_ACTION_OPEN,
+      GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,GTK_FILE_CHOOSER_ACTION_OPEN,
       "_Cancel",GTK_RESPONSE_CANCEL,"_Use sound",GTK_RESPONSE_ACCEPT,NULL);
    GtkFileFilter *audio=gtk_file_filter_new();
    gtk_file_filter_set_name(audio,"Audio files (Ogg, WAV, MP3)");
@@ -146,7 +153,17 @@ static gboolean board_pad_press(GtkWidget *widget,GdkEventButton *event,
 static void board_pad_clicked(GtkButton *button,gpointer data) {
    gtk_soundboard_t *panel=data;
    unsigned pad=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(button),"rr-pad"));
-   board_request_simple(panel->board,'P',pad);
+   /* Use the same SELECT + rising TRIGGER interface as a patched
+    * controller. The trailing low edge rearms the next press. */
+   rr_soundboard_request(&(rr_soundboard_request_t){
+      .action='N',.board=(uint8_t)panel->board,.selector=(double)pad
+   });
+   rr_soundboard_request(&(rr_soundboard_request_t){
+      .action='T',.board=(uint8_t)panel->board,.trigger=true
+   });
+   rr_soundboard_request(&(rr_soundboard_request_t){
+      .action='T',.board=(uint8_t)panel->board,.trigger=false
+   });
 }
 static void board_build_grid(gtk_soundboard_t *panel) {
    GList *children=gtk_container_get_children(GTK_CONTAINER(panel->grid));
@@ -198,49 +215,35 @@ static void board_route_changed(GtkComboBox *combo,gpointer data) {
 static void board_remove(GtkButton *button,gpointer data) {
    (void)button;
    gtk_soundboard_t *panel=data;
-   GtkWidget *dialog=gtk_message_dialog_new(GTK_WINDOW(panel->window),
+   GtkWidget *top=gtk_widget_get_toplevel(panel->root);
+   GtkWidget *dialog=gtk_message_dialog_new(
+      GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,
       GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,GTK_MESSAGE_WARNING,
       GTK_BUTTONS_YES_NO,"Remove Soundboard %u from routing?",panel->board);
    gboolean remove=gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_YES;
    gtk_widget_destroy(dialog);
    if(remove) {
       board_request_simple(panel->board,'D',0);
-      gtk_widget_destroy(panel->window);
+      if(panel->floating) {
+         rr_floating_panel_hide(panel->floating);
+      }
    }
 }
-void gtk_soundboard_open(unsigned slot,gboolean create) {
-   if(!slot || slot>RR_SOUNDBOARD_MAX) { return; }
-   if(open_boards[slot-1]) {
-      gtk_window_present(GTK_WINDOW(open_boards[slot-1]));
-      return;
-   }
-   if(!create && !board_is_enabled(slot)) { return; }
-   if(create && board_is_enabled(slot)) { create=FALSE; }
+GtkWidget *gtk_soundboard_widget_new(unsigned slot) {
+   if(!slot || slot>RR_SOUNDBOARD_MAX) { return NULL; }
    gtk_soundboard_t *panel=g_new0(gtk_soundboard_t,1);
    panel->board=slot;
    char *columns=board_setting(slot,"columns");
    char *rows=board_setting(slot,"rows");
    panel->columns=columns?CLAMP(atoi(columns),1,8):4;
    panel->rows=rows?CLAMP(atoi(rows),1,8):4;
-   g_free(columns);g_free(rows);
-   if(create) {
-      rr_soundboard_request_t req={.action='A',.board=slot,
-         .columns=panel->columns,.rows=panel->rows};
-      rr_soundboard_request(&req);
-      char key[96];
-      g_snprintf(key,sizeof(key),"audio.soundboard.%u.enabled",slot);
-      rrclient_database_setting_set(key,"true");
-   }
-   panel->window=gtk_window_new(GTK_WINDOW_TOPLEVEL);
-   open_boards[slot-1]=panel->window;
-   char title[64];
-   g_snprintf(title,sizeof(title),"Soundboard %u",slot);
-   gtk_window_set_title(GTK_WINDOW(panel->window),title);
-   gtk_window_set_default_size(GTK_WINDOW(panel->window),420,390);
-   g_signal_connect(panel->window,"destroy",G_CALLBACK(board_window_destroy),panel);
+   g_free(columns);
+   g_free(rows);
    GtkWidget *outer=gtk_box_new(GTK_ORIENTATION_VERTICAL,6);
+   panel->root=outer;
    gtk_container_set_border_width(GTK_CONTAINER(outer),10);
-   gtk_container_add(GTK_CONTAINER(panel->window),outer);
+   g_object_set_data_full(G_OBJECT(outer),"rr-soundboard-ui",panel,
+                          board_widget_destroy);
    GtkWidget *tools=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
    gtk_box_pack_start(GTK_BOX(outer),tools,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(tools),gtk_label_new("Columns"),FALSE,FALSE,0);
@@ -285,7 +288,59 @@ void gtk_soundboard_open(unsigned slot,gboolean create) {
    gtk_label_set_xalign(GTK_LABEL(hint),0);
    gtk_box_pack_start(GTK_BOX(outer),hint,FALSE,FALSE,0);
    board_build_grid(panel);
-   gtk_widget_show_all(panel->window);
+   return outer;
+}
+void gtk_soundboard_open(unsigned slot,gboolean create) {
+   if(!slot || slot>RR_SOUNDBOARD_MAX) { return; }
+   if(!create && !board_is_enabled(slot)) { return; }
+   if(create && !board_is_enabled(slot)) {
+      char *columns=board_setting(slot,"columns");
+      char *rows=board_setting(slot,"rows");
+      rr_soundboard_request(&(rr_soundboard_request_t){
+         .action='A',.board=(uint8_t)slot,
+         .columns=columns?CLAMP(atoi(columns),1,8):4,
+         .rows=rows?CLAMP(atoi(rows),1,8):4
+      });
+      char key[96];
+      g_snprintf(key,sizeof(key),"audio.soundboard.%u.enabled",slot);
+      rrclient_database_setting_set(key,"true");
+      g_free(columns);
+      g_free(rows);
+   }
+   if(open_boards[slot-1]) {
+      rr_floating_panel_present(open_boards[slot-1]);
+      return;
+   }
+   GtkWidget *overlay=main_window?
+      gtk_bin_get_child(GTK_BIN(main_window)):NULL;
+   if(!GTK_IS_OVERLAY(overlay) || !GTK_IS_NOTEBOOK(main_notebook)) {
+      return;
+   }
+   char title[64];
+   g_snprintf(title,sizeof(title),"Soundboard %u",slot);
+   char id[64];
+   g_snprintf(id,sizeof(id),"soundboard-controls-%u",slot);
+   RRFloatPanel *floating=rr_floating_panel_new(GTK_OVERLAY(overlay),
+      GTK_NOTEBOOK(main_notebook),id,title);
+   if(!floating) { return; }
+   open_boards[slot-1]=floating;
+   rr_floating_panel_set_initial_centered(floating,TRUE);
+   rr_floating_panel_set_resizable(floating,TRUE);
+   rr_floating_panel_set_closable(floating,TRUE);
+   rr_floating_panel_set_dimensions(floating,520,480);
+   GtkWidget *controls=gtk_soundboard_widget_new(slot);
+   if(!controls) {
+      open_boards[slot-1]=NULL;
+      rr_floating_panel_destroy(floating);
+      return;
+   }
+   gtk_soundboard_t *panel=g_object_get_data(G_OBJECT(controls),"rr-soundboard-ui");
+   panel->floating=floating;
+   board_ui[slot-1]=panel;
+   gtk_box_pack_start(GTK_BOX(rr_floating_panel_body(floating)),
+                      controls,TRUE,TRUE,0);
+   gtk_widget_show_all(controls);
+   rr_floating_panel_present(floating);
 }
 void gtk_soundboard_add(void) {
    for(unsigned slot=1;slot<=RR_SOUNDBOARD_MAX;slot++) {
