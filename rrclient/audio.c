@@ -71,6 +71,9 @@ static char mic_tx_target[64] = "auto";
  * This route is core-domain owned, not accessed by the microphone callback. */
 static char mic_tx_channels = 'S';
 static bool primary_capture_running;
+/* The HQ output mixer cannot change sample rate without rebuilding the
+ * entire RX bus. A device-only Apply must not feed it mismatched PCM. */
+static uint32_t active_hq_output_rate;
 /* Secondary physical/synthetic endpoints use stable IDs derived from the
  * PulseAudio device name. A checklist reorder must not renumber graph wires.
  * Additional endpoints remain disconnected until an explicit audio patch
@@ -4350,6 +4353,10 @@ static void audio_devices_apply_core(const rr_event_message_t *message,void *unu
    } else if (ptt_active || rr_local_modem_tx_in_progress()) {
       g_strlcpy(result.status,"Audio devices not changed: release PTT and stop modem TX first",
                 sizeof(result.status));
+   } else if (audio_hq_output_rate()!=active_hq_output_rate) {
+      g_strlcpy(result.status,
+         "Speaker sample-rate change requires restart; devices were not reconfigured",
+         sizeof(result.status));
    } else {
       /* Stop device callbacks before invalidating their stable endpoint
        * records; the individual PCM buses remain alive. */
@@ -4941,7 +4948,8 @@ bool audio_init(void) {
    rx_sink_set_fd(speaker_ok ? fwdsp_processor_dup_input("sink.client.dsp0") : -1);
    /* Start the final sound-card bus first. The 16 kHz radio/AF bus feeds a single stereo 16->HQ converter at its input. HQ demodulators are admitted directly
     * to this bus without first losing bandwidth at 16k. */
-   hq_engine = rr_audio_engine_new_rate(audio_hq_output_rate(), rx_sink_output, NULL);
+   active_hq_output_rate=audio_hq_output_rate();
+   hq_engine = rr_audio_engine_new_rate(active_hq_output_rate, rx_sink_output, NULL);
    const rr_pcm_stream_format_t low_bus_format = {
       16000, 2, RR_PCM_S16LE
    };
