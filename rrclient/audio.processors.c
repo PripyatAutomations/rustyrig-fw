@@ -152,12 +152,13 @@ void rr_comfort_noise_process(rr_comfort_noise_t *noise,float *out,
       noise->gain+=((enabled?1.f:0.f)-noise->gain)*step;
       /* Fade gain is already bounded by a first order envelope. */
       noise->gain=bounded(noise->gain,0.f,1.f);
+      /* One shaped frame is reused for both channels and all fanouts. */
+      float white=(float)((comfort_next(noise)>>8)*(1.0/8388608.0)-1.0);
+      noise->lowpass[0]+=.18f*(white-noise->lowpass[0]);
+      noise->dc[0]+=.002f*(noise->lowpass[0]-noise->dc[0]);
       for(unsigned ch=0;ch<noise->channels;ch++) {
-         float white=(float)((comfort_next(noise)>>8)*(1.0/8388608.0)-1.0);
-         noise->lowpass[ch]+=.18f*(white-noise->lowpass[ch]);
-         noise->dc[ch]+=.002f*(noise->lowpass[ch]-noise->dc[ch]);
          out[i*noise->channels+ch]=
-            (noise->lowpass[ch]-noise->dc[ch])*amplitude*noise->gain;
+            (noise->lowpass[0]-noise->dc[0])*amplitude*noise->gain;
       }
    }
 }
@@ -173,10 +174,11 @@ void rr_audio_squelch_comfort(rr_comfort_noise_t *noise,const rr_audio_gate_t *g
       float target=(enabled && !gate->open)?1.f:0.f;
       noise->gain+=(target-noise->gain)*step;
       noise->gain=bounded(noise->gain,0.f,1.f);
+      /* One shaped frame is reused for both channels and all fanouts. */
+      float white=(float)((comfort_next(noise)>>8)*(1.0/8388608.0)-1.0);
+      noise->lowpass[0]+=.18f*(white-noise->lowpass[0]);
+      noise->dc[0]+=.002f*(noise->lowpass[0]-noise->dc[0]);
       for(unsigned ch=0;ch<noise->channels;ch++) {
-         float white=(float)((comfort_next(noise)>>8)*(1.0/8388608.0)-1.0);
-         noise->lowpass[ch]+=.18f*(white-noise->lowpass[ch]);
-         noise->dc[ch]+=.002f*(noise->lowpass[ch]-noise->dc[ch]);
          pcm[i*noise->channels+ch]+=(noise->lowpass[ch]-noise->dc[ch])*
                                     amplitude*noise->gain;
       }
@@ -264,12 +266,13 @@ void rr_audio_inline_gate_process(rr_audio_inline_gate_t *block,
       float target=block->comfort_enabled?(1.f-gain):0.f;
       noise->gain+=(target-noise->gain)*fade;
       noise->gain=bounded(noise->gain,0.f,1.f);
+      /* Linked stereo uses the same generated bed for left and right. */
+      float white=(float)((comfort_next(noise)>>8)*(1.0/8388608.0)-1.0);
+      noise->lowpass[0]+=.18f*(white-noise->lowpass[0]);
+      noise->dc[0]+=.002f*(noise->lowpass[0]-noise->dc[0]);
       for(unsigned ch=0;ch<g->channels;ch++) {
          float input=in[base+ch];
-         float white=(float)((comfort_next(noise)>>8)*(1.0/8388608.0)-1.0);
-         noise->lowpass[ch]+=.18f*(white-noise->lowpass[ch]);
-         noise->dc[ch]+=.002f*(noise->lowpass[ch]-noise->dc[ch]);
-         float bed=(noise->lowpass[ch]-noise->dc[ch])*amplitude*noise->gain;
+         float bed=(noise->lowpass[0]-noise->dc[0])*amplitude*noise->gain;
          out[base+ch]=(isfinite(input)?input:0.f)*gain+bed;
       }
    }
