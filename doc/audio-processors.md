@@ -704,3 +704,8 @@ The pad widget is a control surface, not a new DSP graph node: multiple GTK
 surfaces can address the same core soundboard slot independently. Other UI
 containers can reuse the exported GTK constructor without duplicating
 playback or file-decoding logic.
+
+The grid stretches uniformly with the panel. Each pad starts with a
+deterministic distinct hue; **right-click** a pad to choose an individual
+color, persisted as `audio.soundboard.N.pad.P.color`. The selector remains
+responsive after a 3×3, 4×4 or other supported dimension change.
