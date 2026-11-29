@@ -1443,9 +1443,11 @@ rr_server_rig_t *rrserver_bridge_for_sdr_room(const char *room) {
    return NULL;
 }
 
-/* The first supported endpoint provider is Kiwi. Keep request policy and lifecycle generic so further bridge drivers can supply endpoint parsers. */
-static bool websdr_endpoint(const char *driver, const char *url, char **host, unsigned *port) {
-   if (!driver || strcmp(driver, "kiwi") || !url || strlen(url) > 512) {
+/* Only explicitly supported receive-only drivers may create upstream endpoints. */
+static bool websdr_endpoint(const char *driver, const char *url,
+                            char **host, unsigned *port, bool *secure) {
+   if (!driver || (strcmp(driver,"kiwi") && strcmp(driver,"openwebrx")) ||
+       !url || strlen(url) > 512) {
       return false;
    }
    GUri *uri = g_uri_parse(url, G_URI_FLAGS_NONE, NULL);
@@ -1454,7 +1456,10 @@ static bool websdr_endpoint(const char *driver, const char *url, char **host, un
       return false;
    }
    const char *name = g_uri_get_host(uri), *scheme = g_uri_get_scheme(uri), *path = g_uri_get_path(uri);
-   bool ok = scheme && !strcmp(scheme, "http") && name && *name && strlen(name) <= 253 &&
+   bool tls=scheme && !strcmp(scheme,"https");
+   bool ok = scheme && (!strcmp(scheme, "http") ||
+      (!strcmp(driver,"openwebrx") && tls)) &&
+      name && *name && strlen(name) <= 253 &&
       !g_uri_get_userinfo(uri) && !g_uri_get_query(uri) && !g_uri_get_fragment(uri) && (!path || !*path || !strcmp(path, "/"));
 
    for (const char *p = name ; ok && p && *p ; p++) {
@@ -1464,20 +1469,22 @@ static bool websdr_endpoint(const char *driver, const char *url, char **host, un
    int number = g_uri_get_port(uri);
 
    if (number == -1) {
-      number = 80;
+      number = tls ? 443 : 80;
    }
    ok = ok && number > 0 && number <= 65535;
 
    if (ok) {
       *host = g_ascii_strdown(name, -1);
       *port = number;
+      *secure = tls;
    }
    g_uri_unref(uri);
 
    return ok;
 }
 
-static struct bridge_child *websdr_find(const char *driver, const char *host, unsigned port) {
+static struct bridge_child *websdr_find(const char *driver,const char *host,
+                                        unsigned port,bool secure,const char *profile) {
    for (struct bridge_child *b = children ; b ; b = b->next) {
       const char *name = rrp_bridge_config_get(b->name, "host"), *number = rrp_bridge_config_get(b->name, "port");
 
@@ -1490,7 +1497,13 @@ static struct bridge_child *websdr_find(const char *driver, const char *host, un
       }
       unsigned configured = number ? strtoul(number, NULL, 10) : 8073;
 
-      if (!strcmp(b->driver, driver) && name && !g_ascii_strcasecmp(name, host) && configured == port) {
+      const char *tls=rrp_bridge_config_get(b->name,"secure");
+      const char *configured_profile=rrp_bridge_config_get(b->name,"profile");
+      bool is_secure=tls && (!strcasecmp(tls,"true") || !strcmp(tls,"1"));
+      if (!strcmp(b->driver, driver) && name && !g_ascii_strcasecmp(name, host) &&
+          configured == port && secure==is_secure &&
+          !g_strcmp0(configured_profile?configured_profile:"",
+                     profile?profile:"")) {
          return b;
       }
    }
