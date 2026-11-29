@@ -305,6 +305,10 @@ static gboolean noise_tick(gpointer unused) {
 }
 void rr_audio_utility_publish(rr_audio_graph_t *graph) {
    if(!graph) { return; }
+   /* First register every processor in its actual kind. Registering
+    * external source references before all processors exist could create
+    * a fake SOURCE node for a downstream processor connected to an
+    * upstream utility whose slot happens to appear later. */
    for(unsigned slot=1;slot<=RR_AUDIO_UTILITY_MAX;slot++) {
       utility_t *u=&utilities[slot-1];
       if(!u->info.active) { continue; }
@@ -312,30 +316,32 @@ void rr_audio_utility_publish(rr_audio_graph_t *graph) {
       if(!rr_audio_graph_add_node(graph,id,RR_AG_PROCESSOR)) { continue; }
       rr_audio_graph_set_health(graph,id,RR_AG_HEALTHY);
       rr_audio_graph_set_route(graph,id,u->info.route);
+      if(u->info.kind=='V') {
+         char score[64];
+         g_snprintf(score,sizeof(score),"control.speech.%u",slot);
+         rr_audio_graph_add_node(graph,score,RR_AG_SOURCE);
+         rr_audio_graph_set_health(graph,score,RR_AG_HEALTHY);
+      }
+   }
+   for(unsigned slot=1;slot<=RR_AUDIO_UTILITY_MAX;slot++) {
+      utility_t *u=&utilities[slot-1];
+      if(!u->info.active) { continue; }
+      char id[64];util_id(slot,id,sizeof(id));
       if(u->info.source_a[0]) {
-         rr_audio_graph_add_node(graph,u->info.source_a,RR_AG_SOURCE);
          rr_audio_graph_add_port_link(graph,u->info.source_a,id,
             RR_AG_NORMAL,RR_AG_CHANNEL_LEFT,RR_AG_CHANNEL_LEFT);
       }
       if(u->info.source_b[0]) {
-         rr_audio_graph_add_node(graph,u->info.source_b,RR_AG_SOURCE);
          rr_audio_graph_add_port_link(graph,u->info.source_b,id,
             RR_AG_NORMAL,RR_AG_CHANNEL_LEFT,RR_AG_CHANNEL_RIGHT);
       }
       if(u->info.control[0]) {
-         rr_audio_graph_add_node(graph,u->info.control,RR_AG_SOURCE);
          rr_audio_graph_add_numeric_link(graph,u->info.control,id,0);
       }
       if(u->info.route!='M') {
          rr_audio_graph_add_channel_link(graph,id,"rx.mix",RR_AG_NORMAL,
             u->info.route=='L'?RR_AG_CHANNEL_LEFT:
             u->info.route=='R'?RR_AG_CHANNEL_RIGHT:RR_AG_CHANNEL_STEREO);
-      }
-      if(u->info.kind=='V') {
-         char score[64];
-         g_snprintf(score,sizeof(score),"control.speech.%u",slot);
-         rr_audio_graph_add_node(graph,score,RR_AG_SOURCE);
-         rr_audio_graph_set_health(graph,score,RR_AG_HEALTHY);
       }
    }
 }
