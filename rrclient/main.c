@@ -2390,6 +2390,7 @@ int main(int argc, char *argv[]) {
    // -s overrides server.auto-connect so we connect to the given profile on start
    if (autoconnect_server) {
       dict_add(cfg, "server.auto-connect", autoconnect_server);
+      dict_add(cfg, "server.auto-connect.cli-override", "true");
       free((void *)autoconnect_server);
       autoconnect_server = NULL;
    }
