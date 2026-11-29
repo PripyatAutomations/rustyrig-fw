@@ -19,6 +19,7 @@
 #include "gtk.audio-routing.h"
 #include "gtk.soundboard.h"
 #include <rrclient/soundboard.h>
+#include <rrclient/audio.blocks.h>
 #include "gtk.canvas-marks.h"
 #include "gtk.floating-panel.h"
 #include "gtk.serial.h"
@@ -2639,6 +2640,17 @@ static gint soundboard_trigger_hit(double x,double y) {
    }
    return -1;
 }
+static const rr_gtk_graph_port_t utility_graph_ports[]={
+   {"IN",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,0.,50.},
+   {"CTRL",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,0.,83.},
+   {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,160.,65.}
+};
+static const rr_gtk_graph_port_t utility_switch_ports[]={
+   {"A",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,0.,40.},
+   {"B",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,0.,65.},
+   {"SELECT",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,0.,88.},
+   {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,160.,65.}
+};
 static const rr_gtk_graph_port_t soundboard_graph_ports[]={
    {"SELECT",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,0.,55.},
    {"TRIGGER",RR_GTK_GRAPH_SIGNAL_BOOLEAN,FALSE,0.,85.},
@@ -2725,6 +2737,17 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
             && g_str_has_suffix(n->id, ".tx"), .ptt_input = g_str_has_prefix(n->id, "rig.") && (g_str_has_suffix(n->id, ".tx")
             || !strcmp(n->id, "rig.sink")), .fwdsp = (n->type == RR_AG_SINK && !strcmp(n->id, "sink.client.dsp0")) || g_str_has_prefix(n->id, "proc.lv2.")
       };
+      if(g_str_has_prefix(n->id,"proc.utility.")) {
+         nodes[i].shape=RR_GTK_GRAPH_SHAPE_UTILITY;
+         nodes[i].ports=utility_graph_ports;
+         nodes[i].port_count=G_N_ELEMENTS(utility_graph_ports);
+         if(!strcmp(n->rig,"A/B Switch")) {
+            nodes[i].ports=utility_switch_ports;
+            nodes[i].port_count=G_N_ELEMENTS(utility_switch_ports);
+         }
+         nodes[i].stereo_pins=FALSE;
+         nodes[i].gain_pins=FALSE;
+      }
       if(g_str_has_prefix(n->id,"soundboard.")) {
          nodes[i].shape=RR_GTK_GRAPH_SHAPE_UTILITY;
          nodes[i].ports=soundboard_graph_ports;
@@ -7654,6 +7677,159 @@ static void routing_mixer_rate_dialog(void) {
    gtk_widget_destroy(dialog);
    if(speaker_count<=1) { g_object_unref(speakers); }
 }
+/* Utility blocks use a regular core event request. A selected PCM source
+ * is connected at creation; unlike cosmetic graph nodes the source PCM
+ * travels through the actual utility DSP host. This dialog also edits an
+ * existing block without changing its stable routing identity. */
+static gboolean routing_utility_dialog(char kind,unsigned existing) {
+   if(!strchr("GSLVNW",kind)) { return FALSE; }
+   GtkWidget *parent=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
+   const char *name=kind=='G'?"Noise Gate":kind=='S'?"Squelch + CNG":
+      kind=='L'?"Limiter":kind=='V'?"Speech Gate":
+      kind=='N'?"Comfort Noise":"A/B Switch";
+   char *title=g_strdup_printf("%s %s",existing?"Configure":"Add",name);
+   GtkWidget *dialog=gtk_dialog_new_with_buttons(title,
+      parent&&GTK_IS_WINDOW(parent)?GTK_WINDOW(parent):NULL,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Cancel",GTK_RESPONSE_CANCEL,existing?"_Apply":"_Add",
+      GTK_RESPONSE_ACCEPT,NULL);
+   g_free(title);
+   GtkWidget *body=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   GtkWidget *grid=gtk_grid_new();
+   gtk_grid_set_row_spacing(GTK_GRID(grid),8);
+   gtk_grid_set_column_spacing(GTK_GRID(grid),10);
+   gtk_container_set_border_width(GTK_CONTAINER(grid),12);
+   gtk_box_pack_start(GTK_BOX(body),grid,FALSE,FALSE,0);
+   GtkWidget *source=gtk_combo_box_text_new_with_entry();
+   GtkWidget *second=gtk_combo_box_text_new_with_entry();
+   GtkWidget *control=gtk_combo_box_text_new_with_entry();
+   GtkWidget *output=gtk_combo_box_text_new();
+   GtkWidget *level=gtk_spin_button_new_with_range(-80.,0.,1.);
+   GtkWidget *comfort=gtk_check_button_new_with_label("Generate comfort noise when closed");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(output),"M","Muted (default)");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(output),"S","RX stereo");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(output),"L","RX left");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(output),"R","RX right");
+   gtk_combo_box_set_active_id(GTK_COMBO_BOX(output),"M");
+   for(unsigned i=0;graph_snapshot && i<graph_snapshot->node_count;i++) {
+      const rr_ag_view_node_t *n=&graph_snapshot->nodes[i];
+      if(n->type==RR_AG_SOURCE && !n->read_only &&
+         !g_str_has_prefix(n->id,"control.") &&
+         !g_str_has_prefix(n->id,"proc.utility.")) {
+         gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(source),n->id);
+         gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(second),n->id);
+      }
+      if(g_str_has_prefix(n->id,"control.")) {
+         gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(control),n->id);
+      }
+   }
+   char stored_a[64]="",stored_b[64]="",stored_control[64]="";
+   if(existing) {
+      rr_audio_utility_info_t info;
+      if(rr_audio_utility_get(existing,&info)) {
+         g_strlcpy(stored_a,info.source_a,sizeof(stored_a));
+         g_strlcpy(stored_b,info.source_b,sizeof(stored_b));
+         g_strlcpy(stored_control,info.control,sizeof(stored_control));
+         char route[2]={info.route,0};
+         gtk_combo_box_set_active_id(GTK_COMBO_BOX(output),route);
+         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(comfort),info.comfort);
+         gtk_spin_button_set_value(GTK_SPIN_BUTTON(level),
+            kind=='L'?(info.threshold==0.f?-1.f:info.threshold):
+            kind=='N'?info.value:info.threshold);
+      }
+   } else {
+      gtk_spin_button_set_value(GTK_SPIN_BUTTON(level),
+         kind=='L'?-1.:kind=='N'?-48.:-36.);
+   }
+   gtk_entry_set_text(GTK_ENTRY(gtk_bin_get_child(GTK_BIN(source))),stored_a);
+   gtk_entry_set_text(GTK_ENTRY(gtk_bin_get_child(GTK_BIN(second))),stored_b);
+   gtk_entry_set_text(GTK_ENTRY(gtk_bin_get_child(GTK_BIN(control))),stored_control);
+   unsigned row=0;
+   if(kind!='N') {
+      gtk_grid_attach(GTK_GRID(grid),gtk_label_new(kind=='W'?"Audio A:":"Audio source:"),0,row,1,1);
+      gtk_grid_attach(GTK_GRID(grid),source,1,row++,1,1);
+      if(kind=='W') {
+         gtk_grid_attach(GTK_GRID(grid),gtk_label_new("Audio B:"),0,row,1,1);
+         gtk_grid_attach(GTK_GRID(grid),second,1,row++,1,1);
+      }
+   }
+   if(kind=='W'||kind=='S'||kind=='N') {
+      gtk_grid_attach(GTK_GRID(grid),gtk_label_new("Control source (optional):"),0,row,1,1);
+      gtk_grid_attach(GTK_GRID(grid),control,1,row++,1,1);
+   }
+   if(kind=='G'||kind=='S'||kind=='L'||kind=='N') {
+      gtk_grid_attach(GTK_GRID(grid),gtk_label_new(
+         kind=='L'?"Peak ceiling (dBFS):":kind=='N'?"Noise level (dBFS):":"Gate threshold (dBFS):"),0,row,1,1);
+      gtk_grid_attach(GTK_GRID(grid),level,1,row++,1,1);
+   }
+   if(kind=='G'||kind=='S') {
+      gtk_grid_attach(GTK_GRID(grid),comfort,0,row++,2,1);
+   }
+   gtk_grid_attach(GTK_GRID(grid),gtk_label_new("Audio output:"),0,row,1,1);
+   gtk_grid_attach(GTK_GRID(grid),output,1,row++,1,1);
+   GtkWidget *note=gtk_label_new("DSP input clock: 16 kHz mono. No implicit TX or PTT.");
+   gtk_grid_attach(GTK_GRID(grid),note,0,row,2,1);
+   gtk_widget_show_all(body);
+   gboolean ok=gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT;
+   if(ok) {
+      unsigned slot=existing;
+      if(!slot) {
+         for(unsigned i=1;i<=RR_AUDIO_UTILITY_MAX;i++) {
+            char key[96];g_snprintf(key,sizeof(key),"audio.utility.%u.kind",i);
+            char *used=rrclient_database_setting_get(key);
+            gboolean occupied=used&&*used;
+            g_free(used);
+            if(!occupied) { slot=i;break; }
+         }
+      }
+      if(slot) {
+         if(!existing) {
+            rr_audio_utility_request(&(rr_audio_utility_request_t){
+               .action='A',.kind=kind,.slot=slot
+            });
+         }
+         GtkWidget *w=gtk_bin_get_child(GTK_BIN(source));
+         const char *a=gtk_entry_get_text(GTK_ENTRY(w));
+         if(kind!='N') {
+            rr_audio_utility_request_t req={.action='I',.slot=slot};
+            g_strlcpy(req.source,a,sizeof(req.source));
+            rr_audio_utility_request(&req);
+         }
+         if(kind=='W') {
+            rr_audio_utility_request_t req={.action='J',.slot=slot};
+            g_strlcpy(req.source,gtk_entry_get_text(GTK_ENTRY(
+               gtk_bin_get_child(GTK_BIN(second)))),sizeof(req.source));
+            rr_audio_utility_request(&req);
+         }
+         if(kind=='W'||kind=='S'||kind=='N') {
+            rr_audio_utility_request_t req={.action='C',.slot=slot};
+            g_strlcpy(req.source,gtk_entry_get_text(GTK_ENTRY(
+               gtk_bin_get_child(GTK_BIN(control)))),sizeof(req.source));
+            rr_audio_utility_request(&req);
+         }
+         if(kind=='G'||kind=='S'||kind=='L'||kind=='N') {
+            rr_audio_utility_request_t req={.action='P',.slot=slot,
+               .value=(float)gtk_spin_button_get_value(GTK_SPIN_BUTTON(level))};
+            g_strlcpy(req.property,kind=='L'?"ceiling":
+               kind=='N'?"level":"threshold",sizeof(req.property));
+            rr_audio_utility_request(&req);
+         }
+         if(kind=='G'||kind=='S') {
+            rr_audio_utility_request_t req={.action='P',.slot=slot,
+               .value=gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(comfort))?1.f:0.f};
+            g_strlcpy(req.property,"comfort",sizeof(req.property));
+            rr_audio_utility_request(&req);
+         }
+         const char *route=gtk_combo_box_get_active_id(GTK_COMBO_BOX(output));
+         rr_audio_utility_request(&(rr_audio_utility_request_t){
+            .action='O',.slot=slot,.route=route&&*route?*route:'M'
+         });
+         routing_queue();
+      }
+   }
+   gtk_widget_destroy(dialog);
+   return ok;
+}
 static void routing_canvas_add_action(GtkMenuItem *item,gpointer unused) {
    (void)unused;
    const char *kind=g_object_get_data(G_OBJECT(item),"routing-create");
@@ -7669,6 +7845,8 @@ static void routing_canvas_add_action(GtkMenuItem *item,gpointer unused) {
       routing_add_numeric_control((GtkButton *)item,NULL);
    } else if(!strcmp(kind,"modem")) {
       routing_new_modem((GtkButton *)item,NULL);
+   } else if(g_str_has_prefix(kind,"utility:")) {
+      routing_utility_dialog(kind[8],0);
    } else if(!strcmp(kind,"soundboard")) {
       unsigned slot=0;
       for(unsigned i=1;i<=RR_SOUNDBOARD_MAX;i++) {
@@ -7777,6 +7955,12 @@ static GtkWidget *routing_add_menu_items(void) {
    routing_add_subitem(menu,"Modem…","modem");
    GtkWidget *audio_item=gtk_menu_item_new_with_label("Audio");
    GtkWidget *audio_menu=gtk_menu_new();
+   routing_add_subitem(audio_menu,"Noise Gate…","utility:G");
+   routing_add_subitem(audio_menu,"Squelch / Comfort Noise…","utility:S");
+   routing_add_subitem(audio_menu,"Speech Gate…","utility:V");
+   routing_add_subitem(audio_menu,"Comfort Noise…","utility:N");
+   routing_add_subitem(audio_menu,"Limiter / Clipper…","utility:L");
+   routing_add_subitem(audio_menu,"A/B Switch…","utility:W");
    routing_add_subitem(audio_menu,"Soundboard…","soundboard");
    for(unsigned slot=1;slot<=RR_SOUNDBOARD_MAX;slot++) {
       char key[96];
