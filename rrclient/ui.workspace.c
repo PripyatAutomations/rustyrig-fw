@@ -223,7 +223,7 @@ static const rr_ag_view_node_t *patch_node(const char *id){
 /* Stable named ports; signal compatibility is independent of channel index. */
 enum { PATCH_AUDIO=1, PATCH_NUMBER, PATCH_BOOLEAN, PATCH_SERIAL };
 enum { PIN_IN_L, PIN_IN_R, PIN_OUT_L, PIN_OUT_R, PIN_FREQ, PIN_LEVEL,
-       PIN_WAVE, PIN_VALUE, PIN_PTT_IN, PIN_PTT_OUT, PIN_GATE_A, PIN_GATE_B, PIN_GATE_C, PIN_GATE_D, PIN_SERIAL_RX, PIN_SERIAL_TX, PIN_THRESHOLD, PIN_COUNT };
+       PIN_WAVE, PIN_VALUE, PIN_PTT_IN, PIN_PTT_OUT, PIN_GATE_A, PIN_GATE_B, PIN_GATE_C, PIN_GATE_D, PIN_SERIAL_RX, PIN_SERIAL_TX, PIN_THRESHOLD, PIN_COS_OUT, PIN_COUNT };
 static const rrui_pin_t patch_ports[PIN_COUNT]={
    {"in_l",PATCH_AUDIO,RRUI_PIN_INPUT,RRUI_PIN_LEFT,1./(PATCH_H-1)},
    {"in_r",PATCH_AUDIO,RRUI_PIN_INPUT,RRUI_PIN_LEFT,2./(PATCH_H-1)},
@@ -241,7 +241,8 @@ static const rrui_pin_t patch_ports[PIN_COUNT]={
    {"in_d",PATCH_BOOLEAN,RRUI_PIN_INPUT,RRUI_PIN_LEFT,4./(PATCH_H-1)},
    {"serial_rx",PATCH_SERIAL,RRUI_PIN_INPUT,RRUI_PIN_LEFT,4./(PATCH_H-1)},
    {"serial_tx",PATCH_SERIAL,RRUI_PIN_OUTPUT,RRUI_PIN_RIGHT,4./(PATCH_H-1)},
-   {"threshold",PATCH_NUMBER,RRUI_PIN_INPUT,RRUI_PIN_LEFT,3./(PATCH_H-1)}
+   {"threshold",PATCH_NUMBER,RRUI_PIN_INPUT,RRUI_PIN_LEFT,3./(PATCH_H-1)},
+   {"cos",PATCH_BOOLEAN,RRUI_PIN_OUTPUT,RRUI_PIN_RIGHT,4./(PATCH_H-1)}
 };
 static bool patch_output(int pin){
    return pin>=0 && pin<PIN_COUNT && patch_ports[pin].direction==RRUI_PIN_OUTPUT;
@@ -277,6 +278,7 @@ static bool patch_pin_valid(const rr_ag_view_node_t *n,int pin){
       rr_audio_utility_info_t u;
       if(!rr_audio_utility_get(util_slot,&u)) { return false; }
       return pin==PIN_OUT_L || (pin==PIN_VALUE && u.kind=='V') ||
+         (pin==PIN_COS_OUT && u.kind=='V') ||
          (pin==PIN_IN_L && u.kind!='N') ||
          (pin==PIN_IN_R && u.kind=='W') ||
          (pin==PIN_FREQ && (u.kind=='S'||u.kind=='W'||u.kind=='N'||u.kind=='C')) ||
@@ -1016,6 +1018,13 @@ static bool patch_connect(const char *source,const char *target,int out,int in){
    if (patch_ports[out].type==PATCH_BOOLEAN) {
       gate_view_t *gate=rr_logic_find(target);
       if (gate && (in>=PIN_GATE_A || (gate->sign && in==PIN_PTT_IN))) {
+         if(out==PIN_COS_OUT) {
+            unsigned speech=patch_slot(source,"proc.utility.%u%n",
+                                       RR_AUDIO_UTILITY_MAX);
+            rr_audio_utility_info_t info;
+            if(!speech || !rr_audio_utility_get(speech,&info) ||
+               info.kind!='V') { return false; }
+         }
          char id[64];g_strlcpy(id,source,sizeof(id));
          if (!rr_logic_find(source) && g_str_has_prefix(source,"modem") && g_str_has_suffix(source,".tx")) {
             char *suffix=strrchr(id,'.');if (suffix) { strcpy(suffix,".ptt"); }
