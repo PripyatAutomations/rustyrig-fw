@@ -56,6 +56,27 @@ bool rr_audio_engine_osc_render_dual(rr_audio_engine_t *engine,unsigned slot,
 bool rr_audio_engine_osc_render(rr_audio_engine_t *engine,unsigned slot,
                                 int16_t *iq,size_t frames);
 
+/* Physical speaker fanout at the native HQ device clock. Each edge picks
+ * one channel of an existing PCM source and one physical sink channel. The
+ * operation never resamples or mutates its sources. Stereo sources may fan
+ * out into any independent 4/6/8-channel sink (FL/FR/FC/LFE/RL/RR/SL/SR
+ * in GStreamer canonical channel order). The caller owns its clock and
+ * provides fully populated, same-rate frames from the graph scheduler. */
+#define RR_AUDIO_MAX_DEVICE_CHANNELS 8u
+typedef struct {
+   const int16_t *pcm;       /* Interleaved source, frames * source_channels */
+   unsigned source_channels; /* 1 or 2 */
+   unsigned source_channel;  /* 0-based index in source */
+   unsigned sink_channel;    /* 0-based physical output channel */
+   unsigned gain_percent;    /* 0..200, per edge */
+} rr_audio_channel_edge_t;
+/* Validates all edges before touching destination. Sums with saturation,
+ * including multiple sources into one sink channel, and silences unconnected
+ * channels. The output must not alias any source. Returns false on bad topology. */
+bool rr_audio_channels_mix_s16(int16_t *output,size_t frames,
+                               unsigned sink_channels,
+                               const rr_audio_channel_edge_t *edges,
+                               size_t edge_count);
 typedef void (*rr_audio_output_fn)(const int16_t *stereo, size_t frames, void *user);
 typedef struct {
    uint64_t blocks, late_ticks, max_late_us, skipped_blocks;
