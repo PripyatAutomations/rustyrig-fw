@@ -631,6 +631,25 @@ RF/DDS backend must use explicit hardware output types, authorization and
 TX interlocks rather than pretending RF hardware is a client audio bus.
 
 
+## Pulse card profiles and channel layouts
+
+Config → Audio Devices now groups the selected physical Pulse/PipeWire
+capture/playback endpoints with an adjacent card-profile dropdown, enabled
+only when that endpoint is checked. The choices come from libpulse card
+profiles, not a static list of stereo/5.1 layouts. Capture and playback
+entries belonging to the same card keep their choice synchronized. The
+profile key uses a hash of the stable Pulse card name rather than its
+ephemeral index, and is saved with the client settings. On restart and
+Apply selections, the core restores saved profiles before opening fwdsp
+hardware workers; failed changes are logged and reported rather than
+inventing a successful speaker layout.
+
+**Current execution limit:** the existing PCM mixer and GStreamer playback
+recipe still carry stereo S16LE. Selecting a 5.1 or 7.1 hardware profile
+does not yet create independent, routable surround speaker pins. A
+multichannel mixer, channel-map-aware pipelines and explicit pin-to-channel
+cables are still required to route separate SDRs to FL/FR/RL/RR.
+
 ## Multiple client sound cards and persistent routing
 
 Config → Audio Devices enumerates real PulseAudio/PipeWire-Pulse sources and sinks
