@@ -447,7 +447,8 @@ void rr_audio_route_document_init(rr_audio_route_document_t *doc) {
    memset(doc,0,sizeof(*doc));
    doc->defaults=(rr_audio_route_state_t){
       .remote_rx=true,.serial_rx=true,.remote_gain_percent=100,
-      .serial_gain_percent=100,.capture_to_rx=true,.tx_playback=true
+      .serial_gain_percent=100,.capture_to_rx=true,.tx_playback=true,
+      .talkback_to_codec=true
    };
 }
 rr_audio_route_rig_t *rr_audio_route_document_ensure(rr_audio_route_document_t *doc,
@@ -471,7 +472,7 @@ rr_audio_route_state_t rr_audio_route_document_state(
    if(!doc) {
       return (rr_audio_route_state_t){
          .remote_rx=true,.serial_rx=true,
-         .capture_to_rx=true,.tx_playback=true,
+         .capture_to_rx=true,.tx_playback=true,.talkback_to_codec=true,
          .remote_gain_percent=100,.serial_gain_percent=100
       };
    }
@@ -514,7 +515,8 @@ static bool document_keys_valid(GKeyFile *kf,const char *group,
    static const char *allowed[]={
       "rig_rx_remote_rx","rig_rx_serial_rx","capture_to_rx",
       "tx_playback","remote_gain_percent","serial_gain_percent",
-      "capture_device","playback_device"
+      "capture_device","playback_device","talkback_to_codec",
+      "talkback_to_serial","capture_monitor"
    };
    GError *error=NULL;
    gsize count=0;
@@ -539,16 +541,21 @@ static bool document_keys_valid(GKeyFile *kf,const char *group,
    return valid;
 }
 static bool document_read_state(GKeyFile *file,const char *group,
-                                rr_audio_route_state_t *state) {
+                                unsigned version,rr_audio_route_state_t *state) {
    static const char *bools[]={
       "rig_rx_remote_rx","rig_rx_serial_rx",
-      "capture_to_rx","tx_playback"
+      "capture_to_rx","tx_playback",
+      "talkback_to_codec","talkback_to_serial","capture_monitor"
    };
    static const char *gains[]={"remote_gain_percent","serial_gain_percent"};
    GError *e=NULL;
    gboolean values[G_N_ELEMENTS(bools)];
    int levels[G_N_ELEMENTS(gains)];
    for(unsigned i=0;i<G_N_ELEMENTS(bools);i++) {
+      if(version<4 && i>=4) {
+         values[i]=(i==4); /* v3 talkback always reached the codec */
+         continue;
+      }
       values[i]=g_key_file_get_boolean(file,group,bools[i],&e);
       if(e) { g_clear_error(&e);return false; }
    }
@@ -562,6 +569,8 @@ static bool document_read_state(GKeyFile *file,const char *group,
    *state=(rr_audio_route_state_t){
       .remote_rx=values[0],.serial_rx=values[1],
       .capture_to_rx=values[2],.tx_playback=values[3],
+      .talkback_to_codec=values[4],.talkback_to_serial=values[5],
+      .capture_monitor=values[6],
       .remote_gain_percent=(unsigned)levels[0],
       .serial_gain_percent=(unsigned)levels[1]
    };
@@ -573,6 +582,12 @@ static void document_write_state(GKeyFile *file,const char *group,
    g_key_file_set_boolean(file,group,"rig_rx_serial_rx",state->serial_rx);
    g_key_file_set_boolean(file,group,"capture_to_rx",state->capture_to_rx);
    g_key_file_set_boolean(file,group,"tx_playback",state->tx_playback);
+   g_key_file_set_boolean(file,group,"talkback_to_codec",
+                          state->talkback_to_codec);
+   g_key_file_set_boolean(file,group,"talkback_to_serial",
+                          state->talkback_to_serial);
+   g_key_file_set_boolean(file,group,"capture_monitor",
+                          state->capture_monitor);
    g_key_file_set_integer(file,group,"remote_gain_percent",
                           (int)state->remote_gain_percent);
    g_key_file_set_integer(file,group,"serial_gain_percent",
@@ -582,7 +597,7 @@ char *rr_audio_route_document_format(const rr_audio_route_document_t *doc) {
    if(!doc || doc->rig_count>RR_AUDIO_ROUTE_MAX_RIGS ||
       !document_state_valid(&doc->defaults)) { return NULL; }
    GKeyFile *kf=g_key_file_new();
-   g_key_file_set_integer(kf,"audio-routing","version",3);
+   g_key_file_set_integer(kf,"audio-routing","version",4);
    document_write_state(kf,"audio-routing",&doc->defaults);
    bool valid=true;
    for(unsigned i=0;i<doc->rig_count && valid;i++) {
@@ -642,10 +657,12 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
       if(ok) {
          staged->defaults.capture_to_rx=true;
          staged->defaults.tx_playback=true;
+         staged->defaults.talkback_to_codec=true;
       }
-   } else if(version==3) {
+   } else if(version==3 || version==4) {
       ok=document_keys_valid(kf,"audio-routing",true) &&
-         document_read_state(kf,"audio-routing",&staged->defaults);
+         document_read_state(kf,"audio-routing",(unsigned)version,
+                             &staged->defaults);
       gsize count=0;
       gchar **groups=g_key_file_get_groups(kf,&count);
       if(count>RR_AUDIO_ROUTE_MAX_RIGS+1) { ok=false; }
@@ -656,7 +673,8 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
             !document_uuid_valid(group+4) ||
             !document_keys_valid(kf,group,false)) { ok=false;break; }
          rr_audio_route_rig_t *rig=rr_audio_route_document_ensure(staged,group+4);
-         if(!rig || !document_read_state(kf,group,&rig->state) ||
+         if(!rig || !document_read_state(kf,group,(unsigned)version,
+                                        &rig->state) ||
             !document_read_device(kf,group,"capture_device",
                                   rig->capture_device) ||
             !document_read_device(kf,group,"playback_device",
@@ -696,7 +714,7 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
    g_free(staged);
 done:
    if(!ok && error && error_size && !error[0]) {
-      g_strlcpy(error,"Invalid version-3 rig routing, gain, position or UUID",
+      g_strlcpy(error,"Invalid version-3/4 PCM graph, gain, endpoint, position or UUID",
                 error_size);
    }
    g_key_file_unref(kf);
