@@ -167,9 +167,15 @@ void rr_logic_save(void) {
       g_snprintf(group,sizeof(group),"gate.%u",i);
       g_key_file_set_string(k,group,"id",rr_logic_blocks[i].id);
       g_key_file_set_string(k,group,"kind",
-         rr_logic_blocks[i].sign ? "SIGN" : rr_logic_blocks[i].constant ? (rr_logic_blocks[i].level ? "TRUE" : "FALSE") :
+         rr_logic_blocks[i].sign ? "SIGN" : rr_logic_blocks[i].timer ? "TIMER" : rr_logic_blocks[i].constant ? (rr_logic_blocks[i].level ? "TRUE" : "FALSE") :
                               rr_gate_kind_name(rr_logic_blocks[i].kind));
       g_key_file_set_integer(k,group,"inputs",(int)rr_logic_blocks[i].inputs);
+      if(rr_logic_blocks[i].timer) {
+         g_key_file_set_integer(k,group,"timer_mode",(int)rr_logic_blocks[i].timer_mode);
+         g_key_file_set_integer(k,group,"timer_ms",(int)rr_logic_blocks[i].timer_ms);
+         g_key_file_set_integer(k,group,"timer_seconds_of_day",
+            (int)rr_logic_blocks[i].timer_seconds_of_day);
+      }
       if (rr_logic_blocks[i].sign) {
          g_key_file_set_boolean(k,group,"note",rr_logic_blocks[i].note);
          if(rr_logic_blocks[i].note) {
@@ -244,20 +250,29 @@ static void restore_model(const gchar *saved) {
       int inputs=g_key_file_get_integer(k,group,"inputs",NULL);
       double x=xs?g_ascii_strtod(xs,NULL):-1.,y=ys?g_ascii_strtod(ys,NULL):-1.;
       gboolean sign=kind && !strcmp(kind,"SIGN");
+      gboolean timer=kind && !strcmp(kind,"TIMER");
       gboolean constant = kind && (!strcmp(kind,"TRUE") || !strcmp(kind,"FALSE"));
       gboolean level = kind && !strcmp(kind,"TRUE");
       if (name && (g_str_has_prefix(name,"gate.") ||
-                    g_str_has_prefix(name,"constant.") || g_str_has_prefix(name,"sign.")) && kind &&
-          (sign || constant || rr_gate_kind_parse(kind,&type)) &&
+                    g_str_has_prefix(name,"constant.") || g_str_has_prefix(name,"sign.") ||
+                    g_str_has_prefix(name,"timer.")) && kind &&
+          (sign || constant || timer || rr_gate_kind_parse(kind,&type)) &&
           isfinite(x) && isfinite(y) && x>=0 && x<=100000 &&
           y>=0 && y<=100000 &&
-          (sign || (constant ? rr_control_graph_source_add(rr_logic_model,name) :
+          (sign || ((constant || timer) ?
+                      rr_control_graph_source_add(rr_logic_model,name) :
                       rr_control_graph_gate_add(rr_logic_model,name,type,(unsigned)inputs)))) {
          gate_view_t *b=&rr_logic_blocks[rr_logic_block_count++];
          g_strlcpy(b->id,name,sizeof(b->id));
          b->kind=constant?RR_GATE_AND:type;
          b->inputs=constant?0u:(unsigned)inputs;
-         b->constant=constant;b->level=level;b->x=x;b->y=y;b->sign=sign;
+         b->constant=constant || timer;b->level=level;b->x=x;b->y=y;b->sign=sign;
+         b->timer=timer;
+         if(timer) {
+            b->timer_mode=(guint)g_key_file_get_integer(k,group,"timer_mode",NULL);
+            b->timer_ms=(guint)g_key_file_get_integer(k,group,"timer_ms",NULL);
+            b->timer_seconds_of_day=(guint)g_key_file_get_integer(k,group,"timer_seconds_of_day",NULL);
+         }
          b->note=sign && g_key_file_get_boolean(k,group,"note",NULL);
          if(b->note) {
             double w=g_key_file_has_key(k,group,"width",NULL)?
@@ -278,7 +293,14 @@ static void restore_model(const gchar *saved) {
             char *font=g_key_file_get_string(k,group,"font",NULL);
             g_strlcpy(b->font,font?font:"Sans Bold 12",sizeof(b->font));g_free(font);
          }
-         if (constant) rr_control_graph_source_set(rr_logic_model,name,true,level);
+         if (constant || timer) {
+            rr_control_graph_source_set(rr_logic_model,name,true,constant && level);
+         }
+         /* Relative timers require an explicit new Start after restart;
+          * scheduled/repeating timers may be rearmed on graph load. */
+         if(timer && b->timer_mode>=2) {
+            rr_logic_timer_start(name);
+         }
       }
       g_free(name);g_free(kind);g_free(xs);g_free(ys);
    }
@@ -294,7 +316,8 @@ static void restore_model(const gchar *saved) {
           out && src_index==0 &&
           rr_control_graph_port_index(to_port,&in,&dst_index) && !in) {
          if (!g_str_has_prefix(from,"gate.") &&
-             !g_str_has_prefix(from,"constant.") && !g_str_has_prefix(from,"sign."))
+             !g_str_has_prefix(from,"constant.") && !g_str_has_prefix(from,"timer.") &&
+             !g_str_has_prefix(from,"sign."))
             rr_control_graph_source_add(rr_logic_model,from);
          rr_logic_connect(from,to,dst_index,FALSE);
       }
@@ -405,6 +428,7 @@ void rr_logic_reset_sources(void) {
 gboolean rr_logic_remove(const char *id) {
    gate_view_t *b=rr_logic_find(id);
    if (!b) return FALSE;
+   if(b->timer) { logic_timer_cancel_sources(b); }
    if (!b->sign && !(b->constant ? rr_control_graph_source_remove(rr_logic_model,id) :
                        rr_control_graph_gate_remove(rr_logic_model,id)))
       return FALSE;
