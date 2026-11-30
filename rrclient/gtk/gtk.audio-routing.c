@@ -8313,11 +8313,11 @@ static void routing_mixer_rate_dialog(void) {
  * travels through the actual utility DSP host. This dialog also edits an
  * existing block without changing its stable routing identity. */
 static gboolean routing_utility_dialog(char kind,unsigned existing) {
-   if(!strchr("GSLVNWCD",kind)) { return FALSE; }
+   if(!strchr("GSLVNWCDM",kind)) { return FALSE; }
    GtkWidget *parent=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
    const char *name=kind=='G'?"Noise Gate":kind=='S'?"Squelch + CNG":
       kind=='L'?"Limiter":kind=='V'?"Speech Detector":
-      kind=='N'?"CNG":kind=='C'?"CNG":kind=='D'?"A/B Out":"A/B In";
+      kind=='N'?"CNG":kind=='C'?"CNG":kind=='D'?"A/B Out":kind=='M'?"Audio Mixer":"A/B In";
    char *title=g_strdup_printf("%s %s",existing?"Configure":"Add",name);
    GtkWidget *dialog=gtk_dialog_new_with_buttons(title,
       parent&&GTK_IS_WINDOW(parent)?GTK_WINDOW(parent):NULL,
@@ -8408,9 +8408,9 @@ static gboolean routing_utility_dialog(char kind,unsigned existing) {
    gtk_entry_set_text(GTK_ENTRY(gtk_bin_get_child(GTK_BIN(control))),stored_control);
    unsigned row=0;
    if(kind!='N') {
-      gtk_grid_attach(GTK_GRID(grid),gtk_label_new(kind=='W'?"Audio A:":"Audio source:"),0,row,1,1);
+      gtk_grid_attach(GTK_GRID(grid),gtk_label_new((kind=='W'||kind=='M')?"Audio A:":"Audio source:"),0,row,1,1);
       gtk_grid_attach(GTK_GRID(grid),source,1,row++,1,1);
-      if(kind=='W') {
+      if(kind=='W'||kind=='M') {
          gtk_grid_attach(GTK_GRID(grid),gtk_label_new("Audio B:"),0,row,1,1);
          gtk_grid_attach(GTK_GRID(grid),second,1,row++,1,1);
       }
@@ -8469,7 +8469,7 @@ static gboolean routing_utility_dialog(char kind,unsigned existing) {
             g_strlcpy(req.source,a,sizeof(req.source));
             rr_audio_utility_request(&req);
          }
-         if(kind=='W') {
+         if(kind=='W'||kind=='M') {
             rr_audio_utility_request_t req={.action='J',.slot=slot};
             g_strlcpy(req.source,gtk_entry_get_text(GTK_ENTRY(
                gtk_bin_get_child(GTK_BIN(second)))),sizeof(req.source));
@@ -8647,6 +8647,7 @@ static GtkWidget *routing_add_menu_items(void) {
    routing_add_subitem(processors,"Speech Detector…","utility:V");
    routing_add_subitem(processors,"Limiter / Clipper…","utility:L");
    GtkWidget *audio_routing=routing_add_category(audio,"Routing");
+   routing_add_subitem(audio_routing,"Standalone Mixer…","utility:M");
    routing_add_subitem(audio_routing,"A/B In…","utility:W");
    routing_add_subitem(audio_routing,"A/B Out…","utility:D");
    routing_add_subitem(audio_routing,"Mixer…","mixer");
