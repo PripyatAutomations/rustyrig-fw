@@ -30,6 +30,8 @@ int main(void) {
    assert(graph.edges[2].src==0 && graph.edges[2].dst==3);
    /* Rig blocks have stable, shared, typed port descriptors. Their
     * presence never grants physical PTT or TX authority. */
+   assert(rr_audio_route_rig_control_port_count()==4);
+   /* PCM belongs to independent codec and audio device blocks. */
    assert(rr_audio_route_rig_port_count(true,true)==8);
    assert(rr_audio_route_rig_port_count(true,false)==6);
    assert(rr_audio_route_rig_port_count(false,false)==4);
@@ -65,6 +67,22 @@ int main(void) {
    assert(!strcmp(codec_id,"rig-uuid.rx.codec"));
    assert(!rr_audio_route_codec_id("",true,codec_id,sizeof(codec_id)));
    assert(!rr_audio_route_codec_id("rig-uuid",true,codec_id,8));
+   char device_id[128];
+   rr_audio_route_port_descriptor_t device_port;
+   assert(rr_audio_route_device_id("rig-uuid",true,device_id,sizeof(device_id)));
+   assert(!strcmp(device_id,"device.rig-uuid.capture"));
+   assert(rr_audio_route_device_port_at(device_id,true,48000,&device_port));
+   assert(!strcmp(device_port.kind,"audio-device-capture"));
+   assert(!strcmp(device_port.pin_id,"PCM_OUT") && device_port.output);
+   assert(device_port.rate_hz==48000);
+   assert(rr_audio_route_device_id("rig-uuid",false,device_id,sizeof(device_id)));
+   assert(!strcmp(device_id,"device.rig-uuid.playback"));
+   assert(rr_audio_route_device_port_at(device_id,false,44100,&device_port));
+   assert(!strcmp(device_port.pin_id,"PCM_IN") && !device_port.output);
+   assert(device_port.rate_hz==44100);
+   assert(!rr_audio_route_device_port_at(device_id,false,32000,&device_port));
+   assert(!rr_audio_route_device_id("rig-uuid",true,device_id,6));
+   assert(!rr_audio_route_device_id("",false,device_id,sizeof(device_id)));
    rr_audio_route_port_descriptor_t codec;
    assert(rr_audio_route_codec_port_at("rig-uuid.tx.codec",true,&codec));
    assert(!strcmp(codec.block_id,"rig-uuid.tx.codec"));
