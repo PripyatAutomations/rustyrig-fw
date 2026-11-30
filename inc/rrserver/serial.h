@@ -14,4 +14,14 @@ extern bool rrserver_serial_poll(void);
 extern void rrserver_serial_client_exports(const struct rrconn *client, char *out, size_t size);
 extern bool rrserver_serial_rx_demand(const struct rr_server_rig *radio);
 extern void rrserver_serial_rx_pcm(struct rr_server_rig *radio, const void *samples, size_t len);
+/* Existing modem worker's fd4/fd5 are ordinary PCM audio endpoints.
+ * These adapters expose worker identity independently of its serial-data
+ * tunnel. No modem PCM input/output grants PTT or CAT privileges.
+ * The visitor is called on the server event thread. */
+typedef bool (*rrserver_modem_pcm_visitor_t)(const char *name,
+   const char *rig_alias,bool online,bool has_pcm_output,void *userdata);
+void rrserver_serial_modem_pcm_foreach(rrserver_modem_pcm_visitor_t visit,
+                                       void *userdata);
+bool rrserver_serial_modem_pcm_input(const char *name,
+                                     const void *samples,size_t len);
 #endif
