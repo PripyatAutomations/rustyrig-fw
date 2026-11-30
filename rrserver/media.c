@@ -217,7 +217,7 @@ typedef struct {
    rr_audio_engine_t *tx_hq;        /* 16k TX sources -> native sound-card rate */
    unsigned hq_rate;
    bool tx_native;
-   char tx_endpoint[128];
+   char rx_endpoint[128],tx_endpoint[128];
    char capture_device[256],playback_device[256];
    GMutex sink_lock;
    int sink_fd;
@@ -622,16 +622,18 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
    }
    /* Keep actual selections with the host so a later graph edit only
     * restarts the one physical rig whose Pulse/PipeWire endpoint changed. */
-   if(generated && (rx || tx) && source_ok && sink_ok) {
+   if((rx || tx) && source_ok && sink_ok && server_audio_use_engine) {
       g_mutex_lock(&server_audio_lock);
       rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
       if(host) {
-         g_strlcpy(host->capture_device,
-            capture_device&&*capture_device?capture_device:"default",
-            sizeof(host->capture_device));
-         g_strlcpy(host->playback_device,
-            playback_device&&*playback_device?playback_device:"default",
-            sizeof(host->playback_device));
+         g_strlcpy(host->rx_endpoint,rx?rx:"",sizeof(host->rx_endpoint));
+         g_strlcpy(host->tx_endpoint,tx?tx:"",sizeof(host->tx_endpoint));
+         g_strlcpy(host->capture_device,generated?
+            (capture_device&&*capture_device?capture_device:"default"):
+            "legacy",sizeof(host->capture_device));
+         g_strlcpy(host->playback_device,generated?
+            (playback_device&&*playback_device?playback_device:"default"):
+            "legacy",sizeof(host->playback_device));
       }
       g_mutex_unlock(&server_audio_lock);
    }
@@ -667,6 +669,13 @@ static bool reload_rig_audio(rr_server_rig_t *radio,void *user) {
       rr_rig_config_get(alias,"audio.playback-device");
    if(!capture || !*capture) { capture="default"; }
    if(!playback || !*playback) { playback="default"; }
+   const char *mode=rr_rig_config_get(alias,"audio.pipeline-mode");
+   if(!mode) { mode=cfg_get("audio.pipeline-mode"); }
+   const gboolean generated=server_audio_use_engine &&
+      ((mode && !g_ascii_strcasecmp(mode,"generated")) ||
+       capture_selected || playback_selected);
+   if(!generated) { capture=playback="legacy"; }
+   char old_rx[128]={0},old_tx[128]={0};
    g_mutex_lock(&server_audio_lock);
    rr_server_audio_host_t *host=server_audio_hosts?
       g_hash_table_lookup(server_audio_hosts,radio):NULL;
@@ -682,6 +691,8 @@ static bool reload_rig_audio(rr_server_rig_t *radio,void *user) {
       return false;
    }
    if(host) {
+      g_strlcpy(old_rx,host->rx_endpoint,sizeof(old_rx));
+      g_strlcpy(old_tx,host->tx_endpoint,sizeof(old_tx));
       g_mutex_lock(&host->sink_lock);
       if(host->sink_fd>=0) { close(host->sink_fd); }
       host->sink_fd=-1;
@@ -695,16 +706,25 @@ static bool reload_rig_audio(rr_server_rig_t *radio,void *user) {
    /* If removing a patchbay selection restores a legacy "none" setting,
     * rig_endpoint() now returns NULL. Still stop the old generated worker
     * that was named by this rig's normal endpoint alias. */
-   if(!rx) {
-      g_snprintf(rx_buf,sizeof(rx_buf),"src.%s",alias);
-      rx=rx_buf;
+   /* Stop the *previous* endpoint identity (possibly a configured
+    * legacy worker). Selecting a Pulse device now uses a private
+    * src.<alias>/sink.<alias> worker, never overwrites shared src.pink. */
+   if(*old_rx) {
+      fwdsp_processor_stop(old_rx);
+   } else {
+      const char *previous=rr_rig_config_get(alias,"audio.source");
+      if(previous && *previous && g_ascii_strcasecmp(previous,"none")) {
+         fwdsp_processor_stop(previous);
+      }
    }
-   if(!tx) {
-      g_snprintf(tx_buf,sizeof(tx_buf),"sink.%s",alias);
-      tx=tx_buf;
+   if(*old_tx) {
+      fwdsp_processor_stop(old_tx);
+   } else {
+      const char *previous=rr_rig_config_get(alias,"audio.sink");
+      if(previous && *previous && g_ascii_strcasecmp(previous,"none")) {
+         fwdsp_processor_stop(previous);
+      }
    }
-   fwdsp_processor_stop(rx);
-   fwdsp_processor_stop(tx);
    return start_rig_audio(radio,NULL);
 }
 bool rrserver_media_audio_reload_devices(void) {
