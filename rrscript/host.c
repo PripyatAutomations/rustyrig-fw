@@ -759,28 +759,87 @@ static rrs_value_t *native_script_state(rrs_vm_t *vm,int argc,
    g_rec_mutex_unlock(&script->host->state_mutex);
    return rrs_boolean(true);
 }
+static bool script_timer_number(const rrs_value_t *value,double *out) {
+   if(!value || !out) { return false; }
+   if(rrs_value_type(value)==RRS_INT) {
+      *out=(double)rrs_value_int(value);
+   } else if(rrs_value_type(value)==RRS_FLOAT) {
+      *out=rrs_value_float(value);
+   } else {
+      return false;
+   }
+   return isfinite(*out);
+}
 static rrs_value_t *native_script_timer(rrs_vm_t *vm,int argc,
    const rrs_value_t *const argv[],void *user) {
    int op=GPOINTER_TO_INT(user);
-   if(argc!=(op==UTIL_CANCEL?1:2)||rrs_value_type(argv[0])!=RRS_STRING||
-      (op!=UTIL_CANCEL&&rrs_value_type(argv[1])!=RRS_INT&&rrs_value_type(argv[1])!=RRS_FLOAT)) {
-      rrs_vm_raise(vm,"timer.every/after(id,milliseconds) / timer.cancel(id)");
+   gboolean solar=op==UTIL_DAWN || op==UTIL_DUSK;
+   int expected=op==UTIL_CANCEL?1:solar?4:2;
+   if(argc!=expected || rrs_value_type(argv[0])!=RRS_STRING) {
+      rrs_vm_raise(vm,"timer.after/every(id,ms), daily(id,seconds), dawn/dusk(id,lat,lon,offset), cancel(id)");
       return NULL;
    }
    script_file_t *script=script_vm_lookup(vm);
-   if(!script){rrs_vm_raise(vm,"Script is not active");return NULL;}
+   if(!script) { rrs_vm_raise(vm,"Script is not active");return NULL; }
    const char *id=rrs_value_string(argv[0]);
-   if(!*id||strlen(id)>63){rrs_vm_raise(vm,"Invalid timer ID");return NULL;}
-   if(!script->timers)script->timers=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+   if(!*id || strlen(id)>63) {
+      rrs_vm_raise(vm,"Invalid timer ID");return NULL;
+   }
+   double first=0.,longitude=0.,offset=0.;
+   if(op!=UTIL_CANCEL && !script_timer_number(argv[1],&first)) {
+      rrs_vm_raise(vm,"Expected numeric timer interval, time, or latitude");
+      return NULL;
+   }
+   if(solar && (!script_timer_number(argv[2],&longitude) ||
+                !script_timer_number(argv[3],&offset) ||
+                first < -90. || first > 90. ||
+                longitude < -180. || longitude > 180. ||
+                offset < -86400. || offset > 86400. ||
+                floor(offset)!=offset)) {
+      rrs_vm_raise(vm,"Solar timer requires lat -90..90, lon -180..180 and offset +/-86400 seconds");
+      return NULL;
+   }
+   if(op==UTIL_DAILY && (first<0 || first>=86400 || floor(first)!=first)) {
+      rrs_vm_raise(vm,"timer.daily requires seconds since local midnight (0..86399)");
+      return NULL;
+   }
+   if((op==UTIL_EVERY || op==UTIL_AFTER) &&
+      (first<100 || first>86400000)) {
+      rrs_vm_raise(vm,"Timer requires 100..86400000 milliseconds");
+      return NULL;
+   }
+   if(!script->timers) {
+      script->timers=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+   }
    gpointer previous=g_hash_table_lookup(script->timers,id);
-   if(previous){g_source_remove(GPOINTER_TO_UINT(previous));g_hash_table_remove(script->timers,id);}
-   if(op==UTIL_CANCEL)return rrs_boolean(true);
-   double ms=rrs_value_type(argv[1])==RRS_INT?
-      (double)rrs_value_int(argv[1]):rrs_value_float(argv[1]);
-   if(!isfinite(ms)||ms<100||ms>86400000){rrs_vm_raise(vm,"Timer requires 100..86400000 milliseconds");return NULL;}
+   if(previous) {
+      g_source_remove(GPOINTER_TO_UINT(previous));
+      g_hash_table_remove(script->timers,id);
+   }
+   if(op==UTIL_CANCEL) { return rrs_boolean(true); }
    script_timer_t *timer=g_new0(script_timer_t,1);
-   timer->script=script;timer->id=g_strdup(id);timer->repeat=op==UTIL_EVERY;
-   guint source=rrscript_timer_schedule((guint)ms,op==UTIL_EVERY,timer_fire,timer,timer_free);
+   timer->script=script;
+   timer->id=g_strdup(id);
+   timer->repeat=op==UTIL_EVERY || op==UTIL_DAILY || solar;
+   timer->mode=op==UTIL_DAILY?1u:op==UTIL_DAWN?2u:op==UTIL_DUSK?3u:0u;
+   timer->last_seen=g_get_real_time()/G_USEC_PER_SEC;
+   timer->last_solar=G_MININT64;
+   if(op==UTIL_DAILY) {
+      timer->seconds_of_day=(unsigned)first;
+      GDateTime *now=g_date_time_new_now_local();
+      if(!now) { timer_free(timer);return rrs_boolean(false); }
+      timer->last_day=(gint64)g_date_time_get_year(now)*400+
+         g_date_time_get_day_of_year(now);
+      g_date_time_unref(now);
+   } else if(solar) {
+      timer->latitude=first;
+      timer->longitude=longitude;
+      timer->offset_seconds=(gint)offset;
+   }
+   guint ms=timer->mode?1000u:(guint)first;
+   guint source=rrscript_timer_schedule(ms,timer->repeat,
+      timer_fire,timer,timer_free);
+   if(!source) { timer_free(timer);return rrs_boolean(false); }
    g_hash_table_insert(script->timers,g_strdup(id),GUINT_TO_POINTER(source));
    return rrs_boolean(true);
 }
@@ -811,7 +870,10 @@ static bool register_util_api(rrs_vm_t *vm) {
       REG("state.keys",native_script_state,UTIL_KEYS) &&
       REG("timer.every",native_script_timer,UTIL_EVERY) &&
       REG("timer.after",native_script_timer,UTIL_AFTER) &&
-      REG("timer.cancel",native_script_timer,UTIL_CANCEL);
+      REG("timer.cancel",native_script_timer,UTIL_CANCEL) &&
+      REG("timer.daily",native_script_timer,UTIL_DAILY) &&
+      REG("timer.dawn",native_script_timer,UTIL_DAWN) &&
+      REG("timer.dusk",native_script_timer,UTIL_DUSK);
    #undef REG
    return ok;
 }
