@@ -5,7 +5,75 @@
 #include <stdio.h>
 #include <rrclient/audio.graph.h>
 
+static void clock_domain_tests(void) {
+   rr_audio_graph_t *g=rr_audio_graph_new();
+   assert(g);
+   assert(rr_audio_graph_add_node(g,"capture.16",RR_AG_SOURCE));
+   assert(rr_audio_graph_add_node(g,"mix.16",RR_AG_MIXER));
+   assert(rr_audio_graph_add_node(g,"up.16to48",RR_AG_PROCESSOR));
+   assert(rr_audio_graph_add_node(g,"mix.48",RR_AG_MIXER));
+   assert(rr_audio_graph_add_node(g,"down.48to16",RR_AG_PROCESSOR));
+   assert(rr_audio_graph_add_node(g,"playback.48",RR_AG_SINK));
+   assert(rr_audio_graph_set_pcm_rates(g,"capture.16",0,16000));
+   assert(rr_audio_graph_set_pcm_rates(g,"mix.16",16000,16000));
+   assert(rr_audio_graph_set_pcm_rates(g,"up.16to48",16000,48000));
+   assert(rr_audio_graph_set_pcm_rates(g,"mix.48",48000,48000));
+   assert(rr_audio_graph_set_pcm_rates(g,"down.48to16",48000,16000));
+   assert(rr_audio_graph_set_pcm_rates(g,"playback.48",48000,0));
+   assert(!rr_audio_graph_set_pcm_rates(g,"mix.48",16000,48000));
+   assert(!rr_audio_graph_add_link(g,"capture.16","mix.48",RR_AG_NORMAL));
+   assert(rr_audio_graph_add_link(g,"capture.16","mix.16",RR_AG_NORMAL));
+   assert(rr_audio_graph_add_link(g,"mix.16","up.16to48",RR_AG_NORMAL));
+   assert(rr_audio_graph_add_link(g,"up.16to48","mix.48",RR_AG_NORMAL));
+   assert(rr_audio_graph_add_link(g,"mix.48","playback.48",RR_AG_NORMAL));
+   /* Conversion back to 16k would create 16 -> 48 -> 16. */
+   assert(!rr_audio_graph_add_link(g,"mix.48","down.48to16",RR_AG_NORMAL));
+   assert(rr_audio_graph_link_count(g)==4);
+   rr_audio_graph_snapshot_t *snapshot=g_new0(rr_audio_graph_snapshot_t,1);
+   assert(rr_audio_graph_snapshot(g,snapshot));
+   assert(snapshot->nodes[2].rate_hz==16000);
+   assert(snapshot->nodes[2].downstream_rate_hz==48000);
+   assert(snapshot->nodes[2].resampling);
+   assert(snapshot->nodes[3].rate_hz==48000);
+   g_free(snapshot);
+   rr_audio_graph_free(g);
+
+   /* A graph wired before rate configuration must reject a second
+    * converter just as reliably, rolling back the failed update. */
+   g=rr_audio_graph_new();
+   assert(g);
+   assert(rr_audio_graph_add_node(g,"src",RR_AG_SOURCE));
+   assert(rr_audio_graph_add_node(g,"conv.a",RR_AG_PROCESSOR));
+   assert(rr_audio_graph_add_node(g,"conv.b",RR_AG_PROCESSOR));
+   assert(rr_audio_graph_add_node(g,"sink",RR_AG_SINK));
+   assert(rr_audio_graph_add_link(g,"src","conv.a",RR_AG_NORMAL));
+   assert(rr_audio_graph_add_link(g,"conv.a","conv.b",RR_AG_NORMAL));
+   assert(rr_audio_graph_add_link(g,"conv.b","sink",RR_AG_NORMAL));
+   assert(rr_audio_graph_set_pcm_rates(g,"src",0,16000));
+   assert(rr_audio_graph_set_pcm_rates(g,"conv.a",16000,48000));
+   assert(!rr_audio_graph_set_pcm_rates(g,"conv.b",48000,16000));
+   assert(rr_audio_graph_set_pcm_rates(g,"conv.b",48000,48000));
+   assert(rr_audio_graph_set_pcm_rates(g,"sink",48000,0));
+   rr_audio_graph_free(g);
+}
+static void graph_capacity_test(void) {
+   rr_audio_graph_t *g=rr_audio_graph_new();
+   assert(g);
+   char name[40];
+   for(unsigned i=0;i<RR_AUDIO_GRAPH_MAX_NODES;i++) {
+      snprintf(name,sizeof(name),"capacity.%u",i);
+      assert(rr_audio_graph_add_node(g,name,RR_AG_SOURCE));
+   }
+   assert(!rr_audio_graph_add_node(g,"capacity.overflow",RR_AG_SOURCE));
+   rr_audio_graph_snapshot_t *view=g_new0(rr_audio_graph_snapshot_t,1);
+   assert(rr_audio_graph_snapshot(g,view));
+   assert(view->node_count==RR_AUDIO_GRAPH_MAX_NODES);
+   g_free(view);
+   rr_audio_graph_free(g);
+}
 int main(void) {
+   clock_domain_tests();
+   graph_capacity_test();
    /* Soundboard is a mono source with a numeric selector input. The
     * selector must be a distinct typed edge, not a PCM connection. */
    rr_audio_graph_t *board_graph=rr_audio_graph_new();
@@ -140,6 +208,7 @@ int main(void) {
    assert(rr_audio_graph_listen_bus(48000, "tx.mix") == NULL);
    assert(rr_audio_graph_listen_bus(16000, "tx.transport") == NULL);
    assert(rr_audio_graph_listen_bus(16000, NULL) == NULL);
+   assert(rr_audio_graph_listen_bus(32000, "hq.mix") == NULL);
    /* The graph shows the actual adapter path, never a phantom direct edge. */
    g=rr_audio_graph_new();
    assert(g);
