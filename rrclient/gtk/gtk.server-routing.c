@@ -944,6 +944,86 @@ static void audio_block_menu(GdkEventButton *event,guint rig_index,guint slot) {
    gtk_widget_show_all(menu);
    gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
 }
+static void audio_modem_menu_toggle(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   guint index=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"modem"))-1;
+   guint destination=GPOINTER_TO_UINT(g_object_get_data(
+      G_OBJECT(item),"destination"))-1;
+   if(!audio_modems || index>=audio_modems->len) { return; }
+   const rr_server_audio_modem_view_t *worker=
+      g_ptr_array_index(audio_modems,index);
+   bool network=false,playback=false;
+   rr_audio_route_document_modem_state(audio_document,
+      worker->rig_uuid,worker->name,&network,&playback);
+   gboolean current=destination==SB_GAIN_CODEC?network:playback;
+   audio_modem_link_edit(index,destination,!current);
+}
+static void audio_modem_menu_inherit(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   guint index=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"modem"))-1;
+   if(!audio_editable || !audio_document || !audio_modems ||
+      index>=audio_modems->len) { return; }
+   const rr_server_audio_modem_view_t *worker=
+      g_ptr_array_index(audio_modems,index);
+   for(unsigned i=0;i<audio_document->modem_count;i++) {
+      const rr_audio_route_modem_t *entry=&audio_document->modems[i];
+      if(!strcmp(entry->rig_uuid,worker->rig_uuid) &&
+         !strcmp(entry->name,worker->name)) {
+         const unsigned remaining=audio_document->modem_count-i-1;
+         if(remaining) {
+            memmove(&audio_document->modems[i],
+                    &audio_document->modems[i+1],
+                    remaining*sizeof(audio_document->modems[0]));
+         }
+         audio_document->modem_count--;
+         memset(&audio_document->modems[audio_document->modem_count],
+                0,sizeof(audio_document->modems[0]));
+         audio_dirty=TRUE;
+         gtk_widget_queue_draw(audio_canvas);
+         gtk_label_set_text(GTK_LABEL(audio_status),
+            "Rig PCM defaults restored for this modem; Apply to commit.");
+         return;
+      }
+   }
+}
+static void audio_modem_block_menu(GdkEventButton *event,guint index) {
+   if(!audio_editable || !audio_modems || index>=audio_modems->len) {
+      return;
+   }
+   const rr_server_audio_modem_view_t *worker=
+      g_ptr_array_index(audio_modems,index);
+   bool network=false,playback=false;
+   rr_audio_route_document_modem_state(audio_document,
+      worker->rig_uuid,worker->name,&network,&playback);
+   GtkWidget *menu=gtk_menu_new();
+   const guint destinations[]={SB_GAIN_CODEC,SB_TX_16};
+   for(guint i=0;i<G_N_ELEMENTS(destinations);i++) {
+      const gboolean active=i==0?network:playback;
+      const char *label=i==0?
+         (active?"Disconnect PCM OUT → network mixer":
+                 "Connect PCM OUT → network mixer"):
+         (active?"Disconnect PCM OUT → HQ playback":
+                 "Connect PCM OUT → HQ playback");
+      GtkWidget *item=gtk_menu_item_new_with_label(label);
+      g_object_set_data(G_OBJECT(item),"modem",GUINT_TO_POINTER(index+1));
+      g_object_set_data(G_OBJECT(item),"destination",
+                        GUINT_TO_POINTER(destinations[i]+1));
+      gtk_widget_set_sensitive(item,worker->online && worker->pcm_output);
+      g_signal_connect(item,"activate",
+                       G_CALLBACK(audio_modem_menu_toggle),NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
+   }
+   GtkWidget *inherit=gtk_menu_item_new_with_label(
+      "Inherit this rig's PCM routing");
+   g_object_set_data(G_OBJECT(inherit),"modem",GUINT_TO_POINTER(index+1));
+   g_signal_connect(inherit,"activate",
+                    G_CALLBACK(audio_modem_menu_inherit),NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),inherit);
+   g_signal_connect_swapped(menu,"selection-done",
+                            G_CALLBACK(gtk_widget_destroy),menu);
+   gtk_widget_show_all(menu);
+   gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
+}
 static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
                                     gpointer user) {
    (void)user;
@@ -981,7 +1061,9 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
     * PCM_OUT pin may feed the rig's network or HQ playback mixer without
     * ever entering the serial byte or physical PTT control plane. */
    if(hit.node>=audio_rigs->len*SB_COUNT) {
-      if(event->type==GDK_BUTTON_PRESS &&
+      if(event->button==GDK_BUTTON_SECONDARY) {
+         audio_modem_block_menu(event,hit.node-audio_rigs->len*SB_COUNT);
+      } else if(event->type==GDK_BUTTON_PRESS &&
          event->button==GDK_BUTTON_PRIMARY && hit.on_port &&
          v.nodes[hit.node].ports[hit.port].output && audio_editable) {
          audio_drag_source=(gint)hit.node;
