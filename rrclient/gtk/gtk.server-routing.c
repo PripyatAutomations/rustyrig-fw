@@ -103,6 +103,67 @@ typedef struct {
    gchar **ids,**details;
    guint count,edge_count;
 } server_audio_view_t;
+typedef struct {
+   char name[256],description[256];
+} server_pulse_device_t;
+static GPtrArray *audio_capture_devices,*audio_playback_devices;
+static gboolean audio_devices_pending,audio_devices_ready;
+static void audio_devices_clear(void) {
+   if(audio_capture_devices) { g_ptr_array_set_size(audio_capture_devices,0); }
+   if(audio_playback_devices) { g_ptr_array_set_size(audio_playback_devices,0); }
+   audio_devices_ready=FALSE;
+}
+static void audio_devices_fetch(GtkButton *button,gpointer user) {
+   (void)button;(void)user;
+   const char *profile=selected();
+   if(!profile || !*profile) { return; }
+   audio_devices_pending=TRUE;
+   audio_devices_clear();
+   if(!gtk_admin_command_event(audio_status,profile,
+       "audio-devices-list","",NULL,NULL)) {
+      audio_devices_pending=FALSE;
+      gtk_label_set_text(GTK_LABEL(audio_status),
+         "Unable to request the server's Pulse/PipeWire devices.");
+   } else {
+      gtk_label_set_text(GTK_LABEL(audio_status),
+         "Requesting server Pulse/PipeWire source and sink names…");
+   }
+}
+static gboolean audio_devices_result(const char *action,dict *row,
+                                      const char *profile) {
+   if(!audio_devices_pending || !audio_profile[0] ||
+      g_strcmp0(profile,audio_profile) ||
+      g_strcmp0(selected(),audio_profile)) { return FALSE; }
+   if(!strcmp(action,"begin")) {
+      audio_devices_clear();
+   } else if(!strcmp(action,"row") && row) {
+      const char *direction=dict_get(row,"direction","");
+      const char *name=dict_get(row,"name","");
+      GPtrArray **list=!strcmp(direction,"capture")?
+         &audio_capture_devices:!strcmp(direction,"playback")?
+         &audio_playback_devices:NULL;
+      if(list && *name && strlen(name)<256) {
+         if(!*list) { *list=g_ptr_array_new_with_free_func(g_free); }
+         server_pulse_device_t *device=g_new0(server_pulse_device_t,1);
+         g_strlcpy(device->name,name,sizeof(device->name));
+         g_strlcpy(device->description,
+            dict_get(row,"description",""),sizeof(device->description));
+         g_ptr_array_add(*list,device);
+      }
+   } else if(!strcmp(action,"end")) {
+      audio_devices_pending=FALSE;
+      audio_devices_ready=row &&
+         !strcmp(dict_get(row,"complete","false"),"true");
+      if(audio_status) {
+         gtk_label_set_text(GTK_LABEL(audio_status),
+            audio_devices_ready?
+            "Server devices loaded. Right-click a capture/playback block to choose one.":
+            (row?dict_get(row,"message","Server device discovery unavailable"):
+                 "Server device discovery unavailable"));
+      }
+   }
+   return TRUE;
+}
 static rr_audio_route_document_t *audio_document;
 static double audio_zoom=1.;
 static gint audio_drag_node=-1,audio_drag_source=-1,audio_drag_target=-1;
