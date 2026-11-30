@@ -13,6 +13,9 @@ typedef struct {
 typedef enum {
    RR_AUDIO_ROUTE_PORT_PCM,RR_AUDIO_ROUTE_PORT_NUMBER,RR_AUDIO_ROUTE_PORT_BOOLEAN
 } rr_audio_route_signal_t;
+/* A zero multiplicity on an output means unlimited tee/fan-out.
+ * Inputs currently use a positive value for maximum attached producers. */
+#define RR_AUDIO_ROUTE_FANOUT_UNLIMITED 0u
 typedef struct {
    const char *block_id,*kind,*pin_id,*unit;
    rr_audio_route_signal_t signal;
