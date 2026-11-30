@@ -654,9 +654,6 @@ static bool reload_rig_audio(rr_server_rig_t *radio,void *user) {
    if(!radio || !strcmp(rr_server_rig_backend(radio)->type->name,"bridge")) {
       return false;
    }
-   char rx_buf[128],tx_buf[128];
-   const char *rx=rig_endpoint(radio,false,rx_buf,sizeof(rx_buf));
-   const char *tx=rig_endpoint(radio,true,tx_buf,sizeof(tx_buf));
    const char *alias=rr_rig_registry_alias(rig.rigs,radio);
    char capture_override[256],playback_override[256];
    const gboolean capture_selected=rrserver_audio_routing_device_for_rig(
@@ -703,9 +700,6 @@ static bool reload_rig_audio(rr_server_rig_t *radio,void *user) {
       }
    }
    g_mutex_unlock(&server_audio_lock);
-   /* If removing a patchbay selection restores a legacy "none" setting,
-    * rig_endpoint() now returns NULL. Still stop the old generated worker
-    * that was named by this rig's normal endpoint alias. */
    /* Stop the *previous* endpoint identity (possibly a configured
     * legacy worker). Selecting a Pulse device now uses a private
     * src.<alias>/sink.<alias> worker, never overwrites shared src.pink. */
