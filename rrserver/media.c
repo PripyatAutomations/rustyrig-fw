@@ -101,21 +101,18 @@ bool rrserver_media_rx_requested(rr_server_rig_t *radio) {
 static const char *rig_endpoint(rr_server_rig_t *radio, bool tx, char *buf, size_t len) {
    const char *alias = rr_rig_registry_alias(rig.rigs, radio);
    const char *configured = rr_rig_config_get(alias, tx ? "audio.sink" : "audio.source");
-
-   /* An explicit patchbay hardware selection re-enables an endpoint
-    * previously disabled by a legacy audio.source/sink=none setting.
-    * Without that explicit selection, "none" still means disconnected. */
-   if(configured && !g_ascii_strcasecmp(configured,"none")) {
-      char device[256];
-      if(!rrserver_audio_routing_device_for_rig(
-           rr_server_rig_id(radio),!tx,device,sizeof(device))) {
-         return NULL;
-      }
-      configured=NULL;
+   char selected[256];
+   /* The patchbay's explicit device choice owns a distinct rig-local
+    * worker name. Never overwrite a shared legacy source such as src.pink
+    * merely because one rig selected a Pulse/PipeWire capture device. */
+   if(rrserver_audio_routing_device_for_rig(rr_server_rig_id(radio),!tx,
+                                             selected,sizeof(selected))) {
+      snprintf(buf,len,"%s.%s",tx?"sink":"src",alias);
+      return buf;
    }
+   if(configured && !g_ascii_strcasecmp(configured,"none")) { return NULL; }
    if(configured && *configured) { return configured; }
-   snprintf(buf, len, "%s.%s", tx ? "sink" : "src", alias);
-
+   snprintf(buf,len,"%s.%s",tx?"sink":"src",alias);
    return buf;
 }
 
