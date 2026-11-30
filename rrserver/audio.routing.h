@@ -18,6 +18,12 @@ bool rrserver_audio_routing_parse(const char *text,rrserver_audio_route_t *out,
                                   char *error,size_t error_size);
 bool rrserver_audio_routing_apply(const char *text);
 rrserver_audio_route_t rrserver_audio_routing_current(void);
+rrserver_audio_route_t rrserver_audio_routing_current_rig(const char *rig_uuid);
+/* Caller owns returned text. This is the actual, revisioned executable
+ * per-rig graph, not an RX-only configuration checkbox snapshot. */
+char *rrserver_audio_routing_snapshot(void);
+bool rrserver_audio_routing_document_validate(const char *text,
+                                               char *error,size_t error_size);
 const void *rrserver_audio_routing_process(const void *pcm,size_t bytes,
                                            unsigned gain_percent);
 /* Missing row => configured initial routing; saved row always overrides it.
