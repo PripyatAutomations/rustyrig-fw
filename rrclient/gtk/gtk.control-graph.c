@@ -494,7 +494,7 @@ static void properties(gate_view_t *b,GtkWidget *parent) {
       const char *labels[]={"Duration (HIGH until timeout)",
          "Delay (one-shot pulse)","Repeat (periodic pulse)",
          "Daily (local wall-clock pulse)",
-         "Sunrise +/- offset","Sunset +/- offset"};
+         "Dawn +/- offset (civil twilight)","Dusk +/- offset (civil twilight)"};
       for(unsigned i=0;i<G_N_ELEMENTS(labels);i++) {
          gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode),labels[i]);
       }
