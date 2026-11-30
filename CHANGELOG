@@ -1,3 +1,9 @@
+rustyrig-fw (1.0.6) testing; urgency=medium
+
+  * Prepare rustyrig-fw 1.0.6 release.
+
+ -- Pripyat Automations <dangerousdevices@istabpeople.com>  Sun, 29 Nov 2026 20:51:00 -0500
+
 rustyrig-fw (1.0.5) testing; urgency=medium
 
   * Prepare rustyrig-fw 1.0.5 release.
