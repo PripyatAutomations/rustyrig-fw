@@ -1046,11 +1046,8 @@ static void admin_routing_config(rrconn_t *client, dict *request, const char *ac
 static void admin_access_requests(rrconn_t *client, dict *request) {
    const char *action = dict_get(request, "talk.action", "");
    if(!strcmp(action,"pipeline-inventory")) {
-      if(!admin_actor_has_priv(client,"admin|owner|superadmin")) {
-         ws_send_error(client,"Pipeline inventory requires administration privilege");
-         dict_free(request);
-         return;
-      }
+      /* The read-only worker list is visible to every authenticated client.
+       * Starting, stopping or reconfiguring any pipeline remains privileged. */
       fwdsp_worker_stats_t workers[128];
       size_t count=fwdsp_stats_snapshot(workers,G_N_ELEMENTS(workers));
       for(size_t i=0;i<MIN(count,G_N_ELEMENTS(workers));i++) {

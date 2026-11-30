@@ -60,3 +60,20 @@ The server needs validated rate negotiation, a single SRC per path, an
 atomic staging/commit protocol and enforced PTT arbitration before
 unrestricted connections may be accepted. A future "record macro" feature
 should record successful server core operations, never UI clicks.
+
+## Shared implementation and global catalog
+
+The PCM routing model and its descriptors now live in
+`rrclient/audio.route.model.c` with the public
+`inc/rrclient/audio.route.model.h` API, compiled into **both** rrserver and
+rrclient. The server wrapper is deliberately thin: it holds the atomic live
+snapshot and SQLite persistence, while the editor parses snapshots with the
+same model functions as the server. This avoids a separate GUI interpretation
+of version numbers, gain ranges or allowed graph edges.
+
+Every authenticated user may inspect the **Server Audio Routing** and
+**Server Pipelines** branches in the normal object inventory. The audio branch
+includes graph blocks and typed pins; the pipeline branch includes running
+fwdsp workers with counters. Neither allows mutations. Direct audio graph
+reads and pipeline inventory reads are likewise allowed without an admin
+role; writes remain owner/superadmin-only and server-enforced.

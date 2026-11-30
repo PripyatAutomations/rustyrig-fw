@@ -17,6 +17,7 @@
 #include <rrserver/bridge.access.h>
 #include <rrserver/discovery.h>
 #include <rrserver/performance.h>
+#include <libfwdspmgr/fwdsp-mgr.h>
 #include "audio.routing.h"
 #include <rrserver/gps.h>
 #include <rrserver/database.h>
@@ -989,6 +990,41 @@ static void inventory_audio_patchbay(object_send_t *ctx) {
       }
    }
 }
+static void inventory_pipeline_workers(object_send_t *ctx) {
+   const char *site=rr_rig_registry_node(rig.rigs);
+   if(!site || !*site) { return; }
+   fwdsp_worker_stats_t workers[128];
+   size_t count=fwdsp_stats_snapshot(workers,G_N_ELEMENTS(workers));
+   char folder[256];
+   g_snprintf(folder,sizeof(folder),"%s:pipelines",site);
+   dict *group=rr_inventory_row(ctx->request,1,"pipeline-group",
+                                "Server Pipelines",folder);
+   if(group) {
+      dict_add(group,"inventory.parent",site);
+      dict_add(group,"inventory.access","read-only");
+      dict_add(group,"inventory.description",
+               "Running server fwdsp processors; inventory does not start workers");
+      rr_inventory_send(ctx->client,group);
+   }
+   for(size_t i=0;i<MIN(count,G_N_ELEMENTS(workers));i++) {
+      dict *row=rr_inventory_row(ctx->request,2,"pipeline",
+                                 workers[i].name,NULL);
+      if(!row) { continue; }
+      dict_add(row,"inventory.parent",folder);
+      dict_add(row,"inventory.access","read-only");
+      dict_add(row,"inventory.state","running");
+      char details[256];
+      g_snprintf(details,sizeof(details),
+         "PID %d; RX %llu bytes; TX %llu bytes; %llu warnings; %llu errors",
+         workers[i].pid,
+         (unsigned long long)workers[i].counters.input_bytes,
+         (unsigned long long)workers[i].counters.output_bytes,
+         (unsigned long long)workers[i].counters.warnings,
+         (unsigned long long)workers[i].counters.errors);
+      dict_add(row,"inventory.description",details);
+      rr_inventory_send(ctx->client,row);
+   }
+}
 static void inventory(rrconn_t *client, const char *id) {
    inventory_delivery_t *delivery = g_new0(inventory_delivery_t, 1);
    delivery->client = client;
@@ -1011,6 +1047,7 @@ static void inventory(rrconn_t *client, const char *id) {
    inventory_rooms(&ctx, NULL);
    inventory_services(&ctx, "station", 1);
    inventory_audio_patchbay(&ctx);
+   inventory_pipeline_workers(&ctx);
    rrserver_performance_collect(inventory_local_performance, &ctx);
    inventory_media(&ctx, "", 1);
    rr_rig_registry_foreach(rig.rigs, inventory_rig, &ctx);
