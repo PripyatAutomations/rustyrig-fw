@@ -34,6 +34,19 @@ typedef struct {
    bool pulse;
 } rr_server_audio_rig_view_t;
 static GPtrArray *audio_rigs;
+typedef struct {
+   char id[128],name[96],rig_uuid[64];
+   gboolean online,pcm_output;
+} rr_server_audio_modem_view_t;
+#define RR_SERVER_AUDIO_MODEMS_MAX 64u
+static GPtrArray *audio_modems;
+static void audio_modems_clear(void) {
+   if(!audio_modems) {
+      audio_modems=g_ptr_array_new_with_free_func(g_free);
+   } else {
+      g_ptr_array_set_size(audio_modems,0);
+   }
+}
 /* Local selection state only: never transmitted as a server graph edit. */
 static gboolean audio_selected_nodes[RR_AUDIO_ROUTE_MAX_RIGS*RR_AUDIO_ROUTE_RIG_BLOCKS];
 static GtkWidget *audio_scroller;
@@ -41,6 +54,7 @@ static gboolean audio_panning;
 static double audio_pan_start_x,audio_pan_start_y,audio_pan_start_h,audio_pan_start_v;
 static void audio_size_canvas(void);
 static void audio_rigs_clear(void) {
+   audio_modems_clear();
    memset(audio_selected_nodes,0,sizeof(audio_selected_nodes));
    audio_panning=FALSE;
    if(!audio_rigs) { audio_rigs=g_ptr_array_new_with_free_func(g_free); }
@@ -74,6 +88,37 @@ static void audio_rig_update(dict *row) {
    }
    view->pulse=!strcmp(dict_get(row,"device_backend",""),"pulse");
    g_ptr_array_add(audio_rigs,view);
+   audio_size_canvas();
+}
+static void audio_modem_update(dict *row) {
+   if(!row) { return; }
+   const char *id=dict_get(row,"id","");
+   const char *name=dict_get(row,"name","");
+   const char *rig_uuid=dict_get(row,"rig_uuid","");
+   if(!*id || !*name || !*rig_uuid ||
+      strlen(id)>=128 || strlen(name)>=96 || strlen(rig_uuid)>=64) {
+      return;
+   }
+   if(!audio_modems) { audio_modems_clear(); }
+   for(guint i=0;i<audio_modems->len;i++) {
+      rr_server_audio_modem_view_t *item=g_ptr_array_index(audio_modems,i);
+      if(!strcmp(item->id,id) && !strcmp(item->rig_uuid,rig_uuid)) {
+         item->online=!strcmp(dict_get(row,"online","false"),"true");
+         item->pcm_output=!strcmp(
+            dict_get(row,"pcm_output_available","false"),"true");
+         return;
+      }
+   }
+   if(audio_modems->len>=RR_SERVER_AUDIO_MODEMS_MAX) { return; }
+   rr_server_audio_modem_view_t *item=g_new0(
+      rr_server_audio_modem_view_t,1);
+   g_strlcpy(item->id,id,sizeof(item->id));
+   g_strlcpy(item->name,name,sizeof(item->name));
+   g_strlcpy(item->rig_uuid,rig_uuid,sizeof(item->rig_uuid));
+   item->online=!strcmp(dict_get(row,"online","false"),"true");
+   item->pcm_output=!strcmp(
+      dict_get(row,"pcm_output_available","false"),"true");
+   g_ptr_array_add(audio_modems,item);
    audio_size_canvas();
 }
 /* The server patchbay shares renderer and typed pin geometry with the client.
