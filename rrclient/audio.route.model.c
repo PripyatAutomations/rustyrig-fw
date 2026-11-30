@@ -547,6 +547,50 @@ done:
 /* Version 3 is an executable per-rig patchbay snapshot. The old v1/v2
  * binary policy is still accepted for saved installations; it is upgraded
  * into a document with no explicit rig overrides. */
+/* Identical device-list semantics for GTK client and headless server.
+ * Only identifiers are collected here: no endpoint is opened by selection.
+ * Each direction owns its own namespace; duplicate names are collapsed. */
+GPtrArray *rr_audio_route_devices_collect(const char *captures,
+                                          const char *playbacks,
+                                          const char *primary_capture,
+                                          const char *primary_playback) {
+   GPtrArray *items=g_ptr_array_new_with_free_func(g_free);
+   GHashTable *seen=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+   const char *lists[]={captures,playbacks};
+   const char *primary[]={primary_capture,primary_playback};
+   for(guint direction=0;direction<G_N_ELEMENTS(lists);direction++) {
+      if(!lists[direction] || !*lists[direction]) { continue; }
+      gchar **names=g_strsplit(lists[direction],";",-1);
+      for(guint i=0;names[i];i++) {
+         gchar *name=g_strstrip(names[i]);
+         if(!*name || !strcmp(name,"none") ||
+            (!direction && !strcmp(name,"default")) ||
+            (direction && g_str_has_prefix(name,"src."))) {
+            continue;
+         }
+         if(!g_utf8_validate(name,-1,NULL) || strlen(name)>255) {
+            continue;
+         }
+         gchar *key=g_strdup_printf("%u:%s",direction,name);
+         if(g_hash_table_contains(seen,key)) {
+            g_free(key);
+            continue;
+         }
+         g_hash_table_add(seen,key);
+         rr_audio_route_device_selection_t *ep=
+            g_malloc0(sizeof(*ep)+strlen(name)+1);
+         ep->name=(char *)(ep+1);
+         memcpy(ep->name,name,strlen(name)+1);
+         ep->capture=direction==0;
+         ep->primary=primary[direction] &&
+            !strcmp(primary[direction],name);
+         g_ptr_array_add(items,ep);
+      }
+      g_strfreev(names);
+   }
+   g_hash_table_unref(seen);
+   return items;
+}
 static bool document_uuid_valid(const char *uuid) {
    if(!uuid || strlen(uuid)!=36) { return false; }
    for(unsigned i=0;i<36;i++) {
