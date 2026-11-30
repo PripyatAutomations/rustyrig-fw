@@ -1215,6 +1215,153 @@ static void audio_device_dialog(guint rig_index,guint slot) {
    }
    gtk_widget_destroy(dialog);
 }
+static void audio_add_physical_sink(GtkButton *button,gpointer user) {
+   (void)button;(void)user;
+   if(!audio_loaded || !audio_editable || !audio_document ||
+      audio_document->sink_count>=RR_AUDIO_ROUTE_MAX_SINKS) { return; }
+   GtkWidget *dialog=gtk_dialog_new_with_buttons(
+      "Add physical sound card",NULL,GTK_DIALOG_MODAL,
+      "_Cancel",GTK_RESPONSE_CANCEL,"_Add",GTK_RESPONSE_ACCEPT,NULL);
+   GtkWidget *box=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   GtkWidget *device=gtk_combo_box_text_new();
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(device),
+      "default","Pulse/PipeWire default sound card");
+   for(guint i=0;audio_playback_devices &&
+       i<audio_playback_devices->len;i++) {
+      const server_pulse_device_t *known=
+         g_ptr_array_index(audio_playback_devices,i);
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(device),
+         known->name,known->description);
+   }
+   gtk_combo_box_set_active(GTK_COMBO_BOX(device),0);
+   gtk_box_pack_start(GTK_BOX(box),device,FALSE,FALSE,6);
+   GtkWidget *rate=gtk_combo_box_text_new();
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rate),"44100","44100 Hz");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rate),"48000","48000 Hz");
+   gtk_combo_box_set_active_id(GTK_COMBO_BOX(rate),"48000");
+   gtk_box_pack_start(GTK_BOX(box),rate,FALSE,FALSE,6);
+   GtkWidget *layout=gtk_combo_box_text_new();
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(layout),"2","Stereo (2)");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(layout),"4","Quad (4)");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(layout),"6","5.1 (6)");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(layout),"8","7.1 (8)");
+   gtk_combo_box_set_active_id(GTK_COMBO_BOX(layout),"2");
+   gtk_box_pack_start(GTK_BOX(box),layout,FALSE,FALSE,6);
+   gtk_widget_show_all(dialog);
+   if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
+      const char *name=gtk_combo_box_get_active_id(GTK_COMBO_BOX(device));
+      const char *hz=gtk_combo_box_get_active_id(GTK_COMBO_BOX(rate));
+      const char *count=gtk_combo_box_get_active_id(GTK_COMBO_BOX(layout));
+      gboolean duplicate=FALSE;
+      for(unsigned i=0;name && i<audio_document->sink_count;i++) {
+         if(!strcmp(audio_document->sinks[i].name,name)) {
+            duplicate=TRUE;
+         }
+      }
+      if(name && hz && count && !duplicate) {
+         const guint index=audio_document->sink_count++;
+         rr_audio_route_sink_node_t *sink=&audio_document->sinks[index];
+         memset(sink,0,sizeof(*sink));
+         g_strlcpy(sink->name,name,sizeof(sink->name));
+         sink->sample_rate_hz=(unsigned)g_ascii_strtoull(hz,NULL,10);
+         sink->channels=(unsigned)g_ascii_strtoull(count,NULL,10);
+         sink->x=1260.;
+         sink->y=40.+index*160.;
+         audio_dirty=TRUE;
+         audio_size_canvas();
+         if(audio_status) {
+            gtk_label_set_text(GTK_LABEL(audio_status),
+               "Sound-card block staged; connect HQ source pins, then Apply Routing.");
+         }
+      } else if(audio_status) {
+         gtk_label_set_text(GTK_LABEL(audio_status),
+            duplicate?"That physical card is already in the graph.":
+                      "Select a valid sound card and layout.");
+      }
+   }
+   gtk_widget_destroy(dialog);
+}
+static void audio_remove_physical_sink(GtkMenuItem *item,gpointer user) {
+   (void)user;
+   const unsigned index=GPOINTER_TO_UINT(g_object_get_data(
+      G_OBJECT(item),"sink-index"))-1u;
+   if(!audio_editable || !audio_document ||
+      index>=audio_document->sink_count) { return; }
+   for(unsigned i=0;i<audio_document->sink_edge_count;) {
+      rr_audio_route_sink_edge_t *edge=&audio_document->sink_edges[i];
+      if(edge->sink_index==index) {
+         memmove(edge,edge+1,
+            (--audio_document->sink_edge_count-i)*sizeof(*edge));
+         continue;
+      }
+      if(edge->sink_index>index) { edge->sink_index--; }
+      i++;
+   }
+   memmove(&audio_document->sinks[index],
+           &audio_document->sinks[index+1],
+           (audio_document->sink_count-index-1)*
+            sizeof(audio_document->sinks[0]));
+   audio_document->sink_count--;
+   audio_dirty=TRUE;
+   audio_size_canvas();
+}
+static void audio_physical_sink_menu(GdkEventButton *event,guint index) {
+   GtkWidget *menu=gtk_menu_new();
+   GtkWidget *remove=gtk_menu_item_new_with_label(
+      "Remove physical sound-card block");
+   gtk_widget_set_sensitive(remove,audio_editable);
+   g_object_set_data(G_OBJECT(remove),"sink-index",
+                     GUINT_TO_POINTER(index+1u));
+   g_signal_connect(remove,"activate",
+      G_CALLBACK(audio_remove_physical_sink),NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),remove);
+   g_signal_connect_swapped(menu,"selection-done",
+      G_CALLBACK(gtk_widget_destroy),menu);
+   gtk_widget_show_all(menu);
+   gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
+}
+static gboolean audio_physical_sink_link(guint rig_index,
+   guint source_channel,guint sink_index,guint sink_channel,
+   gboolean enabled) {
+   if(!audio_editable || !audio_document || !audio_rigs ||
+      rig_index>=audio_rigs->len ||
+      sink_index>=audio_document->sink_count ||
+      source_channel>=2 ||
+      sink_channel>=audio_document->sinks[sink_index].channels) {
+      return FALSE;
+   }
+   const rr_server_audio_rig_view_t *rig=
+      g_ptr_array_index(audio_rigs,rig_index);
+   for(unsigned i=0;i<audio_document->sink_edge_count;i++) {
+      rr_audio_route_sink_edge_t *edge=&audio_document->sink_edges[i];
+      if(!g_ascii_strcasecmp(edge->rig_uuid,rig->id) &&
+         edge->source_channel==source_channel &&
+         edge->sink_index==sink_index &&
+         edge->sink_channel==sink_channel) {
+         if(enabled) { return TRUE; }
+         memmove(edge,edge+1,(--audio_document->sink_edge_count-i)*
+                              sizeof(*edge));
+         audio_dirty=TRUE;
+         gtk_widget_queue_draw(audio_canvas);
+         return TRUE;
+      }
+   }
+   if(!enabled) { return TRUE; }
+   if(audio_document->sink_edge_count>=RR_AUDIO_ROUTE_MAX_SINK_EDGES) {
+      return FALSE;
+   }
+   rr_audio_route_sink_edge_t *edge=
+      &audio_document->sink_edges[audio_document->sink_edge_count++];
+   memset(edge,0,sizeof(*edge));
+   g_strlcpy(edge->rig_uuid,rig->id,sizeof(edge->rig_uuid));
+   edge->source_channel=source_channel;
+   edge->sink_index=sink_index;
+   edge->sink_channel=sink_channel;
+   edge->gain_percent=100;
+   audio_dirty=TRUE;
+   gtk_widget_queue_draw(audio_canvas);
+   return TRUE;
+}
 static void audio_menu_device(GtkMenuItem *item,gpointer user) {
    (void)user;
    guint rig_index=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"rig"))-1;
