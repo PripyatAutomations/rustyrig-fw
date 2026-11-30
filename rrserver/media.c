@@ -351,6 +351,9 @@ static void server_audio_tx_hq_output(const int16_t *stereo,size_t frames,
     * PCM onto the chosen output positions without another SRC. */
    int16_t interleaved[960u*RR_AUDIO_MAX_DEVICE_CHANNELS];
    const void *device_pcm=stereo;
+   /* Reconfiguration and the callback share this lock: width and both
+    * channel indexes must come from the same staged layout revision. */
+   g_mutex_lock(&host->sink_lock);
    size_t channels=host->playback_channels?host->playback_channels:2u;
    if(channels!=2 || host->playback_left_channel!=0 ||
       host->playback_right_channel!=1) {
@@ -362,11 +365,11 @@ static void server_audio_tx_hq_output(const int16_t *stereo,size_t frames,
       };
       if(!rr_audio_channels_mix_s16(interleaved,frames,(unsigned)channels,
                                     edges,G_N_ELEMENTS(edges))) {
+         g_mutex_unlock(&host->sink_lock);
          return;
       }
       device_pcm=interleaved;
    }
-   g_mutex_lock(&host->sink_lock);
    if(host->sink_fd>=0 && !fwdsp_pcm_write_fd(host->sink_fd,device_pcm,
          frames*channels*sizeof(int16_t))) {
       close(host->sink_fd);
@@ -832,9 +835,11 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
       rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
       if(host) {
          host->tx_native=true;
+         g_mutex_lock(&host->sink_lock);
          host->playback_channels=(unsigned)requested_channels;
          host->playback_left_channel=(unsigned)requested_left;
          host->playback_right_channel=(unsigned)requested_right;
+         g_mutex_unlock(&host->sink_lock);
          g_strlcpy(host->tx_endpoint,tx,sizeof(host->tx_endpoint));
          /* Only an actual native sound-card playback endpoint needs a
           * continuous silent device clock. Codec and legacy paths do not. */
