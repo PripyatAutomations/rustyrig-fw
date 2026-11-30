@@ -37,6 +37,7 @@ static bool server_profile_valid(const char *value) {
    }
    return true;
 }
+#ifdef USE_SQLITE
 static void server_card_cache_set(const char *card,bool enabled,
                                   const char *profile) {
    if(!server_cards) {
@@ -61,6 +62,7 @@ static void server_card_cache_set(const char *card,bool enabled,
       }
    }
 }
+#endif
 bool rrserver_audio_card_get(const char *card,bool *selected,
                              char *profile,size_t capacity) {
    if(selected) { *selected=false; }
