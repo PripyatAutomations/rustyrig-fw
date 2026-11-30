@@ -1551,7 +1551,7 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
       return;
    }
    const char *initial=audio?rrserver_audio_routing_default():
-      "[control]\nversion=1\ngates=0\nwires=0\nserial=0\n";
+      "[control]\nversion=2\ngates=0\nwires=0\nserial=0\n";
    sqlite3_stmt *stmt=NULL;
    gint64 revision=0;
    gchar *existing=NULL;
