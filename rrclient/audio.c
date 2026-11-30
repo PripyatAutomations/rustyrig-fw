@@ -121,9 +121,7 @@ static rr_audio_engine_t *osc_engine;  /* Independent 16 kHz DSP source bank (no
 static rr_audio_engine_t *tx_engine;   /* Independent 16 kHz TX PCM mixer */
 
 static rr_audio_osc_config_t oscillator_configs[RR_AUDIO_OSC_MAX];
-/* One explicit mixer-bus destination per I/Q pin (0=unconnected,
- * 1=RX 16k, 2=HQ 44.1/48k, 3=TX 16k). Effects/modems may tap the
- * same source independently without changing its bus destination. */
+/* Independent destination bitmask per I/Q output: RX=1, HQ=2, TX=4. */
 static unsigned char osc_bus[RR_AUDIO_OSC_MAX][2];
 
 /* Numeric signal registry. Values are live; only bindings are persisted.
@@ -3120,19 +3118,28 @@ static gboolean audio_osc_patch(const rr_audio_osc_request_t *req) {
                  !strcmp(target,"tx.mix")?3:0;
    if(bus || !strcmp(target,"all")) {
       unsigned old=osc_bus[slot-1][port];
+      unsigned bit=bus?1u<<(bus-1):0;
       if(connect && bus) {
          rr_audio_engine_t *dest=audio_osc_bus_engine(bus);
          if(!dest || oscillator_configs[slot-1].frequency_hz >=
-                     .45*rr_audio_engine_sample_rate(dest))return FALSE;
-         if(old==bus)return TRUE;
-         if(!rr_audio_engine_add_stream(dest,source))return FALSE;
+                     .45*rr_audio_engine_sample_rate(dest)) { return FALSE; }
+         if(old&bit) { return TRUE; }
+         if(!rr_audio_engine_add_stream(dest,source)) { return FALSE; }
          rr_audio_engine_route(dest,source,'S');
+      } else {
+         unsigned remove=bus?old&bit:old;
+         for(unsigned i=1;i<=3;i++) {
+            if(remove&(1u<<(i-1))) {
+               rr_audio_engine_remove_stream(audio_osc_bus_engine(i),source);
+            }
+         }
       }
-      if(!connect && bus && old!=bus)return FALSE;
-      if(old)rr_audio_engine_remove_stream(audio_osc_bus_engine(old),source);
-      osc_bus[slot-1][port]=connect?bus:0;
-      char key[80];g_snprintf(key,sizeof(key),"audio.osc.%u.%c.bus",slot,port?'Q':'I');
-      rrclient_database_setting_set(key,connect?target:"");
+      unsigned mask=connect?(old|bit):(bus?old&~bit:0);
+      osc_bus[slot-1][port]=mask;
+      char key[80],value[16];
+      g_snprintf(key,sizeof(key),"audio.osc.%u.%c.bus",slot,port?'Q':'I');
+      g_snprintf(value,sizeof(value),"%u",mask);
+      rrclient_database_setting_set(key,value);
       /* Clock-domain changes can change which frequency override is valid. */
       audio_osc_apply_controls(slot);
       event_emit("client.audio.route.changed",NULL,NULL);
@@ -3190,7 +3197,7 @@ bool audio_soundboard_has_consumer(const char *id) {
 static gboolean audio_osc_has_low_consumer(unsigned slot) {
    if(slot<1 || slot>RR_AUDIO_OSC_MAX)return FALSE;
    for(unsigned pin=0;pin<2;pin++)
-      if(osc_bus[slot-1][pin]==1 || osc_bus[slot-1][pin]==3)return TRUE;
+      if(osc_bus[slot-1][pin]&5u) { return TRUE; }
    rr_local_modem_route_t modems[RR_LOCAL_MODEM_MAX]={0};
    size_t count=rr_local_modem_routes(modems,G_N_ELEMENTS(modems));
    for(unsigned pin=0;pin<2;pin++) {
@@ -3221,8 +3228,8 @@ static gboolean audio_osc_pump(gpointer unused) {
       gboolean low_needed=FALSE,high_needed=FALSE;
       for(unsigned ch=0;ch<2;ch++) {
          unsigned bus=osc_bus[slot-1][ch];
-         low_needed|=(bus==1 || bus==3);
-         high_needed|=(bus==2);
+         low_needed|=!!(bus&5u);
+         high_needed|=!!(bus&2u);
       }
       for(unsigned ch=0;ch<2;ch++) {
          char name[64];audio_osc_pin_name(slot,ch,name);
@@ -3250,10 +3257,10 @@ static gboolean audio_osc_pump(gpointer unused) {
             rr_vrig_rx_feed(name,mono,320,&format);
             audio_lv2_feed(name,mono,sizeof(mono));
             rr_local_modem_feed(name,mono,320);
-            if(bus==1 && rx_engine)rr_audio_engine_push(rx_engine,name,mono,320);
-            if(bus==3 && tx_engine)rr_audio_engine_push(tx_engine,name,mono,320);
+            if((bus&1u) && rx_engine)rr_audio_engine_push(rx_engine,name,mono,320);
+            if((bus&4u) && tx_engine)rr_audio_engine_push(tx_engine,name,mono,320);
          }
-         if(high_needed && bus==2 && hq_engine) {
+         if(high_needed && (bus&2u) && hq_engine) {
             int16_t mono[960];
             const unsigned frames=hq_rate/50;
             for(unsigned i=0;i<frames;i++)mono[i]=high[i*2+ch];
@@ -3886,9 +3893,12 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
          if(!bus)continue;
          unsigned bit=pin?RR_AG_CHANNEL_RIGHT:RR_AG_CHANNEL_LEFT;
          mask|=bit;
-         rr_audio_graph_add_port_link(graph,id,
-            bus==1?"rx.mix":bus==2?"hq.mix":"tx.mix",RR_AG_NORMAL,
-            bit,RR_AG_CHANNEL_STEREO);
+         for(unsigned dest=1;dest<=3;dest++) {
+            if(bus&(1u<<(dest-1))) {
+               rr_audio_graph_add_port_link(graph,id,audio_osc_bus_name(dest),
+                  RR_AG_NORMAL,bit,RR_AG_CHANNEL_STEREO);
+            }
+         }
       }
       rr_audio_graph_set_route(graph,id,mask==3?'S':mask==1?'L':mask==2?'R':'M');
       for(unsigned input=0;input<3;input++) {
@@ -5471,11 +5481,17 @@ bool audio_init(void) {
          g_snprintf(key,sizeof(key),"audio.osc.%u.%c.bus",slot,port?'Q':'I');
          char *dest=rrclient_database_setting_get(key);
          if(dest && *dest) {
-            rr_audio_osc_request_t req={.action='C',.slot=slot,.port=port};
-            g_strlcpy(req.target,dest,sizeof(req.target));
-            if(!audio_osc_patch(&req))
-               Log(LOG_WARN,"audio.osc","Could not restore oscillator %u.%c -> %s",
-                   slot,port?'Q':'I',dest);
+            unsigned mask=!strcmp(dest,"rx.mix")?1:!strcmp(dest,"hq.mix")?2:
+               !strcmp(dest,"tx.mix")?4:(unsigned)g_ascii_strtoull(dest,NULL,10);
+            for(unsigned bus=1;bus<=3;bus++) {
+               if(!(mask&(1u<<(bus-1)))) { continue; }
+               rr_audio_osc_request_t req={.action='C',.slot=slot,.port=port};
+               g_strlcpy(req.target,audio_osc_bus_name(bus),sizeof(req.target));
+               if(!audio_osc_patch(&req)) {
+                  Log(LOG_WARN,"audio.osc","Could not restore oscillator %u.%c -> %s",
+                      slot,port?'Q':'I',req.target);
+               }
+            }
          }
          g_free(dest);
       }
