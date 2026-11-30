@@ -3832,6 +3832,8 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
    }
    rr_audio_graph_add_node(graph, "tx.mix", RR_AG_MIXER);
    rr_audio_graph_add_node(graph, "tx.transport", RR_AG_PROCESSOR);
+   rr_audio_graph_set_pcm_rates(graph,"tx.mix",16000,16000);
+   rr_audio_graph_set_pcm_rates(graph,"tx.transport",16000,16000);
    rr_audio_graph_set_health(graph, "tx.mix", tx_engine ? RR_AG_HEALTHY : RR_AG_FAILED);
    rr_audio_graph_set_health(graph, "tx.transport", tx_codec[0] && rrclient_media_current_channel(true) ? RR_AG_HEALTHY : RR_AG_STOPPED);
    rr_audio_graph_add_link(graph, "tx.mix", "tx.transport", RR_AG_NORMAL);
@@ -3839,6 +3841,13 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
    rr_audio_graph_add_node(graph, "rx16.resample", RR_AG_PROCESSOR);
    rr_audio_graph_add_node(graph, "hq.mix", RR_AG_MIXER);
    rr_audio_graph_add_node(graph, "sink.client.dsp0", RR_AG_SINK);
+   /* The 16k mixer feeds HQ only through the one declared SRC. No
+    * implicit HQ -> 16k feedback or direct mismatched PCM edges. */
+   const guint32 hq_clock=rr_audio_engine_sample_rate(hq_engine);
+   rr_audio_graph_set_pcm_rates(graph,"rx.mix",16000,16000);
+   rr_audio_graph_set_pcm_rates(graph,"rx16.resample",16000,hq_clock);
+   rr_audio_graph_set_pcm_rates(graph,"hq.mix",hq_clock,hq_clock);
+   rr_audio_graph_set_pcm_rates(graph,"sink.client.dsp0",hq_clock,0);
    rr_audio_graph_set_health(graph, "rx.mix", rx_engine ? RR_AG_HEALTHY : RR_AG_FAILED);
    rr_audio_graph_set_health(graph, "rx16.resample", rx_engine && hq_engine ? RR_AG_HEALTHY : RR_AG_FAILED);
    rr_audio_graph_set_health(graph, "hq.mix", hq_engine ? RR_AG_HEALTHY : RR_AG_FAILED);
@@ -3853,6 +3862,7 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
    /* The capture endpoint is a local TX source. LV2 taps are explicit
     * connections; its TX path is unaffected until a processed TX route exists. */
    rr_audio_graph_add_node(graph, "src.client.dsp0", RR_AG_SOURCE);
+   rr_audio_graph_set_pcm_rates(graph,"src.client.dsp0",0,16000);
    bool no_microphone=!audio_primary_capture_selected();
    rr_audio_graph_set_health(graph, "src.client.dsp0",
       no_microphone?RR_AG_STOPPED:(audio_enabled?RR_AG_HEALTHY:RR_AG_FAILED));
@@ -3932,6 +3942,8 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
    /* The playback source is always present, including while stopped. */
    rr_audio_graph_add_node(graph, RECORDING_PLAYBACK_ID, RR_AG_SOURCE);
    rr_audio_graph_add_node(graph, "legacy.speaker", RR_AG_SOURCE);
+   rr_audio_graph_set_pcm_rates(graph,RECORDING_PLAYBACK_ID,0,16000);
+   rr_audio_graph_set_pcm_rates(graph,"legacy.speaker",0,16000);
    rr_audio_graph_set_health(graph, "legacy.speaker", rx_engine ? RR_AG_HEALTHY : RR_AG_FAILED);
    rr_audio_graph_set_route(graph, "legacy.speaker", 'S');
    rr_audio_graph_add_link(graph, "legacy.speaker", "rx.mix", RR_AG_NORMAL);
@@ -3955,13 +3967,15 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
          continue;
       }
       rr_audio_graph_set_health(graph, source_id, RR_AG_HEALTHY);
+      rr_audio_engine_t *owner=audio_stream_engine(stream->id);
+      rr_audio_graph_set_pcm_rates(graph,source_id,0,
+         rr_audio_engine_sample_rate(owner));
       rr_audio_graph_set_route(graph, source_id, stream->output);
       unsigned channels = stream->output == 'L' ? RR_AG_CHANNEL_LEFT :
          stream->output == 'R' ? RR_AG_CHANNEL_RIGHT : stream->output == 'M' ? 0 : RR_AG_CHANNEL_STEREO;
 
       if (channels) {
          /* This edge reflects the user's direct RX route, independent of any explicit LV2 taps. */
-         rr_audio_engine_t *owner = audio_stream_engine(stream->id);
          rr_audio_graph_add_channel_link(graph, source_id, owner == hq_engine ? "hq.mix" : "rx.mix", RR_AG_NORMAL, channels);
       }
    }
