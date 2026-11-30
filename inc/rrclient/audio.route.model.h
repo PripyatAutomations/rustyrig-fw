@@ -43,6 +43,13 @@ bool rr_audio_route_rig_port_at(const char *rig_id,unsigned index,
 bool rr_audio_route_rig_port_at_rate(const char *rig_id,unsigned index,
                                      bool has_rx,bool has_tx,unsigned hq_rate,
                                      rr_audio_route_port_descriptor_t *out);
+/* A server rig owns two logical codec fan-out blocks. They represent the
+ * existing fwdsp channel workers, not additional codec instances or devices.
+ * encode=true: PCM input -> negotiated remote encoders.
+ * encode=false: authorized decoded talker PCM -> graph output.
+ * block_id is caller-owned stable storage, e.g. "<rig UUID>.tx.codec". */
+bool rr_audio_route_codec_port_at(const char *block_id,bool encode,
+                                  rr_audio_route_port_descriptor_t *out);
 const void *rr_audio_route_pcm_gain(const void *pcm,size_t bytes,
                                     unsigned gain_percent);
 /* The same bounded topology feeds rrserver's remote catalog and any GTK/TUI
