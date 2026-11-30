@@ -204,6 +204,50 @@ second pane in the live PCM patchbay. RustyScript timer APIs work in both
 hosts, but server timer-to-GPIO/shack-light wiring and generic hardware
 control sinks are not yet part of the executable graph. PTT stays protected.
 
+## Native physical speaker channels (first executable slice)
+
+The generated server playback pipeline now accepts discrete physical speaker
+layouts of 2, 4, 6 or 8 channels at 44.1/48 kHz. The same headless channel
+mapper is available to client and server audio code. Each native-clock
+20 ms frame maps existing HQ mixer L/R to selected physical positions,
+with silence in unconnected positions; no second resampling is introduced.
+
+Until the patchbay grows per-speaker pin persistence, configure a rig's
+native playback lanes under its existing rig configuration:
+
+```ini
+[rig:rig0]
+audio.pipeline-mode=generated
+audio.playback-device=alsa_output.example
+audio.playback-channels=6
+audio.playback-left-channel=0
+audio.playback-right-channel=1
+
+[rig:rig1]
+audio.pipeline-mode=generated
+audio.playback-device=alsa_output.example
+audio.playback-channels=6
+audio.playback-left-channel=4
+audio.playback-right-channel=5
+```
+
+Channel indexes are **zero-based** and follow canonical GStreamer positions:
+stereo 0=FL, 1=FR; 4-channel 0=FL, 1=FR, 2=RL, 3=RR;
+6-channel 0=FL, 1=FR, 2=FC, 3=LFE, 4=RL, 5=RR;
+8-channel adds 6=SL and 7=SR. The same Pulse/PipeWire sink can receive
+multiple independent rig playback streams with different channel placement,
+subject to its advertised hardware profile and server-side device access.
+The server rejects invalid channel assignments instead of misinterpreting
+surround data as stereo. Changing these rig settings requires reprovisioning
+the corresponding physical fwdsp endpoint (restart rrserver for now).
+
+This is **not yet** the complete arbitrary PCM patchbay: separate card blocks,
+drag-wired pin-to-channel edges, and persistence of those edges in the
+revisioned graph still need implementation. Selected card profiles persist,
+but a profile alone does not create a new executable device graph node.
+Verify actual channel mapping with a physical surround-capable sink, since
+the headless unit tests cannot validate Pulse/PipeWire hardware placement.
+
 ## Local verification
 
 ```sh
