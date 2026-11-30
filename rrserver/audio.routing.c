@@ -85,6 +85,12 @@ rrserver_audio_route_t rrserver_audio_routing_current_rig(const char *uuid) {
    g_mutex_unlock(&route_lock);
    return current;
 }
+bool rrserver_audio_routing_plan_rig(const char *uuid,
+                                     rr_audio_route_matrix_t *out) {
+   if(!out) { return false; }
+   rrserver_audio_route_t state=rrserver_audio_routing_current_rig(uuid);
+   return rr_audio_route_compile_matrix(&state,out);
+}
 rrserver_audio_route_t rrserver_audio_routing_current(void) {
    return rrserver_audio_routing_current_rig(NULL);
 }
