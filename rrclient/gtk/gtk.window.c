@@ -1,6 +1,7 @@
 // GTK main window construction, layout, fullscreen and confirmation dialogs.
 // Part of rustyrig-fw.
 // SPDX-License-Identifier: GPL-2.0-only
+#include "gtk.note.h"
 #include "gtk.window.h"
 #include "gtk.core.h"
 #include "gtk.screensaver.h"
@@ -392,7 +393,8 @@ static void main_panel_open_tool(GtkMenuItem *item,gpointer unused) {
    (void)unused;
    const char *action=g_object_get_data(G_OBJECT(item),"rr-panel-id");
    if(!action) { return; }
-   if(!strcmp(action,"client-help")) { gtk_help_show(); }
+   if(!strcmp(action,"new-sticky-note")) { gtk_note_new_dialog(); }
+   else if(!strcmp(action,"client-help")) { gtk_help_show(); }
    else if(!strcmp(action,"scripts")) { gtk_scripts_open(); }
    else if(!strcmp(action,"scripts-debugger")) { gtk_scripts_debug_open(); }
    else if(!strcmp(action,"serverpick")) { gtk_show_server_chooser(); }
@@ -426,7 +428,8 @@ static void main_panels_popup(GtkButton *button,gpointer unused) {
       {"sdr-directory","Receiver Directory",3},
       {"client-recordings","Recordings",3},
       {"remote-files","Remote Files",3},
-      {"client-help","Help",4}
+      {"client-help","Help",4},
+      {"new-sticky-note","New Sticky Note",4}
    };
    GPtrArray *panels=g_ptr_array_new_with_free_func(main_panel_entry_free);
    rr_floating_panel_foreach(main_panel_collect,panels);
@@ -726,6 +729,7 @@ static void main_toolbar_quit(GtkButton *button, gpointer unused) {
 static void frontend_gtk_main_window_destroy(GtkWidget *widget, gpointer unused) {
    (void)unused;
 
+   gtk_notes_stop();
    if (main_window == widget) {
       main_window = NULL;
    }
@@ -954,6 +958,7 @@ bool gui_init(void) {
 
    // Make the main window on screen
    gtk_widget_show_all(main_window);
+   gtk_notes_start();
    main_panels_page_switched(GTK_NOTEBOOK(main_notebook), gtk_notebook_get_nth_page(GTK_NOTEBOOK(main_notebook), gtk_notebook_get_current_page(GTK_NOTEBOOK(
       main_notebook))), (guint) gtk_notebook_get_current_page(GTK_NOTEBOOK(main_notebook)), NULL);
    toolbar_titles_update(gtk_widget_get_allocated_width(toolbar_action_viewport));
