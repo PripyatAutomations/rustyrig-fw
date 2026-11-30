@@ -1488,10 +1488,17 @@ static bool rr_server_audio_modem_describe(const char *name,
    dict_add(row,"kind","audio-processor");
    dict_add(row,"online",online?"true":"false");
    dict_add(row,"pcm_output_available",has_pcm_output?"true":"false");
-   const rrserver_audio_route_t route=rrserver_audio_routing_current_rig(
-      ctx->rig_id);
+   rr_audio_route_matrix_t plan;
+   const bool planned=rrserver_audio_routing_plan_modem(
+      ctx->rig_id,name,&plan);
+   const bool network=planned && rr_audio_route_matrix_connected(&plan,
+      RR_AUDIO_ROUTE_SOURCE_AUX_PCM,RR_AUDIO_ROUTE_SINK_TRANSPORT);
+   const bool playback=planned && rr_audio_route_matrix_connected(&plan,
+      RR_AUDIO_ROUTE_SOURCE_AUX_PCM,RR_AUDIO_ROUTE_SINK_PLAYBACK);
    dict_add(row,"pcm_network_route_active",
-      online && has_pcm_output && route.aux_to_transport?"true":"false");
+      online && has_pcm_output && network?"true":"false");
+   dict_add(row,"pcm_playback_route_active",
+      online && has_pcm_output && playback?"true":"false");
    /* A PCM audio output is not permission to key or feed rig TX. */
    dict_add(row,"ptt_authorized","false");
    rrserver_admin_send(ctx->client,"server-audio-routing","modem",row);
