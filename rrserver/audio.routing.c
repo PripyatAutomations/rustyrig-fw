@@ -89,7 +89,7 @@ const char *rrserver_audio_card_profile_setting(const char *key) {
                      stored?g_strdup(stored):NULL);
    const char *value=g_private_get(&server_profile_return);
    g_mutex_unlock(&route_lock);
-   return value?value:cfg_get(key);
+   return value;
 }
 bool rrserver_audio_card_set(const char *card,bool enabled,
                              const char *profile) {
@@ -350,6 +350,32 @@ rrserver_audio_load_result_t rrserver_audio_routing_load(bool automatic) {
       "updated_at INTEGER NOT NULL)",NULL,NULL,NULL)!=SQLITE_OK) {
       return RR_SRV_AUDIO_ROUTE_DB_ERROR;
    }
+   if(sqlite3_exec(masterdb,
+      "CREATE TABLE IF NOT EXISTS server_audio_cards("
+      "card_name TEXT PRIMARY KEY, selected INTEGER NOT NULL,"
+      "profile TEXT NOT NULL)",NULL,NULL,NULL)!=SQLITE_OK) {
+      return RR_SRV_AUDIO_ROUTE_DB_ERROR;
+   }
+   sqlite3_stmt *card_query=NULL;
+   if(sqlite3_prepare_v2(masterdb,
+      "SELECT card_name,selected,profile FROM server_audio_cards",
+      -1,&card_query,NULL)!=SQLITE_OK) {
+      sqlite3_finalize(card_query);
+      return RR_SRV_AUDIO_ROUTE_DB_ERROR;
+   }
+   int card_step;
+   while((card_step=sqlite3_step(card_query))==SQLITE_ROW) {
+      const char *name=(const char *)sqlite3_column_text(card_query,0);
+      bool enabled=sqlite3_column_int(card_query,1)!=0;
+      const char *profile=(const char *)sqlite3_column_text(card_query,2);
+      if(server_card_name_valid(name) && server_profile_valid(profile)) {
+         g_mutex_lock(&route_lock);
+         server_card_cache_set(name,enabled,profile);
+         g_mutex_unlock(&route_lock);
+      }
+   }
+   sqlite3_finalize(card_query);
+   if(card_step!=SQLITE_DONE) { return RR_SRV_AUDIO_ROUTE_DB_ERROR; }
    sqlite3_stmt *statement=NULL;
    if(sqlite3_prepare_v2(masterdb,
       "SELECT snapshot FROM server_routing_graphs WHERE name='audio'",
