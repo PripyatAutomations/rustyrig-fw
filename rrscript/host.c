@@ -200,7 +200,7 @@ static rrs_value_t *native_file(rrs_vm_t *vm,int argc,
 
 /* Reusable script utilities: neither their state nor timers know about .mac files. */
 enum { UTIL_REGEX=1,UTIL_CAPTURE,UTIL_INT,UTIL_CHR,UTIL_SLUG,UTIL_LINE,UTIL_LINES,UTIL_NOW,
-       UTIL_STAMP,UTIL_DATA,UTIL_STR,UTIL_HASH,UTIL_SLICE,UTIL_LENGTH,UTIL_GET,UTIL_SET,UTIL_USE,UTIL_NAMESPACE,UTIL_NAMESPACES,UTIL_KEYS,UTIL_EVERY,UTIL_AFTER,UTIL_CANCEL };
+       UTIL_STAMP,UTIL_DATA,UTIL_STR,UTIL_HASH,UTIL_SLICE,UTIL_LENGTH,UTIL_GET,UTIL_SET,UTIL_USE,UTIL_NAMESPACE,UTIL_NAMESPACES,UTIL_KEYS,UTIL_EVERY,UTIL_AFTER,UTIL_CANCEL,UTIL_DAILY,UTIL_DAWN,UTIL_DUSK };
 static script_file_t *script_vm_lookup(rrs_vm_t *vm) {
    g_mutex_lock(&script_vm_owners_mutex);
    script_file_t *script=script_vm_owners?g_hash_table_lookup(script_vm_owners,vm):NULL;
@@ -437,13 +437,56 @@ guint rrscript_timer_schedule(guint milliseconds,bool repeat,
    return g_timeout_add_full(G_PRIORITY_DEFAULT,milliseconds,
                              fire,user,destroy);
 }
-typedef struct { script_file_t *script; char *id; gboolean repeat; } script_timer_t;
+typedef struct {
+   script_file_t *script;
+   char *id;
+   gboolean repeat;
+   unsigned mode;  /* 0 interval, 1 daily, 2 dawn, 3 dusk */
+   unsigned seconds_of_day;
+   double latitude,longitude;
+   gint offset_seconds;
+   gint64 last_day,last_seen,last_solar;
+} script_timer_t;
 static void timer_free(gpointer data) {
    script_timer_t *t=data;
    g_free(t->id);g_free(t);
 }
 static gboolean timer_fire(gpointer data) {
    script_timer_t *t=data;
+   if(t->mode==1) {
+      GDateTime *now=g_date_time_new_now_local();
+      if(!now) { return G_SOURCE_CONTINUE; }
+      gint64 day=(gint64)g_date_time_get_year(now)*400+
+         g_date_time_get_day_of_year(now);
+      guint seconds=(guint)g_date_time_get_hour(now)*3600u+
+         (guint)g_date_time_get_minute(now)*60u+
+         (guint)g_date_time_get_second(now);
+      g_date_time_unref(now);
+      if(day==t->last_day || seconds<t->seconds_of_day) {
+         return G_SOURCE_CONTINUE;
+      }
+      t->last_day=day;
+   } else if(t->mode==2 || t->mode==3) {
+      gint64 now=g_get_real_time()/G_USEC_PER_SEC;
+      gint64 previous=t->last_seen;
+      t->last_seen=now;
+      gint64 midnight=now-now%86400;
+      gboolean due=FALSE;
+      for(int day=-1;day<=1;day++) {
+         gint64 event=0;
+         if(!rrscript_timer_solar_utc(midnight+(gint64)day*86400,
+              t->latitude,t->longitude,t->mode==2,&event)) {
+            continue;
+         }
+         gint64 deadline=event+t->offset_seconds;
+         if(previous<deadline && deadline<=now && event!=t->last_solar) {
+            t->last_solar=event;
+            due=TRUE;
+            break;
+         }
+      }
+      if(!due) { return G_SOURCE_CONTINUE; }
+   }
    /* A handler can cancel its own timer. Capture everything needed first. */
    char *id=g_strdup(t->id);
    char *owner=g_strdup(t->script->gui_owner);
