@@ -37,6 +37,28 @@ static utility_t utilities[RR_AUDIO_UTILITY_MAX];
 static rr_event_token_t utility_token;
 static GSource *noise_timer;
 static unsigned recursion_depth;
+unsigned rr_audio_utility_port_mask(char kind) {
+   switch(kind) {
+      case 'G': case 'S': case 'C':
+         return RR_UTILITY_IN_A|RR_UTILITY_OUT_A|RR_UTILITY_CONTROL;
+      case 'L': case 'R': case 'M':
+         return RR_UTILITY_IN_A|RR_UTILITY_OUT_A;
+      case 'V':
+         return RR_UTILITY_IN_A|RR_UTILITY_OUT_A|
+            RR_UTILITY_THRESHOLD|RR_UTILITY_COS;
+      case 'N': return RR_UTILITY_OUT_A|RR_UTILITY_CONTROL;
+      case 'W':
+         return RR_UTILITY_IN_A|RR_UTILITY_IN_B|RR_UTILITY_OUT_A|
+            RR_UTILITY_CONTROL;
+      case 'D':
+         return RR_UTILITY_IN_A|RR_UTILITY_OUT_A|RR_UTILITY_OUT_B|
+            RR_UTILITY_CONTROL;
+      case 'T':
+         return RR_UTILITY_IN_A|RR_UTILITY_IN_B|
+            RR_UTILITY_OUT_A|RR_UTILITY_OUT_B;
+      default: return 0;
+   }
+}
 static gboolean valid_kind(char kind) {
    return kind!=0 && strchr("GSLVNWCDMTR",kind)!=NULL;
 }

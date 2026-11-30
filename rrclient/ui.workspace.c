@@ -279,12 +279,15 @@ static bool patch_pin_valid(const rr_ag_view_node_t *n,int pin){
       consumed && !n->id[consumed]) {
       rr_audio_utility_info_t u;
       if(!rr_audio_utility_get(util_slot,&u)) { return false; }
-      return pin==PIN_OUT_L || (pin==PIN_OUT_R && (u.kind=='D'||u.kind=='T')) || (pin==PIN_VALUE && u.kind=='V') ||
-         (pin==PIN_COS_OUT && u.kind=='V') ||
-         (pin==PIN_IN_L && u.kind!='N') ||
-         (pin==PIN_IN_R && (u.kind=='W'||u.kind=='T')) ||
-         (pin==PIN_FREQ && (u.kind=='S'||u.kind=='W'||u.kind=='N'||u.kind=='C')) ||
-         (pin==PIN_THRESHOLD && u.kind=='V');
+      unsigned mask=rr_audio_utility_port_mask(u.kind);
+      return (pin==PIN_OUT_L && (mask&RR_UTILITY_OUT_A)) ||
+         (pin==PIN_OUT_R && (mask&RR_UTILITY_OUT_B)) ||
+         (pin==PIN_VALUE && (mask&RR_UTILITY_COS)) ||
+         (pin==PIN_COS_OUT && (mask&RR_UTILITY_COS)) ||
+         (pin==PIN_IN_L && (mask&RR_UTILITY_IN_A)) ||
+         (pin==PIN_IN_R && (mask&RR_UTILITY_IN_B)) ||
+         (pin==PIN_FREQ && (mask&RR_UTILITY_CONTROL)) ||
+         (pin==PIN_THRESHOLD && (mask&RR_UTILITY_THRESHOLD));
    }
    gate_view_t *gate=rr_logic_find(n->id);
    if (!strcmp(n->id,RRCLIENT_ROUTING_PTT_LOCAL)) { return pin==PIN_PTT_OUT; }

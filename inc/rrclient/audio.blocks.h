@@ -19,6 +19,15 @@
  * R with value=0 follows the active HQ sink rate automatically.
  * For mixers I/J add a source to L/R; X/Y remove that exact source.
  */
+/* The same block pin capabilities are consumed by every front end. The
+ * renderer chooses socket coordinates, never signal identity or direction. */
+enum {
+   RR_UTILITY_IN_A=1u<<0, RR_UTILITY_IN_B=1u<<1,
+   RR_UTILITY_OUT_A=1u<<2, RR_UTILITY_OUT_B=1u<<3,
+   RR_UTILITY_CONTROL=1u<<4, RR_UTILITY_COS=1u<<5,
+   RR_UTILITY_THRESHOLD=1u<<6
+};
+unsigned rr_audio_utility_port_mask(char kind);
 typedef struct {
    char action,kind,route;
    unsigned slot;
