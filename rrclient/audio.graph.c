@@ -6,6 +6,7 @@
 typedef struct {
    char id[64];
    rr_ag_node_type_t type;
+   rr_ag_input_policy_t input_policy;
    rr_ag_health_t health;
    char route;
 } rr_ag_node_t;
@@ -68,11 +69,24 @@ bool rr_audio_graph_add_node(rr_audio_graph_t *g, const char *id, rr_ag_node_typ
       return false;
    }
    rr_ag_node_t n = {
-      .type = type, .health = RR_AG_STOPPED
+      .type = type, .health = RR_AG_STOPPED,
+      .input_policy = type==RR_AG_MIXER?RR_AG_INPUT_MIX:RR_AG_INPUT_SINGLE
    };
    g_strlcpy(n.id, id, sizeof(n.id));
    g_array_append_val(g->nodes, n);
 
+   return true;
+}
+
+bool rr_audio_graph_set_input_policy(rr_audio_graph_t *g,const char *id,
+                                     rr_ag_input_policy_t policy) {
+   gint index=lookup(g,id);
+   if(index<0 || policy<RR_AG_INPUT_SINGLE || policy>RR_AG_INPUT_MIX) { return false; }
+   /* Producers declare policy before publishing any incoming edges. */
+   for(guint i=0;i<g->edges->len;i++) {
+      if(g_array_index(g->edges,rr_ag_edge_t,i).dst==(guint)index) { return false; }
+   }
+   g_array_index(g->nodes,rr_ag_node_t,(guint)index).input_policy=policy;
    return true;
 }
 
@@ -128,9 +142,7 @@ bool rr_audio_graph_add_port_link(rr_audio_graph_t *g,const char *src,const char
       if (e->dst != (guint) b || e->type != type) {
          continue;
       }
-      gboolean stereo_processor = to->type == RR_AG_PROCESSOR &&
-         (g_str_has_prefix(to->id, "proc.lv2.") ||
-          g_str_has_prefix(to->id, "proc.utility."));
+      gboolean stereo_processor = to->input_policy==RR_AG_INPUT_PER_CHANNEL;
       /* rig.sink exposes a logical modem audio patch alongside its real TX
        * transport feed. Both ultimately use the same encoder bus, so this
        * metadata edge is not a second physical audio input to the rig. */
@@ -152,7 +164,7 @@ bool rr_audio_graph_add_port_link(rr_audio_graph_t *g,const char *src,const char
          (prior_transport || prior_modem)) ||
          (transport_feed && prior_modem);
 
-      if (to->type != RR_AG_MIXER && !stereo_processor &&
+      if (to->input_policy != RR_AG_INPUT_MIX && !stereo_processor &&
           !shared_tx_view) {
          return false;
       }
@@ -241,7 +253,7 @@ const char *rr_audio_graph_input(const rr_audio_graph_t *g, const char *dst) {
       return NULL;
    }
 
-   if (g_array_index(g->nodes, rr_ag_node_t, (guint) index).type == RR_AG_MIXER) {
+   if (g_array_index(g->nodes, rr_ag_node_t, (guint) index).input_policy == RR_AG_INPUT_MIX) {
       return NULL;              /* A mixer consumes multiple inputs; no single arbitration. */
    }
    const rr_ag_node_t *normal = NULL, *fallback = NULL;
@@ -293,6 +305,7 @@ bool rr_audio_graph_snapshot(const rr_audio_graph_t *g, rr_audio_graph_snapshot_
       rr_ag_view_node_t *view = &out->nodes[i];
       g_strlcpy(view->id, n->id, sizeof(view->id));
       view->type = n->type;
+      view->input_policy = n->input_policy;
       view->health = n->health;
       view->route = n->route;
    }
