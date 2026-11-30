@@ -259,7 +259,7 @@ static void audio_save(GtkButton *button,gpointer unused) {
    if(gtk_admin_command_event(audio_status,audio_profile,"audio-routing-put",
                                graph,revision,NULL)) {
       gtk_label_set_text(GTK_LABEL(audio_status),
-         "Sending revision-checked RX graph to server…");
+         "Sending revision-checked routing graph to server…");
    }
    g_free(graph);
 }
@@ -482,7 +482,7 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_box_pack_start(GTK_BOX(row),copy,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(row),apply,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(page),row,FALSE,FALSE,0);
-   GtkWidget *audio_frame=gtk_frame_new("Server-owned RX PCM patchbay");
+   GtkWidget *audio_frame=gtk_frame_new("Server Routing — shared patchbay presentation");
    GtkWidget *audio_box=gtk_box_new(GTK_ORIENTATION_VERTICAL,5);
    gtk_container_set_border_width(GTK_CONTAINER(audio_box),8);
    gtk_container_add(GTK_CONTAINER(audio_frame),audio_box);
