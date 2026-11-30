@@ -76,6 +76,7 @@ typedef struct {
    double x,y;
    rr_gtk_graph_io_t io;
 } server_block_spec_t;
+G_STATIC_ASSERT(SB_COUNT==RR_AUDIO_ROUTE_RIG_BLOCKS);
 static const server_block_spec_t server_specs[SB_COUNT]={
    {"rig","Rig controls",40.,220.,RR_GTK_GRAPH_IO_BOTH},
    {"device.capture","Audio capture",40.,25.,RR_GTK_GRAPH_IO_SOURCE},
@@ -113,6 +114,13 @@ static void audio_devices_fetch(GtkButton *button,gpointer user) {
    (void)button;(void)user;
    const char *profile=selected();
    if(!profile || !*profile) { return; }
+   if(!audio_loaded || g_strcmp0(profile,audio_profile)) {
+      if(audio_status) {
+         gtk_label_set_text(GTK_LABEL(audio_status),
+            "Refresh this server's routing graph before requesting devices.");
+      }
+      return;
+   }
    audio_devices_pending=TRUE;
    audio_devices_clear();
    if(!gtk_admin_command_event(audio_status,profile,
