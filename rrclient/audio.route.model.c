@@ -244,6 +244,44 @@ bool rr_audio_route_compile_execution(const rr_audio_route_state_t *state,
    *out=result;
    return true;
 }
+rr_audio_graph_t *rr_audio_route_fabric_create(const rr_audio_route_state_t *state) {
+   rr_audio_route_matrix_t routes;
+   if(!rr_audio_route_compile_matrix(state,&routes)) { return NULL; }
+   /* The duplex fwdsp transport is two *ports* of one UI block. Model
+    * them as independent ingress/egress vertices for cycle validation;
+    * the existing codec manager handles conversion and subscriber routing. */
+   static const char *sources[RR_AUDIO_ROUTE_SOURCE_COUNT]={
+      "capture.pcm.out","transport.pcm.out"
+   };
+   static const char *sinks[RR_AUDIO_ROUTE_SINK_COUNT]={
+      "transport.pcm.in","serial.pcm.in","playback.pcm.in"
+   };
+   rr_audio_graph_t *graph=rr_audio_graph_new();
+   if(!graph) { return NULL; }
+   bool valid=true;
+   for(unsigned i=0;i<RR_AUDIO_ROUTE_SOURCE_COUNT && valid;i++) {
+      valid=rr_audio_graph_add_node(graph,sources[i],RR_AG_SOURCE) &&
+         rr_audio_graph_set_pcm_rates(graph,sources[i],0,16000);
+   }
+   for(unsigned i=0;i<RR_AUDIO_ROUTE_SINK_COUNT && valid;i++) {
+      valid=rr_audio_graph_add_node(graph,sinks[i],RR_AG_SINK) &&
+         rr_audio_graph_set_pcm_rates(graph,sinks[i],16000,0) &&
+         rr_audio_graph_set_input_policy(graph,sinks[i],RR_AG_INPUT_MIX);
+   }
+   for(unsigned i=0;i<RR_AUDIO_ROUTE_SOURCE_COUNT && valid;i++) {
+      for(unsigned j=0;j<RR_AUDIO_ROUTE_SINK_COUNT && valid;j++) {
+         if(routes.enabled[i][j]) {
+            valid=rr_audio_graph_add_link(graph,sources[i],sinks[j],
+                                         RR_AG_NORMAL);
+         }
+      }
+   }
+   if(!valid) {
+      rr_audio_graph_free(graph);
+      return NULL;
+   }
+   return graph;
+}
 rr_audio_graph_t *rr_audio_route_graph_create(const rr_audio_route_state_t *state) {
    rr_audio_route_topology_t topology;
    if(!rr_audio_route_topology(state,&topology)) { return NULL; }
