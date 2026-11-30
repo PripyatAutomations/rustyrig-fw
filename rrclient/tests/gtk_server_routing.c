@@ -6,11 +6,12 @@
 #include <gtk/gtk.h>
 #include <librustyaxe/core.h>
 #include <librustyui/confirm.h>
+static gboolean allow_confirmation=TRUE;
 static gboolean test_confirm(GtkWindow *parent,const rrui_confirm_spec_t *spec) {
    (void)parent;
    assert(rrui_confirm_valid(spec));
    assert(spec->severity==RRUI_CONFIRM_PRIVILEGED);
-   return TRUE;
+   return allow_confirmation;
 }
 #define rr_gtk_confirm_operation test_confirm
 #include <rrclient/gtk/gtk.server-routing.c>
@@ -90,6 +91,10 @@ int main(void) {
    assert(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(audio_remote_check)));
    assert(!gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(audio_serial_check)));
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(audio_serial_check),TRUE);
+   allow_confirmation=FALSE;
+   audio_save(NULL,NULL);
+   assert(requests==1);
+   allow_confirmation=TRUE;
    audio_save(NULL,NULL);
    assert(requests==2 && !strcmp(last_action,"audio-routing-put"));
    choose("node-b");
@@ -142,6 +147,10 @@ int main(void) {
    fetch(NULL,NULL);
    reply("node-a","13",TRUE,"final");
    assert(loaded && may_edit && current_revision==13);
+   allow_confirmation=FALSE;
+   store(NULL,NULL);
+   assert(requests==7);
+   allow_confirmation=TRUE;
    store(NULL,NULL);
    assert(requests==8 && !strcmp(last_action,"routing-put") &&
           !strcmp(last_profile,"node-a"));
