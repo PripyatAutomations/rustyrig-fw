@@ -18,6 +18,7 @@ static rr_audio_route_document_t *route_doc;
 static rr_audio_route_state_t route_default_state(void) {
    return (rr_audio_route_state_t){
       .remote_rx=true,.serial_rx=true,.capture_to_rx=true,.tx_playback=true,
+      .talkback_to_codec=true,
       .remote_gain_percent=100,.serial_gain_percent=100
    };
 }
@@ -48,9 +49,9 @@ bool rrserver_audio_routing_document_validate(const char *text,
       for(unsigned i=0;i<=doc->rig_count;i++) {
          const rr_audio_route_state_t *state=i?
             &doc->rigs[i-1].state:&doc->defaults;
-         rr_audio_graph_t *graph=rr_audio_route_graph_create(state);
-         rr_audio_route_execution_t execute;
-         if(!graph || !rr_audio_route_compile_execution(state,&execute)) {
+         rr_audio_graph_t *graph=rr_audio_route_fabric_create(state);
+         rr_audio_route_matrix_t execute;
+         if(!graph || !rr_audio_route_compile_matrix(state,&execute)) {
             valid=false;
          }
          if(graph) { rr_audio_graph_free(graph); }
@@ -172,6 +173,9 @@ rrserver_audio_load_result_t rrserver_audio_routing_load(bool automatic) {
       initial->defaults.serial_rx=false;
       initial->defaults.capture_to_rx=false;
       initial->defaults.tx_playback=false;
+      initial->defaults.talkback_to_codec=false;
+      initial->defaults.talkback_to_serial=false;
+      initial->defaults.capture_monitor=false;
    }
    char *snapshot=rr_audio_route_document_format(initial);
    g_free(initial);
