@@ -6,6 +6,7 @@
 #include <rrclient/cmd.h>
 #include <rrclient/audio.h>
 #include <rrclient/audio.blocks.h>
+#include <rrclient/audio.route.model.h>
 #include <rrclient/soundboard.h>
 #include <rrclient/logic.model.h>
 #include <rrclient/sercom.h>
@@ -964,6 +965,65 @@ static rrs_value_t *native_utility_export(void) {
    return result;
 }
 
+
+/* No second remote editor transport: scripts and GTK use the same core
+ * administrative command event and server-side owner/superadmin checks.
+ * These operations return QUEUED, not proof of remote application. */
+static rrs_value_t *native_server_audio(rrs_vm_t *vm,int argc,
+                       const rrs_value_t *const args[],void *userdata) {
+   unsigned op=GPOINTER_TO_UINT(userdata);
+   if(op==3) {
+      if(argc!=0) {
+         rrs_vm_raise(vm,"routing.server.audio.default()");
+         return NULL;
+      }
+      return rrs_string(rr_audio_route_default());
+   }
+   if((op==1 && argc!=1) || (op==2 && argc!=3) ||
+      argc<1 || rrs_value_type(args[0])!=RRS_STRING) {
+      rrs_vm_raise(vm,op==1?"routing.server.audio.refresh(profile)":
+         "routing.server.audio.save(profile, revision, snapshot)");
+      return NULL;
+   }
+   const char *profile=rrs_value_string(args[0]);
+   if(!profile || !*profile || strlen(profile)>=128) {
+      rrs_vm_raise(vm,"Expected a configured server profile name");
+      return NULL;
+   }
+   char revision[32]="";
+   const char *snapshot="";
+   if(op==2) {
+      if(rrs_value_type(args[1])!=RRS_INT ||
+         rrs_value_int(args[1])<0 ||
+         rrs_value_type(args[2])!=RRS_STRING) {
+         rrs_vm_raise(vm,"Revision must be a nonnegative integer; snapshot must be text");
+         return NULL;
+      }
+      snapshot=rrs_value_string(args[2]);
+      rr_audio_route_state_t state;
+      char problem[256]={0};
+      if(!rr_audio_route_parse(snapshot,&state,problem,sizeof(problem))) {
+         rrs_vm_raise(vm,problem[0]?problem:"Invalid server audio routing snapshot");
+         return NULL;
+      }
+      g_snprintf(revision,sizeof(revision),"%"G_GINT64_FORMAT,
+         (gint64)rrs_value_int(args[1]));
+   }
+   dict *request=dict_new();
+   if(!request) { return NULL; }
+   char *id=g_uuid_string_random();
+   if(!id) { dict_free(request);return NULL; }
+   dict_add(request,"profile",profile);
+   dict_add(request,"client.request.id",id);
+   dict_add(request,"command",op==1?"audio-routing-get":"audio-routing-put");
+   dict_add(request,"tail",snapshot);
+   dict_add(request,"target",revision);
+   event_emit_dict("client.admin.command-request",NULL,request);
+   dict_free(request);
+   g_free(id);
+   return rrs_boolean(true);
+}
+
 static rrs_value_t *native_routing_utility(rrs_vm_t *vm,int argc,
                           const rrs_value_t *const args[],void *userdata) {
    unsigned op=GPOINTER_TO_UINT(userdata);
@@ -1559,6 +1619,9 @@ static bool register_window_api(rrs_vm_t *vm) {
       rrs_vm_register_native(vm,"routing.utility.state",native_routing_utility,GINT_TO_POINTER(6)) &&
       rrs_vm_register_native(vm,"routing.utility.list",native_routing_utility,GINT_TO_POINTER(7)) &&
       rrs_vm_register_native(vm,"routing.utility.export",native_routing_utility,GINT_TO_POINTER(8)) &&
+      rrs_vm_register_native(vm,"routing.server.audio.refresh",native_server_audio,GINT_TO_POINTER(1)) &&
+      rrs_vm_register_native(vm,"routing.server.audio.save",native_server_audio,GINT_TO_POINTER(2)) &&
+      rrs_vm_register_native(vm,"routing.server.audio.default",native_server_audio,GINT_TO_POINTER(3)) &&
       rrs_vm_register_native(vm,"command.run",native_client_command,NULL) &&
       rrs_vm_register_native(vm,"sdr.connect_favorite",native_sdr_favorite,NULL) &&
       rrs_vm_register_native(vm,"sdr.parse",native_sdr_args,NULL) &&

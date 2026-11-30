@@ -81,3 +81,25 @@ A full recorder still needs change events for all other block families,
 ordered transaction/acknowledgment IDs, secret scrubbing, and permission
 revalidation on playback. PTT state must **not** be implicitly keyed
 by replaying a saved graph.
+
+## Remote server audio graph from client RustyScript
+
+The client script API now supports:
+- `routing.server.audio.refresh(profile)`: request the server's graph
+  snapshot and port/rig catalog via the **same core admin command transport**
+  used by `Srv Routing`
+- `routing.server.audio.default()`: return the shared canonical RX graph
+  bootstrap snapshot as a string, suitable for editing or saving as a macro
+- `routing.server.audio.save(profile, expected_revision, snapshot)`:
+  validate a snapshot locally and queue a revision-checked, authenticated
+  server update. Only an owner or superadmin can apply it on rrserver.
+
+These methods are asynchronous. `true` means the request was queued
+locally; it is **not** a server acknowledgement or a successful save.
+The caller must inspect subsequent admin results and refreshed revisions.
+Do not assume an expected revision of zero on an existing server.
+
+Neither client scripts nor the GTK editor can create remote TX/PTT
+connections through this v2 RX graph. The new rig blocks are descriptive
+until the underlying per-rig DSP graph and safety policy support them.
+This interface is deliberately not a replacement for server authorization.
