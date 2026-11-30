@@ -84,6 +84,15 @@ int main(void) {
    assert(state.remote_gain_percent==100 && state.serial_gain_percent==100);
    assert(state.remote_rx && !state.serial_rx);
    assert(rrserver_audio_routing_apply(rrserver_audio_routing_default()));
+#ifndef USE_SQLITE
+   /* Autoplumb only applies when there is no saved database snapshot. */
+   assert(rrserver_audio_routing_load(false)==RR_SRV_AUDIO_ROUTE_DEFAULT);
+   rrserver_audio_route_t first_boot=rrserver_audio_routing_current();
+   assert(!first_boot.remote_rx && !first_boot.serial_rx);
+   assert(rrserver_audio_routing_load(true)==RR_SRV_AUDIO_ROUTE_DEFAULT);
+   first_boot=rrserver_audio_routing_current();
+   assert(first_boot.remote_rx && first_boot.serial_rx);
+#endif
    char snapshot[256];
    assert(rr_audio_route_format(&state,snapshot,sizeof(snapshot)));
    rrserver_audio_route_t roundtrip={0};

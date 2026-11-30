@@ -104,3 +104,17 @@ These are the existing two RX branches, not yet general-purpose arbitrary
 block routing. A new signal or mixer block should be implemented once in
 the shared headless graph engine, then exposed through host-specific
 execution/device adapters and this remote control protocol.
+
+### Graph implementation boundary
+
+`rr_audio_route_graph_create()` constructs the executable RX topology
+using the **existing** `rr_audio_graph` core, including its direction,
+channel and cycle validation. The server builds this same core
+(`rrclient/audio.graph.c`) as a headless object, not a fork of the graph.
+Neither server execution nor database restoration links GTK.
+
+The GTK Srv Routing preview and resource catalog project the shared
+`rr_audio_route_topology_t`. They do not define nodes, cables or policy.
+The current RX implementation still has a fixed set of endpoints; extending
+it to arbitrary graph operations and full client DSP-block parity remains
+future work.

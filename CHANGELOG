@@ -12,6 +12,10 @@ rustyrig-fw (1.0.6) testing; urgency=medium
     read-only resource catalog entries for all authenticated users.
   * Add versioned per-destination gain blocks for remote and serial RX,
     with server-side execution, persistence and privileged remote controls.
+  * Initialize server routing on startup even without fwdsp; first boot
+    follows audio.routing.auto, while SQLite snapshots override defaults.
+  * Use the existing GTK-free rr_audio_graph validator on both hosts and
+    serialize the actual bootstrap graph before the first administrator save.
 
  -- Pripyat Automations <dangerousdevices@istabpeople.com>  Mon, 30 Nov 2026 05:30:35 -0500
 
