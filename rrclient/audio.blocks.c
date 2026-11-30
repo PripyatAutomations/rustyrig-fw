@@ -432,6 +432,9 @@ static void util_apply(const rr_audio_utility_request_t *r) {
    } else {
       return;
    }
+   event_emit_message(&(rr_event_message_t){
+      .name=RR_AUDIO_UTILITY_APPLIED_EVENT,.payload=r,.length=sizeof(*r)
+   });
    event_emit("client.audio.route.changed",NULL,NULL);
 }
 static void util_request_core(const rr_event_message_t *msg,void *unused) {

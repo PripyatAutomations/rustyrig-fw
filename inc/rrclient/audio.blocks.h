@@ -9,6 +9,10 @@
 #define RR_AUDIO_UTILITY_MAX 16
 #define RR_AUDIO_MIX_INPUT_MAX 64
 #define RR_AUDIO_UTILITY_EVENT "client.audio.utility.request"
+/* Emitted only after successful core application. Future macro recorders can
+ * subscribe here instead of guessing from GUI click/key events. Payload is
+ * rr_audio_utility_request_t, including stable slot and source identity. */
+#define RR_AUDIO_UTILITY_APPLIED_EVENT "client.audio.utility.applied"
 /* All requests are value-copied across the GTK/TUI -> core event boundary.
  * A: add (slot=0 next free), D: delete, I/J: input A/B, C: control
  * O: output route L/R/S/M, P: property name/value.
