@@ -685,16 +685,13 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer user) {
    rr_gtk_graph_set_wire_sag(audio_wire_sag);
    rr_gtk_graph_draw(cr,graph.nodes,graph.count,graph.edges,graph.edge_count);
    rr_gtk_graph_set_wire_sag(previous_sag);
-   if(audio_drag_source>=0 && audio_rigs &&
-      (guint)audio_drag_source/ SB_COUNT<audio_rigs->len) {
-      guint rig_index=(guint)audio_drag_source/SB_COUNT;
-      guint slot=(guint)audio_drag_source%SB_COUNT;
-      double x,y;
-      audio_block_position(rig_index,slot,&x,&y);
+   if(audio_drag_source>=0 && (guint)audio_drag_source<graph.count) {
+      const rr_gtk_graph_node_t *source=&graph.nodes[audio_drag_source];
+      const double x=source->x+145.6,y=source->y+56.;
       cairo_set_source_rgb(cr,.34,.78,.93);
       cairo_set_line_width(cr,2.);
-      cairo_move_to(cr,x+145.6,y+56.);
-      cairo_curve_to(cr,x+230.,y+56.,audio_drag_x-80.,
+      cairo_move_to(cr,x,y);
+      cairo_curve_to(cr,x+85.,y,audio_drag_x-80.,
                      audio_drag_y,audio_drag_x,audio_drag_y);
       cairo_stroke(cr);
    }
@@ -980,14 +977,19 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
       server_audio_view_clear(&v);
       return FALSE;
    }
-   /* Inventory-backed modem workers are readable, but cannot be rewired
-    * independently until individual worker cables exist in the document.
-    * Never reinterpret a modem node index as a rig block index. */
+   /* Named modem outputs are independent sources. A drag from their
+    * PCM_OUT pin may feed the rig's network or HQ playback mixer without
+    * ever entering the serial byte or physical PTT control plane. */
    if(hit.node>=audio_rigs->len*SB_COUNT) {
-      if(audio_status) {
+      if(event->type==GDK_BUTTON_PRESS &&
+         event->button==GDK_BUTTON_PRIMARY && hit.on_port &&
+         v.nodes[hit.node].ports[hit.port].output && audio_editable) {
+         audio_drag_source=(gint)hit.node;
+         audio_drag_x=x;
+         audio_drag_y=y;
+      } else if(audio_status) {
          gtk_label_set_text(GTK_LABEL(audio_status),
-            "Modem worker: per-rig PCM cables control this source. "
-            "Worker-specific wiring is not yet supported.");
+            "Modem worker: drag PCM_OUT to a network or HQ playback mixer.");
       }
       server_audio_view_clear(&v);
       return TRUE;
@@ -1125,14 +1127,29 @@ static gboolean audio_canvas_release(GtkWidget *widget,GdkEventButton *event,
             v.nodes[hit.node].ports[hit.port].output;
          const gboolean compatible_direction=audio_drag_source>=0?
             !picked_output:picked_output;
-         if(from>=0 && to>=0 && compatible_direction &&
-            (guint)from/SB_COUNT==(guint)to/SB_COUNT) {
-            guint rig_index=(guint)from/SB_COUNT;
-            guint src=(guint)from%SB_COUNT,dst=(guint)to%SB_COUNT;
+         if(from>=0 && to>=0 && compatible_direction) {
+            gboolean accepted=FALSE;
             gboolean enable=!(event->state&GDK_CONTROL_MASK);
-            if(!audio_link_edit(rig_index,src,dst,enable) && audio_status) {
+            const guint fixed=audio_rigs->len*SB_COUNT;
+            if((guint)from>=fixed && (guint)to<fixed) {
+               guint modem_index=(guint)from-fixed;
+               guint destination=(guint)to%SB_COUNT;
+               guint rig_index=0;
+               double mx,my;
+               if(audio_modem_position(modem_index,&mx,&my,&rig_index) &&
+                  rig_index==(guint)to/SB_COUNT) {
+                  accepted=audio_modem_link_edit(
+                     modem_index,destination,enable);
+               }
+            } else if((guint)from<fixed && (guint)to<fixed &&
+                      (guint)from/SB_COUNT==(guint)to/SB_COUNT) {
+               guint rig_index=(guint)from/SB_COUNT;
+               guint src=(guint)from%SB_COUNT,dst=(guint)to%SB_COUNT;
+               accepted=audio_link_edit(rig_index,src,dst,enable);
+            }
+            if(!accepted && audio_status) {
                gtk_label_set_text(GTK_LABEL(audio_status),
-                  "Unsupported connection. Only declared live PCM paths are writable.");
+                  "Unsupported PCM cable or feedback; no changes staged.");
             }
          }
       }
