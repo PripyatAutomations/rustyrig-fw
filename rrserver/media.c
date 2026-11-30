@@ -449,6 +449,7 @@ static void server_audio_modem_source(const char *name,const char *rig_alias,
    /* A talker's active rig must never be fed back through an auxiliary
     * decoder. This routing does not assert or acquire physical PTT. */
    if(whos_talking() && rig.ptt_rig==radio) { return; }
+   bool native_sink=false;
    g_mutex_lock(&server_audio_lock);
    rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
    if(host) {
@@ -459,10 +460,11 @@ static void server_audio_modem_source(const char *name,const char *rig_alias,
          rr_audio_engine_push(host->transport_mix,source,
                               pcm,bytes/sizeof(int16_t));
       }
-      /* Normal 16k PCM producer -> HQ playback engine. The existing
-       * per-producer FIR converts once, and the HQ device remains the only
-       * physical playback sink. Multiple independent modems may fan in. */
-      if(to_playback && host->tx_hq &&
+      native_sink=to_playback && host->tx_native;
+      /* Normal 16k PCM producer -> HQ playback engine. Its existing
+       * per-producer FIR converts once and its HQ device is the only sink.
+       * Never write unconverted 16k samples to a native-rate fwdsp input. */
+      if(native_sink && host->tx_hq &&
          rr_audio_engine_add_stream_format(host->tx_hq,source,
             &(rr_pcm_stream_format_t){
                .sample_rate_hz=16000,.channels=1,.format=RR_PCM_S16LE
@@ -472,6 +474,16 @@ static void server_audio_modem_source(const char *name,const char *rig_alias,
       }
    }
    g_mutex_unlock(&server_audio_lock);
+   /* Legacy playback workers accept the same 16k mono PCM as talkback.
+    * Route to the existing fwdsp sink instead of mixing into an unattached
+    * HQ engine. The endpoint never asserts PTT. */
+   if(to_playback && !native_sink) {
+      char endpoint[128];
+      const char *sink=rig_endpoint(radio,true,endpoint,sizeof(endpoint));
+      if(sink) {
+         fwdsp_processor_write(sink,pcm,bytes);
+      }
+   }
 }
 /* Keep the branch gains coherent for both native HQ capture and the
  * legacy 16 kHz RX callback. Both sources converge on the 16 kHz mixer. */
