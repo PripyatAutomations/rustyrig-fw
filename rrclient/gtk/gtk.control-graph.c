@@ -354,7 +354,11 @@ skip_preview:;
       ports[b->inputs]=(rr_gtk_graph_port_t){"OUT",RR_GTK_GRAPH_SIGNAL_BOOLEAN,TRUE,
                                       output_x(b)-b->x,56.};
       rr_gtk_graph_node_t view={.x=b->x,.y=b->y,
-         .title=b->sign?b->label:b->constant ? (b->level?"TRUE":"FALSE") : rr_gate_kind_name(b->kind),
+         .title=b->sign?b->label:b->timer ?
+            (b->timer_mode==0?"Timer: Duration":
+             b->timer_mode==1?"Timer: Delay":
+             b->timer_mode==2?"Timer: Repeat":"Timer: Daily") :
+            b->constant ? (b->level?"TRUE":"FALSE") : rr_gate_kind_name(b->kind),
          .shape=(b->constant || b->sign) ? RR_GTK_GRAPH_SHAPE_UTILITY : shape_for(b->kind),
          .ports=ports,.port_count=b->note?0:b->inputs+(b->sign?0:1),
          .io=RR_GTK_GRAPH_IO_BOTH,.selected=selected_cb && selected_cb(b->id,selected_user)};
@@ -890,6 +894,14 @@ void rr_logic_canvas_add_sign(void) {
    gate_view_t *b=rr_logic_add_sign("ON AIR",0xcc0000);
    if (!b) { place_pending=FALSE;return; }
    placement(b);g_strlcpy(last_created,b->id,sizeof(last_created));save_model();
+}
+void rr_logic_canvas_add_timer(unsigned mode) {
+   last_created[0]=0;
+   gate_view_t *b=rr_logic_add_timer(mode,1000u,12u*3600u);
+   if(!b) { place_pending=FALSE;return; }
+   placement(b);
+   g_strlcpy(last_created,b->id,sizeof(last_created));
+   save_model();
 }
 void rr_logic_canvas_add_constant(gboolean high) {
    last_created[0]=0;
