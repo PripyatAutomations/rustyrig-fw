@@ -69,6 +69,15 @@ typedef struct {
    rr_audio_route_node_t nodes[RR_AUDIO_ROUTE_MAX_NODES];
    rr_audio_route_edge_t edges[RR_AUDIO_ROUTE_MAX_EDGES];
 } rr_audio_route_topology_t;
+/* Compiled executable RX paths for the currently supported graph. The
+ * server runs these sinks, rather than independently reimplementing the
+ * topology switches. TX/PTT are deliberately outside this execution plan. */
+typedef struct {
+   bool remote_rx,serial_rx;
+   unsigned remote_gain_percent,serial_gain_percent;
+} rr_audio_route_execution_t;
+bool rr_audio_route_compile_execution(const rr_audio_route_state_t *state,
+                                       rr_audio_route_execution_t *out);
 bool rr_audio_route_topology(const rr_audio_route_state_t *state,
                              rr_audio_route_topology_t *out);
 /* Build the *same* core rr_audio_graph used locally. Server owns the
