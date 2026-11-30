@@ -59,6 +59,57 @@ unsigned rr_audio_utility_port_mask(char kind) {
       default: return 0;
    }
 }
+/* Descriptors are built from the same kind masks used to validate
+ * connection requests; the UI must not guess a block's pin semantics. */
+size_t rr_audio_utility_describe(unsigned slot,rr_audio_utility_port_t *out,
+                                  size_t capacity) {
+   if(!out || !capacity || !slot || slot>RR_AUDIO_UTILITY_MAX ||
+      !utilities[slot-1].info.active) { return 0; }
+   const utility_t *u=&utilities[slot-1];
+   unsigned mask=rr_audio_utility_port_mask(u->info.kind);
+   static const struct {
+      unsigned bit;const char *name;rr_utility_signal_t signal;bool output;
+      const char *unit;bool range;double low,high;
+   } pins[]={
+      {RR_UTILITY_IN_A,"IN",RR_UTILITY_PCM,false,"PCM",false,0,0},
+      {RR_UTILITY_IN_B,"IN_B",RR_UTILITY_PCM,false,"PCM",false,0,0},
+      {RR_UTILITY_OUT_A,"OUT",RR_UTILITY_PCM,true,"PCM",false,0,0},
+      {RR_UTILITY_OUT_B,"OUT_B",RR_UTILITY_PCM,true,"PCM",false,0,0},
+      {RR_UTILITY_CONTROL,"CONTROL",RR_UTILITY_NUMBER,false,"normalized",true,0,1},
+      {RR_UTILITY_THRESHOLD,"THRESHOLD",RR_UTILITY_NUMBER,false,"normalized",true,0,1},
+      {RR_UTILITY_COS,"COS",RR_UTILITY_BOOLEAN,true,"bool",true,0,1}
+   };
+   size_t total=0;
+   for(size_t i=0;i<G_N_ELEMENTS(pins);i++) {
+      if(!(mask&pins[i].bit)) { continue; }
+      if(total<capacity) {
+         rr_audio_utility_port_t *p=&out[total];
+         *p=(rr_audio_utility_port_t){0};
+         g_strlcpy(p->name,pins[i].name,sizeof(p->name));
+         p->signal=pins[i].signal;
+         p->output=pins[i].output;
+         p->multiplicity=pins[i].bit==RR_UTILITY_IN_A ||
+            pins[i].bit==RR_UTILITY_IN_B ?
+            ((u->info.kind=='M'||u->info.kind=='T')?
+               RR_AUDIO_MIX_INPUT_MAX:1u):1u;
+         g_strlcpy(p->unit,pins[i].unit,sizeof(p->unit));
+         p->has_range=pins[i].range;
+         p->minimum=pins[i].low;
+         p->maximum=pins[i].high;
+         p->rate_hz=p->signal==RR_UTILITY_PCM?u->info.rate_hz:0;
+         if(pins[i].bit==RR_UTILITY_COS) {
+            p->valid=u->speech_updated_us>0;
+            p->current=u->info.speech_detected?1.:0.;
+         } else if(pins[i].bit==RR_UTILITY_THRESHOLD) {
+            p->valid=true;p->current=u->info.threshold;
+         } else if(pins[i].bit==RR_UTILITY_CONTROL) {
+            p->valid=true;p->current=u->info.value;
+         }
+      }
+      total++;
+   }
+   return MIN(total,capacity);
+}
 static gboolean valid_kind(char kind) {
    return kind!=0 && strchr("GSLVNWCDMTR",kind)!=NULL;
 }

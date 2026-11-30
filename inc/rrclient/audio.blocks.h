@@ -30,6 +30,28 @@ enum {
    RR_UTILITY_THRESHOLD=1u<<6
 };
 unsigned rr_audio_utility_port_mask(char kind);
+/* Backend-neutral immutable per-port descriptors. GTK, TUI, RustyScript and
+ * future macro capture all use these stable names and capabilities.
+ * PCM multiplicity is 64 on mixers, one on resamplers and switches.
+ * State comes from the same utility instance that owns the DSP. */
+typedef enum {
+   RR_UTILITY_PCM=1,RR_UTILITY_NUMBER,RR_UTILITY_BOOLEAN
+} rr_utility_signal_t;
+typedef struct {
+   char name[16];
+   rr_utility_signal_t signal;
+   bool output;
+   unsigned multiplicity;
+   char unit[16];
+   bool has_range;
+   double minimum,maximum;
+   bool valid;
+   double current;
+   unsigned rate_hz;
+} rr_audio_utility_port_t;
+#define RR_AUDIO_UTILITY_PORT_MAX 7
+size_t rr_audio_utility_describe(unsigned slot,rr_audio_utility_port_t *out,
+                                  size_t capacity);
 typedef struct {
    char action,kind,route;
    unsigned slot;
