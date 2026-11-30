@@ -570,75 +570,58 @@ static void audio_zoom_changed(GtkRange *range,gpointer user) {
    audio_zoom=gtk_range_get_value(range);
    audio_size_canvas();
 }
-static void audio_changed(GtkToggleButton *button,gpointer unused) {
-   (void)button;(void)unused;
-   if(audio_canvas) { gtk_widget_queue_draw(audio_canvas); }
-   if(!audio_updating && audio_status) {
-      gtk_label_set_text(GTK_LABEL(audio_status),
-         "Staged server routing changes; Save Audio to apply on server");
-   }
-}
-static void audio_gain_changed(GtkSpinButton *button,gpointer unused) {
-   (void)button;(void)unused;
-   if(audio_canvas) { gtk_widget_queue_draw(audio_canvas); }
-   if(!audio_updating && audio_status) {
-      gtk_label_set_text(GTK_LABEL(audio_status),
-         "Staged server routing gain change; Save Audio to apply on server");
-   }
-}
 static void audio_fetch(GtkButton *button,gpointer unused) {
    (void)button;(void)unused;
    const char *profile=selected();
    if(!*profile) { return; }
    g_strlcpy(audio_profile,profile,sizeof(audio_profile));
-   audio_loaded=FALSE;audio_editable=FALSE;audio_revision=0;
+   audio_loaded=FALSE;
+   audio_editable=FALSE;
+   audio_revision=0;
+   audio_dirty=FALSE;
+   audio_drag_node=audio_drag_source=audio_drag_target=-1;
+   g_clear_pointer(&audio_document,g_free);
    audio_port_count=0;
    audio_rigs_clear();
-   if(audio_port_catalog) {
-      gtk_label_set_text(GTK_LABEL(audio_port_catalog),"Requesting server port descriptors…");
-   }
    gtk_widget_set_sensitive(audio_save_button,FALSE);
    if(gtk_admin_command_event(audio_status,profile,"audio-routing-get","",NULL,NULL)) {
-      gtk_label_set_text(GTK_LABEL(audio_status),"Requesting server routing graph…");
+      gtk_label_set_text(GTK_LABEL(audio_status),"Loading live server PCM graph…");
    } else {
       audio_profile[0]=0;
-      gtk_label_set_text(GTK_LABEL(audio_status),"Audio graph request failed");
+      gtk_label_set_text(GTK_LABEL(audio_status),"Unable to request server routing");
    }
 }
 static void audio_save(GtkButton *button,gpointer unused) {
    (void)button;(void)unused;
-   if(!audio_loaded || !audio_editable || !*audio_profile ||
-      g_strcmp0(selected(),audio_profile)) { return; }
-   const gboolean remote=gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(audio_remote_check));
-   const gboolean serial=gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(audio_serial_check));
+   if(!audio_loaded || !audio_editable || !audio_document ||
+      !*audio_profile || g_strcmp0(selected(),audio_profile)) { return; }
+   char *graph=rr_audio_route_document_format(audio_document);
+   if(!graph) {
+      gtk_label_set_text(GTK_LABEL(audio_status),"Invalid staged PCM graph");
+      return;
+   }
    rrui_confirm_spec_t prompt={
-      .title="Apply server audio routing",
-      .summary="Change live server routing connections on the selected server",
-      .impact="Active remote listeners or decoder inputs may lose audio. "
-              "This does not change transmit permissions or key PTT.",
+      .title="Apply live server routing",
+      .summary="Replace this server's active per-rig PCM patchbay connections",
+      .impact="Capture, remote listeners, serial decoders and authorized "
+              "talkback playback may be connected or disconnected. "
+              "This does not authorize PTT or transmit.",
       .target=audio_profile,.required_role="owner or superadmin",
       .confirmation="APPLY",.severity=RRUI_CONFIRM_PRIVILEGED
    };
-   if(!rr_gtk_confirm_operation(NULL,&prompt)) { return; }
-   guint remote_gain=(guint)gtk_spin_button_get_value_as_int(
-      GTK_SPIN_BUTTON(audio_remote_gain));
-   guint serial_gain=(guint)gtk_spin_button_get_value_as_int(
-      GTK_SPIN_BUTTON(audio_serial_gain));
-   gchar *graph=g_strdup_printf("[audio-routing]\nversion=2\n"
-      "rig_rx_remote_rx=%s\nrig_rx_serial_rx=%s\n"
-      "remote_gain_percent=%u\nserial_gain_percent=%u\n",
-      remote?"true":"false",serial?"true":"false",remote_gain,serial_gain);
-   char revision[32];
-   g_snprintf(revision,sizeof(revision),"%"G_GINT64_FORMAT,audio_revision);
-   if(gtk_admin_command_event(audio_status,audio_profile,"audio-routing-put",
-                               graph,revision,NULL)) {
-      gtk_label_set_text(GTK_LABEL(audio_status),
-         "Sending revision-checked routing graph to server…");
+   if(rr_gtk_confirm_operation(NULL,&prompt)) {
+      char revision[32];
+      g_snprintf(revision,sizeof(revision),"%"G_GINT64_FORMAT,audio_revision);
+      if(gtk_admin_command_event(audio_status,audio_profile,"audio-routing-put",
+                                  graph,revision,NULL)) {
+         gtk_label_set_text(GTK_LABEL(audio_status),
+            "Applying versioned PCM connections to the live server…");
+      }
    }
    g_free(graph);
 }
 static gboolean audio_result(dict *row,const char *profile) {
-   if(!row || !audio_remote_check || !*audio_profile ||
+   if(!row || !audio_canvas || !*audio_profile ||
       g_strcmp0(profile,audio_profile) ||
       g_strcmp0(selected(),audio_profile)) { return TRUE; }
    const char *value=dict_get(row,"data","");
@@ -646,38 +629,29 @@ static gboolean audio_result(dict *row,const char *profile) {
    gchar *end=NULL;
    gint64 number=g_ascii_strtoll(rev,&end,10);
    if(!end || *end || number<0) { return TRUE; }
-   rr_audio_route_state_t parsed={0};
+   rr_audio_route_document_t *document=g_new0(rr_audio_route_document_t,1);
    char error[256]={0};
-   gboolean valid=rr_audio_route_parse(value,&parsed,error,sizeof(error));
-   gboolean remote=parsed.remote_rx,serial=parsed.serial_rx;
-   gint remote_gain=(gint)parsed.remote_gain_percent;
-   gint serial_gain=(gint)parsed.serial_gain_percent;
-   if(!valid) {
+   if(!rr_audio_route_document_parse(value,document,error,sizeof(error))) {
+      g_free(document);
       gtk_label_set_text(GTK_LABEL(audio_status),
-         "Server returned an unsupported audio graph version");
+         error[0]?error:"Server returned an unsupported routing graph");
       return TRUE;
    }
+   g_clear_pointer(&audio_document,g_free);
+   audio_document=document;
    audio_revision=number;
    audio_editable=!g_strcmp0(dict_get(row,"writable","false"),"true");
    audio_loaded=TRUE;
-   audio_updating=TRUE;
-   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(audio_remote_check),remote);
-   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(audio_serial_check),serial);
-   gtk_spin_button_set_value(GTK_SPIN_BUTTON(audio_remote_gain),remote_gain);
-   gtk_spin_button_set_value(GTK_SPIN_BUTTON(audio_serial_gain),serial_gain);
-   audio_updating=FALSE;
-   gtk_widget_queue_draw(audio_canvas);
-   gtk_widget_set_sensitive(audio_remote_check,audio_editable);
-   gtk_widget_set_sensitive(audio_serial_check,audio_editable);
-   gtk_widget_set_sensitive(audio_remote_gain,audio_editable);
-   gtk_widget_set_sensitive(audio_serial_gain,audio_editable);
+   audio_dirty=FALSE;
    gtk_widget_set_sensitive(audio_save_button,audio_editable);
-   gchar *label=g_strdup_printf("Audio revision: %"G_GINT64_FORMAT,audio_revision);
+   gchar *label=g_strdup_printf("Revision: %"G_GINT64_FORMAT,audio_revision);
    gtk_label_set_text(GTK_LABEL(audio_revision_label),label);
    g_free(label);
+   audio_size_canvas();
    gtk_label_set_text(GTK_LABEL(audio_status),
-      audio_editable?"RX fan-out policy active; general codec/device graph remains inventory-only":
-         "RX fan-out policy loaded read-only");
+      audio_editable?
+      "Live per-rig PCM routing loaded. Drag pins; right-click blocks for cables/gains. Apply to commit.":
+      "Live server PCM routing loaded read-only; owner/superadmin required.");
    return TRUE;
 }
 
