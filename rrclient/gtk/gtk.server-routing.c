@@ -14,6 +14,7 @@
 #include <string.h>
 
 static GtkWidget *server_entry,*editor,*status,*revision_label,*save_button;
+static GtkWidget *control_preview;
 static const char *selected(void);
 static gboolean pipeline_result(const char *action,dict *row,const char *profile);
 /* These are a remote view of the server graph; no local audio route is
@@ -381,6 +382,129 @@ static gchar *editor_text(void) {
    gtk_text_buffer_get_bounds(buffer,&start,&end);
    return gtk_text_buffer_get_text(buffer,&start,&end,FALSE);
 }
+static void preview_text_changed(GtkTextBuffer *buffer,gpointer user) {
+   (void)buffer;
+   (void)user;
+   if(control_preview) { gtk_widget_queue_draw(control_preview); }
+}
+static rr_gtk_graph_shape_t preview_shape(const char *kind) {
+   if(!g_strcmp0(kind,"AND")) { return RR_GTK_GRAPH_SHAPE_AND; }
+   if(!g_strcmp0(kind,"NAND")) { return RR_GTK_GRAPH_SHAPE_NAND; }
+   if(!g_strcmp0(kind,"OR")) { return RR_GTK_GRAPH_SHAPE_OR; }
+   if(!g_strcmp0(kind,"NOR")) { return RR_GTK_GRAPH_SHAPE_NOR; }
+   if(!g_strcmp0(kind,"XOR")) { return RR_GTK_GRAPH_SHAPE_XOR; }
+   if(!g_strcmp0(kind,"XNOR")) { return RR_GTK_GRAPH_SHAPE_XNOR; }
+   if(!g_strcmp0(kind,"NOT")) { return RR_GTK_GRAPH_SHAPE_NOT; }
+   return RR_GTK_GRAPH_SHAPE_UTILITY;
+}
+/* Server graph preview is deliberately stateless: importing into the
+ * global client logic model here would change the user's local routes. */
+static gboolean control_preview_draw(GtkWidget *widget,cairo_t *cr,gpointer user) {
+   (void)user;
+   if(!editor) { return FALSE; }
+   gchar *source=editor_text();
+   if(!source || !rr_control_graph_text_validate(source,NULL)) {
+      g_free(source);
+      return FALSE;
+   }
+   GKeyFile *keyfile=g_key_file_new();
+   if(!g_key_file_load_from_data(keyfile,source,-1,G_KEY_FILE_NONE,NULL)) {
+      g_key_file_unref(keyfile);
+      g_free(source);
+      return FALSE;
+   }
+   guint count=(guint)CLAMP(g_key_file_get_integer(keyfile,"control","gates",NULL),
+                            0,RR_CONTROL_MAX_GATES);
+   guint wire_count=(guint)CLAMP(g_key_file_get_integer(keyfile,"control","wires",NULL),
+                                 0,RR_CONTROL_MAX_WIRES);
+   rr_gtk_graph_node_t *nodes=g_new0(rr_gtk_graph_node_t,MAX(1u,count));
+   rr_gtk_graph_port_t *ports=g_new0(rr_gtk_graph_port_t,MAX(1u,count)*33u);
+   rr_gtk_graph_edge_t *edges=g_new0(rr_gtk_graph_edge_t,MAX(1u,wire_count));
+   gchar **ids=g_new0(gchar *,MAX(1u,count));
+   gchar **kinds=g_new0(gchar *,MAX(1u,count));
+   char (*port_names)[12]=g_malloc0_n(MAX(1u,count)*33u,12);
+   double max_x=720.,max_y=280.;
+   for(guint i=0;i<count;i++) {
+      char section[32];
+      g_snprintf(section,sizeof(section),"gate.%u",i);
+      ids[i]=g_key_file_get_string(keyfile,section,"id",NULL);
+      kinds[i]=g_key_file_get_string(keyfile,section,"kind",NULL);
+      guint inputs=(guint)CLAMP(g_key_file_get_integer(keyfile,section,"inputs",NULL),
+                                0,32);
+      gboolean note=!g_strcmp0(kinds[i],"SIGN") &&
+         g_key_file_get_boolean(keyfile,section,"note",NULL);
+      gboolean src=!g_strcmp0(kinds[i],"TIMER") ||
+         !g_strcmp0(kinds[i],"TRUE") || !g_strcmp0(kinds[i],"FALSE");
+      guint pins=note?0:inputs+(src?1:!g_strcmp0(kinds[i],"SIGN")?0:1);
+      rr_gtk_graph_port_t *visible=&ports[i*33u];
+      for(guint p=0;p<inputs && p<pins;p++) {
+         g_snprintf(port_names[i*33u+p],12,"IN%u",p+1);
+         visible[p]=(rr_gtk_graph_port_t){
+            .name=port_names[i*33u+p],
+            .signal=RR_GTK_GRAPH_SIGNAL_BOOLEAN,
+            .output=FALSE,
+            .x=0.,.y=inputs==1?56.:20.+72.*p/(inputs-1)
+         };
+      }
+      if(pins>inputs) {
+         visible[inputs]=(rr_gtk_graph_port_t){
+            .name="OUT",.signal=RR_GTK_GRAPH_SIGNAL_BOOLEAN,
+            .output=TRUE,.x=RR_GTK_GRAPH_NODE_W,.y=56.
+         };
+      }
+      double x=g_key_file_get_double(keyfile,section,"x",NULL);
+      double y=g_key_file_get_double(keyfile,section,"y",NULL);
+      nodes[i]=(rr_gtk_graph_node_t){
+         .x=x,.y=y,.title=kinds[i],
+         .subtitle=ids[i],.detail=src?"Control source":"Control logic",
+         .io=src?RR_GTK_GRAPH_IO_SOURCE:RR_GTK_GRAPH_IO_BOTH,
+         .shape=preview_shape(kinds[i]),
+         .ports=visible,.port_count=pins
+      };
+      max_x=MAX(max_x,x+RR_GTK_GRAPH_NODE_W+32);
+      max_y=MAX(max_y,y+RR_GTK_GRAPH_NODE_H+32);
+   }
+   guint links=0;
+   for(guint w=0;w<wire_count;w++) {
+      char section[32];
+      g_snprintf(section,sizeof(section),"wire.%u",w);
+      gchar *from=g_key_file_get_string(keyfile,section,"from",NULL);
+      gchar *to=g_key_file_get_string(keyfile,section,"to",NULL);
+      guint src=count,dst=count;
+      for(guint i=0;i<count;i++) {
+         if(!g_strcmp0(from,ids[i])) { src=i; }
+         if(!g_strcmp0(to,ids[i])) { dst=i; }
+      }
+      if(src<count && dst<count) {
+         edges[links++]=(rr_gtk_graph_edge_t){
+            .from=src,.to=dst,.kind=RR_GTK_GRAPH_CONTROL
+         };
+      }
+      g_free(from);
+      g_free(to);
+   }
+   int width=(int)MIN(4096.,MAX(740.,max_x));
+   int height=(int)MIN(4096.,MAX(280.,max_y));
+   if(gtk_widget_get_width_request(widget)!=width ||
+      gtk_widget_get_height_request(widget)!=height) {
+      gtk_widget_set_size_request(widget,width,height);
+   }
+   rr_gtk_graph_draw(cr,nodes,count,edges,links);
+   for(guint i=0;i<count;i++) {
+      g_free(ids[i]);
+      g_free(kinds[i]);
+   }
+   g_free(port_names);
+   g_free(ids);
+   g_free(kinds);
+   g_free(nodes);
+   g_free(ports);
+   g_free(edges);
+   g_key_file_unref(keyfile);
+   g_free(source);
+   return FALSE;
+}
+
 static void set_status(const char *value) {
    if(status)gtk_label_set_text(GTK_LABEL(status),value);
 }
