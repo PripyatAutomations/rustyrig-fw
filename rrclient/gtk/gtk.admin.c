@@ -1747,6 +1747,24 @@ static GtkWidget *admin_toolbar_viewport(GtkWidget *toolbar) {
    gtk_container_add(GTK_CONTAINER(viewport),toolbar);
    return viewport;
 }
+/* Large secondary editor pages must not set the minimum height or width
+ * for every other Admin notebook page. GTK notebooks take the largest
+ * inactive child's requisition, so cap the scrolling child itself. */
+static GtkWidget *admin_bounded_page(GtkWidget *content) {
+   GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
+      GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
+   gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(scroll),1);
+   gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(scroll),1);
+   gtk_scrolled_window_set_propagate_natural_width(
+      GTK_SCROLLED_WINDOW(scroll),FALSE);
+   gtk_scrolled_window_set_propagate_natural_height(
+      GTK_SCROLLED_WINDOW(scroll),FALSE);
+   gtk_widget_set_hexpand(scroll,TRUE);
+   gtk_widget_set_vexpand(scroll,TRUE);
+   gtk_container_add(GTK_CONTAINER(scroll),content);
+   return scroll;
+}
 GtkWidget *init_admin_tab(void) {
    gtk_admin_privgroup_set_sender(admin_command);
    gtk_admin_session_set_sender(admin_session_command);
@@ -2096,7 +2114,7 @@ GtkWidget *init_admin_tab(void) {
             privileges_page = gtk_notebook_new();
             privileges_notebook = privileges_page;
             gtk_notebook_set_scrollable(GTK_NOTEBOOK(privileges_page), TRUE);
-            gtk_notebook_append_page(GTK_NOTEBOOK(admin_view), privileges_page, gtk_label_new("Privileges"));
+            gtk_notebook_append_page(GTK_NOTEBOOK(admin_view), admin_bounded_page(privileges_page), gtk_label_new("Privileges"));
          }
          const char *section = !strcmp(table->name, "assignments") ? "User Groups" :
             !strcmp(table->name, "grants") ? "Direct Grants" : !strcmp(table->name, "privsets") ? "Groups" : "Group Privileges";
@@ -2112,9 +2130,9 @@ GtkWidget *init_admin_tab(void) {
    }
 
    GtkWidget *access_page = gtk_admin_access_page(tables[6].store);
-   gtk_notebook_append_page(GTK_NOTEBOOK(admin_view), access_page, gtk_admin_access_label());
+   gtk_notebook_append_page(GTK_NOTEBOOK(admin_view), admin_bounded_page(access_page), gtk_admin_access_label());
    gtk_notebook_append_page(GTK_NOTEBOOK(admin_view), gtk_admin_controls_page(), gtk_label_new("Controls"));
-   gtk_notebook_append_page(GTK_NOTEBOOK(admin_view), gtk_admin_security_page(), gtk_label_new("Security & Trust"));
+   gtk_notebook_append_page(GTK_NOTEBOOK(admin_view), admin_bounded_page(gtk_admin_security_page()), gtk_label_new("Security & Trust"));
    /* Operator workflow first; diagnostics and history last. */
    const char *order[] = {
       "Controls", "Sessions", "Users", "Security & Trust", "Rooms", "Assignments",
