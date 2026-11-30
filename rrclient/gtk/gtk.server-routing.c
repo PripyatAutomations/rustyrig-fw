@@ -584,6 +584,24 @@ static void audio_menu_device(GtkMenuItem *item,gpointer user) {
    guint slot=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"slot"))-1;
    audio_device_dialog(rig_index,slot);
 }
+static void audio_menu_talkback(GtkMenuItem *item,gpointer user) {
+   (void)user;
+   guint index=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"rig"))-1;
+   if(!audio_loaded || !audio_editable || !audio_rigs ||
+      index>=audio_rigs->len) { return; }
+   const rr_server_audio_rig_view_t *view=g_ptr_array_index(audio_rigs,index);
+   rr_audio_route_rig_t *rig=audio_edit_override(view->id);
+   if(!rig) { return; }
+   /* This is a transport-worker fan-out setting, not an audio feedback
+    * wire or permission to transmit. fwdsp itself still manages codecs. */
+   rig->state.talkback_to_codec=!rig->state.talkback_to_codec;
+   audio_dirty=TRUE;
+   gtk_widget_queue_draw(audio_canvas);
+   if(audio_status) {
+      gtk_label_set_text(GTK_LABEL(audio_status),
+         "Decoded talkback fan-out staged; Apply Routing to update fwdsp feed.");
+   }
+}
 static void audio_menu_reset(GtkMenuItem *item,gpointer user) {
    (void)user;
    guint rig_index=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"rig"))-1;
@@ -608,6 +626,7 @@ static void audio_block_menu(GdkEventButton *event,guint rig_index,guint slot) {
    if(slot==SB_RX_HQ) { src=SB_CAPTURE; }
    else if(slot==SB_GAIN_CODEC || slot==SB_GAIN_SERIAL) { src=SB_RX_16; }
    else if(slot==SB_TX_16) { src=SB_TX_CODEC; }
+   else if(slot==SB_TX_HQ) { src=SB_RX_HQ; }
    if(src<SB_COUNT) {
       const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,rig_index);
       rr_audio_route_state_t state=audio_rig_state(rig->id);
@@ -617,6 +636,30 @@ static void audio_block_menu(GdkEventButton *event,guint rig_index,guint slot) {
       g_object_set_data(G_OBJECT(item),"src",GUINT_TO_POINTER(src+1));
       g_object_set_data(G_OBJECT(item),"dst",GUINT_TO_POINTER(slot+1));
       g_signal_connect(item,"activate",G_CALLBACK(audio_menu_toggle),NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
+   }
+   if(slot==SB_GAIN_SERIAL) {
+      const rr_server_audio_rig_view_t *view=g_ptr_array_index(audio_rigs,rig_index);
+      rr_audio_route_state_t state=audio_rig_state(view->id);
+      GtkWidget *item=gtk_menu_item_new_with_label(
+         state.talkback_to_serial?
+         "Disconnect transport audio → virtual modem":
+         "Connect transport audio → virtual modem");
+      audio_menu_item_data(item,rig_index,slot);
+      g_object_set_data(G_OBJECT(item),"src",GUINT_TO_POINTER(SB_TX_CODEC+1));
+      g_object_set_data(G_OBJECT(item),"dst",GUINT_TO_POINTER(SB_GAIN_SERIAL+1));
+      g_signal_connect(item,"activate",G_CALLBACK(audio_menu_toggle),NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
+   }
+   if(slot==SB_TX_CODEC) {
+      const rr_server_audio_rig_view_t *view=g_ptr_array_index(audio_rigs,rig_index);
+      rr_audio_route_state_t state=audio_rig_state(view->id);
+      GtkWidget *item=gtk_menu_item_new_with_label(
+         state.talkback_to_codec?
+         "Disable decoded talkback fan-out to transport encoder":
+         "Enable decoded talkback fan-out to transport encoder");
+      audio_menu_item_data(item,rig_index,slot);
+      g_signal_connect(item,"activate",G_CALLBACK(audio_menu_talkback),NULL);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
    }
    if(slot==SB_CAPTURE || slot==SB_PLAYBACK) {
