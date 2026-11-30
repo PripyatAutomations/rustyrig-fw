@@ -84,10 +84,10 @@ static const server_block_spec_t server_specs[SB_COUNT]={
    {"src.rx","HQ → 16k SRC",420.,25.,RR_GTK_GRAPH_IO_BOTH},
    {"mix.rx.16","RX 16k mixer",610.,25.,RR_GTK_GRAPH_IO_BOTH},
    {"gain.codec","Remote RX gain",800.,25.,RR_GTK_GRAPH_IO_BOTH},
-   {"tx.codec","TX codec fan-out",990.,25.,RR_GTK_GRAPH_IO_SINK},
+   {"transport","Network transport",990.,25.,RR_GTK_GRAPH_IO_BOTH},
    {"gain.serial","Serial RX gain",800.,168.,RR_GTK_GRAPH_IO_BOTH},
    {"serial.rx","Serial decoder",990.,168.,RR_GTK_GRAPH_IO_SINK},
-   {"rx.codec","RX codec decoder",40.,387.,RR_GTK_GRAPH_IO_SOURCE},
+   {"legacy.codec","Legacy codec layout",40.,387.,RR_GTK_GRAPH_IO_SOURCE},
    {"mix.tx.16","TX 16k mixer",230.,387.,RR_GTK_GRAPH_IO_BOTH},
    {"src.tx","16k → HQ SRC",420.,387.,RR_GTK_GRAPH_IO_BOTH},
    {"mix.tx.hq","TX HQ mixer",610.,387.,RR_GTK_GRAPH_IO_BOTH},
@@ -213,7 +213,7 @@ static gboolean audio_link_on(const rr_audio_route_state_t *r,
    if(src==SB_GAIN_CODEC && dst==SB_TX_CODEC) { return TRUE; }
    if(src==SB_RX_16 && dst==SB_GAIN_SERIAL) { return r->serial_rx; }
    if(src==SB_GAIN_SERIAL && dst==SB_SERIAL) { return TRUE; }
-   if(src==SB_RX_CODEC && dst==SB_TX_16) { return r->tx_playback; }
+   if(src==SB_TX_CODEC && dst==SB_TX_16) { return r->tx_playback; }
    if(src==SB_TX_16 && dst==SB_TX_SRC) { return TRUE; }
    if(src==SB_TX_SRC && dst==SB_TX_HQ) { return TRUE; }
    if(src==SB_TX_HQ && dst==SB_PLAYBACK) { return TRUE; }
@@ -222,7 +222,7 @@ static gboolean audio_link_on(const rr_audio_route_state_t *r,
 static gboolean audio_link_supported(guint src,guint dst) {
    return (src==SB_CAPTURE && dst==SB_RX_HQ) ||
       (src==SB_RX_16 && (dst==SB_GAIN_CODEC || dst==SB_GAIN_SERIAL)) ||
-      (src==SB_RX_CODEC && dst==SB_TX_16);
+      (src==SB_TX_CODEC && dst==SB_TX_16);
 }
 static gboolean audio_link_edit(guint rig_index,guint src,guint dst,
                                 gboolean enable) {
@@ -240,7 +240,7 @@ static gboolean audio_link_edit(guint rig_index,guint src,guint dst,
       rig->state.remote_rx=enable;
    } else if(dst==SB_GAIN_SERIAL) {
       rig->state.serial_rx=enable;
-   } else if(src==SB_RX_CODEC) {
+   } else if(src==SB_TX_CODEC) {
       if(!view->has_tx) { return FALSE; }
       rig->state.tx_playback=enable;
    }
@@ -300,7 +300,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
       {SB_CAPTURE,SB_RX_HQ},{SB_RX_HQ,SB_RX_SRC},
       {SB_RX_SRC,SB_RX_16},{SB_RX_16,SB_GAIN_CODEC},
       {SB_GAIN_CODEC,SB_TX_CODEC},{SB_RX_16,SB_GAIN_SERIAL},
-      {SB_GAIN_SERIAL,SB_SERIAL},{SB_RX_CODEC,SB_TX_16},
+      {SB_GAIN_SERIAL,SB_SERIAL},{SB_TX_CODEC,SB_TX_16},
       {SB_TX_16,SB_TX_SRC},{SB_TX_SRC,SB_TX_HQ},
       {SB_TX_HQ,SB_PLAYBACK}
    };
@@ -322,10 +322,9 @@ static void server_audio_view_build(server_audio_view_t *v) {
                                         endpoint,sizeof(endpoint))) {
                v->ids[n]=g_strdup(endpoint);
             }
-         } else if(slot==SB_TX_CODEC || slot==SB_RX_CODEC) {
+         } else if(slot==SB_TX_CODEC) {
             char endpoint[128];
-            if(rr_audio_route_codec_id(rig->id,slot==SB_TX_CODEC,
-                                       endpoint,sizeof(endpoint))) {
+            if(rr_audio_route_transport_id(rig->id,endpoint,sizeof(endpoint))) {
                v->ids[n]=g_strdup(endpoint);
             }
          } else {
@@ -351,8 +350,8 @@ static void server_audio_view_build(server_audio_view_t *v) {
                *name?name:"configured/default");
          } else if(slot==SB_RIG) {
             v->details[n]=g_strdup("CAT / VFO / PTT / COS · no implicit TX");
-         } else if(slot==SB_TX_CODEC || slot==SB_RX_CODEC) {
-            v->details[n]=g_strdup("Existing subscriber-aware fwdsp workers");
+         } else if(slot==SB_TX_CODEC) {
+            v->details[n]=g_strdup("fwdsp codec chain · subscriber fan-out");
          } else {
             v->details[n]=g_strdup("Shared PCM engine");
          }
@@ -362,8 +361,10 @@ static void server_audio_view_build(server_audio_view_t *v) {
             .subtitle=v->ids[n],.detail=v->details[n],
             .io=spec->io,
             .shape=RR_GTK_GRAPH_SHAPE_UTILITY,
-            .fwdsp=slot==SB_TX_CODEC || slot==SB_RX_CODEC ||
+            .fwdsp=slot==SB_TX_CODEC ||
                    slot==SB_CAPTURE || slot==SB_PLAYBACK,
+            /* Slot 9 is retained only to keep v3 saved positions stable. */
+            .hidden=slot==SB_RX_CODEC,
             .stale=(slot==SB_CAPTURE && !rig->has_rx) ||
                    (slot==SB_PLAYBACK && !rig->has_tx),
             .ports=pins
@@ -384,6 +385,22 @@ static void server_audio_view_build(server_audio_view_t *v) {
                   .x=desc.output?145.6:14.4,
                   .y=25.+ordinal*24.
                };
+            }
+         } else if(slot==SB_TX_CODEC) {
+            char endpoint[128];
+            if(rr_audio_route_transport_id(rig->id,endpoint,sizeof(endpoint))) {
+               for(unsigned direction=0;direction<2;direction++) {
+                  rr_audio_route_port_descriptor_t port;
+                  if(!rr_audio_route_transport_port_at(
+                     endpoint,direction!=0,&port)) { continue; }
+                  pins[node->port_count++]=(rr_gtk_graph_port_t){
+                     .name=port.pin_id,
+                     .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+                     .output=port.output,
+                     .x=port.output?145.6:14.4,
+                     .y=76.
+                  };
+               }
             }
          } else {
             if(spec->io!=RR_GTK_GRAPH_IO_SOURCE) {
@@ -575,7 +592,7 @@ static void audio_block_menu(GdkEventButton *event,guint rig_index,guint slot) {
    guint src=SB_COUNT;
    if(slot==SB_RX_HQ) { src=SB_CAPTURE; }
    else if(slot==SB_GAIN_CODEC || slot==SB_GAIN_SERIAL) { src=SB_RX_16; }
-   else if(slot==SB_TX_16) { src=SB_RX_CODEC; }
+   else if(slot==SB_TX_16) { src=SB_TX_CODEC; }
    if(src<SB_COUNT) {
       const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,rig_index);
       rr_audio_route_state_t state=audio_rig_state(rig->id);
