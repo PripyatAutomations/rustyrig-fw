@@ -91,6 +91,9 @@ static void live_per_rig_routes(void) {
             "alsa_input.rig0");
    snprintf(rig->playback_device,sizeof(rig->playback_device),
             "alsa_output.rig0");
+   rig->playback_channels=6;
+   rig->playback_left_channel=4;
+   rig->playback_right_channel=5;
    rig->placed[0]=true;
    rig->x[0]=271.5;
    rig->y[0]=116.25;
@@ -111,9 +114,23 @@ static void live_per_rig_routes(void) {
    assert(parsed->rigs[0].placed[0] && parsed->rigs[0].x[0]==271.5);
    assert(!strcmp(parsed->rigs[0].capture_device,"alsa_input.rig0"));
    assert(!strcmp(parsed->rigs[0].playback_device,"alsa_output.rig0"));
+   assert(parsed->rigs[0].playback_channels==6 &&
+          parsed->rigs[0].playback_left_channel==4 &&
+          parsed->rigs[0].playback_right_channel==5);
    assert(rrserver_audio_routing_devices_changed(text));
    assert(rrserver_audio_routing_apply(text));
    assert(!rrserver_audio_routing_devices_changed(text));
+   unsigned channels=0,left=0,right=0;
+   assert(rrserver_audio_routing_playback_layout(first,&channels,&left,&right));
+   assert(channels==6 && left==4 && right==5);
+   assert(!rrserver_audio_routing_playback_layout(second,
+                                                  &channels,&left,&right));
+   parsed->rigs[0].playback_right_channel=3;
+   char *changed_layout=rr_audio_route_document_format(parsed);
+   assert(changed_layout);
+   assert(rrserver_audio_routing_devices_changed(changed_layout));
+   g_free(changed_layout);
+   parsed->rigs[0].playback_right_channel=5;
    char chosen[256];
    assert(rrserver_audio_routing_device_for_rig(first,true,chosen,sizeof(chosen)));
    assert(!strcmp(chosen,"alsa_input.rig0"));
@@ -171,6 +188,12 @@ static void live_per_rig_routes(void) {
    snprintf(rig->capture_device,sizeof(rig->capture_device),"none");
    assert(rr_audio_route_document_format(doc)==NULL);
    snprintf(rig->capture_device,sizeof(rig->capture_device),"alsa_input.rig0");
+   rig->playback_right_channel=6;
+   assert(rr_audio_route_document_format(doc)==NULL);
+   rig->playback_right_channel=5;
+   invalid=g_strconcat(text,"playback_left_channel=99\n",NULL);
+   assert(!rr_audio_route_document_parse(invalid,parsed,error,sizeof(error)));
+   g_free(invalid);
    g_free(text);
    g_free(parsed);
    g_free(doc);
