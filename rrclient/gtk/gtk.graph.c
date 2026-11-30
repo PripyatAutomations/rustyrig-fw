@@ -130,9 +130,10 @@ const rr_gtk_graph_port_t *rr_gtk_graph_utility_ports(char kind,guint *count) {
       {"SELECT",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,14.4,86},
       {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,65}
    }, mixer[]={
-      {"A",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,54},
-      {"B",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,77},
-      {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,65}
+      {"L",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,40},
+      {"R",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,79},
+      {"L",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,40},
+      {"R",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,79}
    }, demux[]={
       {"IN",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,50},
       {"SELECT",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,14.4,83},
@@ -145,7 +146,8 @@ const rr_gtk_graph_port_t *rr_gtk_graph_utility_ports(char kind,guint *count) {
       case 'V': p=speech;n=G_N_ELEMENTS(speech);break;
       case 'L': p=simple;n=G_N_ELEMENTS(simple);break;
       case 'N': p=noise;n=G_N_ELEMENTS(noise);break;
-      case 'M': p=mixer;n=G_N_ELEMENTS(mixer);break;
+      case 'M': p=simple;n=G_N_ELEMENTS(simple);break;
+      case 'T': p=mixer;n=G_N_ELEMENTS(mixer);break;
       case 'W': p=mux;n=G_N_ELEMENTS(mux);break;
       case 'D': p=demux;n=G_N_ELEMENTS(demux);break;
       default: break;
