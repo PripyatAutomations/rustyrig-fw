@@ -14,7 +14,7 @@ if [[ ! -x bin/rrserver || ! -x bin/rrhashpass ]]; then
    echo 'SKIP: live routing test requires bin/rrserver and bin/rrhashpass; build both first'
    exit 0
 fi
-config="build/${PROFILE:-rrserver}/build_config.h"
+config="build/${PROFILE:-radio}/build_config.h"
 if [[ -f "$config" ]] && ! grep -Eq '^#define[[:space:]]+USE_SQLITE([[:space:]]|$)' "$config"; then
    echo "SKIP: live routing test: SQLite disabled in $config"
    exit 0
