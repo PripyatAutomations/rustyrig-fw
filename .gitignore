@@ -141,3 +141,18 @@ __pycache__/
 rrserver/master.db
 */*.o
 */*/*.o
+
+# Generated Debian binary package staging trees (not packaging sources)
+/debian/rustyrig-common/
+/debian/rustyrig-rrbridge/
+/debian/rustyrig-server/
+/debian/rustyrig-client/
+/debian/rustyrig-client-gtk/
+/debian/gmatrix/
+/debian/rustyrig-fwdsp/
+/debian/rustyrig-server-gpsd/
+/debian/rustyrig-server-hamlib/
+/debian/rustyrig-modems/
+
+# Versioned shared-library build products
+*.so.*
