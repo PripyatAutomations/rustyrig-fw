@@ -61,6 +61,19 @@ typedef struct {
    double x[RR_AUDIO_ROUTE_RIG_BLOCKS],y[RR_AUDIO_ROUTE_RIG_BLOCKS];
    bool placed[RR_AUDIO_ROUTE_RIG_BLOCKS];
 } rr_audio_route_rig_t;
+/* Common client/server device selection model. Lists are semicolon-delimited,
+ * owned by the caller and may have any number of unique endpoints. The
+ * primary entries retain their compatibility device/worker identities. */
+typedef struct {
+   char *name;
+   bool capture,primary;
+} rr_audio_route_device_selection_t;
+/* Returns GPtrArray of rr_audio_route_device_selection_t*, with owned
+ * elements; use g_ptr_array_unref(). No fixed sound-card count. */
+GPtrArray *rr_audio_route_devices_collect(const char *captures,
+                                          const char *playbacks,
+                                          const char *primary_capture,
+                                          const char *primary_playback);
 #define RR_AUDIO_ROUTE_MAX_MODEMS 64u
 typedef struct {
    char rig_uuid[64],name[96];
