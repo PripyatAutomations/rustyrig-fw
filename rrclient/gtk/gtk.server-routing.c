@@ -11,6 +11,140 @@
 #include <string.h>
 
 static GtkWidget *server_entry,*editor,*status,*revision_label,*save_button;
+static const char *selected(void);
+/* These are a remote view of the server graph; no local audio route is
+ * mutated by the checkboxes. Save sends a revision-checked server request. */
+static GtkWidget *audio_remote_check,*audio_serial_check,*audio_canvas;
+static GtkWidget *audio_status,*audio_revision_label,*audio_save_button;
+static gint64 audio_revision;
+static gboolean audio_loaded,audio_editable;
+static char audio_profile[128];
+static gboolean audio_updating;
+static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
+   (void)unused;
+   double width=gtk_widget_get_allocated_width(widget);
+   double scale=MAX(0.5,MIN(1.,width/620.));
+   cairo_save(cr);
+   cairo_scale(cr,scale,scale);
+   struct {double x,y;const char *name;} blocks[]={
+      {15.,68.,"Rig RX PCM"},{400.,25.,"Remote RX encoders"},
+      {400.,140.,"Serial RX decoders"}
+   };
+   for(guint i=0;i<G_N_ELEMENTS(blocks);i++) {
+      cairo_rectangle(cr,blocks[i].x,blocks[i].y,195,54);
+      cairo_set_source_rgb(cr,.12,.18,.22);cairo_fill_preserve(cr);
+      cairo_set_source_rgb(cr,.55,.7,.78);cairo_set_line_width(cr,1.5);cairo_stroke(cr);
+      cairo_move_to(cr,blocks[i].x+12,blocks[i].y+32);
+      cairo_set_source_rgb(cr,.9,.93,.95);
+      cairo_show_text(cr,blocks[i].name);
+   }
+   for(guint i=0;i<2;i++) {
+      gboolean enabled=gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(
+         i?audio_serial_check:audio_remote_check));
+      cairo_set_source_rgb(cr,enabled?.25:.45,enabled?.8:.45,enabled?.78:.45);
+      cairo_set_line_width(cr,enabled?3.:1.5);
+      if(!enabled) { double dash[]={5.,5.};cairo_set_dash(cr,dash,2,0); }
+      cairo_move_to(cr,210.,95.);
+      cairo_curve_to(cr,300.,95.,310.,52.+115.*i,400.,52.+115.*i);
+      cairo_stroke(cr);
+      cairo_set_dash(cr,NULL,0,0);
+   }
+   cairo_restore(cr);
+   return FALSE;
+}
+static void audio_changed(GtkToggleButton *button,gpointer unused) {
+   (void)button;(void)unused;
+   if(audio_canvas) { gtk_widget_queue_draw(audio_canvas); }
+   if(!audio_updating && audio_status) {
+      gtk_label_set_text(GTK_LABEL(audio_status),
+         "Staged server RX route changes; Save Audio to apply on server");
+   }
+}
+static void audio_fetch(GtkButton *button,gpointer unused) {
+   (void)button;(void)unused;
+   const char *profile=selected();
+   if(!*profile) { return; }
+   g_strlcpy(audio_profile,profile,sizeof(audio_profile));
+   audio_loaded=FALSE;audio_editable=FALSE;audio_revision=0;
+   gtk_widget_set_sensitive(audio_save_button,FALSE);
+   if(gtk_admin_command_event(audio_status,profile,"audio-routing-get","",NULL,NULL)) {
+      gtk_label_set_text(GTK_LABEL(audio_status),"Requesting server RX graph…");
+   } else {
+      audio_profile[0]=0;
+      gtk_label_set_text(GTK_LABEL(audio_status),"Audio graph request failed");
+   }
+}
+static void audio_save(GtkButton *button,gpointer unused) {
+   (void)button;(void)unused;
+   if(!audio_loaded || !audio_editable || !*audio_profile ||
+      g_strcmp0(selected(),audio_profile)) { return; }
+   const gboolean remote=gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(audio_remote_check));
+   const gboolean serial=gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(audio_serial_check));
+   gchar *graph=g_strdup_printf("[audio-routing]\nversion=1\n"
+      "rig.rx -> remote.rx=%s\nrig.rx -> serial.rx=%s\n",
+      remote?"true":"false",serial?"true":"false");
+   char revision[32];
+   g_snprintf(revision,sizeof(revision),"%"G_GINT64_FORMAT,audio_revision);
+   if(gtk_admin_command_event(audio_status,audio_profile,"audio-routing-put",
+                               graph,revision,NULL)) {
+      gtk_label_set_text(GTK_LABEL(audio_status),
+         "Sending revision-checked RX graph to server…");
+   }
+   g_free(graph);
+}
+static gboolean audio_result(dict *row,const char *profile) {
+   if(!row || !audio_remote_check || !*audio_profile ||
+      g_strcmp0(profile,audio_profile) ||
+      g_strcmp0(selected(),audio_profile)) { return TRUE; }
+   const char *value=dict_get(row,"data","");
+   const char *rev=dict_get(row,"revision","0");
+   gchar *end=NULL;
+   gint64 number=g_ascii_strtoll(rev,&end,10);
+   if(!end || *end || number<0) { return TRUE; }
+   GKeyFile *file=g_key_file_new();
+   GError *error=NULL;
+   gboolean valid=g_key_file_load_from_data(file,value,-1,G_KEY_FILE_NONE,&error);
+   gboolean remote=FALSE,serial=FALSE;
+   if(valid) {
+      valid=g_key_file_get_integer(file,"audio-routing","version",&error)==1 &&
+         !error;
+   }
+   if(valid) {
+      remote=g_key_file_get_boolean(file,"audio-routing",
+         "rig.rx -> remote.rx",&error);
+      valid=!error;
+   }
+   if(valid) {
+      serial=g_key_file_get_boolean(file,"audio-routing",
+         "rig.rx -> serial.rx",&error);
+      valid=!error;
+   }
+   g_clear_error(&error);
+   g_key_file_free(file);
+   if(!valid) {
+      gtk_label_set_text(GTK_LABEL(audio_status),
+         "Server returned an unsupported audio graph version");
+      return TRUE;
+   }
+   audio_revision=number;
+   audio_editable=!g_strcmp0(dict_get(row,"writable","false"),"true");
+   audio_loaded=TRUE;
+   audio_updating=TRUE;
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(audio_remote_check),remote);
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(audio_serial_check),serial);
+   audio_updating=FALSE;
+   gtk_widget_set_sensitive(audio_remote_check,audio_editable);
+   gtk_widget_set_sensitive(audio_serial_check,audio_editable);
+   gtk_widget_set_sensitive(audio_save_button,audio_editable);
+   gchar *label=g_strdup_printf("Audio revision: %"G_GINT64_FORMAT,audio_revision);
+   gtk_label_set_text(GTK_LABEL(audio_revision_label),label);
+   g_free(label);
+   gtk_label_set_text(GTK_LABEL(audio_status),
+      audio_editable?"Server RX graph loaded and running":
+         "Server RX graph loaded read-only");
+   return TRUE;
+}
+
 /* Both server-facing tabs select a specific cluster node, independent of
  * the active chat/rig connection. Free-form entry still accepts a profile
  * that joins the cluster after the tab is opened. */
@@ -53,6 +187,15 @@ static void server_changed(GtkComboBox *combo,gpointer user) {
    (void)combo;(void)user;
    loaded=FALSE;
    may_edit=FALSE;
+   audio_loaded=FALSE;
+   audio_editable=FALSE;
+   audio_profile[0]=0;
+   if(audio_save_button) { gtk_widget_set_sensitive(audio_save_button,FALSE); }
+   if(audio_remote_check) { gtk_widget_set_sensitive(audio_remote_check,FALSE); }
+   if(audio_serial_check) { gtk_widget_set_sensitive(audio_serial_check,FALSE); }
+   if(audio_revision_label) {
+      gtk_label_set_text(GTK_LABEL(audio_revision_label),"Audio revision: —");
+   }
    requested_profile[0]='\0';
    current_revision=0;
    if(save_button)gtk_widget_set_sensitive(save_button,FALSE);
@@ -165,6 +308,37 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_box_pack_start(GTK_BOX(row),copy,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(row),apply,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(page),row,FALSE,FALSE,0);
+   GtkWidget *audio_frame=gtk_frame_new("Server-owned RX PCM patchbay");
+   GtkWidget *audio_box=gtk_box_new(GTK_ORIENTATION_VERTICAL,5);
+   gtk_container_set_border_width(GTK_CONTAINER(audio_box),8);
+   gtk_container_add(GTK_CONTAINER(audio_frame),audio_box);
+   GtkWidget *audio_controls=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
+   GtkWidget *audio_refresh_button=gtk_button_new_with_label("Refresh Audio");
+   audio_save_button=gtk_button_new_with_label("Save Audio to Server");
+   audio_remote_check=gtk_check_button_new_with_label("Rig RX → remote listeners");
+   audio_serial_check=gtk_check_button_new_with_label("Rig RX → serial decoders");
+   audio_revision_label=gtk_label_new("Audio revision: —");
+   gtk_widget_set_sensitive(audio_remote_check,FALSE);
+   gtk_widget_set_sensitive(audio_serial_check,FALSE);
+   gtk_widget_set_sensitive(audio_save_button,FALSE);
+   gtk_box_pack_start(GTK_BOX(audio_controls),audio_refresh_button,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(audio_controls),audio_save_button,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(audio_controls),audio_remote_check,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(audio_controls),audio_serial_check,FALSE,FALSE,0);
+   gtk_box_pack_end(GTK_BOX(audio_controls),audio_revision_label,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(audio_box),audio_controls,FALSE,FALSE,0);
+   audio_canvas=gtk_drawing_area_new();
+   gtk_widget_set_size_request(audio_canvas,620,210);
+   gtk_box_pack_start(GTK_BOX(audio_box),audio_canvas,FALSE,FALSE,0);
+   audio_status=gtk_label_new("Select a server, then Refresh Audio");
+   gtk_label_set_xalign(GTK_LABEL(audio_status),0.);
+   gtk_box_pack_start(GTK_BOX(audio_box),audio_status,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(page),audio_frame,FALSE,FALSE,0);
+   g_signal_connect(audio_refresh_button,"clicked",G_CALLBACK(audio_fetch),NULL);
+   g_signal_connect(audio_save_button,"clicked",G_CALLBACK(audio_save),NULL);
+   g_signal_connect(audio_remote_check,"toggled",G_CALLBACK(audio_changed),NULL);
+   g_signal_connect(audio_serial_check,"toggled",G_CALLBACK(audio_changed),NULL);
+   g_signal_connect(audio_canvas,"draw",G_CALLBACK(audio_draw),NULL);
    GtkWidget *notice=gtk_label_new(
       "Server Routing (configuration stage): graph editing is versioned and "
       "server-authorized. Saving does NOT connect physical outputs or key PTT.");
@@ -198,6 +372,9 @@ GtkWidget *gtk_server_routing_page(void) {
 }
 gboolean gtk_server_routing_result(const char *table,const char *action,
                                    dict *row,const char *profile) {
+   if(!g_strcmp0(table,"server-audio-routing")) {
+      return !g_strcmp0(action,"snapshot") ? audio_result(row,profile) : TRUE;
+   }
    if(g_strcmp0(table,"server-routing"))return FALSE;
    if(!row||!editor||!*requested_profile||
       g_strcmp0(action,"snapshot")||g_strcmp0(profile,requested_profile)||
