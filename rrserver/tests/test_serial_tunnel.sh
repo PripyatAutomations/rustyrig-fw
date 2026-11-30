@@ -8,4 +8,5 @@ ${CC:-cc} ${CFLAGS:-} -I. -Iinc -Ibuild/${PROFILE:-radio} \
    rrserver/tests/serial_tunnel.c rrserver/serial.c rrclient/serial.c rrclient/sercom.c \
    $(pkg-config --cflags --libs glib-2.0) -L. -Wl,-rpath,"$PWD" \
    -lrrprotocol -lrustyaxe -lfwdspmgr -lutil ${LDFLAGS:-} -o "$work/serial_tunnel"
-"$work/serial_tunnel" "$work" "$work/modem_pcm_worker"
+# rr_sercom_init() manages links under $HOME/dev; isolate from the running client.
+HOME="$work" "$work/serial_tunnel" "$work" "$work/modem_pcm_worker"
