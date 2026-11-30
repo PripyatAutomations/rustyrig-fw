@@ -85,8 +85,7 @@ int main(void) {
           format.format==RR_PCM_S16LE);
    int16_t samples[320*12];
    for(size_t i=0;i<G_N_ELEMENTS(samples);i++) { samples[i]=6000; }
-   rr_audio_engine_gain(rig_a,0,50);
-   rr_audio_engine_gain(rig_a,1,100);
+   rr_audio_engine_gains(rig_a,50,100);
    assert(rr_audio_engine_start(rig_a) && rr_audio_engine_start(rig_b));
    /* A registered stream without PCM must not generate output callbacks. */
    g_usleep(100000);
@@ -117,8 +116,7 @@ int main(void) {
       .sample_rate_hz=48000,.channels=1,.format=RR_PCM_S16LE
    };
    assert(rr_audio_engine_add_stream_format(hq_rx,"rig.rx.hq",&native));
-   rr_audio_engine_gain(hq_rx,0,25);
-   rr_audio_engine_gain(hq_rx,1,100);
+   rr_audio_engine_gains(hq_rx,25,100);
    int16_t native_samples[960*16];
    for(size_t i=0;i<G_N_ELEMENTS(native_samples);i++) {
       native_samples[i]=6000;
@@ -136,7 +134,7 @@ int main(void) {
    hq.peak_left=0;
    hq.peak_right=0;
    g_mutex_unlock(&hq.mutex);
-   rr_audio_engine_gain(hq_rx,0,200);
+   rr_audio_engine_gains(hq_rx,200,100);
    assert(rr_audio_engine_push_pcm(hq_rx,"rig.rx.hq",native_samples,
                                    G_N_ELEMENTS(native_samples)));
    g_usleep(260000);
