@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // See doc/LICENSE for the full GNU General Public License version 2 text.
 #include <assert.h>
+#include <rrclient/privileges.generated.h>
 #include "rrclient/gtk/gtk.admin.c"
 #include "rrclient/gtk/gtk.admin.cells.c"
 GtkWidget *main_notebook, *main_window;
@@ -320,6 +321,13 @@ static gboolean create_account_dialog(gpointer unused) {
 }
 
 int main(int argc, char **argv) {
+   /* The picker catalog must agree with the metadata registry. */
+   assert(G_N_ELEMENTS(rrclient_privilege_registry) ==
+          G_N_ELEMENTS(rrclient_known_privileges));
+   for (size_t i = 0; i < G_N_ELEMENTS(rrclient_privilege_registry); i++) {
+      assert(!strcmp(rrclient_privilege_registry[i].name,
+                     rrclient_known_privileges[i]));
+   }
    gtk_init(&argc, &argv);
    event_init();
    assert(event_domain_register("core", dispatch_immediately, NULL));
