@@ -19,13 +19,13 @@ There are currently **four editable edges per rig**:
 |---|---|
 | Pulse/PipeWire capture → RX HQ mixer | Enables/disables the selected physical capture feeding the RX mixer |
 | RX 16 kHz mixer → remote gain → `<rig-uuid>.tx.codec` | Enables/disables 16 kHz PCM to the existing subscribed fwdsp encoder fan-out |
-| RX 16 kHz mixer → serial gain → serial decoder | Enables/disables the existing local serial/TNC RX PCM sink |
+| RX 16 kHz mixer → auxiliary gain → modem PCM IN | Branches PCM to a configured modem worker, exactly like any other audio consumer |
 | `<rig-uuid>.rx.codec` → TX 16 kHz mixer → HQ playback | Enables/disables playback of **already-authorized** decoded talker audio |
 
 The internal SRC/mixer links between these nodes are always present. The
 16 kHz bus uses the shared headless `rrclient/audio.engine.c` mixer and
 native 44.1/48 kHz capture/playback uses shared Pulse/PipeWire recipe blocks.
-The graph avoids a 16→HQ→16 conversion loop. Independent remote and serial
+The graph avoids a 16→HQ→16 conversion loop. Independent remote and auxiliary PCM
 RX gains remain 0–200%, updated coherently.
 
 The fwdsp manager continues to own codec negotiation, per-subscriber
@@ -33,6 +33,15 @@ encoder fan-out, decoded PCM and worker lifecycles. The two codec blocks
 expose those **existing** runtime boundaries; they do not spawn new codec
 managers. TX PCM is accepted only after the server's existing talker/PTT
 arbitration. Connections never assert PTT on their own.
+
+A modem block uses the **same typed PCM_IN/PCM_OUT descriptors** as
+any other audio processor. Multiple consumers may receive a source; neither
+the graph model nor the mixer interprets its audio as bytes, packets or
+commands. Modem text/packet data and PTT/control are separate port types and
+remain independently authorized. The current rrserver virtual-modem adapter
+consumes 16 kHz S16LE through worker fd 4; worker fd 5 is reserved for PCM
+output but is **not yet an authorized, live server TX graph producer**.
+An unconnected PCM_OUT port does not imply a working TX path.
 
 Rig blocks show CAT/VFO/mode/PTT/COS controls separately from audio. Physical
 capture/playback, the 16 kHz and HQ mixers, gain stages, resamplers and
