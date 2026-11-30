@@ -202,6 +202,19 @@ int main(void) {
    g_mutex_unlock(&device.mutex);
    rr_audio_engine_free(playback);
    g_mutex_clear(&device.mutex);
+   output_t device44={0};
+   g_mutex_init(&device44.mutex);
+   rr_audio_engine_t *idle44=rr_audio_engine_new_rate(44100,
+                                    output_device_44100,&device44);
+   assert(idle44);
+   rr_audio_engine_set_idle_output(idle44,true);
+   assert(rr_audio_engine_start(idle44));
+   g_usleep(140000);
+   g_mutex_lock(&device44.mutex);
+   assert(device44.calls>=2);
+   g_mutex_unlock(&device44.mutex);
+   rr_audio_engine_free(idle44);
+   g_mutex_clear(&device44.mutex);
    /* A one-second burst may arrive in one producer callback; it must be
     * bounded before expensive FIR conversion and still preserve the tail. */
    rr_audio_engine_t *burst=rr_audio_engine_new(NULL,NULL);
@@ -225,6 +238,6 @@ int main(void) {
    rr_audio_engine_free(rig_b);
    g_mutex_clear(&first.mutex);
    g_mutex_clear(&second.mutex);
-   puts("PASS: audio engine; isolated buses, 48k SRC, bounded FIR bursts, 25-200% gains and idle device clock");
+   puts("PASS: audio engine; isolated buses, 44.1/48k SRC, bounded FIR, 25-200% gains and idle device clocks");
    return 0;
 }
