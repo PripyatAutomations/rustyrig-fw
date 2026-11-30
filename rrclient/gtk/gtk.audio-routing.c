@@ -374,6 +374,7 @@ static void routing_marks_toolbar(GtkFlowBox *flow) {
 
 static void routing_pan_clamp_left(void) {
    graph_pan_x = MIN(0., graph_pan_x);
+   graph_pan_y = MIN(0., graph_pan_y);
 }
 
 /* The visual pins stay compact. Only finger input gets larger hit areas. */
@@ -2065,8 +2066,8 @@ static gboolean routing_graph_scroll(GtkWidget *widget, GdkEventScroll *event, g
    double ah = MAX(1, gtk_widget_get_allocated_height(widget));
    double fit = MIN(aw / w, ah / h);
    double next_scale = MAX(.01, MAX(.80, fit) * graph_zoom * graph_wheel_zoom);
-   graph_pan_x = px - before_x * next_scale - MAX(0., (aw - w * next_scale) / 2.);
-   graph_pan_y = py - before_y * next_scale - MAX(0., (ah - h * next_scale) / 2.);
+   graph_pan_x = px - before_x * next_scale;
+   graph_pan_y = py - before_y * next_scale;
    routing_pan_clamp_left();
    graph_canvas_update_size();
 
@@ -2441,6 +2442,8 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
             graph_drag_utility_slot=(unsigned)g_ascii_strtoull(
                origin_node->id+13,NULL,10);
             graph_drag_utility_action='O';
+            rr_audio_utility_info_t info;
+            if(graph_drag_channel==1 && rr_audio_utility_get(graph_drag_utility_slot,&info) && info.kind=='D') { graph_drag_utility_action='Q'; }
             graph_drag_utility_route=right?'R':'L';
             *source_index=origin;*snap_x=px;*snap_y=py;
             return TRUE;
@@ -3008,8 +3011,8 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
    /* Keep pointer coordinates stable throughout a block drag; changes to layout bounds must not rescale the canvas mid-gesture. */
    if (graph_node_drag < 0 && routing_control_drag_index < 0) {
       graph_scale = MAX(0.01, MAX(.80, fit) * graph_zoom * graph_wheel_zoom);
-      graph_offset_x = MAX(0.0, (available_w - natural_w * graph_scale) / 2.0) + graph_pan_x;
-      graph_offset_y = MAX(0.0, (available_h - natural_h * graph_scale) / 2.0) + graph_pan_y;
+      graph_offset_x = MIN(0.,graph_pan_x);
+      graph_offset_y = MIN(0.,graph_pan_y);
    }
    cairo_save(cr);
    cairo_translate(cr, graph_offset_x, graph_offset_y);
@@ -7363,6 +7366,7 @@ static gboolean routing_link_disconnectable(const rr_ag_view_link_t *link) {
    const char *to = graph_snapshot->nodes[link->dst].id;
 
    if(link->kind==RR_AG_NUMBER)return TRUE;
+   if(g_str_has_prefix(to,"proc.utility.") || g_str_has_prefix(from,"proc.utility.")) { return TRUE; }
    if (g_str_has_prefix(from, "src.client.") && !strcmp(to, "tx.mix")) {
       return TRUE;
    }
@@ -7388,6 +7392,15 @@ static gboolean routing_link_disconnectable(const rr_ag_view_link_t *link) {
           !graph_snapshot->nodes[link->src].read_only && (!strcmp(to, "rx.mix") || !strcmp(to, "hq.mix"));
 }
 
+static const rr_gtk_graph_port_t *routing_typed_ports(const rr_ag_view_node_t *n,guint *count) {
+   *count=0;
+   if(g_str_has_prefix(n->id,"soundboard.")) { return rr_gtk_graph_soundboard_ports(count); }
+   unsigned slot=0;
+   rr_audio_utility_info_t info;
+   if(g_str_has_prefix(n->id,"proc.utility.") && sscanf(n->id,"proc.utility.%u",&slot)==1 &&
+      rr_audio_utility_get(slot,&info)) { return rr_gtk_graph_utility_ports(info.kind,count); }
+   return NULL;
+}
 static gboolean graph_link_at(double x, double y, guint *link_index, gint *channel) {
    if (!graph_snapshot) {
       return FALSE;
@@ -7439,6 +7452,20 @@ static gboolean graph_link_at(double x, double y, guint *link_index, gint *chann
          }
          double y1 = routing_node_y(dst) + (link->kind==RR_AG_NUMBER ? 55.+19.*link->control_pin :
             link->kind == RR_AG_CONTROL ? RR_GTK_GRAPH_NODE_H - 16. : mono_dst ? 68. : ch ? 79. : 60.);
+         guint ac=0,bc=0;
+         const rr_gtk_graph_port_t *ap=routing_typed_ports(src,&ac);
+         const rr_gtk_graph_port_t *bp=routing_typed_ports(dst,&bc);
+         rr_gtk_graph_signal_t signal=link->kind==RR_AG_NUMBER?RR_GTK_GRAPH_SIGNAL_NUMBER:
+            link->kind==RR_AG_CONTROL?RR_GTK_GRAPH_SIGNAL_BOOLEAN:RR_GTK_GRAPH_SIGNAL_AUDIO;
+         unsigned source_pin=link->src_channels==RR_AG_CHANNEL_RIGHT ||
+            (link->src_channels==RR_AG_CHANNEL_STEREO && ch);
+         const rr_gtk_graph_port_t *a=rr_gtk_graph_find_port(ap,ac,TRUE,signal,source_pin);
+         const rr_gtk_graph_port_t *b=rr_gtk_graph_find_port(bp,bc,FALSE,signal,
+            link->kind==RR_AG_NUMBER?link->control_pin:link->kind==RR_AG_CONTROL?0:ch);
+         if(!a) { a=rr_gtk_graph_find_port(ap,ac,TRUE,signal,0); }
+         if(!b) { b=rr_gtk_graph_find_port(bp,bc,FALSE,signal,0); }
+         if(a) { x0=routing_node_x(src)+a->x; y0=routing_node_y(src)+a->y; }
+         if(b) { x1=routing_node_x(dst)+b->x-8.; y1=routing_node_y(dst)+b->y; }
          for (int k = 0 ; k <= 64 ; k++) {
             double t = k / 64., px,py;
             rr_patchbay_wire_point(x0,y0,x1,y1,rr_gtk_graph_wire_sag(),
@@ -7477,7 +7504,20 @@ static gboolean routing_disconnect_link(guint index, gint channel) {
       .slot = 0
    };
 
-   if(link->kind==RR_AG_NUMBER && g_str_has_prefix(dst,"soundboard.")) {
+   if(g_str_has_prefix(dst,"proc.utility.") && sscanf(dst,"proc.utility.%u",&slot)==1) {
+      rr_audio_utility_request_t req={.slot=slot,.action=link->kind==RR_AG_NUMBER?'C':channel?'J':'I'};
+      rr_audio_utility_request(&req);
+   } else if(g_str_has_prefix(src,"proc.utility.") && !strcmp(dst,"rx.mix") &&
+             sscanf(src,"proc.utility.%u",&slot)==1) {
+      rr_audio_utility_info_t info;
+      if(!rr_audio_utility_get(slot,&info)) { return FALSE; }
+      gboolean second=info.kind=='D' && (link->src_channels&RR_AG_CHANNEL_RIGHT);
+      char route=second?info.route_b:info.route;
+      unsigned mask=graph_route_mask(route)&~(1u<<channel);
+      rr_audio_utility_request(&(rr_audio_utility_request_t){
+         .slot=slot,.action=second?'Q':'O',.route=mask==3?'S':mask==1?'L':mask==2?'R':'M'
+      });
+   } else if(link->kind==RR_AG_NUMBER && g_str_has_prefix(dst,"soundboard.")) {
       unsigned board=0;
       if(sscanf(dst,"soundboard.%u",&board)!=1 ||
          board<1 || board>RR_SOUNDBOARD_MAX) { return FALSE; }
@@ -8234,7 +8274,7 @@ static gboolean routing_utility_dialog(char kind,unsigned existing) {
    GtkWidget *parent=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
    const char *name=kind=='G'?"Noise Gate":kind=='S'?"Squelch + CNG":
       kind=='L'?"Limiter":kind=='V'?"Speech Detector":
-      kind=='N'?"Noise Generator":kind=='C'?"Comfort Noise":kind=='D'?"A/B Out":"A/B In";
+      kind=='N'?"CNG":kind=='C'?"CNG":kind=='D'?"A/B Out":"A/B In";
    char *title=g_strdup_printf("%s %s",existing?"Configure":"Add",name);
    GtkWidget *dialog=gtk_dialog_new_with_buttons(title,
       parent&&GTK_IS_WINDOW(parent)?GTK_WINDOW(parent):NULL,
@@ -8541,7 +8581,7 @@ static GtkWidget *routing_add_menu_items(void) {
    GtkWidget *sources=routing_add_category(audio,"Sources");
    routing_add_subitem(sources,"PulseAudio / PipeWire Device…","pulse-device");
    routing_add_subitem(sources,"Oscillator (I/Q)…","oscillator");
-   routing_add_subitem(sources,"Comfort Noise…","utility:N");
+   routing_add_subitem(sources,"CNG…","utility:N");
    routing_add_subitem(sources,"Soundboard…","soundboard");
    GtkWidget *boards=NULL;
    for(unsigned slot=1;slot<=RR_SOUNDBOARD_MAX;slot++) {
@@ -8560,7 +8600,7 @@ static GtkWidget *routing_add_menu_items(void) {
    }
    GtkWidget *processors=routing_add_category(audio,"Processors");
    routing_add_subitem(processors,"Noise Gate…","utility:G");
-   routing_add_subitem(processors,"Squelch + Comfort Noise…","utility:S");
+   routing_add_subitem(processors,"Squelch + CNG…","utility:S");
    routing_add_subitem(processors,"Speech Detector…","utility:V");
    routing_add_subitem(processors,"Limiter / Clipper…","utility:L");
    GtkWidget *audio_routing=routing_add_category(audio,"Routing");
@@ -9752,7 +9792,7 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
       if(graph_drag_utility_slot) {
          rr_audio_utility_request_t req={.action=graph_drag_utility_action,
             .slot=graph_drag_utility_slot,.route=graph_drag_utility_route};
-         if(req.action!='O') {
+         if(req.action!='O' && req.action!='Q') {
             g_strlcpy(req.source,graph_snapshot->nodes[source_index].id,
                sizeof(req.source));
          }
