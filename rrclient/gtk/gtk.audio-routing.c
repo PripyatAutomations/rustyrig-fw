@@ -59,6 +59,7 @@ static void routing_compact_sync(void);
 static void routing_compact_draw(cairo_t *cr);
 static gboolean routing_compact_hit(double x, double y, gboolean double_click);
 static gboolean routing_delete_selected(void);
+static gboolean routing_auto_plumb(void);
 static void routing_context_append_actions(GtkWidget *menu,const char *target);
 static void routing_refresh_menu(GtkMenuItem *item,gpointer unused);
 static gboolean routing_compact_drag_motion(double x, double y);
@@ -5157,33 +5158,7 @@ static gboolean routing_context_can_delete(const char *id) {
    }
    return lookup.found;
 }
-static void routing_context_delete(GtkMenuItem *item,gpointer unused) {
-   (void)unused;
-   const char *target=g_object_get_data(G_OBJECT(item),"routing-delete-id");
-   guint selected=graph_selection?g_hash_table_size(graph_selection):0;
-   if(selected>1) { return; }
-   if(!target && selected==1) {
-      GHashTableIter it;
-      gpointer key;
-      g_hash_table_iter_init(&it,graph_selection);
-      if(g_hash_table_iter_next(&it,&key,NULL)) { target=key; }
-   }
-   if(!routing_context_can_delete(target)) { return; }
-   char *id=g_strdup(target);
-   GtkWidget *top=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
-   GtkWidget *dialog=gtk_message_dialog_new(GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,
-      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,GTK_MESSAGE_WARNING,
-      GTK_BUTTONS_NONE,"Delete routing block %s?",id);
-   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
-      "This removes the block and its connections. This cannot be undone.");
-   gtk_dialog_add_buttons(GTK_DIALOG(dialog),"_Cancel",GTK_RESPONSE_CANCEL,
-      "_Delete",GTK_RESPONSE_ACCEPT,NULL);
-   gboolean confirmed=gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT;
-   gtk_widget_destroy(dialog);
-   if(!confirmed || (graph_selection && g_hash_table_size(graph_selection)>1)) {
-      g_free(id);
-      return;
-   }
+static void routing_delete_id(const char *id) {
    unsigned slot=0;
    char tail=0;
    if(routing_block_removable(id)) {
@@ -5222,6 +5197,35 @@ static void routing_context_delete(GtkMenuItem *item,gpointer unused) {
    }
    routing_graph_clear_selection();
    graph_canvas_update_size();
+}
+static void routing_context_delete(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   const char *target=g_object_get_data(G_OBJECT(item),"routing-delete-id");
+   guint selected=graph_selection?g_hash_table_size(graph_selection):0;
+   if(selected>1) { return; }
+   if(!target && selected==1) {
+      GHashTableIter it;
+      gpointer key;
+      g_hash_table_iter_init(&it,graph_selection);
+      if(g_hash_table_iter_next(&it,&key,NULL)) { target=key; }
+   }
+   if(!routing_context_can_delete(target)) { return; }
+   char *id=g_strdup(target);
+   GtkWidget *top=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
+   GtkWidget *dialog=gtk_message_dialog_new(GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,GTK_MESSAGE_WARNING,
+      GTK_BUTTONS_NONE,"Delete routing block %s?",id);
+   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
+      "This removes the block and its connections. This cannot be undone.");
+   gtk_dialog_add_buttons(GTK_DIALOG(dialog),"_Cancel",GTK_RESPONSE_CANCEL,
+      "_Delete",GTK_RESPONSE_ACCEPT,NULL);
+   gboolean confirmed=gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT;
+   gtk_widget_destroy(dialog);
+   if(!confirmed || (graph_selection && g_hash_table_size(graph_selection)>1)) {
+      g_free(id);
+      return;
+   }
+   routing_delete_id(id);
    g_free(id);
 }
 static void routing_context_append_actions(GtkWidget *menu,const char *target) {
@@ -10266,6 +10270,65 @@ static void graph_profile_remove(GtkButton *button, gpointer unused) {
    g_free(name);
 }
 
+static gboolean routing_auto_plumb(void) {
+   char *v=rrclient_database_setting_get("audio.graph.auto-plumb");
+   gboolean enabled=!v || g_ascii_strcasecmp(v,"false");
+   g_free(v);
+   return enabled;
+}
+static void routing_auto_plumb_changed(GtkToggleButton *button,gpointer unused) {
+   (void)unused;
+   rrclient_database_setting_set("audio.graph.auto-plumb",
+      gtk_toggle_button_get_active(button)?"true":"false");
+}
+static void routing_clear_graph_clicked(GtkButton *button,gpointer unused) {
+   (void)button;
+   (void)unused;
+   GtkWidget *top=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
+   GtkWidget *dialog=gtk_message_dialog_new(GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,GTK_MESSAGE_WARNING,
+      GTK_BUTTONS_NONE,"Clear user-created routing blocks?");
+   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
+      "Removes user-created blocks and their connections. Core hardware, built-in audio pipelines and annotations are retained.");
+   gtk_dialog_add_buttons(GTK_DIALOG(dialog),"_Cancel",GTK_RESPONSE_CANCEL,
+      "_Clear",GTK_RESPONSE_ACCEPT,NULL);
+   gboolean confirmed=gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT;
+   gtk_widget_destroy(dialog);
+   if(!confirmed) { return; }
+   GHashTable *ids=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+   if(graph_snapshot) {
+      for(guint i=0;i<graph_snapshot->node_count;i++) {
+         const char *id=graph_snapshot->nodes[i].id;
+         if(routing_context_can_delete(id) && !g_str_has_prefix(id,"control.speech.")) {
+            g_hash_table_add(ids,g_strdup(id));
+         }
+      }
+   }
+   for(guint i=0;i<routing_serial_count;i++) {
+      if(routing_serial_nodes[i].virtual) {
+         g_hash_table_add(ids,g_strdup(routing_serial_nodes[i].id));
+      }
+   }
+   for(unsigned i=0;i<rr_logic_block_count;i++) {
+      g_hash_table_add(ids,g_strdup(rr_logic_blocks[i].id));
+   }
+   if(routing_compact_controls) {
+      for(guint i=0;i<routing_compact_controls->len;i++) {
+         routing_compact_control_t *c=g_ptr_array_index(routing_compact_controls,i);
+         g_hash_table_add(ids,g_strdup(c->uuid));
+      }
+   }
+   if(onair_visible) { g_hash_table_add(ids,g_strdup("ui.onair")); }
+   if(ptt_visible) { g_hash_table_add(ids,g_strdup("ui.ptt")); }
+   GHashTableIter it;
+   gpointer id;
+   g_hash_table_iter_init(&it,ids);
+   while(g_hash_table_iter_next(&it,&id,NULL)) { routing_delete_id(id); }
+   g_hash_table_unref(ids);
+   graph_pan_x=graph_pan_y=0.;
+   routing_queue();
+   graph_canvas_update_size();
+}
 static void routing_auto_layout_clicked(GtkButton *button, gpointer unused) {
    (void)button;
    (void)unused;
@@ -10492,6 +10555,14 @@ void gtk_audio_graph_present(void) {
          "Align blocks to 20px grid; hold Shift to move freely");
       g_signal_connect(snap_item,"toggled",G_CALLBACK(routing_snap_checkbox_toggled),NULL);
       gtk_box_pack_start(GTK_BOX(settings_box),snap_item,FALSE,FALSE,0);
+      GtkWidget *autoplumb=gtk_check_button_new_with_label("Auto-plumb");
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(autoplumb),routing_auto_plumb());
+      gtk_widget_set_tooltip_text(autoplumb,"Automatically connect new sources; existing and manual patches are unaffected");
+      g_signal_connect(autoplumb,"toggled",G_CALLBACK(routing_auto_plumb_changed),NULL);
+      gtk_box_pack_start(GTK_BOX(settings_box),autoplumb,FALSE,FALSE,0);
+      GtkWidget *clear_graph=gtk_button_new_with_label("Clear…");
+      g_signal_connect(clear_graph,"clicked",G_CALLBACK(routing_clear_graph_clicked),NULL);
+      gtk_box_pack_start(GTK_BOX(settings_box),clear_graph,FALSE,FALSE,0);
 
       GtkWidget *visibility_button=gtk_menu_button_new();
       gtk_button_set_label(GTK_BUTTON(visibility_button),"Hide / Show ▸");
