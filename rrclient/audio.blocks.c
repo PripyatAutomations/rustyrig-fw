@@ -23,7 +23,8 @@ typedef struct {
    rr_comfort_noise_t noise;
    rr_audio_engine_t *mixer;
    GMutex mix_lock;
-   int16_t mix_pcm[2][320];
+   int16_t mix_pcm[2][960];
+   size_t mix_frames;
    char mix_sources[RR_AUDIO_MIX_INPUT_MAX][64];
    unsigned char mix_masks[RR_AUDIO_MIX_INPUT_MAX];
    bool mix_ready;
@@ -62,6 +63,7 @@ static void util_init_slot(unsigned slot,char kind) {
    memset(u,0,sizeof(*u));
    u->info.active=true;
    u->info.kind=kind;
+   u->info.rate_hz=16000;
    u->info.route='M';
    u->info.route_b='M';
    u->info.threshold=kind=='V'?.5f:kind=='S'?.6f:kind=='L'?-1.f:-36.f;
@@ -107,12 +109,12 @@ static bool util_reaches(unsigned current,unsigned target,unsigned depth) {
 static void util_mix_output(const int16_t *pcm,size_t frames,void *user) {
    utility_t *u=user;
    g_mutex_lock(&u->mix_lock);
-   size_t n=MIN(frames,(size_t)320);
+   size_t n=MIN(frames,(size_t)960);
    for(size_t i=0;i<n;i++) {
       u->mix_pcm[0][i]=pcm[2*i];
       u->mix_pcm[1][i]=pcm[2*i+1];
    }
-   for(unsigned ch=0;ch<2;ch++) { memset(u->mix_pcm[ch]+n,0,(320-n)*sizeof(int16_t)); }
+   u->mix_frames=n;
    u->mix_ready=true;
    g_mutex_unlock(&u->mix_lock);
 }
@@ -135,7 +137,10 @@ static void util_apply(const rr_audio_utility_request_t *r) {
    char id[64];util_id(slot,id,sizeof(id));
    if(r->action=='A') {
       if(!valid_kind(r->kind) || u->info.active) { return; }
-      if(!audio_local_rx_start(id)) { return; }
+      unsigned rate=16000;
+      if((r->kind=='M'||r->kind=='T') && (r->value==44100.f || r->value==48000.f)) { rate=(unsigned)r->value; }
+      const rr_pcm_stream_format_t fmt={rate,1,RR_PCM_S16LE};
+      if(!audio_local_rx_start_format(id,&fmt)) { return; }
       /* add_stream_format() defaults to stereo; a new graph block must
        * remain silent until the operator explicitly connects its output. */
       if(!audio_utility_set_pcm_route(id,'M')) {
@@ -144,24 +149,27 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       }
       if(r->kind=='D'||r->kind=='T') {
          char second[64];g_snprintf(second,sizeof(second),"%s.B",id);
-         if(!audio_local_rx_start(second) || !audio_utility_set_pcm_route(second,'M')) {
+         if(!audio_local_rx_start_format(second,&fmt) || !audio_utility_set_pcm_route(second,'M')) {
             audio_local_rx_stop(second);audio_local_rx_stop(id);return;
          }
       }
       util_init_slot(slot,r->kind);
+      u->info.rate_hz=rate;
       if(r->kind=='M'||r->kind=='T') {
          g_mutex_init(&u->mix_lock);
-         u->mixer=rr_audio_engine_new(util_mix_output,u);
+         u->mixer=rr_audio_engine_new_rate(rate,util_mix_output,u);
          if(!u->mixer || !rr_audio_engine_start(u->mixer)) {
             rr_audio_engine_free(u->mixer);
             g_mutex_clear(&u->mix_lock);
             audio_local_rx_stop(id);
+            if(r->kind=='T') { char second[64];g_snprintf(second,sizeof(second),"%s.B",id);audio_local_rx_stop(second); }
             memset(u,0,sizeof(*u));
             return;
          }
       }
       if(r->slot==0 || !r->property[0]) {
          util_save(slot,"kind",(char[]){r->kind,0});
+         util_save_num(slot,"rate",(float)rate);
          util_save(slot,"route","M");
       }
    } else if(!u->info.active) {
@@ -200,8 +208,10 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       if(index==RR_AUDIO_MIX_INPUT_MAX || (!add && !u->mix_masks[index])) { return; }
       unsigned mask=add?u->mix_masks[index]|bit:u->mix_masks[index]&~bit;
       if(mask) {
-         if(!u->mix_masks[index] && !rr_audio_engine_add_stream(u->mixer,r->source)) { return; }
-         if(!rr_audio_engine_route(u->mixer,r->source,mask==3?'S':mask==2?'R':'L')) { return; }
+         rr_pcm_stream_format_t registered;
+         if(rr_audio_engine_stream_format(u->mixer,r->source,&registered)) {
+            if(!rr_audio_engine_route_preserve(u->mixer,r->source,mask==3?'S':mask==2?'R':'L')) { return; }
+         }
          g_strlcpy(u->mix_sources[index],r->source,64);
       } else {
          rr_audio_engine_remove_stream(u->mixer,r->source);
@@ -421,7 +431,58 @@ static void util_process(utility_t *u,const char *id,const int16_t *in,
       audio_local_rx_push_pcm(id,pcm,n);
    }
 }
+bool rr_audio_utility_wants(const char *source) {
+   if(!source || !*source) { return false; }
+   for(unsigned s=0;s<RR_AUDIO_UTILITY_MAX;s++) {
+      utility_t *u=&utilities[s];
+      if(!u->info.active) { continue; }
+      if(!strcmp(u->info.source_a,source)||!strcmp(u->info.source_b,source)) { return true; }
+      for(unsigned j=0;j<RR_AUDIO_MIX_INPUT_MAX;j++) {
+         if(u->mix_masks[j] && !strcmp(u->mix_sources[j],source)) { return true; }
+      }
+   }
+   return false;
+}
+static unsigned util_feed_mixer(const char *source,const void *pcm,size_t frames,
+                                const rr_pcm_stream_format_t *format) {
+   unsigned count=0;
+   for(unsigned s=0;s<RR_AUDIO_UTILITY_MAX;s++) {
+      utility_t *u=&utilities[s];
+      if(!u->mixer) { continue; }
+      for(unsigned j=0;j<RR_AUDIO_MIX_INPUT_MAX;j++) {
+         unsigned mask=u->mix_masks[j];
+         if(!mask || strcmp(u->mix_sources[j],source)) { continue; }
+         rr_pcm_stream_format_t old={0};
+         if(rr_audio_engine_stream_format(u->mixer,source,&old) &&
+            (old.sample_rate_hz!=format->sample_rate_hz || old.channels!=format->channels || old.format!=format->format)) {
+            rr_audio_engine_remove_stream(u->mixer,source);
+            old.sample_rate_hz=0;
+         }
+         if(!old.sample_rate_hz) {
+            if(!rr_audio_engine_add_stream_format(u->mixer,source,format)) { break; }
+            rr_audio_engine_route(u->mixer,source,mask==3?'S':mask==2?'R':'L');
+         }
+         if(rr_audio_engine_push_pcm(u->mixer,source,pcm,frames)) { count++; }
+         break;
+      }
+   }
+   return count;
+}
+static unsigned util_feed_legacy(const char *source,const int16_t *pcm,size_t frames);
+unsigned rr_audio_utility_feed_format(const char *source,const void *pcm,size_t frames,
+                                      const rr_pcm_stream_format_t *format) {
+   if(!source || !pcm || !frames || !format || !rr_pcm_stream_format_valid(format)) { return 0; }
+   unsigned count=util_feed_mixer(source,pcm,frames,format);
+   if(format->sample_rate_hz==16000 && format->channels==1 && format->format==RR_PCM_S16LE) {
+      count+=util_feed_legacy(source,pcm,frames);
+   }
+   return count;
+}
 unsigned rr_audio_utility_feed(const char *source,const int16_t *pcm,size_t frames) {
+   const rr_pcm_stream_format_t format={16000,1,RR_PCM_S16LE};
+   return rr_audio_utility_feed_format(source,pcm,frames,&format);
+}
+static unsigned util_feed_legacy(const char *source,const int16_t *pcm,size_t frames) {
    if(!source || !pcm || !frames || recursion_depth>=RR_AUDIO_UTILITY_MAX) {
       return 0;
    }
@@ -430,10 +491,7 @@ unsigned rr_audio_utility_feed(const char *source,const int16_t *pcm,size_t fram
    for(unsigned s=1;s<=RR_AUDIO_UTILITY_MAX;s++) {
       utility_t *u=&utilities[s-1];
       if(!u->info.active || u->info.kind=='N') { continue; }
-      if(u->mixer) {
-         if(rr_audio_engine_push(u->mixer,source,pcm,frames)) { count++; }
-         continue;
-      }
+      if(u->mixer) { continue; }
       if(u->info.kind=='W' && !strcmp(u->info.source_b,source)) {
          /* Keep a bounded latest-frame cache, never replay an old B stream
           * indefinitely after its source disconnects or stops producing. */
@@ -470,17 +528,18 @@ static gboolean noise_tick(gpointer unused) {
          rr_logic_signal(id,false,false);
       }
       if(u->mixer) {
-         int16_t pcm[2][320];
+         int16_t pcm[2][960];
+         size_t frames=0;
          g_mutex_lock(&u->mix_lock);
          bool ready=u->mix_ready;
-         if(ready) { memcpy(pcm,u->mix_pcm,sizeof(pcm));u->mix_ready=false; }
+         if(ready) { frames=u->mix_frames;memcpy(pcm,u->mix_pcm,sizeof(pcm));u->mix_ready=false; }
          g_mutex_unlock(&u->mix_lock);
          if(ready) {
             char id[64];util_id(s,id,sizeof(id));
-            audio_local_rx_push_pcm(id,pcm[0],320);
+            audio_local_rx_push_pcm(id,pcm[0],frames);
             if(u->info.kind=='T') {
                char second[64];g_snprintf(second,sizeof(second),"%s.B",id);
-               audio_local_rx_push_pcm(second,pcm[1],320);
+               audio_local_rx_push_pcm(second,pcm[1],frames);
             }
          }
          continue;
@@ -573,7 +632,11 @@ void rr_audio_utility_init(void) {
       char key[96];util_key(key,sizeof(key),slot,"kind");
       char *kind=rrclient_database_setting_get(key);
       if(!kind || !kind[0] || !valid_kind(kind[0])) { g_free(kind);continue; }
-      util_apply(&(rr_audio_utility_request_t){.action='A',.slot=slot,.kind=kind[0],.property="restore"});
+      util_key(key,sizeof(key),slot,"rate");
+      char *saved_rate=rrclient_database_setting_get(key);
+      float rate=saved_rate?(float)g_ascii_strtod(saved_rate,NULL):16000.f;
+      g_free(saved_rate);
+      util_apply(&(rr_audio_utility_request_t){.action='A',.slot=slot,.kind=kind[0],.value=rate,.property="restore"});
       g_free(kind);
       const struct { const char *key;char action; } binds[]={
          {"input",'I'},{"input_b",'J'},{"control",'C'}
