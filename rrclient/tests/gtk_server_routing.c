@@ -107,6 +107,24 @@ static void rig_reply(const char *profile,const char *id,const char *alias) {
    assert(gtk_server_routing_result("server-audio-routing","rig",row,profile));
    dict_free(row);
 }
+static void drag_wire(guint source,guint destination,gboolean reverse,
+                       gboolean remove) {
+   double sx,sy,dx,dy;
+   audio_block_position(0,source,&sx,&sy);
+   audio_block_position(0,destination,&dx,&dy);
+   GdkEventButton press={0};
+   press.type=GDK_BUTTON_PRESS;
+   press.button=GDK_BUTTON_PRIMARY;
+   press.x=(reverse?dx+14.4:sx+145.6)*audio_zoom;
+   press.y=(reverse?dy+56.:sy+56.)*audio_zoom;
+   assert(audio_canvas_press(audio_canvas,&press,NULL));
+   GdkEventButton release={0};
+   release.button=GDK_BUTTON_PRIMARY;
+   release.state=remove?GDK_CONTROL_MASK:0;
+   release.x=(reverse?sx+145.6:dx+14.4)*audio_zoom;
+   release.y=(reverse?sy+56.:dy+56.)*audio_zoom;
+   assert(audio_canvas_release(audio_canvas,&release,NULL));
+}
 static void drag_block(void) {
    double x,y;
    audio_block_position(0,SB_GAIN_CODEC,&x,&y);
@@ -154,9 +172,16 @@ int main(void) {
    audio_draw(audio_canvas,cr,NULL);
    assert(graph_draw_calls==1 && graph_draw_nodes==SB_COUNT);
    assert(graph_draw_edges>0);
-   assert(audio_link_edit(0,SB_RX_16,SB_GAIN_SERIAL,TRUE));
-   assert(!audio_link_edit(0,SB_RX_CODEC,SB_GAIN_SERIAL,TRUE));
+   drag_wire(SB_RX_16,SB_GAIN_SERIAL,FALSE,FALSE);
    rr_audio_route_rig_t *rig=audio_edit_override(
+      "a1234567-1234-1234-1234-123456789abc");
+   assert(rig && rig->state.serial_rx);
+   drag_wire(SB_RX_16,SB_GAIN_SERIAL,FALSE,TRUE);
+   assert(!rig->state.serial_rx);
+   drag_wire(SB_RX_16,SB_GAIN_SERIAL,TRUE,FALSE);
+   assert(rig->state.serial_rx);
+   assert(!audio_link_edit(0,SB_RX_CODEC,SB_GAIN_SERIAL,TRUE));
+   rig=audio_edit_override(
       "a1234567-1234-1234-1234-123456789abc");
    assert(rig && rig->state.serial_rx);
    rig->state.remote_gain_percent=75;
