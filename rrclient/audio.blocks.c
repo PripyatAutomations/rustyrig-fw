@@ -4,6 +4,7 @@
 #include <rrclient/audio.blocks.h>
 #include <rrclient/audio.processors.h>
 #include <rrclient/audio.h>
+#include <rrclient/audio.engine.h>
 #include <rrclient/logic.model.h>
 #include <rrclient/rrclient.h>
 #include <rrclient/database.h>
@@ -20,6 +21,10 @@ typedef struct {
    rr_audio_switch_t sw;
    rr_speech_detector_t vad;
    rr_comfort_noise_t noise;
+   rr_audio_engine_t *mixer;
+   GMutex mix_lock;
+   int16_t mix_pcm[320];
+   bool mix_ready;
    float other[320];
    bool other_valid;
    gint64 other_updated_us;
@@ -30,7 +35,7 @@ static rr_event_token_t utility_token;
 static GSource *noise_timer;
 static unsigned recursion_depth;
 static gboolean valid_kind(char kind) {
-   return kind!=0 && strchr("GSLVNWCD",kind)!=NULL;
+   return kind!=0 && strchr("GSLVNWCDM",kind)!=NULL;
 }
 static void util_key(char *out,size_t size,unsigned slot,const char *name) {
    g_snprintf(out,size,"audio.utility.%u.%s",slot,name);
@@ -90,6 +95,25 @@ static bool util_reaches(unsigned current,unsigned target,unsigned depth) {
    }
    return false;
 }
+/* The engine callback runs on its own clock. Hand off bounded PCM to
+ * the core timer; never enter graph routing from the mixer thread. */
+static void util_mix_output(const int16_t *pcm,size_t frames,void *user) {
+   utility_t *u=user;
+   g_mutex_lock(&u->mix_lock);
+   size_t n=MIN(frames,(size_t)320);
+   for(size_t i=0;i<n;i++) {
+      u->mix_pcm[i]=(int16_t)(((int32_t)pcm[2*i]+pcm[2*i+1])/2);
+   }
+   memset(u->mix_pcm+n,0,(320-n)*sizeof(int16_t));
+   u->mix_ready=true;
+   g_mutex_unlock(&u->mix_lock);
+}
+static void util_mix_close(utility_t *u) {
+   if(!u->mixer) { return; }
+   rr_audio_engine_free(u->mixer);
+   u->mixer=NULL;
+   g_mutex_clear(&u->mix_lock);
+}
 static void util_apply(const rr_audio_utility_request_t *r) {
    if(!r) { return; }
    unsigned slot=r->slot;
@@ -117,6 +141,17 @@ static void util_apply(const rr_audio_utility_request_t *r) {
          }
       }
       util_init_slot(slot,r->kind);
+      if(r->kind=='M') {
+         g_mutex_init(&u->mix_lock);
+         u->mixer=rr_audio_engine_new(util_mix_output,u);
+         if(!u->mixer || !rr_audio_engine_start(u->mixer)) {
+            rr_audio_engine_free(u->mixer);
+            g_mutex_clear(&u->mix_lock);
+            audio_local_rx_stop(id);
+            memset(u,0,sizeof(*u));
+            return;
+         }
+      }
       if(r->slot==0 || !r->property[0]) {
          util_save(slot,"kind",(char[]){r->kind,0});
          util_save(slot,"route","M");
@@ -124,6 +159,7 @@ static void util_apply(const rr_audio_utility_request_t *r) {
    } else if(!u->info.active) {
       return;
    } else if(r->action=='D') {
+      util_mix_close(u);
       rr_logic_signal(id,false,false);
       audio_local_rx_stop(id);
       if(u->info.kind=='D') {
@@ -139,7 +175,7 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       memset(u,0,sizeof(*u));
    } else if(r->action=='I' || r->action=='J') {
       if(!memchr(r->source,0,sizeof(r->source))) { return; }
-      if(r->action=='J' && u->info.kind!='W') { return; }
+      if(r->action=='J' && u->info.kind!='W' && u->info.kind!='M') { return; }
       /* Source identity is validated against a registered upstream PCM
        * stream when packets arrive; never allow self-links or graph cycles. */
       unsigned parent=0;char extra=0;
@@ -149,6 +185,12 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       if(r->source[0] && (!g_utf8_validate(r->source,-1,NULL) ||
           strlen(r->source)>=64)) { return; }
       char *dest=r->action=='I'?u->info.source_a:u->info.source_b;
+      if(u->mixer && strcmp(dest,r->source)) {
+         if(r->source[0] && (!rr_audio_engine_add_stream(u->mixer,r->source) ||
+            !rr_audio_engine_route(u->mixer,r->source,'S'))) { return; }
+         const char *other=r->action=='I'?u->info.source_b:u->info.source_a;
+         if(dest[0] && strcmp(dest,other)) { rr_audio_engine_remove_stream(u->mixer,dest); }
+      }
       g_strlcpy(dest,r->source,64);
       if(r->action=='J') { u->other_valid=false;u->other_updated_us=0; }
       util_save(slot,r->action=='I'?"input":"input_b",dest);
@@ -349,6 +391,13 @@ unsigned rr_audio_utility_feed(const char *source,const int16_t *pcm,size_t fram
    for(unsigned s=1;s<=RR_AUDIO_UTILITY_MAX;s++) {
       utility_t *u=&utilities[s-1];
       if(!u->info.active || u->info.kind=='N') { continue; }
+      if(u->mixer) {
+         if(!strcmp(u->info.source_a,source) || !strcmp(u->info.source_b,source)) {
+            rr_audio_engine_push(u->mixer,source,pcm,frames);
+            count++;
+         }
+         continue;
+      }
       if(u->info.kind=='W' && !strcmp(u->info.source_b,source)) {
          /* Keep a bounded latest-frame cache, never replay an old B stream
           * indefinitely after its source disconnects or stops producing. */
@@ -383,6 +432,18 @@ static gboolean noise_tick(gpointer unused) {
          u->speech_updated_us=0;
          char id[64];util_id(s,id,sizeof(id));
          rr_logic_signal(id,false,false);
+      }
+      if(u->mixer) {
+         int16_t pcm[320];
+         g_mutex_lock(&u->mix_lock);
+         bool ready=u->mix_ready;
+         if(ready) { memcpy(pcm,u->mix_pcm,sizeof(pcm));u->mix_ready=false; }
+         g_mutex_unlock(&u->mix_lock);
+         if(ready) {
+            char id[64];util_id(s,id,sizeof(id));
+            audio_local_rx_push_pcm(id,pcm,320);
+         }
+         continue;
       }
       if(u->info.kind!='N') { continue; }
       float out[320];int16_t pcm[320];
@@ -514,6 +575,7 @@ void rr_audio_utility_stop(void) {
    for(unsigned slot=1;slot<=RR_AUDIO_UTILITY_MAX;slot++) {
       if(utilities[slot-1].info.active) {
          char id[64];util_id(slot,id,sizeof(id));
+         util_mix_close(&utilities[slot-1]);
          rr_logic_signal(id,false,false);
          audio_local_rx_stop(id);
          if(utilities[slot-1].info.kind=='D') {
