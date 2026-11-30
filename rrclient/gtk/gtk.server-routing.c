@@ -160,12 +160,30 @@ typedef struct {
 } server_audio_view_t;
 typedef struct {
    char name[256],description[256];
+   char card_index[24],channel_map[256];
+   unsigned channels;
 } server_pulse_device_t;
-static GPtrArray *audio_capture_devices,*audio_playback_devices;
+typedef struct {
+   char name[256],description[256];
+} server_pulse_profile_t;
+typedef struct {
+   char index[24],name[256],description[256],active[256],saved[256];
+   gboolean selected;
+   GPtrArray *profiles;
+} server_pulse_card_t;
+static void server_pulse_card_free(gpointer ptr) {
+   server_pulse_card_t *card=ptr;
+   if(!card) { return; }
+   if(card->profiles) { g_ptr_array_unref(card->profiles); }
+   g_free(card);
+}
+static GPtrArray *audio_capture_devices,*audio_playback_devices,*audio_cards;
+static GtkWidget *audio_device_dialog,*audio_device_rows;
 static gboolean audio_devices_pending,audio_devices_ready;
 static void audio_devices_clear(void) {
    if(audio_capture_devices) { g_ptr_array_set_size(audio_capture_devices,0); }
    if(audio_playback_devices) { g_ptr_array_set_size(audio_playback_devices,0); }
+   if(audio_cards) { g_ptr_array_set_size(audio_cards,0); }
    audio_devices_ready=FALSE;
 }
 static void audio_devices_fetch(GtkButton *button,gpointer user) {
