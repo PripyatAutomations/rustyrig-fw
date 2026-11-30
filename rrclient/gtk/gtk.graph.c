@@ -353,6 +353,14 @@ void rr_gtk_graph_draw_vertical(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                cairo_set_source_rgb(cr,.73,.48,1.);
                pin(cr,n->x+port->x,n->y+port->y,FALSE,!port->output);
                cairo_restore(cr);
+            } else if(port->signal==RR_GTK_GRAPH_SIGNAL_BOOLEAN &&
+                      !g_strcmp0(port->name,"COS")) {
+               /* Carrier detection is yellow, distinct from a red PTT or
+                * other boolean control, in either graph orientation. */
+               cairo_save(cr);
+               cairo_set_source_rgb(cr,1.,.87,.13);
+               pin(cr,n->x+port->x,n->y+port->y,FALSE,!port->output);
+               cairo_restore(cr);
             } else {
                rr_gtk_graph_typed_port_draw(cr,n->x+port->x,n->y+port->y,
                                             port->signal,port->output);
@@ -643,6 +651,14 @@ void rr_gtk_graph_draw(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_no
             if(port->signal==RR_GTK_GRAPH_SIGNAL_AUDIO && !g_strcmp0(port->name,"R")) {
                cairo_save(cr);
                cairo_set_source_rgb(cr,.73,.48,1.);
+               pin(cr,n->x+port->x,n->y+port->y,FALSE,!port->output);
+               cairo_restore(cr);
+            } else if(port->signal==RR_GTK_GRAPH_SIGNAL_BOOLEAN &&
+                      !g_strcmp0(port->name,"COS")) {
+               /* Carrier detection is yellow, distinct from a red PTT or
+                * other boolean control, in either graph orientation. */
+               cairo_save(cr);
+               cairo_set_source_rgb(cr,1.,.87,.13);
                pin(cr,n->x+port->x,n->y+port->y,FALSE,!port->output);
                cairo_restore(cr);
             } else {
