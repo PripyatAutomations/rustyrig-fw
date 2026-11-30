@@ -24,10 +24,13 @@ typedef enum {
 } rr_audio_route_source_t;
 typedef enum {
    RR_AUDIO_ROUTE_SINK_TRANSPORT=0,
-   RR_AUDIO_ROUTE_SINK_SERIAL=1,
+   RR_AUDIO_ROUTE_SINK_MODEM_AUDIO=1, /* PCM into virtual modem DSP, not serial bytes */
    RR_AUDIO_ROUTE_SINK_PLAYBACK=2,
    RR_AUDIO_ROUTE_SINK_COUNT=3
 } rr_audio_route_sink_t;
+/* Compatibility for callers that still name the virtual-modem PCM path
+ * "serial"; never use this alias for a serial byte-stream connection. */
+#define RR_AUDIO_ROUTE_SINK_SERIAL RR_AUDIO_ROUTE_SINK_MODEM_AUDIO
 typedef struct {
    bool enabled[RR_AUDIO_ROUTE_SOURCE_COUNT][RR_AUDIO_ROUTE_SINK_COUNT];
    unsigned gain[RR_AUDIO_ROUTE_SINK_COUNT];
