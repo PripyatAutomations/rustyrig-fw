@@ -15,6 +15,114 @@
  * No graph allocations, SQL or GTK in a PCM callback. */
 static GMutex route_lock;
 static rr_audio_route_document_t *route_doc;
+typedef struct {
+   bool selected;
+   char profile[256];
+} rr_server_card_selection_t;
+static GHashTable *server_cards,*server_card_profiles;
+static GPrivate server_profile_return=G_PRIVATE_INIT(g_free);
+static bool server_card_name_valid(const char *value) {
+   if(!value || !*value || strlen(value)>255 ||
+      !g_utf8_validate(value,-1,NULL)) { return false; }
+   for(const unsigned char *p=(const unsigned char *)value;*p;p++) {
+      if(*p<32 || *p==127) { return false; }
+   }
+   return true;
+}
+static bool server_profile_valid(const char *value) {
+   if(!value || strlen(value)>255 ||
+      !g_utf8_validate(value,-1,NULL)) { return false; }
+   for(const unsigned char *p=(const unsigned char *)value;*p;p++) {
+      if(*p<32 || *p==127) { return false; }
+   }
+   return true;
+}
+static void server_card_cache_set(const char *card,bool enabled,
+                                  const char *profile) {
+   if(!server_cards) {
+      server_cards=g_hash_table_new_full(g_str_hash,g_str_equal,
+                                         g_free,g_free);
+      server_card_profiles=g_hash_table_new_full(g_str_hash,g_str_equal,
+                                                 g_free,g_free);
+   }
+   rr_server_card_selection_t *entry=g_new0(
+      rr_server_card_selection_t,1);
+   entry->selected=enabled;
+   g_strlcpy(entry->profile,profile,sizeof(entry->profile));
+   g_hash_table_replace(server_cards,g_strdup(card),entry);
+   char *key=rr_audio_route_card_profile_key(card);
+   if(key) {
+      if(enabled && *profile) {
+         g_hash_table_replace(server_card_profiles,key,
+                               g_strdup(profile));
+      } else {
+         g_hash_table_remove(server_card_profiles,key);
+         g_free(key);
+      }
+   }
+}
+bool rrserver_audio_card_get(const char *card,bool *selected,
+                             char *profile,size_t capacity) {
+   if(selected) { *selected=false; }
+   if(profile && capacity) { profile[0]=0; }
+   if(!server_card_name_valid(card)) { return false; }
+   g_mutex_lock(&route_lock);
+   const rr_server_card_selection_t *entry=server_cards?
+      g_hash_table_lookup(server_cards,card):NULL;
+   if(entry) {
+      if(selected) { *selected=entry->selected; }
+      if(profile && capacity) {
+         g_strlcpy(profile,entry->profile,capacity);
+      }
+   }
+   g_mutex_unlock(&route_lock);
+   return entry!=NULL;
+}
+const char *rrserver_audio_card_profile_setting(const char *key) {
+   if(!key) { return NULL; }
+   g_mutex_lock(&route_lock);
+   const char *stored=server_card_profiles?
+      g_hash_table_lookup(server_card_profiles,key):NULL;
+   /* The shared Pulse scan consumes this outside the mutex, so return a
+    * per-thread copy rather than an entry that an admin could replace. */
+   g_private_replace(&server_profile_return,
+                     stored?g_strdup(stored):NULL);
+   const char *value=g_private_get(&server_profile_return);
+   g_mutex_unlock(&route_lock);
+   return value?value:cfg_get(key);
+}
+bool rrserver_audio_card_set(const char *card,bool enabled,
+                             const char *profile) {
+   if(!server_card_name_valid(card) || !server_profile_valid(profile)) {
+      return false;
+   }
+#ifdef USE_SQLITE
+   if(!masterdb) { return false; }
+   sqlite3_stmt *statement=NULL;
+   if(sqlite3_prepare_v2(masterdb,
+      "INSERT INTO server_audio_cards(card_name,selected,profile) "
+      "VALUES(?1,?2,?3) ON CONFLICT(card_name) "
+      "DO UPDATE SET selected=excluded.selected,"
+      "profile=excluded.profile",-1,&statement,NULL)!=SQLITE_OK) {
+      sqlite3_finalize(statement);
+      return false;
+   }
+   sqlite3_bind_text(statement,1,card,-1,SQLITE_TRANSIENT);
+   sqlite3_bind_int(statement,2,enabled?1:0);
+   sqlite3_bind_text(statement,3,profile,-1,SQLITE_TRANSIENT);
+   bool saved=sqlite3_step(statement)==SQLITE_DONE;
+   sqlite3_finalize(statement);
+   if(saved) {
+      g_mutex_lock(&route_lock);
+      server_card_cache_set(card,enabled,profile);
+      g_mutex_unlock(&route_lock);
+   }
+   return saved;
+#else
+   (void)enabled;
+   return false;
+#endif
+}
 static rr_audio_route_state_t route_default_state(void) {
    return (rr_audio_route_state_t){
       .remote_rx=true,.serial_rx=true,.capture_to_rx=true,.tx_playback=true,
