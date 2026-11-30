@@ -29,6 +29,13 @@ typedef enum {
 rr_audio_graph_t *rr_audio_graph_new(void);
 bool rr_audio_graph_set_input_policy(rr_audio_graph_t *graph,const char *id,
                                      rr_ag_input_policy_t policy);
+/* Optional typed PCM clocks on the shared graph. Zero means unspecified or
+ * absent for the corresponding source/sink side. A processor is the only
+ * node allowed to change sample rate. Once declared, every connected PCM
+ * edge must match clocks and a path can cross at most one rate converter.
+ * Failed changes leave the previous graph intact. */
+bool rr_audio_graph_set_pcm_rates(rr_audio_graph_t *graph,const char *id,
+                                  guint32 input_rate_hz,guint32 output_rate_hz);
 void rr_audio_graph_free(rr_audio_graph_t *graph);
 bool rr_audio_graph_add_node(rr_audio_graph_t *graph, const char *id, rr_ag_node_type_t type);
 bool rr_audio_graph_add_link(rr_audio_graph_t *graph, const char *src, const char *dst, rr_ag_link_type_t type);
