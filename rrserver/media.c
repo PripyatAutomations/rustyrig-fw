@@ -176,6 +176,19 @@ static void media_feed_rx(rr_server_rig_t *radio, const void *samples, size_t le
    }
 }
 
+/* Runtime adapter for the rig's tx.codec block. Existing fwdsp
+ * subscriber fan-out remains the single encoder implementation. */
+static void server_codec_tx_pcm(rr_server_rig_t *radio,const void *pcm,
+                                size_t bytes,bool talkback) {
+   if(!radio || !pcm || !bytes || (bytes&1u)) { return; }
+   char id[128];
+   rr_audio_route_port_descriptor_t port;
+   if(!rr_audio_route_codec_id(rr_server_rig_id(radio),true,id,sizeof(id)) ||
+      !rr_audio_route_codec_port_at(id,true,&port) ||
+      port.output || port.rate_hz!=16000) { return; }
+   media_feed_rx(radio,pcm,bytes,talkback);
+}
+
 /* Same headless 16 kHz PCM mixer used in rrclient. Each rig has its own
  * stream/clock; no two radios are ever mixed accidentally.  The execution
  * host owns endpoints and the server owns graph state. */
@@ -217,7 +230,7 @@ static void server_audio_dispatch(rr_server_rig_t *radio,
    if(route.remote_rx) {
       const void *rx=rrserver_audio_routing_process(samples,len,
                                                     route.remote_gain_percent);
-      if(rx) { media_feed_rx(radio,rx,len,false); }
+      if(rx) { server_codec_tx_pcm(radio,rx,len,false); }
    }
    if(route.serial_rx) {
       const void *serial=rrserver_audio_routing_process(samples,len,
@@ -240,7 +253,7 @@ static void server_audio_render(const int16_t *stereo,size_t frames,void *userda
    /* The mixer has already applied the branch-specific output gain.
     * Do not run a second gain/SRC pass in the server dispatcher. */
    if(route.remote_rx) {
-      media_feed_rx(host->radio,remote,sizeof(remote),false);
+      server_codec_tx_pcm(host->radio,remote,sizeof(remote),false);
    }
    if(route.serial_rx) {
       rrserver_serial_rx_pcm(host->radio,serial,sizeof(serial));
@@ -409,22 +422,25 @@ void rrserver_media_audio_shutdown(void) {
 }
 
 
-static void rrserver_talker_pcm(const char *channel_uuid, const void *samples, size_t len, void *user_data) {
-   (void)user_data;
-   struct rr_mediachan *channel = media_chan_find_uuid(channel_uuid);
-   rr_server_rig_t *radio = channel ? rr_rig_registry_find_uuid(rig.rigs, channel->rig_uuid) : NULL;
-
-   /* Ignore delayed decoder output once TX ownership has been released. */
-   if (!radio || !media_rx_has_talker(radio, channel)) {
-      return;
-   }
+/* Runtime adapter for rx.codec: fwdsp decoder PCM enters the server
+ * patchbay only after the existing PTT/talker arbitration has accepted it.
+ * The downstream TX mixer or legacy sink is unchanged. */
+static void server_codec_rx_pcm(rr_server_rig_t *radio,
+                                struct rr_mediachan *channel,
+                                const void *samples,size_t len) {
+   if(!radio || !channel || !samples || !len || (len&1u) ||
+      !media_rx_has_talker(radio,channel)) { return; }
+   char id[128];
+   rr_audio_route_port_descriptor_t port;
+   if(!rr_audio_route_codec_id(rr_server_rig_id(radio),false,id,sizeof(id)) ||
+      !rr_audio_route_codec_port_at(id,false,&port) ||
+      !port.output || port.rate_hz!=16000) { return; }
    char endpoint[128];
-   const char *sink = rig_endpoint(radio, true, endpoint, sizeof(endpoint));
-   size_t slot = channel - media_channels;
-
+   const char *sink=rig_endpoint(radio,true,endpoint,sizeof(endpoint));
+   size_t slot=channel-media_channels;
    bool sent=false;
    bool native=false;
-   if(sink && server_audio_use_engine && !(len&1u)) {
+   if(sink && server_audio_use_engine) {
       g_mutex_lock(&server_audio_lock);
       rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
       if(host && host->tx_native) {
@@ -443,14 +459,24 @@ static void rrserver_talker_pcm(const char *channel_uuid, const void *samples, s
       g_mutex_unlock(&server_audio_lock);
    }
    if(sink && !(native?sent:fwdsp_processor_write(sink,samples,len)) &&
-      (rig_tx_write_warned[slot] == 0 || now < rig_tx_write_warned[slot] || now - rig_tx_write_warned[slot] >= 5)) {
-      rig_tx_write_warned[slot] = now;
+      (rig_tx_write_warned[slot]==0 || now<rig_tx_write_warned[slot] ||
+       now-rig_tx_write_warned[slot]>=5)) {
+      rig_tx_write_warned[slot]=now;
       char description[512];
-      Log(LOG_WARN, "pcm.hub", "Unable to feed decoded talker PCM to %s (%s)", sink, media_chan_description(channel, cfg_get("station.name"), description,
-         sizeof(description)));
+      Log(LOG_WARN,"pcm.hub","Unable to feed decoded talker PCM to %s (%s)",
+          sink,media_chan_description(channel,cfg_get("station.name"),
+                                      description,sizeof(description)));
    }
-   /* Decode TX once, then encode using each RX channel's negotiated codec. This also works when TX and RX codecs differ; subscribed encoders stay prewarmed. */
-   media_feed_rx(radio, samples, len, true);
+   /* Existing per-channel talkback encoding is performed by tx.codec. */
+   server_codec_tx_pcm(radio,samples,len,true);
+}
+
+static void rrserver_talker_pcm(const char *channel_uuid, const void *samples, size_t len, void *user_data) {
+   (void)user_data;
+   struct rr_mediachan *channel=media_chan_find_uuid(channel_uuid);
+   rr_server_rig_t *radio=channel?
+      rr_rig_registry_find_uuid(rig.rigs,channel->rig_uuid):NULL;
+   server_codec_rx_pcm(radio,channel,samples,len);
 }
 
 static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
