@@ -253,7 +253,7 @@ static void board_apply(const rr_soundboard_request_t *req) {
          .board=req->board,.columns=req->columns?CLAMP(req->columns,1,8):4,
          .rows=req->rows?CLAMP(req->rows,1,8):4,.selected=1,.route='M'};
       snprintf(board->id,sizeof(board->id),"soundboard.%u",req->board);
-      snprintf(board->right_id,sizeof(board->right_id),"%s.R",board->id);
+      snprintf(board->right_id,sizeof(board->right_id),"soundboard.%u.R",req->board);
       if(!audio_local_rx_start(board->id) || !audio_local_rx_start(board->right_id)) {
          audio_local_rx_stop(board->id);
          audio_local_rx_stop(board->right_id);
