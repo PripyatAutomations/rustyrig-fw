@@ -82,12 +82,19 @@ static void admin_pa_source(pa_context *ctx,const pa_source_info *info,
       if (scan->pending) { scan->pending--; }
       return;
    }
-   if (!info || info->monitor_of_sink!=PA_INVALID_INDEX || scan->count>=256) { return; }
+   if (!info || info->monitor_of_sink!=PA_INVALID_INDEX) { return; }
    dict *row=dict_new();
    if (!row) { return; }
    dict_add(row,"direction","capture");
    dict_add(row,"name",info->name?info->name:"");
    dict_add(row,"description",info->description?info->description:"");
+   char card_index[24],channels[24],map[PA_CHANNEL_MAP_SNPRINT_MAX];
+   g_snprintf(card_index,sizeof(card_index),"%u",info->card);
+   g_snprintf(channels,sizeof(channels),"%u",info->sample_spec.channels);
+   pa_channel_map_snprint(map,sizeof(map),&info->channel_map);
+   dict_add(row,"card_index",card_index);
+   dict_add(row,"channels",channels);
+   dict_add(row,"channel_map",map);
    dict_add(row,"state",info->state==PA_SOURCE_RUNNING?"running":
       info->state==PA_SOURCE_SUSPENDED?"suspended":"idle");
    if (rrserver_admin_send(scan->client,"audio-devices","row",row)) {
@@ -104,18 +111,75 @@ static void admin_pa_sink(pa_context *ctx,const pa_sink_info *info,
       if (scan->pending) { scan->pending--; }
       return;
    }
-   if (!info || scan->count>=256) { return; }
+   if (!info) { return; }
    dict *row=dict_new();
    if (!row) { return; }
    dict_add(row,"direction","playback");
    dict_add(row,"name",info->name?info->name:"");
    dict_add(row,"description",info->description?info->description:"");
+   char card_index[24],channels[24],map[PA_CHANNEL_MAP_SNPRINT_MAX];
+   g_snprintf(card_index,sizeof(card_index),"%u",info->card);
+   g_snprintf(channels,sizeof(channels),"%u",info->sample_spec.channels);
+   pa_channel_map_snprint(map,sizeof(map),&info->channel_map);
+   dict_add(row,"card_index",card_index);
+   dict_add(row,"channels",channels);
+   dict_add(row,"channel_map",map);
    dict_add(row,"state",info->state==PA_SINK_RUNNING?"running":
       info->state==PA_SINK_SUSPENDED?"suspended":"idle");
    if (rrserver_admin_send(scan->client,"audio-devices","row",row)) {
       scan->count++;
    }
    dict_free(row);
+}
+/* Publish the physical card and every profile supported by Pulse.
+ * Card/profile catalog metadata does not activate or share audio. */
+static void admin_pa_card(pa_context *ctx,const pa_card_info *info,
+                          int eol,void *userdata) {
+   (void)ctx;
+   rr_admin_pa_scan_t *scan=userdata;
+   if(eol) {
+      if(eol<0) { scan->failed=TRUE; }
+      if(scan->pending) { scan->pending--; }
+      return;
+   }
+   if(!info) { return; }
+   dict *row=dict_new();
+   if(!row) { return; }
+   char index[24];
+   g_snprintf(index,sizeof(index),"%u",info->index);
+   dict_add(row,"kind","card");
+   dict_add(row,"card_index",index);
+   dict_add(row,"name",info->name?info->name:"");
+   const char *description=info->proplist?
+      pa_proplist_gets(info->proplist,PA_PROP_DEVICE_DESCRIPTION):NULL;
+   dict_add(row,"description",description?description:info->name);
+   dict_add(row,"active_profile",info->active_profile?
+      info->active_profile->name:"");
+   if(rrserver_admin_send(scan->client,"audio-devices","row",row)) {
+      scan->count++;
+   }
+   dict_free(row);
+   for(uint32_t i=0;i<info->n_profiles;i++) {
+      const pa_card_profile_info *profile=&info->profiles[i];
+      if(!profile->available) { continue; }
+      dict *profile_row=dict_new();
+      if(!profile_row) { continue; }
+      char sources[24],sinks[24];
+      g_snprintf(sources,sizeof(sources),"%u",profile->n_sources);
+      g_snprintf(sinks,sizeof(sinks),"%u",profile->n_sinks);
+      dict_add(profile_row,"kind","profile");
+      dict_add(profile_row,"card_index",index);
+      dict_add(profile_row,"name",profile->name?profile->name:"");
+      dict_add(profile_row,"description",
+         profile->description?profile->description:"");
+      dict_add(profile_row,"sources",sources);
+      dict_add(profile_row,"sinks",sinks);
+      if(rrserver_admin_send(scan->client,"audio-devices","row",
+                             profile_row)) {
+         scan->count++;
+      }
+      dict_free(profile_row);
+   }
 }
 static void admin_audio_devices_list(rrconn_t *client) {
    /* The protocol event thread also services radio controls. Never stall
@@ -152,9 +216,12 @@ static void admin_audio_devices_list(rrconn_t *client) {
    if(ready) {
       pa_operation *sources=pa_context_get_source_info_list(context,admin_pa_source,&scan);
       pa_operation *sinks=pa_context_get_sink_info_list(context,admin_pa_sink,&scan);
+      pa_operation *cards=pa_context_get_card_info_list(context,admin_pa_card,&scan);
       if(sources) { scan.pending++;pa_operation_unref(sources); }
       else { scan.failed=TRUE; }
       if(sinks) { scan.pending++;pa_operation_unref(sinks); }
+      else { scan.failed=TRUE; }
+      if(cards) { scan.pending++;pa_operation_unref(cards); }
       else { scan.failed=TRUE; }
       gint64 deadline=g_get_monotonic_time()+500000;
       while(scan.pending && g_get_monotonic_time()<deadline) {
