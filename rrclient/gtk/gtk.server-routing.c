@@ -832,6 +832,20 @@ static void server_audio_view_build(server_audio_view_t *v) {
                   .y=25.+ordinal*24.
                };
             }
+         } else if(slot==SB_TX_HQ) {
+            pins[0]=(rr_gtk_graph_port_t){
+               .name="HQ PCM IN",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+               .output=FALSE,.x=14.4,.y=56.
+            };
+            pins[1]=(rr_gtk_graph_port_t){
+               .name="L OUT",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+               .output=TRUE,.x=145.6,.y=44.
+            };
+            pins[2]=(rr_gtk_graph_port_t){
+               .name="R OUT",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+               .output=TRUE,.x=145.6,.y=72.
+            };
+            node->port_count=3;
          } else if(slot==SB_TX_CODEC) {
             char endpoint[128];
             if(rr_audio_route_transport_id(rig->id,endpoint,sizeof(endpoint))) {
