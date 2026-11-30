@@ -97,6 +97,62 @@ char *rrserver_audio_routing_snapshot(void) {
    return text;
 }
 
+static const char *route_device(const rr_audio_route_document_t *doc,
+                                const char *uuid,bool capture) {
+   if(!doc || !uuid) { return ""; }
+   for(unsigned i=0;i<doc->rig_count;i++) {
+      const rr_audio_route_rig_t *rig=&doc->rigs[i];
+      if(!g_ascii_strcasecmp(rig->uuid,uuid)) {
+         return capture?rig->capture_device:rig->playback_device;
+      }
+   }
+   return "";
+}
+bool rrserver_audio_routing_device_for_rig(const char *uuid,bool capture,
+                                            char *out,size_t capacity) {
+   if(!out || !capacity) { return false; }
+   out[0]=0;
+   g_mutex_lock(&route_lock);
+   const char *device=route_device(route_doc,uuid,capture);
+   bool selected=*device && strlen(device)<capacity;
+   if(selected) { g_strlcpy(out,device,capacity); }
+   g_mutex_unlock(&route_lock);
+   return selected;
+}
+bool rrserver_audio_routing_devices_changed(const char *snapshot) {
+   if(!snapshot) { return false; }
+   rr_audio_route_document_t *next=g_new0(rr_audio_route_document_t,1);
+   bool valid=rr_audio_route_document_parse(snapshot,next,NULL,0);
+   bool changed=false;
+   if(valid) {
+      g_mutex_lock(&route_lock);
+      if(route_doc) {
+         for(unsigned i=0;i<route_doc->rig_count && !changed;i++) {
+            const char *uuid=route_doc->rigs[i].uuid;
+            for(unsigned direction=0;direction<2;direction++) {
+               if(strcmp(route_device(route_doc,uuid,direction==0),
+                         route_device(next,uuid,direction==0))) {
+                  changed=true;
+                  break;
+               }
+            }
+         }
+      }
+      for(unsigned i=0;i<next->rig_count && !changed;i++) {
+         const char *uuid=next->rigs[i].uuid;
+         for(unsigned direction=0;direction<2;direction++) {
+            if(strcmp(route_device(route_doc,uuid,direction==0),
+                      route_device(next,uuid,direction==0))) {
+               changed=true;
+               break;
+            }
+         }
+      }
+      g_mutex_unlock(&route_lock);
+   }
+   g_free(next);
+   return valid && changed;
+}
 const void *rrserver_audio_routing_process(const void *pcm,size_t bytes,
                                            unsigned gain_percent) {
    return rr_audio_route_pcm_gain(pcm,bytes,gain_percent);
