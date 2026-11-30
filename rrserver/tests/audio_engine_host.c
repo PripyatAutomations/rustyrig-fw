@@ -16,19 +16,21 @@ typedef struct {
 static void output(const int16_t *stereo,size_t frames,void *userdata) {
    output_t *state=userdata;
    assert(frames==320 && stereo);
-   int maximum=0;
+   int maximum=0,left_peak=0,right_peak=0;
    for(size_t i=0;i<frames;i++) {
       int l=stereo[2*i],r=stereo[2*i+1];
       if(l<0) { l=-l; }
       if(r<0) { r=-r; }
       if(l>maximum) { maximum=l; }
       if(r>maximum) { maximum=r; }
-      if(l>state->peak_left) { state->peak_left=l; }
-      if(r>state->peak_right) { state->peak_right=r; }
+      if(l>left_peak) { left_peak=l; }
+      if(r>right_peak) { right_peak=r; }
    }
    g_mutex_lock(&state->mutex);
    state->calls++;
    if(maximum>state->peak) { state->peak=maximum; }
+   if(left_peak>state->peak_left) { state->peak_left=left_peak; }
+   if(right_peak>state->peak_right) { state->peak_right=right_peak; }
    g_mutex_unlock(&state->mutex);
 }
 int main(void) {
