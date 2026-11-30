@@ -24,6 +24,13 @@ static const rr_audio_route_port_descriptor_t ports[]={
 /* The fwdsp codec manager already owns negotiation and per-channel fan-out.
  * These endpoint pins are an inventory/control-plane view of that existing
  * execution path, not a second codec graph or a physical sound device. */
+bool rr_audio_route_codec_id(const char *rig_uuid,bool encode,
+                             char *out,size_t capacity) {
+   if(!rig_uuid || !*rig_uuid || !out || !capacity ||
+      strchr(rig_uuid,'.')) { return false; }
+   int n=g_snprintf(out,capacity,"%s.%s.codec",rig_uuid,encode?"tx":"rx");
+   return n>0 && (size_t)n<capacity;
+}
 bool rr_audio_route_codec_port_at(const char *block_id,bool encode,
                                   rr_audio_route_port_descriptor_t *out) {
    if(!block_id || !*block_id || !out) { return false; }
