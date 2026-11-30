@@ -2292,17 +2292,17 @@ static void routing_modem_connect(unsigned slot, const char *source,unsigned pin
  * independent direct HQ feed. The inverse direction has no such bridge. */
 static gboolean routing_source_can_feed_mix(const rr_ag_view_node_t *source,
                                              const char *mix) {
-   if(source && source->type==RR_AG_SOURCE && !source->read_only &&
-      (g_str_has_prefix(source->id,"osc.") || g_str_has_prefix(source->id,"soundboard.")) && mix &&
-      (!strcmp(mix,"rx.mix")||!strcmp(mix,"hq.mix")))
-      return TRUE;
-   if (!source || source->type != RR_AG_SOURCE || source->read_only || !mix) {
-      return FALSE;
+   if(!source || !mix) { return FALSE; }
+   /* Independent mixers accept native PCM from any registered output.
+    * Utility processors publish the same PCM streams as local receivers. */
+   if(g_str_has_prefix(mix,"mix.sink.client.")) {
+      return rr_audio_graph_pcm_output(source);
    }
-   /* Each user-created speaker mixer owns its own input resampler. */
-   if (g_str_has_prefix(mix,"mix.sink.client.")) { return TRUE; }
-   if (strcmp(mix,"rx.mix") && strcmp(mix,"hq.mix")) { return FALSE; }
-   return rr_audio_graph_listen_bus(source->downstream_rate_hz,mix) != NULL;
+   if(source->type!=RR_AG_SOURCE || source->read_only) { return FALSE; }
+   if(g_str_has_prefix(source->id,"osc.") || g_str_has_prefix(source->id,"soundboard.")) {
+      return !strcmp(mix,"rx.mix") || !strcmp(mix,"hq.mix");
+   }
+   return rr_audio_graph_listen_bus(source->downstream_rate_hz,mix)!=NULL;
 }
 
 /* Audio sources can be dragged to modem RX inputs, and modem inputs can be dragged back to a source. The modem path ignores speaker L/R routing. */
@@ -2599,6 +2599,23 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
             (source_channel ? 79. : 60.) : 68.) : modem_connection ? (from_modem ? 60. : 68.) :
             (mono_stereo_drop?routing_stereo_drop_y(dest_channel):(graph_drag_channel ? 79. : 60.)));
       const gboolean reverse_board=graph_drag_mixer && g_str_has_prefix(n->id,"soundboard.");
+      if(graph_drag_mixer && g_str_has_prefix(n->id,"proc.utility.")) {
+         rr_audio_utility_info_t info;
+         unsigned slot=0;
+         if(sscanf(n->id,"proc.utility.%u",&slot)==1 && rr_audio_utility_get(slot,&info)) {
+            guint count=0;
+            const rr_gtk_graph_port_t *ports=rr_gtk_graph_utility_ports(info.kind,&count);
+            double closest=G_MAXDOUBLE;
+            unsigned ordinal=0;
+            for(guint j=0;j<count;j++) {
+               if(!ports[j].output || ports[j].signal!=RR_GTK_GRAPH_SIGNAL_AUDIO) { continue; }
+               double px=routing_node_x(n)+ports[j].x,py=routing_node_y(n)+ports[j].y;
+               double d=hypot(x-px,y-py);
+               if(d<closest) { closest=d;nx=px;ny=py;source_channel=ordinal; }
+               ordinal++;
+            }
+         }
+      }
       if(reverse_board) {
          guint count=0;
          const rr_gtk_graph_port_t *p=rr_gtk_graph_soundboard_ports(&count);
@@ -2624,7 +2641,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       graph_drag_rig_target = rig_target ? (gint) i : rig_reverse ? origin : -1;
       graph_drag_tx_mix = tx_input;
       graph_drag_dest_channel=mono_stereo_drop?dest_channel:graph_drag_channel;
-      graph_drag_board_port=reverse_board?(unsigned)source_channel:(unsigned)graph_drag_channel;
+      graph_drag_board_port=(reverse_board || (graph_drag_mixer && g_str_has_prefix(n->id,"proc.utility.")))?(unsigned)source_channel:(unsigned)graph_drag_channel;
       graph_drag_board_bus[0]=0;
       if((from_soundboard || reverse_board) && !lv2_connection) {
          const char *bus=reverse_board?origin_node->id:n->id;
@@ -7584,8 +7601,11 @@ static gboolean routing_disconnect_link(guint index, gint channel) {
       unsigned mask=(link->dst_channels &
          ~(channel?RR_AG_CHANNEL_RIGHT:RR_AG_CHANNEL_LEFT));
       char board_source[64];
-      if(g_str_has_prefix(src,"soundboard.") && (link->src_channels&RR_AG_CHANNEL_RIGHT)) {
+      if((link->src_channels&RR_AG_CHANNEL_RIGHT) && g_str_has_prefix(src,"soundboard.")) {
          g_snprintf(board_source,sizeof(board_source),"%s.R",src);
+         src=board_source;
+      } else if((link->src_channels&RR_AG_CHANNEL_RIGHT) && g_str_has_prefix(src,"proc.utility.")) {
+         g_snprintf(board_source,sizeof(board_source),"%s.B",src);
          src=board_source;
       }
       audio_request_device_mixer(dst,src,mask==3?'S':mask==1?'L':mask==2?'R':'M');
@@ -10005,7 +10025,7 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
             }
          } else if (graph_drag_device_mixer[0]) {
             const rr_ag_view_node_t *node=&graph_snapshot->nodes[source_index];
-            if (node->type==RR_AG_SOURCE) {
+            if (rr_audio_graph_pcm_output(node)) {
                unsigned mask=0;
                for(guint e=0;e<graph_snapshot->link_count;e++) {
                   const rr_ag_view_link_t *link=&graph_snapshot->links[e];
@@ -10014,8 +10034,8 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
                       strcmp(graph_snapshot->nodes[link->dst].id,graph_drag_device_mixer)) {
                      continue;
                   }
-                  if(g_str_has_prefix(node->id,"soundboard.") &&
-                     link->src_channels!=(1u<<graph_drag_board_port)) { continue; }
+                  if((g_str_has_prefix(node->id,"soundboard.") || g_str_has_prefix(node->id,"proc.utility.")) &&
+                     !(link->src_channels&(1u<<graph_drag_board_port))) { continue; }
                   mask|=link->dst_channels;
                }
                mask|=graph_drag_dest_channel==2 ?
@@ -10023,8 +10043,11 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
                   graph_drag_dest_channel==1?RR_AG_CHANNEL_RIGHT:RR_AG_CHANNEL_LEFT;
                char board_source[64];
                const char *source=node->id;
-               if(g_str_has_prefix(source,"soundboard.") && graph_drag_board_port) {
+               if(graph_drag_board_port && g_str_has_prefix(source,"soundboard.")) {
                   g_snprintf(board_source,sizeof(board_source),"%s.R",source);
+                  source=board_source;
+               } else if(graph_drag_board_port && g_str_has_prefix(source,"proc.utility.")) {
+                  g_snprintf(board_source,sizeof(board_source),"%s.B",source);
                   source=board_source;
                }
                audio_request_device_mixer(graph_drag_device_mixer,source,
