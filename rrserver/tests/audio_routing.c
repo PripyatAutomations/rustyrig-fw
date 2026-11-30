@@ -58,6 +58,13 @@ int main(void) {
    assert(!rr_audio_route_rig_port_at("",0,true,true,&rig_port));
    /* One fan-out/fan-in PCM endpoint pair per rig; the worker manager
     * remains rrserver's existing subscriber-aware fwdsp codec hub. */
+   char codec_id[128];
+   assert(rr_audio_route_codec_id("rig-uuid",true,codec_id,sizeof(codec_id)));
+   assert(!strcmp(codec_id,"rig-uuid.tx.codec"));
+   assert(rr_audio_route_codec_id("rig-uuid",false,codec_id,sizeof(codec_id)));
+   assert(!strcmp(codec_id,"rig-uuid.rx.codec"));
+   assert(!rr_audio_route_codec_id("",true,codec_id,sizeof(codec_id)));
+   assert(!rr_audio_route_codec_id("rig-uuid",true,codec_id,8));
    rr_audio_route_port_descriptor_t codec;
    assert(rr_audio_route_codec_port_at("rig-uuid.tx.codec",true,&codec));
    assert(!strcmp(codec.block_id,"rig-uuid.tx.codec"));
