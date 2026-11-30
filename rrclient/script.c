@@ -863,9 +863,114 @@ static rrs_value_t *native_utility_state(unsigned slot) {
    native_utility_dict_put(dict,"score",rrs_floating(info.score));
    return dict;
 }
+
+/* Export actual core state as replayable, ordered RustyScript statements.
+ * Escape source names rather than interpolating untrusted device labels. */
+static void native_utility_append_wire(GString *script,const char *id,
+                                        const char *pin,const char *source) {
+   if(!source || !*source) { return; }
+   char *escaped=g_strescape(source,NULL);
+   g_string_append_printf(script,
+      "routing.utility.wire(\"%s\", \"%s\", \"%s\", true);\n",
+      id,pin,escaped);
+   g_free(escaped);
+}
+static rrs_value_t *native_utility_export(void) {
+   GString *script=g_string_new(
+      "// RustyRig utility patchbay snapshot. Run after audio initialization.\n"
+      "// Operations share the GTK/TUI core event queue and execute in order.\n");
+   if(!script) { return NULL; }
+   const struct { char kind;const char *name; } names[]={
+      {'G',"gate"},{'S',"squelch"},{'L',"limiter"},
+      {'V',"speech"},{'N',"noise"},{'C',"comfort"},
+      {'W',"switch"},{'D',"split"},{'M',"mono-mixer"},
+      {'T',"stereo-mixer"},{'R',"resampler"}
+   };
+   for(unsigned slot=1;slot<=RR_AUDIO_UTILITY_MAX;slot++) {
+      rr_audio_utility_info_t info;
+      if(!rr_audio_utility_get(slot,&info)) { continue; }
+      const char *kind=NULL;
+      for(size_t i=0;i<G_N_ELEMENTS(names);i++) {
+         if(names[i].kind==info.kind) { kind=names[i].name;break; }
+      }
+      if(!kind) { continue; }
+      char id[64];
+      g_snprintf(id,sizeof(id),"proc.utility.%u",slot);
+      unsigned rate=info.kind=='R' && info.rate_auto?0:info.rate_hz;
+      g_string_append_printf(script,
+         "routing.utility.create(\"%s\", %u, %u);\n",kind,slot,rate);
+      /* Runtime accepts explicit properties after creation. */
+      if(info.kind=='G'||info.kind=='S'||info.kind=='V') {
+         g_string_append_printf(script,
+            "routing.utility.set(\"%s\", \"threshold\", %.7g);\n",
+            id,(double)info.threshold);
+      }
+      if(info.kind=='G'||info.kind=='S') {
+         g_string_append_printf(script,
+            "routing.utility.set(\"%s\", \"offset\", %.7g);\n"
+            "routing.utility.set(\"%s\", \"adaptive\", %u);\n"
+            "routing.utility.set(\"%s\", \"comfort\", %u);\n",
+            id,(double)info.offset,id,info.adaptive?1u:0u,
+            id,info.comfort?1u:0u);
+      }
+      if(info.kind=='L') {
+         g_string_append_printf(script,
+            "routing.utility.set(\"%s\", \"ceiling\", %.7g);\n"
+            "routing.utility.set(\"%s\", \"mode\", %u);\n",
+            id,(double)info.threshold,id,info.limiter_mode);
+      }
+      if(info.kind=='N'||info.kind=='C') {
+         g_string_append_printf(script,
+            "routing.utility.set(\"%s\", \"level\", %.7g);\n",
+            id,(double)info.value);
+      }
+      if(info.kind=='W'||info.kind=='D') {
+         g_string_append_printf(script,
+            "routing.utility.set(\"%s\", \"select\", %.7g);\n",
+            id,(double)info.value);
+      }
+      if(info.kind=='M'||info.kind=='T'||info.kind=='R') {
+         for(unsigned j=0;j<RR_AUDIO_MIX_INPUT_MAX;j++) {
+            char source[64]="";unsigned mask=0;
+            if(!rr_audio_utility_mix_input(slot,j,source,sizeof(source),&mask) ||
+               !mask) { continue; }
+            if(mask&1u) { native_utility_append_wire(script,id,"IN",source); }
+            if(mask&2u) { native_utility_append_wire(script,id,"IN_B",source); }
+         }
+      } else {
+         native_utility_append_wire(script,id,"IN",info.source_a);
+         native_utility_append_wire(script,id,"IN_B",info.source_b);
+      }
+      native_utility_append_wire(script,id,"CONTROL",info.control);
+      char route=info.route;
+      if(strchr("LRSM",route)) {
+         g_string_append_printf(script,
+            "routing.utility.set(\"%s\", \"route\", \"%c\");\n",id,route);
+      }
+      if(info.kind=='T'||info.kind=='D') {
+         route=info.route_b;
+         if(strchr("LRSM",route)) {
+            g_string_append_printf(script,
+               "routing.utility.set(\"%s\", \"route_b\", \"%c\");\n",id,route);
+         }
+      }
+      if(info.muted_pcm) {
+         g_string_append_printf(script,
+            "routing.utility.set(\"%s\", \"muted_pcm\", true);\n",id);
+      }
+   }
+   rrs_value_t *result=rrs_string(script->str);
+   g_string_free(script,TRUE);
+   return result;
+}
+
 static rrs_value_t *native_routing_utility(rrs_vm_t *vm,int argc,
                           const rrs_value_t *const args[],void *userdata) {
    unsigned op=GPOINTER_TO_UINT(userdata);
+   if(op==8) {
+      if(argc!=0) { rrs_vm_raise(vm,"routing.utility.export()");return NULL; }
+      return native_utility_export();
+   }
    if(op==7) {
       if(argc!=0) { rrs_vm_raise(vm,"routing.utility.list()");return NULL; }
       rrs_value_t *list=rrs_array();
@@ -1451,6 +1556,7 @@ static bool register_window_api(rrs_vm_t *vm) {
       rrs_vm_register_native(vm,"routing.utility.ports",native_routing_utility,GINT_TO_POINTER(5)) &&
       rrs_vm_register_native(vm,"routing.utility.state",native_routing_utility,GINT_TO_POINTER(6)) &&
       rrs_vm_register_native(vm,"routing.utility.list",native_routing_utility,GINT_TO_POINTER(7)) &&
+      rrs_vm_register_native(vm,"routing.utility.export",native_routing_utility,GINT_TO_POINTER(8)) &&
       rrs_vm_register_native(vm,"command.run",native_client_command,NULL) &&
       rrs_vm_register_native(vm,"sdr.connect_favorite",native_sdr_favorite,NULL) &&
       rrs_vm_register_native(vm,"sdr.parse",native_sdr_args,NULL) &&
