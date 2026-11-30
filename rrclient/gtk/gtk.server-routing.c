@@ -1044,6 +1044,55 @@ static void audio_device_dialog(guint rig_index,guint slot) {
    gtk_combo_box_set_active_id(GTK_COMBO_BOX(combo),
       *current?current:"inherit:");
    gtk_box_pack_start(GTK_BOX(body),combo,FALSE,FALSE,8);
+   GtkWidget *layout_combo=NULL,*left_combo=NULL,*right_combo=NULL;
+   if(!capture) {
+      GtkWidget *hint=gtk_label_new(
+         "Physical speaker pins (0-based GStreamer channel positions): "
+         "stereo FL/FR; 5.1 adds FC, LFE, RL, RR; 7.1 adds SL, SR.");
+      gtk_label_set_line_wrap(GTK_LABEL(hint),TRUE);
+      gtk_box_pack_start(GTK_BOX(body),hint,FALSE,FALSE,4);
+      layout_combo=gtk_combo_box_text_new();
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(layout_combo),
+                                "inherit","Inherit rig speaker layout");
+      for(unsigned n=2;n<=8;n+=2) {
+         char id[8];
+         g_snprintf(id,sizeof(id),"%u",n);
+         gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(layout_combo),
+                                   id,n==2?"Stereo (2 channels)":
+                                   n==4?"Quad (4 channels)":
+                                   n==6?"5.1 (6 channels)":
+                                        "7.1 (8 channels)");
+      }
+      char active_id[8];
+      g_snprintf(active_id,sizeof(active_id),"%u",
+                 saved?saved->playback_channels:0);
+      gtk_combo_box_set_active_id(GTK_COMBO_BOX(layout_combo),
+         saved && saved->playback_channels?active_id:"inherit");
+      gtk_box_pack_start(GTK_BOX(body),layout_combo,FALSE,FALSE,4);
+      GtkWidget *channels_box=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
+      left_combo=gtk_combo_box_text_new();
+      right_combo=gtk_combo_box_text_new();
+      gtk_box_pack_start(GTK_BOX(channels_box),
+         gtk_label_new("Mixer L →"),FALSE,FALSE,0);
+      gtk_box_pack_start(GTK_BOX(channels_box),left_combo,TRUE,TRUE,0);
+      gtk_box_pack_start(GTK_BOX(channels_box),
+         gtk_label_new("Mixer R →"),FALSE,FALSE,0);
+      gtk_box_pack_start(GTK_BOX(channels_box),right_combo,TRUE,TRUE,0);
+      for(unsigned n=0;n<8;n++) {
+         char id[8];
+         g_snprintf(id,sizeof(id),"%u",n);
+         gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(left_combo),id,id);
+         gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(right_combo),id,id);
+      }
+      char left_id[8],right_id[8];
+      g_snprintf(left_id,sizeof(left_id),"%u",
+         saved&&saved->playback_channels?saved->playback_left_channel:0);
+      g_snprintf(right_id,sizeof(right_id),"%u",
+         saved&&saved->playback_channels?saved->playback_right_channel:1);
+      gtk_combo_box_set_active_id(GTK_COMBO_BOX(left_combo),left_id);
+      gtk_combo_box_set_active_id(GTK_COMBO_BOX(right_combo),right_id);
+      gtk_box_pack_start(GTK_BOX(body),channels_box,FALSE,FALSE,4);
+   }
    if(!audio_devices_ready) {
       gtk_box_pack_start(GTK_BOX(body),
          gtk_label_new("Refresh Devices in the toolbar to list available hardware."),
@@ -1055,12 +1104,30 @@ static void audio_device_dialog(guint rig_index,guint slot) {
       if(chosen) {
          rr_audio_route_rig_t *rig=audio_edit_override(view->id);
          if(rig) {
-            char *dest=capture?rig->capture_device:rig->playback_device;
-            g_strlcpy(dest,!strcmp(chosen,"inherit:")?"":chosen,256);
-            audio_dirty=TRUE;
-            gtk_widget_queue_draw(audio_canvas);
-            gtk_label_set_text(GTK_LABEL(audio_status),
-               "Device selection staged. Apply Routing when PTT is inactive.");
+            const char *mode=layout_combo?
+               gtk_combo_box_get_active_id(GTK_COMBO_BOX(layout_combo)):NULL;
+            unsigned width=mode&&strcmp(mode,"inherit")?
+               (unsigned)g_ascii_strtoull(mode,NULL,10):0;
+            unsigned left=left_combo?(unsigned)gtk_combo_box_get_active(
+               GTK_COMBO_BOX(left_combo)):0;
+            unsigned right=right_combo?(unsigned)gtk_combo_box_get_active(
+               GTK_COMBO_BOX(right_combo)):1;
+            if(!capture && width && (left>=width || right>=width)) {
+               gtk_label_set_text(GTK_LABEL(audio_status),
+                  "Invalid speaker pins for this layout; selection not staged.");
+            } else {
+               char *dest=capture?rig->capture_device:rig->playback_device;
+               g_strlcpy(dest,!strcmp(chosen,"inherit:")?"":chosen,256);
+               if(!capture) {
+                  rig->playback_channels=width;
+                  rig->playback_left_channel=width?left:0;
+                  rig->playback_right_channel=width?right:0;
+               }
+               audio_dirty=TRUE;
+               gtk_widget_queue_draw(audio_canvas);
+               gtk_label_set_text(GTK_LABEL(audio_status),
+                  "Device and speaker pins staged. Apply Routing when PTT is inactive.");
+            }
          }
       }
    }
