@@ -63,10 +63,36 @@ int main(void) {
    g_mutex_lock(&second.mutex);
    assert(second.calls==0);
    g_mutex_unlock(&second.mutex);
+   /* Native 48k capture must pass through the shared 16k mixer once,
+    * with independent remote/serial gains just like legacy 16k capture. */
+   output_t hq={0};
+   g_mutex_init(&hq.mutex);
+   rr_audio_engine_t *hq_rx=rr_audio_engine_new(output,&hq);
+   assert(hq_rx);
+   const rr_pcm_stream_format_t native={
+      .sample_rate_hz=48000,.channels=1,.format=RR_PCM_S16LE
+   };
+   assert(rr_audio_engine_add_stream_format(hq_rx,"rig.rx.hq",&native));
+   rr_audio_engine_gain(hq_rx,0,25);
+   rr_audio_engine_gain(hq_rx,1,100);
+   int16_t native_samples[960*16];
+   for(size_t i=0;i<G_N_ELEMENTS(native_samples);i++) {
+      native_samples[i]=6000;
+   }
+   assert(rr_audio_engine_start(hq_rx));
+   assert(rr_audio_engine_push_pcm(hq_rx,"rig.rx.hq",native_samples,
+                                   G_N_ELEMENTS(native_samples)));
+   g_usleep(260000);
+   g_mutex_lock(&hq.mutex);
+   assert(hq.calls>0 && hq.peak_left>0);
+   assert(hq.peak_right>=hq.peak_left*3);
+   g_mutex_unlock(&hq.mutex);
+   rr_audio_engine_free(hq_rx);
+   g_mutex_clear(&hq.mutex);
    rr_audio_engine_free(rig_a);
    rr_audio_engine_free(rig_b);
    g_mutex_clear(&first.mutex);
    g_mutex_clear(&second.mutex);
-   puts("PASS: headless shared per-rig audio engine; independent PCM streams");
+   puts("PASS: headless shared per-rig audio engine; isolated 16k buses, native 48k input and independent output gains");
    return 0;
 }
