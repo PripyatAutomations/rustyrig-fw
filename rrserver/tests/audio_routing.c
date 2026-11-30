@@ -94,6 +94,24 @@ static void live_per_rig_routes(void) {
    rig->playback_channels=6;
    rig->playback_left_channel=4;
    rig->playback_right_channel=5;
+   /* Physical speaker is a graph-owned endpoint, not a rig property.
+    * Two wires from the same HQ mixer may reach independent sink lanes. */
+   doc->sink_count=1;
+   rr_audio_route_sink_node_t *sink=&doc->sinks[0];
+   g_strlcpy(sink->name,"alsa_output.shared_51",sizeof(sink->name));
+   sink->sample_rate_hz=48000;
+   sink->channels=6;
+   sink->x=1250.;
+   sink->y=360.;
+   doc->sink_edge_count=2;
+   for(unsigned i=0;i<2;i++) {
+      rr_audio_route_sink_edge_t *edge=&doc->sink_edges[i];
+      g_strlcpy(edge->rig_uuid,first,sizeof(edge->rig_uuid));
+      edge->source_channel=i;
+      edge->sink_index=0;
+      edge->sink_channel=i?5:4;
+      edge->gain_percent=100;
+   }
    rig->placed[0]=true;
    rig->x[0]=271.5;
    rig->y[0]=116.25;
@@ -117,6 +135,12 @@ static void live_per_rig_routes(void) {
    assert(parsed->rigs[0].playback_channels==6 &&
           parsed->rigs[0].playback_left_channel==4 &&
           parsed->rigs[0].playback_right_channel==5);
+   assert(parsed->sink_count==1 && parsed->sink_edge_count==2);
+   assert(!strcmp(parsed->sinks[0].name,"alsa_output.shared_51"));
+   assert(parsed->sinks[0].channels==6 &&
+          parsed->sinks[0].sample_rate_hz==48000);
+   assert(parsed->sink_edges[0].sink_channel==4 &&
+          parsed->sink_edges[1].sink_channel==5);
    assert(rrserver_audio_routing_devices_changed(text));
    assert(rrserver_audio_routing_apply(text));
    assert(!rrserver_audio_routing_devices_changed(text));
@@ -131,6 +155,14 @@ static void live_per_rig_routes(void) {
    assert(rrserver_audio_routing_devices_changed(changed_layout));
    g_free(changed_layout);
    parsed->rigs[0].playback_right_channel=5;
+   parsed->sink_edges[0].sink_channel=6;
+   assert(rr_audio_route_document_format(parsed)==NULL);
+   parsed->sink_edges[0].sink_channel=4;
+   parsed->sink_edges[1].source_channel=0;
+   parsed->sink_edges[1].sink_channel=4;
+   assert(rr_audio_route_document_format(parsed)==NULL);
+   parsed->sink_edges[1].source_channel=1;
+   parsed->sink_edges[1].sink_channel=5;
    char chosen[256];
    assert(rrserver_audio_routing_device_for_rig(first,true,chosen,sizeof(chosen)));
    assert(!strcmp(chosen,"alsa_input.rig0"));
