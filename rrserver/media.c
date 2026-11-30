@@ -23,6 +23,8 @@
 #include <rrserver/media.h>
 #include "audio.routing.h"
 #include <rrclient/audio.engine.h>
+#include <libfwdspmgr/pipeline.recipe.h>
+#include <unistd.h>
 #include <rrserver/connection.state.h>
 #include <rrserver/serial.h>
 #include <rrserver/recording.h>
@@ -179,12 +181,31 @@ static void media_feed_rx(rr_server_rig_t *radio, const void *samples, size_t le
  * host owns endpoints and the server owns graph state. */
 typedef struct {
    rr_server_rig_t *radio;
-   rr_audio_engine_t *engine;
+   rr_audio_engine_t *engine;       /* RX 16k PCM bus; fwdsp codecs remain 16k */
+   rr_audio_engine_t *rx_hq;        /* Native-rate RX sound-card mixer */
+   rr_audio_engine_t *tx_hq;        /* 16k TX sources -> native sound-card rate */
+   unsigned hq_rate;
+   bool tx_native;
+   char tx_endpoint[128];
+   GMutex sink_lock;
+   int sink_fd;
 } rr_server_audio_host_t;
 static GMutex server_audio_lock;
 static GHashTable *server_audio_hosts;
 static bool server_audio_use_engine;
 static gint server_audio_stopping;
+static unsigned server_audio_default_rate=48000;
+static unsigned server_audio_rate(rr_server_rig_t *radio) {
+   const char *alias=radio?rr_rig_registry_alias(rig.rigs,radio):NULL;
+   int rate=alias?rr_rig_config_get_int(alias,"audio.rate",
+      (int)server_audio_default_rate):(int)server_audio_default_rate;
+   if(rate!=44100 && rate!=48000) {
+      Log(LOG_WARN,"routing","Invalid rig audio.rate=%d; using %u",
+          rate,server_audio_default_rate);
+      return server_audio_default_rate;
+   }
+   return (unsigned)rate;
+}
 
 /* The mixer renders stereo for client playback. Server encoders and serial
  * decoders consume mono, so fold identical routed channels at the one and
@@ -225,6 +246,40 @@ static void server_audio_render(const int16_t *stereo,size_t frames,void *userda
       rrserver_serial_rx_pcm(host->radio,serial,sizeof(serial));
    }
 }
+/* Native RX capture runs through the HQ mixer, then enters the narrowband
+ * bus once via rr_audio_engine's producer-side FIR. No 16 -> HQ -> 16 loop. */
+static void server_audio_rx_hq_output(const int16_t *stereo,size_t frames,
+                                      void *userdata) {
+   rr_server_audio_host_t *host=userdata;
+   if(!host || !host->engine || !stereo || frames!=host->hq_rate/50u) {
+      return;
+   }
+   rr_audio_engine_push_pcm(host->engine,"rig.rx.hq",stereo,frames);
+}
+/* Only the shared HQ mixer writes the sound card. It produces native-clock
+ * stereo PCM, exactly like the client Pulse/PipeWire playback device block. */
+static void server_audio_tx_hq_output(const int16_t *stereo,size_t frames,
+                                      void *userdata) {
+   rr_server_audio_host_t *host=userdata;
+   if(!host || !stereo || frames!=host->hq_rate/50u) { return; }
+   g_mutex_lock(&host->sink_lock);
+   if(host->sink_fd>=0 && !fwdsp_pcm_write_fd(host->sink_fd,stereo,
+         frames*2*sizeof(int16_t))) {
+      close(host->sink_fd);
+      host->sink_fd=-1;
+   }
+   g_mutex_unlock(&host->sink_lock);
+}
+static void server_audio_host_free(rr_server_audio_host_t *host) {
+   if(!host) { return; }
+   /* Stop producers first, then the downstream 16 kHz bus. */
+   if(host->rx_hq) { rr_audio_engine_free(host->rx_hq); }
+   if(host->tx_hq) { rr_audio_engine_free(host->tx_hq); }
+   if(host->engine) { rr_audio_engine_free(host->engine); }
+   if(host->sink_fd>=0) { close(host->sink_fd); }
+   g_mutex_clear(&host->sink_lock);
+   g_free(host);
+}
 /* Caller owns server_audio_lock through submission. Detach waits for that
  * lock, then joins the mixer output thread before the rig is freed. */
 static rr_server_audio_host_t *server_audio_host_get_locked(rr_server_rig_t *radio) {
@@ -237,17 +292,50 @@ static rr_server_audio_host_t *server_audio_host_get_locked(rr_server_rig_t *rad
    if(!host) {
       host=g_new0(rr_server_audio_host_t,1);
       host->radio=radio;
+      host->hq_rate=server_audio_rate(radio);
+      host->sink_fd=-1;
+      g_mutex_init(&host->sink_lock);
       host->engine=rr_audio_engine_new(server_audio_render,host);
-      if(!host->engine || !rr_audio_engine_add_stream(host->engine,"rig.rx") ||
-         !rr_audio_engine_start(host->engine)) {
-         if(host->engine) { rr_audio_engine_free(host->engine); }
-         g_free(host);
+      host->rx_hq=rr_audio_engine_new_rate(host->hq_rate,
+                                           server_audio_rx_hq_output,host);
+      host->tx_hq=rr_audio_engine_new_rate(host->hq_rate,
+                                           server_audio_tx_hq_output,host);
+      const rr_pcm_stream_format_t capture={
+         .sample_rate_hz=host->hq_rate,.channels=2,.format=RR_PCM_S16LE
+      };
+      const rr_pcm_stream_format_t narrow={
+         .sample_rate_hz=16000,.channels=1,.format=RR_PCM_S16LE
+      };
+      if(!host->engine || !host->rx_hq || !host->tx_hq ||
+         !rr_audio_engine_add_stream(host->engine,"rig.rx") ||
+         !rr_audio_engine_add_stream_format(host->engine,"rig.rx.hq",&capture) ||
+         !rr_audio_engine_add_stream_format(host->rx_hq,"soundcard.rx",&capture) ||
+         !rr_audio_engine_add_stream_format(host->tx_hq,"rig.tx.16",&narrow) ||
+         !rr_audio_engine_start(host->engine) ||
+         !rr_audio_engine_start(host->rx_hq) ||
+         !rr_audio_engine_start(host->tx_hq)) {
+         server_audio_host_free(host);
          host=NULL;
       } else {
          g_hash_table_insert(server_audio_hosts,radio,host);
       }
    }
    return host;
+}
+/* A native-rate stereo callback from the same Pulse/PipeWire device
+ * recipe used by rrclient; 16 kHz codec/bridge RX bypasses this HQ leg. */
+static void rrserver_rig_rx_hq_pcm(const char *name,const void *pcm,
+                                   size_t bytes,void *userdata) {
+   (void)name;
+   rr_server_rig_t *radio=userdata;
+   if(!pcm || !bytes || !radio || (bytes&3u) ||
+      g_atomic_int_get(&server_audio_stopping)) { return; }
+   g_mutex_lock(&server_audio_lock);
+   rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
+   if(host) {
+      rr_audio_engine_push_pcm(host->rx_hq,"soundcard.rx",pcm,bytes/4u);
+   }
+   g_mutex_unlock(&server_audio_lock);
 }
 void rrserver_media_rx_pcm(rr_server_rig_t *radio, const void *samples, size_t len) {
    if(!radio || !samples || !len ||
@@ -281,8 +369,7 @@ void rrserver_media_audio_detach_rig(rr_server_rig_t *radio) {
    if(host) {
       /* Joins the worker thread, so no output callback can touch the
        * radio after this function returns. Never join under global lock. */
-      rr_audio_engine_free(host->engine);
-      g_free(host);
+      server_audio_host_free(host);
    }
 }
 void rrserver_media_audio_shutdown(void) {
@@ -297,8 +384,7 @@ void rrserver_media_audio_shutdown(void) {
       g_hash_table_iter_init(&iter,hosts);
       while(g_hash_table_iter_next(&iter,NULL,&value)) {
          rr_server_audio_host_t *host=value;
-         rr_audio_engine_free(host->engine);
-         g_free(host);
+         server_audio_host_free(host);
       }
       g_hash_table_destroy(hosts);
    }
@@ -318,7 +404,27 @@ static void rrserver_talker_pcm(const char *channel_uuid, const void *samples, s
    const char *sink = rig_endpoint(radio, true, endpoint, sizeof(endpoint));
    size_t slot = channel - media_channels;
 
-   if (sink && !fwdsp_processor_write(sink, samples, len) &&
+   bool sent=false;
+   bool native=false;
+   if(sink && server_audio_use_engine && !(len&1u)) {
+      g_mutex_lock(&server_audio_lock);
+      rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
+      if(host && host->tx_native) {
+         native=true;
+         g_mutex_lock(&host->sink_lock);
+         if(host->sink_fd<0) {
+            host->sink_fd=fwdsp_processor_dup_input(host->tx_endpoint);
+         }
+         bool ready=host->sink_fd>=0;
+         g_mutex_unlock(&host->sink_lock);
+         if(ready) {
+            sent=rr_audio_engine_push(host->tx_hq,"rig.tx.16",
+                                      samples,len/sizeof(int16_t));
+         }
+      }
+      g_mutex_unlock(&server_audio_lock);
+   }
+   if(sink && !(native?sent:fwdsp_processor_write(sink,samples,len)) &&
       (rig_tx_write_warned[slot] == 0 || now < rig_tx_write_warned[slot] || now - rig_tx_write_warned[slot] >= 5)) {
       rig_tx_write_warned[slot] = now;
       char description[512];
@@ -339,8 +445,49 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
    char rx_buf[128], tx_buf[128];
    const char *rx = rig_endpoint(radio, false, rx_buf, sizeof(rx_buf));
    const char *tx = rig_endpoint(radio, true, tx_buf, sizeof(tx_buf));
-   bool source_ok = !rx || fwdsp_audio_capture_start(rx, NULL, rrserver_rig_rx_pcm, radio);
-   bool sink_ok = !tx || fwdsp_audio_playback_start(tx, NULL);
+   const char *alias=rr_rig_registry_alias(rig.rigs,radio);
+   const char *mode=rr_rig_config_get(alias,"audio.pipeline-mode");
+   if(!mode) { mode=cfg_get("audio.pipeline-mode"); }
+   const bool generated=mode && !g_ascii_strcasecmp(mode,"generated");
+   const unsigned rate=server_audio_rate(radio);
+   /* Same host-neutral Pulse/PipeWire recipe and fwdsp endpoint adapter
+    * used by rrclient. Device rate and PCM bus rate are distinct. */
+   rr_pipeline_recipe_t capture={
+      .endpoint=RR_PIPELINE_CAPTURE_STEREO,
+      .device_rate_hz=rate,.pcm_rate_hz=rate,
+      .device=rr_rig_config_get(alias,"audio.capture-device")
+   };
+   rr_pipeline_recipe_t playback={
+      .endpoint=RR_PIPELINE_PLAYBACK_STEREO,
+      .device_rate_hz=rate,.pcm_rate_hz=rate,
+      .device=rr_rig_config_get(alias,"audio.playback-device")
+   };
+   char *capture_pipeline=rx && generated?
+      rr_pipeline_recipe_compile(&capture):NULL;
+   char *playback_pipeline=tx && generated?
+      rr_pipeline_recipe_compile(&playback):NULL;
+   bool source_ok=!rx || (generated?
+      (capture_pipeline && fwdsp_audio_capture_start_rate(rx,capture_pipeline,
+          rate,rrserver_rig_rx_hq_pcm,radio)):
+      fwdsp_audio_capture_start(rx,NULL,rrserver_rig_rx_pcm,radio));
+   bool sink_ok=!tx || (generated?
+      (playback_pipeline && fwdsp_audio_playback_start_rate(tx,
+          playback_pipeline,rate)):
+      fwdsp_audio_playback_start(tx,NULL));
+   if(tx && sink_ok && generated && server_audio_use_engine) {
+      g_mutex_lock(&server_audio_lock);
+      rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
+      if(host) {
+         host->tx_native=true;
+         g_strlcpy(host->tx_endpoint,tx,sizeof(host->tx_endpoint));
+         g_mutex_lock(&host->sink_lock);
+         host->sink_fd=fwdsp_processor_dup_input(tx);
+         g_mutex_unlock(&host->sink_lock);
+      }
+      g_mutex_unlock(&server_audio_lock);
+   }
+   g_free(capture_pipeline);
+   g_free(playback_pipeline);
 
    Log(source_ok && sink_ok ? LOG_INFO : LOG_WARN, "pcm.hub", "Rig %s PCM endpoints: RX=%s (%s), TX=%s (%s)", rr_rig_registry_alias(rig.rigs, radio), rx ? rx :
       "none", !rx ? "disabled" : source_ok ? "ready" : "unavailable", tx ? tx : "none", !tx ? "disabled" : sink_ok ? "ready" : "unavailable");
@@ -350,6 +497,12 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
 
 void rrserver_media_audio_routing_init(void) {
    server_audio_use_engine=cfg_get_bool("audio.routing.use-engine");
+   int selected=cfg_get_int("audio.device-rate",48000);
+   server_audio_default_rate=(selected==44100 || selected==48000)?
+      (unsigned)selected:48000u;
+   if(selected!=44100 && selected!=48000) {
+      Log(LOG_WARN,"routing","Invalid audio.device-rate=%d; using 48000",selected);
+   }
    bool automatic=cfg_get_bool("audio.routing.auto");
    rrserver_audio_load_result_t result=rrserver_audio_routing_load(automatic);
    if(result==RR_SRV_AUDIO_ROUTE_INVALID ||
