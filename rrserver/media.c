@@ -333,6 +333,14 @@ static rr_server_audio_host_t *server_audio_host_get_locked(rr_server_rig_t *rad
    }
    return host;
 }
+/* Keep the branch gains coherent for both native HQ capture and the
+ * legacy 16 kHz RX callback. Both sources converge on the 16 kHz mixer. */
+static void server_audio_sync_rx_gains(rr_server_audio_host_t *host) {
+   if(!host || !host->engine) { return; }
+   const rrserver_audio_route_t route=rrserver_audio_routing_current();
+   rr_audio_engine_gain(host->engine,0,route.remote_gain_percent);
+   rr_audio_engine_gain(host->engine,1,route.serial_gain_percent);
+}
 /* A native-rate stereo callback from the same Pulse/PipeWire device
  * recipe used by rrclient; 16 kHz codec/bridge RX bypasses this HQ leg. */
 static void rrserver_rig_rx_hq_pcm(const char *name,const void *pcm,
@@ -344,6 +352,7 @@ static void rrserver_rig_rx_hq_pcm(const char *name,const void *pcm,
    g_mutex_lock(&server_audio_lock);
    rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
    if(host) {
+      server_audio_sync_rx_gains(host);
       rr_audio_engine_push_pcm(host->rx_hq,"soundcard.rx",pcm,bytes/4u);
    }
    g_mutex_unlock(&server_audio_lock);
@@ -360,9 +369,7 @@ void rrserver_media_rx_pcm(rr_server_rig_t *radio, const void *samples, size_t l
       /* Shared engine L feeds remote listeners; R feeds serial decoders.
        * Runtime routing edits alter the very same gain controls as rrclient.
        * No additional server-specific gain processor is used on this path. */
-      rrserver_audio_route_t route=rrserver_audio_routing_current();
-      rr_audio_engine_gain(host->engine,0,route.remote_gain_percent);
-      rr_audio_engine_gain(host->engine,1,route.serial_gain_percent);
+      server_audio_sync_rx_gains(host);
    }
    bool queued=host && rr_audio_engine_push(host->engine,"rig.rx",samples,len/2);
    g_mutex_unlock(&server_audio_lock);
