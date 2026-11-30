@@ -1445,6 +1445,29 @@ static void handle_script_admin(rrconn_t *client,dict *request,const char *actio
 typedef struct {
    rrconn_t *client;
 } rr_server_rig_catalog_t;
+static bool rr_server_audio_send_port(rrconn_t *client,
+                                      const rr_audio_route_port_descriptor_t *port) {
+   if(!client || !port || !port->block_id) { return false; }
+   dict *row=dict_new();
+   if(!row) { return false; }
+   dict_add(row,"block",port->block_id);
+   dict_add(row,"kind",port->kind);
+   dict_add(row,"port",port->pin_id);
+   dict_add(row,"unit",port->unit);
+   dict_add(row,"signal",port->signal==RR_AUDIO_ROUTE_PORT_PCM?"pcm":
+      port->signal==RR_AUDIO_ROUTE_PORT_BOOLEAN?"boolean":"number");
+   dict_add(row,"direction",port->output?"out":"in");
+   char count[16];
+   g_snprintf(count,sizeof(count),"%u",port->multiplicity);
+   dict_add(row,"multiplicity",count);
+   dict_add(row,"valid","false");
+   char pcm_clock[16];
+   g_snprintf(pcm_clock,sizeof(pcm_clock),"%u",port->rate_hz);
+   dict_add(row,"rate_hz",pcm_clock);
+   rrserver_admin_send(client,"server-audio-routing","port",row);
+   dict_free(row);
+   return true;
+}
 static bool rr_server_audio_rig_describe(rr_server_rig_t *radio,void *userdata) {
    rr_server_rig_catalog_t *ctx=userdata;
    const char *id=rr_server_rig_id(radio);
@@ -1474,26 +1497,33 @@ static bool rr_server_audio_rig_describe(rr_server_rig_t *radio,void *userdata) 
       !g_ascii_strcasecmp(mode,"generated")?"pulse":"configured");
    rrserver_admin_send(ctx->client,"server-audio-routing","rig",item);
    dict_free(item);
-   for(unsigned i=0;i<rr_audio_route_rig_port_count(rx,tx);i++) {
+   /* Rig is a control block. Legacy RX/TX PCM capability pins remain
+    * available through the old model API, but are not patchbay connections. */
+   for(unsigned i=0;i<rr_audio_route_rig_control_port_count();i++) {
       rr_audio_route_port_descriptor_t port;
-      if(!rr_audio_route_rig_port_at_rate(id,i,rx,tx,rate,&port)) { continue; }
-      dict *row=dict_new();
-      if(!row) { return true; }
-      dict_add(row,"block",id);
-      dict_add(row,"kind","rig");
-      dict_add(row,"port",port.pin_id);
-      dict_add(row,"unit",port.unit);
-      dict_add(row,"signal",port.signal==RR_AUDIO_ROUTE_PORT_PCM?"pcm":
-         port.signal==RR_AUDIO_ROUTE_PORT_BOOLEAN?"boolean":"number");
-      dict_add(row,"direction",port.output?"out":"in");
-      char count[16];g_snprintf(count,sizeof(count),"%u",port.multiplicity);
-      dict_add(row,"multiplicity",count);
-      dict_add(row,"valid","false");
-      char pcm_clock[16];
-      g_snprintf(pcm_clock,sizeof(pcm_clock),"%u",port.rate_hz);
-      dict_add(row,"rate_hz",pcm_clock);
-      rrserver_admin_send(ctx->client,"server-audio-routing","port",row);
-      dict_free(row);
+      if(rr_audio_route_rig_port_at_rate(id,i,rx,tx,rate,&port) &&
+         !rr_server_audio_send_port(ctx->client,&port)) { return true; }
+   }
+   /* These codec blocks are the live rrserver/fwdsp fan-out and decoder
+    * boundaries. They do not spawn workers until requested by subscribers. */
+   for(unsigned codec=0;codec<2;codec++) {
+      const bool encode=codec==0;
+      char codec_id[128];
+      rr_audio_route_port_descriptor_t port;
+      if(rr_audio_route_codec_id(id,encode,codec_id,sizeof(codec_id)) &&
+         rr_audio_route_codec_port_at(codec_id,encode,&port) &&
+         !rr_server_audio_send_port(ctx->client,&port)) { return true; }
+   }
+   /* Generic device nodes are separate from rig identity and controls.
+    * A device can later be rebound without changing the rig's UUID. */
+   for(unsigned device=0;device<2;device++) {
+      const bool capture=device==0;
+      if(!(capture?rx:tx)) { continue; }
+      char device_id[128];
+      rr_audio_route_port_descriptor_t port;
+      if(rr_audio_route_device_id(id,capture,device_id,sizeof(device_id)) &&
+         rr_audio_route_device_port_at(device_id,capture,rate,&port) &&
+         !rr_server_audio_send_port(ctx->client,&port)) { return true; }
    }
    return false;
 }
