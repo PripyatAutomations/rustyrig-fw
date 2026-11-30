@@ -68,6 +68,23 @@ Save. Pin/connection validity is checked server-side independently of GTK.
 
 ## Pulse/PipeWire device selection
 
+The client and server use the same dynamically allocated selection catalog:
+semicolon-separated configured capture/playback device IDs are deduplicated,
+preserve their order, and distinguish primary from secondary endpoints. There
+is no fixed 16-sound-card catalog ceiling. A server routing snapshot now
+reports selected devices individually as `selected-device` inventory rows,
+including their direction and primary status, so more than two choices are
+no longer silently omitted from inventory.
+
+**Execution limitation:** rrserver currently still opens one primary capture
+and one primary playback worker per rig. Reporting an extra selected device
+does not claim the server has opened or connected it. A later executable graph
+extension must register extra server device endpoints, persist independent
+cables, and activate their fwdsp workers only when connected, as the client
+already does. Server codec fan-out is separate: the existing subscriber-aware
+PCM transport can feed multiple codec workers without being tied to the
+number of physical sound cards.
+
 Choose **Refresh Devices** to query the selected server's existing
 PulseAudio/PipeWire-Pulse enumeration. Right-click a capture or playback
 device block to choose a discovered name, the host default, or to inherit
