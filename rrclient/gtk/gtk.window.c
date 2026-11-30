@@ -548,7 +548,7 @@ static void main_toolbar_tool_clicked(GtkButton *button, gpointer data) {
 static void main_toolbar_tool(GtkWidget *toolbar, const char *text, const char *icon, const char *tool, const char *tooltip) {
    GtkWidget *button = gtk_button_new();
    GtkWidget *contents = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
-   GtkWidget *image = g_str_has_prefix(icon,"rr:") ? rr_icon_new(icon+3) : !strcmp(icon, "📻") ? gtk_label_new(icon) : gtk_image_new_from_icon_name(icon, GTK_ICON_SIZE_MENU);
+   GtkWidget *image = rr_icon_new(icon);
    GtkWidget *label = gtk_label_new(text);
    gtk_box_pack_start(GTK_BOX(contents), image, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(contents), label, FALSE, FALSE, 0);
@@ -776,7 +776,7 @@ bool gui_init(void) {
    rr_main_toolbar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
    gtk_widget_set_hexpand(rr_main_toolbar, TRUE);
    gtk_widget_set_margin_start(rr_main_toolbar, 4);
-   GtkWidget *minimize = gtk_button_new_from_icon_name("window-minimize-symbolic", GTK_ICON_SIZE_MENU);
+   GtkWidget *minimize = rr_icon_button("minimize");
    gtk_button_set_relief(GTK_BUTTON(minimize), GTK_RELIEF_NONE);
    gtk_widget_set_tooltip_text(minimize, "Minimize the main window (VFO locator stays open)");
    GtkWidget *minimize_icon = gtk_button_get_image(GTK_BUTTON(minimize));
@@ -786,7 +786,7 @@ bool gui_init(void) {
    }
    g_signal_connect(minimize, "clicked", G_CALLBACK(main_toolbar_minimize), NULL);
    /* The quit control is packed last into the fixed right-hand cluster. */
-   GtkWidget *quit_button = gtk_button_new_from_icon_name("window-close-symbolic", GTK_ICON_SIZE_BUTTON);
+   GtkWidget *quit_button = rr_icon_button("close");
    gtk_button_set_relief(GTK_BUTTON(quit_button), GTK_RELIEF_NONE);
    gtk_widget_set_tooltip_text(quit_button, "Quit RustyRig");
    GtkWidget *quit_icon = gtk_button_get_image(GTK_BUTTON(quit_button));
@@ -906,11 +906,11 @@ bool gui_init(void) {
    chat_init();
 
    /* Tool pages are selected from the toolbar, not the tab strip. */
-   main_toolbar_tool(rr_main_toolbar, "Explorer", "rr:explorer", "explorer", "Explorer: Explore available resources in the cluster");
-   main_toolbar_tool(rr_main_toolbar, "Remote SDRs", "rr:directory", "sdr-directory", "Remote SDRs: Access remote SDRs such as KiwiSDR");
-   main_toolbar_tool(rr_main_toolbar, "Recordings", "media-record-symbolic", "recordings", "Record and manage client audio recordings");
-   main_toolbar_tool(rr_main_toolbar, "Scripts", "accessories-text-editor-symbolic", "scripts", "Manage RustyScript files, loading and editing");
-   main_toolbar_tool(rr_main_toolbar, "Routing", "network-wired-symbolic", "audio", "Routing: Audio, control signals, serial ports, virtual rigs and DSP pipelines");
+   main_toolbar_tool(rr_main_toolbar, "Explorer", "explorer", "explorer", "Explorer: Explore available resources in the cluster");
+   main_toolbar_tool(rr_main_toolbar, "Remote SDRs", "directory", "sdr-directory", "Remote SDRs: Access remote SDRs such as KiwiSDR");
+   main_toolbar_tool(rr_main_toolbar, "Recordings", "recordings", "recordings", "Record and manage client audio recordings");
+   main_toolbar_tool(rr_main_toolbar, "Scripts", "scripts", "scripts", "Manage RustyScript files, loading and editing");
+   main_toolbar_tool(rr_main_toolbar, "Routing", "routing", "audio", "Routing: Audio, control signals, serial ports, virtual rigs and DSP pipelines");
    /* Always-visible manager for instantiated and not-yet-opened panels. */
    panels_button=gtk_button_new();
    GtkWidget *panels_icon=rr_icon_new("panels");
@@ -924,8 +924,8 @@ bool gui_init(void) {
    gtk_box_pack_start(GTK_BOX(toolbar_right), minimize, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(toolbar_right), panels_button, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(toolbar_right), quit_button, FALSE, FALSE, 0);
-   main_toolbar_tool(rr_main_toolbar, "Admin", "preferences-other-symbolic", "admin", "Admin: Administer the server/cluster");
-   main_toolbar_tool(rr_main_toolbar, "Config", "rr:settings", "config", "Config: Edit client configuration");
+   main_toolbar_tool(rr_main_toolbar, "Admin", "admin", "admin", "Admin: Administer the server/cluster");
+   main_toolbar_tool(rr_main_toolbar, "Config", "settings", "config", "Config: Edit client configuration");
 
    // Shared serial console page, with top-aligned endpoint subtabs.
    extern GtkWidget *init_terminal_tab(void);
