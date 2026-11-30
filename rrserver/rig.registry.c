@@ -167,6 +167,7 @@ rr_server_rig_t *rr_rig_registry_add(rr_rig_registry_t *registry, const char *uu
    entry->next = registry->head;
    registry->head = entry;
    registry->count++;
+   rrserver_media_audio_attach_rig(radio);
    event_emit("object.model.added", NULL, uuid);
 
    return radio;
@@ -189,10 +190,12 @@ bool rr_rig_registry_remove(rr_rig_registry_t *registry, const char *uuid) {
       if (registry->default_rig == entry->radio) {
          return true;
       }
+      /* Mark the PCM source detached while its registry identity still
+       * exists, then join mixer callbacks before the backend is freed. */
+      rrserver_media_audio_detach_rig(entry->radio);
       *link = entry->next;
       registry->count--;
       event_emit("object.model.removed", NULL, uuid);
-      rrserver_media_audio_detach_rig(entry->radio);
       rr_rig_registry_entry_free(entry);
 
       return false;
