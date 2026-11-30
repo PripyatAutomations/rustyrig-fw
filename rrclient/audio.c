@@ -4773,15 +4773,6 @@ static void audio_devices_apply_core(const rr_event_message_t *message,void *unu
          }
       }
       audio_extra_stop();
-      /* Hardware profile changes may replace Pulse sink/source identities.
-       * The old workers are stopped before the restored profile takes effect. */
-      unsigned changed=0,failed=0;
-      rr_audio_pulse_restore_profiles(cfg_get,&changed,&failed);
-      if(changed || failed) {
-         Log(failed?LOG_WARN:LOG_INFO,"audio.device",
-            "Pulse card profiles on Apply: %u changed, %u failed",
-            changed,failed);
-      }
       if (primary_capture_running) {
          fwdsp_processor_stop("src.client.dsp0");
          primary_capture_running=false;
@@ -4789,6 +4780,15 @@ static void audio_devices_apply_core(const rr_event_message_t *message,void *unu
       rx_sink_set_fd(-1);
       fwdsp_processor_stop("sink.client.dsp0");
 
+      /* Physical workers are closed before asking Pulse to reconfigure
+       * card profiles, which can replace its sink/source identities. */
+      unsigned changed=0,failed=0;
+      rr_audio_pulse_restore_profiles(cfg_get,&changed,&failed);
+      if(changed || failed) {
+         Log(failed?LOG_WARN:LOG_INFO,"audio.device",
+            "Pulse card profiles on Apply: %u changed, %u failed",
+            changed,failed);
+      }
       /* Primary capture only starts when an explicit TX mixer wire needs
        * it. No auto-PTT or automatic microphone-to-rig connection. */
       bool capture_ok=audio_client_capture_start();
