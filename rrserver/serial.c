@@ -797,7 +797,8 @@ static void modem_pcm_drain(struct serial_export *p) {
       uint8_t raw[2048];
       ssize_t n=recv(p->worker.tx_pcm_fd,raw,sizeof(raw),MSG_DONTWAIT);
       if(n<=0) {
-         if(n==0) {
+         if(n==0 || (errno!=EAGAIN && errno!=EWOULDBLOCK &&
+                     errno!=EINTR)) {
             close(p->worker.tx_pcm_fd);
             p->worker.tx_pcm_fd=-1;
             p->tx_pcm_carry_valid=false;
