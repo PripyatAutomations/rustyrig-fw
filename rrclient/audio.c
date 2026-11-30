@@ -579,6 +579,12 @@ static rr_audio_engine_t *audio_stream_engine(const char *id) {
    return NULL;
 }
 
+bool audio_graph_auto_plumb(void) {
+   char *value=rrclient_database_setting_get("audio.graph.auto-plumb");
+   bool enabled=!value || g_ascii_strcasecmp(value,"false");
+   g_free(value);
+   return enabled;
+}
 bool audio_local_rx_start_format(const char *id, const rr_pcm_stream_format_t *format) {
    /* 16 kHz and lower sources share one narrowband mixer; wider sources feed the HQ bus directly, retaining their original bandwidth. */
    if (!id || !format || !rr_pcm_stream_format_valid(format)) {
@@ -590,6 +596,7 @@ bool audio_local_rx_start_format(const char *id, const rr_pcm_stream_format_t *f
    if (!target || (existing && existing != target) || !rr_audio_engine_add_stream_format(target, id, format)) {
       return false;
    }
+   if(!existing && !audio_graph_auto_plumb()) { rr_audio_engine_route(target,id,'M'); }
    audio_input_gain_load(target, id);
 
    return true;
@@ -1925,7 +1932,7 @@ size_t audio_rx_streams(struct rrclient_rx_stream *streams, size_t capacity) {
          snprintf(stream->room, sizeof(stream->room), "%s", "&local-sdr");
          snprintf(stream->uuid, sizeof(stream->uuid), "local.sdr.vfo_%c", (char)('a' + vfos[i] - 'A'));
          snprintf(stream->codec, sizeof(stream->codec), "%s", "pc16");
-         stream->output = local_rx_routes[vfos[i] - 'A'] ? local_rx_routes[vfos[i] - 'A'] : 'S';
+         stream->output = local_rx_routes[vfos[i] - 'A'] ? local_rx_routes[vfos[i] - 'A'] : (audio_graph_auto_plumb()?'S':'M');
          stream->source_rate_hz = rrclient_local_bridge_stream_sample_rate(stream->id);
       }
       count++;
@@ -2048,7 +2055,7 @@ char audio_room_route(const char *server, const char *room) {
       }
    }
 
-   return 'S';
+   return audio_graph_auto_plumb()?'S':'M';
 }
 
 bool audio_set_room_route(const char *server, const char *room, char output) {
@@ -4175,8 +4182,8 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
                   state.kind=='S'?"Squelch + CNG":
                   state.kind=='L'?"Limiter":
                   state.kind=='V'?"Speech Detector":
-                  state.kind=='N'?"Noise Generator":
-                  state.kind=='C'?"Comfort Noise":"A/B Switch";
+                  state.kind=='N'?"CNG":
+                  state.kind=='C'?"CNG (inline)":state.kind=='D'?"A/B Out":"A/B In";
                g_strlcpy(node->rig,name,sizeof(node->rig));
                node->rate_hz=16000;
                node->channels=1;
