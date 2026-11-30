@@ -107,7 +107,7 @@ bool rr_control_graph_text_validate(const char *snapshot,char **error) {
             int mode=0,ms=0,seconds=0;
             ok=inputs==0 &&
                graph_int(kf,group,"timer_mode",0,3,&mode) &&
-               graph_int(kf,group,"timer_ms",0,86400000,&ms) &&
+               graph_int(kf,group,"timer_ms",0,1209600000,&ms) &&
                graph_int(kf,group,"timer_seconds_of_day",0,86399,&seconds) &&
                (mode==3 || ms>=100) &&
                rr_control_graph_source_add(g,id);
