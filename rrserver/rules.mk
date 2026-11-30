@@ -201,6 +201,10 @@ $(error Installed librustyscript development package required for shared control
 endif
 
 # Build shared, GTK-free routing sources into rrserver with its own flags.
+${BUILD_DIR}/rrserver/graph.audio-pulse-profiles.o: rrclient/audio.pulse-profiles.c inc/rrclient/audio.pulse-profiles.h inc/rrclient/audio.route.model.h
+	@mkdir -p $(dir $@)
+	@$(CC) $(CFLAGS_RRSERVER) $(CFLAGS) $(CFLAGS_WARN) $(shell pkg-config --cflags libpulse) -o $@ -c $<
+
 ${BUILD_DIR}/rrserver/graph.audio-engine.o: rrclient/audio.engine.c inc/rrclient/audio.engine.h
 	@mkdir -p $(dir $@)
 	@$(CC) $(CFLAGS_RRSERVER) $(CFLAGS) $(CFLAGS_WARN) -o $@ -c $<
