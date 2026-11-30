@@ -489,8 +489,9 @@ static gboolean control_preview_draw(GtkWidget *widget,cairo_t *cr,gpointer user
    }
    int width=(int)MIN(4096.,MAX(740.,max_x));
    int height=(int)MIN(4096.,MAX(280.,max_y));
-   if(gtk_widget_get_width_request(widget)!=width ||
-      gtk_widget_get_height_request(widget)!=height) {
+   int requested_width=0,requested_height=0;
+   gtk_widget_get_size_request(widget,&requested_width,&requested_height);
+   if(requested_width!=width || requested_height!=height) {
       gtk_widget_set_size_request(widget,width,height);
    }
    rr_gtk_graph_draw(cr,nodes,count,edges,links);
