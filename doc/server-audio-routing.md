@@ -195,6 +195,15 @@ These names are *network-media direction*, not physical radio direction.
 Rig identity/control stays on the rig block and ordinary Pulse/PipeWire
 capture/playback remains in generic audio device blocks.
 
+The server's codec PCM callbacks are now connected through named runtime
+adapters: `server_codec_tx_pcm()` receives physical RX or talkback PCM and
+calls the existing subscriber-aware encoder fan-out; `server_codec_rx_pcm()`
+receives decoded talker PCM after PTT/talker checks and sends it to the
+existing TX bus or configured legacy sink. Both adapters resolve the same
+UUID-derived codec block identities that the editor displays. The shared
+graph compiler publishes the supported fixed RX sink paths and gains
+atomically. No second fwdsp codec manager is instantiated.
+
 The codec endpoints currently expose common, typed PCM pin descriptions and
 are shown grouped with their parent rig in Srv Routing. The old server PCM
 hub continues to execute the existing RX/TX paths. **Do not interpret the
