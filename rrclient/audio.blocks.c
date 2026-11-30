@@ -45,7 +45,7 @@ unsigned rr_audio_utility_port_mask(char kind) {
          return RR_UTILITY_IN_A|RR_UTILITY_OUT_A;
       case 'V':
          return RR_UTILITY_IN_A|RR_UTILITY_OUT_A|
-            RR_UTILITY_THRESHOLD|RR_UTILITY_COS;
+            RR_UTILITY_THRESHOLD|RR_UTILITY_COS|RR_UTILITY_VALUE;
       case 'N': return RR_UTILITY_OUT_A|RR_UTILITY_CONTROL;
       case 'W':
          return RR_UTILITY_IN_A|RR_UTILITY_IN_B|RR_UTILITY_OUT_A|
@@ -77,7 +77,8 @@ size_t rr_audio_utility_describe(unsigned slot,rr_audio_utility_port_t *out,
       {RR_UTILITY_OUT_B,"OUT_B",RR_UTILITY_PCM,true,"PCM",false,0,0},
       {RR_UTILITY_CONTROL,"CONTROL",RR_UTILITY_NUMBER,false,"normalized",true,0,1},
       {RR_UTILITY_THRESHOLD,"THRESHOLD",RR_UTILITY_NUMBER,false,"normalized",true,0,1},
-      {RR_UTILITY_COS,"COS",RR_UTILITY_BOOLEAN,true,"bool",true,0,1}
+      {RR_UTILITY_COS,"COS",RR_UTILITY_BOOLEAN,true,"bool",true,0,1},
+      {RR_UTILITY_VALUE,"VALUE",RR_UTILITY_NUMBER,true,"normalized",true,0,1}
    };
    size_t total=0;
    for(size_t i=0;i<G_N_ELEMENTS(pins);i++) {
@@ -97,7 +98,8 @@ size_t rr_audio_utility_describe(unsigned slot,rr_audio_utility_port_t *out,
          p->minimum=pins[i].low;
          p->maximum=pins[i].high;
          p->rate_hz=p->signal==RR_UTILITY_PCM?u->info.rate_hz:0;
-         if(pins[i].bit==RR_UTILITY_COS) {
+         if(pins[i].bit==RR_UTILITY_COS ||
+            pins[i].bit==RR_UTILITY_VALUE) {
             p->valid=u->speech_updated_us>0;
             p->current=u->info.speech_detected?1.:0.;
          } else if(pins[i].bit==RR_UTILITY_THRESHOLD) {

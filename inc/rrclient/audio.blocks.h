@@ -27,7 +27,8 @@ enum {
    RR_UTILITY_IN_A=1u<<0, RR_UTILITY_IN_B=1u<<1,
    RR_UTILITY_OUT_A=1u<<2, RR_UTILITY_OUT_B=1u<<3,
    RR_UTILITY_CONTROL=1u<<4, RR_UTILITY_COS=1u<<5,
-   RR_UTILITY_THRESHOLD=1u<<6
+   RR_UTILITY_THRESHOLD=1u<<6,
+   RR_UTILITY_VALUE=1u<<7
 };
 unsigned rr_audio_utility_port_mask(char kind);
 /* Backend-neutral immutable per-port descriptors. GTK, TUI, RustyScript and
@@ -49,7 +50,7 @@ typedef struct {
    double current;
    unsigned rate_hz;
 } rr_audio_utility_port_t;
-#define RR_AUDIO_UTILITY_PORT_MAX 7
+#define RR_AUDIO_UTILITY_PORT_MAX 8
 size_t rr_audio_utility_describe(unsigned slot,rr_audio_utility_port_t *out,
                                   size_t capacity);
 typedef struct {

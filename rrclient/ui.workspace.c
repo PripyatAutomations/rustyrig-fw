@@ -282,7 +282,7 @@ static bool patch_pin_valid(const rr_ag_view_node_t *n,int pin){
       unsigned mask=rr_audio_utility_port_mask(u.kind);
       return (pin==PIN_OUT_L && (mask&RR_UTILITY_OUT_A)) ||
          (pin==PIN_OUT_R && (mask&RR_UTILITY_OUT_B)) ||
-         (pin==PIN_VALUE && (mask&RR_UTILITY_COS)) ||
+         (pin==PIN_VALUE && (mask&RR_UTILITY_VALUE)) ||
          (pin==PIN_COS_OUT && (mask&RR_UTILITY_COS)) ||
          (pin==PIN_IN_L && (mask&RR_UTILITY_IN_A)) ||
          (pin==PIN_IN_R && (mask&RR_UTILITY_IN_B)) ||
