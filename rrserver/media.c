@@ -201,8 +201,9 @@ static void server_codec_tx_pcm(rr_server_rig_t *radio,const void *pcm,
    if(!radio || !pcm || !bytes || (bytes&1u)) { return; }
    char id[128];
    rr_audio_route_port_descriptor_t port;
-   if(!rr_audio_route_codec_id(rr_server_rig_id(radio),true,id,sizeof(id)) ||
-      !rr_audio_route_codec_port_at(id,true,&port) ||
+   if(!rr_audio_route_transport_id(rr_server_rig_id(radio),
+                                     id,sizeof(id)) ||
+      !rr_audio_route_transport_port_at(id,false,&port) ||
       port.output || port.rate_hz!=16000) { return; }
    media_feed_rx(radio,pcm,bytes,talkback);
 }
@@ -591,8 +592,9 @@ static void server_codec_rx_pcm(rr_server_rig_t *radio,
       !media_rx_has_talker(radio,channel)) { return; }
    char id[128];
    rr_audio_route_port_descriptor_t port;
-   if(!rr_audio_route_codec_id(rr_server_rig_id(radio),false,id,sizeof(id)) ||
-      !rr_audio_route_codec_port_at(id,false,&port) ||
+   if(!rr_audio_route_transport_id(rr_server_rig_id(radio),
+                                     id,sizeof(id)) ||
+      !rr_audio_route_transport_port_at(id,true,&port) ||
       !port.output || port.rate_hz!=16000) { return; }
    char endpoint[128];
    /* Talker eligibility was verified before entering the transport
