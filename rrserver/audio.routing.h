@@ -38,6 +38,15 @@ bool rrserver_audio_routing_device_for_rig(const char *rig_uuid,bool capture,
 bool rrserver_audio_routing_devices_changed(const char *snapshot);
 /* HQ mix requirements for a newly staged routing document. */
 bool rrserver_audio_routing_needs_engine(const char *snapshot);
+/* Persist server-owned physical cards independently of rigs. Card selection
+ * alone never creates a network stream or opens a microphone. The admin
+ * command controls access; only an authenticated owner may update cards. */
+bool rrserver_audio_card_set(const char *card,bool selected,
+                             const char *profile);
+bool rrserver_audio_card_get(const char *card,bool *selected,
+                             char *profile,size_t capacity);
+/* Passed to the shared headless profile-restoration helper at startup. */
+const char *rrserver_audio_card_profile_setting(const char *setting_key);
 bool rrserver_audio_routing_document_validate(const char *text,
                                                char *error,size_t error_size);
 const void *rrserver_audio_routing_process(const void *pcm,size_t bytes,
