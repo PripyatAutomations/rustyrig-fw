@@ -60,6 +60,8 @@ gboolean rr_logic_timer_solar_configure(const char *id,gboolean location_set,
                                         double latitude,double longitude,
                                         gint offset_seconds);
 gboolean rr_logic_timer_stop(const char *id);
+/* Called on the scheduler main context; never from an audio worker. */
+void rr_logic_timer_set_notify(void (*notify)(void *),void *user);
 gboolean rr_logic_note_set_text(const char *id,const char *text);
 gboolean rr_logic_note_resize(const char *id,double width,double height);
 gboolean rr_logic_sign_configure(const char *id,const char *label,uint32_t color);
