@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* Server-owned, headless per-rig PCM routing policy and snapshot.
  * No GUI pointers or PTT authority are reachable through this graph. */
+/* Normal server builds generate build_config.h with USE_SQLITE.
+ * The standalone, SQLite-free routing unit test intentionally does not. */
+#if __has_include("build_config.h")
+#include "build_config.h"
+#endif
 #include "audio.routing.h"
 #include <librustyaxe/core.h>
 #include <glib.h>
