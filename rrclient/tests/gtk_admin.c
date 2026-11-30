@@ -194,6 +194,38 @@ static GtkWidget *control_row_named(GtkWidget *root,const char *name) {
    g_list_free(children);
    return found;
 }
+static void test_admin_bounded_views(void) {
+   gboolean privilege_wrapped=FALSE,security_wrapped=FALSE;
+   gboolean control_toolbar_bounded=FALSE,table_toolbar_bounded=FALSE;
+   for(gint i=0;i<gtk_notebook_get_n_pages(GTK_NOTEBOOK(admin_view));i++) {
+      GtkWidget *page=gtk_notebook_get_nth_page(GTK_NOTEBOOK(admin_view),i);
+      GtkWidget *tab=gtk_notebook_get_tab_label(GTK_NOTEBOOK(admin_view),page);
+      const char *name=GTK_IS_LABEL(tab)?gtk_label_get_text(GTK_LABEL(tab)):"";
+      if(!strcmp(name,"Privileges")) {
+         privilege_wrapped=GTK_IS_SCROLLED_WINDOW(page);
+      }
+      if(!strcmp(name,"Security & Trust")) {
+         security_wrapped=GTK_IS_SCROLLED_WINDOW(page);
+      }
+      if(!strcmp(name,"Controls") && GTK_IS_BOX(page)) {
+         GList *children=gtk_container_get_children(GTK_CONTAINER(page));
+         guint bounded=0;
+         for(GList *it=children;it;it=it->next) {
+            if(GTK_IS_SCROLLED_WINDOW(it->data)) { bounded++; }
+         }
+         control_toolbar_bounded=bounded>=3;
+         g_list_free(children);
+      }
+      if(!strcmp(name,"Sessions") && GTK_IS_BOX(page)) {
+         GList *children=gtk_container_get_children(GTK_CONTAINER(page));
+         table_toolbar_bounded=children &&
+            GTK_IS_SCROLLED_WINDOW(children->data);
+         g_list_free(children);
+      }
+   }
+   assert(privilege_wrapped && security_wrapped);
+   assert(control_toolbar_bounded && table_toolbar_bounded);
+}
 static void test_admin_control_keyboard(void) {
    gtk_admin_open_control_on_server("alpha","lcd.level");
    dict *row=dict_new();
@@ -292,6 +324,7 @@ int main(int argc, char **argv) {
    gtk_container_add(GTK_CONTAINER(main_window), main_notebook);
    event_on("client.admin.command-request", capture_admin_request, NULL);
    init_admin_tab();
+   test_admin_bounded_views();
    assert(admin_site_completions > 0);
    snprintf(tables[0].profile, sizeof(tables[0].profile), "alpha");
    g_idle_add(create_account_dialog, NULL);
