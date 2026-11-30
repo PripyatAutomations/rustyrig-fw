@@ -12,6 +12,7 @@
 #include <rrclient/audio.route.model.h>
 #include <glib.h>
 #include <string.h>
+#include <math.h>
 
 static GtkWidget *server_entry,*editor,*status,*revision_label,*save_button;
 static GtkWidget *control_preview;
@@ -27,7 +28,6 @@ static guint audio_port_count;
 static gint64 audio_revision;
 static gboolean audio_loaded,audio_editable;
 static char audio_profile[128];
-static gboolean audio_updating;
 typedef struct {
    char id[64],alias[64];
    bool has_rx,has_tx;
@@ -35,6 +35,7 @@ typedef struct {
    bool pulse;
 } rr_server_audio_rig_view_t;
 static GPtrArray *audio_rigs;
+static void audio_size_canvas(void);
 static void audio_rigs_clear(void) {
    if(!audio_rigs) { audio_rigs=g_ptr_array_new_with_free_func(g_free); }
    else { g_ptr_array_set_size(audio_rigs,0); }
@@ -64,14 +65,7 @@ static void audio_rig_update(dict *row) {
    }
    view->pulse=!strcmp(dict_get(row,"device_backend",""),"pulse");
    g_ptr_array_add(audio_rigs,view);
-   if(audio_canvas) {
-      /* Each rig occupies a full band: controls, codec endpoints and
-       * ordinary capture/playback blocks. Reserve the actual canvas height
-       * rather than clipping all but the first row. */
-      gtk_widget_set_size_request(audio_canvas,760,
-         MAX(340,400+(int)audio_rigs->len*330));
-      gtk_widget_queue_draw(audio_canvas);
-   }
+   audio_size_canvas();
 }
 /* The server patchbay shares the client renderer, typed pin geometry and
  * hit testing. Only supported paths are executable; all four editable
@@ -196,9 +190,19 @@ static gboolean audio_link_edit(guint rig_index,guint src,guint dst,
 static void audio_size_canvas(void) {
    if(!audio_canvas) { return; }
    guint rigs=audio_rigs?audio_rigs->len:0;
+   double width=1200.,height=MAX(580.,40.+rigs*575.);
+   for(guint i=0;i<rigs;i++) {
+      const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,i);
+      const rr_audio_route_rig_t *saved=audio_override(rig->id);
+      if(!saved) { continue; }
+      for(guint p=0;p<SB_COUNT;p++) {
+         if(!saved->placed[p]) { continue; }
+         width=MAX(width,saved->x[p]+RR_GTK_GRAPH_NODE_W+40.);
+         height=MAX(height,saved->y[p]+RR_GTK_GRAPH_NODE_H+40.);
+      }
+   }
    gtk_widget_set_size_request(audio_canvas,
-      (int)ceil(1200.*audio_zoom),
-      (int)ceil(MAX(580.,40.+rigs*575.)*audio_zoom));
+      (int)ceil(width*audio_zoom),(int)ceil(height*audio_zoom));
    gtk_widget_queue_draw(audio_canvas);
 }
 static void server_audio_view_clear(server_audio_view_t *view) {
@@ -595,6 +599,10 @@ static void audio_save(GtkButton *button,gpointer unused) {
    (void)button;(void)unused;
    if(!audio_loaded || !audio_editable || !audio_document ||
       !*audio_profile || g_strcmp0(selected(),audio_profile)) { return; }
+   if(!audio_dirty) {
+      gtk_label_set_text(GTK_LABEL(audio_status),"No staged PCM changes to apply.");
+      return;
+   }
    char *graph=rr_audio_route_document_format(audio_document);
    if(!graph) {
       gtk_label_set_text(GTK_LABEL(audio_status),"Invalid staged PCM graph");
@@ -825,6 +833,9 @@ static void server_changed(GtkComboBox *combo,gpointer user) {
    audio_editable=FALSE;
    audio_profile[0]=0;
    audio_rigs_clear();
+   g_clear_pointer(&audio_document,g_free);
+   audio_dirty=FALSE;
+   audio_drag_node=audio_drag_source=audio_drag_target=-1;
    if(audio_save_button) { gtk_widget_set_sensitive(audio_save_button,FALSE); }
    if(audio_remote_check) { gtk_widget_set_sensitive(audio_remote_check,FALSE); }
    if(audio_serial_check) { gtk_widget_set_sensitive(audio_serial_check,FALSE); }
