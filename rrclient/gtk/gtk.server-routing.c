@@ -962,6 +962,53 @@ static void server_audio_view_build(server_audio_view_t *v) {
          };
       }
    }
+   /* Physical output devices are graph nodes independent of any rig.
+    * Each visible input corresponds to a real interleaved speaker lane. */
+   static const char *const speaker_names[8]={
+      "FL","FR","FC","LFE","RL","RR","SL","SR"
+   };
+   const guint base=rigs*SB_COUNT+modems;
+   for(guint i=0;i<sinks;i++) {
+      const rr_audio_route_sink_node_t *sink=&audio_document->sinks[i];
+      const guint n=base+i;
+      rr_gtk_graph_port_t *pins=&v->ports[n*8u];
+      v->ids[n]=g_strdup(sink->name);
+      v->details[n]=g_strdup_printf(
+         "%u Hz · %u discrete physical channels · %s",
+         sink->sample_rate_hz,sink->channels,sink->name);
+      for(guint ch=0;ch<sink->channels;ch++) {
+         const unsigned label_index=sink->channels==4 && ch>=2?ch+2:ch;
+         pins[ch]=(rr_gtk_graph_port_t){
+            .name=speaker_names[label_index],
+            .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+            .output=FALSE,.x=14.4,.y=20.+ch*11.
+         };
+      }
+      v->nodes[n]=(rr_gtk_graph_node_t){
+         .x=sink->x,.y=sink->y,.title="Physical sound card",
+         .subtitle=sink->name,.detail=v->details[n],
+         .shape=RR_GTK_GRAPH_SHAPE_RECT,
+         .io=RR_GTK_GRAPH_IO_SINK,.fwdsp=TRUE,
+         .ports=pins,.port_count=sink->channels
+      };
+   }
+   for(guint i=0;audio_document && i<audio_document->sink_edge_count;i++) {
+      const rr_audio_route_sink_edge_t *edge=&audio_document->sink_edges[i];
+      for(guint rig_index=0;rig_index<rigs;rig_index++) {
+         const rr_server_audio_rig_view_t *rig=
+            g_ptr_array_index(audio_rigs,rig_index);
+         if(!g_ascii_strcasecmp(rig->id,edge->rig_uuid)) {
+            v->edges[v->edge_count++]=(rr_gtk_graph_edge_t){
+               .from=rig_index*SB_COUNT+SB_TX_HQ,
+               .to=base+edge->sink_index,
+               .kind=RR_GTK_GRAPH_NORMAL,
+               .src_pin=edge->source_channel?
+                  RR_GTK_GRAPH_PIN_RIGHT:RR_GTK_GRAPH_PIN_LEFT
+            };
+            break;
+         }
+      }
+   }
 }
 static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer user) {
    (void)widget;(void)user;
