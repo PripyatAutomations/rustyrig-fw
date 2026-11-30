@@ -144,8 +144,12 @@ gboolean rr_logic_timer_start(const char *id) {
    if(b->timer_mode==3) {
       GDateTime *now=g_date_time_new_now_local();
       if(!now) { return FALSE; }
-      b->timer_last_day=(gint64)g_date_time_get_year(now)*400+
+      gint64 today=(gint64)g_date_time_get_year(now)*400+
          g_date_time_get_day_of_year(now);
+      guint seconds=(guint)g_date_time_get_hour(now)*3600u+
+         (guint)g_date_time_get_minute(now)*60u+
+         (guint)g_date_time_get_second(now);
+      b->timer_last_day=seconds<b->timer_seconds_of_day?today-1:today;
       g_date_time_unref(now);
    }
    b->timer_last_solar_event=G_MININT64;
