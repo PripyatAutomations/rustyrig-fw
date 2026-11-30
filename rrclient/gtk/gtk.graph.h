@@ -88,6 +88,9 @@ gboolean rr_gtk_graph_shape_contains(rr_gtk_graph_shape_t shape,
 const rr_gtk_graph_port_t *rr_gtk_graph_threshold_ports(guint *count);
 /* Shared soundboard pin geometry for painting and pointer hit testing. */
 const rr_gtk_graph_port_t *rr_gtk_graph_soundboard_ports(guint *count);
+const rr_gtk_graph_port_t *rr_gtk_graph_utility_ports(char kind,guint *count);
+const rr_gtk_graph_port_t *rr_gtk_graph_find_port(const rr_gtk_graph_port_t *ports,
+   guint count,gboolean output,rr_gtk_graph_signal_t signal,unsigned ordinal);
 void rr_gtk_graph_typed_port_draw(cairo_t *cr, double x, double y,
                                   rr_gtk_graph_signal_t signal, gboolean output);
 
