@@ -2,6 +2,7 @@
 /* Server-owned, headless per-rig PCM routing policy and snapshot.
  * No GUI pointers or PTT authority are reachable through this graph. */
 #include "audio.routing.h"
+#include <librustyaxe/core.h>
 #include <glib.h>
 #include <string.h>
 #include <stdint.h>
