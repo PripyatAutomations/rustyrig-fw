@@ -1145,8 +1145,51 @@ static rrs_value_t *native_soundboard(rrs_vm_t *vm,int argc,
    return rrs_boolean(true); /* Enqueued; not an execution acknowledgement. */
 }
 
+/* Notes are user-owned, persistent objects shared across scripts and UI. */
+static rrs_value_t *native_note(rrs_vm_t *vm,int argc,
+   const rrs_value_t *const argv[],void *user) {
+   int action=GPOINTER_TO_INT(user);
+   if(argc<1 || argc>2 || rrs_value_type(argv[0])!=RRS_STRING ||
+      (argc==2 && rrs_value_type(argv[1])!=RRS_STRING) ||
+      (action==2 && argc!=2) || (action>=3 && argc!=1)) {
+      rrs_vm_raise(vm,"note.new(name[,text]), note.set(name,text), note.get(name), note.remove(name)");
+      return NULL;
+   }
+   const char *name=rrs_value_string(argv[0]);
+   if(!name || !*name || strlen(name)>252 || !g_utf8_validate(name,-1,NULL) ||
+      g_utf8_strlen(name,-1)>63 || strpbrk(name,"\r\n\t")) {
+      rrs_vm_raise(vm,"Note name must be a nonempty single line of at most 63 characters");
+      return NULL;
+   }
+   char *key=g_strdup_printf("ui.note.text.%s",name);
+   char *old=rrclient_database_setting_get(key);
+   rrs_value_t *result=NULL;
+   if(action==3) {
+      result=old?rrs_string(old):rrs_null();
+   } else if(action==4) {
+      result=rrs_boolean(old && rrclient_database_setting_delete(key));
+   } else if(action==1 && old) {
+      result=rrs_boolean(false);
+   } else if(action==2 && !old) {
+      result=rrs_boolean(false);
+   } else {
+      const char *body=argc==2?rrs_value_string(argv[1]):"";
+      if(!body || strlen(body)>65536 || !g_utf8_validate(body,-1,NULL)) {
+         rrs_vm_raise(vm,"Note text must be valid UTF-8, at most 64 KiB");
+      } else {
+         result=rrs_boolean(rrclient_database_setting_set(key,body));
+      }
+   }
+   g_free(old);
+   g_free(key);
+   return result;
+}
 static bool register_window_api(rrs_vm_t *vm) {
-   return rrs_vm_register_native(vm,"soundboard.info",native_soundboard_info,NULL) &&
+   return rrs_vm_register_native(vm,"note.new",native_note,GINT_TO_POINTER(1)) &&
+      rrs_vm_register_native(vm,"note.set",native_note,GINT_TO_POINTER(2)) &&
+      rrs_vm_register_native(vm,"note.get",native_note,GINT_TO_POINTER(3)) &&
+      rrs_vm_register_native(vm,"note.remove",native_note,GINT_TO_POINTER(4)) &&
+      rrs_vm_register_native(vm,"soundboard.info",native_soundboard_info,NULL) &&
       rrs_vm_register_native(vm,"soundboard.request",native_soundboard,NULL) &&
       rrs_vm_register_native(vm,"routing.logic.create",native_routing_logic,GINT_TO_POINTER(1)) &&
       rrs_vm_register_native(vm,"routing.logic.connect",native_routing_logic,GINT_TO_POINTER(2)) &&
