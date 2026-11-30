@@ -1335,13 +1335,14 @@ static void client_mic_pcm(const char *name, const void *samples, size_t len, vo
    }
 }
 
-/* The HQ mixer has a stable 48-kHz clock for its entire lifetime.
- * Hardware sinks may run at 44.1 or 48 kHz: the generated fwdsp
- * boundary resamples between the fixed PCM bus and device clock.
- * This permits live device-rate changes without rebuilding every
- * live SDR/effect/oscillator stream or losing graph connections. */
+/* Native playback uses the selected device clock where possible:
+ * 16k sources then need one SRC directly to 44.1 or 48k, not a redundant
+ * 16->48->44.1 chain. An already-running mixer keeps its immutable rate
+ * until recreated, even if the device preference is changed live. */
+static uint32_t audio_hq_device_rate(void);
 static uint32_t audio_hq_output_rate(void) {
-   return 48000;
+   return hq_engine?rr_audio_engine_sample_rate(hq_engine):
+      audio_hq_device_rate();
 }
 static uint32_t audio_hq_device_rate(void) {
    const char *rate=cfg_get("audio.playback-rate");
