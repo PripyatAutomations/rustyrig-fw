@@ -438,19 +438,36 @@ static void server_audio_modem_source(const char *name,const char *rig_alias,
    rr_server_rig_t *radio=rr_rig_registry_find_alias(rig.rigs,rig_alias);
    if(!radio) { return; }
    rr_audio_route_matrix_t plan;
-   if(!rrserver_audio_routing_plan_rig(rr_server_rig_id(radio),&plan) ||
-      !rr_audio_route_matrix_connected(&plan,
-         RR_AUDIO_ROUTE_SOURCE_AUX_PCM,RR_AUDIO_ROUTE_SINK_TRANSPORT)) {
+   if(!rrserver_audio_routing_plan_rig(rr_server_rig_id(radio),&plan)) {
       return;
    }
+   const bool to_network=rr_audio_route_matrix_connected(&plan,
+      RR_AUDIO_ROUTE_SOURCE_AUX_PCM,RR_AUDIO_ROUTE_SINK_TRANSPORT);
+   const bool to_playback=rr_audio_route_matrix_connected(&plan,
+      RR_AUDIO_ROUTE_SOURCE_AUX_PCM,RR_AUDIO_ROUTE_SINK_PLAYBACK);
+   if(!to_network && !to_playback) { return; }
+   /* A talker's active rig must never be fed back through an auxiliary
+    * decoder. This routing does not assert or acquire physical PTT. */
    if(whos_talking() && rig.ptt_rig==radio) { return; }
    g_mutex_lock(&server_audio_lock);
    rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
-   if(host && host->transport_mix) {
+   if(host) {
       char source[96];
       g_snprintf(source,sizeof(source),"modem.%s",name);
-      if(rr_audio_engine_add_stream(host->transport_mix,source)) {
+      if(to_network && host->transport_mix &&
+         rr_audio_engine_add_stream(host->transport_mix,source)) {
          rr_audio_engine_push(host->transport_mix,source,
+                              pcm,bytes/sizeof(int16_t));
+      }
+      /* Normal 16k PCM producer -> HQ playback engine. The existing
+       * per-producer FIR converts once, and the HQ device remains the only
+       * physical playback sink. Multiple independent modems may fan in. */
+      if(to_playback && host->tx_hq &&
+         rr_audio_engine_add_stream_format(host->tx_hq,source,
+            &(rr_pcm_stream_format_t){
+               .sample_rate_hz=16000,.channels=1,.format=RR_PCM_S16LE
+            })) {
+         rr_audio_engine_push(host->tx_hq,source,
                               pcm,bytes/sizeof(int16_t));
       }
    }
