@@ -142,7 +142,8 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       if(auto_rate) { rate=audio_hq_rate_hz(); }
       else if((r->kind=='M'||r->kind=='T'||r->kind=='R') &&
          (r->value==44100.f || r->value==48000.f)) { rate=(unsigned)r->value; }
-      if(!rate || (rate!=16000 && rate!=audio_hq_rate_hz())) {
+      if(!rate || (r->kind=='R' && rate!=16000 &&
+         rate!=audio_hq_rate_hz())) {
          /* A hidden second SRC from this output into the playback bus
           * would violate the single-conversion audio topology. */
          return;
@@ -603,7 +604,9 @@ void rr_audio_utility_publish(rr_audio_graph_t *graph) {
       if(!u->info.active) { continue; }
       char id[64];util_id(slot,id,sizeof(id));
       if(!rr_audio_graph_add_node(graph,id,RR_AG_PROCESSOR)) { continue; }
-      rr_audio_graph_set_input_policy(graph,id,u->mixer?RR_AG_INPUT_MIX:RR_AG_INPUT_PER_CHANNEL);
+      rr_audio_graph_set_input_policy(graph,id,
+         u->info.kind=='R'?RR_AG_INPUT_SINGLE:
+         u->mixer?RR_AG_INPUT_MIX:RR_AG_INPUT_PER_CHANNEL);
       rr_audio_graph_set_health(graph,id,RR_AG_HEALTHY);
       rr_audio_graph_set_route(graph,id,u->info.route);
    }
