@@ -815,7 +815,8 @@ void rr_audio_engine_gain(rr_audio_engine_t *e, unsigned channel, int percent) {
       return;
    }
    g_mutex_lock(&e->lock);
-   e->gain[channel] = CLAMP(percent, 0, 100);
+   /* Server route gains allow 0..200%; retain the same range in the shared mixer. */
+   e->gain[channel] = CLAMP(percent, 0, 200);
    g_mutex_unlock(&e->lock);
 }
 
