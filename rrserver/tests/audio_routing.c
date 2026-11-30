@@ -79,6 +79,7 @@ int main(void) {
    assert(rrserver_audio_routing_parse(rrserver_audio_routing_default(),
                                        &state,error,sizeof(error)));
    assert(state.remote_rx && state.serial_rx);
+   assert(state.capture_to_rx && state.tx_playback);
    assert(state.remote_gain_percent==100 && state.serial_gain_percent==100);
    rr_audio_route_topology_t graph;
    assert(rr_audio_route_topology(&state,&graph));
@@ -249,9 +250,11 @@ int main(void) {
    assert(rrserver_audio_routing_load(false)==RR_SRV_AUDIO_ROUTE_DEFAULT);
    rrserver_audio_route_t first_boot=rrserver_audio_routing_current();
    assert(!first_boot.remote_rx && !first_boot.serial_rx);
+   assert(!first_boot.capture_to_rx && !first_boot.tx_playback);
    assert(rrserver_audio_routing_load(true)==RR_SRV_AUDIO_ROUTE_DEFAULT);
    first_boot=rrserver_audio_routing_current();
    assert(first_boot.remote_rx && first_boot.serial_rx);
+   assert(first_boot.capture_to_rx && first_boot.tx_playback);
 #endif
    char snapshot[256];
    assert(rr_audio_route_format(&state,snapshot,sizeof(snapshot)));
