@@ -419,9 +419,11 @@ rr_audio_route_rig_t *rr_audio_route_document_ensure(rr_audio_route_document_t *
 rr_audio_route_state_t rr_audio_route_document_state(
    const rr_audio_route_document_t *doc,const char *rig_uuid) {
    if(!doc) {
-      rr_audio_route_document_t defaults;
-      rr_audio_route_document_init(&defaults);
-      return defaults.defaults;
+      return (rr_audio_route_state_t){
+         .remote_rx=true,.serial_rx=true,
+         .capture_to_rx=true,.tx_playback=true,
+         .remote_gain_percent=100,.serial_gain_percent=100
+      };
    }
    if(rig_uuid) {
       for(unsigned i=0;i<doc->rig_count;i++) {
