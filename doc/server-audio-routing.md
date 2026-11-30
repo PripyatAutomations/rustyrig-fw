@@ -235,6 +235,12 @@ audio.playback-left-channel=4
 audio.playback-right-channel=5
 ```
 
+The client primary playback worker accepts the analogous global settings
+`audio.playback-channels`, `audio.playback-left-channel`, and
+`audio.playback-right-channel` when `audio.pipeline-mode=generated`.
+Both client and server pass native interleaved surround PCM to fwdsp,
+preserving the explicit positions instead of forcing a stereo fallback.
+
 Channel indexes are **zero-based** and follow canonical GStreamer positions:
 stereo 0=FL, 1=FR; 4-channel 0=FL, 1=FR, 2=RL, 3=RR;
 6-channel 0=FL, 1=FR, 2=FC, 3=LFE, 4=RL, 5=RR;
