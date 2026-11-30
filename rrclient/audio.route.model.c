@@ -436,11 +436,33 @@ static bool document_state_valid(const rr_audio_route_state_t *state) {
    return state && state->remote_gain_percent<=200 &&
       state->serial_gain_percent<=200;
 }
+static bool document_device_valid(const char *device) {
+   if(!device || strlen(device)>255 ||
+      !g_utf8_validate(device,-1,NULL) ||
+      !strcmp(device,"none")) { return false; }
+   for(const unsigned char *p=(const unsigned char *)device;*p;p++) {
+      if(*p<32 || *p==127) { return false; }
+   }
+   return true;
+}
+static bool document_read_device(GKeyFile *kf,const char *group,
+                                 const char *key,char dest[256]) {
+   if(!g_key_file_has_key(kf,group,key,NULL)) {
+      dest[0]=0;
+      return true;
+   }
+   gchar *value=g_key_file_get_string(kf,group,key,NULL);
+   bool valid=document_device_valid(value);
+   if(valid) { g_strlcpy(dest,value,256); }
+   g_free(value);
+   return valid;
+}
 static bool document_keys_valid(GKeyFile *kf,const char *group,
                                  bool root) {
    static const char *allowed[]={
       "rig_rx_remote_rx","rig_rx_serial_rx","capture_to_rx",
-      "tx_playback","remote_gain_percent","serial_gain_percent"
+      "tx_playback","remote_gain_percent","serial_gain_percent",
+      "capture_device","playback_device"
    };
    GError *error=NULL;
    gsize count=0;
@@ -518,6 +540,17 @@ char *rr_audio_route_document_format(const rr_audio_route_document_t *doc) {
       char group[80];
       g_snprintf(group,sizeof(group),"rig.%s",rig->uuid);
       document_write_state(kf,group,&rig->state);
+      if(!document_device_valid(rig->capture_device) ||
+         !document_device_valid(rig->playback_device)) {
+         valid=false;
+         break;
+      }
+      if(rig->capture_device[0]) {
+         g_key_file_set_string(kf,group,"capture_device",rig->capture_device);
+      }
+      if(rig->playback_device[0]) {
+         g_key_file_set_string(kf,group,"playback_device",rig->playback_device);
+      }
       for(unsigned p=0;p<RR_AUDIO_ROUTE_RIG_BLOCKS;p++) {
          if(!rig->placed[p]) { continue; }
          if(!isfinite(rig->x[p]) || !isfinite(rig->y[p]) ||
@@ -571,7 +604,11 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
             !document_uuid_valid(group+4) ||
             !document_keys_valid(kf,group,false)) { ok=false;break; }
          rr_audio_route_rig_t *rig=rr_audio_route_document_ensure(staged,group+4);
-         if(!rig || !document_read_state(kf,group,&rig->state)) {
+         if(!rig || !document_read_state(kf,group,&rig->state) ||
+            !document_read_device(kf,group,"capture_device",
+                                  rig->capture_device) ||
+            !document_read_device(kf,group,"playback_device",
+                                  rig->playback_device)) {
             ok=false;
             break;
          }
