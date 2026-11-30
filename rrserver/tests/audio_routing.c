@@ -24,6 +24,13 @@ int main(void) {
    assert(validated);
    assert(rr_audio_graph_node_count(validated)==5);
    assert(rr_audio_graph_link_count(validated)==4);
+   rr_audio_graph_snapshot_t *validated_view=g_new0(rr_audio_graph_snapshot_t,1);
+   assert(rr_audio_graph_snapshot(validated,validated_view));
+   for(unsigned i=0;i<validated_view->node_count;i++) {
+      assert(validated_view->nodes[i].rate_hz==16000);
+      assert(!validated_view->nodes[i].resampling);
+   }
+   g_free(validated_view);
    rr_audio_graph_free(validated);
    assert(!strcmp(graph.nodes[0].id,"rig.rx"));
    assert(graph.edges[0].src==0 && graph.edges[0].dst==1);
