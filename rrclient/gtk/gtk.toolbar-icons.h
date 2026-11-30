@@ -16,10 +16,22 @@ static const rr_icon_asset rr_icon_assets[]={
    {"fullscreen", "<path d=\"M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6M3 3l6 6m12-6-6 6m6 12-6-6M3 21l6-6\"/>"},
    {"help", "<path d=\"M12 5C9 2 5 2 2 3v16c4-1 7 0 10 2 3-2 6-3 10-2V3c-3-1-7-1-10 2v16\"/>"},
    {"disconnect", "<path d=\"M8 2v6m8-6v6M5 8h14v3a7 7 0 0 1-7 7v4M5 11a7 7 0 0 0 7 7\"/>"},
+   {"recordings", "<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"4.5\" fill=\"black\"/>"},
+   {"scripts", "<path d=\"M8 5l-6 7 6 7m8-14 6 7-6 7M14 3l-4 18\"/>"},
+   {"routing", "<rect x=\"2\" y=\"3\" width=\"6\" height=\"6\" rx=\"1\"/><rect x=\"16\" y=\"15\" width=\"6\" height=\"6\" rx=\"1\"/><path d=\"M8 6h5a3 3 0 0 1 3 3v3a3 3 0 0 0 3 3M5 9v7a2 2 0 0 0 2 2h9\"/>"},
+   {"admin", "<path d=\"M12 2l9 4v6c0 5-5 8-9 10-4-2-9-5-9-10V6zM8 12l3 3 5-6\"/>"},
+   {"volume", "<path d=\"M3 9h4l5-5v16l-5-5H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14\"/>"},
+   {"minimize", "<path d=\"M5 18h14\"/>"},
+   {"close", "<path d=\"M5 5l14 14M19 5L5 19\"/>"},
+   {"rollup", "<path d=\"M5 15l7-7 7 7\"/>"},
+   {"rolldown", "<path d=\"M5 9l7 7 7-7\"/>"},
+   {"menu", "<circle cx=\"5\" cy=\"12\" r=\"1.5\" fill=\"black\"/><circle cx=\"12\" cy=\"12\" r=\"1.5\" fill=\"black\"/><circle cx=\"19\" cy=\"12\" r=\"1.5\" fill=\"black\"/>"},
 };
 /* Render SVG alpha in the current theme foreground, including state changes. */
 static gboolean rr_icon_draw(GtkWidget *w,cairo_t *cr,gpointer data) {
-   const char *name=data,*body=NULL;
+   (void)data;
+   const char *name=g_object_get_data(G_OBJECT(w),"rr-icon-name"),*body=NULL;
+   if(!name) { return FALSE; }
    for(guint i=0;i<G_N_ELEMENTS(rr_icon_assets);i++) {
       if(!strcmp(name,rr_icon_assets[i].name)) { body=rr_icon_assets[i].svg; break; }
    }
@@ -55,7 +67,20 @@ static gboolean rr_icon_draw(GtkWidget *w,cairo_t *cr,gpointer data) {
 static inline GtkWidget *rr_icon_new(const char *name) {
    GtkWidget *w=gtk_drawing_area_new();
    gtk_widget_set_size_request(w,20,20);
-   g_signal_connect(w,"draw",G_CALLBACK(rr_icon_draw),(gpointer)name);
+   g_object_set_data_full(G_OBJECT(w),"rr-icon-name",g_strdup(name),g_free);
+   g_signal_connect(w,"draw",G_CALLBACK(rr_icon_draw),NULL);
    return w;
+}
+static inline void rr_icon_set(GtkWidget *w,const char *name) {
+   if(!w) { return; }
+   g_object_set_data_full(G_OBJECT(w),"rr-icon-name",g_strdup(name),g_free);
+   gtk_widget_queue_draw(w);
+}
+static inline GtkWidget *rr_icon_button(const char *name) {
+   GtkWidget *button=gtk_button_new();
+   GtkWidget *image=rr_icon_new(name);
+   gtk_button_set_image(GTK_BUTTON(button),image);
+   gtk_button_set_always_show_image(GTK_BUTTON(button),TRUE);
+   return button;
 }
 #endif
