@@ -397,7 +397,7 @@ guint rrscript_timer_schedule(guint milliseconds,bool repeat,
                               GSourceFunc fire,gpointer user,
                               GDestroyNotify destroy) {
    (void)repeat;
-   if(milliseconds<100u || milliseconds>86400000u || !fire) { return 0; }
+   if(milliseconds<100u || milliseconds>1209600000u || !fire) { return 0; }
    return g_timeout_add_full(G_PRIORITY_DEFAULT,milliseconds,
                              fire,user,destroy);
 }
