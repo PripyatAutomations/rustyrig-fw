@@ -110,6 +110,53 @@ bool rr_audio_route_topology(const rr_audio_route_state_t *state,
    }
    return true;
 }
+/* Compile executable RX sink paths from the same topology the
+ * editor renders and rr_audio_graph validates. The first execution stage
+ * supports an optional gain processor between rig RX and each sink. */
+bool rr_audio_route_compile_execution(const rr_audio_route_state_t *state,
+                                       rr_audio_route_execution_t *out) {
+   if(!state || !out) { return false; }
+   rr_audio_route_topology_t graph;
+   if(!rr_audio_route_topology(state,&graph)) { return false; }
+   rr_audio_route_execution_t result={0};
+   const char *sinks[]={"remote.rx","serial.rx"};
+   for(unsigned sink=0;sink<G_N_ELEMENTS(sinks);sink++) {
+      unsigned sink_index=graph.node_count;
+      for(unsigned i=0;i<graph.node_count;i++) {
+         if(!strcmp(graph.nodes[i].id,sinks[sink])) {
+            sink_index=i;
+            break;
+         }
+      }
+      if(sink_index==graph.node_count) { return false; }
+      for(unsigned e=0;e<graph.edge_count;e++) {
+         if(graph.edges[e].dst!=sink_index) { continue; }
+         unsigned gain_index=graph.edges[e].src;
+         if(gain_index>=graph.node_count ||
+            strcmp(graph.nodes[gain_index].kind,"gain")) { return false; }
+         bool fed=false;
+         for(unsigned j=0;j<graph.edge_count;j++) {
+            if(graph.edges[j].src==0 && graph.edges[j].dst==gain_index) {
+               fed=true;
+               break;
+            }
+         }
+         if(!fed) { return false; }
+         if(sink==0) {
+            result.remote_rx=true;
+            result.remote_gain_percent=graph.nodes[gain_index].gain_percent;
+         } else {
+            result.serial_rx=true;
+            result.serial_gain_percent=graph.nodes[gain_index].gain_percent;
+         }
+      }
+   }
+   /* Preserve gain settings on disconnected branches for later reconnection. */
+   if(!result.remote_rx) { result.remote_gain_percent=state->remote_gain_percent; }
+   if(!result.serial_rx) { result.serial_gain_percent=state->serial_gain_percent; }
+   *out=result;
+   return true;
+}
 rr_audio_graph_t *rr_audio_route_graph_create(const rr_audio_route_state_t *state) {
    rr_audio_route_topology_t topology;
    if(!rr_audio_route_topology(state,&topology)) { return NULL; }
