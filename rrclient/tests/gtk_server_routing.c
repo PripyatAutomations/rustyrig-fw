@@ -354,8 +354,39 @@ int main(void) {
    /* Exercise the existing server Pulse discovery protocol feeding the
     * same canvas's device picker and serialized rig configuration. */
    audio_devices_pending=TRUE;
-   dict *device=dict_new();
+   /* A duplex physical card is one chooser entry, including its actual
+    * multichannel profile, capture pins and playback channel map. */
+   audio_device_rows=gtk_box_new(GTK_ORIENTATION_VERTICAL,6);
+   dict *card=dict_new();
    assert(audio_devices_result("begin",NULL,"node-a"));
+   dict_add(card,"kind","card");
+   dict_add(card,"card_index","7");
+   dict_add(card,"name","alsa_card.usb-test");
+   dict_add(card,"description","Test full-duplex sound card");
+   dict_add(card,"active_profile","output:analog-stereo");
+   dict_add(card,"saved_profile","output:analog-surround-51");
+   dict_add(card,"selected","false");
+   assert(audio_devices_result("row",card,"node-a"));
+   dict_free(card);
+   card=dict_new();
+   dict_add(card,"kind","profile");
+   dict_add(card,"card_index","7");
+   dict_add(card,"name","output:analog-stereo");
+   dict_add(card,"description","Stereo");
+   assert(audio_devices_result("row",card,"node-a"));
+   dict_free(card);
+   card=dict_new();
+   dict_add(card,"kind","profile");
+   dict_add(card,"card_index","7");
+   dict_add(card,"name","output:analog-surround-51");
+   dict_add(card,"description","5.1 surround");
+   assert(audio_devices_result("row",card,"node-a"));
+   dict_free(card);
+   assert(audio_cards && audio_cards->len==1);
+   assert(audio_cards->len==1 &&
+      ((server_pulse_card_t *)g_ptr_array_index(audio_cards,0))
+      ->profiles->len==2);
+   dict *device=dict_new();
    dict_add(device,"direction","capture");
    dict_add(device,"name","alsa_input.test_rig");
    dict_add(device,"description","Rig sound input");
@@ -366,6 +397,19 @@ int main(void) {
    assert(audio_devices_result("end",device,"node-a"));
    dict_free(device);
    assert(audio_devices_ready && audio_capture_devices->len==1);
+   GList *card_rows=gtk_container_get_children(GTK_CONTAINER(audio_device_rows));
+   GtkWidget *card_frame=card_rows->data;
+   GtkWidget *card_check=g_object_get_data(G_OBJECT(card_frame),"pa-check");
+   GtkWidget *card_mode=g_object_get_data(G_OBJECT(card_frame),"pa-mode");
+   assert(card_check && card_mode);
+   assert(!gtk_widget_get_sensitive(card_mode));
+   assert(!strcmp(gtk_combo_box_get_active_id(GTK_COMBO_BOX(card_mode)),
+                  "output:analog-surround-51"));
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(card_check),TRUE);
+   assert(gtk_widget_get_sensitive(card_mode));
+   g_list_free(card_rows);
+   gtk_widget_destroy(audio_device_rows);
+   audio_device_rows=NULL;
    g_strlcpy(rig->capture_device,"alsa_input.test_rig",
              sizeof(rig->capture_device));
    audio_dirty=TRUE;
