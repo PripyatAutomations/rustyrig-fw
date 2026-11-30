@@ -33,6 +33,8 @@ bool rr_audio_route_compile_matrix(const rr_audio_route_state_t *state,
       state->tx_playback;
    out->enabled[RR_AUDIO_ROUTE_SOURCE_AUX_PCM][RR_AUDIO_ROUTE_SINK_TRANSPORT]=
       state->aux_to_transport;
+   out->enabled[RR_AUDIO_ROUTE_SOURCE_AUX_PCM][RR_AUDIO_ROUTE_SINK_PLAYBACK]=
+      state->aux_to_playback;
    out->gain[RR_AUDIO_ROUTE_SINK_TRANSPORT]=state->remote_gain_percent;
    out->gain[RR_AUDIO_ROUTE_SINK_AUX_PCM]=state->serial_gain_percent;
    out->gain[RR_AUDIO_ROUTE_SINK_PLAYBACK]=100;
@@ -331,6 +333,9 @@ rr_audio_graph_t *rr_audio_route_fabric_create_rate(
    if(routes.enabled[RR_AUDIO_ROUTE_SOURCE_AUX_PCM][RR_AUDIO_ROUTE_SINK_TRANSPORT]) {
       ROUTE_EDGE("aux.pcm.out","transport.pcm.in");
    }
+   if(routes.enabled[RR_AUDIO_ROUTE_SOURCE_AUX_PCM][RR_AUDIO_ROUTE_SINK_PLAYBACK]) {
+      ROUTE_EDGE("aux.pcm.out","playback.mix.16");
+   }
    if(routes.enabled[RR_AUDIO_ROUTE_SOURCE_TRANSPORT][RR_AUDIO_ROUTE_SINK_AUX_PCM]) {
       ROUTE_EDGE("transport.pcm.out","aux.pcm.in");
    }
@@ -338,7 +343,7 @@ rr_audio_graph_t *rr_audio_route_fabric_create_rate(
       ROUTE_EDGE("transport.pcm.out","playback.mix.16");
    }
    if(valid && ((state->capture_to_rx && state->capture_monitor) ||
-                state->tx_playback)) {
+                state->tx_playback || state->aux_to_playback)) {
       ROUTE_EDGE("playback.mix.16","playback.src.hq");
       ROUTE_EDGE("playback.src.hq","playback.pcm.in");
    }
@@ -625,7 +630,8 @@ static bool document_keys_valid(GKeyFile *kf,const char *group,
       "rig_rx_remote_rx","rig_rx_serial_rx","capture_to_rx",
       "tx_playback","remote_gain_percent","serial_gain_percent",
       "capture_device","playback_device","talkback_to_codec",
-      "talkback_to_serial","capture_monitor","aux_to_transport"
+      "talkback_to_serial","capture_monitor","aux_to_transport",
+      "aux_to_playback"
    };
    GError *error=NULL;
    gsize count=0;
@@ -682,11 +688,19 @@ static bool document_read_state(GKeyFile *file,const char *group,
                                               "aux_to_transport",&e);
       if(e) { g_clear_error(&e);return false; }
    }
+   bool aux_to_playback=false;
+   if(version>=4 &&
+      g_key_file_has_key(file,group,"aux_to_playback",NULL)) {
+      aux_to_playback=g_key_file_get_boolean(file,group,
+                                             "aux_to_playback",&e);
+      if(e) { g_clear_error(&e);return false; }
+   }
    *state=(rr_audio_route_state_t){
       .remote_rx=values[0],.serial_rx=values[1],
       .capture_to_rx=values[2],.tx_playback=values[3],
       .talkback_to_codec=values[4],.talkback_to_serial=values[5],
       .capture_monitor=values[6],.aux_to_transport=aux_to_transport,
+      .aux_to_playback=aux_to_playback,
       .remote_gain_percent=(unsigned)levels[0],
       .serial_gain_percent=(unsigned)levels[1]
    };
@@ -706,6 +720,8 @@ static void document_write_state(GKeyFile *file,const char *group,
                           state->capture_monitor);
    g_key_file_set_boolean(file,group,"aux_to_transport",
                           state->aux_to_transport);
+   g_key_file_set_boolean(file,group,"aux_to_playback",
+                          state->aux_to_playback);
    g_key_file_set_integer(file,group,"remote_gain_percent",
                           (int)state->remote_gain_percent);
    g_key_file_set_integer(file,group,"serial_gain_percent",
