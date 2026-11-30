@@ -352,7 +352,8 @@ static void server_audio_tx_hq_output(const int16_t *stereo,size_t frames,
    int16_t interleaved[960u*RR_AUDIO_MAX_DEVICE_CHANNELS];
    const void *device_pcm=stereo;
    size_t channels=host->playback_channels?host->playback_channels:2u;
-   if(channels!=2) {
+   if(channels!=2 || host->playback_left_channel!=0 ||
+      host->playback_right_channel!=1) {
       const rr_audio_channel_edge_t edges[]={
          {.pcm=stereo,.source_channels=2,.source_channel=0,
           .sink_channel=host->playback_left_channel,.gain_percent=100},
