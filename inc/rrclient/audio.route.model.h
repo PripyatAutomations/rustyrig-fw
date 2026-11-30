@@ -85,6 +85,24 @@ typedef struct {
    char rig_uuid[64],name[96];
    bool network,playback;
 } rr_audio_route_modem_t;
+/* Independent physical output nodes in the server/client routing document.
+ * A node is a selected Pulse/PipeWire sink, not a transport or rig.
+ * Source edges refer to one rig's HQ mixer L/R lane. No implicit PTT. */
+#define RR_AUDIO_ROUTE_MAX_SINKS 32u
+#define RR_AUDIO_ROUTE_MAX_SINK_EDGES 256u
+typedef struct {
+   char name[256];
+   unsigned sample_rate_hz; /* 44100 / 48000 */
+   unsigned channels;       /* 2,4,6,8 physical lanes */
+   double x,y;
+} rr_audio_route_sink_node_t;
+typedef struct {
+   char rig_uuid[64];
+   unsigned source_channel; /* Existing HQ mixer L/R = 0/1 */
+   unsigned sink_index;     /* Stable index into document sinks */
+   unsigned sink_channel;   /* Physical channel index */
+   unsigned gain_percent;   /* 0..200 */
+} rr_audio_route_sink_edge_t;
 typedef struct {
    rr_audio_route_state_t defaults;
    unsigned rig_count;
@@ -93,6 +111,9 @@ typedef struct {
     * ordinary per-rig aux route policy remains authoritative. */
    unsigned modem_count;
    rr_audio_route_modem_t modems[RR_AUDIO_ROUTE_MAX_MODEMS];
+   unsigned sink_count,sink_edge_count;
+   rr_audio_route_sink_node_t sinks[RR_AUDIO_ROUTE_MAX_SINKS];
+   rr_audio_route_sink_edge_t sink_edges[RR_AUDIO_ROUTE_MAX_SINK_EDGES];
 } rr_audio_route_document_t;
 /* Name is the serial/PCM worker name, not its display label or an fd.
  * This never conveys permission for PTT or physical rig transmission. */
