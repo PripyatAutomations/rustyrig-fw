@@ -2066,7 +2066,7 @@ static gboolean routing_graph_scroll(GtkWidget *widget, GdkEventScroll *event, g
    double aw = MAX(1, gtk_widget_get_allocated_width(widget));
    double ah = MAX(1, gtk_widget_get_allocated_height(widget));
    double fit = MIN(aw / w, ah / h);
-   double next_scale = MAX(.01, MAX(.80, fit) * graph_zoom * graph_wheel_zoom);
+   double next_scale = MAX(.01, MAX(.80 * gtk_ui_geometry_scale(), fit) * graph_zoom * graph_wheel_zoom);
    graph_pan_x = px - before_x * next_scale;
    graph_pan_y = py - before_y * next_scale;
    routing_pan_clamp_left();
@@ -3011,7 +3011,7 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
 
    /* Keep pointer coordinates stable throughout a block drag; changes to layout bounds must not rescale the canvas mid-gesture. */
    if (graph_node_drag < 0 && routing_control_drag_index < 0) {
-      graph_scale = MAX(0.01, MAX(.80, fit) * graph_zoom * graph_wheel_zoom);
+      graph_scale = MAX(0.01, MAX(.80 * gtk_ui_geometry_scale(), fit) * graph_zoom * graph_wheel_zoom);
       graph_offset_x = MIN(0.,graph_pan_x);
       graph_offset_y = MIN(0.,graph_pan_y);
    }
