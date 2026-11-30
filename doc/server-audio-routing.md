@@ -211,3 +211,26 @@ visual grouping as arbitrary editable cables:** general-purpose graph edge
 execution, mixer insertion, codec-to-codec routing, and permission-checked TX
 rewiring still require the next graph executor stage. No separate codec
 manager, device instance, or implied PTT action has been introduced.
+
+
+## General-purpose routing and timer blocks
+
+Server Routing is the server-owned counterpart of the client Routing editor,
+not an RX-only radio graph. The shared GTK renderer is already used, but the
+server still exposes only its bounded executable RX policy; a general block
+catalog and edit protocol remain to be implemented.
+
+**Reuse existing RustyScript timers** from `rrscript/host.c`:
+`timer.after(id, milliseconds)`, `timer.every(id, milliseconds)`, and
+`timer.cancel(id)`. Both rrclient and rrserver open the same RustyScript
+host; graph timer blocks should be host-owned script instances, not a second
+timer implementation or a GTK timeout. Existing timers emit `ui.timer`
+events and currently accept 100..86400000 ms.
+
+Requested graph adapters: delayed one-shot pulse, sustained duration
+with end/stop signal, local time-of-day pulse, and dawn/dusk +/- offset.
+Extend the existing RustyScript timer host for calendar scheduling, timezone
+and location-aware solar events; do not fabricate a solar event when location
+is missing. Persist graph configuration separately from timer worker state,
+and enforce server permissions for any connected hardware action (such as
+shack lights). Never let a timer edge implicitly grant PTT authority.
