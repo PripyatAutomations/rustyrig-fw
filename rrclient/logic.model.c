@@ -44,6 +44,9 @@ static void logic_timer_emit(gate_view_t *block) {
    }
    block->timer_pulse_source=rrscript_timer_schedule(100,FALSE,
       logic_timer_pulse_end,g_strdup(block->id),g_free);
+   if(!block->timer_pulse_source) {
+      rr_control_graph_source_set(rr_logic_model,block->id,true,false);
+   }
 }
 static gboolean logic_timer_tick(gpointer user) {
    const char *id=user;
