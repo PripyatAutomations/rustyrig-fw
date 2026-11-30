@@ -734,7 +734,9 @@ static bool document_keys_valid(GKeyFile *kf,const char *group,
    static const char *allowed[]={
       "rig_rx_remote_rx","rig_rx_serial_rx","capture_to_rx",
       "tx_playback","remote_gain_percent","serial_gain_percent",
-      "capture_device","playback_device","talkback_to_codec",
+      "capture_device","playback_device","playback_channels",
+      "playback_left_channel","playback_right_channel",
+      "talkback_to_codec",
       "talkback_to_serial","capture_monitor","aux_to_transport",
       "aux_to_playback"
    };
@@ -850,6 +852,22 @@ char *rr_audio_route_document_format(const rr_audio_route_document_t *doc) {
          !document_device_valid(rig->playback_device)) {
          valid=false;
          break;
+      }
+      if(rig->playback_channels &&
+         ((rig->playback_channels!=2 && rig->playback_channels!=4 &&
+           rig->playback_channels!=6 && rig->playback_channels!=8) ||
+          rig->playback_left_channel>=rig->playback_channels ||
+          rig->playback_right_channel>=rig->playback_channels)) {
+         valid=false;
+         break;
+      }
+      if(rig->playback_channels) {
+         g_key_file_set_integer(kf,group,"playback_channels",
+                                (int)rig->playback_channels);
+         g_key_file_set_integer(kf,group,"playback_left_channel",
+                                (int)rig->playback_left_channel);
+         g_key_file_set_integer(kf,group,"playback_right_channel",
+                                (int)rig->playback_right_channel);
       }
       if(rig->capture_device[0]) {
          g_key_file_set_string(kf,group,"capture_device",rig->capture_device);
@@ -997,6 +1015,39 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
                                   rig->playback_device)) {
             ok=false;
             break;
+         }
+         const gboolean layout=g_key_file_has_key(kf,group,
+                                                  "playback_channels",NULL);
+         const gboolean left=g_key_file_has_key(kf,group,
+                                               "playback_left_channel",NULL);
+         const gboolean right=g_key_file_has_key(kf,group,
+                                                "playback_right_channel",NULL);
+         if(left!=layout || right!=layout) {
+            ok=false;
+            break;
+         }
+         if(layout) {
+            gint channels=g_key_file_get_integer(kf,group,
+                                                 "playback_channels",&e);
+            gint channel_left=0,channel_right=0;
+            if(!e) {
+               channel_left=g_key_file_get_integer(kf,group,
+                                                   "playback_left_channel",&e);
+            }
+            if(!e) {
+               channel_right=g_key_file_get_integer(kf,group,
+                                                    "playback_right_channel",&e);
+            }
+            if(e || (channels!=2 && channels!=4 && channels!=6 &&
+                     channels!=8) || channel_left<0 || channel_right<0 ||
+               channel_left>=channels || channel_right>=channels) {
+               g_clear_error(&e);
+               ok=false;
+               break;
+            }
+            rig->playback_channels=(unsigned)channels;
+            rig->playback_left_channel=(unsigned)channel_left;
+            rig->playback_right_channel=(unsigned)channel_right;
          }
       }
       g_strfreev(groups);
