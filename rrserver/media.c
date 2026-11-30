@@ -321,10 +321,6 @@ static rr_server_audio_host_t *server_audio_host_get_locked(rr_server_rig_t *rad
                                            server_audio_rx_hq_output,host);
       host->tx_hq=rr_audio_engine_new_rate(host->hq_rate,
                                            server_audio_tx_hq_output,host);
-      /* A physical playback device needs a continuous 44.1/48k clock.
-       * Network codec buses remain activity-driven to avoid silence packets.
-       * No PTT is asserted by sending silent playback frames. */
-      rr_audio_engine_set_idle_output(host->tx_hq,true);
       const rr_pcm_stream_format_t capture={
          .sample_rate_hz=host->hq_rate,.channels=2,.format=RR_PCM_S16LE
       };
@@ -535,6 +531,9 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
       if(host) {
          host->tx_native=true;
          g_strlcpy(host->tx_endpoint,tx,sizeof(host->tx_endpoint));
+         /* Only an actual native sound-card playback endpoint needs a
+          * continuous silent device clock. Codec and legacy paths do not. */
+         rr_audio_engine_set_idle_output(host->tx_hq,true);
          g_mutex_lock(&host->sink_lock);
          host->sink_fd=fwdsp_processor_dup_input(tx);
          g_mutex_unlock(&host->sink_lock);
