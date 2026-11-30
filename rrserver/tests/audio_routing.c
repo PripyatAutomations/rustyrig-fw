@@ -130,6 +130,18 @@ int main(void) {
    rr_audio_graph_free(fabric);
    state.talkback_to_serial=false;
    state.capture_monitor=false;
+   state.aux_to_transport=true;
+   assert(rr_audio_route_compile_matrix(&state,&matrix));
+   assert(rr_audio_route_matrix_connected(&matrix,
+      RR_AUDIO_ROUTE_SOURCE_AUX_PCM,RR_AUDIO_ROUTE_SINK_TRANSPORT));
+   fabric=rr_audio_route_fabric_create_rate(&state,48000);
+   assert(fabric);
+   rr_audio_graph_free(fabric);
+   state.talkback_to_serial=true;
+   assert(!rr_audio_route_compile_matrix(&state,&matrix));
+   assert(!rr_audio_route_fabric_create_rate(&state,48000));
+   state.talkback_to_serial=false;
+   state.aux_to_transport=false;
    rr_audio_route_topology_t graph;
    assert(rr_audio_route_topology(&state,&graph));
    assert(graph.node_count==5 && graph.edge_count==4);
