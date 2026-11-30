@@ -9,7 +9,33 @@
 typedef struct {
    bool remote_rx,serial_rx;
    unsigned remote_gain_percent,serial_gain_percent;
+   /* Physical device capture and authorized decoded-talker playback.
+    * A TX audio connection never grants PTT or a transmitter privilege. */
+   bool capture_to_rx,tx_playback;
 } rr_audio_route_state_t;
+/* Version-3 server routing: one executable policy and layout per rig.
+ * Existing v1/v2 snapshots remain readable as shared defaults. */
+#define RR_AUDIO_ROUTE_MAX_RIGS 128u
+#define RR_AUDIO_ROUTE_RIG_BLOCKS 12u
+typedef struct {
+   char uuid[64];
+   rr_audio_route_state_t state;
+   double x[RR_AUDIO_ROUTE_RIG_BLOCKS],y[RR_AUDIO_ROUTE_RIG_BLOCKS];
+   bool placed[RR_AUDIO_ROUTE_RIG_BLOCKS];
+} rr_audio_route_rig_t;
+typedef struct {
+   rr_audio_route_state_t defaults;
+   unsigned rig_count;
+   rr_audio_route_rig_t rigs[RR_AUDIO_ROUTE_MAX_RIGS];
+} rr_audio_route_document_t;
+void rr_audio_route_document_init(rr_audio_route_document_t *doc);
+rr_audio_route_rig_t *rr_audio_route_document_ensure(rr_audio_route_document_t *doc,
+                                                     const char *rig_uuid);
+rr_audio_route_state_t rr_audio_route_document_state(
+   const rr_audio_route_document_t *doc,const char *rig_uuid);
+bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *out,
+                                    char *error,size_t error_size);
+char *rr_audio_route_document_format(const rr_audio_route_document_t *doc);
 typedef enum {
    RR_AUDIO_ROUTE_PORT_PCM,RR_AUDIO_ROUTE_PORT_NUMBER,RR_AUDIO_ROUTE_PORT_BOOLEAN
 } rr_audio_route_signal_t;
