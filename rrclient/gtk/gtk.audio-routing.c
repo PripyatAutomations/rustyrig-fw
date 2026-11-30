@@ -7014,6 +7014,54 @@ static gboolean routing_graph_tooltip(GtkWidget *widget, gint px, gint py, gbool
       if (x < nx || x > nx + RR_GTK_GRAPH_NODE_W || y < ny || y > ny + RR_GTK_GRAPH_NODE_H) {
          continue;
       }
+      /* Socket inspection precedes block inspection, so hovering a pin
+       * always reveals its role rather than only generic node statistics. */
+      unsigned utility_slot=0;char utility_tail=0;
+      rr_audio_utility_info_t utility;
+      if(sscanf(n->id,"proc.utility.%u%c",&utility_slot,&utility_tail)==1 &&
+         rr_audio_utility_get(utility_slot,&utility)) {
+         guint port_count=0;
+         const rr_gtk_graph_port_t *ports=
+            rr_gtk_graph_utility_ports(utility.kind,&port_count);
+         for(guint p=0;p<port_count;p++) {
+            const rr_gtk_graph_port_t *pin=&ports[p];
+            if(hypot(x-nx-pin->x,y-ny-pin->y)>routing_pin_radius()+2.) {
+               continue;
+            }
+            const char *signal=pin->signal==RR_GTK_GRAPH_SIGNAL_AUDIO?
+               "PCM audio":pin->signal==RR_GTK_GRAPH_SIGNAL_NUMBER?
+               "Numeric control":"Boolean control";
+            const char *direction=pin->output?"Output":"Input";
+            const char *source=utility.source_a;
+            char live[140]="";
+            if(utility.kind=='R' && !pin->output) {
+               char connected[64]="";
+               if(rr_audio_utility_input(utility_slot,connected,sizeof(connected))) {
+                  source=connected;
+               }
+            }
+            if(utility.kind=='V' &&
+               (pin->signal==RR_GTK_GRAPH_SIGNAL_BOOLEAN ||
+                (pin->output && pin->signal==RR_GTK_GRAPH_SIGNAL_NUMBER))) {
+               g_snprintf(live,sizeof(live),"\nCOS: %s; speech score: %.2f",
+                  utility.speech_detected?"HIGH":"LOW",utility.score);
+            } else if(utility.kind=='R') {
+               g_snprintf(live,sizeof(live),"\nResampler output: %u Hz%s",
+                  utility.rate_hz,utility.rate_auto?" (auto HQ)":"");
+            } else if(utility.kind=='M'||utility.kind=='T') {
+               g_snprintf(live,sizeof(live),"\nMixer clock: %u Hz",
+                  utility.rate_hz);
+            }
+            gchar *details=g_strdup_printf(
+               "%s / %s\n%s · %s\nSource: %s%s",
+               n->id,pin->name,signal,direction,
+               !pin->output && source[0]?source:"(inspect cable for source)",
+               live);
+            gtk_tooltip_set_text(tooltip,details);
+            g_free(details);
+            return TRUE;
+         }
+      }
       char from[24], to[24];
       routing_rate_label(n->rate_hz, from, sizeof(from));
       routing_rate_label(n->downstream_rate_hz, to, sizeof(to));
