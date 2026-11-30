@@ -101,6 +101,8 @@ bool rr_audio_engine_push(rr_audio_engine_t *engine, const char *id, const int16
 bool rr_audio_engine_push_pcm(rr_audio_engine_t *engine, const char *id, const void *interleaved, size_t frames);
 bool rr_audio_engine_route(rr_audio_engine_t *engine, const char *id, char route);
 void rr_audio_engine_gain(rr_audio_engine_t *engine, unsigned channel, int percent);
+/* Update both route gains under one lock to avoid mixed revisions. */
+void rr_audio_engine_gains(rr_audio_engine_t *engine,int left_percent,int right_percent);
 /* Independent L/R trims at the mixer's output and the playback sink's input. These apply after source output trims, before listening volume. */
 bool rr_audio_engine_port_gain(rr_audio_engine_t *engine, bool sink_input, unsigned channel, double db);
 double rr_audio_engine_port_gain_get(rr_audio_engine_t *engine, bool sink_input, unsigned channel);
