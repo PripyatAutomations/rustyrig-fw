@@ -128,6 +128,22 @@ enabled=false
                 except ConnectionRefusedError:
                     time.sleep(0.05)
             login(owner, "OWNER")
+            # Persist a physical card choice independently of rig streams.
+            # The test runs without a Pulse daemon or actual sound hardware.
+            action(owner, "audio-card-configure",
+                   "1|output:analog-surround-51+input:analog-stereo",
+                   "alsa_card.usb-Test_RustyRig")
+            card_saved = result(owner, "audio-devices", "configured")
+            assert card_saved["name"] == "alsa_card.usb-Test_RustyRig"
+            assert card_saved["selected"] == "true"
+            assert card_saved["restart_required"] == "true"
+            with sqlite3.connect(database) as db:
+                card = db.execute(
+                    "SELECT selected,profile FROM server_audio_cards "
+                    "WHERE card_name=?", ("alsa_card.usb-Test_RustyRig",)
+                ).fetchone()
+                assert card == (
+                    1, "output:analog-surround-51+input:analog-stereo"), card
             action(owner, "audio-routing-get")
             snapshot = result(owner, "server-audio-routing", "snapshot")
             assert int(snapshot["revision"]) >= 0, snapshot
@@ -191,8 +207,9 @@ enabled=false
             assert "aux_to_playback=true" in readback["data"], readback
             assert "name=test-fwdsp" in readback["data"], readback
             assert "remote_gain_percent=75" in readback["data"], readback
-            print("PASS: live graph load, rig inventory, codec workers, "
-                  "revisioned PCM save/readback and stale edit protection")
+            print("PASS: live graph load, 3 sound-device inventory, saved "
+                  "card profiles, codec workers, revisioned PCM save/readback "
+                  "and stale edit protection")
         except Exception:
             print((work / "server.log").read_text())
             raise
