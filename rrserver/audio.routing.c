@@ -57,8 +57,20 @@ bool rrserver_audio_routing_document_validate(const char *text,
          if(graph) { rr_audio_graph_free(graph); }
          if(!valid) { break; }
       }
+      for(unsigned i=0;i<doc->modem_count && valid;i++) {
+         const rr_audio_route_modem_t *modem=&doc->modems[i];
+         rr_audio_route_state_t state=rr_audio_route_document_state(
+            doc,modem->rig_uuid);
+         state.aux_to_transport=modem->network;
+         state.aux_to_playback=modem->playback;
+         rr_audio_graph_t *graph=rr_audio_route_fabric_create(&state);
+         /* Validate the per-worker source path as an executable graph. */
+         rr_audio_route_matrix_t matrix;
+         valid=graph && rr_audio_route_compile_matrix(&state,&matrix);
+         if(graph) { rr_audio_graph_free(graph); }
+      }
       if(!valid && error && error_size) {
-         g_strlcpy(error,"Unsupported PCM direction or clock path",error_size);
+         g_strlcpy(error,"Unsupported PCM direction, feedback or clock path",error_size);
       }
    }
    g_free(doc);
@@ -89,6 +101,21 @@ bool rrserver_audio_routing_plan_rig(const char *uuid,
                                      rr_audio_route_matrix_t *out) {
    if(!out) { return false; }
    rrserver_audio_route_t state=rrserver_audio_routing_current_rig(uuid);
+   return rr_audio_route_compile_matrix(&state,out);
+}
+bool rrserver_audio_routing_plan_modem(const char *uuid,
+                                       const char *name,
+                                       rr_audio_route_matrix_t *out) {
+   if(!out || !uuid || !name) { return false; }
+   g_mutex_lock(&route_lock);
+   rrserver_audio_route_t state=route_doc?
+      rr_audio_route_document_state(route_doc,uuid):route_default_state();
+   if(route_doc) {
+      rr_audio_route_document_modem_state(route_doc,uuid,name,
+                                          &state.aux_to_transport,
+                                          &state.aux_to_playback);
+   }
+   g_mutex_unlock(&route_lock);
    return rr_audio_route_compile_matrix(&state,out);
 }
 rrserver_audio_route_t rrserver_audio_routing_current(void) {
@@ -136,6 +163,9 @@ bool rrserver_audio_routing_needs_engine(const char *snapshot) {
       needed=document->defaults.aux_to_playback;
       for(unsigned i=0;i<document->rig_count && !needed;i++) {
          needed=document->rigs[i].state.aux_to_playback;
+      }
+      for(unsigned i=0;i<document->modem_count && !needed;i++) {
+         needed=document->modems[i].playback;
       }
    }
    g_free(document);
