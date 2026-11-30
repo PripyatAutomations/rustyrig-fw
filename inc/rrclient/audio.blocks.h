@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <rrclient/audio.graph.h>
+#include <rrclient/audio.engine.h>
 #define RR_AUDIO_UTILITY_MAX 16
 #define RR_AUDIO_MIX_INPUT_MAX 64
 #define RR_AUDIO_UTILITY_EVENT "client.audio.utility.request"
@@ -26,6 +27,7 @@ typedef struct {
    bool active;
    char kind,route,route_b;
    char source_a[64],source_b[64],control[64];
+   unsigned rate_hz;
    float value,threshold,offset,score;
    bool speech_detected;
    unsigned limiter_mode;
@@ -39,4 +41,7 @@ bool rr_audio_utility_get(unsigned slot,rr_audio_utility_info_t *out);
 bool rr_audio_utility_score(const char *id,double *out);
 /* Core-only, accepts 16 kHz mono S16LE; returns number of processors fed. */
 unsigned rr_audio_utility_feed(const char *source,const int16_t *pcm,size_t frames);
+unsigned rr_audio_utility_feed_format(const char *source,const void *pcm,size_t frames,
+                                      const rr_pcm_stream_format_t *format);
+bool rr_audio_utility_wants(const char *source);
 #endif
