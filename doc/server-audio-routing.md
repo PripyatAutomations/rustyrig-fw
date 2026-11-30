@@ -21,6 +21,7 @@ There are currently **four editable edges per rig**:
 | RX 16 kHz mixer → remote gain → `<rig-uuid>.tx.codec` | Enables/disables 16 kHz PCM to the existing subscribed fwdsp encoder fan-out |
 | RX 16 kHz mixer → auxiliary gain → modem PCM IN | Branches PCM to a configured modem worker, exactly like any other audio consumer |
 | `<rig-uuid>.rx.codec` → TX 16 kHz mixer → HQ playback | Enables/disables playback of **already-authorized** decoded talker audio |
+| Modem PCM OUT → network transport mixer | Independently mixes permitted 16 kHz worker audio into the existing fwdsp encoder feed; does **not** key the rig |
 
 The internal SRC/mixer links between these nodes are always present. The
 16 kHz bus uses the shared headless `rrclient/audio.engine.c` mixer and
@@ -40,8 +41,13 @@ the graph model nor the mixer interprets its audio as bytes, packets or
 commands. Modem text/packet data and PTT/control are separate port types and
 remain independently authorized. The current rrserver virtual-modem adapter
 consumes 16 kHz S16LE through worker fd 4; worker fd 5 is reserved for PCM
-output but is **not yet an authorized, live server TX graph producer**.
-An unconnected PCM_OUT port does not imply a working TX path.
+output; it can now feed the ordinary 16 kHz network transport mixer
+when a server administrator connects the PCM cable. The same fwdsp
+subscriber-aware codec fan-out processes that mixed stream. It is **not**
+connected to rig TX or PTT: there is no implicit transmitter authorization,
+and decoded-modem PCM is never replayed when first connected. A transport
+output -> modem input -> modem output -> transport input feedback loop
+is rejected unless a future explicit loop/delay mechanism is added.
 
 Rig blocks show CAT/VFO/mode/PTT/COS controls separately from audio. Physical
 capture/playback, the 16 kHz and HQ mixers, gain stages, resamplers and
