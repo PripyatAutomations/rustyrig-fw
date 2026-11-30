@@ -819,6 +819,29 @@ char *rr_audio_route_document_format(const rr_audio_route_document_t *doc) {
          g_key_file_set_double(kf,group,key,rig->y[p]);
       }
    }
+   if(doc->modem_count>RR_AUDIO_ROUTE_MAX_MODEMS) { valid=false; }
+   for(unsigned i=0;i<doc->modem_count && valid;i++) {
+      const rr_audio_route_modem_t *modem=&doc->modems[i];
+      if(!document_uuid_valid(modem->rig_uuid) ||
+         !document_modem_name_valid(modem->name)) {
+         valid=false;
+         break;
+      }
+      for(unsigned j=0;j<i;j++) {
+         if(!g_ascii_strcasecmp(doc->modems[j].rig_uuid,modem->rig_uuid) &&
+            !strcmp(doc->modems[j].name,modem->name)) {
+            valid=false;
+            break;
+         }
+      }
+      if(!valid) { break; }
+      char group[32];
+      g_snprintf(group,sizeof(group),"modem.%u",i);
+      g_key_file_set_string(kf,group,"rig_uuid",modem->rig_uuid);
+      g_key_file_set_string(kf,group,"name",modem->name);
+      g_key_file_set_boolean(kf,group,"network",modem->network);
+      g_key_file_set_boolean(kf,group,"playback",modem->playback);
+   }
    gchar *out=valid?g_key_file_to_data(kf,NULL,NULL):NULL;
    g_key_file_unref(kf);
    return out;
