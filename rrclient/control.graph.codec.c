@@ -106,11 +106,44 @@ bool rr_control_graph_text_validate(const char *snapshot,char **error) {
          } else if(timer) {
             int mode=0,ms=0,seconds=0;
             ok=inputs==0 &&
-               graph_int(kf,group,"timer_mode",0,3,&mode) &&
+               graph_int(kf,group,"timer_mode",0,5,&mode) &&
                graph_int(kf,group,"timer_ms",0,1209600000,&ms) &&
                graph_int(kf,group,"timer_seconds_of_day",0,86399,&seconds) &&
-               (mode==3 || ms>=100) &&
-               rr_control_graph_source_add(g,id);
+               (mode>=3 || ms>=100);
+            /* Solar location is optional: an unset location must keep the
+             * block inert rather than fire at implicit (0,0) coordinates. */
+            GError *timer_error=NULL;
+            gboolean location=FALSE;
+            double lat=0.,lon=0.;
+            gint offset=0;
+            if(ok && g_key_file_has_key(kf,group,"timer_location_set",NULL)) {
+               location=g_key_file_get_boolean(kf,group,"timer_location_set",
+                                               &timer_error);
+            }
+            if(ok && !timer_error &&
+               g_key_file_has_key(kf,group,"timer_latitude",NULL)) {
+               lat=g_key_file_get_double(kf,group,"timer_latitude",
+                                          &timer_error);
+            }
+            if(ok && !timer_error &&
+               g_key_file_has_key(kf,group,"timer_longitude",NULL)) {
+               lon=g_key_file_get_double(kf,group,"timer_longitude",
+                                          &timer_error);
+            }
+            if(ok && !timer_error &&
+               g_key_file_has_key(kf,group,"timer_offset_seconds",NULL)) {
+               offset=g_key_file_get_integer(kf,group,"timer_offset_seconds",
+                                              &timer_error);
+            }
+            ok=ok && !timer_error && isfinite(lat) && isfinite(lon) &&
+               lat>= -90. && lat<=90. && lon>= -180. && lon<=180. &&
+               offset>= -86400 && offset<=86400;
+            if(ok && location && mode>=4) {
+               ok=g_key_file_has_key(kf,group,"timer_latitude",NULL) &&
+                  g_key_file_has_key(kf,group,"timer_longitude",NULL);
+            }
+            g_clear_error(&timer_error);
+            if(ok) { ok=rr_control_graph_source_add(g,id); }
             if(ok) { ok=rr_control_graph_source_set(g,id,true,false); }
          } else if(constant) {
             ok=inputs==0 && rr_control_graph_source_add(g,id);
