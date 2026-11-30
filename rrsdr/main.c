@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* One local worker owns one RTL-SDR. Unix seqpacket clients own one slice
+ * each. No network listener, no hardware retuning by slice clients. */
+#include "owner.h"
+#include "rtl.h"
+#include "slice.h"
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <pthread.h>
+#include <signal.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
+#include <unistd.h>
+
+#define IQ_BYTES 16384u
+#define IQ_DEPTH 16u
+struct worker {
+   rrsdr_owner *owner;
+   pthread_mutex_t lock;
+   int fd[RRSDR_MAX_SLICES];
+   bool active[RRSDR_MAX_SLICES];
+   uint64_t drops[RRSDR_MAX_SLICES];
+   pthread_mutex_t iq_lock;
+   unsigned head,count;
+   size_t lengths[IQ_DEPTH];
+   uint8_t iq[IQ_DEPTH][IQ_BYTES];
+   atomic_uint_fast64_t iq_drops;
+};
+static volatile sig_atomic_t stopping;
+static void stop(int sig) { (void)sig; stopping=1; }
+static void capture(void *user,const uint8_t *iq,size_t n) {
+   struct worker *w=user;
+   while(n) {
+      size_t take=n>IQ_BYTES/2?IQ_BYTES/2:n;
+      pthread_mutex_lock(&w->iq_lock);
+      if(w->count==IQ_DEPTH) {
+         w->head=(w->head+1)%IQ_DEPTH;
+         w->count--;
+         atomic_fetch_add(&w->iq_drops,1);
+      }
+      unsigned i=(w->head+w->count)%IQ_DEPTH;
+      memcpy(w->iq[i],iq,take*2);
+      w->lengths[i]=take;
+      w->count++;
+      pthread_mutex_unlock(&w->iq_lock);
+      iq+=take*2;
+      n-=take;
+   }
+}
+/* Local protocol: P followed by little-endian PCM; R followed by text.
+ * Send is bounded; slow clients lose whole records, never block capture. */
+static void output(void *user,unsigned slot,const int16_t *pcm,size_t n) {
+   struct worker *w=user;
+   uint8_t packet[1+112];
+   if(n>56) { return; }
+   packet[0]='P';
+   for(size_t i=0;i<n;i++) {
+      uint16_t v=(uint16_t)pcm[i];
+      packet[1+2*i]=(uint8_t)v;
+      packet[2+2*i]=(uint8_t)(v>>8);
+   }
+   pthread_mutex_lock(&w->lock);
+   if(w->active[slot] && send(w->fd[slot],packet,1+2*n,MSG_DONTWAIT|MSG_NOSIGNAL)<0) {
+      w->drops[slot]++;
+   }
+   pthread_mutex_unlock(&w->lock);
+}
+static void reply(int fd,const char *s) {
+   (void)send(fd,s,strlen(s),MSG_DONTWAIT|MSG_NOSIGNAL);
+}
+static void disconnect(struct worker *w,unsigned slot) {
+   rrsdr_owner_remove(w->owner,slot);
+   pthread_mutex_lock(&w->lock);
+   if(w->fd[slot]>=0) { close(w->fd[slot]); }
+   w->fd[slot]=-1;
+   w->active[slot]=false;
+   w->drops[slot]=0;
+   pthread_mutex_unlock(&w->lock);
+}
+static void command(struct worker *w,unsigned slot) {
+   char buf[128],mode[16],tail;
+   ssize_t n=recv(w->fd[slot],buf,sizeof(buf)-1,MSG_TRUNC);
+   if(n<=0 || (size_t)n>=sizeof(buf)) { disconnect(w,slot); return; }
+   buf[n]=0;
+   unsigned hz;
+   if(sscanf(buf,"TUNE %u %15s %c",&hz,mode,&tail)==2) {
+      bool ok=w->active[slot]?rrsdr_owner_tune(w->owner,slot,hz,mode):
+         rrsdr_owner_add(w->owner,slot,hz,mode);
+      pthread_mutex_lock(&w->lock);
+      if(ok) { w->active[slot]=true; }
+      reply(w->fd[slot],ok?"R OK":"R INVALID");
+      pthread_mutex_unlock(&w->lock);
+   } else if(!strcmp(buf,"STATS")) {
+      char response[128];
+      pthread_mutex_lock(&w->lock);
+      snprintf(response,sizeof(response),"R drops=%llu iq-drops=%llu",
+         (unsigned long long)w->drops[slot],(unsigned long long)atomic_load(&w->iq_drops));
+      reply(w->fd[slot],response);
+      pthread_mutex_unlock(&w->lock);
+   } else { reply(w->fd[slot],"R INVALID"); }
+}
+static bool parse(const char *s,long long low,long long high,long long *out) {
+   char *end=NULL;
+   errno=0;
+   long long v=strtoll(s,&end,10);
+   if(errno || end==s || *end || v<low || v>high) { return false; }
+   *out=v;
+   return true;
+}
+int main(int argc,char **argv) {
+   long long center,ppm=0,gain=-1;
+   if(argc<4 || argc>6 || !parse(argv[3],1000000,UINT32_MAX-1000000u,&center) ||
+      (argc>4 && !parse(argv[4],-1000,1000,&ppm)) ||
+      (argc>5 && !parse(argv[5],-1,1000,&gain))) {
+      fprintf(stderr,"Usage: rrsdr SOCKET RTL_SERIAL CENTER_HZ [PPM [GAIN_TENTHS]]\n");
+      return 2;
+   }
+   struct sockaddr_un addr={.sun_family=AF_UNIX};
+   if(argv[1][0]!='/' || strlen(argv[1])>=sizeof(addr.sun_path)) { return 2; }
+   strcpy(addr.sun_path,argv[1]);
+   struct worker w={0};
+   for(unsigned i=0;i<RRSDR_MAX_SLICES;i++) { w.fd[i]=-1; }
+   pthread_mutex_init(&w.lock,NULL);
+   pthread_mutex_init(&w.iq_lock,NULL);
+   atomic_init(&w.iq_drops,0);
+   w.owner=rrsdr_owner_create((uint32_t)center,output,&w);
+   if(!w.owner) { return 1; }
+   int listener=socket(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC|SOCK_NONBLOCK,0);
+   umask(0077);
+   if(listener<0 || bind(listener,(struct sockaddr *)&addr,sizeof(addr))<0) {
+      perror("rrsdr bind");
+      if(listener>=0) { close(listener); }
+      rrsdr_owner_destroy(w.owner);
+      return 1;
+   }
+   if(listen(listener,RRSDR_MAX_SLICES)<0) {
+      perror("rrsdr listen");
+      close(listener); unlink(addr.sun_path); rrsdr_owner_destroy(w.owner);
+      return 1;
+   }
+   struct sigaction sa={.sa_handler=stop};
+   sigemptyset(&sa.sa_mask);
+   sigaction(SIGTERM,&sa,NULL);
+   sigaction(SIGINT,&sa,NULL);
+   rrsdr_rtl *rtl=rrsdr_rtl_open(argv[2],(uint32_t)center,(int)ppm,(int)gain,capture,&w);
+   if(!rtl) { fprintf(stderr,"rrsdr: cannot open RTL-SDR %s\n",argv[2]); }
+   while(!stopping && rrsdr_rtl_running(rtl)) {
+      struct pollfd p[1+RRSDR_MAX_SLICES]={{.fd=listener,.events=POLLIN}};
+      for(unsigned i=0;i<RRSDR_MAX_SLICES;i++) {
+         p[i+1]=(struct pollfd){.fd=w.fd[i],.events=POLLIN};
+      }
+      int rc=poll(p,1+RRSDR_MAX_SLICES,2);
+      if(rc<0 && errno!=EINTR) { break; }
+      for(unsigned i=0;i<RRSDR_MAX_SLICES;i++) {
+         if(p[i+1].revents&(POLLERR|POLLHUP|POLLNVAL)) { disconnect(&w,i); }
+         else if(p[i+1].revents&POLLIN) { command(&w,i); }
+      }
+      if(p[0].revents&POLLIN) {
+         int fd=accept(listener,NULL,NULL);
+         if(fd>=0) {
+            fcntl(fd,F_SETFD,FD_CLOEXEC);
+            fcntl(fd,F_SETFL,O_NONBLOCK);
+            unsigned i=0;
+            while(i<RRSDR_MAX_SLICES && w.fd[i]>=0) { i++; }
+            if(i==RRSDR_MAX_SLICES) { reply(fd,"R BUSY"); close(fd); }
+            else { w.fd[i]=fd; reply(fd,"R READY"); }
+         }
+      }
+      for(unsigned b=0;b<4;b++) {
+         uint8_t iq[IQ_BYTES];
+         pthread_mutex_lock(&w.iq_lock);
+         if(!w.count) { pthread_mutex_unlock(&w.iq_lock); break; }
+         size_t n=w.lengths[w.head];
+         memcpy(iq,w.iq[w.head],2*n);
+         w.head=(w.head+1)%IQ_DEPTH;
+         w.count--;
+         pthread_mutex_unlock(&w.iq_lock);
+         rrsdr_owner_feed(w.owner,iq,n);
+      }
+   }
+   bool opened=rtl!=NULL;
+   rrsdr_rtl_close(rtl);
+   for(unsigned i=0;i<RRSDR_MAX_SLICES;i++) { disconnect(&w,i); }
+   close(listener);
+   unlink(addr.sun_path);
+   rrsdr_owner_destroy(w.owner);
+   pthread_mutex_destroy(&w.lock);
+   pthread_mutex_destroy(&w.iq_lock);
+   return opened && stopping?0:1;
+}
