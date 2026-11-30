@@ -322,9 +322,12 @@ static void server_audio_tx_hq_output(const int16_t *stereo,size_t frames,
 static void server_audio_host_free(rr_server_audio_host_t *host) {
    if(!host) { return; }
    /* Stop producers first, then the downstream 16 kHz bus. */
+   /* Stop producers before downstream sinks: RX HQ -> RX 16k ->
+    * serial mixer and TX HQ. Each engine joins its callbacks on free. */
    if(host->rx_hq) { rr_audio_engine_free(host->rx_hq); }
-   if(host->tx_hq) { rr_audio_engine_free(host->tx_hq); }
    if(host->engine) { rr_audio_engine_free(host->engine); }
+   if(host->serial_mix) { rr_audio_engine_free(host->serial_mix); }
+   if(host->tx_hq) { rr_audio_engine_free(host->tx_hq); }
    if(host->sink_fd>=0) { close(host->sink_fd); }
    g_mutex_clear(&host->sink_lock);
    g_free(host);
@@ -347,6 +350,7 @@ static rr_server_audio_host_t *server_audio_host_get_locked(rr_server_rig_t *rad
       host->sink_fd=-1;
       g_mutex_init(&host->sink_lock);
       host->engine=rr_audio_engine_new(server_audio_render,host);
+      host->serial_mix=rr_audio_engine_new(server_audio_serial_output,host);
       host->rx_hq=rr_audio_engine_new_rate(host->hq_rate,
                                            server_audio_rx_hq_output,host);
       host->tx_hq=rr_audio_engine_new_rate(host->hq_rate,
@@ -360,14 +364,19 @@ static rr_server_audio_host_t *server_audio_host_get_locked(rr_server_rig_t *rad
       const rr_pcm_stream_format_t narrow={
          .sample_rate_hz=16000,.channels=1,.format=RR_PCM_S16LE
       };
-      if(!host->engine || !host->rx_hq || !host->tx_hq ||
+      if(!host->engine || !host->serial_mix || !host->rx_hq || !host->tx_hq ||
          !rr_audio_engine_add_stream(host->engine,"rig.rx") ||
          !rr_audio_engine_add_stream_format(host->engine,"rig.rx.hq",&downmix) ||
+         !rr_audio_engine_add_stream(host->serial_mix,"capture.16") ||
+         !rr_audio_engine_add_stream(host->serial_mix,"transport.16") ||
          !rr_audio_engine_add_stream_format(host->rx_hq,"soundcard.rx",&capture) ||
          !rr_audio_engine_add_stream_format(host->tx_hq,"rig.tx.16",&narrow) ||
+         !rr_audio_engine_add_stream_format(host->tx_hq,"monitor.rx.16",&narrow) ||
+         !rr_audio_engine_add_stream_format(host->tx_hq,"monitor.rx.hq",&capture) ||
+         !rr_audio_engine_start(host->serial_mix) ||
+         !rr_audio_engine_start(host->tx_hq) ||
          !rr_audio_engine_start(host->engine) ||
-         !rr_audio_engine_start(host->rx_hq) ||
-         !rr_audio_engine_start(host->tx_hq)) {
+         !rr_audio_engine_start(host->rx_hq)) {
          server_audio_host_free(host);
          host=NULL;
       } else {
