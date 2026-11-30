@@ -777,10 +777,13 @@ gboolean gtk_server_routing_result(const char *table,const char *action,
          if(!*block || !*pin || !*signal || !*direction) { return TRUE; }
          const char *before=audio_port_count?
             gtk_label_get_text(GTK_LABEL(audio_port_catalog)):"";
-         gchar *label=g_strdup_printf("%s%s%s.%s (%s %s, x%s, %s)",
+         const char *count=dict_get(row,"multiplicity","1");
+         const gboolean unbounded=!strcmp(direction,"out") &&
+            !strcmp(count,"0");
+         gchar *label=g_strdup_printf("%s%s%s.%s (%s %s, %s%s, %s)",
             before,audio_port_count?"   ·   ":"",block,pin,
-            direction,signal,dict_get(row,"multiplicity","1"),
-            dict_get(row,"unit",""));
+            direction,signal,unbounded?"fan-out ":"x",
+            unbounded?"unlimited":count,dict_get(row,"unit",""));
          gtk_label_set_text(GTK_LABEL(audio_port_catalog),label);
          g_free(label);
          audio_port_count++;
