@@ -1490,8 +1490,12 @@ static bool rr_server_audio_modem_describe(const char *name,
    dict_add(row,"kind","audio-processor");
    dict_add(row,"online",online?"true":"false");
    dict_add(row,"pcm_output_available",has_pcm_output?"true":"false");
-   /* fd5 exists but is not a server-authorized TX graph producer yet. */
-   dict_add(row,"pcm_output_executable","false");
+   const rrserver_audio_route_t route=rrserver_audio_routing_current_rig(
+      ctx->rig_id);
+   dict_add(row,"pcm_network_route_active",
+      online && has_pcm_output && route.aux_to_transport?"true":"false");
+   /* A PCM audio output is not permission to key or feed rig TX. */
+   dict_add(row,"ptt_authorized","false");
    rrserver_admin_send(ctx->client,"server-audio-routing","modem",row);
    dict_free(row);
    for(unsigned output=0;output<2;output++) {
