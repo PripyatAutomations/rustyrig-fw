@@ -916,7 +916,8 @@ bool rrserver_media_audio_init(void) {
    /* Host-local card profiles are restored before fwdsp devices exist.
     * Discovery alone never opens or shares capture streams. */
    unsigned changed=0,failed=0;
-   rr_audio_pulse_restore_profiles(cfg_get,&changed,&failed);
+   rr_audio_pulse_restore_profiles(
+      rrserver_audio_card_profile_setting,&changed,&failed);
    if(changed || failed) {
       Log(failed?LOG_WARN:LOG_INFO,"audio.device",
          "Server Pulse card profiles: %u restored, %u failed",changed,failed);
