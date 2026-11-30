@@ -12,4 +12,11 @@ ${CC:-cc} -std=gnu2x -Wall -Wextra -Werror -Iinc \
    $(pkg-config --cflags glib-2.0) \
    rrclient/audio.engine.c rrserver/tests/audio_engine_host.c \
    $(pkg-config --libs glib-2.0) -lm -o "$work/audio_engine_host"
+# The very same device recipe must be usable by the headless rrserver and
+# rrclient; no GTK or X11 dependencies are allowed.
+${CC:-cc} -std=gnu2x -Wall -Wextra -Werror -Iinc \
+   $(pkg-config --cflags glib-2.0) \
+   libfwdspmgr/pipeline.recipe.c rrserver/tests/audio_device_recipe.c \
+   $(pkg-config --libs glib-2.0) -o "$work/audio_device_recipe"
+"$work/audio_device_recipe"
 "$work/audio_engine_host"

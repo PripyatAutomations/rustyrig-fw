@@ -216,6 +216,18 @@ defconfig_t defcfg[] = {
       "rtp.encrypt", "", "RTP encryption; empty inherits media.direct.encrypt"
    },
    {
+      "audio.device-rate", "48000",
+      "Default rig Pulse/PipeWire sound-card clock; may be overridden "
+      "per rig by audio.rate=44100|48000",
+      DEFCONFIG_ENUM, "44100|48000"
+   },
+   {
+      "audio.pipeline-mode", "configured",
+      "Use configured fwdsp pipelines, or the same generated Pulse/PipeWire "
+      "source and sink blocks as rrclient (native HQ capture/playback)",
+      DEFCONFIG_ENUM, "configured|generated"
+   },
+   {
       "audio.routing.use-engine", "true",
       "Use the shared RustyRig PCM mixer per server rig; false retains "
       "the legacy immediate RX fan-out for compatibility",
