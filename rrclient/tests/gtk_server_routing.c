@@ -88,9 +88,13 @@ int main(void) {
    assert(!audio_loaded);
    audio_reply("node-a","3",TRUE,TRUE,FALSE);
    assert(audio_loaded && audio_editable && audio_revision==3);
+   assert(gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(audio_remote_gain))==100);
+   assert(gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(audio_serial_gain))==100);
    assert(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(audio_remote_check)));
    assert(!gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(audio_serial_check)));
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(audio_serial_check),TRUE);
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(audio_remote_gain),75);
+   assert(gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(audio_remote_gain))==75);
    allow_confirmation=FALSE;
    audio_save(NULL,NULL);
    assert(requests==1);

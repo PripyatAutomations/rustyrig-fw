@@ -16,6 +16,7 @@ static const char *selected(void);
 /* These are a remote view of the server graph; no local audio route is
  * mutated by the checkboxes. Save sends a revision-checked server request. */
 static GtkWidget *audio_remote_check,*audio_serial_check,*audio_canvas;
+static GtkWidget *audio_remote_gain,*audio_serial_gain;
 static GtkWidget *audio_status,*audio_revision_label,*audio_save_button;
 static gint64 audio_revision;
 static gboolean audio_loaded,audio_editable;
@@ -50,6 +51,17 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
       cairo_stroke(cr);
       cairo_set_dash(cr,NULL,0,0);
    }
+   if(audio_remote_gain && audio_serial_gain) {
+      for(guint i=0;i<2;i++) {
+         guint gain=(guint)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(
+            i?audio_serial_gain:audio_remote_gain));
+         char text[64];
+         g_snprintf(text,sizeof(text),"GAIN %u%%",gain);
+         cairo_move_to(cr,273.,i?187.:75.);
+         cairo_set_source_rgb(cr,.95,.83,.4);
+         cairo_show_text(cr,text);
+      }
+   }
    cairo_restore(cr);
    return FALSE;
 }
@@ -59,6 +71,14 @@ static void audio_changed(GtkToggleButton *button,gpointer unused) {
    if(!audio_updating && audio_status) {
       gtk_label_set_text(GTK_LABEL(audio_status),
          "Staged server RX route changes; Save Audio to apply on server");
+   }
+}
+static void audio_gain_changed(GtkSpinButton *button,gpointer unused) {
+   (void)button;(void)unused;
+   if(audio_canvas) { gtk_widget_queue_draw(audio_canvas); }
+   if(!audio_updating && audio_status) {
+      gtk_label_set_text(GTK_LABEL(audio_status),
+         "Staged server RX gain change; Save Audio to apply on server");
    }
 }
 static void audio_fetch(GtkButton *button,gpointer unused) {
@@ -90,9 +110,14 @@ static void audio_save(GtkButton *button,gpointer unused) {
       .confirmation="APPLY",.severity=RRUI_CONFIRM_PRIVILEGED
    };
    if(!rr_gtk_confirm_operation(NULL,&prompt)) { return; }
-   gchar *graph=g_strdup_printf("[audio-routing]\nversion=1\n"
-      "rig_rx_remote_rx=%s\nrig_rx_serial_rx=%s\n",
-      remote?"true":"false",serial?"true":"false");
+   guint remote_gain=(guint)gtk_spin_button_get_value_as_int(
+      GTK_SPIN_BUTTON(audio_remote_gain));
+   guint serial_gain=(guint)gtk_spin_button_get_value_as_int(
+      GTK_SPIN_BUTTON(audio_serial_gain));
+   gchar *graph=g_strdup_printf("[audio-routing]\nversion=2\n"
+      "rig_rx_remote_rx=%s\nrig_rx_serial_rx=%s\n"
+      "remote_gain_percent=%u\nserial_gain_percent=%u\n",
+      remote?"true":"false",serial?"true":"false",remote_gain,serial_gain);
    char revision[32];
    g_snprintf(revision,sizeof(revision),"%"G_GINT64_FORMAT,audio_revision);
    if(gtk_admin_command_event(audio_status,audio_profile,"audio-routing-put",
@@ -115,9 +140,11 @@ static gboolean audio_result(dict *row,const char *profile) {
    GError *error=NULL;
    gboolean valid=g_key_file_load_from_data(file,value,-1,G_KEY_FILE_NONE,&error);
    gboolean remote=FALSE,serial=FALSE;
+   gint remote_gain=100,serial_gain=100;
+   gint version=0;
    if(valid) {
-      valid=g_key_file_get_integer(file,"audio-routing","version",&error)==1 &&
-         !error;
+      version=g_key_file_get_integer(file,"audio-routing","version",&error);
+      valid=!error && (version==1 || version==2);
    }
    if(valid) {
       remote=g_key_file_get_boolean(file,"audio-routing",
@@ -128,6 +155,16 @@ static gboolean audio_result(dict *row,const char *profile) {
       serial=g_key_file_get_boolean(file,"audio-routing",
          "rig_rx_serial_rx",&error);
       valid=!error;
+   }
+   if(valid && version==2) {
+      remote_gain=g_key_file_get_integer(file,"audio-routing",
+         "remote_gain_percent",&error);
+      valid=!error && remote_gain>=0 && remote_gain<=200;
+   }
+   if(valid && version==2) {
+      serial_gain=g_key_file_get_integer(file,"audio-routing",
+         "serial_gain_percent",&error);
+      valid=!error && serial_gain>=0 && serial_gain<=200;
    }
    g_clear_error(&error);
    g_key_file_free(file);
@@ -142,9 +179,14 @@ static gboolean audio_result(dict *row,const char *profile) {
    audio_updating=TRUE;
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(audio_remote_check),remote);
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(audio_serial_check),serial);
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(audio_remote_gain),remote_gain);
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(audio_serial_gain),serial_gain);
    audio_updating=FALSE;
+   gtk_widget_queue_draw(audio_canvas);
    gtk_widget_set_sensitive(audio_remote_check,audio_editable);
    gtk_widget_set_sensitive(audio_serial_check,audio_editable);
+   gtk_widget_set_sensitive(audio_remote_gain,audio_editable);
+   gtk_widget_set_sensitive(audio_serial_gain,audio_editable);
    gtk_widget_set_sensitive(audio_save_button,audio_editable);
    gchar *label=g_strdup_printf("Audio revision: %"G_GINT64_FORMAT,audio_revision);
    gtk_label_set_text(GTK_LABEL(audio_revision_label),label);
@@ -203,6 +245,8 @@ static void server_changed(GtkComboBox *combo,gpointer user) {
    if(audio_save_button) { gtk_widget_set_sensitive(audio_save_button,FALSE); }
    if(audio_remote_check) { gtk_widget_set_sensitive(audio_remote_check,FALSE); }
    if(audio_serial_check) { gtk_widget_set_sensitive(audio_serial_check,FALSE); }
+   if(audio_remote_gain) { gtk_widget_set_sensitive(audio_remote_gain,FALSE); }
+   if(audio_serial_gain) { gtk_widget_set_sensitive(audio_serial_gain,FALSE); }
    if(audio_revision_label) {
       gtk_label_set_text(GTK_LABEL(audio_revision_label),"Audio revision: —");
    }
@@ -336,9 +380,15 @@ GtkWidget *gtk_server_routing_page(void) {
    audio_save_button=gtk_button_new_with_label("Save Audio to Server");
    audio_remote_check=gtk_check_button_new_with_label("Rig RX → remote listeners");
    audio_serial_check=gtk_check_button_new_with_label("Rig RX → serial decoders");
+   audio_remote_gain=gtk_spin_button_new_with_range(0.,200.,5.);
+   audio_serial_gain=gtk_spin_button_new_with_range(0.,200.,5.);
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(audio_remote_gain),100.);
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(audio_serial_gain),100.);
    audio_revision_label=gtk_label_new("Audio revision: —");
    gtk_widget_set_sensitive(audio_remote_check,FALSE);
    gtk_widget_set_sensitive(audio_serial_check,FALSE);
+   gtk_widget_set_sensitive(audio_remote_gain,FALSE);
+   gtk_widget_set_sensitive(audio_serial_gain,FALSE);
    gtk_widget_set_sensitive(audio_save_button,FALSE);
    gtk_box_pack_start(GTK_BOX(audio_controls),audio_refresh_button,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(audio_controls),audio_save_button,FALSE,FALSE,0);
@@ -346,6 +396,14 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_box_pack_start(GTK_BOX(audio_controls),audio_serial_check,FALSE,FALSE,0);
    gtk_box_pack_end(GTK_BOX(audio_controls),audio_revision_label,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(audio_box),audio_controls,FALSE,FALSE,0);
+   GtkWidget *gain_controls=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
+   gtk_box_pack_start(GTK_BOX(gain_controls),
+      gtk_label_new("Remote RX gain (%):"),FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(gain_controls),audio_remote_gain,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(gain_controls),
+      gtk_label_new("Serial RX gain (%):"),FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(gain_controls),audio_serial_gain,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(audio_box),gain_controls,FALSE,FALSE,0);
    audio_canvas=gtk_drawing_area_new();
    gtk_widget_set_size_request(audio_canvas,620,210);
    gtk_box_pack_start(GTK_BOX(audio_box),audio_canvas,FALSE,FALSE,0);
@@ -357,6 +415,10 @@ GtkWidget *gtk_server_routing_page(void) {
    g_signal_connect(audio_save_button,"clicked",G_CALLBACK(audio_save),NULL);
    g_signal_connect(audio_remote_check,"toggled",G_CALLBACK(audio_changed),NULL);
    g_signal_connect(audio_serial_check,"toggled",G_CALLBACK(audio_changed),NULL);
+   g_signal_connect(audio_remote_gain,"value-changed",
+      G_CALLBACK(audio_gain_changed),NULL);
+   g_signal_connect(audio_serial_gain,"value-changed",
+      G_CALLBACK(audio_gain_changed),NULL);
    g_signal_connect(audio_canvas,"draw",G_CALLBACK(audio_draw),NULL);
    GtkWidget *notice=gtk_label_new(
       "Server Routing (configuration stage): graph editing is versioned and "
