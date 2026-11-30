@@ -64,6 +64,7 @@ typedef struct {
    guint8 sample_format;        /* rr_pcm_sample_format_t when known, 0 otherwise. */
    gboolean rate_requested;     /* rate_hz is configured/requested, not measured. */
    gboolean resampling;         /* A real converter is in this node's signal path. */
+   gboolean pcm_output;         /* Core PCM hub output supports independent consumers. */
    gboolean read_only;          /* Never offer routing/gain edits for this node. */
    gboolean signal_valid;       /* Core-published scalar detector status. */
    float signal_level;          /* 0..1; no GTK access to live core state. */
@@ -71,6 +72,11 @@ typedef struct {
    guint64 dropped_frames;      /* Overruns since source registration. */
    guint64 starvation_events;   /* Recovery/rebuffer events since registration. */
 } rr_ag_view_node_t;
+/* A PCM output is independent of the node's gain/route-edit permissions.
+ * Producers set this when their output is delivered through the PCM hub. */
+static inline bool rr_audio_graph_pcm_output(const rr_ag_view_node_t *node) {
+   return node && node->pcm_output;
+}
 typedef struct {
    guint32 src, dst;
    rr_ag_link_type_t kind;
