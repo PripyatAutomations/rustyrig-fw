@@ -8,7 +8,7 @@ bin/rrhashpass: rrserver/password.hash.c rrserver/rules.mk mk/compile.mk
 CFLAGS_RRSERVER += -pthread
 CFLAGS_RRSERVER += $(shell pkg-config --cflags openssl gio-2.0)
 LDFLAGS_RRSERVER += $(shell pkg-config --libs openssl gio-2.0) -lwslay
-LDFLAGS_RRSERVER += -pthread $(SERVER_EXPORT_FLAGS) $(shell pkg-config --libs libcurl sqlite3)
+LDFLAGS_RRSERVER += -pthread -lm $(SERVER_EXPORT_FLAGS) $(shell pkg-config --libs libcurl sqlite3)
 # Admin-only host audio device enumeration; libpulse also speaks PipeWire-Pulse.
 CFLAGS_RRSERVER += $(shell pkg-config --cflags libpulse)
 LDFLAGS_RRSERVER += $(shell pkg-config --libs libpulse)

@@ -184,6 +184,7 @@ typedef struct {
 static GMutex server_audio_lock;
 static GHashTable *server_audio_hosts;
 static bool server_audio_use_engine;
+static gint server_audio_stopping;
 
 /* The mixer renders stereo for client playback. Server encoders and serial
  * decoders consume mono, so fold identical routed channels at the one and
@@ -214,7 +215,8 @@ static void server_audio_render(const int16_t *stereo,size_t frames,void *userda
    server_audio_dispatch(host->radio,mono,sizeof(mono));
 }
 static rr_server_audio_host_t *server_audio_host_get(rr_server_rig_t *radio) {
-   if(!radio || !server_audio_use_engine) { return NULL; }
+   if(!radio || !server_audio_use_engine ||
+      g_atomic_int_get(&server_audio_stopping)) { return NULL; }
    g_mutex_lock(&server_audio_lock);
    if(!server_audio_hosts) {
       server_audio_hosts=g_hash_table_new(g_direct_hash,g_direct_equal);
@@ -237,7 +239,8 @@ static rr_server_audio_host_t *server_audio_host_get(rr_server_rig_t *radio) {
    return host;
 }
 void rrserver_media_rx_pcm(rr_server_rig_t *radio, const void *samples, size_t len) {
-   if(!radio || !samples || !len) { return; }
+   if(!radio || !samples || !len ||
+      g_atomic_int_get(&server_audio_stopping)) { return; }
    /* The upstream fwdsp contract is 16 kHz mono S16. Reject incomplete
     * sample frames rather than leaking a truncated buffer into the engine. */
    if(len&1u) { return; }
@@ -249,6 +252,7 @@ void rrserver_media_rx_pcm(rr_server_rig_t *radio, const void *samples, size_t l
    server_audio_dispatch(radio,samples,len);
 }
 void rrserver_media_audio_shutdown(void) {
+   g_atomic_int_set(&server_audio_stopping,1);
    g_mutex_lock(&server_audio_lock);
    GHashTable *hosts=server_audio_hosts;
    server_audio_hosts=NULL;
