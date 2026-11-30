@@ -16,11 +16,15 @@ typedef struct {
     * independently fan out to network, serial and hardware playback.
     * Capture monitor feeds the physical playback bus without keying PTT. */
    bool talkback_to_codec,talkback_to_serial,capture_monitor;
+   /* Generic auxiliary PCM producer -> transport input. Modems are one
+    * possible provider; this never grants a rig TX or PTT connection. */
+   bool aux_to_transport;
 } rr_audio_route_state_t;
 typedef enum {
    RR_AUDIO_ROUTE_SOURCE_CAPTURE=0,
    RR_AUDIO_ROUTE_SOURCE_TRANSPORT=1,
-   RR_AUDIO_ROUTE_SOURCE_COUNT=2
+   RR_AUDIO_ROUTE_SOURCE_AUX_PCM=2,
+   RR_AUDIO_ROUTE_SOURCE_COUNT=3
 } rr_audio_route_source_t;
 typedef enum {
    RR_AUDIO_ROUTE_SINK_TRANSPORT=0,
