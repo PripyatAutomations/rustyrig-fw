@@ -65,7 +65,7 @@ void rr_audio_graph_free(rr_audio_graph_t *g) {
 }
 
 bool rr_audio_graph_add_node(rr_audio_graph_t *g, const char *id, rr_ag_node_type_t type) {
-   if (!g || !id || !*id || strlen(id) >= 64 || type > RR_AG_SINK || lookup(g, id) >= 0 || g->nodes->len >= 256) {
+   if (!g || !id || !*id || strlen(id) >= 64 || type > RR_AG_SINK || lookup(g, id) >= 0 || g->nodes->len >= RR_AUDIO_GRAPH_MAX_NODES) {
       return false;
    }
    rr_ag_node_t n = {
@@ -92,10 +92,10 @@ bool rr_audio_graph_set_input_policy(rr_audio_graph_t *g,const char *id,
 
 /* A bypass edge is a conditional alternative, not a feedback connection. Refuse cycles in the union of normal and fallback edges. */
 static bool graph_reaches(const rr_audio_graph_t *g, guint start, guint target) {
-   bool visited[256] = {
+   bool visited[RR_AUDIO_GRAPH_MAX_NODES] = {
       0
    };
-   guint queue[256], head = 0, tail = 0;
+   guint queue[RR_AUDIO_GRAPH_MAX_NODES], head = 0, tail = 0;
    queue[tail++] = start;
    visited[start] = true;
    while (head < tail) {
@@ -124,7 +124,7 @@ bool rr_audio_graph_add_port_link(rr_audio_graph_t *g,const char *src,const char
 
    if (a < 0 || b < 0 || a == b || type > RR_AG_CONTROL || !src_channels || !dst_channels ||
       (src_channels & ~RR_AG_CHANNEL_STEREO) ||
-      (dst_channels & ~RR_AG_CHANNEL_STEREO) || g->edges->len >= 512) {
+      (dst_channels & ~RR_AG_CHANNEL_STEREO) || g->edges->len >= RR_AUDIO_GRAPH_MAX_LINKS) {
       return false;
    }
    const rr_ag_node_t *from = &g_array_index(g->nodes, rr_ag_node_t, (guint) a);
