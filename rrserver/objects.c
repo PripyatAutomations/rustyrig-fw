@@ -10,6 +10,7 @@
 #include <rrserver/backend.worker.h>
 #include <rrserver/globalstate.h>
 #include <rrserver/rig.registry.h>
+#include <rrserver/cfg.rig.h>
 #include <rrserver/objects.h>
 #include <rrserver/relay.h>
 #include <librrprotocol/server.events.h>
@@ -930,6 +931,54 @@ static bool inventory_node_control(const rr_platform_control_state_t *state, voi
 
 /* Published as ordinary read-only inventory. The client is not allowed to
  * infer hidden server devices or obtain edit authority from these rows. */
+typedef struct {
+   object_send_t *ctx;
+   const char *graph_id;
+} rr_audio_inventory_rig_ctx_t;
+static bool inventory_audio_rig(rr_server_rig_t *radio,void *userdata) {
+   rr_audio_inventory_rig_ctx_t *ctx=userdata;
+   const char *uuid=rr_server_rig_id(radio);
+   const char *alias=rr_rig_registry_alias(rig.rigs,radio);
+   if(!uuid || !*uuid || !alias) { return false; }
+   const char *rx=rr_rig_config_get(alias,"audio.source");
+   const char *tx=rr_rig_config_get(alias,"audio.sink");
+   bool rx_enabled=!rx || g_ascii_strcasecmp(rx,"none")!=0;
+   bool tx_enabled=!tx || g_ascii_strcasecmp(tx,"none")!=0;
+   char block_id[384],title[128];
+   g_snprintf(block_id,sizeof(block_id),"%s:rig:%s",ctx->graph_id,uuid);
+   g_snprintf(title,sizeof(title),"Rig %s",alias);
+   dict *block=rr_inventory_row(ctx->ctx->request,2,"audio-block",
+                                title,block_id);
+   if(block) {
+      dict_add(block,"inventory.parent",ctx->graph_id);
+      dict_add(block,"inventory.service",uuid);
+      dict_add(block,"inventory.access","read-only");
+      dict_add(block,"inventory.state","registered");
+      dict_add(block,"inventory.description",
+         "Server-owned rig endpoint; control pins are descriptive, not wired");
+      rr_inventory_send(ctx->ctx->client,block);
+   }
+   for(unsigned i=0;i<rr_audio_route_rig_port_count(rx_enabled,tx_enabled);i++) {
+      rr_audio_route_port_descriptor_t port;
+      if(!rr_audio_route_rig_port_at(uuid,i,rx_enabled,tx_enabled,&port)) {
+         continue;
+      }
+      char label[110];
+      g_snprintf(label,sizeof(label),"%s (%s %s)",
+                 port.pin_id,port.output?"out":"in",
+                 port.signal==RR_AUDIO_ROUTE_PORT_PCM?"PCM":
+                 port.signal==RR_AUDIO_ROUTE_PORT_BOOLEAN?"Boolean":"Numeric");
+      dict *pin=rr_inventory_row(ctx->ctx->request,3,"audio-pin",label,NULL);
+      if(!pin) { continue; }
+      dict_add(pin,"inventory.parent",block_id);
+      dict_add(pin,"inventory.access","read-only");
+      dict_add(pin,"inventory.service",port.pin_id);
+      dict_add(pin,"inventory.description",
+         "Available rig pin; per-rig routing and TX/PTT arbitration not active");
+      rr_inventory_send(ctx->ctx->client,pin);
+   }
+   return false;
+}
 static void inventory_audio_patchbay(object_send_t *ctx) {
    const char *site=rr_rig_registry_node(rig.rigs);
    if(!site || !*site) { return; }
@@ -944,6 +993,8 @@ static void inventory_audio_patchbay(object_send_t *ctx) {
                "Server-owned RX routing; editing requires owner or superadmin");
       rr_inventory_send(ctx->client,graph);
    }
+   rr_audio_inventory_rig_ctx_t rigs={.ctx=ctx,.graph_id=graph_id};
+   rr_rig_registry_foreach(rig.rigs,inventory_audio_rig,&rigs);
    rrserver_audio_route_t state=rrserver_audio_routing_current();
    rr_audio_route_topology_t topology;
    if(!rr_audio_route_topology(&state,&topology)) { return; }
