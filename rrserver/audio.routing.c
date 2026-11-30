@@ -36,11 +36,16 @@ bool rrserver_audio_routing_apply(const char *text) {
     * node directions/topology are rejected by the client/server core. */
    rr_audio_graph_t *graph=rr_audio_route_graph_create(&result);
    if(!graph) { return false; }
+   rr_audio_route_execution_t execution;
+   bool compiled=rr_audio_route_compile_execution(&result,&execution);
    rr_audio_graph_free(graph);
-   g_atomic_int_set(&route_flags,(result.remote_rx?ROUTE_REMOTE:0) |
-      (result.serial_rx?ROUTE_SERIAL:0) |
-      ((gint)result.remote_gain_percent<<2) |
-      ((gint)result.serial_gain_percent<<10));
+   if(!compiled) { return false; }
+   /* Publish one complete execution snapshot after graph validation.
+    * PCM callbacks never acquire the database/editor lock. */
+   g_atomic_int_set(&route_flags,(execution.remote_rx?ROUTE_REMOTE:0) |
+      (execution.serial_rx?ROUTE_SERIAL:0) |
+      ((gint)execution.remote_gain_percent<<2) |
+      ((gint)execution.serial_gain_percent<<10));
    return true;
 }
 
