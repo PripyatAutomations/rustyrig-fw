@@ -898,22 +898,35 @@ static bool reload_rig_audio(rr_server_rig_t *radio,void *user) {
    if(!playback || !*playback) { playback="default"; }
    const char *mode=rr_rig_config_get(alias,"audio.pipeline-mode");
    if(!mode) { mode=cfg_get("audio.pipeline-mode"); }
+   unsigned saved_width=0,saved_left=0,saved_right=1;
+   const gboolean saved_layout=rrserver_audio_routing_playback_layout(
+      rr_server_rig_id(radio),&saved_width,&saved_left,&saved_right);
+   const unsigned width=saved_layout?saved_width:
+      (unsigned)rr_rig_config_get_int(alias,"audio.playback-channels",2);
+   const unsigned left=saved_layout?saved_left:
+      (unsigned)rr_rig_config_get_int(alias,"audio.playback-left-channel",0);
+   const unsigned right=saved_layout?saved_right:
+      (unsigned)rr_rig_config_get_int(alias,"audio.playback-right-channel",1);
    const gboolean generated=server_audio_use_engine &&
       ((mode && !g_ascii_strcasecmp(mode,"generated")) ||
-       capture_selected || playback_selected);
+       capture_selected || playback_selected || saved_layout);
    if(!generated) { capture=playback="legacy"; }
    char old_rx[128]={0},old_tx[128]={0};
    g_mutex_lock(&server_audio_lock);
    rr_server_audio_host_t *host=server_audio_hosts?
       g_hash_table_lookup(server_audio_hosts,radio):NULL;
    if(host && !strcmp(host->capture_device,capture) &&
-      !strcmp(host->playback_device,playback)) {
+      !strcmp(host->playback_device,playback) &&
+      host->playback_channels==width &&
+      host->playback_left_channel==left &&
+      host->playback_right_channel==right) {
       g_mutex_unlock(&server_audio_lock);
       return false;
    }
    /* Legacy rigs without a device override don't need a native pipeline
     * restart just because a different rig was reconfigured. */
-   if(!host && !capture_selected && !playback_selected) {
+   if(!host && !capture_selected && !playback_selected &&
+      !saved_layout) {
       g_mutex_unlock(&server_audio_lock);
       return false;
    }
