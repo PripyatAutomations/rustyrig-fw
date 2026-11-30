@@ -39,6 +39,7 @@
 #include <rrserver/bridge.access.h>
 #include <rrserver/bridge.manager.h>
 #include <rrserver/media.direct.h>
+#include "audio.routing.h"
 #include <rrserver/relay.h>
 #include <rrserver/link.h>
 #include <rrserver/relay.internal.h>
@@ -1044,7 +1045,8 @@ static void admin_routing_config(rrconn_t *client, dict *request, const char *ac
 /* Bound SQL parameters only: free-form request messages never become SQL. */
 static void admin_access_requests(rrconn_t *client, dict *request) {
    const char *action = dict_get(request, "talk.action", "");
-   if(!strcmp(action,"routing-get") || !strcmp(action,"routing-put")) {
+   if(!strcmp(action,"routing-get") || !strcmp(action,"routing-put") ||
+      !strcmp(action,"audio-routing-get") || !strcmp(action,"audio-routing-put")) {
       admin_routing_config(client,request,action);
       dict_free(request);
       return;
@@ -1406,7 +1408,10 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
       ws_send_error(client,"Server Routing requires administration privilege");
       return;
    }
-   const gboolean write=!strcmp(action,"routing-put");
+   const gboolean audio=!strncmp(action,"audio-routing-",14);
+   const gboolean write=!strcmp(action,"routing-put") ||
+      !strcmp(action,"audio-routing-put");
+   const char *graph_name=audio?"audio":"default";
    const gboolean editable=admin_actor_has_priv(client,"owner|superadmin");
    if(write && !editable) {
       ws_send_error(client,"Only owner or superadmin may edit Server Routing");
@@ -1420,16 +1425,20 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
       ws_send_error(client,"Server Routing database unavailable");
       return;
    }
-   const char *initial="[control]\nversion=1\ngates=0\nwires=0\nserial=0\n";
+   const char *initial=audio?rrserver_audio_routing_default():
+      "[control]\nversion=1\ngates=0\nwires=0\nserial=0\n";
    sqlite3_stmt *stmt=NULL;
    gint64 revision=0;
    gchar *existing=NULL;
    if(sqlite3_prepare_v2(masterdb,
-      "SELECT revision,snapshot FROM server_routing_graphs WHERE name='default'",
-      -1,&stmt,NULL)==SQLITE_OK && sqlite3_step(stmt)==SQLITE_ROW) {
-      revision=sqlite3_column_int64(stmt,0);
-      const char *value=(const char *)sqlite3_column_text(stmt,1);
-      existing=g_strdup(value?value:"");
+      "SELECT revision,snapshot FROM server_routing_graphs WHERE name=?1",
+      -1,&stmt,NULL)==SQLITE_OK) {
+      sqlite3_bind_text(stmt,1,graph_name,-1,SQLITE_STATIC);
+      if(sqlite3_step(stmt)==SQLITE_ROW) {
+         revision=sqlite3_column_int64(stmt,0);
+         const char *value=(const char *)sqlite3_column_text(stmt,1);
+         existing=g_strdup(value?value:"");
+      }
    }
    sqlite3_finalize(stmt);
    if(!existing)existing=g_strdup(initial);
@@ -1442,7 +1451,9 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
       char *validation_error=NULL;
       if(!*expect || !end || *end || errno==ERANGE || requested!=revision) {
          ws_send_error(client,"Server Routing revision changed; refresh before saving");
-      } else if(!rr_control_graph_text_validate(data,&validation_error)) {
+      } else if(audio ? !rrserver_audio_routing_parse(data,
+         &(rrserver_audio_route_t){0},(char [256]){0},256) :
+         !rr_control_graph_text_validate(data,&validation_error)) {
          ws_send_error(client,"Server Routing validation failed: %s",
                        validation_error?validation_error:"invalid graph");
       } else {
@@ -1450,7 +1461,7 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
          sqlite3_stmt *put=NULL;
          if(ok && sqlite3_prepare_v2(masterdb,
             "INSERT INTO server_routing_graphs(name,revision,snapshot,updated_by,updated_at)"
-            " VALUES('default',?1,?2,?3,strftime('%s','now'))"
+            " VALUES(?5,?1,?2,?3,strftime('%s','now'))"
             " ON CONFLICT(name) DO UPDATE SET revision=excluded.revision,"
             "snapshot=excluded.snapshot,updated_by=excluded.updated_by,"
             "updated_at=excluded.updated_at WHERE revision=?4",
@@ -1459,6 +1470,7 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
             sqlite3_bind_text(put,2,data,-1,SQLITE_TRANSIENT);
             sqlite3_bind_text(put,3,client->chatname,-1,SQLITE_TRANSIENT);
             sqlite3_bind_int64(put,4,revision);
+            sqlite3_bind_text(put,5,graph_name,-1,SQLITE_STATIC);
             ok=sqlite3_step(put)==SQLITE_DONE && sqlite3_changes(masterdb)==1;
          } else ok=FALSE;
          sqlite3_finalize(put);
@@ -1470,10 +1482,18 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
             revision++;
             g_free(existing);
             existing=g_strdup(data);
-            db_add_audit_event(masterdb,client->chatname,"routing.graph.saved",
-                               "default graph configuration; no TX activation");
-            Log(LOG_AUDIT,"routing","Server Routing revision %"G_GINT64_FORMAT" saved by %s (inert configuration)",
-                revision,client->chatname);
+            if(audio) {
+               rrserver_audio_routing_apply(existing);
+               db_add_audit_event(masterdb,client->chatname,"routing.audio.saved",
+                  "server RX graph applied; no TX/PTT activation");
+               Log(LOG_AUDIT,"routing","Server RX graph revision %"G_GINT64_FORMAT" applied by %s",
+                  revision,client->chatname);
+            } else {
+               db_add_audit_event(masterdb,client->chatname,"routing.graph.saved",
+                                  "default graph configuration; no TX activation");
+               Log(LOG_AUDIT,"routing","Server Routing revision %"G_GINT64_FORMAT" saved by %s (inert configuration)",
+                  revision,client->chatname);
+            }
          }
       }
       g_free(validation_error);
@@ -1484,8 +1504,8 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
       dict_add(row,"revision",num);
       dict_add(row,"data",existing?existing:initial);
       dict_add(row,"writable",editable?"true":"false");
-      dict_add(row,"live","false");
-      rrserver_admin_send(client,"server-routing","snapshot",row);
+      dict_add(row,"live",audio?"true":"false");
+      rrserver_admin_send(client,audio?"server-audio-routing":"server-routing","snapshot",row);
       dict_free(row);
    }
    g_free(existing);

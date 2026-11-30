@@ -77,6 +77,7 @@ rrserver_objs += database.users.o
 rrserver_objs += defconfig.o		# Default configuration
 rrserver_objs += events.o		# Our event hooks
 rrserver_objs += events.admin.o
+rrserver_objs += audio.routing.o   # Server-side RX graph routes
 rrserver_objs += events.quota.o
 rrserver_objs += events.rig.o
 rrserver_objs += events.rooms.o

@@ -21,6 +21,7 @@
 #include <libfwdspmgr/fwdsp-ctl.h>
 #include <rrserver/backend.h>
 #include <rrserver/media.h>
+#include "audio.routing.h"
 #include <rrserver/connection.state.h>
 #include <rrserver/serial.h>
 #include <rrserver/recording.h>
@@ -173,8 +174,9 @@ static void media_feed_rx(rr_server_rig_t *radio, const void *samples, size_t le
 }
 
 void rrserver_media_rx_pcm(rr_server_rig_t *radio, const void *samples, size_t len) {
-   media_feed_rx(radio, samples, len, false);
-   rrserver_serial_rx_pcm(radio, samples, len);
+   rrserver_audio_route_t route=rrserver_audio_routing_current();
+   if(route.remote_rx) { media_feed_rx(radio,samples,len,false); }
+   if(route.serial_rx) { rrserver_serial_rx_pcm(radio,samples,len); }
 }
 
 static void rrserver_talker_pcm(const char *channel_uuid, const void *samples, size_t len, void *user_data) {
@@ -221,7 +223,8 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
 }
 
 bool rrserver_media_audio_init(void) {
-   return rig.rigs && !rr_rig_registry_foreach(rig.rigs, start_rig_audio, NULL);
+   rrserver_audio_routing_load();
+   return rig.rigs && !rr_rig_registry_foreach(rig.rigs,start_rig_audio,NULL);
 }
 
 static bool media_record_log_transition(const char *uuid, bool active) {
