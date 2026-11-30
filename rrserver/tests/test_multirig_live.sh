@@ -18,7 +18,7 @@ ${CC:-cc} ${CFLAGS:-} -pthread -ffunction-sections -fdata-sections -Wl,--gc-sect
    rrserver/backend.instance.c rrserver/backend.worker.c \
    rrserver/backend.internal-parts.c rrserver/hardware.c rrserver/hardware.dummy.c rrserver/si5351.c rrserver/hardware.si5351.c \
    rrserver/backend.internal.c rrserver/backend.hamlib.c \
-   rrserver/rig.properties.c rrserver/rig.compat.c rrserver/rig.registry.c \
+   rrserver/rig.properties.c rrserver/rig.compat.c rrserver/rig.registry.c rrserver/tests/rig_media_stubs.c \
    rrserver/cfg.rig.c rrserver/database.c rrserver/database.rooms.c rrserver/database.users.c rrserver/database.accounting.c rrserver/defconfig.c \
    -L. -Wl,-rpath,"$PWD" -lrrprotocol -lrustyaxe -lfwdspmgr \
    $(pkg-config --libs glib-2.0 hamlib sqlite3) ${LDFLAGS:-} \
