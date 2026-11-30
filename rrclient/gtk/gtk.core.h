@@ -86,6 +86,7 @@ extern void gtk_local_sdr_controls_show(void);
 extern gboolean gtk_ui_zoom_key(GtkWidget *widget, GdkEventKey *event, gpointer data);
 extern gboolean gtk_ui_zoom_key_release(GtkWidget *widget, GdkEventKey *event, gpointer data);
 extern void gtk_ui_zoom_shutdown(void);
+extern double gtk_ui_geometry_scale(void);
 extern bool gtk_css_apply_cfg(void);   // cfg.gtkcss.c
 extern bool cmd_css_reload(int argc, char **args); // cfg.gtkcss.c
 extern GtkWidget *conn_button;
