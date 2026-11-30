@@ -74,6 +74,9 @@ GPtrArray *rr_audio_route_devices_collect(const char *captures,
                                           const char *playbacks,
                                           const char *primary_capture,
                                           const char *primary_playback);
+/* Stable profile setting key derived from the Pulse card name, not its
+ * ephemeral card index. Caller frees the returned string. */
+char *rr_audio_route_card_profile_key(const char *card_name);
 #define RR_AUDIO_ROUTE_MAX_MODEMS 64u
 typedef struct {
    char rig_uuid[64],name[96];
