@@ -54,7 +54,7 @@ static void audio_reply(const char *profile,const char *revision,
    char data[256];
    g_snprintf(data,sizeof(data),
       "[audio-routing]\nversion=1\n"
-      "rig.rx -> remote.rx=%s\nrig.rx -> serial.rx=%s\n",
+      "rig_rx_remote_rx=%s\nrig_rx_serial_rx=%s\n",
       remote?"true":"false",serial?"true":"false");
    dict_add(row,"revision",revision);
    dict_add(row,"writable",writable?"true":"false");

@@ -91,7 +91,7 @@ static void audio_save(GtkButton *button,gpointer unused) {
    };
    if(!rr_gtk_confirm_operation(NULL,&prompt)) { return; }
    gchar *graph=g_strdup_printf("[audio-routing]\nversion=1\n"
-      "rig.rx -> remote.rx=%s\nrig.rx -> serial.rx=%s\n",
+      "rig_rx_remote_rx=%s\nrig_rx_serial_rx=%s\n",
       remote?"true":"false",serial?"true":"false");
    char revision[32];
    g_snprintf(revision,sizeof(revision),"%"G_GINT64_FORMAT,audio_revision);
@@ -121,12 +121,12 @@ static gboolean audio_result(dict *row,const char *profile) {
    }
    if(valid) {
       remote=g_key_file_get_boolean(file,"audio-routing",
-         "rig.rx -> remote.rx",&error);
+         "rig_rx_remote_rx",&error);
       valid=!error;
    }
    if(valid) {
       serial=g_key_file_get_boolean(file,"audio-routing",
-         "rig.rx -> serial.rx",&error);
+         "rig_rx_serial_rx",&error);
       valid=!error;
    }
    g_clear_error(&error);

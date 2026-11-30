@@ -14,8 +14,8 @@ static gint serial_enabled=1;
 static const char initial[]=
    "[audio-routing]\n"
    "version=1\n"
-   "rig.rx -> remote.rx=true\n"
-   "rig.rx -> serial.rx=true\n";
+   "rig_rx_remote_rx=true\n"
+   "rig_rx_serial_rx=true\n";
 
 const char *rrserver_audio_routing_default(void) {
    return initial;
@@ -73,8 +73,8 @@ bool rrserver_audio_routing_parse(const char *text,rrserver_audio_route_t *out,
    }
    for(gsize i=0;i<count;i++) {
       if(strcmp(keys[i],"version") &&
-         strcmp(keys[i],"rig.rx -> remote.rx") &&
-         strcmp(keys[i],"rig.rx -> serial.rx")) {
+         strcmp(keys[i],"rig_rx_remote_rx") &&
+         strcmp(keys[i],"rig_rx_serial_rx")) {
          if(error && error_size) {
             g_snprintf(error,error_size,"Unsupported cable: %s",keys[i]);
          }
@@ -92,8 +92,8 @@ bool rrserver_audio_routing_parse(const char *text,rrserver_audio_route_t *out,
       goto done;
    }
    rrserver_audio_route_t parsed;
-   if(!route_boolean(file,"rig.rx -> remote.rx",&parsed.remote_rx,error,error_size) ||
-      !route_boolean(file,"rig.rx -> serial.rx",&parsed.serial_rx,error,error_size)) {
+   if(!route_boolean(file,"rig_rx_remote_rx",&parsed.remote_rx,error,error_size) ||
+      !route_boolean(file,"rig_rx_serial_rx",&parsed.serial_rx,error,error_size)) {
       goto done;
    }
    *out=parsed;

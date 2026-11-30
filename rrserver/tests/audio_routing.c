@@ -11,19 +11,19 @@ int main(void) {
                                        &state,error,sizeof(error)));
    assert(state.remote_rx && state.serial_rx);
    const char *custom="[audio-routing]\nversion=1\n"
-      "rig.rx -> remote.rx=false\nrig.rx -> serial.rx=true\n";
+      "rig_rx_remote_rx=false\nrig_rx_serial_rx=true\n";
    assert(rrserver_audio_routing_apply(custom));
    state=rrserver_audio_routing_current();
    assert(!state.remote_rx && state.serial_rx);
    assert(!rrserver_audio_routing_apply(
-      "[audio-routing]\nversion=1\nrig.rx -> remote.rx=true\n"
-      "rig.rx -> serial.rx=true\nrig.rx -> rig.tx=true\n"));
+      "[audio-routing]\nversion=1\nrig_rx_remote_rx=true\n"
+      "rig_rx_serial_rx=true\nrig.rx -> rig.tx=true\n"));
    state=rrserver_audio_routing_current();
    assert(!state.remote_rx && state.serial_rx);
    assert(!rrserver_audio_routing_apply("[audio-routing]\nversion=2\n"
-      "rig.rx -> remote.rx=true\nrig.rx -> serial.rx=true\n"));
+      "rig_rx_remote_rx=true\nrig_rx_serial_rx=true\n"));
    assert(!rrserver_audio_routing_apply("[audio-routing]\nversion=1\n"
-      "rig.rx -> remote.rx=true\nrig.rx -> serial.rx=maybe\n"));
+      "rig_rx_remote_rx=true\nrig_rx_serial_rx=maybe\n"));
    assert(rrserver_audio_routing_apply(rrserver_audio_routing_default()));
    puts("PASS: server audio route validation, atomic RX edge apply, TX rejection");
    return 0;
