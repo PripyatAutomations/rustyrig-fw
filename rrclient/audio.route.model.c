@@ -15,18 +15,18 @@ bool rr_audio_route_compile_matrix(const rr_audio_route_state_t *state,
    *out=(rr_audio_route_matrix_t){0};
    out->enabled[RR_AUDIO_ROUTE_SOURCE_CAPTURE][RR_AUDIO_ROUTE_SINK_TRANSPORT]=
       state->remote_rx;
-   out->enabled[RR_AUDIO_ROUTE_SOURCE_CAPTURE][RR_AUDIO_ROUTE_SINK_MODEM_AUDIO]=
+   out->enabled[RR_AUDIO_ROUTE_SOURCE_CAPTURE][RR_AUDIO_ROUTE_SINK_AUX_PCM]=
       state->serial_rx;
    out->enabled[RR_AUDIO_ROUTE_SOURCE_CAPTURE][RR_AUDIO_ROUTE_SINK_PLAYBACK]=
       state->capture_monitor;
    out->enabled[RR_AUDIO_ROUTE_SOURCE_TRANSPORT][RR_AUDIO_ROUTE_SINK_TRANSPORT]=
       state->talkback_to_codec;
-   out->enabled[RR_AUDIO_ROUTE_SOURCE_TRANSPORT][RR_AUDIO_ROUTE_SINK_MODEM_AUDIO]=
+   out->enabled[RR_AUDIO_ROUTE_SOURCE_TRANSPORT][RR_AUDIO_ROUTE_SINK_AUX_PCM]=
       state->talkback_to_serial;
    out->enabled[RR_AUDIO_ROUTE_SOURCE_TRANSPORT][RR_AUDIO_ROUTE_SINK_PLAYBACK]=
       state->tx_playback;
    out->gain[RR_AUDIO_ROUTE_SINK_TRANSPORT]=state->remote_gain_percent;
-   out->gain[RR_AUDIO_ROUTE_SINK_MODEM_AUDIO]=state->serial_gain_percent;
+   out->gain[RR_AUDIO_ROUTE_SINK_AUX_PCM]=state->serial_gain_percent;
    out->gain[RR_AUDIO_ROUTE_SINK_PLAYBACK]=100;
    return true;
 }
@@ -61,19 +61,31 @@ bool rr_audio_route_transport_id(const char *rig_uuid,char *out,
    int n=g_snprintf(out,capacity,"%s.transport",rig_uuid);
    return n>0 && (size_t)n<capacity;
 }
-bool rr_audio_route_transport_port_at(const char *block_id,bool output,
+bool rr_audio_route_pcm_endpoint_port(const char *block_id,
+                                      unsigned sample_rate_hz,bool output,
                                       rr_audio_route_port_descriptor_t *out) {
-   if(!block_id || !*block_id || !out) { return false; }
+   if(!block_id || !*block_id || !out ||
+      (sample_rate_hz!=16000 && sample_rate_hz!=44100 &&
+       sample_rate_hz!=48000)) { return false; }
    *out=(rr_audio_route_port_descriptor_t){
       .block_id=block_id,
-      .kind="fwdsp-transport",
+      .kind="audio-endpoint",
       .pin_id=output?"PCM_OUT":"PCM_IN",
       .unit="PCM",
       .signal=RR_AUDIO_ROUTE_PORT_PCM,
       .output=output,
       .multiplicity=output?RR_AUDIO_ROUTE_FANOUT_UNLIMITED:1u,
-      .rate_hz=16000
+      .rate_hz=sample_rate_hz
    };
+   return true;
+}
+bool rr_audio_route_transport_port_at(const char *block_id,bool output,
+                                      rr_audio_route_port_descriptor_t *out) {
+   if(!block_id || !*block_id || !out) { return false; }
+   if(!rr_audio_route_pcm_endpoint_port(block_id,16000,output,out)) {
+      return false;
+   }
+   out->kind="fwdsp-transport";
    return true;
 }
 bool rr_audio_route_codec_id(const char *rig_uuid,bool encode,
@@ -267,7 +279,7 @@ rr_audio_graph_t *rr_audio_route_fabric_create_rate(
       {"playback.mix.16",RR_AG_MIXER,16000,16000},
       {"playback.src.hq",RR_AG_PROCESSOR,16000,hq_rate},
       {"transport.pcm.in",RR_AG_SINK,16000,0},
-      {"modem.audio.in",RR_AG_SINK,16000,0},
+      {"aux.pcm.in",RR_AG_SINK,16000,0},
       {"playback.pcm.in",RR_AG_SINK,hq_rate,0}
    };
    rr_audio_graph_t *graph=rr_audio_graph_new();
@@ -296,8 +308,8 @@ rr_audio_graph_t *rr_audio_route_fabric_create_rate(
          ROUTE_EDGE("capture.16","transport.pcm.in");
       }
       if(state->serial_rx) {
-         ROUTE_EDGE("capture.src.16","modem.audio.in");
-         ROUTE_EDGE("capture.16","modem.audio.in");
+         ROUTE_EDGE("capture.src.16","aux.pcm.in");
+         ROUTE_EDGE("capture.16","aux.pcm.in");
       }
       if(state->capture_monitor) {
          ROUTE_EDGE("capture.hq","playback.pcm.in");
@@ -307,8 +319,8 @@ rr_audio_graph_t *rr_audio_route_fabric_create_rate(
    if(routes.enabled[RR_AUDIO_ROUTE_SOURCE_TRANSPORT][RR_AUDIO_ROUTE_SINK_TRANSPORT]) {
       ROUTE_EDGE("transport.pcm.out","transport.pcm.in");
    }
-   if(routes.enabled[RR_AUDIO_ROUTE_SOURCE_TRANSPORT][RR_AUDIO_ROUTE_SINK_MODEM_AUDIO]) {
-      ROUTE_EDGE("transport.pcm.out","modem.audio.in");
+   if(routes.enabled[RR_AUDIO_ROUTE_SOURCE_TRANSPORT][RR_AUDIO_ROUTE_SINK_AUX_PCM]) {
+      ROUTE_EDGE("transport.pcm.out","aux.pcm.in");
    }
    if(routes.enabled[RR_AUDIO_ROUTE_SOURCE_TRANSPORT][RR_AUDIO_ROUTE_SINK_PLAYBACK]) {
       ROUTE_EDGE("transport.pcm.out","playback.mix.16");
