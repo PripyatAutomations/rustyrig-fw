@@ -53,7 +53,7 @@ static void audio_rig_update(dict *row) {
    g_ptr_array_add(audio_rigs,view);
    if(audio_canvas) {
       gtk_widget_set_size_request(audio_canvas,620,
-         MAX(340,345+(int)((audio_rigs->len+2)/3)*85));
+         MAX(340,350+(int)((audio_rigs->len+2)/3)*125));
       gtk_widget_queue_draw(audio_canvas);
    }
 }
@@ -75,6 +75,8 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
    guint rig_count=audio_rigs?audio_rigs->len:0;
    guint total=topology.node_count+rig_count;
    rr_gtk_graph_node_t *nodes=g_new0(rr_gtk_graph_node_t,total);
+   rr_gtk_graph_port_t *rig_ports=g_new0(rr_gtk_graph_port_t,
+      rig_count*6u);
    rr_gtk_graph_edge_t edges[RR_AUDIO_ROUTE_MAX_EDGES]={0};
    /* Layout is a frontend concern; graph structure isn't. */
    const double xs[RR_AUDIO_ROUTE_MAX_NODES]={10.,215.,425.,215.,425.};
@@ -101,14 +103,35 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
    }
    for(guint i=0;i<rig_count;i++) {
       const rr_server_audio_rig_view_t *rig_view=g_ptr_array_index(audio_rigs,i);
+      rr_gtk_graph_port_t *visible=&rig_ports[i*6u];
+      unsigned count=rr_audio_route_rig_port_count(rig_view->has_rx,
+                                                  rig_view->has_tx);
+      unsigned input=0,output=0;
+      for(unsigned p=0;p<count;p++) {
+         rr_audio_route_port_descriptor_t descriptor;
+         if(!rr_audio_route_rig_port_at(rig_view->id,p,rig_view->has_rx,
+                                        rig_view->has_tx,&descriptor)) {
+            continue;
+         }
+         unsigned ordinal=descriptor.output?output++:input++;
+         visible[p]=(rr_gtk_graph_port_t){
+            .name=descriptor.pin_id,
+            .signal=descriptor.signal==RR_AUDIO_ROUTE_PORT_PCM?
+               RR_GTK_GRAPH_SIGNAL_AUDIO:
+               descriptor.signal==RR_AUDIO_ROUTE_PORT_BOOLEAN?
+               RR_GTK_GRAPH_SIGNAL_BOOLEAN:RR_GTK_GRAPH_SIGNAL_NUMBER,
+            .output=descriptor.output,
+            .x=descriptor.output?RR_GTK_GRAPH_NODE_W:0.,
+            .y=19.+(double)ordinal*19.
+         };
+      }
       nodes[topology.node_count+i]=(rr_gtk_graph_node_t){
          .x=10.+(double)(i%3)*205.,
-         .y=350.+(double)(i/3)*85.,
+         .y=350.+(double)(i/3)*125.,
          .title=rig_view->alias,.subtitle=rig_view->id,
-         .detail=rig_view->has_rx?
-            (rig_view->has_tx?"RX / TX (unpatched)":"RX (unpatched)"):
-            (rig_view->has_tx?"TX (unpatched)":"No PCM endpoint"),
-         .io=RR_GTK_GRAPH_IO_BOTH
+         .detail="Server rig (endpoint inventory)",
+         .io=RR_GTK_GRAPH_IO_BOTH,.shape=RR_GTK_GRAPH_SHAPE_UTILITY,
+         .ports=visible,.port_count=count
       };
    }
    double width=gtk_widget_get_allocated_width(widget);
@@ -117,6 +140,7 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
    cairo_scale(cr,scale,scale);
    rr_gtk_graph_draw(cr,nodes,total,edges,topology.edge_count);
    cairo_restore(cr);
+   g_free(rig_ports);
    g_free(nodes);
    return FALSE;
 }
