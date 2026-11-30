@@ -52,6 +52,8 @@ struct serial_export {
    char modem_rig[64];
    FILE *traffic_log;
    unsigned long pcm_dropped;
+   bool tx_pcm_carry_valid;
+   uint8_t tx_pcm_carry;
    int keeper;
    unsigned char *buffer;
    size_t buffer_limit, buffered;
@@ -70,6 +72,13 @@ struct serial_export {
 
 static struct serial_export exports[SERIAL_PORTS_MAX];
 static unsigned count;
+static rrserver_modem_pcm_output_fn modem_pcm_output;
+static void *modem_pcm_output_user;
+void rrserver_serial_modem_pcm_set_output(rrserver_modem_pcm_output_fn callback,
+                                          void *userdata) {
+   modem_pcm_output=callback;
+   modem_pcm_output_user=callback?userdata:NULL;
+}
 
 /* A persistent decoder is a real RX consumer. Keep bridge hardware awake only while a local bound worker is alive; no terminal must be connected. */
 bool rrserver_serial_rx_demand(const struct rr_server_rig *radio) {
@@ -338,6 +347,7 @@ static void modem_failed(struct serial_export *p) {
    if (!p->virtual_modem) {
       return;
    }
+   p->tx_pcm_carry_valid=false;
    rr_dsp_worker_stop(&p->worker);
    p->fd = -1;
    unsigned delay = 1u << (p->modem_failures < 5 ? p->modem_failures : 5);
@@ -356,6 +366,7 @@ static void modem_ensure_running(struct serial_export *p) {
    p->fd = open_modem_worker(p);
 
    if (p->fd >= 0) {
+      p->tx_pcm_carry_valid=false;
       p->modem_retry_at = 0;
       p->modem_failures = 0;
       Log(LOG_INFO, "serial.modem", "%s worker started", p->name);
@@ -775,6 +786,42 @@ static void gps_input(struct serial_export *p, const char *data, size_t len) {
    }
 }
 
+/* Modem PCM output (fd5) is ordinary graph-source audio, not a serial
+ * message and not an implicit transmitter input. Drain even without a
+ * consumer, so a future connection cannot replay old waveforms. SOCK_STREAM
+ * may split a 16-bit sample across reads; preserve byte alignment. */
+static void modem_pcm_drain(struct serial_export *p) {
+   if(!p || !p->virtual_modem || p->fd<0 ||
+      p->worker.tx_pcm_fd<0) { return; }
+   for(unsigned i=0;i<16;i++) {
+      uint8_t raw[2048];
+      ssize_t n=recv(p->worker.tx_pcm_fd,raw,sizeof(raw),MSG_DONTWAIT);
+      if(n<=0) {
+         if(n==0) {
+            close(p->worker.tx_pcm_fd);
+            p->worker.tx_pcm_fd=-1;
+            p->tx_pcm_carry_valid=false;
+         }
+         break;
+      }
+      uint8_t pcm[2050];
+      size_t used=0;
+      if(p->tx_pcm_carry_valid) {
+         pcm[used++]=p->tx_pcm_carry;
+         p->tx_pcm_carry_valid=false;
+      }
+      memcpy(pcm+used,raw,(size_t)n);
+      used+=(size_t)n;
+      if(used&1u) {
+         p->tx_pcm_carry=pcm[--used];
+         p->tx_pcm_carry_valid=true;
+      }
+      if(used && modem_pcm_output) {
+         modem_pcm_output(p->name,p->modem_rig,pcm,used,
+                          modem_pcm_output_user);
+      }
+   }
+}
 bool rrserver_serial_poll(void) {
    bool active = false;
 
@@ -811,6 +858,7 @@ bool rrserver_serial_poll(void) {
 
       if (p->virtual_modem) {
          modem_ensure_running(p);
+         modem_pcm_drain(p);
 
          if (!p->owner) {
             /* An RX modem keeps running without subscribers. Drain its serial output so the child never blocks on an idle PTY. */
@@ -1171,6 +1219,7 @@ void rrserver_serial_init(void) {
 }
 
 void rrserver_serial_fini(void) {
+   rrserver_serial_modem_pcm_set_output(NULL,NULL);
    for (unsigned i = 0 ; i < count ; i++) {
       close_port(&exports[i]);
 
