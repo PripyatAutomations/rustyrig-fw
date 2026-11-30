@@ -122,7 +122,7 @@ gboolean rr_logic_timer_configure(const char *id,unsigned mode,
                                   guint milliseconds,unsigned seconds_of_day) {
    gate_view_t *b=rr_logic_find(id);
    if(!b || !b->timer || mode>3 || seconds_of_day>=86400u ||
-      ((mode<3) && (milliseconds<100u || milliseconds>86400000u))) {
+      ((mode<3) && (milliseconds<100u || milliseconds>1209600000u))) {
       return FALSE;
    }
    rr_logic_timer_stop(id);
@@ -137,7 +137,7 @@ gate_view_t *rr_logic_add_timer(unsigned mode,guint milliseconds,
    rr_logic_model_init();
    if(!rr_logic_model || rr_logic_block_count>=MAX_UI_GATES ||
       mode>3 || seconds_of_day>=86400u ||
-      (mode<3 && (milliseconds<100u || milliseconds>86400000u))) {
+      (mode<3 && (milliseconds<100u || milliseconds>1209600000u))) {
       return NULL;
    }
    char id[RR_CONTROL_NAME_LEN];
