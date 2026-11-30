@@ -15,6 +15,9 @@ static void live_per_rig_routes(void) {
    rig->state.remote_rx=false;
    rig->state.serial_rx=true;
    rig->state.tx_playback=false;
+   rig->state.talkback_to_codec=false;
+   rig->state.talkback_to_serial=true;
+   rig->state.capture_monitor=true;
    rig->state.serial_gain_percent=145;
    snprintf(rig->capture_device,sizeof(rig->capture_device),
             "alsa_input.rig0");
@@ -24,11 +27,14 @@ static void live_per_rig_routes(void) {
    rig->x[0]=271.5;
    rig->y[0]=116.25;
    char *text=rr_audio_route_document_format(doc);
-   assert(text && strstr(text,"version=3"));
+   assert(text && strstr(text,"version=4"));
    rr_audio_route_document_t *parsed=g_new0(rr_audio_route_document_t,1);
    char error[256];
    assert(rr_audio_route_document_parse(text,parsed,error,sizeof(error)));
    assert(parsed->rig_count==1);
+   assert(!parsed->rigs[0].state.talkback_to_codec);
+   assert(parsed->rigs[0].state.talkback_to_serial);
+   assert(parsed->rigs[0].state.capture_monitor);
    assert(parsed->rigs[0].placed[0] && parsed->rigs[0].x[0]==271.5);
    assert(!strcmp(parsed->rigs[0].capture_device,"alsa_input.rig0"));
    assert(!strcmp(parsed->rigs[0].playback_device,"alsa_output.rig0"));
@@ -44,6 +50,8 @@ static void live_per_rig_routes(void) {
    rrserver_audio_route_t actual=rrserver_audio_routing_current_rig(first);
    assert(!actual.capture_to_rx && !actual.remote_rx && actual.serial_rx);
    assert(!actual.tx_playback && actual.serial_gain_percent==145);
+   assert(!actual.talkback_to_codec && actual.talkback_to_serial);
+   assert(actual.capture_monitor);
    actual=rrserver_audio_routing_current_rig(second);
    assert(actual.capture_to_rx && actual.remote_rx && actual.tx_playback);
    char *snapshot=rrserver_audio_routing_snapshot();
@@ -80,7 +88,37 @@ int main(void) {
                                        &state,error,sizeof(error)));
    assert(state.remote_rx && state.serial_rx);
    assert(state.capture_to_rx && state.tx_playback);
+   assert(state.talkback_to_codec && !state.talkback_to_serial);
+   assert(!state.capture_monitor);
    assert(state.remote_gain_percent==100 && state.serial_gain_percent==100);
+   /* PCM is never reinterpreted as serial bytes. This optional sink
+    * feeds only the virtual modem's existing audio input worker. */
+   rr_audio_route_matrix_t matrix;
+   assert(rr_audio_route_compile_matrix(&state,&matrix));
+   assert(rr_audio_route_matrix_connected(&matrix,
+      RR_AUDIO_ROUTE_SOURCE_CAPTURE,RR_AUDIO_ROUTE_SINK_TRANSPORT));
+   assert(rr_audio_route_matrix_connected(&matrix,
+      RR_AUDIO_ROUTE_SOURCE_CAPTURE,RR_AUDIO_ROUTE_SINK_MODEM_AUDIO));
+   assert(!rr_audio_route_matrix_connected(&matrix,
+      RR_AUDIO_ROUTE_SOURCE_TRANSPORT,RR_AUDIO_ROUTE_SINK_MODEM_AUDIO));
+   assert(rr_audio_route_matrix_connected(&matrix,
+      RR_AUDIO_ROUTE_SOURCE_TRANSPORT,RR_AUDIO_ROUTE_SINK_TRANSPORT));
+   rr_audio_graph_t *fabric=rr_audio_route_fabric_create_rate(&state,44100);
+   assert(fabric && rr_audio_graph_node_count(fabric)==9);
+   rr_audio_graph_free(fabric);
+   assert(!rr_audio_route_fabric_create_rate(&state,32000));
+   state.talkback_to_serial=true;
+   state.capture_monitor=true;
+   assert(rr_audio_route_compile_matrix(&state,&matrix));
+   assert(rr_audio_route_matrix_connected(&matrix,
+      RR_AUDIO_ROUTE_SOURCE_TRANSPORT,RR_AUDIO_ROUTE_SINK_MODEM_AUDIO));
+   assert(rr_audio_route_matrix_connected(&matrix,
+      RR_AUDIO_ROUTE_SOURCE_CAPTURE,RR_AUDIO_ROUTE_SINK_PLAYBACK));
+   fabric=rr_audio_route_fabric_create_rate(&state,48000);
+   assert(fabric);
+   rr_audio_graph_free(fabric);
+   state.talkback_to_serial=false;
+   state.capture_monitor=false;
    rr_audio_route_topology_t graph;
    assert(rr_audio_route_topology(&state,&graph));
    assert(graph.node_count==5 && graph.edge_count==4);
@@ -137,6 +175,16 @@ int main(void) {
    assert(!rr_audio_route_rig_port_at("",0,true,true,&rig_port));
    /* One fan-out/fan-in PCM endpoint pair per rig; the worker manager
     * remains rrserver's existing subscriber-aware fwdsp codec hub. */
+   char transport_id[128];
+   rr_audio_route_port_descriptor_t transport_port;
+   assert(rr_audio_route_transport_id("rig-uuid",transport_id,sizeof(transport_id)));
+   assert(!strcmp(transport_id,"rig-uuid.transport"));
+   assert(rr_audio_route_transport_port_at(transport_id,false,&transport_port));
+   assert(!strcmp(transport_port.kind,"fwdsp-transport"));
+   assert(!strcmp(transport_port.pin_id,"PCM_IN") && !transport_port.output);
+   assert(rr_audio_route_transport_port_at(transport_id,true,&transport_port));
+   assert(!strcmp(transport_port.pin_id,"PCM_OUT") && transport_port.output);
+   assert(transport_port.multiplicity==RR_AUDIO_ROUTE_FANOUT_UNLIMITED);
    char codec_id[128];
    assert(rr_audio_route_codec_id("rig-uuid",true,codec_id,sizeof(codec_id)));
    assert(!strcmp(codec_id,"rig-uuid.tx.codec"));
@@ -267,6 +315,6 @@ int main(void) {
    assert(!rr_audio_route_format(&state,snapshot,12));
    state.remote_gain_percent=201;
    assert(!rr_audio_route_format(&state,snapshot,sizeof(snapshot)));
-   puts("PASS: server audio route validation, atomic RX edge apply, TX rejection");
+   puts("PASS: server PCM fabric, 44.1/48k clocks, virtual-modem audio and duplex fwdsp transport");
    return 0;
 }
