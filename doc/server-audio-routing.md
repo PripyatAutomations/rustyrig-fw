@@ -142,3 +142,37 @@ negotiation, connection-loss behavior, and ACLs. A client-local block is
 not automatically a server-owned resource. The same RustyScript APIs
 should be able to configure both, with server-side authorization for
 remote mutations.
+
+## Shared per-rig audio execution
+
+`rrserver` now compiles the **exact same GTK-free**
+`rrclient/audio.engine.c` PCM engine used by the desktop client. Each rig
+gets an independent 16 kHz mono S16 input stream, a bounded mixer queue,
+and a 20 ms output clock. A rig's samples cannot enter another rig's
+stream. Its stereo output channels serve as separate mono buses:
+**left → remote listener encoders** and **right → serial decoder input**.
+Independent gains use the shared mixer's existing per-channel gain API.
+
+The active server graph still determines which of the two outputs receives
+PCM. The capture path does not perform resampling twice; 16 kHz S16 mono
+feeds the 16 kHz mixer, and the encoder/decoder outputs remain 16 kHz mono.
+The extra mixer buffering adds startup and rebuffer latency compared with
+the prior immediate fan-out; verify this during testing.
+
+`audio.routing.use-engine=true` enables the shared mixer by default.
+Set it to `false` to retain the legacy immediate RX fan-out as an
+operational fallback. The fallback continues using the shared graph's
+per-output gain routine. The server stops DSP capture and joins mixer
+threads before tearing down serial ports and rig backends.
+
+Headless smoke test:
+`bash rrserver/tests/test_audio_engine_host.sh`. It creates two
+independent shared PCM engines without GTK, pushes samples only to the
+first, and verifies that the second remains silent and L/R gain controls
+remain independent.
+
+This is **not yet arbitrary per-rig routing**, despite using the shared
+mixer. Rig endpoint capabilities are discoverable, but editable edges
+beyond the RX branches require further integration with the generic
+`rr_audio_graph` execution path, device-specific sinks, and TX/PTT safety
+arbitration.
