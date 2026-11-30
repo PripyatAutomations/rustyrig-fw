@@ -135,10 +135,29 @@ int main(void) {
    g_mutex_unlock(&device.mutex);
    rr_audio_engine_free(playback);
    g_mutex_clear(&device.mutex);
+   /* A one-second burst may arrive in one producer callback; it must be
+    * bounded before expensive FIR conversion and still preserve the tail. */
+   rr_audio_engine_t *burst=rr_audio_engine_new(NULL,NULL);
+   assert(burst);
+   assert(rr_audio_engine_add_stream_format(burst,"burst.48",&native));
+   int16_t big_burst[48000];
+   for(size_t i=0;i<G_N_ELEMENTS(big_burst);i++) {
+      big_burst[i]=(int16_t)(i%4096);
+   }
+   assert(rr_audio_engine_push_pcm(burst,"burst.48",big_burst,
+                                   G_N_ELEMENTS(big_burst)));
+   rr_audio_engine_stats_t stats={0};
+   rr_audio_engine_stats(burst,&stats,false);
+   assert(stats.overflow_samples>0);
+   assert(stats.max_push_samples==G_N_ELEMENTS(big_burst));
+   size_t remaining=rr_audio_engine_pending(burst,"burst.48");
+   assert(remaining>0 && remaining<=12u*320u);
+   assert(!rr_audio_engine_push_pcm(burst,"burst.48",big_burst,SIZE_MAX));
+   rr_audio_engine_free(burst);
    rr_audio_engine_free(rig_a);
    rr_audio_engine_free(rig_b);
    g_mutex_clear(&first.mutex);
    g_mutex_clear(&second.mutex);
-   puts("PASS: shared audio engine; isolated 16k buses, native 48k SRC, 25-200% gains and optional idle device clock");
+   puts("PASS: audio engine; isolated buses, 48k SRC, bounded FIR bursts, 25-200% gains and idle device clock");
    return 0;
 }
