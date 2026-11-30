@@ -932,6 +932,18 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
       server_audio_view_clear(&v);
       return FALSE;
    }
+   /* Inventory-backed modem workers are readable, but cannot be rewired
+    * independently until individual worker cables exist in the document.
+    * Never reinterpret a modem node index as a rig block index. */
+   if(hit.node>=audio_rigs->len*SB_COUNT) {
+      if(audio_status) {
+         gtk_label_set_text(GTK_LABEL(audio_status),
+            "Modem worker: per-rig PCM cables control this source. "
+            "Worker-specific wiring is not yet supported.");
+      }
+      server_audio_view_clear(&v);
+      return TRUE;
+   }
    guint rig_index=hit.node/SB_COUNT,slot=hit.node%SB_COUNT;
    if(event->type==GDK_2BUTTON_PRESS &&
       event->button==GDK_BUTTON_PRIMARY &&
@@ -1832,6 +1844,10 @@ gboolean gtk_server_routing_result(const char *table,const char *action,
          g_strcmp0(selected(),audio_profile) || !row) { return TRUE; }
       if(!g_strcmp0(action,"rig")) {
          audio_rig_update(row);
+         return TRUE;
+      }
+      if(!g_strcmp0(action,"modem")) {
+         audio_modem_update(row);
          return TRUE;
       }
 
