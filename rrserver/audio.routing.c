@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
-/* Server-owned execution policy for RX PCM edges. No GUI pointers, TX
- * authority, or PTT signals are reachable through this graph. */
+/* Server-owned, headless per-rig PCM routing policy and snapshot.
+ * No GUI pointers or PTT authority are reachable through this graph. */
 #include "audio.routing.h"
 #include <glib.h>
 #include <string.h>
@@ -16,9 +16,10 @@
 static GMutex route_lock;
 static rr_audio_route_document_t *route_doc;
 static rr_audio_route_state_t route_default_state(void) {
-   rr_audio_route_document_t defaults;
-   rr_audio_route_document_init(&defaults);
-   return defaults.defaults;
+   return (rr_audio_route_state_t){
+      .remote_rx=true,.serial_rx=true,.capture_to_rx=true,.tx_playback=true,
+      .remote_gain_percent=100,.serial_gain_percent=100
+   };
 }
 unsigned rrserver_audio_routing_port_count(void) {
    return rr_audio_route_port_count();
