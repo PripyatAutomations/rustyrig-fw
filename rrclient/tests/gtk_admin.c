@@ -206,7 +206,7 @@ static void test_admin_control_keyboard(void) {
    dict_add(row,"step","1");
    dict_add(row,"writable","true");
    assert(gtk_admin_controls_result("controls","row",row,"alpha"));
-   GtkWidget *control=control_row_named(admin_view,"lcd.level");
+   GtkWidget *control=control_row_named(admin_view,"alpha/lcd.level");
    assert(control);
    GtkWidget *scale=g_object_get_data(G_OBJECT(control),"control-scale");
    assert(GTK_IS_SCALE(scale));
