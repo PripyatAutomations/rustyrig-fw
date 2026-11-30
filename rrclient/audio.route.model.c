@@ -34,7 +34,7 @@ bool rr_audio_route_codec_port_at(const char *block_id,bool encode,
       .unit="PCM",
       .signal=RR_AUDIO_ROUTE_PORT_PCM,
       .output=!encode,
-      .multiplicity=encode?1u:0u,
+      .multiplicity=encode?1u:2u,
       .rate_hz=16000
    };
    return true;
