@@ -66,6 +66,35 @@ same connection, or toggled with a block's right-click menu. Double-click a
 gain block to edit its level. Moving blocks preserves their positions on
 Save. Pin/connection validity is checked server-side independently of GTK.
 
+## Physical cards and remote mode selection
+
+The **Devices** button opens a server-side libpulse chooser in the same
+routing tab, without a new toolbar row. The server reports physical Pulse
+cards, discovered card profiles, sources, sinks, channel counts and current
+channel maps. Inputs and outputs on the same card are grouped under one
+checkbox and a profile dropdown. The selection does not create a PCM
+subscription. An owner may save choices remotely through the audited
+`audio-card-configure` command; the owning server persists them in the
+`server_audio_cards` SQLite table. Profiles are applied on restart before
+the sound-card fwdsp workers are opened. Changes are deferred until restart
+to avoid disrupting active capture/playback unexpectedly.
+
+Saved card selections are published as **read-only audio-card services** in
+the normal signed node/cluster catalog. Any administrator can query *all*
+currently discovered devices on the owning node through `audio-devices-list`
+even if not yet selected. Catalog presence neither shares PCM nor bypasses
+the normal authenticated room/subscription mechanisms.
+
+**Current execution limit:** additional server cards are cataloged and
+persisted, but not yet instantiated as independent graph-owned fwdsp
+capture/playback workers. The server still runs the old per-rig primary
+physical pair, and the shared live mixer and generated GStreamer playback
+recipe remain stereo. Multichannel pin/channel mapping and arbitrary
+cross-rig wiring will require the corresponding runtime change before a
+5.1/7.1 card can carry multiple independently selected SDR programs.
+Do not confuse the newly reported hardware channel map with an executable
+graph cable.
+
 ## Pulse/PipeWire device selection
 
 The client and server use the same dynamically allocated selection catalog:
