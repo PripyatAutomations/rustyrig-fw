@@ -27,9 +27,11 @@ def login(client, username):
     client.until(lambda m: m.get("auth", {}).get("cmd") == "authorized")
 
 
-def action(client, name, data=""):
-    client.send({"msg": {"type": "talk"}, "talk": {
-        "cmd": "admin", "action": name, "data": data}})
+def action(client, name, data="", target=None):
+    request = {"cmd": "admin", "action": name, "data": data}
+    if target is not None:
+        request["target"] = target
+    client.send({"msg": {"type": "talk"}, "talk": request})
 
 
 def result(client, target, action_name):
@@ -141,7 +143,30 @@ enabled=false
             action(owner, "audio-routing-get")
             editable = result(owner, "server-audio-routing", "snapshot")
             assert editable["writable"] == "true", editable
-            print("PASS: live admin action dispatch, PCM snapshot, rig rows, fwdsp inventory, owner control graph")
+
+            # Commit an actual PCM gain change via the same revision-checked
+            # action used by GTK. No physical TX or sound device is active.
+            base_revision = int(editable["revision"])
+            original = editable["data"]
+            assert "remote_gain_percent=100" in original, original
+            changed = original.replace(
+                "remote_gain_percent=100", "remote_gain_percent=75", 1)
+            action(owner, "audio-routing-put", changed, str(base_revision))
+            saved = result(owner, "server-audio-routing", "snapshot")
+            assert int(saved["revision"]) == base_revision + 1, saved
+            assert "remote_gain_percent=75" in saved["data"], saved
+
+            # A stale editor must not silently overwrite the saved change.
+            action(owner, "audio-routing-put", original, str(base_revision))
+            conflict = result(owner, "server-audio-routing", "snapshot")
+            assert int(conflict["revision"]) == base_revision + 1, conflict
+            assert "remote_gain_percent=75" in conflict["data"], conflict
+            action(owner, "audio-routing-get")
+            readback = result(owner, "server-audio-routing", "snapshot")
+            assert int(readback["revision"]) == base_revision + 1, readback
+            assert "remote_gain_percent=75" in readback["data"], readback
+            print("PASS: live graph load, rig inventory, codec workers, "
+                  "revisioned PCM save/readback and stale edit protection")
         except Exception:
             print((work / "server.log").read_text())
             raise
