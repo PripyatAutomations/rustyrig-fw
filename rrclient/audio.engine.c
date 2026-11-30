@@ -86,8 +86,8 @@ static void tick(rr_audio_engine_t *e, int16_t *stereo, bool *active) {
          s->primed = s->ever_primed = s->starved = false;
          continue;
       }
-      *active = true;
-
+      /* Registration alone is not audio activity. In particular, an idle
+       * rig with a stream but no PCM must not invoke its encoder sink. */
       if (!s->primed && s->finishing && s->count) {
          s->primed = true;      /* EOF must not require another 80 ms of input. */
       }
@@ -119,6 +119,9 @@ static void tick(rr_audio_engine_t *e, int16_t *stereo, bool *active) {
       }
 
       size_t take = MIN(s->count, block);
+      if (take > 0) {
+         *active = true;
+      }
 
       if (take < block && !s->finishing) {
          e->stats.underrun_blocks++;
