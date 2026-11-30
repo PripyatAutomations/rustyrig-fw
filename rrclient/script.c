@@ -5,6 +5,7 @@
 #include <rrclient/database.h>
 #include <rrclient/cmd.h>
 #include <rrclient/audio.h>
+#include <rrclient/audio.blocks.h>
 #include <rrclient/soundboard.h>
 #include <rrclient/logic.model.h>
 #include <rrclient/sercom.h>
@@ -818,6 +819,241 @@ static rrs_value_t *native_routing_block(rrs_vm_t *vm,int argc,
    audio_request_oscillator(&req);
    return rrs_boolean(true); /* submitted, not a synchronous processing ack */
 }
+
+/* One shared utility core for GUI/TUI/scripts. Mutations are submitted to
+ * the core event domain; success means submitted, not synchronously applied.
+ * Macro playback should await the route.changed event before dependent reads. */
+static bool native_utility_slot(const char *id,unsigned *slot) {
+   int consumed=0;
+   unsigned number=0;
+   if(!id || sscanf(id,"proc.utility.%u%n",&number,&consumed)!=1 ||
+      !consumed || id[consumed] || number<1 ||
+      number>RR_AUDIO_UTILITY_MAX) { return false; }
+   *slot=number;
+   return true;
+}
+static void native_utility_dict_put(rrs_value_t *dict,const char *key,
+                                     rrs_value_t *value) {
+   if(value) {
+      rrs_dict_put(dict,key,value);
+      rrs_value_free(value);
+   }
+}
+static rrs_value_t *native_utility_state(unsigned slot) {
+   rr_audio_utility_info_t info;
+   if(!rr_audio_utility_get(slot,&info)) { return rrs_null(); }
+   rrs_value_t *dict=rrs_dictionary();
+   if(!dict) { return NULL; }
+   char id[64],kind[2]={info.kind,0},route[2]={info.route,0};
+   g_snprintf(id,sizeof(id),"proc.utility.%u",slot);
+   native_utility_dict_put(dict,"id",rrs_string(id));
+   native_utility_dict_put(dict,"kind",rrs_string(kind));
+   native_utility_dict_put(dict,"route",rrs_string(route));
+   route[0]=info.route_b;
+   native_utility_dict_put(dict,"route_b",rrs_string(route));
+   native_utility_dict_put(dict,"rate_hz",rrs_integer(info.rate_hz));
+   native_utility_dict_put(dict,"rate_auto",rrs_boolean(info.rate_auto));
+   native_utility_dict_put(dict,"muted_pcm",rrs_boolean(info.muted_pcm));
+   native_utility_dict_put(dict,"threshold",rrs_floating(info.threshold));
+   native_utility_dict_put(dict,"value",rrs_floating(info.value));
+   native_utility_dict_put(dict,"control",rrs_string(info.control));
+   native_utility_dict_put(dict,"source_a",rrs_string(info.source_a));
+   native_utility_dict_put(dict,"source_b",rrs_string(info.source_b));
+   native_utility_dict_put(dict,"cos",rrs_boolean(info.speech_detected));
+   native_utility_dict_put(dict,"score",rrs_floating(info.score));
+   return dict;
+}
+static rrs_value_t *native_routing_utility(rrs_vm_t *vm,int argc,
+                          const rrs_value_t *const args[],void *userdata) {
+   unsigned op=GPOINTER_TO_UINT(userdata);
+   if(op==7) {
+      if(argc!=0) { rrs_vm_raise(vm,"routing.utility.list()");return NULL; }
+      rrs_value_t *list=rrs_array();
+      if(!list) { return NULL; }
+      for(unsigned slot=1;slot<=RR_AUDIO_UTILITY_MAX;slot++) {
+         rr_audio_utility_info_t info;
+         if(!rr_audio_utility_get(slot,&info)) { continue; }
+         char id[64];g_snprintf(id,sizeof(id),"proc.utility.%u",slot);
+         rrs_value_t *value=rrs_string(id);
+         bool ok=value && rrs_array_append(list,value);
+         rrs_value_free(value);
+         if(!ok) { rrs_value_free(list);return NULL; }
+      }
+      return list;
+   }
+   if(op==1) {
+      /* Fixed slots make macro replay idempotent after a clean start. */
+      if(argc!=3 || rrs_value_type(args[0])!=RRS_STRING) {
+         rrs_vm_raise(vm,"routing.utility.create(kind, slot, rate_hz)");
+         return NULL;
+      }
+      const char *name=rrs_value_string(args[0]);
+      const struct { const char *name; char kind; } types[]={
+         {"gate",'G'},{"squelch",'S'},{"limiter",'L'},
+         {"speech",'V'},{"noise",'N'},{"comfort",'C'},
+         {"switch",'W'},{"split",'D'},{"mono-mixer",'M'},
+         {"stereo-mixer",'T'},{"resampler",'R'}
+      };
+      char kind=0;
+      for(unsigned i=0;i<G_N_ELEMENTS(types);i++) {
+         if(!strcmp(name,types[i].name)) { kind=types[i].kind;break; }
+      }
+      double slot_number=0,rate=0;
+      if(!kind || !native_routing_number(args[1],&slot_number) ||
+         !native_routing_number(args[2],&rate) ||
+         slot_number<1 || slot_number>RR_AUDIO_UTILITY_MAX ||
+         slot_number!=floor(slot_number) ||
+         !(rate==0 || rate==16000 || rate==44100 || rate==48000)) {
+         rrs_vm_raise(vm,"Invalid utility kind, slot or PCM rate");
+         return NULL;
+      }
+      unsigned slot=(unsigned)slot_number;
+      rr_audio_utility_info_t existing;
+      if(rr_audio_utility_get(slot,&existing)) {
+         /* Replay is safe if this exact block already exists. */
+         if(existing.kind!=kind || (rate && existing.rate_hz!=(unsigned)rate) ||
+            (!rate && kind=='R' && !existing.rate_auto)) {
+            rrs_vm_raise(vm,"Slot already holds a different utility block");
+            return NULL;
+         }
+      } else {
+         rr_audio_utility_request(&(rr_audio_utility_request_t){
+            .action='A',.slot=slot,.kind=kind,.value=(float)rate
+         });
+      }
+      char id[64];g_snprintf(id,sizeof(id),"proc.utility.%u",slot);
+      return rrs_string(id);
+   }
+   if(argc<1 || rrs_value_type(args[0])!=RRS_STRING) {
+      rrs_vm_raise(vm,"Expected a proc.utility.N block ID");
+      return NULL;
+   }
+   unsigned slot=0;
+   if(!native_utility_slot(rrs_value_string(args[0]),&slot)) {
+      rrs_vm_raise(vm,"Expected proc.utility.N with slot 1..16");
+      return NULL;
+   }
+   if(op==6) {
+      if(argc!=1) { rrs_vm_raise(vm,"routing.utility.state(id)");return NULL; }
+      return native_utility_state(slot);
+   }
+   if(op==5) {
+      if(argc!=1) { rrs_vm_raise(vm,"routing.utility.ports(id)");return NULL; }
+      rr_audio_utility_port_t ports[RR_AUDIO_UTILITY_PORT_MAX];
+      size_t count=rr_audio_utility_describe(slot,ports,G_N_ELEMENTS(ports));
+      rrs_value_t *list=rrs_array();
+      if(!list) { return NULL; }
+      for(size_t i=0;i<count;i++) {
+         const rr_audio_utility_port_t *p=&ports[i];
+         rrs_value_t *item=rrs_dictionary();
+         if(!item) { rrs_value_free(list);return NULL; }
+         native_utility_dict_put(item,"name",rrs_string(p->name));
+         native_utility_dict_put(item,"type",rrs_string(p->signal==RR_UTILITY_PCM?
+            "pcm":p->signal==RR_UTILITY_BOOLEAN?"boolean":"number"));
+         native_utility_dict_put(item,"direction",rrs_string(p->output?"out":"in"));
+         native_utility_dict_put(item,"multiplicity",rrs_integer(p->multiplicity));
+         native_utility_dict_put(item,"unit",rrs_string(p->unit));
+         native_utility_dict_put(item,"has_range",rrs_boolean(p->has_range));
+         native_utility_dict_put(item,"min",rrs_floating(p->minimum));
+         native_utility_dict_put(item,"max",rrs_floating(p->maximum));
+         native_utility_dict_put(item,"valid",rrs_boolean(p->valid));
+         native_utility_dict_put(item,"current",rrs_floating(p->current));
+         native_utility_dict_put(item,"rate_hz",rrs_integer(p->rate_hz));
+         bool ok=rrs_array_append(list,item);
+         rrs_value_free(item);
+         if(!ok) { rrs_value_free(list);return NULL; }
+      }
+      return list;
+   }
+   if(op==4) {
+      if(argc!=1) { rrs_vm_raise(vm,"routing.utility.remove(id)");return NULL; }
+      rr_audio_utility_request(&(rr_audio_utility_request_t){.action='D',.slot=slot});
+      return rrs_boolean(true);
+   }
+   if(op==2) {
+      if(argc!=3 || rrs_value_type(args[1])!=RRS_STRING) {
+         rrs_vm_raise(vm,"routing.utility.set(id, property, value)");
+         return NULL;
+      }
+      const char *property=rrs_value_string(args[1]);
+      rr_audio_utility_request_t request={.slot=slot};
+      if(!strcmp(property,"route") || !strcmp(property,"route_b")) {
+         if(rrs_value_type(args[2])!=RRS_STRING ||
+            strlen(rrs_value_string(args[2]))!=1 ||
+            !strchr("LRSM",rrs_value_string(args[2])[0])) {
+            rrs_vm_raise(vm,"Route must be L, R, S or M");return NULL;
+         }
+         request.action=!strcmp(property,"route_b")?'Q':'O';
+         request.route=rrs_value_string(args[2])[0];
+      } else if(!strcmp(property,"muted_pcm")) {
+         if(rrs_value_type(args[2])!=RRS_BOOL) {
+            rrs_vm_raise(vm,"muted_pcm requires boolean");return NULL;
+         }
+         request.action='U';
+         request.value=rrs_value_bool(args[2])?1.f:0.f;
+      } else {
+         double number=0;
+         if(!native_routing_number(args[2],&number) ||
+            (strcmp(property,"threshold") && strcmp(property,"offset") &&
+             strcmp(property,"level") && strcmp(property,"ceiling") &&
+             strcmp(property,"mode") && strcmp(property,"adaptive") &&
+             strcmp(property,"comfort") && strcmp(property,"select"))) {
+            rrs_vm_raise(vm,"Unsupported utility property");return NULL;
+         }
+         request.action='P';request.value=(float)number;
+         g_strlcpy(request.property,property,sizeof(request.property));
+      }
+      rr_audio_utility_request(&request);
+      return rrs_boolean(true);
+   }
+   if(op==3) {
+      /* Empty source disconnects legacy single-input blocks. Mixers use
+       * explicit source identity when removing one of many cables. */
+      if(argc!=4 || rrs_value_type(args[1])!=RRS_STRING ||
+         rrs_value_type(args[2])!=RRS_STRING ||
+         rrs_value_type(args[3])!=RRS_BOOL) {
+         rrs_vm_raise(vm,"routing.utility.wire(id, pin, source, connected)");
+         return NULL;
+      }
+      const char *pin=rrs_value_string(args[1]);
+      const char *source=rrs_value_string(args[2]);
+      bool connect=rrs_value_bool(args[3]);
+      if(strlen(source)>=64) { rrs_vm_raise(vm,"Source ID too long");return NULL; }
+      rr_audio_utility_info_t info;
+      if(!rr_audio_utility_get(slot,&info)) {
+         rrs_vm_raise(vm,"Utility must exist before editing cables");
+         return NULL;
+      }
+      rr_audio_utility_request_t request={.slot=slot};
+      if(!strcmp(pin,"CONTROL")) { request.action='C'; }
+      else if(!strcmp(pin,"IN")) { request.action='I'; }
+      else if(!strcmp(pin,"IN_B")) { request.action='J'; }
+      else { rrs_vm_raise(vm,"Unknown utility input pin");return NULL; }
+      unsigned mask=rr_audio_utility_port_mask(info.kind);
+      if((request.action=='I' && !(mask&RR_UTILITY_IN_A)) ||
+         (request.action=='J' && !(mask&RR_UTILITY_IN_B)) ||
+         (request.action=='C' && !(mask&RR_UTILITY_CONTROL))) {
+         rrs_vm_raise(vm,"This block does not expose that input pin");
+         return NULL;
+      }
+      if(!connect && (info.kind=='M'||info.kind=='T'||info.kind=='R')) {
+         if(request.action=='C') { rrs_vm_raise(vm,"No control pin");return NULL; }
+         request.action=request.action=='I'?'X':'Y';
+      } else if(!connect) {
+         source="";
+      }
+      if(connect && !source[0]) {
+         rrs_vm_raise(vm,"Connected input requires a source");
+         return NULL;
+      }
+      g_strlcpy(request.source,source,sizeof(request.source));
+      rr_audio_utility_request(&request);
+      return rrs_boolean(true);
+   }
+   rrs_vm_raise(vm,"Unsupported routing.utility operation");
+   return NULL;
+}
+
 static rrs_value_t *native_client_command(rrs_vm_t *vm,int argc,const rrs_value_t *const args[],void *unused) {
    (void)unused;
    if (argc!=1 || rrs_value_type(args[0])!=RRS_STRING) {
@@ -1204,6 +1440,13 @@ static bool register_window_api(rrs_vm_t *vm) {
       rrs_vm_register_native(vm,"routing.logic.disconnect_ports",native_routing_logic,GINT_TO_POINTER(11)) &&
       rrs_vm_register_native(vm,"routing.logic.configure",native_routing_logic,GINT_TO_POINTER(12)) &&
       rrs_vm_register_native(vm,"routing.vrig.audio",native_vrig_audio,NULL) &&
+      rrs_vm_register_native(vm,"routing.utility.create",native_routing_utility,GINT_TO_POINTER(1)) &&
+      rrs_vm_register_native(vm,"routing.utility.set",native_routing_utility,GINT_TO_POINTER(2)) &&
+      rrs_vm_register_native(vm,"routing.utility.wire",native_routing_utility,GINT_TO_POINTER(3)) &&
+      rrs_vm_register_native(vm,"routing.utility.remove",native_routing_utility,GINT_TO_POINTER(4)) &&
+      rrs_vm_register_native(vm,"routing.utility.ports",native_routing_utility,GINT_TO_POINTER(5)) &&
+      rrs_vm_register_native(vm,"routing.utility.state",native_routing_utility,GINT_TO_POINTER(6)) &&
+      rrs_vm_register_native(vm,"routing.utility.list",native_routing_utility,GINT_TO_POINTER(7)) &&
       rrs_vm_register_native(vm,"command.run",native_client_command,NULL) &&
       rrs_vm_register_native(vm,"sdr.connect_favorite",native_sdr_favorite,NULL) &&
       rrs_vm_register_native(vm,"sdr.parse",native_sdr_args,NULL) &&
