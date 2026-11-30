@@ -80,7 +80,6 @@ static uint32_t active_hq_output_rate;
  * PulseAudio device name. A checklist reorder must not renumber graph wires.
  * Additional endpoints remain disconnected until an explicit audio patch
  * supplies a destination; merely selecting a sound card is not a TX grant. */
-#define RR_CLIENT_EXTRA_AUDIO_MAX 16
 typedef struct {
    char id[64];
    char device[256];
@@ -95,8 +94,11 @@ typedef struct {
    char *pipeline;
    gint64 retry_at;
 } rr_client_extra_audio_t;
-static rr_client_extra_audio_t extra_audio[RR_CLIENT_EXTRA_AUDIO_MAX];
+/* Allocate a new stable array on each device reconciliation. fwdsp callback
+ * userdata points into it, so never relocate while endpoints are active. */
+static rr_client_extra_audio_t *extra_audio;
 static unsigned extra_audio_count;
+static unsigned extra_audio_capacity;
 static void audio_extra_maintenance(void);
 
 static unsigned mic_route_mask(char route) {
@@ -1658,11 +1660,30 @@ static void audio_extra_start(void) {
       {"audio.capture-devices",cfg_get("audio.capture-device"),true},
       {"audio.playback-devices",cfg_get("audio.playback-device"),false}
    };
+   /* Count ALL selections before building the array. The callbacks receive
+    * pointers to these entries, which must not move while fwdsp is alive.
+    * Physical resource exhaustion is handled when activating an endpoint,
+    * rather than silently dropping devices after a fixed number. */
+   gsize requested=0;
    for(unsigned group=0;group<G_N_ELEMENTS(groups);group++) {
       const char *value=cfg_get(groups[group].key);
-      if (!value || !*value) { continue; }
-      gchar **items=g_strsplit(value,";",RR_CLIENT_EXTRA_AUDIO_MAX+2);
-      for(unsigned i=0;items[i] && extra_audio_count<RR_CLIENT_EXTRA_AUDIO_MAX;i++) {
+      if(!value || !*value) { continue; }
+      gchar **items=g_strsplit(value,";",-1);
+      requested+=g_strv_length(items);
+      g_strfreev(items);
+   }
+   if(requested>G_MAXUINT) {
+      Log(LOG_WARN,"audio.device","Too many selected devices to index");
+      return;
+   }
+   extra_audio_capacity=(unsigned)requested;
+   extra_audio=extra_audio_capacity?
+      g_new0(rr_client_extra_audio_t,extra_audio_capacity):NULL;
+   for(unsigned group=0;group<G_N_ELEMENTS(groups);group++) {
+      const char *value=cfg_get(groups[group].key);
+      if(!value || !*value) { continue; }
+      gchar **items=g_strsplit(value,";",-1);
+      for(gsize i=0;items[i];i++) {
          const char *device=items[i];
          if (!*device || !strcmp(device,"none") ||
              !strcmp(device,groups[group].primary?groups[group].primary:"")) { continue; }
@@ -1679,6 +1700,7 @@ static void audio_extra_start(void) {
             if (!strcmp(extra_audio[j].id,id)) { duplicate=true;break; }
          }
          if (duplicate) { continue; }
+         if(extra_audio_count>=extra_audio_capacity) { continue; }
          rr_client_extra_audio_t *ep=&extra_audio[extra_audio_count++];
          g_strlcpy(ep->id,id,sizeof(ep->id));
          g_strlcpy(ep->device,device,sizeof(ep->device));
@@ -1784,8 +1806,10 @@ static void audio_extra_stop(void) {
       g_free(ep->pipeline);
       ep->pipeline=NULL;
    }
-   memset(extra_audio,0,sizeof(extra_audio));
+   g_free(extra_audio);
+   extra_audio=NULL;
    extra_audio_count=0;
+   extra_audio_capacity=0;
 }
 
 static bool audio_primary_capture_connected(void) {
