@@ -1144,9 +1144,12 @@ int main(int argc, char **argv) {
    webcam_shutdown();
    rrserver_objects_fini();
 
+   /* Mixer callbacks must finish before radio registry and transport
+    * objects disappear. fwdsp capture is stopped first. */
    if (fwdsp_ready) {
       fwdsp_fini();
    }
+   rrserver_media_audio_shutdown();
    rr_backend_fini();
    rr_hardware_free(rig.hardware);
    rig.hardware = NULL;

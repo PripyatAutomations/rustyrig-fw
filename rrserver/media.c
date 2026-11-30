@@ -22,6 +22,7 @@
 #include <rrserver/backend.h>
 #include <rrserver/media.h>
 #include "audio.routing.h"
+#include <rrclient/audio.engine.h>
 #include <rrserver/connection.state.h>
 #include <rrserver/serial.h>
 #include <rrserver/recording.h>
@@ -173,7 +174,23 @@ static void media_feed_rx(rr_server_rig_t *radio, const void *samples, size_t le
    }
 }
 
-void rrserver_media_rx_pcm(rr_server_rig_t *radio, const void *samples, size_t len) {
+/* Same headless 16 kHz PCM mixer used in rrclient. Each rig has its own
+ * stream/clock; no two radios are ever mixed accidentally.  The execution
+ * host owns endpoints and the server owns graph state. */
+typedef struct {
+   rr_server_rig_t *radio;
+   rr_audio_engine_t *engine;
+} rr_server_audio_host_t;
+static GMutex server_audio_lock;
+static GHashTable *server_audio_hosts;
+static bool server_audio_use_engine;
+
+/* The mixer renders stereo for client playback. Server encoders and serial
+ * decoders consume mono, so fold identical routed channels at the one and
+ * only 16 kHz output bus (no second resampling stage). */
+static void server_audio_dispatch(rr_server_rig_t *radio,
+                                   const void *samples,size_t len) {
+   if(!radio || !samples || !len) { return; }
    rrserver_audio_route_t route=rrserver_audio_routing_current();
    if(route.remote_rx) {
       const void *rx=rrserver_audio_routing_process(samples,len,
@@ -186,6 +203,69 @@ void rrserver_media_rx_pcm(rr_server_rig_t *radio, const void *samples, size_t l
       if(serial) { rrserver_serial_rx_pcm(radio,serial,len); }
    }
 }
+static void server_audio_render(const int16_t *stereo,size_t frames,void *userdata) {
+   rr_server_audio_host_t *host=userdata;
+   /* The shared mixer has a fixed 20 ms block at 16 kHz. */
+   if(!host || !host->radio || !stereo || frames!=320) { return; }
+   int16_t mono[320];
+   for(size_t i=0;i<frames;i++) {
+      mono[i]=(int16_t)(((int32_t)stereo[2*i]+stereo[2*i+1])/2);
+   }
+   server_audio_dispatch(host->radio,mono,sizeof(mono));
+}
+static rr_server_audio_host_t *server_audio_host_get(rr_server_rig_t *radio) {
+   if(!radio || !server_audio_use_engine) { return NULL; }
+   g_mutex_lock(&server_audio_lock);
+   if(!server_audio_hosts) {
+      server_audio_hosts=g_hash_table_new(g_direct_hash,g_direct_equal);
+   }
+   rr_server_audio_host_t *host=g_hash_table_lookup(server_audio_hosts,radio);
+   if(!host) {
+      host=g_new0(rr_server_audio_host_t,1);
+      host->radio=radio;
+      host->engine=rr_audio_engine_new(server_audio_render,host);
+      if(!host->engine || !rr_audio_engine_add_stream(host->engine,"rig.rx") ||
+         !rr_audio_engine_start(host->engine)) {
+         if(host->engine) { rr_audio_engine_free(host->engine); }
+         g_free(host);
+         host=NULL;
+      } else {
+         g_hash_table_insert(server_audio_hosts,radio,host);
+      }
+   }
+   g_mutex_unlock(&server_audio_lock);
+   return host;
+}
+void rrserver_media_rx_pcm(rr_server_rig_t *radio, const void *samples, size_t len) {
+   if(!radio || !samples || !len) { return; }
+   /* The upstream fwdsp contract is 16 kHz mono S16. Reject incomplete
+    * sample frames rather than leaking a truncated buffer into the engine. */
+   if(len&1u) { return; }
+   rr_server_audio_host_t *host=server_audio_host_get(radio);
+   if(host && rr_audio_engine_push(host->engine,"rig.rx",samples,len/2)) {
+      return;
+   }
+   /* Compatibility for unavailable mixer and deliberately disabled mode. */
+   server_audio_dispatch(radio,samples,len);
+}
+void rrserver_media_audio_shutdown(void) {
+   g_mutex_lock(&server_audio_lock);
+   GHashTable *hosts=server_audio_hosts;
+   server_audio_hosts=NULL;
+   g_mutex_unlock(&server_audio_lock);
+   if(hosts) {
+      GHashTableIter iter;
+      gpointer value;
+      g_hash_table_iter_init(&iter,hosts);
+      while(g_hash_table_iter_next(&iter,NULL,&value)) {
+         rr_server_audio_host_t *host=value;
+         rr_audio_engine_free(host->engine);
+         g_free(host);
+      }
+      g_hash_table_destroy(hosts);
+   }
+}
+
 
 static void rrserver_talker_pcm(const char *channel_uuid, const void *samples, size_t len, void *user_data) {
    (void)user_data;
@@ -231,6 +311,7 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
 }
 
 void rrserver_media_audio_routing_init(void) {
+   server_audio_use_engine=cfg_get_bool("audio.routing.use-engine");
    bool automatic=cfg_get_bool("audio.routing.auto");
    rrserver_audio_load_result_t result=rrserver_audio_routing_load(automatic);
    if(result==RR_SRV_AUDIO_ROUTE_INVALID ||

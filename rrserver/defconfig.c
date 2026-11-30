@@ -216,6 +216,12 @@ defconfig_t defcfg[] = {
       "rtp.encrypt", "", "RTP encryption; empty inherits media.direct.encrypt"
    },
    {
+      "audio.routing.use-engine", "true",
+      "Use the shared RustyRig PCM mixer per server rig; false retains "
+      "the legacy immediate RX fan-out for compatibility",
+      DEFCONFIG_BOOL, NULL
+   },
+   {
       "audio.routing.auto", "true",
       "Auto-connect default server RX PCM branches when no saved graph exists; "
       "a saved administrator graph always overrides this setting",
