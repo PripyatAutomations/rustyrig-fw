@@ -6,13 +6,15 @@
 #include <stdint.h>
 #include <rrclient/audio.graph.h>
 #define RR_AUDIO_UTILITY_MAX 16
+#define RR_AUDIO_MIX_INPUT_MAX 64
 #define RR_AUDIO_UTILITY_EVENT "client.audio.utility.request"
 /* All requests are value-copied across the GTK/TUI -> core event boundary.
  * A: add (slot=0 next free), D: delete, I/J: input A/B, C: control
  * O: output route L/R/S/M, P: property name/value.
  * Kinds: G noise gate, S squelch, L limiter, V speech analyzer,
  * N comfort noise generator, C inline silence replacement, W A/B input switch, D A/B output switch.
- * Q: output B mixer route.
+ * Q: output B mixer route. M: mono mixer, T: stereo mixer.
+ * For mixers I/J add a source to L/R; X/Y remove that exact source.
  */
 typedef struct {
    char action,kind,route;
