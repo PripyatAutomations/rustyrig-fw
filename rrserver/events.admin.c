@@ -1505,15 +1505,16 @@ static bool rr_server_audio_rig_describe(rr_server_rig_t *radio,void *userdata) 
       if(rr_audio_route_rig_port_at_rate(id,i,rx,tx,rate,&port) &&
          !rr_server_audio_send_port(ctx->client,&port)) { return true; }
    }
-   /* These codec blocks are the live rrserver/fwdsp fan-out and decoder
-    * boundaries. They do not spawn workers until requested by subscribers. */
-   for(unsigned codec=0;codec<2;codec++) {
-      const bool encode=codec==0;
-      char codec_id[128];
-      rr_audio_route_port_descriptor_t port;
-      if(rr_audio_route_codec_id(id,encode,codec_id,sizeof(codec_id)) &&
-         rr_audio_route_codec_port_at(codec_id,encode,&port) &&
-         !rr_server_audio_send_port(ctx->client,&port)) { return true; }
+   /* The client already represents the negotiated codec chain as
+    * tx.transport. Publish one duplex endpoint for the server too.
+    * fwdsp remains the only encoder/decoder worker and subscription owner. */
+   char transport_id[128];
+   if(rr_audio_route_transport_id(id,transport_id,sizeof(transport_id))) {
+      for(unsigned output=0;output<2;output++) {
+         rr_audio_route_port_descriptor_t port;
+         if(rr_audio_route_transport_port_at(transport_id,output!=0,&port) &&
+            !rr_server_audio_send_port(ctx->client,&port)) { return true; }
+      }
    }
    /* Generic device nodes are separate from rig identity and controls.
     * A device can later be rebound without changing the rig's UUID. */
