@@ -9,6 +9,7 @@ typedef struct {
    rr_ag_input_policy_t input_policy;
    rr_ag_health_t health;
    char route;
+   guint32 pcm_input_rate_hz,pcm_output_rate_hz;
 } rr_ag_node_t;
 typedef struct {
    guint src, dst;
@@ -117,6 +118,74 @@ static bool graph_reaches(const rr_audio_graph_t *g, guint start, guint target) 
    return false;
 }
 
+/* Only PCM edges participate in rate-domain validation: numeric,
+ * boolean and PTT control edges never cause audio resampling. */
+static bool graph_pcm_edge(const rr_ag_edge_t *edge) {
+   return edge->type==RR_AG_NORMAL || edge->type==RR_AG_BYPASS;
+}
+static bool graph_pcm_rate_valid(const rr_audio_graph_t *g) {
+   guint count=g->nodes->len;
+   guint8 converters[RR_AUDIO_GRAPH_MAX_NODES]={0};
+   for(guint n=0;n<count;n++) {
+      const rr_ag_node_t *node=&g_array_index(g->nodes,rr_ag_node_t,n);
+      bool crossing=node->pcm_input_rate_hz && node->pcm_output_rate_hz &&
+         node->pcm_input_rate_hz!=node->pcm_output_rate_hz;
+      if(crossing && node->type!=RR_AG_PROCESSOR) { return false; }
+      converters[n]=crossing?1u:0u;
+   }
+   for(guint i=0;i<g->edges->len;i++) {
+      const rr_ag_edge_t *edge=&g_array_index(g->edges,rr_ag_edge_t,i);
+      if(!graph_pcm_edge(edge)) { continue; }
+      const rr_ag_node_t *source=&g_array_index(g->nodes,rr_ag_node_t,edge->src);
+      const rr_ag_node_t *dest=&g_array_index(g->nodes,rr_ag_node_t,edge->dst);
+      if(source->pcm_output_rate_hz && dest->pcm_input_rate_hz &&
+         source->pcm_output_rate_hz!=dest->pcm_input_rate_hz) {
+         return false;
+      }
+   }
+   /* The graph is already acyclic. Longest-path relaxation detects two
+    * converters in series regardless of whether the link was added before
+    * or after a node's PCM format was configured. */
+   for(guint pass=0;pass<count;pass++) {
+      bool changed=false;
+      for(guint i=0;i<g->edges->len;i++) {
+         const rr_ag_edge_t *edge=&g_array_index(g->edges,rr_ag_edge_t,i);
+         if(!graph_pcm_edge(edge)) { continue; }
+         const rr_ag_node_t *dest=&g_array_index(g->nodes,rr_ag_node_t,edge->dst);
+         guint increment=dest->pcm_input_rate_hz &&
+            dest->pcm_output_rate_hz &&
+            dest->pcm_input_rate_hz!=dest->pcm_output_rate_hz ? 1u:0u;
+         guint count_here=converters[edge->src]+increment;
+         if(count_here>1u) { return false; }
+         if(count_here>converters[edge->dst]) {
+            converters[edge->dst]=(guint8)count_here;
+            changed=true;
+         }
+      }
+      if(!changed) { break; }
+   }
+   return true;
+}
+bool rr_audio_graph_set_pcm_rates(rr_audio_graph_t *g,const char *id,
+                                  guint32 input_rate_hz,guint32 output_rate_hz) {
+   gint index=lookup(g,id);
+   if(index<0 || input_rate_hz>192000u || output_rate_hz>192000u ||
+      (input_rate_hz && input_rate_hz<8000u) ||
+      (output_rate_hz && output_rate_hz<8000u)) { return false; }
+   rr_ag_node_t *node=&g_array_index(g->nodes,rr_ag_node_t,(guint)index);
+   if((node->type==RR_AG_SOURCE && input_rate_hz) ||
+      (node->type==RR_AG_SINK && output_rate_hz)) { return false; }
+   guint32 old_input=node->pcm_input_rate_hz;
+   guint32 old_output=node->pcm_output_rate_hz;
+   node->pcm_input_rate_hz=input_rate_hz;
+   node->pcm_output_rate_hz=output_rate_hz;
+   if(!graph_pcm_rate_valid(g)) {
+      node->pcm_input_rate_hz=old_input;
+      node->pcm_output_rate_hz=old_output;
+      return false;
+   }
+   return true;
+}
 bool rr_audio_graph_add_port_link(rr_audio_graph_t *g,const char *src,const char *dst,
                                   rr_ag_link_type_t type,unsigned src_channels,
                                   unsigned dst_channels) {
@@ -194,7 +263,10 @@ bool rr_audio_graph_add_port_link(rr_audio_graph_t *g,const char *src,const char
       .dst_channels = (guint8) dst_channels
    };
    g_array_append_val(g->edges, e);
-
+   if(!graph_pcm_rate_valid(g)) {
+      g_array_remove_index(g->edges,g->edges->len-1);
+      return false;
+   }
    return true;
 }
 
