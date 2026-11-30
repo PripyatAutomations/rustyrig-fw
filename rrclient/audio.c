@@ -4791,9 +4791,24 @@ static void audio_devices_apply_core(const rr_event_message_t *message,void *unu
          }
       }
       result.applied=true;
+      GPtrArray *choices=rr_audio_route_devices_collect(
+         cfg_get("audio.capture-devices"),cfg_get("audio.playback-devices"),
+         cfg_get("audio.capture-device"),cfg_get("audio.playback-device"));
+      guint selected_total=choices?choices->len:0;
+      guint primary_total=0;
+      if(choices) {
+         for(guint i=0;i<choices->len;i++) {
+            const rr_audio_route_device_selection_t *item=
+               g_ptr_array_index(choices,i);
+            if(item->primary) { primary_total++; }
+         }
+         g_ptr_array_unref(choices);
+      }
       g_snprintf(result.status,sizeof(result.status),
-         "Audio devices applied: %u secondary endpoints; primary capture %s, playback %s",
-         extra_audio_count,capture_ok?"ready":"unavailable",
+         "Audio devices applied: %u selected (%u primary, %u secondary); "
+         "capture %s, playback %s",
+         selected_total,primary_total,extra_audio_count,
+         capture_ok?"ready":"unavailable",
          playback_ok?"ready":"unavailable");
       Log(LOG_INFO,"audio.device","%s",result.status);
       /* Trigger immediate graph refresh; the normal snapshot path also
