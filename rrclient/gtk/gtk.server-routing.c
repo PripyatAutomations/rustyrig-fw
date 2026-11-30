@@ -18,13 +18,9 @@ static GtkWidget *server_entry,*editor,*status,*revision_label,*save_button;
 static GtkWidget *control_preview;
 static const char *selected(void);
 static gboolean pipeline_result(const char *action,dict *row,const char *profile);
-/* These are a remote view of the server graph; no local audio route is
- * mutated by the checkboxes. Save sends a revision-checked server request. */
-static GtkWidget *audio_remote_check,*audio_serial_check,*audio_canvas;
-static GtkWidget *audio_remote_gain,*audio_serial_gain;
-static GtkWidget *audio_status,*audio_revision_label,*audio_save_button;
-static GtkWidget *audio_port_catalog;
-static guint audio_port_count;
+/* Server PCM graph state is staged in the v3 document, not in local
+ * audio-engine widgets. Only an authenticated, revisioned Save mutates rrserver. */
+static GtkWidget *audio_canvas,*audio_status,*audio_revision_label,*audio_save_button;
 static gint64 audio_revision;
 static gboolean audio_loaded,audio_editable;
 static char audio_profile[128];
@@ -730,7 +726,6 @@ static void audio_fetch(GtkButton *button,gpointer unused) {
    audio_dirty=FALSE;
    audio_drag_node=audio_drag_source=audio_drag_target=-1;
    g_clear_pointer(&audio_document,g_free);
-   audio_port_count=0;
    audio_rigs_clear();
    audio_devices_clear();
    audio_devices_pending=FALSE;
@@ -986,10 +981,6 @@ static void server_changed(GtkComboBox *combo,gpointer user) {
    audio_dirty=FALSE;
    audio_drag_node=audio_drag_source=audio_drag_target=-1;
    if(audio_save_button) { gtk_widget_set_sensitive(audio_save_button,FALSE); }
-   if(audio_remote_check) { gtk_widget_set_sensitive(audio_remote_check,FALSE); }
-   if(audio_serial_check) { gtk_widget_set_sensitive(audio_serial_check,FALSE); }
-   if(audio_remote_gain) { gtk_widget_set_sensitive(audio_remote_gain,FALSE); }
-   if(audio_serial_gain) { gtk_widget_set_sensitive(audio_serial_gain,FALSE); }
    if(audio_revision_label) {
       gtk_label_set_text(GTK_LABEL(audio_revision_label),"Audio revision: —");
    }
@@ -1243,26 +1234,7 @@ gboolean gtk_server_routing_result(const char *table,const char *action,
          audio_rig_update(row);
          return TRUE;
       }
-      if(!g_strcmp0(action,"port") && audio_port_catalog) {
-         const char *block=dict_get(row,"block","");
-         const char *pin=dict_get(row,"port","");
-         const char *signal=dict_get(row,"signal","");
-         const char *direction=dict_get(row,"direction","");
-         if(!*block || !*pin || !*signal || !*direction) { return TRUE; }
-         const char *before=audio_port_count?
-            gtk_label_get_text(GTK_LABEL(audio_port_catalog)):"";
-         const char *count=dict_get(row,"multiplicity","1");
-         const gboolean unbounded=!strcmp(direction,"out") &&
-            !strcmp(count,"0");
-         gchar *label=g_strdup_printf("%s%s%s.%s (%s %s, %s%s, %s)",
-            before,audio_port_count?"   ·   ":"",block,pin,
-            direction,signal,unbounded?"fan-out ":"x",
-            unbounded?"unlimited":count,dict_get(row,"unit",""));
-         gtk_label_set_text(GTK_LABEL(audio_port_catalog),label);
-         g_free(label);
-         audio_port_count++;
-         return TRUE;
-      }
+
       return TRUE;
    }
    if(g_strcmp0(table,"server-routing"))return FALSE;
