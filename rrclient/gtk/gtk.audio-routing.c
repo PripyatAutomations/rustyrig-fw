@@ -3168,13 +3168,25 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
                   g_str_has_suffix(n->id, ".tx") ?
                   (graph_drag_channel ? RR_GTK_GRAPH_NODE_H - 16 : 68.) :
                   graph_drag_mixer && g_str_has_prefix(n->id, "modem") ? 68. : graph_drag_channel ? 79. : 60.));
-         if(g_str_has_prefix(n->id,"soundboard.")) {
+         if(g_str_has_prefix(n->id,"soundboard.") || g_str_has_prefix(n->id,"proc.utility.")) {
             guint count=0;
-            const rr_gtk_graph_port_t *pins=rr_gtk_graph_soundboard_ports(&count);
-            unsigned p=graph_drag_mixer?(unsigned)graph_drag_channel:2u+(unsigned)graph_drag_channel;
-            if(p<count) {
+            const rr_gtk_graph_port_t *pins=NULL;
+            if(g_str_has_prefix(n->id,"soundboard.")) {
+               pins=rr_gtk_graph_soundboard_ports(&count);
+            } else {
+               rr_audio_utility_info_t info;
+               unsigned slot=0;
+               if(sscanf(n->id,"proc.utility.%u",&slot)==1 && rr_audio_utility_get(slot,&info)) {
+                  pins=rr_gtk_graph_utility_ports(info.kind,&count);
+               }
+            }
+            unsigned ordinal=0;
+            for(guint p=0;p<count;p++) {
+               if(pins[p].output==graph_drag_mixer) { continue; }
+               if(ordinal++!=(unsigned)graph_drag_channel) { continue; }
                ox=routing_node_x(n)+pins[p].x;
                oy=routing_node_y(n)+pins[p].y;
+               break;
             }
          }
          gint source_index = -1;
@@ -7479,7 +7491,7 @@ static gboolean graph_link_at(double x, double y, guint *link_index, gint *chann
             if (d < best) {
                best = d;
                *link_index = i;
-               *channel = ch;
+               *channel = link->kind==RR_AG_NUMBER?(gint)link->control_pin:ch;
                found = TRUE;
             }
          }
