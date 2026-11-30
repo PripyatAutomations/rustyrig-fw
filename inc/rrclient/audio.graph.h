@@ -61,6 +61,7 @@ const char *rr_audio_graph_input(const rr_audio_graph_t *graph, const char *dst)
 typedef struct {
    char id[64];
    rr_ag_node_type_t type;
+   rr_ag_input_policy_t input_policy;
    rr_ag_health_t health;
    char route;
    float input_gain_db[2];      /* Existing per-source L/R output trim */
