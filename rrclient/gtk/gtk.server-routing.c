@@ -987,6 +987,9 @@ static void advanced_graph_open(GtkButton *button,gpointer user) {
    gtk_container_add(GTK_CONTAINER(scroll),editor);
    gtk_widget_set_vexpand(scroll,TRUE);
    gtk_box_pack_start(GTK_BOX(area),scroll,TRUE,TRUE,0);
+   status=gtk_label_new("Choose a server and Refresh.");
+   gtk_label_set_xalign(GTK_LABEL(status),0.);
+   gtk_box_pack_start(GTK_BOX(area),status,FALSE,FALSE,2);
    revision_label=gtk_label_new("Revision: —");
    gtk_box_pack_start(GTK_BOX(area),revision_label,FALSE,FALSE,0);
    g_signal_connect(control_preview,"draw",G_CALLBACK(control_preview_draw),NULL);
@@ -1002,7 +1005,7 @@ static void advanced_graph_open(GtkButton *button,gpointer user) {
    fetch(NULL,NULL);
    gtk_dialog_run(GTK_DIALOG(dialog));
    gtk_widget_destroy(dialog);
-   editor=control_preview=save_button=revision_label=NULL;
+   editor=control_preview=save_button=revision_label=status=NULL;
    requested_profile[0]=0;
    loaded=may_edit=FALSE;
 }
@@ -1051,7 +1054,6 @@ GtkWidget *gtk_server_routing_page(void) {
    GtkWidget *footer=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
    audio_status=gtk_label_new(
       "Select a server and Refresh. Drag PCM pins to connect, Ctrl-drag to disconnect; double-click gain.");
-   status=gtk_label_new("");
    audio_revision_label=gtk_label_new("Revision: —");
    gtk_label_set_xalign(GTK_LABEL(audio_status),0.);
    gtk_label_set_ellipsize(GTK_LABEL(audio_status),PANGO_ELLIPSIZE_END);
