@@ -58,6 +58,15 @@ bool rr_audio_route_codec_id(const char *rig_uuid,bool encode,
                              char *out,size_t capacity);
 bool rr_audio_route_codec_port_at(const char *block_id,bool encode,
                                   rr_audio_route_port_descriptor_t *out);
+/* Generic capture/playback devices, independent of any rig backend.
+ * The rig UUID identifies the configured instance until full graph-owned
+ * device UUIDs replace this backwards-compatible inventory association. */
+bool rr_audio_route_device_id(const char *rig_uuid,bool capture,
+                              char *out,size_t capacity);
+bool rr_audio_route_device_port_at(const char *block_id,bool capture,
+                                   unsigned rate_hz,
+                                   rr_audio_route_port_descriptor_t *out);
+
 const void *rr_audio_route_pcm_gain(const void *pcm,size_t bytes,
                                     unsigned gain_percent);
 /* The same bounded topology feeds rrserver's remote catalog and any GTK/TUI
