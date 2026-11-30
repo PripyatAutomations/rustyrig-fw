@@ -86,6 +86,14 @@ bool rr_audio_route_rig_port_at_rate(const char *rig_id,unsigned index,
  * block_id is caller-owned stable storage, e.g. "<rig UUID>.tx.codec". */
 /* Stable codec block identity shared by the editor and server PCM adapters.
  * The rig UUID is the identity; its alias is presentation only. */
+/* The same logical fwdsp transport endpoint the client calls
+ * tx.transport: one named block with PCM input to negotiated encoder
+ * fan-out and PCM output from the authorized decoder fan-in. The
+ * server still owns channel subscriptions and PTT authorization.
+ * The historical .tx.codec/.rx.codec names remain accepted for compatibility. */
+bool rr_audio_route_transport_id(const char *rig_uuid,char *out,size_t capacity);
+bool rr_audio_route_transport_port_at(const char *block_id,bool output,
+                                      rr_audio_route_port_descriptor_t *out);
 bool rr_audio_route_codec_id(const char *rig_uuid,bool encode,
                              char *out,size_t capacity);
 bool rr_audio_route_codec_port_at(const char *block_id,bool encode,
