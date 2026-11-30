@@ -21,7 +21,7 @@ ${CC:-cc} ${CFLAGS:-} -pthread -DRR_TEST_HAMLIB_SUBPROCESS -Wl,--export-dynamic 
    rrserver/backend.instance.c rrserver/backend.worker.c \
    rrserver/backend.internal-parts.c rrserver/hardware.c rrserver/hardware.dummy.c rrserver/si5351.c rrserver/hardware.si5351.c \
    rrserver/backend.internal.c rrserver/backend.hamlib-proxy.c rrserver/hamlib.transport.c \
-   rrserver/rig.properties.c rrserver/rig.compat.c rrserver/rig.registry.c \
+   rrserver/rig.properties.c rrserver/rig.compat.c rrserver/rig.registry.c rrserver/tests/rig_media_stubs.c \
    rrserver/cfg.rig.c rrserver/database.c rrserver/database.rooms.c rrserver/database.users.c rrserver/database.accounting.c rrserver/defconfig.c \
    -L. -Wl,-rpath,"$PWD" -lrrprotocol -lrustyaxe -lfwdspmgr \
    $(pkg-config --libs glib-2.0 sqlite3) ${LDFLAGS:-} \
