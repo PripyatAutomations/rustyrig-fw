@@ -8,6 +8,7 @@
 #include <librustyaxe/core.h>
 
 #include <rrserver/rig.registry.h>
+#include <rrserver/media.h>
 
 typedef struct rr_rig_registry_entry {
    char *alias;
@@ -191,6 +192,7 @@ bool rr_rig_registry_remove(rr_rig_registry_t *registry, const char *uuid) {
       *link = entry->next;
       registry->count--;
       event_emit("object.model.removed", NULL, uuid);
+      rrserver_media_audio_detach_rig(entry->radio);
       rr_rig_registry_entry_free(entry);
 
       return false;

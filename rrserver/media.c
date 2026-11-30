@@ -225,10 +225,11 @@ static void server_audio_render(const int16_t *stereo,size_t frames,void *userda
       rrserver_serial_rx_pcm(host->radio,serial,sizeof(serial));
    }
 }
-static rr_server_audio_host_t *server_audio_host_get(rr_server_rig_t *radio) {
+/* Caller owns server_audio_lock through submission. Detach waits for that
+ * lock, then joins the mixer output thread before the rig is freed. */
+static rr_server_audio_host_t *server_audio_host_get_locked(rr_server_rig_t *radio) {
    if(!radio || !server_audio_use_engine ||
       g_atomic_int_get(&server_audio_stopping)) { return NULL; }
-   g_mutex_lock(&server_audio_lock);
    if(!server_audio_hosts) {
       server_audio_hosts=g_hash_table_new(g_direct_hash,g_direct_equal);
    }
@@ -246,7 +247,6 @@ static rr_server_audio_host_t *server_audio_host_get(rr_server_rig_t *radio) {
          g_hash_table_insert(server_audio_hosts,radio,host);
       }
    }
-   g_mutex_unlock(&server_audio_lock);
    return host;
 }
 void rrserver_media_rx_pcm(rr_server_rig_t *radio, const void *samples, size_t len) {
@@ -255,7 +255,8 @@ void rrserver_media_rx_pcm(rr_server_rig_t *radio, const void *samples, size_t l
    /* The upstream fwdsp contract is 16 kHz mono S16. Reject incomplete
     * sample frames rather than leaking a truncated buffer into the engine. */
    if(len&1u) { return; }
-   rr_server_audio_host_t *host=server_audio_host_get(radio);
+   g_mutex_lock(&server_audio_lock);
+   rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
    if(host) {
       /* Shared engine L feeds remote listeners; R feeds serial decoders.
        * Runtime routing edits alter the very same gain controls as rrclient.
@@ -264,11 +265,25 @@ void rrserver_media_rx_pcm(rr_server_rig_t *radio, const void *samples, size_t l
       rr_audio_engine_gain(host->engine,0,route.remote_gain_percent);
       rr_audio_engine_gain(host->engine,1,route.serial_gain_percent);
    }
-   if(host && rr_audio_engine_push(host->engine,"rig.rx",samples,len/2)) {
-      return;
-   }
+   bool queued=host && rr_audio_engine_push(host->engine,"rig.rx",samples,len/2);
+   g_mutex_unlock(&server_audio_lock);
+   if(queued) { return; }
    /* Compatibility for unavailable mixer and deliberately disabled mode. */
    server_audio_dispatch(radio,samples,len);
+}
+void rrserver_media_audio_detach_rig(rr_server_rig_t *radio) {
+   if(!radio) { return; }
+   g_mutex_lock(&server_audio_lock);
+   rr_server_audio_host_t *host=server_audio_hosts?
+      g_hash_table_lookup(server_audio_hosts,radio):NULL;
+   if(host) { g_hash_table_steal(server_audio_hosts,radio); }
+   g_mutex_unlock(&server_audio_lock);
+   if(host) {
+      /* Joins the worker thread, so no output callback can touch the
+       * radio after this function returns. Never join under global lock. */
+      rr_audio_engine_free(host->engine);
+      g_free(host);
+   }
 }
 void rrserver_media_audio_shutdown(void) {
    g_atomic_int_set(&server_audio_stopping,1);
