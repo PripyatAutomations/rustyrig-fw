@@ -60,8 +60,11 @@ static void audio_rig_update(dict *row) {
    view->pulse=!strcmp(dict_get(row,"device_backend",""),"pulse");
    g_ptr_array_add(audio_rigs,view);
    if(audio_canvas) {
-      gtk_widget_set_size_request(audio_canvas,620,
-         MAX(340,350+(int)((audio_rigs->len+2)/3)*125));
+      /* Each rig occupies a full band: controls, codec endpoints and
+       * ordinary capture/playback blocks. Reserve the actual canvas height
+       * rather than clipping all but the first row. */
+      gtk_widget_set_size_request(audio_canvas,760,
+         MAX(340,360+(int)audio_rigs->len*330));
       gtk_widget_queue_draw(audio_canvas);
    }
 }
@@ -81,12 +84,14 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
    rr_audio_route_topology_t topology;
    if(!rr_audio_route_topology(&state,&topology)) { return FALSE; }
    guint rig_count=audio_rigs?audio_rigs->len:0;
-   guint total=topology.node_count+rig_count*3u;
+   guint total=topology.node_count+rig_count*5u;
    rr_gtk_graph_node_t *nodes=g_new0(rr_gtk_graph_node_t,total);
    rr_gtk_graph_port_t *rig_ports=g_new0(rr_gtk_graph_port_t,
-      rig_count*8u);
+      rig_count*4u);
    rr_gtk_graph_port_t *codec_ports=g_new0(rr_gtk_graph_port_t,rig_count*2u);
    gchar **codec_ids=g_new0(gchar *,rig_count*2u);
+   rr_gtk_graph_port_t *device_ports=g_new0(rr_gtk_graph_port_t,rig_count*2u);
+   gchar **device_ids=g_new0(gchar *,rig_count*2u);
    rr_gtk_graph_edge_t edges[RR_AUDIO_ROUTE_MAX_EDGES]={0};
    /* Layout is a frontend concern; graph structure isn't. */
    const double xs[RR_AUDIO_ROUTE_MAX_NODES]={10.,215.,425.,215.,425.};
@@ -113,9 +118,8 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
    }
    for(guint i=0;i<rig_count;i++) {
       const rr_server_audio_rig_view_t *rig_view=g_ptr_array_index(audio_rigs,i);
-      rr_gtk_graph_port_t *visible=&rig_ports[i*8u];
-      unsigned count=rr_audio_route_rig_port_count(rig_view->has_rx,
-                                                  rig_view->has_tx);
+      rr_gtk_graph_port_t *visible=&rig_ports[i*4u];
+      unsigned count=rr_audio_route_rig_control_port_count();
       unsigned input=0,output=0;
       for(unsigned p=0;p<count;p++) {
          rr_audio_route_port_descriptor_t descriptor;
@@ -137,13 +141,10 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
          };
       }
       nodes[topology.node_count+i]=(rr_gtk_graph_node_t){
-         .x=10.+(double)(i%3)*205.,
-         .y=350.+(double)(i/3)*400.,
+         .x=10.,
+         .y=360.+(double)i*330.,
          .title=rig_view->alias,.subtitle=rig_view->id,
-         .detail=rig_view->pulse?
-            (rig_view->hq_rate==44100?"Pulse/PipeWire · 44.1k HQ / 16k":
-                                       "Pulse/PipeWire · 48k HQ / 16k"):
-            "Configured pipeline · HQ / 16k ports",
+         .detail="Identity, CAT, VFO, mode, PTT, COS. Audio uses separate device/codec blocks.",
          .io=RR_GTK_GRAPH_IO_BOTH,.shape=RR_GTK_GRAPH_SHAPE_UTILITY,
          .ports=visible,.port_count=count
       };
@@ -170,8 +171,8 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
             .y=19.
          };
          nodes[topology.node_count+rig_count+slot]=(rr_gtk_graph_node_t){
-            .x=10.+(double)(i%3)*205.,
-            .y=350.+(double)(i/3)*400.+(codec==0?130.:245.),
+            .x=215.+(codec==0?0.:240.),
+            .y=360.+(double)i*330.+105.,
             .title=encode?"TX codec fan-out":"RX codec decoder",
             .subtitle=codec_ids[slot],
             .detail=encode?"16k PCM -> subscribed fwdsp encoders":
@@ -182,15 +183,49 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
             .fwdsp=TRUE
          };
       }
+      /* Device nodes are generic audio endpoints, not extra PCM ports on
+       * the physical rig. They are inventory until server graph editing
+       * supports arbitrary device routing. No fictitious cables. */
+      for(unsigned device=0;device<2;device++) {
+         const guint slot=2u*i+device;
+         gboolean capture=device==0;
+         gboolean present=capture?rig_view->has_rx:rig_view->has_tx;
+         device_ids[slot]=g_strdup_printf("device.%s.%s",rig_view->id,
+                                          capture?"capture":"playback");
+         device_ports[slot]=(rr_gtk_graph_port_t){
+            .name=capture?"PCM_OUT":"PCM_IN",
+            .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+            .output=capture,
+            .x=capture?RR_GTK_GRAPH_NODE_W:0.,
+            .y=19.
+         };
+         nodes[topology.node_count+rig_count*3u+slot]=(rr_gtk_graph_node_t){
+            .x=215.+(device==0?0.:240.),
+            .y=360.+(double)i*330.+215.,
+            .title=capture?"Audio capture":"Audio playback",
+            .subtitle=device_ids[slot],
+            .detail=!present?"Not configured":rig_view->pulse?
+               (rig_view->hq_rate==44100?"Pulse/PipeWire 44.1 kHz":
+                                         "Pulse/PipeWire 48 kHz"):
+               "Configured fwdsp device pipeline",
+            .io=capture?RR_GTK_GRAPH_IO_SOURCE:RR_GTK_GRAPH_IO_SINK,
+            .shape=RR_GTK_GRAPH_SHAPE_UTILITY,
+            .ports=&device_ports[slot],.port_count=1,
+            .fwdsp=present
+         };
+      }
    }
    double width=gtk_widget_get_allocated_width(widget);
-   double scale=MAX(.45,MIN(1.5,width/610.));
+   double scale=MAX(.7,MIN(1.3,width/760.));
    cairo_save(cr);
    cairo_scale(cr,scale,scale);
    rr_gtk_graph_draw(cr,nodes,total,edges,topology.edge_count);
    cairo_restore(cr);
    for(guint i=0;i<rig_count*2u;i++) { g_free(codec_ids[i]); }
    g_free(codec_ids);
+   for(guint i=0;i<rig_count*2u;i++) { g_free(device_ids[i]); }
+   g_free(device_ids);
+   g_free(device_ports);
    g_free(codec_ports);
    g_free(rig_ports);
    g_free(nodes);
