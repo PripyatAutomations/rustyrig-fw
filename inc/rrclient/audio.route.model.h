@@ -19,6 +19,9 @@ typedef struct {
 #define RR_AUDIO_ROUTE_RIG_BLOCKS 14u
 typedef struct {
    char uuid[64];
+   /* Empty inherits the rig's configured device; "default" selects
+    * the server Pulse/PipeWire default, otherwise use a discovered name. */
+   char capture_device[256],playback_device[256];
    rr_audio_route_state_t state;
    double x[RR_AUDIO_ROUTE_RIG_BLOCKS],y[RR_AUDIO_ROUTE_RIG_BLOCKS];
    bool placed[RR_AUDIO_ROUTE_RIG_BLOCKS];
