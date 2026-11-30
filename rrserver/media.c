@@ -420,10 +420,12 @@ void rrserver_media_audio_attach_rig(rr_server_rig_t *radio) {
 void rrserver_media_audio_detach_rig(rr_server_rig_t *radio) {
    if(!radio) { return; }
    g_mutex_lock(&server_audio_lock);
-   if(!server_audio_detached) {
-      server_audio_detached=g_hash_table_new(g_direct_hash,g_direct_equal);
+   if(!g_atomic_int_get(&server_audio_stopping)) {
+      if(!server_audio_detached) {
+         server_audio_detached=g_hash_table_new(g_direct_hash,g_direct_equal);
+      }
+      g_hash_table_add(server_audio_detached,radio);
    }
-   g_hash_table_add(server_audio_detached,radio);
    rr_server_audio_host_t *host=server_audio_hosts?
       g_hash_table_lookup(server_audio_hosts,radio):NULL;
    if(host) { g_hash_table_steal(server_audio_hosts,radio); }
