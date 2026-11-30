@@ -2082,10 +2082,14 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
          const char *separator=strchr(setting,'|');
          gboolean valid=separator && separator==setting+1 &&
             (setting[0]=='0' || setting[0]=='1');
-         if(!valid ||
-            !rrserver_audio_card_set(name,setting[0]=='1',
-                                     separator+1)) {
-            ws_send_error(client,"Invalid audio card selection or database save failed");
+         if(!valid || !*name) {
+            ws_send_error(client,
+               "Invalid audio card request (name=%s, selection=%s)",
+               *name?"present":"missing",valid?"valid":"malformed");
+         } else if(!rrserver_audio_card_set(name,setting[0]=='1',
+                                            separator+1)) {
+            ws_send_error(client,
+               "Audio card configuration could not be saved; see server audio.device log");
          } else {
             dict *updated=dict_new();
             if(updated) {
