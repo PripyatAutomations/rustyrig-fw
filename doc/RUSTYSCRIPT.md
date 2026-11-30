@@ -388,8 +388,8 @@ some require GTK. Values passed to APIs must have the documented types.
 | `timer.after(id, milliseconds)` | One-shot timer; reusing ID replaces the previous timer |
 | `timer.every(id, milliseconds)` | Repeating timer; reusing ID replaces the previous timer |
 | `timer.daily(id, seconds_of_day)` | Fire once per local day at seconds 0..86399 after midnight |
-| `timer.dawn(id, latitude, longitude, offset_seconds)` | Fire at sunrise plus signed offset |
-| `timer.dusk(id, latitude, longitude, offset_seconds)` | Fire at sunset plus signed offset |
+| `timer.dawn(id, latitude, longitude, offset_seconds)` | Fire at civil dawn plus signed offset |
+| `timer.dusk(id, latitude, longitude, offset_seconds)` | Fire at civil dusk plus signed offset |
 | `timer.cancel(id)` | Cancel a timer owned by this script |
 
 Timers accept numeric delays between **100 and 86,400,000 milliseconds**;
@@ -398,7 +398,7 @@ Timer callbacks arrive as `event ui.timer` with `event.id` and only
 fire for the script that registered them. They are cancelled on unload.
 Daily uses the host's local clock (including its timezone/DST setting).
 Solar events use explicit coordinates (latitude -90..90, longitude -180..180,
-positive east), with offsets of +/-86400 seconds. If sunrise or sunset does
+positive east), with offsets of +/-86400 seconds. If dawn or dusk does
 not occur on a polar day, no event fires. Calendar triggers do not replay
 past events on script load or resume. All timer events still require normal
 hardware/output authorization if used to control station equipment.
