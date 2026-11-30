@@ -651,8 +651,11 @@ bool rr_audio_engine_push_pcm(rr_audio_engine_t *e, const char *id, const void *
          format.sample_rate_hz*e->sample_rate_hz+
          ((uint64_t)skipped%format.sample_rate_hz)*
          e->sample_rate_hz/format.sample_rate_hz;
-      e->stats.overflow_samples+=lost;
-      s->dropped_frames+=lost;
+      /* Replacing the queue discards both the skipped incoming history
+       * and any frames that were buffered before this burst. Count both. */
+      uint64_t discarded=(uint64_t)s->count;
+      e->stats.overflow_samples+=lost+discarded;
+      s->dropped_frames+=lost+discarded;
       s->head=s->count=0;
       s->primed=s->ever_primed=s->starved=false;
       s->fade_in=0;
