@@ -23,6 +23,7 @@ typedef struct {
    guint timer_pulse_source;
    gint64 timer_last_day;
    gint64 timer_last_solar_event;
+   gint64 timer_last_observed_unix;
    gboolean timer_location_set;
    double timer_latitude,timer_longitude;
    gint timer_offset_seconds;
