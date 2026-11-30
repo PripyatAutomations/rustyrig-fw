@@ -388,6 +388,33 @@ void rr_gtk_graph_draw_vertical(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
    }
 }
 
+gboolean rr_gtk_graph_hit(const rr_gtk_graph_node_t *nodes,guint count,
+                           double x,double y,double radius,
+                           rr_gtk_graph_hit_t *hit) {
+   if(!nodes || !hit || radius<0.) { return FALSE; }
+   for(guint n=count;n>0;n--) {
+      const guint i=n-1;
+      const rr_gtk_graph_node_t *node=&nodes[i];
+      if(node->hidden || !node->ports) { continue; }
+      for(guint p=0;p<node->port_count;p++) {
+         const rr_gtk_graph_port_t *port=&node->ports[p];
+         if(hypot(node->x+port->x-x,node->y+port->y-y)<=radius) {
+            *hit=(rr_gtk_graph_hit_t){.node=i,.port=p,.on_port=TRUE};
+            return TRUE;
+         }
+      }
+   }
+   for(guint n=count;n>0;n--) {
+      guint i=n-1;
+      const rr_gtk_graph_node_t *node=&nodes[i];
+      if(!node->hidden &&
+         rr_gtk_graph_shape_contains(node->shape,x-node->x,y-node->y)) {
+         *hit=(rr_gtk_graph_hit_t){.node=i};
+         return TRUE;
+      }
+   }
+   return FALSE;
+}
 void rr_gtk_graph_draw(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges) {
    if ((!nodes && n_nodes) || (!edges && n_edges)) {
       return;
