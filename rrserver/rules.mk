@@ -48,6 +48,7 @@ rrserver_objs += acl.o
 # Compile the very same graph evaluator/codec sources for the server;
 # the server never depends on GTK or the rrclient executable.
 rrserver_objs += graph.codec.o
+rrserver_objs += graph.audio-model.o # GTK-free shared PCM graph semantics
 rrserver_objs += amp.o			# Support for amplifiers and their control
 rrserver_objs += atu.o			# Support for auto-tuners and their control
 #rrserver_objs += au.o			 # core abstractions
@@ -197,6 +198,10 @@ $(error Installed librustyscript development package required for shared control
 endif
 
 # Build shared, GTK-free routing sources into rrserver with its own flags.
+${BUILD_DIR}/rrserver/graph.audio-model.o: rrclient/audio.route.model.c inc/rrclient/audio.route.model.h
+	@mkdir -p $(dir $@)
+	@${CC} ${CFLAGS_RRSERVER} ${CFLAGS} ${CFLAGS_WARN} -o $@ -c $<
+
 ${BUILD_DIR}/rrserver/graph.codec.o: rrclient/control.graph.codec.c inc/rrclient/control.graph.h
 	@mkdir -p $(dir $@)
 	@${CC} ${CFLAGS_RRSERVER} ${CFLAGS} ${CFLAGS_WARN} -o $@ -c $<

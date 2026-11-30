@@ -8,6 +8,7 @@
 #include "gtk.control-graph.h"
 #include <rrclient/connman.h>
 #include <rrclient/control.graph.h>
+#include <rrclient/audio.route.model.h>
 #include <glib.h>
 #include <string.h>
 
@@ -143,38 +144,12 @@ static gboolean audio_result(dict *row,const char *profile) {
    gchar *end=NULL;
    gint64 number=g_ascii_strtoll(rev,&end,10);
    if(!end || *end || number<0) { return TRUE; }
-   GKeyFile *file=g_key_file_new();
-   GError *error=NULL;
-   gboolean valid=g_key_file_load_from_data(file,value,-1,G_KEY_FILE_NONE,&error);
-   gboolean remote=FALSE,serial=FALSE;
-   gint remote_gain=100,serial_gain=100;
-   gint version=0;
-   if(valid) {
-      version=g_key_file_get_integer(file,"audio-routing","version",&error);
-      valid=!error && (version==1 || version==2);
-   }
-   if(valid) {
-      remote=g_key_file_get_boolean(file,"audio-routing",
-         "rig_rx_remote_rx",&error);
-      valid=!error;
-   }
-   if(valid) {
-      serial=g_key_file_get_boolean(file,"audio-routing",
-         "rig_rx_serial_rx",&error);
-      valid=!error;
-   }
-   if(valid && version==2) {
-      remote_gain=g_key_file_get_integer(file,"audio-routing",
-         "remote_gain_percent",&error);
-      valid=!error && remote_gain>=0 && remote_gain<=200;
-   }
-   if(valid && version==2) {
-      serial_gain=g_key_file_get_integer(file,"audio-routing",
-         "serial_gain_percent",&error);
-      valid=!error && serial_gain>=0 && serial_gain<=200;
-   }
-   g_clear_error(&error);
-   g_key_file_free(file);
+   rr_audio_route_state_t parsed={0};
+   char error[256]={0};
+   gboolean valid=rr_audio_route_parse(value,&parsed,error,sizeof(error));
+   gboolean remote=parsed.remote_rx,serial=parsed.serial_rx;
+   gint remote_gain=(gint)parsed.remote_gain_percent;
+   gint serial_gain=(gint)parsed.serial_gain_percent;
    if(!valid) {
       gtk_label_set_text(GTK_LABEL(audio_status),
          "Server returned an unsupported audio graph version");
