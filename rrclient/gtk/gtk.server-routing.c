@@ -393,7 +393,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
                "fwdsp codec chain · decoded talkback fan-out %s",
                state.talkback_to_codec?"ON":"OFF");
          } else if(slot==SB_SERIAL) {
-            v->details[n]=g_strdup("16 kHz PCM · RX input live; worker TX output requires PTT lease");
+            v->details[n]=g_strdup("16 kHz PCM IN/OUT · output may feed network mixer; no PTT");
          } else {
             v->details[n]=g_strdup("Shared PCM engine");
          }
