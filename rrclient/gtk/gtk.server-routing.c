@@ -178,7 +178,7 @@ static void server_pulse_card_free(gpointer ptr) {
    g_free(card);
 }
 static GPtrArray *audio_capture_devices,*audio_playback_devices,*audio_cards;
-static GtkWidget *audio_device_dialog,*audio_device_rows;
+static GtkWidget *audio_device_rows;
 static gboolean audio_devices_pending,audio_devices_ready;
 static void audio_devices_clear(void) {
    if(audio_capture_devices) { g_ptr_array_set_size(audio_capture_devices,0); }
@@ -224,6 +224,18 @@ static gboolean audio_devices_result(const char *action,dict *row,
       g_strcmp0(profile,audio_profile) ||
       g_strcmp0(selected(),audio_profile)) { return FALSE; }
    if(!strcmp(action,"configured")) {
+      if(row && audio_cards) {
+         const char *name=dict_get(row,"name","");
+         for(guint i=0;i<audio_cards->len;i++) {
+            server_pulse_card_t *card=g_ptr_array_index(audio_cards,i);
+            if(strcmp(card->name,name)) { continue; }
+            card->selected=!strcmp(dict_get(row,"selected","false"),
+                                   "true");
+            g_strlcpy(card->saved,dict_get(row,"profile",""),
+                      sizeof(card->saved));
+            break;
+         }
+      }
       if(row && audio_status) {
          gchar *status=g_strdup_printf(
             "Saved %s device configuration; restart rrserver to apply "
@@ -428,7 +440,6 @@ static void audio_devices_dialog_open(GtkButton *button,gpointer unused) {
    audio_device_rows=gtk_box_new(GTK_ORIENTATION_VERTICAL,8);
    gtk_container_set_border_width(GTK_CONTAINER(audio_device_rows),8);
    gtk_container_add(GTK_CONTAINER(scroll),audio_device_rows);
-   audio_device_dialog=dialog;
    audio_devices_show_rows();
    gtk_widget_show_all(dialog);
    if(!audio_devices_ready) { audio_devices_fetch(NULL,NULL); }
@@ -468,7 +479,6 @@ static void audio_devices_dialog_open(GtkButton *button,gpointer unused) {
       }
    }
    audio_device_rows=NULL;
-   audio_device_dialog=NULL;
    gtk_widget_destroy(dialog);
 }
 static rr_audio_route_document_t *audio_document;
