@@ -28,24 +28,38 @@ gate_view_t *rr_logic_find(const char *id) {
 /* Timer blocks are ordinary boolean graph sources. Their scheduling uses
  * the same RustyScript GLib scheduler as timer.after/every. Runtime state
  * is never serialized as a hardware/control permission. */
+static void (*timer_notify)(void *);
+static void *timer_notify_user;
+void rr_logic_timer_set_notify(void (*notify)(void *),void *user) {
+   timer_notify=notify;
+   timer_notify_user=user;
+}
+static void logic_timer_signal(const char *id,bool level) {
+   if(rr_logic_model) {
+      rr_control_graph_source_set(rr_logic_model,id,true,level);
+   }
+   if(timer_notify) {
+      timer_notify(timer_notify_user);
+   }
+}
 static gboolean logic_timer_pulse_end(gpointer user) {
    const char *id=user;
    gate_view_t *block=rr_logic_find(id);
    if(block && block->timer) {
       block->timer_pulse_source=0;
-      rr_control_graph_source_set(rr_logic_model,id,true,false);
+      logic_timer_signal(id,false);
    }
    return G_SOURCE_REMOVE;
 }
 static void logic_timer_emit(gate_view_t *block) {
-   rr_control_graph_source_set(rr_logic_model,block->id,true,true);
+   logic_timer_signal(block->id,true);
    if(block->timer_pulse_source) {
       g_source_remove(block->timer_pulse_source);
    }
    block->timer_pulse_source=rrscript_timer_schedule(100,FALSE,
       logic_timer_pulse_end,g_strdup(block->id),g_free);
    if(!block->timer_pulse_source) {
-      rr_control_graph_source_set(rr_logic_model,block->id,true,false);
+      logic_timer_signal(block->id,false);
    }
 }
 static gboolean logic_timer_tick(gpointer user) {
@@ -54,7 +68,7 @@ static gboolean logic_timer_tick(gpointer user) {
    if(!block || !block->timer) { return G_SOURCE_REMOVE; }
    if(block->timer_mode==0) {
       block->timer_source=0;
-      rr_control_graph_source_set(rr_logic_model,id,true,false);
+      logic_timer_signal(id,false);
       return G_SOURCE_REMOVE;
    }
    if(block->timer_mode==1) {
@@ -117,7 +131,7 @@ gboolean rr_logic_timer_stop(const char *id) {
    gate_view_t *b=rr_logic_find(id);
    if(!b || !b->timer) { return FALSE; }
    logic_timer_cancel_sources(b);
-   rr_control_graph_source_set(rr_logic_model,b->id,true,false);
+   logic_timer_signal(b->id,false);
    return TRUE;
 }
 gboolean rr_logic_timer_start(const char *id) {
@@ -125,7 +139,7 @@ gboolean rr_logic_timer_start(const char *id) {
    if(!b || !b->timer) { return FALSE; }
    rr_logic_timer_stop(id);
    if(b->timer_mode==0) {
-      rr_control_graph_source_set(rr_logic_model,id,true,true);
+      logic_timer_signal(id,true);
    }
    if(b->timer_mode==3) {
       GDateTime *now=g_date_time_new_now_local();
@@ -140,7 +154,7 @@ gboolean rr_logic_timer_start(const char *id) {
       b->timer_mode>=3?1000u:b->timer_ms,b->timer_mode>=2,
       logic_timer_tick,g_strdup(id),g_free);
    if(!b->timer_source) {
-      rr_control_graph_source_set(rr_logic_model,id,true,false);
+      logic_timer_signal(id,false);
       return FALSE;
    }
    return TRUE;
@@ -189,7 +203,7 @@ gate_view_t *rr_logic_add_timer(unsigned mode,guint milliseconds,
       g_snprintf(id,sizeof(id),"timer.%u",++rr_logic_serial);
    } while(rr_logic_find(id));
    if(!rr_control_graph_source_add(rr_logic_model,id)) { return NULL; }
-   rr_control_graph_source_set(rr_logic_model,id,true,false);
+   logic_timer_signal(id,false);
    gate_view_t *b=&rr_logic_blocks[rr_logic_block_count++];
    *b=(gate_view_t){.constant=TRUE,.timer=TRUE,.timer_mode=mode,
       .timer_ms=milliseconds,.timer_seconds_of_day=seconds_of_day,
