@@ -106,6 +106,59 @@ const rr_gtk_graph_port_t *rr_gtk_graph_soundboard_ports(guint *count) {
    return ports;
 }
 
+/* One typed socket catalog for paint, drag, snapping and wire picking.
+ * Utility silhouettes have their vertical walls inset by 9 percent. */
+const rr_gtk_graph_port_t *rr_gtk_graph_utility_ports(char kind,guint *count) {
+   static const rr_gtk_graph_port_t basic[]={
+      {"IN",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,50},
+      {"CTRL",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,14.4,83},
+      {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,65}
+   }, speech[]={
+      {"IN",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,37},
+      {"THRESHOLD",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,14.4,84},
+      {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,40},
+      {"COS",RR_GTK_GRAPH_SIGNAL_BOOLEAN,TRUE,145.6,86}
+   }, simple[]={
+      {"IN",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,50},
+      {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,65}
+   }, noise[]={
+      {"ENABLE",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,14.4,83},
+      {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,65}
+   }, mux[]={
+      {"A",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,40},
+      {"B",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,65},
+      {"SELECT",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,14.4,86},
+      {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,65}
+   }, demux[]={
+      {"IN",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,50},
+      {"SELECT",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,14.4,83},
+      {"A",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,40},
+      {"B",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,79}
+   };
+   const rr_gtk_graph_port_t *p=basic;
+   guint n=G_N_ELEMENTS(basic);
+   switch(kind) {
+      case 'V': p=speech;n=G_N_ELEMENTS(speech);break;
+      case 'L': p=simple;n=G_N_ELEMENTS(simple);break;
+      case 'N': p=noise;n=G_N_ELEMENTS(noise);break;
+      case 'W': p=mux;n=G_N_ELEMENTS(mux);break;
+      case 'D': p=demux;n=G_N_ELEMENTS(demux);break;
+      default: break;
+   }
+   if(count) { *count=n; }
+   return p;
+}
+const rr_gtk_graph_port_t *rr_gtk_graph_find_port(const rr_gtk_graph_port_t *ports,
+   guint count,gboolean output,rr_gtk_graph_signal_t signal,unsigned ordinal) {
+   if(!ports) { return NULL; }
+   for(guint i=0;i<count;i++) {
+      if(ports[i].output==output && ports[i].signal==signal) {
+         if(!ordinal) { return &ports[i]; }
+         ordinal--;
+      }
+   }
+   return NULL;
+}
 void rr_gtk_graph_typed_port_draw(cairo_t *cr, double x, double y,
                                   rr_gtk_graph_signal_t signal, gboolean output) {
    if (!cr) return;
@@ -369,25 +422,22 @@ void rr_gtk_graph_draw(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_no
          }
          cairo_set_dash(cr, NULL, 0, 0);
       }
-      const gboolean soundboard_output=a->ports && a->port_count>=4 &&
-         a->ports[0].name && !strcmp(a->ports[0].name,"SELECT") &&
-         a->ports[2].name && !strcmp(a->ports[2].name,"L");
-       const unsigned board_pin=e->src_pin==RR_GTK_GRAPH_PIN_RIGHT?3:2;
-      if(soundboard_output && !control && !number && !cos) {
-         from_y=a->y+a->ports[board_pin].y;
+      rr_gtk_graph_signal_t signal=number?RR_GTK_GRAPH_SIGNAL_NUMBER:
+         (control || cos)?RR_GTK_GRAPH_SIGNAL_BOOLEAN:RR_GTK_GRAPH_SIGNAL_AUDIO;
+      const rr_gtk_graph_port_t *ap=rr_gtk_graph_find_port(a->ports,a->port_count,
+         TRUE,signal,!number && !control && !cos && e->src_pin==RR_GTK_GRAPH_PIN_RIGHT);
+      const rr_gtk_graph_port_t *bp=rr_gtk_graph_find_port(b->ports,b->port_count,
+         FALSE,signal,number?e->control_pin:(!control && !cos && e->dst_pin==RR_GTK_GRAPH_PIN_RIGHT));
+      if(!ap && signal==RR_GTK_GRAPH_SIGNAL_AUDIO) {
+         ap=rr_gtk_graph_find_port(a->ports,a->port_count,TRUE,signal,0);
       }
-      const double sx = a->x +
-         (soundboard_output?a->ports[board_pin].x:RR_GTK_GRAPH_NODE_W);
-      /* A soundboard's SELECT socket is inset inside its drawn face;
-       * normal destination pins keep their original outer-wire endpoint. */
-      const gboolean soundboard_pins=b->ports && b->port_count>=2 &&
-         b->ports[0].name && !strcmp(b->ports[0].name,"SELECT") &&
-         b->ports[1].name && !strcmp(b->ports[1].name,"TRIGGER");
-      const gboolean soundboard_select=number && soundboard_pins;
-      const gboolean soundboard_trigger=control && soundboard_pins;
-      if(soundboard_trigger) { to_y=b->y+b->ports[1].y; }
-      const double ex=b->x+(soundboard_select?b->ports[0].x:
-                            soundboard_trigger?b->ports[1].x:-9.);
+      if(!bp && signal==RR_GTK_GRAPH_SIGNAL_AUDIO) {
+         bp=rr_gtk_graph_find_port(b->ports,b->port_count,FALSE,signal,0);
+      }
+      if(ap) { from_y=a->y+ap->y; }
+      if(bp) { to_y=b->y+bp->y; }
+      const double sx=a->x+(ap?ap->x:RR_GTK_GRAPH_NODE_W);
+      const double ex=b->x+(bp?bp->x-8.:-9.);
       double cx,cy0,cy1;
       rr_patchbay_wire_controls(sx,from_y,ex,to_y,graph_wire_sag,
                                 &cx,&cy0,&cy1);
