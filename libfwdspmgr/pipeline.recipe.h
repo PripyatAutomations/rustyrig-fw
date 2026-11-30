@@ -6,12 +6,13 @@
 #include <stdint.h>
 typedef enum {
    RR_PIPELINE_CAPTURE_MONO,
-   RR_PIPELINE_PLAYBACK_STEREO
+   RR_PIPELINE_PLAYBACK_STEREO,
+   RR_PIPELINE_CAPTURE_STEREO /* Native 44.1/48 kHz RX PCM into HQ mixer */
 } rr_pipeline_endpoint_t;
 typedef struct {
    rr_pipeline_endpoint_t endpoint;
    unsigned device_rate_hz;     /* capture-side device hint, playback rate */
-   unsigned pcm_rate_hz;        /* PCM bus rate: 16000 mono or 44.1/48k stereo */
+   unsigned pcm_rate_hz;        /* Capture mono=16k; stereo capture/playback=device rate */
    const char *device;          /* PulseAudio/PipeWire-Pulse device; NULL = default */
 } rr_pipeline_recipe_t;
 /* Return newly allocated launch string (g_free), or NULL on invalid recipe. The generated pipeline is launched exclusively in a fwdsp subprocess. */
