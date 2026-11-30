@@ -1,6 +1,7 @@
 // GTK main window construction, layout, fullscreen and confirmation dialogs.
 // Part of rustyrig-fw.
 // SPDX-License-Identifier: GPL-2.0-only
+#include "gtk.toolbar-icons.h"
 #include "gtk.note.h"
 #include "gtk.window.h"
 #include "gtk.core.h"
@@ -547,7 +548,7 @@ static void main_toolbar_tool_clicked(GtkButton *button, gpointer data) {
 static void main_toolbar_tool(GtkWidget *toolbar, const char *text, const char *icon, const char *tool, const char *tooltip) {
    GtkWidget *button = gtk_button_new();
    GtkWidget *contents = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
-   GtkWidget *image = !strcmp(icon, "📻") ? gtk_label_new(icon) : gtk_image_new_from_icon_name(icon, GTK_ICON_SIZE_MENU);
+   GtkWidget *image = g_str_has_prefix(icon,"rr:") ? rr_icon_new(icon+3) : !strcmp(icon, "📻") ? gtk_label_new(icon) : gtk_image_new_from_icon_name(icon, GTK_ICON_SIZE_MENU);
    GtkWidget *label = gtk_label_new(text);
    gtk_box_pack_start(GTK_BOX(contents), image, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(contents), label, FALSE, FALSE, 0);
@@ -905,15 +906,14 @@ bool gui_init(void) {
    chat_init();
 
    /* Tool pages are selected from the toolbar, not the tab strip. */
-   main_toolbar_tool(rr_main_toolbar, "Explorer", "system-search-symbolic", "explorer", "Explorer: Explore available resources in the cluster");
-   main_toolbar_tool(rr_main_toolbar, "Remote SDRs", "network-wireless-symbolic", "sdr-directory", "Remote SDRs: Access remote SDRs such as KiwiSDR");
+   main_toolbar_tool(rr_main_toolbar, "Explorer", "rr:explorer", "explorer", "Explorer: Explore available resources in the cluster");
+   main_toolbar_tool(rr_main_toolbar, "Remote SDRs", "rr:directory", "sdr-directory", "Remote SDRs: Access remote SDRs such as KiwiSDR");
    main_toolbar_tool(rr_main_toolbar, "Recordings", "media-record-symbolic", "recordings", "Record and manage client audio recordings");
    main_toolbar_tool(rr_main_toolbar, "Scripts", "accessories-text-editor-symbolic", "scripts", "Manage RustyScript files, loading and editing");
    main_toolbar_tool(rr_main_toolbar, "Routing", "network-wired-symbolic", "audio", "Routing: Audio, control signals, serial ports, virtual rigs and DSP pipelines");
    /* Always-visible manager for instantiated and not-yet-opened panels. */
    panels_button=gtk_button_new();
-   GtkWidget *panels_icon=gtk_image_new_from_icon_name(
-      "view-grid-symbolic",GTK_ICON_SIZE_MENU);
+   GtkWidget *panels_icon=rr_icon_new("panels");
    gtk_container_add(GTK_CONTAINER(panels_button),panels_icon);
    gtk_button_set_relief(GTK_BUTTON(panels_button),GTK_RELIEF_NONE);
    gtk_widget_set_tooltip_text(panels_button,
@@ -925,7 +925,7 @@ bool gui_init(void) {
    gtk_box_pack_start(GTK_BOX(toolbar_right), panels_button, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(toolbar_right), quit_button, FALSE, FALSE, 0);
    main_toolbar_tool(rr_main_toolbar, "Admin", "preferences-other-symbolic", "admin", "Admin: Administer the server/cluster");
-   main_toolbar_tool(rr_main_toolbar, "Config", "preferences-system-symbolic", "config", "Config: Edit client configuration");
+   main_toolbar_tool(rr_main_toolbar, "Config", "rr:settings", "config", "Config: Edit client configuration");
 
    // Shared serial console page, with top-aligned endpoint subtabs.
    extern GtkWidget *init_terminal_tab(void);
