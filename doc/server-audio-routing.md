@@ -227,10 +227,20 @@ host; graph timer blocks should be host-owned script instances, not a second
 timer implementation or a GTK timeout. Existing timers emit `ui.timer`
 events and currently accept 100..86400000 ms.
 
-Requested graph adapters: delayed one-shot pulse, sustained duration
-with end/stop signal, local time-of-day pulse, and dawn/dusk +/- offset.
-Extend the existing RustyScript timer host for calendar scheduling, timezone
-and location-aware solar events; do not fabricate a solar event when location
-is missing. Persist graph configuration separately from timer worker state,
-and enforce server permissions for any connected hardware action (such as
-shack lights). Never let a timer edge implicitly grant PTT authority.
+The client patchbay now has **Add → Controls → Timers**, with duration,
+delay, repeat, local time-of-day, sunrise and sunset modes. They are
+persistent boolean source blocks in the existing control graph, scheduled
+through `rrscript_timer_schedule()` in the shared RustyScript host. Relative
+duration/delay/repeat intervals accept up to 14 days; script-native
+`timer.after/every` retain their existing 24-hour limit. Sunrise/sunset
+require explicit latitude/longitude and accept a signed offset; missing
+locations or polar days without a calculable event leave the output inactive.
+
+The server uses the same RustyScript scheduler and solar calculation, but
+server-owned *general control-graph editing, persistence, routing execution,
+and hardware output integration* are **not yet implemented**. The existing
+server admin routing screen still controls bounded RX PCM policy. Do not
+present client-only timer nodes as running server timers or let them bypass
+hardware authorization. Connecting a timer to shack lights requires an
+authorized server-side control/sink block; connecting a timer must never
+implicitly grant PTT authority.
