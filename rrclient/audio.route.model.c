@@ -874,10 +874,64 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
                              &staged->defaults);
       gsize count=0;
       gchar **groups=g_key_file_get_groups(kf,&count);
-      if(count>RR_AUDIO_ROUTE_MAX_RIGS+1) { ok=false; }
+      if(count>RR_AUDIO_ROUTE_MAX_RIGS+RR_AUDIO_ROUTE_MAX_MODEMS+1) {
+         ok=false;
+      }
       for(gsize i=0;ok && i<count;i++) {
          const char *group=groups[i];
          if(!strcmp(group,"audio-routing")) { continue; }
+         if(g_str_has_prefix(group,"modem.") && version==4) {
+            const char *index=group+6;
+            char *end=NULL;
+            guint64 ordinal=g_ascii_strtoull(index,&end,10);
+            if(end==index || *end ||
+               ordinal>=RR_AUDIO_ROUTE_MAX_MODEMS ||
+               staged->modem_count>=RR_AUDIO_ROUTE_MAX_MODEMS) {
+               ok=false;break;
+            }
+            gsize key_count=0;
+            gchar **keys=g_key_file_get_keys(kf,group,&key_count,&e);
+            bool fields_valid=!e && key_count==4;
+            const char *allowed[]={"rig_uuid","name","network","playback"};
+            for(gsize j=0;fields_valid && j<key_count;j++) {
+               bool known=false;
+               for(guint k=0;k<G_N_ELEMENTS(allowed);k++) {
+                  if(!strcmp(keys[j],allowed[k])) { known=true;break; }
+               }
+               if(!known) { fields_valid=false; }
+            }
+            g_strfreev(keys);
+            if(!fields_valid) {
+               g_clear_error(&e);
+               ok=false;break;
+            }
+            gchar *uuid=g_key_file_get_string(kf,group,"rig_uuid",&e);
+            gchar *name=NULL;
+            gboolean network=FALSE,playback=FALSE;
+            if(!e) { name=g_key_file_get_string(kf,group,"name",&e); }
+            if(!e) {
+               network=g_key_file_get_boolean(kf,group,"network",&e);
+            }
+            if(!e) {
+               playback=g_key_file_get_boolean(kf,group,"playback",&e);
+            }
+            rr_audio_route_modem_t *modem=NULL;
+            if(!e && document_uuid_valid(uuid) &&
+               document_modem_name_valid(name) &&
+               !rr_audio_route_document_modem(staged,uuid,name,false)) {
+               modem=rr_audio_route_document_modem(staged,uuid,name,true);
+            }
+            if(modem) {
+               modem->network=network;
+               modem->playback=playback;
+            } else {
+               ok=false;
+            }
+            g_free(uuid);
+            g_free(name);
+            g_clear_error(&e);
+            continue;
+         }
          if(!g_str_has_prefix(group,"rig.") ||
             !document_uuid_valid(group+4) ||
             !document_keys_valid(kf,group,false)) { ok=false;break; }
