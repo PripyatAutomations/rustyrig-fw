@@ -46,6 +46,31 @@ bool rr_audio_route_codec_port_at(const char *block_id,bool encode,
    };
    return true;
 }
+bool rr_audio_route_device_id(const char *rig_uuid,bool capture,
+                              char *out,size_t capacity) {
+   if(!rig_uuid || !*rig_uuid || !out || !capacity ||
+      strchr(rig_uuid,'.')) { return false; }
+   int written=g_snprintf(out,capacity,"device.%s.%s",
+                          rig_uuid,capture?"capture":"playback");
+   return written>0 && (size_t)written<capacity;
+}
+bool rr_audio_route_device_port_at(const char *block_id,bool capture,
+                                   unsigned rate_hz,
+                                   rr_audio_route_port_descriptor_t *out) {
+   if(!block_id || !*block_id || !out ||
+      (rate_hz && rate_hz!=44100 && rate_hz!=48000)) { return false; }
+   *out=(rr_audio_route_port_descriptor_t){
+      .block_id=block_id,
+      .kind=capture?"audio-device-capture":"audio-device-playback",
+      .pin_id=capture?"PCM_OUT":"PCM_IN",
+      .unit="PCM",
+      .signal=RR_AUDIO_ROUTE_PORT_PCM,
+      .output=capture,
+      .multiplicity=1,
+      .rate_hz=rate_hz
+   };
+   return true;
+}
 unsigned rr_audio_route_rig_control_port_count(void) {
    return 4u;
 }
