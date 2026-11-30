@@ -422,6 +422,39 @@ static rr_server_audio_host_t *server_audio_host_get_locked(rr_server_rig_t *rad
    }
    return host;
 }
+/* Worker fd5 is an ordinary graph PCM producer. It may feed the
+ * subscribed network transport only when an administrator connected that
+ * audio edge. It NEVER goes to the rig's TX soundcard or activates PTT.
+ * Modem streams enter their own source slots in the same 16k mixer as
+ * capture, rather than interleaving independent writes to fwdsp. */
+static void server_audio_modem_source(const char *name,const char *rig_alias,
+                                      const void *pcm,size_t bytes,
+                                      void *userdata) {
+   (void)userdata;
+   if(!name || !*name || !rig_alias || !*rig_alias || !pcm ||
+      !bytes || (bytes&1u) || !rig.rigs ||
+      g_atomic_int_get(&server_audio_stopping)) { return; }
+   rr_server_rig_t *radio=rr_rig_registry_find_alias(rig.rigs,rig_alias);
+   if(!radio) { return; }
+   rr_audio_route_matrix_t plan;
+   if(!rrserver_audio_routing_plan_rig(rr_server_rig_id(radio),&plan) ||
+      !rr_audio_route_matrix_connected(&plan,
+         RR_AUDIO_ROUTE_SOURCE_AUX_PCM,RR_AUDIO_ROUTE_SINK_TRANSPORT)) {
+      return;
+   }
+   if(whos_talking() && rig.ptt_rig==radio) { return; }
+   g_mutex_lock(&server_audio_lock);
+   rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
+   if(host && host->transport_mix) {
+      char source[96];
+      g_snprintf(source,sizeof(source),"modem.%s",name);
+      if(rr_audio_engine_add_stream(host->transport_mix,source)) {
+         rr_audio_engine_push(host->transport_mix,source,
+                              pcm,bytes/sizeof(int16_t));
+      }
+   }
+   g_mutex_unlock(&server_audio_lock);
+}
 /* Keep the branch gains coherent for both native HQ capture and the
  * legacy 16 kHz RX callback. Both sources converge on the 16 kHz mixer. */
 static void server_audio_sync_rx_gains(rr_server_audio_host_t *host) {
@@ -526,6 +559,7 @@ void rrserver_media_audio_detach_rig(rr_server_rig_t *radio) {
    }
 }
 void rrserver_media_audio_shutdown(void) {
+   rrserver_serial_modem_pcm_set_output(NULL,NULL);
    g_atomic_int_set(&server_audio_stopping,1);
    g_mutex_lock(&server_audio_lock);
    GHashTable *hosts=server_audio_hosts;
@@ -821,6 +855,7 @@ bool rrserver_media_audio_reload_devices(void) {
 }
 void rrserver_media_audio_routing_init(void) {
    server_audio_use_engine=cfg_get_bool("audio.routing.use-engine",true);
+   rrserver_serial_modem_pcm_set_output(server_audio_modem_source,NULL);
    int selected=cfg_get_int("audio.device-rate",48000);
    server_audio_default_rate=(selected==44100 || selected==48000)?
       (unsigned)selected:48000u;
