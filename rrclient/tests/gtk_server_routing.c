@@ -6,6 +6,17 @@
 #include <gtk/gtk.h>
 #include <librustyaxe/core.h>
 #include <librustyui/confirm.h>
+#include <rrclient/gtk/gtk.graph.h>
+static unsigned graph_draw_calls,graph_draw_nodes,graph_draw_edges;
+void rr_gtk_graph_draw(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
+                       guint node_count,const rr_gtk_graph_edge_t *edges,
+                       guint edge_count) {
+   (void)cr;
+   assert(nodes && edges && node_count==5 && edge_count<=4);
+   graph_draw_calls++;
+   graph_draw_nodes=node_count;
+   graph_draw_edges=edge_count;
+}
 static gboolean allow_confirmation=TRUE;
 static gboolean test_confirm(GtkWindow *parent,const rrui_confirm_spec_t *spec) {
    (void)parent;
@@ -90,6 +101,12 @@ int main(void) {
    assert(!audio_loaded);
    audio_reply("node-a","3",TRUE,TRUE,FALSE);
    assert(audio_loaded && audio_editable && audio_revision==3);
+   cairo_surface_t *surface=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,620,340);
+   cairo_t *cr=cairo_create(surface);
+   audio_draw(audio_canvas,cr,NULL);
+   assert(graph_draw_calls==1 && graph_draw_nodes==5 && graph_draw_edges==2);
+   cairo_destroy(cr);
+   cairo_surface_destroy(surface);
    assert(gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(audio_remote_gain))==100);
    assert(gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(audio_serial_gain))==100);
    assert(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(audio_remote_check)));

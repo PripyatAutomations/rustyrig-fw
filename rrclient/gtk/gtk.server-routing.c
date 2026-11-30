@@ -6,6 +6,7 @@
 #include "gtk.confirm.h"
 #include "gtk.admin.command.h"
 #include "gtk.control-graph.h"
+#include "gtk.graph.h"
 #include <rrclient/connman.h>
 #include <rrclient/control.graph.h>
 #include <rrclient/audio.route.model.h>
@@ -26,46 +27,51 @@ static gint64 audio_revision;
 static gboolean audio_loaded,audio_editable;
 static char audio_profile[128];
 static gboolean audio_updating;
+/* The same GTK block/cable renderer draws client and server graphs.
+ * Only this adapter chooses screen coordinates and reads staged UI values;
+ * the node/edge identities and connections come from the shared core model. */
 static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
    (void)unused;
+   rr_audio_route_state_t state={
+      .remote_rx=gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(audio_remote_check)),
+      .serial_rx=gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(audio_serial_check)),
+      .remote_gain_percent=(unsigned)gtk_spin_button_get_value_as_int(
+         GTK_SPIN_BUTTON(audio_remote_gain)),
+      .serial_gain_percent=(unsigned)gtk_spin_button_get_value_as_int(
+         GTK_SPIN_BUTTON(audio_serial_gain))
+   };
+   rr_audio_route_topology_t topology;
+   if(!rr_audio_route_topology(&state,&topology)) { return FALSE; }
+   rr_gtk_graph_node_t nodes[RR_AUDIO_ROUTE_MAX_NODES]={0};
+   rr_gtk_graph_edge_t edges[RR_AUDIO_ROUTE_MAX_EDGES]={0};
+   /* Layout is a frontend concern; graph structure isn't. */
+   const double xs[RR_AUDIO_ROUTE_MAX_NODES]={10.,215.,425.,215.,425.};
+   const double ys[RR_AUDIO_ROUTE_MAX_NODES]={110.,20.,20.,200.,200.};
+   char gains[RR_AUDIO_ROUTE_MAX_NODES][32]={{0}};
+   for(unsigned i=0;i<topology.node_count;i++) {
+      const rr_audio_route_node_t *block=&topology.nodes[i];
+      g_snprintf(gains[i],sizeof(gains[i]),"%u%% PCM level",
+                 block->gain_percent);
+      nodes[i]=(rr_gtk_graph_node_t){
+         .x=xs[i],.y=ys[i],.title=block->label,
+         .subtitle=block->id,.detail=block->source?"PCM source":
+            block->sink?"PCM destination":gains[i],
+         .io=block->source?RR_GTK_GRAPH_IO_SOURCE:
+            block->sink?RR_GTK_GRAPH_IO_SINK:RR_GTK_GRAPH_IO_BOTH,
+         .fwdsp=block->sink
+      };
+   }
+   for(unsigned i=0;i<topology.edge_count;i++) {
+      edges[i]=(rr_gtk_graph_edge_t){
+         .from=topology.edges[i].src,.to=topology.edges[i].dst,
+         .kind=RR_GTK_GRAPH_NORMAL
+      };
+   }
    double width=gtk_widget_get_allocated_width(widget);
-   double scale=MAX(0.5,MIN(1.,width/620.));
+   double scale=MAX(.45,MIN(1.5,width/610.));
    cairo_save(cr);
    cairo_scale(cr,scale,scale);
-   struct {double x,y;const char *name;} blocks[]={
-      {15.,68.,"Rig RX PCM"},{400.,25.,"Remote RX encoders"},
-      {400.,140.,"Serial RX decoders"}
-   };
-   for(guint i=0;i<G_N_ELEMENTS(blocks);i++) {
-      cairo_rectangle(cr,blocks[i].x,blocks[i].y,195,54);
-      cairo_set_source_rgb(cr,.12,.18,.22);cairo_fill_preserve(cr);
-      cairo_set_source_rgb(cr,.55,.7,.78);cairo_set_line_width(cr,1.5);cairo_stroke(cr);
-      cairo_move_to(cr,blocks[i].x+12,blocks[i].y+32);
-      cairo_set_source_rgb(cr,.9,.93,.95);
-      cairo_show_text(cr,blocks[i].name);
-   }
-   for(guint i=0;i<2;i++) {
-      gboolean enabled=gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(
-         i?audio_serial_check:audio_remote_check));
-      cairo_set_source_rgb(cr,enabled?.25:.45,enabled?.8:.45,enabled?.78:.45);
-      cairo_set_line_width(cr,enabled?3.:1.5);
-      if(!enabled) { double dash[]={5.,5.};cairo_set_dash(cr,dash,2,0); }
-      cairo_move_to(cr,210.,95.);
-      cairo_curve_to(cr,300.,95.,310.,52.+115.*i,400.,52.+115.*i);
-      cairo_stroke(cr);
-      cairo_set_dash(cr,NULL,0,0);
-   }
-   if(audio_remote_gain && audio_serial_gain) {
-      for(guint i=0;i<2;i++) {
-         guint gain=(guint)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(
-            i?audio_serial_gain:audio_remote_gain));
-         char text[64];
-         g_snprintf(text,sizeof(text),"GAIN %u%%",gain);
-         cairo_move_to(cr,273.,i?187.:75.);
-         cairo_set_source_rgb(cr,.95,.83,.4);
-         cairo_show_text(cr,text);
-      }
-   }
+   rr_gtk_graph_draw(cr,nodes,topology.node_count,edges,topology.edge_count);
    cairo_restore(cr);
    return FALSE;
 }
@@ -387,7 +393,7 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_box_pack_start(GTK_BOX(gain_controls),audio_serial_gain,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(audio_box),gain_controls,FALSE,FALSE,0);
    audio_canvas=gtk_drawing_area_new();
-   gtk_widget_set_size_request(audio_canvas,620,210);
+   gtk_widget_set_size_request(audio_canvas,620,340);
    gtk_box_pack_start(GTK_BOX(audio_box),audio_canvas,FALSE,FALSE,0);
    audio_port_catalog=gtk_label_new("Server ports: not loaded");
    gtk_label_set_xalign(GTK_LABEL(audio_port_catalog),0.);
