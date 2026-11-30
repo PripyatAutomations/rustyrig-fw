@@ -4389,6 +4389,12 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
             /* The upstream converter has its own node and counters. Do not imply that the HQ mix bus itself resamples audio. */
             node->read_only = !strcmp(node->id, "hq.mix");
          } else if (node->type == RR_AG_SINK) {
+            if(!strcmp(node->id,"sink.client.dsp0")) {
+               const char *primary=cfg_get("audio.playback-device");
+               g_snprintf(node->rig,sizeof(node->rig),
+                  "Primary speaker: %.72s",
+                  primary && *primary?primary:"default");
+            }
             for(unsigned device_slot=0;device_slot<extra_audio_count;device_slot++) {
                const rr_client_extra_audio_t *ep=&extra_audio[device_slot];
                if (!ep->capture && !strcmp(ep->id,node->id)) {
@@ -4495,8 +4501,13 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
             node->channels = 1;
             node->sample_format = RR_PCM_S16LE;
             const char *rate = cfg_get("audio.capture-rate");
-            g_snprintf(node->rig, sizeof(node->rig), "Microphone (%s requested)", !rate || !strcmp(rate, "auto") ? "48 kHz" : !strcmp(rate, "44100") ?
-               "44.1 kHz" : !strcmp(rate, "48000") ? "48 kHz" : "device default");
+            const char *primary=cfg_get("audio.capture-device");
+            g_snprintf(node->rig,sizeof(node->rig),
+               "Primary microphone: %.58s (%s requested)",
+               primary && *primary?primary:"none",
+               !rate || !strcmp(rate,"auto")?"48 kHz":
+               !strcmp(rate,"44100")?"44.1 kHz":
+               !strcmp(rate,"48000")?"48 kHz":"device default");
             continue;
          }
 
