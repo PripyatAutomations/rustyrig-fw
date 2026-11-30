@@ -220,6 +220,8 @@ typedef struct {
    rr_audio_engine_t *rx_hq;        /* Native-rate RX sound-card mixer */
    rr_audio_engine_t *tx_hq;        /* 16k TX sources -> native sound-card rate */
    unsigned hq_rate;
+   unsigned playback_channels; /* Native device output width, 2/4/6/8 */
+   unsigned playback_left_channel,playback_right_channel;
    bool tx_native;
    char rx_endpoint[128],tx_endpoint[128];
    char capture_device[256],playback_device[256];
@@ -344,9 +346,28 @@ static void server_audio_tx_hq_output(const int16_t *stereo,size_t frames,
                                       void *userdata) {
    rr_server_audio_host_t *host=userdata;
    if(!host || !stereo || frames!=host->hq_rate/50u) { return; }
+   /* Physical channels are individual graph lanes. Keep the stereo
+    * mixer clock and its single low->HQ resampler, then map that native
+    * PCM onto the chosen output positions without another SRC. */
+   int16_t interleaved[960u*RR_AUDIO_MAX_DEVICE_CHANNELS];
+   const void *device_pcm=stereo;
+   size_t channels=host->playback_channels?host->playback_channels:2u;
+   if(channels!=2) {
+      const rr_audio_channel_edge_t edges[]={
+         {.pcm=stereo,.source_channels=2,.source_channel=0,
+          .sink_channel=host->playback_left_channel,.gain_percent=100},
+         {.pcm=stereo,.source_channels=2,.source_channel=1,
+          .sink_channel=host->playback_right_channel,.gain_percent=100}
+      };
+      if(!rr_audio_channels_mix_s16(interleaved,frames,(unsigned)channels,
+                                    edges,G_N_ELEMENTS(edges))) {
+         return;
+      }
+      device_pcm=interleaved;
+   }
    g_mutex_lock(&host->sink_lock);
-   if(host->sink_fd>=0 && !fwdsp_pcm_write_fd(host->sink_fd,stereo,
-         frames*2*sizeof(int16_t))) {
+   if(host->sink_fd>=0 && !fwdsp_pcm_write_fd(host->sink_fd,device_pcm,
+         frames*channels*sizeof(int16_t))) {
       close(host->sink_fd);
       host->sink_fd=-1;
    }
@@ -381,6 +402,9 @@ static rr_server_audio_host_t *server_audio_host_get_locked(rr_server_rig_t *rad
       host=g_new0(rr_server_audio_host_t,1);
       host->radio=radio;
       host->hq_rate=server_audio_rate(radio);
+      host->playback_channels=2;
+      host->playback_left_channel=0;
+      host->playback_right_channel=1;
       host->sink_fd=-1;
       g_mutex_init(&host->sink_lock);
       host->engine=rr_audio_engine_new(server_audio_render,host);
@@ -750,9 +774,41 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
       .device_rate_hz=rate,.pcm_rate_hz=rate,
       .device=capture_device
    };
+   /* A rig may select discrete physical speakers in a shared surround
+    * sink. Different rigs can therefore feed different channels of the
+    * SAME Pulse device without mixing their program material in software.
+    * Indices follow GStreamer canonical positions and are zero-based.
+    * Invalid settings must fail closed rather than writing mismatched PCM
+    * into a stereo fwdsp worker. */
+   const int requested_channels=rr_rig_config_get_int(alias,
+      "audio.playback-channels",2);
+   const int requested_left=rr_rig_config_get_int(alias,
+      "audio.playback-left-channel",0);
+   const int requested_right=rr_rig_config_get_int(alias,
+      "audio.playback-right-channel",1);
+   const bool layout_valid=(requested_channels==2 ||
+      requested_channels==4 || requested_channels==6 ||
+      requested_channels==8) && requested_left>=0 &&
+      requested_right>=0 && requested_left<requested_channels &&
+      requested_right<requested_channels;
+   if(!layout_valid) {
+      Log(LOG_WARN,"audio.device",
+         "Rig %s: invalid playback channel layout %d (L=%d R=%d)",
+         alias,requested_channels,requested_left,requested_right);
+      return true;
+   }
+   const bool surround=requested_channels>2;
+   if(surround && !generated) {
+      Log(LOG_WARN,"audio.device",
+         "Rig %s: multichannel playback requires generated fwdsp pipeline",
+         alias);
+      return true;
+   }
    rr_pipeline_recipe_t playback={
-      .endpoint=RR_PIPELINE_PLAYBACK_STEREO,
+      .endpoint=surround?RR_PIPELINE_PLAYBACK_MULTICHANNEL:
+         RR_PIPELINE_PLAYBACK_STEREO,
       .device_rate_hz=rate,.pcm_rate_hz=rate,
+      .channels=(unsigned)requested_channels,
       .device=playback_device
    };
    char *capture_pipeline=rx && generated?
@@ -772,6 +828,9 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
       rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
       if(host) {
          host->tx_native=true;
+         host->playback_channels=(unsigned)requested_channels;
+         host->playback_left_channel=(unsigned)requested_left;
+         host->playback_right_channel=(unsigned)requested_right;
          g_strlcpy(host->tx_endpoint,tx,sizeof(host->tx_endpoint));
          /* Only an actual native sound-card playback endpoint needs a
           * continuous silent device clock. Codec and legacy paths do not. */
