@@ -357,7 +357,8 @@ skip_preview:;
          .title=b->sign?b->label:b->timer ?
             (b->timer_mode==0?"Timer: Duration":
              b->timer_mode==1?"Timer: Delay":
-             b->timer_mode==2?"Timer: Repeat":"Timer: Daily") :
+             b->timer_mode==2?"Timer: Repeat":b->timer_mode==3?
+             "Timer: Daily":b->timer_mode==4?"Timer: Dawn":"Timer: Dusk") :
             b->constant ? (b->level?"TRUE":"FALSE") : rr_gate_kind_name(b->kind),
          .shape=(b->constant || b->sign) ? RR_GTK_GRAPH_SHAPE_UTILITY : shape_for(b->kind),
          .ports=ports,.port_count=b->note?0:b->inputs+(b->sign?0:1),
@@ -487,7 +488,8 @@ static void properties(gate_view_t *b,GtkWidget *parent) {
       GtkWidget *mode=gtk_combo_box_text_new();
       const char *labels[]={"Duration (HIGH until timeout)",
          "Delay (one-shot pulse)","Repeat (periodic pulse)",
-         "Daily (local wall-clock pulse)"};
+         "Daily (local wall-clock pulse)",
+         "Sunrise +/- offset","Sunset +/- offset"};
       for(unsigned i=0;i<G_N_ELEMENTS(labels);i++) {
          gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode),labels[i]);
       }
@@ -529,6 +531,28 @@ static void properties(gate_view_t *b,GtkWidget *parent) {
       gtk_box_pack_start(GTK_BOX(box),gtk_label_new("Daily time (host local time)"),
                          FALSE,FALSE,4);
       gtk_box_pack_start(GTK_BOX(box),daily,FALSE,FALSE,4);
+      GtkWidget *location=gtk_check_button_new_with_label(
+         "Enable solar schedule at this location");
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(location),
+                                   b->timer_location_set);
+      gtk_box_pack_start(GTK_BOX(box),location,FALSE,FALSE,4);
+      GtkWidget *coordinates=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,5);
+      GtkWidget *latitude=gtk_spin_button_new_with_range(-90.,90.,.0001);
+      GtkWidget *longitude=gtk_spin_button_new_with_range(-180.,180.,.0001);
+      GtkWidget *offset=gtk_spin_button_new_with_range(-1440.,1440.,1.);
+      gtk_spin_button_set_digits(GTK_SPIN_BUTTON(latitude),4);
+      gtk_spin_button_set_digits(GTK_SPIN_BUTTON(longitude),4);
+      gtk_spin_button_set_value(GTK_SPIN_BUTTON(latitude),b->timer_latitude);
+      gtk_spin_button_set_value(GTK_SPIN_BUTTON(longitude),b->timer_longitude);
+      gtk_spin_button_set_value(GTK_SPIN_BUTTON(offset),
+                                b->timer_offset_seconds/60.);
+      gtk_box_pack_start(GTK_BOX(coordinates),gtk_label_new("Latitude"),FALSE,FALSE,2);
+      gtk_box_pack_start(GTK_BOX(coordinates),latitude,FALSE,FALSE,2);
+      gtk_box_pack_start(GTK_BOX(coordinates),gtk_label_new("Longitude"),FALSE,FALSE,2);
+      gtk_box_pack_start(GTK_BOX(coordinates),longitude,FALSE,FALSE,2);
+      gtk_box_pack_start(GTK_BOX(coordinates),gtk_label_new("Offset (min)"),FALSE,FALSE,2);
+      gtk_box_pack_start(GTK_BOX(coordinates),offset,FALSE,FALSE,2);
+      gtk_box_pack_start(GTK_BOX(box),coordinates,FALSE,FALSE,4);
       gtk_widget_show_all(dialog);
       gint response=gtk_dialog_run(GTK_DIALOG(dialog));
       if(response==GTK_RESPONSE_REJECT) {
@@ -547,7 +571,12 @@ static void properties(gate_view_t *b,GtkWidget *parent) {
          unsigned seconds=(unsigned)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(clock[0]))*3600u+
             (unsigned)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(clock[1]))*60u+
             (unsigned)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(clock[2]));
-         if(total>=100. && total<=1209600000. &&
+         gboolean solar_ok=rr_logic_timer_solar_configure(b->id,
+            gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(location)),
+            gtk_spin_button_get_value(GTK_SPIN_BUTTON(latitude)),
+            gtk_spin_button_get_value(GTK_SPIN_BUTTON(longitude)),
+            gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(offset))*60);
+         if(total>=100. && total<=1209600000. && solar_ok &&
             rr_logic_timer_configure(b->id,which,(guint)total,seconds)) {
             changed();
          } else {
