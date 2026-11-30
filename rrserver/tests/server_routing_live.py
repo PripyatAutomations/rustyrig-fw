@@ -35,10 +35,15 @@ def action(client, name, data="", target=None):
 
 
 def result(client, target, action_name):
+    # Fail at the actual protocol error rather than waiting eight seconds
+    # for a success message the server has already declined to send.
     wire = client.until(lambda m:
-        m.get("talk", {}).get("cmd") == "admin"
-        and m.get("talk", {}).get("target") == target
-        and m.get("talk", {}).get("action") == action_name)
+        m.get("msg", {}).get("type") == "error"
+        or (m.get("talk", {}).get("cmd") == "admin"
+            and m.get("talk", {}).get("target") == target
+            and m.get("talk", {}).get("action") == action_name))
+    if wire.get("msg", {}).get("type") == "error":
+        raise AssertionError(f"{action_name}: server rejected request: {wire}")
     return json.loads(wire["talk"]["data"])
 
 
