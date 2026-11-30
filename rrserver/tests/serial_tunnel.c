@@ -90,6 +90,28 @@ bool ws_room_same_rig(const char *room, const char *base) {
    return room && base && !strcmp(room, base);
 }
 
+static unsigned char modem_pcm_received[64];
+static size_t modem_pcm_received_count;
+static unsigned modem_pcm_visits;
+static void on_modem_pcm(const char *name,const char *rig_alias,
+                         const void *pcm,size_t bytes,void *user) {
+   (void)user;
+   assert(!strcmp(name,"ttyMODEM0"));
+   assert(!strcmp(rig_alias,"rig0"));
+   assert(!(bytes&1u));
+   assert(modem_pcm_received_count+bytes<=sizeof(modem_pcm_received));
+   memcpy(modem_pcm_received+modem_pcm_received_count,pcm,bytes);
+   modem_pcm_received_count+=bytes;
+}
+static bool count_modem_pcm(const char *name,const char *rig_alias,
+                             bool online,bool has_output,void *user) {
+   (void)user;
+   assert(!strcmp(name,"ttyMODEM0"));
+   assert(!strcmp(rig_alias,"rig0"));
+   assert(online && has_output);
+   modem_pcm_visits++;
+   return false;
+}
 static char last_error[64];
 static unsigned tx_frames, rx_frames, configured;
 static bool send_request(rrconn_t *client, dict *d) {
@@ -268,7 +290,7 @@ static void control(rrconn_t *client, const char *cmd, const char *name, const c
 }
 
 int main(int argc, char **argv) {
-   assert(argc == 2);
+   assert(argc == 3);
    int master, slave;
    char device[128];
    assert(!openpty(&master, &slave, device, NULL, NULL));
@@ -285,6 +307,10 @@ int main(int argc, char **argv) {
    snprintf(specification, sizeof(specification), "serial:%s@115200,8n1", device);
    dict_add(cfg, "serial.ttyHOST0", specification);
    dict_add(cfg, "serial:ttyHOST0.path", local);
+   char modem_spec[1024];
+   snprintf(modem_spec,sizeof(modem_spec),"modem:%s",argv[2]);
+   dict_add(cfg,"serial.ttyMODEM0",modem_spec);
+   dict_add(cfg,"serial:ttyMODEM0.rig","rig0");
    rrconn_t client = {
       0
    }, other = {
@@ -299,7 +325,26 @@ int main(int argc, char **argv) {
    client.is_ws = other.is_ws = true;
    ws_conn = &client;
    wire_init(&client);
+   rrserver_serial_modem_pcm_set_output(on_modem_pcm,NULL);
    rrserver_serial_init();
+   rrserver_serial_modem_pcm_foreach(count_modem_pcm,NULL);
+   assert(modem_pcm_visits==1);
+   for(unsigned i=0;i<500 && modem_pcm_received_count<6;i++) {
+      pump();
+   }
+   const unsigned char expected_prefix[]={1,2,3,4,5,6};
+   assert(modem_pcm_received_count==sizeof(expected_prefix));
+   assert(!memcmp(modem_pcm_received,expected_prefix,sizeof(expected_prefix)));
+   const unsigned char pcm_request[]={8,9,10,11};
+   assert(rrserver_serial_modem_pcm_input("ttyMODEM0",
+                                          pcm_request,sizeof(pcm_request)));
+   assert(!rrserver_serial_modem_pcm_input("does-not-exist",
+                                           pcm_request,sizeof(pcm_request)));
+   for(unsigned i=0;i<500 && modem_pcm_received_count<10;i++) {
+      pump();
+   }
+   assert(modem_pcm_received_count==10);
+   assert(!memcmp(modem_pcm_received+6,pcm_request,sizeof(pcm_request)));
    dict_add(cfg, "serial.ttyHOST0", "host:ttyHOST0");
    assert(rr_sercom_init());
    /* Initialization opens bindings against the already authenticated fixture. */
@@ -427,5 +472,5 @@ int main(int argc, char **argv) {
    dict_free(cfg);
    cfg = NULL;
    event_shutdown();
-   puts("PASS: binary serial passthrough, all byte values, flow control, settings, ownership and disconnect");
+   puts("PASS: binary serial tunnel and independently named, aligned duplex modem PCM without PTT");
 }
