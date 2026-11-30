@@ -160,7 +160,14 @@ int main(void) {
    assert(page && audio_canvas && audio_save_button);
    assert(!gtk_widget_get_sensitive(audio_save_button));
    assert(!strcmp(selected(),"node-a"));
-   audio_fetch(NULL,NULL);
+   /* Opening the server subtab fetches the live graph, with no manual
+    * Refresh click; the same path handles reopening an unloaded tab. */
+   GtkWidget *window=gtk_window_new(GTK_WINDOW_TOPLEVEL);
+   gtk_container_add(GTK_CONTAINER(window),page);
+   gtk_widget_show_all(window);
+   while(gtk_events_pending()) {
+      gtk_main_iteration();
+   }
    assert(requests==1 && !strcmp(last_action,"audio-routing-get"));
    audio_reply("node-b","2",TRUE,FALSE,FALSE);
    assert(!audio_loaded);
@@ -176,6 +183,8 @@ int main(void) {
    assert(graph_draw_edges>0);
    server_audio_view_t view;
    server_audio_view_build(&view);
+   assert(view.nodes[SB_CAPTURE].shape==RR_GTK_GRAPH_SHAPE_RECT);
+   assert(!strcmp(view.nodes[SB_CAPTURE].subtitle,"device.capture"));
    const rr_gtk_graph_node_t *modem=&view.nodes[SB_SERIAL];
    assert(modem->port_count==2);
    assert(!strcmp(modem->ports[0].name,"PCM_IN"));
@@ -264,7 +273,7 @@ int main(void) {
    assert(requests==3);
    cairo_destroy(cr);
    cairo_surface_destroy(surface);
-   gtk_widget_destroy(page);
-   puts("PASS: interactive server PCM patchbay, persisted cables and positions, revision isolation");
+   gtk_widget_destroy(window);
+   puts("PASS: auto-loading server PCM patchbay, persisted cables and positions, revision isolation");
    return 0;
 }
