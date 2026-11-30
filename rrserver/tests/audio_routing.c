@@ -15,6 +15,16 @@ static void selected_device_inventory(void) {
    assert(!strcmp(card_a,card_a2) && strcmp(card_a,card_b));
    assert(g_str_has_prefix(card_a,"audio.card-profile."));
    assert(!rr_audio_route_card_profile_key(""));
+#ifndef USE_SQLITE
+   bool selected=true;
+   char mode[256]="stale";
+   assert(!rrserver_audio_card_get("alsa_card.usb-Test_Sound_Card",
+                                   &selected,mode,sizeof(mode)));
+   assert(!selected && !mode[0]);
+   assert(!rrserver_audio_card_set("alsa_card.usb-Test_Sound_Card",
+                                   true,"output:analog-stereo"));
+   assert(!rrserver_audio_card_profile_setting(card_a));
+#endif
    g_free(card_a);
    g_free(card_a2);
    g_free(card_b);
