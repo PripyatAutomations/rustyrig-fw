@@ -21,6 +21,24 @@ static const rr_audio_route_port_descriptor_t ports[]={
 };
 /* Rig descriptors are shared by server, client and future script bindings.
  * No server hardware state, PTT authority or GUI linkage is stored here. */
+/* The fwdsp codec manager already owns negotiation and per-channel fan-out.
+ * These endpoint pins are an inventory/control-plane view of that existing
+ * execution path, not a second codec graph or a physical sound device. */
+bool rr_audio_route_codec_port_at(const char *block_id,bool encode,
+                                  rr_audio_route_port_descriptor_t *out) {
+   if(!block_id || !*block_id || !out) { return false; }
+   *out=(rr_audio_route_port_descriptor_t){
+      .block_id=block_id,
+      .kind=encode?"codec-encoder-fanout":"codec-decoder-fanin",
+      .pin_id=encode?"PCM_IN":"PCM_OUT",
+      .unit="PCM",
+      .signal=RR_AUDIO_ROUTE_PORT_PCM,
+      .output=!encode,
+      .multiplicity=encode?1u:0u,
+      .rate_hz=16000
+   };
+   return true;
+}
 unsigned rr_audio_route_rig_port_count(bool has_rx,bool has_tx) {
    return 4u+(has_rx?2u:0u)+(has_tx?2u:0u);
 }
