@@ -222,12 +222,18 @@ int main(void) {
    for(size_t i=0;i<G_N_ELEMENTS(big_burst);i++) {
       big_burst[i]=(int16_t)(i%4096);
    }
+   assert(rr_audio_engine_push_pcm(burst,"burst.48",big_burst,960*4u));
+   size_t overwritten=rr_audio_engine_pending(burst,"burst.48");
+   assert(overwritten>0);
    assert(rr_audio_engine_push_pcm(burst,"burst.48",big_burst,
                                    G_N_ELEMENTS(big_burst)));
    rr_audio_engine_stats_t stats={0};
    rr_audio_engine_stats(burst,&stats,false);
-   assert(stats.overflow_samples>0);
+   assert(stats.overflow_samples>=overwritten);
    assert(stats.max_push_samples==G_N_ELEMENTS(big_burst));
+   rr_audio_stream_status_t status={0};
+   assert(rr_audio_engine_stream_status(burst,"burst.48",&status));
+   assert(status.dropped_frames>=overwritten);
    size_t remaining=rr_audio_engine_pending(burst,"burst.48");
    assert(remaining>0 && remaining<=12u*320u);
    assert(!rr_audio_engine_push_pcm(burst,"burst.48",big_burst,SIZE_MAX));
