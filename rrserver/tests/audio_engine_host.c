@@ -257,6 +257,49 @@ int main(void) {
    rr_audio_engine_free(rig_b);
    g_mutex_clear(&first.mutex);
    g_mutex_clear(&second.mutex);
+   /* Two unrelated SDRs occupy independent physical speakers. Fanout,
+    * summing, attenuation, clipping and disconnected silence are explicit. */
+   const int16_t sdr_a[]={1000,-2000,3000,-4000};
+   const int16_t sdr_b[]={5000,6000};
+   int16_t physical[2*8]={0};
+   rr_audio_channel_edge_t edges[]={
+      {.pcm=sdr_a,.source_channels=2,.source_channel=0,
+       .sink_channel=0,.gain_percent=100},
+      {.pcm=sdr_a,.source_channels=2,.source_channel=1,
+       .sink_channel=4,.gain_percent=100},
+      {.pcm=sdr_b,.source_channels=1,.source_channel=0,
+       .sink_channel=2,.gain_percent=50},
+      {.pcm=sdr_b,.source_channels=1,.source_channel=0,
+       .sink_channel=2,.gain_percent=50}
+   };
+   assert(rr_audio_channels_mix_s16(physical,2,8,edges,G_N_ELEMENTS(edges)));
+   assert(physical[0]==1000 && physical[2]==5000 &&
+          physical[4]==-2000 && physical[8]==3000 &&
+          physical[10]==6000 && physical[12]==-4000);
+   for(size_t ch=0;ch<G_N_ELEMENTS(physical);ch++) {
+      if(ch!=0 && ch!=2 && ch!=4 && ch!=8 &&
+         ch!=10 && ch!=12) {
+         assert(physical[ch]==0);
+      }
+   }
+   edges[0].sink_channel=8;
+   assert(!rr_audio_channels_mix_s16(physical,2,8,edges,G_N_ELEMENTS(edges)));
+   assert(physical[0]==1000); /* reject transaction without modifying output */
+   edges[0].sink_channel=0;
+   edges[0].gain_percent=201;
+   assert(!rr_audio_channels_mix_s16(physical,2,8,edges,G_N_ELEMENTS(edges)));
+   edges[0].gain_percent=100;
+   int16_t loud[]={30000,-30000};
+   rr_audio_channel_edge_t clipping[]={
+      {.pcm=loud,.source_channels=1,.source_channel=0,
+       .sink_channel=0,.gain_percent=200},
+      {.pcm=loud,.source_channels=1,.source_channel=0,
+       .sink_channel=0,.gain_percent=200}
+   };
+   assert(rr_audio_channels_mix_s16(physical,2,6,clipping,2));
+   assert(physical[0]==32767 && physical[6]==-32768);
+   assert(rr_audio_channels_mix_s16(physical,2,6,NULL,0));
+   for(size_t i=0;i<12;i++) { assert(physical[i]==0); }
    puts("PASS: audio engine; isolated buses, 44.1/48k SRC, bounded FIR, 25-200% gains and idle device clocks");
    return 0;
 }
