@@ -2247,6 +2247,8 @@ static void client_audio_setup_refresh(GtkButton *button,gpointer userdata) {
    client_audio_add(ui->capture,"src.tone","600 Hz tone (src.tone)",saved_cap,FALSE);
    client_audio_add(ui->playback,"none","None (no speaker opened)",saved_play,FALSE);
    client_audio_scan_t scan={.capture=ui->capture,.playback=ui->playback};
+   scan.cards=g_hash_table_new_full(g_direct_hash,g_direct_equal,
+                                    NULL,client_audio_card_free);
    scan.loop=pa_mainloop_new();
    if(scan.loop) { scan.context=pa_context_new(pa_mainloop_get_api(scan.loop),"RustyRig device enumeration"); }
    gboolean ready=FALSE;
@@ -2263,9 +2265,11 @@ static void client_audio_setup_refresh(GtkButton *button,gpointer userdata) {
          pa_operation *sources=pa_context_get_source_info_list(scan.context,client_audio_source_info,&scan);
          pa_operation *sinks=pa_context_get_sink_info_list(scan.context,client_audio_sink_info,&scan);
          pa_operation *server=pa_context_get_server_info(scan.context,client_audio_server_info,&scan);
+         pa_operation *cards=pa_context_get_card_info_list(scan.context,client_audio_card_info,&scan);
          if(sources) { scan.pending++;pa_operation_unref(sources); }
          if(sinks) { scan.pending++;pa_operation_unref(sinks); }
          if(server) { scan.pending++;pa_operation_unref(server); }
+         if(cards) { scan.pending++;pa_operation_unref(cards); }
          deadline=g_get_monotonic_time()+1200000;
          while(scan.pending&&g_get_monotonic_time()<deadline) {
             pa_mainloop_iterate(scan.loop,0,NULL);
@@ -2277,6 +2281,9 @@ static void client_audio_setup_refresh(GtkButton *button,gpointer userdata) {
    if(scan.loop) { pa_mainloop_free(scan.loop); }
    client_audio_keep_missing(ui->capture,saved_cap);
    client_audio_keep_missing(ui->playback,saved_play);
+   client_audio_install_modes(ui->capture,&scan,ui);
+   client_audio_install_modes(ui->playback,&scan,ui);
+   g_hash_table_unref(scan.cards);
    if(!saved_cap || !*saved_cap) {
       /* Legacy configurations had a default microphone even if no device
        * was explicitly chosen. Do not silently re-enable it on upgrade. */
@@ -2299,6 +2306,29 @@ static void client_audio_setup_refresh(GtkButton *button,gpointer userdata) {
       "PulseAudio/PipeWire unavailable; synthetic/None options and saved devices are shown.");
    g_free(prior_capture);g_free(prior_playback);
 }
+static void client_audio_store_modes(GtkWidget *list) {
+   GList *rows=gtk_container_get_children(GTK_CONTAINER(list));
+   for(GList *it=rows;it;it=it->next) {
+      GtkWidget *row=GTK_WIDGET(it->data);
+      GtkWidget *check=client_audio_row_check(row);
+      GtkWidget *combo=g_object_get_data(G_OBJECT(row),"pa-mode");
+      if(!combo ||
+         !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(check))) {
+         continue;
+      }
+      const char *card=g_object_get_data(G_OBJECT(combo),
+                                         "pa-card-name");
+      const char *profile=gtk_combo_box_get_active_id(
+         GTK_COMBO_BOX(combo));
+      if(!card || !profile) { continue; }
+      char *key=rr_audio_route_card_profile_key(card);
+      if(key) {
+         cfg_set_value(key,profile);
+         g_free(key);
+      }
+   }
+   g_list_free(rows);
+}
 static void client_audio_setup_apply(GtkButton *button,gpointer userdata) {
    client_audio_setup_t *ui=userdata;
    gchar *captures=client_audio_collect(ui->capture);
@@ -2314,6 +2344,8 @@ static void client_audio_setup_apply(GtkButton *button,gpointer userdata) {
    cfg_set_value("audio.pipeline-mode","generated");
    cfg_set_value("audio.capture-rate",client_audio_rate_value(ui->capture_rate));
    cfg_set_value("audio.playback-rate",client_audio_rate_value(ui->playback_rate));
+   client_audio_store_modes(ui->capture);
+   client_audio_store_modes(ui->playback);
    rrclient_config_mark_dirty();
    (void)button;
    gtk_label_set_text(GTK_LABEL(ui->status),
