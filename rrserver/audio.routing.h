@@ -36,6 +36,11 @@ bool rrserver_audio_routing_device_for_rig(const char *rig_uuid,bool capture,
                                            char *out,size_t capacity);
 /* Compare staged names with the live graph before any worker restart. */
 bool rrserver_audio_routing_devices_changed(const char *snapshot);
+/* Saved physical output layout, if explicitly present in this rig's
+ * revisioned graph. Out values are always initialized on lookup. */
+bool rrserver_audio_routing_playback_layout(const char *rig_uuid,
+                                            unsigned *channels,
+                                            unsigned *left,unsigned *right);
 /* HQ mix requirements for a newly staged routing document. */
 bool rrserver_audio_routing_needs_engine(const char *snapshot);
 /* Persist server-owned physical cards independently of rigs. Card selection
