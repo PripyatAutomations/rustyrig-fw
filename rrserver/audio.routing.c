@@ -128,16 +128,25 @@ const char *rrserver_audio_card_profile_setting(const char *key) {
 bool rrserver_audio_card_set(const char *card,bool enabled,
                              const char *profile) {
    if(!server_card_name_valid(card) || !server_profile_valid(profile)) {
+      Log(LOG_WARN,"audio.device",
+         "Rejecting invalid physical card configuration (card length=%zu, profile length=%zu)",
+         card?strlen(card):0u,profile?strlen(profile):0u);
       return false;
    }
 #ifdef USE_SQLITE
-   if(!masterdb) { return false; }
+   if(!masterdb) {
+      Log(LOG_WARN,"audio.device",
+         "Cannot save physical soundcard configuration: master database unavailable");
+      return false;
+   }
    sqlite3_stmt *statement=NULL;
    if(sqlite3_prepare_v2(masterdb,
       "INSERT INTO server_audio_cards(card_name,selected,profile) "
       "VALUES(?1,?2,?3) ON CONFLICT(card_name) "
       "DO UPDATE SET selected=excluded.selected,"
       "profile=excluded.profile",-1,&statement,NULL)!=SQLITE_OK) {
+      Log(LOG_WARN,"audio.device","Physical card SQLite prepare failed: %s",
+          sqlite3_errmsg(masterdb));
       sqlite3_finalize(statement);
       return false;
    }
@@ -145,6 +154,10 @@ bool rrserver_audio_card_set(const char *card,bool enabled,
    sqlite3_bind_int(statement,2,enabled?1:0);
    sqlite3_bind_text(statement,3,profile,-1,SQLITE_TRANSIENT);
    bool saved=sqlite3_step(statement)==SQLITE_DONE;
+   if(!saved) {
+      Log(LOG_WARN,"audio.device","Physical card SQLite write failed: %s",
+          sqlite3_errmsg(masterdb));
+   }
    sqlite3_finalize(statement);
    if(saved) {
       g_mutex_lock(&route_lock);
