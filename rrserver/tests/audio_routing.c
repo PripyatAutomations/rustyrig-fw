@@ -22,6 +22,26 @@ int main(void) {
    assert(!strcmp(graph.nodes[0].id,"rig.rx"));
    assert(graph.edges[0].src==0 && graph.edges[0].dst==1);
    assert(graph.edges[2].src==0 && graph.edges[2].dst==3);
+   /* Rig blocks have stable, shared, typed port descriptors. Their
+    * presence never grants physical PTT or TX authority. */
+   assert(rr_audio_route_rig_port_count(true,true)==6);
+   assert(rr_audio_route_rig_port_count(true,false)==5);
+   assert(rr_audio_route_rig_port_count(false,false)==4);
+   rr_audio_route_port_descriptor_t rig_port;
+   assert(rr_audio_route_rig_port_at("rig-uuid",0,true,true,&rig_port));
+   assert(!strcmp(rig_port.block_id,"rig-uuid"));
+   assert(!strcmp(rig_port.pin_id,"PTT"));
+   assert(rig_port.signal==RR_AUDIO_ROUTE_PORT_BOOLEAN && !rig_port.output);
+   assert(rr_audio_route_rig_port_at("rig-uuid",1,true,true,&rig_port));
+   assert(!strcmp(rig_port.pin_id,"COS") && rig_port.output);
+   assert(rr_audio_route_rig_port_at("rig-uuid",4,true,true,&rig_port));
+   assert(!strcmp(rig_port.pin_id,"RX_PCM") && rig_port.output);
+   assert(rr_audio_route_rig_port_at("rig-uuid",5,true,true,&rig_port));
+   assert(!strcmp(rig_port.pin_id,"TX_PCM") && !rig_port.output);
+   assert(rr_audio_route_rig_port_at("rig-uuid",4,false,true,&rig_port));
+   assert(!strcmp(rig_port.pin_id,"TX_PCM"));
+   assert(!rr_audio_route_rig_port_at("rig-uuid",4,false,false,&rig_port));
+   assert(!rr_audio_route_rig_port_at("",0,true,true,&rig_port));
    assert(rrserver_audio_routing_port_count()==9);
    rrserver_audio_port_descriptor_t port;
    assert(rrserver_audio_routing_port_at(0,&port));

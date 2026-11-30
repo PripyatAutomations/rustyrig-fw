@@ -115,6 +115,8 @@ int main(void) {
    audio_draw(audio_canvas,cr,NULL);
    assert(graph_draw_calls==2 && graph_draw_nodes==6);
    assert(audio_rigs && audio_rigs->len==1);
+   assert(!strcmp(((rr_server_audio_rig_view_t *)g_ptr_array_index(
+      audio_rigs,0))->alias,"rig0"));
    cairo_destroy(cr);
    cairo_surface_destroy(surface);
    assert(gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(audio_remote_gain))==100);
@@ -135,6 +137,14 @@ int main(void) {
    assert(strstr(last_tail,"serial_gain_percent=100"));
    choose("node-b");
    assert(!audio_loaded && !gtk_widget_get_sensitive(audio_save_button));
+   assert(audio_rigs && audio_rigs->len==0);
+   dict *stale_rig=dict_new();
+   dict_add(stale_rig,"id","stale-rig");
+   dict_add(stale_rig,"alias","old-rig");
+   assert(gtk_server_routing_result("server-audio-routing","rig",
+                                    stale_rig,"node-a"));
+   assert(audio_rigs->len==0);
+   dict_free(stale_rig);
    audio_reply("node-a","4",TRUE,TRUE,TRUE);
    assert(!audio_loaded);
    audio_fetch(NULL,NULL);
