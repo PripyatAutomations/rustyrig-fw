@@ -650,7 +650,20 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_box_pack_start(GTK_BOX(row),copy,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(row),apply,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(page),row,FALSE,FALSE,0);
-   GtkWidget *audio_frame=gtk_frame_new("Server Routing — shared patchbay presentation");
+   /* Server-owned control graph is rendered independently of the local
+    * client evaluator. Changes appear in this preview before Save to Server. */
+   GtkWidget *control_frame=gtk_frame_new("Server control routing — staged preview");
+   GtkWidget *control_scroll=gtk_scrolled_window_new(NULL,NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(control_scroll),
+                                  GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
+   gtk_widget_set_size_request(control_scroll,-1,220);
+   control_preview=gtk_drawing_area_new();
+   gtk_widget_set_size_request(control_preview,740,280);
+   gtk_container_add(GTK_CONTAINER(control_scroll),control_preview);
+   gtk_container_add(GTK_CONTAINER(control_frame),control_scroll);
+   gtk_box_pack_start(GTK_BOX(page),control_frame,FALSE,FALSE,0);
+   g_signal_connect(control_preview,"draw",G_CALLBACK(control_preview_draw),NULL);
+   GtkWidget *audio_frame=gtk_frame_new("Server audio routing — RX path and device inventory");
    GtkWidget *audio_box=gtk_box_new(GTK_ORIENTATION_VERTICAL,5);
    gtk_container_set_border_width(GTK_CONTAINER(audio_box),8);
    gtk_container_add(GTK_CONTAINER(audio_frame),audio_box);
@@ -690,7 +703,7 @@ GtkWidget *gtk_server_routing_page(void) {
    GtkWidget *audio_scroll=gtk_scrolled_window_new(NULL,NULL);
    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(audio_scroll),
                                   GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
-   gtk_widget_set_size_request(audio_scroll,-1,390);
+   gtk_widget_set_size_request(audio_scroll,-1,310);
    gtk_container_add(GTK_CONTAINER(audio_scroll),audio_canvas);
    gtk_box_pack_start(GTK_BOX(audio_box),audio_scroll,FALSE,FALSE,0);
    audio_port_catalog=gtk_label_new("Server ports: not loaded");
@@ -718,6 +731,8 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_box_pack_start(GTK_BOX(page),notice,FALSE,FALSE,0);
    GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
    editor=gtk_text_view_new();
+   g_signal_connect(gtk_text_view_get_buffer(GTK_TEXT_VIEW(editor)),
+                    "changed",G_CALLBACK(preview_text_changed),NULL);
    gtk_text_view_set_monospace(GTK_TEXT_VIEW(editor),TRUE);
    gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(editor),GTK_WRAP_NONE);
    gtk_container_add(GTK_CONTAINER(scroll),editor);
