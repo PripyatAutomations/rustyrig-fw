@@ -120,6 +120,7 @@ int main(void) {
    g=rr_audio_graph_new();
    assert(g);
    assert(rr_audio_graph_add_node(g,"proc.lv2.1",RR_AG_PROCESSOR));
+   assert(rr_audio_graph_set_input_policy(g,"proc.lv2.1",RR_AG_INPUT_PER_CHANNEL));
    assert(rr_audio_graph_add_node(g,"proc.lv2.4",RR_AG_PROCESSOR));
    assert(rr_audio_graph_add_node(g,"rx.mix",RR_AG_MIXER));
    assert(rr_audio_graph_add_channel_link(g,"proc.lv2.4","proc.lv2.1",RR_AG_NORMAL,RR_AG_CHANNEL_LEFT));
@@ -158,6 +159,7 @@ int main(void) {
    assert(g);
    assert(rr_audio_graph_add_node(g,"osc.1",RR_AG_SOURCE));
    assert(rr_audio_graph_add_node(g,"proc.lv2.1",RR_AG_PROCESSOR));
+   assert(rr_audio_graph_set_input_policy(g,"proc.lv2.1",RR_AG_INPUT_PER_CHANNEL));
    assert(rr_audio_graph_add_port_link(g,"osc.1","proc.lv2.1",
       RR_AG_NORMAL,RR_AG_CHANNEL_LEFT,RR_AG_CHANNEL_RIGHT));
    assert(rr_audio_graph_add_port_link(g,"osc.1","proc.lv2.1",
@@ -223,6 +225,7 @@ int main(void) {
    assert(rr_audio_graph_add_node(g,"decoder.b",RR_AG_SOURCE));
    assert(rr_audio_graph_add_node(g,"control.speech.1",RR_AG_SOURCE));
    assert(rr_audio_graph_add_node(g,"proc.utility.1",RR_AG_PROCESSOR));
+   assert(rr_audio_graph_set_input_policy(g,"proc.utility.1",RR_AG_INPUT_PER_CHANNEL));
    assert(rr_audio_graph_add_node(g,"rx.mix",RR_AG_MIXER));
    assert(rr_audio_graph_add_port_link(g,"decoder.a","proc.utility.1",
       RR_AG_NORMAL,RR_AG_CHANNEL_LEFT,RR_AG_CHANNEL_LEFT));
