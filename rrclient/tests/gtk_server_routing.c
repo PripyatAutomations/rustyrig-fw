@@ -424,7 +424,7 @@ int main(void) {
    allow_confirmation=TRUE;
    audio_save(NULL,NULL);
    assert(requests==2 && !strcmp(last_action,"audio-routing-put"));
-   assert(strstr(last_tail,"version=4"));
+   assert(strstr(last_tail,"version=5"));
    assert(strstr(last_tail,"talkback_to_codec=true"));
    assert(strstr(last_tail,"talkback_to_serial=false"));
    assert(strstr(last_tail,"capture_monitor=false"));
