@@ -9,6 +9,7 @@
 #define __RRCLI 1
 #include <rrclient/database.h>
 #include <rrclient/audio.h>
+#include <rrclient/audio.route.model.h>
 #include <libfwdspmgr/pipeline.recipe.h>
 #include <rrclient/backup.h>
 #include <stddef.h>
@@ -1917,9 +1918,32 @@ typedef struct {
    rr_event_token_t result_token;
 } client_audio_setup_t;
 typedef struct {
+   char *name,*active;
+   GPtrArray *profiles; /* pa profile name|description labels, stable names */
+} client_audio_card_t;
+static void client_audio_card_free(gpointer value) {
+   client_audio_card_t *card=value;
+   if(!card) { return; }
+   g_free(card->name);
+   g_free(card->active);
+   if(card->profiles) { g_ptr_array_unref(card->profiles); }
+   g_free(card);
+}
+typedef struct {
+   char *name,*label;
+} client_audio_profile_t;
+static void client_audio_profile_free(gpointer value) {
+   client_audio_profile_t *profile=value;
+   if(!profile) { return; }
+   g_free(profile->name);
+   g_free(profile->label);
+   g_free(profile);
+}
+typedef struct {
    pa_mainloop *loop;
    pa_context *context;
    GtkWidget *capture,*playback;
+   GHashTable *cards; /* card index + 1 -> physical card metadata */
    unsigned pending;
    char *default_source,*default_sink;
 } client_audio_scan_t;
