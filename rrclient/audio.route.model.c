@@ -599,6 +599,58 @@ rr_audio_route_state_t rr_audio_route_document_state(
    }
    return doc->defaults;
 }
+static bool document_modem_name_valid(const char *name) {
+   if(!name || !*name || strlen(name)>=96 ||
+      !g_utf8_validate(name,-1,NULL)) { return false; }
+   for(const unsigned char *p=(const unsigned char *)name;*p;p++) {
+      if(*p<32 || *p==127) { return false; }
+   }
+   return true;
+}
+rr_audio_route_modem_t *rr_audio_route_document_modem(
+   rr_audio_route_document_t *doc,const char *rig_uuid,
+   const char *name,bool create) {
+   if(!doc || !document_uuid_valid(rig_uuid) ||
+      !document_modem_name_valid(name) ||
+      doc->modem_count>RR_AUDIO_ROUTE_MAX_MODEMS) { return NULL; }
+   for(unsigned i=0;i<doc->modem_count;i++) {
+      rr_audio_route_modem_t *modem=&doc->modems[i];
+      if(!g_ascii_strcasecmp(modem->rig_uuid,rig_uuid) &&
+         !strcmp(modem->name,name)) { return modem; }
+   }
+   if(!create || doc->modem_count==RR_AUDIO_ROUTE_MAX_MODEMS) {
+      return NULL;
+   }
+   rr_audio_route_modem_t *modem=&doc->modems[doc->modem_count++];
+   memset(modem,0,sizeof(*modem));
+   g_strlcpy(modem->rig_uuid,rig_uuid,sizeof(modem->rig_uuid));
+   g_strlcpy(modem->name,name,sizeof(modem->name));
+   rr_audio_route_state_t inherited=rr_audio_route_document_state(
+      doc,rig_uuid);
+   modem->network=inherited.aux_to_transport;
+   modem->playback=inherited.aux_to_playback;
+   return modem;
+}
+void rr_audio_route_document_modem_state(
+   const rr_audio_route_document_t *doc,const char *rig_uuid,
+   const char *name,bool *network,bool *playback) {
+   rr_audio_route_state_t route=rr_audio_route_document_state(doc,rig_uuid);
+   bool to_network=route.aux_to_transport;
+   bool to_playback=route.aux_to_playback;
+   if(doc && rig_uuid && name) {
+      for(unsigned i=0;i<doc->modem_count;i++) {
+         const rr_audio_route_modem_t *modem=&doc->modems[i];
+         if(!g_ascii_strcasecmp(modem->rig_uuid,rig_uuid) &&
+            !strcmp(modem->name,name)) {
+            to_network=modem->network;
+            to_playback=modem->playback;
+            break;
+         }
+      }
+   }
+   if(network) { *network=to_network; }
+   if(playback) { *playback=to_playback; }
+}
 static bool document_state_valid(const rr_audio_route_state_t *state) {
    return state && state->remote_gain_percent<=200 &&
       state->serial_gain_percent<=200;
