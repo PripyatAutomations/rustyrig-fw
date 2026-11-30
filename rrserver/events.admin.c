@@ -1544,6 +1544,44 @@ static bool rr_server_audio_rig_describe(rr_server_rig_t *radio,void *userdata) 
       .client=ctx->client,.rig_id=id,.rig_alias=alias
    };
    rrserver_serial_modem_pcm_foreach(rr_server_audio_modem_describe,&modems);
+   /* The same unbounded device-selection inventory as rrclient.
+    * Distinguish selected devices from live endpoints: at present only
+    * the per-rig primary device workers are attached to the server HQ
+    * buses. Secondary selections are advertised without claiming audio
+    * is flowing until the server graph can connect their ports. */
+   const char *captures=rr_rig_config_get(alias,"audio.capture-devices");
+   const char *playbacks=rr_rig_config_get(alias,"audio.playback-devices");
+   if(!captures) { captures=cfg_get("audio.capture-devices"); }
+   if(!playbacks) { playbacks=cfg_get("audio.playback-devices"); }
+   GPtrArray *devices=rr_audio_route_devices_collect(captures,playbacks,
+      rr_rig_config_get(alias,"audio.capture-device"),
+      rr_rig_config_get(alias,"audio.playback-device"));
+   if(devices) {
+      for(guint i=0;i<devices->len;i++) {
+         const rr_audio_route_device_selection_t *dev=
+            g_ptr_array_index(devices,i);
+         dict *device_row=dict_new();
+         if(!device_row) { continue; }
+         char *hash=g_compute_checksum_for_string(
+            G_CHECKSUM_SHA256,dev->name,-1);
+         char device_id[128];
+         g_snprintf(device_id,sizeof(device_id),
+            "%s.%s.%.16s",dev->capture?"src":"sink",alias,
+            hash?hash:"");
+         g_free(hash);
+         dict_add(device_row,"id",device_id);
+         dict_add(device_row,"rig_uuid",id);
+         dict_add(device_row,"name",dev->name);
+         dict_add(device_row,"direction",dev->capture?"capture":"playback");
+         dict_add(device_row,"primary",dev->primary?"true":"false");
+         dict_add(device_row,"runtime_attached",
+            dev->primary?"true":"false");
+         rrserver_admin_send(ctx->client,
+            "server-audio-routing","selected-device",device_row);
+         dict_free(device_row);
+      }
+      g_ptr_array_unref(devices);
+   }
    /* Rig is a control block. Legacy RX/TX PCM capability pins remain
     * available through the old model API, but are not patchbay connections. */
    for(unsigned i=0;i<rr_audio_route_rig_control_port_count();i++) {
