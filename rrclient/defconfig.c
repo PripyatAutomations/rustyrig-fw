@@ -46,9 +46,9 @@ const int num_configs = sizeof(configs) / sizeof(configs[0]);
 
 /* Keep normal GTK theme defaults for generic labels and application chrome. */
 #define DEFAULT_CSS \
-        "button, entry, combobox, spinbutton { font-family: " RR_UI_FONT "; font-size: 10.5pt; }\n" \
+        "button, entry, combobox, spinbutton { font-family: inherit; font-size: inherit; }\n" \
         "notebook tab label, headerbar label { font-family: " RR_UI_FONT "; font-weight: 600; }\n" \
-        "treeview, treeview.view { font-family: " RR_UI_FONT "; font-size: 10pt; }\n" \
+        "treeview, treeview.view { font-family: inherit; font-size: inherit; }\n" \
         "tooltip label { font-family: " RR_UI_FONT "; font-size: 10pt; }\n" \
         "@define-color rr_chat_highlight_nick yellow;\n" \
         "#chat-view, #chat-view text { font-family: " RR_MONO_FONT "; font-size: 11pt; }\n" \
