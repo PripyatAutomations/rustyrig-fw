@@ -314,6 +314,163 @@ static gboolean audio_devices_result(const char *action,dict *row,
    }
    return TRUE;
 }
+static void server_card_checked(GtkToggleButton *check,gpointer userdata) {
+   GtkWidget *combo=userdata;
+   gtk_widget_set_sensitive(combo,
+      gtk_toggle_button_get_active(check));
+}
+static void audio_device_rows_clear(void) {
+   if(!audio_device_rows) { return; }
+   GList *children=gtk_container_get_children(
+      GTK_CONTAINER(audio_device_rows));
+   for(GList *it=children;it;it=it->next) {
+      gtk_widget_destroy(GTK_WIDGET(it->data));
+   }
+   g_list_free(children);
+}
+static void audio_devices_show_rows(void) {
+   if(!audio_device_rows) { return; }
+   audio_device_rows_clear();
+   for(guint i=0;audio_cards && i<audio_cards->len;i++) {
+      const server_pulse_card_t *card=g_ptr_array_index(audio_cards,i);
+      GtkWidget *frame=gtk_frame_new(card->description[0]?
+                                     card->description:card->name);
+      GtkWidget *column=gtk_box_new(GTK_ORIENTATION_VERTICAL,5);
+      gtk_container_set_border_width(GTK_CONTAINER(column),8);
+      gtk_container_add(GTK_CONTAINER(frame),column);
+      GtkWidget *header=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
+      GtkWidget *check=gtk_check_button_new_with_label(
+         "Enable this physical sound card");
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(check),
+                                    card->selected);
+      GtkWidget *mode=gtk_combo_box_text_new();
+      gtk_widget_set_size_request(mode,225,-1);
+      gtk_widget_set_tooltip_text(mode,
+         "Pulse card profile (both capture and playback). "
+         "Changing a profile can replace this card's sinks and sources.");
+      gboolean found=FALSE;
+      const char *wanted=card->saved[0]?card->saved:card->active;
+      for(guint j=0;j<card->profiles->len;j++) {
+         const server_pulse_profile_t *profile=
+            g_ptr_array_index(card->profiles,j);
+         gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode),
+            profile->name,profile->description[0]?
+            profile->description:profile->name);
+         if(!strcmp(profile->name,wanted)) { found=TRUE; }
+      }
+      if(!found && *wanted) {
+         gchar *label=g_strdup_printf("%s (not currently discovered)",
+                                       wanted);
+         gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode),
+                                   wanted,label);
+         g_free(label);
+      }
+      gtk_combo_box_set_active_id(GTK_COMBO_BOX(mode),wanted);
+      gtk_widget_set_sensitive(mode,card->selected);
+      g_signal_connect(check,"toggled",
+         G_CALLBACK(server_card_checked),mode);
+      g_object_set_data_full(G_OBJECT(frame),"pa-card-name",
+                             g_strdup(card->name),g_free);
+      g_object_set_data(G_OBJECT(frame),"pa-check",check);
+      g_object_set_data(G_OBJECT(frame),"pa-mode",mode);
+      gtk_box_pack_start(GTK_BOX(header),check,TRUE,TRUE,0);
+      gtk_box_pack_end(GTK_BOX(header),mode,FALSE,FALSE,0);
+      gtk_box_pack_start(GTK_BOX(column),header,FALSE,FALSE,0);
+      for(guint direction=0;direction<2;direction++) {
+         GPtrArray *list=direction?audio_playback_devices:
+                                   audio_capture_devices;
+         for(guint j=0;list && j<list->len;j++) {
+            const server_pulse_device_t *device=
+               g_ptr_array_index(list,j);
+            if(strcmp(device->card_index,card->index)) { continue; }
+            gchar *label=g_strdup_printf("%s: %s · %u channels · %s",
+               direction?"Speakers":"Microphone",device->description[0]?
+               device->description:device->name,device->channels,
+               *device->channel_map?device->channel_map:"unknown map");
+            GtkWidget *entry=gtk_label_new(label);
+            gtk_label_set_xalign(GTK_LABEL(entry),0);
+            gtk_label_set_line_wrap(GTK_LABEL(entry),TRUE);
+            gtk_box_pack_start(GTK_BOX(column),entry,FALSE,FALSE,0);
+            gtk_widget_set_tooltip_text(entry,device->name);
+            g_free(label);
+         }
+      }
+      gtk_box_pack_start(GTK_BOX(audio_device_rows),frame,FALSE,FALSE,0);
+   }
+   GtkWidget *tip=gtk_label_new(
+      "Selecting a card saves its physical profile on the server. "
+      "Audio capture and playback still require explicit graph routes. "
+      "Restart rrserver to activate changed hardware profiles.");
+   gtk_label_set_xalign(GTK_LABEL(tip),0);
+   gtk_label_set_line_wrap(GTK_LABEL(tip),TRUE);
+   gtk_box_pack_start(GTK_BOX(audio_device_rows),tip,FALSE,FALSE,5);
+   gtk_widget_show_all(audio_device_rows);
+}
+static void audio_devices_dialog_open(GtkButton *button,gpointer unused) {
+   (void)button;(void)unused;
+   if(!audio_loaded || !audio_profile[0]) {
+      audio_devices_fetch(NULL,NULL);
+      return;
+   }
+   GtkWidget *top=gtk_widget_get_toplevel(audio_canvas);
+   GtkWidget *dialog=gtk_dialog_new_with_buttons(
+      "Server Audio Devices",GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,
+      GTK_DIALOG_MODAL,"_Close",GTK_RESPONSE_CLOSE,
+      "_Refresh",GTK_RESPONSE_APPLY,
+      "_Save Selections",GTK_RESPONSE_ACCEPT,NULL);
+   gtk_window_set_default_size(GTK_WINDOW(dialog),660,510);
+   GtkWidget *content=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
+                                  GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
+   gtk_widget_set_vexpand(scroll,TRUE);
+   gtk_box_pack_start(GTK_BOX(content),scroll,TRUE,TRUE,4);
+   audio_device_rows=gtk_box_new(GTK_ORIENTATION_VERTICAL,8);
+   gtk_container_set_border_width(GTK_CONTAINER(audio_device_rows),8);
+   gtk_container_add(GTK_CONTAINER(scroll),audio_device_rows);
+   audio_device_dialog=dialog;
+   audio_devices_show_rows();
+   gtk_widget_show_all(dialog);
+   if(!audio_devices_ready) { audio_devices_fetch(NULL,NULL); }
+   int response;
+   while((response=gtk_dialog_run(GTK_DIALOG(dialog)))==GTK_RESPONSE_APPLY) {
+      audio_devices_fetch(NULL,NULL);
+   }
+   if(response==GTK_RESPONSE_ACCEPT && audio_editable) {
+      GList *children=gtk_container_get_children(
+         GTK_CONTAINER(audio_device_rows));
+      guint sent=0;
+      for(GList *it=children;it;it=it->next) {
+         GtkWidget *frame=GTK_WIDGET(it->data);
+         const char *name=g_object_get_data(
+            G_OBJECT(frame),"pa-card-name");
+         GtkWidget *check=g_object_get_data(G_OBJECT(frame),"pa-check");
+         GtkWidget *mode=g_object_get_data(G_OBJECT(frame),"pa-mode");
+         if(!name || !check || !mode) { continue; }
+         const gboolean enabled=gtk_toggle_button_get_active(
+            GTK_TOGGLE_BUTTON(check));
+         const char *profile=gtk_combo_box_get_active_id(
+            GTK_COMBO_BOX(mode));
+         gchar *data=g_strdup_printf("%d|%s",enabled?1:0,
+                                      profile?profile:"");
+         if(gtk_admin_command_event(audio_status,audio_profile,
+            "audio-card-configure",data,name,NULL)) {
+            sent++;
+         }
+         g_free(data);
+      }
+      if(audio_status) {
+         gchar *msg=g_strdup_printf(
+            "Saving %u card selections to the server; restart to "
+            "activate changed hardware profiles.",sent);
+         gtk_label_set_text(GTK_LABEL(audio_status),msg);
+         g_free(msg);
+      }
+   }
+   audio_device_rows=NULL;
+   audio_device_dialog=NULL;
+   gtk_widget_destroy(dialog);
+}
 static rr_audio_route_document_t *audio_document;
 static double audio_zoom=1.;
 static gint audio_drag_node=-1,audio_drag_source=-1,audio_drag_target=-1;
@@ -2041,7 +2198,7 @@ GtkWidget *gtk_server_routing_page(void) {
    g_signal_connect(wire_sag,"value-changed",
                     G_CALLBACK(audio_wire_sag_changed),NULL);
    g_signal_connect(refresh,"clicked",G_CALLBACK(audio_fetch),NULL);
-   g_signal_connect(devices,"clicked",G_CALLBACK(audio_devices_fetch),NULL);
+   g_signal_connect(devices,"clicked",G_CALLBACK(audio_devices_dialog_open),NULL);
    g_signal_connect(audio_save_button,"clicked",G_CALLBACK(audio_save),NULL);
    g_signal_connect(advanced,"clicked",G_CALLBACK(advanced_graph_open),NULL);
    g_signal_connect(zoom_out,"clicked",G_CALLBACK(audio_zoom_step),GINT_TO_POINTER(-1));
