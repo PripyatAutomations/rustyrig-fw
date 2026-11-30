@@ -1171,6 +1171,10 @@ static void server_changed(GtkComboBox *combo,gpointer user) {
    current_revision=0;
    if(save_button)gtk_widget_set_sensitive(save_button,FALSE);
    if(revision_label)gtk_label_set_text(GTK_LABEL(revision_label),"Revision: —");
+   if(audio_status) {
+      gtk_label_set_text(GTK_LABEL(audio_status),
+         "Server selection changed; select from the list or press Enter to load.");
+   }
    set_status("Server selection changed; Refresh before editing or saving");
    /* Drop-down selection reloads immediately; text input waits for Enter. */
    if(audio_canvas && gtk_widget_get_mapped(audio_canvas) &&
@@ -1431,7 +1435,10 @@ GtkWidget *gtk_server_routing_page(void) {
       "Cyan: mono / left PCM   •   Purple: right PCM\n"
       "Green: numeric control   •   Red: boolean / PTT\n"
       "Yellow: carrier / COS");
-   gtk_container_set_border_width(GTK_CONTAINER(colors),8);
+   gtk_widget_set_margin_start(colors,8);
+   gtk_widget_set_margin_end(colors,8);
+   gtk_widget_set_margin_top(colors,8);
+   gtk_widget_set_margin_bottom(colors,8);
    gtk_container_add(GTK_CONTAINER(colors_popover),colors);
    gtk_widget_show(colors);
    gtk_menu_button_set_popover(GTK_MENU_BUTTON(pin_colors),colors_popover);
@@ -1449,7 +1456,8 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_scale_set_draw_value(GTK_SCALE(audio_zoom_slider),TRUE);
    gtk_range_set_value(GTK_RANGE(audio_zoom_slider),audio_zoom);
    gtk_widget_set_size_request(audio_zoom_slider,220,40);
-   gtk_container_set_border_width(GTK_CONTAINER(audio_zoom_slider),8);
+   gtk_widget_set_margin_start(audio_zoom_slider,8);
+   gtk_widget_set_margin_end(audio_zoom_slider,8);
    gtk_container_add(GTK_CONTAINER(zoom_popover),audio_zoom_slider);
    gtk_widget_show(audio_zoom_slider);
    gtk_menu_button_set_popover(GTK_MENU_BUTTON(zoom_popup),zoom_popover);
