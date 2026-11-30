@@ -563,17 +563,24 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
           alias);
    }
    const unsigned rate=server_audio_rate(radio);
+   char captured_device[256],played_device[256];
+   const char *capture_device=rrserver_audio_routing_device_for_rig(
+      rr_server_rig_id(radio),true,captured_device,sizeof(captured_device))?
+      captured_device:rr_rig_config_get(alias,"audio.capture-device");
+   const char *playback_device=rrserver_audio_routing_device_for_rig(
+      rr_server_rig_id(radio),false,played_device,sizeof(played_device))?
+      played_device:rr_rig_config_get(alias,"audio.playback-device");
    /* Same host-neutral Pulse/PipeWire recipe and fwdsp endpoint adapter
     * used by rrclient. Device rate and PCM bus rate are distinct. */
    rr_pipeline_recipe_t capture={
       .endpoint=RR_PIPELINE_CAPTURE_STEREO,
       .device_rate_hz=rate,.pcm_rate_hz=rate,
-      .device=rr_rig_config_get(alias,"audio.capture-device")
+      .device=capture_device
    };
    rr_pipeline_recipe_t playback={
       .endpoint=RR_PIPELINE_PLAYBACK_STEREO,
       .device_rate_hz=rate,.pcm_rate_hz=rate,
-      .device=rr_rig_config_get(alias,"audio.playback-device")
+      .device=playback_device
    };
    char *capture_pipeline=rx && generated?
       rr_pipeline_recipe_compile(&capture):NULL;
