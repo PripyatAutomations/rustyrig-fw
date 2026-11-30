@@ -24,4 +24,12 @@ void rrserver_serial_modem_pcm_foreach(rrserver_modem_pcm_visitor_t visit,
                                        void *userdata);
 bool rrserver_serial_modem_pcm_input(const char *name,
                                      const void *samples,size_t len);
+/* Worker fd5 is a generic 16-kHz S16LE PCM producer. The event loop
+ * drains it even if no graph consumer is registered, preventing stale
+ * samples from unexpectedly replaying when a connection is added.
+ * A callback must never implicitly key a transmitter. */
+typedef void (*rrserver_modem_pcm_output_fn)(const char *name,
+   const char *rig_alias,const void *pcm,size_t bytes,void *userdata);
+void rrserver_serial_modem_pcm_set_output(rrserver_modem_pcm_output_fn callback,
+                                          void *userdata);
 #endif
