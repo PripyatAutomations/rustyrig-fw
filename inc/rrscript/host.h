@@ -9,7 +9,7 @@ typedef struct rrscript_host rrscript_host_t;
  * A zero result means the requested interval was outside 100ms..24h. */
 #include <glib.h>
 #include <stdint.h>
-/* NOAA-style civil sunrise/sunset at geometric horizon with refraction.
+/* NOAA-style civil dawn/dusk with the sun 6 degrees below the horizon.
  * day_utc is Unix midnight; positive longitude is east. Returns false for
  * unavailable polar events or invalid coordinates, never a guessed time. */
 bool rrscript_timer_solar_utc(int64_t day_utc,double latitude,double longitude,
