@@ -2078,6 +2078,115 @@ static gchar *client_audio_collect(GtkWidget *list) {
    g_list_free(rows);
    return g_string_free(selection,FALSE);
 }
+static void client_audio_card_info(pa_context *ctx,const pa_card_info *info,
+                                    int eol,void *userdata) {
+   (void)ctx;
+   client_audio_scan_t *scan=userdata;
+   if(eol) {
+      if(scan->pending) { scan->pending--; }
+      return;
+   }
+   if(!info || info->index==PA_INVALID_INDEX) { return; }
+   client_audio_card_t *card=g_new0(client_audio_card_t,1);
+   card->name=g_strdup(info->name?info->name:"");
+   card->active=g_strdup(info->active_profile?
+                         info->active_profile->name:"");
+   card->profiles=g_ptr_array_new_with_free_func(
+      client_audio_profile_free);
+   for(uint32_t i=0;i<info->n_profiles;i++) {
+      const pa_card_profile_info *profile=&info->profiles[i];
+      if(!profile->name || !strcmp(profile->name,"off")) { continue; }
+      client_audio_profile_t *choice=g_new0(
+         client_audio_profile_t,1);
+      choice->name=g_strdup(profile->name);
+      choice->label=g_strdup_printf("%s (%u in / %u out)",
+         profile->description?profile->description:profile->name,
+         profile->n_sources,profile->n_sinks);
+      g_ptr_array_add(card->profiles,choice);
+   }
+   g_hash_table_replace(scan->cards,
+      GUINT_TO_POINTER(info->index+1u),card);
+}
+static void client_audio_set_card(GtkWidget *list,const char *name,
+                                  uint32_t card_index) {
+   if(card_index==PA_INVALID_INDEX) { return; }
+   GList *rows=gtk_container_get_children(GTK_CONTAINER(list));
+   for(GList *it=rows;it;it=it->next) {
+      GtkWidget *check=client_audio_row_check(GTK_WIDGET(it->data));
+      if(!g_strcmp0(g_object_get_data(G_OBJECT(check),"pa-name"),name)) {
+         g_object_set_data(G_OBJECT(it->data),"pa-card-index",
+                           GUINT_TO_POINTER(card_index+1u));
+         break;
+      }
+   }
+   g_list_free(rows);
+}
+static void client_audio_mode_changed(GtkComboBox *combo,gpointer userdata) {
+   client_audio_setup_t *ui=userdata;
+   const char *card=g_object_get_data(G_OBJECT(combo),"pa-card-name");
+   const char *profile=gtk_combo_box_get_active_id(combo);
+   if(!ui || !card || !profile) { return; }
+   GtkWidget *lists[]={ui->capture,ui->playback};
+   for(guint i=0;i<G_N_ELEMENTS(lists);i++) {
+      GList *rows=gtk_container_get_children(GTK_CONTAINER(lists[i]));
+      for(GList *it=rows;it;it=it->next) {
+         GtkWidget *peer=g_object_get_data(G_OBJECT(it->data),"pa-mode");
+         if(!peer || peer==GTK_WIDGET(combo) ||
+            g_strcmp0(card,g_object_get_data(G_OBJECT(peer),
+                                             "pa-card-name"))) {
+            continue;
+         }
+         if(g_strcmp0(profile,gtk_combo_box_get_active_id(
+                              GTK_COMBO_BOX(peer)))) {
+            gtk_combo_box_set_active_id(GTK_COMBO_BOX(peer),profile);
+         }
+      }
+      g_list_free(rows);
+   }
+}
+static void client_audio_install_modes(GtkWidget *list,
+                                       client_audio_scan_t *scan,
+                                       client_audio_setup_t *ui) {
+   GList *rows=gtk_container_get_children(GTK_CONTAINER(list));
+   for(GList *it=rows;it;it=it->next) {
+      GtkWidget *row=GTK_WIDGET(it->data);
+      GtkWidget *check=client_audio_row_check(row);
+      guint index=GPOINTER_TO_UINT(g_object_get_data(
+         G_OBJECT(row),"pa-card-index"));
+      client_audio_card_t *card=index?g_hash_table_lookup(
+         scan->cards,GUINT_TO_POINTER(index)):NULL;
+      if(!card || !card->name || !card->profiles->len) { continue; }
+      GtkWidget *combo=gtk_combo_box_text_new();
+      for(guint i=0;i<card->profiles->len;i++) {
+         const client_audio_profile_t *profile=
+            g_ptr_array_index(card->profiles,i);
+         gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo),
+                                   profile->name,profile->label);
+      }
+      char *key=rr_audio_route_card_profile_key(card->name);
+      const char *saved=key?cfg_get(key):NULL;
+      if(!gtk_combo_box_set_active_id(GTK_COMBO_BOX(combo),
+           saved&&*saved?saved:card->active)) {
+         gtk_combo_box_set_active_id(GTK_COMBO_BOX(combo),
+                                     card->active);
+      }
+      g_object_set_data_full(G_OBJECT(combo),"pa-card-name",
+                             g_strdup(card->name),g_free);
+      g_object_set_data(G_OBJECT(row),"pa-mode",combo);
+      gtk_widget_set_tooltip_text(combo,
+         "Pulse card profile; changing one direction may reconfigure "
+         "the inputs and outputs on the same physical card");
+      gtk_widget_set_sensitive(combo,
+         gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(check)));
+      GtkWidget *box=g_object_get_data(G_OBJECT(row),"pa-box");
+      gtk_box_pack_end(GTK_BOX(box),combo,FALSE,FALSE,0);
+      g_signal_connect(combo,"changed",
+         G_CALLBACK(client_audio_mode_changed),ui);
+      gtk_widget_show(combo);
+      g_free(key);
+   }
+   g_list_free(rows);
+}
 static void client_audio_source_info(pa_context *ctx,const pa_source_info *info,
                                       int eol,void *userdata) {
    (void)ctx;
@@ -2088,6 +2197,7 @@ static void client_audio_source_info(pa_context *ctx,const pa_source_info *info,
    char *label=g_strdup_printf("%s (%s)",info->description?info->description:info->name,info->name);
    client_audio_add(scan->capture,info->name,label,saved,
                     !g_strcmp0(info->name,cfg_get("audio.capture-device")));
+   client_audio_set_card(scan->capture,info->name,info->card);
    g_free(label);
 }
 static void client_audio_sink_info(pa_context *ctx,const pa_sink_info *info,
@@ -2100,6 +2210,7 @@ static void client_audio_sink_info(pa_context *ctx,const pa_sink_info *info,
    char *label=g_strdup_printf("%s (%s)",info->description?info->description:info->name,info->name);
    client_audio_add(scan->playback,info->name,label,saved,
                     !g_strcmp0(info->name,cfg_get("audio.playback-device")));
+   client_audio_set_card(scan->playback,info->name,info->card);
    g_free(label);
 }
 static void client_audio_server_info(pa_context *ctx,const pa_server_info *info,void *userdata) {
