@@ -156,10 +156,15 @@ enabled=false
             assert "aux_to_playback=false" in changed, changed
             changed = changed.replace(
                 "aux_to_playback=false", "aux_to_playback=true", 1)
+            # Individual worker overrides can be saved even before a
+            # modem attaches. The server applies them when it appears.
+            changed += (f"\n[modem.0]\nrig_uuid={rig['id']}\n"
+                        "name=test-fwdsp\nnetwork=false\nplayback=true\n")
             action(owner, "audio-routing-put", changed, str(base_revision))
             saved = result(owner, "server-audio-routing", "snapshot")
             assert int(saved["revision"]) == base_revision + 1, saved
             assert "aux_to_playback=true" in saved["data"], saved
+            assert "name=test-fwdsp" in saved["data"], saved
             assert "remote_gain_percent=75" in saved["data"], saved
 
             # A stale editor must not silently overwrite the saved change.
@@ -167,11 +172,13 @@ enabled=false
             conflict = result(owner, "server-audio-routing", "snapshot")
             assert int(conflict["revision"]) == base_revision + 1, conflict
             assert "aux_to_playback=true" in conflict["data"], conflict
+            assert "name=test-fwdsp" in conflict["data"], conflict
             assert "remote_gain_percent=75" in conflict["data"], conflict
             action(owner, "audio-routing-get")
             readback = result(owner, "server-audio-routing", "snapshot")
             assert int(readback["revision"]) == base_revision + 1, readback
             assert "aux_to_playback=true" in readback["data"], readback
+            assert "name=test-fwdsp" in readback["data"], readback
             assert "remote_gain_percent=75" in readback["data"], readback
             print("PASS: live graph load, rig inventory, codec workers, "
                   "revisioned PCM save/readback and stale edit protection")
