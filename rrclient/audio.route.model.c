@@ -12,6 +12,12 @@ bool rr_audio_route_compile_matrix(const rr_audio_route_state_t *state,
                                     rr_audio_route_matrix_t *out) {
    if(!state || !out || state->remote_gain_percent>200 ||
       state->serial_gain_percent>200) { return false; }
+   /* Transport PCM OUT -> auxiliary processor -> transport PCM IN would
+    * close a feedback path through external workers. Require an explicit
+    * feedback/delay primitive before permitting this topology. */
+   if(state->aux_to_transport && state->talkback_to_serial) {
+      return false;
+   }
    *out=(rr_audio_route_matrix_t){0};
    out->enabled[RR_AUDIO_ROUTE_SOURCE_CAPTURE][RR_AUDIO_ROUTE_SINK_TRANSPORT]=
       state->remote_rx;
