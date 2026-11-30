@@ -281,7 +281,7 @@ static bool patch_pin_valid(const rr_ag_view_node_t *n,int pin){
       return pin==PIN_OUT_L || (pin==PIN_OUT_R && u.kind=='D') || (pin==PIN_VALUE && u.kind=='V') ||
          (pin==PIN_COS_OUT && u.kind=='V') ||
          (pin==PIN_IN_L && u.kind!='N') ||
-         (pin==PIN_IN_R && u.kind=='W') ||
+         (pin==PIN_IN_R && (u.kind=='W'||u.kind=='M')) ||
          (pin==PIN_FREQ && (u.kind=='S'||u.kind=='W'||u.kind=='N'||u.kind=='C')) ||
          (pin==PIN_THRESHOLD && u.kind=='V');
    }
