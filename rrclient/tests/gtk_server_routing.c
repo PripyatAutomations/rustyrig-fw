@@ -116,13 +116,15 @@ static void drag_wire(guint source,guint destination,gboolean reverse,
    press.type=GDK_BUTTON_PRESS;
    press.button=GDK_BUTTON_PRIMARY;
    press.x=(reverse?dx+14.4:sx+145.6)*audio_zoom;
-   press.y=(reverse?dy+56.:sy+56.)*audio_zoom;
+   press.y=(reverse?dy+(destination==SB_TX_CODEC?76.:56.):
+              sy+(source==SB_TX_CODEC?76.:56.))*audio_zoom;
    assert(audio_canvas_press(audio_canvas,&press,NULL));
    GdkEventButton release={0};
    release.button=GDK_BUTTON_PRIMARY;
    release.state=remove?GDK_CONTROL_MASK:0;
    release.x=(reverse?sx+145.6:dx+14.4)*audio_zoom;
-   release.y=(reverse?sy+56.:dy+56.)*audio_zoom;
+   release.y=(reverse?sy+(source==SB_TX_CODEC?76.:56.):
+                dy+(destination==SB_TX_CODEC?76.:56.))*audio_zoom;
    assert(audio_canvas_release(audio_canvas,&release,NULL));
 }
 static void drag_block(void) {
@@ -180,6 +182,15 @@ int main(void) {
    assert(!rig->state.serial_rx);
    drag_wire(SB_RX_16,SB_GAIN_SERIAL,TRUE,FALSE);
    assert(rig->state.serial_rx);
+   /* Optional modem audio is a PCM feed, never a serial byte stream. */
+   drag_wire(SB_TX_CODEC,SB_GAIN_SERIAL,FALSE,FALSE);
+   assert(rig->state.talkback_to_serial);
+   drag_wire(SB_TX_CODEC,SB_GAIN_SERIAL,FALSE,TRUE);
+   assert(!rig->state.talkback_to_serial);
+   drag_wire(SB_RX_HQ,SB_TX_HQ,FALSE,FALSE);
+   assert(rig->state.capture_monitor);
+   drag_wire(SB_RX_HQ,SB_TX_HQ,FALSE,TRUE);
+   assert(!rig->state.capture_monitor);
    assert(!audio_link_edit(0,SB_RX_CODEC,SB_GAIN_SERIAL,TRUE));
    rig=audio_edit_override(
       "a1234567-1234-1234-1234-123456789abc");
@@ -212,7 +223,10 @@ int main(void) {
    allow_confirmation=TRUE;
    audio_save(NULL,NULL);
    assert(requests==2 && !strcmp(last_action,"audio-routing-put"));
-   assert(strstr(last_tail,"version=3"));
+   assert(strstr(last_tail,"version=4"));
+   assert(strstr(last_tail,"talkback_to_codec=true"));
+   assert(strstr(last_tail,"talkback_to_serial=false"));
+   assert(strstr(last_tail,"capture_monitor=false"));
    assert(strstr(last_tail,"remote_gain_percent=75"));
    assert(strstr(last_tail,"serial_gain_percent=100"));
    assert(strstr(last_tail,"capture_device=alsa_input.test_rig"));
