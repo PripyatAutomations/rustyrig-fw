@@ -10,10 +10,16 @@
 #include <rrserver/database.h>
 #endif
 
-/* One atomic word lets PCM callbacks see a consistent pair of routes and
- * gains. No lock, heap activity or database access in the control lookup. */
-static gint route_flags=3|(100<<2)|(100<<10);
-enum { ROUTE_REMOTE=1, ROUTE_SERIAL=2 };
+/* The admin thread swaps a validated document under one lock. PCM threads
+ * borrow only a small value snapshot, never a pointer into the document.
+ * No graph allocations, SQL or GTK in a PCM callback. */
+static GMutex route_lock;
+static rr_audio_route_document_t *route_doc;
+static rr_audio_route_state_t route_default_state(void) {
+   rr_audio_route_document_t defaults;
+   rr_audio_route_document_init(&defaults);
+   return defaults.defaults;
+}
 unsigned rrserver_audio_routing_port_count(void) {
    return rr_audio_route_port_count();
 }
@@ -27,36 +33,68 @@ const char *rrserver_audio_routing_default(void) {
 }
 bool rrserver_audio_routing_parse(const char *text,rrserver_audio_route_t *out,
                                   char *error,size_t error_size) {
-   return rr_audio_route_parse(text,out,error,error_size);
+   rr_audio_route_document_t *doc=g_new0(rr_audio_route_document_t,1);
+   bool valid=rr_audio_route_document_parse(text,doc,error,error_size);
+   if(valid && out) { *out=doc->defaults; }
+   g_free(doc);
+   return valid && out;
+}
+bool rrserver_audio_routing_document_validate(const char *text,
+                                                char *error,size_t error_size) {
+   rr_audio_route_document_t *doc=g_new0(rr_audio_route_document_t,1);
+   bool valid=rr_audio_route_document_parse(text,doc,error,error_size);
+   if(valid) {
+      for(unsigned i=0;i<=doc->rig_count;i++) {
+         const rr_audio_route_state_t *state=i?
+            &doc->rigs[i-1].state:&doc->defaults;
+         rr_audio_graph_t *graph=rr_audio_route_graph_create(state);
+         rr_audio_route_execution_t execute;
+         if(!graph || !rr_audio_route_compile_execution(state,&execute)) {
+            valid=false;
+         }
+         if(graph) { rr_audio_graph_free(graph); }
+         if(!valid) { break; }
+      }
+      if(!valid && error && error_size) {
+         g_strlcpy(error,"Unsupported PCM direction or clock path",error_size);
+      }
+   }
+   g_free(doc);
+   return valid;
 }
 bool rrserver_audio_routing_apply(const char *text) {
-   rrserver_audio_route_t result;
-   if(!rrserver_audio_routing_parse(text,&result,NULL,0)) { return false; }
-   /* Shared graph validation is the authority. Never publish a route whose
-    * node directions/topology are rejected by the client/server core. */
-   rr_audio_graph_t *graph=rr_audio_route_graph_create(&result);
-   if(!graph) { return false; }
-   rr_audio_route_execution_t execution;
-   bool compiled=rr_audio_route_compile_execution(&result,&execution);
-   rr_audio_graph_free(graph);
-   if(!compiled) { return false; }
-   /* Publish one complete execution snapshot after graph validation.
-    * PCM callbacks never acquire the database/editor lock. */
-   g_atomic_int_set(&route_flags,(execution.remote_rx?ROUTE_REMOTE:0) |
-      (execution.serial_rx?ROUTE_SERIAL:0) |
-      ((gint)execution.remote_gain_percent<<2) |
-      ((gint)execution.serial_gain_percent<<10));
+   if(!rrserver_audio_routing_document_validate(text,NULL,0)) { return false; }
+   rr_audio_route_document_t *next=g_new0(rr_audio_route_document_t,1);
+   if(!rr_audio_route_document_parse(text,next,NULL,0)) {
+      g_free(next);
+      return false;
+   }
+   g_mutex_lock(&route_lock);
+   rr_audio_route_document_t *old=route_doc;
+   route_doc=next;
+   g_mutex_unlock(&route_lock);
+   g_free(old);
    return true;
 }
-
+rrserver_audio_route_t rrserver_audio_routing_current_rig(const char *uuid) {
+   g_mutex_lock(&route_lock);
+   rrserver_audio_route_t current=route_doc?
+      rr_audio_route_document_state(route_doc,uuid):route_default_state();
+   g_mutex_unlock(&route_lock);
+   return current;
+}
 rrserver_audio_route_t rrserver_audio_routing_current(void) {
-   const gint flags=g_atomic_int_get(&route_flags);
-   return (rrserver_audio_route_t){
-      .remote_rx=(flags&ROUTE_REMOTE)!=0,
-      .serial_rx=(flags&ROUTE_SERIAL)!=0,
-      .remote_gain_percent=(unsigned)(flags>>2)&255u,
-      .serial_gain_percent=(unsigned)(flags>>10)&255u
-   };
+   return rrserver_audio_routing_current_rig(NULL);
+}
+char *rrserver_audio_routing_snapshot(void) {
+   rr_audio_route_document_t *copy=g_new0(rr_audio_route_document_t,1);
+   g_mutex_lock(&route_lock);
+   if(route_doc) { *copy=*route_doc; }
+   else { rr_audio_route_document_init(copy); }
+   g_mutex_unlock(&route_lock);
+   char *text=rr_audio_route_document_format(copy);
+   g_free(copy);
+   return text;
 }
 
 const void *rrserver_audio_routing_process(const void *pcm,size_t bytes,
@@ -67,19 +105,23 @@ rrserver_audio_load_result_t rrserver_audio_routing_load(bool automatic) {
    /* First boot uses the configured auto-plumb policy. Do not persist
     * generated defaults: a human edit becomes authoritative only on Save. */
    const char *defaults=rr_audio_route_default();
-   rr_audio_route_state_t initial={0};
-   if(!rr_audio_route_parse(defaults,&initial,NULL,0)) {
+   rr_audio_route_document_t *initial=g_new0(rr_audio_route_document_t,1);
+   if(!rr_audio_route_document_parse(defaults,initial,NULL,0)) {
+      g_free(initial);
       return RR_SRV_AUDIO_ROUTE_INVALID;
    }
    if(!automatic) {
-      initial.remote_rx=false;
-      initial.serial_rx=false;
+      initial->defaults.remote_rx=false;
+      initial->defaults.serial_rx=false;
+      initial->defaults.capture_to_rx=false;
+      initial->defaults.tx_playback=false;
    }
-   char snapshot[256];
-   if(!rr_audio_route_format(&initial,snapshot,sizeof(snapshot)) ||
-      !rrserver_audio_routing_apply(snapshot)) {
-      return RR_SRV_AUDIO_ROUTE_INVALID;
-   }
+   char *snapshot=rr_audio_route_document_format(initial);
+   g_free(initial);
+   if(!snapshot) { return RR_SRV_AUDIO_ROUTE_INVALID; }
+   bool applied=rrserver_audio_routing_apply(snapshot);
+   g_free(snapshot);
+   if(!applied) { return RR_SRV_AUDIO_ROUTE_INVALID; }
 #ifdef USE_SQLITE
    if(!masterdb) { return RR_SRV_AUDIO_ROUTE_DB_ERROR; }
    if(sqlite3_exec(masterdb,
