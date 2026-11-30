@@ -23,6 +23,7 @@ static gboolean pipeline_result(const char *action,dict *row,const char *profile
 static GtkWidget *audio_canvas,*audio_status,*audio_revision_label,*audio_save_button;
 static GtkWidget *audio_zoom_slider;
 static gboolean audio_snap_enabled;
+static double audio_wire_sag;
 static gint64 audio_revision;
 static gboolean audio_loaded,audio_editable;
 static char audio_profile[128];
@@ -487,7 +488,12 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer user) {
    server_audio_view_build(&graph);
    cairo_save(cr);
    cairo_scale(cr,audio_zoom,audio_zoom);
+   /* The two canvases share rendering code, but a per-server view option
+    * must not silently overwrite local Routing's wire-sag preference. */
+   double previous_sag=rr_gtk_graph_wire_sag();
+   rr_gtk_graph_set_wire_sag(audio_wire_sag);
    rr_gtk_graph_draw(cr,graph.nodes,graph.count,graph.edges,graph.edge_count);
+   rr_gtk_graph_set_wire_sag(previous_sag);
    if(audio_drag_source>=0 && audio_rigs &&
       (guint)audio_drag_source/ SB_COUNT<audio_rigs->len) {
       guint rig_index=(guint)audio_drag_source/SB_COUNT;
@@ -921,6 +927,52 @@ static gboolean audio_canvas_release(GtkWidget *widget,GdkEventButton *event,
    if(handled) { gtk_widget_queue_draw(audio_canvas); }
    return handled;
 }
+/* The visible labels are compact; hover shows exact backend identities,
+ * configuration and individual pin direction/type. No remote data is edited. */
+static gboolean audio_canvas_tooltip(GtkWidget *widget,gint px,gint py,
+                                     gboolean keyboard,GtkTooltip *tip,
+                                     gpointer user) {
+   (void)widget;(void)user;
+   if(keyboard || !audio_loaded || !audio_rigs || !audio_rigs->len) {
+      return FALSE;
+   }
+   server_audio_view_t graph;
+   server_audio_view_build(&graph);
+   rr_gtk_graph_hit_t hit;
+   gboolean found=rr_gtk_graph_hit(graph.nodes,graph.count,
+      px/audio_zoom,py/audio_zoom,11.,&hit);
+   if(found) {
+      const rr_gtk_graph_node_t *node=&graph.nodes[hit.node];
+      const char *pin_name="",*direction="",*signal="";
+      if(hit.on_port && hit.port<node->port_count) {
+         const rr_gtk_graph_port_t *port=&node->ports[hit.port];
+         pin_name=port->name?port->name:"";
+         direction=port->output?"OUT":"IN";
+         signal=port->signal==RR_GTK_GRAPH_SIGNAL_AUDIO?"PCM":
+            port->signal==RR_GTK_GRAPH_SIGNAL_NUMBER?"number":"boolean";
+      }
+      gchar *details=g_strdup_printf("%s\n%s\n%s%s%s%s%s",
+         node->title?node->title:"",
+         graph.ids[hit.node]?graph.ids[hit.node]:"",
+         graph.details[hit.node]?graph.details[hit.node]:"",
+         hit.on_port?"\n":"",
+         pin_name,
+         hit.on_port?" — ":"",
+         hit.on_port?(direction):"");
+      if(details) {
+         if(hit.on_port) {
+            gchar *with_type=g_strdup_printf("%s (%s)",details,signal);
+            gtk_tooltip_set_text(tip,with_type);
+            g_free(with_type);
+         } else {
+            gtk_tooltip_set_text(tip,details);
+         }
+      }
+      g_free(details);
+   }
+   server_audio_view_clear(&graph);
+   return found;
+}
 static gboolean audio_canvas_key(GtkWidget *widget,GdkEventKey *event,
                                  gpointer user) {
    (void)widget;(void)user;
@@ -970,6 +1022,11 @@ static gboolean audio_canvas_scroll(GtkWidget *widget,GdkEventScroll *event,
 static void audio_snap_toggled(GtkToggleButton *button,gpointer unused) {
    (void)unused;
    audio_snap_enabled=gtk_toggle_button_get_active(button);
+}
+static void audio_wire_sag_changed(GtkSpinButton *spin,gpointer unused) {
+   (void)unused;
+   audio_wire_sag=gtk_spin_button_get_value(spin);
+   if(audio_canvas) { gtk_widget_queue_draw(audio_canvas); }
 }
 static void audio_auto_layout(GtkButton *button,gpointer unused) {
    (void)button;(void)unused;
@@ -1451,6 +1508,7 @@ static void advanced_graph_open(GtkButton *button,gpointer user) {
 }
 
 GtkWidget *gtk_server_routing_page(void) {
+   audio_wire_sag=rr_gtk_graph_wire_sag();
    GtkWidget *page=gtk_box_new(GTK_ORIENTATION_VERTICAL,1);
    gtk_style_context_add_class(gtk_widget_get_style_context(page),"rr-routing-page");
    /* One toolbar, with the remote selector where Routing has its profile
@@ -1478,6 +1536,12 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_widget_set_tooltip_text(snap,"20px grid; hold Shift while dragging to move freely");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(snap),audio_snap_enabled);
    gtk_box_pack_start(GTK_BOX(settings_body),snap,FALSE,FALSE,0);
+   GtkWidget *wire_sag=gtk_spin_button_new_with_range(0.,240.,10.);
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(wire_sag),audio_wire_sag);
+   GtkWidget *wire_label=gtk_label_new("Wire sag");
+   gtk_label_set_xalign(GTK_LABEL(wire_label),0.);
+   gtk_box_pack_start(GTK_BOX(settings_body),wire_label,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(settings_body),wire_sag,FALSE,FALSE,0);
    gtk_container_add(GTK_CONTAINER(settings_popover),settings_body);
    gtk_widget_show_all(settings_body);
    gtk_menu_button_set_popover(GTK_MENU_BUTTON(settings),settings_popover);
@@ -1507,6 +1571,7 @@ GtkWidget *gtk_server_routing_page(void) {
    g_object_set_data(G_OBJECT(scroll),"rr-scale-exempt",GINT_TO_POINTER(1));
    audio_canvas=gtk_drawing_area_new();
    gtk_widget_set_can_focus(audio_canvas,TRUE);
+   gtk_widget_set_has_tooltip(audio_canvas,TRUE);
    gtk_widget_add_events(audio_canvas,
       GDK_BUTTON_PRESS_MASK|GDK_BUTTON_RELEASE_MASK|
       GDK_POINTER_MOTION_MASK|GDK_SCROLL_MASK|GDK_SMOOTH_SCROLL_MASK);
@@ -1570,6 +1635,8 @@ GtkWidget *gtk_server_routing_page(void) {
    g_signal_connect(page,"map",G_CALLBACK(audio_page_mapped),NULL);
    g_signal_connect(auto_button,"clicked",G_CALLBACK(audio_auto_layout),NULL);
    g_signal_connect(snap,"toggled",G_CALLBACK(audio_snap_toggled),NULL);
+   g_signal_connect(wire_sag,"value-changed",
+                    G_CALLBACK(audio_wire_sag_changed),NULL);
    g_signal_connect(refresh,"clicked",G_CALLBACK(audio_fetch),NULL);
    g_signal_connect(devices,"clicked",G_CALLBACK(audio_devices_fetch),NULL);
    g_signal_connect(audio_save_button,"clicked",G_CALLBACK(audio_save),NULL);
@@ -1584,6 +1651,8 @@ GtkWidget *gtk_server_routing_page(void) {
    g_signal_connect(audio_canvas,"key-press-event",
                     G_CALLBACK(audio_canvas_key),NULL);
    g_signal_connect(audio_canvas,"draw",G_CALLBACK(audio_draw),NULL);
+   g_signal_connect(audio_canvas,"query-tooltip",
+                    G_CALLBACK(audio_canvas_tooltip),NULL);
    g_signal_connect(audio_canvas,"button-press-event",
                     G_CALLBACK(audio_canvas_press),NULL);
    g_signal_connect(audio_canvas,"motion-notify-event",
