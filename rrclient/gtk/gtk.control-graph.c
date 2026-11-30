@@ -176,10 +176,15 @@ gboolean rr_logic_canvas_output_at(double x,double y,char *id,size_t capacity) {
    g_strlcpy(id,source,capacity);
    return TRUE;
 }
+static void logic_timer_redraw(void *user) {
+   (void)user;
+   changed();
+}
 void rr_logic_canvas_init(rr_logic_source_position_cb position,
                           rr_logic_sink_attach_cb attach,gpointer user) {
    source_position=position;sink_attach=attach;callback_user=user;
    rr_logic_model_init();
+   rr_logic_timer_set_notify(logic_timer_redraw,NULL);
 }
 gboolean rr_logic_canvas_output_position(const char *name,double *x,double *y) {
    gate_view_t *b=rr_logic_find(name);
