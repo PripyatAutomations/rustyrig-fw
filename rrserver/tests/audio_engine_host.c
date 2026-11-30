@@ -52,6 +52,14 @@ int main(void) {
    rr_audio_engine_gain(rig_a,0,50);
    rr_audio_engine_gain(rig_a,1,100);
    assert(rr_audio_engine_start(rig_a) && rr_audio_engine_start(rig_b));
+   /* A registered stream without PCM must not generate output callbacks. */
+   g_usleep(100000);
+   g_mutex_lock(&first.mutex);
+   assert(first.calls==0);
+   g_mutex_unlock(&first.mutex);
+   g_mutex_lock(&second.mutex);
+   assert(second.calls==0);
+   g_mutex_unlock(&second.mutex);
    assert(rr_audio_engine_push(rig_a,"rig.rx",samples,G_N_ELEMENTS(samples)));
    /* The second rig has no incoming PCM: it must never receive rig A. */
    g_usleep(260000);
