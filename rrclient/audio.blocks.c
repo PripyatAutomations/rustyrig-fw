@@ -407,6 +407,7 @@ void rr_audio_utility_publish(rr_audio_graph_t *graph) {
       if(!u->info.active) { continue; }
       char id[64];util_id(slot,id,sizeof(id));
       if(!rr_audio_graph_add_node(graph,id,RR_AG_PROCESSOR)) { continue; }
+      rr_audio_graph_set_input_policy(graph,id,RR_AG_INPUT_PER_CHANNEL);
       rr_audio_graph_set_health(graph,id,RR_AG_HEALTHY);
       rr_audio_graph_set_route(graph,id,u->info.route);
    }
