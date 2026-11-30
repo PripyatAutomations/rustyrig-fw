@@ -278,7 +278,7 @@ static bool patch_pin_valid(const rr_ag_view_node_t *n,int pin){
       consumed && !n->id[consumed]) {
       rr_audio_utility_info_t u;
       if(!rr_audio_utility_get(util_slot,&u)) { return false; }
-      return pin==PIN_OUT_L || (pin==PIN_VALUE && u.kind=='V') ||
+      return pin==PIN_OUT_L || (pin==PIN_OUT_R && u.kind=='D') || (pin==PIN_VALUE && u.kind=='V') ||
          (pin==PIN_COS_OUT && u.kind=='V') ||
          (pin==PIN_IN_L && u.kind!='N') ||
          (pin==PIN_IN_R && u.kind=='W') ||
@@ -962,6 +962,41 @@ static unsigned patch_slot(const char *id,const char *pattern,unsigned max){
    if(sscanf(id,pattern,&slot,&consumed)!=1||!consumed||id[consumed]||!slot||slot>max)return 0;
    return slot;
 }
+/* Resolve split PCM producers to the exact backend stream. Ordinary
+ * stereo devices retain their native interleaved source identity. */
+static void patch_pcm_identity(const rr_ag_view_node_t *node,unsigned out,char id[64]) {
+   g_strlcpy(id,node->id,64);
+   if(g_str_has_prefix(node->id,"osc.")) {
+      g_snprintf(id,64,"%s.%c",node->id,out?'Q':'I');
+   } else if(g_str_has_prefix(node->id,"soundboard.") && out) {
+      g_snprintf(id,64,"%s.R",node->id);
+   } else if(g_str_has_prefix(node->id,"proc.utility.") && out) {
+      g_snprintf(id,64,"%s.B",node->id);
+   } else if(g_str_has_prefix(node->id,"proc.lv2.") && node->channels==2) {
+      g_snprintf(id,64,"%s.%c",node->id,out?'R':'L');
+   }
+}
+static bool patch_device_wire(const rr_ag_view_node_t *node,const char *target,
+                              unsigned out,unsigned in,bool connect) {
+   if(!rr_audio_graph_pcm_output(node) || out>1 || in>1) { return false; }
+   char id[64];patch_pcm_identity(node,out,id);
+   bool split=strcmp(id,node->id)!=0 || g_str_has_prefix(node->id,"soundboard.") ||
+      g_str_has_prefix(node->id,"proc.utility.");
+   unsigned mask=0;
+   for(unsigned j=0;j<route_snapshot.link_count;j++) {
+      const rr_ag_view_link_t *link=&route_snapshot.links[j];
+      if(link->src>=route_snapshot.node_count || link->dst>=route_snapshot.node_count ||
+         link->kind!=RR_AG_NORMAL) { continue; }
+      if(strcmp(route_snapshot.nodes[link->src].id,node->id) ||
+         strcmp(route_snapshot.nodes[link->dst].id,target)) { continue; }
+      if(split && !(link->src_channels&(1u<<out))) { continue; }
+      mask|=link->dst_channels;
+   }
+   mask=connect?mask|(1u<<in):mask&~(1u<<in);
+   audio_request_device_mixer(target,id,mask==3?'S':mask==1?'L':mask==2?'R':'M');
+   routing_request();
+   return true;
+}
 static bool patch_connect(const char *source,const char *target,int out,int in){
    bool valid_source=patch_pin_valid(patch_node(source),out);
    const rr_ag_view_node_t *b=patch_node(target);
@@ -1049,6 +1084,9 @@ static bool patch_connect(const char *source,const char *target,int out,int in){
       rr_local_modem_request(&req);
       routing_request(); return true;
    }
+   if(g_str_has_prefix(target,"mix.sink.client.") && out>=PIN_OUT_L && out<=PIN_OUT_R) {
+      return patch_device_wire(patch_node(source),target,(unsigned)(out-PIN_OUT_L),(unsigned)in,true);
+   }
    unsigned target_utility=patch_slot(target,"proc.utility.%u%n",RR_AUDIO_UTILITY_MAX);
    if(target_utility) {
       if(in!=PIN_IN_L && in!=PIN_IN_R) { return false; }
@@ -1109,19 +1147,6 @@ static bool patch_connect(const char *source,const char *target,int out,int in){
       if(osc)g_snprintf(req.source,sizeof(req.source),"%s.%c",actual,out?'Q':'I');
       else g_strlcpy(req.source,actual,sizeof(req.source));
       rr_local_modem_request(&req);
-   }else if(g_str_has_prefix(target,"mix.sink.client.") &&
-            a->type==RR_AG_SOURCE && !a->read_only) {
-      unsigned mask=1u<<in;
-      for(unsigned j=0;j<route_snapshot.link_count;j++) {
-         const rr_ag_view_link_t *link=&route_snapshot.links[j];
-         if (link->src>=route_snapshot.node_count ||
-             link->dst>=route_snapshot.node_count) { continue; }
-         if (!strcmp(route_snapshot.nodes[link->src].id,source) &&
-             !strcmp(route_snapshot.nodes[link->dst].id,target)) {
-            mask|=link->dst_channels;
-         }
-      }
-      audio_request_device_mixer(target,source,mask==3?'S':mask==1?'L':'R');
    }else if(tx&&!strcmp(source,"src.client.dsp0")){
       audio_request_mic_tx_channel((unsigned)in,true);
    }else if(tx&&txmod){
@@ -1142,6 +1167,9 @@ static bool patch_connect(const char *source,const char *target,int out,int in){
 /* Disconnect exactly the chosen graph edge, never an entire mixer by
  * accident. The immutable snapshot is revalidated against stable IDs. */
 static bool patch_disconnect(const char *source,const char *target,unsigned out,unsigned in,rr_ag_link_type_t kind,unsigned property){
+   if(kind==RR_AG_NORMAL && g_str_has_prefix(target,"mix.sink.client.")) {
+      return patch_device_wire(patch_node(source),target,out,in,false);
+   }
    unsigned dstutility=patch_slot(target,"proc.utility.%u%n",RR_AUDIO_UTILITY_MAX);
    unsigned srcutility=patch_slot(source,"proc.utility.%u%n",RR_AUDIO_UTILITY_MAX);
    if(dstutility && kind==RR_AG_NUMBER) {
@@ -1199,20 +1227,6 @@ static bool patch_disconnect(const char *source,const char *target,unsigned out,
    }else if(txmod&&(!strcmp(target,"tx.mix")||!strcmp(target,"rig.sink"))){
       rr_local_modem_request_t req={.action=RR_LOCAL_MODEM_TX_ROUTE,.slot=txmod};
       rr_local_modem_request(&req);
-   }else if(g_str_has_prefix(target,"mix.sink.client.")) {
-      unsigned mask=0;
-      for(unsigned j=0;j<route_snapshot.link_count;j++) {
-         const rr_ag_view_link_t *link=&route_snapshot.links[j];
-         if (link->src>=route_snapshot.node_count ||
-             link->dst>=route_snapshot.node_count) { continue; }
-         if (!strcmp(route_snapshot.nodes[link->src].id,source) &&
-             !strcmp(route_snapshot.nodes[link->dst].id,target)) {
-            mask|=link->dst_channels;
-         }
-      }
-      mask&=~(1u<<in);
-      audio_request_device_mixer(target,source,
-         mask==3?'S':mask==1?'L':mask==2?'R':'M');
    }else if(!strcmp(source,"src.client.dsp0")&&!strcmp(target,"tx.mix")){
       audio_request_mic_tx_channel(in,false);
    }else if(dstfx){
