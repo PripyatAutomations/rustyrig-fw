@@ -91,6 +91,34 @@ bool rrserver_serial_rx_demand(const struct rr_server_rig *radio) {
    return false;
 }
 
+void rrserver_serial_modem_pcm_foreach(rrserver_modem_pcm_visitor_t visit,
+                                       void *userdata) {
+   if(!visit) { return; }
+   for(unsigned i=0;i<count;i++) {
+      const struct serial_export *p=&exports[i];
+      if(!p->virtual_modem) { continue; }
+      if(visit(p->name,p->modem_rig,p->fd>=0,
+               p->worker.tx_pcm_fd>=0,userdata)) { break; }
+   }
+}
+/* The PCM endpoint is a named worker, not a serial tunnel. It has the
+ * same typed input behavior as any other 16k PCM graph consumer. */
+bool rrserver_serial_modem_pcm_input(const char *name,
+                                    const void *samples,size_t len) {
+   if(!name || !*name || !samples || !len || (len&1u)) { return false; }
+   for(unsigned i=0;i<count;i++) {
+      struct serial_export *p=&exports[i];
+      if(!p->virtual_modem || strcmp(p->name,name)) { continue; }
+      if(p->fd<0 || p->worker.rx_pcm_fd<0) { return false; }
+      ssize_t n=write(p->worker.rx_pcm_fd,samples,len);
+      if(n!=(ssize_t)len) {
+         p->pcm_dropped++;
+         return false;
+      }
+      return true;
+   }
+   return false;
+}
 /* RX fanout is nonblocking: no worker can hold up the capture callback. */
 void rrserver_serial_rx_pcm(struct rr_server_rig *radio, const void *samples, size_t len) {
    if (!radio || !samples || !len || !rig.rigs) {
@@ -105,14 +133,12 @@ void rrserver_serial_rx_pcm(struct rr_server_rig *radio, const void *samples, si
    for (unsigned i = 0 ; i < count ; i++) {
       struct serial_export *p = &exports[i];
 
-      if (!p->virtual_modem || strcmp(p->modem_rig, alias) || p->fd < 0 || p->worker.rx_pcm_fd < 0) {
+      if(!p->virtual_modem || strcmp(p->modem_rig,alias)) {
          continue;
       }
-      ssize_t n = write(p->worker.rx_pcm_fd, samples, len);
-
-      if (n != (ssize_t) len) {
-         p->pcm_dropped++;
-      }
+      /* Legacy all-modems graph branch; new graph consumers address the
+       * same PCM adapter by their own endpoint names. */
+      rrserver_serial_modem_pcm_input(p->name,samples,len);
    }
 }
 
