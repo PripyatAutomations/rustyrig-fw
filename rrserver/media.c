@@ -115,6 +115,12 @@ static const char *rig_endpoint(rr_server_rig_t *radio, bool tx, char *buf, size
    return buf;
 }
 
+/* Registry tombstones are guarded before any hot-plug capture callback
+ * dereferences the rig identity, including legacy 16k callbacks. */
+static GMutex server_audio_lock;
+static GHashTable *server_audio_hosts;
+static GHashTable *server_audio_detached;
+static gint server_audio_stopping;
 static void rrserver_rig_rx_pcm(const char *name, const void *samples, size_t len, void *user_data) {
    (void)name;
    rr_server_rig_t *radio=user_data;
@@ -214,12 +220,8 @@ typedef struct {
    GMutex sink_lock;
    int sink_fd;
 } rr_server_audio_host_t;
-static GMutex server_audio_lock;
-static GHashTable *server_audio_hosts;
 /* Tombstones prevent callbacks from recreating a host after rig removal. */
-static GHashTable *server_audio_detached;
 static bool server_audio_use_engine;
-static gint server_audio_stopping;
 static unsigned server_audio_default_rate=48000;
 static unsigned server_audio_rate(rr_server_rig_t *radio) {
    const char *alias=radio?rr_rig_registry_alias(rig.rigs,radio):NULL;
