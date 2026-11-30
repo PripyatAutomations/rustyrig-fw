@@ -1480,7 +1480,16 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
       }
    }
    sqlite3_finalize(stmt);
-   if(!existing)existing=g_strdup(initial);
+   if(!existing) {
+      if(audio) {
+         char live[256];
+         rrserver_audio_route_t state=rrserver_audio_routing_current();
+         existing=g_strdup(rr_audio_route_format(&state,live,sizeof(live))?
+                           live:initial);
+      } else {
+         existing=g_strdup(initial);
+      }
+   }
    if(write) {
       const char *data=dict_get(request,"talk.data","");
       const char *expect=dict_get(request,"talk.target","");

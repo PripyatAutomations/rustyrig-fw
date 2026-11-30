@@ -71,6 +71,25 @@ const char *rr_audio_route_default(void) {
    return initial;
 }
 
+bool rr_audio_route_format(const rr_audio_route_state_t *state,
+                           char *out,size_t capacity) {
+   if(!state || !out || !capacity ||
+      state->remote_gain_percent>200 || state->serial_gain_percent>200) {
+      return false;
+   }
+   char scratch[256];
+   int written=g_snprintf(scratch,sizeof(scratch),
+      "[audio-routing]\nversion=2\n"
+      "rig_rx_remote_rx=%s\nrig_rx_serial_rx=%s\n"
+      "remote_gain_percent=%u\nserial_gain_percent=%u\n",
+      state->remote_rx?"true":"false",
+      state->serial_rx?"true":"false",
+      state->remote_gain_percent,state->serial_gain_percent);
+   if(written<0 || (size_t)written>=sizeof(scratch) ||
+      (size_t)written>=capacity) { return false; }
+   memcpy(out,scratch,(size_t)written+1);
+   return true;
+}
 static bool route_boolean(GKeyFile *file,const char *key,bool *result,
                           char *error,size_t error_size) {
    GError *e=NULL;

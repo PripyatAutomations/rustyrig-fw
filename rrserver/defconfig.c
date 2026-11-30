@@ -216,6 +216,12 @@ defconfig_t defcfg[] = {
       "rtp.encrypt", "", "RTP encryption; empty inherits media.direct.encrypt"
    },
    {
+      "audio.routing.auto", "true",
+      "Auto-connect default server RX PCM branches when no saved graph exists; "
+      "a saved administrator graph always overrides this setting",
+      DEFCONFIG_BOOL, NULL
+   },
+   {
       "media.direct.enabled", "true", "Enable authenticated direct RTP audio", DEFCONFIG_BOOL, NULL
    },
    {

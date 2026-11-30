@@ -231,7 +231,18 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
 }
 
 bool rrserver_media_audio_init(void) {
-   rrserver_audio_routing_load();
+   bool automatic=cfg_get_bool("audio.routing.auto");
+   rrserver_audio_load_result_t result=rrserver_audio_routing_load(automatic);
+   if(result==RR_SRV_AUDIO_ROUTE_INVALID ||
+      result==RR_SRV_AUDIO_ROUTE_DB_ERROR) {
+      Log(LOG_WARN,"routing","Server audio graph could not be restored (%s); "
+          "using configured defaults; saved graph has not been overwritten",
+          result==RR_SRV_AUDIO_ROUTE_INVALID?"invalid snapshot":"database error");
+   } else {
+      Log(LOG_INFO,"routing","Server audio graph: %s",
+          result==RR_SRV_AUDIO_ROUTE_SAVED?"restored from SQLite":
+          automatic?"automatic first-boot RX routing":"manual first-boot RX routing");
+   }
    return rig.rigs && !rr_rig_registry_foreach(rig.rigs,start_rig_audio,NULL);
 }
 

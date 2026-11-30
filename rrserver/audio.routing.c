@@ -53,20 +53,51 @@ const void *rrserver_audio_routing_process(const void *pcm,size_t bytes,
                                            unsigned gain_percent) {
    return rr_audio_route_pcm_gain(pcm,bytes,gain_percent);
 }
-void rrserver_audio_routing_load(void) {
+rrserver_audio_load_result_t rrserver_audio_routing_load(bool automatic) {
+   /* First boot uses the configured auto-plumb policy. Do not persist
+    * generated defaults: a human edit becomes authoritative only on Save. */
+   const char *defaults=rr_audio_route_default();
+   rr_audio_route_state_t initial={0};
+   if(!rr_audio_route_parse(defaults,&initial,NULL,0)) {
+      return RR_SRV_AUDIO_ROUTE_INVALID;
+   }
+   if(!automatic) {
+      initial.remote_rx=false;
+      initial.serial_rx=false;
+   }
+   char snapshot[256];
+   if(!rr_audio_route_format(&initial,snapshot,sizeof(snapshot)) ||
+      !rrserver_audio_routing_apply(snapshot)) {
+      return RR_SRV_AUDIO_ROUTE_INVALID;
+   }
 #ifdef USE_SQLITE
-   if(!masterdb) { return; }
+   if(!masterdb) { return RR_SRV_AUDIO_ROUTE_DB_ERROR; }
+   if(sqlite3_exec(masterdb,
+      "CREATE TABLE IF NOT EXISTS server_routing_graphs("
+      "name TEXT PRIMARY KEY, revision INTEGER NOT NULL,"
+      "snapshot TEXT NOT NULL, updated_by TEXT NOT NULL,"
+      "updated_at INTEGER NOT NULL)",NULL,NULL,NULL)!=SQLITE_OK) {
+      return RR_SRV_AUDIO_ROUTE_DB_ERROR;
+   }
    sqlite3_stmt *statement=NULL;
    if(sqlite3_prepare_v2(masterdb,
       "SELECT snapshot FROM server_routing_graphs WHERE name='audio'",
       -1,&statement,NULL)!=SQLITE_OK) {
       sqlite3_finalize(statement);
-      return;
+      return RR_SRV_AUDIO_ROUTE_DB_ERROR;
    }
-   if(sqlite3_step(statement)==SQLITE_ROW) {
+   int step=sqlite3_step(statement);
+   rrserver_audio_load_result_t result=RR_SRV_AUDIO_ROUTE_DEFAULT;
+   if(step==SQLITE_ROW) {
       const char *value=(const char *)sqlite3_column_text(statement,0);
-      if(value) { rrserver_audio_routing_apply(value); }
+      result=value && rrserver_audio_routing_apply(value)?
+         RR_SRV_AUDIO_ROUTE_SAVED:RR_SRV_AUDIO_ROUTE_INVALID;
+   } else if(step!=SQLITE_DONE) {
+      result=RR_SRV_AUDIO_ROUTE_DB_ERROR;
    }
    sqlite3_finalize(statement);
+   return result;
+#else
+   return RR_SRV_AUDIO_ROUTE_DEFAULT;
 #endif
 }

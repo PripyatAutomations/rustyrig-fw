@@ -20,5 +20,11 @@ bool rrserver_audio_routing_apply(const char *text);
 rrserver_audio_route_t rrserver_audio_routing_current(void);
 const void *rrserver_audio_routing_process(const void *pcm,size_t bytes,
                                            unsigned gain_percent);
-void rrserver_audio_routing_load(void);
+/* Missing row => configured initial routing; saved row always overrides it.
+ * INVALID and DB_ERROR are reported, not silently treated as defaults. */
+typedef enum {
+   RR_SRV_AUDIO_ROUTE_DEFAULT,RR_SRV_AUDIO_ROUTE_SAVED,
+   RR_SRV_AUDIO_ROUTE_INVALID,RR_SRV_AUDIO_ROUTE_DB_ERROR
+} rrserver_audio_load_result_t;
+rrserver_audio_load_result_t rrserver_audio_routing_load(bool automatic);
 #endif
