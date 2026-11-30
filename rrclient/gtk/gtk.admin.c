@@ -1732,6 +1732,21 @@ void gtk_admin_refresh(void) {
    gtk_admin_security_refresh();
 }
 
+/* Toolbars must not impose their full natural width on the notebook.
+ * At elevated UI zoom, horizontally scroll the actions while keeping the
+ * table/content region bounded to its parent allocation. */
+static GtkWidget *admin_toolbar_viewport(GtkWidget *toolbar) {
+   GtkWidget *viewport=gtk_scrolled_window_new(NULL,NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(viewport),
+      GTK_POLICY_AUTOMATIC,GTK_POLICY_NEVER);
+   gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(viewport),1);
+   gtk_scrolled_window_set_propagate_natural_width(
+      GTK_SCROLLED_WINDOW(viewport),FALSE);
+   gtk_widget_set_hexpand(viewport,TRUE);
+   gtk_widget_set_halign(toolbar,GTK_ALIGN_START);
+   gtk_container_add(GTK_CONTAINER(viewport),toolbar);
+   return viewport;
+}
 GtkWidget *init_admin_tab(void) {
    gtk_admin_privgroup_set_sender(admin_command);
    gtk_admin_session_set_sender(admin_session_command);
@@ -1874,10 +1889,12 @@ GtkWidget *init_admin_tab(void) {
       gtk_widget_set_hexpand(space, TRUE);
       gtk_box_pack_start(GTK_BOX(buttons), space, TRUE, TRUE, 0);
       gtk_box_reorder_child(GTK_BOX(buttons), space, 4);
-      gtk_box_pack_start(GTK_BOX(box), buttons, FALSE, FALSE, 0);
+      gtk_box_pack_start(GTK_BOX(box),
+         admin_toolbar_viewport(buttons),FALSE,FALSE,0);
 
       if (room_actions) {
-         gtk_box_pack_start(GTK_BOX(box), room_actions, FALSE, FALSE, 0);
+         gtk_box_pack_start(GTK_BOX(box),
+            admin_toolbar_viewport(room_actions),FALSE,FALSE,0);
       }
       table->store = gtk_list_store_new(10, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING,
          G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING);
