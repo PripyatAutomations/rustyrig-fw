@@ -42,7 +42,7 @@ extra_clean += ${BUILD_DIR}/rrserver/gpio.config
 bins += ${rrserver}
 
 rrserver_headers += $(wildcard rrserver/*.h)
-rrserver_src = $(addprefix rrserver/,$(patsubst %.o,%.c,$(filter-out rrscript/host.o graph.logic.o graph.control.o graph.codec.o,$(rrserver_objs))))
+rrserver_src = $(addprefix rrserver/,$(patsubst %.o,%.c,$(filter-out rrscript/host.o graph.logic.o graph.control.o graph.codec.o graph.audio-model.o,$(rrserver_objs))))
 
 rrserver_objs += acl.o
 # Compile the very same graph evaluator/codec sources for the server;

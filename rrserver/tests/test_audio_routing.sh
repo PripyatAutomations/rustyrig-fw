@@ -8,8 +8,8 @@ if ! pkg-config --exists glib-2.0; then
 fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-${CC:-cc} -std=gnu2x -Wall -Wextra -Werror -I. \
+${CC:-cc} -std=gnu2x -Wall -Wextra -Werror -I. -Iinc \
    $(pkg-config --cflags glib-2.0) \
-   rrserver/audio.routing.c rrserver/tests/audio_routing.c \
+   rrclient/audio.route.model.c rrserver/audio.routing.c rrserver/tests/audio_routing.c \
    $(pkg-config --libs glib-2.0) -o "$work/audio_routing"
 "$work/audio_routing"
