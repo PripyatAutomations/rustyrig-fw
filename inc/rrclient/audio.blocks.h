@@ -11,7 +11,8 @@
  * A: add (slot=0 next free), D: delete, I/J: input A/B, C: control
  * O: output route L/R/S/M, P: property name/value.
  * Kinds: G noise gate, S squelch, L limiter, V speech analyzer,
- * N comfort noise generator, C inline silence replacement, W A/B switch.
+ * N comfort noise generator, C inline silence replacement, W A/B input switch, D A/B output switch.
+ * Q: output B mixer route.
  */
 typedef struct {
    char action,kind,route;
@@ -21,7 +22,7 @@ typedef struct {
 } rr_audio_utility_request_t;
 typedef struct {
    bool active;
-   char kind,route;
+   char kind,route,route_b;
    char source_a[64],source_b[64],control[64];
    float value,threshold,offset,score;
    bool speech_detected;
