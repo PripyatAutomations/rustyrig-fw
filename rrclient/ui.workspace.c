@@ -954,7 +954,46 @@ static void patch_draw(tui_window_t *w,int rows,int cols,void *unused){
       }
    }
    for(int y=patch_rows;y<rows-1;y++)for(int x=0;x<patch_cols;x++)rrui_canvas_put(c,x,y,' ',UINT32_MAX);
-   char header[220];g_snprintf(header,sizeof(header),"%u blocks / %u wires | %s [%s] | %s",patch_count,route_snapshot.link_count+rr_logic_wire_count,patch_selected,patch_pin>=0&&patch_pin<PIN_COUNT?patch_ports[patch_pin].id:"No pin",*patch_source?patch_source:"No pending connection");
+   char pin_details[140]="No pin selected";
+   const rr_ag_view_node_t *inspected=patch_node(patch_selected);
+   if(inspected && patch_pin>=0 && patch_pin<PIN_COUNT &&
+      patch_pin_valid(inspected,patch_pin)) {
+      const char *type=patch_ports[patch_pin].type==PATCH_AUDIO?"PCM":
+         patch_ports[patch_pin].type==PATCH_NUMBER?"numeric":
+         patch_ports[patch_pin].type==PATCH_BOOLEAN?"boolean":"serial";
+      const char *direction=patch_output(patch_pin)?"OUT":"IN";
+      g_snprintf(pin_details,sizeof(pin_details),"%s %s (%s)",
+         patch_ports[patch_pin].id,direction,type);
+      unsigned slot=patch_slot(patch_selected,"proc.utility.%u%n",
+                               RR_AUDIO_UTILITY_MAX);
+      rr_audio_utility_info_t utility;
+      if(slot && rr_audio_utility_get(slot,&utility)) {
+         if(utility.kind=='V' && (patch_pin==PIN_COS_OUT ||
+            patch_pin==PIN_VALUE)) {
+            g_snprintf(pin_details,sizeof(pin_details),
+               "%s %s %s: %s (speech %.2f)",
+               patch_ports[patch_pin].id,direction,type,
+               utility.speech_detected?"HIGH":"LOW",utility.score);
+         } else if(utility.kind=='R') {
+            char source_id[64]="";
+            rr_audio_utility_input(slot,source_id,sizeof(source_id));
+            g_snprintf(pin_details,sizeof(pin_details),
+               "%s %s %s: %u Hz%s | %s",
+               patch_ports[patch_pin].id,direction,type,utility.rate_hz,
+               utility.rate_auto?" auto":"",
+               source_id[0]?source_id:"unconnected");
+         } else if(utility.kind=='M'||utility.kind=='T') {
+            g_snprintf(pin_details,sizeof(pin_details),
+               "%s %s %s: %u Hz",
+               patch_ports[patch_pin].id,direction,type,utility.rate_hz);
+         }
+      }
+   }
+   char header[280];
+   g_snprintf(header,sizeof(header),"%u blocks / %u wires | %s [%s] | %s",
+      patch_count,route_snapshot.link_count+rr_logic_wire_count,
+      patch_selected,pin_details,
+      *patch_source?patch_source:"No pending connection");
    rrui_canvas_text(c,0,patch_rows,patch_cols,header,0xffff70);
    rrui_canvas_text(c,0,patch_rows+1,patch_cols,patch_message,0xc2d1da);
    rrui_canvas_text(c,0,patch_rows+2,patch_cols,"Arrows block | Tab/Shift-Tab pin | Enter connect | Esc cancel | a auto | t list",UINT32_MAX);
