@@ -384,10 +384,19 @@ void rrserver_media_rx_pcm(rr_server_rig_t *radio, const void *samples, size_t l
        * No additional server-specific gain processor is used on this path. */
       server_audio_sync_rx_gains(host);
    }
-   bool queued=host && rr_audio_engine_push(host->engine,"rig.rx",samples,len/2);
+   bool mixer_present=host!=NULL;
+   bool queued=mixer_present &&
+      rr_audio_engine_push(host->engine,"rig.rx",samples,len/2);
    g_mutex_unlock(&server_audio_lock);
-   if(queued) { return; }
-   /* Compatibility for unavailable mixer and deliberately disabled mode. */
+   if(mixer_present) {
+      /* Once a rig has a mixer, do not bypass its buffer and gain stages
+       * merely because a single producer push failed. Keep one PCM path
+       * and preserve the existing ordered 20 ms output clock. */
+      (void)queued;
+      return;
+   }
+   /* Compatibility for mixer construction failure or explicitly disabled
+    * engine mode: still apply the shared graph's RX branch policy. */
    server_audio_dispatch(radio,samples,len);
 }
 void rrserver_media_audio_detach_rig(rr_server_rig_t *radio) {
