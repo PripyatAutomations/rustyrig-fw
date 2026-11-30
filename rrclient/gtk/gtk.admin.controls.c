@@ -564,27 +564,26 @@ static void admin_control_update_revert(void) {
    }
 }
 
-static gboolean admin_control_slider_released(GtkWidget *scale, GdkEventButton *event, gpointer data) {
-   if (event->button != 1) {
-      return FALSE;
-   }
-   GtkWidget *row = GTK_WIDGET(data);
+/* Commit the new value only after an interaction completes. Keep this
+ * shared by mouse release and keyboard navigation so neither bypasses the
+ * remote write, original-value bookkeeping or Revert semantics. */
+static void admin_control_slider_commit(GtkWidget *scale,GtkWidget *row) {
 
    if (!GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), "control-writable"))) {
-      return FALSE;
+      return;
    }
    int value = (int)gtk_range_get_value(GTK_RANGE(scale));
    int current = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), "control-original"));
 
    if (value == current) {
-      return FALSE;
+      return;
    }
 
    if (!admin_control_write(row, value)) {
       gtk_range_set_value(GTK_RANGE(scale), current);
       gtk_label_set_text(GTK_LABEL(control_status), "Unable to submit control change");
 
-      return FALSE;
+      return;
    }
 
    if (!GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), "control-dirty"))) {
@@ -596,6 +595,36 @@ static gboolean admin_control_slider_released(GtkWidget *scale, GdkEventButton *
    admin_control_update_revert();
    gtk_label_set_text(GTK_LABEL(control_status), "Control change submitted");
 
+}
+
+static gboolean admin_control_slider_released(GtkWidget *scale,
+                                              GdkEventButton *event,gpointer data) {
+   if(event->button==GDK_BUTTON_PRIMARY) {
+      admin_control_slider_commit(scale,GTK_WIDGET(data));
+   }
+   return FALSE;
+}
+static gboolean admin_control_slider_key_released(GtkWidget *scale,
+                                                  GdkEventKey *event,gpointer data) {
+   /* GtkRange has already handled its key-press by key-release time.
+    * Ignore unrelated keystrokes (e.g. Tab), so focus/navigation doesn't
+    * generate spurious remote control writes. */
+   switch(event->keyval) {
+      case GDK_KEY_Left: case GDK_KEY_Right:
+      case GDK_KEY_Up: case GDK_KEY_Down:
+      case GDK_KEY_KP_Left: case GDK_KEY_KP_Right:
+      case GDK_KEY_KP_Up: case GDK_KEY_KP_Down:
+      case GDK_KEY_Page_Up: case GDK_KEY_Page_Down:
+      case GDK_KEY_KP_Page_Up: case GDK_KEY_KP_Page_Down:
+      case GDK_KEY_Home: case GDK_KEY_End:
+      case GDK_KEY_KP_Home: case GDK_KEY_KP_End:
+      case GDK_KEY_plus: case GDK_KEY_minus:
+      case GDK_KEY_KP_Add: case GDK_KEY_KP_Subtract:
+         admin_control_slider_commit(scale,GTK_WIDGET(data));
+         break;
+      default:
+         break;
+   }
    return FALSE;
 }
 
@@ -688,6 +717,8 @@ static void admin_control_row_add(dict *data, const char *profile) {
    g_object_set_data(G_OBJECT(row), "control-scale", scale);
    g_object_set_data(G_OBJECT(row), "control-detail", detail);
    g_signal_connect(scale, "button-release-event", G_CALLBACK(admin_control_slider_released), row);
+   g_signal_connect(scale, "key-release-event",
+                    G_CALLBACK(admin_control_slider_key_released), row);
    gtk_box_pack_start(GTK_BOX(control_rows_box), row, FALSE, FALSE, 3);
 
    if (control_row_buttons) {
