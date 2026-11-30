@@ -556,7 +556,16 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
    if(!mode) { mode=cfg_get("audio.pipeline-mode"); }
    const bool requested_generated=mode &&
       !g_ascii_strcasecmp(mode,"generated");
-   const bool generated=requested_generated && server_audio_use_engine;
+   char override_source[256],override_sink[256];
+   const bool device_override=
+      rrserver_audio_routing_device_for_rig(rr_server_rig_id(radio),true,
+         override_source,sizeof(override_source)) ||
+      rrserver_audio_routing_device_for_rig(rr_server_rig_id(radio),false,
+         override_sink,sizeof(override_sink));
+   /* Explicitly choosing a Pulse device in the patchbay opts that rig
+    * into generated workers even when its legacy mode was configured. */
+   const bool generated=(requested_generated || device_override) &&
+      server_audio_use_engine;
    if(requested_generated && !server_audio_use_engine) {
       Log(LOG_WARN,"routing","Rig %s: generated HQ Pulse/PipeWire pipeline "
           "requires audio.routing.use-engine=true; using legacy endpoints",
