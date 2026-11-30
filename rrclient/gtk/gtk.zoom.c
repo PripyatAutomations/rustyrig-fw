@@ -11,7 +11,8 @@
 #include <rrclient/gtk/gtk.hotkey.h>
 
 static unsigned zoom_percent = 100;
-static unsigned geometry_percent = 100;
+static unsigned geometry_percent = 100, font_percent = 100;
+double gtk_ui_font_scale(void) { return font_percent / 100.; }
 double gtk_ui_geometry_scale(void) { return geometry_percent / 100.; }
 static int base_dpi;
 static GtkCssProvider *zoom_theme_provider;
@@ -396,9 +397,12 @@ void gtk_ui_zoom_apply(void) {
     * Scale authored pixel geometry by that hint, but point fonts only
     * by the user's relative zoom (their system DPI is already applied). */
    double system_scale=CLAMP(base_dpi/(96.*1024.),.75,3.);
-   geometry_percent=(unsigned)CLAMP(round(system_scale*zoom_percent),25.,600.);
+   unsigned widget_adjust=CLAMP(cfg_get_int("ui.gtk.widget-scale",100),50,200);
+   unsigned font_adjust=CLAMP(cfg_get_int("ui.gtk.font-scale",100),50,200);
+   geometry_percent=(unsigned)CLAMP(round(system_scale*zoom_percent*widget_adjust/100.),25.,600.);
+   font_percent=(unsigned)CLAMP(round(system_scale*zoom_percent*font_adjust/100.),25.,600.);
    zoom_theme(settings);
-   g_object_set(settings, "gtk-xft-dpi", zoom_dimension(base_dpi, zoom_percent), NULL);
+   g_object_set(settings, "gtk-xft-dpi", zoom_dimension(base_dpi, (unsigned)CLAMP(round(zoom_percent*font_adjust/100.),25.,600.)), NULL);
 
    if (!map_hook) {
       gpointer widget_class = g_type_class_ref(GTK_TYPE_WIDGET);
