@@ -20,7 +20,15 @@ typedef enum {
 typedef enum {
    RR_AG_STOPPED, RR_AG_STARTING, RR_AG_HEALTHY, RR_AG_FAILED
 } rr_ag_health_t;
+/* Input multiplicity is declared by the consumer, not inferred from its ID.
+ * SINGLE: one source for the entire input; PER_CHANNEL: one source per
+ * channel; MIX: the runtime consumer can sum independent sources. */
+typedef enum {
+   RR_AG_INPUT_SINGLE, RR_AG_INPUT_PER_CHANNEL, RR_AG_INPUT_MIX
+} rr_ag_input_policy_t;
 rr_audio_graph_t *rr_audio_graph_new(void);
+bool rr_audio_graph_set_input_policy(rr_audio_graph_t *graph,const char *id,
+                                     rr_ag_input_policy_t policy);
 void rr_audio_graph_free(rr_audio_graph_t *graph);
 bool rr_audio_graph_add_node(rr_audio_graph_t *graph, const char *id, rr_ag_node_type_t type);
 bool rr_audio_graph_add_link(rr_audio_graph_t *graph, const char *src, const char *dst, rr_ag_link_type_t type);
