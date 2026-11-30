@@ -16,7 +16,7 @@ typedef struct {
 /* Version-3 server routing: one executable policy and layout per rig.
  * Existing v1/v2 snapshots remain readable as shared defaults. */
 #define RR_AUDIO_ROUTE_MAX_RIGS 128u
-#define RR_AUDIO_ROUTE_RIG_BLOCKS 12u
+#define RR_AUDIO_ROUTE_RIG_BLOCKS 14u
 typedef struct {
    char uuid[64];
    rr_audio_route_state_t state;
