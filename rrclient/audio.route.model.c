@@ -4,6 +4,7 @@
 #include <rrclient/audio.route.model.h>
 #include <glib.h>
 #include <stdint.h>
+#include <math.h>
 #include <string.h>
 
 /* The gain blocks have a single input/output each. Rig RX can fan out to
@@ -347,7 +348,8 @@ bool rr_audio_route_parse(const char *text,rr_audio_route_state_t *out,
       goto done;
    }
    rr_audio_route_state_t parsed={
-      .remote_gain_percent=100,.serial_gain_percent=100
+      .remote_gain_percent=100,.serial_gain_percent=100,
+      .capture_to_rx=true,.tx_playback=true
    };
    if(version==2) {
       gint remote=g_key_file_get_integer(file,"audio-routing",
@@ -376,6 +378,210 @@ done:
    return ok;
 }
 
+
+/* Version 3 is an executable per-rig patchbay snapshot. The old v1/v2
+ * binary policy is still accepted for saved installations; it is upgraded
+ * into a document with no explicit rig overrides. */
+static bool document_uuid_valid(const char *uuid) {
+   if(!uuid || strlen(uuid)!=36) { return false; }
+   for(unsigned i=0;i<36;i++) {
+      if(i==8 || i==13 || i==18 || i==23) {
+         if(uuid[i]!='-') { return false; }
+      } else if(!g_ascii_isxdigit(uuid[i])) { return false; }
+   }
+   return true;
+}
+void rr_audio_route_document_init(rr_audio_route_document_t *doc) {
+   if(!doc) { return; }
+   memset(doc,0,sizeof(*doc));
+   doc->defaults=(rr_audio_route_state_t){
+      .remote_rx=true,.serial_rx=true,.remote_gain_percent=100,
+      .serial_gain_percent=100,.capture_to_rx=true,.tx_playback=true
+   };
+}
+rr_audio_route_rig_t *rr_audio_route_document_ensure(rr_audio_route_document_t *doc,
+                                                     const char *rig_uuid) {
+   if(!doc || !document_uuid_valid(rig_uuid) ||
+      doc->rig_count>RR_AUDIO_ROUTE_MAX_RIGS) { return NULL; }
+   for(unsigned i=0;i<doc->rig_count;i++) {
+      if(!g_ascii_strcasecmp(doc->rigs[i].uuid,rig_uuid)) {
+         return &doc->rigs[i];
+      }
+   }
+   if(doc->rig_count==RR_AUDIO_ROUTE_MAX_RIGS) { return NULL; }
+   rr_audio_route_rig_t *rig=&doc->rigs[doc->rig_count++];
+   memset(rig,0,sizeof(*rig));
+   g_strlcpy(rig->uuid,rig_uuid,sizeof(rig->uuid));
+   rig->state=doc->defaults;
+   return rig;
+}
+rr_audio_route_state_t rr_audio_route_document_state(
+   const rr_audio_route_document_t *doc,const char *rig_uuid) {
+   if(!doc) {
+      rr_audio_route_document_t defaults;
+      rr_audio_route_document_init(&defaults);
+      return defaults.defaults;
+   }
+   if(rig_uuid) {
+      for(unsigned i=0;i<doc->rig_count;i++) {
+         if(!g_ascii_strcasecmp(doc->rigs[i].uuid,rig_uuid)) {
+            return doc->rigs[i].state;
+         }
+      }
+   }
+   return doc->defaults;
+}
+static bool document_state_valid(const rr_audio_route_state_t *state) {
+   return state && state->remote_gain_percent<=200 &&
+      state->serial_gain_percent<=200;
+}
+static bool document_read_state(GKeyFile *file,const char *group,
+                                rr_audio_route_state_t *state) {
+   static const char *bools[]={
+      "rig_rx_remote_rx","rig_rx_serial_rx",
+      "capture_to_rx","tx_playback"
+   };
+   static const char *gains[]={"remote_gain_percent","serial_gain_percent"};
+   GError *e=NULL;
+   gboolean values[G_N_ELEMENTS(bools)];
+   int levels[G_N_ELEMENTS(gains)];
+   for(unsigned i=0;i<G_N_ELEMENTS(bools);i++) {
+      values[i]=g_key_file_get_boolean(file,group,bools[i],&e);
+      if(e) { g_clear_error(&e);return false; }
+   }
+   for(unsigned i=0;i<G_N_ELEMENTS(gains);i++) {
+      levels[i]=g_key_file_get_integer(file,group,gains[i],&e);
+      if(e || levels[i]<0 || levels[i]>200) {
+         g_clear_error(&e);
+         return false;
+      }
+   }
+   *state=(rr_audio_route_state_t){
+      .remote_rx=values[0],.serial_rx=values[1],
+      .capture_to_rx=values[2],.tx_playback=values[3],
+      .remote_gain_percent=(unsigned)levels[0],
+      .serial_gain_percent=(unsigned)levels[1]
+   };
+   return true;
+}
+static void document_write_state(GKeyFile *file,const char *group,
+                                  const rr_audio_route_state_t *state) {
+   g_key_file_set_boolean(file,group,"rig_rx_remote_rx",state->remote_rx);
+   g_key_file_set_boolean(file,group,"rig_rx_serial_rx",state->serial_rx);
+   g_key_file_set_boolean(file,group,"capture_to_rx",state->capture_to_rx);
+   g_key_file_set_boolean(file,group,"tx_playback",state->tx_playback);
+   g_key_file_set_integer(file,group,"remote_gain_percent",
+                          (int)state->remote_gain_percent);
+   g_key_file_set_integer(file,group,"serial_gain_percent",
+                          (int)state->serial_gain_percent);
+}
+char *rr_audio_route_document_format(const rr_audio_route_document_t *doc) {
+   if(!doc || doc->rig_count>RR_AUDIO_ROUTE_MAX_RIGS ||
+      !document_state_valid(&doc->defaults)) { return NULL; }
+   GKeyFile *kf=g_key_file_new();
+   g_key_file_set_integer(kf,"audio-routing","version",3);
+   document_write_state(kf,"audio-routing",&doc->defaults);
+   bool valid=true;
+   for(unsigned i=0;i<doc->rig_count && valid;i++) {
+      const rr_audio_route_rig_t *rig=&doc->rigs[i];
+      if(!document_uuid_valid(rig->uuid) ||
+         !document_state_valid(&rig->state)) { valid=false;break; }
+      char group[80];
+      g_snprintf(group,sizeof(group),"rig.%s",rig->uuid);
+      document_write_state(kf,group,&rig->state);
+      for(unsigned p=0;p<RR_AUDIO_ROUTE_RIG_BLOCKS;p++) {
+         if(!rig->placed[p]) { continue; }
+         if(!isfinite(rig->x[p]) || !isfinite(rig->y[p]) ||
+            rig->x[p]<0. || rig->y[p]<0. ||
+            rig->x[p]>100000. || rig->y[p]>100000.) {
+            valid=false;
+            break;
+         }
+         char key[24];
+         g_snprintf(key,sizeof(key),"x%u",p);
+         g_key_file_set_double(kf,group,key,rig->x[p]);
+         g_snprintf(key,sizeof(key),"y%u",p);
+         g_key_file_set_double(kf,group,key,rig->y[p]);
+      }
+   }
+   gchar *out=valid?g_key_file_to_data(kf,NULL,NULL):NULL;
+   g_key_file_unref(kf);
+   return out;
+}
+bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *out,
+                                    char *error,size_t error_size) {
+   if(error && error_size) { error[0]=0; }
+   if(!out || !text || !*text || strlen(text)>131072) { return false; }
+   GKeyFile *kf=g_key_file_new();
+   GError *e=NULL;
+   bool ok=false;
+   if(!g_key_file_load_from_data(kf,text,-1,G_KEY_FILE_NONE,&e)) {
+      g_clear_error(&e);
+      goto done;
+   }
+   gint version=g_key_file_get_integer(kf,"audio-routing","version",&e);
+   if(e) { g_clear_error(&e);goto done; }
+   rr_audio_route_document_t *staged=g_new0(rr_audio_route_document_t,1);
+   rr_audio_route_document_init(staged);
+   if(version==1 || version==2) {
+      ok=rr_audio_route_parse(text,&staged->defaults,error,error_size);
+      if(ok) {
+         staged->defaults.capture_to_rx=true;
+         staged->defaults.tx_playback=true;
+      }
+   } else if(version==3) {
+      ok=document_read_state(kf,"audio-routing",&staged->defaults);
+      gsize count=0;
+      gchar **groups=g_key_file_get_groups(kf,&count);
+      if(count>RR_AUDIO_ROUTE_MAX_RIGS+1) { ok=false; }
+      for(gsize i=0;ok && i<count;i++) {
+         const char *group=groups[i];
+         if(!strcmp(group,"audio-routing")) { continue; }
+         if(!g_str_has_prefix(group,"rig.") ||
+            !document_uuid_valid(group+4)) { ok=false;break; }
+         rr_audio_route_rig_t *rig=rr_audio_route_document_ensure(staged,group+4);
+         if(!rig || !document_read_state(kf,group,&rig->state)) {
+            ok=false;
+            break;
+         }
+      }
+      g_strfreev(groups);
+      if(ok) {
+         for(unsigned i=0;ok && i<staged->rig_count;i++) {
+            rr_audio_route_rig_t *rig=&staged->rigs[i];
+            char group[80];
+            g_snprintf(group,sizeof(group),"rig.%s",rig->uuid);
+            for(unsigned p=0;p<RR_AUDIO_ROUTE_RIG_BLOCKS;p++) {
+               char xkey[24],ykey[24];
+               g_snprintf(xkey,sizeof(xkey),"x%u",p);
+               g_snprintf(ykey,sizeof(ykey),"y%u",p);
+               gboolean x=g_key_file_has_key(kf,group,xkey,NULL);
+               gboolean y=g_key_file_has_key(kf,group,ykey,NULL);
+               if(x!=y) { ok=false;break; }
+               if(!x) { continue; }
+               rig->x[p]=g_key_file_get_double(kf,group,xkey,&e);
+               if(!e) { rig->y[p]=g_key_file_get_double(kf,group,ykey,&e); }
+               if(e || !isfinite(rig->x[p]) || !isfinite(rig->y[p]) ||
+                  rig->x[p]<0. || rig->y[p]<0. ||
+                  rig->x[p]>100000. || rig->y[p]>100000.) {
+                  g_clear_error(&e);
+                  ok=false;break;
+               }
+               rig->placed[p]=true;
+            }
+         }
+      }
+   }
+   if(ok) { *out=*staged; }
+   g_free(staged);
+done:
+   if(!ok && error && error_size && !error[0]) {
+      g_strlcpy(error,"Invalid version-3 rig routing, gain, position or UUID",
+                error_size);
+   }
+   g_key_file_unref(kf);
+   return ok;
+}
 
 /* There is one scratch buffer per PCM callback thread. No static shared PCM
  * buffer, and both branches can be processed without overwriting source. */
