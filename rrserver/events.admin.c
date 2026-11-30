@@ -161,7 +161,6 @@ static void admin_pa_card(pa_context *ctx,const pa_card_info *info,
    dict_free(row);
    for(uint32_t i=0;i<info->n_profiles;i++) {
       const pa_card_profile_info *profile=&info->profiles[i];
-      if(!profile->available) { continue; }
       dict *profile_row=dict_new();
       if(!profile_row) { continue; }
       char sources[24],sinks[24];
