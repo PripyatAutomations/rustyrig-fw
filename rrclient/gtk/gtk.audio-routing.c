@@ -7037,15 +7037,36 @@ static gboolean routing_graph_tooltip(GtkWidget *widget, gint px, gint py, gbool
          guint port_count=0;
          const rr_gtk_graph_port_t *ports=
             rr_gtk_graph_utility_ports(utility.kind,&port_count);
+         rr_audio_utility_port_t metadata[RR_AUDIO_UTILITY_PORT_MAX];
+         size_t metadata_count=rr_audio_utility_describe(utility_slot,metadata,
+            G_N_ELEMENTS(metadata));
          for(guint p=0;p<port_count;p++) {
             const rr_gtk_graph_port_t *pin=&ports[p];
             if(hypot(x-nx-pin->x,y-ny-pin->y)>routing_pin_radius()+2.) {
                continue;
             }
-            const char *signal=pin->signal==RR_GTK_GRAPH_SIGNAL_AUDIO?
-               "PCM audio":pin->signal==RR_GTK_GRAPH_SIGNAL_NUMBER?
+            /* Coordinates come from the reusable shape library; direction,
+             * semantic type and status come from the core descriptor. */
+            size_t ordinal=0;
+            for(guint prior=0;prior<p;prior++) {
+               if(ports[prior].output==pin->output &&
+                  ports[prior].signal==pin->signal) { ordinal++; }
+            }
+            const rr_audio_utility_port_t *meta=NULL;
+            for(size_t k=0;k<metadata_count;k++) {
+               rr_utility_signal_t type=pin->signal==RR_GTK_GRAPH_SIGNAL_AUDIO?
+                  RR_UTILITY_PCM:pin->signal==RR_GTK_GRAPH_SIGNAL_NUMBER?
+                  RR_UTILITY_NUMBER:RR_UTILITY_BOOLEAN;
+               if(metadata[k].output!=pin->output ||
+                  metadata[k].signal!=type) { continue; }
+               if(!ordinal) { meta=&metadata[k];break; }
+               ordinal--;
+            }
+            if(!meta) { continue; }
+            const char *signal=meta->signal==RR_UTILITY_PCM?
+               "PCM audio":meta->signal==RR_UTILITY_NUMBER?
                "Numeric control":"Boolean control";
-            const char *direction=pin->output?"Output":"Input";
+            const char *direction=meta->output?"Output":"Input";
             const char *source=utility.source_a;
             char live[140]="";
             if(utility.kind=='R' && !pin->output) {
@@ -7067,9 +7088,14 @@ static gboolean routing_graph_tooltip(GtkWidget *widget, gint px, gint py, gbool
                   utility.rate_hz);
             }
             gchar *details=g_strdup_printf(
-               "%s / %s\n%s · %s\nSource: %s%s%s",
-               n->id,pin->name,signal,direction,
-               !pin->output && source[0]?source:"(inspect cable for source)",
+               "%s / %s\n%s · %s\nMultiplicity: %u · Unit: %s\n"
+               "Source: %s%s%s%s",
+               n->id,meta->name,signal,direction,meta->multiplicity,
+               meta->unit,
+               !meta->output && source[0]?source:"(inspect cable for source)",
+               meta->valid && meta->signal!=RR_UTILITY_PCM?
+                  (meta->current>=.5 && meta->signal==RR_UTILITY_BOOLEAN?
+                     "\nLive: HIGH":"\nLive: numeric available"):"",
                live,utility.muted_pcm?"\nPCM output: MUTED":"");
             gtk_tooltip_set_text(tooltip,details);
             g_free(details);
