@@ -212,8 +212,12 @@ mapper is available to client and server audio code. Each native-clock
 20 ms frame maps existing HQ mixer L/R to selected physical positions,
 with silence in unconnected positions; no second resampling is introduced.
 
-Until the patchbay grows per-speaker pin persistence, configure a rig's
-native playback lanes under its existing rig configuration:
+The **Srv Routing → Playback** device dialog now stages a device, physical
+channel width and L/R channel pins in the same revision-checked SQLite graph.
+Those saved choices override rig configuration, and a channel-layout edit
+reprovisions the physical fwdsp worker after Apply Routing. For headless
+configuration or initial defaults, the same settings can be supplied in
+each rig's existing configuration:
 
 ```ini
 [rig:rig0]
@@ -241,10 +245,13 @@ The server rejects invalid channel assignments instead of misinterpreting
 surround data as stereo. Changing these rig settings requires reprovisioning
 the corresponding physical fwdsp endpoint (restart rrserver for now).
 
-This is **not yet** the complete arbitrary PCM patchbay: separate card blocks,
-drag-wired pin-to-channel edges, and persistence of those edges in the
-revisioned graph still need implementation. Selected card profiles persist,
-but a profile alone does not create a new executable device graph node.
+This is **not yet** the complete arbitrary PCM patchbay: separate graph-owned
+sound-card blocks, unrestricted drag-wired source-to-physical-channel edges,
+and routing arbitrary SDRs to those cards still need implementation.
+The currently executable edges map the existing per-rig HQ playback mixer's
+L/R outputs to distinct physical speaker pins. A single Pulse sink may be
+shared by independent rigs using different pins. Selected card profiles
+persist, but a profile alone does not create a new executable device node.
 Verify actual channel mapping with a physical surround-capable sink, since
 the headless unit tests cannot validate Pulse/PipeWire hardware placement.
 
