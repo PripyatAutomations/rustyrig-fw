@@ -317,6 +317,31 @@ bool rrserver_audio_routing_device_for_rig(const char *uuid,bool capture,
    g_mutex_unlock(&route_lock);
    return selected;
 }
+bool rrserver_audio_routing_playback_layout(const char *uuid,
+                                            unsigned *channels,
+                                            unsigned *left,unsigned *right) {
+   if(channels) { *channels=0; }
+   if(left) { *left=0; }
+   if(right) { *right=1; }
+   if(!uuid) { return false; }
+   bool found=false;
+   g_mutex_lock(&route_lock);
+   if(route_doc) {
+      for(unsigned i=0;i<route_doc->rig_count;i++) {
+         const rr_audio_route_rig_t *rig=&route_doc->rigs[i];
+         if(!g_ascii_strcasecmp(rig->uuid,uuid) &&
+            rig->playback_channels) {
+            if(channels) { *channels=rig->playback_channels; }
+            if(left) { *left=rig->playback_left_channel; }
+            if(right) { *right=rig->playback_right_channel; }
+            found=true;
+            break;
+         }
+      }
+   }
+   g_mutex_unlock(&route_lock);
+   return found;
+}
 bool rrserver_audio_routing_needs_engine(const char *snapshot) {
    if(!snapshot) { return false; }
    rr_audio_route_document_t *document=g_new0(rr_audio_route_document_t,1);
