@@ -29,4 +29,23 @@ bool rr_audio_route_port_at(unsigned index,const rr_audio_route_state_t *state,
                             rr_audio_route_port_descriptor_t *out);
 const void *rr_audio_route_pcm_gain(const void *pcm,size_t bytes,
                                     unsigned gain_percent);
+/* The same bounded topology feeds rrserver's remote catalog and any GTK/TUI
+ * editor. IDs, nodes, ports and connectivity are not a UI implementation. */
+typedef struct {
+   const char *id,*label,*kind;
+   bool source,sink;
+   unsigned gain_percent;
+} rr_audio_route_node_t;
+typedef struct {
+   unsigned src,dst;
+} rr_audio_route_edge_t;
+#define RR_AUDIO_ROUTE_MAX_NODES 5
+#define RR_AUDIO_ROUTE_MAX_EDGES 4
+typedef struct {
+   unsigned node_count,edge_count;
+   rr_audio_route_node_t nodes[RR_AUDIO_ROUTE_MAX_NODES];
+   rr_audio_route_edge_t edges[RR_AUDIO_ROUTE_MAX_EDGES];
+} rr_audio_route_topology_t;
+bool rr_audio_route_topology(const rr_audio_route_state_t *state,
+                             rr_audio_route_topology_t *out);
 #endif

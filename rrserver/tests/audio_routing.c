@@ -11,6 +11,12 @@ int main(void) {
                                        &state,error,sizeof(error)));
    assert(state.remote_rx && state.serial_rx);
    assert(state.remote_gain_percent==100 && state.serial_gain_percent==100);
+   rr_audio_route_topology_t graph;
+   assert(rr_audio_route_topology(&state,&graph));
+   assert(graph.node_count==5 && graph.edge_count==4);
+   assert(!strcmp(graph.nodes[0].id,"rig.rx"));
+   assert(graph.edges[0].src==0 && graph.edges[0].dst==1);
+   assert(graph.edges[2].src==0 && graph.edges[2].dst==3);
    assert(rrserver_audio_routing_port_count()==9);
    rrserver_audio_port_descriptor_t port;
    assert(rrserver_audio_routing_port_at(0,&port));
@@ -26,6 +32,8 @@ int main(void) {
    assert(rrserver_audio_routing_apply(custom));
    state=rrserver_audio_routing_current();
    assert(!state.remote_rx && state.serial_rx);
+   assert(rr_audio_route_topology(&state,&graph));
+   assert(graph.edge_count==2 && graph.edges[0].dst==3);
    assert(!rrserver_audio_routing_apply(
       "[audio-routing]\nversion=1\nrig_rx_remote_rx=true\n"
       "rig_rx_serial_rx=true\nrig.rx -> rig.tx=true\n"));
@@ -42,6 +50,8 @@ int main(void) {
    assert(rrserver_audio_routing_apply(attenuated));
    state=rrserver_audio_routing_current();
    assert(state.remote_gain_percent==50 && state.serial_gain_percent==200);
+   assert(rr_audio_route_topology(&state,&graph));
+   assert(graph.nodes[1].gain_percent==50 && graph.nodes[3].gain_percent==200);
    assert(rrserver_audio_routing_port_at(3,&port));
    assert(port.current_valid && port.current==50);
    assert(rrserver_audio_routing_port_at(6,&port));

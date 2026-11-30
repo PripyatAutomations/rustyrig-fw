@@ -19,6 +19,30 @@ static const rr_audio_route_port_descriptor_t ports[]={
    {"remote.rx","encoder-output","IN","PCM",RR_AUDIO_ROUTE_PORT_PCM,false,1,0,false,0,0,0,false},
    {"serial.rx","decoder-input","IN","PCM",RR_AUDIO_ROUTE_PORT_PCM,false,1,0,false,0,0,0,false}
 };
+bool rr_audio_route_topology(const rr_audio_route_state_t *state,
+                             rr_audio_route_topology_t *out) {
+   if(!state || !out || state->remote_gain_percent>200 ||
+      state->serial_gain_percent>200) { return false; }
+   *out=(rr_audio_route_topology_t){
+      .node_count=RR_AUDIO_ROUTE_MAX_NODES,
+      .nodes={
+         {"rig.rx","Rig RX capture","rig-capture",true,false,100},
+         {"gain.remote","Remote RX gain","gain",false,false,state->remote_gain_percent},
+         {"remote.rx","Remote RX encoder","encoder-output",false,true,100},
+         {"gain.serial","Serial RX gain","gain",false,false,state->serial_gain_percent},
+         {"serial.rx","Serial RX decoder","decoder-input",false,true,100}
+      }
+   };
+   if(state->remote_rx) {
+      out->edges[out->edge_count++]=(rr_audio_route_edge_t){0,1};
+      out->edges[out->edge_count++]=(rr_audio_route_edge_t){1,2};
+   }
+   if(state->serial_rx) {
+      out->edges[out->edge_count++]=(rr_audio_route_edge_t){0,3};
+      out->edges[out->edge_count++]=(rr_audio_route_edge_t){3,4};
+   }
+   return true;
+}
 unsigned rr_audio_route_port_count(void) {
    return (unsigned)G_N_ELEMENTS(ports);
 }
