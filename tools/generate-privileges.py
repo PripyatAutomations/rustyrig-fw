@@ -102,7 +102,7 @@ def main():
         parser.exit(1, 'Unregistered privileges: ' + ', '.join(missing) + '\n')
     names = sorted(entries)
     outputs = {
-        ROOT / 'rrclient/privileges.generated.h': native_header(entries),
+        ROOT / 'inc/rrclient/privileges.generated.h': native_header(entries),
         ROOT / 'doc/privileges.generated.json': json.dumps(catalog, indent=2) + '\n',
     }
     browser = ROOT / 'www/js/webui.privileges.generated.js'

@@ -323,6 +323,9 @@ int main(int argc, char **argv) {
    client.user = other.user = user;
    client.authenticated = other.authenticated = true;
    client.is_ws = other.is_ws = true;
+   /* The in-process wire is already established; serial open requires an
+    * active, connected client in addition to authentication. */
+   client.active = client.connected = true;
    ws_conn = &client;
    wire_init(&client);
    rrserver_serial_modem_pcm_set_output(on_modem_pcm,NULL);

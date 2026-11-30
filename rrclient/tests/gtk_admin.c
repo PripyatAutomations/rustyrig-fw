@@ -9,6 +9,15 @@ static rrconn_t alpha;
 static const char *selected = "alpha";
 static dict *sent, *mutation;
 static unsigned admin_site_completions;
+/* The admin test has no routing UI; unrelated results must fall through. */
+gboolean gtk_server_routing_result(const char *table, const char *action,
+                                   dict *row, const char *profile) {
+   (void)table;
+   (void)action;
+   (void)row;
+   (void)profile;
+   return FALSE;
+}
 const char *rrclient_connection_name(const rrconn_t *connection) {
    return "alpha";
 }
