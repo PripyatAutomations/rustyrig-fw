@@ -110,6 +110,18 @@ static void rig_reply(const char *profile,const char *id,const char *alias) {
    assert(gtk_server_routing_result("server-audio-routing","rig",row,profile));
    dict_free(row);
 }
+static void modem_reply(const char *profile,const char *rig_uuid,
+                        gboolean online,gboolean pcm_output) {
+   dict *row=dict_new();
+   dict_add(row,"id","modem.test-fwdsp");
+   dict_add(row,"name","test-fwdsp");
+   dict_add(row,"rig_uuid",rig_uuid);
+   dict_add(row,"online",online?"true":"false");
+   dict_add(row,"pcm_output_available",pcm_output?"true":"false");
+   assert(gtk_server_routing_result(
+      "server-audio-routing","modem",row,profile));
+   dict_free(row);
+}
 static void drag_wire(guint source,guint destination,gboolean reverse,
                        gboolean remove) {
    double sx,sy,dx,dy;
@@ -255,6 +267,28 @@ int main(void) {
    assert(modem->ports[0].signal==RR_GTK_GRAPH_SIGNAL_AUDIO);
    assert(modem->ports[1].signal==RR_GTK_GRAPH_SIGNAL_AUDIO);
    server_audio_view_clear(&view);
+   /* A real worker's PCM pins are rendered as separate inventory-backed
+    * blocks, not fabricated rig slots or implicit PTT endpoints. */
+   modem_reply("node-b","a1234567-1234-1234-1234-123456789abc",TRUE,TRUE);
+   assert(!audio_modems || !audio_modems->len);
+   modem_reply("node-a","a1234567-1234-1234-1234-123456789abc",TRUE,TRUE);
+   assert(audio_modems && audio_modems->len==1);
+   server_audio_view_build(&view);
+   assert(view.count==SB_COUNT+1);
+   assert(!strcmp(view.nodes[SB_COUNT].title,"test-fwdsp"));
+   assert(view.nodes[SB_COUNT].port_count==2);
+   assert(!view.nodes[SB_COUNT].hidden && !view.nodes[SB_COUNT].stale);
+   assert(view.nodes[SB_COUNT].ports[0].output==FALSE);
+   assert(view.nodes[SB_COUNT].ports[1].output==TRUE);
+   double mx=view.nodes[SB_COUNT].x,my=view.nodes[SB_COUNT].y;
+   server_audio_view_clear(&view);
+   GdkEventButton modem_press={0};
+   modem_press.type=GDK_BUTTON_PRESS;
+   modem_press.button=GDK_BUTTON_PRIMARY;
+   modem_press.x=(mx+60.)*audio_zoom;
+   modem_press.y=(my+70.)*audio_zoom;
+   assert(audio_canvas_press(audio_canvas,&modem_press,NULL));
+   assert(audio_drag_node<0 && audio_drag_source<0 && audio_drag_target<0);
    drag_wire(SB_RX_16,SB_GAIN_SERIAL,FALSE,FALSE);
    rr_audio_route_rig_t *rig=audio_edit_override(
       "a1234567-1234-1234-1234-123456789abc");
@@ -330,6 +364,7 @@ int main(void) {
    assert(strstr(last_tail,"x5="));
    choose("node-b");
    assert(!audio_loaded && audio_rigs->len==0);
+   assert(audio_modems && audio_modems->len==0);
    audio_reply("node-a","4",TRUE,TRUE,TRUE);
    assert(!audio_loaded);
    audio_fetch(NULL,NULL);
