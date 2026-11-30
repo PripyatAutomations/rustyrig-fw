@@ -18,6 +18,7 @@ static void live_per_rig_routes(void) {
    rig->state.talkback_to_codec=false;
    rig->state.talkback_to_serial=true;
    rig->state.capture_monitor=true;
+   rig->state.aux_to_playback=true;
    rig->state.serial_gain_percent=145;
    snprintf(rig->capture_device,sizeof(rig->capture_device),
             "alsa_input.rig0");
@@ -35,6 +36,8 @@ static void live_per_rig_routes(void) {
    assert(!parsed->rigs[0].state.talkback_to_codec);
    assert(parsed->rigs[0].state.talkback_to_serial);
    assert(parsed->rigs[0].state.capture_monitor);
+   assert(parsed->rigs[0].state.aux_to_playback);
+   assert(rrserver_audio_routing_needs_engine(text));
    assert(parsed->rigs[0].placed[0] && parsed->rigs[0].x[0]==271.5);
    assert(!strcmp(parsed->rigs[0].capture_device,"alsa_input.rig0"));
    assert(!strcmp(parsed->rigs[0].playback_device,"alsa_output.rig0"));
@@ -51,9 +54,14 @@ static void live_per_rig_routes(void) {
    assert(!actual.capture_to_rx && !actual.remote_rx && actual.serial_rx);
    assert(!actual.tx_playback && actual.serial_gain_percent==145);
    assert(!actual.talkback_to_codec && actual.talkback_to_serial);
-   assert(actual.capture_monitor);
+   assert(actual.capture_monitor && actual.aux_to_playback);
+   rr_audio_route_matrix_t playback_routes;
+   assert(rrserver_audio_routing_plan_rig(first,&playback_routes));
+   assert(rr_audio_route_matrix_connected(&playback_routes,
+      RR_AUDIO_ROUTE_SOURCE_AUX_PCM,RR_AUDIO_ROUTE_SINK_PLAYBACK));
    actual=rrserver_audio_routing_current_rig(second);
    assert(actual.capture_to_rx && actual.remote_rx && actual.tx_playback);
+   assert(!actual.aux_to_playback);
    char *snapshot=rrserver_audio_routing_snapshot();
    assert(snapshot && strstr(snapshot,first));
    g_free(snapshot);
@@ -118,6 +126,31 @@ int main(void) {
       "aux.pcm.out",RR_AG_NORMAL));
    rr_audio_graph_free(fabric);
    assert(!rr_audio_route_fabric_create_rate(&state,32000));
+   /* The 16k modem source may feed HQ playback with one SRC. */
+   state.aux_to_playback=true;
+   assert(rr_audio_route_compile_matrix(&state,&matrix));
+   assert(rr_audio_route_matrix_connected(&matrix,
+      RR_AUDIO_ROUTE_SOURCE_AUX_PCM,RR_AUDIO_ROUTE_SINK_PLAYBACK));
+   fabric=rr_audio_route_fabric_create_rate(&state,44100);
+   assert(fabric);
+   rr_audio_graph_snapshot_t *playback_view=g_new0(rr_audio_graph_snapshot_t,1);
+   assert(rr_audio_graph_snapshot(fabric,playback_view));
+   bool found_aux=false,found_converter=false;
+   for(unsigned i=0;i<playback_view->link_count;i++) {
+      const char *src=playback_view->nodes[playback_view->links[i].src].id;
+      const char *dst=playback_view->nodes[playback_view->links[i].dst].id;
+      if(!strcmp(src,"aux.pcm.out") && !strcmp(dst,"playback.mix.16")) {
+         found_aux=true;
+      }
+      if(!strcmp(src,"playback.mix.16") &&
+         !strcmp(dst,"playback.src.hq")) {
+         found_converter=true;
+      }
+   }
+   assert(found_aux && found_converter);
+   g_free(playback_view);
+   rr_audio_graph_free(fabric);
+   state.aux_to_playback=false;
    state.talkback_to_serial=true;
    state.capture_monitor=true;
    assert(rr_audio_route_compile_matrix(&state,&matrix));
