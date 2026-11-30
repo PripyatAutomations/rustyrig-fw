@@ -41,7 +41,12 @@ The client uses two independent `rr_audio_engine` mixer clocks, with
 thread. Both use S16LE for their current PCM processing contracts; a
 native floating-point internal mix and clock-drift compensation remain
 future work. Source resampling is band-limited and performed on its
-producer side, not inside the output mixing deadline.
+producer side, not inside the output mixing deadline. Producer pushes that
+exceed the 240 ms queue window skip the oldest source frames before FIR
+work, preserving the newest audio rather than monopolizing the mixer lock.
+The shared audio engine defaults to **activity-driven** output (so empty
+codec streams do not encode silence), but a continuous-clock physical
+playback sink can explicitly opt into silent 20 ms output frames.
 
 ### Modem TX: direct rig sink or TX mixer
 
@@ -93,7 +98,14 @@ The graph shows legacy decoded `legacy.speaker` PCM routed through
 and the actual active playback sources. HQ sources link directly into
 `hq.mix`. The rate-converter and HQ mixer are read-only topology
 nodes for now; existing source gains, L/R routes and stereo speaker
-trims remain editable on their owning mixer.
+trims remain editable on their owning mixer. The shared graph validator
+now accepts explicit input/output sample rates on nodes, checks adjacent
+PCM clocks, and prevents paths containing more than one declared SRC,
+whether the rates are configured before or after the links. Input-less
+sources and output-less sinks declare only their respective PCM-facing
+clock. Multi-rate sources must remain unspecified until the editor has
+per-pin rate descriptors; guessed rates would incorrectly forbid valid
+I/Q and soundboard fan-out.
 
 The graph's node details and hover properties show source PCM rate,
 channels, S16LE/F32LE input representation, destination rate, queued
