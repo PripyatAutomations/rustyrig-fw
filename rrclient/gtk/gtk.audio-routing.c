@@ -8736,6 +8736,17 @@ static void routing_canvas_add_action(GtkMenuItem *item,gpointer unused) {
       ptt_visible=TRUE;
       onair_save();
       routing_graph_select("ui.ptt",TRUE);
+   } else if(g_str_has_prefix(kind,"timer:")) {
+      const char *name=kind+6;
+      const char *modes[]={"duration","delay","repeat","daily"};
+      for(unsigned i=0;i<G_N_ELEMENTS(modes);i++) {
+         if(!strcmp(name,modes[i])) {
+            routing_create_position_logic();
+            rr_logic_canvas_add_timer(i);
+            routing_create_select_logic();
+            break;
+         }
+      }
    } else if(g_str_has_prefix(kind,"gate:")) {
       for(unsigned g=0;g<=RR_GATE_XNOR;g++)
          if(!strcmp(kind+5,rr_gate_kind_name((rr_gate_kind_t)g))) {
@@ -8818,6 +8829,11 @@ static GtkWidget *routing_add_menu_items(void) {
       g_free(action);
    }
    routing_add_subitem(controls,"Numeric Value…","numeric");
+   GtkWidget *timers=routing_add_category(controls,"Timers");
+   routing_add_subitem(timers,"Duration…","timer:duration");
+   routing_add_subitem(timers,"Delayed Trigger…","timer:delay");
+   routing_add_subitem(timers,"Repeating Trigger…","timer:repeat");
+   routing_add_subitem(timers,"Time of Day…","timer:daily");
 
    GtkWidget *logic=routing_add_category(menu,"Logic");
    GtkWidget *gates=routing_add_category(logic,"Gates");
