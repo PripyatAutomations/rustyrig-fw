@@ -4,6 +4,12 @@
 
 The sound-card-facing **HQ output mix** runs at either 44.1 or 48 kHz,
 controlled by `audio.playback-rate` (`auto` prefers 48 kHz).
+At startup the HQ mixer adopts the selected device rate, so 16 kHz
+sources convert directly to 44.1 or 48 kHz once instead of needlessly
+chaining 16→48→44.1. The mixer rate remains immutable while running:
+changing the device clock live may temporarily require a boundary SRC
+until the audio host is restarted/recreated. The current configuration
+does not hot-switch the mix clock while streams are active.
 A second, separate **legacy 16 kHz stereo bus** preserves the existing
 radio decoder, modem, recording and 16 kHz AF-analysis interfaces.
 Its *mixed stereo output* passes through a single producer-side
