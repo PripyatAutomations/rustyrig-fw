@@ -217,6 +217,7 @@ typedef struct {
    unsigned hq_rate;
    bool tx_native;
    char tx_endpoint[128];
+   char capture_device[256],playback_device[256];
    GMutex sink_lock;
    int sink_fd;
 } rr_server_audio_host_t;
@@ -618,10 +619,25 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
       }
       g_mutex_unlock(&server_audio_lock);
    }
+   /* Keep actual selections with the host so a later graph edit only
+    * restarts the one physical rig whose Pulse/PipeWire endpoint changed. */
+   if(generated && (rx || tx) && source_ok && sink_ok) {
+      g_mutex_lock(&server_audio_lock);
+      rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
+      if(host) {
+         g_strlcpy(host->capture_device,
+            capture_device&&*capture_device?capture_device:"default",
+            sizeof(host->capture_device));
+         g_strlcpy(host->playback_device,
+            playback_device&&*playback_device?playback_device:"default",
+            sizeof(host->playback_device));
+      }
+      g_mutex_unlock(&server_audio_lock);
+   }
    g_free(capture_pipeline);
    g_free(playback_pipeline);
 
-   Log(source_ok && sink_ok ? LOG_INFO : LOG_WARN, "pcm.hub", "Rig %s PCM endpoints: RX=%s (%s), TX=%s (%s)", rr_rig_registry_alias(rig.rigs, radio), rx ? rx :
+   Log(source_ok && sink_ok ? LOG_INFO : LOG_WARN, "Rig %s PCM endpoints: RX=%s (%s), TX=%s (%s)", rr_rig_registry_alias(rig.rigs, radio), rx ? rx :
       "none", !rx ? "disabled" : source_ok ? "ready" : "unavailable", tx ? tx : "none", !tx ? "disabled" : sink_ok ? "ready" : "unavailable");
 
    return !source_ok || !sink_ok;
@@ -638,9 +654,32 @@ static bool reload_rig_audio(rr_server_rig_t *radio,void *user) {
    char rx_buf[128],tx_buf[128];
    const char *rx=rig_endpoint(radio,false,rx_buf,sizeof(rx_buf));
    const char *tx=rig_endpoint(radio,true,tx_buf,sizeof(tx_buf));
+   const char *alias=rr_rig_registry_alias(rig.rigs,radio);
+   char capture_override[256],playback_override[256];
+   const gboolean capture_selected=rrserver_audio_routing_device_for_rig(
+      rr_server_rig_id(radio),true,capture_override,sizeof(capture_override));
+   const gboolean playback_selected=rrserver_audio_routing_device_for_rig(
+      rr_server_rig_id(radio),false,playback_override,sizeof(playback_override));
+   const char *capture=capture_selected?capture_override:
+      rr_rig_config_get(alias,"audio.capture-device");
+   const char *playback=playback_selected?playback_override:
+      rr_rig_config_get(alias,"audio.playback-device");
+   if(!capture || !*capture) { capture="default"; }
+   if(!playback || !*playback) { playback="default"; }
    g_mutex_lock(&server_audio_lock);
    rr_server_audio_host_t *host=server_audio_hosts?
       g_hash_table_lookup(server_audio_hosts,radio):NULL;
+   if(host && !strcmp(host->capture_device,capture) &&
+      !strcmp(host->playback_device,playback)) {
+      g_mutex_unlock(&server_audio_lock);
+      return false;
+   }
+   /* Legacy rigs without a device override don't need a native pipeline
+    * restart just because a different rig was reconfigured. */
+   if(!host && !capture_selected && !playback_selected) {
+      g_mutex_unlock(&server_audio_lock);
+      return false;
+   }
    if(host) {
       g_mutex_lock(&host->sink_lock);
       if(host->sink_fd>=0) { close(host->sink_fd); }
