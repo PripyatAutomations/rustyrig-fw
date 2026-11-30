@@ -10,6 +10,9 @@
 #include <librustyui/confirm.h>
 #include <rrclient/gtk/gtk.graph.h>
 static unsigned graph_draw_calls,graph_draw_nodes,graph_draw_edges;
+static double graph_wire_sag;
+void rr_gtk_graph_set_wire_sag(double sag) { graph_wire_sag=sag; }
+double rr_gtk_graph_wire_sag(void) { return graph_wire_sag; }
 void rr_gtk_graph_draw(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
                        guint node_count,const rr_gtk_graph_edge_t *edges,
                        guint edge_count) {
@@ -231,7 +234,10 @@ int main(void) {
    cairo_surface_t *surface=cairo_image_surface_create(
       CAIRO_FORMAT_ARGB32,1200,580);
    cairo_t *cr=cairo_create(surface);
+   rr_gtk_graph_set_wire_sag(16.);
+   audio_wire_sag=45.;
    audio_draw(audio_canvas,cr,NULL);
+   assert(graph_wire_sag==16.); /* server canvas never rewrites local settings */
    assert(graph_draw_calls==1 && graph_draw_nodes==SB_COUNT);
    assert(graph_draw_edges>0);
    server_audio_view_t view;
