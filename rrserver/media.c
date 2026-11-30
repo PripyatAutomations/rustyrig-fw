@@ -23,6 +23,7 @@
 #include <rrserver/media.h>
 #include "audio.routing.h"
 #include <rrclient/audio.engine.h>
+#include <rrclient/audio.pulse-profiles.h>
 #include <libfwdspmgr/pipeline.recipe.h>
 #include <unistd.h>
 #include <rrserver/connection.state.h>
@@ -911,7 +912,16 @@ void rrserver_media_audio_routing_init(void) {
 }
 
 bool rrserver_media_audio_init(void) {
-   return rig.rigs && !rr_rig_registry_foreach(rig.rigs,start_rig_audio,NULL);
+   if(!rig.rigs) { return false; }
+   /* Host-local card profiles are restored before fwdsp devices exist.
+    * Discovery alone never opens or shares capture streams. */
+   unsigned changed=0,failed=0;
+   rr_audio_pulse_restore_profiles(cfg_get,&changed,&failed);
+   if(changed || failed) {
+      Log(failed?LOG_WARN:LOG_INFO,"audio.device",
+         "Server Pulse card profiles: %u restored, %u failed",changed,failed);
+   }
+   return !rr_rig_registry_foreach(rig.rigs,start_rig_audio,NULL);
 }
 
 static bool media_record_log_transition(const char *uuid, bool active) {
