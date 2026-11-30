@@ -46,6 +46,9 @@ bool rr_audio_route_codec_port_at(const char *block_id,bool encode,
    };
    return true;
 }
+unsigned rr_audio_route_rig_control_port_count(void) {
+   return 4u;
+}
 unsigned rr_audio_route_rig_port_count(bool has_rx,bool has_tx) {
    return 4u+(has_rx?2u:0u)+(has_tx?2u:0u);
 }
