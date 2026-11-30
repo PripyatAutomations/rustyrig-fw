@@ -73,176 +73,291 @@ static void audio_rig_update(dict *row) {
       gtk_widget_queue_draw(audio_canvas);
    }
 }
-/* The same GTK block/cable renderer draws client and server graphs.
- * Only this adapter chooses screen coordinates and reads staged UI values;
- * the node/edge identities and connections come from the shared core model. */
-static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
-   (void)unused;
-   rr_audio_route_state_t state={
-      .remote_rx=gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(audio_remote_check)),
-      .serial_rx=gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(audio_serial_check)),
-      .remote_gain_percent=(unsigned)gtk_spin_button_get_value_as_int(
-         GTK_SPIN_BUTTON(audio_remote_gain)),
-      .serial_gain_percent=(unsigned)gtk_spin_button_get_value_as_int(
-         GTK_SPIN_BUTTON(audio_serial_gain))
+/* The server patchbay shares the client renderer, typed pin geometry and
+ * hit testing. Only supported paths are executable; all four editable
+ * connections correspond to real rrserver PCM callback branches. */
+enum {
+   SB_RIG,SB_CAPTURE,SB_RX_HQ,SB_RX_SRC,SB_RX_16,SB_GAIN_CODEC,
+   SB_TX_CODEC,SB_GAIN_SERIAL,SB_SERIAL,SB_RX_CODEC,SB_TX_16,
+   SB_TX_SRC,SB_TX_HQ,SB_PLAYBACK,SB_COUNT
+};
+typedef struct {
+   const char *name,*title;
+   double x,y;
+   rr_gtk_graph_io_t io;
+} server_block_spec_t;
+static const server_block_spec_t server_specs[SB_COUNT]={
+   {"rig","Rig controls",40.,220.,RR_GTK_GRAPH_IO_BOTH},
+   {"device.capture","Audio capture",40.,25.,RR_GTK_GRAPH_IO_SOURCE},
+   {"mix.rx.hq","RX HQ mixer",230.,25.,RR_GTK_GRAPH_IO_BOTH},
+   {"src.rx","HQ → 16k SRC",420.,25.,RR_GTK_GRAPH_IO_BOTH},
+   {"mix.rx.16","RX 16k mixer",610.,25.,RR_GTK_GRAPH_IO_BOTH},
+   {"gain.codec","Remote RX gain",800.,25.,RR_GTK_GRAPH_IO_BOTH},
+   {"tx.codec","TX codec fan-out",990.,25.,RR_GTK_GRAPH_IO_SINK},
+   {"gain.serial","Serial RX gain",800.,168.,RR_GTK_GRAPH_IO_BOTH},
+   {"serial.rx","Serial decoder",990.,168.,RR_GTK_GRAPH_IO_SINK},
+   {"rx.codec","RX codec decoder",40.,387.,RR_GTK_GRAPH_IO_SOURCE},
+   {"mix.tx.16","TX 16k mixer",230.,387.,RR_GTK_GRAPH_IO_BOTH},
+   {"src.tx","16k → HQ SRC",420.,387.,RR_GTK_GRAPH_IO_BOTH},
+   {"mix.tx.hq","TX HQ mixer",610.,387.,RR_GTK_GRAPH_IO_BOTH},
+   {"device.playback","Audio playback",800.,387.,RR_GTK_GRAPH_IO_SINK}
+};
+typedef struct {
+   rr_gtk_graph_node_t *nodes;
+   rr_gtk_graph_port_t *ports;
+   rr_gtk_graph_edge_t *edges;
+   gchar **ids,**details;
+   guint count,edge_count;
+} server_audio_view_t;
+static rr_audio_route_document_t *audio_document;
+static double audio_zoom=1.;
+static gint audio_drag_node=-1,audio_drag_source=-1;
+static double audio_drag_offset_x,audio_drag_offset_y;
+static double audio_drag_x,audio_drag_y;
+static bool audio_dirty;
+static const rr_audio_route_rig_t *audio_override(const char *uuid) {
+   if(!audio_document || !uuid) { return NULL; }
+   for(unsigned i=0;i<audio_document->rig_count;i++) {
+      if(!g_ascii_strcasecmp(audio_document->rigs[i].uuid,uuid)) {
+         return &audio_document->rigs[i];
+      }
+   }
+   return NULL;
+}
+static rr_audio_route_rig_t *audio_edit_override(const char *uuid) {
+   if(!audio_document) {
+      audio_document=g_new0(rr_audio_route_document_t,1);
+      rr_audio_route_document_init(audio_document);
+   }
+   return rr_audio_route_document_ensure(audio_document,uuid);
+}
+static rr_audio_route_state_t audio_rig_state(const char *uuid) {
+   return rr_audio_route_document_state(audio_document,uuid);
+}
+static void audio_block_position(guint rig_index,guint slot,double *x,double *y) {
+   const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,rig_index);
+   const rr_audio_route_rig_t *saved=audio_override(rig->id);
+   if(saved && saved->placed[slot]) {
+      *x=saved->x[slot];
+      *y=saved->y[slot];
+   } else {
+      *x=server_specs[slot].x;
+      *y=server_specs[slot].y+rig_index*575.;
+   }
+}
+static gboolean audio_link_on(const rr_audio_route_state_t *r,
+                              guint src,guint dst) {
+   if(src==SB_CAPTURE && dst==SB_RX_HQ) { return r->capture_to_rx; }
+   if(src==SB_RX_HQ && dst==SB_RX_SRC) { return TRUE; }
+   if(src==SB_RX_SRC && dst==SB_RX_16) { return TRUE; }
+   if(src==SB_RX_16 && dst==SB_GAIN_CODEC) { return r->remote_rx; }
+   if(src==SB_GAIN_CODEC && dst==SB_TX_CODEC) { return TRUE; }
+   if(src==SB_RX_16 && dst==SB_GAIN_SERIAL) { return r->serial_rx; }
+   if(src==SB_GAIN_SERIAL && dst==SB_SERIAL) { return TRUE; }
+   if(src==SB_RX_CODEC && dst==SB_TX_16) { return r->tx_playback; }
+   if(src==SB_TX_16 && dst==SB_TX_SRC) { return TRUE; }
+   if(src==SB_TX_SRC && dst==SB_TX_HQ) { return TRUE; }
+   if(src==SB_TX_HQ && dst==SB_PLAYBACK) { return TRUE; }
+   return FALSE;
+}
+static gboolean audio_link_supported(guint src,guint dst) {
+   return (src==SB_CAPTURE && dst==SB_RX_HQ) ||
+      (src==SB_RX_16 && (dst==SB_GAIN_CODEC || dst==SB_GAIN_SERIAL)) ||
+      (src==SB_RX_CODEC && dst==SB_TX_16);
+}
+static gboolean audio_link_edit(guint rig_index,guint src,guint dst,
+                                gboolean enable) {
+   if(!audio_loaded || !audio_editable || !audio_rigs ||
+      rig_index>=audio_rigs->len || !audio_link_supported(src,dst)) {
+      return FALSE;
+   }
+   rr_server_audio_rig_view_t *view=g_ptr_array_index(audio_rigs,rig_index);
+   rr_audio_route_rig_t *rig=audio_edit_override(view->id);
+   if(!rig) { return FALSE; }
+   if(src==SB_CAPTURE) {
+      if(!view->has_rx) { return FALSE; }
+      rig->state.capture_to_rx=enable;
+   } else if(dst==SB_GAIN_CODEC) {
+      rig->state.remote_rx=enable;
+   } else if(dst==SB_GAIN_SERIAL) {
+      rig->state.serial_rx=enable;
+   } else if(src==SB_RX_CODEC) {
+      if(!view->has_tx) { return FALSE; }
+      rig->state.tx_playback=enable;
+   }
+   audio_dirty=TRUE;
+   gtk_widget_queue_draw(audio_canvas);
+   if(audio_status) {
+      gtk_label_set_text(GTK_LABEL(audio_status),
+         "PCM cable staged. Apply Routing to change the live server.");
+   }
+   return TRUE;
+}
+static void audio_size_canvas(void) {
+   if(!audio_canvas) { return; }
+   guint rigs=audio_rigs?audio_rigs->len:0;
+   gtk_widget_set_size_request(audio_canvas,
+      (int)ceil(1200.*audio_zoom),
+      (int)ceil(MAX(580.,40.+rigs*575.)*audio_zoom));
+   gtk_widget_queue_draw(audio_canvas);
+}
+static void server_audio_view_clear(server_audio_view_t *view) {
+   if(!view) { return; }
+   for(guint i=0;i<view->count;i++) {
+      g_free(view->ids[i]);
+      g_free(view->details[i]);
+   }
+   g_free(view->ids);g_free(view->details);g_free(view->nodes);
+   g_free(view->ports);g_free(view->edges);
+   memset(view,0,sizeof(*view));
+}
+static void server_audio_edge(server_audio_view_t *v,guint rig_index,
+                               guint src,guint dst) {
+   v->edges[v->edge_count++]=(rr_gtk_graph_edge_t){
+      .from=rig_index*SB_COUNT+src,.to=rig_index*SB_COUNT+dst,
+      .kind=RR_GTK_GRAPH_NORMAL
    };
-   rr_audio_route_topology_t topology;
-   if(!rr_audio_route_topology(&state,&topology)) { return FALSE; }
-   guint rig_count=audio_rigs?audio_rigs->len:0;
-   guint total=topology.node_count+rig_count*5u;
-   rr_gtk_graph_node_t *nodes=g_new0(rr_gtk_graph_node_t,total);
-   rr_gtk_graph_port_t *rig_ports=g_new0(rr_gtk_graph_port_t,
-      rig_count*4u);
-   rr_gtk_graph_port_t *codec_ports=g_new0(rr_gtk_graph_port_t,rig_count*2u);
-   gchar **codec_ids=g_new0(gchar *,rig_count*2u);
-   rr_gtk_graph_port_t *device_ports=g_new0(rr_gtk_graph_port_t,rig_count*2u);
-   gchar **device_ids=g_new0(gchar *,rig_count*2u);
-   rr_gtk_graph_edge_t edges[RR_AUDIO_ROUTE_MAX_EDGES]={0};
-   /* Layout is a frontend concern; graph structure isn't. */
-   const double xs[RR_AUDIO_ROUTE_MAX_NODES]={10.,215.,425.,215.,425.};
-   const double ys[RR_AUDIO_ROUTE_MAX_NODES]={110.,20.,20.,200.,200.};
-   char gains[RR_AUDIO_ROUTE_MAX_NODES][32]={{0}};
-   for(unsigned i=0;i<topology.node_count;i++) {
-      const rr_audio_route_node_t *block=&topology.nodes[i];
-      g_snprintf(gains[i],sizeof(gains[i]),"%u%% PCM level",
-                 block->gain_percent);
-      nodes[i]=(rr_gtk_graph_node_t){
-         .x=xs[i],.y=ys[i],.title=block->label,
-         .subtitle=block->id,.detail=block->source?"PCM source":
-            block->sink?"PCM destination":gains[i],
-         .io=block->source?RR_GTK_GRAPH_IO_SOURCE:
-            block->sink?RR_GTK_GRAPH_IO_SINK:RR_GTK_GRAPH_IO_BOTH,
-         .fwdsp=block->sink
-      };
-   }
-   for(unsigned i=0;i<topology.edge_count;i++) {
-      edges[i]=(rr_gtk_graph_edge_t){
-         .from=topology.edges[i].src,.to=topology.edges[i].dst,
-         .kind=RR_GTK_GRAPH_NORMAL
-      };
-   }
-   for(guint i=0;i<rig_count;i++) {
-      const rr_server_audio_rig_view_t *rig_view=g_ptr_array_index(audio_rigs,i);
-      rr_gtk_graph_port_t *visible=&rig_ports[i*4u];
-      unsigned count=rr_audio_route_rig_control_port_count();
-      unsigned input=0,output=0;
-      for(unsigned p=0;p<count;p++) {
-         rr_audio_route_port_descriptor_t descriptor;
-         if(!rr_audio_route_rig_port_at_rate(rig_view->id,p,rig_view->has_rx,
-                                        rig_view->has_tx,rig_view->hq_rate,
-                                        &descriptor)) {
-            continue;
+}
+static void server_audio_view_build(server_audio_view_t *v) {
+   memset(v,0,sizeof(*v));
+   guint rigs=audio_rigs?audio_rigs->len:0;
+   v->count=rigs*SB_COUNT;
+   v->nodes=g_new0(rr_gtk_graph_node_t,MAX(v->count,1u));
+   v->ports=g_new0(rr_gtk_graph_port_t,MAX(v->count,1u)*4u);
+   v->ids=g_new0(gchar *,MAX(v->count,1u));
+   v->details=g_new0(gchar *,MAX(v->count,1u));
+   v->edges=g_new0(rr_gtk_graph_edge_t,MAX(rigs,1u)*11u);
+   static const guint topology[][2]={
+      {SB_CAPTURE,SB_RX_HQ},{SB_RX_HQ,SB_RX_SRC},
+      {SB_RX_SRC,SB_RX_16},{SB_RX_16,SB_GAIN_CODEC},
+      {SB_GAIN_CODEC,SB_TX_CODEC},{SB_RX_16,SB_GAIN_SERIAL},
+      {SB_GAIN_SERIAL,SB_SERIAL},{SB_RX_CODEC,SB_TX_16},
+      {SB_TX_16,SB_TX_SRC},{SB_TX_SRC,SB_TX_HQ},
+      {SB_TX_HQ,SB_PLAYBACK}
+   };
+   for(guint i=0;i<rigs;i++) {
+      const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,i);
+      rr_audio_route_state_t state=audio_rig_state(rig->id);
+      for(guint slot=0;slot<SB_COUNT;slot++) {
+         guint n=i*SB_COUNT+slot;
+         rr_gtk_graph_node_t *node=&v->nodes[n];
+         rr_gtk_graph_port_t *pins=&v->ports[n*4u];
+         const server_block_spec_t *spec=&server_specs[slot];
+         double x,y;
+         audio_block_position(i,slot,&x,&y);
+         if(slot==SB_RIG) {
+            v->ids[n]=g_strdup(rig->id);
+         } else if(slot==SB_CAPTURE || slot==SB_PLAYBACK) {
+            char endpoint[128];
+            if(rr_audio_route_device_id(rig->id,slot==SB_CAPTURE,
+                                        endpoint,sizeof(endpoint))) {
+               v->ids[n]=g_strdup(endpoint);
+            }
+         } else if(slot==SB_TX_CODEC || slot==SB_RX_CODEC) {
+            char endpoint[128];
+            if(rr_audio_route_codec_id(rig->id,slot==SB_TX_CODEC,
+                                       endpoint,sizeof(endpoint))) {
+               v->ids[n]=g_strdup(endpoint);
+            }
+         } else {
+            v->ids[n]=g_strdup_printf("%s.%s",rig->id,spec->name);
          }
-         unsigned ordinal=descriptor.output?output++:input++;
-         visible[p]=(rr_gtk_graph_port_t){
-            .name=descriptor.pin_id,
-            .signal=descriptor.signal==RR_AUDIO_ROUTE_PORT_PCM?
-               RR_GTK_GRAPH_SIGNAL_AUDIO:
-               descriptor.signal==RR_AUDIO_ROUTE_PORT_BOOLEAN?
-               RR_GTK_GRAPH_SIGNAL_BOOLEAN:RR_GTK_GRAPH_SIGNAL_NUMBER,
-            .output=descriptor.output,
-            .x=descriptor.output?RR_GTK_GRAPH_NODE_W:0.,
-            .y=19.+(double)ordinal*19.
-         };
-      }
-      nodes[topology.node_count+i]=(rr_gtk_graph_node_t){
-         .x=10.,
-         .y=360.+(double)i*330.,
-         .title=rig_view->alias,.subtitle=rig_view->id,
-         .detail="Identity, CAT, VFO, mode, PTT, COS. Audio uses separate device/codec blocks.",
-         .io=RR_GTK_GRAPH_IO_BOTH,.shape=RR_GTK_GRAPH_SHAPE_UTILITY,
-         .ports=visible,.port_count=count
-      };
-      /* The rig's codec children are logical fwdsp media endpoints, not
-       * additional soundcard blocks or new codec worker managers. */
-      for(unsigned codec=0;codec<2;codec++) {
-         const unsigned slot=2u*i+codec;
-         const gboolean encode=codec==0;
-         char codec_id[128];
-         if(!rr_audio_route_codec_id(rig_view->id,encode,
-                                     codec_id,sizeof(codec_id))) {
-            continue;
+         if(slot==SB_GAIN_CODEC || slot==SB_GAIN_SERIAL) {
+            v->details[n]=g_strdup_printf("%u%% · server mixer",
+               slot==SB_GAIN_CODEC?state.remote_gain_percent:
+                                     state.serial_gain_percent);
+         } else if(slot==SB_RX_SRC) {
+            v->details[n]=g_strdup_printf("%u Hz → 16000 Hz",
+                                           rig->hq_rate);
+         } else if(slot==SB_TX_SRC) {
+            v->details[n]=g_strdup_printf("16000 Hz → %u Hz",
+                                           rig->hq_rate);
+         } else if(slot==SB_CAPTURE || slot==SB_PLAYBACK) {
+            v->details[n]=g_strdup_printf("%s · %u Hz",
+               rig->pulse?"Pulse/PipeWire":"fwdsp endpoint",rig->hq_rate);
+         } else if(slot==SB_RIG) {
+            v->details[n]=g_strdup("CAT / VFO / PTT / COS · no implicit TX");
+         } else if(slot==SB_TX_CODEC || slot==SB_RX_CODEC) {
+            v->details[n]=g_strdup("Existing subscriber-aware fwdsp workers");
+         } else {
+            v->details[n]=g_strdup("Shared PCM engine");
          }
-         codec_ids[slot]=g_strdup(codec_id);
-         rr_audio_route_port_descriptor_t descriptor;
-         if(!rr_audio_route_codec_port_at(codec_ids[slot],encode,&descriptor)) {
-            continue;
-         }
-         codec_ports[slot]=(rr_gtk_graph_port_t){
-            .name=descriptor.pin_id,
-            .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-            .output=descriptor.output,
-            .x=descriptor.output?RR_GTK_GRAPH_NODE_W:0.,
-            .y=19.
-         };
-         nodes[topology.node_count+rig_count+slot]=(rr_gtk_graph_node_t){
-            .x=215.+(codec==0?0.:240.),
-            .y=360.+(double)i*330.+105.,
-            .title=encode?"TX codec fan-out":"RX codec decoder",
-            .subtitle=codec_ids[slot],
-            .detail=encode?"16k PCM -> subscribed fwdsp encoders":
-                            "Authorized fwdsp talker -> 16k PCM",
-            .io=encode?RR_GTK_GRAPH_IO_SINK:RR_GTK_GRAPH_IO_SOURCE,
+         *node=(rr_gtk_graph_node_t){
+            .x=x,.y=y,
+            .title=slot==SB_RIG?rig->alias:spec->title,
+            .subtitle=v->ids[n],.detail=v->details[n],
+            .io=spec->io,
             .shape=RR_GTK_GRAPH_SHAPE_UTILITY,
-            .ports=&codec_ports[slot],.port_count=1,
-            .fwdsp=TRUE
+            .fwdsp=slot==SB_TX_CODEC || slot==SB_RX_CODEC ||
+                   slot==SB_CAPTURE || slot==SB_PLAYBACK,
+            .stale=(slot==SB_CAPTURE && !rig->has_rx) ||
+                   (slot==SB_PLAYBACK && !rig->has_tx),
+            .ports=pins
          };
+         if(slot==SB_RIG) {
+            node->port_count=rr_audio_route_rig_control_port_count();
+            unsigned input=0,output=0;
+            for(guint p=0;p<node->port_count;p++) {
+               rr_audio_route_port_descriptor_t desc;
+               if(!rr_audio_route_rig_port_at_rate(rig->id,p,
+                  rig->has_rx,rig->has_tx,rig->hq_rate,&desc)) { continue; }
+               guint ordinal=desc.output?output++:input++;
+               pins[p]=(rr_gtk_graph_port_t){
+                  .name=desc.pin_id,
+                  .signal=desc.signal==RR_AUDIO_ROUTE_PORT_BOOLEAN?
+                     RR_GTK_GRAPH_SIGNAL_BOOLEAN:RR_GTK_GRAPH_SIGNAL_NUMBER,
+                  .output=desc.output,
+                  .x=desc.output?145.6:14.4,
+                  .y=25.+ordinal*24.
+               };
+            }
+         } else {
+            if(spec->io!=RR_GTK_GRAPH_IO_SOURCE) {
+               pins[node->port_count++]=(rr_gtk_graph_port_t){
+                  .name="PCM IN",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+                  .output=FALSE,.x=14.4,.y=56.
+               };
+            }
+            if(spec->io!=RR_GTK_GRAPH_IO_SINK) {
+               pins[node->port_count++]=(rr_gtk_graph_port_t){
+                  .name="PCM OUT",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+                  .output=TRUE,.x=145.6,.y=56.
+               };
+            }
+         }
       }
-      /* Device nodes are generic audio endpoints, not extra PCM ports on
-       * the physical rig. They are inventory until server graph editing
-       * supports arbitrary device routing. No fictitious cables. */
-      for(unsigned device=0;device<2;device++) {
-         const guint slot=2u*i+device;
-         gboolean capture=device==0;
-         gboolean present=capture?rig_view->has_rx:rig_view->has_tx;
-         char device_id[128];
-         if(!rr_audio_route_device_id(rig_view->id,capture,
-                                      device_id,sizeof(device_id))) {
-            continue;
+      for(guint link=0;link<G_N_ELEMENTS(topology);link++) {
+         guint src=topology[link][0],dst=topology[link][1];
+         if((src==SB_CAPTURE && !rig->has_rx) ||
+            (dst==SB_PLAYBACK && !rig->has_tx)) { continue; }
+         if(audio_link_on(&state,src,dst)) {
+            server_audio_edge(v,i,src,dst);
          }
-         device_ids[slot]=g_strdup(device_id);
-         rr_audio_route_port_descriptor_t descriptor;
-         if(!rr_audio_route_device_port_at(device_ids[slot],capture,
-               rig_view->hq_rate,&descriptor)) {
-            continue;
-         }
-         device_ports[slot]=(rr_gtk_graph_port_t){
-            .name=descriptor.pin_id,
-            .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-            .output=descriptor.output,
-            .x=capture?RR_GTK_GRAPH_NODE_W:0.,
-            .y=19.
-         };
-         nodes[topology.node_count+rig_count*3u+slot]=(rr_gtk_graph_node_t){
-            .x=215.+(device==0?0.:240.),
-            .y=360.+(double)i*330.+215.,
-            .title=capture?"Audio capture":"Audio playback",
-            .subtitle=device_ids[slot],
-            .detail=!present?"Not configured":rig_view->pulse?
-               (rig_view->hq_rate==44100?"Pulse/PipeWire 44.1 kHz":
-                                         "Pulse/PipeWire 48 kHz"):
-               "Configured fwdsp device pipeline",
-            .io=capture?RR_GTK_GRAPH_IO_SOURCE:RR_GTK_GRAPH_IO_SINK,
-            .shape=RR_GTK_GRAPH_SHAPE_UTILITY,
-            .ports=&device_ports[slot],.port_count=1,
-            .fwdsp=present
-         };
       }
    }
-   double width=gtk_widget_get_allocated_width(widget);
-   double scale=MAX(.7,MIN(1.3,width/760.));
+}
+static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer user) {
+   (void)widget;(void)user;
+   server_audio_view_t graph;
+   server_audio_view_build(&graph);
    cairo_save(cr);
-   cairo_scale(cr,scale,scale);
-   rr_gtk_graph_draw(cr,nodes,total,edges,topology.edge_count);
+   cairo_scale(cr,audio_zoom,audio_zoom);
+   rr_gtk_graph_draw(cr,graph.nodes,graph.count,graph.edges,graph.edge_count);
+   if(audio_drag_source>=0 && audio_rigs &&
+      (guint)audio_drag_source/ SB_COUNT<audio_rigs->len) {
+      guint rig_index=(guint)audio_drag_source/SB_COUNT;
+      guint slot=(guint)audio_drag_source%SB_COUNT;
+      double x,y;
+      audio_block_position(rig_index,slot,&x,&y);
+      cairo_set_source_rgb(cr,.34,.78,.93);
+      cairo_set_line_width(cr,2.);
+      cairo_move_to(cr,x+145.6,y+56.);
+      cairo_curve_to(cr,x+230.,y+56.,audio_drag_x-80.,
+                     audio_drag_y,audio_drag_x,audio_drag_y);
+      cairo_stroke(cr);
+   }
    cairo_restore(cr);
-   for(guint i=0;i<rig_count*2u;i++) { g_free(codec_ids[i]); }
-   g_free(codec_ids);
-   for(guint i=0;i<rig_count*2u;i++) { g_free(device_ids[i]); }
-   g_free(device_ids);
-   g_free(device_ports);
-   g_free(codec_ports);
-   g_free(rig_ports);
-   g_free(nodes);
+   server_audio_view_clear(&graph);
    return FALSE;
 }
 static void audio_changed(GtkToggleButton *button,gpointer unused) {
