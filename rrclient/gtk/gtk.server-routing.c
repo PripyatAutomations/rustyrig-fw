@@ -484,6 +484,7 @@ static void audio_devices_dialog_open(GtkButton *button,gpointer unused) {
 static rr_audio_route_document_t *audio_document;
 static double audio_zoom=1.;
 static gint audio_drag_node=-1,audio_drag_source=-1,audio_drag_target=-1;
+static guint audio_drag_source_pin,audio_drag_target_pin;
 static double audio_drag_offset_x,audio_drag_offset_y;
 static double audio_drag_x,audio_drag_y;
 static bool audio_dirty;
@@ -671,6 +672,13 @@ static void audio_size_canvas(void) {
          height=MAX(height,saved->y[p]+RR_GTK_GRAPH_NODE_H+40.);
       }
    }
+   if(audio_document) {
+      for(unsigned i=0;i<audio_document->sink_count;i++) {
+         const rr_audio_route_sink_node_t *node=&audio_document->sinks[i];
+         width=MAX(width,node->x+RR_GTK_GRAPH_NODE_W+40.);
+         height=MAX(height,node->y+RR_GTK_GRAPH_NODE_H+40.);
+      }
+   }
    if(audio_modems) {
       for(guint i=0;i<audio_modems->len;i++) {
          double x,y;
@@ -705,13 +713,15 @@ static void server_audio_view_build(server_audio_view_t *v) {
    memset(v,0,sizeof(*v));
    guint rigs=audio_rigs?audio_rigs->len:0;
    guint modems=audio_modems?audio_modems->len:0;
-   v->count=rigs*SB_COUNT+modems;
+   const guint sinks=audio_document?audio_document->sink_count:0;
+   v->count=rigs*SB_COUNT+modems+sinks;
    v->nodes=g_new0(rr_gtk_graph_node_t,MAX(v->count,1u));
-   v->ports=g_new0(rr_gtk_graph_port_t,MAX(v->count,1u)*4u);
+   v->ports=g_new0(rr_gtk_graph_port_t,MAX(v->count,1u)*8u);
    v->ids=g_new0(gchar *,MAX(v->count,1u));
    v->details=g_new0(gchar *,MAX(v->count,1u));
    v->edges=g_new0(rr_gtk_graph_edge_t,
-                   MAX(rigs*16u+modems*3u,1u));
+                   MAX(rigs*16u+modems*3u+
+                       (audio_document?audio_document->sink_edge_count:0),1u));
    static const guint topology[][2]={
       {SB_CAPTURE,SB_RX_HQ},{SB_RX_HQ,SB_RX_SRC},
       {SB_RX_SRC,SB_RX_16},{SB_RX_16,SB_GAIN_CODEC},
@@ -728,7 +738,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
       for(guint slot=0;slot<SB_COUNT;slot++) {
          guint n=i*SB_COUNT+slot;
          rr_gtk_graph_node_t *node=&v->nodes[n];
-         rr_gtk_graph_port_t *pins=&v->ports[n*4u];
+         rr_gtk_graph_port_t *pins=&v->ports[n*8u];
          const server_block_spec_t *spec=&server_specs[slot];
          double x,y;
          audio_block_position(i,slot,&x,&y);
@@ -888,7 +898,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
          g_ptr_array_index(audio_modems,i);
       const guint n=rigs*SB_COUNT+i;
       rr_gtk_graph_node_t *node=&v->nodes[n];
-      rr_gtk_graph_port_t *pins=&v->ports[n*4u];
+      rr_gtk_graph_port_t *pins=&v->ports[n*8u];
       guint rig_index=0;
       double x=0.,y=0.;
       const gboolean known=audio_modem_position(i,&x,&y,&rig_index);
