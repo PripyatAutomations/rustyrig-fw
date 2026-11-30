@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Example only: no autoload side effects. Call the function explicitly.
+// All requests go through the same audio core as GTK and TUI.
+void setup_utility_patch() {
+   routing.utility.create("mono-mixer", 1, 16000);
+   routing.utility.create("resampler", 2, 0);
+   routing.utility.wire("proc.utility.1", "IN", "soundboard.1", true);
+   routing.utility.wire("proc.utility.2", "IN", "proc.utility.1", true);
+   routing.utility.set("proc.utility.2", "route", "S");
+}
+
+// Returns a string containing the currently active utility block setup.
+// Persist it with file APIs; it can be replayed after audio initialization.
+string current_utility_patch() {
+   return routing.utility.export();
+}
