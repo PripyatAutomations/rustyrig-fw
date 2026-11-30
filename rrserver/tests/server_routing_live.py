@@ -47,8 +47,8 @@ with tempfile.TemporaryDirectory(prefix="rr-server-routing-") as temporary:
     cert, key = identity / "cert.pem", identity / "key.pem"
     subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048",
         "-nodes", "-keyout", str(key), "-out", str(cert), "-days", "1",
-        "-sha256", "-subj", "/CN=route.mesh.test",
-        "-addext", "subjectAltName=DNS:route.mesh.test,DNS:localhost,IP:127.0.0.1"],
+        "-sha256", "-subj", "/CN=routetest.mesh.test",
+        "-addext", "subjectAltName=DNS:routetest.mesh.test,DNS:localhost,IP:127.0.0.1"],
         check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     key.chmod(0o600)
     tls = ssl.create_default_context(cafile=str(cert))
@@ -66,11 +66,13 @@ with tempfile.TemporaryDirectory(prefix="rr-server-routing-") as temporary:
     with socket.socket() as reservation:
         reservation.bind(("127.0.0.1", 0))
         port = reservation.getsockname()[1]
+    (work / "absent-ua-bans").touch()
     config = work / "rrserver.cfg"
     config.write_text(f"""[general]
 station.name=routetest
 domain=mesh.test
 path.identity={identity}
+security.scripting.path={work}/scripts
 net.http.tls-cert={cert}
 net.http.tls-key={key}
 rig.instances=rig0
@@ -97,7 +99,10 @@ audio.sink=none
 [callsign-lookup]
 enabled=false
 """ + TEST_ACLS)
-    env = dict(os.environ, LD_LIBRARY_PATH=str(ROOT) + (
+    env = dict(os.environ, XDG_CACHE_HOME=str(work / "cache"),
+               XDG_CONFIG_HOME=str(work / "config"),
+               XDG_DATA_HOME=str(work / "data"),
+               LD_LIBRARY_PATH=str(ROOT) + (
         ":" + os.environ["LD_LIBRARY_PATH"]
         if os.environ.get("LD_LIBRARY_PATH") else ""))
     clients = []
