@@ -763,9 +763,20 @@ static void server_audio_view_build(server_audio_view_t *v) {
             const char *name=selected_device?
                (slot==SB_CAPTURE?selected_device->capture_device:
                                  selected_device->playback_device):"";
-            v->details[n]=g_strdup_printf("%s · %u Hz · %s",
-               rig->pulse?"Pulse/PipeWire":"fwdsp endpoint",rig->hq_rate,
-               *name?name:"configured/default");
+            if(slot==SB_PLAYBACK && selected_device &&
+               selected_device->playback_channels) {
+               v->details[n]=g_strdup_printf(
+                  "%s · %u Hz · %s · %u ch · L→%u R→%u",
+                  rig->pulse?"Pulse/PipeWire":"fwdsp endpoint",
+                  rig->hq_rate,*name?name:"configured/default",
+                  selected_device->playback_channels,
+                  selected_device->playback_left_channel,
+                  selected_device->playback_right_channel);
+            } else {
+               v->details[n]=g_strdup_printf("%s · %u Hz · %s",
+                  rig->pulse?"Pulse/PipeWire":"fwdsp endpoint",
+                  rig->hq_rate,*name?name:"configured/default");
+            }
          } else if(slot==SB_RIG) {
             v->details[n]=g_strdup("CAT / VFO / PTT / COS · no implicit TX");
          } else if(slot==SB_TX_CODEC) {
