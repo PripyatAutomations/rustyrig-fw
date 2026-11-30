@@ -14,6 +14,36 @@
  * gains. No lock, heap activity or database access in the control lookup. */
 static gint route_flags=3|(100<<2)|(100<<10);
 enum { ROUTE_REMOTE=1, ROUTE_SERIAL=2 };
+/* The gain blocks have a single input/output each. Rig RX can fan out to
+ * both; input pins cannot accept arbitrary producer identities yet. */
+static const rrserver_audio_port_descriptor_t ports[]={
+   {"rig.rx","rig-capture","OUT","PCM",RR_SRV_PORT_PCM,true,2,0,false,0,0,0,false},
+   {"gain.remote","gain","IN","PCM",RR_SRV_PORT_PCM,false,1,0,false,0,0,0,false},
+   {"gain.remote","gain","OUT","PCM",RR_SRV_PORT_PCM,true,1,0,false,0,0,0,false},
+   {"gain.remote","gain","GAIN","percent",RR_SRV_PORT_NUMBER,false,1,0,true,0,200,0,true},
+   {"gain.serial","gain","IN","PCM",RR_SRV_PORT_PCM,false,1,0,false,0,0,0,false},
+   {"gain.serial","gain","OUT","PCM",RR_SRV_PORT_PCM,true,1,0,false,0,0,0,false},
+   {"gain.serial","gain","GAIN","percent",RR_SRV_PORT_NUMBER,false,1,0,true,0,200,0,true},
+   {"remote.rx","encoder-output","IN","PCM",RR_SRV_PORT_PCM,false,1,0,false,0,0,0,false},
+   {"serial.rx","decoder-input","IN","PCM",RR_SRV_PORT_PCM,false,1,0,false,0,0,0,false}
+};
+unsigned rrserver_audio_routing_port_count(void) {
+   return (unsigned)G_N_ELEMENTS(ports);
+}
+bool rrserver_audio_routing_port_at(unsigned index,
+                                    rrserver_audio_port_descriptor_t *out) {
+   if(!out || index>=G_N_ELEMENTS(ports)) { return false; }
+   *out=ports[index];
+   const gint flags=g_atomic_int_get(&route_flags);
+   if(!strcmp(out->block_id,"gain.remote") &&
+      !strcmp(out->pin_id,"GAIN")) {
+      out->current=(unsigned)(flags>>2)&255u;
+   } else if(!strcmp(out->block_id,"gain.serial") &&
+      !strcmp(out->pin_id,"GAIN")) {
+      out->current=(unsigned)(flags>>10)&255u;
+   }
+   return true;
+}
 static const char initial[]=
    "[audio-routing]\n"
    "version=2\n"

@@ -18,6 +18,8 @@ static const char *selected(void);
 static GtkWidget *audio_remote_check,*audio_serial_check,*audio_canvas;
 static GtkWidget *audio_remote_gain,*audio_serial_gain;
 static GtkWidget *audio_status,*audio_revision_label,*audio_save_button;
+static GtkWidget *audio_port_catalog;
+static guint audio_port_count;
 static gint64 audio_revision;
 static gboolean audio_loaded,audio_editable;
 static char audio_profile[128];
@@ -87,6 +89,10 @@ static void audio_fetch(GtkButton *button,gpointer unused) {
    if(!*profile) { return; }
    g_strlcpy(audio_profile,profile,sizeof(audio_profile));
    audio_loaded=FALSE;audio_editable=FALSE;audio_revision=0;
+   audio_port_count=0;
+   if(audio_port_catalog) {
+      gtk_label_set_text(GTK_LABEL(audio_port_catalog),"Requesting server port descriptors…");
+   }
    gtk_widget_set_sensitive(audio_save_button,FALSE);
    if(gtk_admin_command_event(audio_status,profile,"audio-routing-get","",NULL,NULL)) {
       gtk_label_set_text(GTK_LABEL(audio_status),"Requesting server RX graph…");
@@ -407,6 +413,10 @@ GtkWidget *gtk_server_routing_page(void) {
    audio_canvas=gtk_drawing_area_new();
    gtk_widget_set_size_request(audio_canvas,620,210);
    gtk_box_pack_start(GTK_BOX(audio_box),audio_canvas,FALSE,FALSE,0);
+   audio_port_catalog=gtk_label_new("Server ports: not loaded");
+   gtk_label_set_xalign(GTK_LABEL(audio_port_catalog),0.);
+   gtk_label_set_line_wrap(GTK_LABEL(audio_port_catalog),TRUE);
+   gtk_box_pack_start(GTK_BOX(audio_box),audio_port_catalog,FALSE,FALSE,0);
    audio_status=gtk_label_new("Select a server, then Refresh Audio");
    gtk_label_set_xalign(GTK_LABEL(audio_status),0.);
    gtk_box_pack_start(GTK_BOX(audio_box),audio_status,FALSE,FALSE,0);
@@ -454,7 +464,27 @@ GtkWidget *gtk_server_routing_page(void) {
 gboolean gtk_server_routing_result(const char *table,const char *action,
                                    dict *row,const char *profile) {
    if(!g_strcmp0(table,"server-audio-routing")) {
-      return !g_strcmp0(action,"snapshot") ? audio_result(row,profile) : TRUE;
+      if(!g_strcmp0(action,"snapshot")) { return audio_result(row,profile); }
+      if(g_strcmp0(profile,audio_profile) ||
+         g_strcmp0(selected(),audio_profile) || !row) { return TRUE; }
+      if(!g_strcmp0(action,"port") && audio_port_catalog) {
+         const char *block=dict_get(row,"block","");
+         const char *pin=dict_get(row,"port","");
+         const char *signal=dict_get(row,"signal","");
+         const char *direction=dict_get(row,"direction","");
+         if(!*block || !*pin || !*signal || !*direction) { return TRUE; }
+         const char *before=audio_port_count?
+            gtk_label_get_text(GTK_LABEL(audio_port_catalog)):"";
+         gchar *label=g_strdup_printf("%s%s%s.%s (%s %s, x%s, %s)",
+            before,audio_port_count?"   ·   ":"",block,pin,
+            direction,signal,dict_get(row,"multiplicity","1"),
+            dict_get(row,"unit",""));
+         gtk_label_set_text(GTK_LABEL(audio_port_catalog),label);
+         g_free(label);
+         audio_port_count++;
+         return TRUE;
+      }
+      return TRUE;
    }
    if(g_strcmp0(table,"server-routing"))return FALSE;
    if(!row||!editor||!*requested_profile||

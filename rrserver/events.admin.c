@@ -1508,6 +1508,43 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
       rrserver_admin_send(client,audio?"server-audio-routing":"server-routing","snapshot",row);
       dict_free(row);
    }
+   if(audio) {
+      /* Descriptors come from the executable server model. Client frontends
+       * display them but do not invent capabilities or control semantics. */
+      for(unsigned i=0;i<rrserver_audio_routing_port_count();i++) {
+         rrserver_audio_port_descriptor_t port;
+         if(!rrserver_audio_routing_port_at(i,&port)) { continue; }
+         dict *descriptor=dict_new();
+         if(!descriptor) { break; }
+         char number[48];
+         dict_add(descriptor,"block",port.block_id);
+         dict_add(descriptor,"kind",port.kind);
+         dict_add(descriptor,"port",port.pin_id);
+         dict_add(descriptor,"unit",port.unit);
+         dict_add(descriptor,"signal",port.signal==RR_SRV_PORT_PCM?
+            "pcm":port.signal==RR_SRV_PORT_BOOLEAN?"boolean":"number");
+         dict_add(descriptor,"direction",port.output?"out":"in");
+         g_snprintf(number,sizeof(number),"%u",port.multiplicity);
+         dict_add(descriptor,"multiplicity",number);
+         g_snprintf(number,sizeof(number),"%u",port.rate_hz);
+         dict_add(descriptor,"rate_hz",number);
+         dict_add(descriptor,"has_range",port.has_range?"true":"false");
+         g_ascii_dtostr(number,sizeof(number),port.minimum);
+         dict_add(descriptor,"minimum",number);
+         g_ascii_dtostr(number,sizeof(number),port.maximum);
+         dict_add(descriptor,"maximum",number);
+         g_ascii_dtostr(number,sizeof(number),port.current);
+         dict_add(descriptor,"current",number);
+         dict_add(descriptor,"valid",port.current_valid?"true":"false");
+         rrserver_admin_send(client,"server-audio-routing","port",descriptor);
+         dict_free(descriptor);
+      }
+      dict *end=dict_new();
+      if(end) {
+         rrserver_admin_send(client,"server-audio-routing","ports-end",end);
+         dict_free(end);
+      }
+   }
    g_free(existing);
 }
 

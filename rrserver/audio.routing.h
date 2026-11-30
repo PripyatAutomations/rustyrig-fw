@@ -7,6 +7,23 @@
 /* A server-owned, per-station RX graph. The current backend exposes two
  * actual processing sinks: remote listener encoding and serial decoding.
  * No TX/PTT edge can be represented in this revision. */
+/* Descriptors are published by the server, not guessed by its clients.
+ * A zero rate means the source clock is supplied by the live PCM endpoint. */
+typedef enum {
+   RR_SRV_PORT_PCM,RR_SRV_PORT_NUMBER,RR_SRV_PORT_BOOLEAN
+} rrserver_audio_signal_t;
+typedef struct {
+   const char *block_id,*kind,*pin_id,*unit;
+   rrserver_audio_signal_t signal;
+   bool output;
+   unsigned multiplicity,rate_hz;
+   bool has_range;
+   double minimum,maximum,current;
+   bool current_valid;
+} rrserver_audio_port_descriptor_t;
+unsigned rrserver_audio_routing_port_count(void);
+bool rrserver_audio_routing_port_at(unsigned index,
+                                    rrserver_audio_port_descriptor_t *out);
 typedef struct {
    bool remote_rx;
    bool serial_rx;
