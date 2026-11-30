@@ -222,8 +222,10 @@ defconfig_t defcfg[] = {
       DEFCONFIG_ENUM, "44100|48000"
    },
    {
-      "audio.pipeline-mode", "configured",
-      "Use configured fwdsp pipelines, or the same generated Pulse/PipeWire "
+      "audio.pipeline-mode", "generated",
+      "Use generated Pulse/PipeWire devices by default (no manual fwdsp "
+      "pipeline strings), or choose configured for legacy custom pipelines. "
+      "Uses the same "
       "source and sink blocks as rrclient (native HQ capture/playback)",
       DEFCONFIG_ENUM, "configured|generated"
    },
