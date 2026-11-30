@@ -724,12 +724,8 @@ bool audio_local_rx_push_pcm(const char *id, const void *interleaved, size_t fra
    rr_audio_engine_t *source_engine=id?audio_stream_engine(id):NULL;
    rr_pcm_stream_format_t source_format={0};
    if(id && interleaved && frames && source_engine &&
-      rr_audio_engine_stream_format(source_engine,id,&source_format) &&
-      source_format.sample_rate_hz==16000 && source_format.channels==1 &&
-      source_format.format==RR_PCM_S16LE) {
-      rr_audio_utility_feed(id,interleaved,frames);
-   }
-   if(source_engine && rr_audio_engine_stream_format(source_engine,id,&source_format)) {
+      rr_audio_engine_stream_format(source_engine,id,&source_format)) {
+      rr_audio_utility_feed_format(id,interleaved,frames,&source_format);
       audio_secondary_feed(id,interleaved,frames,&source_format);
    }
    rr_pcm_stream_format_t fmt;
@@ -3175,6 +3171,7 @@ static gboolean audio_osc_patch(const rr_audio_osc_request_t *req) {
 }
 
 bool audio_soundboard_has_consumer(const char *id) {
+   if(rr_audio_utility_wants(id)) { return true; }
    if(!id) { return false; }
    if(rr_vrig_rx_wants(id)) { return true; }
    rr_local_modem_route_t modems[RR_LOCAL_MODEM_MAX]={0};
@@ -3210,7 +3207,7 @@ static gboolean audio_osc_has_low_consumer(unsigned slot) {
    size_t count=rr_local_modem_routes(modems,G_N_ELEMENTS(modems));
    for(unsigned pin=0;pin<2;pin++) {
       char source[64];audio_osc_pin_name(slot,pin,source);
-      if(audio_secondary_wants(source)) { return TRUE; }
+      if(audio_secondary_wants(source) || rr_audio_utility_wants(source)) { return TRUE; }
       for(size_t i=0;i<count;i++)
          if(!strcmp(modems[i].source,source))return TRUE;
       for(unsigned i=0;i<RR_AUDIO_EFFECT_MAX;i++) {
@@ -3242,7 +3239,7 @@ static gboolean audio_osc_pump(gpointer unused) {
       }
       for(unsigned ch=0;ch<2;ch++) {
          char name[64];audio_osc_pin_name(slot,ch,name);
-         if (rr_vrig_rx_wants(name) || audio_secondary_wants(name)) { low_needed=TRUE; }
+         if (rr_vrig_rx_wants(name) || audio_secondary_wants(name) || rr_audio_utility_wants(name)) { low_needed=TRUE; }
          for(size_t i=0;i<modem_count;i++)
             if(!strcmp(modems[i].source,name))low_needed=TRUE;
          for(unsigned i=0;i<RR_AUDIO_EFFECT_MAX;i++) {
@@ -3265,6 +3262,7 @@ static gboolean audio_osc_pump(gpointer unused) {
             const rr_pcm_stream_format_t format={16000,1,RR_PCM_S16LE};
             rr_vrig_rx_feed(name,mono,320,&format);
             audio_secondary_feed(name,mono,320,&format);
+            rr_audio_utility_feed_format(name,mono,320,&format);
             audio_lv2_feed(name,mono,sizeof(mono));
             rr_local_modem_feed(name,mono,320);
             if((bus&1u) && rx_engine)rr_audio_engine_push(rx_engine,name,mono,320);
@@ -4233,10 +4231,10 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
                   state.kind=='L'?"Limiter":
                   state.kind=='V'?"Speech Detector":
                   state.kind=='N'?"CNG":
-                  state.kind=='C'?"CNG (inline)":state.kind=='D'?"A/B Out":state.kind=='M'?"Audio Mixer":"A/B In";
+                  state.kind=='C'?"CNG (inline)":state.kind=='D'?"A/B Out":state.kind=='M'?"Mono Mixer":state.kind=='T'?"Stereo Mixer":"A/B In";
                g_strlcpy(node->rig,name,sizeof(node->rig));
-               node->rate_hz=16000;
-               node->channels=1;
+               node->rate_hz=node->downstream_rate_hz=state.rate_hz;
+               node->channels=state.kind=='T'||state.kind=='D'?2:1;
                node->sample_format=RR_PCM_S16LE;
                node->read_only=FALSE;
                node->pcm_output=TRUE;
