@@ -12,8 +12,32 @@ typedef struct {
    /* Physical device capture and authorized decoded-talker playback.
     * A TX audio connection never grants PTT or a transmitter privilege. */
    bool capture_to_rx,tx_playback;
+   /* The two 16-kHz producers (rig capture and decoded transport) may
+    * independently fan out to network, serial and hardware playback.
+    * Capture monitor feeds the physical playback bus without keying PTT. */
+   bool talkback_to_codec,talkback_to_serial,capture_monitor;
 } rr_audio_route_state_t;
-/* Version-3 server routing: one executable policy and layout per rig.
+typedef enum {
+   RR_AUDIO_ROUTE_SOURCE_CAPTURE=0,
+   RR_AUDIO_ROUTE_SOURCE_TRANSPORT=1,
+   RR_AUDIO_ROUTE_SOURCE_COUNT=2
+} rr_audio_route_source_t;
+typedef enum {
+   RR_AUDIO_ROUTE_SINK_TRANSPORT=0,
+   RR_AUDIO_ROUTE_SINK_SERIAL=1,
+   RR_AUDIO_ROUTE_SINK_PLAYBACK=2,
+   RR_AUDIO_ROUTE_SINK_COUNT=3
+} rr_audio_route_sink_t;
+typedef struct {
+   bool enabled[RR_AUDIO_ROUTE_SOURCE_COUNT][RR_AUDIO_ROUTE_SINK_COUNT];
+   unsigned gain[RR_AUDIO_ROUTE_SINK_COUNT];
+} rr_audio_route_matrix_t;
+bool rr_audio_route_compile_matrix(const rr_audio_route_state_t *state,
+                                    rr_audio_route_matrix_t *out);
+bool rr_audio_route_matrix_connected(const rr_audio_route_matrix_t *plan,
+                                     rr_audio_route_source_t from,
+                                     rr_audio_route_sink_t to);
+/* Version-4 server routing: one executable policy and layout per rig.
  * Existing v1/v2 snapshots remain readable as shared defaults. */
 #define RR_AUDIO_ROUTE_MAX_RIGS 128u
 #define RR_AUDIO_ROUTE_RIG_BLOCKS 14u
