@@ -104,7 +104,18 @@ int main(void) {
    assert(rr_audio_route_matrix_connected(&matrix,
       RR_AUDIO_ROUTE_SOURCE_TRANSPORT,RR_AUDIO_ROUTE_SINK_TRANSPORT));
    rr_audio_graph_t *fabric=rr_audio_route_fabric_create_rate(&state,44100);
-   assert(fabric && rr_audio_graph_node_count(fabric)==9);
+   assert(fabric && rr_audio_graph_node_count(fabric)==10);
+   /* A modem's PCM OUT is simply another audio producer. It begins
+    * disconnected: a worker's output must never implicitly bypass a PTT
+    * gate or feed itself. The graph supports normal tee/fan-out. */
+   unsigned initial_links=rr_audio_graph_link_count(fabric);
+   assert(rr_audio_graph_add_link(fabric,"aux.pcm.out",
+      "transport.pcm.in",RR_AG_NORMAL));
+   assert(rr_audio_graph_add_link(fabric,"aux.pcm.out",
+      "playback.mix.16",RR_AG_NORMAL));
+   assert(rr_audio_graph_link_count(fabric)==initial_links+2);
+   assert(!rr_audio_graph_add_link(fabric,"playback.mix.16",
+      "aux.pcm.out",RR_AG_NORMAL));
    rr_audio_graph_free(fabric);
    assert(!rr_audio_route_fabric_create_rate(&state,32000));
    state.talkback_to_serial=true;
@@ -209,6 +220,19 @@ int main(void) {
    assert(!rr_audio_route_device_port_at(device_id,false,32000,&device_port));
    assert(!rr_audio_route_device_id("rig-uuid",true,device_id,6));
    assert(!rr_audio_route_device_id("",false,device_id,sizeof(device_id)));
+   rr_audio_route_port_descriptor_t generic_pcm;
+   assert(rr_audio_route_pcm_endpoint_port("modem.ttyMODEM0",16000,
+                                            false,&generic_pcm));
+   assert(!strcmp(generic_pcm.kind,"audio-endpoint"));
+   assert(!strcmp(generic_pcm.pin_id,"PCM_IN"));
+   assert(!generic_pcm.output && generic_pcm.rate_hz==16000);
+   assert(rr_audio_route_pcm_endpoint_port("modem.ttyMODEM0",16000,
+                                            true,&generic_pcm));
+   assert(!strcmp(generic_pcm.pin_id,"PCM_OUT"));
+   assert(generic_pcm.output &&
+          generic_pcm.multiplicity==RR_AUDIO_ROUTE_FANOUT_UNLIMITED);
+   assert(!rr_audio_route_pcm_endpoint_port("modem.ttyMODEM0",12345,
+                                             false,&generic_pcm));
    rr_audio_route_port_descriptor_t codec;
    assert(rr_audio_route_codec_port_at("rig-uuid.tx.codec",true,&codec));
    assert(!strcmp(codec.block_id,"rig-uuid.tx.codec"));
