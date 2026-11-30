@@ -63,6 +63,7 @@ void rrserver_script_shutdown(void);
 #include <rrserver/au.h>
 #include <rrserver/acl.h>
 #include <rrserver/media.direct.h>
+#include <rrserver/media.h>
 #include <rrserver/relay.h>
 #include <rrserver/maintenance.h>
 
