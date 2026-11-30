@@ -18,7 +18,7 @@ static const rr_icon_asset rr_icon_assets[]={
    {"disconnect", "<path d=\"M8 2v6m8-6v6M5 8h14v3a7 7 0 0 1-7 7v4M5 11a7 7 0 0 0 7 7\"/>"},
    {"recordings", "<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"4.5\" fill=\"black\"/>"},
    {"scripts", "<path d=\"M8 5l-6 7 6 7m8-14 6 7-6 7M14 3l-4 18\"/>"},
-   {"routing", "<rect x=\"2\" y=\"3\" width=\"6\" height=\"6\" rx=\"1\"/><rect x=\"16\" y=\"15\" width=\"6\" height=\"6\" rx=\"1\"/><path d=\"M8 6h5a3 3 0 0 1 3 3v3a3 3 0 0 0 3 3M5 9v7a2 2 0 0 0 2 2h9\"/>"},
+   {"routing", "<rect x=\"2\" y=\"9\" width=\"6\" height=\"6\" rx=\"1\"/><rect x=\"16\" y=\"2\" width=\"6\" height=\"7\" rx=\"1\"/><rect x=\"16\" y=\"15\" width=\"6\" height=\"7\" rx=\"1\"/><path d=\"M8 12h3q2 0 2-3V8q0-2 3-2M8 12h3q2 0 2 3v2q0 2 3 2\"/><path fill=\"black\" stroke=\"none\" d=\"M18 4v3l3-1.5zM18 17v3l3-1.5z\"/>"},
    {"admin", "<path d=\"M12 2l9 4v6c0 5-5 8-9 10-4-2-9-5-9-10V6zM8 12l3 3 5-6\"/>"},
    {"volume", "<path d=\"M3 9h4l5-5v16l-5-5H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14\"/>"},
    {"minimize", "<path d=\"M5 18h14\"/>"},
