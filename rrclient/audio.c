@@ -4995,13 +4995,14 @@ static void audio_control_request(const rr_event_message_t *message, void *unuse
             for(rx_route_t *route=rx_routes;route;route=route->next) {
                if (!strcmp(route->identity,source)) { valid=true;break; }
             }
+            if(!valid && audio_stream_engine(source)) { valid=true; }
             if(!valid && g_str_has_prefix(source,"soundboard.")) {
                unsigned slot=0;
                rr_soundboard_info_t board;
                valid=soundboard_port(source,&slot,NULL) && rr_soundboard_get(slot,&board);
             }
             if (!valid) {
-               Log(LOG_WARN,"audio.device","Unknown decoder or soundboard source for speaker patch: %s",source);
+               Log(LOG_WARN,"audio.device","Unknown PCM source for speaker patch: %s",source);
                g_free(enabled_key);break;
             }
             char *key=audio_device_route_key(ep,source);
