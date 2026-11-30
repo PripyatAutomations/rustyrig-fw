@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#ifndef RR_GTK_TOOLBAR_ICONS_H
+#define RR_GTK_TOOLBAR_ICONS_H
+#include <gtk/gtk.h>
+#include <string.h>
+typedef struct { const char *name,*svg; } rr_icon_asset;
+static const rr_icon_asset rr_icon_assets[]={
+   {"connect", "<path d=\"M9 15l6-6M8 17l-1 1a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0M12 17a4 4 0 0 0 6 0l5-5a4 4 0 0 0-6-6l-1 1\" transform=\"translate(1 1) scale(.91)\"/>"},
+   {"directory", "<circle cx=\"8\" cy=\"14\" r=\"5\"/><path d=\"m12 18 4 4M12 6a8 8 0 0 1 7 7M13 2a12 12 0 0 1 10 10\"/>"},
+   {"panels", "<rect x=\"3\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"14\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/>"},
+   {"settings", "<path d=\"M3 5h3m5 0h10M3 12h11m5 0h2M3 19h5m5 0h8\"/><circle cx=\"8.5\" cy=\"5\" r=\"2.5\"/><circle cx=\"16.5\" cy=\"12\" r=\"2.5\"/><circle cx=\"10.5\" cy=\"19\" r=\"2.5\"/>"},
+   {"favorites", "<path d=\"M4 22V3c7-5 9 5 16 0v12c-7 5-9-5-16 0\"/>"},
+   {"notifications", "<path d=\"M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 21h4\"/>"},
+   {"pending", "<path fill=\"black\" stroke=\"none\" d=\"M3 18h18l-2-5V9a7 7 0 0 0-14 0v4zM9 20h6a3 3 0 0 1-6 0\"/>"},
+   {"explorer", "<path d=\"M2 12h5l3-9 4 18 3-9h5\"/>"},
+   {"fullscreen", "<path d=\"M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6M3 3l6 6m12-6-6 6m6 12-6-6M3 21l6-6\"/>"},
+   {"help", "<path d=\"M12 5C9 2 5 2 2 3v16c4-1 7 0 10 2 3-2 6-3 10-2V3c-3-1-7-1-10 2v16\"/>"},
+   {"disconnect", "<path d=\"M8 2v6m8-6v6M5 8h14v3a7 7 0 0 1-7 7v4M5 11a7 7 0 0 0 7 7\"/>"},
+};
+/* Render SVG alpha in the current theme foreground, including state changes. */
+static gboolean rr_icon_draw(GtkWidget *w,cairo_t *cr,gpointer data) {
+   const char *name=data,*body=NULL;
+   for(guint i=0;i<G_N_ELEMENTS(rr_icon_assets);i++) {
+      if(!strcmp(name,rr_icon_assets[i].name)) { body=rr_icon_assets[i].svg; break; }
+   }
+   if(!body) { return FALSE; }
+   int width=gtk_widget_get_allocated_width(w),height=gtk_widget_get_allocated_height(w);
+   int size=MIN(width,height),scale=MAX(1,gtk_widget_get_scale_factor(w));
+   if(size<1) { return FALSE; }
+   int pixels=MIN(size*scale,512);
+   char *svg=g_strdup_printf("<svg xmlns='http://www.w3.org/2000/svg' width='%d' height='%d' viewBox='0 0 24 24'><g fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>%s</g></svg>",pixels,pixels,body);
+   GdkPixbufLoader *loader=gdk_pixbuf_loader_new_with_type("svg",NULL);
+   if(loader) {
+      gboolean ok=gdk_pixbuf_loader_write(loader,(const guchar *)svg,strlen(svg),NULL);
+      gboolean closed=gdk_pixbuf_loader_close(loader,NULL);
+      GdkPixbuf *pix=ok && closed?gdk_pixbuf_loader_get_pixbuf(loader):NULL;
+      if(pix) {
+         GdkRGBA color;
+         gtk_style_context_get_color(gtk_widget_get_style_context(w),gtk_widget_get_state_flags(w),&color);
+         cairo_save(cr);
+         cairo_translate(cr,(width-size)/2.,(height-size)/2.);
+         cairo_scale(cr,(double)size/pixels,(double)size/pixels);
+         gdk_cairo_set_source_pixbuf(cr,pix,0,0);
+         cairo_pattern_t *mask=cairo_pattern_reference(cairo_get_source(cr));
+         gdk_cairo_set_source_rgba(cr,&color);
+         cairo_mask(cr,mask);
+         cairo_pattern_destroy(mask);
+         cairo_restore(cr);
+      }
+      g_object_unref(loader);
+   }
+   g_free(svg);
+   return FALSE;
+}
+static inline GtkWidget *rr_icon_new(const char *name) {
+   GtkWidget *w=gtk_drawing_area_new();
+   gtk_widget_set_size_request(w,20,20);
+   g_signal_connect(w,"draw",G_CALLBACK(rr_icon_draw),(gpointer)name);
+   return w;
+}
+#endif
