@@ -16,12 +16,16 @@ typedef struct {
    double width,height; /* Custom note size; 0 retains legacy graph geometry. */
    gboolean sign, note; /* Notes are persistent signs without signal pins. */
    gboolean timer;     /* Timer is a control source, never a gate or PTT sink. */
-   guint timer_mode;   /* 0 duration, 1 delay, 2 repeat, 3 daily */
+   guint timer_mode;   /* 0 duration, 1 delay, 2 repeat, 3 daily, 4 dawn, 5 dusk */
    guint timer_ms;
    guint timer_seconds_of_day;
    guint timer_source; /* Ephemeral GLib source; never persisted. */
    guint timer_pulse_source;
    gint64 timer_last_day;
+   gint64 timer_last_solar_event;
+   gboolean timer_location_set;
+   double timer_latitude,timer_longitude;
+   gint timer_offset_seconds;
    char label[1024];
    uint32_t color; /* ON background, legacy key */
    uint32_t on_fg,off_fg,off_bg;
@@ -51,6 +55,9 @@ gate_view_t *rr_logic_add_timer(unsigned mode,guint milliseconds,
 gboolean rr_logic_timer_configure(const char *id,unsigned mode,guint milliseconds,
                                   unsigned seconds_of_day);
 gboolean rr_logic_timer_start(const char *id);
+gboolean rr_logic_timer_solar_configure(const char *id,gboolean location_set,
+                                        double latitude,double longitude,
+                                        gint offset_seconds);
 gboolean rr_logic_timer_stop(const char *id);
 gboolean rr_logic_note_set_text(const char *id,const char *text);
 gboolean rr_logic_note_resize(const char *id,double width,double height);
