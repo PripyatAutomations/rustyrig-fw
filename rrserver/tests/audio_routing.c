@@ -5,6 +5,19 @@
 #include "../audio.routing.h"
 
 static void selected_device_inventory(void) {
+   char *card_a=rr_audio_route_card_profile_key(
+      "alsa_card.usb-Test_Sound_Card");
+   char *card_a2=rr_audio_route_card_profile_key(
+      "alsa_card.usb-Test_Sound_Card");
+   char *card_b=rr_audio_route_card_profile_key(
+      "alsa_card.pci-0000_00_1f.3");
+   assert(card_a && card_a2 && card_b);
+   assert(!strcmp(card_a,card_a2) && strcmp(card_a,card_b));
+   assert(g_str_has_prefix(card_a,"audio.card-profile."));
+   assert(!rr_audio_route_card_profile_key(""));
+   g_free(card_a);
+   g_free(card_a2);
+   g_free(card_b);
    /* One primary speaker and two secondary speakers still means three
     * visible physical endpoints; the duplicate is never a fourth. */
    GPtrArray *items=rr_audio_route_devices_collect(
