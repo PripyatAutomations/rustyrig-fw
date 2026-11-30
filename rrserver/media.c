@@ -753,8 +753,11 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
          override_sink,sizeof(override_sink));
    /* Explicitly choosing a Pulse device in the patchbay opts that rig
     * into generated workers even when its legacy mode was configured. */
-   const bool generated=(requested_generated || device_override) &&
-      server_audio_use_engine;
+   unsigned saved_channels=0,saved_left=0,saved_right=1;
+   const bool layout_override=rrserver_audio_routing_playback_layout(
+      rr_server_rig_id(radio),&saved_channels,&saved_left,&saved_right);
+   const bool generated=(requested_generated || device_override ||
+                         layout_override) && server_audio_use_engine;
    if(requested_generated && !server_audio_use_engine) {
       Log(LOG_WARN,"routing","Rig %s: generated HQ Pulse/PipeWire pipeline "
           "requires audio.routing.use-engine=true; using legacy endpoints",
@@ -781,12 +784,12 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
     * Indices follow GStreamer canonical positions and are zero-based.
     * Invalid settings must fail closed rather than writing mismatched PCM
     * into a stereo fwdsp worker. */
-   const int requested_channels=rr_rig_config_get_int(alias,
-      "audio.playback-channels",2);
-   const int requested_left=rr_rig_config_get_int(alias,
-      "audio.playback-left-channel",0);
-   const int requested_right=rr_rig_config_get_int(alias,
-      "audio.playback-right-channel",1);
+   const int requested_channels=layout_override?(int)saved_channels:
+      rr_rig_config_get_int(alias,"audio.playback-channels",2);
+   const int requested_left=layout_override?(int)saved_left:
+      rr_rig_config_get_int(alias,"audio.playback-left-channel",0);
+   const int requested_right=layout_override?(int)saved_right:
+      rr_rig_config_get_int(alias,"audio.playback-right-channel",1);
    const bool layout_valid=(requested_channels==2 ||
       requested_channels==4 || requested_channels==6 ||
       requested_channels==8) && requested_left>=0 &&
