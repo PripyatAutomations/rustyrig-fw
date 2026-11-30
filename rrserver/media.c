@@ -213,6 +213,7 @@ static void server_codec_tx_pcm(rr_server_rig_t *radio,const void *pcm,
 typedef struct {
    rr_server_rig_t *radio;
    rr_audio_engine_t *engine;       /* RX 16k PCM bus; fwdsp codecs remain 16k */
+   rr_audio_engine_t *transport_mix; /* capture and ordinary 16k sources -> one fwdsp feed */
    rr_audio_engine_t *aux_mix;   /* ordinary 16k PCM consumer/mixer; modem adapter is one endpoint */
    rr_audio_engine_t *rx_hq;        /* Native-rate RX sound-card mixer */
    rr_audio_engine_t *tx_hq;        /* 16k TX sources -> native sound-card rate */
@@ -241,6 +242,18 @@ static unsigned server_audio_rate(rr_server_rig_t *radio) {
 /* The mixer renders stereo for client playback. Server encoders and serial
  * decoders consume mono, so fold identical routed channels at the one and
  * only 16 kHz output bus (no second resampling stage). */
+static void server_audio_transport_output(const int16_t *stereo,
+                                                size_t frames,void *userdata) {
+   rr_server_audio_host_t *host=userdata;
+   if(!host || !host->radio || !stereo || frames!=320) { return; }
+   int16_t mono[320];
+   for(size_t i=0;i<frames;i++) {
+      mono[i]=(int16_t)(((int32_t)stereo[i*2]+stereo[i*2+1])/2);
+   }
+   /* This is the existing fwdsp subscriber-aware encoder entry point.
+    * A source mixed here never keys TX or owns PTT. */
+   server_codec_tx_pcm(host->radio,mono,sizeof(mono),false);
+}
 static void server_audio_aux_output(const int16_t *stereo,
                                        size_t frames,void *userdata) {
    rr_server_audio_host_t *host=userdata;
@@ -291,8 +304,8 @@ static void server_audio_render(const int16_t *stereo,size_t frames,void *userda
     * fan-out stays in fwdsp's existing lazy subscriber-aware workers.
     * The auxiliary PCM consumer has a proper mix input; the virtual
     * modem worker is just one backend adapter for that typed endpoint. */
-   if(to_transport) {
-      server_codec_tx_pcm(host->radio,remote,sizeof(remote),false);
+   if(to_transport && host->transport_mix) {
+      rr_audio_engine_push(host->transport_mix,"capture.16",remote,frames);
    }
    if(to_serial && host->aux_mix) {
       rr_audio_engine_push(host->aux_mix,"capture.16",serial,frames);
@@ -344,6 +357,7 @@ static void server_audio_host_free(rr_server_audio_host_t *host) {
     * serial mixer and TX HQ. Each engine joins its callbacks on free. */
    if(host->rx_hq) { rr_audio_engine_free(host->rx_hq); }
    if(host->engine) { rr_audio_engine_free(host->engine); }
+   if(host->transport_mix) { rr_audio_engine_free(host->transport_mix); }
    if(host->aux_mix) { rr_audio_engine_free(host->aux_mix); }
    if(host->tx_hq) { rr_audio_engine_free(host->tx_hq); }
    if(host->sink_fd>=0) { close(host->sink_fd); }
@@ -368,6 +382,8 @@ static rr_server_audio_host_t *server_audio_host_get_locked(rr_server_rig_t *rad
       host->sink_fd=-1;
       g_mutex_init(&host->sink_lock);
       host->engine=rr_audio_engine_new(server_audio_render,host);
+      host->transport_mix=rr_audio_engine_new(
+         server_audio_transport_output,host);
       host->aux_mix=rr_audio_engine_new(server_audio_aux_output,host);
       host->rx_hq=rr_audio_engine_new_rate(host->hq_rate,
                                            server_audio_rx_hq_output,host);
@@ -382,7 +398,9 @@ static rr_server_audio_host_t *server_audio_host_get_locked(rr_server_rig_t *rad
       const rr_pcm_stream_format_t narrow={
          .sample_rate_hz=16000,.channels=1,.format=RR_PCM_S16LE
       };
-      if(!host->engine || !host->aux_mix || !host->rx_hq || !host->tx_hq ||
+      if(!host->engine || !host->transport_mix || !host->aux_mix ||
+         !host->rx_hq || !host->tx_hq ||
+         !rr_audio_engine_add_stream(host->transport_mix,"capture.16") ||
          !rr_audio_engine_add_stream(host->engine,"rig.rx") ||
          !rr_audio_engine_add_stream_format(host->engine,"rig.rx.hq",&downmix) ||
          !rr_audio_engine_add_stream(host->aux_mix,"capture.16") ||
@@ -392,6 +410,7 @@ static rr_server_audio_host_t *server_audio_host_get_locked(rr_server_rig_t *rad
          !rr_audio_engine_add_stream_format(host->tx_hq,"monitor.rx.16",&narrow) ||
          !rr_audio_engine_add_stream_format(host->tx_hq,"monitor.rx.hq",&capture) ||
          !rr_audio_engine_start(host->aux_mix) ||
+         !rr_audio_engine_start(host->transport_mix) ||
          !rr_audio_engine_start(host->tx_hq) ||
          !rr_audio_engine_start(host->engine) ||
          !rr_audio_engine_start(host->rx_hq)) {
