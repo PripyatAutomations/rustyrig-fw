@@ -213,6 +213,7 @@ static void server_codec_tx_pcm(rr_server_rig_t *radio,const void *pcm,
 typedef struct {
    rr_server_rig_t *radio;
    rr_audio_engine_t *engine;       /* RX 16k PCM bus; fwdsp codecs remain 16k */
+   rr_audio_engine_t *serial_mix;   /* one 16k sink for all admitted serial PCM producers */
    rr_audio_engine_t *rx_hq;        /* Native-rate RX sound-card mixer */
    rr_audio_engine_t *tx_hq;        /* 16k TX sources -> native sound-card rate */
    unsigned hq_rate;
@@ -240,6 +241,16 @@ static unsigned server_audio_rate(rr_server_rig_t *radio) {
 /* The mixer renders stereo for client playback. Server encoders and serial
  * decoders consume mono, so fold identical routed channels at the one and
  * only 16 kHz output bus (no second resampling stage). */
+static void server_audio_serial_output(const int16_t *stereo,
+                                       size_t frames,void *userdata) {
+   rr_server_audio_host_t *host=userdata;
+   if(!host || !host->radio || !stereo || frames!=320) { return; }
+   int16_t mono[320];
+   for(size_t i=0;i<frames;i++) {
+      mono[i]=(int16_t)(((int32_t)stereo[i*2]+stereo[i*2+1])/2);
+   }
+   rrserver_serial_rx_pcm(host->radio,mono,sizeof(mono));
+}
 static void server_audio_dispatch(rr_server_rig_t *radio,
                                    const void *samples,size_t len) {
    if(!radio || !samples || !len) { return; }
