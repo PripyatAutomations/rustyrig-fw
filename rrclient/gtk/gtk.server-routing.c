@@ -928,136 +928,138 @@ static void copy_graph(GtkButton *button,gpointer user) {
    g_free(value);
    set_status("Graph snapshot copied; no server state changed");
 }
-GtkWidget *gtk_server_routing_page(void) {
-   GtkWidget *page=gtk_box_new(GTK_ORIENTATION_VERTICAL,6);
-   gtk_container_set_border_width(GTK_CONTAINER(page),8);
-   GtkWidget *row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
-   GtkWidget *label=gtk_label_new("Server profile:");
-   server_entry=gtk_server_routing_server_selector();
-   gtk_entry_set_placeholder_text(GTK_ENTRY(gtk_bin_get_child(GTK_BIN(server_entry))),
-      "Select cluster server");
-   gtk_widget_set_hexpand(server_entry,TRUE);
-
+/* The legacy server control-graph snapshot is deliberately kept behind an
+ * Advanced dialog. It must not split the live audio graph or be mistaken for
+ * executing hardware control cables. */
+static void advanced_graph_open(GtkButton *button,gpointer user) {
+   (void)button;(void)user;
+   GtkWidget *dialog=gtk_dialog_new_with_buttons(
+      "Advanced server control graph (stored, not executing)",NULL,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Close",GTK_RESPONSE_CLOSE,NULL);
+   GtkWidget *area=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   gtk_widget_set_size_request(dialog,900,620);
+   GtkWidget *toolbar=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,5);
    GtkWidget *refresh=gtk_button_new_with_label("Refresh");
    GtkWidget *stage_button=gtk_button_new_with_label("Stage Client Graph");
-   GtkWidget *check=gtk_button_new_with_label("Validate");
-   save_button=gtk_button_new_with_label("Save to Server");
-   GtkWidget *copy=gtk_button_new_with_label("Copy");
-   GtkWidget *apply=gtk_button_new_with_label("Apply to Client");
+   GtkWidget *validate_button=gtk_button_new_with_label("Validate");
+   save_button=gtk_button_new_with_label("Save Control Graph");
+   GtkWidget *copy_button=gtk_button_new_with_label("Copy");
+   GtkWidget *apply_button=gtk_button_new_with_label("Apply to Client");
    gtk_widget_set_sensitive(save_button,FALSE);
-   gtk_box_pack_start(GTK_BOX(row),label,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(row),server_entry,TRUE,TRUE,0);
-   gtk_box_pack_start(GTK_BOX(row),refresh,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(row),stage_button,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(row),check,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(row),save_button,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(row),copy,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(row),apply,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(page),row,FALSE,FALSE,0);
-   /* Server-owned control graph is rendered independently of the local
-    * client evaluator. Changes appear in this preview before Save to Server. */
-   GtkWidget *control_frame=gtk_frame_new("General control routing — server snapshot preview (not executing)");
-   GtkWidget *control_scroll=gtk_scrolled_window_new(NULL,NULL);
-   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(control_scroll),
-                                  GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
-   gtk_widget_set_size_request(control_scroll,-1,220);
+   GtkWidget *buttons[]={
+      refresh,stage_button,validate_button,save_button,
+      copy_button,apply_button
+   };
+   for(guint i=0;i<G_N_ELEMENTS(buttons);i++) {
+      gtk_box_pack_start(GTK_BOX(toolbar),buttons[i],FALSE,FALSE,0);
+   }
+   gtk_box_pack_start(GTK_BOX(area),toolbar,FALSE,FALSE,0);
+   GtkWidget *notice=gtk_label_new(
+      "This is a stored control-graph snapshot, NOT a live PTT or hardware "
+      "output patch. The main Srv Routing canvas owns live PCM connections.");
+   gtk_label_set_line_wrap(GTK_LABEL(notice),TRUE);
+   gtk_label_set_xalign(GTK_LABEL(notice),0.);
+   gtk_box_pack_start(GTK_BOX(area),notice,FALSE,FALSE,3);
+   GtkWidget *preview_scroll=gtk_scrolled_window_new(NULL,NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(preview_scroll),
+      GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
+   gtk_widget_set_size_request(preview_scroll,-1,170);
    control_preview=gtk_drawing_area_new();
    gtk_widget_set_size_request(control_preview,740,280);
-   gtk_container_add(GTK_CONTAINER(control_scroll),control_preview);
-   gtk_container_add(GTK_CONTAINER(control_frame),control_scroll);
-   gtk_box_pack_start(GTK_BOX(page),control_frame,FALSE,FALSE,0);
-   g_signal_connect(control_preview,"draw",G_CALLBACK(control_preview_draw),NULL);
-   GtkWidget *audio_frame=gtk_frame_new("Server audio — active RX policy and endpoint inventory");
-   GtkWidget *audio_box=gtk_box_new(GTK_ORIENTATION_VERTICAL,5);
-   gtk_container_set_border_width(GTK_CONTAINER(audio_box),8);
-   gtk_container_add(GTK_CONTAINER(audio_frame),audio_box);
-   GtkWidget *audio_controls=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
-   GtkWidget *audio_refresh_button=gtk_button_new_with_label("Refresh Audio");
-   audio_save_button=gtk_button_new_with_label("Apply RX Routing");
-   audio_remote_check=gtk_check_button_new_with_label("Rig RX → remote listeners");
-   audio_serial_check=gtk_check_button_new_with_label("Rig RX → serial decoders");
-   audio_remote_gain=gtk_spin_button_new_with_range(0.,200.,5.);
-   audio_serial_gain=gtk_spin_button_new_with_range(0.,200.,5.);
-   gtk_spin_button_set_value(GTK_SPIN_BUTTON(audio_remote_gain),100.);
-   gtk_spin_button_set_value(GTK_SPIN_BUTTON(audio_serial_gain),100.);
-   audio_revision_label=gtk_label_new("Audio revision: —");
-   gtk_widget_set_sensitive(audio_remote_check,FALSE);
-   gtk_widget_set_sensitive(audio_serial_check,FALSE);
-   gtk_widget_set_sensitive(audio_remote_gain,FALSE);
-   gtk_widget_set_sensitive(audio_serial_gain,FALSE);
-   gtk_widget_set_sensitive(audio_save_button,FALSE);
-   gtk_box_pack_start(GTK_BOX(audio_controls),audio_refresh_button,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(audio_controls),audio_save_button,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(audio_controls),audio_remote_check,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(audio_controls),audio_serial_check,FALSE,FALSE,0);
-   gtk_box_pack_end(GTK_BOX(audio_controls),audio_revision_label,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(audio_box),audio_controls,FALSE,FALSE,0);
-   GtkWidget *gain_controls=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
-   gtk_box_pack_start(GTK_BOX(gain_controls),
-      gtk_label_new("Remote RX gain (%):"),FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(gain_controls),audio_remote_gain,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(gain_controls),
-      gtk_label_new("Serial RX gain (%):"),FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(gain_controls),audio_serial_gain,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(audio_box),gain_controls,FALSE,FALSE,0);
-   audio_canvas=gtk_drawing_area_new();
-   gtk_widget_set_size_request(audio_canvas,760,340);
-   /* Keep a tall multi-rig graph inside the page rather than forcing the
-    * routing editor and footer below the bottom of the application window. */
-   GtkWidget *audio_scroll=gtk_scrolled_window_new(NULL,NULL);
-   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(audio_scroll),
-                                  GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
-   gtk_widget_set_size_request(audio_scroll,-1,310);
-   gtk_container_add(GTK_CONTAINER(audio_scroll),audio_canvas);
-   gtk_box_pack_start(GTK_BOX(audio_box),audio_scroll,FALSE,FALSE,0);
-   audio_port_catalog=gtk_label_new("Server ports: not loaded");
-   gtk_label_set_xalign(GTK_LABEL(audio_port_catalog),0.);
-   gtk_label_set_line_wrap(GTK_LABEL(audio_port_catalog),TRUE);
-   gtk_box_pack_start(GTK_BOX(audio_box),audio_port_catalog,FALSE,FALSE,0);
-   audio_status=gtk_label_new("Select a server, then Refresh Audio");
-   gtk_label_set_xalign(GTK_LABEL(audio_status),0.);
-   gtk_box_pack_start(GTK_BOX(audio_box),audio_status,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(page),audio_frame,FALSE,FALSE,0);
-   g_signal_connect(audio_refresh_button,"clicked",G_CALLBACK(audio_fetch),NULL);
-   g_signal_connect(audio_save_button,"clicked",G_CALLBACK(audio_save),NULL);
-   g_signal_connect(audio_remote_check,"toggled",G_CALLBACK(audio_changed),NULL);
-   g_signal_connect(audio_serial_check,"toggled",G_CALLBACK(audio_changed),NULL);
-   g_signal_connect(audio_remote_gain,"value-changed",
-      G_CALLBACK(audio_gain_changed),NULL);
-   g_signal_connect(audio_serial_gain,"value-changed",
-      G_CALLBACK(audio_gain_changed),NULL);
-   g_signal_connect(audio_canvas,"draw",G_CALLBACK(audio_draw),NULL);
-   GtkWidget *notice=gtk_label_new(
-      "Server Routing (configuration stage): graph editing is versioned and "
-      "server-authorized. Saving does NOT connect physical outputs or key PTT.");
-   gtk_label_set_line_wrap(GTK_LABEL(notice),TRUE);
-   gtk_label_set_xalign(GTK_LABEL(notice),0.f);
-   gtk_box_pack_start(GTK_BOX(page),notice,FALSE,FALSE,0);
+   gtk_container_add(GTK_CONTAINER(preview_scroll),control_preview);
+   gtk_box_pack_start(GTK_BOX(area),preview_scroll,FALSE,FALSE,0);
    GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
    editor=gtk_text_view_new();
-   g_signal_connect(gtk_text_view_get_buffer(GTK_TEXT_VIEW(editor)),
-                    "changed",G_CALLBACK(preview_text_changed),NULL);
    gtk_text_view_set_monospace(GTK_TEXT_VIEW(editor),TRUE);
    gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(editor),GTK_WRAP_NONE);
    gtk_container_add(GTK_CONTAINER(scroll),editor);
-   gtk_widget_set_hexpand(scroll,TRUE);
    gtk_widget_set_vexpand(scroll,TRUE);
-   gtk_box_pack_start(GTK_BOX(page),scroll,TRUE,TRUE,0);
-   GtkWidget *footer=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
-   status=gtk_label_new("Choose a server and Refresh");
-   gtk_label_set_xalign(GTK_LABEL(status),0.f);
-   gtk_widget_set_hexpand(status,TRUE);
+   gtk_box_pack_start(GTK_BOX(area),scroll,TRUE,TRUE,0);
    revision_label=gtk_label_new("Revision: —");
-   gtk_box_pack_start(GTK_BOX(footer),status,TRUE,TRUE,0);
-   gtk_box_pack_end(GTK_BOX(footer),revision_label,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(page),footer,FALSE,FALSE,0);
-   g_signal_connect(server_entry,"changed",G_CALLBACK(server_changed),NULL);
+   gtk_box_pack_start(GTK_BOX(area),revision_label,FALSE,FALSE,0);
+   g_signal_connect(control_preview,"draw",G_CALLBACK(control_preview_draw),NULL);
+   g_signal_connect(gtk_text_view_get_buffer(GTK_TEXT_VIEW(editor)),
+      "changed",G_CALLBACK(preview_text_changed),NULL);
    g_signal_connect(refresh,"clicked",G_CALLBACK(fetch),NULL);
    g_signal_connect(stage_button,"clicked",G_CALLBACK(stage),NULL);
-   g_signal_connect(check,"clicked",G_CALLBACK(validate),NULL);
+   g_signal_connect(validate_button,"clicked",G_CALLBACK(validate),NULL);
    g_signal_connect(save_button,"clicked",G_CALLBACK(store),NULL);
-   g_signal_connect(copy,"clicked",G_CALLBACK(copy_graph),NULL);
-   g_signal_connect(apply,"clicked",G_CALLBACK(apply_client),NULL);
+   g_signal_connect(copy_button,"clicked",G_CALLBACK(copy_graph),NULL);
+   g_signal_connect(apply_button,"clicked",G_CALLBACK(apply_client),NULL);
+   gtk_widget_show_all(dialog);
+   fetch(NULL,NULL);
+   gtk_dialog_run(GTK_DIALOG(dialog));
+   gtk_widget_destroy(dialog);
+   editor=control_preview=save_button=revision_label=NULL;
+   requested_profile[0]=0;
+   loaded=may_edit=FALSE;
+}
+
+GtkWidget *gtk_server_routing_page(void) {
+   GtkWidget *page=gtk_box_new(GTK_ORIENTATION_VERTICAL,4);
+   gtk_container_set_border_width(GTK_CONTAINER(page),5);
+   GtkWidget *toolbar=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
+   server_entry=gtk_server_routing_server_selector();
+   gtk_entry_set_placeholder_text(GTK_ENTRY(
+      gtk_bin_get_child(GTK_BIN(server_entry))),"Select server");
+   gtk_widget_set_hexpand(server_entry,TRUE);
+   GtkWidget *refresh=gtk_button_new_with_label("Refresh");
+   audio_save_button=gtk_button_new_with_label("Apply Routing");
+   GtkWidget *advanced=gtk_button_new_with_label("Advanced…");
+   gtk_widget_set_sensitive(audio_save_button,FALSE);
+   GtkWidget *zoom_label=gtk_label_new("Zoom:");
+   GtkWidget *zoom=gtk_scale_new_with_range(
+      GTK_ORIENTATION_HORIZONTAL,.50,2.,.10);
+   gtk_scale_set_draw_value(GTK_SCALE(zoom),FALSE);
+   gtk_range_set_value(GTK_RANGE(zoom),audio_zoom);
+   gtk_widget_set_size_request(zoom,110,-1);
+   gtk_box_pack_start(GTK_BOX(toolbar),gtk_label_new("Server:"),FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(toolbar),server_entry,TRUE,TRUE,0);
+   gtk_box_pack_start(GTK_BOX(toolbar),refresh,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(toolbar),audio_save_button,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(toolbar),advanced,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(toolbar),zoom_label,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(toolbar),zoom,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(page),toolbar,FALSE,FALSE,0);
+   /* One scrollable canvas, exactly as in local Routing. All block positions
+    * and supported PCM cables belong to the staged server graph snapshot. */
+   GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
+      GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
+   gtk_widget_set_hexpand(scroll,TRUE);
+   gtk_widget_set_vexpand(scroll,TRUE);
+   audio_canvas=gtk_drawing_area_new();
+   gtk_widget_set_can_focus(audio_canvas,TRUE);
+   gtk_widget_add_events(audio_canvas,
+      GDK_BUTTON_PRESS_MASK|GDK_BUTTON_RELEASE_MASK|
+      GDK_POINTER_MOTION_MASK);
+   gtk_container_add(GTK_CONTAINER(scroll),audio_canvas);
+   gtk_box_pack_start(GTK_BOX(page),scroll,TRUE,TRUE,0);
+   audio_size_canvas();
+   GtkWidget *footer=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
+   audio_status=gtk_label_new(
+      "Select a server and Refresh. Drag PCM pins to connect, Ctrl-drag to disconnect; double-click gain.");
+   status=gtk_label_new("");
+   audio_revision_label=gtk_label_new("Revision: —");
+   gtk_label_set_xalign(GTK_LABEL(audio_status),0.);
+   gtk_label_set_ellipsize(GTK_LABEL(audio_status),PANGO_ELLIPSIZE_END);
+   gtk_widget_set_hexpand(audio_status,TRUE);
+   gtk_box_pack_start(GTK_BOX(footer),audio_status,TRUE,TRUE,0);
+   gtk_box_pack_end(GTK_BOX(footer),audio_revision_label,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(page),footer,FALSE,FALSE,0);
+   g_signal_connect(server_entry,"changed",G_CALLBACK(server_changed),NULL);
+   g_signal_connect(refresh,"clicked",G_CALLBACK(audio_fetch),NULL);
+   g_signal_connect(audio_save_button,"clicked",G_CALLBACK(audio_save),NULL);
+   g_signal_connect(advanced,"clicked",G_CALLBACK(advanced_graph_open),NULL);
+   g_signal_connect(zoom,"value-changed",G_CALLBACK(audio_zoom_changed),NULL);
+   g_signal_connect(audio_canvas,"draw",G_CALLBACK(audio_draw),NULL);
+   g_signal_connect(audio_canvas,"button-press-event",
+      G_CALLBACK(audio_canvas_press),NULL);
+   g_signal_connect(audio_canvas,"motion-notify-event",
+      G_CALLBACK(audio_canvas_motion),NULL);
+   g_signal_connect(audio_canvas,"button-release-event",
+      G_CALLBACK(audio_canvas_release),NULL);
    return page;
 }
 gboolean gtk_server_routing_result(const char *table,const char *action,
