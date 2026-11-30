@@ -1577,8 +1577,8 @@ static bool rr_server_audio_rig_describe(rr_server_rig_t *radio,void *userdata) 
          dict_add(device_row,"name",dev->name);
          dict_add(device_row,"direction",dev->capture?"capture":"playback");
          dict_add(device_row,"primary",dev->primary?"true":"false");
-         dict_add(device_row,"runtime_attached",
-            dev->primary?"true":"false");
+         /* Primary designation is a compatibility identity, NOT proof
+          * a physical worker is currently open or flowing PCM. */
          rrserver_admin_send(ctx->client,
             "server-audio-routing","selected-device",device_row);
          dict_free(device_row);
