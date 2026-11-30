@@ -69,6 +69,10 @@ rr_audio_engine_t *rr_audio_engine_new_rate(uint32_t sample_rate_hz, rr_audio_ou
 uint32_t rr_audio_engine_sample_rate(const rr_audio_engine_t *engine);
 
 /* Independent pre-gain tap; receives routed/mixed PCM before L/R listening gain. */
+/* Default: idle mixers do not call their sink (important for fwdsp codecs).
+ * Enable only for continuous-clock playback devices that need zero PCM
+ * during silence. Does not change the pre-gain analysis tap. */
+void rr_audio_engine_set_idle_output(rr_audio_engine_t *engine,bool enabled);
 void rr_audio_engine_set_pre_gain_tap(rr_audio_engine_t *engine, rr_audio_output_fn tap, void *user);
 bool rr_audio_engine_start(rr_audio_engine_t *engine);
 void rr_audio_engine_stop(rr_audio_engine_t *engine);
