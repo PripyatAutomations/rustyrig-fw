@@ -41,7 +41,61 @@ static void reject_replace(const char *old,const char *replacement) {
    g_key_file_unref(k);
 }
 
+static void timer_snapshots(void) {
+   GKeyFile *k=g_key_file_new();
+   g_key_file_set_integer(k,"control","version",2);
+   g_key_file_set_integer(k,"control","gates",2);
+   g_key_file_set_integer(k,"control","wires",1);
+   g_key_file_set_integer(k,"control","serial",2);
+   g_key_file_set_string(k,"gate.0","id","timer.1");
+   g_key_file_set_string(k,"gate.0","kind","TIMER");
+   g_key_file_set_integer(k,"gate.0","inputs",0);
+   g_key_file_set_double(k,"gate.0","x",10.);
+   g_key_file_set_double(k,"gate.0","y",20.);
+   g_key_file_set_integer(k,"gate.0","timer_mode",0);
+   g_key_file_set_integer(k,"gate.0","timer_ms",1500);
+   g_key_file_set_integer(k,"gate.0","timer_seconds_of_day",43200);
+   g_key_file_set_string(k,"gate.1","id","gate.2");
+   g_key_file_set_string(k,"gate.1","kind","AND");
+   g_key_file_set_integer(k,"gate.1","inputs",2);
+   g_key_file_set_double(k,"gate.1","x",200.);
+   g_key_file_set_double(k,"gate.1","y",20.);
+   g_key_file_set_string(k,"wire.0","from","timer.1");
+   g_key_file_set_string(k,"wire.0","from_port","out_a");
+   g_key_file_set_string(k,"wire.0","to","gate.2");
+   g_key_file_set_string(k,"wire.0","to_port","in_a");
+   for(int mode=0;mode<=5;mode++) {
+      g_key_file_set_integer(k,"gate.0","timer_mode",mode);
+      gchar *snapshot=g_key_file_to_data(k,NULL,NULL);
+      assert(rr_control_graph_text_validate(snapshot,NULL));
+      g_free(snapshot);
+   }
+   g_key_file_set_integer(k,"gate.0","timer_mode",6);
+   gchar *snapshot=g_key_file_to_data(k,NULL,NULL);
+   assert(!rr_control_graph_text_validate(snapshot,NULL));
+   g_free(snapshot);
+   g_key_file_set_integer(k,"gate.0","timer_mode",4);
+   g_key_file_set_boolean(k,"gate.0","timer_location_set",TRUE);
+   g_key_file_set_double(k,"gate.0","timer_latitude",38.5);
+   g_key_file_set_double(k,"gate.0","timer_longitude",-81.6);
+   g_key_file_set_integer(k,"gate.0","timer_offset_seconds",-900);
+   snapshot=g_key_file_to_data(k,NULL,NULL);
+   assert(rr_control_graph_text_validate(snapshot,NULL));
+   g_free(snapshot);
+   g_key_file_set_double(k,"gate.0","timer_latitude",91.);
+   snapshot=g_key_file_to_data(k,NULL,NULL);
+   assert(!rr_control_graph_text_validate(snapshot,NULL));
+   g_free(snapshot);
+   g_key_file_set_double(k,"gate.0","timer_latitude",38.5);
+   g_key_file_set_integer(k,"gate.0","timer_offset_seconds",90000);
+   snapshot=g_key_file_to_data(k,NULL,NULL);
+   assert(!rr_control_graph_text_validate(snapshot,NULL));
+   g_free(snapshot);
+   g_key_file_unref(k);
+}
+
 int main(void) {
+   timer_snapshots();
    char *why=NULL;
    assert(rr_control_graph_text_validate(valid,&why));
    assert(!why);
@@ -54,6 +108,6 @@ int main(void) {
    reject_replace("to_port","in_c");
    assert(!rr_control_graph_text_validate("[control]\nversion=2\ngates=33\nwires=0\nserial=0\n",&why));
    g_free(why);
-   puts("PASS: v2 named ports, legacy rejection, direction, bad pins, cycles and bounds");
+   puts("PASS: v2 graph ports, timer blocks, solar bounds and cycle validation");
    return 0;
 }
