@@ -76,6 +76,17 @@ int main(void) {
    assert(state.remote_gain_percent==100 && state.serial_gain_percent==100);
    assert(state.remote_rx && !state.serial_rx);
    assert(rrserver_audio_routing_apply(rrserver_audio_routing_default()));
+   char snapshot[256];
+   assert(rr_audio_route_format(&state,snapshot,sizeof(snapshot)));
+   rrserver_audio_route_t roundtrip={0};
+   assert(rr_audio_route_parse(snapshot,&roundtrip,error,sizeof(error)));
+   assert(roundtrip.remote_rx==state.remote_rx &&
+      roundtrip.serial_rx==state.serial_rx);
+   assert(roundtrip.remote_gain_percent==state.remote_gain_percent &&
+      roundtrip.serial_gain_percent==state.serial_gain_percent);
+   assert(!rr_audio_route_format(&state,snapshot,12));
+   state.remote_gain_percent=201;
+   assert(!rr_audio_route_format(&state,snapshot,sizeof(snapshot)));
    puts("PASS: server audio route validation, atomic RX edge apply, TX rejection");
    return 0;
 }

@@ -555,6 +555,7 @@ done:
    return rc;
 }
 
+extern void rrserver_media_audio_routing_init(void); /* media.c */
 int main(int argc, char **argv) {
    // save for restarting later
    my_argc = argc;
@@ -998,6 +999,11 @@ int main(int argc, char **argv) {
    if (!rrserver_receiver_directory_init()) {
       Log(LOG_WARN, "receiver.directory", "Server receiver directory unavailable; local SDR control continues");
    }
+
+   /* Restore server-owned routing independently of fwdsp availability.
+    * Authorized clients can inspect/reconfigure a headless server even if
+    * no capture device or DSP worker is available yet. */
+   rrserver_media_audio_routing_init();
 
    // Network connectivity
    show_network_info();

@@ -230,7 +230,7 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
    return !source_ok || !sink_ok;
 }
 
-bool rrserver_media_audio_init(void) {
+void rrserver_media_audio_routing_init(void) {
    bool automatic=cfg_get_bool("audio.routing.auto");
    rrserver_audio_load_result_t result=rrserver_audio_routing_load(automatic);
    if(result==RR_SRV_AUDIO_ROUTE_INVALID ||
@@ -243,6 +243,9 @@ bool rrserver_media_audio_init(void) {
           result==RR_SRV_AUDIO_ROUTE_SAVED?"restored from SQLite":
           automatic?"automatic first-boot RX routing":"manual first-boot RX routing");
    }
+}
+
+bool rrserver_media_audio_init(void) {
    return rig.rigs && !rr_rig_registry_foreach(rig.rigs,start_rig_audio,NULL);
 }
 
