@@ -35,6 +35,10 @@ bool rr_audio_route_port_at(unsigned index,const rr_audio_route_state_t *state,
 /* A rig exists on the server, never inside a normal local client graph.
  * These are descriptive capabilities; only explicitly wired PCM routes run.
  * The host supplies stable rig UUID/alias and configured endpoint presence. */
+/* The rig patchbay block itself is control-only. PCM lives on codec,
+ * mixer and generic device blocks. Keep the legacy capability inventory
+ * below for wire-protocol compatibility with existing administrators. */
+unsigned rr_audio_route_rig_control_port_count(void);
 unsigned rr_audio_route_rig_port_count(bool has_rx,bool has_tx);
 bool rr_audio_route_rig_port_at(const char *rig_id,unsigned index,
                                 bool has_rx,bool has_tx,
