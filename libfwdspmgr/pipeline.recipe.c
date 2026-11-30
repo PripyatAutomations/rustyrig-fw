@@ -42,7 +42,13 @@ char *rr_pipeline_recipe_compile(const rr_pipeline_recipe_t *recipe) {
    const bool capture_hq = recipe->endpoint == RR_PIPELINE_CAPTURE_STEREO;
    const bool capture = capture_mono || capture_hq;
 
-   if (!capture && recipe->endpoint != RR_PIPELINE_PLAYBACK_STEREO) {
+   const bool multichannel=recipe->endpoint==RR_PIPELINE_PLAYBACK_MULTICHANNEL;
+   if (!capture && recipe->endpoint != RR_PIPELINE_PLAYBACK_STEREO &&
+       !multichannel) {
+      return NULL;
+   }
+   if(multichannel && recipe->channels!=4 && recipe->channels!=6 &&
+      recipe->channels!=8) {
       return NULL;
    }
 
@@ -66,6 +72,22 @@ char *rr_pipeline_recipe_compile(const rr_pipeline_recipe_t *recipe) {
          "queue max-size-buffers=8 max-size-time=100000000 leaky=downstream ! "
          "appsink name=processor-sink emit-signals=false sync=false max-buffers=5 drop=true",
          device,recipe->pcm_rate_hz,capture_hq?2u:1u);
+   } else if(multichannel) {
+      /* Canonical GStreamer channel positions, pinned on BOTH sides of the
+       * converter: FL FR RL RR (4), FL FR FC LFE RL RR (6), and
+       * FL FR FC LFE RL RR SL SR (8). Do not fold independent sources
+       * into stereo before they reach the physical sound card. */
+      const char *mask=recipe->channels==4?"0x33":
+                       recipe->channels==6?"0x3f":"0xff";
+      description=g_strdup_printf(
+         "appsrc name=processor-src is-live=true format=time do-timestamp=true "
+         "caps=audio/x-raw,format=S16LE,rate=%u,channels=%u,channel-mask=(bitmask)%s,layout=interleaved ! "
+         "queue max-size-buffers=8 max-size-time=100000000 leaky=downstream ! "
+         "volume name=processor-vol ! audioconvert ! audioresample ! "
+         "capsfilter name=processor-device-caps caps=audio/x-raw,rate=%u,channels=%u,channel-mask=(bitmask)%s ! "
+         "pulsesink %s name=processor-speaker client-name=rustyrig-playback sync=false",
+         recipe->pcm_rate_hz,recipe->channels,mask,
+         recipe->device_rate_hz,recipe->channels,mask,device);
    } else {
       description = g_strdup_printf("appsrc name=processor-src is-live=true format=time do-timestamp=true "
          "caps=audio/x-raw,format=S16LE,rate=%u,channels=2,layout=interleaved ! "
