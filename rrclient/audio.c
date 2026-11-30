@@ -4773,6 +4773,15 @@ static void audio_devices_apply_core(const rr_event_message_t *message,void *unu
          }
       }
       audio_extra_stop();
+      /* Hardware profile changes may replace Pulse sink/source identities.
+       * The old workers are stopped before the restored profile takes effect. */
+      unsigned changed=0,failed=0;
+      rr_audio_pulse_restore_profiles(cfg_get,&changed,&failed);
+      if(changed || failed) {
+         Log(failed?LOG_WARN:LOG_INFO,"audio.device",
+            "Pulse card profiles on Apply: %u changed, %u failed",
+            changed,failed);
+      }
       if (primary_capture_running) {
          fwdsp_processor_stop("src.client.dsp0");
          primary_capture_running=false;
@@ -5392,6 +5401,17 @@ bool audio_init(void) {
       return true;
    }
 
+   /* Apply saved physical card configurations before opening the first
+    * capture/playback worker. The active channel map is rediscovered by
+    * libpulse; a requested surround mode is not assumed to have succeeded. */
+   unsigned profiles_changed=0,profiles_failed=0;
+   rr_audio_pulse_restore_profiles(cfg_get,
+      &profiles_changed,&profiles_failed);
+   if(profiles_changed || profiles_failed) {
+      Log(profiles_failed?LOG_WARN:LOG_INFO,"audio.device",
+         "Pulse card profiles on startup: %u changed, %u failed",
+         profiles_changed,profiles_failed);
+   }
    bool mic_ok = audio_client_capture_start();
    bool speaker_ok = audio_client_playback_start();
    audio_extra_start();
