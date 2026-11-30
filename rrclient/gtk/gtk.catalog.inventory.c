@@ -209,7 +209,7 @@ void resource_render_row(resource_branch *branch, const char *text, gboolean dir
             !strcmp(dict_get(row, "inventory.codec", ""), "nmea") || g_str_has_suffix(name, ".gps.rx") || g_str_has_suffix(name, ".nmea.rx")));
 
    if (gps_stream || !strcmp(kind, "performance-stat") || !strcmp(kind, "room") || !strcmp(kind, "control") || !strcmp(kind, "rig-control") ||
-      !strcmp(kind, "file") || !strcmp(kind, "share") || !strcmp(kind, "serial")) {
+      !strcmp(kind, "file") || !strcmp(kind, "share") || !strcmp(kind, "serial") || !strcmp(kind,"audio-graph")) {
       char *parent_kind = NULL;
       gtk_tree_model_get(GTK_TREE_MODEL(browser->store), parent_iter, KIND, &parent_kind, -1);
       const char *folder = !strcmp(kind, "performance-stat") ? "Statistics / Performance" :

@@ -1445,13 +1445,14 @@ static void handle_script_admin(rrconn_t *client,dict *request,const char *actio
  * The configuration is intentionally INERT: no script, audio patch or PTT
  * output is applied by receiving, editing or saving a workspace snapshot. */
 static void admin_routing_config(rrconn_t *client,dict *request,const char *action) {
-   if(!admin_actor_has_priv(client,"admin|owner|superadmin")) {
-      ws_send_error(client,"Server Routing requires administration privilege");
-      return;
-   }
    const gboolean audio=!strncmp(action,"audio-routing-",14);
    const gboolean write=!strcmp(action,"routing-put") ||
       !strcmp(action,"audio-routing-put");
+   if((!audio || write) &&
+      !admin_actor_has_priv(client,"admin|owner|superadmin")) {
+      ws_send_error(client,"Server Routing requires administration privilege");
+      return;
+   }
    const char *graph_name=audio?"audio":"default";
    const gboolean editable=admin_actor_has_priv(client,"owner|superadmin");
    if(write && !editable) {

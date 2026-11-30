@@ -17,6 +17,7 @@
 #include <rrserver/bridge.access.h>
 #include <rrserver/discovery.h>
 #include <rrserver/performance.h>
+#include "audio.routing.h"
 #include <rrserver/gps.h>
 #include <rrserver/database.h>
 #include <rrserver/platform.controls.h>
@@ -926,6 +927,68 @@ static bool inventory_node_control(const rr_platform_control_state_t *state, voi
    return false;
 }
 
+/* Published as ordinary read-only inventory. The client is not allowed to
+ * infer hidden server devices or obtain edit authority from these rows. */
+static void inventory_audio_patchbay(object_send_t *ctx) {
+   const char *site=rr_rig_registry_node(rig.rigs);
+   if(!site || !*site) { return; }
+   char graph_id[256];
+   g_snprintf(graph_id,sizeof(graph_id),"%s:audio-routing",site);
+   dict *graph=rr_inventory_row(ctx->request,1,"audio-graph",
+                                "Server Audio Routing",graph_id);
+   if(graph) {
+      dict_add(graph,"inventory.parent",site);
+      dict_add(graph,"inventory.access","read-only");
+      dict_add(graph,"inventory.description",
+               "Server-owned RX routing; editing requires owner or superadmin");
+      rr_inventory_send(ctx->client,graph);
+   }
+   rrserver_audio_route_t state=rrserver_audio_routing_current();
+   const struct {const char *id,*label;bool enabled;unsigned gain;} blocks[]={
+      {"rig.rx","Rig RX capture",true,100},
+      {"gain.remote","Remote RX gain",state.remote_rx,state.remote_gain_percent},
+      {"remote.rx","Remote RX encoders",state.remote_rx,100},
+      {"gain.serial","Serial RX gain",state.serial_rx,state.serial_gain_percent},
+      {"serial.rx","Serial RX decoders",state.serial_rx,100}
+   };
+   for(unsigned i=0;i<G_N_ELEMENTS(blocks);i++) {
+      char block_id[320];
+      g_snprintf(block_id,sizeof(block_id),"%s:%s",graph_id,blocks[i].id);
+      dict *block=rr_inventory_row(ctx->request,2,"audio-block",
+                                   blocks[i].label,block_id);
+      if(!block) { continue; }
+      dict_add(block,"inventory.parent",graph_id);
+      dict_add(block,"inventory.service",blocks[i].id);
+      dict_add(block,"inventory.access","read-only");
+      dict_add(block,"inventory.state",blocks[i].enabled?"connected":"disconnected");
+      char description[120];
+      g_snprintf(description,sizeof(description),
+                 "RX PCM; gain %u%%; state is maintained on rrserver",blocks[i].gain);
+      dict_add(block,"inventory.description",description);
+      rr_inventory_send(ctx->client,block);
+      for(unsigned p=0;p<rrserver_audio_routing_port_count();p++) {
+         rrserver_audio_port_descriptor_t descriptor;
+         if(!rrserver_audio_routing_port_at(p,&descriptor) ||
+            strcmp(descriptor.block_id,blocks[i].id)) { continue; }
+         char name[128];
+         g_snprintf(name,sizeof(name),"%s (%s %s)",
+                    descriptor.pin_id,descriptor.output?"out":"in",
+                    descriptor.signal==RR_SRV_PORT_PCM?"PCM":
+                    descriptor.signal==RR_SRV_PORT_BOOLEAN?"Boolean":"Numeric");
+         dict *pin=rr_inventory_row(ctx->request,3,"audio-pin",name,NULL);
+         if(!pin) { continue; }
+         dict_add(pin,"inventory.parent",block_id);
+         dict_add(pin,"inventory.access","read-only");
+         dict_add(pin,"inventory.service",descriptor.pin_id);
+         g_snprintf(description,sizeof(description),
+                    "%s; fanout %u; %s",
+                    descriptor.unit,descriptor.multiplicity,
+                    descriptor.current_valid?"live value available":"not sampled");
+         dict_add(pin,"inventory.description",description);
+         rr_inventory_send(ctx->client,pin);
+      }
+   }
+}
 static void inventory(rrconn_t *client, const char *id) {
    inventory_delivery_t *delivery = g_new0(inventory_delivery_t, 1);
    delivery->client = client;
@@ -947,6 +1010,7 @@ static void inventory(rrconn_t *client, const char *id) {
    rrserver_platform_control_foreach(inventory_node_control, &ctx);
    inventory_rooms(&ctx, NULL);
    inventory_services(&ctx, "station", 1);
+   inventory_audio_patchbay(&ctx);
    rrserver_performance_collect(inventory_local_performance, &ctx);
    inventory_media(&ctx, "", 1);
    rr_rig_registry_foreach(rig.rigs, inventory_rig, &ctx);
