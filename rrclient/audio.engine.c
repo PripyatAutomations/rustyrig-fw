@@ -14,7 +14,7 @@ bool rr_audio_channels_mix_s16(int16_t *output,size_t frames,
                                size_t edge_count) {
    if(!output || !sink_channels ||
       sink_channels>RR_AUDIO_MAX_DEVICE_CHANNELS ||
-      (edge_count && !edges) || edge_count>64 ||
+      (edge_count && !edges) ||
       frames>SIZE_MAX/(sink_channels*sizeof(int16_t))) {
       return false;
    }
