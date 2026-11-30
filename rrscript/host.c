@@ -393,6 +393,42 @@ static rrs_value_t *native_script_http(rrs_vm_t *vm,int argc,const rrs_value_t *
    return value;
 }
 
+/* UTC solar rise/set for the specified calendar date. Calculation is
+ * intentionally independent of the host timezone; local wall-clock events
+ * are handled separately by the timer graph. */
+bool rrscript_timer_solar_utc(int64_t day_utc,double latitude,double longitude,
+                              bool sunrise,int64_t *event_unix) {
+   if(!event_unix || !isfinite(latitude) || !isfinite(longitude) ||
+      latitude < -90. || latitude > 90. ||
+      longitude < -180. || longitude > 180.) { return false; }
+   const double radians=G_PI/180.;
+   int64_t midnight=day_utc-day_utc%86400;
+   if(day_utc<0 && day_utc%86400) { midnight-=86400; }
+   GDateTime *date=g_date_time_new_from_unix_utc(midnight);
+   if(!date) { return false; }
+   double n=(double)g_date_time_get_day_of_year(date);
+   g_date_time_unref(date);
+   double lng_hour=longitude/15.;
+   double t=n+((sunrise?6.:18.)-lng_hour)/24.;
+   double m=.9856*t-3.289;
+   double l=fmod(m+1.916*sin(m*radians)+.020*sin(2.*m*radians)+282.634,360.);
+   if(l<0.) { l+=360.; }
+   double ra=fmod(atan(.91764*tan(l*radians))/radians+360.,360.);
+   ra+=floor(l/90.)*90.-floor(ra/90.)*90.;
+   ra/=15.;
+   double sin_dec=.39782*sin(l*radians);
+   double cos_dec=sqrt(1.-sin_dec*sin_dec);
+   double denominator=cos_dec*cos(latitude*radians);
+   if(fabs(denominator)<1e-12) { return false; }
+   double cos_h=(cos(90.833*radians)-sin_dec*sin(latitude*radians))/
+                denominator;
+   if(cos_h>1. || cos_h< -1.) { return false; }
+   double h=(sunrise?360.-acos(cos_h)/radians:acos(cos_h)/radians)/15.;
+   double utc_hours=fmod(h+ra-.06571*t-6.622-lng_hour,24.);
+   if(utc_hours<0.) { utc_hours+=24.; }
+   *event_unix=midnight+(int64_t)llround(utc_hours*3600.);
+   return true;
+}
 guint rrscript_timer_schedule(guint milliseconds,bool repeat,
                               GSourceFunc fire,gpointer user,
                               GDestroyNotify destroy) {
