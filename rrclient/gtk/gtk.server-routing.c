@@ -286,6 +286,51 @@ static gboolean audio_modem_position(guint modem_index,double *x,double *y,
    }
    return FALSE;
 }
+static gboolean audio_modem_link_edit(guint modem_index,guint destination,
+                                      gboolean enable) {
+   if(!audio_loaded || !audio_editable || !audio_document ||
+      !audio_modems || modem_index>=audio_modems->len ||
+      (destination!=SB_GAIN_CODEC && destination!=SB_TX_16)) {
+      return FALSE;
+   }
+   const rr_server_audio_modem_view_t *worker=
+      g_ptr_array_index(audio_modems,modem_index);
+   if(!worker->online || !worker->pcm_output) { return FALSE; }
+   double x,y;
+   guint rig_index=0;
+   if(!audio_modem_position(modem_index,&x,&y,&rig_index)) { return FALSE; }
+   const rr_server_audio_rig_view_t *rig=
+      g_ptr_array_index(audio_rigs,rig_index);
+   if(destination==SB_TX_16 && !rig->has_tx) { return FALSE; }
+   const unsigned previous_count=audio_document->modem_count;
+   rr_audio_route_modem_t *override=rr_audio_route_document_modem(
+      audio_document,rig->id,worker->name,true);
+   if(!override) { return FALSE; }
+   const bool old_network=override->network;
+   const bool old_playback=override->playback;
+   if(destination==SB_GAIN_CODEC) {
+      override->network=enable;
+   } else {
+      override->playback=enable;
+   }
+   rr_audio_route_state_t state=audio_rig_state(rig->id);
+   state.aux_to_transport=override->network;
+   state.aux_to_playback=override->playback;
+   rr_audio_route_matrix_t matrix;
+   if(!rr_audio_route_compile_matrix(&state,&matrix)) {
+      override->network=old_network;
+      override->playback=old_playback;
+      audio_document->modem_count=previous_count;
+      return FALSE;
+   }
+   audio_dirty=TRUE;
+   gtk_widget_queue_draw(audio_canvas);
+   if(audio_status) {
+      gtk_label_set_text(GTK_LABEL(audio_status),
+         "Modem PCM cable staged; Apply Routing to update the server.");
+   }
+   return TRUE;
+}
 static gboolean audio_link_on(const rr_audio_route_state_t *r,
                               guint src,guint dst) {
    if(src==SB_CAPTURE && dst==SB_RX_HQ) { return r->capture_to_rx; }
@@ -605,19 +650,22 @@ static void server_audio_view_build(server_audio_view_t *v) {
       const rr_server_audio_rig_view_t *rig=
          g_ptr_array_index(audio_rigs,rig_index);
       const rr_audio_route_state_t state=audio_rig_state(rig->id);
+      bool modem_network=false,modem_playback=false;
+      rr_audio_route_document_modem_state(audio_document,rig->id,
+         modem->name,&modem_network,&modem_playback);
       if(state.serial_rx || state.talkback_to_serial) {
          v->edges[v->edge_count++]=(rr_gtk_graph_edge_t){
             .from=rig_index*SB_COUNT+SB_GAIN_SERIAL,.to=n,
             .kind=RR_GTK_GRAPH_NORMAL
          };
       }
-      if(modem->pcm_output && state.aux_to_transport) {
+      if(modem->pcm_output && modem_network) {
          v->edges[v->edge_count++]=(rr_gtk_graph_edge_t){
             .from=n,.to=rig_index*SB_COUNT+SB_GAIN_CODEC,
             .kind=RR_GTK_GRAPH_NORMAL
          };
       }
-      if(modem->pcm_output && state.aux_to_playback) {
+      if(modem->pcm_output && modem_playback) {
          v->edges[v->edge_count++]=(rr_gtk_graph_edge_t){
             .from=n,.to=rig_index*SB_COUNT+SB_TX_16,
             .kind=RR_GTK_GRAPH_NORMAL
