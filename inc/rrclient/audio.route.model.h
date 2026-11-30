@@ -19,6 +19,8 @@ typedef struct {
    /* Generic auxiliary PCM producer -> transport input. Modems are one
     * possible provider; this never grants a rig TX or PTT connection. */
    bool aux_to_transport;
+   /* Independent 16 kHz auxiliary PCM -> HQ playback bus, never PTT. */
+   bool aux_to_playback;
 } rr_audio_route_state_t;
 typedef enum {
    RR_AUDIO_ROUTE_SOURCE_CAPTURE=0,
