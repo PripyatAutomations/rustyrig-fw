@@ -32,6 +32,23 @@ int main(void) {
          strstr(pipeline,expected) &&
          strstr(pipeline,"processor-src"));
       g_free(pipeline);
+      for(unsigned channels=4;channels<=8;channels+=2) {
+         rr_pipeline_recipe_t surround=playback;
+         surround.endpoint=RR_PIPELINE_PLAYBACK_MULTICHANNEL;
+         surround.channels=channels;
+         pipeline=rr_pipeline_recipe_compile(&surround);
+         g_snprintf(expected,sizeof(expected),
+                    "rate=%u,channels=%u,channel-mask=(bitmask)%s",
+                    rate,channels,channels==4?"0x33":
+                    channels==6?"0x3f":"0xff");
+         assert(pipeline && strstr(pipeline,expected) &&
+                strstr(pipeline,"processor-speaker"));
+         g_free(pipeline);
+      }
+      rr_pipeline_recipe_t invalid=playback;
+      invalid.endpoint=RR_PIPELINE_PLAYBACK_MULTICHANNEL;
+      invalid.channels=3;
+      assert(!rr_pipeline_recipe_compile(&invalid));
       capture.pcm_rate_hz=16000;
       assert(!rr_pipeline_recipe_compile(&capture));
    }
