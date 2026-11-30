@@ -438,7 +438,8 @@ static void server_audio_modem_source(const char *name,const char *rig_alias,
    rr_server_rig_t *radio=rr_rig_registry_find_alias(rig.rigs,rig_alias);
    if(!radio) { return; }
    rr_audio_route_matrix_t plan;
-   if(!rrserver_audio_routing_plan_rig(rr_server_rig_id(radio),&plan)) {
+   if(!rrserver_audio_routing_plan_modem(rr_server_rig_id(radio),
+                                           name,&plan)) {
       return;
    }
    const bool to_network=rr_audio_route_matrix_connected(&plan,
