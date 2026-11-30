@@ -98,7 +98,7 @@ static void live_per_rig_routes(void) {
    rig->x[0]=271.5;
    rig->y[0]=116.25;
    char *text=rr_audio_route_document_format(doc);
-   assert(text && strstr(text,"version=4"));
+   assert(text && strstr(text,"version=5"));
    rr_audio_route_document_t *parsed=g_new0(rr_audio_route_document_t,1);
    char error[256];
    assert(rr_audio_route_document_parse(text,parsed,error,sizeof(error)));
