@@ -415,6 +415,17 @@ gboolean rr_gtk_graph_hit(const rr_gtk_graph_node_t *nodes,guint count,
    }
    return FALSE;
 }
+/* Keep long captions inside their blocks, never across neighboring sockets.
+ * Full metadata remains accessible to the caller for tooltips/details. */
+static void graph_node_caption(cairo_t *cr,const char *text,
+                               double text_x,double baseline,double node_x) {
+   cairo_save(cr);
+   cairo_rectangle(cr,node_x+5.,baseline-15.,RR_GTK_GRAPH_NODE_W-10.,19.);
+   cairo_clip(cr);
+   cairo_move_to(cr,text_x,baseline);
+   cairo_show_text(cr,text?text:"");
+   cairo_restore(cr);
+}
 void rr_gtk_graph_draw(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges) {
    if ((!nodes && n_nodes) || (!edges && n_edges)) {
       return;
@@ -540,20 +551,22 @@ void rr_gtk_graph_draw(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_no
       } else {
          cairo_move_to(cr, n->x + 10, n->y + 23);
       }
-      cairo_show_text(cr, n->title ? n->title : "Node");
+      double caption_x,caption_y;
+      cairo_get_current_point(cr,&caption_x,&caption_y);
+      graph_node_caption(cr,n->title?n->title:"Node",
+                         caption_x,caption_y,n->x);
       cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
       cairo_set_font_size(cr, 10);
-      cairo_move_to(cr, n->x + 10, n->y + 39);
-      if (n->shape == RR_GTK_GRAPH_SHAPE_RECT)
-         cairo_show_text(cr, n->subtitle ? n->subtitle : "");
+      if (n->shape == RR_GTK_GRAPH_SHAPE_RECT) {
+         graph_node_caption(cr,n->subtitle,n->x+10,n->y+39,n->x);
+      }
 
       if (n->shape == RR_GTK_GRAPH_SHAPE_RECT && n->detail && *n->detail) {
          cairo_set_font_size(cr, 9);
          /* Explicit pins use the middle of the block. Keep the description
           * below those labels rather than painting over real connections. */
-         cairo_move_to(cr,n->x+10,
-                       n->y+((n->ports && n->port_count)?88.:52.));
-         cairo_show_text(cr,n->detail);
+         graph_node_caption(cr,n->detail,n->x+10,
+                            n->y+((n->ports && n->port_count)?88.:52.),n->x);
       }
 
       }
