@@ -49,6 +49,7 @@ rrserver_objs += acl.o
 # the server never depends on GTK or the rrclient executable.
 rrserver_objs += graph.codec.o
 rrserver_objs += graph.audio-model.o # GTK-free shared PCM graph semantics
+rrserver_objs += graph.audio-pulse-profiles.o # Shared host Pulse/PipeWire profile restore
 rrserver_objs += graph.audio-core.o # Exact same topology/cycle validator as client
 rrserver_objs += graph.audio-engine.o # Shared headless client/server PCM mixer and SRC
 rrserver_objs += amp.o			# Support for amplifiers and their control
