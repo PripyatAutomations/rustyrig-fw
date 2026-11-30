@@ -151,19 +151,27 @@ enabled=false
             assert "remote_gain_percent=100" in original, original
             changed = original.replace(
                 "remote_gain_percent=100", "remote_gain_percent=75", 1)
+            # A newly supported source can branch to the existing HQ sink
+            # without manufacturing a second transport or claiming PTT.
+            assert "aux_to_playback=false" in changed, changed
+            changed = changed.replace(
+                "aux_to_playback=false", "aux_to_playback=true", 1)
             action(owner, "audio-routing-put", changed, str(base_revision))
             saved = result(owner, "server-audio-routing", "snapshot")
             assert int(saved["revision"]) == base_revision + 1, saved
+            assert "aux_to_playback=true" in saved["data"], saved
             assert "remote_gain_percent=75" in saved["data"], saved
 
             # A stale editor must not silently overwrite the saved change.
             action(owner, "audio-routing-put", original, str(base_revision))
             conflict = result(owner, "server-audio-routing", "snapshot")
             assert int(conflict["revision"]) == base_revision + 1, conflict
+            assert "aux_to_playback=true" in conflict["data"], conflict
             assert "remote_gain_percent=75" in conflict["data"], conflict
             action(owner, "audio-routing-get")
             readback = result(owner, "server-audio-routing", "snapshot")
             assert int(readback["revision"]) == base_revision + 1, readback
+            assert "aux_to_playback=true" in readback["data"], readback
             assert "remote_gain_percent=75" in readback["data"], readback
             print("PASS: live graph load, rig inventory, codec workers, "
                   "revisioned PCM save/readback and stale edit protection")
