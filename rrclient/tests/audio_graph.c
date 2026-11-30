@@ -38,6 +38,24 @@ static void clock_domain_tests(void) {
    g_free(snapshot);
    rr_audio_graph_free(g);
 
+   /* Native 44.1k hardware should be reachable with one 16->44.1 SRC,
+    * with no hardcoded 48k intermediate conversion. */
+   g=rr_audio_graph_new();
+   assert(g);
+   assert(rr_audio_graph_add_node(g,"rx16",RR_AG_MIXER));
+   assert(rr_audio_graph_add_node(g,"resample441",RR_AG_PROCESSOR));
+   assert(rr_audio_graph_add_node(g,"hq441",RR_AG_MIXER));
+   assert(rr_audio_graph_add_node(g,"speaker441",RR_AG_SINK));
+   assert(rr_audio_graph_set_pcm_rates(g,"rx16",16000,16000));
+   assert(rr_audio_graph_set_pcm_rates(g,"resample441",16000,44100));
+   assert(rr_audio_graph_set_pcm_rates(g,"hq441",44100,44100));
+   assert(rr_audio_graph_set_pcm_rates(g,"speaker441",44100,0));
+   assert(rr_audio_graph_add_link(g,"rx16","resample441",RR_AG_NORMAL));
+   assert(rr_audio_graph_add_link(g,"resample441","hq441",RR_AG_NORMAL));
+   assert(rr_audio_graph_add_link(g,"hq441","speaker441",RR_AG_NORMAL));
+   assert(rr_audio_graph_link_count(g)==3);
+   rr_audio_graph_free(g);
+
    /* A graph wired before rate configuration must reject a second
     * converter just as reliably, rolling back the failed update. */
    g=rr_audio_graph_new();
