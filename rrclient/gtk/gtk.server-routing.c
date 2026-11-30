@@ -18,9 +18,11 @@ static GtkWidget *server_entry,*editor,*status,*revision_label,*save_button;
 static GtkWidget *control_preview;
 static const char *selected(void);
 static gboolean pipeline_result(const char *action,dict *row,const char *profile);
-/* Server PCM graph state is staged in the v3 document, not in local
+/* Server PCM graph state is staged in the v4 document, not in local
  * audio-engine widgets. Only an authenticated, revisioned Save mutates rrserver. */
 static GtkWidget *audio_canvas,*audio_status,*audio_revision_label,*audio_save_button;
+static GtkWidget *audio_zoom_slider;
+static gboolean audio_snap_enabled;
 static gint64 audio_revision;
 static gboolean audio_loaded,audio_editable;
 static char audio_profile[128];
@@ -382,9 +384,11 @@ static void server_audio_view_build(server_audio_view_t *v) {
          *node=(rr_gtk_graph_node_t){
             .x=x,.y=y,
             .title=slot==SB_RIG?rig->alias:spec->title,
-            .subtitle=v->ids[n],.detail=v->details[n],
+            /* Internal UUIDs stay in v->ids; the canvas needs concise labels. */
+            .subtitle=slot==SB_RIG?"Rig controls":spec->name,
+            .detail=v->details[n],
             .io=spec->io,
-            .shape=RR_GTK_GRAPH_SHAPE_UTILITY,
+            .shape=RR_GTK_GRAPH_SHAPE_RECT,
             .fwdsp=slot==SB_TX_CODEC ||
                    slot==SB_CAPTURE || slot==SB_PLAYBACK,
             /* Slot 9 is retained only to keep v3 saved positions stable. */
@@ -783,8 +787,14 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
          const rr_server_audio_rig_view_t *view=g_ptr_array_index(audio_rigs,rig_index);
          rr_audio_route_rig_t *rig=audio_edit_override(view->id);
          if(rig) {
-            rig->x[slot]=CLAMP(x-audio_drag_offset_x,0.,100000.);
-            rig->y[slot]=CLAMP(y-audio_drag_offset_y,0.,100000.);
+            double new_x=CLAMP(x-audio_drag_offset_x,0.,100000.);
+            double new_y=CLAMP(y-audio_drag_offset_y,0.,100000.);
+            if(audio_snap_enabled && !(event->state&GDK_SHIFT_MASK)) {
+               new_x=round(new_x/20.)*20.;
+               new_y=round(new_y/20.)*20.;
+            }
+            rig->x[slot]=new_x;
+            rig->y[slot]=new_y;
             rig->placed[slot]=true;
             audio_dirty=TRUE;
          }
@@ -837,6 +847,56 @@ static void audio_zoom_changed(GtkRange *range,gpointer user) {
    (void)user;
    audio_zoom=gtk_range_get_value(range);
    audio_size_canvas();
+}
+static void audio_zoom_step(GtkButton *button,gpointer direction) {
+   (void)button;
+   double step=GPOINTER_TO_INT(direction)<0?-.15:.15;
+   gtk_range_set_value(GTK_RANGE(audio_zoom_slider),
+      CLAMP(audio_zoom+step,.10,6.));
+}
+static void audio_zoom_reset(GtkButton *button,gpointer unused) {
+   (void)button;(void)unused;
+   gtk_range_set_value(GTK_RANGE(audio_zoom_slider),1.);
+}
+static gboolean audio_canvas_scroll(GtkWidget *widget,GdkEventScroll *event,
+                                    gpointer unused) {
+   (void)widget;(void)unused;
+   double delta=0.;
+   if(event->direction==GDK_SCROLL_UP) { delta=1.; }
+   else if(event->direction==GDK_SCROLL_DOWN) { delta=-1.; }
+   else if(event->direction==GDK_SCROLL_SMOOTH) {
+      delta=-event->delta_y;
+   }
+   if(delta==0.) { return FALSE; }
+   gtk_range_set_value(GTK_RANGE(audio_zoom_slider),
+      CLAMP(audio_zoom+delta*.10,.10,6.));
+   return TRUE;
+}
+static void audio_snap_toggled(GtkToggleButton *button,gpointer unused) {
+   (void)unused;
+   audio_snap_enabled=gtk_toggle_button_get_active(button);
+}
+static void audio_auto_layout(GtkButton *button,gpointer unused) {
+   (void)button;(void)unused;
+   if(!audio_loaded || !audio_editable || !audio_rigs) { return; }
+   gboolean changed=FALSE;
+   for(guint i=0;i<audio_rigs->len;i++) {
+      const rr_server_audio_rig_view_t *view=g_ptr_array_index(audio_rigs,i);
+      rr_audio_route_rig_t *rig=audio_edit_override(view->id);
+      if(!rig) { continue; }
+      for(guint slot=0;slot<SB_COUNT;slot++) {
+         if(rig->placed[slot]) {
+            rig->placed[slot]=false;
+            changed=TRUE;
+         }
+      }
+   }
+   if(changed) {
+      audio_dirty=TRUE;
+      audio_size_canvas();
+      gtk_label_set_text(GTK_LABEL(audio_status),
+         "Default block layout staged; Apply Routing to save positions.");
+   }
 }
 static void audio_fetch(GtkButton *button,gpointer unused) {
    (void)button;(void)unused;
@@ -1091,7 +1151,7 @@ static const char *selected(void) {
    return value?value:"";
 }
 static void server_changed(GtkComboBox *combo,gpointer user) {
-   (void)combo;(void)user;
+   (void)user;
    loaded=FALSE;
    may_edit=FALSE;
    audio_loaded=FALSE;
@@ -1112,6 +1172,23 @@ static void server_changed(GtkComboBox *combo,gpointer user) {
    if(save_button)gtk_widget_set_sensitive(save_button,FALSE);
    if(revision_label)gtk_label_set_text(GTK_LABEL(revision_label),"Revision: —");
    set_status("Server selection changed; Refresh before editing or saving");
+   /* Drop-down selection reloads immediately; text input waits for Enter. */
+   if(audio_canvas && gtk_widget_get_mapped(audio_canvas) &&
+      gtk_combo_box_get_active(combo)>=0) {
+      audio_fetch(NULL,NULL);
+   }
+}
+static void audio_entry_activate(GtkEntry *entry,gpointer user) {
+   (void)entry;(void)user;
+   if(audio_canvas && gtk_widget_get_mapped(audio_canvas)) {
+      audio_fetch(NULL,NULL);
+   }
+}
+static void audio_page_mapped(GtkWidget *widget,gpointer user) {
+   (void)widget;(void)user;
+   if(!audio_loaded && !audio_dirty && selected()[0]) {
+      audio_fetch(NULL,NULL);
+   }
 }
 static void fetch(GtkButton *button,gpointer user) {
    (void)button;(void)user;
@@ -1274,73 +1351,141 @@ static void advanced_graph_open(GtkButton *button,gpointer user) {
 }
 
 GtkWidget *gtk_server_routing_page(void) {
-   GtkWidget *page=gtk_box_new(GTK_ORIENTATION_VERTICAL,4);
-   gtk_container_set_border_width(GTK_CONTAINER(page),5);
-   GtkWidget *toolbar=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
+   GtkWidget *page=gtk_box_new(GTK_ORIENTATION_VERTICAL,1);
+   gtk_style_context_add_class(gtk_widget_get_style_context(page),"rr-routing-page");
+   /* One toolbar, with the remote selector where Routing has its profile
+    * chooser. Do not steal another row from the canvas. */
+   GtkWidget *toolbar=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,4);
    server_entry=gtk_server_routing_server_selector();
-   gtk_entry_set_placeholder_text(GTK_ENTRY(
-      gtk_bin_get_child(GTK_BIN(server_entry))),"Select server");
-   gtk_widget_set_hexpand(server_entry,TRUE);
+   GtkWidget *server_text=gtk_bin_get_child(GTK_BIN(server_entry));
+   gtk_entry_set_placeholder_text(GTK_ENTRY(server_text),"Server");
+   gtk_widget_set_size_request(server_entry,170,-1);
+   gtk_widget_set_hexpand(server_entry,FALSE);
+   gtk_widget_set_tooltip_text(server_entry,
+      "Choose the connected server whose audio graph you want to edit.");
+   GtkWidget *auto_button=gtk_button_new_with_label("AUTO");
+   gtk_widget_set_tooltip_text(auto_button,
+      "Restore the default block layout; Apply to persist.");
+   GtkWidget *settings=gtk_menu_button_new();
+   gtk_button_set_image(GTK_BUTTON(settings),
+      gtk_image_new_from_icon_name("preferences-system-symbolic",
+                                   GTK_ICON_SIZE_BUTTON));
+   gtk_widget_set_tooltip_text(settings,"Patchbay movement and appearance settings");
+   GtkWidget *settings_popover=gtk_popover_new(settings);
+   GtkWidget *settings_body=gtk_box_new(GTK_ORIENTATION_VERTICAL,4);
+   gtk_container_set_border_width(GTK_CONTAINER(settings_body),8);
+   GtkWidget *snap=gtk_check_button_new_with_label("Snap to grid");
+   gtk_widget_set_tooltip_text(snap,"20px grid; hold Shift while dragging to move freely");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(snap),audio_snap_enabled);
+   gtk_box_pack_start(GTK_BOX(settings_body),snap,FALSE,FALSE,0);
+   gtk_container_add(GTK_CONTAINER(settings_popover),settings_body);
+   gtk_widget_show_all(settings_body);
+   gtk_menu_button_set_popover(GTK_MENU_BUTTON(settings),settings_popover);
    GtkWidget *refresh=gtk_button_new_with_label("Refresh");
-   GtkWidget *devices=gtk_button_new_with_label("Refresh Devices");
+   gtk_widget_set_tooltip_text(refresh,"Reload this server's live PCM graph");
+   GtkWidget *devices=gtk_button_new_with_label("Devices");
+   gtk_widget_set_tooltip_text(devices,"Discover the server's Pulse/PipeWire devices");
    audio_save_button=gtk_button_new_with_label("Apply Routing");
    GtkWidget *advanced=gtk_button_new_with_label("Advanced…");
+   gtk_widget_set_tooltip_text(advanced,"Stored server control graph (not yet executing)");
    gtk_widget_set_sensitive(audio_save_button,FALSE);
-   GtkWidget *zoom_label=gtk_label_new("Zoom:");
-   GtkWidget *zoom=gtk_scale_new_with_range(
-      GTK_ORIENTATION_HORIZONTAL,.50,2.,.10);
-   gtk_scale_set_draw_value(GTK_SCALE(zoom),FALSE);
-   gtk_range_set_value(GTK_RANGE(zoom),audio_zoom);
-   gtk_widget_set_size_request(zoom,110,-1);
-   gtk_box_pack_start(GTK_BOX(toolbar),gtk_label_new("Server:"),FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(toolbar),server_entry,TRUE,TRUE,0);
+   gtk_box_pack_start(GTK_BOX(toolbar),server_entry,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(toolbar),auto_button,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(toolbar),settings,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),refresh,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),devices,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),audio_save_button,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),advanced,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(toolbar),zoom_label,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(toolbar),zoom,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(page),toolbar,FALSE,FALSE,0);
-   /* One scrollable canvas, exactly as in local Routing. All block positions
-    * and supported PCM cables belong to the staged server graph snapshot. */
+
    GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
       GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
    gtk_widget_set_hexpand(scroll,TRUE);
    gtk_widget_set_vexpand(scroll,TRUE);
+   g_object_set_data(G_OBJECT(scroll),"rr-scale-exempt",GINT_TO_POINTER(1));
    audio_canvas=gtk_drawing_area_new();
    gtk_widget_set_can_focus(audio_canvas,TRUE);
    gtk_widget_add_events(audio_canvas,
       GDK_BUTTON_PRESS_MASK|GDK_BUTTON_RELEASE_MASK|
-      GDK_POINTER_MOTION_MASK);
+      GDK_POINTER_MOTION_MASK|GDK_SCROLL_MASK|GDK_SMOOTH_SCROLL_MASK);
    gtk_container_add(GTK_CONTAINER(scroll),audio_canvas);
    gtk_box_pack_start(GTK_BOX(page),scroll,TRUE,TRUE,0);
    audio_size_canvas();
-   GtkWidget *footer=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
-   audio_status=gtk_label_new(
-      "Select a server and Refresh. Drag PCM pins to connect, Ctrl-drag to disconnect; double-click gain.");
+
+   /* Identical bottom-right zoom controls; server revision and status share
+    * the same footer, so nothing increases the vertical toolbar count. */
+   GtkWidget *footer=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,4);
+   audio_status=gtk_label_new("Open the tab to load the live server graph.");
    audio_revision_label=gtk_label_new("Revision: —");
    gtk_label_set_xalign(GTK_LABEL(audio_status),0.);
    gtk_label_set_ellipsize(GTK_LABEL(audio_status),PANGO_ELLIPSIZE_END);
    gtk_widget_set_hexpand(audio_status,TRUE);
    gtk_box_pack_start(GTK_BOX(footer),audio_status,TRUE,TRUE,0);
-   gtk_box_pack_end(GTK_BOX(footer),audio_revision_label,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(footer),audio_revision_label,FALSE,FALSE,4);
+   GtkWidget *pin_colors=gtk_menu_button_new();
+   gtk_button_set_label(GTK_BUTTON(pin_colors),"Pin colors");
+   gtk_widget_set_tooltip_text(pin_colors,"Audio/control pin and cable colors");
+   GtkWidget *colors_popover=gtk_popover_new(pin_colors);
+   GtkWidget *colors=gtk_label_new(
+      "Cyan: mono / left PCM   •   Purple: right PCM\n"
+      "Green: numeric control   •   Red: boolean / PTT\n"
+      "Yellow: carrier / COS");
+   gtk_container_set_border_width(GTK_CONTAINER(colors),8);
+   gtk_container_add(GTK_CONTAINER(colors_popover),colors);
+   gtk_widget_show(colors);
+   gtk_menu_button_set_popover(GTK_MENU_BUTTON(pin_colors),colors_popover);
+   gtk_box_pack_start(GTK_BOX(footer),pin_colors,FALSE,FALSE,0);
+   GtkWidget *zoom_out=gtk_button_new_from_icon_name("zoom-out-symbolic",
+                                                      GTK_ICON_SIZE_BUTTON);
+   GtkWidget *zoom_popup=gtk_menu_button_new();
+   gtk_button_set_label(GTK_BUTTON(zoom_popup),"Zoom");
+   GtkWidget *zoom_in=gtk_button_new_from_icon_name("zoom-in-symbolic",
+                                                     GTK_ICON_SIZE_BUTTON);
+   GtkWidget *zoom_reset=gtk_button_new_with_label("100%");
+   GtkWidget *zoom_popover=gtk_popover_new(zoom_popup);
+   audio_zoom_slider=gtk_scale_new_with_range(
+      GTK_ORIENTATION_HORIZONTAL,.10,6.,.05);
+   gtk_scale_set_draw_value(GTK_SCALE(audio_zoom_slider),TRUE);
+   gtk_range_set_value(GTK_RANGE(audio_zoom_slider),audio_zoom);
+   gtk_widget_set_size_request(audio_zoom_slider,220,40);
+   gtk_container_set_border_width(GTK_CONTAINER(audio_zoom_slider),8);
+   gtk_container_add(GTK_CONTAINER(zoom_popover),audio_zoom_slider);
+   gtk_widget_show(audio_zoom_slider);
+   gtk_menu_button_set_popover(GTK_MENU_BUTTON(zoom_popup),zoom_popover);
+   GtkWidget *zoom_buttons[]={zoom_out,zoom_popup,zoom_in,zoom_reset};
+   for(guint i=0;i<G_N_ELEMENTS(zoom_buttons);i++) {
+      gtk_widget_set_size_request(zoom_buttons[i],40,30);
+      gtk_box_pack_start(GTK_BOX(footer),zoom_buttons[i],FALSE,FALSE,0);
+   }
    gtk_box_pack_start(GTK_BOX(page),footer,FALSE,FALSE,0);
+
    g_signal_connect(server_entry,"changed",G_CALLBACK(server_changed),NULL);
+   g_signal_connect(server_text,"activate",G_CALLBACK(audio_entry_activate),NULL);
+   g_signal_connect(page,"map",G_CALLBACK(audio_page_mapped),NULL);
+   g_signal_connect(auto_button,"clicked",G_CALLBACK(audio_auto_layout),NULL);
+   g_signal_connect(snap,"toggled",G_CALLBACK(audio_snap_toggled),NULL);
    g_signal_connect(refresh,"clicked",G_CALLBACK(audio_fetch),NULL);
    g_signal_connect(devices,"clicked",G_CALLBACK(audio_devices_fetch),NULL);
    g_signal_connect(audio_save_button,"clicked",G_CALLBACK(audio_save),NULL);
    g_signal_connect(advanced,"clicked",G_CALLBACK(advanced_graph_open),NULL);
-   g_signal_connect(zoom,"value-changed",G_CALLBACK(audio_zoom_changed),NULL);
+   g_signal_connect(zoom_out,"clicked",G_CALLBACK(audio_zoom_step),GINT_TO_POINTER(-1));
+   g_signal_connect(zoom_in,"clicked",G_CALLBACK(audio_zoom_step),GINT_TO_POINTER(1));
+   g_signal_connect(zoom_reset,"clicked",G_CALLBACK(audio_zoom_reset),NULL);
+   g_signal_connect(audio_zoom_slider,"value-changed",
+                    G_CALLBACK(audio_zoom_changed),NULL);
+   g_signal_connect(audio_canvas,"scroll-event",
+                    G_CALLBACK(audio_canvas_scroll),NULL);
    g_signal_connect(audio_canvas,"draw",G_CALLBACK(audio_draw),NULL);
    g_signal_connect(audio_canvas,"button-press-event",
-      G_CALLBACK(audio_canvas_press),NULL);
+                    G_CALLBACK(audio_canvas_press),NULL);
    g_signal_connect(audio_canvas,"motion-notify-event",
-      G_CALLBACK(audio_canvas_motion),NULL);
+                    G_CALLBACK(audio_canvas_motion),NULL);
    g_signal_connect(audio_canvas,"button-release-event",
-      G_CALLBACK(audio_canvas_release),NULL);
+                    G_CALLBACK(audio_canvas_release),NULL);
    return page;
 }
+
 gboolean gtk_server_routing_result(const char *table,const char *action,
                                    dict *row,const char *profile) {
    if(!g_strcmp0(table,"audio-devices")) {
