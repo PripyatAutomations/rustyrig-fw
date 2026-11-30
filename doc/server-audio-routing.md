@@ -35,6 +35,15 @@ expose those **existing** runtime boundaries; they do not spawn new codec
 managers. TX PCM is accepted only after the server's existing talker/PTT
 arbitration. Connections never assert PTT on their own.
 
+The server enumerates named `modem.<name>` PCM endpoints for each
+configured worker; its existing `ttyMODEM` data/control connection remains
+separate. The present version-4 server snapshot uses a per-rig
+`aux_to_transport` connection for worker audio output. **It currently
+aggregates all configured modem workers on that rig**, rather than
+persisting a different live cable for each named worker. The individual
+identities and typed pins are now available for moving this to true
+per-instance graph wiring.
+
 A modem block uses the **same typed PCM_IN/PCM_OUT descriptors** as
 any other audio processor. Multiple consumers may receive a source; neither
 the graph model nor the mixer interprets its audio as bytes, packets or
@@ -154,6 +163,7 @@ control sinks are not yet part of the executable graph. PTT stays protected.
 ```sh
 bash rrserver/tests/test_audio_routing.sh
 bash rrserver/tests/test_audio_engine_host.sh
+bash rrserver/tests/test_serial_tunnel.sh
 bash rrclient/tests/test_gtk_server_routing.sh
 make -j"$(nproc)"
 ```
