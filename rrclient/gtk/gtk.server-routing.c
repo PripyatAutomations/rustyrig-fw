@@ -190,12 +190,21 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
          const guint slot=2u*i+device;
          gboolean capture=device==0;
          gboolean present=capture?rig_view->has_rx:rig_view->has_tx;
-         device_ids[slot]=g_strdup_printf("device.%s.%s",rig_view->id,
-                                          capture?"capture":"playback");
+         char device_id[128];
+         if(!rr_audio_route_device_id(rig_view->id,capture,
+                                      device_id,sizeof(device_id))) {
+            continue;
+         }
+         device_ids[slot]=g_strdup(device_id);
+         rr_audio_route_port_descriptor_t descriptor;
+         if(!rr_audio_route_device_port_at(device_ids[slot],capture,
+               rig_view->hq_rate,&descriptor)) {
+            continue;
+         }
          device_ports[slot]=(rr_gtk_graph_port_t){
-            .name=capture?"PCM_OUT":"PCM_IN",
+            .name=descriptor.pin_id,
             .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-            .output=capture,
+            .output=descriptor.output,
             .x=capture?RR_GTK_GRAPH_NODE_W:0.,
             .y=19.
          };
@@ -552,7 +561,14 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_box_pack_start(GTK_BOX(audio_box),gain_controls,FALSE,FALSE,0);
    audio_canvas=gtk_drawing_area_new();
    gtk_widget_set_size_request(audio_canvas,620,340);
-   gtk_box_pack_start(GTK_BOX(audio_box),audio_canvas,FALSE,FALSE,0);
+   /* Keep a tall multi-rig graph inside the page rather than forcing the
+    * routing editor and footer below the bottom of the application window. */
+   GtkWidget *audio_scroll=gtk_scrolled_window_new(NULL,NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(audio_scroll),
+                                  GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
+   gtk_widget_set_size_request(audio_scroll,-1,390);
+   gtk_container_add(GTK_CONTAINER(audio_scroll),audio_canvas);
+   gtk_box_pack_start(GTK_BOX(audio_box),audio_scroll,FALSE,FALSE,0);
    audio_port_catalog=gtk_label_new("Server ports: not loaded");
    gtk_label_set_xalign(GTK_LABEL(audio_port_catalog),0.);
    gtk_label_set_line_wrap(GTK_LABEL(audio_port_catalog),TRUE);
