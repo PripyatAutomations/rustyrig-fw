@@ -691,20 +691,10 @@ bool audio_local_rx_start(const char *id) {
    return audio_local_rx_start_format(id, &legacy);
 }
 
-bool audio_local_rx_push_pcm(const char *id, const void *interleaved, size_t frames) {
-   /* A patched secondary mixer takes source-native PCM. Each mixer owns
-    * its own producer-side FIR into its selected output clock; do not
-    * downsample HQ sources through the 16 kHz legacy RX bus first. */
-   rr_audio_engine_t *source_engine=id?audio_stream_engine(id):NULL;
-   rr_pcm_stream_format_t source_format={0};
-   if(id && interleaved && frames && source_engine &&
-      rr_audio_engine_stream_format(source_engine,id,&source_format) &&
-      source_format.sample_rate_hz==16000 && source_format.channels==1 &&
-      source_format.format==RR_PCM_S16LE) {
-      rr_audio_utility_feed(id,interleaved,frames);
-   }
-   if(id && interleaved && frames && source_engine &&
-      rr_audio_engine_stream_format(source_engine,id,&source_format)) {
+static void audio_secondary_feed(const char *id,const void *interleaved,size_t frames,
+                                 const rr_pcm_stream_format_t *format) {
+   if(!id || !interleaved || !frames || !format) { return; }
+   const rr_pcm_stream_format_t source_format=*format;
       for(unsigned i=0;i<extra_audio_count;i++) {
          rr_client_extra_audio_t *ep=&extra_audio[i];
          if(ep->capture || !ep->mixer || !ep->sources ||
@@ -726,6 +716,23 @@ bool audio_local_rx_push_pcm(const char *id, const void *interleaved, size_t fra
          }
          rr_audio_engine_push_pcm(ep->mixer,id,interleaved,frames);
       }
+}
+
+/* Deliver source-native PCM to all independent speaker mixers. */
+bool audio_local_rx_push_pcm(const char *id, const void *interleaved, size_t frames) {
+   /* A patched secondary mixer takes source-native PCM. Each mixer owns
+    * its own producer-side FIR into its selected output clock; do not
+    * downsample HQ sources through the 16 kHz legacy RX bus first. */
+   rr_audio_engine_t *source_engine=id?audio_stream_engine(id):NULL;
+   rr_pcm_stream_format_t source_format={0};
+   if(id && interleaved && frames && source_engine &&
+      rr_audio_engine_stream_format(source_engine,id,&source_format) &&
+      source_format.sample_rate_hz==16000 && source_format.channels==1 &&
+      source_format.format==RR_PCM_S16LE) {
+      rr_audio_utility_feed(id,interleaved,frames);
+   }
+   if(source_engine && rr_audio_engine_stream_format(source_engine,id,&source_format)) {
+      audio_secondary_feed(id,interleaved,frames,&source_format);
    }
    rr_pcm_stream_format_t fmt;
    if (id && interleaved && frames && rr_audio_engine_stream_format(audio_stream_engine(id),id,&fmt)) {
@@ -748,15 +755,12 @@ bool audio_local_rx_push(const char *id, const int16_t *pcm, size_t frames) {
       return false;
    }
    /* Only the old 16 kHz mono API may enter legacy FFT/modem analysis. */
-   const rr_pcm_stream_format_t format={16000,1,RR_PCM_S16LE};
-   rr_vrig_rx_feed(id,pcm,frames,&format);
    rr_af_spectrum_push(id, pcm, frames);
    rr_local_modem_feed(id, pcm, frames);
 
    /* Effects are explicit additional consumers, not an automatic
     * replacement for an independently configured direct mixer route. */
-   audio_lv2_feed(id,pcm,frames*sizeof(int16_t));
-   return rx_engine && rr_audio_engine_push(rx_engine,id,pcm,frames);
+   return audio_local_rx_push_pcm(id,pcm,frames);
 }
 
 void audio_local_rx_stop(const char *id) {
@@ -2259,6 +2263,9 @@ static gboolean audio_lv2_apply_output(const char *id,char route) {
 static void audio_lv2_push_output(const char *id,char route,const int16_t *pcm,size_t frames) {
    const rr_pcm_stream_format_t format={16000,1,RR_PCM_S16LE};
    rr_vrig_rx_feed(id,pcm,frames,&format);
+   audio_secondary_feed(id,pcm,frames,&format);
+   rr_audio_utility_feed(id,pcm,frames);
+   rr_local_modem_feed(id,pcm,frames);
    if (audio_lv2_tx_route(route)) {
       /* TX audio is never a PTT request. Wait for the selected encoder and
        * actual transmit state; do not mix processed speech into modem TX. */
