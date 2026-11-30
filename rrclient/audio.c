@@ -3194,6 +3194,14 @@ bool audio_soundboard_has_consumer(const char *id) {
    return false;
 }
 
+static gboolean audio_secondary_wants(const char *source) {
+   for(unsigned i=0;i<extra_audio_count;i++) {
+      rr_client_extra_audio_t *ep=&extra_audio[i];
+      if(ep->mixer && ep->sources && g_hash_table_contains(ep->sources,source)) { return TRUE; }
+   }
+   return FALSE;
+}
+
 static gboolean audio_osc_has_low_consumer(unsigned slot) {
    if(slot<1 || slot>RR_AUDIO_OSC_MAX)return FALSE;
    for(unsigned pin=0;pin<2;pin++)
@@ -3202,6 +3210,7 @@ static gboolean audio_osc_has_low_consumer(unsigned slot) {
    size_t count=rr_local_modem_routes(modems,G_N_ELEMENTS(modems));
    for(unsigned pin=0;pin<2;pin++) {
       char source[64];audio_osc_pin_name(slot,pin,source);
+      if(audio_secondary_wants(source)) { return TRUE; }
       for(size_t i=0;i<count;i++)
          if(!strcmp(modems[i].source,source))return TRUE;
       for(unsigned i=0;i<RR_AUDIO_EFFECT_MAX;i++) {
@@ -3233,7 +3242,7 @@ static gboolean audio_osc_pump(gpointer unused) {
       }
       for(unsigned ch=0;ch<2;ch++) {
          char name[64];audio_osc_pin_name(slot,ch,name);
-         if (rr_vrig_rx_wants(name)) { low_needed=TRUE; }
+         if (rr_vrig_rx_wants(name) || audio_secondary_wants(name)) { low_needed=TRUE; }
          for(size_t i=0;i<modem_count;i++)
             if(!strcmp(modems[i].source,name))low_needed=TRUE;
          for(unsigned i=0;i<RR_AUDIO_EFFECT_MAX;i++) {
@@ -3255,6 +3264,7 @@ static gboolean audio_osc_pump(gpointer unused) {
             for(unsigned i=0;i<320;i++)mono[i]=low[i*2+ch];
             const rr_pcm_stream_format_t format={16000,1,RR_PCM_S16LE};
             rr_vrig_rx_feed(name,mono,320,&format);
+            audio_secondary_feed(name,mono,320,&format);
             audio_lv2_feed(name,mono,sizeof(mono));
             rr_local_modem_feed(name,mono,320);
             if((bus&1u) && rx_engine)rr_audio_engine_push(rx_engine,name,mono,320);
@@ -4157,10 +4167,20 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
          unsigned channels=mic_route_mask((char)GPOINTER_TO_INT(value));
          if (!channels) { continue; }
          unsigned bs=0,bp=0;
-         if(soundboard_port(key,&bs,&bp)) {
+         if(audio_osc_source_port(key,&bs,&bp)) {
+            char parent[32];g_snprintf(parent,sizeof(parent),"osc.%u",bs);
+            rr_audio_graph_add_port_link(graph,parent,mix_id,RR_AG_NORMAL,1u<<bp,channels);
+         } else if(soundboard_port(key,&bs,&bp)) {
             char parent[32];
             g_snprintf(parent,sizeof(parent),"soundboard.%u",bs);
             rr_audio_graph_add_port_link(graph,parent,mix_id,RR_AG_NORMAL,1u<<bp,channels);
+         } else if(g_str_has_prefix(key,"proc.lv2.")) {
+            unsigned slot=0;
+            if(sscanf(key,"proc.lv2.%u",&slot)==1) {
+               char parent[64];g_snprintf(parent,sizeof(parent),"proc.lv2.%u",slot);
+               rr_audio_graph_add_port_link(graph,parent,mix_id,RR_AG_NORMAL,
+                  g_str_has_suffix(key,".R")?RR_AG_CHANNEL_RIGHT:RR_AG_CHANNEL_LEFT,channels);
+            }
          } else if(g_str_has_prefix(key,"proc.utility.")) {
             unsigned slot=0;
             if(sscanf(key,"proc.utility.%u",&slot)==1) {
@@ -4184,6 +4204,9 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
             !g_str_has_prefix(node->id,"control.") && strcmp(node->id,"legacy.speaker") &&
             (audio_stream_engine(node->id)!=NULL || g_str_has_prefix(node->id,"rig."));
 
+         if(g_str_has_prefix(node->id,"osc.")) {
+            node->pcm_output=TRUE;
+         }
          if (g_str_has_prefix(node->id, "proc.lv2.")) {
             unsigned slot = 0;
 
@@ -4194,6 +4217,7 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
                node->channels = fx->channels;
                node->sample_format = RR_PCM_S16LE;
                node->read_only = TRUE;
+               node->pcm_output=TRUE;
             }
             continue;
          }
@@ -5023,6 +5047,11 @@ static void audio_control_request(const rr_event_message_t *message, void *unuse
                if (!strcmp(route->identity,source)) { valid=true;break; }
             }
             if(!valid && audio_stream_engine(source)) { valid=true; }
+            unsigned osc_slot=0;
+            if(!valid && audio_osc_source_port(source,&osc_slot,NULL)) {
+               valid=oscillator_configs[osc_slot-1].active &&
+                  oscillator_configs[osc_slot-1].frequency_hz<7200.;
+            }
             if(!valid && g_str_has_prefix(source,"soundboard.")) {
                unsigned slot=0;
                rr_soundboard_info_t board;
