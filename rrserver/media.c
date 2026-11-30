@@ -355,8 +355,8 @@ static rr_server_audio_host_t *server_audio_host_get_locked(rr_server_rig_t *rad
 static void server_audio_sync_rx_gains(rr_server_audio_host_t *host) {
    if(!host || !host->engine) { return; }
    const rrserver_audio_route_t route=rrserver_audio_routing_current();
-   rr_audio_engine_gain(host->engine,0,route.remote_gain_percent);
-   rr_audio_engine_gain(host->engine,1,route.serial_gain_percent);
+   rr_audio_engine_gains(host->engine,route.remote_gain_percent,
+                         route.serial_gain_percent);
 }
 /* A native-rate stereo callback from the same Pulse/PipeWire device
  * recipe used by rrclient; 16 kHz codec/bridge RX bypasses this HQ leg. */
