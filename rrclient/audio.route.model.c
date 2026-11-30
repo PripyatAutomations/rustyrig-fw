@@ -244,43 +244,90 @@ bool rr_audio_route_compile_execution(const rr_audio_route_state_t *state,
    *out=result;
    return true;
 }
-rr_audio_graph_t *rr_audio_route_fabric_create(const rr_audio_route_state_t *state) {
+rr_audio_graph_t *rr_audio_route_fabric_create_rate(
+   const rr_audio_route_state_t *state,unsigned hq_rate) {
    rr_audio_route_matrix_t routes;
-   if(!rr_audio_route_compile_matrix(state,&routes)) { return NULL; }
-   /* The duplex fwdsp transport is two *ports* of one UI block. Model
-    * them as independent ingress/egress vertices for cycle validation;
-    * the existing codec manager handles conversion and subscriber routing. */
-   static const char *sources[RR_AUDIO_ROUTE_SOURCE_COUNT]={
-      "capture.pcm.out","transport.pcm.out"
-   };
-   static const char *sinks[RR_AUDIO_ROUTE_SINK_COUNT]={
-      "transport.pcm.in","serial.pcm.in","playback.pcm.in"
+   if(!rr_audio_route_compile_matrix(state,&routes) ||
+      (hq_rate!=44100 && hq_rate!=48000)) { return NULL; }
+   /* Separate native HQ capture from legacy 16k receivers. Both are real
+    * producer types supported by the same per-rig runtime. The HQ capture
+    * monitor bypasses 16k entirely; transport and legacy PCM require just
+    * one SRC into HQ playback. Splitting duplex transport into named input
+    * and output vertices keeps its channel workers external to the graph. */
+   typedef struct {
+      const char *name;
+      rr_ag_node_type_t type;
+      unsigned input,output;
+   } node_def_t;
+   const node_def_t nodes[]={
+      {"capture.hq",RR_AG_SOURCE,0,hq_rate},
+      {"capture.16",RR_AG_SOURCE,0,16000},
+      {"transport.pcm.out",RR_AG_SOURCE,0,16000},
+      {"capture.src.16",RR_AG_PROCESSOR,hq_rate,16000},
+      {"playback.mix.16",RR_AG_MIXER,16000,16000},
+      {"playback.src.hq",RR_AG_PROCESSOR,16000,hq_rate},
+      {"transport.pcm.in",RR_AG_SINK,16000,0},
+      {"serial.pcm.in",RR_AG_SINK,16000,0},
+      {"playback.pcm.in",RR_AG_SINK,hq_rate,0}
    };
    rr_audio_graph_t *graph=rr_audio_graph_new();
    if(!graph) { return NULL; }
    bool valid=true;
-   for(unsigned i=0;i<RR_AUDIO_ROUTE_SOURCE_COUNT && valid;i++) {
-      valid=rr_audio_graph_add_node(graph,sources[i],RR_AG_SOURCE) &&
-         rr_audio_graph_set_pcm_rates(graph,sources[i],0,16000);
-   }
-   for(unsigned i=0;i<RR_AUDIO_ROUTE_SINK_COUNT && valid;i++) {
-      valid=rr_audio_graph_add_node(graph,sinks[i],RR_AG_SINK) &&
-         rr_audio_graph_set_pcm_rates(graph,sinks[i],16000,0) &&
-         rr_audio_graph_set_input_policy(graph,sinks[i],RR_AG_INPUT_MIX);
-   }
-   for(unsigned i=0;i<RR_AUDIO_ROUTE_SOURCE_COUNT && valid;i++) {
-      for(unsigned j=0;j<RR_AUDIO_ROUTE_SINK_COUNT && valid;j++) {
-         if(routes.enabled[i][j]) {
-            valid=rr_audio_graph_add_link(graph,sources[i],sinks[j],
-                                         RR_AG_NORMAL);
-         }
+   for(unsigned i=0;i<G_N_ELEMENTS(nodes) && valid;i++) {
+      valid=rr_audio_graph_add_node(graph,nodes[i].name,nodes[i].type) &&
+         rr_audio_graph_set_pcm_rates(graph,nodes[i].name,
+                                    nodes[i].input,nodes[i].output);
+      if(valid && nodes[i].type==RR_AG_SINK) {
+         valid=rr_audio_graph_set_input_policy(graph,nodes[i].name,
+                                               RR_AG_INPUT_MIX);
       }
    }
+#define ROUTE_EDGE(src,dst) \
+   do { if(valid) { valid=rr_audio_graph_add_link(graph,(src),(dst), \
+                                                 RR_AG_NORMAL); } } while(0)
+   if(valid && state->capture_to_rx) {
+      /* No path through both converters: native HQ reaches PCM sinks only
+       * through capture.src.16 and never reaches playback.src.hq. */
+      if(state->remote_rx || state->serial_rx) {
+         ROUTE_EDGE("capture.hq","capture.src.16");
+      }
+      if(state->remote_rx) {
+         ROUTE_EDGE("capture.src.16","transport.pcm.in");
+         ROUTE_EDGE("capture.16","transport.pcm.in");
+      }
+      if(state->serial_rx) {
+         ROUTE_EDGE("capture.src.16","serial.pcm.in");
+         ROUTE_EDGE("capture.16","serial.pcm.in");
+      }
+      if(state->capture_monitor) {
+         ROUTE_EDGE("capture.hq","playback.pcm.in");
+         ROUTE_EDGE("capture.16","playback.mix.16");
+      }
+   }
+   if(routes.enabled[RR_AUDIO_ROUTE_SOURCE_TRANSPORT][RR_AUDIO_ROUTE_SINK_TRANSPORT]) {
+      ROUTE_EDGE("transport.pcm.out","transport.pcm.in");
+   }
+   if(routes.enabled[RR_AUDIO_ROUTE_SOURCE_TRANSPORT][RR_AUDIO_ROUTE_SINK_SERIAL]) {
+      ROUTE_EDGE("transport.pcm.out","serial.pcm.in");
+   }
+   if(routes.enabled[RR_AUDIO_ROUTE_SOURCE_TRANSPORT][RR_AUDIO_ROUTE_SINK_PLAYBACK]) {
+      ROUTE_EDGE("transport.pcm.out","playback.mix.16");
+   }
+   if(valid && ((state->capture_to_rx && state->capture_monitor) ||
+                state->tx_playback)) {
+      ROUTE_EDGE("playback.mix.16","playback.src.hq");
+      ROUTE_EDGE("playback.src.hq","playback.pcm.in");
+   }
+#undef ROUTE_EDGE
    if(!valid) {
       rr_audio_graph_free(graph);
       return NULL;
    }
    return graph;
+}
+rr_audio_graph_t *rr_audio_route_fabric_create(
+   const rr_audio_route_state_t *state) {
+   return rr_audio_route_fabric_create_rate(state,48000);
 }
 rr_audio_graph_t *rr_audio_route_graph_create(const rr_audio_route_state_t *state) {
    rr_audio_route_topology_t topology;
