@@ -21,6 +21,7 @@
 #include <rrclient/recordings.h>
 #include <rrclient/audio.graph.h>
 #include <rrclient/audio.route.model.h>
+#include <rrclient/audio.pulse-profiles.h>
 #include <rrclient/database.h>
 #include <rrclient/rrclient.h>
 #include <glib.h>
