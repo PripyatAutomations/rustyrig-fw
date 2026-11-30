@@ -15,6 +15,8 @@
  * Kinds: G noise gate, S squelch, L limiter, V speech analyzer,
  * N comfort noise generator, C inline silence replacement, W A/B input switch, D A/B output switch.
  * Q: output B mixer route. M: mono mixer, T: stereo mixer.
+ * R: explicit mono resampler (one input, 16 kHz or the active HQ clock).
+ * R with value=0 follows the active HQ sink rate automatically.
  * For mixers I/J add a source to L/R; X/Y remove that exact source.
  */
 typedef struct {
@@ -28,6 +30,7 @@ typedef struct {
    char kind,route,route_b;
    char source_a[64],source_b[64],control[64];
    unsigned rate_hz;
+   bool rate_auto; /* Resampler follows active HQ clock across restarts. */
    float value,threshold,offset,score;
    bool speech_detected;
    unsigned limiter_mode;

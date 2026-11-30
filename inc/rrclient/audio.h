@@ -91,6 +91,8 @@ bool audio_utility_set_pcm_route(const char *id,char route);
 bool audio_numeric_source_value(const char *name,double *value);
 void audio_soundboard_unregister(const char *id);
 bool audio_graph_auto_plumb(void);
+/* Current physical HQ playback clock; 0 if the HQ mixer is unavailable. */
+unsigned audio_hq_rate_hz(void);
 bool audio_local_rx_start_format(const char *id, const rr_pcm_stream_format_t *format);
 bool audio_local_rx_push_pcm(const char *id, const void *interleaved, size_t frames);
 bool audio_local_rx_push(const char *id, const int16_t *pcm, size_t frames);

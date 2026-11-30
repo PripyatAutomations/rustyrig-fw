@@ -577,6 +577,9 @@ static rr_audio_engine_t *audio_stream_engine(const char *id) {
    return NULL;
 }
 
+unsigned audio_hq_rate_hz(void) {
+   return hq_engine ? rr_audio_engine_sample_rate(hq_engine) : 0;
+}
 bool audio_graph_auto_plumb(void) {
    char *value=rrclient_database_setting_get("audio.graph.auto-plumb");
    bool enabled=!value || g_ascii_strcasecmp(value,"false");
