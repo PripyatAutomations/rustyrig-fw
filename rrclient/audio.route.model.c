@@ -652,6 +652,25 @@ rr_audio_route_state_t rr_audio_route_document_state(
    }
    return doc->defaults;
 }
+static bool document_device_valid(const char *device);
+/* Physical endpoints and cables are explicit graph objects. Unlike a
+ * per-rig sink override, these may be shared by multiple rigs. */
+static bool document_sink_node_valid(const rr_audio_route_sink_node_t *node) {
+   return node && document_device_valid(node->name) && *node->name &&
+      (node->sample_rate_hz==44100 || node->sample_rate_hz==48000) &&
+      (node->channels==2 || node->channels==4 ||
+       node->channels==6 || node->channels==8) &&
+      isfinite(node->x) && isfinite(node->y) &&
+      node->x>=0 && node->x<=100000 &&
+      node->y>=0 && node->y<=100000;
+}
+static bool document_sink_edge_valid(const rr_audio_route_document_t *doc,
+                                     const rr_audio_route_sink_edge_t *edge) {
+   return doc && edge && document_uuid_valid(edge->rig_uuid) &&
+      edge->source_channel<2 && edge->sink_index<doc->sink_count &&
+      edge->sink_channel<doc->sinks[edge->sink_index].channels &&
+      edge->gain_percent<=200;
+}
 static bool document_modem_name_valid(const char *name) {
    if(!name || !*name || strlen(name)>=96 ||
       !g_utf8_validate(name,-1,NULL)) { return false; }
@@ -838,7 +857,7 @@ char *rr_audio_route_document_format(const rr_audio_route_document_t *doc) {
    if(!doc || doc->rig_count>RR_AUDIO_ROUTE_MAX_RIGS ||
       !document_state_valid(&doc->defaults)) { return NULL; }
    GKeyFile *kf=g_key_file_new();
-   g_key_file_set_integer(kf,"audio-routing","version",4);
+   g_key_file_set_integer(kf,"audio-routing","version",5);
    document_write_state(kf,"audio-routing",&doc->defaults);
    bool valid=true;
    for(unsigned i=0;i<doc->rig_count && valid;i++) {
@@ -890,6 +909,47 @@ char *rr_audio_route_document_format(const rr_audio_route_document_t *doc) {
          g_key_file_set_double(kf,group,key,rig->y[p]);
       }
    }
+   if(doc->sink_count>RR_AUDIO_ROUTE_MAX_SINKS ||
+      doc->sink_edge_count>RR_AUDIO_ROUTE_MAX_SINK_EDGES) {
+      valid=false;
+   }
+   for(unsigned i=0;i<doc->sink_count && valid;i++) {
+      const rr_audio_route_sink_node_t *node=&doc->sinks[i];
+      if(!document_sink_node_valid(node)) { valid=false;break; }
+      for(unsigned j=0;j<i;j++) {
+         if(!strcmp(node->name,doc->sinks[j].name)) { valid=false;break; }
+      }
+      if(!valid) { break; }
+      char group[32];
+      g_snprintf(group,sizeof(group),"sink.%u",i);
+      g_key_file_set_string(kf,group,"name",node->name);
+      g_key_file_set_integer(kf,group,"rate",(gint)node->sample_rate_hz);
+      g_key_file_set_integer(kf,group,"channels",(gint)node->channels);
+      g_key_file_set_double(kf,group,"x",node->x);
+      g_key_file_set_double(kf,group,"y",node->y);
+   }
+   for(unsigned i=0;i<doc->sink_edge_count && valid;i++) {
+      const rr_audio_route_sink_edge_t *edge=&doc->sink_edges[i];
+      if(!document_sink_edge_valid(doc,edge)) { valid=false;break; }
+      for(unsigned j=0;j<i;j++) {
+         const rr_audio_route_sink_edge_t *prior=&doc->sink_edges[j];
+         if(!strcmp(prior->rig_uuid,edge->rig_uuid) &&
+            prior->source_channel==edge->source_channel &&
+            prior->sink_index==edge->sink_index &&
+            prior->sink_channel==edge->sink_channel) {
+            valid=false;break;
+         }
+      }
+      if(!valid) { break; }
+      char group[32];
+      g_snprintf(group,sizeof(group),"sink-edge.%u",i);
+      g_key_file_set_string(kf,group,"rig_uuid",edge->rig_uuid);
+      g_key_file_set_integer(kf,group,"source_channel",
+                             (gint)edge->source_channel);
+      g_key_file_set_integer(kf,group,"sink_index",(gint)edge->sink_index);
+      g_key_file_set_integer(kf,group,"sink_channel",(gint)edge->sink_channel);
+      g_key_file_set_integer(kf,group,"gain_percent",(gint)edge->gain_percent);
+   }
    if(doc->modem_count>RR_AUDIO_ROUTE_MAX_MODEMS) { valid=false; }
    for(unsigned i=0;i<doc->modem_count && valid;i++) {
       const rr_audio_route_modem_t *modem=&doc->modems[i];
@@ -939,19 +999,20 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
          staged->defaults.tx_playback=true;
          staged->defaults.talkback_to_codec=true;
       }
-   } else if(version==3 || version==4) {
+   } else if(version==3 || version==4 || version==5) {
       ok=document_keys_valid(kf,"audio-routing",true) &&
          document_read_state(kf,"audio-routing",(unsigned)version,
                              &staged->defaults);
       gsize count=0;
       gchar **groups=g_key_file_get_groups(kf,&count);
-      if(count>RR_AUDIO_ROUTE_MAX_RIGS+RR_AUDIO_ROUTE_MAX_MODEMS+1) {
+      if(count>RR_AUDIO_ROUTE_MAX_RIGS+RR_AUDIO_ROUTE_MAX_MODEMS+
+               RR_AUDIO_ROUTE_MAX_SINKS+RR_AUDIO_ROUTE_MAX_SINK_EDGES+1) {
          ok=false;
       }
       for(gsize i=0;ok && i<count;i++) {
          const char *group=groups[i];
          if(!strcmp(group,"audio-routing")) { continue; }
-         if(g_str_has_prefix(group,"modem.") && version==4) {
+         if(g_str_has_prefix(group,"modem.") && version>=4) {
             const char *index=group+6;
             char *end=NULL;
             guint64 ordinal=g_ascii_strtoull(index,&end,10);
