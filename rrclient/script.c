@@ -1130,14 +1130,16 @@ static rrs_value_t *native_routing_utility(rrs_vm_t *vm,int argc,
        * event domain has processed the creation. Preserve event ordering
        * and let the owner validate the eventual port on dispatch. */
       rr_audio_utility_request_t request={.slot=slot};
-      if(!strcmp(pin,"CONTROL")) { request.action='C'; }
+      if(!strcmp(pin,"CONTROL") || !strcmp(pin,"THRESHOLD")) {
+         request.action='C';
+      }
       else if(!strcmp(pin,"IN")) { request.action='I'; }
       else if(!strcmp(pin,"IN_B")) { request.action='J'; }
       else { rrs_vm_raise(vm,"Unknown utility input pin");return NULL; }
       unsigned mask=rr_audio_utility_port_mask(info.kind);
       if(exists && ((request.action=='I' && !(mask&RR_UTILITY_IN_A)) ||
          (request.action=='J' && !(mask&RR_UTILITY_IN_B)) ||
-         (request.action=='C' && !(mask&RR_UTILITY_CONTROL)))) {
+         (request.action=='C' && !(mask&(RR_UTILITY_CONTROL|RR_UTILITY_THRESHOLD))))) {
          rrs_vm_raise(vm,"This block does not expose that input pin");
          return NULL;
       }
