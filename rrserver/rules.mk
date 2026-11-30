@@ -42,13 +42,14 @@ extra_clean += ${BUILD_DIR}/rrserver/gpio.config
 bins += ${rrserver}
 
 rrserver_headers += $(wildcard rrserver/*.h)
-rrserver_src = $(addprefix rrserver/,$(patsubst %.o,%.c,$(filter-out rrscript/host.o graph.logic.o graph.control.o graph.codec.o graph.audio-model.o,$(rrserver_objs))))
+rrserver_src = $(addprefix rrserver/,$(patsubst %.o,%.c,$(filter-out rrscript/host.o graph.logic.o graph.control.o graph.codec.o graph.audio-model.o graph.audio-core.o,$(rrserver_objs))))
 
 rrserver_objs += acl.o
 # Compile the very same graph evaluator/codec sources for the server;
 # the server never depends on GTK or the rrclient executable.
 rrserver_objs += graph.codec.o
 rrserver_objs += graph.audio-model.o # GTK-free shared PCM graph semantics
+rrserver_objs += graph.audio-core.o # Exact same topology/cycle validator as client
 rrserver_objs += amp.o			# Support for amplifiers and their control
 rrserver_objs += atu.o			# Support for auto-tuners and their control
 #rrserver_objs += au.o			 # core abstractions
@@ -198,7 +199,11 @@ $(error Installed librustyscript development package required for shared control
 endif
 
 # Build shared, GTK-free routing sources into rrserver with its own flags.
-${BUILD_DIR}/rrserver/graph.audio-model.o: rrclient/audio.route.model.c inc/rrclient/audio.route.model.h
+${BUILD_DIR}/rrserver/graph.audio-core.o: rrclient/audio.graph.c inc/rrclient/audio.graph.h
+	@mkdir -p $(dir $@)
+	@$(CC) $(CFLAGS_RRSERVER) $(CFLAGS) $(CFLAGS_WARN) -o $@ -c $<
+
+${BUILD_DIR}/rrserver/graph.audio-model.o: rrclient/audio.route.model.c inc/rrclient/audio.route.model.h inc/rrclient/audio.graph.h
 	@mkdir -p $(dir $@)
 	@${CC} ${CFLAGS_RRSERVER} ${CFLAGS} ${CFLAGS_WARN} -o $@ -c $<
 

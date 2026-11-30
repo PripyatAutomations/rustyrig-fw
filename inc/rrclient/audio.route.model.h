@@ -3,6 +3,7 @@
 #define RRCLIENT_AUDIO_ROUTE_MODEL_H
 #include <stdbool.h>
 #include <stddef.h>
+#include <rrclient/audio.graph.h>
 
 /* Pure routing snapshot representation. Consumer retains ownership of state. */
 typedef struct {
@@ -52,4 +53,7 @@ typedef struct {
 } rr_audio_route_topology_t;
 bool rr_audio_route_topology(const rr_audio_route_state_t *state,
                              rr_audio_route_topology_t *out);
+/* Build the *same* core rr_audio_graph used locally. Server owns the
+ * execution lifetime, client owns only a read-only projection. */
+rr_audio_graph_t *rr_audio_route_graph_create(const rr_audio_route_state_t *state);
 #endif

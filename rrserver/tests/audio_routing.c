@@ -14,6 +14,11 @@ int main(void) {
    rr_audio_route_topology_t graph;
    assert(rr_audio_route_topology(&state,&graph));
    assert(graph.node_count==5 && graph.edge_count==4);
+   rr_audio_graph_t *validated=rr_audio_route_graph_create(&state);
+   assert(validated);
+   assert(rr_audio_graph_node_count(validated)==5);
+   assert(rr_audio_graph_link_count(validated)==4);
+   rr_audio_graph_free(validated);
    assert(!strcmp(graph.nodes[0].id,"rig.rx"));
    assert(graph.edges[0].src==0 && graph.edges[0].dst==1);
    assert(graph.edges[2].src==0 && graph.edges[2].dst==3);
@@ -34,6 +39,9 @@ int main(void) {
    assert(!state.remote_rx && state.serial_rx);
    assert(rr_audio_route_topology(&state,&graph));
    assert(graph.edge_count==2 && graph.edges[0].dst==3);
+   validated=rr_audio_route_graph_create(&state);
+   assert(validated && rr_audio_graph_link_count(validated)==2);
+   rr_audio_graph_free(validated);
    assert(!rrserver_audio_routing_apply(
       "[audio-routing]\nversion=1\nrig_rx_remote_rx=true\n"
       "rig_rx_serial_rx=true\nrig.rx -> rig.tx=true\n"));

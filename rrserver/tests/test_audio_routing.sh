@@ -27,6 +27,6 @@ if nm -u "$work/model.o" | grep -E '(gtk_|gdk_|cairo_|pango_)'; then
 fi
 ${CC:-cc} -std=gnu2x -Wall -Wextra -Werror -I. -Iinc \
    $(pkg-config --cflags glib-2.0) \
-   "$work/model.o" rrserver/audio.routing.c rrserver/tests/audio_routing.c \
+   "$work/model.o" rrclient/audio.graph.c rrserver/audio.routing.c rrserver/tests/audio_routing.c \
    $(pkg-config --libs glib-2.0) -o "$work/audio_routing"
 "$work/audio_routing"

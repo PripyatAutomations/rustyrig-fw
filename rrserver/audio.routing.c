@@ -32,6 +32,11 @@ bool rrserver_audio_routing_parse(const char *text,rrserver_audio_route_t *out,
 bool rrserver_audio_routing_apply(const char *text) {
    rrserver_audio_route_t result;
    if(!rrserver_audio_routing_parse(text,&result,NULL,0)) { return false; }
+   /* Shared graph validation is the authority. Never publish a route whose
+    * node directions/topology are rejected by the client/server core. */
+   rr_audio_graph_t *graph=rr_audio_route_graph_create(&result);
+   if(!graph) { return false; }
+   rr_audio_graph_free(graph);
    g_atomic_int_set(&route_flags,(result.remote_rx?ROUTE_REMOTE:0) |
       (result.serial_rx?ROUTE_SERIAL:0) |
       ((gint)result.remote_gain_percent<<2) |

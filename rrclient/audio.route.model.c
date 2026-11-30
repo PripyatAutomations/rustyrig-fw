@@ -43,6 +43,32 @@ bool rr_audio_route_topology(const rr_audio_route_state_t *state,
    }
    return true;
 }
+rr_audio_graph_t *rr_audio_route_graph_create(const rr_audio_route_state_t *state) {
+   rr_audio_route_topology_t topology;
+   if(!rr_audio_route_topology(state,&topology)) { return NULL; }
+   rr_audio_graph_t *graph=rr_audio_graph_new();
+   if(!graph) { return NULL; }
+   for(unsigned i=0;i<topology.node_count;i++) {
+      rr_ag_node_type_t type=topology.nodes[i].source?RR_AG_SOURCE:
+         topology.nodes[i].sink?RR_AG_SINK:RR_AG_PROCESSOR;
+      if(!rr_audio_graph_add_node(graph,topology.nodes[i].id,type)) {
+         rr_audio_graph_free(graph);
+         return NULL;
+      }
+   }
+   for(unsigned i=0;i<topology.edge_count;i++) {
+      const rr_audio_route_edge_t *edge=&topology.edges[i];
+      if(edge->src>=topology.node_count || edge->dst>=topology.node_count ||
+         !rr_audio_graph_add_channel_link(graph,
+            topology.nodes[edge->src].id,
+            topology.nodes[edge->dst].id,
+            RR_AG_NORMAL,RR_AG_CHANNEL_LEFT)) {
+         rr_audio_graph_free(graph);
+         return NULL;
+      }
+   }
+   return graph;
+}
 unsigned rr_audio_route_port_count(void) {
    return (unsigned)G_N_ELEMENTS(ports);
 }
