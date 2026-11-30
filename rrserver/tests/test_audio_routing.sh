@@ -29,4 +29,6 @@ ${CC:-cc} -std=gnu2x -Wall -Wextra -Werror -I. -Iinc \
    $(pkg-config --cflags glib-2.0) \
    "$work/model.o" rrclient/audio.graph.c rrserver/audio.routing.c rrserver/tests/audio_routing.c \
    $(pkg-config --libs glib-2.0) -o "$work/audio_routing"
+# Exercise the identical runtime mixer binary used by rrclient, headlessly.
+bash rrserver/tests/test_audio_engine_host.sh
 "$work/audio_routing"
