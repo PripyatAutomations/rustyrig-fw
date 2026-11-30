@@ -254,7 +254,15 @@ static void server_audio_rx_hq_output(const int16_t *stereo,size_t frames,
    if(!host || !host->engine || !stereo || frames!=host->hq_rate/50u) {
       return;
    }
-   rr_audio_engine_push_pcm(host->engine,"rig.rx.hq",stereo,frames);
+   /* Physical capture may be stereo, but both narrowband consumers must
+    * receive the same mono RX stream, not one channel each. Downmix at
+    * native clock, then the 16k bus performs its single SRC. */
+   int16_t mono[960];
+   if(frames>G_N_ELEMENTS(mono)) { return; }
+   for(size_t i=0;i<frames;i++) {
+      mono[i]=(int16_t)(((int32_t)stereo[2*i]+stereo[2*i+1])/2);
+   }
+   rr_audio_engine_push_pcm(host->engine,"rig.rx.hq",mono,frames);
 }
 /* Only the shared HQ mixer writes the sound card. It produces native-clock
  * stereo PCM, exactly like the client Pulse/PipeWire playback device block. */
@@ -303,12 +311,15 @@ static rr_server_audio_host_t *server_audio_host_get_locked(rr_server_rig_t *rad
       const rr_pcm_stream_format_t capture={
          .sample_rate_hz=host->hq_rate,.channels=2,.format=RR_PCM_S16LE
       };
+      const rr_pcm_stream_format_t downmix={
+         .sample_rate_hz=host->hq_rate,.channels=1,.format=RR_PCM_S16LE
+      };
       const rr_pcm_stream_format_t narrow={
          .sample_rate_hz=16000,.channels=1,.format=RR_PCM_S16LE
       };
       if(!host->engine || !host->rx_hq || !host->tx_hq ||
          !rr_audio_engine_add_stream(host->engine,"rig.rx") ||
-         !rr_audio_engine_add_stream_format(host->engine,"rig.rx.hq",&capture) ||
+         !rr_audio_engine_add_stream_format(host->engine,"rig.rx.hq",&downmix) ||
          !rr_audio_engine_add_stream_format(host->rx_hq,"soundcard.rx",&capture) ||
          !rr_audio_engine_add_stream_format(host->tx_hq,"rig.tx.16",&narrow) ||
          !rr_audio_engine_start(host->engine) ||
@@ -448,7 +459,14 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
    const char *alias=rr_rig_registry_alias(rig.rigs,radio);
    const char *mode=rr_rig_config_get(alias,"audio.pipeline-mode");
    if(!mode) { mode=cfg_get("audio.pipeline-mode"); }
-   const bool generated=mode && !g_ascii_strcasecmp(mode,"generated");
+   const bool requested_generated=mode &&
+      !g_ascii_strcasecmp(mode,"generated");
+   const bool generated=requested_generated && server_audio_use_engine;
+   if(requested_generated && !server_audio_use_engine) {
+      Log(LOG_WARN,"routing","Rig %s: generated HQ Pulse/PipeWire pipeline "
+          "requires audio.routing.use-engine=true; using legacy endpoints",
+          alias);
+   }
    const unsigned rate=server_audio_rate(radio);
    /* Same host-neutral Pulse/PipeWire recipe and fwdsp endpoint adapter
     * used by rrclient. Device rate and PCM bus rate are distinct. */
