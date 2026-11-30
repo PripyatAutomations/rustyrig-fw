@@ -59,6 +59,9 @@ static void audio_rig_update(dict *row) {
       rr_server_audio_rig_view_t *existing=g_ptr_array_index(audio_rigs,i);
       if(!strcmp(existing->id,id)) { return; }
    }
+   /* Selection indices and persisted v4 positions are bounded by the same
+    * shared routing model. Ignore a larger or malformed remote catalog. */
+   if(audio_rigs->len>=RR_AUDIO_ROUTE_MAX_RIGS) { return; }
    rr_server_audio_rig_view_t *view=g_new0(rr_server_audio_rig_view_t,1);
    g_strlcpy(view->id,id,sizeof(view->id));
    g_strlcpy(view->alias,alias,sizeof(view->alias));
