@@ -201,11 +201,12 @@ enabled=false
 
             # A stale editor must not silently overwrite the saved change.
             action(owner, "audio-routing-put", original, str(base_revision))
-            conflict = result(owner, "server-audio-routing", "snapshot")
-            assert int(conflict["revision"]) == base_revision + 1, conflict
-            assert "aux_to_playback=true" in conflict["data"], conflict
-            assert "name=test-fwdsp" in conflict["data"], conflict
-            assert "remote_gain_percent=75" in conflict["data"], conflict
+            rejection = owner.until(lambda m:
+                m.get("msg", {}).get("type") == "error")
+            assert "revision changed" in rejection.get(
+                "error", {}).get("msg", "").lower(), rejection
+            # Rejected writes do not send a snapshot; explicitly fetch the
+            # authoritative graph and verify that the newer edit survived.
             action(owner, "audio-routing-get")
             readback = result(owner, "server-audio-routing", "snapshot")
             assert int(readback["revision"]) == base_revision + 1, readback
