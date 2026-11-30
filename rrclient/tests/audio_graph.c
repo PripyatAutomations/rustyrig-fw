@@ -70,6 +70,37 @@ static void graph_capacity_test(void) {
    assert(view->node_count==RR_AUDIO_GRAPH_MAX_NODES);
    g_free(view);
    rr_audio_graph_free(g);
+   /* Accept no more edges than the snapshot can faithfully represent. */
+   g=rr_audio_graph_new();
+   assert(g);
+   for(unsigned i=0;i<30;i++) {
+      snprintf(name,sizeof(name),"bus.%u",i);
+      assert(rr_audio_graph_add_node(g,name,
+         i==0?RR_AG_SOURCE:RR_AG_MIXER));
+   }
+   unsigned added=0,rejected=0;
+   for(unsigned i=0;i<30;i++) {
+      for(unsigned j=i+1;j<30;j++) {
+         char src[32],dst[32];
+         snprintf(src,sizeof(src),"bus.%u",i);
+         snprintf(dst,sizeof(dst),"bus.%u",j);
+         gboolean linked=rr_audio_graph_add_channel_link(g,src,dst,
+                             RR_AG_NORMAL,RR_AG_CHANNEL_LEFT);
+         if(added<RR_AUDIO_GRAPH_MAX_LINKS) {
+            assert(linked);
+            added++;
+         } else {
+            assert(!linked);
+            rejected++;
+         }
+      }
+   }
+   assert(added==RR_AUDIO_GRAPH_MAX_LINKS && rejected>0);
+   view=g_new0(rr_audio_graph_snapshot_t,1);
+   assert(rr_audio_graph_snapshot(g,view));
+   assert(view->link_count==RR_AUDIO_GRAPH_MAX_LINKS);
+   g_free(view);
+   rr_audio_graph_free(g);
 }
 int main(void) {
    clock_domain_tests();
