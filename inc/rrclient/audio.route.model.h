@@ -24,13 +24,15 @@ typedef enum {
 } rr_audio_route_source_t;
 typedef enum {
    RR_AUDIO_ROUTE_SINK_TRANSPORT=0,
-   RR_AUDIO_ROUTE_SINK_MODEM_AUDIO=1, /* PCM into virtual modem DSP, not serial bytes */
+   RR_AUDIO_ROUTE_SINK_AUX_PCM=1, /* generic auxiliary PCM consumer */
    RR_AUDIO_ROUTE_SINK_PLAYBACK=2,
    RR_AUDIO_ROUTE_SINK_COUNT=3
 } rr_audio_route_sink_t;
-/* Compatibility for callers that still name the virtual-modem PCM path
- * "serial"; never use this alias for a serial byte-stream connection. */
-#define RR_AUDIO_ROUTE_SINK_SERIAL RR_AUDIO_ROUTE_SINK_MODEM_AUDIO
+/* Legacy snapshot fields still address the auxiliary PCM branch.
+ * These are aliases only; the core routing graph has no special modem
+ * semantics, and serial bytes always use separate typed connections. */
+#define RR_AUDIO_ROUTE_SINK_SERIAL RR_AUDIO_ROUTE_SINK_AUX_PCM
+#define RR_AUDIO_ROUTE_SINK_MODEM_AUDIO RR_AUDIO_ROUTE_SINK_AUX_PCM
 typedef struct {
    bool enabled[RR_AUDIO_ROUTE_SOURCE_COUNT][RR_AUDIO_ROUTE_SINK_COUNT];
    unsigned gain[RR_AUDIO_ROUTE_SINK_COUNT];
@@ -118,6 +120,12 @@ bool rr_audio_route_rig_port_at_rate(const char *rig_id,unsigned index,
  * fan-out and PCM output from the authorized decoder fan-in. The
  * server still owns channel subscriptions and PTT authorization.
  * The historical .tx.codec/.rx.codec names remain accepted for compatibility. */
+/* A modem, LV2 processor, soundboard, transport or device exposes audio
+ * through the same PCM pin contract. This deliberately knows nothing
+ * about the block's purpose or any separate byte/PTT/control pins. */
+bool rr_audio_route_pcm_endpoint_port(const char *block_id,
+                                      unsigned sample_rate_hz,bool output,
+                                      rr_audio_route_port_descriptor_t *out);
 bool rr_audio_route_transport_id(const char *rig_uuid,char *out,size_t capacity);
 bool rr_audio_route_transport_port_at(const char *block_id,bool output,
                                       rr_audio_route_port_descriptor_t *out);
