@@ -1608,6 +1608,28 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
       server_audio_view_clear(&v);
       return FALSE;
    }
+   const guint device_base=audio_rigs->len*SB_COUNT+
+      (audio_modems?audio_modems->len:0);
+   if(hit.node>=device_base) {
+      const guint index=(guint)hit.node-device_base;
+      if(event->button==GDK_BUTTON_SECONDARY) {
+         audio_physical_sink_menu(event,index);
+      } else if(event->type==GDK_BUTTON_PRESS &&
+         event->button==GDK_BUTTON_PRIMARY && audio_editable) {
+         if(hit.on_port && !v.nodes[hit.node].ports[hit.port].output) {
+            audio_drag_target=(gint)hit.node;
+            audio_drag_target_pin=hit.port;
+         } else if(!hit.on_port) {
+            audio_drag_node=(gint)hit.node;
+            audio_drag_offset_x=x-v.nodes[hit.node].x;
+            audio_drag_offset_y=y-v.nodes[hit.node].y;
+         }
+         audio_drag_x=x;
+         audio_drag_y=y;
+      }
+      server_audio_view_clear(&v);
+      return TRUE;
+   }
    /* Named modem outputs are independent sources. A drag from their
     * PCM_OUT pin may feed the rig's network or HQ playback mixer without
     * ever entering the serial byte or physical PTT control plane. */
@@ -1667,8 +1689,10 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
       const rr_gtk_graph_port_t *port=&v.nodes[hit.node].ports[hit.port];
       if(port->output) {
          audio_drag_source=(gint)hit.node;
+         audio_drag_source_pin=hit.port;
       } else {
          audio_drag_target=(gint)hit.node;
+         audio_drag_target_pin=hit.port;
       }
    } else if(!hit.on_port) {
       audio_drag_node=(gint)hit.node;
@@ -1701,7 +1725,23 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
    if(audio_drag_node>=0 && audio_rigs) {
       guint index=(guint)audio_drag_node;
       guint rig_index=index/SB_COUNT,slot=index%SB_COUNT;
-      if(rig_index<audio_rigs->len) {
+      const guint sink_base=audio_rigs->len*SB_COUNT+
+         (audio_modems?audio_modems->len:0);
+      if(index>=sink_base && audio_document &&
+         index-sink_base<audio_document->sink_count) {
+         rr_audio_route_sink_node_t *sink=
+            &audio_document->sinks[index-sink_base];
+         double px=CLAMP(x-audio_drag_offset_x,0.,100000.);
+         double py=CLAMP(y-audio_drag_offset_y,0.,100000.);
+         if(audio_snap_enabled && !(event->state&GDK_SHIFT_MASK)) {
+            px=round(px/20.)*20.;
+            py=round(py/20.)*20.;
+         }
+         if(px!=sink->x || py!=sink->y) {
+            sink->x=px;sink->y=py;
+            audio_dirty=TRUE;
+         }
+      } else if(rig_index<audio_rigs->len) {
          double old_x,old_y;
          audio_block_position(rig_index,slot,&old_x,&old_y);
          double next_x=CLAMP(x-audio_drag_offset_x,0.,100000.);
@@ -1764,7 +1804,22 @@ static gboolean audio_canvas_release(GtkWidget *widget,GdkEventButton *event,
             gboolean accepted=FALSE;
             gboolean enable=!(event->state&GDK_CONTROL_MASK);
             const guint fixed=audio_rigs->len*SB_COUNT;
-            if((guint)from>=fixed && (guint)to<fixed) {
+            const guint sink_base=fixed+
+               (audio_modems?audio_modems->len:0);
+            if((guint)from<fixed &&
+               (guint)from%SB_COUNT==SB_TX_HQ &&
+               (guint)to>=sink_base && audio_document &&
+               (guint)to-sink_base<audio_document->sink_count) {
+               const guint from_pin=audio_drag_source>=0?
+                  audio_drag_source_pin:hit.port;
+               const guint to_pin=audio_drag_target>=0?
+                  audio_drag_target_pin:hit.port;
+               if(from_pin==1 || from_pin==2) {
+                  accepted=audio_physical_sink_link(
+                     (guint)from/SB_COUNT,from_pin-1,
+                     (guint)to-sink_base,to_pin,enable);
+               }
+            } else if((guint)from>=fixed && (guint)to<fixed) {
                guint modem_index=(guint)from-fixed;
                guint destination=(guint)to%SB_COUNT;
                guint rig_index=0;
