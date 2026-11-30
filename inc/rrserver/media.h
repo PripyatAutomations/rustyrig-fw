@@ -11,10 +11,12 @@ extern bool rrserver_media_activate_ptt(rr_vfo_t vfo, rrconn_t *talker);
 extern void rrserver_media_recording_tick(void);
 extern bool rrserver_media_audio_init(void);
 extern void rrserver_media_audio_shutdown(void);
-/* Removes the per-rig shared mixer and joins its callback thread before
- * the rig registry releases a bridge/SDR or other runtime rig. */
-extern void rrserver_media_audio_detach_rig(struct rr_server_rig *radio);
 struct rr_server_rig;
+/* Register/remove mixer host lifetime independently of DSP worker names.
+ * Detached rigs reject late PCM callbacks until a new registry entry is
+ * explicitly attached, without stopping potentially shared sound devices. */
+extern void rrserver_media_audio_attach_rig(struct rr_server_rig *radio);
+extern void rrserver_media_audio_detach_rig(struct rr_server_rig *radio);
 extern void rrserver_media_rx_pcm(struct rr_server_rig *radio, const void *samples, size_t len);
 extern bool rrserver_media_rx_requested(struct rr_server_rig *radio);
 extern bool rrserver_media_init(void);
