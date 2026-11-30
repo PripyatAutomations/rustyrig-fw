@@ -1469,6 +1469,39 @@ static bool rr_server_audio_send_port(rrconn_t *client,
    dict_free(row);
    return true;
 }
+typedef struct {
+   rrconn_t *client;
+   const char *rig_id,*rig_alias;
+} rr_server_audio_modem_catalog_t;
+static bool rr_server_audio_modem_describe(const char *name,
+                                          const char *rig_alias,
+                                          bool online,bool has_pcm_output,
+                                          void *userdata) {
+   rr_server_audio_modem_catalog_t *ctx=userdata;
+   if(!ctx || !name || !rig_alias ||
+      g_strcmp0(ctx->rig_alias,rig_alias)) { return false; }
+   char block_id[128];
+   g_snprintf(block_id,sizeof(block_id),"modem.%s",name);
+   dict *row=dict_new();
+   if(!row) { return true; }
+   dict_add(row,"id",block_id);
+   dict_add(row,"name",name);
+   dict_add(row,"rig_uuid",ctx->rig_id);
+   dict_add(row,"kind","audio-processor");
+   dict_add(row,"online",online?"true":"false");
+   dict_add(row,"pcm_output_available",has_pcm_output?"true":"false");
+   /* fd5 exists but is not a server-authorized TX graph producer yet. */
+   dict_add(row,"pcm_output_executable","false");
+   rrserver_admin_send(ctx->client,"server-audio-routing","modem",row);
+   dict_free(row);
+   for(unsigned output=0;output<2;output++) {
+      rr_audio_route_port_descriptor_t port;
+      if(rr_audio_route_pcm_endpoint_port(block_id,16000,output!=0,&port)) {
+         rr_server_audio_send_port(ctx->client,&port);
+      }
+   }
+   return false;
+}
 static bool rr_server_audio_rig_describe(rr_server_rig_t *radio,void *userdata) {
    rr_server_rig_catalog_t *ctx=userdata;
    const char *id=rr_server_rig_id(radio);
@@ -1498,6 +1531,10 @@ static bool rr_server_audio_rig_describe(rr_server_rig_t *radio,void *userdata) 
       !g_ascii_strcasecmp(mode,"generated")?"pulse":"configured");
    rrserver_admin_send(ctx->client,"server-audio-routing","rig",item);
    dict_free(item);
+   rr_server_audio_modem_catalog_t modems={
+      .client=ctx->client,.rig_id=id,.rig_alias=alias
+   };
+   rrserver_serial_modem_pcm_foreach(rr_server_audio_modem_describe,&modems);
    /* Rig is a control block. Legacy RX/TX PCM capability pins remain
     * available through the old model API, but are not patchbay connections. */
    for(unsigned i=0;i<rr_audio_route_rig_control_port_count();i++) {
