@@ -94,6 +94,16 @@ const rr_gtk_graph_port_t *rr_gtk_graph_find_port(const rr_gtk_graph_port_t *por
 void rr_gtk_graph_typed_port_draw(cairo_t *cr, double x, double y,
                                   rr_gtk_graph_signal_t signal, gboolean output);
 
+/* Shared pointer hit testing for interactive client and server patchbays.
+ * Pins are picked before block bodies. This uses exactly the named port
+ * coordinates rendered by rr_gtk_graph_draw, avoiding UI-specific hitboxes. */
+typedef struct {
+   guint node,port;
+   gboolean on_port;
+} rr_gtk_graph_hit_t;
+gboolean rr_gtk_graph_hit(const rr_gtk_graph_node_t *nodes,guint count,
+                           double x,double y,double radius,
+                           rr_gtk_graph_hit_t *hit);
 /* Pointer-free view objects make it safe to render snapshots produced by other domains. Call on GTK's owning thread only. */
 void rr_gtk_graph_draw(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges);
 /* Identical audio-graph blocks with top-input / bottom-output signal flow. */
