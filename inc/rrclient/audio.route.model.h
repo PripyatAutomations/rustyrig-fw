@@ -61,11 +61,28 @@ typedef struct {
    double x[RR_AUDIO_ROUTE_RIG_BLOCKS],y[RR_AUDIO_ROUTE_RIG_BLOCKS];
    bool placed[RR_AUDIO_ROUTE_RIG_BLOCKS];
 } rr_audio_route_rig_t;
+#define RR_AUDIO_ROUTE_MAX_MODEMS 64u
+typedef struct {
+   char rig_uuid[64],name[96];
+   bool network,playback;
+} rr_audio_route_modem_t;
 typedef struct {
    rr_audio_route_state_t defaults;
    unsigned rig_count;
    rr_audio_route_rig_t rigs[RR_AUDIO_ROUTE_MAX_RIGS];
+   /* Optional per-worker source routing overrides. When absent, the
+    * ordinary per-rig aux route policy remains authoritative. */
+   unsigned modem_count;
+   rr_audio_route_modem_t modems[RR_AUDIO_ROUTE_MAX_MODEMS];
 } rr_audio_route_document_t;
+/* Name is the serial/PCM worker name, not its display label or an fd.
+ * This never conveys permission for PTT or physical rig transmission. */
+rr_audio_route_modem_t *rr_audio_route_document_modem(
+   rr_audio_route_document_t *doc,const char *rig_uuid,
+   const char *name,bool create);
+void rr_audio_route_document_modem_state(
+   const rr_audio_route_document_t *doc,const char *rig_uuid,
+   const char *name,bool *network,bool *playback);
 void rr_audio_route_document_init(rr_audio_route_document_t *doc);
 rr_audio_route_rig_t *rr_audio_route_document_ensure(rr_audio_route_document_t *doc,
                                                      const char *rig_uuid);
