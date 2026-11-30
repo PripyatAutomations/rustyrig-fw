@@ -33,6 +33,16 @@ static void output(const int16_t *stereo,size_t frames,void *userdata) {
    if(right_peak>state->peak_right) { state->peak_right=right_peak; }
    g_mutex_unlock(&state->mutex);
 }
+static void output_device(const int16_t *stereo,size_t frames,void *userdata) {
+   output_t *state=userdata;
+   assert(frames==960 && stereo);
+   for(size_t i=0;i<frames*2;i++) {
+      assert(stereo[i]==0);
+   }
+   g_mutex_lock(&state->mutex);
+   state->calls++;
+   g_mutex_unlock(&state->mutex);
+}
 int main(void) {
    output_t first={0},second={0};
    g_mutex_init(&first.mutex);
@@ -109,10 +119,26 @@ int main(void) {
    g_mutex_unlock(&hq.mutex);
    rr_audio_engine_free(hq_rx);
    g_mutex_clear(&hq.mutex);
+   /* The same mixer must keep an idle physical sink supplied with
+    * silent native-clock frames when explicitly requested, without
+    * changing the inactive codec-bus behavior above. */
+   output_t device={0};
+   g_mutex_init(&device.mutex);
+   rr_audio_engine_t *playback=rr_audio_engine_new_rate(48000,
+                                                        output_device,&device);
+   assert(playback);
+   rr_audio_engine_set_idle_output(playback,true);
+   assert(rr_audio_engine_start(playback));
+   g_usleep(140000);
+   g_mutex_lock(&device.mutex);
+   assert(device.calls>=2);
+   g_mutex_unlock(&device.mutex);
+   rr_audio_engine_free(playback);
+   g_mutex_clear(&device.mutex);
    rr_audio_engine_free(rig_a);
    rr_audio_engine_free(rig_b);
    g_mutex_clear(&first.mutex);
    g_mutex_clear(&second.mutex);
-   puts("PASS: headless shared per-rig audio engine; isolated 16k buses, native 48k input and 25-200% independent output gains");
+   puts("PASS: shared audio engine; isolated 16k buses, native 48k SRC, 25-200% gains and optional idle device clock");
    return 0;
 }
