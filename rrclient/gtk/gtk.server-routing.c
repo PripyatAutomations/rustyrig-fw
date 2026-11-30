@@ -81,10 +81,12 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
    rr_audio_route_topology_t topology;
    if(!rr_audio_route_topology(&state,&topology)) { return FALSE; }
    guint rig_count=audio_rigs?audio_rigs->len:0;
-   guint total=topology.node_count+rig_count;
+   guint total=topology.node_count+rig_count*3u;
    rr_gtk_graph_node_t *nodes=g_new0(rr_gtk_graph_node_t,total);
    rr_gtk_graph_port_t *rig_ports=g_new0(rr_gtk_graph_port_t,
       rig_count*8u);
+   rr_gtk_graph_port_t *codec_ports=g_new0(rr_gtk_graph_port_t,rig_count*2u);
+   gchar **codec_ids=g_new0(gchar *,rig_count*2u);
    rr_gtk_graph_edge_t edges[RR_AUDIO_ROUTE_MAX_EDGES]={0};
    /* Layout is a frontend concern; graph structure isn't. */
    const double xs[RR_AUDIO_ROUTE_MAX_NODES]={10.,215.,425.,215.,425.};
@@ -136,7 +138,7 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
       }
       nodes[topology.node_count+i]=(rr_gtk_graph_node_t){
          .x=10.+(double)(i%3)*205.,
-         .y=350.+(double)(i/3)*125.,
+         .y=350.+(double)(i/3)*400.,
          .title=rig_view->alias,.subtitle=rig_view->id,
          .detail=rig_view->pulse?
             (rig_view->hq_rate==44100?"Pulse/PipeWire · 44.1k HQ / 16k":
@@ -145,6 +147,37 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
          .io=RR_GTK_GRAPH_IO_BOTH,.shape=RR_GTK_GRAPH_SHAPE_UTILITY,
          .ports=visible,.port_count=count
       };
+      /* The rig's codec children are logical fwdsp media endpoints, not
+       * additional soundcard blocks or new codec worker managers. */
+      for(unsigned codec=0;codec<2;codec++) {
+         const unsigned slot=2u*i+codec;
+         const gboolean encode=codec==0;
+         codec_ids[slot]=g_strdup_printf("%s.%s.codec",rig_view->id,
+                                         encode?"tx":"rx");
+         rr_audio_route_port_descriptor_t descriptor;
+         if(!rr_audio_route_codec_port_at(codec_ids[slot],encode,&descriptor)) {
+            continue;
+         }
+         codec_ports[slot]=(rr_gtk_graph_port_t){
+            .name=descriptor.pin_id,
+            .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+            .output=descriptor.output,
+            .x=descriptor.output?RR_GTK_GRAPH_NODE_W:0.,
+            .y=19.
+         };
+         nodes[topology.node_count+rig_count+slot]=(rr_gtk_graph_node_t){
+            .x=10.+(double)(i%3)*205.,
+            .y=350.+(double)(i/3)*400.+(codec==0?130.:245.),
+            .title=encode?"TX codec fan-out":"RX codec decoder",
+            .subtitle=codec_ids[slot],
+            .detail=encode?"16k PCM -> subscribed fwdsp encoders":
+                            "Authorized fwdsp talker -> 16k PCM",
+            .io=encode?RR_GTK_GRAPH_IO_SINK:RR_GTK_GRAPH_IO_SOURCE,
+            .shape=RR_GTK_GRAPH_SHAPE_UTILITY,
+            .ports=&codec_ports[slot],.port_count=1,
+            .fwdsp=TRUE
+         };
+      }
    }
    double width=gtk_widget_get_allocated_width(widget);
    double scale=MAX(.45,MIN(1.5,width/610.));
@@ -152,6 +185,9 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
    cairo_scale(cr,scale,scale);
    rr_gtk_graph_draw(cr,nodes,total,edges,topology.edge_count);
    cairo_restore(cr);
+   for(guint i=0;i<rig_count*2u;i++) { g_free(codec_ids[i]); }
+   g_free(codec_ids);
+   g_free(codec_ports);
    g_free(rig_ports);
    g_free(nodes);
    return FALSE;
