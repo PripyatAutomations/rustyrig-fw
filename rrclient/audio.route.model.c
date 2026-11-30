@@ -591,6 +591,15 @@ GPtrArray *rr_audio_route_devices_collect(const char *captures,
    g_hash_table_unref(seen);
    return items;
 }
+char *rr_audio_route_card_profile_key(const char *card_name) {
+   if(!card_name || !*card_name) { return NULL; }
+   char *digest=g_compute_checksum_for_string(G_CHECKSUM_SHA256,
+                                                card_name,-1);
+   if(!digest) { return NULL; }
+   char *key=g_strdup_printf("audio.card-profile.%.24s",digest);
+   g_free(digest);
+   return key;
+}
 static bool document_uuid_valid(const char *uuid) {
    if(!uuid || strlen(uuid)!=36) { return false; }
    for(unsigned i=0;i<36;i++) {
