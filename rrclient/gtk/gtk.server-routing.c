@@ -3,6 +3,7 @@
  * graph snapshot as the client and the existing admin request transport.
  * Deliberately does not expose a GTK-thread path to physical PTT. */
 #include "gtk.server-routing.h"
+#include "gtk.confirm.h"
 #include "gtk.admin.command.h"
 #include "gtk.control-graph.h"
 #include <rrclient/connman.h>
@@ -80,6 +81,15 @@ static void audio_save(GtkButton *button,gpointer unused) {
       g_strcmp0(selected(),audio_profile)) { return; }
    const gboolean remote=gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(audio_remote_check));
    const gboolean serial=gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(audio_serial_check));
+   rrui_confirm_spec_t prompt={
+      .title="Apply server audio routing",
+      .summary="Change live receiver audio cables on the selected server",
+      .impact="Active remote listeners or decoder inputs may lose audio. "
+              "This does not change transmit permissions or key PTT.",
+      .target=audio_profile,.required_role="owner or superadmin",
+      .confirmation="APPLY",.severity=RRUI_CONFIRM_PRIVILEGED
+   };
+   if(!rr_gtk_confirm_operation(NULL,&prompt)) { return; }
    gchar *graph=g_strdup_printf("[audio-routing]\nversion=1\n"
       "rig.rx -> remote.rx=%s\nrig.rx -> serial.rx=%s\n",
       remote?"true":"false",serial?"true":"false");
@@ -256,7 +266,16 @@ static void store(GtkButton *button,gpointer user) {
    if(!validate_text(value)) {g_free(value);return;}
    char revision[32];
    g_snprintf(revision,sizeof(revision),"%"G_GINT64_FORMAT,current_revision);
-   if(gtk_admin_command_event(status,requested_profile,"routing-put",
+   rrui_confirm_spec_t prompt={
+      .title="Save server routing",
+      .summary="Replace a stored server routing configuration",
+      .impact="This saves a new server-owned topology revision. "
+              "The legacy control graph remains inert.",
+      .target=requested_profile,.required_role="owner or superadmin",
+      .confirmation="SAVE",.severity=RRUI_CONFIRM_PRIVILEGED
+   };
+   if(rr_gtk_confirm_operation(NULL,&prompt) &&
+      gtk_admin_command_event(status,requested_profile,"routing-put",
                               value,revision,NULL))
       set_status("Submitting version-checked server graph configuration…");
    g_free(value);

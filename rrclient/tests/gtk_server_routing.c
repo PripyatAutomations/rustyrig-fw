@@ -5,6 +5,14 @@
 #include <string.h>
 #include <gtk/gtk.h>
 #include <librustyaxe/core.h>
+#include <librustyui/confirm.h>
+static gboolean test_confirm(GtkWindow *parent,const rrui_confirm_spec_t *spec) {
+   (void)parent;
+   assert(rrui_confirm_valid(spec));
+   assert(spec->severity==RRUI_CONFIRM_PRIVILEGED);
+   return TRUE;
+}
+#define rr_gtk_confirm_operation test_confirm
 #include <rrclient/gtk/gtk.server-routing.c>
 
 static const char *last_profile, *last_action;

@@ -5,7 +5,7 @@ if [[ ${RR_TEST_XVFB:-} != 1 ]]; then
 fi
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-if ! pkg-config --exists gtk+-3.0 librustyaxe librrprotocol; then
+if ! pkg-config --exists gtk+-3.0 librustyaxe librrprotocol librustyui; then
    echo 'SKIP: GTK server routing test requires installed GTK, librustyaxe and librrprotocol SDKs'
    exit 0
 fi
