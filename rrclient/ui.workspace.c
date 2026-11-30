@@ -1092,7 +1092,7 @@ static bool patch_connect(const char *source,const char *target,int out,int in){
       if(in!=PIN_IN_L && in!=PIN_IN_R) { return false; }
       rr_audio_utility_info_t info;
       if(!rr_audio_utility_get(target_utility,&info)) { return false; }
-      bool mixer=info.kind=='M'||info.kind=='T';
+      bool mixer=info.kind=='M'||info.kind=='T'||info.kind=='R';
       const rr_ag_view_node_t *upstream=patch_node(source);
       if(!mixer && (g_str_has_prefix(source,"osc.") ||
          (upstream->rate_hz && upstream->rate_hz!=16000 &&
@@ -1105,7 +1105,7 @@ static bool patch_connect(const char *source,const char *target,int out,int in){
          patch_notice("Mixer accepts only 16/44.1/48 kHz PCM.");
          return false;
       }
-      if(info.kind=='M' && in==PIN_IN_R) { return false; }
+      if((info.kind=='M'||info.kind=='R') && in==PIN_IN_R) { return false; }
       rr_audio_utility_request_t req={.action=in==PIN_IN_L?'I':'J',
          .slot=target_utility};
       if(mixer) {
@@ -1121,7 +1121,8 @@ static bool patch_connect(const char *source,const char *target,int out,int in){
    if(source_utility) {
       rr_audio_utility_info_t info;
       if(!rr_audio_utility_get(source_utility,&info) ||
-         strcmp(target,"rx.mix") || (out!=PIN_OUT_L && out!=PIN_OUT_R) ||
+         strcmp(target,info.rate_hz>16000?"hq.mix":"rx.mix") ||
+         (out!=PIN_OUT_L && out!=PIN_OUT_R) ||
          in>PIN_IN_R || (out==PIN_OUT_R && info.kind!='D' && info.kind!='T')) {
          patch_notice("Select a valid RX bus output for this utility.");
          return false;
@@ -1202,7 +1203,7 @@ static bool patch_disconnect(const char *source,const char *target,unsigned out,
       rr_audio_utility_info_t info;
       if(!rr_audio_utility_get(dstutility,&info)) { return false; }
       rr_audio_utility_request_t req={.action=in?'J':'I',.slot=dstutility};
-      if(info.kind=='M'||info.kind=='T') {
+      if(info.kind=='M'||info.kind=='T'||info.kind=='R') {
          const rr_ag_view_node_t *upstream=patch_node(source);
          if(!upstream) { return false; }
          req.action=in?'Y':'X';
@@ -1211,7 +1212,8 @@ static bool patch_disconnect(const char *source,const char *target,unsigned out,
       rr_audio_utility_request(&req);
       return true;
    }
-   if(srcutility && kind==RR_AG_NORMAL && !strcmp(target,"rx.mix")) {
+   if(srcutility && kind==RR_AG_NORMAL &&
+      (!strcmp(target,"rx.mix") || !strcmp(target,"hq.mix"))) {
       rr_audio_utility_info_t info;
       if(!rr_audio_utility_get(srcutility,&info)) { return false; }
       bool second=out==1 && (info.kind=='D'||info.kind=='T');
@@ -1428,7 +1430,8 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
                  !g_ascii_strcasecmp(kind,"generator") ||
                  !g_ascii_strcasecmp(kind,"switch") ||
                  !g_ascii_strcasecmp(kind,"mono-mixer") ||
-                 !g_ascii_strcasecmp(kind,"stereo-mixer")) {
+                 !g_ascii_strcasecmp(kind,"stereo-mixer") ||
+                 !g_ascii_strcasecmp(kind,"resampler")) {
          char type=!g_ascii_strcasecmp(kind,"noise")?'G':
             !g_ascii_strcasecmp(kind,"squelch")?'S':
             !g_ascii_strcasecmp(kind,"speech")?'V':
@@ -1436,12 +1439,15 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
             !g_ascii_strcasecmp(kind,"comfort")?'C':
             !g_ascii_strcasecmp(kind,"generator")?'N':
             !g_ascii_strcasecmp(kind,"mono-mixer")?'M':
-            !g_ascii_strcasecmp(kind,"stereo-mixer")?'T':'W';
+            !g_ascii_strcasecmp(kind,"stereo-mixer")?'T':
+            !g_ascii_strcasecmp(kind,"resampler")?'R':'W';
          bool mixer=type=='M'||type=='T';
+         bool clocked=mixer||type=='R';
          double rate=16000.;
-         if(mixer) {
+         if(clocked) {
             const char *clock=rrui_form_value(f,"mix_rate");
-            if(clock && !strcmp(clock,"44100")) { rate=44100.; }
+            if(type=='R' && clock && !strcmp(clock,"auto")) { rate=0.; }
+            else if(clock && !strcmp(clock,"44100")) { rate=44100.; }
             else if(clock && !strcmp(clock,"48000")) { rate=48000.; }
          }
          unsigned slot=patch_slot(patch_edit_id,"proc.utility.%u%n",RR_AUDIO_UTILITY_MAX);
@@ -1457,7 +1463,11 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
          }
          rr_audio_utility_request_t req={.action='I',.slot=slot};
          if(source) { g_strlcpy(req.source,source,sizeof(req.source)); }
-         if(type!='N' && !mixer) { rr_audio_utility_request(&req); }
+         if(type!='N' && !mixer) {
+            if(type=='R') {
+               if(req.source[0]) { rr_audio_utility_request(&req); }
+            } else { rr_audio_utility_request(&req); }
+         }
          if(type=='W') {
             req.action='J';
             g_strlcpy(req.source,name?name:"",sizeof(req.source));
@@ -1701,6 +1711,7 @@ static void patch_editor_open(bool add){
       {"mixer","Audio / Mixer"},
       {"mono-mixer","Audio / Mono Mixer"},
       {"stereo-mixer","Audio / Stereo Mixer"},
+      {"resampler","Audio / Explicit Resampler"},
       {"vrig","Routing / Virtual Rig"},
       {"lv2","Audio / LV2 Plugin"},
       {"modem","Digital / Modem"},
@@ -1740,6 +1751,7 @@ static void patch_editor_open(bool add){
    }
    rrui_form_set_value(patch_editor,"speech_threshold","probably");
    const struct { const char *id,*label; } clocks[]={
+      {"auto","Automatic HQ sink clock (resampler)"},
       {"16000","16 kHz low-rate bus"},
       {"44100","44.1 kHz HQ bus"},
       {"48000","48 kHz HQ bus"}
@@ -1792,10 +1804,18 @@ static void patch_editor_open(bool add){
             state.kind=='G'?"noise":state.kind=='S'?"squelch":
             state.kind=='L'?"limiter":state.kind=='V'?"speech":
             state.kind=='N'?"generator":state.kind=='C'?"comfort":
-            state.kind=='M'?"mono-mixer":state.kind=='T'?"stereo-mixer":"switch");
+            state.kind=='M'?"mono-mixer":state.kind=='T'?"stereo-mixer":
+            state.kind=='R'?"resampler":"switch");
          if(state.kind=='M'||state.kind=='T') {
             char rate[16];g_snprintf(rate,sizeof(rate),"%u",state.rate_hz);
-            rrui_form_set_value(patch_editor,"mix_rate",rate);
+            rrui_form_set_value(patch_editor,"mix_rate",
+               state.rate_auto?"auto":rate);
+            if(state.kind=='R') {
+               char src[64];
+               if(rr_audio_utility_input(slot,src,sizeof(src))) {
+                  rrui_form_set_value(patch_editor,"source",src);
+               }
+            }
          }
          rrui_form_set_value(patch_editor,"source",state.source_a);
          rrui_form_set_value(patch_editor,"name",state.source_b);

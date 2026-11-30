@@ -2377,7 +2377,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       if(sscanf(u->id,"proc.utility.%u%c",&slot,&tail)!=1 ||
          !rr_audio_utility_get(slot,&info)) { continue; }
       gboolean numeric=g_str_has_prefix(other->id,"control.");
-      gboolean mixer=info.kind=='M'||info.kind=='T';
+      gboolean mixer=info.kind=='M'||info.kind=='T'||info.kind=='R';
       gboolean pcm=rr_audio_graph_pcm_output(other) &&
          (mixer ? (other->rate_hz==16000 || other->rate_hz==44100 || other->rate_hz==48000) : other->rate_hz==16000) &&
          (other->channels==1 || (mixer && other->channels==2) || g_str_has_prefix(other->id,"soundboard."));
@@ -2434,7 +2434,12 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
    if(!graph_drag_mixer && g_str_has_prefix(origin_node->id,"proc.utility.")) {
       for(guint i=0;i<graph_snapshot->node_count;i++) {
          const rr_ag_view_node_t *target=&graph_snapshot->nodes[i];
-         if(strcmp(target->id,"rx.mix")) { continue; }
+         unsigned slot=0;
+         rr_audio_utility_info_t info;
+         if(sscanf(origin_node->id,"proc.utility.%u",&slot)!=1 ||
+            !rr_audio_utility_get(slot,&info)) { continue; }
+         const char *bus=info.rate_hz>16000?"hq.mix":"rx.mix";
+         if(strcmp(target->id,bus)) { continue; }
          const double px=routing_node_x(target);
          unsigned right=fabs(y-routing_node_y(target)-79.)<
             fabs(y-routing_node_y(target)-60.);
@@ -7543,7 +7548,7 @@ static gboolean routing_disconnect_link(guint index, gint channel) {
       rr_audio_utility_info_t info;
       if(!rr_audio_utility_get(slot,&info)) { return FALSE; }
       rr_audio_utility_request_t req={.slot=slot,.action=link->kind==RR_AG_NUMBER?'C':channel?'J':'I'};
-      if(link->kind==RR_AG_NORMAL && (info.kind=='M'||info.kind=='T')) {
+      if(link->kind==RR_AG_NORMAL && (info.kind=='M'||info.kind=='T'||info.kind=='R')) {
          req.action=channel?'Y':'X';
          const char *suffix="";
          if(g_str_has_prefix(src,"proc.utility.") && (link->src_channels&RR_AG_CHANNEL_RIGHT)) { suffix=".B"; }
@@ -7553,7 +7558,8 @@ static gboolean routing_disconnect_link(guint index, gint channel) {
          g_snprintf(req.source,sizeof(req.source),"%s%s",src,suffix);
       }
       rr_audio_utility_request(&req);
-   } else if(g_str_has_prefix(src,"proc.utility.") && !strcmp(dst,"rx.mix") &&
+   } else if(g_str_has_prefix(src,"proc.utility.") &&
+             (!strcmp(dst,"rx.mix") || !strcmp(dst,"hq.mix")) &&
              sscanf(src,"proc.utility.%u",&slot)==1) {
       rr_audio_utility_info_t info;
       if(!rr_audio_utility_get(slot,&info)) { return FALSE; }
@@ -8326,12 +8332,13 @@ static void routing_mixer_rate_dialog(void) {
  * travels through the actual utility DSP host. This dialog also edits an
  * existing block without changing its stable routing identity. */
 static gboolean routing_utility_dialog(char kind,unsigned existing) {
-   if(!kind || !strchr("GSLVNWCDMT",kind)) { return FALSE; }
+   if(!kind || !strchr("GSLVNWCDMTR",kind)) { return FALSE; }
    GtkWidget *parent=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
    const char *name=kind=='G'?"Noise Gate":kind=='S'?"Squelch + CNG":
       kind=='L'?"Limiter":kind=='V'?"Speech Detector":
-      kind=='N'?"CNG":kind=='C'?"CNG":kind=='D'?"A/B Out":kind=='M'?"Mono Mixer":kind=='T'?"Stereo Mixer":"A/B In";
+      kind=='N'?"CNG":kind=='C'?"CNG":kind=='D'?"A/B Out":kind=='M'?"Mono Mixer":kind=='T'?"Stereo Mixer":kind=='R'?"Explicit Resampler":"A/B In";
    gboolean mixer=kind=='M'||kind=='T';
+   gboolean clocked=mixer||kind=='R';
    char *title=g_strdup_printf("%s %s",existing?"Configure":"Add",name);
    GtkWidget *dialog=gtk_dialog_new_with_buttons(title,
       parent&&GTK_IS_WINDOW(parent)?GTK_WINDOW(parent):NULL,
@@ -8350,6 +8357,9 @@ static gboolean routing_utility_dialog(char kind,unsigned existing) {
    GtkWidget *control=gtk_combo_box_text_new_with_entry();
    GtkWidget *output=gtk_combo_box_text_new();
    GtkWidget *rate=gtk_combo_box_text_new();
+   if(kind=='R') {
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rate),"auto","Automatic (HQ sink clock)");
+   }
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rate),"16000","16 kHz");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rate),"44100","44.1 kHz");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rate),"48000","48 kHz");
@@ -8407,6 +8417,9 @@ static gboolean routing_utility_dialog(char kind,unsigned existing) {
       rr_audio_utility_info_t info;
       if(rr_audio_utility_get(existing,&info)) {
          g_strlcpy(stored_a,info.source_a,sizeof(stored_a));
+         if(kind=='R') {
+            rr_audio_utility_input(existing,stored_a,sizeof(stored_a));
+         }
          g_strlcpy(stored_b,info.source_b,sizeof(stored_b));
          g_strlcpy(stored_control,info.control,sizeof(stored_control));
          char route[2]={info.route,0};
@@ -8414,7 +8427,8 @@ static gboolean routing_utility_dialog(char kind,unsigned existing) {
          route[0]=info.route_b;
          gtk_combo_box_set_active_id(GTK_COMBO_BOX(output_b),route);
          char clock[16];g_snprintf(clock,sizeof(clock),"%u",info.rate_hz);
-         gtk_combo_box_set_active_id(GTK_COMBO_BOX(rate),clock);
+         gtk_combo_box_set_active_id(GTK_COMBO_BOX(rate),
+            info.rate_auto?"auto":clock);
          gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(comfort),info.comfort);
          gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(adaptive),info.adaptive);
          gtk_spin_button_set_value(GTK_SPIN_BUTTON(offset),info.offset);
@@ -8436,11 +8450,16 @@ static gboolean routing_utility_dialog(char kind,unsigned existing) {
    gtk_entry_set_text(GTK_ENTRY(gtk_bin_get_child(GTK_BIN(second))),stored_b);
    gtk_entry_set_text(GTK_ENTRY(gtk_bin_get_child(GTK_BIN(control))),stored_control);
    unsigned row=0;
-   if(mixer) {
-      gtk_grid_attach(GTK_GRID(grid),gtk_label_new("Mixer sample rate:"),0,row,1,1);
+   if(clocked) {
+      if(kind=='R' && !existing) {
+         gtk_combo_box_set_active_id(GTK_COMBO_BOX(rate),"auto");
+      }
+      gtk_grid_attach(GTK_GRID(grid),gtk_label_new(kind=='R'?"Output sample rate:":"Mixer sample rate:"),0,row,1,1);
       gtk_grid_attach(GTK_GRID(grid),rate,1,row++,1,1);
       gtk_widget_set_sensitive(rate,!existing);
-      gtk_grid_attach(GTK_GRID(grid),gtk_label_new("Connect and remove individual inputs on the canvas."),0,row++,2,1);
+      gtk_grid_attach(GTK_GRID(grid),gtk_label_new(kind=='R'?
+         "One input, one conversion, output clock matches the downstream bus.":
+         "Connect and remove individual inputs on the canvas."),0,row++,2,1);
    }
    if(kind!='N' && !mixer) {
       gtk_grid_attach(GTK_GRID(grid),gtk_label_new(kind=='W'?"Audio A:":"Audio source:"),0,row,1,1);
@@ -8480,7 +8499,9 @@ static gboolean routing_utility_dialog(char kind,unsigned existing) {
       gtk_grid_attach(GTK_GRID(grid),gtk_label_new("Audio output B:"),0,row,1,1);
       gtk_grid_attach(GTK_GRID(grid),output_b,1,row++,1,1);
    }
-   GtkWidget *note=gtk_label_new(mixer?"Mixer clock is selected at creation. No implicit TX or PTT.":"DSP input clock: 16 kHz mono. No implicit TX or PTT.");
+   GtkWidget *note=gtk_label_new(clocked?
+      "Output clock is selected at creation. No implicit TX or PTT.":
+      "DSP input clock: 16 kHz mono. No implicit TX or PTT.");
    gtk_grid_attach(GTK_GRID(grid),note,0,row,2,1);
    gtk_widget_show_all(body);
    gboolean ok=gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT;
@@ -8499,7 +8520,7 @@ static gboolean routing_utility_dialog(char kind,unsigned existing) {
          if(!existing) {
             rr_audio_utility_request(&(rr_audio_utility_request_t){
                .action='A',.kind=kind,.slot=slot,
-               .value=mixer?(float)g_ascii_strtod(gtk_combo_box_get_active_id(GTK_COMBO_BOX(rate)),NULL):0.f
+               .value=clocked?(float)g_ascii_strtod(gtk_combo_box_get_active_id(GTK_COMBO_BOX(rate)),NULL):0.f
             });
          }
          GtkWidget *w=gtk_bin_get_child(GTK_BIN(source));
@@ -8695,6 +8716,7 @@ static GtkWidget *routing_add_menu_items(void) {
    GtkWidget *audio_routing=routing_add_category(audio,"Routing");
    routing_add_subitem(audio_routing,"Mono Mixer…","utility:M");
    routing_add_subitem(audio_routing,"Stereo Mixer…","utility:T");
+   routing_add_subitem(audio_routing,"Resampler…","utility:R");
    routing_add_subitem(audio_routing,"A/B In…","utility:W");
    routing_add_subitem(audio_routing,"A/B Out…","utility:D");
    routing_add_subitem(audio_routing,"Mixer…","mixer");
