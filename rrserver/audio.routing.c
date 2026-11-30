@@ -134,9 +134,11 @@ const char *rrserver_audio_card_profile_setting(const char *key) {
 bool rrserver_audio_card_set(const char *card,bool enabled,
                              const char *profile) {
    if(!server_card_name_valid(card) || !server_profile_valid(profile)) {
+#ifdef USE_SQLITE
       Log(LOG_WARN,"audio.device",
          "Rejecting invalid physical card configuration (card length=%zu, profile length=%zu)",
          card?strlen(card):0u,profile?strlen(profile):0u);
+#endif
       return false;
    }
 #ifdef USE_SQLITE
