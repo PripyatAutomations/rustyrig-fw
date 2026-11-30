@@ -181,6 +181,21 @@ int main(void) {
    g_usleep(260000);
    g_mutex_lock(&tx44.mutex);
    assert(tx44.calls>0 && tx44.peak>0);
+   unsigned first_playback_calls=tx44.calls;
+   g_mutex_unlock(&tx44.mutex);
+   /* Independent named modem PCM producers enter the same native-rate
+    * playback sink without another converter or replacement worker. */
+   assert(rr_audio_engine_add_stream_format(
+      playback44,"modem.alpha",&source16));
+   assert(rr_audio_engine_add_stream_format(
+      playback44,"modem.beta",&source16));
+   assert(rr_audio_engine_push_pcm(playback44,"modem.alpha",samples,
+                                   G_N_ELEMENTS(samples)));
+   assert(rr_audio_engine_push_pcm(playback44,"modem.beta",samples,
+                                   G_N_ELEMENTS(samples)));
+   g_usleep(260000);
+   g_mutex_lock(&tx44.mutex);
+   assert(tx44.calls>first_playback_calls && tx44.peak>0);
    g_mutex_unlock(&tx44.mutex);
    rr_audio_engine_free(playback44);
    g_mutex_clear(&tx44.mutex);
