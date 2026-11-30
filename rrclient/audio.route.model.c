@@ -261,11 +261,11 @@ rr_audio_graph_t *rr_audio_route_fabric_create_rate(
    rr_audio_route_matrix_t routes;
    if(!rr_audio_route_compile_matrix(state,&routes) ||
       (hq_rate!=44100 && hq_rate!=48000)) { return NULL; }
-   /* Separate native HQ capture from legacy 16k receivers. Both are real
-    * producer types supported by the same per-rig runtime. The HQ capture
-    * monitor bypasses 16k entirely; transport and legacy PCM require just
-    * one SRC into HQ playback. Splitting duplex transport into named input
-    * and output vertices keeps its channel workers external to the graph. */
+   /* Native HQ capture never needs a 16->HQ->16 loop. Transport
+    * and auxiliary processors each expose independent PCM input/output
+    * endpoints; no signal is implicitly fed back through a processor.
+    * The auxiliary output is a normal 16k source, initially disconnected,
+    * until a producer is explicitly routed and authorized. */
    typedef struct {
       const char *name;
       rr_ag_node_type_t type;
@@ -280,6 +280,7 @@ rr_audio_graph_t *rr_audio_route_fabric_create_rate(
       {"playback.src.hq",RR_AG_PROCESSOR,16000,hq_rate},
       {"transport.pcm.in",RR_AG_SINK,16000,0},
       {"aux.pcm.in",RR_AG_SINK,16000,0},
+      {"aux.pcm.out",RR_AG_SOURCE,0,16000},
       {"playback.pcm.in",RR_AG_SINK,hq_rate,0}
    };
    rr_audio_graph_t *graph=rr_audio_graph_new();
