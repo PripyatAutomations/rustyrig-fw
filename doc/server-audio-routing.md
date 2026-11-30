@@ -228,11 +228,11 @@ timer implementation or a GTK timeout. Existing timers emit `ui.timer`
 events and currently accept 100..86400000 ms.
 
 The client patchbay now has **Add → Controls → Timers**, with duration,
-delay, repeat, local time-of-day, sunrise and sunset modes. They are
+delay, repeat, local time-of-day, civil dawn and dusk modes. They are
 persistent boolean source blocks in the existing control graph, scheduled
 through `rrscript_timer_schedule()` in the shared RustyScript host. Relative
 duration/delay/repeat intervals accept up to 14 days; script-native
-`timer.after/every` retain their existing 24-hour limit. Sunrise/sunset
+`timer.after/every` retain their existing 24-hour limit. Dawn/dusk
 require explicit latitude/longitude and accept a signed offset; missing
 locations or polar days without a calculable event leave the output inactive.
 
