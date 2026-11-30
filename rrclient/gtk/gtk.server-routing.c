@@ -342,24 +342,6 @@ static void server_audio_view_build(server_audio_view_t *v) {
                                         endpoint,sizeof(endpoint))) {
                v->ids[n]=g_strdup(endpoint);
             }
-         } else if(slot==SB_SERIAL) {
-            /* Identical audio pin descriptor as any other processor.
-             * The modem's byte/control/PTT ports belong to other types.
-             * No implicit link exists between its PCM IN and PCM OUT. */
-            for(unsigned direction=0;direction<2;direction++) {
-               rr_audio_route_port_descriptor_t port;
-               if(!rr_audio_route_pcm_endpoint_port(v->ids[n],16000,
-                                                     direction!=0,&port)) {
-                  continue;
-               }
-               pins[node->port_count++]=(rr_gtk_graph_port_t){
-                  .name=port.pin_id,
-                  .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-                  .output=port.output,
-                  .x=port.output?145.6:14.4,
-                  .y=56.
-               };
-            }
          } else if(slot==SB_TX_CODEC) {
             char endpoint[128];
             if(rr_audio_route_transport_id(rig->id,endpoint,sizeof(endpoint))) {
@@ -443,6 +425,22 @@ static void server_audio_view_build(server_audio_view_t *v) {
                      .y=76.
                   };
                }
+            }
+         } else if(slot==SB_SERIAL) {
+            /* Same PCM descriptor as any other audio processor. */
+            for(unsigned direction=0;direction<2;direction++) {
+               rr_audio_route_port_descriptor_t port;
+               if(!rr_audio_route_pcm_endpoint_port(v->ids[n],16000,
+                                                     direction!=0,&port)) {
+                  continue;
+               }
+               pins[node->port_count++]=(rr_gtk_graph_port_t){
+                  .name=port.pin_id,
+                  .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+                  .output=port.output,
+                  .x=port.output?145.6:14.4,
+                  .y=56.
+               };
             }
          } else {
             if(spec->io!=RR_GTK_GRAPH_IO_SOURCE) {
