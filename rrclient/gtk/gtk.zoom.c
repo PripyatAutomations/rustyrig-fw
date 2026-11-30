@@ -11,6 +11,8 @@
 #include <rrclient/gtk/gtk.hotkey.h>
 
 static unsigned zoom_percent = 100;
+static unsigned geometry_percent = 100;
+double gtk_ui_geometry_scale(void) { return geometry_percent / 100.; }
 static int base_dpi;
 static GtkCssProvider *zoom_theme_provider;
 static GtkWidget *zoom_window, *zoom_viewport;
@@ -101,9 +103,9 @@ char *gtk_zoom_css(const char *css) {
          char *end;
          double value = g_ascii_strtod(p, &end);
 
-         if (end > p && !strncmp(end, "px", 2) && !g_ascii_isalnum(end[2]) && end[2] != '_' && value >= 0 && value <= 1000000 && zoom_percent != 100) {
+         if (end > p && !strncmp(end, "px", 2) && !g_ascii_isalnum(end[2]) && end[2] != '_' && value >= 0 && value <= 1000000 && geometry_percent != 100) {
             char number[64];
-            g_ascii_formatd(number, sizeof(number), "%.3f", value * zoom_percent / 100);
+            g_ascii_formatd(number, sizeof(number), "%.3f", value * geometry_percent / 100);
             char *tail = number + strlen(number) - 1;
             while (*tail == '0') {
                *tail-- = '\0';
@@ -136,7 +138,7 @@ static void zoom_theme(GtkSettings *settings) {
       g_clear_object(&zoom_theme_provider);
    }
 
-   if (zoom_percent == 100) {
+   if (geometry_percent == 100) {
       return;
    }
    char *name = NULL;
@@ -226,7 +228,7 @@ static void zoom_widget(GtkWidget *widget, gpointer data) {
       if (values[i] != geometry->applied[i]) {
          geometry->base[i] = values[i];
       }
-      geometry->applied[i] = zoom_dimension(geometry->base[i], zoom_percent);
+      geometry->applied[i] = zoom_dimension(geometry->base[i], geometry_percent);
    }
 
    int *v = geometry->applied;
@@ -381,8 +383,6 @@ void gtk_ui_zoom_apply(void) {
    if (!settings) {
       return;
    }
-   zoom_theme(settings);
-
    if (!base_dpi) {
       g_object_get(settings, "gtk-xft-dpi", &base_dpi, NULL);
 
@@ -391,6 +391,13 @@ void gtk_ui_zoom_apply(void) {
          base_dpi = resolution > 0 ? (int)(resolution * 1024) : 96 * 1024;
       }
    }
+   /* GTK allocations are already in logical pixels; never multiply by
+    * GDK_SCALE again. Xft DPI is the desktop's logical font-size hint.
+    * Scale authored pixel geometry by that hint, but point fonts only
+    * by the user's relative zoom (their system DPI is already applied). */
+   double system_scale=CLAMP(base_dpi/(96.*1024.),.75,3.);
+   geometry_percent=(unsigned)CLAMP(round(system_scale*zoom_percent),25.,600.);
+   zoom_theme(settings);
    g_object_set(settings, "gtk-xft-dpi", zoom_dimension(base_dpi, zoom_percent), NULL);
 
    if (!map_hook) {
