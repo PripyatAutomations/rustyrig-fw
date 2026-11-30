@@ -781,6 +781,37 @@ static bool document_keys_valid(GKeyFile *kf,const char *group,
    g_strfreev(keys);
    return valid;
 }
+static bool document_group_keys(GKeyFile *file,const char *group,
+                                  const char *const *allowed,size_t required) {
+   GError *error=NULL;
+   gsize count=0;
+   gchar **keys=g_key_file_get_keys(file,group,&count,&error);
+   bool valid=!error && count==required;
+   for(gsize i=0;i<count && valid;i++) {
+      bool found=false;
+      for(size_t j=0;j<required;j++) {
+         if(!strcmp(keys[i],allowed[j])) { found=true;break; }
+      }
+      if(!found) { valid=false; }
+   }
+   g_clear_error(&error);
+   g_strfreev(keys);
+   return valid;
+}
+static bool document_group_index(const char *group,const char *prefix,
+                                 unsigned max,unsigned *out) {
+   if(!g_str_has_prefix(group,prefix)) { return false; }
+   const char *digits=group+strlen(prefix);
+   if(!*digits || (*digits=='0' && digits[1])) { return false; }
+   for(const char *p=digits;*p;p++) {
+      if(!g_ascii_isdigit(*p)) { return false; }
+   }
+   char *end=NULL;
+   guint64 index=g_ascii_strtoull(digits,&end,10);
+   if(!end || *end || index>=max) { return false; }
+   *out=(unsigned)index;
+   return true;
+}
 static bool document_read_state(GKeyFile *file,const char *group,
                                 unsigned version,rr_audio_route_state_t *state) {
    static const char *bools[]={
@@ -1012,6 +1043,80 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
       for(gsize i=0;ok && i<count;i++) {
          const char *group=groups[i];
          if(!strcmp(group,"audio-routing")) { continue; }
+         if(version==5 && g_str_has_prefix(group,"sink.")) {
+            unsigned index=0;
+            static const char *const keys[]={
+               "name","rate","channels","x","y"
+            };
+            if(!document_group_index(group,"sink.",
+                  RR_AUDIO_ROUTE_MAX_SINKS,&index) ||
+               !document_group_keys(kf,group,keys,G_N_ELEMENTS(keys))) {
+               ok=false;
+               break;
+            }
+            rr_audio_route_sink_node_t *node=&staged->sinks[index];
+            gchar *name=g_key_file_get_string(kf,group,"name",&e);
+            gint rate=0,channels=0;
+            double x=0,y=0;
+            if(!e) { rate=g_key_file_get_integer(kf,group,"rate",&e); }
+            if(!e) {
+               channels=g_key_file_get_integer(kf,group,"channels",&e);
+            }
+            if(!e) { x=g_key_file_get_double(kf,group,"x",&e); }
+            if(!e) { y=g_key_file_get_double(kf,group,"y",&e); }
+            if(!e && name && strlen(name)<sizeof(node->name) &&
+               rate>0 && channels>0) {
+               g_strlcpy(node->name,name,sizeof(node->name));
+               node->sample_rate_hz=(unsigned)rate;
+               node->channels=(unsigned)channels;
+               node->x=x;
+               node->y=y;
+               staged->sink_count=MAX(staged->sink_count,index+1);
+            } else { ok=false; }
+            g_free(name);
+            g_clear_error(&e);
+            continue;
+         }
+         if(version==5 && g_str_has_prefix(group,"sink-edge.")) {
+            unsigned index=0;
+            static const char *const keys[]={
+               "rig_uuid","source_channel","sink_index","sink_channel",
+               "gain_percent"
+            };
+            if(!document_group_index(group,"sink-edge.",
+                  RR_AUDIO_ROUTE_MAX_SINK_EDGES,&index) ||
+               !document_group_keys(kf,group,keys,G_N_ELEMENTS(keys))) {
+               ok=false;
+               break;
+            }
+            rr_audio_route_sink_edge_t *edge=&staged->sink_edges[index];
+            gchar *uuid=g_key_file_get_string(kf,group,"rig_uuid",&e);
+            gint source=-1,sink=-1,channel=-1,gain=-1;
+            if(!e) {
+               source=g_key_file_get_integer(kf,group,"source_channel",&e);
+            }
+            if(!e) {
+               sink=g_key_file_get_integer(kf,group,"sink_index",&e);
+            }
+            if(!e) {
+               channel=g_key_file_get_integer(kf,group,"sink_channel",&e);
+            }
+            if(!e) {
+               gain=g_key_file_get_integer(kf,group,"gain_percent",&e);
+            }
+            if(!e && document_uuid_valid(uuid) && source>=0 && sink>=0 &&
+               channel>=0 && gain>=0) {
+               g_strlcpy(edge->rig_uuid,uuid,sizeof(edge->rig_uuid));
+               edge->source_channel=(unsigned)source;
+               edge->sink_index=(unsigned)sink;
+               edge->sink_channel=(unsigned)channel;
+               edge->gain_percent=(unsigned)gain;
+               staged->sink_edge_count=MAX(staged->sink_edge_count,index+1);
+            } else { ok=false; }
+            g_free(uuid);
+            g_clear_error(&e);
+            continue;
+         }
          if(g_str_has_prefix(group,"modem.") && version>=4) {
             const char *index=group+6;
             char *end=NULL;
@@ -1113,6 +1218,34 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
       }
       g_strfreev(groups);
       if(ok) {
+         for(unsigned i=0;i<staged->sink_count;i++) {
+            if(!document_sink_node_valid(&staged->sinks[i])) {
+               ok=false;break;
+            }
+            for(unsigned j=0;j<i;j++) {
+               if(!strcmp(staged->sinks[i].name,staged->sinks[j].name)) {
+                  ok=false;break;
+               }
+            }
+            if(!ok) { break; }
+         }
+         for(unsigned i=0;i<staged->sink_edge_count && ok;i++) {
+            const rr_audio_route_sink_edge_t *edge=&staged->sink_edges[i];
+            if(!document_sink_edge_valid(staged,edge)) {
+               ok=false;break;
+            }
+            for(unsigned j=0;j<i;j++) {
+               const rr_audio_route_sink_edge_t *prior=&staged->sink_edges[j];
+               if(!strcmp(edge->rig_uuid,prior->rig_uuid) &&
+                  edge->source_channel==prior->source_channel &&
+                  edge->sink_index==prior->sink_index &&
+                  edge->sink_channel==prior->sink_channel) {
+                  ok=false;break;
+               }
+            }
+         }
+      }
+      if(ok) {
          for(unsigned i=0;ok && i<staged->rig_count;i++) {
             rr_audio_route_rig_t *rig=&staged->rigs[i];
             char group[80];
@@ -1142,7 +1275,7 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
    g_free(staged);
 done:
    if(!ok && error && error_size && !error[0]) {
-      g_strlcpy(error,"Invalid version-3/4 PCM graph, gain, endpoint, position or UUID",
+      g_strlcpy(error,"Invalid PCM graph, physical sound-card node, cable, gain, endpoint or UUID",
                 error_size);
    }
    g_key_file_unref(kf);
