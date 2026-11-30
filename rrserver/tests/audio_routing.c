@@ -4,6 +4,45 @@
 #include <string.h>
 #include "../audio.routing.h"
 
+static void selected_device_inventory(void) {
+   /* One primary speaker and two secondary speakers still means three
+    * visible physical endpoints; the duplicate is never a fourth. */
+   GPtrArray *items=rr_audio_route_devices_collect(
+      "src.tone;mic.usb;src.tone",
+      "speaker.a;speaker.b;speaker.c;speaker.b",
+      "src.tone","speaker.a");
+   assert(items && items->len==5);
+   unsigned primary=0,capture=0,playback=0;
+   for(guint i=0;i<items->len;i++) {
+      const rr_audio_route_device_selection_t *ep=
+         g_ptr_array_index(items,i);
+      if(ep->primary) { primary++; }
+      if(ep->capture) { capture++; }
+      else { playback++; }
+   }
+   assert(primary==2 && capture==2 && playback==3);
+   g_ptr_array_unref(items);
+
+   /* No 16- or 32-device ceiling: the inventory is allocated to fit the
+    * user's selections, with the same semantics on server and client. */
+   GString *names=g_string_new("");
+   for(unsigned i=0;i<48;i++) {
+      if(i) { g_string_append_c(names,';'); }
+      g_string_append_printf(names,"speaker.%u",i);
+   }
+   items=rr_audio_route_devices_collect(NULL,names->str,NULL,"speaker.0");
+   assert(items && items->len==48);
+   for(guint i=0;i<items->len;i++) {
+      const rr_audio_route_device_selection_t *ep=
+         g_ptr_array_index(items,i);
+      gchar *expected=g_strdup_printf("speaker.%u",i);
+      assert(!strcmp(ep->name,expected));
+      assert(ep->primary==(i==0));
+      g_free(expected);
+   }
+   g_ptr_array_unref(items);
+   g_string_free(names,TRUE);
+}
 static void live_per_rig_routes(void) {
    const char *first="8debe6b4-1b35-4101-904d-2e4e853d760b";
    const char *second="c4135633-b71a-4f48-aaf2-62b824c39100";
@@ -115,6 +154,7 @@ static void live_per_rig_routes(void) {
    assert(rrserver_audio_routing_apply(rrserver_audio_routing_default()));
 }
 int main(void) {
+   selected_device_inventory();
    live_per_rig_routes();
    rrserver_audio_route_t state;
    char error[256];
