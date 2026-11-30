@@ -200,7 +200,10 @@ rr_audio_graph_t *rr_audio_route_graph_create(const rr_audio_route_state_t *stat
    for(unsigned i=0;i<topology.node_count;i++) {
       rr_ag_node_type_t type=topology.nodes[i].source?RR_AG_SOURCE:
          topology.nodes[i].sink?RR_AG_SINK:RR_AG_PROCESSOR;
-      if(!rr_audio_graph_add_node(graph,topology.nodes[i].id,type)) {
+      if(!rr_audio_graph_add_node(graph,topology.nodes[i].id,type) ||
+         !rr_audio_graph_set_pcm_rates(graph,topology.nodes[i].id,
+            type==RR_AG_SOURCE?0u:16000u,
+            type==RR_AG_SINK?0u:16000u)) {
          rr_audio_graph_free(graph);
          return NULL;
       }
