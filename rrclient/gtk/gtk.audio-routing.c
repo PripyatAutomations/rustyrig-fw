@@ -8834,8 +8834,8 @@ static GtkWidget *routing_add_menu_items(void) {
    routing_add_subitem(timers,"Delayed Trigger…","timer:delay");
    routing_add_subitem(timers,"Repeating Trigger…","timer:repeat");
    routing_add_subitem(timers,"Time of Day…","timer:daily");
-   routing_add_subitem(timers,"Sunrise +/- Offset…","timer:dawn");
-   routing_add_subitem(timers,"Sunset +/- Offset…","timer:dusk");
+   routing_add_subitem(timers,"Dawn +/- Offset…","timer:dawn");
+   routing_add_subitem(timers,"Dusk +/- Offset…","timer:dusk");
 
    GtkWidget *logic=routing_add_category(menu,"Logic");
    GtkWidget *gates=routing_add_category(logic,"Gates");
