@@ -57,8 +57,8 @@ GtkWidget *gtk_clock_status_new(void) {
    gtk_widget_set_tooltip_text(status_clock, "Local time and UTC (24-hour)");
    GtkStyleContext *style = gtk_widget_get_style_context(status_clock);
    GtkCssProvider *css = gtk_css_provider_new();
-   gtk_css_provider_load_from_data(css, "label.rr-status-clock { font-family: monospace; font-size: 11px; "
-      "background-color: #20180f; border: 1px solid #50371a; " "border-radius: 3px; padding: 2px 5px; }", -1, NULL);
+   gtk_css_provider_load_from_data(css, "label.rr-status-clock { font-family: monospace; font-size: 0.85em; "
+      "background-color: #20180f; border: 1px solid #50371a; " "border-radius: 3px; padding: 0.15em 0.4em; }", -1, NULL);
    gtk_style_context_add_class(style, "rr-status-clock");
    gtk_style_context_add_provider(style, GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
    g_object_unref(css);
