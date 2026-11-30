@@ -338,8 +338,13 @@ static void server_audio_view_build(server_audio_view_t *v) {
             v->details[n]=g_strdup_printf("16000 Hz → %u Hz",
                                            rig->hq_rate);
          } else if(slot==SB_CAPTURE || slot==SB_PLAYBACK) {
-            v->details[n]=g_strdup_printf("%s · %u Hz",
-               rig->pulse?"Pulse/PipeWire":"fwdsp endpoint",rig->hq_rate);
+            const rr_audio_route_rig_t *selected_device=audio_override(rig->id);
+            const char *name=selected_device?
+               (slot==SB_CAPTURE?selected_device->capture_device:
+                                 selected_device->playback_device):"";
+            v->details[n]=g_strdup_printf("%s · %u Hz · %s",
+               rig->pulse?"Pulse/PipeWire":"fwdsp endpoint",rig->hq_rate,
+               *name?name:"configured/default");
          } else if(slot==SB_RIG) {
             v->details[n]=g_strdup("CAT / VFO / PTT / COS · no implicit TX");
          } else if(slot==SB_TX_CODEC || slot==SB_RX_CODEC) {
@@ -472,6 +477,77 @@ static void audio_menu_toggle(GtkMenuItem *item,gpointer user) {
    rr_audio_route_state_t state=audio_rig_state(rig->id);
    audio_link_edit(rig_index,src,dst,!audio_link_on(&state,src,dst));
 }
+static void audio_device_dialog(guint rig_index,guint slot) {
+   if(!audio_loaded || !audio_editable || !audio_rigs ||
+      rig_index>=audio_rigs->len ||
+      (slot!=SB_CAPTURE && slot!=SB_PLAYBACK)) { return; }
+   const gboolean capture=slot==SB_CAPTURE;
+   const rr_server_audio_rig_view_t *view=g_ptr_array_index(audio_rigs,rig_index);
+   const rr_audio_route_rig_t *saved=audio_override(view->id);
+   const char *current=saved?
+      (capture?saved->capture_device:saved->playback_device):"";
+   GtkWidget *dialog=gtk_dialog_new_with_buttons(
+      capture?"Choose server capture source":"Choose server playback sink",NULL,
+      GTK_DIALOG_MODAL,"_Cancel",GTK_RESPONSE_CANCEL,
+      "_Stage Selection",GTK_RESPONSE_ACCEPT,NULL);
+   GtkWidget *body=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   GtkWidget *note=gtk_label_new(
+      "Device changes are applied on the server after confirmation. "
+      "Active transmissions block device reloads.");
+   gtk_label_set_line_wrap(GTK_LABEL(note),TRUE);
+   gtk_box_pack_start(GTK_BOX(body),note,FALSE,FALSE,6);
+   GtkWidget *combo=gtk_combo_box_text_new();
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo),
+      "inherit:","Use rig configuration (inherit)");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo),
+      "default","Pulse/PipeWire default device");
+   GPtrArray *devices=capture?audio_capture_devices:audio_playback_devices;
+   gboolean found=FALSE;
+   for(guint i=0;devices && i<devices->len;i++) {
+      server_pulse_device_t *device=g_ptr_array_index(devices,i);
+      gchar *label=g_strdup_printf("%s — %s",device->name,
+                                   device->description);
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo),
+         device->name,label);
+      if(!strcmp(current,device->name)) { found=TRUE; }
+      g_free(label);
+   }
+   if(*current && strcmp(current,"default") && !found) {
+      gchar *label=g_strdup_printf("%s (configured; not discovered)",current);
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo),current,label);
+      g_free(label);
+   }
+   gtk_combo_box_set_active_id(GTK_COMBO_BOX(combo),
+      *current?current:"inherit:");
+   gtk_box_pack_start(GTK_BOX(body),combo,FALSE,FALSE,8);
+   if(!audio_devices_ready) {
+      gtk_box_pack_start(GTK_BOX(body),
+         gtk_label_new("Refresh Devices in the toolbar to list available hardware."),
+         FALSE,FALSE,4);
+   }
+   gtk_widget_show_all(dialog);
+   if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
+      const char *chosen=gtk_combo_box_get_active_id(GTK_COMBO_BOX(combo));
+      if(chosen) {
+         rr_audio_route_rig_t *rig=audio_edit_override(view->id);
+         if(rig) {
+            char *dest=capture?rig->capture_device:rig->playback_device;
+            g_strlcpy(dest,!strcmp(chosen,"inherit:")?"":chosen,256);
+            audio_dirty=TRUE;
+            gtk_widget_queue_draw(audio_canvas);
+            gtk_label_set_text(GTK_LABEL(audio_status),
+               "Device selection staged. Apply Routing when PTT is inactive.");
+         }
+      }
+   }
+   gtk_widget_destroy(dialog);
+}
+static void audio_menu_device(GtkMenuItem *item,gpointer user) {
+   (void)user;
+   guint rig_index=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"rig"))-1;
+   guint slot=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"slot"))-1;
+   audio_device_dialog(rig_index,slot);
+}
 static void audio_menu_reset(GtkMenuItem *item,gpointer user) {
    (void)user;
    guint rig_index=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"rig"))-1;
@@ -506,6 +582,14 @@ static void audio_block_menu(GdkEventButton *event,guint rig_index,guint slot) {
       g_object_set_data(G_OBJECT(item),"dst",GUINT_TO_POINTER(slot+1));
       g_signal_connect(item,"activate",G_CALLBACK(audio_menu_toggle),NULL);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
+   }
+   if(slot==SB_CAPTURE || slot==SB_PLAYBACK) {
+      GtkWidget *device=gtk_menu_item_new_with_label(
+         slot==SB_CAPTURE?"Choose server capture device…":
+                          "Choose server playback device…");
+      audio_menu_item_data(device,rig_index,slot);
+      g_signal_connect(device,"activate",G_CALLBACK(audio_menu_device),NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),device);
    }
    if(slot==SB_GAIN_CODEC || slot==SB_GAIN_SERIAL) {
       GtkWidget *item=gtk_menu_item_new_with_label("Set gain…");
