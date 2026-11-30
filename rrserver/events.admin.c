@@ -1082,13 +1082,11 @@ static void admin_access_requests(rrconn_t *client, dict *request) {
          rrserver_admin_send(client,"server-pipelines","end",end);
          dict_free(end);
       }
-      dict_free(request);
       return;
    }
    if(!strcmp(action,"routing-get") || !strcmp(action,"routing-put") ||
       !strcmp(action,"audio-routing-get") || !strcmp(action,"audio-routing-put")) {
       admin_routing_config(client,request,action);
-      dict_free(request);
       return;
    }
 
@@ -1863,7 +1861,16 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
       return;
    }
 
-   if (!strncmp(action, "access-request-", 15)) {
+   /* These are distinct admin protocol actions, not /admin table queries.
+    * Dispatch before the general admin gate: audio graph reads and worker
+    * inventory are available to authenticated viewers; writes and legacy
+    * control graphs enforce their own role checks in admin_routing_config.
+    * The dispatcher owns the request and frees it exactly once. */
+   if (!strncmp(action, "access-request-", 15) ||
+      !strcmp(action, "routing-get") || !strcmp(action, "routing-put") ||
+      !strcmp(action, "audio-routing-get") ||
+      !strcmp(action, "audio-routing-put") ||
+      !strcmp(action, "pipeline-inventory")) {
       admin_access_requests(client, request);
       dict_free(request);
 
