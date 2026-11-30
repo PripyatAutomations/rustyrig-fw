@@ -553,6 +553,10 @@ static void rx_sink_set_fd(int new_fd) {
    }
    rx_sink_fd = new_fd;
    g_mutex_unlock(&rx_sink_lock);
+   /* The fwdsp/Pulse/PipeWire playback appsrc needs a steady native HQ
+    * clock only while an actual sink descriptor is attached. Keep the
+    * 16 kHz radio/codec buses activity-driven. No PTT is implied. */
+   rr_audio_engine_set_idle_output(hq_engine,new_fd>=0);
 }
 
 /* Used by local SDR setup before its definition below. */
