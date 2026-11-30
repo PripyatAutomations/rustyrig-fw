@@ -10281,6 +10281,14 @@ static void routing_auto_plumb_changed(GtkToggleButton *button,gpointer unused) 
    rrclient_database_setting_set("audio.graph.auto-plumb",
       gtk_toggle_button_get_active(button)?"true":"false");
 }
+static void routing_clear_collect_logic(const char *id,double x,double y,
+   double w,double h,gpointer user) {
+   (void)x;
+   (void)y;
+   (void)w;
+   (void)h;
+   g_hash_table_add((GHashTable *)user,g_strdup(id));
+}
 static void routing_clear_graph_clicked(GtkButton *button,gpointer unused) {
    (void)button;
    (void)unused;
@@ -10309,9 +10317,7 @@ static void routing_clear_graph_clicked(GtkButton *button,gpointer unused) {
          g_hash_table_add(ids,g_strdup(routing_serial_nodes[i].id));
       }
    }
-   for(unsigned i=0;i<rr_logic_block_count;i++) {
-      g_hash_table_add(ids,g_strdup(rr_logic_blocks[i].id));
-   }
+   rr_logic_canvas_foreach_block(routing_clear_collect_logic,ids);
    if(routing_compact_controls) {
       for(guint i=0;i<routing_compact_controls->len;i++) {
          routing_compact_control_t *c=g_ptr_array_index(routing_compact_controls,i);
