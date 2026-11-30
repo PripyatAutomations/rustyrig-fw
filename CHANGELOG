@@ -5,8 +5,15 @@ rustyrig-fw (1.0.6) testing; urgency=medium
     from Srv Routing. Persist server routes in SQLite and restore on startup.
     Keep PTT/TX routes outside the remote audio graph until authorization,
     topology validation and safety arbitration are implemented.
+  * Share the PCM graph parser, typed port descriptors and topology model
+    between rrclient and rrserver. Use the same GTK patchbay block/wire
+    renderer for local and remote graphs, with separate authority adapters.
+  * Expose server audio blocks, typed ports, live cables and fwdsp workers as
+    read-only resource catalog entries for all authenticated users.
+  * Add versioned per-destination gain blocks for remote and serial RX,
+    with server-side execution, persistence and privileged remote controls.
 
- -- Pripyat Automations <dangerousdevices@istabpeople.com>  Mon, 30 Nov 2026 05:11:00 -0500
+ -- Pripyat Automations <dangerousdevices@istabpeople.com>  Mon, 30 Nov 2026 05:30:35 -0500
 
 rustyrig-fw (1.0.5) testing; urgency=medium
 
