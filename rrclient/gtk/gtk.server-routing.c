@@ -13,6 +13,7 @@
 
 static GtkWidget *server_entry,*editor,*status,*revision_label,*save_button;
 static const char *selected(void);
+static gboolean pipeline_result(const char *action,dict *row,const char *profile);
 /* These are a remote view of the server graph; no local audio route is
  * mutated by the checkboxes. Save sends a revision-checked server request. */
 static GtkWidget *audio_remote_check,*audio_serial_check,*audio_canvas;
