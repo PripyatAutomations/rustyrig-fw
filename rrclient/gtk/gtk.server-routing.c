@@ -201,7 +201,7 @@ static void audio_changed(GtkToggleButton *button,gpointer unused) {
    if(audio_canvas) { gtk_widget_queue_draw(audio_canvas); }
    if(!audio_updating && audio_status) {
       gtk_label_set_text(GTK_LABEL(audio_status),
-         "Staged server RX route changes; Save Audio to apply on server");
+         "Staged server routing changes; Save Audio to apply on server");
    }
 }
 static void audio_gain_changed(GtkSpinButton *button,gpointer unused) {
@@ -209,7 +209,7 @@ static void audio_gain_changed(GtkSpinButton *button,gpointer unused) {
    if(audio_canvas) { gtk_widget_queue_draw(audio_canvas); }
    if(!audio_updating && audio_status) {
       gtk_label_set_text(GTK_LABEL(audio_status),
-         "Staged server RX gain change; Save Audio to apply on server");
+         "Staged server routing gain change; Save Audio to apply on server");
    }
 }
 static void audio_fetch(GtkButton *button,gpointer unused) {
@@ -225,7 +225,7 @@ static void audio_fetch(GtkButton *button,gpointer unused) {
    }
    gtk_widget_set_sensitive(audio_save_button,FALSE);
    if(gtk_admin_command_event(audio_status,profile,"audio-routing-get","",NULL,NULL)) {
-      gtk_label_set_text(GTK_LABEL(audio_status),"Requesting server RX graph…");
+      gtk_label_set_text(GTK_LABEL(audio_status),"Requesting server routing graph…");
    } else {
       audio_profile[0]=0;
       gtk_label_set_text(GTK_LABEL(audio_status),"Audio graph request failed");
@@ -239,7 +239,7 @@ static void audio_save(GtkButton *button,gpointer unused) {
    const gboolean serial=gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(audio_serial_check));
    rrui_confirm_spec_t prompt={
       .title="Apply server audio routing",
-      .summary="Change live receiver audio cables on the selected server",
+      .summary="Change live server routing connections on the selected server",
       .impact="Active remote listeners or decoder inputs may lose audio. "
               "This does not change transmit permissions or key PTT.",
       .target=audio_profile,.required_role="owner or superadmin",
@@ -302,8 +302,8 @@ static gboolean audio_result(dict *row,const char *profile) {
    gtk_label_set_text(GTK_LABEL(audio_revision_label),label);
    g_free(label);
    gtk_label_set_text(GTK_LABEL(audio_status),
-      audio_editable?"Server RX graph loaded and running":
-         "Server RX graph loaded read-only");
+      audio_editable?"Server routing graph loaded and running":
+         "Server routing graph loaded read-only");
    return TRUE;
 }
 
