@@ -4010,6 +4010,7 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
       if (!rr_audio_graph_add_node(graph, fx->name, RR_AG_PROCESSOR)) {
          continue;
       }
+      rr_audio_graph_set_input_policy(graph,fx->name,RR_AG_INPUT_PER_CHANNEL);
       rr_audio_graph_set_health(graph, fx->name, audio_lv2_stage_failed(fx) ? RR_AG_FAILED : RR_AG_HEALTHY);
 
       if (g_atomic_int_get(&fx->failed)) {
