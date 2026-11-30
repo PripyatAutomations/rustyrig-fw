@@ -968,21 +968,40 @@ static bool processor_apply_device_rate(GstElement *pipe, GstElement *appsrc) {
 
       return false;
    }
-   GstCaps *device = gst_caps_new_simple("audio/x-raw", "rate", G_TYPE_INT, (int)processor_device_rate_hz, NULL);
+   GstCaps *device = NULL;
+   GstCaps *input = NULL;
+   if (processor_io_mode == PCM_PROCESSOR_MODE_PLAYBACK) {
+      if (!appsrc || !GST_IS_APP_SRC(appsrc)) {
+         gst_object_unref(filter);
+         return false;
+      }
+      /* Preserve the negotiated speaker channel positions; overwriting
+       * appsrc with stereo here silently destroyed 4/6/8-channel recipes.
+       * Only the clock rate is overridden by the -R device setting. */
+      input = gst_app_src_get_caps(GST_APP_SRC(appsrc));
+      if (!input || gst_caps_is_empty(input) || gst_caps_is_any(input) ||
+          gst_caps_get_size(input) != 1) {
+         if (input) {
+            gst_caps_unref(input);
+         }
+         input = gst_caps_new_simple("audio/x-raw",
+            "format", G_TYPE_STRING, "S16LE",
+            "channels", G_TYPE_INT, 2,
+            "layout", G_TYPE_STRING, "interleaved", NULL);
+      }
+      input = gst_caps_make_writable(input);
+      gst_structure_set(gst_caps_get_structure(input,0),"rate",
+         G_TYPE_INT,(gint)processor_device_rate_hz,NULL);
+      device = gst_caps_copy(input);
+      gst_app_src_set_caps(GST_APP_SRC(appsrc),input);
+      gst_caps_unref(input);
+   } else {
+      device=gst_caps_new_simple("audio/x-raw", "rate",
+         G_TYPE_INT,(gint)processor_device_rate_hz,NULL);
+   }
    g_object_set(G_OBJECT(filter), "caps", device, NULL);
    gst_caps_unref(device);
    gst_object_unref(filter);
-
-   if (processor_io_mode == PCM_PROCESSOR_MODE_PLAYBACK) {
-      if (!appsrc || !GST_IS_APP_SRC(appsrc)) {
-         return false;
-      }
-      /* The framed input sample rate must match the appsrc clock exactly, otherwise PTS/duration computation will silently misclock playback. */
-      GstCaps *input = gst_caps_new_simple("audio/x-raw", "format", G_TYPE_STRING, "S16LE", "rate", G_TYPE_INT, (int)processor_device_rate_hz, "channels",
-         G_TYPE_INT, 2, "layout", G_TYPE_STRING, "interleaved", NULL);
-      gst_app_src_set_caps(GST_APP_SRC(appsrc), input);
-      gst_caps_unref(input);
-   }
 
    return true;
 }
