@@ -2399,8 +2399,22 @@ GtkWidget *init_config_tab(void) {
    gtk_widget_set_vexpand(cfg_panel, TRUE);
    gtk_box_pack_start(GTK_BOX(settings), cfg_panel, TRUE, TRUE, 0);
    GtkWidget *sections = gtk_notebook_new();
-   gtk_widget_set_vexpand(sections, TRUE);
-   gtk_box_pack_start(GTK_BOX(nw), sections, TRUE, TRUE, 0);
+   gtk_notebook_set_scrollable(GTK_NOTEBOOK(sections), TRUE);
+   /* The notebook's minimum height is the maximum of every page, even an
+    * inactive page. At >100% zoom it used to push the bottom action bar
+    * outside the main pane. Bound the content with its own viewport so
+    * only the content scrolls, never the Save/Reload toolbar. */
+   GtkWidget *content_scroll=gtk_scrolled_window_new(NULL,NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(content_scroll),
+      GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
+   gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(content_scroll),1);
+   gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(content_scroll),1);
+   gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(content_scroll),FALSE);
+   gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(content_scroll),FALSE);
+   gtk_widget_set_hexpand(content_scroll,TRUE);
+   gtk_widget_set_vexpand(content_scroll,TRUE);
+   gtk_container_add(GTK_CONTAINER(content_scroll),sections);
+   gtk_box_pack_start(GTK_BOX(nw),content_scroll,TRUE,TRUE,0);
    gtk_notebook_append_page(GTK_NOTEBOOK(sections), settings, gtk_label_new("Settings"));
    gtk_notebook_append_page(GTK_NOTEBOOK(sections), cfg_theme_panel(), gtk_label_new("Theme"));
    gtk_notebook_append_page(GTK_NOTEBOOK(sections), client_audio_setup_panel(), gtk_label_new("Audio Devices"));
@@ -2413,6 +2427,7 @@ GtkWidget *init_config_tab(void) {
    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(action_scroll),
       GTK_POLICY_AUTOMATIC,GTK_POLICY_NEVER);
    gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(action_scroll),1);
+   gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(action_scroll),FALSE);
    gtk_widget_set_hexpand(action_scroll,TRUE);
    GtkWidget *buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
    gtk_container_set_border_width(GTK_CONTAINER(buttons), 6);
