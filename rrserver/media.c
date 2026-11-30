@@ -213,7 +213,7 @@ static void server_codec_tx_pcm(rr_server_rig_t *radio,const void *pcm,
 typedef struct {
    rr_server_rig_t *radio;
    rr_audio_engine_t *engine;       /* RX 16k PCM bus; fwdsp codecs remain 16k */
-   rr_audio_engine_t *serial_mix;   /* one 16k sink for all admitted serial PCM producers */
+   rr_audio_engine_t *aux_mix;   /* ordinary 16k PCM consumer/mixer; modem adapter is one endpoint */
    rr_audio_engine_t *rx_hq;        /* Native-rate RX sound-card mixer */
    rr_audio_engine_t *tx_hq;        /* 16k TX sources -> native sound-card rate */
    unsigned hq_rate;
@@ -241,7 +241,7 @@ static unsigned server_audio_rate(rr_server_rig_t *radio) {
 /* The mixer renders stereo for client playback. Server encoders and serial
  * decoders consume mono, so fold identical routed channels at the one and
  * only 16 kHz output bus (no second resampling stage). */
-static void server_audio_serial_output(const int16_t *stereo,
+static void server_audio_aux_output(const int16_t *stereo,
                                        size_t frames,void *userdata) {
    rr_server_audio_host_t *host=userdata;
    if(!host || !host->radio || !stereo || frames!=320) { return; }
@@ -263,9 +263,9 @@ static void server_audio_dispatch(rr_server_rig_t *radio,
       if(rx) { server_codec_tx_pcm(radio,rx,len,false); }
    }
    if(rr_audio_route_matrix_connected(&plan,RR_AUDIO_ROUTE_SOURCE_CAPTURE,
-                                      RR_AUDIO_ROUTE_SINK_SERIAL)) {
+                                      RR_AUDIO_ROUTE_SINK_AUX_PCM)) {
       const void *serial=rrserver_audio_routing_process(samples,len,
-         plan.gain[RR_AUDIO_ROUTE_SINK_SERIAL]);
+         plan.gain[RR_AUDIO_ROUTE_SINK_AUX_PCM]);
       if(serial) { rrserver_serial_rx_pcm(radio,serial,len); }
    }
 }
@@ -280,7 +280,7 @@ static void server_audio_render(const int16_t *stereo,size_t frames,void *userda
    const bool to_transport=rr_audio_route_matrix_connected(&plan,
       RR_AUDIO_ROUTE_SOURCE_CAPTURE,RR_AUDIO_ROUTE_SINK_TRANSPORT);
    const bool to_serial=rr_audio_route_matrix_connected(&plan,
-      RR_AUDIO_ROUTE_SOURCE_CAPTURE,RR_AUDIO_ROUTE_SINK_SERIAL);
+      RR_AUDIO_ROUTE_SOURCE_CAPTURE,RR_AUDIO_ROUTE_SINK_AUX_PCM);
    if(!to_transport && !to_serial) { return; }
    int16_t remote[320],serial[320];
    for(size_t i=0;i<frames;i++) {
@@ -289,12 +289,13 @@ static void server_audio_render(const int16_t *stereo,size_t frames,void *userda
    }
    /* Capture is mixed at 16k once, with independent L/R gains. Codec
     * fan-out stays in fwdsp's existing lazy subscriber-aware workers.
-    * Serial has a proper mixer input, not unsynchronized direct writes. */
+    * The auxiliary PCM consumer has a proper mix input; the virtual
+    * modem worker is just one backend adapter for that typed endpoint. */
    if(to_transport) {
       server_codec_tx_pcm(host->radio,remote,sizeof(remote),false);
    }
-   if(to_serial && host->serial_mix) {
-      rr_audio_engine_push(host->serial_mix,"capture.16",serial,frames);
+   if(to_serial && host->aux_mix) {
+      rr_audio_engine_push(host->aux_mix,"capture.16",serial,frames);
    }
 }
 /* Native RX capture runs through the HQ mixer, then enters the narrowband
@@ -343,7 +344,7 @@ static void server_audio_host_free(rr_server_audio_host_t *host) {
     * serial mixer and TX HQ. Each engine joins its callbacks on free. */
    if(host->rx_hq) { rr_audio_engine_free(host->rx_hq); }
    if(host->engine) { rr_audio_engine_free(host->engine); }
-   if(host->serial_mix) { rr_audio_engine_free(host->serial_mix); }
+   if(host->aux_mix) { rr_audio_engine_free(host->aux_mix); }
    if(host->tx_hq) { rr_audio_engine_free(host->tx_hq); }
    if(host->sink_fd>=0) { close(host->sink_fd); }
    g_mutex_clear(&host->sink_lock);
@@ -367,7 +368,7 @@ static rr_server_audio_host_t *server_audio_host_get_locked(rr_server_rig_t *rad
       host->sink_fd=-1;
       g_mutex_init(&host->sink_lock);
       host->engine=rr_audio_engine_new(server_audio_render,host);
-      host->serial_mix=rr_audio_engine_new(server_audio_serial_output,host);
+      host->aux_mix=rr_audio_engine_new(server_audio_aux_output,host);
       host->rx_hq=rr_audio_engine_new_rate(host->hq_rate,
                                            server_audio_rx_hq_output,host);
       host->tx_hq=rr_audio_engine_new_rate(host->hq_rate,
@@ -381,16 +382,16 @@ static rr_server_audio_host_t *server_audio_host_get_locked(rr_server_rig_t *rad
       const rr_pcm_stream_format_t narrow={
          .sample_rate_hz=16000,.channels=1,.format=RR_PCM_S16LE
       };
-      if(!host->engine || !host->serial_mix || !host->rx_hq || !host->tx_hq ||
+      if(!host->engine || !host->aux_mix || !host->rx_hq || !host->tx_hq ||
          !rr_audio_engine_add_stream(host->engine,"rig.rx") ||
          !rr_audio_engine_add_stream_format(host->engine,"rig.rx.hq",&downmix) ||
-         !rr_audio_engine_add_stream(host->serial_mix,"capture.16") ||
-         !rr_audio_engine_add_stream(host->serial_mix,"transport.16") ||
+         !rr_audio_engine_add_stream(host->aux_mix,"capture.16") ||
+         !rr_audio_engine_add_stream(host->aux_mix,"transport.16") ||
          !rr_audio_engine_add_stream_format(host->rx_hq,"soundcard.rx",&capture) ||
          !rr_audio_engine_add_stream_format(host->tx_hq,"rig.tx.16",&narrow) ||
          !rr_audio_engine_add_stream_format(host->tx_hq,"monitor.rx.16",&narrow) ||
          !rr_audio_engine_add_stream_format(host->tx_hq,"monitor.rx.hq",&capture) ||
-         !rr_audio_engine_start(host->serial_mix) ||
+         !rr_audio_engine_start(host->aux_mix) ||
          !rr_audio_engine_start(host->tx_hq) ||
          !rr_audio_engine_start(host->engine) ||
          !rr_audio_engine_start(host->rx_hq)) {
@@ -551,7 +552,7 @@ static void server_codec_rx_pcm(rr_server_rig_t *radio,
    const bool play=rr_audio_route_matrix_connected(&plan,
       RR_AUDIO_ROUTE_SOURCE_TRANSPORT,RR_AUDIO_ROUTE_SINK_PLAYBACK);
    const bool serial=rr_audio_route_matrix_connected(&plan,
-      RR_AUDIO_ROUTE_SOURCE_TRANSPORT,RR_AUDIO_ROUTE_SINK_SERIAL);
+      RR_AUDIO_ROUTE_SOURCE_TRANSPORT,RR_AUDIO_ROUTE_SINK_AUX_PCM);
    const bool codec=rr_audio_route_matrix_connected(&plan,
       RR_AUDIO_ROUTE_SOURCE_TRANSPORT,RR_AUDIO_ROUTE_SINK_TRANSPORT);
    const char *sink=play?
@@ -588,13 +589,13 @@ static void server_codec_rx_pcm(rr_server_rig_t *radio,
    }
    if(serial) {
       const void *source=rrserver_audio_routing_process(samples,len,
-         plan.gain[RR_AUDIO_ROUTE_SINK_SERIAL]);
+         plan.gain[RR_AUDIO_ROUTE_SINK_AUX_PCM]);
       bool mixed=false;
       if(source && server_audio_use_engine) {
          g_mutex_lock(&server_audio_lock);
          rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
-         if(host && host->serial_mix) {
-            mixed=rr_audio_engine_push(host->serial_mix,"transport.16",
+         if(host && host->aux_mix) {
+            mixed=rr_audio_engine_push(host->aux_mix,"transport.16",
                                         source,len/sizeof(int16_t));
          }
          g_mutex_unlock(&server_audio_lock);
