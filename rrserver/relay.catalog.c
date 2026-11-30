@@ -28,6 +28,7 @@
 #include <rrserver/gps.h>
 #include <rrserver/relay.h>
 #include <rrserver/media.direct.h>
+#include "audio.routing.h"
 #include <rrserver/supervision.h>
 #include <rrserver/relay.internal.h>
 extern struct GlobalState rig;
@@ -1184,6 +1185,22 @@ static void collect_service(dict *row, void *context) {
    dict_free(row);
 }
 
+static void collect_audio_card(const char *name,bool selected,
+                               const char *profile,void *unused) {
+   (void)unused;
+   /* Device names/profiles are service metadata, NOT audio exports.
+    * No joinable room, stream UUID or media subscription is manufactured. */
+   dict *row=rr_inventory_row("",0,"audio-card",name,NULL);
+   if(!row) { return; }
+   dict_add(row,"inventory.access","read-only");
+   dict_add(row,"inventory.description",
+      "Physical PulseAudio/PipeWire card on owning server");
+   dict_add(row,"inventory.state",selected?"selected":"discovered");
+   dict_add(row,"inventory.profile",profile?profile:"");
+   dict_add(row,"inventory.action",
+      "Administer owning node in Srv Routing > Devices");
+   collect_service(row,(void *)rrserver_links_node());
+}
 static void collect_services(const char *parent, const char *scope) {
    rr_inventory_catalog_t collect = {
       .scope = scope, .emit = collect_service, .context = (void *)parent
@@ -1366,6 +1383,7 @@ void rr_relay_collect_local(void) {
    catalog_collecting_local = true;
    add_object(rrserver_links_node(), "node", NULL, cfg_get("station.name"), ws_site_room());
    collect_services(rrserver_links_node(), "station");
+   rrserver_audio_card_foreach(collect_audio_card,NULL);
    collect_process_metrics();
    collect_event_performance();
    collect_catalog_performance();
