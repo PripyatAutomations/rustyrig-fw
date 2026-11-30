@@ -2537,6 +2537,8 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
                   (n->type == RR_AG_MIXER &&
                    routing_source_can_feed_mix(origin_node,n->id))));
 
+      if(!graph_drag_mixer && g_str_has_prefix(n->id,"mix.sink.client.") && rr_audio_graph_pcm_output(origin_node)) { valid=TRUE; }
+      if(graph_drag_mixer && g_str_has_prefix(origin_node->id,"mix.sink.client.") && rr_audio_graph_pcm_output(n)) { valid=TRUE; }
       if (!valid) {
          continue;
       }
@@ -2650,7 +2652,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       if (tx_input)
          graph_drag_tx_mix_channel = from_tx_mix ? graph_drag_channel : dest_channel;
 
-      if(from_osc && n->type==RR_AG_MIXER)
+      if(from_osc && n->type==RR_AG_MIXER && !g_str_has_prefix(n->id,"mix.sink.client."))
          g_strlcpy(graph_drag_osc_bus,n->id,sizeof(graph_drag_osc_bus));
       else graph_drag_osc_bus[0]=0;
       const char *device_mixer=graph_drag_mixer?origin_node->id:n->id;
@@ -7402,7 +7404,7 @@ static gboolean routing_link_disconnectable(const rr_ag_view_link_t *link) {
       return TRUE;
    }
    if (g_str_has_prefix(to,"mix.sink.client.") &&
-       graph_snapshot->nodes[link->src].type==RR_AG_SOURCE) {
+       rr_audio_graph_pcm_output(&graph_snapshot->nodes[link->src])) {
       return TRUE;
    }
 
@@ -7563,6 +7565,25 @@ static gboolean routing_disconnect_link(guint index, gint channel) {
       g_strlcpy(req.property,link->control_pin==0?"frequency":
           link->control_pin==1?"level":"waveform",sizeof(req.property));
       audio_request_oscillator_control(&req);
+   } else if (g_str_has_prefix(dst,"mix.sink.client.")) {
+      unsigned mask=(link->dst_channels &
+         ~(channel?RR_AG_CHANNEL_RIGHT:RR_AG_CHANNEL_LEFT));
+      char board_source[64];
+      if((link->src_channels&RR_AG_CHANNEL_RIGHT) && g_str_has_prefix(src,"soundboard.")) {
+         g_snprintf(board_source,sizeof(board_source),"%s.R",src);
+         src=board_source;
+      } else if((link->src_channels&RR_AG_CHANNEL_RIGHT) && g_str_has_prefix(src,"proc.utility.")) {
+         g_snprintf(board_source,sizeof(board_source),"%s.B",src);
+         src=board_source;
+      }
+      else if(g_str_has_prefix(src,"osc.")) {
+         g_snprintf(board_source,sizeof(board_source),"%s.%c",src,link->src_channels&RR_AG_CHANNEL_RIGHT?'Q':'I');
+         src=board_source;
+      } else if(g_str_has_prefix(src,"proc.lv2.") && graph_snapshot->nodes[link->src].channels==2) {
+         g_snprintf(board_source,sizeof(board_source),"%s.%c",src,link->src_channels&RR_AG_CHANNEL_RIGHT?'R':'L');
+         src=board_source;
+      }
+      audio_request_device_mixer(dst,src,mask==3?'S':mask==1?'L':mask==2?'R':'M');
    } else if(g_str_has_prefix(src,"osc.")) {
       unsigned oscillator=0;char extra=0;
       if(sscanf(src,"osc.%u%c",&oscillator,&extra)!=1 ||
@@ -7595,18 +7616,6 @@ static gboolean routing_disconnect_link(guint index, gint channel) {
          (unsigned)channel,FALSE);
    } else if (!strcmp(src, "src.client.dsp0") && !strcmp(dst, "tx.mix")) {
       audio_request_mic_tx_channel((unsigned)channel, false);
-   } else if (g_str_has_prefix(dst,"mix.sink.client.")) {
-      unsigned mask=(link->dst_channels &
-         ~(channel?RR_AG_CHANNEL_RIGHT:RR_AG_CHANNEL_LEFT));
-      char board_source[64];
-      if((link->src_channels&RR_AG_CHANNEL_RIGHT) && g_str_has_prefix(src,"soundboard.")) {
-         g_snprintf(board_source,sizeof(board_source),"%s.R",src);
-         src=board_source;
-      } else if((link->src_channels&RR_AG_CHANNEL_RIGHT) && g_str_has_prefix(src,"proc.utility.")) {
-         g_snprintf(board_source,sizeof(board_source),"%s.B",src);
-         src=board_source;
-      }
-      audio_request_device_mixer(dst,src,mask==3?'S':mask==1?'L':mask==2?'R':'M');
    } else if (g_str_has_prefix(dst, "proc.lv2.")) {
       unsigned fx = 0;
       if (sscanf(dst, "proc.lv2.%u", &fx) != 1 || fx < 1 || fx > RR_AUDIO_EFFECT_MAX) {
@@ -10048,7 +10057,7 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
                       strcmp(graph_snapshot->nodes[link->dst].id,graph_drag_device_mixer)) {
                      continue;
                   }
-                  if((g_str_has_prefix(node->id,"soundboard.") || g_str_has_prefix(node->id,"proc.utility.")) &&
+                  if((g_str_has_prefix(node->id,"soundboard.") || g_str_has_prefix(node->id,"proc.utility.") || g_str_has_prefix(node->id,"osc.") || g_str_has_prefix(node->id,"proc.lv2.")) &&
                      !(link->src_channels&(1u<<graph_drag_board_port))) { continue; }
                   mask|=link->dst_channels;
                }
@@ -10062,6 +10071,13 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
                   source=board_source;
                } else if(graph_drag_board_port && g_str_has_prefix(source,"proc.utility.")) {
                   g_snprintf(board_source,sizeof(board_source),"%s.B",source);
+                  source=board_source;
+               }
+               else if(g_str_has_prefix(source,"osc.")) {
+                  g_snprintf(board_source,sizeof(board_source),"%s.%c",source,graph_drag_board_port?'Q':'I');
+                  source=board_source;
+               } else if(g_str_has_prefix(source,"proc.lv2.") && node->channels==2) {
+                  g_snprintf(board_source,sizeof(board_source),"%s.%c",source,graph_drag_board_port?'R':'L');
                   source=board_source;
                }
                audio_request_device_mixer(graph_drag_device_mixer,source,
