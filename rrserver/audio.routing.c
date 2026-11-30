@@ -80,6 +80,38 @@ bool rrserver_audio_card_get(const char *card,bool *selected,
    g_mutex_unlock(&route_lock);
    return entry!=NULL;
 }
+typedef struct {
+   char name[256],profile[256];
+   bool selected;
+} rr_server_card_copy_t;
+void rrserver_audio_card_foreach(rrserver_audio_card_visit_fn visit,
+                                 void *userdata) {
+   if(!visit) { return; }
+   GPtrArray *copy=g_ptr_array_new_with_free_func(g_free);
+   g_mutex_lock(&route_lock);
+   if(server_cards) {
+      GHashTableIter iter;
+      gpointer name,raw;
+      g_hash_table_iter_init(&iter,server_cards);
+      while(g_hash_table_iter_next(&iter,&name,&raw)) {
+         const rr_server_card_selection_t *entry=raw;
+         rr_server_card_copy_t *item=g_new0(rr_server_card_copy_t,1);
+         g_strlcpy(item->name,name,sizeof(item->name));
+         g_strlcpy(item->profile,entry->profile,
+                   sizeof(item->profile));
+         item->selected=entry->selected;
+         g_ptr_array_add(copy,item);
+      }
+   }
+   g_mutex_unlock(&route_lock);
+   /* Catalog assembly may call other subsystems: never hold route_lock
+    * across arbitrary callbacks or network descriptor creation. */
+   for(guint i=0;i<copy->len;i++) {
+      const rr_server_card_copy_t *item=g_ptr_array_index(copy,i);
+      visit(item->name,item->selected,item->profile,userdata);
+   }
+   g_ptr_array_unref(copy);
+}
 const char *rrserver_audio_card_profile_setting(const char *key) {
    if(!key) { return NULL; }
    g_mutex_lock(&route_lock);
