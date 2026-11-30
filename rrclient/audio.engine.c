@@ -842,6 +842,14 @@ bool rr_audio_engine_reset_stream(rr_audio_engine_t *e, const char *id) {
    return s != NULL;
 }
 
+void rr_audio_engine_gains(rr_audio_engine_t *e,int left_percent,
+                           int right_percent) {
+   if(!e) { return; }
+   g_mutex_lock(&e->lock);
+   e->gain[0]=CLAMP(left_percent,0,200);
+   e->gain[1]=CLAMP(right_percent,0,200);
+   g_mutex_unlock(&e->lock);
+}
 void rr_audio_engine_gain(rr_audio_engine_t *e, unsigned channel, int percent) {
    if (!e || channel > 1) {
       return;
