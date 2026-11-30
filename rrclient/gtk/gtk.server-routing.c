@@ -63,9 +63,9 @@ static void audio_rig_update(dict *row) {
    g_ptr_array_add(audio_rigs,view);
    audio_size_canvas();
 }
-/* The server patchbay shares the client renderer, typed pin geometry and
- * hit testing. Only supported paths are executable; all four editable
- * connections correspond to real rrserver PCM callback branches. */
+/* The server patchbay shares renderer and typed pin geometry with the client.
+ * Persisted v4 PCM connections drive the server runtime. Virtual modem
+ * inputs carry PCM only; serial bytes never flow through this audio graph. */
 enum {
    SB_RIG,SB_CAPTURE,SB_RX_HQ,SB_RX_SRC,SB_RX_16,SB_GAIN_CODEC,
    SB_TX_CODEC,SB_GAIN_SERIAL,SB_SERIAL,SB_RX_CODEC,SB_TX_16,
@@ -85,9 +85,9 @@ static const server_block_spec_t server_specs[SB_COUNT]={
    {"mix.rx.16","RX 16k mixer",610.,25.,RR_GTK_GRAPH_IO_BOTH},
    {"gain.codec","Remote RX gain",800.,25.,RR_GTK_GRAPH_IO_BOTH},
    {"transport","Network transport",990.,25.,RR_GTK_GRAPH_IO_BOTH},
-   {"gain.serial","Serial RX gain",800.,168.,RR_GTK_GRAPH_IO_BOTH},
-   {"serial.rx","Serial decoder",990.,168.,RR_GTK_GRAPH_IO_SINK},
-   {"legacy.codec","Legacy codec layout",40.,387.,RR_GTK_GRAPH_IO_SOURCE},
+   {"gain.serial","Modem audio gain",800.,168.,RR_GTK_GRAPH_IO_BOTH},
+   {"modem.audio","Virtual modem — Audio In",990.,168.,RR_GTK_GRAPH_IO_SINK},
+   {"reserved","Reserved layout",40.,387.,RR_GTK_GRAPH_IO_SOURCE},
    {"mix.tx.16","TX 16k mixer",230.,387.,RR_GTK_GRAPH_IO_BOTH},
    {"src.tx","16k → HQ SRC",420.,387.,RR_GTK_GRAPH_IO_BOTH},
    {"mix.tx.hq","TX HQ mixer",610.,387.,RR_GTK_GRAPH_IO_BOTH},
@@ -212,6 +212,8 @@ static gboolean audio_link_on(const rr_audio_route_state_t *r,
    if(src==SB_RX_16 && dst==SB_GAIN_CODEC) { return r->remote_rx; }
    if(src==SB_GAIN_CODEC && dst==SB_TX_CODEC) { return TRUE; }
    if(src==SB_RX_16 && dst==SB_GAIN_SERIAL) { return r->serial_rx; }
+   if(src==SB_TX_CODEC && dst==SB_GAIN_SERIAL) { return r->talkback_to_serial; }
+   if(src==SB_RX_HQ && dst==SB_TX_HQ) { return r->capture_monitor && r->capture_to_rx; }
    if(src==SB_GAIN_SERIAL && dst==SB_SERIAL) { return TRUE; }
    if(src==SB_TX_CODEC && dst==SB_TX_16) { return r->tx_playback; }
    if(src==SB_TX_16 && dst==SB_TX_SRC) { return TRUE; }
@@ -222,7 +224,8 @@ static gboolean audio_link_on(const rr_audio_route_state_t *r,
 static gboolean audio_link_supported(guint src,guint dst) {
    return (src==SB_CAPTURE && dst==SB_RX_HQ) ||
       (src==SB_RX_16 && (dst==SB_GAIN_CODEC || dst==SB_GAIN_SERIAL)) ||
-      (src==SB_TX_CODEC && dst==SB_TX_16);
+      (src==SB_TX_CODEC && (dst==SB_TX_16 || dst==SB_GAIN_SERIAL)) ||
+      (src==SB_RX_HQ && dst==SB_TX_HQ);
 }
 static gboolean audio_link_edit(guint rig_index,guint src,guint dst,
                                 gboolean enable) {
@@ -238,8 +241,13 @@ static gboolean audio_link_edit(guint rig_index,guint src,guint dst,
       rig->state.capture_to_rx=enable;
    } else if(dst==SB_GAIN_CODEC) {
       rig->state.remote_rx=enable;
-   } else if(dst==SB_GAIN_SERIAL) {
+   } else if(dst==SB_GAIN_SERIAL && src==SB_RX_16) {
       rig->state.serial_rx=enable;
+   } else if(dst==SB_GAIN_SERIAL && src==SB_TX_CODEC) {
+      rig->state.talkback_to_serial=enable;
+   } else if(src==SB_RX_HQ && dst==SB_TX_HQ) {
+      if(!view->has_rx || !view->has_tx) { return FALSE; }
+      rig->state.capture_monitor=enable;
    } else if(src==SB_TX_CODEC) {
       if(!view->has_tx) { return FALSE; }
       rig->state.tx_playback=enable;
@@ -295,12 +303,13 @@ static void server_audio_view_build(server_audio_view_t *v) {
    v->ports=g_new0(rr_gtk_graph_port_t,MAX(v->count,1u)*4u);
    v->ids=g_new0(gchar *,MAX(v->count,1u));
    v->details=g_new0(gchar *,MAX(v->count,1u));
-   v->edges=g_new0(rr_gtk_graph_edge_t,MAX(rigs,1u)*11u);
+   v->edges=g_new0(rr_gtk_graph_edge_t,MAX(rigs,1u)*14u);
    static const guint topology[][2]={
       {SB_CAPTURE,SB_RX_HQ},{SB_RX_HQ,SB_RX_SRC},
       {SB_RX_SRC,SB_RX_16},{SB_RX_16,SB_GAIN_CODEC},
       {SB_GAIN_CODEC,SB_TX_CODEC},{SB_RX_16,SB_GAIN_SERIAL},
-      {SB_GAIN_SERIAL,SB_SERIAL},{SB_TX_CODEC,SB_TX_16},
+      {SB_GAIN_SERIAL,SB_SERIAL},{SB_TX_CODEC,SB_GAIN_SERIAL},
+      {SB_RX_HQ,SB_TX_HQ},{SB_TX_CODEC,SB_TX_16},
       {SB_TX_16,SB_TX_SRC},{SB_TX_SRC,SB_TX_HQ},
       {SB_TX_HQ,SB_PLAYBACK}
    };
@@ -351,7 +360,11 @@ static void server_audio_view_build(server_audio_view_t *v) {
          } else if(slot==SB_RIG) {
             v->details[n]=g_strdup("CAT / VFO / PTT / COS · no implicit TX");
          } else if(slot==SB_TX_CODEC) {
-            v->details[n]=g_strdup("fwdsp codec chain · subscriber fan-out");
+            v->details[n]=g_strdup_printf(
+               "fwdsp codec chain · decoded talkback fan-out %s",
+               state.talkback_to_codec?"ON":"OFF");
+         } else if(slot==SB_SERIAL) {
+            v->details[n]=g_strdup("16 kHz PCM only · requires a configured virtual modem");
          } else {
             v->details[n]=g_strdup("Shared PCM engine");
          }
@@ -420,6 +433,8 @@ static void server_audio_view_build(server_audio_view_t *v) {
       for(guint link=0;link<G_N_ELEMENTS(topology);link++) {
          guint src=topology[link][0],dst=topology[link][1];
          if((src==SB_CAPTURE && !rig->has_rx) ||
+            (src==SB_RX_HQ && dst==SB_TX_HQ &&
+             (!rig->has_rx || !rig->has_tx)) ||
             (dst==SB_PLAYBACK && !rig->has_tx)) { continue; }
          if(audio_link_on(&state,src,dst)) {
             server_audio_edge(v,i,src,dst);
