@@ -463,6 +463,9 @@ GtkWidget *gtk_server_routing_page(void) {
 }
 gboolean gtk_server_routing_result(const char *table,const char *action,
                                    dict *row,const char *profile) {
+   if(!g_strcmp0(table,"server-pipelines")) {
+      return pipeline_result(action,row,profile);
+   }
    if(!g_strcmp0(table,"server-audio-routing")) {
       if(!g_strcmp0(action,"snapshot")) { return audio_result(row,profile); }
       if(g_strcmp0(profile,audio_profile) ||
@@ -514,23 +517,89 @@ gboolean gtk_server_routing_result(const char *table,const char *action,
  * second server tab and its cluster selector separate from the client
  * GStreamer pipeline model: displaying client elements here would imply
  * they belong to the selected server. */
+/* Inventory is fetched from rrserver, not guessed from client GStreamer. */
+static GtkWidget *pipeline_server,*pipeline_status,*pipeline_text;
+static char pipeline_profile[128];
+static GString *pipeline_buffer;
+static void pipeline_fetch(GtkButton *button,gpointer user) {
+   (void)button;(void)user;
+   GtkWidget *entry=gtk_bin_get_child(GTK_BIN(pipeline_server));
+   const char *profile=gtk_entry_get_text(GTK_ENTRY(entry));
+   if(!profile || !*profile) { return; }
+   g_strlcpy(pipeline_profile,profile,sizeof(pipeline_profile));
+   if(!pipeline_buffer) { pipeline_buffer=g_string_new(""); }
+   g_string_truncate(pipeline_buffer,0);
+   gtk_label_set_text(GTK_LABEL(pipeline_text),"Requesting worker list…");
+   if(gtk_admin_command_event(pipeline_status,profile,
+      "pipeline-inventory","",NULL,NULL)) {
+      gtk_label_set_text(GTK_LABEL(pipeline_status),
+         "Request sent to the selected server");
+   } else {
+      pipeline_profile[0]=0;
+      gtk_label_set_text(GTK_LABEL(pipeline_status),"Unable to request pipelines");
+   }
+}
+static void pipeline_changed(GtkComboBox *combo,gpointer data) {
+   (void)combo;(void)data;
+   pipeline_profile[0]=0;
+   if(pipeline_text) { gtk_label_set_text(GTK_LABEL(pipeline_text),"Refresh to inspect this server"); }
+}
+static gboolean pipeline_result(const char *action,dict *row,const char *profile) {
+   if(!pipeline_server || !row || !*pipeline_profile ||
+      g_strcmp0(profile,pipeline_profile)) { return TRUE; }
+   GtkWidget *entry=gtk_bin_get_child(GTK_BIN(pipeline_server));
+   if(g_strcmp0(gtk_entry_get_text(GTK_ENTRY(entry)),pipeline_profile)) {
+      return TRUE;
+   }
+   if(!pipeline_buffer) { pipeline_buffer=g_string_new(""); }
+   if(!strcmp(action,"row")) {
+      g_string_append_printf(pipeline_buffer,
+         "%s   PID %s   IN %s B   OUT %s B   WARN %s   ERR %s\n",
+         dict_get(row,"name","?"),dict_get(row,"pid","?"),
+         dict_get(row,"input_bytes","0"),dict_get(row,"output_bytes","0"),
+         dict_get(row,"warnings","0"),dict_get(row,"errors","0"));
+      gtk_label_set_text(GTK_LABEL(pipeline_text),pipeline_buffer->str);
+   } else if(!strcmp(action,"end")) {
+      if(!pipeline_buffer->len) {
+         gtk_label_set_text(GTK_LABEL(pipeline_text),
+            "No running fwdsp pipeline workers on this server.");
+      }
+      gtk_label_set_text(GTK_LABEL(pipeline_status),
+         "Live server worker inventory received (read-only)");
+   }
+   return TRUE;
+}
 GtkWidget *gtk_server_pipelines_page(void) {
    GtkWidget *page=gtk_box_new(GTK_ORIENTATION_VERTICAL,8);
    gtk_container_set_border_width(GTK_CONTAINER(page),8);
    GtkWidget *row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
    GtkWidget *label=gtk_label_new("Server:");
-   GtkWidget *server=gtk_server_routing_server_selector();
-   gtk_widget_set_hexpand(server,TRUE);
+   pipeline_server=gtk_server_routing_server_selector();
+   GtkWidget *refresh=gtk_button_new_with_label("Refresh Workers");
+   gtk_widget_set_hexpand(pipeline_server,TRUE);
    gtk_box_pack_start(GTK_BOX(row),label,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(row),server,TRUE,TRUE,0);
+   gtk_box_pack_start(GTK_BOX(row),pipeline_server,TRUE,TRUE,0);
+   gtk_box_pack_start(GTK_BOX(row),refresh,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(page),row,FALSE,FALSE,0);
-   GtkWidget *notice=gtk_label_new(
-      "Srv Pipelines — server pipeline topology is not available yet. "
-      "This view will use the shared Pipeline editor when rrserver exposes "
-      "its pipeline inventory and authenticated revisioned edit/apply API. "
-      "The local Pipelines tab continues to edit client-owned GStreamer pipelines.");
-   gtk_label_set_xalign(GTK_LABEL(notice),0.);
-   gtk_label_set_line_wrap(GTK_LABEL(notice),TRUE);
-   gtk_box_pack_start(GTK_BOX(page),notice,FALSE,FALSE,8);
+   GtkWidget *note=gtk_label_new(
+      "Running fwdsp processors on the selected server. "
+      "This is live server state; editing and device selection will be added "
+      "after the server publishes validated pipeline recipes.");
+   gtk_label_set_line_wrap(GTK_LABEL(note),TRUE);
+   gtk_label_set_xalign(GTK_LABEL(note),0.);
+   gtk_box_pack_start(GTK_BOX(page),note,FALSE,FALSE,4);
+   GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
+   pipeline_text=gtk_label_new("Choose a server, then Refresh Workers");
+   gtk_label_set_selectable(GTK_LABEL(pipeline_text),TRUE);
+   gtk_label_set_xalign(GTK_LABEL(pipeline_text),0.);
+   gtk_label_set_yalign(GTK_LABEL(pipeline_text),0.);
+   gtk_container_add(GTK_CONTAINER(scroll),pipeline_text);
+   gtk_widget_set_vexpand(scroll,TRUE);
+   gtk_box_pack_start(GTK_BOX(page),scroll,TRUE,TRUE,0);
+   pipeline_status=gtk_label_new("");
+   gtk_label_set_xalign(GTK_LABEL(pipeline_status),0.);
+   gtk_box_pack_start(GTK_BOX(page),pipeline_status,FALSE,FALSE,0);
+   g_signal_connect(refresh,"clicked",G_CALLBACK(pipeline_fetch),NULL);
+   g_signal_connect(pipeline_server,"changed",G_CALLBACK(pipeline_changed),NULL);
    return page;
 }

@@ -1045,6 +1045,47 @@ static void admin_routing_config(rrconn_t *client, dict *request, const char *ac
 /* Bound SQL parameters only: free-form request messages never become SQL. */
 static void admin_access_requests(rrconn_t *client, dict *request) {
    const char *action = dict_get(request, "talk.action", "");
+   if(!strcmp(action,"pipeline-inventory")) {
+      if(!admin_actor_has_priv(client,"admin|owner|superadmin")) {
+         ws_send_error(client,"Pipeline inventory requires administration privilege");
+         dict_free(request);
+         return;
+      }
+      fwdsp_worker_stats_t workers[128];
+      size_t count=fwdsp_stats_snapshot(workers,G_N_ELEMENTS(workers));
+      for(size_t i=0;i<MIN(count,G_N_ELEMENTS(workers));i++) {
+         dict *row=dict_new();
+         if(!row) { break; }
+         char number[40];
+         dict_add(row,"name",workers[i].name);
+         g_snprintf(number,sizeof(number),"%d",workers[i].pid);
+         dict_add(row,"pid",number);
+         g_snprintf(number,sizeof(number),"%"G_GUINT64_FORMAT,
+                    (guint64)workers[i].counters.input_bytes);
+         dict_add(row,"input_bytes",number);
+         g_snprintf(number,sizeof(number),"%"G_GUINT64_FORMAT,
+                    (guint64)workers[i].counters.output_bytes);
+         dict_add(row,"output_bytes",number);
+         g_snprintf(number,sizeof(number),"%"G_GUINT64_FORMAT,
+                    (guint64)workers[i].counters.errors);
+         dict_add(row,"errors",number);
+         g_snprintf(number,sizeof(number),"%"G_GUINT64_FORMAT,
+                    (guint64)workers[i].counters.warnings);
+         dict_add(row,"warnings",number);
+         rrserver_admin_send(client,"server-pipelines","row",row);
+         dict_free(row);
+      }
+      dict *end=dict_new();
+      if(end) {
+         char number[40];
+         g_snprintf(number,sizeof(number),"%zu",count);
+         dict_add(end,"count",number);
+         rrserver_admin_send(client,"server-pipelines","end",end);
+         dict_free(end);
+      }
+      dict_free(request);
+      return;
+   }
    if(!strcmp(action,"routing-get") || !strcmp(action,"routing-put") ||
       !strcmp(action,"audio-routing-get") || !strcmp(action,"audio-routing-put")) {
       admin_routing_config(client,request,action);
