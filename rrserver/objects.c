@@ -945,32 +945,35 @@ static void inventory_audio_patchbay(object_send_t *ctx) {
       rr_inventory_send(ctx->client,graph);
    }
    rrserver_audio_route_t state=rrserver_audio_routing_current();
-   const struct {const char *id,*label;bool enabled;unsigned gain;} blocks[]={
-      {"rig.rx","Rig RX capture",true,100},
-      {"gain.remote","Remote RX gain",state.remote_rx,state.remote_gain_percent},
-      {"remote.rx","Remote RX encoders",state.remote_rx,100},
-      {"gain.serial","Serial RX gain",state.serial_rx,state.serial_gain_percent},
-      {"serial.rx","Serial RX decoders",state.serial_rx,100}
-   };
-   for(unsigned i=0;i<G_N_ELEMENTS(blocks);i++) {
+   rr_audio_route_topology_t topology;
+   if(!rr_audio_route_topology(&state,&topology)) { return; }
+   for(unsigned i=0;i<topology.node_count;i++) {
+      const rr_audio_route_node_t *block_state=&topology.nodes[i];
+      bool enabled=block_state->source;
+      for(unsigned e=0;e<topology.edge_count;e++) {
+         if(topology.edges[e].src==i || topology.edges[e].dst==i) {
+            enabled=true;
+            break;
+         }
+      }
       char block_id[320];
-      g_snprintf(block_id,sizeof(block_id),"%s:%s",graph_id,blocks[i].id);
+      g_snprintf(block_id,sizeof(block_id),"%s:%s",graph_id,block_state->id);
       dict *block=rr_inventory_row(ctx->request,2,"audio-block",
-                                   blocks[i].label,block_id);
+                                   block_state->label,block_id);
       if(!block) { continue; }
       dict_add(block,"inventory.parent",graph_id);
-      dict_add(block,"inventory.service",blocks[i].id);
+      dict_add(block,"inventory.service",block_state->id);
       dict_add(block,"inventory.access","read-only");
-      dict_add(block,"inventory.state",blocks[i].enabled?"connected":"disconnected");
+      dict_add(block,"inventory.state",enabled?"connected":"disconnected");
       char description[120];
       g_snprintf(description,sizeof(description),
-                 "RX PCM; gain %u%%; state is maintained on rrserver",blocks[i].gain);
+                 "RX PCM; gain %u%%; state is maintained on rrserver",block_state->gain_percent);
       dict_add(block,"inventory.description",description);
       rr_inventory_send(ctx->client,block);
       for(unsigned p=0;p<rrserver_audio_routing_port_count();p++) {
          rrserver_audio_port_descriptor_t descriptor;
          if(!rrserver_audio_routing_port_at(p,&descriptor) ||
-            strcmp(descriptor.block_id,blocks[i].id)) { continue; }
+            strcmp(descriptor.block_id,block_state->id)) { continue; }
          char name[128];
          g_snprintf(name,sizeof(name),"%s (%s %s)",
                     descriptor.pin_id,descriptor.output?"out":"in",
