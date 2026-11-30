@@ -2415,6 +2415,11 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_widget_set_tooltip_text(refresh,"Reload this server's live PCM graph");
    GtkWidget *devices=gtk_button_new_with_label("Devices");
    gtk_widget_set_tooltip_text(devices,"Discover the server's Pulse/PipeWire devices");
+   GtkWidget *add_sink=gtk_button_new_with_label("+ Sound Card");
+   gtk_widget_set_tooltip_text(add_sink,
+      "Add an independent physical output device with discrete speaker pins");
+   g_signal_connect(add_sink,"clicked",
+      G_CALLBACK(audio_add_physical_sink),NULL);
    audio_save_button=gtk_button_new_with_label("Apply Routing");
    GtkWidget *advanced=gtk_button_new_with_label("Advanced…");
    gtk_widget_set_tooltip_text(advanced,"Stored server control graph (not yet executing)");
@@ -2424,6 +2429,7 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_box_pack_start(GTK_BOX(toolbar),settings,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),refresh,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),devices,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(toolbar),add_sink,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),audio_save_button,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),advanced,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(page),toolbar,FALSE,FALSE,0);
