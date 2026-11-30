@@ -1976,11 +1976,14 @@ static const char *client_audio_rate_value(GtkWidget *combo) {
    const char *rate=gtk_combo_box_get_active_id(GTK_COMBO_BOX(combo));
    return rate?rate:"auto";
 }
+static GtkWidget *client_audio_row_check(GtkWidget *row) {
+   return g_object_get_data(G_OBJECT(row),"pa-check");
+}
 static gboolean client_audio_name_present(GtkWidget *list,const char *name) {
    GList *rows=gtk_container_get_children(GTK_CONTAINER(list));
    gboolean found=FALSE;
    for(GList *it=rows;it;it=it->next) {
-      GtkWidget *check=gtk_bin_get_child(GTK_BIN(it->data));
+      GtkWidget *check=client_audio_row_check(GTK_WIDGET(it->data));
       if(!g_strcmp0(g_object_get_data(G_OBJECT(check),"pa-name"),name)) { found=TRUE;break; }
    }
    g_list_free(rows);
@@ -1997,13 +2000,26 @@ static gboolean client_audio_saved_has(const char *saved,const char *name) {
    return found;
 }
 static void client_audio_choice_changed(GtkToggleButton *button,gpointer userdata) {
-   if (!gtk_toggle_button_get_active(button)) { return; }
    GtkWidget *list=userdata;
+   GList *mode_rows=gtk_container_get_children(GTK_CONTAINER(list));
+   for(GList *it=mode_rows;it;it=it->next) {
+      GtkWidget *check=client_audio_row_check(GTK_WIDGET(it->data));
+      if(check==GTK_WIDGET(button)) {
+         GtkWidget *combo=g_object_get_data(G_OBJECT(it->data),"pa-mode");
+         if(combo) {
+            gtk_widget_set_sensitive(combo,
+               gtk_toggle_button_get_active(button));
+         }
+         break;
+      }
+   }
+   g_list_free(mode_rows);
+   if(!gtk_toggle_button_get_active(button)) { return; }
    const char *selected=g_object_get_data(G_OBJECT(button),"pa-name");
    gboolean none=!g_strcmp0(selected,"none");
    GList *rows=gtk_container_get_children(GTK_CONTAINER(list));
    for(GList *it=rows;it;it=it->next) {
-      GtkWidget *other=gtk_bin_get_child(GTK_BIN(it->data));
+      GtkWidget *other=client_audio_row_check(GTK_WIDGET(it->data));
       const char *name=g_object_get_data(G_OBJECT(other),"pa-name");
       if(other==GTK_WIDGET(button)) { continue; }
       if(none || !g_strcmp0(name,"none")) {
@@ -2021,7 +2037,12 @@ static void client_audio_add(GtkWidget *list,const char *name,const char *descri
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(check),
       client_audio_saved_has(saved,name) || (!saved && selected));
    GtkWidget *row=gtk_list_box_row_new();
-   gtk_container_add(GTK_CONTAINER(row),check);
+   GtkWidget *inner=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
+   gtk_widget_set_hexpand(check,TRUE);
+   gtk_box_pack_start(GTK_BOX(inner),check,TRUE,TRUE,0);
+   gtk_container_add(GTK_CONTAINER(row),inner);
+   g_object_set_data(G_OBJECT(row),"pa-check",check);
+   g_object_set_data(G_OBJECT(row),"pa-box",inner);
    gtk_list_box_insert(GTK_LIST_BOX(list),row,-1);
    g_signal_connect(check,"toggled",G_CALLBACK(client_audio_choice_changed),list);
    gtk_widget_show_all(row);
@@ -2030,7 +2051,7 @@ static void client_audio_set_checked(GtkWidget *list,const char *name) {
    if(!name) { return; }
    GList *rows=gtk_container_get_children(GTK_CONTAINER(list));
    for(GList *it=rows;it;it=it->next) {
-      GtkWidget *check=gtk_bin_get_child(GTK_BIN(it->data));
+      GtkWidget *check=client_audio_row_check(GTK_WIDGET(it->data));
       if(!g_strcmp0(g_object_get_data(G_OBJECT(check),"pa-name"),name)) {
          gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(check),TRUE);
          break;
@@ -2047,7 +2068,7 @@ static gchar *client_audio_collect(GtkWidget *list) {
    GString *selection=g_string_new("");
    GList *rows=gtk_container_get_children(GTK_CONTAINER(list));
    for(GList *it=rows;it;it=it->next) {
-      GtkWidget *check=gtk_bin_get_child(GTK_BIN(it->data));
+      GtkWidget *check=client_audio_row_check(GTK_WIDGET(it->data));
       if(!gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(check))) { continue; }
       const char *name=g_object_get_data(G_OBJECT(check),"pa-name");
       if(!name) { continue; }
