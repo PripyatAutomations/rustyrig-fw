@@ -475,6 +475,93 @@ gboolean rr_logic_canvas_remove_block(const char *id) {
    drag_block=drag_wire=-1;changed();return TRUE;
 }
 static void properties(gate_view_t *b,GtkWidget *parent) {
+   if(b->timer) {
+      GtkWidget *dialog=gtk_dialog_new_with_buttons("Timer block",
+         GTK_IS_WINDOW(parent)?GTK_WINDOW(parent):NULL,
+         GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+         "_Cancel",GTK_RESPONSE_CANCEL,"_Remove",GTK_RESPONSE_REJECT,
+         "_Stop",GTK_RESPONSE_NO,"_Start",GTK_RESPONSE_YES,
+         "_Apply",GTK_RESPONSE_ACCEPT,NULL);
+      GtkWidget *box=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+      gtk_container_set_border_width(GTK_CONTAINER(box),12);
+      GtkWidget *mode=gtk_combo_box_text_new();
+      const char *labels[]={"Duration (HIGH until timeout)",
+         "Delay (one-shot pulse)","Repeat (periodic pulse)",
+         "Daily (local wall-clock pulse)"};
+      for(unsigned i=0;i<G_N_ELEMENTS(labels);i++) {
+         gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode),labels[i]);
+      }
+      gtk_combo_box_set_active(GTK_COMBO_BOX(mode),b->timer_mode);
+      gtk_box_pack_start(GTK_BOX(box),mode,FALSE,FALSE,4);
+      GtkWidget *times=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
+      GtkWidget *fields[4];
+      const char *names[]={"Days","Hours","Minutes","Seconds"};
+      const double maximum[]={14.,23.,59.,59.9};
+      guint milliseconds=b->timer_ms;
+      double values[]={milliseconds/86400000u,
+         (milliseconds/3600000u)%24u,(milliseconds/60000u)%60u,
+         (milliseconds%60000u)/1000.};
+      for(unsigned i=0;i<4;i++) {
+         GtkWidget *part=gtk_box_new(GTK_ORIENTATION_VERTICAL,2);
+         fields[i]=gtk_spin_button_new_with_range(0,maximum[i],i==3?.1:1.);
+         if(i==3) {
+            gtk_spin_button_set_digits(GTK_SPIN_BUTTON(fields[i]),1);
+         }
+         gtk_spin_button_set_value(GTK_SPIN_BUTTON(fields[i]),values[i]);
+         gtk_box_pack_start(GTK_BOX(part),gtk_label_new(names[i]),FALSE,FALSE,2);
+         gtk_box_pack_start(GTK_BOX(part),fields[i],FALSE,FALSE,2);
+         gtk_box_pack_start(GTK_BOX(times),part,FALSE,FALSE,2);
+      }
+      gtk_box_pack_start(GTK_BOX(box),gtk_label_new("Interval (days / hours / minutes / seconds)"),
+                         FALSE,FALSE,4);
+      gtk_box_pack_start(GTK_BOX(box),times,FALSE,FALSE,4);
+      GtkWidget *daily=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,5);
+      GtkWidget *clock[3];
+      const char *clocknames[]={"Hour","Minute","Second"};
+      unsigned sod=b->timer_seconds_of_day;
+      const unsigned clockvalues[]={sod/3600u,(sod/60u)%60u,sod%60u};
+      for(unsigned i=0;i<3;i++) {
+         clock[i]=gtk_spin_button_new_with_range(0,i==0?23:59,1);
+         gtk_spin_button_set_value(GTK_SPIN_BUTTON(clock[i]),clockvalues[i]);
+         gtk_box_pack_start(GTK_BOX(daily),gtk_label_new(clocknames[i]),FALSE,FALSE,2);
+         gtk_box_pack_start(GTK_BOX(daily),clock[i],FALSE,FALSE,2);
+      }
+      gtk_box_pack_start(GTK_BOX(box),gtk_label_new("Daily time (host local time)"),
+                         FALSE,FALSE,4);
+      gtk_box_pack_start(GTK_BOX(box),daily,FALSE,FALSE,4);
+      gtk_widget_show_all(dialog);
+      gint response=gtk_dialog_run(GTK_DIALOG(dialog));
+      if(response==GTK_RESPONSE_REJECT) {
+         rr_logic_canvas_remove_block(b->id);
+      } else if(response==GTK_RESPONSE_NO) {
+         rr_logic_timer_stop(b->id);
+         changed();
+      } else if(response==GTK_RESPONSE_ACCEPT || response==GTK_RESPONSE_YES) {
+         guint which=(guint)gtk_combo_box_get_active(GTK_COMBO_BOX(mode));
+         double total=0.;
+         const double factors[]={86400000.,3600000.,60000.,1000.};
+         for(unsigned i=0;i<4;i++) {
+            total+=gtk_spin_button_get_value(GTK_SPIN_BUTTON(fields[i]))*
+                   factors[i];
+         }
+         unsigned seconds=(unsigned)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(clock[0]))*3600u+
+            (unsigned)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(clock[1]))*60u+
+            (unsigned)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(clock[2]));
+         if(total>=100. && total<=1209600000. &&
+            rr_logic_timer_configure(b->id,which,(guint)total,seconds)) {
+            changed();
+         } else {
+            GtkWidget *warning=gtk_message_dialog_new(
+               GTK_IS_WINDOW(parent)?GTK_WINDOW(parent):NULL,
+               GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_OK,
+               "Timer interval must be between 0.1 seconds and 14 days.");
+            gtk_dialog_run(GTK_DIALOG(warning));
+            gtk_widget_destroy(warning);
+         }
+      }
+      gtk_widget_destroy(dialog);
+      return;
+   }
    if (b->note) {
       GtkWidget *dialog=gtk_dialog_new_with_buttons("Note properties",
          GTK_IS_WINDOW(parent)?GTK_WINDOW(parent):NULL,
