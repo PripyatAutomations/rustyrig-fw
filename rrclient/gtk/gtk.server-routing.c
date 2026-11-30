@@ -210,6 +210,7 @@ static gboolean audio_link_on(const rr_audio_route_state_t *r,
    if(src==SB_RX_HQ && dst==SB_RX_SRC) { return TRUE; }
    if(src==SB_RX_SRC && dst==SB_RX_16) { return TRUE; }
    if(src==SB_RX_16 && dst==SB_GAIN_CODEC) { return r->remote_rx; }
+   if(src==SB_SERIAL && dst==SB_GAIN_CODEC) { return r->aux_to_transport; }
    if(src==SB_GAIN_CODEC && dst==SB_TX_CODEC) { return TRUE; }
    if(src==SB_RX_16 && dst==SB_GAIN_SERIAL) { return r->serial_rx; }
    if(src==SB_TX_CODEC && dst==SB_GAIN_SERIAL) { return r->talkback_to_serial; }
@@ -224,6 +225,7 @@ static gboolean audio_link_on(const rr_audio_route_state_t *r,
 static gboolean audio_link_supported(guint src,guint dst) {
    return (src==SB_CAPTURE && dst==SB_RX_HQ) ||
       (src==SB_RX_16 && (dst==SB_GAIN_CODEC || dst==SB_GAIN_SERIAL)) ||
+      (src==SB_SERIAL && dst==SB_GAIN_CODEC) ||
       (src==SB_TX_CODEC && (dst==SB_TX_16 || dst==SB_GAIN_SERIAL)) ||
       (src==SB_RX_HQ && dst==SB_TX_HQ);
 }
@@ -236,11 +238,14 @@ static gboolean audio_link_edit(guint rig_index,guint src,guint dst,
    rr_server_audio_rig_view_t *view=g_ptr_array_index(audio_rigs,rig_index);
    rr_audio_route_rig_t *rig=audio_edit_override(view->id);
    if(!rig) { return FALSE; }
+   rr_audio_route_state_t before=rig->state;
    if(src==SB_CAPTURE) {
       if(!view->has_rx) { return FALSE; }
       rig->state.capture_to_rx=enable;
-   } else if(dst==SB_GAIN_CODEC) {
+   } else if(dst==SB_GAIN_CODEC && src==SB_RX_16) {
       rig->state.remote_rx=enable;
+   } else if(dst==SB_GAIN_CODEC && src==SB_SERIAL) {
+      rig->state.aux_to_transport=enable;
    } else if(dst==SB_GAIN_SERIAL && src==SB_RX_16) {
       rig->state.serial_rx=enable;
    } else if(dst==SB_GAIN_SERIAL && src==SB_TX_CODEC) {
@@ -251,6 +256,11 @@ static gboolean audio_link_edit(guint rig_index,guint src,guint dst,
    } else if(src==SB_TX_CODEC) {
       if(!view->has_tx) { return FALSE; }
       rig->state.tx_playback=enable;
+   }
+   rr_audio_route_matrix_t route_validation;
+   if(!rr_audio_route_compile_matrix(&rig->state,&route_validation)) {
+      rig->state=before;
+      return FALSE;
    }
    audio_dirty=TRUE;
    gtk_widget_queue_draw(audio_canvas);
@@ -303,10 +313,11 @@ static void server_audio_view_build(server_audio_view_t *v) {
    v->ports=g_new0(rr_gtk_graph_port_t,MAX(v->count,1u)*4u);
    v->ids=g_new0(gchar *,MAX(v->count,1u));
    v->details=g_new0(gchar *,MAX(v->count,1u));
-   v->edges=g_new0(rr_gtk_graph_edge_t,MAX(rigs,1u)*14u);
+   v->edges=g_new0(rr_gtk_graph_edge_t,MAX(rigs,1u)*15u);
    static const guint topology[][2]={
       {SB_CAPTURE,SB_RX_HQ},{SB_RX_HQ,SB_RX_SRC},
       {SB_RX_SRC,SB_RX_16},{SB_RX_16,SB_GAIN_CODEC},
+      {SB_SERIAL,SB_GAIN_CODEC},
       {SB_GAIN_CODEC,SB_TX_CODEC},{SB_RX_16,SB_GAIN_SERIAL},
       {SB_GAIN_SERIAL,SB_SERIAL},{SB_TX_CODEC,SB_GAIN_SERIAL},
       {SB_RX_HQ,SB_TX_HQ},{SB_TX_CODEC,SB_TX_16},
@@ -653,6 +664,19 @@ static void audio_block_menu(GdkEventButton *event,guint rig_index,guint slot) {
       audio_menu_item_data(item,rig_index,slot);
       g_object_set_data(G_OBJECT(item),"src",GUINT_TO_POINTER(src+1));
       g_object_set_data(G_OBJECT(item),"dst",GUINT_TO_POINTER(slot+1));
+      g_signal_connect(item,"activate",G_CALLBACK(audio_menu_toggle),NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
+   }
+   if(slot==SB_GAIN_CODEC) {
+      const rr_server_audio_rig_view_t *view=g_ptr_array_index(audio_rigs,rig_index);
+      rr_audio_route_state_t state=audio_rig_state(view->id);
+      GtkWidget *item=gtk_menu_item_new_with_label(
+         state.aux_to_transport?
+         "Disconnect modem PCM output → network mixer":
+         "Connect modem PCM output → network mixer");
+      audio_menu_item_data(item,rig_index,slot);
+      g_object_set_data(G_OBJECT(item),"src",GUINT_TO_POINTER(SB_SERIAL+1));
+      g_object_set_data(G_OBJECT(item),"dst",GUINT_TO_POINTER(SB_GAIN_CODEC+1));
       g_signal_connect(item,"activate",G_CALLBACK(audio_menu_toggle),NULL);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
    }
