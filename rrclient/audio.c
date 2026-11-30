@@ -4126,6 +4126,7 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
       }
    }
 
+   rr_audio_utility_publish(graph);
    /* Saved receiver-to-speaker patches are rendered only when both
     * endpoints currently exist. Unplugging a device never destroys its
     * connection record; it will be restored by its stable PA identity. */
@@ -4143,21 +4144,28 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
             char parent[32];
             g_snprintf(parent,sizeof(parent),"soundboard.%u",bs);
             rr_audio_graph_add_port_link(graph,parent,mix_id,RR_AG_NORMAL,1u<<bp,channels);
+         } else if(g_str_has_prefix(key,"proc.utility.")) {
+            unsigned slot=0;
+            if(sscanf(key,"proc.utility.%u",&slot)==1) {
+               char parent[64];g_snprintf(parent,sizeof(parent),"proc.utility.%u",slot);
+               rr_audio_graph_add_port_link(graph,parent,mix_id,RR_AG_NORMAL,
+                  g_str_has_suffix(key,".B")?RR_AG_CHANNEL_RIGHT:RR_AG_CHANNEL_LEFT,channels);
+            }
          } else {
             rr_audio_graph_add_channel_link(graph,(const char *)key,mix_id,RR_AG_NORMAL,channels);
          }
       }
       g_free(mix_id);
    }
-   /* Publish utility blocks after physical sources and their original
-    * routes, to avoid stealing source IDs during node registration. */
-   rr_audio_utility_publish(graph);
    /* Snapshot the two real post-mixer pin gain stages. */
    rr_audio_graph_snapshot_t *snapshot = g_new0(rr_audio_graph_snapshot_t, 1);
 
    if (snapshot && rr_audio_graph_snapshot(graph, snapshot)) {
       for (guint i = 0 ; i < snapshot->node_count ; ++i) {
          rr_ag_view_node_t *node = &snapshot->nodes[i];
+         node->pcm_output=node->type==RR_AG_SOURCE && !g_str_has_prefix(node->id,"osc.") &&
+            !g_str_has_prefix(node->id,"control.") && strcmp(node->id,"legacy.speaker") &&
+            (audio_stream_engine(node->id)!=NULL || g_str_has_prefix(node->id,"rig."));
 
          if (g_str_has_prefix(node->id, "proc.lv2.")) {
             unsigned slot = 0;
@@ -4189,6 +4197,7 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
                node->channels=1;
                node->sample_format=RR_PCM_S16LE;
                node->read_only=FALSE;
+               node->pcm_output=TRUE;
                if(state.kind=='V') {
                   /* Show a meaningful qualitative state on the block.
                    * The raw heuristic score is not calibrated probability. */
@@ -4209,6 +4218,7 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
                   g_snprintf(node->rig,sizeof(node->rig),
                      "%ux%u colored pads | select %u",board.columns,
                      board.rows,board.selected);
+                  node->pcm_output=TRUE;
                   node->channels=2;
                   node->rate_hz=16000;
                   node->sample_format=RR_PCM_S16LE;
