@@ -1019,21 +1019,25 @@ static rrs_value_t *native_routing_utility(rrs_vm_t *vm,int argc,
       const char *source=rrs_value_string(args[2]);
       bool connect=rrs_value_bool(args[3]);
       if(strlen(source)>=64) { rrs_vm_raise(vm,"Source ID too long");return NULL; }
-      rr_audio_utility_info_t info;
-      if(!rr_audio_utility_get(slot,&info)) {
-         rrs_vm_raise(vm,"Utility must exist before editing cables");
-         return NULL;
-      }
+      rr_audio_utility_info_t info={0};
+      bool exists=rr_audio_utility_get(slot,&info);
+      /* A macro may submit creation followed by wires before the core
+       * event domain has processed the creation. Preserve event ordering
+       * and let the owner validate the eventual port on dispatch. */
       rr_audio_utility_request_t request={.slot=slot};
       if(!strcmp(pin,"CONTROL")) { request.action='C'; }
       else if(!strcmp(pin,"IN")) { request.action='I'; }
       else if(!strcmp(pin,"IN_B")) { request.action='J'; }
       else { rrs_vm_raise(vm,"Unknown utility input pin");return NULL; }
       unsigned mask=rr_audio_utility_port_mask(info.kind);
-      if((request.action=='I' && !(mask&RR_UTILITY_IN_A)) ||
+      if(exists && ((request.action=='I' && !(mask&RR_UTILITY_IN_A)) ||
          (request.action=='J' && !(mask&RR_UTILITY_IN_B)) ||
-         (request.action=='C' && !(mask&RR_UTILITY_CONTROL))) {
+         (request.action=='C' && !(mask&RR_UTILITY_CONTROL)))) {
          rrs_vm_raise(vm,"This block does not expose that input pin");
+         return NULL;
+      }
+      if(!connect && !exists) {
+         rrs_vm_raise(vm,"Disconnect requires an existing utility block");
          return NULL;
       }
       if(!connect && (info.kind=='M'||info.kind=='T'||info.kind=='R')) {

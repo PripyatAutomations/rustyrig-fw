@@ -77,6 +77,9 @@ void rr_audio_utility_publish(rr_audio_graph_t *graph);
 bool rr_audio_utility_get(unsigned slot,rr_audio_utility_info_t *out);
 /* Read the first exact input source of a mixer/resampler for editor controls. */
 bool rr_audio_utility_input(unsigned slot,char *out,size_t size);
+/* Inspect all physical mixer/resampler input cables by stable slot. */
+bool rr_audio_utility_mix_input(unsigned slot,unsigned index,
+                               char *source,size_t size,unsigned *mask);
 bool rr_audio_utility_score(const char *id,double *out);
 /* Core-only, accepts 16 kHz mono S16LE; returns number of processors fed. */
 unsigned rr_audio_utility_feed(const char *source,const int16_t *pcm,size_t frames);

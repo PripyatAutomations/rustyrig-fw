@@ -458,6 +458,15 @@ bool rr_audio_utility_input(unsigned slot,char *out,size_t size) {
    g_strlcpy(out,u->mix_sources[0],size);
    return true;
 }
+bool rr_audio_utility_mix_input(unsigned slot,unsigned index,
+                               char *source,size_t size,unsigned *mask) {
+   if(!slot || slot>RR_AUDIO_UTILITY_MAX || index>=RR_AUDIO_MIX_INPUT_MAX ||
+      !source || !size || !mask || !utilities[slot-1].mixer) { return false; }
+   utility_t *u=&utilities[slot-1];
+   g_strlcpy(source,u->mix_sources[index],size);
+   *mask=u->mix_masks[index];
+   return true;
+}
 bool rr_audio_utility_score(const char *id,double *out) {
    unsigned slot=0;char extra=0;
    if(!id || !out) { return false; }
