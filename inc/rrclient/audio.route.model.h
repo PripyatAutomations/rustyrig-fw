@@ -57,6 +57,9 @@ typedef struct {
    /* Empty inherits the rig's configured device; "default" selects
     * the server Pulse/PipeWire default, otherwise use a discovered name. */
    char capture_device[256],playback_device[256];
+   /* Optional native speaker lane assignment; 0=inherited rig config.
+    * Layout and physical pins are zero-based and persist in snapshot v4. */
+   unsigned playback_channels,playback_left_channel,playback_right_channel;
    rr_audio_route_state_t state;
    double x[RR_AUDIO_ROUTE_RIG_BLOCKS],y[RR_AUDIO_ROUTE_RIG_BLOCKS];
    bool placed[RR_AUDIO_ROUTE_RIG_BLOCKS];
