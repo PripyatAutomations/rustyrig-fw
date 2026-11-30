@@ -1553,9 +1553,12 @@ static bool rr_server_audio_rig_describe(rr_server_rig_t *radio,void *userdata) 
    const char *playbacks=rr_rig_config_get(alias,"audio.playback-devices");
    if(!captures) { captures=cfg_get("audio.capture-devices"); }
    if(!playbacks) { playbacks=cfg_get("audio.playback-devices"); }
+   const char *primary_capture=rr_rig_config_get(alias,"audio.capture-device");
+   const char *primary_playback=rr_rig_config_get(alias,"audio.playback-device");
+   if(!primary_capture) { primary_capture=cfg_get("audio.capture-device"); }
+   if(!primary_playback) { primary_playback=cfg_get("audio.playback-device"); }
    GPtrArray *devices=rr_audio_route_devices_collect(captures,playbacks,
-      rr_rig_config_get(alias,"audio.capture-device"),
-      rr_rig_config_get(alias,"audio.playback-device"));
+      primary_capture,primary_playback);
    if(devices) {
       for(guint i=0;i<devices->len;i++) {
          const rr_audio_route_device_selection_t *dev=
