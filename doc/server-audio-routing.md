@@ -176,3 +176,29 @@ mixer. Rig endpoint capabilities are discoverable, but editable edges
 beyond the RX branches require further integration with the generic
 `rr_audio_graph` execution path, device-specific sinks, and TX/PTT safety
 arbitration.
+
+
+## Rig-associated codec endpoints
+
+The server routing inventory now exposes a stable pair of logical PCM codec
+blocks next to every rig, keyed by the rig's UUID:
+
+- `<rig UUID>.tx.codec` consumes 16 kHz mono PCM and forwards it through the
+  existing `rrserver/media.c` subscriber-aware `media_feed_rx()` fan-out.
+  Per-channel codecs are selected and run by fwdsp; the block does **not**
+  create one fixed codec or spawn unrequested workers.
+- `<rig UUID>.rx.codec` sources 16 kHz mono PCM from the existing authorized
+  talker decoder callback (`rrserver_talker_pcm()`). This is still subject to
+  the server's active talker/PTT arbitration.
+
+These names are *network-media direction*, not physical radio direction.
+Rig identity/control stays on the rig block and ordinary Pulse/PipeWire
+capture/playback remains in generic audio device blocks.
+
+The codec endpoints currently expose common, typed PCM pin descriptions and
+are shown grouped with their parent rig in Srv Routing. The old server PCM
+hub continues to execute the existing RX/TX paths. **Do not interpret the
+visual grouping as arbitrary editable cables:** general-purpose graph edge
+execution, mixer insertion, codec-to-codec routing, and permission-checked TX
+rewiring still require the next graph executor stage. No separate codec
+manager, device instance, or implied PTT action has been introduced.
