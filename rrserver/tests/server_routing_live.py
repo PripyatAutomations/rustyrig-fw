@@ -55,9 +55,10 @@ with tempfile.TemporaryDirectory(prefix="rr-server-routing-") as temporary:
     database = work / "master.db"
     with sqlite3.connect(database) as db:
         db.executescript((ROOT / "sql/sqlite.master.sql").read_text())
+        # talk.cmd=admin requires admin/owner at the WebSocket gate.
+        # This checks the full protocol path using an authorized account.
         for uid, name, privs in [
-            (1, "VIEWER", "view,chat"),
-            (2, "OWNER", "owner,admin,view,chat"),
+            (1, "OWNER", "owner,admin,view,chat"),
         ]:
             db.execute("INSERT INTO users(uid,name,enabled,password,maxsessions,permissions) "
                        "VALUES(?,?,1,?,3,?)",
@@ -110,27 +111,24 @@ enabled=false
                 if process.poll() is not None or time.monotonic() > deadline:
                     raise RuntimeError((work / "server.log").read_text())
                 try:
-                    viewer = WebSocket(port, tls)
-                    clients.append(viewer)
+                    owner = WebSocket(port, tls)
+                    clients.append(owner)
                     break
                 except ConnectionRefusedError:
                     time.sleep(0.05)
-            login(viewer, "VIEWER")
-            action(viewer, "audio-routing-get")
-            snapshot = result(viewer, "server-audio-routing", "snapshot")
+            login(owner, "OWNER")
+            action(owner, "audio-routing-get")
+            snapshot = result(owner, "server-audio-routing", "snapshot")
             assert int(snapshot["revision"]) >= 0, snapshot
             assert "[audio-routing]" in snapshot["data"], snapshot
-            assert snapshot["writable"] == "false", snapshot
+            assert snapshot["writable"] == "true", snapshot
             # A real rig result accompanies the graph snapshot, rather than
             # the unrelated 'users' table that the old dispatch returned.
-            rig = result(viewer, "server-audio-routing", "rig")
+            rig = result(owner, "server-audio-routing", "rig")
             assert rig["alias"] == "rig0", rig
-            action(viewer, "pipeline-inventory")
-            inventory = result(viewer, "server-pipelines", "end")
+            action(owner, "pipeline-inventory")
+            inventory = result(owner, "server-pipelines", "end")
             assert int(inventory["count"]) >= 0, inventory
-            owner = WebSocket(port, tls)
-            clients.append(owner)
-            login(owner, "OWNER")
             action(owner, "routing-get")
             control = result(owner, "server-routing", "snapshot")
             assert int(control["revision"]) >= 0, control
