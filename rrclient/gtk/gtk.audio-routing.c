@@ -8738,7 +8738,7 @@ static void routing_canvas_add_action(GtkMenuItem *item,gpointer unused) {
       routing_graph_select("ui.ptt",TRUE);
    } else if(g_str_has_prefix(kind,"timer:")) {
       const char *name=kind+6;
-      const char *modes[]={"duration","delay","repeat","daily"};
+      const char *modes[]={"duration","delay","repeat","daily","dawn","dusk"};
       for(unsigned i=0;i<G_N_ELEMENTS(modes);i++) {
          if(!strcmp(name,modes[i])) {
             routing_create_position_logic();
@@ -8834,6 +8834,8 @@ static GtkWidget *routing_add_menu_items(void) {
    routing_add_subitem(timers,"Delayed Trigger…","timer:delay");
    routing_add_subitem(timers,"Repeating Trigger…","timer:repeat");
    routing_add_subitem(timers,"Time of Day…","timer:daily");
+   routing_add_subitem(timers,"Sunrise +/- Offset…","timer:dawn");
+   routing_add_subitem(timers,"Sunset +/- Offset…","timer:dusk");
 
    GtkWidget *logic=routing_add_category(menu,"Logic");
    GtkWidget *gates=routing_add_category(logic,"Gates");
