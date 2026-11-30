@@ -8,6 +8,34 @@
 #include <stdlib.h>
 #include <string.h>
 
+bool rr_audio_route_compile_matrix(const rr_audio_route_state_t *state,
+                                    rr_audio_route_matrix_t *out) {
+   if(!state || !out || state->remote_gain_percent>200 ||
+      state->serial_gain_percent>200) { return false; }
+   *out=(rr_audio_route_matrix_t){0};
+   out->enabled[RR_AUDIO_ROUTE_SOURCE_CAPTURE][RR_AUDIO_ROUTE_SINK_TRANSPORT]=
+      state->remote_rx;
+   out->enabled[RR_AUDIO_ROUTE_SOURCE_CAPTURE][RR_AUDIO_ROUTE_SINK_SERIAL]=
+      state->serial_rx;
+   out->enabled[RR_AUDIO_ROUTE_SOURCE_CAPTURE][RR_AUDIO_ROUTE_SINK_PLAYBACK]=
+      state->capture_monitor;
+   out->enabled[RR_AUDIO_ROUTE_SOURCE_TRANSPORT][RR_AUDIO_ROUTE_SINK_TRANSPORT]=
+      state->talkback_to_codec;
+   out->enabled[RR_AUDIO_ROUTE_SOURCE_TRANSPORT][RR_AUDIO_ROUTE_SINK_SERIAL]=
+      state->talkback_to_serial;
+   out->enabled[RR_AUDIO_ROUTE_SOURCE_TRANSPORT][RR_AUDIO_ROUTE_SINK_PLAYBACK]=
+      state->tx_playback;
+   out->gain[RR_AUDIO_ROUTE_SINK_TRANSPORT]=state->remote_gain_percent;
+   out->gain[RR_AUDIO_ROUTE_SINK_SERIAL]=state->serial_gain_percent;
+   out->gain[RR_AUDIO_ROUTE_SINK_PLAYBACK]=100;
+   return true;
+}
+bool rr_audio_route_matrix_connected(const rr_audio_route_matrix_t *plan,
+                                     rr_audio_route_source_t from,
+                                     rr_audio_route_sink_t to) {
+   return plan && (unsigned)from<RR_AUDIO_ROUTE_SOURCE_COUNT &&
+      (unsigned)to<RR_AUDIO_ROUTE_SINK_COUNT && plan->enabled[from][to];
+}
 /* The gain blocks have a single input/output each. Rig RX can fan out to
  * both; input pins cannot accept arbitrary producer identities yet. */
 static const rr_audio_route_port_descriptor_t ports[]={
