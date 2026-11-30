@@ -14,8 +14,8 @@ trap 'rm -rf "$work"' EXIT
 ${CC:-cc} -std=gnu2x -DUSE_GTK=1 -Wno-deprecated-declarations \
    -I. -Iinc -Ibuild/${PROFILE:-radio} \
    -ffunction-sections -fdata-sections \
-   $(pkg-config --cflags gtk+-3.0 librustyaxe librrprotocol) \
+   $(pkg-config --cflags gtk+-3.0 librustyaxe librrprotocol librustyui) \
    rrclient/tests/gtk_server_routing.c rrclient/audio.route.model.c rrclient/audio.graph.c -Wl,--gc-sections \
-   $(pkg-config --libs gtk+-3.0 librustyaxe librrprotocol) -lm \
+   $(pkg-config --libs gtk+-3.0 librustyaxe librrprotocol librustyui) -lm \
    -o "$work/gtk_server_routing"
 "$work/gtk_server_routing"
