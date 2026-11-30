@@ -160,6 +160,23 @@ int main(void) {
       "a1234567-1234-1234-1234-123456789abc");
    assert(rig && rig->state.serial_rx);
    rig->state.remote_gain_percent=75;
+   /* Exercise the existing server Pulse discovery protocol feeding the
+    * same canvas's device picker and serialized rig configuration. */
+   audio_devices_pending=TRUE;
+   dict *device=dict_new();
+   assert(audio_devices_result("begin",NULL,"node-a"));
+   dict_add(device,"direction","capture");
+   dict_add(device,"name","alsa_input.test_rig");
+   dict_add(device,"description","Rig sound input");
+   assert(audio_devices_result("row",device,"node-a"));
+   dict_free(device);
+   device=dict_new();
+   dict_add(device,"complete","true");
+   assert(audio_devices_result("end",device,"node-a"));
+   dict_free(device);
+   assert(audio_devices_ready && audio_capture_devices->len==1);
+   g_strlcpy(rig->capture_device,"alsa_input.test_rig",
+             sizeof(rig->capture_device));
    audio_dirty=TRUE;
    drag_block();
    audio_draw(audio_canvas,cr,NULL);
@@ -173,6 +190,7 @@ int main(void) {
    assert(strstr(last_tail,"version=3"));
    assert(strstr(last_tail,"remote_gain_percent=75"));
    assert(strstr(last_tail,"serial_gain_percent=100"));
+   assert(strstr(last_tail,"capture_device=alsa_input.test_rig"));
    assert(strstr(last_tail,"x5="));
    choose("node-b");
    assert(!audio_loaded && audio_rigs->len==0);
