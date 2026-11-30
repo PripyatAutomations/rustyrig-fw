@@ -254,15 +254,18 @@ static void server_audio_serial_output(const int16_t *stereo,
 static void server_audio_dispatch(rr_server_rig_t *radio,
                                    const void *samples,size_t len) {
    if(!radio || !samples || !len) { return; }
-   rrserver_audio_route_t route=rrserver_audio_routing_current_rig(rr_server_rig_id(radio));
-   if(route.remote_rx) {
+   rr_audio_route_matrix_t plan;
+   if(!rrserver_audio_routing_plan_rig(rr_server_rig_id(radio),&plan)) { return; }
+   if(rr_audio_route_matrix_connected(&plan,RR_AUDIO_ROUTE_SOURCE_CAPTURE,
+                                      RR_AUDIO_ROUTE_SINK_TRANSPORT)) {
       const void *rx=rrserver_audio_routing_process(samples,len,
-                                                    route.remote_gain_percent);
+         plan.gain[RR_AUDIO_ROUTE_SINK_TRANSPORT]);
       if(rx) { server_codec_tx_pcm(radio,rx,len,false); }
    }
-   if(route.serial_rx) {
+   if(rr_audio_route_matrix_connected(&plan,RR_AUDIO_ROUTE_SOURCE_CAPTURE,
+                                      RR_AUDIO_ROUTE_SINK_SERIAL)) {
       const void *serial=rrserver_audio_routing_process(samples,len,
-                                                       route.serial_gain_percent);
+         plan.gain[RR_AUDIO_ROUTE_SINK_SERIAL]);
       if(serial) { rrserver_serial_rx_pcm(radio,serial,len); }
    }
 }
@@ -270,21 +273,28 @@ static void server_audio_render(const int16_t *stereo,size_t frames,void *userda
    rr_server_audio_host_t *host=userdata;
    /* The shared mixer has a fixed 20 ms block at 16 kHz. */
    if(!host || !host->radio || !stereo || frames!=320) { return; }
-   rrserver_audio_route_t route=rrserver_audio_routing_current_rig(rr_server_rig_id(host->radio));
-   int16_t remote[320],serial[320];
-   if(route.remote_rx || route.serial_rx) {
-      for(size_t i=0;i<frames;i++) {
-         remote[i]=stereo[2*i];
-         serial[i]=stereo[2*i+1];
-      }
+   rr_audio_route_matrix_t plan;
+   if(!rrserver_audio_routing_plan_rig(rr_server_rig_id(host->radio),&plan)) {
+      return;
    }
-   /* The mixer has already applied the branch-specific output gain.
-    * Do not run a second gain/SRC pass in the server dispatcher. */
-   if(route.remote_rx) {
+   const bool to_transport=rr_audio_route_matrix_connected(&plan,
+      RR_AUDIO_ROUTE_SOURCE_CAPTURE,RR_AUDIO_ROUTE_SINK_TRANSPORT);
+   const bool to_serial=rr_audio_route_matrix_connected(&plan,
+      RR_AUDIO_ROUTE_SOURCE_CAPTURE,RR_AUDIO_ROUTE_SINK_SERIAL);
+   if(!to_transport && !to_serial) { return; }
+   int16_t remote[320],serial[320];
+   for(size_t i=0;i<frames;i++) {
+      remote[i]=stereo[i*2];
+      serial[i]=stereo[i*2+1];
+   }
+   /* Capture is mixed at 16k once, with independent L/R gains. Codec
+    * fan-out stays in fwdsp's existing lazy subscriber-aware workers.
+    * Serial has a proper mixer input, not unsynchronized direct writes. */
+   if(to_transport) {
       server_codec_tx_pcm(host->radio,remote,sizeof(remote),false);
    }
-   if(route.serial_rx) {
-      rrserver_serial_rx_pcm(host->radio,serial,sizeof(serial));
+   if(to_serial && host->serial_mix) {
+      rr_audio_engine_push(host->serial_mix,"capture.16",serial,frames);
    }
 }
 /* Native RX capture runs through the HQ mixer, then enters the narrowband
