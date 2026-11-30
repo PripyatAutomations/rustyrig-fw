@@ -4831,7 +4831,13 @@ static void audio_devices_apply_core(const rr_event_message_t *message,void *unu
          selected_total,primary_total,extra_audio_count,
          capture_ok?"ready":"unavailable",
          playback_ok?"ready":"unavailable");
-      Log(LOG_INFO,"audio.device","%s",result.status);
+      if(failed) {
+         gsize length=strlen(result.status);
+         g_snprintf(result.status+length,sizeof(result.status)-length,
+            "; WARNING: %u saved card profile(s) could not be applied",
+            failed);
+      }
+      Log(failed?LOG_WARN:LOG_INFO,"audio.device","%s",result.status);
       /* Trigger immediate graph refresh; the normal snapshot path also
        * publishes typed node identities and their health. */
       audio_snapshot_request(NULL,NULL);
