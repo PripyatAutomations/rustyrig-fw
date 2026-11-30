@@ -175,8 +175,16 @@ static void media_feed_rx(rr_server_rig_t *radio, const void *samples, size_t le
 
 void rrserver_media_rx_pcm(rr_server_rig_t *radio, const void *samples, size_t len) {
    rrserver_audio_route_t route=rrserver_audio_routing_current();
-   if(route.remote_rx) { media_feed_rx(radio,samples,len,false); }
-   if(route.serial_rx) { rrserver_serial_rx_pcm(radio,samples,len); }
+   if(route.remote_rx) {
+      const void *rx=rrserver_audio_routing_process(samples,len,
+                                                    route.remote_gain_percent);
+      if(rx) { media_feed_rx(radio,rx,len,false); }
+   }
+   if(route.serial_rx) {
+      const void *serial=rrserver_audio_routing_process(samples,len,
+                                                       route.serial_gain_percent);
+      if(serial) { rrserver_serial_rx_pcm(radio,serial,len); }
+   }
 }
 
 static void rrserver_talker_pcm(const char *channel_uuid, const void *samples, size_t len, void *user_data) {

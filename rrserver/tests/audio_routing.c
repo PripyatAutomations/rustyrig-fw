@@ -10,6 +10,7 @@ int main(void) {
    assert(rrserver_audio_routing_parse(rrserver_audio_routing_default(),
                                        &state,error,sizeof(error)));
    assert(state.remote_rx && state.serial_rx);
+   assert(state.remote_gain_percent==100 && state.serial_gain_percent==100);
    const char *custom="[audio-routing]\nversion=1\n"
       "rig_rx_remote_rx=false\nrig_rx_serial_rx=true\n";
    assert(rrserver_audio_routing_apply(custom));
@@ -24,6 +25,25 @@ int main(void) {
       "rig_rx_remote_rx=true\nrig_rx_serial_rx=true\n"));
    assert(!rrserver_audio_routing_apply("[audio-routing]\nversion=1\n"
       "rig_rx_remote_rx=true\nrig_rx_serial_rx=maybe\n"));
+   assert(rrserver_audio_routing_apply(rrserver_audio_routing_default()));
+   const char *attenuated="[audio-routing]\nversion=2\n"
+      "rig_rx_remote_rx=true\nrig_rx_serial_rx=true\n"
+      "remote_gain_percent=50\nserial_gain_percent=200\n";
+   assert(rrserver_audio_routing_apply(attenuated));
+   state=rrserver_audio_routing_current();
+   assert(state.remote_gain_percent==50 && state.serial_gain_percent==200);
+   int16_t pcm[]={10000,-10000,30000,-30000};
+   const int16_t *low=rrserver_audio_routing_process(pcm,sizeof(pcm),50);
+   assert(low && low!=pcm && low[0]==5000 && low[1]==-5000);
+   const int16_t *high=rrserver_audio_routing_process(pcm,sizeof(pcm),200);
+   assert(high && high[0]==20000 && high[1]==-20000);
+   assert(high[2]==32767 && high[3]==-32768);
+   assert(pcm[0]==10000 && pcm[2]==30000);
+   assert(rrserver_audio_routing_process(pcm,sizeof(pcm),100)==pcm);
+   assert(!rrserver_audio_routing_apply("[audio-routing]\nversion=2\n"
+      "rig_rx_remote_rx=true\nrig_rx_serial_rx=true\n"
+      "remote_gain_percent=201\nserial_gain_percent=100\n"));
+   assert(rrserver_audio_routing_current().remote_gain_percent==50);
    assert(rrserver_audio_routing_apply(rrserver_audio_routing_default()));
    puts("PASS: server audio route validation, atomic RX edge apply, TX rejection");
    return 0;
