@@ -695,8 +695,19 @@ static bool reload_rig_audio(rr_server_rig_t *radio,void *user) {
       }
    }
    g_mutex_unlock(&server_audio_lock);
-   if(rx) { fwdsp_processor_stop(rx); }
-   if(tx) { fwdsp_processor_stop(tx); }
+   /* If removing a patchbay selection restores a legacy "none" setting,
+    * rig_endpoint() now returns NULL. Still stop the old generated worker
+    * that was named by this rig's normal endpoint alias. */
+   if(!rx) {
+      g_snprintf(rx_buf,sizeof(rx_buf),"src.%s",alias);
+      rx=rx_buf;
+   }
+   if(!tx) {
+      g_snprintf(tx_buf,sizeof(tx_buf),"sink.%s",alias);
+      tx=tx_buf;
+   }
+   fwdsp_processor_stop(rx);
+   fwdsp_processor_stop(tx);
    return start_rig_audio(radio,NULL);
 }
 bool rrserver_media_audio_reload_devices(void) {
