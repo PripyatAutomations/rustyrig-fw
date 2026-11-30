@@ -543,10 +543,12 @@ static gboolean audio_canvas_release(GtkWidget *widget,GdkEventButton *event,
       if(rr_gtk_graph_hit(v.nodes,v.count,x,y,15.,&hit) && hit.on_port) {
          gint from=audio_drag_source>=0?audio_drag_source:(gint)hit.node;
          gint to=audio_drag_target>=0?audio_drag_target:(gint)hit.node;
-         if(from>=0 && to>=0 &&
-            (guint)from/SB_COUNT==(guint)to/SB_COUNT &&
-            v.nodes[from].ports[
-               audio_drag_source>=0?1:hit.port].output) {
+         const gboolean picked_output=
+            v.nodes[hit.node].ports[hit.port].output;
+         const gboolean compatible_direction=audio_drag_source>=0?
+            !picked_output:picked_output;
+         if(from>=0 && to>=0 && compatible_direction &&
+            (guint)from/SB_COUNT==(guint)to/SB_COUNT) {
             guint rig_index=(guint)from/SB_COUNT;
             guint src=(guint)from%SB_COUNT,dst=(guint)to%SB_COUNT;
             gboolean enable=!(event->state&GDK_CONTROL_MASK);
