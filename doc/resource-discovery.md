@@ -99,6 +99,28 @@ continues to subscribe to the site's object/property stream; it does not gain
 a per-rig subscription argument. Browser-console `rrObjectsDump()` remains
 available for the structured diagnostic view.
 
+## Server patchbay and pipeline discovery
+
+Every authenticated client receives a read-only snapshot of the selected
+server's **Server Audio Routing** and **Server Pipelines** branches through
+the normal object inventory. The routing branch lists server-owned processing
+blocks and their typed PCM/numeric input/output pins, including connection
+state and gain. The pipelines branch lists running fwdsp workers and their
+input/output byte counters, warnings, and errors.
+
+The client may also request `audio-routing-get` and `pipeline-inventory`
+over the authenticated connection without an administrative role. These are
+read-only operations: they do not start processes, reconfigure hardware or
+enable TX/PTT. Saving a server graph (`audio-routing-put`) requires
+**owner or superadmin** on rrserver, plus confirmation in the GTK frontend.
+
+The shared `rrclient/audio.route.model.c` parser, descriptor and PCM gain
+implementation is compiled into both client and server. It is not a second
+client-owned graph: persistent state, live RX routing, and edit authorization
+remain exclusively on rrserver. At present the executable server graph has
+two RX branches with independent gain. Additional modular blocks still need
+to be hosted by the server executor.
+
 ## Permission boundaries
 
 Inventory and property discovery require authentication. Inventory is a
