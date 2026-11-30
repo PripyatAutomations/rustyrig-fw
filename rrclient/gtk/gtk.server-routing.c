@@ -732,6 +732,8 @@ static void audio_fetch(GtkButton *button,gpointer unused) {
    g_clear_pointer(&audio_document,g_free);
    audio_port_count=0;
    audio_rigs_clear();
+   audio_devices_clear();
+   audio_devices_pending=FALSE;
    gtk_widget_set_sensitive(audio_save_button,FALSE);
    if(gtk_admin_command_event(audio_status,profile,"audio-routing-get","",NULL,NULL)) {
       gtk_label_set_text(GTK_LABEL(audio_status),"Loading live server PCM graph…");
@@ -978,6 +980,8 @@ static void server_changed(GtkComboBox *combo,gpointer user) {
    audio_editable=FALSE;
    audio_profile[0]=0;
    audio_rigs_clear();
+   audio_devices_clear();
+   audio_devices_pending=FALSE;
    g_clear_pointer(&audio_document,g_free);
    audio_dirty=FALSE;
    audio_drag_node=audio_drag_source=audio_drag_target=-1;
@@ -1164,6 +1168,7 @@ GtkWidget *gtk_server_routing_page(void) {
       gtk_bin_get_child(GTK_BIN(server_entry))),"Select server");
    gtk_widget_set_hexpand(server_entry,TRUE);
    GtkWidget *refresh=gtk_button_new_with_label("Refresh");
+   GtkWidget *devices=gtk_button_new_with_label("Refresh Devices");
    audio_save_button=gtk_button_new_with_label("Apply Routing");
    GtkWidget *advanced=gtk_button_new_with_label("Advanced…");
    gtk_widget_set_sensitive(audio_save_button,FALSE);
@@ -1176,6 +1181,7 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_box_pack_start(GTK_BOX(toolbar),gtk_label_new("Server:"),FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),server_entry,TRUE,TRUE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),refresh,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(toolbar),devices,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),audio_save_button,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),advanced,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),zoom_label,FALSE,FALSE,0);
@@ -1208,6 +1214,7 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_box_pack_start(GTK_BOX(page),footer,FALSE,FALSE,0);
    g_signal_connect(server_entry,"changed",G_CALLBACK(server_changed),NULL);
    g_signal_connect(refresh,"clicked",G_CALLBACK(audio_fetch),NULL);
+   g_signal_connect(devices,"clicked",G_CALLBACK(audio_devices_fetch),NULL);
    g_signal_connect(audio_save_button,"clicked",G_CALLBACK(audio_save),NULL);
    g_signal_connect(advanced,"clicked",G_CALLBACK(advanced_graph_open),NULL);
    g_signal_connect(zoom,"value-changed",G_CALLBACK(audio_zoom_changed),NULL);
@@ -1222,6 +1229,9 @@ GtkWidget *gtk_server_routing_page(void) {
 }
 gboolean gtk_server_routing_result(const char *table,const char *action,
                                    dict *row,const char *profile) {
+   if(!g_strcmp0(table,"audio-devices")) {
+      return audio_devices_result(action,row,profile);
+   }
    if(!g_strcmp0(table,"server-pipelines")) {
       return pipeline_result(action,row,profile);
    }
