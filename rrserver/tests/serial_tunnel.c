@@ -368,8 +368,9 @@ int main(int argc, char **argv) {
    assert(tx_frames > 1 && rx_frames > 1 && !client.is_ptt && !client.codec_tx[0]);
    control(&other, "open", "other", "ttyHOST0");
    assert(!strcmp(last_error, "device-busy"));
+   /* Unknown exports return not-found, unlike known but unauthorized ports. */
    control(&other, "open", "other", "missing");
-   assert(!strcmp(last_error, "forbidden-device"));
+   assert(!strcmp(last_error, "not-found"));
    snprintf(user->privs, sizeof(user->privs), "admin,owner");
    control(&other, "open", "other", "ttyHOST0");
    assert(!strcmp(last_error, "forbidden-device"));

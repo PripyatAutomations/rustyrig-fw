@@ -340,7 +340,10 @@ int main(int argc, char **argv) {
    main_window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
    gtk_container_add(GTK_CONTAINER(main_window), main_notebook);
    event_on("client.admin.command-request", capture_admin_request, NULL);
-   init_admin_tab();
+   /* The real client installs the admin page in the main notebook. Keep
+    * that ownership relationship so destroying the window tears it down. */
+   gtk_notebook_append_page(GTK_NOTEBOOK(main_notebook), init_admin_tab(),
+                            gtk_label_new("Admin"));
    test_admin_bounded_views();
    assert(admin_site_completions > 0);
    snprintf(tables[0].profile, sizeof(tables[0].profile), "alpha");
