@@ -449,7 +449,7 @@ static void server_audio_modem_source(const char *name,const char *rig_alias,
    /* A talker's active rig must never be fed back through an auxiliary
     * decoder. This routing does not assert or acquire physical PTT. */
    if(whos_talking() && rig.ptt_rig==radio) { return; }
-   bool native_sink=false;
+   bool native_sink=false,legacy_sink=false;
    g_mutex_lock(&server_audio_lock);
    rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
    if(host) {
@@ -461,6 +461,8 @@ static void server_audio_modem_source(const char *name,const char *rig_alias,
                               pcm,bytes/sizeof(int16_t));
       }
       native_sink=to_playback && host->tx_native;
+      legacy_sink=to_playback && !host->tx_native &&
+         !strcmp(host->playback_device,"legacy");
       /* Normal 16k PCM producer -> HQ playback engine. Its existing
        * per-producer FIR converts once and its HQ device is the only sink.
        * Never write unconverted 16k samples to a native-rate fwdsp input. */
@@ -477,7 +479,7 @@ static void server_audio_modem_source(const char *name,const char *rig_alias,
    /* Legacy playback workers accept the same 16k mono PCM as talkback.
     * Route to the existing fwdsp sink instead of mixing into an unattached
     * HQ engine. The endpoint never asserts PTT. */
-   if(to_playback && !native_sink) {
+   if(legacy_sink) {
       char endpoint[128];
       const char *sink=rig_endpoint(radio,true,endpoint,sizeof(endpoint));
       if(sink) {
