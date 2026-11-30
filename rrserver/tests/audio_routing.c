@@ -4,7 +4,59 @@
 #include <string.h>
 #include "../audio.routing.h"
 
+static void live_per_rig_routes(void) {
+   const char *first="8debe6b4-1b35-4101-904d-2e4e853d760b";
+   const char *second="c4135633-b71a-4f48-aaf2-62b824c39100";
+   rr_audio_route_document_t *doc=g_new0(rr_audio_route_document_t,1);
+   rr_audio_route_document_init(doc);
+   rr_audio_route_rig_t *rig=rr_audio_route_document_ensure(doc,first);
+   assert(rig);
+   rig->state.capture_to_rx=false;
+   rig->state.remote_rx=false;
+   rig->state.serial_rx=true;
+   rig->state.tx_playback=false;
+   rig->state.serial_gain_percent=145;
+   rig->placed[0]=true;
+   rig->x[0]=271.5;
+   rig->y[0]=116.25;
+   char *text=rr_audio_route_document_format(doc);
+   assert(text && strstr(text,"version=3"));
+   rr_audio_route_document_t *parsed=g_new0(rr_audio_route_document_t,1);
+   char error[256];
+   assert(rr_audio_route_document_parse(text,parsed,error,sizeof(error)));
+   assert(parsed->rig_count==1);
+   assert(parsed->rigs[0].placed[0] && parsed->rigs[0].x[0]==271.5);
+   assert(rrserver_audio_routing_apply(text));
+   rrserver_audio_route_t actual=rrserver_audio_routing_current_rig(first);
+   assert(!actual.capture_to_rx && !actual.remote_rx && actual.serial_rx);
+   assert(!actual.tx_playback && actual.serial_gain_percent==145);
+   actual=rrserver_audio_routing_current_rig(second);
+   assert(actual.capture_to_rx && actual.remote_rx && actual.tx_playback);
+   char *snapshot=rrserver_audio_routing_snapshot();
+   assert(snapshot && strstr(snapshot,first));
+   g_free(snapshot);
+   /* Unknown or dangerous edge keys must not be accepted or take effect. */
+   char *invalid=g_strconcat(text,"\n[rig.",second,
+      "]\nrig.rx -> rig.tx=true\n",NULL);
+   assert(!rrserver_audio_routing_document_validate(
+      invalid,error,sizeof(error)));
+   assert(!rrserver_audio_routing_apply(invalid));
+   g_free(invalid);
+   actual=rrserver_audio_routing_current_rig(first);
+   assert(!actual.tx_playback);
+   invalid=g_strdup(text);
+   char *field=strstr(invalid,"serial_gain_percent=145");
+   assert(field);
+   memcpy(field+20,"999",3);
+   assert(!rr_audio_route_document_parse(invalid,parsed,error,sizeof(error)));
+   g_free(invalid);
+   g_free(text);
+   g_free(parsed);
+   g_free(doc);
+   assert(rrserver_audio_routing_apply(rrserver_audio_routing_default()));
+}
 int main(void) {
+   live_per_rig_routes();
    rrserver_audio_route_t state;
    char error[256];
    assert(rrserver_audio_routing_parse(rrserver_audio_routing_default(),
