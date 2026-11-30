@@ -967,6 +967,18 @@ void gtk_admin_controls_refresh(void) {
    }
 }
 
+static GtkWidget *admin_controls_bounded_row(GtkWidget *content) {
+   GtkWidget *viewport=gtk_scrolled_window_new(NULL,NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(viewport),
+      GTK_POLICY_AUTOMATIC,GTK_POLICY_NEVER);
+   gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(viewport),1);
+   gtk_scrolled_window_set_propagate_natural_width(
+      GTK_SCROLLED_WINDOW(viewport),FALSE);
+   gtk_widget_set_hexpand(viewport,TRUE);
+   gtk_widget_set_halign(content,GTK_ALIGN_START);
+   gtk_container_add(GTK_CONTAINER(viewport),content);
+   return viewport;
+}
 GtkWidget *gtk_admin_controls_page(void) {
    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
    GtkWidget *buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
@@ -982,7 +994,8 @@ GtkWidget *gtk_admin_controls_page(void) {
    gtk_box_pack_start(GTK_BOX(filter_header), control_hosts, TRUE, TRUE, 0);
    control_host_handler = g_signal_connect(control_hosts, "changed", G_CALLBACK(admin_control_host_changed), NULL);
    g_signal_connect(main_window, "key-press-event", G_CALLBACK(admin_controls_star), NULL);
-   gtk_box_pack_start(GTK_BOX(box), filter_header, FALSE, FALSE, 0);
+   gtk_box_pack_start(GTK_BOX(box),admin_controls_bounded_row(filter_header),
+                      FALSE,FALSE,0);
    g_signal_connect(control_filter, "changed", G_CALLBACK(admin_control_filter_changed), NULL);
    control_status = gtk_label_new("Select a connected server and Refresh.");
    control_combo = gtk_combo_box_text_new();
@@ -994,7 +1007,13 @@ GtkWidget *gtk_admin_controls_page(void) {
    gtk_widget_set_sensitive(control_apply, FALSE);
    gtk_box_pack_start(GTK_BOX(buttons), refresh, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(buttons), control_apply, FALSE, FALSE, 0);
-   gtk_box_pack_start(GTK_BOX(box), control_status, FALSE, FALSE, 0);
+   gtk_label_set_ellipsize(GTK_LABEL(control_status),PANGO_ELLIPSIZE_END);
+   gtk_label_set_xalign(GTK_LABEL(control_status),0.0);
+   gtk_box_pack_start(GTK_BOX(box),control_status,FALSE,FALSE,0);
+   /* Keep Refresh and Revert reachable even when the controls list
+    * needs vertical scrolling because the application is zoomed. */
+   gtk_box_pack_start(GTK_BOX(box),admin_controls_bounded_row(buttons),
+                      FALSE,FALSE,0);
    GtkWidget *control_headers = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
    const char *headings[] = {
       "Node / Control", "Value", "Description / Access"
@@ -1013,7 +1032,8 @@ GtkWidget *gtk_admin_controls_page(void) {
       gtk_box_pack_start(GTK_BOX(control_headers), header, i == 2, i == 2, 0);
    }
 
-   gtk_box_pack_start(GTK_BOX(box), control_headers, FALSE, FALSE, 0);
+   gtk_box_pack_start(GTK_BOX(box),admin_controls_bounded_row(control_headers),
+                      FALSE,FALSE,0);
    control_rows_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
    GtkCssProvider *stripe = gtk_css_provider_new();
    gtk_css_provider_load_from_data(stripe, "box.rr-control-odd { background-color: alpha(currentColor, 0.085); }", -1, NULL);
@@ -1021,6 +1041,15 @@ GtkWidget *gtk_admin_controls_page(void) {
    g_object_unref(stripe);
    control_row_buttons = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
    control_scroll = gtk_scrolled_window_new(NULL, NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(control_scroll),
+      GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
+   gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(control_scroll),1);
+   gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(control_scroll),1);
+   gtk_scrolled_window_set_propagate_natural_width(
+      GTK_SCROLLED_WINDOW(control_scroll),FALSE);
+   gtk_scrolled_window_set_propagate_natural_height(
+      GTK_SCROLLED_WINDOW(control_scroll),FALSE);
+   gtk_widget_set_hexpand(control_scroll,TRUE);
    gtk_widget_set_vexpand(control_scroll, TRUE);
    gtk_container_add(GTK_CONTAINER(control_scroll), control_rows_box);
    gtk_box_pack_start(GTK_BOX(box), control_scroll, TRUE, TRUE, 0);
@@ -1030,7 +1059,6 @@ GtkWidget *gtk_admin_controls_page(void) {
    gtk_box_pack_start(GTK_BOX(box), control_combo, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(box), control_scale, FALSE, FALSE, 0);
 
-   gtk_box_pack_start(GTK_BOX(box), buttons, FALSE, FALSE, 0);
    g_signal_connect(refresh, "clicked", G_CALLBACK(admin_control_refresh), NULL);
    g_signal_connect(control_combo, "changed", G_CALLBACK(admin_control_selection), NULL);
    g_signal_connect(control_apply, "clicked", G_CALLBACK(admin_control_apply), NULL);
