@@ -64,9 +64,11 @@ bool rr_control_graph_text_validate(const char *snapshot,char **error) {
       rr_gate_kind_t gate=RR_GATE_AND;
       gboolean sign=kind && !strcmp(kind,"SIGN");
       gboolean constant=kind && (!strcmp(kind,"TRUE") || !strcmp(kind,"FALSE"));
+      gboolean timer=kind && !strcmp(kind,"TIMER");
       gboolean ok=graph_id_ok(id) && kind &&
-         (sign ? g_str_has_prefix(id,"sign.") : constant ? g_str_has_prefix(id,"constant.") :
-                     g_str_has_prefix(id,"gate.")) &&
+         (sign ? g_str_has_prefix(id,"sign.") : timer ? g_str_has_prefix(id,"timer.") :
+          constant ? g_str_has_prefix(id,"constant.") :
+          g_str_has_prefix(id,"gate.")) &&
          graph_int(kf,group,"inputs",0,32,&inputs) &&
          graph_number(kf,group,"x",&x) &&
          graph_number(kf,group,"y",&y);
@@ -101,6 +103,15 @@ bool rr_control_graph_text_validate(const char *snapshot,char **error) {
             }
             if (ok) { g_strlcpy(signs[sign_count++],id,RR_CONTROL_NAME_LEN); }
             g_free(label);
+         } else if(timer) {
+            int mode=0,ms=0,seconds=0;
+            ok=inputs==0 &&
+               graph_int(kf,group,"timer_mode",0,3,&mode) &&
+               graph_int(kf,group,"timer_ms",0,86400000,&ms) &&
+               graph_int(kf,group,"timer_seconds_of_day",0,86399,&seconds) &&
+               (mode==3 || ms>=100) &&
+               rr_control_graph_source_add(g,id);
+            if(ok) { ok=rr_control_graph_source_set(g,id,true,false); }
          } else if(constant) {
             ok=inputs==0 && rr_control_graph_source_add(g,id);
             if(ok)ok=rr_control_graph_source_set(g,id,true,!strcmp(kind,"TRUE"));
@@ -125,7 +136,8 @@ bool rr_control_graph_text_validate(const char *snapshot,char **error) {
          !destination_is_output;
       if (ok && g_str_has_prefix(src,"sign.")) { ok=FALSE; }
       if(ok && !g_str_has_prefix(src,"gate.") &&
-         !g_str_has_prefix(src,"constant.")) {
+         !g_str_has_prefix(src,"constant.") &&
+         !g_str_has_prefix(src,"timer.")) {
          /* Reused hardware/remote inputs are inert placeholders during
           * validation. Runtime binding requires separate authorization. */
          rr_control_graph_source_add(g,src);
