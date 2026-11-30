@@ -78,11 +78,13 @@ static void util_init_slot(unsigned slot,char kind) {
 static bool util_reaches(unsigned current,unsigned target,unsigned depth) {
    if(current==target) { return true; }
    if(depth>RR_AUDIO_UTILITY_MAX) { return true; }
-   char id[64];util_id(current,id,sizeof(id));
+   char id[64],second[64];util_id(current,id,sizeof(id));
+   g_snprintf(second,sizeof(second),"proc.utility.%u.B",current);
    for(unsigned s=1;s<=RR_AUDIO_UTILITY_MAX;s++) {
       const utility_t *u=&utilities[s-1];
       if(!u->info.active) { continue; }
-      if(!strcmp(u->info.source_a,id) || !strcmp(u->info.source_b,id)) {
+      if(!strcmp(u->info.source_a,id) || !strcmp(u->info.source_b,id) ||
+         !strcmp(u->info.source_a,second) || !strcmp(u->info.source_b,second)) {
          if(util_reaches(s,target,depth+1)) { return true; }
       }
    }
@@ -141,7 +143,7 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       /* Source identity is validated against a registered upstream PCM
        * stream when packets arrive; never allow self-links or graph cycles. */
       unsigned parent=0;char extra=0;
-      if(sscanf(r->source,"proc.utility.%u%c",&parent,&extra)==1 &&
+      if(sscanf(r->source,"proc.utility.%u%c",&parent,&extra)>=1 &&
          parent>=1 && parent<=RR_AUDIO_UTILITY_MAX &&
          util_reaches(slot,parent,0)) { return; }
       if(r->source[0] && (!g_utf8_validate(r->source,-1,NULL) ||
