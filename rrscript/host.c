@@ -393,6 +393,14 @@ static rrs_value_t *native_script_http(rrs_vm_t *vm,int argc,const rrs_value_t *
    return value;
 }
 
+guint rrscript_timer_schedule(guint milliseconds,bool repeat,
+                              GSourceFunc fire,gpointer user,
+                              GDestroyNotify destroy) {
+   (void)repeat;
+   if(milliseconds<100u || milliseconds>86400000u || !fire) { return 0; }
+   return g_timeout_add_full(G_PRIORITY_DEFAULT,milliseconds,
+                             fire,user,destroy);
+}
 typedef struct { script_file_t *script; char *id; gboolean repeat; } script_timer_t;
 static void timer_free(gpointer data) {
    script_timer_t *t=data;
@@ -693,7 +701,7 @@ static rrs_value_t *native_script_timer(rrs_vm_t *vm,int argc,
    if(!isfinite(ms)||ms<100||ms>86400000){rrs_vm_raise(vm,"Timer requires 100..86400000 milliseconds");return NULL;}
    script_timer_t *timer=g_new0(script_timer_t,1);
    timer->script=script;timer->id=g_strdup(id);timer->repeat=op==UTIL_EVERY;
-   guint source=g_timeout_add_full(G_PRIORITY_DEFAULT,(guint)ms,timer_fire,timer,timer_free);
+   guint source=rrscript_timer_schedule((guint)ms,op==UTIL_EVERY,timer_fire,timer,timer_free);
    g_hash_table_insert(script->timers,g_strdup(id),GUINT_TO_POINTER(source));
    return rrs_boolean(true);
 }
