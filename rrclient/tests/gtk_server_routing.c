@@ -142,6 +142,25 @@ static void drag_wire(guint source,guint destination,gboolean reverse,
                 dy+(destination==SB_TX_CODEC?76.:56.))*audio_zoom;
    assert(audio_canvas_release(audio_canvas,&release,NULL));
 }
+static void drag_modem_wire(guint destination,gboolean remove) {
+   double sx,sy,dx,dy;
+   guint rig_index=0;
+   assert(audio_modem_position(0,&sx,&sy,&rig_index));
+   assert(rig_index==0);
+   audio_block_position(0,destination,&dx,&dy);
+   GdkEventButton press={0};
+   press.type=GDK_BUTTON_PRESS;
+   press.button=GDK_BUTTON_PRIMARY;
+   press.x=(sx+145.6)*audio_zoom;
+   press.y=(sy+56.)*audio_zoom;
+   assert(audio_canvas_press(audio_canvas,&press,NULL));
+   GdkEventButton release={0};
+   release.button=GDK_BUTTON_PRIMARY;
+   release.state=remove?GDK_CONTROL_MASK:0;
+   release.x=(dx+14.4)*audio_zoom;
+   release.y=(dy+56.)*audio_zoom;
+   assert(audio_canvas_release(audio_canvas,&release,NULL));
+}
 static void drag_block(void) {
    double x,y;
    audio_block_position(0,SB_GAIN_CODEC,&x,&y);
@@ -289,6 +308,15 @@ int main(void) {
    modem_press.y=(my+70.)*audio_zoom;
    assert(audio_canvas_press(audio_canvas,&modem_press,NULL));
    assert(audio_drag_node<0 && audio_drag_source<0 && audio_drag_target<0);
+   drag_modem_wire(SB_GAIN_CODEC,FALSE);
+   rr_audio_route_modem_t *modem_override=rr_audio_route_document_modem(
+      audio_document,"a1234567-1234-1234-1234-123456789abc",
+      "test-fwdsp",FALSE);
+   assert(modem_override && modem_override->network);
+   drag_modem_wire(SB_TX_16,FALSE);
+   assert(modem_override->playback);
+   drag_modem_wire(SB_GAIN_CODEC,TRUE);
+   assert(!modem_override->network && modem_override->playback);
    drag_wire(SB_RX_16,SB_GAIN_SERIAL,FALSE,FALSE);
    rr_audio_route_rig_t *rig=audio_edit_override(
       "a1234567-1234-1234-1234-123456789abc");
@@ -358,6 +386,10 @@ int main(void) {
    assert(strstr(last_tail,"capture_monitor=false"));
    assert(strstr(last_tail,"aux_to_transport=false"));
    assert(strstr(last_tail,"aux_to_playback=false"));
+   assert(strstr(last_tail,"[modem.0]"));
+   assert(strstr(last_tail,"name=test-fwdsp"));
+   assert(strstr(last_tail,"network=false"));
+   assert(strstr(last_tail,"playback=true"));
    assert(strstr(last_tail,"remote_gain_percent=75"));
    assert(strstr(last_tail,"serial_gain_percent=100"));
    assert(strstr(last_tail,"capture_device=alsa_input.test_rig"));
