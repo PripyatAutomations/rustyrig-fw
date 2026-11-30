@@ -30,7 +30,7 @@ static rr_event_token_t utility_token;
 static GSource *noise_timer;
 static unsigned recursion_depth;
 static gboolean valid_kind(char kind) {
-   return kind!=0 && strchr("GSLVNWC",kind)!=NULL;
+   return kind!=0 && strchr("GSLVNWCD",kind)!=NULL;
 }
 static void util_key(char *out,size_t size,unsigned slot,const char *name) {
    g_snprintf(out,size,"audio.utility.%u.%s",slot,name);
@@ -56,9 +56,10 @@ static void util_init_slot(unsigned slot,char kind) {
    u->info.active=true;
    u->info.kind=kind;
    u->info.route='M';
+   u->info.route_b='M';
    u->info.threshold=kind=='V'?.5f:kind=='S'?.6f:kind=='L'?-1.f:-36.f;
    u->info.offset=15.f;
-   u->info.value=kind=='W'?0.f:-48.f;
+   u->info.value=(kind=='W'||kind=='D')?0.f:-48.f;
    u->info.adaptive=true;
    rr_audio_inline_gate_init(&u->gate,16000,1,0xbed00000u+slot*109u);
    if(kind=='S') { rr_audio_squelch_set(&u->gate.gate,.6f,.4f); }
@@ -107,6 +108,12 @@ static void util_apply(const rr_audio_utility_request_t *r) {
          audio_local_rx_stop(id);
          return;
       }
+      if(r->kind=='D') {
+         char second[64];g_snprintf(second,sizeof(second),"%s.B",id);
+         if(!audio_local_rx_start(second) || !audio_utility_set_pcm_route(second,'M')) {
+            audio_local_rx_stop(second);audio_local_rx_stop(id);return;
+         }
+      }
       util_init_slot(slot,r->kind);
       if(r->slot==0 || !r->property[0]) {
          util_save(slot,"kind",(char[]){r->kind,0});
@@ -117,6 +124,11 @@ static void util_apply(const rr_audio_utility_request_t *r) {
    } else if(r->action=='D') {
       rr_logic_signal(id,false,false);
       audio_local_rx_stop(id);
+      if(u->info.kind=='D') {
+         char second[64];g_snprintf(second,sizeof(second),"%s.B",id);
+         audio_local_rx_stop(second);
+      }
+      util_save(slot,"route_b","M");
       util_save(slot,"kind","");
       util_save(slot,"input","");
       util_save(slot,"input_b","");
@@ -140,7 +152,7 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       util_save(slot,r->action=='I'?"input":"input_b",dest);
    } else if(r->action=='C') {
       if((u->info.kind!='G' && u->info.kind!='S' &&
-          u->info.kind!='W' && u->info.kind!='N' &&
+          u->info.kind!='W' && u->info.kind!='D' && u->info.kind!='N' &&
           u->info.kind!='C' && u->info.kind!='V') ||
          !memchr(r->source,0,sizeof(r->source)) ||
          (r->source[0] && !g_str_has_prefix(r->source,"control.") &&
@@ -156,12 +168,20 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       }
       g_strlcpy(u->info.control,r->source,64);
       util_save(slot,"control",u->info.control);
-   } else if(r->action=='O') {
+   } else if(r->action=='O' || r->action=='Q') {
       if(!r->route || !strchr("LRSM",r->route)) { return; }
       /* Generic source registration uses this same PCM hub. */
-      if(!audio_utility_set_pcm_route(id,r->route)) { return; }
-      u->info.route=r->route;
-      util_save(slot,"route",(char[]){r->route,0});
+      if(r->action=='Q') {
+         if(u->info.kind!='D') { return; }
+         char second[64];g_snprintf(second,sizeof(second),"%s.B",id);
+         if(!audio_utility_set_pcm_route(second,r->route)) { return; }
+         u->info.route_b=r->route;
+         util_save(slot,"route_b",(char[]){r->route,0});
+      } else {
+         if(!audio_utility_set_pcm_route(id,r->route)) { return; }
+         u->info.route=r->route;
+         util_save(slot,"route",(char[]){r->route,0});
+      }
    } else if(r->action=='P') {
       if(!memchr(r->property,0,sizeof(r->property)) || !isfinite(r->value)) {
          return;
@@ -291,6 +311,19 @@ static void util_process(utility_t *u,const char *id,const int16_t *in,
             rr_logic_signal(id,true,u->info.speech_detected);
             memcpy(out,samples,n*sizeof(float));
             break;
+         case 'D': {
+            int16_t a[320],b[320];
+            memset(other,0,n*sizeof(float));
+            rr_audio_switch_process(&u->sw,samples,other,out,n,control);
+            for(size_t i=0;i<n;i++) {
+               a[i]=(int16_t)lrintf(constrain(out[i],-1.f,32767.f/32768.f)*32768.f);
+               b[i]=(int16_t)((int32_t)in[offset+i]-a[i]);
+            }
+            char second[64];g_snprintf(second,sizeof(second),"%s.B",id);
+            audio_local_rx_push_pcm(id,a,n);
+            audio_local_rx_push_pcm(second,b,n);
+            continue;
+         }
          case 'W':
             for(size_t i=0;i<n;i++) { other[i]=u->other_valid?u->other[i]:0.f; }
             rr_audio_switch_process(&u->sw,samples,other,out,n,control);
@@ -401,9 +434,13 @@ void rr_audio_utility_publish(rr_audio_graph_t *graph) {
          rr_audio_graph_add_numeric_link(graph,source,id,0);
       }
       if(u->info.route!='M') {
-         rr_audio_graph_add_channel_link(graph,id,"rx.mix",RR_AG_NORMAL,
+         rr_audio_graph_add_port_link(graph,id,"rx.mix",RR_AG_NORMAL,RR_AG_CHANNEL_LEFT,
             u->info.route=='L'?RR_AG_CHANNEL_LEFT:
             u->info.route=='R'?RR_AG_CHANNEL_RIGHT:RR_AG_CHANNEL_STEREO);
+      }
+      if(u->info.kind=='D' && u->info.route_b!='M') {
+         rr_audio_graph_add_port_link(graph,id,"rx.mix",RR_AG_NORMAL,RR_AG_CHANNEL_RIGHT,
+            u->info.route_b=='L'?RR_AG_CHANNEL_LEFT:u->info.route_b=='R'?RR_AG_CHANNEL_RIGHT:RR_AG_CHANNEL_STEREO);
       }
    }
 }
@@ -435,6 +472,12 @@ void rr_audio_utility_init(void) {
       char *route=rrclient_database_setting_get(key);
       if(route && route[0] && strchr("LRSM",route[0])) {
          util_apply(&(rr_audio_utility_request_t){.slot=slot,.action='O',.route=route[0]});
+      }
+      g_free(route);
+      util_key(key,sizeof(key),slot,"route_b");
+      route=rrclient_database_setting_get(key);
+      if(route && route[0] && strchr("LRSM",route[0])) {
+         util_apply(&(rr_audio_utility_request_t){.slot=slot,.action='Q',.route=route[0]});
       }
       g_free(route);
       const char *props[]={"threshold","offset","level","ceiling","mode","adaptive","comfort","select"};
@@ -470,6 +513,10 @@ void rr_audio_utility_stop(void) {
          char id[64];util_id(slot,id,sizeof(id));
          rr_logic_signal(id,false,false);
          audio_local_rx_stop(id);
+         if(utilities[slot-1].info.kind=='D') {
+            char second[64];g_snprintf(second,sizeof(second),"%s.B",id);
+            audio_local_rx_stop(second);
+         }
       }
    }
    memset(utilities,0,sizeof(utilities));
