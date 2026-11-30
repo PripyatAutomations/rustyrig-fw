@@ -4233,7 +4233,7 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
                   state.kind=='L'?"Limiter":
                   state.kind=='V'?"Speech Detector":
                   state.kind=='N'?"CNG":
-                  state.kind=='C'?"CNG (inline)":state.kind=='D'?"A/B Out":"A/B In";
+                  state.kind=='C'?"CNG (inline)":state.kind=='D'?"A/B Out":state.kind=='M'?"Audio Mixer":"A/B In";
                g_strlcpy(node->rig,name,sizeof(node->rig));
                node->rate_hz=16000;
                node->channels=1;
