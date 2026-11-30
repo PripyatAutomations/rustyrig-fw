@@ -33,6 +33,32 @@ static void output(const int16_t *stereo,size_t frames,void *userdata) {
    if(right_peak>state->peak_right) { state->peak_right=right_peak; }
    g_mutex_unlock(&state->mutex);
 }
+static void output_hq_44100(const int16_t *stereo,size_t frames,
+                            void *userdata) {
+   output_t *state=userdata;
+   assert(frames==882 && stereo);
+   int peak=0;
+   for(size_t i=0;i<frames*2;i++) {
+      int value=stereo[i];
+      if(value<0) { value=-value; }
+      if(value>peak) { peak=value; }
+   }
+   g_mutex_lock(&state->mutex);
+   state->calls++;
+   if(peak>state->peak) { state->peak=peak; }
+   g_mutex_unlock(&state->mutex);
+}
+static void output_device_44100(const int16_t *stereo,size_t frames,
+                                 void *userdata) {
+   output_t *state=userdata;
+   assert(frames==882 && stereo);
+   for(size_t i=0;i<frames*2;i++) {
+      assert(stereo[i]==0);
+   }
+   g_mutex_lock(&state->mutex);
+   state->calls++;
+   g_mutex_unlock(&state->mutex);
+}
 static void output_device(const int16_t *stereo,size_t frames,void *userdata) {
    output_t *state=userdata;
    assert(frames==960 && stereo);
@@ -119,6 +145,47 @@ int main(void) {
    g_mutex_unlock(&hq.mutex);
    rr_audio_engine_free(hq_rx);
    g_mutex_clear(&hq.mutex);
+   /* Physical 44.1k capture enters the same 16k bus using one FIR. */
+   output_t rx44={0};
+   g_mutex_init(&rx44.mutex);
+   rr_audio_engine_t *capture44=rr_audio_engine_new(output,&rx44);
+   const rr_pcm_stream_format_t source44={
+      .sample_rate_hz=44100,.channels=1,.format=RR_PCM_S16LE
+   };
+   assert(capture44 && rr_audio_engine_add_stream_format(
+      capture44,"capture.44100",&source44));
+   int16_t native_44[882*12];
+   for(size_t i=0;i<G_N_ELEMENTS(native_44);i++) {
+      native_44[i]=7000;
+   }
+   assert(rr_audio_engine_start(capture44));
+   assert(rr_audio_engine_push_pcm(capture44,"capture.44100",native_44,
+                                   G_N_ELEMENTS(native_44)));
+   g_usleep(260000);
+   g_mutex_lock(&rx44.mutex);
+   assert(rx44.calls>0 && rx44.peak>0);
+   g_mutex_unlock(&rx44.mutex);
+   rr_audio_engine_free(capture44);
+   g_mutex_clear(&rx44.mutex);
+   /* Decoder 16k PCM must also upsample into native 44.1k HQ TX. */
+   output_t tx44={0};
+   g_mutex_init(&tx44.mutex);
+   rr_audio_engine_t *playback44=rr_audio_engine_new_rate(44100,
+                                                       output_hq_44100,&tx44);
+   const rr_pcm_stream_format_t source16={
+      .sample_rate_hz=16000,.channels=1,.format=RR_PCM_S16LE
+   };
+   assert(playback44 && rr_audio_engine_add_stream_format(
+      playback44,"talker.16",&source16));
+   assert(rr_audio_engine_start(playback44));
+   assert(rr_audio_engine_push_pcm(playback44,"talker.16",samples,
+                                   G_N_ELEMENTS(samples)));
+   g_usleep(260000);
+   g_mutex_lock(&tx44.mutex);
+   assert(tx44.calls>0 && tx44.peak>0);
+   g_mutex_unlock(&tx44.mutex);
+   rr_audio_engine_free(playback44);
+   g_mutex_clear(&tx44.mutex);
    /* The same mixer must keep an idle physical sink supplied with
     * silent native-clock frames when explicitly requested, without
     * changing the inactive codec-bus behavior above. */
