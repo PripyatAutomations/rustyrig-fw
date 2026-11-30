@@ -48,6 +48,10 @@ bool rr_audio_route_rig_port_at_rate(const char *rig_id,unsigned index,
  * encode=true: PCM input -> negotiated remote encoders.
  * encode=false: authorized decoded talker PCM -> graph output.
  * block_id is caller-owned stable storage, e.g. "<rig UUID>.tx.codec". */
+/* Stable codec block identity shared by the editor and server PCM adapters.
+ * The rig UUID is the identity; its alias is presentation only. */
+bool rr_audio_route_codec_id(const char *rig_uuid,bool encode,
+                             char *out,size_t capacity);
 bool rr_audio_route_codec_port_at(const char *block_id,bool encode,
                                   rr_audio_route_port_descriptor_t *out);
 const void *rr_audio_route_pcm_gain(const void *pcm,size_t bytes,
