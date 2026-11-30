@@ -393,7 +393,7 @@ static rrs_value_t *native_script_http(rrs_vm_t *vm,int argc,const rrs_value_t *
    return value;
 }
 
-/* UTC solar rise/set for the specified calendar date. Calculation is
+/* UTC civil dawn/dusk (sun 6 degrees below horizon) for the calendar date. Calculation is
  * intentionally independent of the host timezone; local wall-clock events
  * are handled separately by the timer graph. */
 bool rrscript_timer_solar_utc(int64_t day_utc,double latitude,double longitude,
@@ -420,7 +420,7 @@ bool rrscript_timer_solar_utc(int64_t day_utc,double latitude,double longitude,
    double cos_dec=sqrt(1.-sin_dec*sin_dec);
    double denominator=cos_dec*cos(latitude*radians);
    if(fabs(denominator)<1e-12) { return false; }
-   double cos_h=(cos(90.833*radians)-sin_dec*sin(latitude*radians))/
+   double cos_h=(cos(96.*radians)-sin_dec*sin(latitude*radians))/
                 denominator;
    if(cos_h>1. || cos_h< -1.) { return false; }
    double h=(sunrise?360.-acos(cos_h)/radians:acos(cos_h)/radians)/15.;
