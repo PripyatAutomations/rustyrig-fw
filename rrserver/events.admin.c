@@ -40,6 +40,7 @@
 #include <rrserver/bridge.access.h>
 #include <rrserver/bridge.manager.h>
 #include <rrserver/media.direct.h>
+#include <rrserver/media.h>
 #include "audio.routing.h"
 #include <rrserver/relay.h>
 #include <rrserver/link.h>
@@ -1582,8 +1583,14 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
       gint64 requested=g_ascii_strtoll(expect,&end,10);
       char *validation_error=NULL;
       char audio_error[256]={0};
+      const gboolean device_change=audio &&
+         rrserver_audio_routing_devices_changed(data);
       if(!*expect || !end || *end || errno==ERANGE || requested!=revision) {
          ws_send_error(client,"Server Routing revision changed; refresh before saving");
+      } else if(device_change && whos_talking()) {
+         ws_send_error(client,"Audio device changes are blocked during an active transmission");
+      } else if(device_change && !cfg_get_bool("audio.routing.use-engine",true)) {
+         ws_send_error(client,"Live Pulse/PipeWire device selection requires audio.routing.use-engine=true");
       } else if(audio ? !rrserver_audio_routing_document_validate(
          data,audio_error,sizeof(audio_error)) :
          !rr_control_graph_text_validate(data,&validation_error)) {
@@ -1618,6 +1625,10 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
             existing=g_strdup(data);
             if(audio) {
                rrserver_audio_routing_apply(existing);
+               if(device_change && !rrserver_media_audio_reload_devices()) {
+                  ws_send_error(client,"PCM graph saved, but audio devices could not be restarted; check fwdsp logs or restart rrserver");
+                  Log(LOG_WARN,"routing","Per-rig Pulse/PipeWire device reload failed after graph commit");
+               }
                db_add_audit_event(masterdb,client->chatname,"routing.audio.saved",
                   "per-rig RX capture, codec and authorized talker playback graph applied; no PTT activation");
                Log(LOG_AUDIT,"routing","Server PCM graph revision %"G_GINT64_FORMAT" applied by %s",
