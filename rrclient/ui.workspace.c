@@ -277,17 +277,18 @@ static bool patch_pin_valid(const rr_ag_view_node_t *n,int pin){
    unsigned util_slot=0;int consumed=0;
    if(sscanf(n->id,"proc.utility.%u%n",&util_slot,&consumed)==1 &&
       consumed && !n->id[consumed]) {
-      rr_audio_utility_info_t u;
-      if(!rr_audio_utility_get(util_slot,&u)) { return false; }
-      unsigned mask=rr_audio_utility_port_mask(u.kind);
-      return (pin==PIN_OUT_L && (mask&RR_UTILITY_OUT_A)) ||
-         (pin==PIN_OUT_R && (mask&RR_UTILITY_OUT_B)) ||
-         (pin==PIN_VALUE && (mask&RR_UTILITY_VALUE)) ||
-         (pin==PIN_COS_OUT && (mask&RR_UTILITY_COS)) ||
-         (pin==PIN_IN_L && (mask&RR_UTILITY_IN_A)) ||
-         (pin==PIN_IN_R && (mask&RR_UTILITY_IN_B)) ||
-         (pin==PIN_FREQ && (mask&RR_UTILITY_CONTROL)) ||
-         (pin==PIN_THRESHOLD && (mask&RR_UTILITY_THRESHOLD));
+      const char *port_name=
+         pin==PIN_OUT_L?"OUT":pin==PIN_OUT_R?"OUT_B":
+         pin==PIN_VALUE?"VALUE":pin==PIN_COS_OUT?"COS":
+         pin==PIN_IN_L?"IN":pin==PIN_IN_R?"IN_B":
+         pin==PIN_FREQ?"CONTROL":pin==PIN_THRESHOLD?"THRESHOLD":NULL;
+      if(!port_name) { return false; }
+      rr_audio_utility_port_t ports[RR_AUDIO_UTILITY_PORT_MAX];
+      size_t count=rr_audio_utility_describe(util_slot,ports,G_N_ELEMENTS(ports));
+      for(size_t i=0;i<count;i++) {
+         if(!strcmp(port_name,ports[i].name)) { return true; }
+      }
+      return false;
    }
    gate_view_t *gate=rr_logic_find(n->id);
    if (!strcmp(n->id,RRCLIENT_ROUTING_PTT_LOCAL)) { return pin==PIN_PTT_OUT; }
@@ -968,6 +969,24 @@ static void patch_draw(tui_window_t *w,int rows,int cols,void *unused){
                                RR_AUDIO_UTILITY_MAX);
       rr_audio_utility_info_t utility;
       if(slot && rr_audio_utility_get(slot,&utility)) {
+         rr_audio_utility_port_t ports[RR_AUDIO_UTILITY_PORT_MAX];
+         size_t count=rr_audio_utility_describe(slot,ports,G_N_ELEMENTS(ports));
+         const char *name=patch_pin==PIN_OUT_L?"OUT":
+            patch_pin==PIN_OUT_R?"OUT_B":patch_pin==PIN_IN_L?"IN":
+            patch_pin==PIN_IN_R?"IN_B":patch_pin==PIN_FREQ?"CONTROL":
+            patch_pin==PIN_THRESHOLD?"THRESHOLD":
+            patch_pin==PIN_VALUE?"VALUE":patch_pin==PIN_COS_OUT?"COS":NULL;
+         for(size_t i=0;name && i<count;i++) {
+            if(strcmp(name,ports[i].name)) { continue; }
+            g_snprintf(pin_details,sizeof(pin_details),
+               "%s %s %s x%u (%s)%s",
+               ports[i].name,ports[i].output?"OUT":"IN",
+               ports[i].signal==RR_UTILITY_PCM?"PCM":
+               ports[i].signal==RR_UTILITY_BOOLEAN?"bool":"number",
+               ports[i].multiplicity,ports[i].unit,
+               ports[i].valid?" live":"");
+            break;
+         }
          if(utility.kind=='V' && (patch_pin==PIN_COS_OUT ||
             patch_pin==PIN_VALUE)) {
             g_snprintf(pin_details,sizeof(pin_details),
