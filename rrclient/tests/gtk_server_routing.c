@@ -202,6 +202,14 @@ int main(void) {
    assert(rig->state.capture_monitor);
    drag_wire(SB_RX_HQ,SB_TX_HQ,FALSE,TRUE);
    assert(!rig->state.capture_monitor);
+   /* A modem is an ordinary 16k PCM source that may branch into the
+    * network mixer. Feedback through the same duplex worker is rejected. */
+   drag_wire(SB_SERIAL,SB_GAIN_CODEC,FALSE,FALSE);
+   assert(rig->state.aux_to_transport);
+   assert(!audio_link_edit(0,SB_TX_CODEC,SB_GAIN_SERIAL,TRUE));
+   assert(!rig->state.talkback_to_serial);
+   drag_wire(SB_SERIAL,SB_GAIN_CODEC,FALSE,TRUE);
+   assert(!rig->state.aux_to_transport);
    assert(!audio_link_edit(0,SB_RX_CODEC,SB_GAIN_SERIAL,TRUE));
    rig=audio_edit_override(
       "a1234567-1234-1234-1234-123456789abc");
@@ -238,6 +246,7 @@ int main(void) {
    assert(strstr(last_tail,"talkback_to_codec=true"));
    assert(strstr(last_tail,"talkback_to_serial=false"));
    assert(strstr(last_tail,"capture_monitor=false"));
+   assert(strstr(last_tail,"aux_to_transport=false"));
    assert(strstr(last_tail,"remote_gain_percent=75"));
    assert(strstr(last_tail,"serial_gain_percent=100"));
    assert(strstr(last_tail,"capture_device=alsa_input.test_rig"));
