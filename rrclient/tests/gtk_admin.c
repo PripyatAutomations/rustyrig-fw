@@ -179,6 +179,60 @@ static char *cell_text(admin_table_t *table, int col, GtkTreeIter *iter) {
    return text;
 }
 
+/* Find a live control row without reaching into gtk.admin.controls.c
+ * statics; exercise the real widget event -> admin-command path. */
+static GtkWidget *control_row_named(GtkWidget *root,const char *name) {
+   if(!root) { return NULL; }
+   const char *candidate=g_object_get_data(G_OBJECT(root),"control-path");
+   if(candidate && !strcmp(candidate,name)) { return root; }
+   if(!GTK_IS_CONTAINER(root)) { return NULL; }
+   GList *children=gtk_container_get_children(GTK_CONTAINER(root));
+   GtkWidget *found=NULL;
+   for(GList *iter=children;iter && !found;iter=iter->next) {
+      found=control_row_named(GTK_WIDGET(iter->data),name);
+   }
+   g_list_free(children);
+   return found;
+}
+static void test_admin_control_keyboard(void) {
+   gtk_admin_open_control_on_server("alpha","lcd.level");
+   dict *row=dict_new();
+   dict_add(row,"name","lcd.level");
+   dict_add(row,"label","LCD level");
+   dict_add(row,"description","Remote level");
+   dict_add(row,"minimum","0");
+   dict_add(row,"maximum","100");
+   dict_add(row,"current","20");
+   dict_add(row,"step","1");
+   dict_add(row,"writable","true");
+   assert(gtk_admin_controls_result("controls","row",row,"alpha"));
+   GtkWidget *control=control_row_named(admin_view,"lcd.level");
+   assert(control);
+   GtkWidget *scale=g_object_get_data(G_OBJECT(control),"control-scale");
+   assert(GTK_IS_SCALE(scale));
+   gtk_range_set_value(GTK_RANGE(scale),21);
+   GdkEventKey key={0};
+   key.type=GDK_KEY_RELEASE;
+   key.keyval=GDK_KEY_Right;
+   gboolean handled=FALSE;
+   g_signal_emit_by_name(scale,"key-release-event",&key,&handled);
+   assert(!strcmp(dict_get(sent,"command",""),"admin"));
+   assert(!strcmp(dict_get(sent,"tail",""),"control lcd.level 21"));
+   assert(GPOINTER_TO_INT(g_object_get_data(G_OBJECT(control),
+                                           "control-original"))==21);
+   gtk_range_set_value(GTK_RANGE(scale),22);
+   key.keyval=GDK_KEY_Tab;
+   g_signal_emit_by_name(scale,"key-release-event",&key,&handled);
+   assert(!strcmp(dict_get(sent,"tail",""),"control lcd.level 21"));
+   key.keyval=GDK_KEY_Page_Up;
+   g_signal_emit_by_name(scale,"key-release-event",&key,&handled);
+   assert(!strcmp(dict_get(sent,"tail",""),"control lcd.level 22"));
+   assert(GPOINTER_TO_INT(g_object_get_data(G_OBJECT(control),
+                                           "control-previous"))==20);
+   assert(GPOINTER_TO_INT(g_object_get_data(G_OBJECT(control),
+                                           "control-dirty")));
+   dict_free(row);
+}
 static void dispatch_immediately(event_dispatch_fn_t callback, void *arg, void *user) {
    (void)user;
    callback(arg);
@@ -309,6 +363,7 @@ int main(int argc, char **argv) {
    assert(!strcmp(text, "Unknown rig.vfo-a"));
    g_free(text);
    gtk_widget_show_all(main_window);
+   test_admin_control_keyboard();
    admin_refresh(NULL, &tables[0]);
    result("users", "begin", "{\"append\":false}");
    result("users", "row", "{\"name\":\"offline\",\"enabled\":\"0\",\"permissions\":\"view\"}");
