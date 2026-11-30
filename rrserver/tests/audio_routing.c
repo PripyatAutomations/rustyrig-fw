@@ -14,6 +14,12 @@ int main(void) {
    rr_audio_route_topology_t graph;
    assert(rr_audio_route_topology(&state,&graph));
    assert(graph.node_count==5 && graph.edge_count==4);
+   rr_audio_route_execution_t execution={0};
+   assert(rr_audio_route_compile_execution(&state,&execution));
+   assert(execution.remote_rx && execution.serial_rx);
+   assert(execution.remote_gain_percent==100);
+   assert(execution.serial_gain_percent==100);
+
    rr_audio_graph_t *validated=rr_audio_route_graph_create(&state);
    assert(validated);
    assert(rr_audio_graph_node_count(validated)==5);
@@ -81,6 +87,10 @@ int main(void) {
    assert(!state.remote_rx && state.serial_rx);
    assert(rr_audio_route_topology(&state,&graph));
    assert(graph.edge_count==2 && graph.edges[0].dst==3);
+   assert(rr_audio_route_compile_execution(&state,&execution));
+   assert(!execution.remote_rx && execution.serial_rx);
+   assert(execution.remote_gain_percent==100);
+
    validated=rr_audio_route_graph_create(&state);
    assert(validated && rr_audio_graph_link_count(validated)==2);
    rr_audio_graph_free(validated);
@@ -102,6 +112,11 @@ int main(void) {
    assert(state.remote_gain_percent==50 && state.serial_gain_percent==200);
    assert(rr_audio_route_topology(&state,&graph));
    assert(graph.nodes[1].gain_percent==50 && graph.nodes[3].gain_percent==200);
+   assert(rr_audio_route_compile_execution(&state,&execution));
+   assert(execution.remote_rx && execution.serial_rx);
+   assert(execution.remote_gain_percent==50 &&
+          execution.serial_gain_percent==200);
+
    assert(rrserver_audio_routing_port_at(3,&port));
    assert(port.current_valid && port.current==50);
    assert(rrserver_audio_routing_port_at(6,&port));
