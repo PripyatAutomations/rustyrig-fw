@@ -205,6 +205,8 @@ typedef struct {
 } rr_server_audio_host_t;
 static GMutex server_audio_lock;
 static GHashTable *server_audio_hosts;
+/* Tombstones prevent callbacks from recreating a host after rig removal. */
+static GHashTable *server_audio_detached;
 static bool server_audio_use_engine;
 static gint server_audio_stopping;
 static unsigned server_audio_default_rate=48000;
@@ -305,7 +307,9 @@ static void server_audio_host_free(rr_server_audio_host_t *host) {
  * lock, then joins the mixer output thread before the rig is freed. */
 static rr_server_audio_host_t *server_audio_host_get_locked(rr_server_rig_t *radio) {
    if(!radio || !server_audio_use_engine ||
-      g_atomic_int_get(&server_audio_stopping)) { return NULL; }
+      g_atomic_int_get(&server_audio_stopping) ||
+      (server_audio_detached &&
+       g_hash_table_contains(server_audio_detached,radio))) { return NULL; }
    if(!server_audio_hosts) {
       server_audio_hosts=g_hash_table_new(g_direct_hash,g_direct_equal);
    }
@@ -377,6 +381,12 @@ void rrserver_media_rx_pcm(rr_server_rig_t *radio, const void *samples, size_t l
     * sample frames rather than leaking a truncated buffer into the engine. */
    if(len&1u) { return; }
    g_mutex_lock(&server_audio_lock);
+   if(g_atomic_int_get(&server_audio_stopping) ||
+      (server_audio_detached &&
+       g_hash_table_contains(server_audio_detached,radio))) {
+      g_mutex_unlock(&server_audio_lock);
+      return;
+   }
    rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
    if(host) {
       /* Shared engine L feeds remote listeners; R feeds serial decoders.
@@ -399,9 +409,21 @@ void rrserver_media_rx_pcm(rr_server_rig_t *radio, const void *samples, size_t l
     * engine mode: still apply the shared graph's RX branch policy. */
    server_audio_dispatch(radio,samples,len);
 }
+void rrserver_media_audio_attach_rig(rr_server_rig_t *radio) {
+   if(!radio) { return; }
+   g_mutex_lock(&server_audio_lock);
+   if(server_audio_detached) {
+      g_hash_table_remove(server_audio_detached,radio);
+   }
+   g_mutex_unlock(&server_audio_lock);
+}
 void rrserver_media_audio_detach_rig(rr_server_rig_t *radio) {
    if(!radio) { return; }
    g_mutex_lock(&server_audio_lock);
+   if(!server_audio_detached) {
+      server_audio_detached=g_hash_table_new(g_direct_hash,g_direct_equal);
+   }
+   g_hash_table_add(server_audio_detached,radio);
    rr_server_audio_host_t *host=server_audio_hosts?
       g_hash_table_lookup(server_audio_hosts,radio):NULL;
    if(host) { g_hash_table_steal(server_audio_hosts,radio); }
@@ -416,7 +438,9 @@ void rrserver_media_audio_shutdown(void) {
    g_atomic_int_set(&server_audio_stopping,1);
    g_mutex_lock(&server_audio_lock);
    GHashTable *hosts=server_audio_hosts;
+   GHashTable *detached=server_audio_detached;
    server_audio_hosts=NULL;
+   server_audio_detached=NULL;
    g_mutex_unlock(&server_audio_lock);
    if(hosts) {
       GHashTableIter iter;
@@ -428,6 +452,7 @@ void rrserver_media_audio_shutdown(void) {
       }
       g_hash_table_destroy(hosts);
    }
+   if(detached) { g_hash_table_destroy(detached); }
 }
 
 
