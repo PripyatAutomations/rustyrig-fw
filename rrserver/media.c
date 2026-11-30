@@ -314,6 +314,13 @@ static void server_audio_rx_hq_output(const int16_t *stereo,size_t frames,
       mono[i]=(int16_t)(((int32_t)stereo[2*i]+stereo[2*i+1])/2);
    }
    rr_audio_engine_push_pcm(host->engine,"rig.rx.hq",mono,frames);
+   /* Native monitor stays entirely on the HQ device clock. Routing it
+    * through the 16k bus and back would violate the single-SRC rule. */
+   rrserver_audio_route_t route=rrserver_audio_routing_current_rig(
+      rr_server_rig_id(host->radio));
+   if(route.capture_to_rx && route.capture_monitor && host->tx_hq) {
+      rr_audio_engine_push_pcm(host->tx_hq,"monitor.rx.hq",stereo,frames);
+   }
 }
 /* Only the shared HQ mixer writes the sound card. It produces native-clock
  * stereo PCM, exactly like the client Pulse/PipeWire playback device block. */
@@ -440,12 +447,21 @@ void rrserver_media_rx_pcm(rr_server_rig_t *radio, const void *samples, size_t l
       g_mutex_unlock(&server_audio_lock);
       return;
    }
+   rrserver_audio_route_t route=rrserver_audio_routing_current_rig(
+      rr_server_rig_id(radio));
+   if(!route.capture_to_rx) {
+      g_mutex_unlock(&server_audio_lock);
+      return;
+   }
    rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
    if(host) {
-      /* Shared engine L feeds remote listeners; R feeds serial decoders.
-       * Runtime routing edits alter the very same gain controls as rrclient.
-       * No additional server-specific gain processor is used on this path. */
+      /* Legacy/bridge 16k PCM enters the same graph as native capture.
+       * It may feed an independent HQ playback monitor with one SRC. */
       server_audio_sync_rx_gains(host);
+      if(route.capture_monitor && host->tx_hq) {
+         rr_audio_engine_push(host->tx_hq,"monitor.rx.16",
+                              samples,len/sizeof(int16_t));
+      }
    }
    bool mixer_present=host!=NULL;
    bool queued=mixer_present &&
