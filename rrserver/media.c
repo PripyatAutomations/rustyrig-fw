@@ -541,11 +541,20 @@ static void server_codec_rx_pcm(rr_server_rig_t *radio,
       !rr_audio_route_codec_port_at(id,false,&port) ||
       !port.output || port.rate_hz!=16000) { return; }
    char endpoint[128];
-   /* Only an already-admitted talker can reach this path. The graph
-    * connection controls playback, never access to PTT or the radio. */
-   const rrserver_audio_route_t tx_route=rrserver_audio_routing_current_rig(
-      rr_server_rig_id(radio));
-   const char *sink=tx_route.tx_playback?
+   /* Talker eligibility was verified before entering the transport
+    * decoder's PCM output. The graph decides destinations, not PTT rights.
+    * Codec processes are still started lazily by media_feed_rx. */
+   rr_audio_route_matrix_t plan;
+   if(!rrserver_audio_routing_plan_rig(rr_server_rig_id(radio),&plan)) {
+      return;
+   }
+   const bool play=rr_audio_route_matrix_connected(&plan,
+      RR_AUDIO_ROUTE_SOURCE_TRANSPORT,RR_AUDIO_ROUTE_SINK_PLAYBACK);
+   const bool serial=rr_audio_route_matrix_connected(&plan,
+      RR_AUDIO_ROUTE_SOURCE_TRANSPORT,RR_AUDIO_ROUTE_SINK_SERIAL);
+   const bool codec=rr_audio_route_matrix_connected(&plan,
+      RR_AUDIO_ROUTE_SOURCE_TRANSPORT,RR_AUDIO_ROUTE_SINK_TRANSPORT);
+   const char *sink=play?
       rig_endpoint(radio,true,endpoint,sizeof(endpoint)):NULL;
    size_t slot=channel-media_channels;
    bool sent=false;
@@ -577,8 +586,26 @@ static void server_codec_rx_pcm(rr_server_rig_t *radio,
           sink,media_chan_description(channel,cfg_get("station.name"),
                                       description,sizeof(description)));
    }
-   /* Existing per-channel talkback encoding is performed by tx.codec. */
-   server_codec_tx_pcm(radio,samples,len,true);
+   if(serial) {
+      const void *source=rrserver_audio_routing_process(samples,len,
+         plan.gain[RR_AUDIO_ROUTE_SINK_SERIAL]);
+      bool mixed=false;
+      if(source && server_audio_use_engine) {
+         g_mutex_lock(&server_audio_lock);
+         rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
+         if(host && host->serial_mix) {
+            mixed=rr_audio_engine_push(host->serial_mix,"transport.16",
+                                        source,len/sizeof(int16_t));
+         }
+         g_mutex_unlock(&server_audio_lock);
+      }
+      if(source && !mixed) {
+         rrserver_serial_rx_pcm(radio,source,len);
+      }
+   }
+   /* A single transport block exposes the same encoder/decoder workers.
+    * The existing subscribed/recorded channel fan-out is authoritative. */
+   if(codec) { server_codec_tx_pcm(radio,samples,len,true); }
 }
 
 static void rrserver_talker_pcm(const char *channel_uuid, const void *samples, size_t len, void *user_data) {
