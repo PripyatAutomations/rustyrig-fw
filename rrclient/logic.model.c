@@ -2,6 +2,7 @@
 /* Shared client graph topology and persistence; never keys a transmitter. */
 #include <stdint.h>
 #include <rrclient/logic.model.h>
+#include <rrscript/host.h>
 #include <rrclient/audio.h>
 #include <rrclient/audio.blocks.h>
 #include <rrclient/local.modem.h>
@@ -24,6 +25,137 @@ gate_view_t *rr_logic_find(const char *id) {
    return NULL;
 }
 
+/* Timer blocks are ordinary boolean graph sources. Their scheduling uses
+ * the same RustyScript GLib scheduler as timer.after/every. Runtime state
+ * is never serialized as a hardware/control permission. */
+static gboolean logic_timer_pulse_end(gpointer user) {
+   const char *id=user;
+   gate_view_t *block=rr_logic_find(id);
+   if(block && block->timer) {
+      block->timer_pulse_source=0;
+      rr_control_graph_source_set(rr_logic_model,id,true,false);
+   }
+   return G_SOURCE_REMOVE;
+}
+static void logic_timer_emit(gate_view_t *block) {
+   rr_control_graph_source_set(rr_logic_model,block->id,true,true);
+   if(block->timer_pulse_source) {
+      g_source_remove(block->timer_pulse_source);
+   }
+   block->timer_pulse_source=rrscript_timer_schedule(100,FALSE,
+      logic_timer_pulse_end,g_strdup(block->id),g_free);
+}
+static gboolean logic_timer_tick(gpointer user) {
+   const char *id=user;
+   gate_view_t *block=rr_logic_find(id);
+   if(!block || !block->timer) { return G_SOURCE_REMOVE; }
+   if(block->timer_mode==0) {
+      block->timer_source=0;
+      rr_control_graph_source_set(rr_logic_model,id,true,false);
+      return G_SOURCE_REMOVE;
+   }
+   if(block->timer_mode==1) {
+      block->timer_source=0;
+      logic_timer_emit(block);
+      return G_SOURCE_REMOVE;
+   }
+   if(block->timer_mode==2) {
+      logic_timer_emit(block);
+      return G_SOURCE_CONTINUE;
+   }
+   GDateTime *now=g_date_time_new_now_local();
+   if(!now) { return G_SOURCE_CONTINUE; }
+   gint64 day=(gint64)g_date_time_get_year(now)*400+
+      g_date_time_get_day_of_year(now);
+   guint seconds=(guint)g_date_time_get_hour(now)*3600u+
+      (guint)g_date_time_get_minute(now)*60u+
+      (guint)g_date_time_get_second(now);
+   if(day!=block->timer_last_day &&
+      seconds>=block->timer_seconds_of_day) {
+      block->timer_last_day=day;
+      logic_timer_emit(block);
+   }
+   g_date_time_unref(now);
+   return G_SOURCE_CONTINUE;
+}
+static void logic_timer_cancel_sources(gate_view_t *block) {
+   if(block->timer_source) {
+      g_source_remove(block->timer_source);
+      block->timer_source=0;
+   }
+   if(block->timer_pulse_source) {
+      g_source_remove(block->timer_pulse_source);
+      block->timer_pulse_source=0;
+   }
+}
+gboolean rr_logic_timer_stop(const char *id) {
+   gate_view_t *b=rr_logic_find(id);
+   if(!b || !b->timer) { return FALSE; }
+   logic_timer_cancel_sources(b);
+   rr_control_graph_source_set(rr_logic_model,b->id,true,false);
+   return TRUE;
+}
+gboolean rr_logic_timer_start(const char *id) {
+   gate_view_t *b=rr_logic_find(id);
+   if(!b || !b->timer) { return FALSE; }
+   rr_logic_timer_stop(id);
+   if(b->timer_mode==0) {
+      rr_control_graph_source_set(rr_logic_model,id,true,true);
+   }
+   if(b->timer_mode==3) {
+      GDateTime *now=g_date_time_new_now_local();
+      if(!now) { return FALSE; }
+      b->timer_last_day=(gint64)g_date_time_get_year(now)*400+
+         g_date_time_get_day_of_year(now);
+      g_date_time_unref(now);
+   }
+   b->timer_source=rrscript_timer_schedule(
+      b->timer_mode==3?1000u:b->timer_ms,b->timer_mode>=2,
+      logic_timer_tick,g_strdup(id),g_free);
+   if(!b->timer_source) {
+      rr_control_graph_source_set(rr_logic_model,id,true,false);
+      return FALSE;
+   }
+   return TRUE;
+}
+gboolean rr_logic_timer_configure(const char *id,unsigned mode,
+                                  guint milliseconds,unsigned seconds_of_day) {
+   gate_view_t *b=rr_logic_find(id);
+   if(!b || !b->timer || mode>3 || seconds_of_day>=86400u ||
+      ((mode<3) && (milliseconds<100u || milliseconds>86400000u))) {
+      return FALSE;
+   }
+   rr_logic_timer_stop(id);
+   b->timer_mode=mode;
+   b->timer_ms=milliseconds;
+   b->timer_seconds_of_day=seconds_of_day;
+   rr_logic_save();
+   return rr_logic_timer_start(id);
+}
+gate_view_t *rr_logic_add_timer(unsigned mode,guint milliseconds,
+                                unsigned seconds_of_day) {
+   rr_logic_model_init();
+   if(!rr_logic_model || rr_logic_block_count>=MAX_UI_GATES ||
+      mode>3 || seconds_of_day>=86400u ||
+      (mode<3 && (milliseconds<100u || milliseconds>86400000u))) {
+      return NULL;
+   }
+   char id[RR_CONTROL_NAME_LEN];
+   do {
+      g_snprintf(id,sizeof(id),"timer.%u",++rr_logic_serial);
+   } while(rr_logic_find(id));
+   if(!rr_control_graph_source_add(rr_logic_model,id)) { return NULL; }
+   rr_control_graph_source_set(rr_logic_model,id,true,false);
+   gate_view_t *b=&rr_logic_blocks[rr_logic_block_count++];
+   *b=(gate_view_t){.constant=TRUE,.timer=TRUE,.timer_mode=mode,
+      .timer_ms=milliseconds,.timer_seconds_of_day=seconds_of_day,
+      .x=100.+(rr_logic_block_count%3)*240.,
+      .y=600.+(rr_logic_block_count/3)*165.};
+   g_strlcpy(b->id,id,sizeof(b->id));
+   rr_logic_save();
+   rr_logic_timer_start(id);
+   return b;
+}
 void rr_logic_save(void) {
    GKeyFile *k=g_key_file_new();
    g_key_file_set_integer(k,"control","version",2);
