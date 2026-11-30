@@ -11,6 +11,16 @@ int main(void) {
                                        &state,error,sizeof(error)));
    assert(state.remote_rx && state.serial_rx);
    assert(state.remote_gain_percent==100 && state.serial_gain_percent==100);
+   assert(rrserver_audio_routing_port_count()==9);
+   rrserver_audio_port_descriptor_t port;
+   assert(rrserver_audio_routing_port_at(0,&port));
+   assert(!strcmp(port.block_id,"rig.rx") && port.output &&
+      port.signal==RR_SRV_PORT_PCM && port.multiplicity==2);
+   assert(rrserver_audio_routing_port_at(3,&port));
+   assert(!strcmp(port.block_id,"gain.remote") &&
+      !strcmp(port.pin_id,"GAIN") && port.has_range &&
+      port.minimum==0 && port.maximum==200);
+   assert(!rrserver_audio_routing_port_at(9,&port));
    const char *custom="[audio-routing]\nversion=1\n"
       "rig_rx_remote_rx=false\nrig_rx_serial_rx=true\n";
    assert(rrserver_audio_routing_apply(custom));
@@ -32,6 +42,10 @@ int main(void) {
    assert(rrserver_audio_routing_apply(attenuated));
    state=rrserver_audio_routing_current();
    assert(state.remote_gain_percent==50 && state.serial_gain_percent==200);
+   assert(rrserver_audio_routing_port_at(3,&port));
+   assert(port.current_valid && port.current==50);
+   assert(rrserver_audio_routing_port_at(6,&port));
+   assert(port.current_valid && port.current==200);
    int16_t pcm[]={10000,-10000,30000,-30000};
    const int16_t *low=rrserver_audio_routing_process(pcm,sizeof(pcm),50);
    assert(low && low!=pcm && low[0]==5000 && low[1]==-5000);
@@ -44,6 +58,13 @@ int main(void) {
       "rig_rx_remote_rx=true\nrig_rx_serial_rx=true\n"
       "remote_gain_percent=201\nserial_gain_percent=100\n"));
    assert(rrserver_audio_routing_current().remote_gain_percent==50);
+   assert(rrserver_audio_routing_apply(rrserver_audio_routing_default()));
+   const char *legacy="[audio-routing]\nversion=1\n"
+      "rig_rx_remote_rx=true\nrig_rx_serial_rx=false\n";
+   assert(rrserver_audio_routing_apply(legacy));
+   state=rrserver_audio_routing_current();
+   assert(state.remote_gain_percent==100 && state.serial_gain_percent==100);
+   assert(state.remote_rx && !state.serial_rx);
    assert(rrserver_audio_routing_apply(rrserver_audio_routing_default()));
    puts("PASS: server audio route validation, atomic RX edge apply, TX rejection");
    return 0;

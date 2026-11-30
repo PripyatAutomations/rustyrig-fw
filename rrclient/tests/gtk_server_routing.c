@@ -17,6 +17,7 @@ static gboolean test_confirm(GtkWindow *parent,const rrui_confirm_spec_t *spec) 
 #include <rrclient/gtk/gtk.server-routing.c>
 
 static const char *last_profile, *last_action;
+static char last_tail[2048];
 static unsigned requests;
 static gboolean allow_requests=TRUE;
 
@@ -28,7 +29,8 @@ const char *rrclient_selected_server(void) { return "node-a"; }
 bool gtk_admin_command_event(GtkWidget *label,const char *profile,
                              const char *action,const char *tail,
                              const char *target,dict *fields) {
-   (void)label;(void)tail;(void)target;(void)fields;
+   (void)label;(void)target;(void)fields;
+   g_strlcpy(last_tail,tail?tail:"",sizeof(last_tail));
    last_profile=profile;
    last_action=action;
    requests++;
@@ -101,6 +103,9 @@ int main(void) {
    allow_confirmation=TRUE;
    audio_save(NULL,NULL);
    assert(requests==2 && !strcmp(last_action,"audio-routing-put"));
+   assert(strstr(last_tail,"version=2"));
+   assert(strstr(last_tail,"remote_gain_percent=75"));
+   assert(strstr(last_tail,"serial_gain_percent=100"));
    choose("node-b");
    assert(!audio_loaded && !gtk_widget_get_sensitive(audio_save_button));
    audio_reply("node-a","4",TRUE,TRUE,TRUE);

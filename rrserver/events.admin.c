@@ -1490,13 +1490,16 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
       errno=0;
       gint64 requested=g_ascii_strtoll(expect,&end,10);
       char *validation_error=NULL;
+      char audio_error[256]={0};
+      rrserver_audio_route_t audio_state={0};
       if(!*expect || !end || *end || errno==ERANGE || requested!=revision) {
          ws_send_error(client,"Server Routing revision changed; refresh before saving");
       } else if(audio ? !rrserver_audio_routing_parse(data,
-         &(rrserver_audio_route_t){0},(char [256]){0},256) :
+         &audio_state,audio_error,sizeof(audio_error)) :
          !rr_control_graph_text_validate(data,&validation_error)) {
          ws_send_error(client,"Server Routing validation failed: %s",
-                       validation_error?validation_error:"invalid graph");
+                       audio?(audio_error[0]?audio_error:"invalid audio graph"):
+                       (validation_error?validation_error:"invalid graph"));
       } else {
          gboolean ok=sqlite3_exec(masterdb,"BEGIN IMMEDIATE",NULL,NULL,NULL)==SQLITE_OK;
          sqlite3_stmt *put=NULL;
