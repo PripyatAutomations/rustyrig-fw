@@ -69,6 +69,8 @@ static gboolean logic_timer_tick(gpointer user) {
    if(block->timer_mode==4 || block->timer_mode==5) {
       if(!block->timer_location_set) { return G_SOURCE_CONTINUE; }
       gint64 unix_now=g_get_real_time()/G_USEC_PER_SEC;
+      gint64 previous=block->timer_last_observed_unix;
+      block->timer_last_observed_unix=unix_now;
       gint64 midnight=unix_now-unix_now%86400;
       for(int day=-1;day<=1;day++) {
          gint64 event=0;
@@ -78,7 +80,7 @@ static gboolean logic_timer_tick(gpointer user) {
             continue;
          }
          gint64 due=event+block->timer_offset_seconds;
-         if(unix_now>=due && unix_now-due<3 &&
+         if(due>previous && due<=unix_now &&
             event!=block->timer_last_solar_event) {
             block->timer_last_solar_event=event;
             logic_timer_emit(block);
@@ -133,6 +135,7 @@ gboolean rr_logic_timer_start(const char *id) {
       g_date_time_unref(now);
    }
    b->timer_last_solar_event=G_MININT64;
+   b->timer_last_observed_unix=g_get_real_time()/G_USEC_PER_SEC;
    b->timer_source=rrscript_timer_schedule(
       b->timer_mode>=3?1000u:b->timer_ms,b->timer_mode>=2,
       logic_timer_tick,g_strdup(id),g_free);
