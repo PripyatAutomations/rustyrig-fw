@@ -91,6 +91,10 @@ net.http.www-root={ROOT}/www
 net.http.ua-bans={work}/absent-ua-bans
 net.mqtt.enabled=false
 net.mqtt-client.enabled=false
+# Selection inventory is shared with the client; no live sound card is
+# opened in this isolated headless fixture.
+audio.playback-devices=speaker.alpha;speaker.beta;speaker.gamma
+audio.playback-device=speaker.alpha
 atu.max=0
 chat.replay-lines=0
 [rig:rig0]
@@ -133,6 +137,13 @@ enabled=false
             # the unrelated 'users' table that the old dispatch returned.
             rig = result(owner, "server-audio-routing", "rig")
             assert rig["alias"] == "rig0", rig
+            selected = [result(owner, "server-audio-routing",
+                               "selected-device") for _ in range(3)]
+            assert [row["name"] for row in selected] == [
+                "speaker.alpha", "speaker.beta", "speaker.gamma"], selected
+            assert [row["primary"] for row in selected] == [
+                "true", "false", "false"], selected
+            assert all(row["direction"] == "playback" for row in selected)
             action(owner, "pipeline-inventory")
             inventory = result(owner, "server-pipelines", "end")
             assert int(inventory["count"]) >= 0, inventory
