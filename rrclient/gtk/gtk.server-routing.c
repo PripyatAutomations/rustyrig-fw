@@ -38,6 +38,10 @@ static GPtrArray *audio_rigs;
 static void audio_rigs_clear(void) {
    if(!audio_rigs) { audio_rigs=g_ptr_array_new_with_free_func(g_free); }
    else { g_ptr_array_set_size(audio_rigs,0); }
+   if(audio_canvas) {
+      gtk_widget_set_size_request(audio_canvas,760,340);
+      gtk_widget_queue_draw(audio_canvas);
+   }
 }
 static void audio_rig_update(dict *row) {
    const char *id=dict_get(row,"id","");
@@ -65,7 +69,7 @@ static void audio_rig_update(dict *row) {
        * ordinary capture/playback blocks. Reserve the actual canvas height
        * rather than clipping all but the first row. */
       gtk_widget_set_size_request(audio_canvas,760,
-         MAX(340,360+(int)audio_rigs->len*330));
+         MAX(340,400+(int)audio_rigs->len*330));
       gtk_widget_queue_draw(audio_canvas);
    }
 }
@@ -697,7 +701,7 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_box_pack_start(GTK_BOX(gain_controls),audio_serial_gain,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(audio_box),gain_controls,FALSE,FALSE,0);
    audio_canvas=gtk_drawing_area_new();
-   gtk_widget_set_size_request(audio_canvas,620,340);
+   gtk_widget_set_size_request(audio_canvas,760,340);
    /* Keep a tall multi-rig graph inside the page rather than forcing the
     * routing editor and footer below the bottom of the application window. */
    GtkWidget *audio_scroll=gtk_scrolled_window_new(NULL,NULL);
