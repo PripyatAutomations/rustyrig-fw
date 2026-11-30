@@ -623,10 +623,6 @@ bool rr_audio_engine_push_pcm(rr_audio_engine_t *e, const char *id, const void *
       return false;
    }
 
-   /* All input pointers are interleaved; reject impossible frame counts before calculating their channel offsets. */
-   if (frames > SIZE_MAX / 2) {
-      return false;
-   }
    g_mutex_lock(&e->lock);
    stream_t *s = find_stream(e, id);
 
@@ -636,9 +632,34 @@ bool rr_audio_engine_push_pcm(rr_audio_engine_t *e, const char *id, const void *
       return false;
    }
    rr_pcm_stream_format_t format = s->source_format;
+   const size_t stride=(size_t)format.channels*
+      (format.format==RR_PCM_S16LE?sizeof(int16_t):sizeof(float));
+   if(!stride || frames>SIZE_MAX/stride) {
+      g_mutex_unlock(&e->lock);
+      return false;
+   }
    e->stats.push_calls++;
    e->stats.pushed_samples += frames;
    e->stats.max_push_samples = MAX(e->stats.max_push_samples, frames);
+   /* Converting minutes of PCM under the mixer lock is wasted work: the
+    * output queue only retains 240 ms. Skip the oldest producer frames
+    * before FIR processing, just as the legacy native PCM push does. */
+   size_t source_limit=12u*((size_t)format.sample_rate_hz/50u);
+   if(frames>source_limit) {
+      size_t skipped=frames-source_limit;
+      uint64_t lost=(uint64_t)skipped/
+         format.sample_rate_hz*e->sample_rate_hz+
+         ((uint64_t)skipped%format.sample_rate_hz)*
+         e->sample_rate_hz/format.sample_rate_hz;
+      e->stats.overflow_samples+=lost;
+      s->dropped_frames+=lost;
+      s->head=s->count=0;
+      s->primed=s->ever_primed=s->starved=false;
+      s->fade_in=0;
+      converter_reset(s);
+      interleaved=(const guint8 *)interleaved+skipped*stride;
+      frames=source_limit;
+   }
 
    for (size_t i = 0 ; i < frames ; i++) {
       float l, r;
