@@ -1,261 +1,148 @@
-# Server-owned audio routing
+# Server-owned routing
 
-The **Srv Routing** tab is a remote editor. Neither GTK nor the client's
-local Routing graph owns or executes these routes. The selected `rrserver`
-stores and restores its independent graph in its SQLite master database.
+**Srv Routing** uses one interactive, scrollable GTK patchbay canvas instead
+of the old stacked diagrams, checkboxes and source-text editor. It uses the
+same GTK graph renderer, typed socket geometry and hit-test toolkit as the
+client Routing editor. Block positions, supported PCM connections, levels,
+and device names are staged locally and committed to the selected rrserver
+through the existing authenticated, revision-checked admin API.
 
-## Phase 1: server-side receiver PCM distribution
+The server—not the client—owns all DSP, PCM worker, routing and authorization
+state. Saving a graph **does not** grant PTT, change CAT permissions or permit
+an unauthorized talker to transmit.
 
-The server's audio hub already receives radio RX PCM. The first executable
-server patchbay exposes that existing source and two supported destinations:
+## What is live
 
-- `rig.rx` -> `remote.rx`: encoded audio for subscribed remote listeners
-- `rig.rx` -> `serial.rx`: local serial decoder/TNC PCM feed
+There are currently **four editable edges per rig**:
 
-The diagram in Srv Routing is a visualization of the server's persisted
-versioned policy, not a local audio graph. Both edges default enabled.
-The server applies edits atomically, reads the active policy on PCM arrival,
-and restores the last saved snapshot before starting capture endpoints.
+| Graph connection | Server execution |
+|---|---|
+| Pulse/PipeWire capture → RX HQ mixer | Enables/disables the selected physical capture feeding the RX mixer |
+| RX 16 kHz mixer → remote gain → `<rig-uuid>.tx.codec` | Enables/disables 16 kHz PCM to the existing subscribed fwdsp encoder fan-out |
+| RX 16 kHz mixer → serial gain → serial decoder | Enables/disables the existing local serial/TNC RX PCM sink |
+| `<rig-uuid>.rx.codec` → TX 16 kHz mixer → HQ playback | Enables/disables playback of **already-authorized** decoded talker audio |
 
-The on-wire snapshot uses the shared version-2 GLib keyfile:
+The internal SRC/mixer links between these nodes are always present. The
+16 kHz bus uses the shared headless `rrclient/audio.engine.c` mixer and
+native 44.1/48 kHz capture/playback uses shared Pulse/PipeWire recipe blocks.
+The graph avoids a 16→HQ→16 conversion loop. Independent remote and serial
+RX gains remain 0–200%, updated coherently.
+
+The fwdsp manager continues to own codec negotiation, per-subscriber
+encoder fan-out, decoded PCM and worker lifecycles. The two codec blocks
+expose those **existing** runtime boundaries; they do not spawn new codec
+managers. TX PCM is accepted only after the server's existing talker/PTT
+arbitration. Connections never assert PTT on their own.
+
+Rig blocks show CAT/VFO/mode/PTT/COS controls separately from audio. Physical
+capture/playback, the 16 kHz and HQ mixers, gain stages, resamplers and
+codec endpoints appear as separate movable blocks. Supported PCM cables can
+be added by dragging an output to an input, removed by Ctrl-dragging the
+same connection, or toggled with a block's right-click menu. Double-click a
+gain block to edit its level. Moving blocks preserves their positions on
+Save. Pin/connection validity is checked server-side independently of GTK.
+
+## Pulse/PipeWire device selection
+
+Choose **Refresh Devices** to query the selected server's existing
+PulseAudio/PipeWire-Pulse enumeration. Right-click a capture or playback
+device block to choose a discovered name, the host default, or to inherit
+the rig's configured setting. Selected names are persisted by rig UUID.
+When a name changes, rrserver rebuilds the affected fwdsp physical worker
+with the shared generated Pulse/PipeWire recipe, without replacing its
+mixers or negotiated codec hub. The server refuses device changes during
+an active transmission. Device reload failure is reported, and rrserver
+logs the failure; restarting the server may be necessary to recover.
+
+New installations default to `audio.pipeline-mode=generated`, so no
+handwritten GStreamer strings should be necessary to connect default Pulse
+devices. Existing installations that explicitly specify
+`audio.pipeline-mode=configured` keep their custom fwdsp pipeline mode
+unless an admin picks a physical device in the patchbay. Generated physical
+audio requires `audio.routing.use-engine=true`.
+
+Device selection names are not a general Pulse module manager: selecting
+an endpoint does not export client-local sound devices or grant access to
+another server's hardware.
+
+## Versioned snapshot and compatibility
+
+The server persists the live graph under the `audio` key in its SQLite
+`server_routing_graphs` table. A revision conflict fails rather than
+silently overwriting another administrator's work. Every successful change
+is audited.
+
+Example version-3 snapshot:
 
 ```ini
 [audio-routing]
-version=2
+version=3
 rig_rx_remote_rx=true
 rig_rx_serial_rx=true
+capture_to_rx=true
+tx_playback=true
 remote_gain_percent=100
 serial_gain_percent=100
+
+[rig.8debe6b4-1b35-4101-904d-2e4e853d760b]
+rig_rx_remote_rx=true
+rig_rx_serial_rx=false
+capture_to_rx=true
+tx_playback=false
+remote_gain_percent=80
+serial_gain_percent=100
+capture_device=default
+playback_device=default
+x0=40
+y0=220
 ```
 
-Only the two RX branch switches and their independent gains (0–200%)
-are writable in this executable phase. Unknown keys, unrecognized versions
-and unsupported TX/PTT topology are rejected. The separate general control
-graph is also version 2, but is currently stored and previewed **inertly**
-on rrserver; saving a control-graph snapshot does not execute it.
+The default group applies to rigs without an explicit override. Each
+`[rig.<uuid>]` group overrides all four route switches, both gains and may
+include a selected capture/playback name plus saved visual positions
+(`x0/y0` through `x13/y13`). UUIDs and keys are validated; malformed or
+unknown connections, invalid gains, and unsupported PTT/TX-control edges
+are rejected. The old version-1/version-2 two-branch snapshots remain
+readable and are upgraded to version 3 on the next save, retaining their
+RX remote/serial choices and gain values.
 
-## Privilege and safety
+The server loads its saved snapshot **before** starting fwdsp physical
+workers. Without a saved snapshot, `audio.routing.auto=true` enables the
+default RX/capture/talkback paths. An explicit saved graph always wins.
+If graph recovery fails, the server logs the error without overwriting
+the saved snapshot.
 
-- Authenticated admins can **read** the server graph.
-- Only **owner** and **superadmin** can save it, enforced at the server
-  after the request arrives. Client controls are not trusted authorization.
-- The client must explicitly confirm a change, including its target and
-  likely impact. The reusable frontend-independent consent policy lives in
-  `librustyui/confirm.h`; the GTK modal is `gtk.confirm.c`.
-- Confirmation is **not** escalation and never grants a privilege. Future
-  sudo-like credential verification should issue a scoped, expiring
-  server-side authorization token, not remember a local "elevated" flag.
-- A revision-checked save rejects stale changes rather than overwriting
-  another administrator's edits. Changes are auditable on the server.
-- Scripts and future web/TUI editors must use the same authenticated
-  server route API, not copy server graphs into the local client.
+## Ownership and limitations
 
-## Extension path
+Read-only server audio inventory is available to authenticated users. Only
+**owner/superadmin** can write PCM routing changes (checked by rrserver).
+GTK asks for explicit confirmation; the authoritative validation and
+revision checks are in the headless shared model and server admin handler.
+Scripts and future TUI/WebUI editors should use the same protocol.
 
-Expand the **server-owned** descriptors and executable graph to include
-16 kHz and HQ PCM buses, native mixers, resamplers, LV2, radio audio
-capture/sink devices, serial audio, and eventually supervised control/PTT
-pins. Client-side Srv Routing should render the server's published
-descriptors and send explicit graph edit requests; it should not simulate
-the server's device inventory.
+This release is **not** a fully arbitrary DSP graph executor yet. The
+physical-device/codec/RX/TX PCM paths listed above are executable, but
+internal mixers and SRC blocks still use the server's established topology;
+you cannot redirect an arbitrary output into an unrelated input, build
+feedback loops, splice in LV2 processing, or link two rigs' devices together
+through this snapshot. The editor rejects those connections instead of
+displaying a misleading live cable.
 
-The shared audio graph now supports optional declared node PCM rates,
-checks adjacent clocks, and rejects any path containing more than one
-explicit converter. The client and server RX graph publish known mixer
-clocks into this validation. Undeclared source/pin clocks are intentionally
-not guessed: a future per-pin clock-domain model is still required for
-multi-rate generators and arbitrary server route editing. An atomic
-staging/commit protocol and enforced PTT arbitration remain prerequisites
-for unrestricted TX and hardware connections. A future "record macro" feature
-should record successful server core operations, never UI clicks.
+The server's general **control graph** remains separately stored and
+inert. Its older text editor is available in **Advanced…**, not as a
+second pane in the live PCM patchbay. RustyScript timer APIs work in both
+hosts, but server timer-to-GPIO/shack-light wiring and generic hardware
+control sinks are not yet part of the executable graph. PTT stays protected.
 
-## Shared implementation and global catalog
+## Local verification
 
-The PCM routing model and its descriptors now live in
-`rrclient/audio.route.model.c` with the public
-`inc/rrclient/audio.route.model.h` API, compiled into **both** rrserver and
-rrclient. The server wrapper is deliberately thin: it holds the atomic live
-snapshot and SQLite persistence, while the editor parses snapshots with the
-same model functions as the server. This avoids a separate GUI interpretation
-of version numbers, gain ranges or allowed graph edges.
+```sh
+bash rrserver/tests/test_audio_routing.sh
+bash rrserver/tests/test_audio_engine_host.sh
+bash rrclient/tests/test_gtk_server_routing.sh
+make -j"$(nproc)"
+```
 
-Every authenticated user may inspect the **Server Audio Routing** and
-**Server Pipelines** branches in the normal object inventory. The audio branch
-includes graph blocks and typed pins; the pipeline branch includes running
-fwdsp workers with counters. Neither allows mutations. Direct audio graph
-reads and pipeline inventory reads are likewise allowed without an admin
-role; writes remain owner/superadmin-only and server-enforced.
-
-## Bootstrap, persistence and effective state
-
-The server initializes the audio routing graph **before network listeners
-start**, even when no fwdsp worker is available. It never needs a graphical
-interface. On a new installation with no saved graph, the server uses
-`audio.routing.auto=true` from `rrserver.cfg` and its default RX branches;
-setting it false starts with both RX destinations disconnected for manual
-routing. Device capture/playback endpoints still come from the existing
-rig audio configuration. No autogenerated graph is written to SQLite.
-
-When an owner/superadmin saves changes from Srv Routing, the server
-validates the graph, writes a revision-checked snapshot to
-`server_routing_graphs` in its master database, then updates the live
-routing state. On restart **the saved graph always takes precedence** over
-`audio.routing.auto` and compiled defaults. Invalid or inaccessible saved
-graphs produce a warning and use the configured startup defaults without
-overwriting the database row.
-
-Before any explicit save, read-only editor requests return a canonical
-serialization of the actual running bootstrap graph, not an imaginary
-compiled default. The shared core implements both parsing and serialization.
-
-These are the existing two RX branches, not yet general-purpose arbitrary
-block routing. A new signal or mixer block should be implemented once in
-the shared headless graph engine, then exposed through host-specific
-execution/device adapters and this remote control protocol.
-
-### Graph implementation boundary
-
-`rr_audio_route_graph_create()` constructs the executable RX topology
-using the **existing** `rr_audio_graph` core, including its direction,
-channel and cycle validation. The server builds this same core
-(`rrclient/audio.graph.c`) as a headless object, not a fork of the graph.
-Neither server execution nor database restoration links GTK.
-
-The GTK Srv Routing preview and resource catalog project the shared
-`rr_audio_route_topology_t`. They do not define nodes, cables or policy.
-The current RX implementation still has a fixed set of endpoints; extending
-it to arbitrary graph operations and full client DSP-block parity remains
-future work.
-
-## Rig blocks and local-device export
-
-The server's live rig registry is the source of rig identities. A
-`Srv Routing` refresh now enumerates the selected server's rigs and
-publishes **rig UUID**, configured alias and RX/TX endpoint presence.
-Rig blocks show only `PTT`, `COS`, `FREQ`, and `MODE` control pins.
-Two separate logical `<uuid>.tx.codec` / `<uuid>.rx.codec` blocks
-represent the existing rrserver/fwdsp network codec hub; generic
-`device.<uuid>.capture` / `device.<uuid>.playback` blocks represent
-configured physical capture/playback. The server admin protocol, Explorer
-inventory and GTK preview consume the same typed descriptions. The old
-rig PCM capability descriptor API remains for older callers, but its
-PCM pins are no longer drawn as physical rig routing connectors.
-
-The rig control and generic device blocks are currently
-**inventory-only** in the general patchbay. Existing fwdsp codec endpoint
-adapters execute the established RX and authorized talkback PCM paths,
-but arbitrary generic device, CAT or PTT cables are not executed simply
-because they are drawn. The existing RX PCM hub remains the
-active execution path. Full per-rig routing will require associating
-the server graph's processor edges with these stable rig UUIDs and
-authorizing each requested control connection.
-
-We should not automatically export local client sound devices or rigs
-through rrserver. Future cross-host patching should use **explicit Remote
-Port** blocks with authenticated bidirectional media transport, rate
-negotiation, connection-loss behavior, and ACLs. A client-local block is
-not automatically a server-owned resource. The same RustyScript APIs
-should be able to configure both, with server-side authorization for
-remote mutations.
-
-## Shared per-rig audio execution
-
-`rrserver` now compiles the **exact same GTK-free**
-`rrclient/audio.engine.c` PCM engine used by the desktop client. Each rig
-gets an independent 16 kHz mono S16 input stream, a bounded mixer queue,
-and a 20 ms output clock. A rig's samples cannot enter another rig's
-stream. Its stereo output channels serve as separate mono buses:
-**left → remote listener encoders** and **right → serial decoder input**.
-Independent gains use the shared mixer's existing per-channel gain API.
-
-The active server graph still determines which of the two outputs receives
-PCM. The capture path does not perform resampling twice; 16 kHz S16 mono
-feeds the 16 kHz mixer, and the encoder/decoder outputs remain 16 kHz mono.
-The extra mixer buffering adds startup and rebuffer latency compared with
-the prior immediate fan-out; verify this during testing.
-
-`audio.routing.use-engine=true` enables the shared mixer by default.
-Set it to `false` to retain the legacy immediate RX fan-out as an
-operational fallback. The fallback continues using the shared graph's
-per-output gain routine. The server stops DSP capture and joins mixer
-threads before tearing down serial ports and rig backends.
-
-Headless smoke test:
-`bash rrserver/tests/test_audio_engine_host.sh`. It creates two
-independent shared PCM engines without GTK, pushes samples only to the
-first, and verifies that the second remains silent and L/R gain controls
-remain independent.
-
-This is **not yet arbitrary per-rig routing**, despite using the shared
-mixer. Rig endpoint capabilities are discoverable, but editable edges
-beyond the RX branches require further integration with the generic
-`rr_audio_graph` execution path, device-specific sinks, and TX/PTT safety
-arbitration.
-
-
-## Rig-associated codec endpoints
-
-The server routing inventory now exposes a stable pair of logical PCM codec
-blocks next to every rig, keyed by the rig's UUID:
-
-- `<rig UUID>.tx.codec` consumes 16 kHz mono PCM and forwards it through the
-  existing `rrserver/media.c` subscriber-aware `media_feed_rx()` fan-out.
-  Per-channel codecs are selected and run by fwdsp; the block does **not**
-  create one fixed codec or spawn unrequested workers.
-- `<rig UUID>.rx.codec` sources 16 kHz mono PCM from the existing authorized
-  talker decoder callback (`rrserver_talker_pcm()`). This is still subject to
-  the server's active talker/PTT arbitration.
-
-These names are *network-media direction*, not physical radio direction.
-Rig identity/control stays on the rig block and ordinary Pulse/PipeWire
-capture/playback remains in generic audio device blocks.
-
-The server's codec PCM callbacks are now connected through named runtime
-adapters: `server_codec_tx_pcm()` receives physical RX or talkback PCM and
-calls the existing subscriber-aware encoder fan-out; `server_codec_rx_pcm()`
-receives decoded talker PCM after PTT/talker checks and sends it to the
-existing TX bus or configured legacy sink. Both adapters resolve the same
-UUID-derived codec block identities that the editor displays. The shared
-graph compiler publishes the supported fixed RX sink paths and gains
-atomically. No second fwdsp codec manager is instantiated.
-
-The codec endpoints currently expose common, typed PCM pin descriptions and
-are shown grouped with their parent rig in Srv Routing. The old server PCM
-hub continues to execute the existing RX/TX paths. **Do not interpret the
-visual grouping as arbitrary editable cables:** general-purpose graph edge
-execution, mixer insertion, codec-to-codec routing, and permission-checked TX
-rewiring still require the next graph executor stage. No separate codec
-manager, device instance, or implied PTT action has been introduced.
-
-
-## General-purpose routing and timer blocks
-
-Server Routing is the server-owned counterpart of the client Routing editor,
-not an RX-only radio graph. The shared GTK renderer is already used, but the
-server still exposes only its bounded executable RX policy; a general block
-catalog and edit protocol remain to be implemented.
-
-**Reuse existing RustyScript timers** from `rrscript/host.c`:
-`timer.after(id, milliseconds)`, `timer.every(id, milliseconds)`, and
-`timer.cancel(id)`. Both rrclient and rrserver open the same RustyScript
-host; graph timer blocks should be host-owned script instances, not a second
-timer implementation or a GTK timeout. Existing timers emit `ui.timer`
-events and currently accept 100..86400000 ms.
-
-The client patchbay now has **Add → Controls → Timers**, with duration,
-delay, repeat, local time-of-day, civil dawn and dusk modes. They are
-persistent boolean source blocks in the existing control graph, scheduled
-through `rrscript_timer_schedule()` in the shared RustyScript host. Relative
-duration/delay/repeat intervals accept up to 14 days; script-native
-`timer.after/every` retain their existing 24-hour limit. Dawn/dusk
-require explicit latitude/longitude and accept a signed offset; missing
-locations or polar days without a calculable event leave the output inactive.
-
-The server uses the same RustyScript scheduler and solar calculation, but
-server-owned *general control-graph editing, persistence, routing execution,
-and hardware output integration* are **not yet implemented**. The existing
-server admin routing screen still controls bounded RX PCM policy. Do not
-present client-only timer nodes as running server timers or let them bypass
-hardware authorization. Connecting a timer to shack lights requires an
-authorized server-side control/sink block; connecting a timer must never
-implicitly grant PTT authority.
+These tests exercise the validated per-rig snapshot, gains, PCM engine and
+single-canvas GTK state; final integration also requires running rrserver
+with accessible Pulse/PipeWire devices and a permitted admin account.
