@@ -29,8 +29,9 @@ script-side model.
 `routing.utility.wire(id, pin, source, connected)` patches a named input.
 Use `IN`, `IN_B`, `CONTROL`, or `THRESHOLD`, as published by the
 descriptor. `connected=false` disconnects the specified source from
-a mixer/resampler, or clears a single-source input. Core checks type,
-direction, cycle, and routing permissions. For stereo mixers, `IN`
+a mixer/resampler, or clears a single-source input. The core validates
+supported utility pins and prevents cycles; PCM formats are validated as
+sources begin feeding the utility. These RX utilities cannot key PTT. For stereo mixers, `IN`
 and `IN_B` are independent L/R inputs.
 
 `routing.utility.set(id, property, value)` accepts `route` and
