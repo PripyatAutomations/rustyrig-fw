@@ -20,6 +20,7 @@
 #include <libfwdspmgr/pipeline.recipe.h>
 #include <rrclient/recordings.h>
 #include <rrclient/audio.graph.h>
+#include <rrclient/audio.route.model.h>
 #include <rrclient/database.h>
 #include <rrclient/rrclient.h>
 #include <glib.h>
@@ -1654,46 +1655,28 @@ static void audio_extra_mixer_disable(rr_client_extra_audio_t *ep) {
    }
 }
 static void audio_extra_start(void) {
-   /* Selection only registers a graph endpoint. Launch workers when
-    * a saved or newly patched connection actually needs PCM. */
-   struct { const char *key,*primary;bool capture; } groups[]={
-      {"audio.capture-devices",cfg_get("audio.capture-device"),true},
-      {"audio.playback-devices",cfg_get("audio.playback-device"),false}
-   };
-   /* Count ALL selections before building the array. The callbacks receive
-    * pointers to these entries, which must not move while fwdsp is alive.
-    * Physical resource exhaustion is handled when activating an endpoint,
-    * rather than silently dropping devices after a fixed number. */
-   gsize requested=0;
-   for(unsigned group=0;group<G_N_ELEMENTS(groups);group++) {
-      const char *value=cfg_get(groups[group].key);
-      if(!value || !*value) { continue; }
-      gchar **items=g_strsplit(value,";",-1);
-      requested+=g_strv_length(items);
-      g_strfreev(items);
-   }
-   if(requested>G_MAXUINT) {
-      Log(LOG_WARN,"audio.device","Too many selected devices to index");
-      return;
-   }
-   extra_audio_capacity=(unsigned)requested;
+   /* Shared with rrserver: exactly the same parsing, deduplication,
+    * stable device ordering and primary/secondary rules. Only the runtime
+    * endpoint factory differs. Never move the active callback userdata. */
+   GPtrArray *selected=rr_audio_route_devices_collect(
+      cfg_get("audio.capture-devices"),cfg_get("audio.playback-devices"),
+      cfg_get("audio.capture-device"),cfg_get("audio.playback-device"));
+   if(!selected) { return; }
+   extra_audio_capacity=selected->len;
    extra_audio=extra_audio_capacity?
       g_new0(rr_client_extra_audio_t,extra_audio_capacity):NULL;
-   for(unsigned group=0;group<G_N_ELEMENTS(groups);group++) {
-      const char *value=cfg_get(groups[group].key);
-      if(!value || !*value) { continue; }
-      gchar **items=g_strsplit(value,";",-1);
-      for(gsize i=0;items[i];i++) {
-         const char *device=items[i];
-         if (!*device || !strcmp(device,"none") ||
-             !strcmp(device,groups[group].primary?groups[group].primary:"")) { continue; }
-         if (!groups[group].capture && g_str_has_prefix(device,"src.")) { continue; }
-         if (strlen(device)>=sizeof(extra_audio[0].device)) { continue; }
+   for(guint i=0;i<selected->len;i++) {
+      const rr_audio_route_device_selection_t *choice=
+         g_ptr_array_index(selected,i);
+      if(choice->primary) { continue; }
+      const char *device=choice->name;
+      const gboolean capture=choice->capture;
+      if(strlen(device)>=sizeof(extra_audio[0].device)) { continue; }
          gchar *hash=g_compute_checksum_for_string(G_CHECKSUM_SHA256,device,-1);
          if (!hash) { continue; }
          char id[64];
          g_snprintf(id,sizeof(id),"%s.client.%.16s",
-            groups[group].capture?"src":"sink",hash);
+            capture?"src":"sink",hash);
          g_free(hash);
          bool duplicate=false;
          for(unsigned j=0;j<extra_audio_count;j++) {
@@ -1704,7 +1687,7 @@ static void audio_extra_start(void) {
          rr_client_extra_audio_t *ep=&extra_audio[extra_audio_count++];
          g_strlcpy(ep->id,id,sizeof(ep->id));
          g_strlcpy(ep->device,device,sizeof(ep->device));
-         ep->capture=groups[group].capture;
+         ep->capture=capture;
          ep->sink_fd=-1;
          if (ep->capture) {
             char *key=g_strdup_printf("audio.graph.device.%s.route",ep->id);
@@ -1755,8 +1738,12 @@ static void audio_extra_start(void) {
              ep->started?"active":"on-demand");
          g_free(recipe);
       }
-      g_strfreev(items);
-   }
+   unsigned total=selected->len;
+   g_ptr_array_unref(selected);
+   Log(LOG_INFO,"audio.device",
+       "Selected %u distinct audio endpoints; registered %u secondary "
+       "(plus primary capture/playback as selected)",
+       total,extra_audio_count);
 }
 static void audio_extra_maintenance(void) {
    gint64 now_us=g_get_monotonic_time();
