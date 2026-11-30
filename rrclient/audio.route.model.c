@@ -41,7 +41,7 @@ bool rr_audio_route_codec_port_at(const char *block_id,bool encode,
       .unit="PCM",
       .signal=RR_AUDIO_ROUTE_PORT_PCM,
       .output=!encode,
-      .multiplicity=encode?1u:2u,
+      .multiplicity=encode?1u:RR_AUDIO_ROUTE_FANOUT_UNLIMITED,
       .rate_hz=16000
    };
    return true;
@@ -66,7 +66,7 @@ bool rr_audio_route_device_port_at(const char *block_id,bool capture,
       .unit="PCM",
       .signal=RR_AUDIO_ROUTE_PORT_PCM,
       .output=capture,
-      .multiplicity=1,
+      .multiplicity=capture?RR_AUDIO_ROUTE_FANOUT_UNLIMITED:1u,
       .rate_hz=rate_hz
    };
    return true;
