@@ -102,14 +102,18 @@ static const char *rig_endpoint(rr_server_rig_t *radio, bool tx, char *buf, size
    const char *alias = rr_rig_registry_alias(rig.rigs, radio);
    const char *configured = rr_rig_config_get(alias, tx ? "audio.sink" : "audio.source");
 
-   /* "none" deliberately disables this rig endpoint, even when a built-in pipeline exists for the default src/sink alias. */
-   if (configured && !g_ascii_strcasecmp(configured, "none")) {
-      return NULL;
+   /* An explicit patchbay hardware selection re-enables an endpoint
+    * previously disabled by a legacy audio.source/sink=none setting.
+    * Without that explicit selection, "none" still means disconnected. */
+   if(configured && !g_ascii_strcasecmp(configured,"none")) {
+      char device[256];
+      if(!rrserver_audio_routing_device_for_rig(
+           rr_server_rig_id(radio),!tx,device,sizeof(device))) {
+         return NULL;
+      }
+      configured=NULL;
    }
-
-   if (configured && *configured) {
-      return configured;
-   }
+   if(configured && *configured) { return configured; }
    snprintf(buf, len, "%s.%s", tx ? "sink" : "src", alias);
 
    return buf;
