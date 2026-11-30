@@ -208,11 +208,22 @@ static void server_audio_render(const int16_t *stereo,size_t frames,void *userda
    rr_server_audio_host_t *host=userdata;
    /* The shared mixer has a fixed 20 ms block at 16 kHz. */
    if(!host || !host->radio || !stereo || frames!=320) { return; }
-   int16_t mono[320];
-   for(size_t i=0;i<frames;i++) {
-      mono[i]=(int16_t)(((int32_t)stereo[2*i]+stereo[2*i+1])/2);
+   rrserver_audio_route_t route=rrserver_audio_routing_current();
+   int16_t remote[320],serial[320];
+   if(route.remote_rx || route.serial_rx) {
+      for(size_t i=0;i<frames;i++) {
+         remote[i]=stereo[2*i];
+         serial[i]=stereo[2*i+1];
+      }
    }
-   server_audio_dispatch(host->radio,mono,sizeof(mono));
+   /* The mixer has already applied the branch-specific output gain.
+    * Do not run a second gain/SRC pass in the server dispatcher. */
+   if(route.remote_rx) {
+      media_feed_rx(host->radio,remote,sizeof(remote),false);
+   }
+   if(route.serial_rx) {
+      rrserver_serial_rx_pcm(host->radio,serial,sizeof(serial));
+   }
 }
 static rr_server_audio_host_t *server_audio_host_get(rr_server_rig_t *radio) {
    if(!radio || !server_audio_use_engine ||
@@ -245,6 +256,14 @@ void rrserver_media_rx_pcm(rr_server_rig_t *radio, const void *samples, size_t l
     * sample frames rather than leaking a truncated buffer into the engine. */
    if(len&1u) { return; }
    rr_server_audio_host_t *host=server_audio_host_get(radio);
+   if(host) {
+      /* Shared engine L feeds remote listeners; R feeds serial decoders.
+       * Runtime routing edits alter the very same gain controls as rrclient.
+       * No additional server-specific gain processor is used on this path. */
+      rrserver_audio_route_t route=rrserver_audio_routing_current();
+      rr_audio_engine_gain(host->engine,0,route.remote_gain_percent);
+      rr_audio_engine_gain(host->engine,1,route.serial_gain_percent);
+   }
    if(host && rr_audio_engine_push(host->engine,"rig.rx",samples,len/2)) {
       return;
    }

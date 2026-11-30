@@ -11,6 +11,7 @@ typedef struct {
    GMutex mutex;
    unsigned calls;
    int peak;
+   int peak_left,peak_right;
 } output_t;
 static void output(const int16_t *stereo,size_t frames,void *userdata) {
    output_t *state=userdata;
@@ -22,6 +23,8 @@ static void output(const int16_t *stereo,size_t frames,void *userdata) {
       if(r<0) { r=-r; }
       if(l>maximum) { maximum=l; }
       if(r>maximum) { maximum=r; }
+      if(l>state->peak_left) { state->peak_left=l; }
+      if(r>state->peak_right) { state->peak_right=r; }
    }
    g_mutex_lock(&state->mutex);
    state->calls++;
@@ -44,12 +47,16 @@ int main(void) {
           format.format==RR_PCM_S16LE);
    int16_t samples[320*12];
    for(size_t i=0;i<G_N_ELEMENTS(samples);i++) { samples[i]=6000; }
+   rr_audio_engine_gain(rig_a,0,50);
+   rr_audio_engine_gain(rig_a,1,100);
    assert(rr_audio_engine_start(rig_a) && rr_audio_engine_start(rig_b));
    assert(rr_audio_engine_push(rig_a,"rig.rx",samples,G_N_ELEMENTS(samples)));
    /* The second rig has no incoming PCM: it must never receive rig A. */
    g_usleep(260000);
    g_mutex_lock(&first.mutex);
    assert(first.calls>0 && first.peak>0);
+   assert(first.peak_right>=first.peak_left*18/10);
+   assert(first.peak_left>0);
    g_mutex_unlock(&first.mutex);
    g_mutex_lock(&second.mutex);
    assert(second.calls==0);
