@@ -987,6 +987,9 @@ static void patch_draw(tui_window_t *w,int rows,int cols,void *unused){
                "%s %s %s: %u Hz",
                patch_ports[patch_pin].id,direction,type,utility.rate_hz);
          }
+         if(utility.muted_pcm) {
+            g_strlcat(pin_details," | PCM MUTED",sizeof(pin_details));
+         }
       }
    }
    char header[280];
@@ -1349,6 +1352,21 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
    }
    if(!strcmp(action,"cancel")||!strcmp(action,"dialog.close")){
       patch_editor_close();
+      return;
+   }
+   if(!strcmp(action,"mute")) {
+      unsigned slot=patch_slot(patch_edit_id,"proc.utility.%u%n",
+                               RR_AUDIO_UTILITY_MAX);
+      rr_audio_utility_info_t info;
+      if(!slot || !rr_audio_utility_get(slot,&info)) {
+         view_notice(f,"Select a utility block to mute its PCM output.");
+         return;
+      }
+      rr_audio_utility_request(&(rr_audio_utility_request_t){
+         .action='U',.slot=slot,.value=info.muted_pcm?0.f:1.f
+      });
+      view_notice(f,info.muted_pcm?"PCM output unmuted.":"PCM output muted; cables retained.");
+      routing_request();
       return;
    }
    if(!strcmp(action,"select")) {

@@ -3755,6 +3755,11 @@ static void routing_utility_menu(GtkMenuItem *item,gpointer data) {
          .action='D',.slot=slot
       });
       routing_queue();
+   } else if(action==3) {
+      rr_audio_utility_request(&(rr_audio_utility_request_t){
+         .action='U',.slot=slot,.value=info.muted_pcm?0.f:1.f
+      });
+      routing_queue();
    }
 }
 static gboolean routing_common_block_menu(GdkEventButton *event, double x, double y) {
@@ -3785,6 +3790,15 @@ static gboolean routing_common_block_menu(GdkEventButton *event, double x, doubl
             g_object_set_data(G_OBJECT(mi),"utility-action",GUINT_TO_POINTER(1));
             g_signal_connect(mi,"activate",G_CALLBACK(routing_utility_menu),NULL);
             gtk_menu_shell_append(GTK_MENU_SHELL(menu),mi);
+            rr_audio_utility_info_t info;
+            if(rr_audio_utility_get(slot,&info)) {
+               GtkWidget *mute=gtk_menu_item_new_with_label(info.muted_pcm?
+                  "Unmute PCM output":"Mute PCM output");
+               g_object_set_data(G_OBJECT(mute),"utility-slot",GUINT_TO_POINTER(slot));
+               g_object_set_data(G_OBJECT(mute),"utility-action",GUINT_TO_POINTER(3));
+               g_signal_connect(mute,"activate",G_CALLBACK(routing_utility_menu),NULL);
+               gtk_menu_shell_append(GTK_MENU_SHELL(menu),mute);
+            }
          }
       }
       if(g_str_has_prefix(n->id,"soundboard.")) {
@@ -7053,10 +7067,10 @@ static gboolean routing_graph_tooltip(GtkWidget *widget, gint px, gint py, gbool
                   utility.rate_hz);
             }
             gchar *details=g_strdup_printf(
-               "%s / %s\n%s · %s\nSource: %s%s",
+               "%s / %s\n%s · %s\nSource: %s%s%s",
                n->id,pin->name,signal,direction,
                !pin->output && source[0]?source:"(inspect cable for source)",
-               live);
+               live,utility.muted_pcm?"\nPCM output: MUTED":"");
             gtk_tooltip_set_text(tooltip,details);
             g_free(details);
             return TRUE;

@@ -223,6 +223,7 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       util_save(slot,"input","");
       util_save(slot,"input_b","");
       util_save(slot,"route","M");
+      util_save(slot,"muted_pcm","");
       util_save(slot,"control","");
       memset(u,0,sizeof(*u));
    } else if(u->mixer && strchr("IJXY",r->action)) {
@@ -321,6 +322,10 @@ static void util_apply(const rr_audio_utility_request_t *r) {
          u->info.route=r->route;
          util_save(slot,"route",(char[]){r->route,0});
       }
+   } else if(r->action=='U') {
+      if(!isfinite(r->value)) { return; }
+      u->info.muted_pcm=r->value>=.5f;
+      util_save(slot,"muted_pcm",u->info.muted_pcm?"1":"0");
    } else if(r->action=='P') {
       if(!memchr(r->property,0,sizeof(r->property)) || !isfinite(r->value)) {
          return;
@@ -467,8 +472,10 @@ static void util_process(utility_t *u,const char *id,const int16_t *in,
                b[i]=(int16_t)((int32_t)in[offset+i]-a[i]);
             }
             char second[64];g_snprintf(second,sizeof(second),"%s.B",id);
-            audio_local_rx_push_pcm(id,a,n);
-            audio_local_rx_push_pcm(second,b,n);
+            if(!u->info.muted_pcm) {
+               audio_local_rx_push_pcm(id,a,n);
+               audio_local_rx_push_pcm(second,b,n);
+            }
             continue;
          }
          case 'W':
@@ -482,7 +489,7 @@ static void util_process(utility_t *u,const char *id,const int16_t *in,
       for(size_t i=0;i<n;i++) {
          pcm[i]=(int16_t)lrintf(constrain(out[i],-1.f,32767.f/32768.f)*32768.f);
       }
-      audio_local_rx_push_pcm(id,pcm,n);
+      if(!u->info.muted_pcm) { audio_local_rx_push_pcm(id,pcm,n); }
    }
 }
 bool rr_audio_utility_wants(const char *source) {
@@ -593,7 +600,7 @@ static gboolean noise_tick(gpointer unused) {
          bool ready=u->mix_ready;
          if(ready) { frames=u->mix_frames;memcpy(pcm,u->mix_pcm,sizeof(pcm));u->mix_ready=false; }
          g_mutex_unlock(&u->mix_lock);
-         if(ready) {
+         if(ready && !u->info.muted_pcm) {
             char id[64];util_id(s,id,sizeof(id));
             audio_local_rx_push_pcm(id,pcm[0],frames);
             if(u->info.kind=='T') {
@@ -603,7 +610,7 @@ static gboolean noise_tick(gpointer unused) {
          }
          continue;
       }
-      if(u->info.kind!='N') { continue; }
+      if(u->info.kind!='N' || u->info.muted_pcm) { continue; }
       float out[320];int16_t pcm[320];
       bool enabled=!u->info.control[0] || util_control(u)>=.5f;
       rr_comfort_noise_process(&u->noise,out,320,enabled);
@@ -731,6 +738,12 @@ void rr_audio_utility_init(void) {
          util_apply(&(rr_audio_utility_request_t){.slot=slot,.action='Q',.route=route[0]});
       }
       g_free(route);
+      util_key(key,sizeof(key),slot,"muted_pcm");
+      char *muted=rrclient_database_setting_get(key);
+      if(muted && !strcmp(muted,"1")) {
+         util_apply(&(rr_audio_utility_request_t){.action='U',.slot=slot,.value=1.f});
+      }
+      g_free(muted);
       if(utilities[slot-1].mixer) {
          for(unsigned j=0;j<RR_AUDIO_MIX_INPUT_MAX;j++) {
             char name[32];g_snprintf(name,sizeof(name),"mix.%u",j);

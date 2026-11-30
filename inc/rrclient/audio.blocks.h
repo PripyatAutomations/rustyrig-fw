@@ -18,6 +18,8 @@
  * R: explicit mono resampler (one input, 16 kHz or the active HQ clock).
  * R with value=0 follows the active HQ sink rate automatically.
  * For mixers I/J add a source to L/R; X/Y remove that exact source.
+ * U: mute/unmute PCM output (value >= 0.5 means muted); control/PTT
+ * logic remains live. Mute does not delete cables or modify routes.
  */
 /* The same block pin capabilities are consumed by every front end. The
  * renderer chooses socket coordinates, never signal identity or direction. */
@@ -40,6 +42,7 @@ typedef struct {
    char source_a[64],source_b[64],control[64];
    unsigned rate_hz;
    bool rate_auto; /* Resampler follows active HQ clock across restarts. */
+   bool muted_pcm; /* Mutes PCM only; Boolean/COS controls remain active. */
    float value,threshold,offset,score;
    bool speech_detected;
    unsigned limiter_mode;
