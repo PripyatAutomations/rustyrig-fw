@@ -828,8 +828,12 @@ static rrs_value_t *native_script_timer(rrs_vm_t *vm,int argc,
       timer->seconds_of_day=(unsigned)first;
       GDateTime *now=g_date_time_new_now_local();
       if(!now) { timer_free(timer);return rrs_boolean(false); }
-      timer->last_day=(gint64)g_date_time_get_year(now)*400+
+      gint64 today=(gint64)g_date_time_get_year(now)*400+
          g_date_time_get_day_of_year(now);
+      guint seconds=(guint)g_date_time_get_hour(now)*3600u+
+         (guint)g_date_time_get_minute(now)*60u+
+         (guint)g_date_time_get_second(now);
+      timer->last_day=seconds<timer->seconds_of_day?today-1:today;
       g_date_time_unref(now);
    } else if(solar) {
       timer->latitude=first;
