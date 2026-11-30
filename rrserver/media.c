@@ -514,14 +514,14 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
 }
 
 void rrserver_media_audio_routing_init(void) {
-   server_audio_use_engine=cfg_get_bool("audio.routing.use-engine");
+   server_audio_use_engine=cfg_get_bool("audio.routing.use-engine",true);
    int selected=cfg_get_int("audio.device-rate",48000);
    server_audio_default_rate=(selected==44100 || selected==48000)?
       (unsigned)selected:48000u;
    if(selected!=44100 && selected!=48000) {
       Log(LOG_WARN,"routing","Invalid audio.device-rate=%d; using 48000",selected);
    }
-   bool automatic=cfg_get_bool("audio.routing.auto");
+   bool automatic=cfg_get_bool("audio.routing.auto",true);
    rrserver_audio_load_result_t result=rrserver_audio_routing_load(automatic);
    if(result==RR_SRV_AUDIO_ROUTE_INVALID ||
       result==RR_SRV_AUDIO_ROUTE_DB_ERROR) {
