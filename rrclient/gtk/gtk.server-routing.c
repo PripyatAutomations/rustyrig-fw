@@ -27,6 +27,36 @@ static gint64 audio_revision;
 static gboolean audio_loaded,audio_editable;
 static char audio_profile[128];
 static gboolean audio_updating;
+typedef struct {
+   char id[64],alias[64];
+   bool has_rx,has_tx;
+} rr_server_audio_rig_view_t;
+static GPtrArray *audio_rigs;
+static void audio_rigs_clear(void) {
+   if(!audio_rigs) { audio_rigs=g_ptr_array_new_with_free_func(g_free); }
+   else { g_ptr_array_set_size(audio_rigs,0); }
+}
+static void audio_rig_update(dict *row) {
+   const char *id=dict_get(row,"id","");
+   const char *alias=dict_get(row,"alias","");
+   if(!*id || !*alias || strlen(id)>=64 || strlen(alias)>=64) { return; }
+   if(!audio_rigs) { audio_rigs_clear(); }
+   for(guint i=0;i<audio_rigs->len;i++) {
+      rr_server_audio_rig_view_t *existing=g_ptr_array_index(audio_rigs,i);
+      if(!strcmp(existing->id,id)) { return; }
+   }
+   rr_server_audio_rig_view_t *view=g_new0(rr_server_audio_rig_view_t,1);
+   g_strlcpy(view->id,id,sizeof(view->id));
+   g_strlcpy(view->alias,alias,sizeof(view->alias));
+   view->has_rx=!strcmp(dict_get(row,"rx_configured","false"),"true");
+   view->has_tx=!strcmp(dict_get(row,"tx_configured","false"),"true");
+   g_ptr_array_add(audio_rigs,view);
+   if(audio_canvas) {
+      gtk_widget_set_size_request(audio_canvas,620,
+         MAX(340,345+(int)((audio_rigs->len+2)/3)*85));
+      gtk_widget_queue_draw(audio_canvas);
+   }
+}
 /* The same GTK block/cable renderer draws client and server graphs.
  * Only this adapter chooses screen coordinates and reads staged UI values;
  * the node/edge identities and connections come from the shared core model. */
@@ -42,7 +72,9 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
    };
    rr_audio_route_topology_t topology;
    if(!rr_audio_route_topology(&state,&topology)) { return FALSE; }
-   rr_gtk_graph_node_t nodes[RR_AUDIO_ROUTE_MAX_NODES]={0};
+   guint rig_count=audio_rigs?audio_rigs->len:0;
+   guint total=topology.node_count+rig_count;
+   rr_gtk_graph_node_t *nodes=g_new0(rr_gtk_graph_node_t,total);
    rr_gtk_graph_edge_t edges[RR_AUDIO_ROUTE_MAX_EDGES]={0};
    /* Layout is a frontend concern; graph structure isn't. */
    const double xs[RR_AUDIO_ROUTE_MAX_NODES]={10.,215.,425.,215.,425.};
@@ -67,12 +99,25 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
          .kind=RR_GTK_GRAPH_NORMAL
       };
    }
+   for(guint i=0;i<rig_count;i++) {
+      const rr_server_audio_rig_view_t *rig_view=g_ptr_array_index(audio_rigs,i);
+      nodes[topology.node_count+i]=(rr_gtk_graph_node_t){
+         .x=10.+(double)(i%3)*205.,
+         .y=350.+(double)(i/3)*85.,
+         .title=rig_view->alias,.subtitle=rig_view->id,
+         .detail=rig_view->has_rx?
+            (rig_view->has_tx?"RX / TX (unpatched)":"RX (unpatched)"):
+            (rig_view->has_tx?"TX (unpatched)":"No PCM endpoint"),
+         .io=RR_GTK_GRAPH_IO_BOTH
+      };
+   }
    double width=gtk_widget_get_allocated_width(widget);
    double scale=MAX(.45,MIN(1.5,width/610.));
    cairo_save(cr);
    cairo_scale(cr,scale,scale);
-   rr_gtk_graph_draw(cr,nodes,topology.node_count,edges,topology.edge_count);
+   rr_gtk_graph_draw(cr,nodes,total,edges,topology.edge_count);
    cairo_restore(cr);
+   g_free(nodes);
    return FALSE;
 }
 static void audio_changed(GtkToggleButton *button,gpointer unused) {
@@ -98,6 +143,7 @@ static void audio_fetch(GtkButton *button,gpointer unused) {
    g_strlcpy(audio_profile,profile,sizeof(audio_profile));
    audio_loaded=FALSE;audio_editable=FALSE;audio_revision=0;
    audio_port_count=0;
+   audio_rigs_clear();
    if(audio_port_catalog) {
       gtk_label_set_text(GTK_LABEL(audio_port_catalog),"Requesting server port descriptors…");
    }
@@ -230,6 +276,7 @@ static void server_changed(GtkComboBox *combo,gpointer user) {
    audio_loaded=FALSE;
    audio_editable=FALSE;
    audio_profile[0]=0;
+   audio_rigs_clear();
    if(audio_save_button) { gtk_widget_set_sensitive(audio_save_button,FALSE); }
    if(audio_remote_check) { gtk_widget_set_sensitive(audio_remote_check,FALSE); }
    if(audio_serial_check) { gtk_widget_set_sensitive(audio_serial_check,FALSE); }
@@ -452,6 +499,10 @@ gboolean gtk_server_routing_result(const char *table,const char *action,
       if(!g_strcmp0(action,"snapshot")) { return audio_result(row,profile); }
       if(g_strcmp0(profile,audio_profile) ||
          g_strcmp0(selected(),audio_profile) || !row) { return TRUE; }
+      if(!g_strcmp0(action,"rig")) {
+         audio_rig_update(row);
+         return TRUE;
+      }
       if(!g_strcmp0(action,"port") && audio_port_catalog) {
          const char *block=dict_get(row,"block","");
          const char *pin=dict_get(row,"port","");

@@ -12,7 +12,7 @@ void rr_gtk_graph_draw(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
                        guint node_count,const rr_gtk_graph_edge_t *edges,
                        guint edge_count) {
    (void)cr;
-   assert(nodes && edges && node_count==5 && edge_count<=4);
+   assert(nodes && edges && node_count>=5 && edge_count<=4);
    graph_draw_calls++;
    graph_draw_nodes=node_count;
    graph_draw_edges=edge_count;
@@ -105,6 +105,16 @@ int main(void) {
    cairo_t *cr=cairo_create(surface);
    audio_draw(audio_canvas,cr,NULL);
    assert(graph_draw_calls==1 && graph_draw_nodes==5 && graph_draw_edges==2);
+   dict *rig_row=dict_new();
+   dict_add(rig_row,"id","a1234567-1234-1234-1234-123456789abc");
+   dict_add(rig_row,"alias","rig0");
+   dict_add(rig_row,"rx_configured","true");
+   dict_add(rig_row,"tx_configured","true");
+   assert(gtk_server_routing_result("server-audio-routing","rig",rig_row,"node-a"));
+   dict_free(rig_row);
+   audio_draw(audio_canvas,cr,NULL);
+   assert(graph_draw_calls==2 && graph_draw_nodes==6);
+   assert(audio_rigs && audio_rigs->len==1);
    cairo_destroy(cr);
    cairo_surface_destroy(surface);
    assert(gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(audio_remote_gain))==100);

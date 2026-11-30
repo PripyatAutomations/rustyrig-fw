@@ -32,6 +32,7 @@
 #include <rrserver/rig.rooms.h>
 #include <rrserver/rig.vfo.h>
 #include <rrserver/rig.registry.h>
+#include <rrserver/cfg.rig.h>
 #include <rrserver/globalstate.h>
 #include <rrserver/ptt.h>
 #include <rrserver/supervision.h>
