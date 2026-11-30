@@ -6,6 +6,49 @@
 #include <rrclient/audio.engine.h>
 #include <string.h>
 #include <math.h>
+/* A channel edge is a topological connection, not an implicit speaker
+ * downmix. Keep this routine headless so rrclient and rrserver share it. */
+bool rr_audio_channels_mix_s16(int16_t *output,size_t frames,
+                               unsigned sink_channels,
+                               const rr_audio_channel_edge_t *edges,
+                               size_t edge_count) {
+   if(!output || !sink_channels ||
+      sink_channels>RR_AUDIO_MAX_DEVICE_CHANNELS ||
+      (edge_count && !edges) || edge_count>64 ||
+      frames>SIZE_MAX/(sink_channels*sizeof(int16_t))) {
+      return false;
+   }
+   for(size_t e=0;e<edge_count;e++) {
+      const rr_audio_channel_edge_t *edge=&edges[e];
+      if(!edge->pcm ||
+         (edge->source_channels!=1 && edge->source_channels!=2) ||
+         edge->source_channel>=edge->source_channels ||
+         edge->sink_channel>=sink_channels ||
+         edge->gain_percent>200 ||
+         (frames && edge->pcm==output)) {
+         return false;
+      }
+   }
+   memset(output,0,frames*sink_channels*sizeof(int16_t));
+   /* Accumulate and clip only once, so fan-in is independent of edge order.
+    * Saturating on each edge would distort otherwise-cancelling sources. */
+   for(size_t f=0;f<frames;f++) {
+      for(unsigned ch=0;ch<sink_channels;ch++) {
+         int64_t sum=0;
+         for(size_t e=0;e<edge_count;e++) {
+            const rr_audio_channel_edge_t *edge=&edges[e];
+            if(edge->sink_channel==ch) {
+               sum+=(int64_t)edge->pcm[f*edge->source_channels+
+                  edge->source_channel]*(int64_t)edge->gain_percent;
+            }
+         }
+         int64_t rounded=sum>=0?(sum+50)/100:(sum-50)/100;
+         output[f*sink_channels+ch]=(int16_t)CLAMP(rounded,
+                                                   INT16_MIN,INT16_MAX);
+      }
+   }
+   return true;
+}
 #define AUDIO_RATE 16000u
 #define AUDIO_BLOCK 320u
 #define AUDIO_MAX_RATE 48000u
