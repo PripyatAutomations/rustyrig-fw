@@ -209,35 +209,105 @@ static void audio_devices_fetch(GtkButton *button,gpointer user) {
          "Requesting server Pulse/PipeWire source and sink names…");
    }
 }
+static server_pulse_card_t *audio_card_by_index(const char *index) {
+   if(!audio_cards || !index || !*index) { return NULL; }
+   for(guint i=0;i<audio_cards->len;i++) {
+      server_pulse_card_t *card=g_ptr_array_index(audio_cards,i);
+      if(!strcmp(card->index,index)) { return card; }
+   }
+   return NULL;
+}
+static void audio_devices_show_rows(void);
 static gboolean audio_devices_result(const char *action,dict *row,
                                       const char *profile) {
-   if(!audio_devices_pending || !audio_profile[0] ||
+   if(!audio_profile[0] ||
       g_strcmp0(profile,audio_profile) ||
       g_strcmp0(selected(),audio_profile)) { return FALSE; }
+   if(!strcmp(action,"configured")) {
+      if(row && audio_status) {
+         gchar *status=g_strdup_printf(
+            "Saved %s device configuration; restart rrserver to apply "
+            "physical card profiles and reconnect its PCM endpoints.",
+            dict_get(row,"name","server"));
+         gtk_label_set_text(GTK_LABEL(audio_status),status);
+         g_free(status);
+      }
+      return TRUE;
+   }
+   if(!audio_devices_pending) { return FALSE; }
    if(!strcmp(action,"begin")) {
       audio_devices_clear();
    } else if(!strcmp(action,"row") && row) {
-      const char *direction=dict_get(row,"direction","");
-      const char *name=dict_get(row,"name","");
-      GPtrArray **list=!strcmp(direction,"capture")?
-         &audio_capture_devices:!strcmp(direction,"playback")?
-         &audio_playback_devices:NULL;
-      if(list && *name && strlen(name)<256) {
-         if(!*list) { *list=g_ptr_array_new_with_free_func(g_free); }
-         server_pulse_device_t *device=g_new0(server_pulse_device_t,1);
-         g_strlcpy(device->name,name,sizeof(device->name));
-         g_strlcpy(device->description,
-            dict_get(row,"description",""),sizeof(device->description));
-         g_ptr_array_add(*list,device);
+      const char *kind=dict_get(row,"kind","");
+      const char *card_index=dict_get(row,"card_index","");
+      if(!strcmp(kind,"card")) {
+         if(strlen(card_index)<24 && !audio_card_by_index(card_index)) {
+            if(!audio_cards) {
+               audio_cards=g_ptr_array_new_with_free_func(
+                  server_pulse_card_free);
+            }
+            server_pulse_card_t *card=g_new0(server_pulse_card_t,1);
+            g_strlcpy(card->index,card_index,sizeof(card->index));
+            g_strlcpy(card->name,dict_get(row,"name",""),
+                      sizeof(card->name));
+            g_strlcpy(card->description,
+                      dict_get(row,"description",""),
+                      sizeof(card->description));
+            g_strlcpy(card->active,
+                      dict_get(row,"active_profile",""),
+                      sizeof(card->active));
+            g_strlcpy(card->saved,
+                      dict_get(row,"saved_profile",""),
+                      sizeof(card->saved));
+            card->selected=!strcmp(dict_get(row,"selected","false"),
+                                   "true");
+            card->profiles=g_ptr_array_new_with_free_func(g_free);
+            g_ptr_array_add(audio_cards,card);
+         }
+      } else if(!strcmp(kind,"profile")) {
+         server_pulse_card_t *card=audio_card_by_index(card_index);
+         const char *name=dict_get(row,"name","");
+         if(card && *name && strlen(name)<256) {
+            server_pulse_profile_t *item=g_new0(
+               server_pulse_profile_t,1);
+            g_strlcpy(item->name,name,sizeof(item->name));
+            g_strlcpy(item->description,
+               dict_get(row,"description",""),sizeof(item->description));
+            g_ptr_array_add(card->profiles,item);
+         }
+      } else {
+         const char *direction=dict_get(row,"direction","");
+         const char *name=dict_get(row,"name","");
+         GPtrArray **list=!strcmp(direction,"capture")?
+            &audio_capture_devices:!strcmp(direction,"playback")?
+            &audio_playback_devices:NULL;
+         if(list && *name && strlen(name)<256) {
+            if(!*list) { *list=g_ptr_array_new_with_free_func(g_free); }
+            server_pulse_device_t *device=g_new0(
+               server_pulse_device_t,1);
+            g_strlcpy(device->name,name,sizeof(device->name));
+            g_strlcpy(device->description,
+               dict_get(row,"description",""),sizeof(device->description));
+            g_strlcpy(device->card_index,card_index,
+                      sizeof(device->card_index));
+            g_strlcpy(device->channel_map,
+               dict_get(row,"channel_map",""),
+               sizeof(device->channel_map));
+            device->channels=(unsigned)g_ascii_strtoull(
+               dict_get(row,"channels","0"),NULL,10);
+            g_ptr_array_add(*list,device);
+         }
       }
    } else if(!strcmp(action,"end")) {
       audio_devices_pending=FALSE;
       audio_devices_ready=row &&
          !strcmp(dict_get(row,"complete","false"),"true");
+      audio_devices_show_rows();
       if(audio_status) {
          gtk_label_set_text(GTK_LABEL(audio_status),
             audio_devices_ready?
-            "Server devices loaded. Right-click a capture/playback block to choose one.":
+            "Server card profiles, sinks and sources discovered. "
+            "Select physical cards and save their mode choices.":
             (row?dict_get(row,"message","Server device discovery unavailable"):
                  "Server device discovery unavailable"));
       }
