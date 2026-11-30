@@ -22,6 +22,12 @@ rrserver_audio_route_t rrserver_audio_routing_current_rig(const char *rig_uuid);
 /* Caller owns returned text. This is the actual, revisioned executable
  * per-rig graph, not an RX-only configuration checkbox snapshot. */
 char *rrserver_audio_routing_snapshot(void);
+/* Return a configured physical device override, if present. No pointer
+ * into mutable graph state escapes the routing lock. */
+bool rrserver_audio_routing_device_for_rig(const char *rig_uuid,bool capture,
+                                           char *out,size_t capacity);
+/* Compare staged names with the live graph before any worker restart. */
+bool rrserver_audio_routing_devices_changed(const char *snapshot);
 bool rrserver_audio_routing_document_validate(const char *text,
                                                char *error,size_t error_size);
 const void *rrserver_audio_routing_process(const void *pcm,size_t bytes,
