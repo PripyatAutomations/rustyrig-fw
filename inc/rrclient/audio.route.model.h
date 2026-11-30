@@ -162,6 +162,8 @@ typedef struct {
  * rr_audio_graph used by the local patchbay. Existing v2 topology accessors
  * remain for older clients but are not the server's routing executor. */
 rr_audio_graph_t *rr_audio_route_fabric_create(const rr_audio_route_state_t *state);
+rr_audio_graph_t *rr_audio_route_fabric_create_rate(
+   const rr_audio_route_state_t *state,unsigned hq_rate);
 bool rr_audio_route_compile_execution(const rr_audio_route_state_t *state,
                                        rr_audio_route_execution_t *out);
 bool rr_audio_route_topology(const rr_audio_route_state_t *state,
