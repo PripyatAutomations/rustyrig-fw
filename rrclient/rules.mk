@@ -37,7 +37,8 @@ rrclient_curl_cflags := $(shell pkg-config --cflags libcurl sqlite3)
 rrclient_curl_libs := $(shell pkg-config --libs libcurl sqlite3)
 ${BUILD_DIR}/rrclient/receiver.directory.o: extra_cflags += ${rrclient_curl_cflags}
 
-rrclient_objs += audio.o soundboard.o vrig.audio.o vrig.mix.o
+rrclient_objs += audio.o audio.pulse-profiles.o soundboard.o vrig.audio.o vrig.mix.o
+${BUILD_DIR}/rrclient/audio.pulse-profiles.o: extra_cflags += $(shell pkg-config --cflags libpulse)
 RRCLIENT_PULSE_LIBS := $(shell pkg-config --libs libpulse)
 ${BUILD_DIR}/rrclient/vrig.audio.o: extra_cflags += $(shell pkg-config --cflags libpulse)
 rrclient_objs += recordings.o # Local Ogg/FLAC recording and playback
