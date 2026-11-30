@@ -618,6 +618,40 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
    return !source_ok || !sink_ok;
 }
 
+/* Device changes are infrequent and explicitly confirmed. Stop the
+ * old fwdsp workers before constructing the new recipe; preserve all
+ * 16k/HQ mixer graph state and do not touch PTT ownership. */
+static bool reload_rig_audio(rr_server_rig_t *radio,void *user) {
+   (void)user;
+   if(!radio || !strcmp(rr_server_rig_backend(radio)->type->name,"bridge")) {
+      return false;
+   }
+   char rx_buf[128],tx_buf[128];
+   const char *rx=rig_endpoint(radio,false,rx_buf,sizeof(rx_buf));
+   const char *tx=rig_endpoint(radio,true,tx_buf,sizeof(tx_buf));
+   g_mutex_lock(&server_audio_lock);
+   rr_server_audio_host_t *host=server_audio_hosts?
+      g_hash_table_lookup(server_audio_hosts,radio):NULL;
+   if(host) {
+      g_mutex_lock(&host->sink_lock);
+      if(host->sink_fd>=0) { close(host->sink_fd); }
+      host->sink_fd=-1;
+      g_mutex_unlock(&host->sink_lock);
+      host->tx_native=false;
+      if(host->tx_hq) {
+         rr_audio_engine_set_idle_output(host->tx_hq,false);
+      }
+   }
+   g_mutex_unlock(&server_audio_lock);
+   if(rx) { fwdsp_processor_stop(rx); }
+   if(tx) { fwdsp_processor_stop(tx); }
+   return start_rig_audio(radio,NULL);
+}
+bool rrserver_media_audio_reload_devices(void) {
+   if(!rig.rigs || whos_talking() ||
+      g_atomic_int_get(&server_audio_stopping)) { return false; }
+   return !rr_rig_registry_foreach(rig.rigs,reload_rig_audio,NULL);
+}
 void rrserver_media_audio_routing_init(void) {
    server_audio_use_engine=cfg_get_bool("audio.routing.use-engine",true);
    int selected=cfg_get_int("audio.device-rate",48000);
