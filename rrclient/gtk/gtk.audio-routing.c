@@ -2377,10 +2377,8 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       if(sscanf(u->id,"proc.utility.%u%c",&slot,&tail)!=1 ||
          !rr_audio_utility_get(slot,&info)) { continue; }
       gboolean numeric=g_str_has_prefix(other->id,"control.");
-      gboolean pcm=(other->type==RR_AG_SOURCE ||
-         g_str_has_prefix(other->id,"proc.utility.")) &&
-         !other->read_only && other->channels==1 &&
-         other->rate_hz==16000;
+      gboolean pcm=rr_audio_graph_pcm_output(other) && other->rate_hz==16000 &&
+         (other->channels==1 || g_str_has_prefix(other->id,"soundboard."));
       unsigned pin=graph_drag_mixer?(unsigned)graph_drag_channel:0;
       char action=0;
       double px=0.,py=0.;
@@ -9829,8 +9827,24 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
          rr_audio_utility_request_t req={.action=graph_drag_utility_action,
             .slot=graph_drag_utility_slot,.route=graph_drag_utility_route};
          if(req.action!='O' && req.action!='Q') {
-            g_strlcpy(req.source,graph_snapshot->nodes[source_index].id,
-               sizeof(req.source));
+            const char *id=graph_snapshot->nodes[source_index].id;
+            g_strlcpy(req.source,id,sizeof(req.source));
+            if(req.action=='I' || req.action=='J') {
+               if(!graph_drag_mixer && graph_drag_channel==1 &&
+                  g_str_has_prefix(id,"proc.utility.")) {
+                  g_snprintf(req.source,sizeof(req.source),"%s.B",id);
+               } else if(!graph_drag_mixer && graph_drag_channel==1 &&
+                         g_str_has_prefix(id,"soundboard.")) {
+                  g_snprintf(req.source,sizeof(req.source),"%s.R",id);
+               }
+            }
+         } else {
+            rr_audio_utility_info_t info;
+            if(rr_audio_utility_get(req.slot,&info)) {
+               unsigned mask=graph_route_mask(req.action=='Q'?info.route_b:info.route);
+               mask|=graph_route_mask(req.route);
+               req.route=mask==3?'S':mask==1?'L':'R';
+            }
          }
          rr_audio_utility_request(&req);
          routing_queue();
