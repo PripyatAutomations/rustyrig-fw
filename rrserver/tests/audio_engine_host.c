@@ -87,12 +87,24 @@ int main(void) {
    assert(hq.calls>0 && hq.peak_left>0);
    assert(hq.peak_right>=hq.peak_left*3);
    g_mutex_unlock(&hq.mutex);
+   /* Above-unity route gain must not be silently clamped at 100%. */
+   g_mutex_lock(&hq.mutex);
+   hq.peak_left=0;
+   hq.peak_right=0;
+   g_mutex_unlock(&hq.mutex);
+   rr_audio_engine_gain(hq_rx,0,200);
+   assert(rr_audio_engine_push_pcm(hq_rx,"rig.rx.hq",native_samples,
+                                   G_N_ELEMENTS(native_samples)));
+   g_usleep(260000);
+   g_mutex_lock(&hq.mutex);
+   assert(hq.peak_right>0 && hq.peak_left>=hq.peak_right*18/10);
+   g_mutex_unlock(&hq.mutex);
    rr_audio_engine_free(hq_rx);
    g_mutex_clear(&hq.mutex);
    rr_audio_engine_free(rig_a);
    rr_audio_engine_free(rig_b);
    g_mutex_clear(&first.mutex);
    g_mutex_clear(&second.mutex);
-   puts("PASS: headless shared per-rig audio engine; isolated 16k buses, native 48k input and independent output gains");
+   puts("PASS: headless shared per-rig audio engine; isolated 16k buses, native 48k input and 25-200% independent output gains");
    return 0;
 }
