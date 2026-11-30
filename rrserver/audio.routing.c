@@ -127,6 +127,20 @@ bool rrserver_audio_routing_device_for_rig(const char *uuid,bool capture,
    g_mutex_unlock(&route_lock);
    return selected;
 }
+bool rrserver_audio_routing_needs_engine(const char *snapshot) {
+   if(!snapshot) { return false; }
+   rr_audio_route_document_t *document=g_new0(rr_audio_route_document_t,1);
+   bool valid=rr_audio_route_document_parse(snapshot,document,NULL,0);
+   bool needed=false;
+   if(valid) {
+      needed=document->defaults.aux_to_playback;
+      for(unsigned i=0;i<document->rig_count && !needed;i++) {
+         needed=document->rigs[i].state.aux_to_playback;
+      }
+   }
+   g_free(document);
+   return needed;
+}
 bool rrserver_audio_routing_devices_changed(const char *snapshot) {
    if(!snapshot) { return false; }
    rr_audio_route_document_t *next=g_new0(rr_audio_route_document_t,1);
