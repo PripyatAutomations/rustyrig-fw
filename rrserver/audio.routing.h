@@ -23,6 +23,10 @@ rrserver_audio_route_t rrserver_audio_routing_current_rig(const char *rig_uuid);
  * dispatches; fwdsp and the transport subscription loop stay unchanged. */
 bool rrserver_audio_routing_plan_rig(const char *rig_uuid,
                                      rr_audio_route_matrix_t *out);
+/* Per-worker overrides inherit the rig plan unless explicitly stored. */
+bool rrserver_audio_routing_plan_modem(const char *rig_uuid,
+                                       const char *modem_name,
+                                       rr_audio_route_matrix_t *out);
 /* Caller owns returned text. This is the actual, revisioned executable
  * per-rig graph, not an RX-only configuration checkbox snapshot. */
 char *rrserver_audio_routing_snapshot(void);
