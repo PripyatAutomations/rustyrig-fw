@@ -75,6 +75,7 @@ int main(void) {
    assert(!strcmp(device_port.kind,"audio-device-capture"));
    assert(!strcmp(device_port.pin_id,"PCM_OUT") && device_port.output);
    assert(device_port.rate_hz==48000);
+   assert(device_port.multiplicity==RR_AUDIO_ROUTE_FANOUT_UNLIMITED);
    assert(rr_audio_route_device_id("rig-uuid",false,device_id,sizeof(device_id)));
    assert(!strcmp(device_id,"device.rig-uuid.playback"));
    assert(rr_audio_route_device_port_at(device_id,false,44100,&device_port));
@@ -93,6 +94,7 @@ int main(void) {
    assert(!strcmp(codec.kind,"codec-decoder-fanin"));
    assert(!strcmp(codec.pin_id,"PCM_OUT") && codec.output);
    assert(codec.rate_hz==16000 && codec.signal==RR_AUDIO_ROUTE_PORT_PCM);
+   assert(codec.multiplicity==RR_AUDIO_ROUTE_FANOUT_UNLIMITED);
    assert(!rr_audio_route_codec_port_at("",true,&codec));
    assert(!rr_audio_route_codec_port_at(NULL,false,&codec));
    assert(rrserver_audio_routing_port_count()==9);
