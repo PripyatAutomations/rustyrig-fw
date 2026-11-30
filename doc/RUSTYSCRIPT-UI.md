@@ -217,3 +217,23 @@ types or unsupported capabilities should fail safely.
 This initial implementation supports common controls and events; a
 versioned capability negotiation mechanism should be added before
 expanding to advanced widgets and independent external modules.
+
+## Floating sticky notes
+
+Named notes are user-owned persistent objects, independent of routing graph
+annotations and script lifetimes. The name is the bold heading; text is the
+editable body. GTK displays them as ordinary resizable floating panels.
+
+```c
+note.new("Station reminders", "Check antenna SWR.")
+note.set("Station reminders", "Antenna checked.")
+auto text = note.get("Station reminders")
+note.remove("Station reminders")
+```
+
+new returns false if the name already exists; set returns false if absent;
+get returns null if absent; remove deletes the saved note. Names are case
+sensitive, single-line UTF-8 (up to 63 characters). The GTK view synchronizes
+with the saved body every 250 ms. Closing the panel hides the note; deleting
+it with note.remove removes the saved object. The Panels menu offers New
+Sticky Note and visibility controls for existing notes.
