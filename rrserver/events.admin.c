@@ -1629,8 +1629,9 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
          ws_send_error(client,"Server Routing revision changed; refresh before saving");
       } else if(device_change && whos_talking()) {
          ws_send_error(client,"Audio device changes are blocked during an active transmission");
-      } else if(device_change && !cfg_get_bool("audio.routing.use-engine",true)) {
-         ws_send_error(client,"Live Pulse/PipeWire device selection requires audio.routing.use-engine=true");
+      } else if(audio && !cfg_get_bool("audio.routing.use-engine",true) &&
+                (device_change || rrserver_audio_routing_needs_engine(data))) {
+         ws_send_error(client,"Live HQ playback routing and device selection require audio.routing.use-engine=true");
       } else if(audio ? !rrserver_audio_routing_document_validate(
          data,audio_error,sizeof(audio_error)) :
          !rr_control_graph_text_validate(data,&validation_error)) {
