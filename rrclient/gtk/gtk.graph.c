@@ -340,8 +340,15 @@ void rr_gtk_graph_draw_vertical(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             if (port->x < 0 || port->x > RR_GTK_GRAPH_NODE_W ||
                 port->y < 0 || port->y > RR_GTK_GRAPH_NODE_H)
                continue;
-            rr_gtk_graph_typed_port_draw(cr,n->x+port->x,n->y+port->y,
-                                         port->signal,port->output);
+            if(port->signal==RR_GTK_GRAPH_SIGNAL_AUDIO && !g_strcmp0(port->name,"R")) {
+               cairo_save(cr);
+               cairo_set_source_rgb(cr,.73,.48,1.);
+               pin(cr,n->x+port->x,n->y+port->y,FALSE,!port->output);
+               cairo_restore(cr);
+            } else {
+               rr_gtk_graph_typed_port_draw(cr,n->x+port->x,n->y+port->y,
+                                            port->signal,port->output);
+            }
              graph_typed_port_label(cr,port,n->x,n->y);
          }
          continue;
@@ -415,7 +422,7 @@ void rr_gtk_graph_draw(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_no
          cairo_set_dash(cr, dash, 2, 0);
       } else {
          /* Use distinct colors even where the two paths run in parallel. */
-         if (e->dst_pin == RR_GTK_GRAPH_PIN_RIGHT) {
+         if (e->src_pin == RR_GTK_GRAPH_PIN_RIGHT || e->dst_pin == RR_GTK_GRAPH_PIN_RIGHT) {
             cairo_set_source_rgb(cr, .73, .48, 1.0);
          } else {
             cairo_set_source_rgb(cr, .34, .78, .93);
@@ -581,8 +588,15 @@ void rr_gtk_graph_draw(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_no
             if (port->x < 0 || port->x > RR_GTK_GRAPH_NODE_W ||
                 port->y < 0 || port->y > RR_GTK_GRAPH_NODE_H)
                continue;
-            rr_gtk_graph_typed_port_draw(cr,n->x+port->x,n->y+port->y,
-                                         port->signal,port->output);
+            if(port->signal==RR_GTK_GRAPH_SIGNAL_AUDIO && !g_strcmp0(port->name,"R")) {
+               cairo_save(cr);
+               cairo_set_source_rgb(cr,.73,.48,1.);
+               pin(cr,n->x+port->x,n->y+port->y,FALSE,!port->output);
+               cairo_restore(cr);
+            } else {
+               rr_gtk_graph_typed_port_draw(cr,n->x+port->x,n->y+port->y,
+                                            port->signal,port->output);
+            }
              graph_typed_port_label(cr,port,n->x,n->y);
          }
          continue;
