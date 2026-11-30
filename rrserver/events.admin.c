@@ -1568,10 +1568,8 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
    sqlite3_finalize(stmt);
    if(!existing) {
       if(audio) {
-         char live[256];
-         rrserver_audio_route_t state=rrserver_audio_routing_current();
-         existing=g_strdup(rr_audio_route_format(&state,live,sizeof(live))?
-                           live:initial);
+         existing=rrserver_audio_routing_snapshot();
+         if(!existing) { existing=g_strdup(initial); }
       } else {
          existing=g_strdup(initial);
       }
@@ -1584,11 +1582,10 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
       gint64 requested=g_ascii_strtoll(expect,&end,10);
       char *validation_error=NULL;
       char audio_error[256]={0};
-      rrserver_audio_route_t audio_state={0};
       if(!*expect || !end || *end || errno==ERANGE || requested!=revision) {
          ws_send_error(client,"Server Routing revision changed; refresh before saving");
-      } else if(audio ? !rrserver_audio_routing_parse(data,
-         &audio_state,audio_error,sizeof(audio_error)) :
+      } else if(audio ? !rrserver_audio_routing_document_validate(
+         data,audio_error,sizeof(audio_error)) :
          !rr_control_graph_text_validate(data,&validation_error)) {
          ws_send_error(client,"Server Routing validation failed: %s",
                        audio?(audio_error[0]?audio_error:"invalid audio graph"):
@@ -1622,8 +1619,8 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
             if(audio) {
                rrserver_audio_routing_apply(existing);
                db_add_audit_event(masterdb,client->chatname,"routing.audio.saved",
-                  "server RX graph applied; no TX/PTT activation");
-               Log(LOG_AUDIT,"routing","Server RX graph revision %"G_GINT64_FORMAT" applied by %s",
+                  "per-rig RX capture, codec and authorized talker playback graph applied; no PTT activation");
+               Log(LOG_AUDIT,"routing","Server PCM graph revision %"G_GINT64_FORMAT" applied by %s",
                   revision,client->chatname);
             } else {
                db_add_audit_event(masterdb,client->chatname,"routing.graph.saved",
