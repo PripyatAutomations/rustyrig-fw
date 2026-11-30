@@ -478,6 +478,7 @@ static char recording_playback_route = 'S';
 #define RECORDING_PLAYBACK_R "recording.playback.R"
 static GMutex rx_sink_lock;
 static int rx_sink_fd = -1;
+static unsigned rx_sink_channels=2,rx_sink_left_channel=0,rx_sink_right_channel=1;
 /* Counters incremented on audio threads, inspected/reset on the core timer. No logging or formatting is allowed in a real-time PCM callback. */
 static volatile gint rx_legacy_pcm_blocks, rx_muted_pcm_blocks;
 static volatile gint rx_bridge_pcm_blocks, rx_hq_pcm_blocks;
@@ -535,10 +536,27 @@ static void rx_sink_output(const int16_t *pcm, size_t frames, void *user) {
    if (frames && rx_pcm_audible(pcm, frames * 2)) {
       g_atomic_int_inc(&rx_hq_pcm_blocks);
    }
+   int16_t interleaved[960u*RR_AUDIO_MAX_DEVICE_CHANNELS];
+   const int16_t *device_pcm=pcm;
    g_mutex_lock(&rx_sink_lock);
-
+   const unsigned channels=rx_sink_channels;
+   if(channels!=2 || rx_sink_left_channel!=0 || rx_sink_right_channel!=1) {
+      const rr_audio_channel_edge_t edges[]={
+         {.pcm=pcm,.source_channels=2,.source_channel=0,
+          .sink_channel=rx_sink_left_channel,.gain_percent=100},
+         {.pcm=pcm,.source_channels=2,.source_channel=1,
+          .sink_channel=rx_sink_right_channel,.gain_percent=100}
+      };
+      if(frames>960 || !rr_audio_channels_mix_s16(interleaved,frames,
+                channels,edges,G_N_ELEMENTS(edges))) {
+         g_mutex_unlock(&rx_sink_lock);
+         return;
+      }
+      device_pcm=interleaved;
+   }
    if (rx_sink_fd >= 0) {
-      if (fwdsp_pcm_write_fd(rx_sink_fd, pcm, frames * 2 * sizeof(int16_t))) {
+      if (fwdsp_pcm_write_fd(rx_sink_fd, device_pcm,
+                             frames * channels * sizeof(int16_t))) {
          g_atomic_int_inc(&rx_sink_written_blocks);
       } else {
          g_atomic_int_inc(&rx_sink_failed_blocks);
@@ -1380,15 +1398,49 @@ static char *audio_client_pipeline_recipe(bool capture) {
    const char *mode = cfg_get("audio.pipeline-mode");
 
    if (!mode || g_ascii_strcasecmp(mode, "generated")) {
+      if(!capture) {
+         g_mutex_lock(&rx_sink_lock);
+         rx_sink_channels=2;
+         rx_sink_left_channel=0;
+         rx_sink_right_channel=1;
+         g_mutex_unlock(&rx_sink_lock);
+      }
       return NULL;
    }
+   unsigned channels=2,left=0,right=1;
+   if(!capture) {
+      int width=cfg_get_int("audio.playback-channels",2);
+      int pin_left=cfg_get_int("audio.playback-left-channel",0);
+      int pin_right=cfg_get_int("audio.playback-right-channel",1);
+      if((width!=2 && width!=4 && width!=6 && width!=8) ||
+         pin_left<0 || pin_right<0 || pin_left>=width ||
+         pin_right>=width) {
+         Log(LOG_WARN,"audio.device",
+            "Invalid client speaker channels %d, L=%d R=%d; using stereo",
+            width,pin_left,pin_right);
+      } else {
+         channels=(unsigned)width;
+         left=(unsigned)pin_left;
+         right=(unsigned)pin_right;
+      }
+   }
    rr_pipeline_recipe_t recipe = {
-      .endpoint = capture ? RR_PIPELINE_CAPTURE_MONO : RR_PIPELINE_PLAYBACK_STEREO,
+      .endpoint = capture ? RR_PIPELINE_CAPTURE_MONO :
+         channels==2 ? RR_PIPELINE_PLAYBACK_STEREO :
+                       RR_PIPELINE_PLAYBACK_MULTICHANNEL,
       .pcm_rate_hz = capture ? 16000u : audio_hq_output_rate(),
       .device_rate_hz = capture ? audio_hq_capture_rate() : audio_hq_device_rate(),
+      .channels=channels,
       .device = cfg_get(capture ? "audio.capture-device" : "audio.playback-device")
    };
    char *description = rr_pipeline_recipe_compile(&recipe);
+   if(!capture) {
+      g_mutex_lock(&rx_sink_lock);
+      rx_sink_channels=description?channels:2;
+      rx_sink_left_channel=description?left:0;
+      rx_sink_right_channel=description?right:1;
+      g_mutex_unlock(&rx_sink_lock);
+   }
 
    if (!description) {
       Log(LOG_WARN, "audio.pipeline", "Invalid generated %s recipe; using configured pipeline instead", capture ? "capture" : "playback");
