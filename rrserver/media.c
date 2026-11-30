@@ -118,9 +118,17 @@ static const char *rig_endpoint(rr_server_rig_t *radio, bool tx, char *buf, size
 static void rrserver_rig_rx_pcm(const char *name, const void *samples, size_t len, void *user_data) {
    (void)name;
    rr_server_rig_t *radio=user_data;
-   if(!radio || !rrserver_audio_routing_current_rig(
-         rr_server_rig_id(radio)).capture_to_rx) { return; }
-   rrserver_media_rx_pcm(radio,samples,len);
+   if(!radio || g_atomic_int_get(&server_audio_stopping)) { return; }
+   /* A callback may outlive a hot-removed bridge. Never read the UUID
+    * until the registry's mixer-host tombstone has been checked. */
+   g_mutex_lock(&server_audio_lock);
+   gboolean attached=!g_atomic_int_get(&server_audio_stopping) &&
+      (!server_audio_detached ||
+       !g_hash_table_contains(server_audio_detached,radio));
+   gboolean enabled=attached && rrserver_audio_routing_current_rig(
+      rr_server_rig_id(radio)).capture_to_rx;
+   g_mutex_unlock(&server_audio_lock);
+   if(enabled) { rrserver_media_rx_pcm(radio,samples,len); }
 }
 
 /* The server's admitted talker owns one rig/VFO. Shared RX follows that rig's TX. */
@@ -368,10 +376,16 @@ static void rrserver_rig_rx_hq_pcm(const char *name,const void *pcm,
    (void)name;
    rr_server_rig_t *radio=userdata;
    if(!pcm || !bytes || !radio || (bytes&3u) ||
-      g_atomic_int_get(&server_audio_stopping) ||
-      !rrserver_audio_routing_current_rig(
-         rr_server_rig_id(radio)).capture_to_rx) { return; }
+      g_atomic_int_get(&server_audio_stopping)) { return; }
    g_mutex_lock(&server_audio_lock);
+   if(g_atomic_int_get(&server_audio_stopping) ||
+      (server_audio_detached &&
+       g_hash_table_contains(server_audio_detached,radio)) ||
+      !rrserver_audio_routing_current_rig(
+         rr_server_rig_id(radio)).capture_to_rx) {
+      g_mutex_unlock(&server_audio_lock);
+      return;
+   }
    rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
    if(host) {
       server_audio_sync_rx_gains(host);
