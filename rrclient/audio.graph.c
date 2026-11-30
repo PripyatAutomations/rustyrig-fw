@@ -38,7 +38,9 @@ static gint lookup(const rr_audio_graph_t *g, const char *id) {
 
 const char *rr_audio_graph_listen_bus(unsigned downstream_rate_hz,
                                       const char *requested_mixer) {
-   if (!requested_mixer) return NULL;
+   if (!requested_mixer || !downstream_rate_hz ||
+       (downstream_rate_hz>16000 && downstream_rate_hz!=44100 &&
+        downstream_rate_hz!=48000)) { return NULL; }
    const gboolean hq = downstream_rate_hz > 16000;
    if (hq)
       return strcmp(requested_mixer, "hq.mix") ? NULL : "hq.mix";
@@ -380,6 +382,14 @@ bool rr_audio_graph_snapshot(const rr_audio_graph_t *g, rr_audio_graph_snapshot_
       view->input_policy = n->input_policy;
       view->health = n->health;
       view->route = n->route;
+      /* Keep the old view fields while exposing declared clock domains for
+       * editors. Converters publish their input and downstream rate. */
+      view->rate_hz=n->pcm_input_rate_hz?n->pcm_input_rate_hz:
+                    n->pcm_output_rate_hz;
+      view->resampling=n->pcm_input_rate_hz && n->pcm_output_rate_hz &&
+         n->pcm_input_rate_hz!=n->pcm_output_rate_hz;
+      view->downstream_rate_hz=view->resampling?n->pcm_output_rate_hz:0;
+      view->rate_requested=view->rate_hz!=0;
    }
 
    for (guint i = 0 ; i < g->edges->len ; i++) {
