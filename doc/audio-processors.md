@@ -634,8 +634,11 @@ TX interlocks rather than pretending RF hardware is a client audio bus.
 ## Multiple client sound cards and persistent routing
 
 Config → Audio Devices enumerates real PulseAudio/PipeWire-Pulse sources and sinks
-using native libpulse names. Check one or more devices, then Apply selections,
-Save Config and restart rrclient. A fresh installation (or an older
+using native libpulse names. Check one or more devices, then **Apply selections**.
+The client updates fwdsp and the routing graph immediately and saves to
+client.db; a restart is not needed for the device list. The shared client/server
+device catalog has no fixed device-count limit; actual processes are started
+only when their routes need PCM. A fresh installation (or an older
 configuration with no explicit microphone selection) starts with **no microphone**
 and the **PulseAudio default speaker**. The first explicitly selected microphone
 and speaker retain the compatibility `src.client.dsp0` and `sink.client.dsp0`
@@ -644,6 +647,9 @@ that direction;
 the microphone list also offers **src.pink** and **src.tone** (600 Hz). No
 physical microphone is opened for either synthetic source.
 
+The first selected device in each direction is displayed as the primary
+`src.client.dsp0` or `sink.client.dsp0` block **with its selected device
+name**. These are two of the checked devices, not additional hidden devices.
 Each *additional* selected device receives an independent fwdsp endpoint
 with a stable `src.client.<hash>` or `sink.client.<hash>` routing ID, derived
 from its device name rather than its position in a checklist. Additional
