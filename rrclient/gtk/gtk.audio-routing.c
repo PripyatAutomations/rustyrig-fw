@@ -2377,8 +2377,10 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       if(sscanf(u->id,"proc.utility.%u%c",&slot,&tail)!=1 ||
          !rr_audio_utility_get(slot,&info)) { continue; }
       gboolean numeric=g_str_has_prefix(other->id,"control.");
-      gboolean pcm=rr_audio_graph_pcm_output(other) && other->rate_hz==16000 &&
-         (other->channels==1 || g_str_has_prefix(other->id,"soundboard."));
+      gboolean mixer=info.kind=='M'||info.kind=='T';
+      gboolean pcm=rr_audio_graph_pcm_output(other) &&
+         (mixer ? (other->rate_hz==16000 || other->rate_hz==44100 || other->rate_hz==48000) : other->rate_hz==16000) &&
+         (other->channels==1 || (mixer && other->channels==2) || g_str_has_prefix(other->id,"soundboard."));
       unsigned pin=graph_drag_mixer?(unsigned)graph_drag_channel:0;
       char action=0;
       double px=0.,py=0.;
@@ -2442,7 +2444,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
                origin_node->id+13,NULL,10);
             graph_drag_utility_action='O';
             rr_audio_utility_info_t info;
-            if(graph_drag_channel==1 && rr_audio_utility_get(graph_drag_utility_slot,&info) && info.kind=='D') { graph_drag_utility_action='Q'; }
+            if(graph_drag_channel==1 && rr_audio_utility_get(graph_drag_utility_slot,&info) && (info.kind=='D'||info.kind=='T')) { graph_drag_utility_action='Q'; }
             graph_drag_utility_route=right?'R':'L';
             *source_index=origin;*snap_x=px;*snap_y=py;
             return TRUE;
