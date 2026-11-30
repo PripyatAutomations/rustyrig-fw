@@ -151,6 +151,59 @@ static void drag_block(void) {
    assert(rig->x[SB_GAIN_CODEC]==x+38.);
    assert(rig->y[SB_GAIN_CODEC]==y+33.);
 }
+/* Selection, synchronized movement and panning use only local GTK state.
+ * A graph save still requires the explicit revision-checked Apply action. */
+static void drag_selected_blocks(void) {
+   GdkEventKey select={0};
+   select.state=GDK_CONTROL_MASK;
+   select.keyval=GDK_KEY_a;
+   assert(audio_canvas_key(audio_canvas,&select,NULL));
+   assert(audio_selected_nodes[SB_GAIN_CODEC]);
+   assert(audio_selected_nodes[SB_PLAYBACK]);
+   double x,y,px,py;
+   audio_block_position(0,SB_GAIN_CODEC,&x,&y);
+   audio_block_position(0,SB_PLAYBACK,&px,&py);
+   GdkEventButton press={0};
+   press.type=GDK_BUTTON_PRESS;
+   press.button=GDK_BUTTON_PRIMARY;
+   press.x=(x+60.)*audio_zoom;
+   press.y=(y+70.)*audio_zoom;
+   assert(audio_canvas_press(audio_canvas,&press,NULL));
+   GdkEventMotion motion={0};
+   motion.x=press.x+40.*audio_zoom;
+   motion.y=press.y+28.*audio_zoom;
+   assert(audio_canvas_motion(audio_canvas,&motion,NULL));
+   GdkEventButton release={0};
+   release.button=GDK_BUTTON_PRIMARY;
+   release.x=motion.x;
+   release.y=motion.y;
+   assert(audio_canvas_release(audio_canvas,&release,NULL));
+   double x2,y2,px2,py2;
+   audio_block_position(0,SB_GAIN_CODEC,&x2,&y2);
+   audio_block_position(0,SB_PLAYBACK,&px2,&py2);
+   assert(x2==x+40. && y2==y+28.);
+   assert(px2==px+40. && py2==py+28.);
+   select.state=0;
+   select.keyval=GDK_KEY_Escape;
+   assert(audio_canvas_key(audio_canvas,&select,NULL));
+   assert(!audio_selected_nodes[SB_GAIN_CODEC]);
+   assert(!audio_selected_nodes[SB_PLAYBACK]);
+
+   GdkEventButton pan={0};
+   pan.type=GDK_BUTTON_PRESS;
+   pan.button=GDK_BUTTON_MIDDLE;
+   pan.x_root=100.;
+   pan.y_root=100.;
+   assert(audio_canvas_press(audio_canvas,&pan,NULL));
+   assert(audio_panning);
+   GdkEventMotion pan_motion={0};
+   pan_motion.x_root=80.;
+   pan_motion.y_root=70.;
+   assert(audio_canvas_motion(audio_canvas,&pan_motion,NULL));
+   pan.type=GDK_BUTTON_RELEASE;
+   assert(audio_canvas_release(audio_canvas,&pan,NULL));
+   assert(!audio_panning);
+}
 int main(void) {
    if(!gtk_init_check(NULL,NULL)) {
       puts("SKIP: GTK display unavailable");
@@ -243,6 +296,7 @@ int main(void) {
              sizeof(rig->capture_device));
    audio_dirty=TRUE;
    drag_block();
+   drag_selected_blocks();
    audio_draw(audio_canvas,cr,NULL);
    assert(graph_draw_calls==2 && graph_draw_edges>0);
    allow_confirmation=FALSE;
@@ -274,6 +328,6 @@ int main(void) {
    cairo_destroy(cr);
    cairo_surface_destroy(surface);
    gtk_widget_destroy(window);
-   puts("PASS: auto-loading server PCM patchbay, persisted cables and positions, revision isolation");
+   puts("PASS: auto-loading server PCM patchbay, grouped drag, panning and revision isolation");
    return 0;
 }
