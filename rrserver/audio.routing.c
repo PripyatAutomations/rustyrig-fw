@@ -9,8 +9,9 @@
 #include <rrserver/database.h>
 #endif
 
-static gint remote_enabled=1;
-static gint serial_enabled=1;
+/* One atomic snapshot prevents the PCM callback from observing half an edit. */
+static gint route_flags=3;
+enum { ROUTE_REMOTE=1, ROUTE_SERIAL=2 };
 static const char initial[]=
    "[audio-routing]\n"
    "version=1\n"
@@ -106,15 +107,16 @@ done:
 bool rrserver_audio_routing_apply(const char *text) {
    rrserver_audio_route_t result;
    if(!rrserver_audio_routing_parse(text,&result,NULL,0)) { return false; }
-   g_atomic_int_set(&remote_enabled,result.remote_rx);
-   g_atomic_int_set(&serial_enabled,result.serial_rx);
+   g_atomic_int_set(&route_flags,(result.remote_rx?ROUTE_REMOTE:0) |
+      (result.serial_rx?ROUTE_SERIAL:0));
    return true;
 }
 
 rrserver_audio_route_t rrserver_audio_routing_current(void) {
+   const gint flags=g_atomic_int_get(&route_flags);
    return (rrserver_audio_route_t){
-      .remote_rx=g_atomic_int_get(&remote_enabled)!=0,
-      .serial_rx=g_atomic_int_get(&serial_enabled)!=0
+      .remote_rx=(flags&ROUTE_REMOTE)!=0,
+      .serial_rx=(flags&ROUTE_SERIAL)!=0
    };
 }
 
