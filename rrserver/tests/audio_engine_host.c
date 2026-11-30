@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* The server must use the actual client audio mixer without GTK, a
+ * soundcard, a client connection or any fwdsp worker. */
+#include <rrclient/audio.engine.h>
+#include <assert.h>
+#include <glib.h>
+#include <stdint.h>
+#include <stdio.h>
+
+typedef struct {
+   GMutex mutex;
+   unsigned calls;
+   int peak;
+} output_t;
+static void output(const int16_t *stereo,size_t frames,void *userdata) {
+   output_t *state=userdata;
+   assert(frames==320 && stereo);
+   int maximum=0;
+   for(size_t i=0;i<frames;i++) {
+      int l=stereo[2*i],r=stereo[2*i+1];
+      if(l<0) { l=-l; }
+      if(r<0) { r=-r; }
+      if(l>maximum) { maximum=l; }
+      if(r>maximum) { maximum=r; }
+   }
+   g_mutex_lock(&state->mutex);
+   state->calls++;
+   if(maximum>state->peak) { state->peak=maximum; }
+   g_mutex_unlock(&state->mutex);
+}
+int main(void) {
+   output_t first={0},second={0};
+   g_mutex_init(&first.mutex);
+   g_mutex_init(&second.mutex);
+   rr_audio_engine_t *rig_a=rr_audio_engine_new(output,&first);
+   rr_audio_engine_t *rig_b=rr_audio_engine_new(output,&second);
+   assert(rig_a && rig_b);
+   assert(rr_audio_engine_sample_rate(rig_a)==16000);
+   assert(rr_audio_engine_add_stream(rig_a,"rig.rx"));
+   assert(rr_audio_engine_add_stream(rig_b,"rig.rx"));
+   rr_pcm_stream_format_t format;
+   assert(rr_audio_engine_stream_format(rig_a,"rig.rx",&format));
+   assert(format.sample_rate_hz==16000 && format.channels==1 &&
+          format.format==RR_PCM_S16LE);
+   int16_t samples[320*12];
+   for(size_t i=0;i<G_N_ELEMENTS(samples);i++) { samples[i]=6000; }
+   assert(rr_audio_engine_start(rig_a) && rr_audio_engine_start(rig_b));
+   assert(rr_audio_engine_push(rig_a,"rig.rx",samples,G_N_ELEMENTS(samples)));
+   /* The second rig has no incoming PCM: it must never receive rig A. */
+   g_usleep(260000);
+   g_mutex_lock(&first.mutex);
+   assert(first.calls>0 && first.peak>0);
+   g_mutex_unlock(&first.mutex);
+   g_mutex_lock(&second.mutex);
+   assert(second.calls==0);
+   g_mutex_unlock(&second.mutex);
+   rr_audio_engine_free(rig_a);
+   rr_audio_engine_free(rig_b);
+   g_mutex_clear(&first.mutex);
+   g_mutex_clear(&second.mutex);
+   puts("PASS: headless shared per-rig audio engine; independent PCM streams");
+   return 0;
+}
