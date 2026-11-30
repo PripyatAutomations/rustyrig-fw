@@ -152,8 +152,12 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
       for(unsigned codec=0;codec<2;codec++) {
          const unsigned slot=2u*i+codec;
          const gboolean encode=codec==0;
-         codec_ids[slot]=g_strdup_printf("%s.%s.codec",rig_view->id,
-                                         encode?"tx":"rx");
+         char codec_id[128];
+         if(!rr_audio_route_codec_id(rig_view->id,encode,
+                                     codec_id,sizeof(codec_id))) {
+            continue;
+         }
+         codec_ids[slot]=g_strdup(codec_id);
          rr_audio_route_port_descriptor_t descriptor;
          if(!rr_audio_route_codec_port_at(codec_ids[slot],encode,&descriptor)) {
             continue;
