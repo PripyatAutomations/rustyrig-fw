@@ -347,8 +347,8 @@ static gboolean audio_result(dict *row,const char *profile) {
    gtk_label_set_text(GTK_LABEL(audio_revision_label),label);
    g_free(label);
    gtk_label_set_text(GTK_LABEL(audio_status),
-      audio_editable?"Server routing graph loaded and running":
-         "Server routing graph loaded read-only");
+      audio_editable?"RX fan-out policy active; general codec/device graph remains inventory-only":
+         "RX fan-out policy loaded read-only");
    return TRUE;
 }
 
@@ -652,7 +652,7 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_box_pack_start(GTK_BOX(page),row,FALSE,FALSE,0);
    /* Server-owned control graph is rendered independently of the local
     * client evaluator. Changes appear in this preview before Save to Server. */
-   GtkWidget *control_frame=gtk_frame_new("Server control routing — staged preview");
+   GtkWidget *control_frame=gtk_frame_new("General control routing — server snapshot preview (not executing)");
    GtkWidget *control_scroll=gtk_scrolled_window_new(NULL,NULL);
    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(control_scroll),
                                   GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
@@ -663,13 +663,13 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_container_add(GTK_CONTAINER(control_frame),control_scroll);
    gtk_box_pack_start(GTK_BOX(page),control_frame,FALSE,FALSE,0);
    g_signal_connect(control_preview,"draw",G_CALLBACK(control_preview_draw),NULL);
-   GtkWidget *audio_frame=gtk_frame_new("Server audio routing — RX path and device inventory");
+   GtkWidget *audio_frame=gtk_frame_new("Server audio — active RX policy and endpoint inventory");
    GtkWidget *audio_box=gtk_box_new(GTK_ORIENTATION_VERTICAL,5);
    gtk_container_set_border_width(GTK_CONTAINER(audio_box),8);
    gtk_container_add(GTK_CONTAINER(audio_frame),audio_box);
    GtkWidget *audio_controls=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
    GtkWidget *audio_refresh_button=gtk_button_new_with_label("Refresh Audio");
-   audio_save_button=gtk_button_new_with_label("Save Audio to Server");
+   audio_save_button=gtk_button_new_with_label("Apply RX Routing");
    audio_remote_check=gtk_check_button_new_with_label("Rig RX → remote listeners");
    audio_serial_check=gtk_check_button_new_with_label("Rig RX → serial decoders");
    audio_remote_gain=gtk_spin_button_new_with_range(0.,200.,5.);
