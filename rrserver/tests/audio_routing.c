@@ -19,6 +19,11 @@ static void live_per_rig_routes(void) {
    rig->state.talkback_to_serial=true;
    rig->state.capture_monitor=true;
    rig->state.aux_to_playback=true;
+   rr_audio_route_modem_t *worker=rr_audio_route_document_modem(
+      doc,first,"test-fwdsp",true);
+   assert(worker);
+   worker->network=false;
+   worker->playback=true;
    rig->state.serial_gain_percent=145;
    snprintf(rig->capture_device,sizeof(rig->capture_device),
             "alsa_input.rig0");
@@ -37,6 +42,9 @@ static void live_per_rig_routes(void) {
    assert(parsed->rigs[0].state.talkback_to_serial);
    assert(parsed->rigs[0].state.capture_monitor);
    assert(parsed->rigs[0].state.aux_to_playback);
+   assert(parsed->modem_count==1);
+   assert(!strcmp(parsed->modems[0].name,"test-fwdsp"));
+   assert(!parsed->modems[0].network && parsed->modems[0].playback);
    assert(rrserver_audio_routing_needs_engine(text));
    assert(parsed->rigs[0].placed[0] && parsed->rigs[0].x[0]==271.5);
    assert(!strcmp(parsed->rigs[0].capture_device,"alsa_input.rig0"));
@@ -59,12 +67,30 @@ static void live_per_rig_routes(void) {
    assert(rrserver_audio_routing_plan_rig(first,&playback_routes));
    assert(rr_audio_route_matrix_connected(&playback_routes,
       RR_AUDIO_ROUTE_SOURCE_AUX_PCM,RR_AUDIO_ROUTE_SINK_PLAYBACK));
+   assert(rrserver_audio_routing_plan_modem(first,"test-fwdsp",
+                                            &playback_routes));
+   assert(!rr_audio_route_matrix_connected(&playback_routes,
+      RR_AUDIO_ROUTE_SOURCE_AUX_PCM,RR_AUDIO_ROUTE_SINK_TRANSPORT));
+   assert(rr_audio_route_matrix_connected(&playback_routes,
+      RR_AUDIO_ROUTE_SOURCE_AUX_PCM,RR_AUDIO_ROUTE_SINK_PLAYBACK));
+   assert(rrserver_audio_routing_plan_modem(first,"other-worker",
+                                            &playback_routes));
    actual=rrserver_audio_routing_current_rig(second);
    assert(actual.capture_to_rx && actual.remote_rx && actual.tx_playback);
    assert(!actual.aux_to_playback);
    char *snapshot=rrserver_audio_routing_snapshot();
    assert(snapshot && strstr(snapshot,first));
    g_free(snapshot);
+   /* A per-worker network feedback loop must fail the same validation
+    * as a rig-wide loop, without replacing the last known good graph. */
+   parsed->modems[0].network=true;
+   char *worker_cycle=rr_audio_route_document_format(parsed);
+   assert(worker_cycle);
+   assert(!rrserver_audio_routing_document_validate(
+      worker_cycle,error,sizeof(error)));
+   assert(!rrserver_audio_routing_apply(worker_cycle));
+   g_free(worker_cycle);
+   parsed->modems[0].network=false;
    /* Unknown or dangerous edge keys must not be accepted or take effect. */
    char *invalid=g_strconcat(text,"\n[rig.",second,
       "]\nrig.rx -> rig.tx=true\n",NULL);
