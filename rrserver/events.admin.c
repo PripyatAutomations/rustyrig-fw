@@ -155,6 +155,12 @@ static void admin_pa_card(pa_context *ctx,const pa_card_info *info,
    dict_add(row,"description",description?description:info->name);
    dict_add(row,"active_profile",info->active_profile?
       info->active_profile->name:"");
+   bool selected=false;
+   char saved_profile[256];
+   rrserver_audio_card_get(info->name,&selected,saved_profile,
+                           sizeof(saved_profile));
+   dict_add(row,"selected",selected?"true":"false");
+   dict_add(row,"saved_profile",saved_profile);
    if(rrserver_admin_send(scan->client,"audio-devices","row",row)) {
       scan->count++;
    }
@@ -2059,6 +2065,48 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
    const char *admin_data = dict_get(request, "talk.data", "");
    if (!strcmp(admin_data,"audio-devices") || !strcmp(action,"audio-devices-list")) {
       admin_audio_devices_list(client);
+      dict_free(request);
+      return;
+   }
+   if(!strcmp(action,"audio-card-configure")) {
+      /* A discovered card is node-local configuration, not a stream.
+       * Only owners can persist an activation/profile choice, and neither
+       * discovery nor selection grants room/media access. */
+      if(!admin_actor_has_priv(client,"owner|superadmin")) {
+         ws_send_error(client,"Owner privilege required for audio card configuration");
+      } else if(whos_talking()) {
+         ws_send_error(client,"Release PTT before changing audio card configuration");
+      } else {
+         const char *name=dict_get(request,"talk.target","");
+         const char *setting=dict_get(request,"talk.data","");
+         const char *separator=strchr(setting,'|');
+         gboolean valid=separator && separator==setting+1 &&
+            (setting[0]=='0' || setting[0]=='1');
+         if(!valid ||
+            !rrserver_audio_card_set(name,setting[0]=='1',
+                                     separator+1)) {
+            ws_send_error(client,"Invalid audio card selection or database save failed");
+         } else {
+            dict *updated=dict_new();
+            if(updated) {
+               dict_add(updated,"name",name);
+               dict_add(updated,"selected",
+                  setting[0]=='1'?"true":"false");
+               dict_add(updated,"profile",separator+1);
+               dict_add(updated,"restart_required","true");
+               rrserver_admin_send(client,"audio-devices",
+                                    "configured",updated);
+               dict_free(updated);
+            }
+            char *detail=g_strdup_printf("card=%s selected=%d profile=%s",
+               name,setting[0]=='1',separator+1);
+            if(detail) {
+               db_add_audit_event(masterdb,client->chatname,
+                                  "audio.card.configure",detail);
+               g_free(detail);
+            }
+         }
+      }
       dict_free(request);
       return;
    }
