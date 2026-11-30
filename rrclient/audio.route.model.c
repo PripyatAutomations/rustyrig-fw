@@ -19,6 +19,40 @@ static const rr_audio_route_port_descriptor_t ports[]={
    {"remote.rx","encoder-output","IN","PCM",RR_AUDIO_ROUTE_PORT_PCM,false,1,0,false,0,0,0,false},
    {"serial.rx","decoder-input","IN","PCM",RR_AUDIO_ROUTE_PORT_PCM,false,1,0,false,0,0,0,false}
 };
+/* Rig descriptors are shared by server, client and future script bindings.
+ * No server hardware state, PTT authority or GUI linkage is stored here. */
+unsigned rr_audio_route_rig_port_count(bool has_rx,bool has_tx) {
+   return 4u+(has_rx?1u:0u)+(has_tx?1u:0u);
+}
+bool rr_audio_route_rig_port_at(const char *rig_id,unsigned index,
+                                bool has_rx,bool has_tx,
+                                rr_audio_route_port_descriptor_t *out) {
+   if(!rig_id || !*rig_id || !out) { return false; }
+   static const rr_audio_route_port_descriptor_t capability[]={
+      {NULL,"rig","PTT","bool",RR_AUDIO_ROUTE_PORT_BOOLEAN,false,1,0,
+         true,0,1,0,false},
+      {NULL,"rig","COS","bool",RR_AUDIO_ROUTE_PORT_BOOLEAN,true,1,0,
+         true,0,1,0,false},
+      {NULL,"rig","FREQ","Hz",RR_AUDIO_ROUTE_PORT_NUMBER,false,1,0,
+         true,0,6000000000.,0,false},
+      {NULL,"rig","MODE","mode",RR_AUDIO_ROUTE_PORT_NUMBER,false,1,0,
+         false,0,0,0,false},
+      {NULL,"rig","RX_PCM","PCM",RR_AUDIO_ROUTE_PORT_PCM,true,1,0,
+         false,0,0,0,false},
+      {NULL,"rig","TX_PCM","PCM",RR_AUDIO_ROUTE_PORT_PCM,false,1,0,
+         false,0,0,0,false}
+   };
+   unsigned pick=index;
+   if(index>=4) {
+      if(has_rx && index==4) { pick=4; }
+      else if(has_tx && index==4+(has_rx?1u:0u)) { pick=5; }
+      else { return false; }
+   }
+   if(pick>=G_N_ELEMENTS(capability)) { return false; }
+   *out=capability[pick];
+   out->block_id=rig_id;
+   return true;
+}
 bool rr_audio_route_topology(const rr_audio_route_state_t *state,
                              rr_audio_route_topology_t *out) {
    if(!state || !out || state->remote_gain_percent>200 ||

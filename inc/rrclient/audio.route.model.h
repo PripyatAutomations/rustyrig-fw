@@ -32,6 +32,13 @@ bool rr_audio_route_format(const rr_audio_route_state_t *state,
 unsigned rr_audio_route_port_count(void);
 bool rr_audio_route_port_at(unsigned index,const rr_audio_route_state_t *state,
                             rr_audio_route_port_descriptor_t *out);
+/* A rig exists on the server, never inside a normal local client graph.
+ * These are descriptive capabilities; only explicitly wired PCM routes run.
+ * The host supplies stable rig UUID/alias and configured endpoint presence. */
+unsigned rr_audio_route_rig_port_count(bool has_rx,bool has_tx);
+bool rr_audio_route_rig_port_at(const char *rig_id,unsigned index,
+                                bool has_rx,bool has_tx,
+                                rr_audio_route_port_descriptor_t *out);
 const void *rr_audio_route_pcm_gain(const void *pcm,size_t bytes,
                                     unsigned gain_percent);
 /* The same bounded topology feeds rrserver's remote catalog and any GTK/TUI

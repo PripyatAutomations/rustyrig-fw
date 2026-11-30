@@ -1441,6 +1441,47 @@ static void handle_script_admin(rrconn_t *client,dict *request,const char *actio
 /* Server Routing v1 stores a revisioned, validated graph configuration.
  * The configuration is intentionally INERT: no script, audio patch or PTT
  * output is applied by receiving, editing or saving a workspace snapshot. */
+typedef struct {
+   rrconn_t *client;
+} rr_server_rig_catalog_t;
+static bool rr_server_audio_rig_describe(rr_server_rig_t *radio,void *userdata) {
+   rr_server_rig_catalog_t *ctx=userdata;
+   const char *id=rr_server_rig_id(radio);
+   const char *alias=rr_rig_registry_alias(rig.rigs,radio);
+   if(!id || !*id || !alias) { return false; }
+   const char *source=rr_rig_config_get(alias,"audio.source");
+   const char *sink=rr_rig_config_get(alias,"audio.sink");
+   bool rx=!source || g_ascii_strcasecmp(source,"none")!=0;
+   bool tx=!sink || g_ascii_strcasecmp(sink,"none")!=0;
+   dict *item=dict_new();
+   if(!item) { return true; }
+   dict_add(item,"id",id);
+   dict_add(item,"alias",alias);
+   dict_add(item,"kind","rig");
+   dict_add(item,"rx_configured",rx?"true":"false");
+   dict_add(item,"tx_configured",tx?"true":"false");
+   rrserver_admin_send(ctx->client,"server-audio-routing","rig",item);
+   dict_free(item);
+   for(unsigned i=0;i<rr_audio_route_rig_port_count(rx,tx);i++) {
+      rr_audio_route_port_descriptor_t port;
+      if(!rr_audio_route_rig_port_at(id,i,rx,tx,&port)) { continue; }
+      dict *row=dict_new();
+      if(!row) { return true; }
+      dict_add(row,"block",id);
+      dict_add(row,"kind","rig");
+      dict_add(row,"port",port.pin_id);
+      dict_add(row,"unit",port.unit);
+      dict_add(row,"signal",port.signal==RR_AUDIO_ROUTE_PORT_PCM?"pcm":
+         port.signal==RR_AUDIO_ROUTE_PORT_BOOLEAN?"boolean":"number");
+      dict_add(row,"direction",port.output?"out":"in");
+      char count[16];g_snprintf(count,sizeof(count),"%u",port.multiplicity);
+      dict_add(row,"multiplicity",count);
+      dict_add(row,"valid","false");
+      rrserver_admin_send(ctx->client,"server-audio-routing","port",row);
+      dict_free(row);
+   }
+   return false;
+}
 static void admin_routing_config(rrconn_t *client,dict *request,const char *action) {
    const gboolean audio=!strncmp(action,"audio-routing-",14);
    const gboolean write=!strcmp(action,"routing-put") ||
@@ -1560,6 +1601,8 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
       dict_free(row);
    }
    if(audio) {
+      rr_server_rig_catalog_t rig_catalog={.client=client};
+      rr_rig_registry_foreach(rig.rigs,rr_server_audio_rig_describe,&rig_catalog);
       /* Descriptors come from the executable server model. Client frontends
        * display them but do not invent capabilities or control semantics. */
       for(unsigned i=0;i<rrserver_audio_routing_port_count();i++) {
