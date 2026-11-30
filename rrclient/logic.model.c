@@ -296,11 +296,8 @@ static void restore_model(const gchar *saved) {
          if (constant || timer) {
             rr_control_graph_source_set(rr_logic_model,name,true,constant && level);
          }
-         /* Relative timers require an explicit new Start after restart;
-          * scheduled/repeating timers may be rearmed on graph load. */
-         if(timer && b->timer_mode>=2) {
-            rr_logic_timer_start(name);
-         }
+         /* Timer sources are armed only after the full graph has passed
+          * validation and its replacement transaction has committed. */
       }
       g_free(name);g_free(kind);g_free(xs);g_free(ys);
    }
@@ -326,6 +323,14 @@ static void restore_model(const gchar *saved) {
    }
 done:
    g_key_file_unref(k);
+}
+static void logic_timers_arm_persistent(void) {
+   for(unsigned i=0;i<rr_logic_block_count;i++) {
+      gate_view_t *b=&rr_logic_blocks[i];
+      if(b->timer && b->timer_mode>=2) {
+         rr_logic_timer_start(b->id);
+      }
+   }
 }
 static void register_baseline_sources(rr_control_graph_t *graph) {
    for (unsigned i = 0; i < RR_SERCOM_VRIG_MAX; i++) {
@@ -397,7 +402,10 @@ void rr_logic_model_init(void) {
    if (!rr_logic_model) { return; }
    register_baseline_sources(rr_logic_model);
    gchar *saved=rrclient_database_setting_get(LOGIC_STORE);
-   if (saved && rr_control_graph_text_validate(saved,NULL)) { restore_model(saved); }
+   if (saved && rr_control_graph_text_validate(saved,NULL)) {
+      restore_model(saved);
+      logic_timers_arm_persistent();
+   }
    g_free(saved);
    migrate_legacy_onair();
 }
@@ -597,7 +605,13 @@ gboolean rr_logic_import(const char *serialized) {
    restore_model(serialized);
    gboolean ok=rr_logic_block_count==expected_blocks && rr_logic_wire_count==expected_wires;
    if(ok) {
+      for(unsigned i=0;i<previous_blocks;i++) {
+         if(old_blocks[i].timer) {
+            logic_timer_cancel_sources(&old_blocks[i]);
+         }
+      }
       rr_control_graph_free(old);
+      logic_timers_arm_persistent();
       rrclient_database_setting_set(LOGIC_STORE,serialized);
    } else {
       rr_control_graph_free(rr_logic_model);
