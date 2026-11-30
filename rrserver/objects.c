@@ -935,6 +935,49 @@ typedef struct {
    object_send_t *ctx;
    const char *graph_id;
 } rr_audio_inventory_rig_ctx_t;
+static void inventory_audio_descriptor_pin(rr_audio_inventory_rig_ctx_t *ctx,
+                                          const char *parent,
+                                          const rr_audio_route_port_descriptor_t *port) {
+   char label[110];
+   g_snprintf(label,sizeof(label),"%s (%s %s)",
+      port->pin_id,port->output?"out":"in",
+      port->signal==RR_AUDIO_ROUTE_PORT_PCM?"PCM":
+      port->signal==RR_AUDIO_ROUTE_PORT_BOOLEAN?"Boolean":"Numeric");
+   dict *pin=rr_inventory_row(ctx->ctx->request,3,"audio-pin",label,NULL);
+   if(!pin) { return; }
+   dict_add(pin,"inventory.parent",parent);
+   dict_add(pin,"inventory.access","read-only");
+   dict_add(pin,"inventory.service",port->pin_id);
+   char description[120];
+   if(port->signal==RR_AUDIO_ROUTE_PORT_PCM) {
+      g_snprintf(description,sizeof(description),
+         "PCM %u Hz; processing and hardware authorization remain server-owned",
+         port->rate_hz);
+   } else {
+      g_strlcpy(description,
+         "Control capability; PTT arbitration is enforced separately",
+         sizeof(description));
+   }
+   dict_add(pin,"inventory.description",description);
+   rr_inventory_send(ctx->ctx->client,pin);
+}
+static void inventory_audio_endpoint(rr_audio_inventory_rig_ctx_t *ctx,
+                                     const rr_audio_route_port_descriptor_t *port,
+                                     const char *label,const char *state) {
+   char block_id[384];
+   g_snprintf(block_id,sizeof(block_id),"%s:%s",ctx->graph_id,port->block_id);
+   dict *block=rr_inventory_row(ctx->ctx->request,2,"audio-block",
+                                label,block_id);
+   if(block) {
+      dict_add(block,"inventory.parent",ctx->graph_id);
+      dict_add(block,"inventory.service",port->block_id);
+      dict_add(block,"inventory.access","read-only");
+      dict_add(block,"inventory.state",state);
+      dict_add(block,"inventory.description",port->kind);
+      rr_inventory_send(ctx->ctx->client,block);
+   }
+   inventory_audio_descriptor_pin(ctx,block_id,port);
+}
 static bool inventory_audio_rig(rr_server_rig_t *radio,void *userdata) {
    rr_audio_inventory_rig_ctx_t *ctx=userdata;
    const char *uuid=rr_server_rig_id(radio);
@@ -962,32 +1005,33 @@ static bool inventory_audio_rig(rr_server_rig_t *radio,void *userdata) {
          "Server-owned rig endpoint; control pins are descriptive, not wired");
       rr_inventory_send(ctx->ctx->client,block);
    }
-   for(unsigned i=0;i<rr_audio_route_rig_port_count(rx_enabled,tx_enabled);i++) {
+   for(unsigned i=0;i<rr_audio_route_rig_control_port_count();i++) {
       rr_audio_route_port_descriptor_t port;
-      if(!rr_audio_route_rig_port_at_rate(uuid,i,rx_enabled,tx_enabled,rate,&port)) {
-         continue;
+      if(rr_audio_route_rig_port_at_rate(uuid,i,rx_enabled,tx_enabled,
+                                        rate,&port)) {
+         inventory_audio_descriptor_pin(ctx,block_id,&port);
       }
-      char label[110];
-      g_snprintf(label,sizeof(label),"%s (%s %s)",
-                 port.pin_id,port.output?"out":"in",
-                 port.signal==RR_AUDIO_ROUTE_PORT_PCM?"PCM":
-                 port.signal==RR_AUDIO_ROUTE_PORT_BOOLEAN?"Boolean":"Numeric");
-      dict *pin=rr_inventory_row(ctx->ctx->request,3,"audio-pin",label,NULL);
-      if(!pin) { continue; }
-      dict_add(pin,"inventory.parent",block_id);
-      dict_add(pin,"inventory.access","read-only");
-      dict_add(pin,"inventory.service",port.pin_id);
-      char description[120];
-      if(port.signal==RR_AUDIO_ROUTE_PORT_PCM) {
-         g_snprintf(description,sizeof(description),
-            "PCM %u Hz; TX/PTT connections require separate authorization",
-            port.rate_hz);
-      } else {
-         g_strlcpy(description,
-            "Control capability; PTT arbitration not yet enabled",sizeof(description));
-      }
-      dict_add(pin,"inventory.description",description);
-      rr_inventory_send(ctx->ctx->client,pin);
+   }
+   for(unsigned codec=0;codec<2;codec++) {
+      const bool encode=codec==0;
+      char codec_id[128],label[128];
+      rr_audio_route_port_descriptor_t port;
+      if(!rr_audio_route_codec_id(uuid,encode,codec_id,sizeof(codec_id)) ||
+         !rr_audio_route_codec_port_at(codec_id,encode,&port)) { continue; }
+      g_snprintf(label,sizeof(label),"%s %s",alias,
+                 encode?"fwdsp encoder fan-out":"fwdsp decoder input");
+      inventory_audio_endpoint(ctx,&port,label,"registered");
+   }
+   for(unsigned device=0;device<2;device++) {
+      const bool capture=device==0;
+      char device_id[128],label[128];
+      rr_audio_route_port_descriptor_t port;
+      if(!rr_audio_route_device_id(uuid,capture,device_id,sizeof(device_id)) ||
+         !rr_audio_route_device_port_at(device_id,capture,rate,&port)) { continue; }
+      g_snprintf(label,sizeof(label),"%s audio %s",alias,
+                 capture?"capture":"playback");
+      inventory_audio_endpoint(ctx,&port,label,
+                               (capture?rx_enabled:tx_enabled)?"configured":"disabled");
    }
    return false;
 }
@@ -1002,7 +1046,7 @@ static void inventory_audio_patchbay(object_send_t *ctx) {
       dict_add(graph,"inventory.parent",site);
       dict_add(graph,"inventory.access","read-only");
       dict_add(graph,"inventory.description",
-               "Server-owned RX routing; editing requires owner or superadmin");
+               "Server routing inventory; editing requires owner or superadmin");
       rr_inventory_send(ctx->client,graph);
    }
    rr_audio_inventory_rig_ctx_t rigs={.ctx=ctx,.graph_id=graph_id};
