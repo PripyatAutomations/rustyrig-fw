@@ -86,7 +86,7 @@ static const server_block_spec_t server_specs[SB_COUNT]={
    {"gain.codec","Remote RX gain",800.,25.,RR_GTK_GRAPH_IO_BOTH},
    {"transport","Network transport",990.,25.,RR_GTK_GRAPH_IO_BOTH},
    {"gain.serial","Modem audio gain",800.,168.,RR_GTK_GRAPH_IO_BOTH},
-   {"modem.audio","Virtual modem — Audio In",990.,168.,RR_GTK_GRAPH_IO_SINK},
+   {"modem.audio","Modem audio",990.,168.,RR_GTK_GRAPH_IO_BOTH},
    {"reserved","Reserved layout",40.,387.,RR_GTK_GRAPH_IO_SOURCE},
    {"mix.tx.16","TX 16k mixer",230.,387.,RR_GTK_GRAPH_IO_BOTH},
    {"src.tx","16k → HQ SRC",420.,387.,RR_GTK_GRAPH_IO_BOTH},
@@ -331,6 +331,24 @@ static void server_audio_view_build(server_audio_view_t *v) {
                                         endpoint,sizeof(endpoint))) {
                v->ids[n]=g_strdup(endpoint);
             }
+         } else if(slot==SB_SERIAL) {
+            /* Identical audio pin descriptor as any other processor.
+             * The modem's byte/control/PTT ports belong to other types.
+             * No implicit link exists between its PCM IN and PCM OUT. */
+            for(unsigned direction=0;direction<2;direction++) {
+               rr_audio_route_port_descriptor_t port;
+               if(!rr_audio_route_pcm_endpoint_port(v->ids[n],16000,
+                                                     direction!=0,&port)) {
+                  continue;
+               }
+               pins[node->port_count++]=(rr_gtk_graph_port_t){
+                  .name=port.pin_id,
+                  .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+                  .output=port.output,
+                  .x=port.output?145.6:14.4,
+                  .y=56.
+               };
+            }
          } else if(slot==SB_TX_CODEC) {
             char endpoint[128];
             if(rr_audio_route_transport_id(rig->id,endpoint,sizeof(endpoint))) {
@@ -364,7 +382,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
                "fwdsp codec chain · decoded talkback fan-out %s",
                state.talkback_to_codec?"ON":"OFF");
          } else if(slot==SB_SERIAL) {
-            v->details[n]=g_strdup("16 kHz PCM only · requires a configured virtual modem");
+            v->details[n]=g_strdup("16 kHz PCM in/out · output needs an active modem worker");
          } else {
             v->details[n]=g_strdup("Shared PCM engine");
          }
