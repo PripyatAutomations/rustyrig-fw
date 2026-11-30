@@ -11,7 +11,7 @@ if ! pkg-config --exists gtk+-3.0 librustyaxe librrprotocol; then
 fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-${CC:-cc} -std=gnu23 -DUSE_GTK=1 -Wno-deprecated-declarations \
+${CC:-cc} -std=gnu2x -DUSE_GTK=1 -Wno-deprecated-declarations \
    -I. -Iinc -Ibuild/${PROFILE:-radio} \
    -ffunction-sections -fdata-sections \
    $(pkg-config --cflags gtk+-3.0 librustyaxe librrprotocol) \

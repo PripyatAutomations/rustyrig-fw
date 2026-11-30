@@ -40,6 +40,20 @@ static void reply(const char *profile,const char *revision,gboolean writable,
    assert(gtk_server_routing_result("server-routing","snapshot",row,profile));
    dict_free(row);
 }
+static void audio_reply(const char *profile,const char *revision,
+                        gboolean writable,gboolean remote,gboolean serial) {
+   dict *row=dict_new();
+   char data[256];
+   g_snprintf(data,sizeof(data),
+      "[audio-routing]\nversion=1\n"
+      "rig.rx -> remote.rx=%s\nrig.rx -> serial.rx=%s\n",
+      remote?"true":"false",serial?"true":"false");
+   dict_add(row,"revision",revision);
+   dict_add(row,"writable",writable?"true":"false");
+   dict_add(row,"data",data);
+   assert(gtk_server_routing_result("server-audio-routing","snapshot",row,profile));
+   dict_free(row);
+}
 static void choose(const char *name) {
    gtk_entry_set_text(GTK_ENTRY(gtk_bin_get_child(GTK_BIN(server_entry))),name);
    /* Exercise the real editable-combo changed signal; do not call handler. */
@@ -57,9 +71,34 @@ int main(void) {
    GtkWidget *page=gtk_server_routing_page();
    assert(page && save_button && !gtk_widget_get_sensitive(save_button));
    assert(!strcmp(selected(),"node-a"));
+   assert(audio_remote_check && audio_serial_check && audio_save_button);
+   assert(!audio_loaded && !gtk_widget_get_sensitive(audio_save_button));
+   audio_fetch(NULL,NULL);
+   assert(requests==1 && !strcmp(last_action,"audio-routing-get"));
+   audio_reply("node-b","2",TRUE,FALSE,FALSE);
+   assert(!audio_loaded);
+   audio_reply("node-a","3",TRUE,TRUE,FALSE);
+   assert(audio_loaded && audio_editable && audio_revision==3);
+   assert(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(audio_remote_check)));
+   assert(!gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(audio_serial_check)));
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(audio_serial_check),TRUE);
+   audio_save(NULL,NULL);
+   assert(requests==2 && !strcmp(last_action,"audio-routing-put"));
+   choose("node-b");
+   assert(!audio_loaded && !gtk_widget_get_sensitive(audio_save_button));
+   audio_reply("node-a","4",TRUE,TRUE,TRUE);
+   assert(!audio_loaded);
+   audio_fetch(NULL,NULL);
+   assert(requests==3 && !strcmp(last_profile,"node-b"));
+   audio_reply("node-b","5",FALSE,FALSE,TRUE);
+   assert(audio_loaded && !audio_editable);
+   assert(!gtk_widget_get_sensitive(audio_save_button));
+   audio_save(NULL,NULL);
+   assert(requests==3);
+   choose("node-a");
 
    fetch(NULL,NULL);
-   assert(requests==1 && !strcmp(last_profile,"node-a") &&
+   assert(requests==4 && !strcmp(last_profile,"node-a") &&
           !strcmp(last_action,"routing-get"));
    reply("node-a","7",TRUE,"first");
    assert(loaded && may_edit && current_revision==7);
@@ -73,7 +112,7 @@ int main(void) {
    assert(!loaded && !gtk_widget_get_sensitive(save_button));
    check_text("first");
    fetch(NULL,NULL);
-   assert(requests==2 && !strcmp(last_profile,"node-b"));
+   assert(requests==5 && !strcmp(last_profile,"node-b"));
    reply("node-a","9",TRUE,"stale");
    assert(!loaded);
    reply("node-b","10",FALSE,"readonly");
@@ -82,13 +121,13 @@ int main(void) {
    check_text("readonly");
 
    store(NULL,NULL);
-   assert(requests==2); /* read-only server cannot be saved */
+   assert(requests==5); /* read-only server cannot be saved */
    choose("node-a");
    reply("node-b","11",TRUE,"stale");
    assert(!loaded);
    allow_requests=FALSE;
    fetch(NULL,NULL);
-   assert(requests==3 && !*requested_profile);
+   assert(requests==6 && !*requested_profile);
    reply("node-a","12",TRUE,"stale");
    assert(!loaded);
    allow_requests=TRUE;
@@ -96,7 +135,7 @@ int main(void) {
    reply("node-a","13",TRUE,"final");
    assert(loaded && may_edit && current_revision==13);
    store(NULL,NULL);
-   assert(requests==5 && !strcmp(last_action,"routing-put") &&
+   assert(requests==8 && !strcmp(last_action,"routing-put") &&
           !strcmp(last_profile,"node-a"));
    gtk_widget_destroy(page);
    puts("PASS: server Routing selection, stale replies, read-only and rejected refresh");

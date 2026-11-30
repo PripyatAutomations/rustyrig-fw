@@ -1,8 +1,12 @@
 rustyrig-fw (1.0.6) testing; urgency=medium
 
   * Prepare rustyrig-fw 1.0.6 release.
+  * Introduce a server-owned, revisioned RX PCM patchbay, controlled remotely
+    from Srv Routing. Persist server routes in SQLite and restore on startup.
+    Keep PTT/TX routes outside the remote audio graph until authorization,
+    topology validation and safety arbitration are implemented.
 
- -- Pripyat Automations <dangerousdevices@istabpeople.com>  Sun, 29 Nov 2026 20:51:00 -0500
+ -- Pripyat Automations <dangerousdevices@istabpeople.com>  Mon, 30 Nov 2026 05:11:00 -0500
 
 rustyrig-fw (1.0.5) testing; urgency=medium
 
