@@ -992,6 +992,27 @@ static void inventory_audio_patchbay(object_send_t *ctx) {
          rr_inventory_send(ctx->client,pin);
       }
    }
+   /* Cables are derived from the same executable graph as the GTK canvas.
+    * Publish their stable endpoints, not a second hard-coded route list. */
+   for(unsigned e=0;e<topology.edge_count;e++) {
+      const rr_audio_route_edge_t *edge=&topology.edges[e];
+      if(edge->src>=topology.node_count || edge->dst>=topology.node_count) {
+         continue;
+      }
+      const char *source=topology.nodes[edge->src].id;
+      const char *sink=topology.nodes[edge->dst].id;
+      char name[180];
+      g_snprintf(name,sizeof(name),"%s.OUT → %s.IN",source,sink);
+      dict *wire=rr_inventory_row(ctx->request,2,"audio-cable",name,NULL);
+      if(!wire) { continue; }
+      dict_add(wire,"inventory.parent",graph_id);
+      dict_add(wire,"inventory.access","read-only");
+      dict_add(wire,"inventory.service","PCM");
+      dict_add(wire,"inventory.state","connected");
+      dict_add(wire,"inventory.description",
+               "Live server-owned RX PCM cable");
+      rr_inventory_send(ctx->client,wire);
+   }
 }
 static void inventory_pipeline_workers(object_send_t *ctx) {
    const char *site=rr_rig_registry_node(rig.rigs);
