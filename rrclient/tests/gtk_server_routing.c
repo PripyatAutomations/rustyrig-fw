@@ -174,6 +174,17 @@ int main(void) {
    audio_draw(audio_canvas,cr,NULL);
    assert(graph_draw_calls==1 && graph_draw_nodes==SB_COUNT);
    assert(graph_draw_edges>0);
+   server_audio_view_t view;
+   server_audio_view_build(&view);
+   const rr_gtk_graph_node_t *modem=&view.nodes[SB_SERIAL];
+   assert(modem->port_count==2);
+   assert(!strcmp(modem->ports[0].name,"PCM_IN"));
+   assert(!modem->ports[0].output);
+   assert(!strcmp(modem->ports[1].name,"PCM_OUT"));
+   assert(modem->ports[1].output);
+   assert(modem->ports[0].signal==RR_GTK_GRAPH_SIGNAL_AUDIO);
+   assert(modem->ports[1].signal==RR_GTK_GRAPH_SIGNAL_AUDIO);
+   server_audio_view_clear(&view);
    drag_wire(SB_RX_16,SB_GAIN_SERIAL,FALSE,FALSE);
    rr_audio_route_rig_t *rig=audio_edit_override(
       "a1234567-1234-1234-1234-123456789abc");
