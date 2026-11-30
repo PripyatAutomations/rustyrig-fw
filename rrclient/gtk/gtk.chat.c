@@ -1,3 +1,4 @@
+#include "gtk.toolbar-icons.h"
 #include <rrclient/gtk/gtk.audio-routing.h>
 #include "gtk.chat-context.h"
 #include "gtk.clock.h"
@@ -3084,7 +3085,7 @@ bool chat_init(void) {
    gtk_label_set_max_width_chars(GTK_LABEL(status_network_label), 33);
    gtk_label_set_xalign(GTK_LABEL(status_network_label), 1.0);
    /* Volume lives immediately left of the clock; toggles the floating panel without affecting the active notebook page. */
-   GtkWidget *volume_button = gtk_button_new_from_icon_name("audio-volume-high-symbolic", GTK_ICON_SIZE_MENU);
+   GtkWidget *volume_button = rr_icon_button("volume");
    gtk_button_set_relief(GTK_BUTTON(volume_button), GTK_RELIEF_NONE);
    gtk_widget_set_tooltip_text(volume_button, "Show or hide Volume");
    g_signal_connect(volume_button, "clicked", G_CALLBACK(status_volume_clicked), NULL);
