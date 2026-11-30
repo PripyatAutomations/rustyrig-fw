@@ -39,6 +39,10 @@ unsigned rr_audio_route_rig_port_count(bool has_rx,bool has_tx);
 bool rr_audio_route_rig_port_at(const char *rig_id,unsigned index,
                                 bool has_rx,bool has_tx,
                                 rr_audio_route_port_descriptor_t *out);
+/* The endpoint host supplies the actual 44.1/48 kHz sound-card rate. */
+bool rr_audio_route_rig_port_at_rate(const char *rig_id,unsigned index,
+                                     bool has_rx,bool has_tx,unsigned hq_rate,
+                                     rr_audio_route_port_descriptor_t *out);
 const void *rr_audio_route_pcm_gain(const void *pcm,size_t bytes,
                                     unsigned gain_percent);
 /* The same bounded topology feeds rrserver's remote catalog and any GTK/TUI

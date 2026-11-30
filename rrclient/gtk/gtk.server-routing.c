@@ -30,6 +30,8 @@ static gboolean audio_updating;
 typedef struct {
    char id[64],alias[64];
    bool has_rx,has_tx;
+   unsigned hq_rate;
+   bool pulse;
 } rr_server_audio_rig_view_t;
 static GPtrArray *audio_rigs;
 static void audio_rigs_clear(void) {
@@ -50,6 +52,12 @@ static void audio_rig_update(dict *row) {
    g_strlcpy(view->alias,alias,sizeof(view->alias));
    view->has_rx=!strcmp(dict_get(row,"rx_configured","false"),"true");
    view->has_tx=!strcmp(dict_get(row,"tx_configured","false"),"true");
+   const char *rate=dict_get(row,"device_rate_hz","0");
+   view->hq_rate=(unsigned)g_ascii_strtoull(rate,NULL,10);
+   if(view->hq_rate!=44100 && view->hq_rate!=48000) {
+      view->hq_rate=0;
+   }
+   view->pulse=!strcmp(dict_get(row,"device_backend",""),"pulse");
    g_ptr_array_add(audio_rigs,view);
    if(audio_canvas) {
       gtk_widget_set_size_request(audio_canvas,620,
@@ -76,7 +84,7 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
    guint total=topology.node_count+rig_count;
    rr_gtk_graph_node_t *nodes=g_new0(rr_gtk_graph_node_t,total);
    rr_gtk_graph_port_t *rig_ports=g_new0(rr_gtk_graph_port_t,
-      rig_count*6u);
+      rig_count*8u);
    rr_gtk_graph_edge_t edges[RR_AUDIO_ROUTE_MAX_EDGES]={0};
    /* Layout is a frontend concern; graph structure isn't. */
    const double xs[RR_AUDIO_ROUTE_MAX_NODES]={10.,215.,425.,215.,425.};
@@ -103,14 +111,15 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
    }
    for(guint i=0;i<rig_count;i++) {
       const rr_server_audio_rig_view_t *rig_view=g_ptr_array_index(audio_rigs,i);
-      rr_gtk_graph_port_t *visible=&rig_ports[i*6u];
+      rr_gtk_graph_port_t *visible=&rig_ports[i*8u];
       unsigned count=rr_audio_route_rig_port_count(rig_view->has_rx,
                                                   rig_view->has_tx);
       unsigned input=0,output=0;
       for(unsigned p=0;p<count;p++) {
          rr_audio_route_port_descriptor_t descriptor;
-         if(!rr_audio_route_rig_port_at(rig_view->id,p,rig_view->has_rx,
-                                        rig_view->has_tx,&descriptor)) {
+         if(!rr_audio_route_rig_port_at_rate(rig_view->id,p,rig_view->has_rx,
+                                        rig_view->has_tx,rig_view->hq_rate,
+                                        &descriptor)) {
             continue;
          }
          unsigned ordinal=descriptor.output?output++:input++;
@@ -129,7 +138,10 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
          .x=10.+(double)(i%3)*205.,
          .y=350.+(double)(i/3)*125.,
          .title=rig_view->alias,.subtitle=rig_view->id,
-         .detail="Server rig (endpoint inventory)",
+         .detail=rig_view->pulse?
+            (rig_view->hq_rate==44100?"Pulse/PipeWire · 44.1k HQ / 16k":
+                                       "Pulse/PipeWire · 48k HQ / 16k"):
+            "Configured pipeline · HQ / 16k ports",
          .io=RR_GTK_GRAPH_IO_BOTH,.shape=RR_GTK_GRAPH_SHAPE_UTILITY,
          .ports=visible,.port_count=count
       };

@@ -944,6 +944,10 @@ static bool inventory_audio_rig(rr_server_rig_t *radio,void *userdata) {
    const char *tx=rr_rig_config_get(alias,"audio.sink");
    bool rx_enabled=!rx || g_ascii_strcasecmp(rx,"none")!=0;
    bool tx_enabled=!tx || g_ascii_strcasecmp(tx,"none")!=0;
+   int configured=rr_rig_config_get_int(alias,"audio.rate",
+       cfg_get_int("audio.device-rate",48000));
+   unsigned rate=(configured==44100 || configured==48000)?
+       (unsigned)configured:48000u;
    char block_id[384],title[128];
    g_snprintf(block_id,sizeof(block_id),"%s:rig:%s",ctx->graph_id,uuid);
    g_snprintf(title,sizeof(title),"Rig %s",alias);
@@ -960,7 +964,7 @@ static bool inventory_audio_rig(rr_server_rig_t *radio,void *userdata) {
    }
    for(unsigned i=0;i<rr_audio_route_rig_port_count(rx_enabled,tx_enabled);i++) {
       rr_audio_route_port_descriptor_t port;
-      if(!rr_audio_route_rig_port_at(uuid,i,rx_enabled,tx_enabled,&port)) {
+      if(!rr_audio_route_rig_port_at_rate(uuid,i,rx_enabled,tx_enabled,rate,&port)) {
          continue;
       }
       char label[110];
@@ -973,8 +977,16 @@ static bool inventory_audio_rig(rr_server_rig_t *radio,void *userdata) {
       dict_add(pin,"inventory.parent",block_id);
       dict_add(pin,"inventory.access","read-only");
       dict_add(pin,"inventory.service",port.pin_id);
-      dict_add(pin,"inventory.description",
-         "Available rig pin; per-rig routing and TX/PTT arbitration not active");
+      char description[120];
+      if(port.signal==RR_AUDIO_ROUTE_PORT_PCM) {
+         g_snprintf(description,sizeof(description),
+            "PCM %u Hz; TX/PTT connections require separate authorization",
+            port.rate_hz);
+      } else {
+         g_strlcpy(description,
+            "Control capability; PTT arbitration not yet enabled",sizeof(description));
+      }
+      dict_add(pin,"inventory.description",description);
       rr_inventory_send(ctx->ctx->client,pin);
    }
    return false;

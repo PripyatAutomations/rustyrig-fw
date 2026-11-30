@@ -1454,6 +1454,10 @@ static bool rr_server_audio_rig_describe(rr_server_rig_t *radio,void *userdata) 
    const char *sink=rr_rig_config_get(alias,"audio.sink");
    bool rx=!source || g_ascii_strcasecmp(source,"none")!=0;
    bool tx=!sink || g_ascii_strcasecmp(sink,"none")!=0;
+   int configured=rr_rig_config_get_int(alias,"audio.rate",
+       cfg_get_int("audio.device-rate",48000));
+   unsigned rate=(configured==44100 || configured==48000)?
+       (unsigned)configured:48000u;
    dict *item=dict_new();
    if(!item) { return true; }
    dict_add(item,"id",id);
@@ -1461,11 +1465,18 @@ static bool rr_server_audio_rig_describe(rr_server_rig_t *radio,void *userdata) 
    dict_add(item,"kind","rig");
    dict_add(item,"rx_configured",rx?"true":"false");
    dict_add(item,"tx_configured",tx?"true":"false");
+   char rate_text[16];
+   g_snprintf(rate_text,sizeof(rate_text),"%u",rate);
+   dict_add(item,"device_rate_hz",rate_text);
+   const char *mode=rr_rig_config_get(alias,"audio.pipeline-mode");
+   if(!mode) { mode=cfg_get("audio.pipeline-mode"); }
+   dict_add(item,"device_backend",mode &&
+      !g_ascii_strcasecmp(mode,"generated")?"pulse":"configured");
    rrserver_admin_send(ctx->client,"server-audio-routing","rig",item);
    dict_free(item);
    for(unsigned i=0;i<rr_audio_route_rig_port_count(rx,tx);i++) {
       rr_audio_route_port_descriptor_t port;
-      if(!rr_audio_route_rig_port_at(id,i,rx,tx,&port)) { continue; }
+      if(!rr_audio_route_rig_port_at_rate(id,i,rx,tx,rate,&port)) { continue; }
       dict *row=dict_new();
       if(!row) { return true; }
       dict_add(row,"block",id);
@@ -1478,6 +1489,9 @@ static bool rr_server_audio_rig_describe(rr_server_rig_t *radio,void *userdata) 
       char count[16];g_snprintf(count,sizeof(count),"%u",port.multiplicity);
       dict_add(row,"multiplicity",count);
       dict_add(row,"valid","false");
+      char pcm_clock[16];
+      g_snprintf(pcm_clock,sizeof(pcm_clock),"%u",port.rate_hz);
+      dict_add(row,"rate_hz",pcm_clock);
       rrserver_admin_send(ctx->client,"server-audio-routing","port",row);
       dict_free(row);
    }
