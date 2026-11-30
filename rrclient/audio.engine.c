@@ -46,6 +46,7 @@ struct rr_audio_engine {
    size_t block_frames;
    GThread *thread;
    bool running;
+   bool idle_output; /* device sinks require a continuous silent PCM clock */
    stream_t *streams;
    oscillator_t oscillators[RR_AUDIO_OSC_MAX];
    rr_audio_output_fn output;
@@ -215,6 +216,7 @@ static gpointer audio_thread(gpointer data) {
       now = g_get_monotonic_time();
       g_mutex_lock(&e->lock);
       bool running = e->running;
+      bool idle_output=e->idle_output;
 
       if (now - deadline >= 5000) {
          e->stats.late_ticks++;
@@ -232,7 +234,7 @@ static gpointer audio_thread(gpointer data) {
       bool active;
       tick(e, pcm, &active);
 
-      if (active && e->output) {
+      if ((active || idle_output) && e->output) {
          e->output(pcm, e->block_frames, e->user);
       }
    }
@@ -266,6 +268,12 @@ uint32_t rr_audio_engine_sample_rate(const rr_audio_engine_t *e) {
    return e ? e->sample_rate_hz : 0;
 }
 
+void rr_audio_engine_set_idle_output(rr_audio_engine_t *e,bool enabled) {
+   if (!e) { return; }
+   g_mutex_lock(&e->lock);
+   e->idle_output=enabled;
+   g_mutex_unlock(&e->lock);
+}
 void rr_audio_engine_set_pre_gain_tap(rr_audio_engine_t *e, rr_audio_output_fn tap, void *user) {
    if (!e) {
       return;
