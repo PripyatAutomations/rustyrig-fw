@@ -158,6 +158,7 @@ static int patch_mouse_x,patch_mouse_y;
 static int patch_cols,patch_rows;
 static rrui_form_t *patch_editor;
 static char patch_edit_id[64];
+static char patch_pending_delete[64];
 static unsigned patch_modem_id(const char *id) {
    unsigned slot=0; int n=0; char suffix[8];
    if (id && sscanf(id,"modem%u.%7[a-z]%n",&slot,suffix,&n)==2 && n && !id[n] &&
@@ -1279,6 +1280,7 @@ static bool patch_disconnect(const char *source,const char *target,unsigned out,
    return true;
 }
 static void patch_editor_close(void){
+   patch_pending_delete[0]=0;
    if(patch_editor){
       rrui_tui_close(patch_editor);
       rrui_form_free(patch_editor);
@@ -1387,13 +1389,12 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
       const char *n=patch_edit_id;
       /* Deliberate two-step confirmation: the first press never mutates
        * the graph, the second press targets the same selected block. */
-      static char pending_delete[64];
-      if(strcmp(pending_delete,n) || !*n) {
-         g_strlcpy(pending_delete,n,sizeof(pending_delete));
+      if(strcmp(patch_pending_delete,n) || !*n) {
+         g_strlcpy(patch_pending_delete,n,sizeof(patch_pending_delete));
          view_notice(f,"Press Remove block again to confirm deletion.");
          return;
       }
-      pending_delete[0]=0;
+      patch_pending_delete[0]=0;
       if (patch_serial_slot(n,true)>=0) {
          rr_vrig_block_request(&(rr_vrig_block_request_t){.slot=(unsigned)patch_serial_slot(n,true),.create=false});
       } else if (g_str_has_prefix(n,"mix.sink.client.")) {
@@ -1698,6 +1699,7 @@ static void patch_editor_open(bool add){
       patch_notice("Routing editor layout unavailable.");
       return;
    }
+   patch_pending_delete[0]=0;
    g_strlcpy(patch_edit_id,add?"":patch_selected,sizeof(patch_edit_id));
    const struct { const char *id,*label; } block_types[]={
       {"oscillator","Audio / Oscillator"},
@@ -1806,7 +1808,7 @@ static void patch_editor_open(bool add){
             state.kind=='N'?"generator":state.kind=='C'?"comfort":
             state.kind=='M'?"mono-mixer":state.kind=='T'?"stereo-mixer":
             state.kind=='R'?"resampler":"switch");
-         if(state.kind=='M'||state.kind=='T') {
+         if(state.kind=='M'||state.kind=='T'||state.kind=='R') {
             char rate[16];g_snprintf(rate,sizeof(rate),"%u",state.rate_hz);
             rrui_form_set_value(patch_editor,"mix_rate",
                state.rate_auto?"auto":rate);
@@ -1817,7 +1819,9 @@ static void patch_editor_open(bool add){
                }
             }
          }
-         rrui_form_set_value(patch_editor,"source",state.source_a);
+         if(state.kind!='R') {
+            rrui_form_set_value(patch_editor,"source",state.source_a);
+         }
          rrui_form_set_value(patch_editor,"name",state.source_b);
          rrui_form_set_value(patch_editor,"option",state.control);
          char number[G_ASCII_DTOSTR_BUF_SIZE];
