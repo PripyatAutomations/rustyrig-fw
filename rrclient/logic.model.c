@@ -98,6 +98,7 @@ static gboolean logic_timer_tick(gpointer user) {
             event!=block->timer_last_solar_event) {
             block->timer_last_solar_event=event;
             logic_timer_emit(block);
+            break;
          }
       }
       return G_SOURCE_CONTINUE;
