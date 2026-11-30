@@ -117,7 +117,10 @@ static const char *rig_endpoint(rr_server_rig_t *radio, bool tx, char *buf, size
 
 static void rrserver_rig_rx_pcm(const char *name, const void *samples, size_t len, void *user_data) {
    (void)name;
-   rrserver_media_rx_pcm(user_data, samples, len);
+   rr_server_rig_t *radio=user_data;
+   if(!radio || !rrserver_audio_routing_current_rig(
+         rr_server_rig_id(radio)).capture_to_rx) { return; }
+   rrserver_media_rx_pcm(radio,samples,len);
 }
 
 /* The server's admitted talker owns one rig/VFO. Shared RX follows that rig's TX. */
@@ -228,7 +231,7 @@ static unsigned server_audio_rate(rr_server_rig_t *radio) {
 static void server_audio_dispatch(rr_server_rig_t *radio,
                                    const void *samples,size_t len) {
    if(!radio || !samples || !len) { return; }
-   rrserver_audio_route_t route=rrserver_audio_routing_current();
+   rrserver_audio_route_t route=rrserver_audio_routing_current_rig(rr_server_rig_id(radio));
    if(route.remote_rx) {
       const void *rx=rrserver_audio_routing_process(samples,len,
                                                     route.remote_gain_percent);
@@ -244,7 +247,7 @@ static void server_audio_render(const int16_t *stereo,size_t frames,void *userda
    rr_server_audio_host_t *host=userdata;
    /* The shared mixer has a fixed 20 ms block at 16 kHz. */
    if(!host || !host->radio || !stereo || frames!=320) { return; }
-   rrserver_audio_route_t route=rrserver_audio_routing_current();
+   rrserver_audio_route_t route=rrserver_audio_routing_current_rig(rr_server_rig_id(host->radio));
    int16_t remote[320],serial[320];
    if(route.remote_rx || route.serial_rx) {
       for(size_t i=0;i<frames;i++) {
@@ -354,7 +357,7 @@ static rr_server_audio_host_t *server_audio_host_get_locked(rr_server_rig_t *rad
  * legacy 16 kHz RX callback. Both sources converge on the 16 kHz mixer. */
 static void server_audio_sync_rx_gains(rr_server_audio_host_t *host) {
    if(!host || !host->engine) { return; }
-   const rrserver_audio_route_t route=rrserver_audio_routing_current();
+   const rrserver_audio_route_t route=rrserver_audio_routing_current_rig(rr_server_rig_id(host->radio));
    rr_audio_engine_gains(host->engine,route.remote_gain_percent,
                          route.serial_gain_percent);
 }
@@ -365,7 +368,9 @@ static void rrserver_rig_rx_hq_pcm(const char *name,const void *pcm,
    (void)name;
    rr_server_rig_t *radio=userdata;
    if(!pcm || !bytes || !radio || (bytes&3u) ||
-      g_atomic_int_get(&server_audio_stopping)) { return; }
+      g_atomic_int_get(&server_audio_stopping) ||
+      !rrserver_audio_routing_current_rig(
+         rr_server_rig_id(radio)).capture_to_rx) { return; }
    g_mutex_lock(&server_audio_lock);
    rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
    if(host) {
@@ -472,7 +477,12 @@ static void server_codec_rx_pcm(rr_server_rig_t *radio,
       !rr_audio_route_codec_port_at(id,false,&port) ||
       !port.output || port.rate_hz!=16000) { return; }
    char endpoint[128];
-   const char *sink=rig_endpoint(radio,true,endpoint,sizeof(endpoint));
+   /* Only an already-admitted talker can reach this path. The graph
+    * connection controls playback, never access to PTT or the radio. */
+   const rrserver_audio_route_t tx_route=rrserver_audio_routing_current_rig(
+      rr_server_rig_id(radio));
+   const char *sink=tx_route.tx_playback?
+      rig_endpoint(radio,true,endpoint,sizeof(endpoint)):NULL;
    size_t slot=channel-media_channels;
    bool sent=false;
    bool native=false;
