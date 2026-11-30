@@ -37,6 +37,7 @@ static utility_t utilities[RR_AUDIO_UTILITY_MAX];
 static rr_event_token_t utility_token;
 static GSource *noise_timer;
 static unsigned recursion_depth;
+static bool utility_restoring;
 unsigned rr_audio_utility_port_mask(char kind) {
    switch(kind) {
       case 'G': case 'S': case 'C':
@@ -440,9 +441,11 @@ static void util_apply(const rr_audio_utility_request_t *r) {
    } else {
       return;
    }
-   event_emit_message(&(rr_event_message_t){
-      .name=RR_AUDIO_UTILITY_APPLIED_EVENT,.payload=r,.length=sizeof(*r)
-   });
+   if(!utility_restoring) {
+      event_emit_message(&(rr_event_message_t){
+         .name=RR_AUDIO_UTILITY_APPLIED_EVENT,.payload=r,.length=sizeof(*r)
+      });
+   }
    event_emit("client.audio.route.changed",NULL,NULL);
 }
 static void util_request_core(const rr_event_message_t *msg,void *unused) {
@@ -769,6 +772,7 @@ void rr_audio_utility_publish(rr_audio_graph_t *graph) {
    }
 }
 void rr_audio_utility_init(void) {
+   utility_restoring=true;
    if(!utility_token) {
       utility_token=event_on_message_domain_token(
          RR_AUDIO_UTILITY_EVENT,util_request_core,NULL,"core");
@@ -848,6 +852,7 @@ void rr_audio_utility_init(void) {
          g_free(value);
       }
    }
+   utility_restoring=false;
    if(!noise_timer) {
       noise_timer=g_timeout_source_new(20);
       g_source_set_callback(noise_timer,noise_tick,NULL,NULL);
