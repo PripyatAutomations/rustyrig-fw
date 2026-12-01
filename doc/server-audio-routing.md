@@ -30,10 +30,28 @@ The graph avoids a 16→HQ→16 conversion loop. Independent remote and auxiliar
 RX gains remain 0–200%, updated coherently.
 
 The fwdsp manager continues to own codec negotiation, per-subscriber
-encoder fan-out, decoded PCM and worker lifecycles. The two codec blocks
-expose those **existing** runtime boundaries; they do not spawn new codec
-managers. TX PCM is accepted only after the server's existing talker/PTT
-arbitration. Connections never assert PTT on their own.
+encoder fan-out, decoded PCM and worker lifecycles. The **server-only**
+patchbay deliberately draws two independent endpoints instead of one
+misleading duplex network block:
+
+- `rig#.transport.rx` is an **input-only network RX sink** at the end of
+  the server RX path: capture → HQ mixer → HQ-to-16k SRC → RX 16k mixer →
+  network RX gain → fwdsp encoding and remote listeners
+- `rig#.transport.tx` is an **output-only network TX source** starting
+  the separate transmit path: authorized decoded talker PCM → TX 16k
+  mixer → 16k-to-HQ SRC → TX HQ mixer → server playback hardware
+
+These are distinct visual endpoint identities backed by the existing
+duplex transport implementation, not a looped source/sink and not client
+routing. The named `gain.modem` taps the server RX 16 kHz bus into modem
+workers; optional modem PCM output may also be routed to the network mixer.
+The TX HQ mixer remains independent of RX HQ. The TX-side SRC is needed
+only when the remote talker arrived as 16 kHz audio and the device runs at
+44.1/48 kHz. A future HQ codec branch can bypass the RX 16k downsampler
+when the streaming/codec negotiation supports 44.1/48 kHz (for example FLAC);
+the current 16k transport is not mislabeled as supporting that path.
+TX PCM is accepted only after the server's existing talker/PTT arbitration.
+Connections never assert PTT on their own.
 
 The server enumerates named `modem.<name>` PCM endpoints for each
 configured worker; its existing `ttyMODEM` data/control connection remains
@@ -110,8 +128,8 @@ reports selected devices individually as `selected-device` inventory rows,
 including their direction and primary status, so more than two choices are
 no longer silently omitted from inventory.
 
-**Execution limitation:** rrserver currently still opens one primary capture
-and one primary playback worker per rig. Reporting an extra selected device
+**Execution limitation:** rigs without graph-owned or shared physical endpoints
+can still use their configured per-rig capture/playback workers. Reporting an extra selected device
 does not claim the server has opened or connected it. A later executable graph
 extension must register extra server device endpoints, persist independent
 cables, and activate their fwdsp workers only when connected, as the client
