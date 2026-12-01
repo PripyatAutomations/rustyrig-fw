@@ -3011,8 +3011,11 @@ gboolean gtk_server_routing_result(const char *table,const char *action,
       if(!g_strcmp0(action,"backend-staged") && row &&
          !g_strcmp0(profile,audio_profile)) {
          if(audio_status) {
-            gtk_label_set_text(GTK_LABEL(audio_status),
-               "Backend configuration saved in server SQLite. Restart rrserver to apply.");
+            const gboolean live=!g_strcmp0(
+               dict_get(row,"worker_restarted","false"),"true");
+            gtk_label_set_text(GTK_LABEL(audio_status),live?
+               "Hamlib worker restarted with new settings; rig and PCM graph preserved.":
+               "Backend settings saved; restart rrserver for new rig, type or VFO changes.");
          }
          return TRUE;
       }
