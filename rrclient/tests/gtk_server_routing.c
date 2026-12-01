@@ -369,6 +369,21 @@ int main(void) {
    assert(!strcmp(backend_rig->backend_type,"hamlib"));
    assert(!strcmp(backend_rig->capture_device,"alsa_input.rig0"));
    assert(!strcmp(backend_rig->playback_device,"alsa_output.rig0"));
+   /* SDR inventory is server-scoped. A remote node's USB serials must
+    * never show up in the selected node's device chooser. */
+   dict *sdr_row=dict_new();
+   dict_add(sdr_row,"serial","00000042");
+   dict_add(sdr_row,"manufacturer","Generic");
+   dict_add(sdr_row,"product","RTL2832");
+   assert(audio_sdr_inventory("begin",NULL,"node-a"));
+   assert(audio_sdr_inventory("device",sdr_row,"node-b"));
+   assert(audio_sdr_devices && audio_sdr_devices->len==0);
+   assert(audio_sdr_inventory("device",sdr_row,"node-a"));
+   assert(audio_sdr_devices->len==1);
+   const server_sdr_device_t *sdr=
+      g_ptr_array_index(audio_sdr_devices,0);
+   assert(!strcmp(sdr->serial,"00000042"));
+   dict_free(sdr_row);
    cairo_surface_t *surface=cairo_image_surface_create(
       CAIRO_FORMAT_ARGB32,1200,580);
    cairo_t *cr=cairo_create(surface);
