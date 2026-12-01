@@ -820,7 +820,7 @@ static bool document_group_index(const char *group,const char *prefix,
    return true;
 }
 static bool document_read_state(GKeyFile *file,const char *group,
-                                unsigned version,rr_audio_route_state_t *state) {
+                                rr_audio_route_state_t *state) {
    static const char *bools[]={
       "rig_rx_remote_rx","rig_rx_serial_rx",
       "capture_to_rx","tx_playback",
@@ -1026,8 +1026,7 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
    rr_audio_route_document_init(staged);
    if(version==5) {
       ok=document_keys_valid(kf,"audio-routing",true) &&
-         document_read_state(kf,"audio-routing",(unsigned)version,
-                             &staged->defaults);
+         document_read_state(kf,"audio-routing",&staged->defaults);
       gsize count=0;
       gchar **groups=g_key_file_get_groups(kf,&count);
       if(count>RR_AUDIO_ROUTE_MAX_RIGS+RR_AUDIO_ROUTE_MAX_MODEMS+
@@ -1167,8 +1166,7 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
             !document_uuid_valid(group+4) ||
             !document_keys_valid(kf,group,false)) { ok=false;break; }
          rr_audio_route_rig_t *rig=rr_audio_route_document_ensure(staged,group+4);
-         if(!rig || !document_read_state(kf,group,(unsigned)version,
-                                        &rig->state) ||
+         if(!rig || !document_read_state(kf,group,&rig->state) ||
             !document_read_device(kf,group,"capture_device",
                                   rig->capture_device) ||
             !document_read_device(kf,group,"playback_device",
