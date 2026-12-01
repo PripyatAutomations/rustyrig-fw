@@ -203,6 +203,25 @@ static void double_click_wire(guint from,guint to) {
    server_audio_view_clear(&view);
    assert(audio_canvas_press(audio_canvas,&event,NULL));
 }
+static void drag_to_modem_input(gboolean remove) {
+   double sx,sy,dx,dy;
+   guint rig_index=0;
+   audio_block_position(0,SB_GAIN_SERIAL,&sx,&sy);
+   assert(audio_modem_position(0,&dx,&dy,&rig_index));
+   assert(rig_index==0);
+   GdkEventButton press={0};
+   press.type=GDK_BUTTON_PRESS;
+   press.button=GDK_BUTTON_PRIMARY;
+   press.x=(sx+145.6)*audio_zoom;
+   press.y=(sy+56.)*audio_zoom;
+   assert(audio_canvas_press(audio_canvas,&press,NULL));
+   GdkEventButton release={0};
+   release.button=GDK_BUTTON_PRIMARY;
+   release.state=remove?GDK_CONTROL_MASK:0;
+   release.x=(dx+14.4)*audio_zoom;
+   release.y=(dy+56.)*audio_zoom;
+   assert(audio_canvas_release(audio_canvas,&release,NULL));
+}
 static void drag_modem_wire(guint destination,gboolean remove) {
    double sx,sy,dx,dy;
    guint rig_index=0;
@@ -428,6 +447,11 @@ int main(void) {
    rr_audio_route_rig_t *rig=audio_edit_override(
       "a1234567-1234-1234-1234-123456789abc");
    assert(rig && rig->state.serial_rx);
+   assert(rig->state.modem_input_enabled);
+   drag_to_modem_input(TRUE);
+   assert(!rig->state.modem_input_enabled);
+   drag_to_modem_input(FALSE);
+   assert(rig->state.modem_input_enabled);
    assert(rig->state.playback_to_device);
    drag_hq_playback_wire(TRUE);
    assert(!rig->state.playback_to_device);
@@ -554,6 +578,7 @@ int main(void) {
    assert(strstr(last_tail,"serial_gain_percent=100"));
    assert(strstr(last_tail,"capture_device=alsa_input.test_rig"));
    assert(strstr(last_tail,"playback_to_device=true"));
+   assert(strstr(last_tail,"modem_input_enabled=true"));
    assert(strstr(last_tail,"x5="));
    choose("node-b");
    assert(!audio_loaded && audio_rigs->len==0);
