@@ -254,6 +254,30 @@ bool rrclient_sdr_local_slice_add(const char *name,uint32_t frequency,
    }
    return false;
 }
+bool rrclient_sdr_local_slice_tune(const char *name,uint32_t frequency,
+                                    const char *mode) {
+   if(!valid_name(name,32) || !valid_frequency(local.center,frequency) ||
+      !valid_mode(mode)) { return false; }
+   for(unsigned i=0;i<LOCAL_MAX_SLICES;i++) {
+      client_slice_t *slice=&local.slices[i];
+      if(!slice->in_use || strcmp(slice->name,name)) { continue; }
+      slice->frequency=frequency;
+      g_strlcpy(slice->mode,mode,sizeof(slice->mode));
+      slice->tuned=FALSE;
+      if(slice->fd>=0 && slice->ready) {
+         char cmd[64];
+         int length=g_snprintf(cmd,sizeof(cmd),"TUNE %u %s",
+                               frequency,mode);
+         if(length<=0 || (size_t)length>=sizeof(cmd) ||
+            send(slice->fd,cmd,(size_t)length,
+                 MSG_DONTWAIT|MSG_NOSIGNAL)!=length) {
+            slice_disconnect(slice);
+         }
+      }
+      return true;
+   }
+   return false;
+}
 bool rrclient_sdr_local_open(const char *serial,uint32_t center,
                              uint32_t frequency,const char *mode) {
    if(!valid_frequency(center,frequency) || !valid_mode(mode) ||
@@ -314,6 +338,15 @@ bool rrclient_sdr_local_cli(int argc,char **args) {
       } else { ui_print(ui_active_window_name(),"Could not add local SDR slice"); }
       return false;
    }
+   if(!g_ascii_strcasecmp(action,"tune") && argc==5) {
+      uint32_t frequency;
+      if(!parse_hz(args[3],&frequency) ||
+         !rrclient_sdr_local_slice_tune(args[2],frequency,args[4])) {
+         ui_print(ui_active_window_name(),
+            "Unable to retune slice %s (check center passband)",args[2]);
+      }
+      return false;
+   }
    if(!g_ascii_strcasecmp(action,"remove") && argc==3) {
       if(!rrclient_sdr_local_slice_remove(args[2])) {
          ui_print(ui_active_window_name(),"Unknown SDR slice %s",args[2]);
@@ -321,7 +354,7 @@ bool rrclient_sdr_local_cli(int argc,char **args) {
       return false;
    }
    ui_print(ui_active_window_name(),
-      "Usage: /sdr start SERIAL CENTER_HZ | /sdr slice NAME FREQ_HZ AM|NFM");
+      "Usage: /sdr start SERIAL CENTER_HZ | /sdr slice NAME FREQ_HZ AM|NFM | /sdr tune NAME FREQ_HZ AM|NFM");
    ui_print(ui_active_window_name(),
       "       /sdr open SERIAL CENTER_HZ FREQ_HZ AM|NFM | status | remove NAME | close");
    return false;
