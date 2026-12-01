@@ -1395,7 +1395,7 @@ static void resource_create(void) {
    gtk_widget_set_tooltip_text(browser->type_toggle_all, "When any types are selected, clear all; when none are selected, select all.");
    /* GtkGrid coordinates are (column, row). Put the bulk toggle on its own row below both columns, never over the final choices. */
    gtk_widget_set_halign(browser->type_toggle_all, GTK_ALIGN_CENTER);
-   gtk_grid_attach(GTK_GRID(type_grid), browser->type_toggle_all, 0, 10, 2, 1);
+   gtk_grid_attach(GTK_GRID(type_grid), browser->type_toggle_all, 0, 10, (G_N_ELEMENTS(choices)+9)/10, 1);
    g_signal_connect(browser->type_toggle_all, "toggled", G_CALLBACK(resource_type_toggle_all), NULL);
    resource_type_sync_all();
    /* Show the checklist children, but never map the popover at startup.
