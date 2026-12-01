@@ -415,6 +415,23 @@ bool rrserver_audio_routing_devices_changed(const char *snapshot) {
             }
          }
       }
+      const unsigned previous_edges=route_doc?
+         route_doc->sink_edge_count:0;
+      if(!changed && previous_edges!=next->sink_edge_count) {
+         changed=true;
+      }
+      for(unsigned i=0;!changed && i<next->sink_edge_count;i++) {
+         const rr_audio_route_sink_edge_t *before=
+            &route_doc->sink_edges[i];
+         const rr_audio_route_sink_edge_t *after=&next->sink_edges[i];
+         if(g_ascii_strcasecmp(before->rig_uuid,after->rig_uuid) ||
+            before->source_channel!=after->source_channel ||
+            before->sink_index!=after->sink_index ||
+            before->sink_channel!=after->sink_channel ||
+            before->gain_percent!=after->gain_percent) {
+            changed=true;
+         }
+      }
       if(route_doc) {
          for(unsigned i=0;i<route_doc->rig_count && !changed;i++) {
             const char *uuid=route_doc->rigs[i].uuid;
