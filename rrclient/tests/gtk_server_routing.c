@@ -446,7 +446,7 @@ int main(void) {
    GtkWidget *device_menu=gtk_menu_item_get_submenu(GTK_MENU_ITEM(category));
    GList *entries=gtk_container_get_children(GTK_CONTAINER(device_menu));
    assert(g_list_length(entries)==4);
-   const char *names[]={"Rig…","RTL-SDR + RX slice…","Sound Card…",
+   const char *names[]={"Rig…","Remote RTL-SDR…","Sound Card…",
       "PulseAudio / PipeWire Devices…"};
    guint item=0;
    for(GList *entry=entries;entry;entry=entry->next) {
@@ -959,8 +959,8 @@ int main(void) {
    /* An attached RTL-SDR slice is a separate RX-only source, sharing the
     * ordinary 16k PCM graph but never offering a modem input or PTT pin. */
    dict *sdr_source=dict_new();
-   dict_add(sdr_source,"id","sdr.rtl0");
-   dict_add(sdr_source,"name","sdr.rtl0");
+   dict_add(sdr_source,"id","sdr0.slice0");
+   dict_add(sdr_source,"name","sdr0.slice0");
    dict_add(sdr_source,"rig_uuid","a1234567-1234-1234-1234-123456789abc");
    dict_add(sdr_source,"kind","sdr-source");
    dict_add(sdr_source,"online","true");
@@ -971,7 +971,7 @@ int main(void) {
    assert(audio_modems && audio_modems->len==2);
    server_audio_view_build(&view);
    assert(view.count==SB_COUNT+2);
-   assert(!strcmp(view.nodes[SB_COUNT+1].title,"sdr.rtl0"));
+   assert(!strcmp(view.nodes[SB_COUNT+1].title,"sdr0.slice0"));
    assert(!strcmp(view.nodes[SB_COUNT+1].subtitle,"Remote RTL-SDR RX"));
    assert(view.nodes[SB_COUNT+1].port_count==1);
    assert(view.nodes[SB_COUNT+1].ports[0].output);
@@ -999,7 +999,7 @@ int main(void) {
    assert(audio_canvas_release(audio_canvas,&sdr_release,NULL));
    rr_audio_route_modem_t *sdr_position=rr_audio_route_document_modem(
       audio_document,"a1234567-1234-1234-1234-123456789abc",
-      "sdr.rtl0",FALSE);
+      "sdr0.slice0",FALSE);
    assert(sdr_position && sdr_position->placed &&
           sdr_position->inherit_routing);
    assert(sdr_position->x>sx && sdr_position->y>sy);
@@ -1009,7 +1009,7 @@ int main(void) {
    assert(rr_audio_route_document_parse(saved_layout,restored,NULL,0));
    rr_audio_route_modem_t *restored_sdr=rr_audio_route_document_modem(
       restored,"a1234567-1234-1234-1234-123456789abc",
-      "sdr.rtl0",FALSE);
+      "sdr0.slice0",FALSE);
    assert(restored_sdr && restored_sdr->placed &&
           restored_sdr->inherit_routing &&
           restored_sdr->x==sdr_position->x);
