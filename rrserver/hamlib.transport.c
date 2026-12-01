@@ -153,6 +153,8 @@ bool rr_hamlib_transport_open(rr_hamlib_transport_t *t, const char *path,
       error = ENOTSUP;
 #endif
    if (error) {
+      fprintf(stderr,"rrhamlib: cannot configure isolated child descriptors: %s\n",
+         strerror(error));
       posix_spawn_file_actions_destroy(&actions);
       goto fail;
    }
@@ -170,15 +172,40 @@ bool rr_hamlib_transport_open(rr_hamlib_transport_t *t, const char *path,
    posix_spawn_file_actions_destroy(&actions);
    close(sockets[1]);
    sockets[1] = -1;
-   if (spawned) goto fail;
+   if (spawned) {
+      fprintf(stderr,"rrhamlib: cannot execute %s: %s\n",path,strerror(spawned));
+      goto fail;
+   }
    t->fd = sockets[0];
    sockets[0] = -1;
    uint8_t packet[PACKET];
    rr_hamlib_ipc_header_t hello;
-   if (!recv_frame(t, &hello, packet, 7000) ||
-       hello.type != RR_HAMLIB_IPC_HELLO || hello.sequence != 0 ||
-       hello.payload_size != 0 ||
-       !send_frame(t, RR_HAMLIB_IPC_HELLO_ACK, 0, NULL, 0)) goto fail;
+   if (!recv_frame(t, &hello, packet, 7000)) {
+      /* rrhamlib prints its own rig_open/PTT failure to stderr. Indicate
+       * whether the worker exited or merely failed its startup deadline. */
+      int status=0;
+      pid_t exited=waitpid(t->pid,&status,WNOHANG);
+      if(exited==t->pid && WIFEXITED(status)) {
+         fprintf(stderr,"rrhamlib: worker exited before HELLO (status=%d); "
+            "check rig_open/PTT diagnostics above\n",WEXITSTATUS(status));
+         t->pid=0;
+      } else if(exited==t->pid && WIFSIGNALED(status)) {
+         fprintf(stderr,"rrhamlib: worker terminated before HELLO (signal=%d)\n",
+            WTERMSIG(status));
+         t->pid=0;
+      } else {
+         fprintf(stderr,"rrhamlib: no worker HELLO within 7000ms "
+            "(model=%d device=%s); check CAT endpoint and PTT state\n",
+            model,device);
+      }
+      goto fail;
+   }
+   if(hello.type!=RR_HAMLIB_IPC_HELLO || hello.sequence!=0 ||
+      hello.payload_size!=0 ||
+      !send_frame(t, RR_HAMLIB_IPC_HELLO_ACK, 0, NULL, 0)) {
+      fprintf(stderr,"rrhamlib: invalid worker HELLO or failed acknowledgement\n");
+      goto fail;
+   }
    atomic_store(&t->running, true);
    atomic_store(&t->connected, true);
    if (pthread_create(&t->heartbeat, NULL, heartbeat_main, t)) goto fail;
