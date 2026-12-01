@@ -584,9 +584,23 @@ int main(void) {
       assert(!(wire->from==SB_NET_TX && wire->to==SB_NET_RX));
    }
    assert(view.nodes[SB_CAPTURE].shape==RR_GTK_GRAPH_SHAPE_RECT);
-   assert(!strcmp(view.nodes[SB_CAPTURE].subtitle,"src.audio"));
-   assert(!strcmp(view.nodes[SB_CAPTURE].title,"rig0.src.audio"));
-   assert(!strcmp(view.nodes[SB_PLAYBACK].title,"rig0.sink.audio"));
+   assert(!strcmp(view.nodes[SB_CAPTURE].subtitle,"device.rx.hq"));
+   assert(!strcmp(view.nodes[SB_CAPTURE].title,"rig0.device.rx.hq"));
+   assert(!strcmp(view.nodes[SB_PLAYBACK].title,"rig0.device.tx.hq"));
+   assert(view.nodes[SB_PLAYBACK].port_count==2);
+   assert(!view.nodes[SB_PLAYBACK].ports[0].output &&
+          !view.nodes[SB_PLAYBACK].ports[1].output);
+   assert(!strcmp(view.nodes[SB_PLAYBACK].ports[0].name,"L IN"));
+   assert(!strcmp(view.nodes[SB_PLAYBACK].ports[1].name,"R IN"));
+   guint playback_links=0;
+   for(guint e=0;e<view.edge_count;e++) {
+      const rr_gtk_graph_edge_t *wire=&view.edges[e];
+      if(wire->from!=SB_TX_HQ || wire->to!=SB_PLAYBACK) { continue; }
+      assert(wire->exact_ports);
+      assert(wire->from_port==wire->to_port+1);
+      playback_links++;
+   }
+   assert(playback_links==2);
    assert(!strcmp(view.nodes[SB_RIG].title,"rig0.backend"));
    assert(view.nodes[SB_RIG].port_count==
           rr_audio_route_rig_control_port_count());
@@ -735,10 +749,24 @@ int main(void) {
    drag_to_modem_input(FALSE);
    assert(rig->state.modem_input_enabled);
    assert(rig->state.playback_to_device);
+   /* An RX-only legacy audio.sink=none setting cannot disable valid
+    * software PCM routing edits; physical playback is configured separately. */
+   rr_server_audio_rig_view_t *physical=
+      g_ptr_array_index(audio_rigs,0);
+   physical->has_tx=FALSE;
    drag_hq_playback_wire(TRUE);
    assert(!rig->state.playback_to_device);
    drag_hq_playback_wire(FALSE);
    assert(rig->state.playback_to_device);
+   physical->has_tx=TRUE;
+   server_audio_view_build(&view);
+   playback_links=0;
+   for(guint e=0;e<view.edge_count;e++) {
+      if(view.edges[e].from==SB_TX_HQ &&
+         view.edges[e].to==SB_PLAYBACK) { playback_links++; }
+   }
+   assert(playback_links==2);
+   server_audio_view_clear(&view);
    double_click_wire(SB_RX_16,SB_GAIN_SERIAL);
    assert(!rig->state.serial_rx);
    drag_wire(SB_RX_16,SB_GAIN_SERIAL,FALSE,FALSE);
