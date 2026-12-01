@@ -1002,8 +1002,9 @@ static void server_audio_view_build(server_audio_view_t *v) {
                .from=rig_index*SB_COUNT+SB_TX_HQ,
                .to=base+edge->sink_index,
                .kind=RR_GTK_GRAPH_NORMAL,
-               .src_pin=edge->source_channel?
-                  RR_GTK_GRAPH_PIN_RIGHT:RR_GTK_GRAPH_PIN_LEFT
+               .exact_ports=TRUE,
+               .from_port=(guint16)(edge->source_channel+1),
+               .to_port=(guint16)edge->sink_channel
             };
             break;
          }
