@@ -77,6 +77,11 @@ bool rr_audio_channels_mix_s16(int16_t *output,size_t frames,
                                unsigned sink_channels,
                                const rr_audio_channel_edge_t *edges,
                                size_t edge_count);
+/* Extract one stereo capture lane into dual-mono HQ PCM for the existing
+ * mixer. Returns false without changing output for invalid input. */
+bool rr_audio_channels_capture_lane_s16(int16_t *output,
+                                        const int16_t *stereo,
+                                        size_t frames,unsigned channel);
 typedef void (*rr_audio_output_fn)(const int16_t *stereo, size_t frames, void *user);
 typedef struct {
    uint64_t blocks, late_ticks, max_late_us, skipped_blocks;
