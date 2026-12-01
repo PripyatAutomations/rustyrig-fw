@@ -754,7 +754,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
          } else if(slot==SB_NET_RX || slot==SB_NET_TX) {
             /* Logical graph endpoint IDs intentionally differ: one fwdsp
              * transport implementation supplies separate RX and TX ports. */
-            v->ids[n]=g_strdup_printf("%s.%s",rig->id,spec->name);
+            v->ids[n]=g_strdup_printf("%s.%s",rig->alias,spec->name);
          } else {
             v->ids[n]=g_strdup_printf("%s.%s",rig->id,spec->name);
          }
@@ -807,7 +807,9 @@ static void server_audio_view_build(server_audio_view_t *v) {
          *node=(rr_gtk_graph_node_t){
             .x=x,.y=y,
             .selected=audio_selected_nodes[n],
-            .title=slot==SB_RIG?rig->alias:spec->title,
+            .title=slot==SB_RIG?rig->alias:
+                   (slot==SB_NET_RX || slot==SB_NET_TX)?
+                   v->ids[n]:spec->title,
             /* Internal UUIDs stay in v->ids; the canvas needs concise labels. */
             .subtitle=slot==SB_RIG?"Rig controls":
                       slot==SB_NET_RX?"server → listeners":
