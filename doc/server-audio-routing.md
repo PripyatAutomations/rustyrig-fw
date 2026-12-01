@@ -37,7 +37,7 @@ arbitration. Connections never assert PTT on their own.
 
 The server enumerates named `modem.<name>` PCM endpoints for each
 configured worker; its existing `ttyMODEM` data/control connection remains
-separate. The present version-4 server snapshot uses a per-rig
+separate. The current version-5 server snapshot supports per-rig
 `aux_to_transport` connection for worker audio output. **It currently
 aggregates all configured modem workers on that rig**, rather than
 persisting a different live cable for each named worker. The individual
