@@ -45,12 +45,21 @@ sqlite3 *rr_server_config_db(void) {
 static GHashTable *backend_overrides;
 static bool backend_overrides_loaded;
 static void backend_overrides_load(void) {
-   if(backend_overrides_loaded || !masterdb ||
-      !cfg_get_bool("core.dynamic-config",true)) { return; }
+   if(backend_overrides_loaded) { return; }
+   sqlite3 *configdb=rr_server_config_db();
+   if(!configdb) { return; }
    backend_overrides_loaded=true;
    backend_overrides=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
+   /* The in-memory store starts empty; never touch persisted backend
+    * settings when core.dynamic-config=false. */
+   if(sqlite3_exec(configdb,
+      "CREATE TABLE IF NOT EXISTS server_rig_backend_settings("
+      "alias TEXT NOT NULL,key TEXT NOT NULL,value TEXT NOT NULL,"
+      "PRIMARY KEY(alias,key))",NULL,NULL,NULL)!=SQLITE_OK) {
+      return;
+   }
    sqlite3_stmt *stmt=NULL;
-   if(sqlite3_prepare_v2(masterdb,
+   if(sqlite3_prepare_v2(configdb,
       "SELECT alias,key,value FROM server_rig_backend_settings",
       -1,&stmt,NULL)!=SQLITE_OK) { return; }
    while(sqlite3_step(stmt)==SQLITE_ROW) {
@@ -64,8 +73,7 @@ static void backend_overrides_load(void) {
    sqlite3_finalize(stmt);
 }
 static const char *backend_override_get(const char *alias,const char *key) {
-   if(!rr_rig_config_alias_valid(alias) || !key ||
-      !cfg_get_bool("core.dynamic-config",true)) { return NULL; }
+   if(!rr_rig_config_alias_valid(alias) || !key) { return NULL; }
    backend_overrides_load();
    if(!backend_overrides) { return NULL; }
    gchar *name=g_strdup_printf("%s.%s",alias,key);
@@ -80,14 +88,12 @@ static const char *backend_override_get(const char *alias,const char *key) {
  * The caller holds the per-rig reconfiguration interlock. */
 bool rr_rig_config_refresh_alias(const char *alias) {
 #ifdef USE_SQLITE
-   if(!rr_rig_config_alias_valid(alias) ||
-      !cfg_get_bool("core.dynamic-config",true) || !masterdb) {
-      return false;
-   }
+   if(!rr_rig_config_alias_valid(alias)) { return false; }
    backend_overrides_load();
-   if(!backend_overrides) { return false; }
+   sqlite3 *configdb=rr_server_config_db();
+   if(!backend_overrides || !configdb) { return false; }
    sqlite3_stmt *stmt=NULL;
-   if(sqlite3_prepare_v2(masterdb,
+   if(sqlite3_prepare_v2(configdb,
       "SELECT key,value FROM server_rig_backend_settings WHERE alias=?1",
       -1,&stmt,NULL)!=SQLITE_OK) {
       return false;
