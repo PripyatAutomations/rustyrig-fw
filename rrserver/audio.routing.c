@@ -533,6 +533,7 @@ rrserver_audio_load_result_t rrserver_audio_routing_load(bool automatic) {
    /* File snapshots are evaluated before any optional SQLite revision.
     * In file-only mode they are authoritative; with dynamic config a saved
     * admin graph may override them. No write-back into the source file. */
+#ifndef RR_AUDIO_ROUTING_STANDALONE_TEST
    const char *file_path=cfg_get("audio.routing.file");
    if(file_path && *file_path) {
       gchar *contents=NULL;
@@ -543,6 +544,7 @@ rrserver_audio_load_result_t rrserver_audio_routing_load(bool automatic) {
       g_free(contents);
       if(!valid) { return RR_SRV_AUDIO_ROUTE_INVALID; }
    }
+#endif
 #ifdef USE_SQLITE
    /* File-only mode keeps the initial graph and hardware settings from
     * rrserver's configuration; persisted graph/card overrides are ignored. */
