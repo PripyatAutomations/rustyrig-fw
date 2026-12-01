@@ -295,9 +295,9 @@ static void shared_rx_pcm(const char *name,const void *pcm,size_t bytes,
       }
       rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
       if(!host || host->hq_rate!=card->rate || !host->rx_hq) { continue; }
-      for(size_t f=0;f<frames;f++) {
-         selected[2*f]=source[2*f+lane->side];
-         selected[2*f+1]=selected[2*f];
+      if(!rr_audio_channels_capture_lane_s16(selected,source,frames,
+                                               lane->side)) {
+         continue;
       }
       server_audio_sync_rx_gains(host);
       rr_audio_engine_push_pcm(host->rx_hq,"soundcard.rx",selected,frames);
