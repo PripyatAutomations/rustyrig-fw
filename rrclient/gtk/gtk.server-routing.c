@@ -2749,25 +2749,26 @@ static gchar *patchbay_script_export(const char *kind,const char *snapshot) {
    if(!kind || !snapshot) { return NULL; }
    gchar *encoded=g_base64_encode((const guchar *)snapshot,strlen(snapshot));
    gchar *source=g_strdup_printf(
-      "// RustyRig patchbay snapshot v1; data is base64, never evaluated.\\n"
-      "patchbay.snapshot(\\\"%s\\\", \\\"%s\\\");\\n",kind,encoded);
+      "// RustyRig patchbay snapshot v1; data is base64, never evaluated.\n"
+      "patchbay.snapshot(\"%s\", \"%s\");\n",kind,encoded);
    g_free(encoded);
    return source;
 }
 static gchar *patchbay_script_import(const char *kind,const char *source) {
    if(!kind || !source || strlen(source)>262144) { return NULL; }
-   const char *call=strstr(source,"patchbay.snapshot(\\\"");
-   if(!call) { return NULL; }
-   /* Reject extra statements, rather than accidentally executing them. */
-   const gchar *prefix="// RustyRig patchbay snapshot v1; data is base64, never evaluated.\\n";
-   if(!g_str_has_prefix(source,prefix) ||
-      call!=source+strlen(prefix)) { return NULL; }
-   const char *start=call+strlen("patchbay.snapshot(\\\"");
+   const gchar *prefix="// RustyRig patchbay snapshot v1; data is base64, never evaluated.\n";
+   if(!g_str_has_prefix(source,prefix)) { return NULL; }
+   const char *call=source+strlen(prefix);
+   const char *head="patchbay.snapshot(\"";
+   if(!g_str_has_prefix(call,head)) { return NULL; }
+   const char *start=call+strlen(head);
+   const char *between="\", \"";
    if(strncmp(start,kind,strlen(kind)) ||
-      strncmp(start+strlen(kind),"\\\", \\\"",4)) { return NULL; }
-   const char *encoded=start+strlen(kind)+4;
-   const char *end=strstr(encoded,"\\\");\\n");
-   if(!end || end[4]!=0 || end==encoded) { return NULL; }
+      strncmp(start+strlen(kind),between,strlen(between))) { return NULL; }
+   const char *encoded=start+strlen(kind)+strlen(between);
+   const char *tail="\");\n";
+   const char *end=strstr(encoded,tail);
+   if(!end || end[strlen(tail)]!=0 || end==encoded) { return NULL; }
    for(const char *p=encoded;p<end;p++) {
       if(!g_ascii_isalnum(*p) && *p!='+' && *p!='/' && *p!='=') {
          return NULL;
@@ -2779,8 +2780,7 @@ static gchar *patchbay_script_import(const char *kind,const char *source) {
    gsize size=0;
    guchar *bytes=g_base64_decode(base64,&size);
    g_free(base64);
-   if(!bytes || !size || size>131072 ||
-      memchr(bytes,0,size)) {
+   if(!bytes || !size || size>131072 || memchr(bytes,0,size)) {
       g_free(bytes);
       return NULL;
    }
