@@ -118,10 +118,10 @@ static void audio_sdr_setup_dialog(void) {
    }
    GtkWidget *center=audio_sdr_form_row(grid,3,"Hardware center (Hz)",
       gtk_entry_new());
-   gtk_entry_set_text(GTK_ENTRY(center),"100000000");
+   gtk_entry_set_text(GTK_ENTRY(center),"146520000");
    GtkWidget *tuned=audio_sdr_form_row(grid,4,"Slice frequency (Hz)",
       gtk_entry_new());
-   gtk_entry_set_text(GTK_ENTRY(tuned),"100000000");
+   gtk_entry_set_text(GTK_ENTRY(tuned),"146520000");
    GtkWidget *mode=audio_sdr_form_row(grid,5,"Demodulation",
       gtk_combo_box_text_new());
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode),"NFM","NFM");
