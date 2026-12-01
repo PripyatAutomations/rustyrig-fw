@@ -300,12 +300,15 @@ receivers; `websdr.admin` permits saving a validated receiver to the main server
 configuration. These roles are independent and provider-neutral. See
 [Receiver Directory](receiver-directory.md) for policy, limits and lifecycle.
 
-The request uses the existing `chat.admin` envelope with `action=websdr-connect`
-or `websdr-add`, and JSON `data` containing `request`, `driver`, and `url`.
-A `websdr-result` reply echoes `request` and supplies `room` or `error`. The client
-joins only after a successful connect result; saving never joins. Server routing
-claims only these actions and enforces their own privileges before creating or
-saving anything. Other admin actions retain their existing station-admin gate.
+Remote receiver requests use dedicated `bridge` wire operations,
+not chat or station administration: `bridge.connect`, `bridge.add` and
+`bridge.disconnect`. The `bridge.data` JSON contains `request`, `driver`
+and `url`. A `bridge.result` reply echoes `request` and supplies `room`
+or `error`. The client joins only after a successful connect result;
+saving never joins. The server enforces the existing `websdr.listen`,
+`websdr.connect` and `websdr.admin` permissions independently. The
+bridge worker's internal IPC remains separate from this client/server wire
+protocol, and `rrsdr` still owns locally attached USB SDR hardware.
 
 ## Decoder-backed remote receiver demand
 
