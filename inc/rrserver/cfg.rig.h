@@ -10,6 +10,8 @@
 #include <stdint.h>
 
 extern bool rr_rig_config_init(void);
+/* Caller frees the combined file + SQLite rig alias list. */
+extern char *rr_rig_config_instances(void);
 extern bool rr_rig_config_section_cb(const char *path, int line, const char *section, const char *buf);
 extern bool rr_rig_config_alias_valid(const char *alias);
 extern const char *rr_rig_config_get(const char *alias, const char *key);
