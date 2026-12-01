@@ -907,6 +907,13 @@ static void server_audio_modem_source(const char *name,const char *rig_alias,
       }
    }
 }
+/* RX-only worker adapters use the same source graph as modem PCM.
+ * This neither owns a transmitter nor attempts a CAT/PTT operation. */
+void rrserver_media_audio_source_16k(const char *name,
+                                      const char *rig_alias,
+                                      const void *pcm,size_t bytes) {
+   server_audio_modem_source(name,rig_alias,pcm,bytes,NULL);
+}
 /* Keep the branch gains coherent for both native HQ capture and the
  * legacy 16 kHz RX callback. Both sources converge on the 16 kHz mixer. */
 static void server_audio_sync_rx_gains(rr_server_audio_host_t *host) {
