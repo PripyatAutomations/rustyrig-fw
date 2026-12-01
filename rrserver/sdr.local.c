@@ -63,6 +63,18 @@ static gchar *sdr_executable(void) {
    return on_path?on_path:g_strdup("/usr/libexec/rustyrig/rrsdr");
 }
 
+/* Stable enough for change-only inventory logging; skip rescans with the
+ * same index, serial, manufacturer and product. */
+static char *sdr_inventory_signature(void) {
+   GString *signature=g_string_new(NULL);
+   for(guint i=0;sdr_devices && i<sdr_devices->len;i++) {
+      const rrserver_sdr_device_t *d=g_ptr_array_index(sdr_devices,i);
+      g_string_append_printf(signature,"%u\\t%s\\t%s\\t%s\\n",
+         d->index,d->serial,d->manufacturer,d->product);
+   }
+   return g_string_free(signature,FALSE);
+}
+
 static bool sdr_scan_devices(void) {
    gchar *path=sdr_executable();
    if(sdr_devices && sdr_inventory_path &&
@@ -71,6 +83,7 @@ static bool sdr_scan_devices(void) {
       g_free(path);
       return !sdr_inventory_error[0];
    }
+   char *before=sdr_inventory_signature();
    if(!sdr_devices) {
       sdr_devices=g_ptr_array_new_with_free_func(g_free);
    } else {
@@ -79,13 +92,13 @@ static bool sdr_scan_devices(void) {
    g_free(sdr_inventory_path);
    sdr_inventory_path=path;
    sdr_inventory_error[0]=0;
-   /* USB hardware is stable until a hotplug event or explicit scan.
-    * Avoid spawning rrsdr during unrelated 30-second catalog refreshes.
-    * If kernel uevents are unavailable the watcher forces a 30s scan. */
+   /* Only explicit rescans and relevant hotplug events invalidate cache.
+    * Avoid spawning rrsdr on periodic catalog refreshes. */
    sdr_inventory_deadline=G_MAXINT64;
    if(strchr(path,'/') && !g_file_test(path,G_FILE_TEST_IS_EXECUTABLE)) {
       g_snprintf(sdr_inventory_error,sizeof(sdr_inventory_error),
          "rrsdr helper missing or not executable: %s",path);
+      g_free(before);
       return false;
    }
    gchar *argv[]={path,(gchar *)"--list",NULL};
@@ -102,6 +115,7 @@ static bool sdr_scan_devices(void) {
       g_clear_error(&spawn_error);
       g_free(out);
       g_free(err);
+      g_free(before);
       return false;
    }
    g_clear_error(&spawn_error);
@@ -131,13 +145,19 @@ static bool sdr_scan_devices(void) {
       g_strfreev(cols);
    }
    g_strfreev(lines);
-   Log(LOG_INFO,"sdr.local","RTL-SDR scan (%s): %u device(s)",
-       path,sdr_devices->len);
-   for(guint i=0;i<sdr_devices->len;i++) {
-      const rrserver_sdr_device_t *d=g_ptr_array_index(sdr_devices,i);
-      Log(LOG_INFO,"sdr.local","  USB receiver index=%u serial=%s model=%s %s",
-         d->index,d->serial,d->manufacturer,d->product);
+   char *after=sdr_inventory_signature();
+   if(g_strcmp0(before,after)) {
+      Log(LOG_INFO,"sdr.local","RTL-SDR USB inventory (%s): %u device(s)",
+         path,sdr_devices->len);
+      for(guint i=0;i<sdr_devices->len;i++) {
+         const rrserver_sdr_device_t *d=g_ptr_array_index(sdr_devices,i);
+         Log(LOG_INFO,"sdr.local",
+            "  receiver index=%u serial=%s manufacturer=%s model=%s",
+            d->index,d->serial,d->manufacturer,d->product);
+      }
    }
+   g_free(after);
+   g_free(before);
    if(!sdr_devices->len && out && *out) {
       Log(LOG_WARN,"sdr.local",
           "rrsdr --list returned output but no valid tab-separated device records");
@@ -352,9 +372,7 @@ bool rrserver_sdr_local_init(void) {
     * A missing dongle is not a server initialization failure. */
    char scan_error[256]={0};
    if(rrserver_sdr_local_devices_rescan(scan_error,sizeof(scan_error))) {
-      unsigned count=0;
-      rrserver_sdr_local_devices_foreach(sdr_count_device,&count,NULL,0);
-      Log(LOG_INFO,"sdr.local","Startup RTL-SDR USB discovery: %u device(s)",count);
+      /* sdr_scan_devices logs the initial inventory, with device details. */
    } else {
       Log(LOG_WARN,"sdr.local","Startup RTL-SDR discovery: %s",scan_error);
    }
