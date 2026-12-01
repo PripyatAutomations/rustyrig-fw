@@ -196,7 +196,7 @@ client_cmd_t client_cmds[] = {
    {
       .cmd = "sdr", .help_section = "Radio and discovery",
       .cb = cmd_sdr, .max_args = 5,
-      .desc = "Local USB SDR without rrserver: /sdr open SERIAL CENTER_HZ TUNE_HZ AM|NFM; /sdr status|close"
+      .desc = "Direct local rrsdr: /sdr start SERIAL CENTER_HZ; /sdr slice NAME FREQ_HZ AM|NFM; /sdr tune NAME FREQ_HZ AM|NFM; /sdr status|close"
    },
    {
       .cmd = "bridge", .help_section = "Radio and discovery", .cb = cmd_bridge, .max_args = 4,
