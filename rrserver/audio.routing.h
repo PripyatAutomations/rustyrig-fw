@@ -30,6 +30,9 @@ bool rrserver_audio_routing_plan_modem(const char *rig_uuid,
 /* Caller owns returned text. This is the actual, revisioned executable
  * per-rig graph, not an RX-only configuration checkbox snapshot. */
 char *rrserver_audio_routing_snapshot(void);
+/* Copy the complete authoritative physical graph under its revision lock.
+ * Caller supplies heap storage; no GTK or fwdsp dependency. */
+bool rrserver_audio_routing_sink_snapshot(rr_audio_route_document_t *out);
 /* Return a configured physical device override, if present. No pointer
  * into mutable graph state escapes the routing lock. */
 bool rrserver_audio_routing_device_for_rig(const char *rig_uuid,bool capture,
