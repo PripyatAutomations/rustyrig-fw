@@ -174,6 +174,7 @@ void rr_gtk_graph_typed_port_draw(cairo_t *cr, double x, double y,
    switch (signal) {
       case RR_GTK_GRAPH_SIGNAL_BOOLEAN: cairo_set_source_rgb(cr,.96,.20,.20); break;
       case RR_GTK_GRAPH_SIGNAL_NUMBER: cairo_set_source_rgb(cr,.29,.84,.46); break;
+      case RR_GTK_GRAPH_SIGNAL_IQ: cairo_set_source_rgb(cr,.80,.52,.98); break;
       default: cairo_set_source_rgb(cr,.34,.78,.93); break;
    }
    pin(cr,x,y,FALSE,!output);
