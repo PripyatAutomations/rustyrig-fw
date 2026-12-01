@@ -359,6 +359,24 @@ int main(void) {
    }
    GtkWidget *page=gtk_server_routing_page();
    assert(page && audio_canvas && audio_save_button);
+   assert(server_marks && server_annotation_tools);
+   assert(server_annotations_visible);
+   rr_marks_checkpoint(server_marks);
+   RRMark *note=rr_mark_new(RR_MARK_LABEL,45.,55.);
+   note->text=g_strdup("Server annotation");
+   g_ptr_array_add(server_marks->items,note);
+   server_annotations_set_visible(FALSE);
+   assert(!server_annotations_visible);
+   assert(!gtk_widget_get_visible(server_annotation_tools));
+   assert(server_marks->items->len==1);
+   GdkEventButton locked_event={0};
+   locked_event.button=GDK_BUTTON_PRIMARY;
+   locked_event.x=45.;locked_event.y=55.;
+   assert(!server_mark_press(&locked_event));
+   assert(server_marks->items->len==1);
+   server_annotations_set_visible(TRUE);
+   assert(server_annotations_visible);
+   assert(server_marks->items->len==1);
    assert(!gtk_widget_get_sensitive(audio_save_button));
    assert(!strcmp(selected(),"node-a"));
    /* Opening the server subtab fetches the live graph, with no manual
