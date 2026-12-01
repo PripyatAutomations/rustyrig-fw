@@ -279,9 +279,12 @@ ALSA uses exclusive hardware access for `hw:` devices. Prefer
 `plughw:` or a configured ALSA `dmix`/`dsnoop` PCM for compatible
 format/rate behavior and multiple consumers. The generated ALSA path
 initially applies to *per-rig physical fwdsp capture/playback workers*.
-The server's remote Pulse card enumeration and graph-owned multichannel
-speaker blocks remain Pulse-oriented; they do not yet offer ALSA PCM
-enumeration or independent shared ALSA card ownership. Remote
+The server now enumerates ALSA capture/playback PCM hints into the signed
+hardware catalog and Srv Routing audio-device list, with live refresh on
+kernel sound/USB hotplug. ALSA names are selectable in the per-rig device
+picker, but Pulse card profiles and graph-owned multichannel speaker blocks
+remain Pulse-oriented; the latter do not yet offer independent shared ALSA
+card ownership. Select audio.device-backend=alsa before using ALSA PCM names. Remote
 RTL-SDR PCM, which already enters the 16 kHz graph directly, does not need
 an ALSA capture device at all.
 
