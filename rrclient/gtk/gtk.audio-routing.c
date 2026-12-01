@@ -740,6 +740,7 @@ static void routing_drag_edge_pan(double cursor_x,double cursor_y) {
    graph_offset_x=graph_pan_x;
    graph_offset_y=graph_pan_y;
 }
+static void routing_graph_bounds(double *width,double *height);
 static void routing_graph_begin_group(void) {
    double width=0.,height=0.;
    routing_graph_bounds(&width,&height);
