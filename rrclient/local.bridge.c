@@ -1608,17 +1608,8 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    const char *scheme = g_uri_get_scheme(uri), *host = g_uri_get_host(uri);
    int port = g_uri_get_port(uri);
    bool tls = scheme && !g_ascii_strcasecmp(scheme, "https");
-   /* Local RTL hardware uses the same rrbridge PCM consumer as a remote
-    * receiver, but no rrserver or network listener. USB serial is the URI
-    * host; center/frequency are independent graph acquisition/slice values. */
-   const bool local_rtl=!strcmp(driver,"rtlsdr") && scheme &&
-      !g_ascii_strcasecmp(scheme,"rtl");
-   bool valid = (local_rtl && host && *host &&
-      strlen(host)<128 &&
-      strspn(host,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")==
-      strlen(host)) ||
-      (scheme && (!g_ascii_strcasecmp(scheme, "http") || !g_ascii_strcasecmp(scheme, "https")) &&
-      host && *host && strspn(host, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-") == strlen(host));
+   bool valid = scheme && (!g_ascii_strcasecmp(scheme, "http") || !g_ascii_strcasecmp(scheme, "https")) &&
+      host && *host && strspn(host, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-") == strlen(host);
 
    if (!valid) {
       g_uri_unref(uri);
@@ -1629,62 +1620,10 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    if (port <= 0) {
       port = tls ? 443 : 80;
    }
-   uint64_t rtl_center=145700000,rtl_frequency=145700000;
-   const char *rtl_mode="NFM";
-   char rtl_mode_buf[8]="NFM";
-   long rtl_ppm=0,rtl_gain=-1;
-   if(local_rtl) {
-      GUriParamsIter it;
-      gchar *key=NULL,*value=NULL;
-      const char *query=g_uri_get_query(uri);
-      bool frequency_given=false;
-      g_uri_params_iter_init(&it,query?query:"",-1,"&",G_URI_PARAMS_NONE);
-      while(g_uri_params_iter_next(&it,&key,&value,NULL)) {
-         if(!key || !value) { valid=false; }
-         else if(!strcmp(key,"center") || !strcmp(key,"frequency")) {
-            char *end=NULL;
-            errno=0;
-            guint64 n=g_ascii_strtoull(value,&end,10);
-            if(errno || end==value || *end || n<1000000 ||
-               n>UINT32_MAX-1000000u) { valid=false; }
-            else if(!strcmp(key,"center")) { rtl_center=n; }
-            else { rtl_frequency=n; frequency_given=true; }
-         } else if(!strcmp(key,"mode")) {
-            if(g_ascii_strcasecmp(value,"AM") &&
-               g_ascii_strcasecmp(value,"NFM")) { valid=false; }
-            else { g_strlcpy(rtl_mode_buf,value,sizeof(rtl_mode_buf)); }
-         } else if(!strcmp(key,"ppm") || !strcmp(key,"gain")) {
-            char *end=NULL;
-            errno=0;
-            long v=strtol(value,&end,10);
-            if(errno || end==value || *end ||
-               (!strcmp(key,"ppm") && (v< -1000 || v>1000)) ||
-               (!strcmp(key,"gain") && (v< -1 || v>1000))) { valid=false; }
-            else if(!strcmp(key,"ppm")) { rtl_ppm=v; }
-            else { rtl_gain=v; }
-         } else { valid=false; }
-         g_free(key);
-         g_free(value);
-         key=value=NULL;
-      }
-      if(!frequency_given) { rtl_frequency=rtl_center; }
-      if((gint64)rtl_frequency-(gint64)rtl_center < -1000000 ||
-         (gint64)rtl_frequency-(gint64)rtl_center > 1000000) {
-         valid=false;
-      }
-      rtl_mode=rtl_mode_buf;
-   }
-   if(!valid) {
-      g_uri_unref(uri);
-      return false;
-   }
    char *program = g_build_filename(RR_LIBEXECDIR, "rrbridge", NULL);
 
    if (!g_file_test(program, G_FILE_TEST_IS_EXECUTABLE)) {
       g_clear_pointer(&program, g_free);
-      if(g_file_test("bin/rrbridge",G_FILE_TEST_IS_EXECUTABLE)) {
-         program=g_strdup("bin/rrbridge");
-      }
    }
 
    if (!program) {
@@ -1728,9 +1667,7 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
       kiwi_settings_for(url,FALSE):NULL;
    uint64_t start_hz=prior && prior->hz ? prior->hz:
       bridge_plugin_initial_frequency(driver);
-   const char *start_mode=local_rtl?rtl_mode:
-      prior && *prior->mode?prior->mode:bridge_plugin_initial_mode(driver);
-   if(local_rtl) { start_hz=rtl_frequency; }
+   const char *start_mode=prior && *prior->mode?prior->mode:bridge_plugin_initial_mode(driver);
    const receiver_directory_entry_t *manual_entry=
       receiver_directory_find_url(url);
    const char *lookup_url=manual_entry?manual_entry->url:url;
@@ -1743,16 +1680,6 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    char *text =
       g_strdup_printf("[bridge]\nmodules = auto\n[bridge:local]\ndriver=%s\nhost=%s\nport=%d\nsecure=%s\nwaterfall=true\nfrequency=%" G_GUINT64_FORMAT "\nmode=%s\n", driver
       , host, port, tls ? "true" : "false", start_hz,start_mode);
-   if(local_rtl) {
-      gchar *extra=g_strdup_printf(
-         "serial=%s\ncenter=%" G_GUINT64_FORMAT
-         "\nppm=%ld\ngain-tenths=%ld\n",
-         host,rtl_center,rtl_ppm,rtl_gain);
-      char *combined=g_strconcat(text,extra,NULL);
-      g_free(text);
-      g_free(extra);
-      text=combined;
-   }
    if(password && *password) {
       char *extra=g_strdup_printf("password=%s\n",password);
       char *combined=g_strconcat(text,extra,NULL);
