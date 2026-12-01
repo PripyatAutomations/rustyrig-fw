@@ -33,6 +33,7 @@ typedef struct {
    bool has_rx,has_tx;
    unsigned hq_rate;
    bool pulse;
+   char backend_type[64];
 } rr_server_audio_rig_view_t;
 static GPtrArray *audio_rigs;
 typedef struct {
@@ -80,6 +81,8 @@ static void audio_rig_update(dict *row) {
    rr_server_audio_rig_view_t *view=g_new0(rr_server_audio_rig_view_t,1);
    g_strlcpy(view->id,id,sizeof(view->id));
    g_strlcpy(view->alias,alias,sizeof(view->alias));
+   g_strlcpy(view->backend_type,dict_get(row,"backend_type","unknown"),
+             sizeof(view->backend_type));
    view->has_rx=!strcmp(dict_get(row,"rx_configured","false"),"true");
    view->has_tx=!strcmp(dict_get(row,"tx_configured","false"),"true");
    const char *rate=dict_get(row,"device_rate_hz","0");
@@ -788,7 +791,15 @@ static void server_audio_view_build(server_audio_view_t *v) {
                   rig->hq_rate,*name?name:"configured/default");
             }
          } else if(slot==SB_RIG) {
-            v->details[n]=g_strdup("CAT / VFO / PTT / COS · no implicit TX");
+            const rr_audio_route_rig_t *configured=audio_override(rig->id);
+            v->details[n]=g_strdup_printf(
+               "Backend %s · rig %s · RX sound device: %s · "
+               "TX sound device: %s · control only; no implicit PTT/PCM",
+               rig->backend_type,rig->alias,
+               configured && configured->capture_device[0]?
+                  configured->capture_device:"rig config/default",
+               configured && configured->playback_device[0]?
+                  configured->playback_device:"rig config/default");
          } else if(slot==SB_NET_RX) {
             v->details[n]=g_strdup(
                "Outbound RX PCM: fwdsp encodes server RX audio for subscribed "
@@ -811,7 +822,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
                    (slot==SB_NET_RX || slot==SB_NET_TX)?
                    v->ids[n]:spec->title,
             /* Internal UUIDs stay in v->ids; the canvas needs concise labels. */
-            .subtitle=slot==SB_RIG?"Rig controls":
+            .subtitle=slot==SB_RIG?rig->backend_type:
                       slot==SB_NET_RX?"server → listeners":
                       slot==SB_NET_TX?"authorized talker → rig":
                       spec->name,
