@@ -266,6 +266,46 @@ rrserver_audio_route_t rrserver_audio_routing_current_rig(const char *uuid) {
    g_mutex_unlock(&route_lock);
    return current;
 }
+/* A graph cannot assert PTT. It may only inhibit a request which already
+ * passed through the server's authorized talker, quota and interlock path. */
+bool rrserver_audio_routing_ptt_allowed(const char *uuid) {
+   return uuid && *uuid &&
+      rrserver_audio_routing_current_rig(uuid).ptt_control_enabled;
+}
+bool rrserver_audio_routing_ptt_changed(const char *snapshot) {
+   if(!snapshot) { return false; }
+   rr_audio_route_document_t *next=g_new0(rr_audio_route_document_t,1);
+   if(!rr_audio_route_document_parse(snapshot,next,NULL,0)) {
+      g_free(next);
+      return false;
+   }
+   bool changed=false;
+   g_mutex_lock(&route_lock);
+   const bool old_default=route_doc?
+      route_doc->defaults.ptt_control_enabled:true;
+   if(old_default!=next->defaults.ptt_control_enabled) {
+      changed=true;
+   }
+   if(!changed) {
+      for(unsigned i=0;i<next->rig_count && !changed;i++) {
+         const rr_audio_route_rig_t *entry=&next->rigs[i];
+         const bool old=route_doc?
+            rr_audio_route_document_state(route_doc,entry->uuid).ptt_control_enabled:
+            true;
+         if(old!=entry->state.ptt_control_enabled) { changed=true; }
+      }
+      for(unsigned i=0;route_doc && i<route_doc->rig_count && !changed;i++) {
+         const rr_audio_route_rig_t *entry=&route_doc->rigs[i];
+         const bool now=rr_audio_route_document_state(
+            next,entry->uuid).ptt_control_enabled;
+         if(now!=entry->state.ptt_control_enabled) { changed=true; }
+      }
+   }
+   g_mutex_unlock(&route_lock);
+   g_free(next);
+   return changed;
+}
+
 bool rrserver_audio_routing_plan_rig(const char *uuid,
                                      rr_audio_route_matrix_t *out) {
    if(!out) { return false; }
