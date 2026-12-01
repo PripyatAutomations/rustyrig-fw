@@ -418,7 +418,44 @@ server (never to the client's local USB devices). Discovery requires server
 admin privilege. Configure `sdr.rrsdr.path` if `rrsdr` is not installed in
 the server's executable search path.
 
-This currently provides **discovery only**. It does not create a routing
-block, spawn a permanent `rrsdr` receiver, or publish an SDR through the
-cluster. Those require server worker lifecycle management and per-device
-configuration separate from the backend CAT worker.
+Use **RTL-SDRs…** to discover attached devices and open the server-side
+receiver configuration form. Choose the USB serial, receiver name, destination
+rig (for a shared PCM graph), hardware center frequency in Hz, slice frequency
+in Hz, demodulation (AM/NFM), PPM and tuner gain. Owner/superadmin may save.
+The worker config lives in the persistent configuration SQLite store when
+`core.dynamic-config=true`, and in the temporary RAM store when disabled.
+
+The server spawns one independent `rrsdr` child for each provisioned USB
+serial (currently one configured audio slice per device). Each worker owns
+the SDR USB capture and a private Unix `SOCK_SEQPACKET` socket, starts the
+requested slice, and produces 16 kHz mono signed PCM. If the child exits,
+the server reaps it and retries after a bounded delay. Reconfiguring a
+receiver stops and replaces only its child, not `rrserver` or Hamlib.
+
+Refresh Server Routing to see the source as `rig0.sdr.NAME`. This is an
+**RX-only source** with one `PCM_OUT` pin and no input, PTT or CAT
+capabilities. Connect its output to the network RX mixer or HQ playback
+using the usual patchbay cables, then **Apply Routing** to save those cables.
+A configured worker does not automatically transmit or create implicit
+audio connections. The existing 16k-to-HQ SRC runs once when required.
+
+Use **SDR Status…** to inspect configured workers and their reception state
+(`Receiving`, `Connecting`, `Offline`), or remove a receiver. Removal
+stops its child and deletes its SQLite configuration; old graph cable
+settings for its name may be cleared separately in the routing editor.
+
+For source-tree testing on an RTL-SDR-equipped server:
+
+```sh
+make -j"$(nproc)"
+bin/rrsdr --list
+```
+
+The default binary lookup uses `bin/rrsdr` if executable in the working
+source tree, otherwise `rrsdr` from the server's PATH. Set
+`sdr.rrsdr.path` to an absolute path on installed systems if necessary.
+The RTL-SDR build requires the librtlsdr and liquid-dsp development
+libraries; the server can run without SDR hardware. Current slicer modes
+are AM and NFM, with slice tuning within 1 MHz of hardware center.
+This milestone does not yet implement multiple simultaneous slices from a
+single USB device or cluster-wide exposure of the device.
