@@ -828,7 +828,12 @@ static gboolean audio_modem_link_edit(guint modem_index,guint destination,
    }
    const rr_server_audio_modem_view_t *worker=
       g_ptr_array_index(audio_modems,modem_index);
-   if(!worker->online || !worker->pcm_output) { return FALSE; }
+   /* A provisioned SDR source can be wired while USB capture is offline.
+    * The worker remains inert until connected; graph cables are persisted
+    * independently of whether hardware is currently present. */
+   if(!worker->is_sdr && (!worker->online || !worker->pcm_output)) {
+      return FALSE;
+   }
    double x,y;
    guint rig_index=0;
    if(!audio_modem_position(modem_index,&x,&y,&rig_index)) { return FALSE; }
@@ -1263,7 +1268,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
          .hidden=!known,.stale=!modem->online,
          .ports=pins,.port_count=modem->is_sdr?1u:2u
       };
-      if(!known || !modem->online) { continue; }
+      if(!known || (!modem->online && !modem->is_sdr)) { continue; }
       const rr_server_audio_rig_view_t *rig=
          g_ptr_array_index(audio_rigs,rig_index);
       const rr_audio_route_state_t state=audio_rig_state(rig->id);
@@ -2070,7 +2075,8 @@ static void audio_modem_block_menu(GdkEventButton *event,guint index) {
       g_object_set_data(G_OBJECT(item),"modem",GUINT_TO_POINTER(index+1));
       g_object_set_data(G_OBJECT(item),"destination",
                         GUINT_TO_POINTER(destinations[i]+1));
-      gtk_widget_set_sensitive(item,worker->online && worker->pcm_output);
+      gtk_widget_set_sensitive(item,worker->is_sdr ||
+         (worker->online && worker->pcm_output));
       g_signal_connect(item,"activate",
                        G_CALLBACK(audio_modem_menu_toggle),NULL);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
