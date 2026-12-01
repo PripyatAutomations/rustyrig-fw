@@ -146,7 +146,7 @@ typedef struct {
 G_STATIC_ASSERT(SB_COUNT==RR_AUDIO_ROUTE_RIG_BLOCKS);
 static const server_block_spec_t server_specs[SB_COUNT]={
    {"rig","Rig controls",40.,260.,RR_GTK_GRAPH_IO_BOTH},
-   {"device.capture","Audio capture",40.,25.,RR_GTK_GRAPH_IO_SOURCE},
+   {"src.audio","Sound card RX",40.,25.,RR_GTK_GRAPH_IO_SOURCE},
    {"mix.rx.hq","RX HQ mixer",230.,25.,RR_GTK_GRAPH_IO_BOTH},
    {"src.rx","RX HQ → 16k SRC",420.,25.,RR_GTK_GRAPH_IO_BOTH},
    {"mix.rx.16","RX 16k mixer",610.,25.,RR_GTK_GRAPH_IO_BOTH},
@@ -158,7 +158,7 @@ static const server_block_spec_t server_specs[SB_COUNT]={
    {"mix.tx.16","TX 16k mixer",230.,430.,RR_GTK_GRAPH_IO_BOTH},
    {"src.tx","TX 16k → HQ SRC",420.,430.,RR_GTK_GRAPH_IO_BOTH},
    {"mix.tx.hq","TX HQ mixer",610.,430.,RR_GTK_GRAPH_IO_BOTH},
-   {"device.playback","Audio playback",800.,430.,RR_GTK_GRAPH_IO_SINK}
+   {"sink.audio","Sound card TX",800.,430.,RR_GTK_GRAPH_IO_SINK}
 };
 typedef struct {
    rr_gtk_graph_node_t *nodes;
@@ -829,8 +829,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
          *node=(rr_gtk_graph_node_t){
             .x=x,.y=y,
             .selected=audio_selected_nodes[n],
-            .title=slot==SB_RIG?rig->alias:
-                   v->ids[n],
+            .title=v->ids[n],
             /* Internal UUIDs stay in v->ids; the canvas needs concise labels. */
             .subtitle=slot==SB_RIG?rig->backend_type:
                       (slot==SB_CAPTURE || slot==SB_PLAYBACK)?
@@ -848,20 +847,25 @@ static void server_audio_view_build(server_audio_view_t *v) {
             .ports=pins
          };
          if(slot==SB_RIG) {
-            node->port_count=rr_audio_route_rig_control_port_count();
+            /* Same typed backend capabilities as the shared rig model:
+             * PTT/COS, frequency/mode, and configured RX/TX PCM rates. */
+            const unsigned count=rr_audio_route_rig_port_count(
+               rig->has_rx,rig->has_tx);
             unsigned input=0,output=0;
-            for(guint p=0;p<node->port_count;p++) {
+            for(guint p=0;p<count;p++) {
                rr_audio_route_port_descriptor_t desc;
                if(!rr_audio_route_rig_port_at_rate(rig->id,p,
                   rig->has_rx,rig->has_tx,rig->hq_rate,&desc)) { continue; }
-               guint ordinal=desc.output?output++:input++;
-               pins[p]=(rr_gtk_graph_port_t){
+               const guint ordinal=desc.output?output++:input++;
+               pins[node->port_count++]=(rr_gtk_graph_port_t){
                   .name=desc.pin_id,
                   .signal=desc.signal==RR_AUDIO_ROUTE_PORT_BOOLEAN?
-                     RR_GTK_GRAPH_SIGNAL_BOOLEAN:RR_GTK_GRAPH_SIGNAL_NUMBER,
+                     RR_GTK_GRAPH_SIGNAL_BOOLEAN:
+                     desc.signal==RR_AUDIO_ROUTE_PORT_PCM?
+                        RR_GTK_GRAPH_SIGNAL_AUDIO:RR_GTK_GRAPH_SIGNAL_NUMBER,
                   .output=desc.output,
                   .x=desc.output?145.6:14.4,
-                  .y=25.+ordinal*24.
+                  .y=19.+ordinal*15.
                };
             }
          } else if(slot==SB_TX_HQ) {
