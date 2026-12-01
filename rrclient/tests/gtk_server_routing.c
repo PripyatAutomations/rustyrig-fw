@@ -317,8 +317,8 @@ int main(void) {
    assert(graph_draw_edges>0);
    server_audio_view_t view;
    server_audio_view_build(&view);
-   assert(!strcmp(view.nodes[SB_NET_RX].title,"Network RX"));
-   assert(!strcmp(view.nodes[SB_NET_TX].title,"Network TX"));
+   assert(!strcmp(view.nodes[SB_NET_RX].title,"rig0.transport.rx"));
+   assert(!strcmp(view.nodes[SB_NET_TX].title,"rig0.transport.tx"));
    assert(view.nodes[SB_NET_RX].io==RR_GTK_GRAPH_IO_SINK);
    assert(view.nodes[SB_NET_TX].io==RR_GTK_GRAPH_IO_SOURCE);
    assert(view.nodes[SB_NET_RX].port_count==1 &&
