@@ -1,5 +1,5 @@
-#include <librustyui/patchbay.h>
 // SPDX-License-Identifier: GPL-2.0-only
+#include <librustyui/patchbay.h>
 /* Server-owned graph configuration editor. Uses the same validated neutral
  * graph snapshot as the client and the existing admin request transport.
  * Deliberately does not expose a GTK-thread path to physical PTT. */
@@ -309,6 +309,7 @@ static void audio_modems_clear(void) {
 /* Local selection state only: never transmitted as a server graph edit. */
 static gboolean audio_selected_nodes[RR_AUDIO_ROUTE_MAX_RIGS*RR_AUDIO_ROUTE_RIG_BLOCKS];
 static GtkWidget *audio_scroller;
+static double audio_zoom=1.;
 static gboolean audio_panning;
 static rrui_patch_view_t audio_patch_view;
 static rrui_patch_drag_t audio_patch_drag;
@@ -793,7 +794,7 @@ static void audio_devices_dialog_open(GtkButton *button,gpointer unused) {
    gtk_widget_destroy(dialog);
 }
 static rr_audio_route_document_t *audio_document;
-static double audio_zoom=1.;
+
 static gint audio_drag_node=-1,audio_drag_source=-1,audio_drag_target=-1;
 static guint audio_drag_source_pin,audio_drag_target_pin;
 static double audio_drag_offset_x,audio_drag_offset_y;
