@@ -91,8 +91,10 @@ then connect a rig's HQ mixer L/R output pins to its speaker channel pins.
 One fwdsp playback worker and one native 20 ms clock belong to each connected
 card, with multiple rig sources mixed at the physical output channel.
 Unwired cards remain closed. Saved edits are revision checked and recompile
-the physical worker. The previous per-rig playback workers still exist until
-fully migrated; do not leave redundant routes enabled unintentionally.
+the physical worker. When a rig has at least one graph-owned speaker cable, its native TX mixer
+feeds the graph card and no redundant per-rig playback fwdsp worker starts.
+Unwired rigs retain their configured playback endpoint. Playback remains
+gated by the existing talker/PTT authorization.
 
 A source's HQ clock must currently match the selected sink's clock
 (44.1 kHz or 48 kHz). Mixed-rate graph SRC, generic SDR sources and
@@ -219,6 +221,15 @@ layouts of 2, 4, 6 or 8 channels at 44.1/48 kHz. The same headless channel
 mapper is available to client and server audio code. Each native-clock
 20 ms frame maps existing HQ mixer L/R to selected physical positions,
 with silence in unconnected positions; no second resampling is introduced.
+
+The **Srv Routing → Capture** device dialog now also offers **Inherit**,
+**Left** and **Right** for stereo capture. A pair of mono rigs configured
+against the same Pulse source/rate with opposite channels share one
+external fwdsp capture worker and enter separate HQ/16k RX buses. The
+`capture_channel=0|1` setting is persisted in each rig's v5 routing
+snapshot; edits trigger device reprovisioning without modifying PTT.
+The capture-card L/R selection is currently in the dialog rather than
+drawn as independently draggable physical-source pins.
 
 The **Srv Routing → Playback** device dialog now stages a device, physical
 channel width and L/R channel pins in the same revision-checked SQLite graph.
