@@ -393,16 +393,28 @@ int main(void) {
    assert(!strcmp(view.nodes[SB_RIG].ports[3].name,"MODE"));
    assert(view.nodes[SB_RIG].ports[2].signal==
           RR_GTK_GRAPH_SIGNAL_NUMBER);
-   /* Displaying a backend PTT pin must not imply an executable direct
-    * hardware-keying cable in the server PCM routing editor. */
+   /* The PTT input is a real Boolean cable target for Authorized PTT,
+    * not a direct key-down action. A click without a source must leave the
+    * graph unchanged, and mouse release must clear drag state. */
    GdkEventButton ptt_click={0};
    ptt_click.type=GDK_BUTTON_PRESS;
    ptt_click.button=GDK_BUTTON_PRIMARY;
    ptt_click.x=(view.nodes[SB_RIG].x+14.4)*audio_zoom;
    ptt_click.y=(view.nodes[SB_RIG].y+19.)*audio_zoom;
+   const gboolean ptt_before=audio_rig_state(
+      ((rr_server_audio_rig_view_t *)g_ptr_array_index(audio_rigs,0))->id)
+      .ptt_control_enabled;
    assert(audio_canvas_press(audio_canvas,&ptt_click,NULL));
+   assert(audio_drag_source<0 && audio_drag_target==SB_RIG &&
+          audio_drag_node<0);
+   GdkEventButton ptt_release=ptt_click;
+   ptt_release.type=GDK_BUTTON_RELEASE;
+   assert(audio_canvas_release(audio_canvas,&ptt_release,NULL));
    assert(audio_drag_source<0 && audio_drag_target<0 &&
           audio_drag_node<0);
+   assert(audio_rig_state(
+      ((rr_server_audio_rig_view_t *)g_ptr_array_index(audio_rigs,0))->id)
+      .ptt_control_enabled==ptt_before);
    const rr_gtk_graph_node_t *modem=&view.nodes[SB_SERIAL];
    assert(modem->port_count==2);
    assert(!strcmp(modem->ports[0].name,"PCM_IN"));
