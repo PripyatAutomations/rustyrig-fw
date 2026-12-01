@@ -32,6 +32,8 @@ static double audio_zoom=1.;
 static RRMarks *server_marks;
 static GtkWidget *server_annotation_tools;
 static gboolean server_annotations_visible=TRUE;
+/* Must precede the annotation persistence helpers. */
+static char audio_profile[128];
 static void server_marks_save(void) {
    if(!server_marks || !*audio_profile) { return; }
    char *hash=g_compute_checksum_for_string(
@@ -179,7 +181,6 @@ static gboolean server_mark_release(GdkEventButton *event) {
 static double audio_wire_sag;
 static gint64 audio_revision;
 static gboolean audio_loaded,audio_editable,audio_persistent;
-static char audio_profile[128];
 typedef struct {
    char id[64],alias[64];
    bool has_rx,has_tx;
@@ -459,7 +460,7 @@ static void audio_modems_clear(void) {
 }
 /* Local selection state only: never transmitted as a server graph edit. */
 #define AUDIO_SELECTION_CAPACITY (RR_AUDIO_ROUTE_MAX_RIGS*RR_AUDIO_ROUTE_RIG_BLOCKS + RR_SERVER_AUDIO_MODEMS_MAX + RR_AUDIO_ROUTE_MAX_SINKS)
-static gboolean audio_selected_nodes[AUDIO_SELECTION_CAPACITY];
+static bool audio_selected_nodes[AUDIO_SELECTION_CAPACITY];
 static GtkWidget *audio_scroller;
 
 /* Shift-drag selects blocks wholly enclosed by the marquee.
@@ -467,7 +468,7 @@ static GtkWidget *audio_scroller;
 static gboolean audio_marquee_active,audio_marquee_additive;
 static double audio_marquee_x0,audio_marquee_y0;
 static double audio_marquee_x1,audio_marquee_y1;
-static gboolean audio_marquee_base[AUDIO_SELECTION_CAPACITY];
+static bool audio_marquee_base[AUDIO_SELECTION_CAPACITY];
 static void audio_marquee_update(void);
 static void audio_marquee_end(void);
 static gboolean audio_panning;
