@@ -510,34 +510,15 @@ static int run(int fd, pid_t parent, int model, const char *device, int baud, in
          last_heartbeat = now;
          continue;
       }
-      if (h.type == RR_HAMLIB_IPC_RELEASE && h.payload_size == 0) {
-         atomic_store(&watch.expires_ms, 0);
-         uint8_t result = ptt_release_verified(rig) ? 1 : 0;
-         if (result) atomic_store(&watch.fault, true);
-         if (send_packet(fd, RR_HAMLIB_IPC_RELEASE_RESULT, h.sequence, &result, 1)) { status = 6; break; }
-         continue;
-      }
-      /* Key-down remains impossible. Only enumerated rig operations are
-       * accepted, and every request gets an explicit result.
-       */
-      if (h.type == RR_HAMLIB_IPC_REQUEST) {
-         if (h.payload_size != RR_HAMLIB_IPC_COMMAND_SIZE) { status = 6; break; }
-         uint8_t result[RR_HAMLIB_IPC_RESULT_SIZE];
-         execute_command(rig, &watch, payload, result);
-         if (send_packet(fd, RR_HAMLIB_IPC_REPLY, h.sequence,
-                         result, sizeof(result))) { status = 6; break; }
-         /* An unsuccessful observation may mean the CAT link has died,
-          * even while this IPC socket and its heartbeat remain healthy.
-          * Never keep polling a dead Hamlib handle indefinitely. Exit so
-          * the parent discards this session and reconnects with a fresh
-          * RIG handle, re-verifying physical PTT OFF before service.
-          * Ordinary rejected control commands do not restart the worker.
-          */
-         if (payload[0] == RR_HAMLIB_OP_POLL && result[0] != 0) {
-            fprintf(stderr, "rrhamlib: CAT observation failed on VFO %c; "
-               "retiring worker (PTT state UNKNOWN)\n",
-               payload[1]==0?'A':'B');
-            status = 7;
+      /* An isolated CAT worker handles both normal commands and key-up.
+       * The reader still processes PONG and HEARTBEAT during serial I/O. */
+      if(h.type==RR_HAMLIB_IPC_REQUEST ||
+         h.type==RR_HAMLIB_IPC_RELEASE) {
+         if((h.type==RR_HAMLIB_IPC_REQUEST &&
+             h.payload_size!=RR_HAMLIB_IPC_COMMAND_SIZE) ||
+            (h.type==RR_HAMLIB_IPC_RELEASE && h.payload_size!=0) ||
+            !cat_task_submit(&task,h.type,h.sequence,payload)) {
+            status=6;
             break;
          }
          continue;
@@ -563,6 +544,9 @@ static int run(int fd, pid_t parent, int model, const char *device, int baud, in
       status = 6;
       break;
    }
+   /* Keep the lease watchdog active until the CAT job is reaped.
+    * On a wedged driver the parent still terminates the child fail-closed. */
+   cat_task_stop(&task);
    atomic_store(&watch.stopping, true);
    pthread_join(watch_thread, NULL);
    if (ptt_release_verified(rig)) {
@@ -573,6 +557,7 @@ static int run(int fd, pid_t parent, int model, const char *device, int baud, in
    rig_cleanup(rig);
    return status;
 disconnected:
+   cat_task_stop(&task);
    atomic_store(&watch.stopping, true);
    pthread_join(watch_thread, NULL);
    int confirmed = ptt_release_verified(rig) == 0;
