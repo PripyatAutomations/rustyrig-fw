@@ -108,7 +108,7 @@ The `rig0.backend` block now uses the shared typed rig control
 descriptors for PTT (boolean input), COS (boolean output) and frequency/mode
 (numeric inputs). These pins follow the same signal types and directions as
 client Routing. RX and TX PCM pins remain on the separate
-`rig0.src.audio` / `rig0.sink.audio` blocks: a CAT backend is not a
+`rig0.device.rx.hq` / `rig0.device.tx.hq` blocks: a CAT backend is not a
 second, fictitious PCM device. **The server control-graph executor is not yet wired to
 these pins**: GTK explicitly refuses a backend pin drag instead of saving a
 nonfunctional CAT/PTT link or bypassing TX authorization. They describe
@@ -117,15 +117,18 @@ backend. Backend-specific control wiring must be implemented and validated
 in the server control plane before any pin can actuate hardware.
 
 All per-rig nodes use the rig alias prefix, such as
-`rig0.src.audio`, `rig0.mix.rx.hq`, `rig0.mix.tx.hq`,
-`rig0.sink.audio`, `rig0.transport.rx` and
+`rig0.device.rx.hq`, `rig0.mix.rx.hq`, `rig0.mix.tx.hq`,
+`rig0.device.tx.hq`, `rig0.transport.rx` and
 `rig0.transport.tx`. The backend control node is
 `rig0.backend`. Shared physical sound-card sink nodes stay
 independent of individual rigs. In the server routing graph the
-`mix.tx.hq → sink.audio` cable can be connected by dragging and
-removed by Ctrl-drag or double-click. The saved
-`playback_to_device` flag controls whether the server sends HQ output
-to the per-rig fwdsp playback worker and graph-owned speaker card lanes.
+`mix.tx.hq → device.tx.hq` cable is a paired L/R HQ route. Connecting
+either matching channel wires both; Ctrl-drag or double-click disconnects
+the pair. The saved `playback_to_device` flag controls whether the server
+sends HQ output to the per-rig fwdsp playback worker. A valid PCM cable
+can be edited even with legacy `audio.sink=none`, but physical playback
+still requires an available configured endpoint. Independent graph-owned
+speaker-card lanes are routed separately.
 Physical capture/playback, the 16 kHz and HQ mixers, gain stages, resamplers
 and transport endpoints appear as separate movable blocks. Supported PCM cables can
 be added by dragging an output to an input, removed by Ctrl-dragging the
