@@ -134,15 +134,15 @@ static void drag_wire(guint source,guint destination,gboolean reverse,
    press.type=GDK_BUTTON_PRESS;
    press.button=GDK_BUTTON_PRIMARY;
    press.x=(reverse?dx+14.4:sx+145.6)*audio_zoom;
-   press.y=(reverse?dy+(destination==SB_TX_CODEC?76.:56.):
-              sy+(source==SB_TX_CODEC?76.:56.))*audio_zoom;
+   press.y=(reverse?dy+(56.):
+              sy+(56.))*audio_zoom;
    assert(audio_canvas_press(audio_canvas,&press,NULL));
    GdkEventButton release={0};
    release.button=GDK_BUTTON_PRIMARY;
    release.state=remove?GDK_CONTROL_MASK:0;
    release.x=(reverse?sx+145.6:dx+14.4)*audio_zoom;
-   release.y=(reverse?sy+(source==SB_TX_CODEC?76.:56.):
-                dy+(destination==SB_TX_CODEC?76.:56.))*audio_zoom;
+   release.y=(reverse?sy+(56.):
+                dy+(56.))*audio_zoom;
    assert(audio_canvas_release(audio_canvas,&release,NULL));
 }
 static void double_click_wire(guint from,guint to) {
@@ -317,6 +317,22 @@ int main(void) {
    assert(graph_draw_edges>0);
    server_audio_view_t view;
    server_audio_view_build(&view);
+   assert(!strcmp(view.nodes[SB_NET_RX].title,"Network RX"));
+   assert(!strcmp(view.nodes[SB_NET_TX].title,"Network TX"));
+   assert(view.nodes[SB_NET_RX].io==RR_GTK_GRAPH_IO_SINK);
+   assert(view.nodes[SB_NET_TX].io==RR_GTK_GRAPH_IO_SOURCE);
+   assert(view.nodes[SB_NET_RX].port_count==1 &&
+          !view.nodes[SB_NET_RX].ports[0].output);
+   assert(view.nodes[SB_NET_TX].port_count==1 &&
+          view.nodes[SB_NET_TX].ports[0].output);
+   assert(strstr(view.ids[SB_NET_RX],".transport.rx"));
+   assert(strstr(view.ids[SB_NET_TX],".transport.tx"));
+   for(guint e=0;e<view.edge_count;e++) {
+      const rr_gtk_graph_edge_t *wire=&view.edges[e];
+      assert(!(wire->from==SB_NET_RX && wire->to==SB_NET_TX));
+      assert(!(wire->from==SB_NET_RX && wire->to==SB_TX_16));
+      assert(!(wire->from==SB_NET_TX && wire->to==SB_NET_RX));
+   }
    assert(view.nodes[SB_CAPTURE].shape==RR_GTK_GRAPH_SHAPE_RECT);
    assert(!strcmp(view.nodes[SB_CAPTURE].subtitle,"device.capture"));
    const rr_gtk_graph_node_t *modem=&view.nodes[SB_SERIAL];
@@ -372,9 +388,9 @@ int main(void) {
    drag_wire(SB_RX_16,SB_GAIN_SERIAL,TRUE,FALSE);
    assert(rig->state.serial_rx);
    /* Optional modem audio is a PCM feed, never a serial byte stream. */
-   drag_wire(SB_TX_CODEC,SB_GAIN_SERIAL,FALSE,FALSE);
+   drag_wire(SB_NET_TX,SB_GAIN_SERIAL,FALSE,FALSE);
    assert(rig->state.talkback_to_serial);
-   drag_wire(SB_TX_CODEC,SB_GAIN_SERIAL,FALSE,TRUE);
+   drag_wire(SB_NET_TX,SB_GAIN_SERIAL,FALSE,TRUE);
    assert(!rig->state.talkback_to_serial);
    drag_wire(SB_RX_HQ,SB_TX_HQ,FALSE,FALSE);
    assert(rig->state.capture_monitor);
@@ -384,7 +400,7 @@ int main(void) {
     * network mixer. Feedback through the same duplex worker is rejected. */
    drag_wire(SB_SERIAL,SB_GAIN_CODEC,FALSE,FALSE);
    assert(rig->state.aux_to_transport);
-   assert(!audio_link_edit(0,SB_TX_CODEC,SB_GAIN_SERIAL,TRUE));
+   assert(!audio_link_edit(0,SB_NET_TX,SB_GAIN_SERIAL,TRUE));
    assert(!rig->state.talkback_to_serial);
    drag_wire(SB_SERIAL,SB_GAIN_CODEC,FALSE,TRUE);
    assert(!rig->state.aux_to_transport);
@@ -392,7 +408,7 @@ int main(void) {
    assert(rig->state.aux_to_playback);
    drag_wire(SB_SERIAL,SB_TX_16,FALSE,TRUE);
    assert(!rig->state.aux_to_playback);
-   assert(!audio_link_edit(0,SB_RX_CODEC,SB_GAIN_SERIAL,TRUE));
+   assert(!audio_link_edit(0,SB_NET_RX,SB_GAIN_SERIAL,TRUE));
    rig=audio_edit_override(
       "a1234567-1234-1234-1234-123456789abc");
    assert(rig && rig->state.serial_rx);
