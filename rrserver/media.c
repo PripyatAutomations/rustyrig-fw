@@ -222,7 +222,7 @@ typedef struct {
    unsigned hq_rate;
    unsigned playback_channels; /* Native device output width, 2/4/6/8 */
    unsigned playback_left_channel,playback_right_channel;
-   bool tx_native;
+   bool tx_native,graph_playback;
    char rx_endpoint[128],tx_endpoint[128];
    char capture_device[256],playback_device[256];
    GMutex sink_lock;
@@ -586,6 +586,22 @@ static void graph_sinks_submit(const char *uuid,unsigned rate,
    g_mutex_unlock(&graph_sinks_lock);
 }
 
+/* A wired physical speaker card supersedes rig-local playback. */
+static bool graph_playback_connected(const char *uuid) {
+   if(!uuid || !*uuid || !server_audio_use_engine) { return false; }
+   rr_audio_route_document_t *doc=g_new0(rr_audio_route_document_t,1);
+   bool connected=false;
+   if(rrserver_audio_routing_sink_snapshot(doc)) {
+      for(unsigned i=0;i<doc->sink_edge_count;i++) {
+         if(!g_ascii_strcasecmp(doc->sink_edges[i].rig_uuid,uuid)) {
+            connected=true;
+            break;
+         }
+      }
+   }
+   g_free(doc);
+   return connected;
+}
 /* Tombstones prevent callbacks from recreating a host after rig removal. */
 static unsigned server_audio_default_rate=48000;
 static unsigned server_audio_rate(rr_server_rig_t *radio) {
@@ -1039,17 +1055,22 @@ static void server_codec_rx_pcm(rr_server_rig_t *radio,
    size_t slot=channel-media_channels;
    bool sent=false;
    bool native=false;
-   if(sink && server_audio_use_engine) {
+   bool graph_output=false;
+   if(play && server_audio_use_engine) {
       g_mutex_lock(&server_audio_lock);
       rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
       if(host && host->tx_native) {
          native=true;
-         g_mutex_lock(&host->sink_lock);
-         if(host->sink_fd<0) {
-            host->sink_fd=fwdsp_processor_dup_input(host->tx_endpoint);
+         graph_output=host->graph_playback;
+         bool ready=graph_output;
+         if(!graph_output) {
+            g_mutex_lock(&host->sink_lock);
+            if(host->sink_fd<0) {
+               host->sink_fd=fwdsp_processor_dup_input(host->tx_endpoint);
+            }
+            ready=host->sink_fd>=0;
+            g_mutex_unlock(&host->sink_lock);
          }
-         bool ready=host->sink_fd>=0;
-         g_mutex_unlock(&host->sink_lock);
          if(ready) {
             sent=rr_audio_engine_push(host->tx_hq,"rig.tx.16",
                                       samples,len/sizeof(int16_t));
@@ -1057,13 +1078,15 @@ static void server_codec_rx_pcm(rr_server_rig_t *radio,
       }
       g_mutex_unlock(&server_audio_lock);
    }
-   if(sink && !(native?sent:fwdsp_processor_write(sink,samples,len)) &&
+   if((sink || graph_output) &&
+      !(native?sent:fwdsp_processor_write(sink,samples,len)) &&
       (rig_tx_write_warned[slot]==0 || now<rig_tx_write_warned[slot] ||
        now-rig_tx_write_warned[slot]>=5)) {
       rig_tx_write_warned[slot]=now;
       char description[512];
       Log(LOG_WARN,"pcm.hub","Unable to feed decoded talker PCM to %s (%s)",
-          sink,media_chan_description(channel,cfg_get("station.name"),
+          graph_output?"graph playback":sink,
+          media_chan_description(channel,cfg_get("station.name"),
                                       description,sizeof(description)));
    }
    if(serial) {
@@ -1122,8 +1145,10 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
    unsigned saved_channels=0,saved_left=0,saved_right=1;
    const bool layout_override=rrserver_audio_routing_playback_layout(
       rr_server_rig_id(radio),&saved_channels,&saved_left,&saved_right);
+   const bool graph_playback=graph_playback_connected(rr_server_rig_id(radio));
    const bool generated=(requested_generated || device_override ||
-                         layout_override) && server_audio_use_engine;
+                         layout_override || graph_playback) &&
+                         server_audio_use_engine;
    if(requested_generated && !server_audio_use_engine) {
       Log(LOG_WARN,"routing","Rig %s: generated HQ Pulse/PipeWire pipeline "
           "requires audio.routing.use-engine=true; using legacy endpoints",
@@ -1190,38 +1215,44 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
       (capture_pipeline && fwdsp_audio_capture_start_rate(rx,capture_pipeline,
           rate,rrserver_rig_rx_hq_pcm,radio)):
       fwdsp_audio_capture_start(rx,NULL,rrserver_rig_rx_pcm,radio));
-   bool sink_ok=!tx || (generated?
+   bool sink_ok=graph_playback || !tx || (generated?
       (playback_pipeline && fwdsp_audio_playback_start_rate(tx,
           playback_pipeline,rate)):
       fwdsp_audio_playback_start(tx,NULL));
-   if(tx && sink_ok && generated && server_audio_use_engine) {
+   if((tx || graph_playback) && sink_ok && generated &&
+      server_audio_use_engine) {
       g_mutex_lock(&server_audio_lock);
       rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
       if(host) {
          host->tx_native=true;
+         host->graph_playback=graph_playback;
          g_mutex_lock(&host->sink_lock);
          host->playback_channels=(unsigned)requested_channels;
          host->playback_left_channel=(unsigned)requested_left;
          host->playback_right_channel=(unsigned)requested_right;
          g_mutex_unlock(&host->sink_lock);
-         g_strlcpy(host->tx_endpoint,tx,sizeof(host->tx_endpoint));
-         /* Only an actual native sound-card playback endpoint needs a
-          * continuous silent device clock. Codec and legacy paths do not. */
-         rr_audio_engine_set_idle_output(host->tx_hq,true);
-         g_mutex_lock(&host->sink_lock);
-         host->sink_fd=fwdsp_processor_dup_input(tx);
-         g_mutex_unlock(&host->sink_lock);
+         g_strlcpy(host->tx_endpoint,(tx && !graph_playback)?tx:"",
+                   sizeof(host->tx_endpoint));
+         /* A graph card owns the physical clock and external fwdsp worker. */
+         rr_audio_engine_set_idle_output(host->tx_hq,!graph_playback);
+         if(!graph_playback) {
+            g_mutex_lock(&host->sink_lock);
+            host->sink_fd=fwdsp_processor_dup_input(tx);
+            g_mutex_unlock(&host->sink_lock);
+         }
       }
       g_mutex_unlock(&server_audio_lock);
    }
    /* Keep actual selections with the host so a later graph edit only
     * restarts the one physical rig whose Pulse/PipeWire endpoint changed. */
-   if((rx || tx) && source_ok && sink_ok && server_audio_use_engine) {
+   if((rx || tx || graph_playback) && source_ok && sink_ok &&
+      server_audio_use_engine) {
       g_mutex_lock(&server_audio_lock);
       rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
       if(host) {
          g_strlcpy(host->rx_endpoint,(rx && !shared)?rx:"",sizeof(host->rx_endpoint));
-         g_strlcpy(host->tx_endpoint,tx?tx:"",sizeof(host->tx_endpoint));
+         g_strlcpy(host->tx_endpoint,(tx && !graph_playback)?tx:"",
+                   sizeof(host->tx_endpoint));
          g_strlcpy(host->capture_device,generated?
             (capture_device&&*capture_device?capture_device:"default"):
             "legacy",sizeof(host->capture_device));
@@ -1279,7 +1310,9 @@ static bool reload_rig_audio(rr_server_rig_t *radio,void *user) {
    g_mutex_lock(&server_audio_lock);
    rr_server_audio_host_t *host=server_audio_hosts?
       g_hash_table_lookup(server_audio_hosts,radio):NULL;
-   if(host && !strcmp(host->capture_device,capture) &&
+   const bool graph_playback=graph_playback_connected(rr_server_rig_id(radio));
+   if(host && host->graph_playback==graph_playback &&
+      !strcmp(host->capture_device,capture) &&
       !strcmp(host->playback_device,playback) &&
       host->playback_channels==width &&
       host->playback_left_channel==left &&
@@ -1290,7 +1323,7 @@ static bool reload_rig_audio(rr_server_rig_t *radio,void *user) {
    /* Legacy rigs without a device override don't need a native pipeline
     * restart just because a different rig was reconfigured. */
    if(!host && !capture_selected && !playback_selected &&
-      !saved_layout) {
+      !saved_layout && !graph_playback) {
       g_mutex_unlock(&server_audio_lock);
       return false;
    }
@@ -1302,6 +1335,7 @@ static bool reload_rig_audio(rr_server_rig_t *radio,void *user) {
       host->sink_fd=-1;
       g_mutex_unlock(&host->sink_lock);
       host->tx_native=false;
+      host->graph_playback=false;
       if(host->tx_hq) {
          rr_audio_engine_set_idle_output(host->tx_hq,false);
       }
@@ -1321,7 +1355,7 @@ static bool reload_rig_audio(rr_server_rig_t *radio,void *user) {
    }
    if(*old_tx) {
       fwdsp_processor_stop(old_tx);
-   } else {
+   } else if(!graph_playback) {
       const char *previous=rr_rig_config_get(alias,"audio.sink");
       if(previous && *previous && g_ascii_strcasecmp(previous,"none")) {
          fwdsp_processor_stop(previous);
