@@ -87,17 +87,20 @@ static void choose(const char *name) {
 }
 static void audio_reply(const char *profile,const char *revision,
                         gboolean writable,gboolean remote,gboolean serial) {
-   char data[256];
-   g_snprintf(data,sizeof(data),
-      "[audio-routing]\nversion=1\n"
-      "rig_rx_remote_rx=%s\nrig_rx_serial_rx=%s\n",
-      remote?"true":"false",serial?"true":"false");
+   rr_audio_route_document_t *document=g_new0(rr_audio_route_document_t,1);
+   rr_audio_route_document_init(document);
+   document->defaults.remote_rx=remote;
+   document->defaults.serial_rx=serial;
+   char *data=rr_audio_route_document_format(document);
+   assert(data);
+   g_free(document);
    dict *row=dict_new();
    dict_add(row,"revision",revision);
    dict_add(row,"writable",writable?"true":"false");
    dict_add(row,"data",data);
    assert(gtk_server_routing_result("server-audio-routing","snapshot",row,profile));
    dict_free(row);
+   g_free(data);
 }
 static void rig_reply(const char *profile,const char *id,const char *alias) {
    dict *row=dict_new();
