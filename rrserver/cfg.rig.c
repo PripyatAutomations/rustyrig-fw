@@ -75,6 +75,60 @@ static const char *backend_override_get(const char *alias,const char *key) {
 }
 #endif
 
+/* Refresh only the affected rig's override layer after its worker has
+ * stopped. Other rigs retain their existing borrowed configuration strings.
+ * The caller holds the per-rig reconfiguration interlock. */
+bool rr_rig_config_refresh_alias(const char *alias) {
+#ifdef USE_SQLITE
+   if(!rr_rig_config_alias_valid(alias) ||
+      !cfg_get_bool("core.dynamic-config",true) || !masterdb) {
+      return false;
+   }
+   backend_overrides_load();
+   if(!backend_overrides) { return false; }
+   sqlite3_stmt *stmt=NULL;
+   if(sqlite3_prepare_v2(masterdb,
+      "SELECT key,value FROM server_rig_backend_settings WHERE alias=?1",
+      -1,&stmt,NULL)!=SQLITE_OK) {
+      return false;
+   }
+   sqlite3_bind_text(stmt,1,alias,-1,SQLITE_TRANSIENT);
+   GHashTable *fresh=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
+   int rc;
+   while((rc=sqlite3_step(stmt))==SQLITE_ROW) {
+      const char *key=(const char *)sqlite3_column_text(stmt,0);
+      const char *value=(const char *)sqlite3_column_text(stmt,1);
+      if(!key || !value) { continue; }
+      gchar *name=g_strdup_printf("%s.%s",alias,key);
+      g_hash_table_replace(fresh,name,g_strdup(value));
+   }
+   sqlite3_finalize(stmt);
+   if(rc!=SQLITE_DONE) {
+      g_hash_table_destroy(fresh);
+      return false;
+   }
+   gchar *prefix=g_strdup_printf("%s.",alias);
+   GHashTableIter iter;
+   gpointer key,value;
+   g_hash_table_iter_init(&iter,backend_overrides);
+   while(g_hash_table_iter_next(&iter,&key,&value)) {
+      if(g_str_has_prefix(key,prefix)) {
+         g_hash_table_iter_remove(&iter);
+      }
+   }
+   g_free(prefix);
+   g_hash_table_iter_init(&iter,fresh);
+   while(g_hash_table_iter_next(&iter,&key,&value)) {
+      g_hash_table_replace(backend_overrides,g_strdup(key),g_strdup(value));
+   }
+   g_hash_table_destroy(fresh);
+   return true;
+#else
+   (void)alias;
+   return false;
+#endif
+}
+
 #define RR_RIG_CONFIG_KEY_MAX 256
 
 bool rr_rig_config_alias_valid(const char *alias) {
