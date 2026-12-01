@@ -129,7 +129,7 @@ static int list_devices(void) {
       char *columns[]={manufacturer,product,serial};
       for(unsigned c=0;c<3;c++) {
          for(char *p=columns[c];*p;p++) {
-            if((unsigned char)*p<32 || (unsigned char)*p==127) { *p=' '; }
+            if((unsigned char)*p<32 || (unsigned char)*p>=127) { *p=' '; }
          }
       }
       printf("%u\t%s\t%s\t%s\n",i,serial,manufacturer,product);
