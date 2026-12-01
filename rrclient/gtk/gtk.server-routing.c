@@ -2734,64 +2734,74 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
    if(audio_drag_node>=0) { audio_drag_edge_scroll(event); }
    double x=event->x/audio_zoom,y=event->y/audio_zoom;
    if(audio_drag_node>=0 && audio_rigs) {
-      guint index=(guint)audio_drag_node;
-      guint rig_index=index/SB_COUNT,slot=index%SB_COUNT;
-      const guint sink_base=audio_rigs->len*SB_COUNT+
+      const guint index=(guint)audio_drag_node;
+      const guint rig_count=audio_rigs->len*SB_COUNT;
+      const guint sink_base=rig_count+
          (audio_modems?audio_modems->len:0);
-      if(index>=sink_base && audio_document &&
-         index-sink_base<audio_document->sink_count) {
+      const guint sink_count=audio_document?audio_document->sink_count:0;
+      double old_x=0.,old_y=0.;
+      if(index<rig_count) {
+         audio_block_position(index/SB_COUNT,index%SB_COUNT,&old_x,&old_y);
+      } else if(index>=sink_base && index-sink_base<sink_count) {
          rr_audio_route_sink_node_t *sink=
             &audio_document->sinks[index-sink_base];
-         double px=CLAMP(x-audio_drag_offset_x,0.,audio_drag_limit_x);
-         double py=CLAMP(y-audio_drag_offset_y,0.,audio_drag_limit_y);
-         rrui_patch_view_t policy={.grid=20.,
-            .snap=audio_snap_enabled && !(event->state&GDK_SHIFT_MASK)};
-         px=rrui_patch_snap(&policy,px);
-         py=rrui_patch_snap(&policy,py);
-         if(px!=sink->x || py!=sink->y) {
-            sink->x=px;sink->y=py;
-            audio_dirty=TRUE;
-         }
-      } else if(rig_index<audio_rigs->len) {
-         double old_x,old_y;
-         audio_block_position(rig_index,slot,&old_x,&old_y);
-         double next_x=CLAMP(x-audio_drag_offset_x,0.,audio_drag_limit_x);
-         double next_y=CLAMP(y-audio_drag_offset_y,0.,audio_drag_limit_y);
-         rrui_patch_view_t policy={.grid=20.,
-            .snap=audio_snap_enabled};
-         double dx=0.,dy=0.;
-         if(!rrui_patch_move_offset(&policy,old_x,old_y,
-            next_x,next_y,(event->state&GDK_SHIFT_MASK)!=0,&dx,&dy)) {
-            return FALSE;
-         }
-         if(dx || dy) {
-            /* Constrain the displacement once for the whole selection.
-             * Never squeeze members together at a workspace boundary. */
-            double min_dx=-G_MAXDOUBLE,max_dx=G_MAXDOUBLE;
-            double min_dy=-G_MAXDOUBLE,max_dy=G_MAXDOUBLE;
-            for(guint n=0;n<audio_rigs->len*SB_COUNT;n++) {
-               if(!audio_selected_nodes[n]) { continue; }
-               double bx=0.,by=0.;
+         old_x=sink->x;
+         old_y=sink->y;
+      } else {
+         return FALSE; /* Modem/SDR inventory blocks have derived positions. */
+      }
+      rrui_patch_view_t policy={.grid=20.,.snap=audio_snap_enabled};
+      double dx=0.,dy=0.;
+      if(!rrui_patch_move_offset(&policy,old_x,old_y,
+         CLAMP(x-audio_drag_offset_x,0.,audio_drag_limit_x),
+         CLAMP(y-audio_drag_offset_y,0.,audio_drag_limit_y),
+         (event->state&GDK_SHIFT_MASK)!=0,&dx,&dy)) {
+         return FALSE;
+      }
+      if(dx || dy) {
+         /* One shared displacement across rig and physical-sink members. */
+         double min_dx=-G_MAXDOUBLE,max_dx=G_MAXDOUBLE;
+         double min_dy=-G_MAXDOUBLE,max_dy=G_MAXDOUBLE;
+         for(guint n=0;n<rig_count+sink_count;n++) {
+            const guint target=n<rig_count?n:sink_base+n-rig_count;
+            if(target>=G_N_ELEMENTS(audio_selected_nodes) ||
+               !audio_selected_nodes[target]) { continue; }
+            double bx=0.,by=0.;
+            if(n<rig_count) {
                audio_block_position(n/SB_COUNT,n%SB_COUNT,&bx,&by);
-               min_dx=MAX(min_dx,-bx);
-               min_dy=MAX(min_dy,-by);
-               max_dx=MIN(max_dx,audio_drag_limit_x-bx);
-               max_dy=MIN(max_dy,audio_drag_limit_y-by);
+            } else {
+               const rr_audio_route_sink_node_t *sink=
+                  &audio_document->sinks[n-rig_count];
+               bx=sink->x;by=sink->y;
             }
-            dx=CLAMP(dx,min_dx,max_dx);
-            dy=CLAMP(dy,min_dy,max_dy);
-            for(guint n=0;n<audio_rigs->len*SB_COUNT;n++) {
-               if(!audio_selected_nodes[n]) { continue; }
+            min_dx=MAX(min_dx,-bx);
+            min_dy=MAX(min_dy,-by);
+            max_dx=MIN(max_dx,audio_drag_limit_x-bx);
+            max_dy=MIN(max_dy,audio_drag_limit_y-by);
+         }
+         dx=CLAMP(dx,min_dx,max_dx);
+         dy=CLAMP(dy,min_dy,max_dy);
+         for(guint n=0;n<rig_count+sink_count;n++) {
+            const guint target=n<rig_count?n:sink_base+n-rig_count;
+            if(target>=G_N_ELEMENTS(audio_selected_nodes) ||
+               !audio_selected_nodes[target]) { continue; }
+            if(n<rig_count) {
                guint target_rig=n/SB_COUNT,target_slot=n%SB_COUNT;
                const rr_server_audio_rig_view_t *view=
                   g_ptr_array_index(audio_rigs,target_rig);
                rr_audio_route_rig_t *rig=audio_edit_override(view->id);
                if(!rig) { continue; }
-               double px,py;
+               double px=0.,py=0.;
                audio_block_position(target_rig,target_slot,&px,&py);
                rig->x[target_slot]=CLAMP(px+dx,0.,audio_drag_limit_x);
                rig->y[target_slot]=CLAMP(py+dy,0.,audio_drag_limit_y);
                rig->placed[target_slot]=true;
+               audio_dirty=TRUE;
+            } else {
+               rr_audio_route_sink_node_t *sink=
+                  &audio_document->sinks[n-rig_count];
+               sink->x=CLAMP(sink->x+dx,0.,audio_drag_limit_x);
+               sink->y=CLAMP(sink->y+dy,0.,audio_drag_limit_y);
                audio_dirty=TRUE;
             }
          }
