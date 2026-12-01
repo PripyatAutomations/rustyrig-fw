@@ -330,6 +330,24 @@ bool rrserver_admin_send(rrconn_t *client, const char *table, const char *action
    return sent;
 }
 
+/* USB SDR inventory/configuration lives on its own protocol family.
+ * Keep the existing GTK result tables as presentation identifiers only. */
+static bool rrserver_sdr_send(rrconn_t *client,const char *target,
+                               const char *action,dict *row) {
+   dict *reply=dict_new();
+   if(!reply) { return false; }
+   char *payload=row?dict2json(row):NULL;
+   dict_add(reply,"msg.type","sdr");
+   dict_add(reply,"sdr.cmd","result");
+   dict_add(reply,"sdr.target",target);
+   dict_add(reply,"sdr.action",action);
+   dict_add(reply,"sdr.data",payload?payload:"{}");
+   bool sent=ws_send_dict(NULL,client,reply,WEBSOCKET_OP_TEXT);
+   free(payload);
+   dict_free(reply);
+   return sent;
+}
+
 /* Route editor failures back to its table, rather than only the chat error stream. */
 static void admin_user_error(rrconn_t *client, const char *message) {
    dict *row = dict_new();
@@ -1332,7 +1350,7 @@ static bool admin_sdr_describe(const struct rr_server_sdr_config *config,
    dict_add(row,"gain",gain);
    dict_add(row,"online",online?"true":"false");
    dict_add(row,"connected",connected?"true":"false");
-   rrserver_admin_send(client,"server-sdr-config","row",row);
+   rrserver_sdr_send(client,"server-sdr-config","row",row);
    dict_free(row);
    return false;
 }
@@ -1351,7 +1369,7 @@ static void admin_sdr_configure(rrconn_t *client,dict *request) {
       ws_send_error(client,"Owner privilege required to configure SDR workers");
       return;
    }
-   const char *data=dict_get(request,"talk.data","");
+   const char *data=dict_get(request,"sdr.data","");
    if(!data || !*data || strlen(data)>2048) {
       ws_send_error(client,"Invalid SDR configuration payload");
       return;
@@ -1410,13 +1428,10 @@ static void admin_sdr_configure(rrconn_t *client,dict *request) {
    g_key_file_unref(file);
 }
 /* Bound SQL parameters only: free-form request messages never become SQL. */
-static void admin_access_requests(rrconn_t *client, dict *request) {
-   const char *action = dict_get(request, "talk.action", "");
-   if(!strcmp(action,"rig-backend-stage")) {
-      admin_backend_stage(client,request);
-      return;
-   }
-   if(!strcmp(action,"sdr-remove")) {
+/* Privileged SDR hardware operations are not chat/admin commands. */
+static void rrserver_sdr_command(rrconn_t *client,dict *request,
+                                 const char *action) {
+   if(!strcmp(action,"remove")) {
       if(!admin_actor_has_priv(client,"owner|superadmin")) {
          ws_send_error(client,"Owner privilege required to remove SDR workers");
          return;
@@ -1428,7 +1443,7 @@ static void admin_access_requests(rrconn_t *client, dict *request) {
          dict *reply=dict_new();
          if(reply) {
             dict_add(reply,"name",name);
-            rrserver_admin_send(client,"server-sdr-config","removed",reply);
+            rrserver_sdr_send(client,"server-sdr-config","removed",reply);
             dict_free(reply);
          }
          db_add_audit_event(masterdb,client->chatname,
@@ -1436,21 +1451,21 @@ static void admin_access_requests(rrconn_t *client, dict *request) {
       }
       return;
    }
-   if(!strcmp(action,"sdr-configure")) {
+   if(!strcmp(action,"configure")) {
       admin_sdr_configure(client,request);
       return;
    }
-   if(!strcmp(action,"sdr-config-list")) {
+   if(!strcmp(action,"config-list")) {
       if(!admin_actor_has_priv(client,"admin|owner|superadmin")) {
          ws_send_error(client,"SDR configuration inventory requires admin privilege");
          return;
       }
-      rrserver_admin_send(client,"server-sdr-config","begin",NULL);
+      rrserver_sdr_send(client,"server-sdr-config","begin",NULL);
       rrserver_sdr_local_foreach(admin_sdr_describe,client);
-      rrserver_admin_send(client,"server-sdr-config","end",NULL);
+      rrserver_sdr_send(client,"server-sdr-config","end",NULL);
       return;
    }
-   if(!strcmp(action,"sdr-devices-list")) {
+   if(!strcmp(action,"devices-list")) {
       if(!admin_actor_has_priv(client,"admin|owner|superadmin")) {
          ws_send_error(client,"SDR hardware inventory requires administration privilege");
          return;
@@ -1485,7 +1500,7 @@ static void admin_access_requests(rrconn_t *client, dict *request) {
       g_free(stderr_data);
       dict *begin=dict_new();
       if(begin) {
-         rrserver_admin_send(client,"server-sdr-devices","begin",begin);
+         rrserver_sdr_send(client,"server-sdr-devices","begin",begin);
          dict_free(begin);
       }
       gchar **lines=g_strsplit(stdout_data?stdout_data:"","\n",65);
@@ -1501,7 +1516,7 @@ static void admin_access_requests(rrconn_t *client, dict *request) {
                dict_add(row,"serial",columns[1]);
                dict_add(row,"manufacturer",columns[2]);
                dict_add(row,"product",columns[3]);
-               rrserver_admin_send(client,"server-sdr-devices","device",row);
+               rrserver_sdr_send(client,"server-sdr-devices","device",row);
                dict_free(row);
                sent++;
             }
@@ -1515,9 +1530,41 @@ static void admin_access_requests(rrconn_t *client, dict *request) {
          char count[24];
          g_snprintf(count,sizeof(count),"%u",sent);
          dict_add(end,"count",count);
-         rrserver_admin_send(client,"server-sdr-devices","end",end);
+         rrserver_sdr_send(client,"server-sdr-devices","end",end);
          dict_free(end);
       }
+      return;
+   }
+   ws_send_error(client,"Unsupported SDR operation");
+}
+static void rrserver_sdr_request(const char *event,const void *data,
+                                  size_t length,rrconn_t *client,void *user) {
+   (void)event;
+   (void)user;
+   if(!client || length!=sizeof(rr_server_io_t)) { return; }
+   rr_server_io_t *io=(rr_server_io_t *)data;
+   if(io->handled || strcmp(dict_get(io->message,"msg.type",""),"sdr")) {
+      return;
+   }
+   const char *action=dict_get(io->message,"sdr.cmd","");
+   if(strcmp(action,"devices-list") && strcmp(action,"config-list") &&
+      strcmp(action,"configure") && strcmp(action,"remove")) {
+      ws_send_error(client,"Unsupported SDR operation");
+      io->handled=io->result=true;
+      return;
+   }
+   io->handled=io->result=true;
+   if(!client->authenticated || !client->user) {
+      ws_send_error(client,"SDR administration requires authentication");
+      return;
+   }
+   rrserver_sdr_command(client,io->message,action);
+}
+
+static void admin_access_requests(rrconn_t *client, dict *request) {
+   const char *action = dict_get(request, "talk.action", "");
+   if(!strcmp(action,"rig-backend-stage")) {
+      admin_backend_stage(client,request);
       return;
    }
    if(!strcmp(action,"pipeline-inventory")) {
@@ -3065,4 +3112,5 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
 /* Register this domain's server-owned protocol listeners. */
 void rrserver_events_admin_register(void) {
    event_on("admin.cmd", rrserver_handle_admin_cmd, NULL);
+   event_on_binary(RR_SERVER_ROUTE_EVENT,rrserver_sdr_request,NULL);
 }
