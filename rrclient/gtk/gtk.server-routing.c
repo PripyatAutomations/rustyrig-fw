@@ -461,6 +461,14 @@ static void audio_modems_clear(void) {
 static gboolean audio_selected_nodes[RR_AUDIO_ROUTE_MAX_RIGS*RR_AUDIO_ROUTE_RIG_BLOCKS];
 static GtkWidget *audio_scroller;
 
+/* Shift-drag selects blocks wholly enclosed by the marquee.
+ * Ctrl+Shift adds to the current selection, matching Client Routing. */
+static gboolean audio_marquee_active,audio_marquee_additive;
+static double audio_marquee_x0,audio_marquee_y0;
+static double audio_marquee_x1,audio_marquee_y1;
+static gboolean audio_marquee_base[RR_AUDIO_ROUTE_MAX_RIGS*RR_AUDIO_ROUTE_RIG_BLOCKS];
+static void audio_marquee_update(void);
+static void audio_marquee_end(void);
 static gboolean audio_panning;
 static rrui_patch_view_t audio_patch_view;
 static rrui_patch_drag_t audio_patch_drag;
@@ -500,6 +508,7 @@ static void audio_size_canvas(void);
 static void audio_rigs_clear(void) {
    audio_modems_clear();
    memset(audio_selected_nodes,0,sizeof(audio_selected_nodes));
+   audio_marquee_active=FALSE;
    audio_panning=FALSE;
    if(!audio_rigs) { audio_rigs=g_ptr_array_new_with_free_func(g_free); }
    else { g_ptr_array_set_size(audio_rigs,0); }
@@ -1571,6 +1580,20 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer user) {
    rr_marks_draw(server_marks,cr);
    rr_gtk_graph_draw(cr,graph.nodes,graph.count,graph.edges,graph.edge_count);
    rr_gtk_graph_set_wire_sag(previous_sag);
+   if(audio_marquee_active) {
+      double left=MIN(audio_marquee_x0,audio_marquee_x1);
+      double top=MIN(audio_marquee_y0,audio_marquee_y1);
+      double width=fabs(audio_marquee_x1-audio_marquee_x0);
+      double height=fabs(audio_marquee_y1-audio_marquee_y0);
+      cairo_set_source_rgba(cr,.27,.69,.96,.14);
+      cairo_rectangle(cr,left,top,width,height);
+      cairo_fill_preserve(cr);
+      cairo_set_source_rgba(cr,.30,.78,1.,.9);
+      cairo_set_line_width(cr,1.5/MAX(.1,audio_zoom));
+      const double dashes[]={5.,4.};
+      cairo_set_dash(cr,dashes,2,0.);
+      cairo_stroke(cr);
+   }
    if(audio_drag_source>=0 && (guint)audio_drag_source<graph.count) {
       const rr_gtk_graph_node_t *source=&graph.nodes[audio_drag_source];
       const double x=source->x+145.6,y=source->y+56.;
@@ -2413,6 +2436,31 @@ static gboolean audio_wire_disconnect(const server_audio_view_t *v,
    }
    return FALSE;
 }
+static void audio_marquee_update(void) {
+   if(!audio_marquee_active || !audio_rigs) { return; }
+   server_audio_view_t view;
+   server_audio_view_build(&view);
+   const guint fixed=MIN(audio_rigs->len*SB_COUNT,
+      G_N_ELEMENTS(audio_selected_nodes));
+   const double left=MIN(audio_marquee_x0,audio_marquee_x1);
+   const double right=MAX(audio_marquee_x0,audio_marquee_x1);
+   const double top=MIN(audio_marquee_y0,audio_marquee_y1);
+   const double bottom=MAX(audio_marquee_y0,audio_marquee_y1);
+   for(guint i=0;i<fixed && i<view.count;i++) {
+      const rr_gtk_graph_node_t *node=&view.nodes[i];
+      const gboolean inside=node->x>=left && node->y>=top &&
+         node->x+RR_GTK_GRAPH_NODE_W<=right &&
+         node->y+RR_GTK_GRAPH_NODE_H<=bottom;
+      audio_selected_nodes[i]=(audio_marquee_additive &&
+         audio_marquee_base[i]) || inside;
+   }
+   server_audio_view_clear(&view);
+   gtk_widget_queue_draw(audio_canvas);
+}
+static void audio_marquee_end(void) {
+   audio_marquee_active=FALSE;
+   gtk_widget_queue_draw(audio_canvas);
+}
 static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
                                     gpointer user) {
    (void)user;
@@ -2475,6 +2523,19 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
       audio_size_canvas();
    }
    if(!found) {
+      if(event->button==GDK_BUTTON_PRIMARY &&
+         event->type==GDK_BUTTON_PRESS &&
+         (event->state&GDK_SHIFT_MASK)) {
+         audio_marquee_active=TRUE;
+         audio_marquee_additive=(event->state&GDK_CONTROL_MASK)!=0;
+         memcpy(audio_marquee_base,audio_selected_nodes,
+            sizeof(audio_marquee_base));
+         audio_marquee_x0=audio_marquee_x1=x;
+         audio_marquee_y0=audio_marquee_y1=y;
+         server_audio_view_clear(&v);
+         gtk_widget_queue_draw(audio_canvas);
+         return TRUE;
+      }
       if(event->button==GDK_BUTTON_PRIMARY &&
          !(event->state&(GDK_SHIFT_MASK|GDK_CONTROL_MASK))) {
          memset(audio_selected_nodes,0,sizeof(audio_selected_nodes));
@@ -2621,6 +2682,12 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
       }
       return TRUE;
    }
+   if(audio_marquee_active) {
+      audio_marquee_x1=event->x/audio_zoom;
+      audio_marquee_y1=event->y/audio_zoom;
+      audio_marquee_update();
+      return TRUE;
+   }
    if(server_mark_motion(event)) { return TRUE; }
    if(audio_drag_node>=0) { audio_drag_edge_scroll(event); }
    double x=event->x/audio_zoom,y=event->y/audio_zoom;
@@ -2705,6 +2772,13 @@ static gboolean audio_canvas_release(GtkWidget *widget,GdkEventButton *event,
    }
    if(server_mark_release(event)) { return TRUE; }
    if(event->button!=GDK_BUTTON_PRIMARY) { return FALSE; }
+   if(audio_marquee_active) {
+      audio_marquee_x1=event->x/audio_zoom;
+      audio_marquee_y1=event->y/audio_zoom;
+      audio_marquee_update();
+      audio_marquee_end();
+      return TRUE;
+   }
    if(audio_drag_bounded) {
       audio_drag_bounded=FALSE;
       audio_size_canvas();
