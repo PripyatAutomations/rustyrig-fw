@@ -1217,6 +1217,7 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
    char *playback_pipeline=tx && generated?
       rr_pipeline_recipe_compile(&playback):NULL;
    const bool shared=rx && generated && shared_rx_enabled(radio);
+   const int capture_side=shared?shared_rx_side(radio):-1;
    bool source_ok=!rx || shared || (generated?
       (capture_pipeline && fwdsp_audio_capture_start_rate(rx,capture_pipeline,
           rate,rrserver_rig_rx_hq_pcm,radio)):
@@ -1259,8 +1260,7 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
          g_strlcpy(host->rx_endpoint,(rx && !shared)?rx:"",sizeof(host->rx_endpoint));
          g_strlcpy(host->tx_endpoint,(tx && !graph_playback)?tx:"",
                    sizeof(host->tx_endpoint));
-         host->capture_side=shared_rx_enabled(radio)?
-            shared_rx_side(radio):-1;
+         host->capture_side=capture_side;
          g_strlcpy(host->capture_device,generated?
             (capture_device&&*capture_device?capture_device:"default"):
             "legacy",sizeof(host->capture_device));
@@ -1317,6 +1317,10 @@ static bool reload_rig_audio(rr_server_rig_t *radio,void *user) {
        graph_playback ||
        rrserver_audio_routing_capture_channel(rr_server_rig_id(radio))>=0);
    if(!generated) { capture=playback="legacy"; }
+   const int capture_side=shared_rx_enabled(radio)?
+      shared_rx_side(radio):-1;
+   const bool capture_graph_override=
+      rrserver_audio_routing_capture_channel(rr_server_rig_id(radio))>=0;
    char old_rx[128]={0},old_tx[128]={0};
    /* Never acquire the routing document mutex while holding the audio
     * host lock: the admin Apply path also uses these locks. */
@@ -1324,8 +1328,7 @@ static bool reload_rig_audio(rr_server_rig_t *radio,void *user) {
    rr_server_audio_host_t *host=server_audio_hosts?
       g_hash_table_lookup(server_audio_hosts,radio):NULL;
    if(host && host->graph_playback==graph_playback &&
-      host->capture_side==(shared_rx_enabled(radio)?
-                            shared_rx_side(radio):-1) &&
+      host->capture_side==capture_side &&
       !strcmp(host->capture_device,capture) &&
       !strcmp(host->playback_device,playback) &&
       host->playback_channels==width &&
@@ -1338,7 +1341,7 @@ static bool reload_rig_audio(rr_server_rig_t *radio,void *user) {
     * restart just because a different rig was reconfigured. */
    if(!host && !capture_selected && !playback_selected &&
       !saved_layout && !graph_playback &&
-      rrserver_audio_routing_capture_channel(rr_server_rig_id(radio))<0) {
+      !capture_graph_override) {
       g_mutex_unlock(&server_audio_lock);
       return false;
    }
