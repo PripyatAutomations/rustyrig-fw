@@ -1,3 +1,4 @@
+#include <librustyui/patchbay.h>
 // SPDX-License-Identifier: GPL-2.0-only
 /* Server-owned graph configuration editor. Uses the same validated neutral
  * graph snapshot as the client and the existing admin request transport.
@@ -309,20 +310,39 @@ static void audio_modems_clear(void) {
 static gboolean audio_selected_nodes[RR_AUDIO_ROUTE_MAX_RIGS*RR_AUDIO_ROUTE_RIG_BLOCKS];
 static GtkWidget *audio_scroller;
 static gboolean audio_panning;
-static guint audio_pan_button;
-static double audio_pan_start_x,audio_pan_start_y,audio_pan_start_h,audio_pan_start_v;
-static void audio_pan_begin(GdkEventButton *event) {
-   if(!audio_scroller) { return; }
+static rrui_patch_view_t audio_patch_view;
+static rrui_patch_drag_t audio_patch_drag;
+/* GTK adjustments are viewport adapters; RustyUI owns gesture math. */
+static void audio_patch_read_view(void) {
    GtkAdjustment *h=gtk_scrolled_window_get_hadjustment(
       GTK_SCROLLED_WINDOW(audio_scroller));
    GtkAdjustment *v=gtk_scrolled_window_get_vadjustment(
       GTK_SCROLLED_WINDOW(audio_scroller));
-   audio_pan_start_x=event->x_root;
-   audio_pan_start_y=event->y_root;
-   audio_pan_start_h=gtk_adjustment_get_value(h);
-   audio_pan_start_v=gtk_adjustment_get_value(v);
-   audio_pan_button=event->button;
-   audio_panning=TRUE;
+   rrui_patch_view_init(&audio_patch_view);
+   rrui_patch_view_resize(&audio_patch_view,
+      gtk_adjustment_get_upper(h)/audio_zoom,
+      gtk_adjustment_get_upper(v)/audio_zoom,
+      gtk_adjustment_get_page_size(h),gtk_adjustment_get_page_size(v));
+   audio_patch_view.zoom=audio_zoom;
+   audio_patch_view.x=gtk_adjustment_get_value(h);
+   audio_patch_view.y=gtk_adjustment_get_value(v);
+   rrui_patch_view_clamp(&audio_patch_view);
+}
+static void audio_patch_apply_view(void) {
+   GtkAdjustment *h=gtk_scrolled_window_get_hadjustment(
+      GTK_SCROLLED_WINDOW(audio_scroller));
+   GtkAdjustment *v=gtk_scrolled_window_get_vadjustment(
+      GTK_SCROLLED_WINDOW(audio_scroller));
+   gtk_adjustment_set_value(h,audio_patch_view.x);
+   gtk_adjustment_set_value(v,audio_patch_view.y);
+}
+static void audio_pan_begin(GdkEventButton *event) {
+   if(!audio_scroller) { return; }
+   audio_patch_read_view();
+   rrui_patch_pointer_down(&audio_patch_drag,&audio_patch_view,
+      event->button,(event->state&GDK_MOD1_MASK)!=0,false,
+      RRUI_PATCH_EMPTY,event->x_root,event->y_root);
+   audio_panning=audio_patch_drag.action==RRUI_PATCH_PAN;
 }
 static void audio_size_canvas(void);
 static void audio_rigs_clear(void) {
@@ -2373,18 +2393,11 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
                                      gpointer user) {
    (void)widget;(void)user;
    if(audio_panning && audio_scroller) {
-      GtkAdjustment *h=gtk_scrolled_window_get_hadjustment(
-         GTK_SCROLLED_WINDOW(audio_scroller));
-      GtkAdjustment *v=gtk_scrolled_window_get_vadjustment(
-         GTK_SCROLLED_WINDOW(audio_scroller));
-      double max_h=MAX(gtk_adjustment_get_lower(h),
-         gtk_adjustment_get_upper(h)-gtk_adjustment_get_page_size(h));
-      double max_v=MAX(gtk_adjustment_get_lower(v),
-         gtk_adjustment_get_upper(v)-gtk_adjustment_get_page_size(v));
-      gtk_adjustment_set_value(h,CLAMP(audio_pan_start_h-
-         (event->x_root-audio_pan_start_x),gtk_adjustment_get_lower(h),max_h));
-      gtk_adjustment_set_value(v,CLAMP(audio_pan_start_v-
-         (event->y_root-audio_pan_start_y),gtk_adjustment_get_lower(v),max_v));
+      double dx=0.,dy=0.;
+      if(rrui_patch_pointer_move(&audio_patch_drag,&audio_patch_view,
+          event->x_root,event->y_root,&dx,&dy)) {
+         audio_patch_apply_view();
+      }
       return TRUE;
    }
    double x=event->x/audio_zoom,y=event->y/audio_zoom;
@@ -2445,9 +2458,9 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
 static gboolean audio_canvas_release(GtkWidget *widget,GdkEventButton *event,
                                       gpointer user) {
    (void)widget;(void)user;
-   if(audio_panning && event->button==audio_pan_button) {
+   if(audio_panning &&
+      rrui_patch_pointer_up(&audio_patch_drag,event->button)) {
       audio_panning=FALSE;
-      audio_pan_button=0;
       return TRUE;
    }
    if(event->button!=GDK_BUTTON_PRIMARY) { return FALSE; }
@@ -2635,24 +2648,15 @@ static gboolean audio_canvas_scroll(GtkWidget *widget,GdkEventScroll *event,
       dx+=dy;
       dy=0.;
    }
+   audio_patch_read_view();
    GtkAdjustment *h=gtk_scrolled_window_get_hadjustment(
       GTK_SCROLLED_WINDOW(audio_scroller));
    GtkAdjustment *v=gtk_scrolled_window_get_vadjustment(
       GTK_SCROLLED_WINDOW(audio_scroller));
-   if(dx!=0.) {
-      double max=MAX(gtk_adjustment_get_lower(h),
-         gtk_adjustment_get_upper(h)-gtk_adjustment_get_page_size(h));
-      gtk_adjustment_set_value(h,CLAMP(gtk_adjustment_get_value(h)+
-         dx*gtk_adjustment_get_step_increment(h)*3.,
-         gtk_adjustment_get_lower(h),max));
-   }
-   if(dy!=0.) {
-      double max=MAX(gtk_adjustment_get_lower(v),
-         gtk_adjustment_get_upper(v)-gtk_adjustment_get_page_size(v));
-      gtk_adjustment_set_value(v,CLAMP(gtk_adjustment_get_value(v)+
-         dy*gtk_adjustment_get_step_increment(v)*3.,
-         gtk_adjustment_get_lower(v),max));
-   }
+   rrui_patch_scroll(&audio_patch_view,
+      dx*gtk_adjustment_get_step_increment(h)*3.,
+      dy*gtk_adjustment_get_step_increment(v)*3.);
+   audio_patch_apply_view();
    return TRUE;
 }
 static void audio_snap_toggled(GtkToggleButton *button,gpointer unused) {
