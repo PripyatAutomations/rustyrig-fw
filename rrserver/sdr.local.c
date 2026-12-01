@@ -88,7 +88,7 @@ static bool sdr_scan_devices(void) {
          "rrsdr helper missing or not executable: %s",path);
       return false;
    }
-   gchar *argv[]={path,"--list",NULL};
+   gchar *argv[]={path,(gchar *)"--list",NULL};
    gchar *out=NULL,*err=NULL;
    gint status=0;
    GError *spawn_error=NULL;
