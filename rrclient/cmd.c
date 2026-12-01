@@ -28,6 +28,7 @@
 #include <rrclient/connman.h>
 #include <rrclient/rooms.h>
 #include <rrclient/local.bridge.h>
+#include <rrclient/sdr.local.h>
 #include <rrclient/dcc.h>
 #include <rrclient/config.layers.h>
 #include <rrclient/userlist.h>
@@ -136,6 +137,9 @@ bool cmd_zoom(int argc, char **args) {
 static bool cmd_bridge(int argc, char **args) {
    return rrclient_local_bridge_cli(argc, args);
 }
+static bool cmd_sdr(int argc,char **args) {
+   return rrclient_sdr_local_cli(argc,args);
+}
 
 #ifdef RR_HAVE_RUSTYSCRIPT
 static void script_list_line(const char *name, bool loaded, void *unused) {
@@ -189,6 +193,11 @@ client_cmd_t client_cmds[] = {
       .desc = "Client-only: debug console; list, load, unload, or reload local .rrs scripts"
    },
 #endif
+   {
+      .cmd = "sdr", .help_section = "Radio and discovery",
+      .cb = cmd_sdr, .max_args = 5,
+      .desc = "Local USB SDR without rrserver: /sdr open SERIAL CENTER_HZ TUNE_HZ AM|NFM; /sdr status|close"
+   },
    {
       .cmd = "bridge", .help_section = "Radio and discovery", .cb = cmd_bridge, .max_args = 4,
       .desc = "SDR directory: /bridge <driver> dir list [search]; connections: /bridge <driver> list [c]|open <url>|close <VFO|url|all>|caps [VFO]"
