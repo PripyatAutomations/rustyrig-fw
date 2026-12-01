@@ -374,6 +374,16 @@ int main(void) {
    assert(!strcmp(view.nodes[SB_RIG].ports[3].name,"MODE"));
    assert(view.nodes[SB_RIG].ports[2].signal==
           RR_GTK_GRAPH_SIGNAL_NUMBER);
+   /* Displaying a backend PTT pin must not imply an executable direct
+    * hardware-keying cable in the server PCM routing editor. */
+   GdkEventButton ptt_click={0};
+   ptt_click.type=GDK_BUTTON_PRESS;
+   ptt_click.button=GDK_BUTTON_PRIMARY;
+   ptt_click.x=(view.nodes[SB_RIG].x+14.4)*audio_zoom;
+   ptt_click.y=(view.nodes[SB_RIG].y+19.)*audio_zoom;
+   assert(audio_canvas_press(audio_canvas,&ptt_click,NULL));
+   assert(audio_drag_source<0 && audio_drag_target<0 &&
+          audio_drag_node<0);
    const rr_gtk_graph_node_t *modem=&view.nodes[SB_SERIAL];
    assert(modem->port_count==2);
    assert(!strcmp(modem->ports[0].name,"PCM_IN"));
