@@ -66,6 +66,17 @@ def main():
                 [str(HARNESS), str(WORKER), device, scenario],
                 check=True, cwd=ROOT, timeout=30,
             )
+        # Run the same real dummy rig against a deliberately slow CAT
+        # worker build. The original inline CAT loop would fault its control
+        # watchdog during the 1.35s simulated poll.
+        slow_worker = os.environ.get("RR_HAMLIB_SLOW_WORKER")
+        if slow_worker:
+            if not pathlib.Path(slow_worker).is_file():
+                raise RuntimeError("slow CAT test worker missing: " + slow_worker)
+            subprocess.run(
+                [str(HARNESS), slow_worker, device, "slow"],
+                check=True, cwd=ROOT, timeout=30,
+            )
         # Freeze the rrserver stand-in with SIGSTOP while leaving rrhamlib
         # and the actual dummy rig running. An open socket is not liveness.
         frozen = subprocess.Popen(
