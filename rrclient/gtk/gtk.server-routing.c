@@ -3200,6 +3200,21 @@ gboolean gtk_server_routing_result(const char *table,const char *action,
    if(!g_strcmp0(table,"server-sdr-devices")) {
       return audio_sdr_inventory(action,row,profile);
    }
+   if(!g_strcmp0(table,"server-sdr-config")) {
+      if(!g_strcmp0(profile,audio_profile) &&
+         !g_strcmp0(selected(),audio_profile) &&
+         !g_strcmp0(action,"saved") && row && audio_status) {
+         const char *name=dict_get(row,"name","RTL-SDR");
+         const gboolean persisted=!g_strcmp0(
+            dict_get(row,"persistent","false"),"true");
+         gchar *message=g_strdup_printf(
+            "%s saved (%s). Receiver worker starting; Refresh to see its RX PCM block.",
+            name,persisted?"persistent SQLite":"temporary RAM SQLite");
+         gtk_label_set_text(GTK_LABEL(audio_status),message);
+         g_free(message);
+      }
+      return TRUE;
+   }
    if(!g_strcmp0(table,"server-audio-routing")) {
       if(!g_strcmp0(action,"snapshot")) { return audio_result(row,profile); }
       if(!g_strcmp0(action,"backend-staged") && row &&
