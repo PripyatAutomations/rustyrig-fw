@@ -227,6 +227,14 @@ const rr_backend_type_t rr_backend_internal = {
    .uses_property_state = true,
    .api = &fake_api,
 };
+/* Exercise Hamlib worker lifecycle without opening physical hardware. */
+static const rr_backend_type_t isolated_hamlib_fixture = {
+   .name = "hamlib",
+   .description = "isolated restart fixture",
+   .uses_property_state = true,
+   .api = &fake_api,
+};
+
 
 #ifdef USE_HAMLIB
 const rr_backend_type_t rr_backend_hamlib = {
@@ -423,6 +431,32 @@ int main(void) {
     * A different backend type must be rejected without halting its rig. */
    assert(!rr_backend_restart_hamlib("first"));
    assert(!rr_rig_halted(first));
+#ifdef USE_SQLITE
+   assert(rr_backend_type_register(&isolated_hamlib_fixture));
+   const char *test_uuid="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+   rr_server_rig_t *test_radio=rr_rig_registry_add(rig.rigs,
+      test_uuid,"hamtest","Hamlib restart fixture",&isolated_hamlib_fixture);
+   assert(test_radio);
+   rr_backend_t *test_backend=rr_server_rig_backend(test_radio);
+   assert(test_backend && !strcmp(fake_data(test_backend)->config_token,"hamtest"));
+   assert(!rr_backend_worker_start(test_backend,NULL));
+   assert(sqlite3_exec(masterdb,
+      "CREATE TABLE IF NOT EXISTS server_rig_backend_settings("
+      "alias TEXT NOT NULL,key TEXT NOT NULL,value TEXT NOT NULL,"
+      "PRIMARY KEY(alias,key))",NULL,NULL,NULL)==SQLITE_OK);
+   assert(sqlite3_exec(masterdb,
+      "INSERT INTO server_rig_backend_settings(alias,key,value) "
+      "VALUES('hamtest','test-token','after-restart')",
+      NULL,NULL,NULL)==SQLITE_OK);
+   assert(rr_backend_restart_hamlib("hamtest"));
+   assert(!rr_rig_halted(test_radio));
+   assert(test_backend->worker);
+   assert(fake_data(test_backend));
+   assert(!strcmp(fake_data(test_backend)->config_token,"after-restart"));
+   assert(rr_rig_registry_find_alias(rig.rigs,"hamtest")==test_radio);
+   assert(!strcmp(rr_server_rig_id(test_radio),test_uuid));
+   assert(!rr_rig_registry_remove(rig.rigs,test_uuid));
+#endif
    assert(strcmp(rr_server_rig_id(first), rr_server_rig_id(second)));
    rr_server_vfo_t *first_a = rr_server_vfo_find_alias(first, "A");
    rr_server_vfo_t *second_a = rr_server_vfo_find_alias(second, "A");
