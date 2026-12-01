@@ -1932,7 +1932,7 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
       "CREATE TABLE IF NOT EXISTS server_routing_graphs("
       "name TEXT PRIMARY KEY, revision INTEGER NOT NULL,"
       "snapshot TEXT NOT NULL, updated_by TEXT NOT NULL,"
-      "updated_at INTEGER NOT NULL)",NULL,NULL,NULL)!=SQLITE_OK)) {
+      "updated_at INTEGER NOT NULL)",NULL,NULL,NULL)!=SQLITE_OK) {
       ws_send_error(client,"Server Routing database unavailable");
       return;
    }
@@ -2300,12 +2300,8 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
       return;
    }
    if(!strcmp(action,"audio-card-configure")) {
-      if(!cfg_get_bool("core.dynamic-config",true)) {
-         ws_send_error(client,
-            "Audio card configuration is read-only: core.dynamic-config=false");
-         dict_free(request);
-         return;
-      }
+      /* In file-only mode these choices are held by the RAM config DB and
+       * discarded on shutdown, just like the server routing graph. */
       /* A discovered card is node-local configuration, not a stream.
        * Only owners can persist an activation/profile choice, and neither
        * discovery nor selection grants room/media access. */
