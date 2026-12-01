@@ -723,6 +723,11 @@ static void server_audio_tx_hq_output(const int16_t *stereo,size_t frames,
                                       void *userdata) {
    rr_server_audio_host_t *host=userdata;
    if(!host || !stereo || frames!=host->hq_rate/50u) { return; }
+   /* Device output is an explicit audio-graph cable. This gates both the
+    * rig-local fwdsp playback fd and graph-owned physical speaker lanes.
+    * It does not gate network TX arbitration or change physical PTT. */
+   if(!rrserver_audio_routing_current_rig(
+         rr_server_rig_id(host->radio)).playback_to_device) { return; }
    /* Physical channels are individual graph lanes. Keep the stereo
     * mixer clock and its single low->HQ resampler, then map that native
     * PCM onto the chosen output positions without another SRC. */
