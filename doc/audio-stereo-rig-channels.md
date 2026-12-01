@@ -8,7 +8,22 @@ as two independent *mono* rig audio interfaces. A practical mapping is:
 | Left / channel 0 | rig0 | stereo mic **L** → 16 kHz mono RX | 16 kHz mono TX → stereo speaker **L** |
 | Right / channel 1 | rig1 | stereo mic **R** → 16 kHz mono RX | 16 kHz mono TX → stereo speaker **R** |
 
-See [the example config](../config/examples/stereo-two-rigs.cfg).
+For a single external fwdsp capture worker shared by two mono rigs, use
+[the shared-capture example](../config/examples/stereo-two-rigs-shared-capture.cfg).
+Set `audio.pipeline-mode=generated` on each rig, choose the same
+`audio.capture-device` and `audio.rate`, then assign
+`audio.capture-channel=0` (left) or `1` (right).
+The server groups those assignments into one `src.graph.*` fwdsp worker
+per source-device/rate combination. Each rig receives only its selected
+channel, duplicated internally for the existing HQ stereo mixer, then
+resampled into that rig's own 16 kHz RX bus. fwdsp alone opens the
+PulseAudio/PipeWire source; device enumeration and profile selection still
+use libpulse. A rig with no `audio.capture-channel` retains its
+existing per-rig worker. This is a headless config feature; the GTK patchbay
+does not yet expose capture-card L/R graph pins.
+
+For the older, fully configured independent-pipeline alternative, see
+[the original example](../config/examples/stereo-two-rigs.cfg).
 Merge the `[rig:*]` and `[pipelines]` sections into the server's active
 rig/pipeline configuration. The example uses `device=default` in four
 places: change those to the actual **same physical stereo source** for
@@ -45,9 +60,9 @@ references.
   There is **no** combining their 16 kHz network audio, and no
   assumption that their tuners, VFOs, TX/PTT state, or recording should
   share a media channel.
-- The current configuration opens two capture clients and two playback
-  clients against the same physical device, rather than running one
-  dedicated multi-rig device-owning mixer. Actual isolation depends on
+- The original configured-pipeline example opens two capture clients and two
+  playback clients. The generated shared-capture example instead opens one
+  fwdsp capture client for both rigs; per-rig playback remains independent. Actual isolation depends on
   the device being exposed to the sound server as true stereo and the
   simple panner performing hard isolation.
 - Validate the sound-card channel order with a loopback test before
@@ -55,11 +70,10 @@ references.
   channel mapping and PTT routing are confirmed.
 - This config is a concrete **pipeline-based option today**, not yet a
   first-class `channel=left|right` field in the GTK routing editor.
-  The later automatic pipeline generator should represent hardware
-  channel assignments explicitly and create one shared device node
-  with separate per-rig logical capture/playback ports. That would
-  avoid duplicated hardware source streams and make channel isolation
-  visually inspectable.
+  A future patchbay edit should persist explicit capture device nodes and
+  channel cables in the graph snapshot. Currently the shared capture worker
+  uses per-rig config for these assignments; the visual capture block still
+  does not display them.
 
 Note that this is **server-side rig hardware wiring**. The client
 Routing tab's mono source with separate `L OUT`/`R OUT` controls
