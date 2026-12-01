@@ -56,7 +56,7 @@ ifeq ($(DEB_BUILD_JOBS),auto)
 DEB_BUILD_JOBS := $(DEB_CPU_JOBS)
 endif
 # A malformed override must fail clearly rather than invoking a broken -j flag.
-ifeq ($(shell printf '%s' '$(DEB_BUILD_JOBS)' | grep -Eq '^[1-9][0-9]*$' && echo valid),)
+ifeq ($(shell printf '%s' '$(DEB_BUILD_JOBS)' | grep -Eqx '[1-9][0-9]*' && echo valid),)
 $(error Invalid build job count '$(DEB_BUILD_JOBS)'; use DEB_BUILD_JOBS=N or DEB_BUILD_OPTIONS=parallel=N)
 endif
 
