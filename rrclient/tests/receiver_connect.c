@@ -130,9 +130,10 @@ static void reply(rrconn_t *connection, const char *request, const char *error) 
    dict_add(result, "room", "#test-rig1");
    dict_add(result, "error", error);
    char *json = dict2json(result);
-   dict_add(message, "talk.action", "websdr-result");
-   dict_add(message, "talk.data", json);
-   event_emit_dict("admin.result", connection, message);
+   dict_add(message, "msg.type", "bridge");
+   dict_add(message, "bridge.cmd", "result");
+   dict_add(message, "bridge.data", json);
+   event_emit_dict("ws.msg.bridge", connection, message);
    free(json);
    dict_free(message);
    dict_free(result);
