@@ -74,6 +74,32 @@ For development builds only, the worker path may be set as the absolute
 per-rig `hamlib.worker-path` setting (default
 `/usr/libexec/rustyrig/rrhamlib`). Package installations use the default.
 
+## Slow CAT polling and IPC timeouts
+
+A single RX state poll may perform several Hamlib CAT transactions (frequency,
+mode, and physical PTT readback). The worker now executes CAT commands on a
+dedicated serialized thread so a slow USB/serial operation cannot starve the
+child's IPC HEARTBEAT and sequenced PONG processing. The independent TX lease
+and 1-second watchdog are unchanged; they may still force key-up if CAT blocks
+during transmission. A stuck CAT driver still causes a bounded parent timeout,
+worker retirement/restart, and UNKNOWN hardware state.
+
+The server waits **8 seconds by default** for a read-only CAT poll. Set
+`hamlib.poll-ipc-timeout-ms` per rig to tune the IPC read deadline
+(1000–15000 ms). The old 4-second deadline remains for modifying controls;
+RELEASE has its own 4-second deadline. Do not increase these to conceal a
+radio or serial port that consistently fails to reply.
+
+Timeout logs now show `op=1` for polls, `vfo=0/1`, elapsed milliseconds and
+whether the IPC send failed, the peer disconnected/timed out, or the reply
+was mismatched. A separate `slow CAT` message reports a CAT operation
+taking over 1000ms (along with its actual status), which helps distinguish a
+slow radio from a blocked or dead worker.
+
+`make PROFILE=radio test-hamlib-dummy` includes a test-only worker with
+1.35-second CAT polls, proving the watchdog remains live during slow RX
+operations without enabling physical TX.
+
 A successful protocol framing test does not demonstrate hardware PTT safety.
 Use a dummy rigctld first and do not connect a transmitter for initial
 integration testing.
