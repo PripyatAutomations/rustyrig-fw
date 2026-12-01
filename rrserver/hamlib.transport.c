@@ -176,6 +176,8 @@ bool rr_hamlib_transport_open(rr_hamlib_transport_t *t, const char *path,
       fprintf(stderr,"rrhamlib: cannot execute %s: %s\n",path,strerror(spawned));
       goto fail;
    }
+   fprintf(stderr,"rrhamlib: spawned worker pid=%ld path=%s model=%d device=%s\n",
+      (long)t->pid,path,(long)t->pid,model,device);
    t->fd = sockets[0];
    sockets[0] = -1;
    uint8_t packet[PACKET];
@@ -186,15 +188,15 @@ bool rr_hamlib_transport_open(rr_hamlib_transport_t *t, const char *path,
       int status=0;
       pid_t exited=waitpid(t->pid,&status,WNOHANG);
       if(exited==t->pid && WIFEXITED(status)) {
-         fprintf(stderr,"rrhamlib: worker exited before HELLO (status=%d); "
-            "check rig_open/PTT diagnostics above\n",WEXITSTATUS(status));
+         fprintf(stderr,"rrhamlib: worker pid=%ld exited before HELLO (status=%d); "
+            "check rig_open/PTT diagnostics above\n",(long)t->pid,WEXITSTATUS(status));
          t->pid=0;
       } else if(exited==t->pid && WIFSIGNALED(status)) {
-         fprintf(stderr,"rrhamlib: worker terminated before HELLO (signal=%d)\n",
-            WTERMSIG(status));
+         fprintf(stderr,"rrhamlib: worker pid=%ld terminated before HELLO (signal=%d)\n",
+            (long)t->pid,WTERMSIG(status));
          t->pid=0;
       } else {
-         fprintf(stderr,"rrhamlib: no worker HELLO within 7000ms "
+         fprintf(stderr,"rrhamlib: worker pid=%ld no HELLO within 7000ms "
             "(model=%d device=%s); check CAT endpoint and PTT state\n",
             model,device);
       }
@@ -203,7 +205,8 @@ bool rr_hamlib_transport_open(rr_hamlib_transport_t *t, const char *path,
    if(hello.type!=RR_HAMLIB_IPC_HELLO || hello.sequence!=0 ||
       hello.payload_size!=0 ||
       !send_frame(t, RR_HAMLIB_IPC_HELLO_ACK, 0, NULL, 0)) {
-      fprintf(stderr,"rrhamlib: invalid worker HELLO or failed acknowledgement\n");
+      fprintf(stderr,"rrhamlib: worker pid=%ld invalid HELLO or failed acknowledgement\n",
+         (long)t->pid);
       goto fail;
    }
    atomic_store(&t->running, true);
