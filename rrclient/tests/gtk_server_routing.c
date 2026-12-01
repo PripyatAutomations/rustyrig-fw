@@ -341,6 +341,18 @@ static void drag_selected_blocks(void) {
    assert(!audio_panning);
 }
 int main(void) {
+   /* Snapshot transport must round-trip and reject code injection headlessly. */
+   const char *fixture="[audio-routing]\nversion=5\n";
+   gchar *encoded=rr_gtk_patchbay_script_export("server-audio",fixture);
+   assert(encoded);
+   gchar *decoded=rr_gtk_patchbay_script_import("server-audio",encoded);
+   assert(decoded && !strcmp(decoded,fixture));
+   g_free(decoded);
+   assert(!rr_gtk_patchbay_script_import("client-audio-layout",encoded));
+   gchar *injected=g_strconcat(encoded,"dangerous();\n",NULL);
+   assert(!rr_gtk_patchbay_script_import("server-audio",injected));
+   g_free(injected);
+   g_free(encoded);
    if(!gtk_init_check(NULL,NULL)) {
       puts("SKIP: GTK display unavailable");
       return 0;
