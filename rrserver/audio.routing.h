@@ -38,6 +38,8 @@ bool rrserver_audio_routing_sink_snapshot(rr_audio_route_document_t *out);
 bool rrserver_audio_routing_device_for_rig(const char *rig_uuid,bool capture,
                                            char *out,size_t capacity);
 /* Compare staged names with the live graph before any worker restart. */
+/* Optional graph-selected capture lane: -1 inherits, 0 left, 1 right. */
+int rrserver_audio_routing_capture_channel(const char *rig_uuid);
 bool rrserver_audio_routing_devices_changed(const char *snapshot);
 /* Saved physical output layout, if explicitly present in this rig's
  * revisioned graph. Out values are always initialized on lookup. */
