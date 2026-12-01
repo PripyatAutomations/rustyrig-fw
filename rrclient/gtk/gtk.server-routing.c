@@ -651,7 +651,7 @@ typedef struct {
 G_STATIC_ASSERT(SB_COUNT==RR_AUDIO_ROUTE_RIG_BLOCKS);
 static const server_block_spec_t server_specs[SB_COUNT]={
    {"rig","Rig controls",40.,260.,RR_GTK_GRAPH_IO_BOTH},
-   {"src.audio","Sound card RX",40.,25.,RR_GTK_GRAPH_IO_SOURCE},
+   {"device.rx.hq","Sound card capture (RX)",40.,25.,RR_GTK_GRAPH_IO_SOURCE},
    {"mix.rx.hq","RX HQ mixer",230.,25.,RR_GTK_GRAPH_IO_BOTH},
    {"src.rx","RX HQ → 16k SRC",420.,25.,RR_GTK_GRAPH_IO_BOTH},
    {"mix.rx.16","RX 16k mixer",610.,25.,RR_GTK_GRAPH_IO_BOTH},
@@ -663,7 +663,7 @@ static const server_block_spec_t server_specs[SB_COUNT]={
    {"mix.tx.16","TX 16k mixer",230.,430.,RR_GTK_GRAPH_IO_BOTH},
    {"src.tx","TX 16k → HQ SRC",420.,430.,RR_GTK_GRAPH_IO_BOTH},
    {"mix.tx.hq","TX HQ mixer",610.,430.,RR_GTK_GRAPH_IO_BOTH},
-   {"sink.audio","Sound card TX",800.,430.,RR_GTK_GRAPH_IO_SINK},
+   {"device.tx.hq","Sound card playback (TX)",800.,430.,RR_GTK_GRAPH_IO_SINK},
    {"control.ptt","Authorized PTT",40.,630.,RR_GTK_GRAPH_IO_SOURCE}
 };
 typedef struct {
@@ -1217,7 +1217,9 @@ static gboolean audio_link_edit(guint rig_index,guint src,guint dst,
    } else if(src==SB_GAIN_SERIAL && dst==SB_SERIAL) {
       rig->state.modem_input_enabled=enable;
    } else if(src==SB_TX_HQ && dst==SB_PLAYBACK) {
-      if(!view->has_tx) { return FALSE; }
+      /* Allow a valid PCM cable even if audio.sink=none is currently
+       * configured. The separate host device selection still controls
+       * whether a physical TX/playback endpoint is available. */
       rig->state.playback_to_device=enable;
    } else if(src==SB_RX_HQ && dst==SB_TX_HQ) {
       if(!view->has_rx || !view->has_tx) { return FALSE; }
@@ -1456,6 +1458,18 @@ static void server_audio_view_build(server_audio_view_t *v) {
                .output=TRUE,.x=145.6,.y=72.
             };
             node->port_count=3;
+         } else if(slot==SB_PLAYBACK) {
+            /* Primary HQ playback is stereo: a matching input for each
+             * left/right mixer output, with a single paired route flag. */
+            pins[0]=(rr_gtk_graph_port_t){
+               .name="L IN",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+               .output=FALSE,.x=14.4,.y=44.
+            };
+            pins[1]=(rr_gtk_graph_port_t){
+               .name="R IN",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+               .output=FALSE,.x=14.4,.y=72.
+            };
+            node->port_count=2;
          } else if(slot==SB_NET_RX || slot==SB_NET_TX) {
             char endpoint[128];
             const gboolean output=slot==SB_NET_TX;
@@ -1506,10 +1520,22 @@ static void server_audio_view_build(server_audio_view_t *v) {
          guint src=topology[link][0],dst=topology[link][1];
          if((src==SB_CAPTURE && !rig->has_rx) ||
             (src==SB_RX_HQ && dst==SB_TX_HQ &&
-             (!rig->has_rx || !rig->has_tx)) ||
-            (dst==SB_PLAYBACK && !rig->has_tx)) { continue; }
+             (!rig->has_rx || !rig->has_tx))) { continue; }
          if(audio_link_on(&state,src,dst)) {
-            server_audio_edge(v,i,src,dst);
+            if(src==SB_TX_HQ && dst==SB_PLAYBACK) {
+               /* This is a two-lane HQ route, never a phantom mono edge.
+                * Both lanes follow the one playback_to_device flag. */
+               for(guint channel=0;channel<2;channel++) {
+                  v->edges[v->edge_count++]=(rr_gtk_graph_edge_t){
+                     .from=i*SB_COUNT+src,.to=i*SB_COUNT+dst,
+                     .kind=RR_GTK_GRAPH_NORMAL,.exact_ports=TRUE,
+                     .from_port=(guint16)(channel+1),
+                     .to_port=(guint16)channel
+                  };
+               }
+            } else {
+               server_audio_edge(v,i,src,dst);
+            }
          }
       }
    }
@@ -3079,7 +3105,17 @@ static gboolean audio_canvas_release(GtkWidget *widget,GdkEventButton *event,
                       (guint)from/SB_COUNT==(guint)to/SB_COUNT) {
                guint rig_index=(guint)from/SB_COUNT;
                guint src=(guint)from%SB_COUNT,dst=(guint)to%SB_COUNT;
-               accepted=audio_link_edit(rig_index,src,dst,enable);
+               if(src==SB_TX_HQ && dst==SB_PLAYBACK) {
+                  /* Either lane enables/disables the complete stereo
+                   * primary playback route. Reject crossed channel pins. */
+                  accepted=(source_pin==1 && target_pin==0) ||
+                     (source_pin==2 && target_pin==1);
+                  if(accepted) {
+                     accepted=audio_link_edit(rig_index,src,dst,enable);
+                  }
+               } else {
+                  accepted=audio_link_edit(rig_index,src,dst,enable);
+               }
             }
             if(!accepted && audio_status) {
                gtk_label_set_text(GTK_LABEL(audio_status),
