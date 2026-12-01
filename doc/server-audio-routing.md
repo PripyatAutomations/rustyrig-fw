@@ -581,3 +581,16 @@ restarts and server switching without changing the live PCM graph, but it does
 **not yet synchronize annotations between administrators or store them in
 the rrserver database**. Server-owned layout coordinates and PCM wiring still
 persist through Apply Routing as documented above.
+
+### Workspace limits while dragging
+
+Block drags in both Client Routing and Srv Routing automatically pan the
+viewport near its edges (48-pixel activation zone, up to 18 pixels of
+movement per pointer event). The drag boundary is frozen at pointer-down
+from the occupied graph extents plus 220 logical units of working margin;
+it is not repeatedly extended by moving the dragged block. A group moves
+as a unit without individual blocks being compressed at the boundary.
+Normal client background panning is bounded to the occupied graph plus
+margin as well. Releasing the mouse restores the server canvas's normal
+occupied-content size. This prevents accidental drags hundreds of screens
+away while leaving room to arrange new blocks next to the graph.
