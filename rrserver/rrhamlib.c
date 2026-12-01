@@ -174,12 +174,24 @@ static void execute_command(RIG *rig, tx_watchdog_t *watch, const uint8_t *comma
          rmode_t mode = RIG_MODE_NONE;
          pbwidth_t width = 0;
          rc = rig_get_freq(rig, vfo, &freq);
-         if (rc != RIG_OK || freq < 0 || freq > UINT32_MAX) return;
+         if (rc != RIG_OK || freq < 0 || freq > UINT32_MAX) {
+            fprintf(stderr,"rrhamlib: poll VFO %c frequency failed: %s (Hz=%.0f)\n",
+               index==0?'A':'B',rigerror(rc),(double)freq);
+            return;
+         }
          rc = rig_get_mode(rig, vfo, &mode, &width);
-         if (rc != RIG_OK) return;
+         if (rc != RIG_OK) {
+            fprintf(stderr,"rrhamlib: poll VFO %c mode failed: %s\n",
+               index==0?'A':'B',rigerror(rc));
+            return;
+         }
          ptt_t ptt = RIG_PTT_ON;
          rc = rig_get_ptt(rig, vfo, &ptt);
-         if (rc != RIG_OK) return;
+         if (rc != RIG_OK) {
+            fprintf(stderr,"rrhamlib: poll VFO %c PTT failed: %s\n",
+               index==0?'A':'B',rigerror(rc));
+            return;
+         }
          rr_hamlib_ipc_put32(reply + 4, (uint32_t)freq);
          rr_hamlib_ipc_put32(reply + 8, wire_mode(mode));
          rr_hamlib_ipc_put32(reply + 12, width > 0 && (uint64_t)width <= UINT32_MAX ?
@@ -382,7 +394,9 @@ static int run(int fd, pid_t parent, int model, const char *device, int baud, in
           * Ordinary rejected control commands do not restart the worker.
           */
          if (payload[0] == RR_HAMLIB_OP_POLL && result[0] != 0) {
-            fprintf(stderr, "rrhamlib: CAT observation failed; retiring worker (PTT state UNKNOWN)\n");
+            fprintf(stderr, "rrhamlib: CAT observation failed on VFO %c; "
+               "retiring worker (PTT state UNKNOWN)\n",
+               payload[1]==0?'A':'B');
             status = 7;
             break;
          }
