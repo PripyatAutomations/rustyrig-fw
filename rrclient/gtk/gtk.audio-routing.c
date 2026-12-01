@@ -8910,11 +8910,7 @@ static void routing_canvas_add_menu_done(GtkWidget *menu,gpointer unused) {
 /* Keep pointer, toolbar and keyboard Add menus identical. Categories follow
  * the signal flow rather than mixing source, processing and widget actions. */
 static GtkWidget *routing_add_category(GtkWidget *parent,const char *label) {
-   GtkWidget *item=gtk_menu_item_new_with_label(label);
-   GtkWidget *submenu=gtk_menu_new();
-   gtk_menu_item_set_submenu(GTK_MENU_ITEM(item),submenu);
-   gtk_menu_shell_append(GTK_MENU_SHELL(parent),item);
-   return submenu;
+   return rr_gtk_graph_menu_category(parent,label);
 }
 static GtkWidget *routing_add_menu_items(void) {
    GtkWidget *menu=gtk_menu_new();
