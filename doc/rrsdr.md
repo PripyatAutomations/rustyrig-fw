@@ -63,6 +63,31 @@ matched rules.
 The packaged worker is `/usr/libexec/rustyrig/rrsdr`; client and server
 use this path automatically outside the source tree.
 
+## Kernel DVB driver ownership
+
+The `rustyrig-rrbridge` Debian package (which currently ships `rrsdr`)
+installs `/usr/lib/modprobe.d/rustyrig-rtl-sdr.conf` when RTL-SDR is enabled.
+It blacklists only `dvb_usb_rtl28xxu` and `rtl2832_sdr` to leave the USB
+interface available to libusb/librtlsdr; it does **not** blacklist shared DVB
+core modules such as `dvb_usb_v2`. This intentionally disables using
+RTL2832U receivers for kernel DVB-TV capture; remove the file to restore
+DVB operation.
+
+Blacklisting prevents future automatic module loading, but does not unbind a
+device already in use. On the SDR host, after stopping any DVB applications:
+
+```sh
+sudo modprobe -r dvb_usb_rtl28xxu rtl2832_sdr
+# Replug the USB receiver if either driver is still bound.
+sudo -u rustyrig /usr/libexec/rustyrig/rrsdr --list
+```
+
+Verify the `rustyrig` service account can access USB; the blacklist does
+not fix permissions. On headless hosts grant that account access through
+`plugdev` as described above and restart the service for group changes.
+A discovery log saying `completed` only means enumeration succeeded:
+check `rrsdr --list` for the actual hardware count.
+
 ## First network receive test
 
 This is a **server PCM streaming** test, not a raw network I/Q listener.
