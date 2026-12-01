@@ -131,6 +131,17 @@ static bool sdr_scan_devices(void) {
       g_strfreev(cols);
    }
    g_strfreev(lines);
+   Log(LOG_INFO,"sdr.local","RTL-SDR scan (%s): %u device(s)",
+       path,sdr_devices->len);
+   for(guint i=0;i<sdr_devices->len;i++) {
+      const rrserver_sdr_device_t *d=g_ptr_array_index(sdr_devices,i);
+      Log(LOG_INFO,"sdr.local","  USB receiver index=%u serial=%s model=%s %s",
+         d->index,d->serial,d->manufacturer,d->product);
+   }
+   if(!sdr_devices->len && out && *out) {
+      Log(LOG_WARN,"sdr.local",
+          "rrsdr --list returned output but no valid tab-separated device records");
+   }
    g_free(out);
    g_free(err);
    return true;
