@@ -280,7 +280,7 @@ static void audio_sdr_setup_dialog(void) {
    if(available) { gtk_combo_box_set_active(GTK_COMBO_BOX(serial),0); }
    GtkWidget *name=audio_sdr_form_row(grid,1,"Receiver name",
       gtk_entry_new());
-   gtk_entry_set_text(GTK_ENTRY(name),"rtl0");
+   gtk_entry_set_text(GTK_ENTRY(name),"sdr0");
    GtkWidget *rig=audio_sdr_form_row(grid,2,"Existing rig audio host (temporary)",
       gtk_combo_box_text_new());
    for(guint i=0;audio_rigs && i<audio_rigs->len;i++) {
