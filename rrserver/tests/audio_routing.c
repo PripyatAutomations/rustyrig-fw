@@ -174,7 +174,10 @@ static void live_per_rig_routes(void) {
    parsed->rigs[0].capture_channel=3;
    assert(rr_audio_route_document_format(parsed)==NULL);
    parsed->rigs[0].capture_channel=2;
-   char *invalid_capture=g_strconcat(text,"capture_channel=2\n",NULL);
+   char *invalid_capture=g_strdup(text);
+   char *capture_key=strstr(invalid_capture,"capture_channel=1");
+   assert(capture_key);
+   capture_key[strlen("capture_channel=")]='2';
    assert(!rr_audio_route_document_parse(invalid_capture,parsed,error,sizeof(error)));
    g_free(invalid_capture);
    unsigned channels=0,left=0,right=0;
