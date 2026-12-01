@@ -1318,6 +1318,68 @@ static void admin_access_requests(rrconn_t *client, dict *request) {
       admin_backend_stage(client,request);
       return;
    }
+   if(!strcmp(action,"sdr-devices-list")) {
+      if(!admin_actor_has_priv(client,"admin|owner|superadmin")) {
+         ws_send_error(client,"SDR hardware inventory requires administration privilege");
+         return;
+      }
+      /* Read-only device enumeration; no radio is opened, no IQ capture
+       * is started, and no user-controlled shell arguments are accepted. */
+      const char *path=cfg_get("sdr.rrsdr.path");
+      if(!path || !*path) { path="rrsdr"; }
+      gchar *argv[]={(gchar *)path,"--list",NULL};
+      gchar *stdout_data=NULL,*stderr_data=NULL;
+      gint status=0;
+      GError *spawn_error=NULL;
+      gboolean ok=g_spawn_sync(NULL,argv,NULL,G_SPAWN_SEARCH_PATH,NULL,
+         NULL,&stdout_data,&stderr_data,&status,&spawn_error);
+      if(!ok || !g_spawn_check_wait_status(status,NULL)) {
+         ws_send_error(client,"rrsdr device discovery unavailable: %s",
+            spawn_error?spawn_error->message:"rrsdr --list failed");
+         g_clear_error(&spawn_error);
+         g_free(stdout_data);
+         g_free(stderr_data);
+         return;
+      }
+      g_clear_error(&spawn_error);
+      g_free(stderr_data);
+      dict *begin=dict_new();
+      if(begin) {
+         rrserver_admin_send(client,"server-sdr-devices","begin",begin);
+         dict_free(begin);
+      }
+      gchar **lines=g_strsplit(stdout_data?stdout_data:"","\n",65);
+      unsigned sent=0;
+      for(unsigned i=0;lines && lines[i] && sent<64;i++) {
+         if(!*lines[i] || strlen(lines[i])>1024) { continue; }
+         gchar **columns=g_strsplit(lines[i],"\t",4);
+         if(columns && g_strv_length(columns)==4 &&
+            *columns[1] && strlen(columns[1])<256) {
+            dict *row=dict_new();
+            if(row) {
+               dict_add(row,"index",columns[0]);
+               dict_add(row,"serial",columns[1]);
+               dict_add(row,"manufacturer",columns[2]);
+               dict_add(row,"product",columns[3]);
+               rrserver_admin_send(client,"server-sdr-devices","device",row);
+               dict_free(row);
+               sent++;
+            }
+         }
+         g_strfreev(columns);
+      }
+      g_strfreev(lines);
+      g_free(stdout_data);
+      dict *end=dict_new();
+      if(end) {
+         char count[24];
+         g_snprintf(count,sizeof(count),"%u",sent);
+         dict_add(end,"count",count);
+         rrserver_admin_send(client,"server-sdr-devices","end",end);
+         dict_free(end);
+      }
+      return;
+   }
    if(!strcmp(action,"pipeline-inventory")) {
       /* The read-only worker list is visible to every authenticated client.
        * Starting, stopping or reconfiguring any pipeline remains privileged. */
