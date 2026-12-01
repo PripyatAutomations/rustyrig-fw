@@ -317,6 +317,23 @@ static const char *route_device(const rr_audio_route_document_t *doc,
    }
    return "";
 }
+int rrserver_audio_routing_capture_channel(const char *uuid) {
+   int channel=-1;
+   g_mutex_lock(&route_lock);
+   if(route_doc && uuid) {
+      for(unsigned i=0;i<route_doc->rig_count;i++) {
+         const rr_audio_route_rig_t *rig=&route_doc->rigs[i];
+         if(!g_ascii_strcasecmp(rig->uuid,uuid)) {
+            if(rig->capture_channel) {
+               channel=(int)rig->capture_channel-1;
+            }
+            break;
+         }
+      }
+   }
+   g_mutex_unlock(&route_lock);
+   return channel;
+}
 bool rrserver_audio_routing_device_for_rig(const char *uuid,bool capture,
                                             char *out,size_t capacity) {
    if(!out || !capacity) { return false; }
@@ -435,7 +452,19 @@ bool rrserver_audio_routing_devices_changed(const char *snapshot) {
       if(route_doc) {
          for(unsigned i=0;i<route_doc->rig_count && !changed;i++) {
             const char *uuid=route_doc->rigs[i].uuid;
-            if(route_speaker_layout_differs(route_doc,next,uuid)) {
+            const rr_audio_route_rig_t *before=route_rig(route_doc,uuid);
+            const rr_audio_route_rig_t *after=route_rig(next,uuid);
+            if((before?before->capture_channel:0)!=
+               (after?after->capture_channel:0)) {
+               changed=true;break;
+            }
+            const rr_audio_route_rig_t *before=route_rig(route_doc,uuid);
+         const rr_audio_route_rig_t *after=route_rig(next,uuid);
+         if((before?before->capture_channel:0)!=
+            (after?after->capture_channel:0)) {
+            changed=true;break;
+         }
+         if(route_speaker_layout_differs(route_doc,next,uuid)) {
                changed=true;
                break;
             }
