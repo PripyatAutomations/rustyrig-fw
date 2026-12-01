@@ -599,12 +599,31 @@ int main(void) {
    modem_press.x=(mx+60.)*audio_zoom;
    modem_press.y=(my+70.)*audio_zoom;
    assert(audio_canvas_press(audio_canvas,&modem_press,NULL));
-   assert(audio_drag_node<0 && audio_drag_source<0 && audio_drag_target<0);
+   assert(audio_drag_node==SB_COUNT &&
+          audio_drag_source<0 && audio_drag_target<0);
+   GdkEventMotion modem_move={0};
+   modem_move.x=(mx+100.)*audio_zoom;
+   modem_move.y=(my+110.)*audio_zoom;
+   assert(audio_canvas_motion(audio_canvas,&modem_move,NULL));
+   GdkEventButton modem_release={0};
+   modem_release.button=GDK_BUTTON_PRIMARY;
+   modem_release.x=modem_move.x;
+   modem_release.y=modem_move.y;
+   assert(audio_canvas_release(audio_canvas,&modem_release,NULL));
+   double moved_x=0.,moved_y=0.;
+   assert(audio_modem_position(0,&moved_x,&moved_y,NULL));
+   assert(moved_x>mx && moved_y>my);
+   rr_audio_route_modem_t *position_only=rr_audio_route_document_modem(
+      audio_document,"a1234567-1234-1234-1234-123456789abc",
+      "test-fwdsp",FALSE);
+   assert(position_only && position_only->placed);
+   assert(position_only->inherit_routing);
    drag_modem_wire(SB_GAIN_CODEC,FALSE);
    rr_audio_route_modem_t *modem_override=rr_audio_route_document_modem(
       audio_document,"a1234567-1234-1234-1234-123456789abc",
       "test-fwdsp",FALSE);
    assert(modem_override && modem_override->network);
+   assert(modem_override->placed && !modem_override->inherit_routing);
    drag_modem_wire(SB_TX_16,FALSE);
    assert(modem_override->playback);
    drag_modem_wire(SB_GAIN_CODEC,TRUE);
@@ -775,6 +794,42 @@ int main(void) {
    assert(view.nodes[SB_COUNT+1].ports[0].signal==
           RR_GTK_GRAPH_SIGNAL_AUDIO);
    server_audio_view_clear(&view);
+   double sx=0.,sy=0.;
+   assert(audio_modem_position(1,&sx,&sy,NULL));
+   GdkEventButton sdr_press={0};
+   sdr_press.type=GDK_BUTTON_PRESS;
+   sdr_press.button=GDK_BUTTON_PRIMARY;
+   sdr_press.x=(sx+65.)*audio_zoom;
+   sdr_press.y=(sy+70.)*audio_zoom;
+   assert(audio_canvas_press(audio_canvas,&sdr_press,NULL));
+   assert(audio_drag_node==SB_COUNT+1);
+   GdkEventMotion sdr_move={0};
+   sdr_move.x=(sx+125.)*audio_zoom;
+   sdr_move.y=(sy+110.)*audio_zoom;
+   assert(audio_canvas_motion(audio_canvas,&sdr_move,NULL));
+   GdkEventButton sdr_release={0};
+   sdr_release.button=GDK_BUTTON_PRIMARY;
+   sdr_release.x=sdr_move.x;
+   sdr_release.y=sdr_move.y;
+   assert(audio_canvas_release(audio_canvas,&sdr_release,NULL));
+   rr_audio_route_modem_t *sdr_position=rr_audio_route_document_modem(
+      audio_document,"a1234567-1234-1234-1234-123456789abc",
+      "sdr.rtl0",FALSE);
+   assert(sdr_position && sdr_position->placed &&
+          sdr_position->inherit_routing);
+   assert(sdr_position->x>sx && sdr_position->y>sy);
+   char *saved_layout=rr_audio_route_document_format(audio_document);
+   assert(saved_layout);
+   rr_audio_route_document_t *restored=g_new0(rr_audio_route_document_t,1);
+   assert(rr_audio_route_document_parse(saved_layout,restored,NULL,0));
+   rr_audio_route_modem_t *restored_sdr=rr_audio_route_document_modem(
+      restored,"a1234567-1234-1234-1234-123456789abc",
+      "sdr.rtl0",FALSE);
+   assert(restored_sdr && restored_sdr->placed &&
+          restored_sdr->inherit_routing &&
+          restored_sdr->x==sdr_position->x);
+   g_free(restored);
+   g_free(saved_layout);
    choose("node-b");
    assert(!audio_loaded && audio_rigs->len==0);
    assert(audio_modems && audio_modems->len==0);
