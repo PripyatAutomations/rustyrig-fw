@@ -4,6 +4,7 @@
 #include "owner.h"
 #include "rtl.h"
 #include "slice.h"
+#include <rtl-sdr.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -113,7 +114,32 @@ static bool parse(const char *s,long long low,long long high,long long *out) {
    *out=v;
    return true;
 }
+/* Discovery never opens a radio, changes center frequency or starts
+ * capture. The machine-readable serial column is the same identifier used
+ * by rrsdr_rtl_open(), so devices need no guessed /dev/bus/usb path. */
+static int list_devices(void) {
+   uint32_t count=rtlsdr_get_device_count();
+   for(uint32_t i=0;i<count;i++) {
+      char manufacturer[256]={0},product[256]={0},serial[256]={0};
+      if(rtlsdr_get_device_usb_strings(i,manufacturer,product,serial)<0) {
+         continue;
+      }
+      /* Fixed tab-separated columns; strip embedded controls so USB
+       * string descriptors cannot manufacture extra inventory records. */
+      char *columns[]={manufacturer,product,serial};
+      for(unsigned c=0;c<3;c++) {
+         for(char *p=columns[c];*p;p++) {
+            if((unsigned char)*p<32 || (unsigned char)*p==127) { *p=' '; }
+         }
+      }
+      printf("%u\t%s\t%s\t%s\n",i,serial,manufacturer,product);
+   }
+   return 0;
+}
 int main(int argc,char **argv) {
+   if(argc==2 && !strcmp(argv[1],"--list")) {
+      return list_devices();
+   }
    long long center,ppm=0,gain=-1;
    if(argc<4 || argc>6 || !parse(argv[3],1000000,UINT32_MAX-1000000u,&center) ||
       (argc>4 && !parse(argv[4],-1000,1000,&ppm)) ||
