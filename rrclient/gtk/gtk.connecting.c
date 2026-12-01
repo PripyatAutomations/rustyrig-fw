@@ -427,6 +427,9 @@ GtkWidget *rr_connect_dialog_new(GtkWindow *parent) {
    if (!panel) {
       return NULL;
    }
+   /* A connection is a transient progress dialog, never workspace content.
+    * This also detaches old saved dock placements and blocks drag-to-dock. */
+   rr_floating_panel_set_floating_only(panel);
    rr_floating_panel_set_initial_centered(panel, TRUE);
    RRConnect *state = g_new0(RRConnect, 1);
    state->panel = panel;
