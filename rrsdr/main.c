@@ -119,6 +119,12 @@ static bool parse(const char *s,long long low,long long high,long long *out) {
  * by rrsdr_rtl_open(), so devices need no guessed /dev/bus/usb path. */
 static int list_devices(void) {
    uint32_t count=rtlsdr_get_device_count();
+   if(!count) {
+      fprintf(stderr,
+         "rrsdr: librtlsdr found no supported USB receivers. "
+         "Check rtl_test -t, USB access and driver support; "
+         "lsusb alone does not establish librtlsdr visibility.\n");
+   }
    for(uint32_t i=0;i<count;i++) {
       char manufacturer[256]={0},product[256]={0},serial[256]={0};
       if(rtlsdr_get_device_usb_strings(i,manufacturer,product,serial)<0) {
