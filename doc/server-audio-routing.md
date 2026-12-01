@@ -168,11 +168,12 @@ starting graph and any saved SQLite revision takes precedence.
   authentication, permissions, audit records and stable rig identities.
   Disabling dynamic config neither deletes nor overwrites earlier persistent
   configuration rows; re-enabling it restores their precedence
-- Backend-specific hardware parameters and the rig inventory still come
-  from file configuration when dynamic config is disabled. Because backend
-  worker changes currently require a daemon restart, adding or changing
-  those backends in the temporary in-memory store is intentionally disabled
-  until safe live reprovisioning is implemented
+- Backend-specific hardware parameters and rig inventory initially come
+  from file configuration when dynamic config is disabled. Existing isolated
+  Hamlib instances may be edited live using the temporary in-memory SQLite
+  store; those edits vanish when the daemon restarts. Adding a rig, changing
+  backend type or altering VFO topology still requires persistent config
+  or editing the configuration file, because the registry must be rebuilt
 
 The config-database switch is deliberately scoped; it does not disable
 unrelated persistence such as users, logs, identity or access controls.
