@@ -418,30 +418,7 @@ static gboolean audio_sdr_status_result(const char *action,dict *row,
       }
       if(n) { gtk_combo_box_set_active(GTK_COMBO_BOX(list),0); }
       gtk_box_pack_start(GTK_BOX(box),list,FALSE,FALSE,8);
-      /* ALSA PCM names are backend identifiers, not Pulse card profiles. */
-   for(unsigned direction=0;direction<2;direction++) {
-      GPtrArray *devices=direction?audio_playback_devices:audio_capture_devices;
-      GtkWidget *frame=NULL,*column=NULL;
-      for(guint i=0;devices && i<devices->len;i++) {
-         server_pulse_device_t *device=g_ptr_array_index(devices,i);
-         if(strcmp(device->backend,"alsa")) { continue; }
-         if(!frame) {
-            frame=gtk_frame_new(direction?"ALSA playback PCMs":"ALSA capture PCMs");
-            column=gtk_box_new(GTK_ORIENTATION_VERTICAL,4);
-            gtk_container_set_border_width(GTK_CONTAINER(column),8);
-            gtk_container_add(GTK_CONTAINER(frame),column);
-         }
-         gchar *description=g_strdup_printf("%s — %s",device->name,
-             device->description[0]?device->description:device->name);
-         GtkWidget *label=gtk_label_new(description);
-         gtk_label_set_xalign(GTK_LABEL(label),0);
-         gtk_label_set_line_wrap(GTK_LABEL(label),TRUE);
-         gtk_box_pack_start(GTK_BOX(column),label,FALSE,FALSE,0);
-         g_free(description);
-      }
-      if(frame) { gtk_box_pack_start(GTK_BOX(audio_device_rows),frame,FALSE,FALSE,0); }
-   }
-   GtkWidget *tip=gtk_label_new(n?
+      GtkWidget *tip=gtk_label_new(n?
          "Receiving means the local slice is connected and tuned. "
          "Use the routing editor to connect PCM_OUT to network or HQ playback.":
          "No local SDR receivers are configured. Use RTL-SDRs… to add one.");
@@ -959,6 +936,29 @@ static void audio_devices_show_rows(void) {
          }
       }
       gtk_box_pack_start(GTK_BOX(audio_device_rows),frame,FALSE,FALSE,0);
+   }
+   /* ALSA PCM names are backend identifiers, not Pulse card profiles. */
+   for(unsigned direction=0;direction<2;direction++) {
+      GPtrArray *devices=direction?audio_playback_devices:audio_capture_devices;
+      GtkWidget *frame=NULL,*column=NULL;
+      for(guint i=0;devices && i<devices->len;i++) {
+         server_pulse_device_t *device=g_ptr_array_index(devices,i);
+         if(strcmp(device->backend,"alsa")) { continue; }
+         if(!frame) {
+            frame=gtk_frame_new(direction?"ALSA playback PCMs":"ALSA capture PCMs");
+            column=gtk_box_new(GTK_ORIENTATION_VERTICAL,4);
+            gtk_container_set_border_width(GTK_CONTAINER(column),8);
+            gtk_container_add(GTK_CONTAINER(frame),column);
+         }
+         gchar *description=g_strdup_printf("%s — %s",device->name,
+             device->description[0]?device->description:device->name);
+         GtkWidget *label=gtk_label_new(description);
+         gtk_label_set_xalign(GTK_LABEL(label),0);
+         gtk_label_set_line_wrap(GTK_LABEL(label),TRUE);
+         gtk_box_pack_start(GTK_BOX(column),label,FALSE,FALSE,0);
+         g_free(description);
+      }
+      if(frame) { gtk_box_pack_start(GTK_BOX(audio_device_rows),frame,FALSE,FALSE,0); }
    }
    GtkWidget *tip=gtk_label_new(
       "Selecting a card saves its physical profile on the server. "
