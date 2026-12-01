@@ -1154,6 +1154,19 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
    if(!mode) { mode=cfg_get("audio.pipeline-mode"); }
    const bool requested_generated=mode &&
       !g_ascii_strcasecmp(mode,"generated");
+   const char *backend_name=rr_rig_config_get(alias,"audio.device-backend");
+   if(!backend_name || !*backend_name) {
+      backend_name=cfg_get("audio.device-backend");
+   }
+   const bool alsa_backend=backend_name &&
+      !g_ascii_strcasecmp(backend_name,"alsa");
+   if(backend_name && *backend_name && !alsa_backend &&
+      g_ascii_strcasecmp(backend_name,"pulse")) {
+      Log(LOG_WARN,"audio.device","Rig %s: unknown audio backend '%s'",
+          alias,backend_name);
+      return true;
+   }
+
    char override_source[256],override_sink[256];
    const bool device_override=
       rrserver_audio_routing_device_for_rig(rr_server_rig_id(radio),true,
@@ -1166,7 +1179,7 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
    const bool layout_override=rrserver_audio_routing_playback_layout(
       rr_server_rig_id(radio),&saved_channels,&saved_left,&saved_right);
    const bool graph_playback=graph_playback_connected(rr_server_rig_id(radio));
-   const bool generated=(requested_generated || device_override ||
+   const bool generated=(requested_generated || alsa_backend || device_override ||
                          layout_override || graph_playback ||
                          rrserver_audio_routing_capture_channel(
                             rr_server_rig_id(radio))>=0) &&
@@ -1189,7 +1202,8 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
    rr_pipeline_recipe_t capture={
       .endpoint=RR_PIPELINE_CAPTURE_STEREO,
       .device_rate_hz=rate,.pcm_rate_hz=rate,
-      .device=capture_device
+      .device=capture_device,
+      .backend=alsa_backend?RR_PIPELINE_BACKEND_ALSA:RR_PIPELINE_BACKEND_PULSE
    };
    /* A rig may select discrete physical speakers in a shared surround
     * sink. Different rigs can therefore feed different channels of the
@@ -1226,7 +1240,8 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
          RR_PIPELINE_PLAYBACK_STEREO,
       .device_rate_hz=rate,.pcm_rate_hz=rate,
       .channels=(unsigned)requested_channels,
-      .device=playback_device
+      .device=playback_device,
+      .backend=alsa_backend?RR_PIPELINE_BACKEND_ALSA:RR_PIPELINE_BACKEND_PULSE
    };
    char *capture_pipeline=rx && generated?
       rr_pipeline_recipe_compile(&capture):NULL;
