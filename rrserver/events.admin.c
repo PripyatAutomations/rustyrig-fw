@@ -1714,11 +1714,11 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
          "Server Routing is read-only: core.dynamic-config=false (edit server config files)");
       return;
    }
-   if(!masterdb || sqlite3_exec(masterdb,
+   if(dynamic_config && (!masterdb || sqlite3_exec(masterdb,
       "CREATE TABLE IF NOT EXISTS server_routing_graphs("
       "name TEXT PRIMARY KEY, revision INTEGER NOT NULL,"
       "snapshot TEXT NOT NULL, updated_by TEXT NOT NULL,"
-      "updated_at INTEGER NOT NULL)",NULL,NULL,NULL)!=SQLITE_OK) {
+      "updated_at INTEGER NOT NULL)",NULL,NULL,NULL)!=SQLITE_OK)) {
       ws_send_error(client,"Server Routing database unavailable");
       return;
    }
@@ -1727,7 +1727,7 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
    sqlite3_stmt *stmt=NULL;
    gint64 revision=0;
    gchar *existing=NULL;
-   if(sqlite3_prepare_v2(masterdb,
+   if(dynamic_config && sqlite3_prepare_v2(masterdb,
       "SELECT revision,snapshot FROM server_routing_graphs WHERE name=?1",
       -1,&stmt,NULL)==SQLITE_OK) {
       sqlite3_bind_text(stmt,1,graph_name,-1,SQLITE_STATIC);
