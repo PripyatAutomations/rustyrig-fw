@@ -192,11 +192,16 @@ enabled=false
             # modem attaches. The server applies them when it appears.
             changed += (f"\n[modem.0]\nrig_uuid={rig['id']}\n"
                         "name=test-fwdsp\nnetwork=false\nplayback=true\n")
+            # An unwired physical card persists without opening hardware.
+            # One fwdsp worker per connected card, never per catalog entry.
+            changed += ("\n[sink.0]\nname=alsa_output.test_unwired\n"
+                        "rate=48000\nchannels=6\nx=1280\ny=400\n")
             action(owner, "audio-routing-put", changed, str(base_revision))
             saved = result(owner, "server-audio-routing", "snapshot")
             assert int(saved["revision"]) == base_revision + 1, saved
             assert "aux_to_playback=true" in saved["data"], saved
             assert "name=test-fwdsp" in saved["data"], saved
+            assert "name=alsa_output.test_unwired" in saved["data"], saved
             assert "remote_gain_percent=75" in saved["data"], saved
 
             # A stale editor must not silently overwrite the saved change.
@@ -212,6 +217,7 @@ enabled=false
             assert int(readback["revision"]) == base_revision + 1, readback
             assert "aux_to_playback=true" in readback["data"], readback
             assert "name=test-fwdsp" in readback["data"], readback
+            assert "name=alsa_output.test_unwired" in readback["data"], readback
             assert "remote_gain_percent=75" in readback["data"], readback
             print("PASS: live graph load, 3 sound-device inventory, saved "
                   "card profiles, codec workers, revisioned PCM save/readback "
