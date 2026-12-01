@@ -76,11 +76,12 @@ and decoded-modem PCM is never replayed when first connected. A transport
 output -> modem input -> modem output -> transport input feedback loop
 is rejected unless a future explicit loop/delay mechanism is added.
 
-The `rig0.backend` block now uses the shared typed rig descriptor list
-for PTT (boolean input), COS (boolean output), frequency/mode (numeric
-inputs), and configured RX/TX 16 kHz and 44.1/48 kHz PCM capability pins.
-These pins are rendered with the same signal types and direction conventions
-as client Routing. **The server control-graph executor is not yet wired to
+The `rig0.backend` block now uses the shared typed rig control
+descriptors for PTT (boolean input), COS (boolean output) and frequency/mode
+(numeric inputs). These pins follow the same signal types and directions as
+client Routing. RX and TX PCM pins remain on the separate
+`rig0.src.audio` / `rig0.sink.audio` blocks: a CAT backend is not a
+second, fictitious PCM device. **The server control-graph executor is not yet wired to
 these pins**: GTK explicitly refuses a backend pin drag instead of saving a
 nonfunctional CAT/PTT link or bypassing TX authorization. They describe
 capabilities, not an assertion that COS telemetry is available on every
