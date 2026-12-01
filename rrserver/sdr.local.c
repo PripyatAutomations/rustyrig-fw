@@ -146,6 +146,11 @@ bool rrserver_sdr_local_devices_foreach(rrserver_sdr_device_visit_fn visit,
    return true;
 }
 
+bool rrserver_sdr_local_devices_rescan(char *error,unsigned error_length) {
+   sdr_inventory_deadline=0;
+   return rrserver_sdr_local_devices_foreach(NULL,NULL,error,error_length);
+}
+
 static bool valid_token(const char *v,size_t max) {
    if(!v || !*v || strlen(v)>max) { return false; }
    for(const unsigned char *p=(const unsigned char *)v;*p;p++) {
@@ -324,6 +329,14 @@ static bool ensure_schema(sqlite3 *db) {
 }
 bool rrserver_sdr_local_init(void) {
    if(initialized) { return true; }
+   /* Detect USB hardware at startup, before local mesh catalog publication.
+    * A missing dongle is not a server initialization failure. */
+   char scan_error[256]={0};
+   if(rrserver_sdr_local_devices_rescan(scan_error,sizeof(scan_error))) {
+      Log(LOG_INFO,"sdr.local","Startup RTL-SDR USB discovery completed");
+   } else {
+      Log(LOG_WARN,"sdr.local","Startup RTL-SDR discovery: %s",scan_error);
+   }
    sqlite3 *db=rr_server_config_db();
    if(!ensure_schema(db)) { return false; }
    GError *error=NULL;
