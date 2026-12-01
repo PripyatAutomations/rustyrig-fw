@@ -133,6 +133,9 @@ const char *rrserver_audio_card_profile_setting(const char *key) {
 }
 bool rrserver_audio_card_set(const char *card,bool enabled,
                              const char *profile) {
+   if(!cfg_get_bool("core.dynamic-config",true)) {
+      return false;
+   }
    if(!server_card_name_valid(card) || !server_profile_valid(profile)) {
 #ifdef USE_SQLITE
       Log(LOG_WARN,"audio.device",
@@ -526,6 +529,11 @@ rrserver_audio_load_result_t rrserver_audio_routing_load(bool automatic) {
    g_free(snapshot);
    if(!applied) { return RR_SRV_AUDIO_ROUTE_INVALID; }
 #ifdef USE_SQLITE
+   /* File-only mode keeps the initial graph and hardware settings from
+    * rrserver's configuration; persisted graph/card overrides are ignored. */
+   if(!cfg_get_bool("core.dynamic-config",true)) {
+      return RR_SRV_AUDIO_ROUTE_DEFAULT;
+   }
    if(!masterdb) { return RR_SRV_AUDIO_ROUTE_DB_ERROR; }
    if(sqlite3_exec(masterdb,
       "CREATE TABLE IF NOT EXISTS server_routing_graphs("
