@@ -1415,7 +1415,7 @@ static void admin_sdr_configure(rrconn_t *client,dict *request) {
             dict_add(reply,"worker","starting");
             dict_add(reply,"persistent",
                cfg_get_bool("core.dynamic-config",true)?"true":"false");
-            rrserver_admin_send(client,"server-sdr-config","saved",reply);
+            rrserver_sdr_send(client,"server-sdr-config","saved",reply);
             dict_free(reply);
          }
          db_add_audit_event(masterdb,client->chatname,
