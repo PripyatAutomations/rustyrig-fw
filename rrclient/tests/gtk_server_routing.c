@@ -971,8 +971,8 @@ int main(void) {
    assert(audio_modems && audio_modems->len==2);
    server_audio_view_build(&view);
    assert(view.count==SB_COUNT+2);
-   assert(!strcmp(view.nodes[SB_COUNT+1].title,"rig0.sdr.rtl0"));
-   assert(!strcmp(view.nodes[SB_COUNT+1].subtitle,"Local RTL-SDR RX"));
+   assert(!strcmp(view.nodes[SB_COUNT+1].title,"sdr.rtl0"));
+   assert(!strcmp(view.nodes[SB_COUNT+1].subtitle,"Remote RTL-SDR RX"));
    assert(view.nodes[SB_COUNT+1].port_count==1);
    assert(view.nodes[SB_COUNT+1].ports[0].output);
    assert(!strcmp(view.nodes[SB_COUNT+1].ports[0].name,"PCM_OUT"));
