@@ -3,6 +3,12 @@
 // https://github.com/pripyatautomations/rustyrig-fw
 //
 // SPDX-License-Identifier: GPL-2.0-only
+/* The server's SQLite feature switch is generated in build_config.h.
+ * This translation unit must use the same feature flags as callers in
+ * events.admin.c and audio.routing.c. */
+#if __has_include("build_config.h")
+#include "build_config.h"
+#endif
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
