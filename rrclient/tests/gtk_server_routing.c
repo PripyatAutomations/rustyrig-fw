@@ -134,15 +134,13 @@ static void drag_wire(guint source,guint destination,gboolean reverse,
    press.type=GDK_BUTTON_PRESS;
    press.button=GDK_BUTTON_PRIMARY;
    press.x=(reverse?dx+14.4:sx+145.6)*audio_zoom;
-   press.y=(reverse?dy+(56.):
-              sy+(56.))*audio_zoom;
+   press.y=(reverse?dy:sy)*audio_zoom+56.*audio_zoom;
    assert(audio_canvas_press(audio_canvas,&press,NULL));
    GdkEventButton release={0};
    release.button=GDK_BUTTON_PRIMARY;
    release.state=remove?GDK_CONTROL_MASK:0;
    release.x=(reverse?sx+145.6:dx+14.4)*audio_zoom;
-   release.y=(reverse?sy+(56.):
-                dy+(56.))*audio_zoom;
+   release.y=(reverse?sy:dy)*audio_zoom+56.*audio_zoom;
    assert(audio_canvas_release(audio_canvas,&release,NULL));
 }
 static void double_click_wire(guint from,guint to) {
