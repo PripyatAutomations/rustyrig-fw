@@ -14,6 +14,7 @@
 #ifdef USE_SQLITE
 #include <sqlite3.h>
 #include <rrserver/database.h>
+#include <rrserver/cfg.rig.h>
 #endif
 
 /* The admin thread swaps a validated document under one lock. PCM threads
@@ -133,11 +134,6 @@ const char *rrserver_audio_card_profile_setting(const char *key) {
 }
 bool rrserver_audio_card_set(const char *card,bool enabled,
                              const char *profile) {
-#ifdef USE_SQLITE
-   if(!cfg_get_bool("core.dynamic-config",true)) {
-      return false;
-   }
-#endif
    if(!server_card_name_valid(card) || !server_profile_valid(profile)) {
 #ifdef USE_SQLITE
       Log(LOG_WARN,"audio.device",
@@ -147,19 +143,20 @@ bool rrserver_audio_card_set(const char *card,bool enabled,
       return false;
    }
 #ifdef USE_SQLITE
-   if(!masterdb) {
+   sqlite3 *configdb=rr_server_config_db();
+   if(!configdb) {
       Log(LOG_WARN,"audio.device",
-         "Cannot save physical soundcard configuration: master database unavailable");
+         "Cannot save physical soundcard configuration: configuration database unavailable");
       return false;
    }
    sqlite3_stmt *statement=NULL;
-   if(sqlite3_prepare_v2(masterdb,
+   if(sqlite3_prepare_v2(configdb,
       "INSERT INTO server_audio_cards(card_name,selected,profile) "
       "VALUES(?1,?2,?3) ON CONFLICT(card_name) "
       "DO UPDATE SET selected=excluded.selected,"
       "profile=excluded.profile",-1,&statement,NULL)!=SQLITE_OK) {
       Log(LOG_WARN,"audio.device","Physical card SQLite prepare failed: %s",
-          sqlite3_errmsg(masterdb));
+          sqlite3_errmsg(configdb));
       sqlite3_finalize(statement);
       return false;
    }
@@ -169,7 +166,7 @@ bool rrserver_audio_card_set(const char *card,bool enabled,
    bool saved=sqlite3_step(statement)==SQLITE_DONE;
    if(!saved) {
       Log(LOG_WARN,"audio.device","Physical card SQLite write failed: %s",
-          sqlite3_errmsg(masterdb));
+          sqlite3_errmsg(configdb));
    }
    sqlite3_finalize(statement);
    if(saved) {
@@ -587,27 +584,26 @@ rrserver_audio_load_result_t rrserver_audio_routing_load(bool automatic) {
    }
 #endif
 #ifdef USE_SQLITE
-   /* File-only mode keeps the initial graph and hardware settings from
-    * rrserver's configuration; persisted graph/card overrides are ignored. */
-   if(!cfg_get_bool("core.dynamic-config",true)) {
-      return RR_SRV_AUDIO_ROUTE_DEFAULT;
-   }
-   if(!masterdb) { return RR_SRV_AUDIO_ROUTE_DB_ERROR; }
-   if(sqlite3_exec(masterdb,
+   /* The selected configuration SQLite handle is persistent in UI-first
+    * mode and in-memory when core.dynamic-config=false. Either way the
+    * file graph has already initialized the effective runtime state. */
+   sqlite3 *configdb=rr_server_config_db();
+   if(!configdb) { return RR_SRV_AUDIO_ROUTE_DB_ERROR; }
+   if(sqlite3_exec(configdb,
       "CREATE TABLE IF NOT EXISTS server_routing_graphs("
       "name TEXT PRIMARY KEY, revision INTEGER NOT NULL,"
       "snapshot TEXT NOT NULL, updated_by TEXT NOT NULL,"
       "updated_at INTEGER NOT NULL)",NULL,NULL,NULL)!=SQLITE_OK) {
       return RR_SRV_AUDIO_ROUTE_DB_ERROR;
    }
-   if(sqlite3_exec(masterdb,
+   if(sqlite3_exec(configdb,
       "CREATE TABLE IF NOT EXISTS server_audio_cards("
       "card_name TEXT PRIMARY KEY, selected INTEGER NOT NULL,"
       "profile TEXT NOT NULL)",NULL,NULL,NULL)!=SQLITE_OK) {
       return RR_SRV_AUDIO_ROUTE_DB_ERROR;
    }
    sqlite3_stmt *card_query=NULL;
-   if(sqlite3_prepare_v2(masterdb,
+   if(sqlite3_prepare_v2(configdb,
       "SELECT card_name,selected,profile FROM server_audio_cards",
       -1,&card_query,NULL)!=SQLITE_OK) {
       sqlite3_finalize(card_query);
@@ -627,7 +623,7 @@ rrserver_audio_load_result_t rrserver_audio_routing_load(bool automatic) {
    sqlite3_finalize(card_query);
    if(card_step!=SQLITE_DONE) { return RR_SRV_AUDIO_ROUTE_DB_ERROR; }
    sqlite3_stmt *statement=NULL;
-   if(sqlite3_prepare_v2(masterdb,
+   if(sqlite3_prepare_v2(configdb,
       "SELECT snapshot FROM server_routing_graphs WHERE name='audio'",
       -1,&statement,NULL)!=SQLITE_OK) {
       sqlite3_finalize(statement);
@@ -657,14 +653,14 @@ rrserver_audio_load_result_t rrserver_audio_routing_load(bool automatic) {
          if(version>0 && version<5) {
             char *reset=rrserver_audio_routing_snapshot();
             sqlite3_stmt *update=NULL;
-            if(reset && sqlite3_prepare_v2(masterdb,
+            if(reset && sqlite3_prepare_v2(configdb,
                "UPDATE server_routing_graphs SET snapshot=?1,"
                "revision=revision+1,updated_by='v5-schema-reset',"
                "updated_at=strftime('%s','now') WHERE name='audio'",
                -1,&update,NULL)==SQLITE_OK) {
                sqlite3_bind_text(update,1,reset,-1,SQLITE_TRANSIENT);
                if(sqlite3_step(update)==SQLITE_DONE &&
-                  sqlite3_changes(masterdb)==1) {
+                  sqlite3_changes(configdb)==1) {
                   Log(LOG_WARN,"routing",
                      "Reset obsolete v%d PCM graph to v5 defaults "
                      "(development schema; no migration)",version);
