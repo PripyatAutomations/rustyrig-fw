@@ -26,7 +26,7 @@ static GtkWidget *audio_zoom_slider;
 static gboolean audio_snap_enabled;
 static double audio_wire_sag;
 static gint64 audio_revision;
-static gboolean audio_loaded,audio_editable;
+static gboolean audio_loaded,audio_editable,audio_persistent;
 static char audio_profile[128];
 typedef struct {
    char id[64],alias[64];
@@ -1479,6 +1479,14 @@ static GtkWidget *backend_form_row(GtkWidget *grid,int n,
 }
 static void audio_backend_dialog(const rr_server_audio_rig_view_t *existing) {
    if(!audio_loaded || !audio_editable || !*audio_profile) { return; }
+   if(!audio_persistent) {
+      if(audio_status) {
+         gtk_label_set_text(GTK_LABEL(audio_status),
+            "Backend setup is file-managed; dynamic config is disabled. "
+            "Temporary PCM wiring is still allowed.");
+      }
+      return;
+   }
    GtkWidget *dialog=gtk_dialog_new_with_buttons(
       existing?"Configure rig backend":"Add server rig backend",
       NULL,GTK_DIALOG_MODAL,
@@ -1561,7 +1569,7 @@ static void audio_backend_dialog(const rr_server_audio_rig_view_t *existing) {
       g_free(data);
       if(sent && audio_status) {
          gtk_label_set_text(GTK_LABEL(audio_status),
-            "Backend settings sent to server. Restart rrserver to apply.");
+            "Backend configuration submitted; awaiting server response.");
       }
       if(!sent) {
          gtk_label_set_text(GTK_LABEL(notice),
@@ -2400,7 +2408,9 @@ static void audio_save(GtkButton *button,gpointer unused) {
    }
    rrui_confirm_spec_t prompt={
       .title="Apply live server routing",
-      .summary="Replace this server's active per-rig PCM patchbay connections",
+      .summary=audio_persistent?
+         "Apply and persist this server's active PCM patchbay connections":
+         "Apply temporary PCM changes (not saved; reset at restart)",
       .impact="Capture, remote listeners, serial decoders and authorized "
               "talkback playback may be connected or disconnected. "
               "This does not authorize PTT or transmit.",
@@ -2439,6 +2449,7 @@ static gboolean audio_result(dict *row,const char *profile) {
    audio_document=document;
    audio_revision=number;
    audio_editable=!g_strcmp0(dict_get(row,"writable","false"),"true");
+   audio_persistent=!g_strcmp0(dict_get(row,"persistent","true"),"true");
    audio_loaded=TRUE;
    audio_dirty=FALSE;
    gtk_widget_set_sensitive(audio_save_button,audio_editable);
@@ -2447,9 +2458,11 @@ static gboolean audio_result(dict *row,const char *profile) {
    g_free(label);
    audio_size_canvas();
    gtk_label_set_text(GTK_LABEL(audio_status),
-      audio_editable?
-      "Live per-rig PCM routing loaded. Drag pins; right-click blocks for cables/gains. Apply to commit.":
-      "Live server PCM routing loaded read-only; owner/superadmin required.");
+      !audio_editable?
+         "Server PCM routing read-only; owner/superadmin required":
+      audio_persistent?
+         "Live server routing loaded. Drag pins; Apply Routing persists to SQLite.":
+         "File-managed server: live routing edits are temporary and will reset at restart.");
    return TRUE;
 }
 
