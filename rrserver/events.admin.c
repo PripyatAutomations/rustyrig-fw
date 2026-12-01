@@ -1927,11 +1927,14 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
       return;
    }
    const gboolean dynamic_config=cfg_get_bool("core.dynamic-config",true);
-   if(write && !dynamic_config) {
+   if(write && !dynamic_config && !audio) {
       ws_send_error(client,
-         "Server Routing is read-only: core.dynamic-config=false (edit server config files)");
+         "Control graph is file-managed: core.dynamic-config=false");
       return;
    }
+   /* File-only audio routing may be edited live, but nothing is persisted
+    * to SQLite. These edits disappear on restart or file reload. */
+   static gint64 volatile_audio_revision;
    if(dynamic_config && (!masterdb || sqlite3_exec(masterdb,
       "CREATE TABLE IF NOT EXISTS server_routing_graphs("
       "name TEXT PRIMARY KEY, revision INTEGER NOT NULL,"
@@ -1943,7 +1946,8 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
    const char *initial=audio?rrserver_audio_routing_default():
       "[control]\nversion=2\ngates=0\nwires=0\nserial=0\n";
    sqlite3_stmt *stmt=NULL;
-   gint64 revision=0;
+   gint64 revision=!dynamic_config && audio?
+      volatile_audio_revision:0;
    gchar *existing=NULL;
    if(dynamic_config && sqlite3_prepare_v2(masterdb,
       "SELECT revision,snapshot FROM server_routing_graphs WHERE name=?1",
@@ -1992,6 +1996,22 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
          ws_send_error(client,"Server Routing validation failed: %s",
                        audio?(audio_error[0]?audio_error:"invalid audio graph"):
                        (validation_error?validation_error:"invalid graph"));
+      } else if(!dynamic_config && audio) {
+         if(!rrserver_audio_routing_apply(data)) {
+            ws_send_error(client,"Cannot apply temporary server routing");
+         } else {
+            if(device_change && !rrserver_media_audio_reload_devices()) {
+               ws_send_error(client,
+                  "Temporary routing applied, but device reload failed");
+            }
+            revision=++volatile_audio_revision;
+            g_free(existing);
+            existing=g_strdup(data);
+            Log(LOG_AUDIT,"routing",
+                "Temporary server audio routing revision %"G_GINT64_FORMAT
+                " applied by %s (core.dynamic-config=false)",
+                revision,client->chatname);
+         }
       } else {
          gboolean ok=sqlite3_exec(masterdb,"BEGIN IMMEDIATE",NULL,NULL,NULL)==SQLITE_OK;
          sqlite3_stmt *put=NULL;
@@ -2043,7 +2063,9 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
       char num[32];g_snprintf(num,sizeof(num),"%"G_GINT64_FORMAT,revision);
       dict_add(row,"revision",num);
       dict_add(row,"data",existing?existing:initial);
-      dict_add(row,"writable",editable && dynamic_config?"true":"false");
+      dict_add(row,"writable",editable && (dynamic_config || audio)?
+         "true":"false");
+      dict_add(row,"persistent",dynamic_config?"true":"false");
       dict_add(row,"live",audio?"true":"false");
       rrserver_admin_send(client,audio?"server-audio-routing":"server-routing","snapshot",row);
       dict_free(row);
