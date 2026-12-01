@@ -6,7 +6,7 @@
 
 int main(void) {
    rr_pipeline_recipe_t in = {
-      RR_PIPELINE_CAPTURE_MONO, 48000, 16000, "default"
+      RR_PIPELINE_CAPTURE_MONO, 48000, 16000, 0, "default"
    };
    char *text = rr_pipeline_recipe_compile(&in);
    assert(text && strstr(text, "pulsesrc  name=processor-mic"));
@@ -16,7 +16,7 @@ int main(void) {
    g_free(text);
 
    rr_pipeline_recipe_t out = {
-      RR_PIPELINE_PLAYBACK_STEREO, 44100, 44100,
+      RR_PIPELINE_PLAYBACK_STEREO, 44100, 44100, 2,
       "USB Audio DAC"
    };
    text = rr_pipeline_recipe_compile(&out);
