@@ -10508,6 +10508,125 @@ static void graph_profile_apply(const char *id, char route, void *unused) {
    audio_request_rx_stream_route(id, route);
 }
 
+/* Export/import local patchbay positions by stable node ID. The live DSP graph
+ * remains authoritative; importing a layout must never silently add cables. */
+static gchar *routing_layout_snapshot(void) {
+   if(!graph_snapshot) { return NULL; }
+   GKeyFile *file=g_key_file_new();
+   g_key_file_set_integer(file,"patchbay","version",1);
+   guint count=0;
+   for(guint i=0;i<graph_snapshot->node_count;i++) {
+      const rr_ag_view_node_t *node=&graph_snapshot->nodes[i];
+      if(!node->id || !*node->id) { continue; }
+      routing_position_t *position=routing_position(node->id);
+      if(!position || !isfinite(position->x) || !isfinite(position->y)) {
+         continue;
+      }
+      gchar *group=g_strdup_printf("node.%u",count++);
+      g_key_file_set_string(file,group,"id",node->id);
+      g_key_file_set_double(file,group,"x",position->x);
+      g_key_file_set_double(file,group,"y",position->y);
+      g_free(group);
+   }
+   gchar *snapshot=g_key_file_to_data(file,NULL,NULL);
+   g_key_file_unref(file);
+   return snapshot;
+}
+typedef struct {
+   gchar *id;
+   double x,y;
+} rr_local_layout_entry_t;
+static void routing_layout_entry_free(gpointer entry) {
+   rr_local_layout_entry_t *p=entry;
+   if(p) { g_free(p->id);g_free(p); }
+}
+static gboolean routing_layout_import(const gchar *snapshot,guint *applied) {
+   if(applied) { *applied=0; }
+   if(!snapshot || !graph_snapshot || strlen(snapshot)>131072) { return FALSE; }
+   GKeyFile *file=g_key_file_new();
+   GError *error=NULL;
+   if(!g_key_file_load_from_data(file,snapshot,-1,G_KEY_FILE_NONE,&error)) {
+      g_clear_error(&error);g_key_file_unref(file);return FALSE;
+   }
+   gint version=g_key_file_get_integer(file,"patchbay","version",&error);
+   if(error || version!=1) {
+      g_clear_error(&error);g_key_file_unref(file);return FALSE;
+   }
+   gsize groups_len=0;
+   gchar **groups=g_key_file_get_groups(file,&groups_len);
+   if(groups_len>RR_AUDIO_GRAPH_MAX_NODES+1) {
+      g_strfreev(groups);g_key_file_unref(file);return FALSE;
+   }
+   GPtrArray *pending=g_ptr_array_new_with_free_func(routing_layout_entry_free);
+   gboolean valid=TRUE;
+   for(gsize i=0;i<groups_len && valid;i++) {
+      if(!strcmp(groups[i],"patchbay")) { continue; }
+      if(!g_str_has_prefix(groups[i],"node.")) { valid=FALSE;break; }
+      rr_local_layout_entry_t *entry=g_new0(rr_local_layout_entry_t,1);
+      entry->id=g_key_file_get_string(file,groups[i],"id",&error);
+      if(!error) { entry->x=g_key_file_get_double(file,groups[i],"x",&error); }
+      if(!error) { entry->y=g_key_file_get_double(file,groups[i],"y",&error); }
+      if(error || !entry->id || !*entry->id ||
+         !isfinite(entry->x) || !isfinite(entry->y) ||
+         entry->x<0. || entry->y<0. ||
+         entry->x>100000. || entry->y>100000.) {
+         valid=FALSE;
+         routing_layout_entry_free(entry);
+         break;
+      }
+      g_ptr_array_add(pending,entry);
+   }
+   g_clear_error(&error);
+   g_strfreev(groups);
+   g_key_file_unref(file);
+   if(valid) {
+      for(guint i=0;i<pending->len;i++) {
+         rr_local_layout_entry_t *entry=g_ptr_array_index(pending,i);
+         for(guint j=0;j<graph_snapshot->node_count;j++) {
+            const rr_ag_view_node_t *node=&graph_snapshot->nodes[j];
+            if(strcmp(node->id,entry->id)) { continue; }
+            routing_position_t *pos=routing_position(node->id);
+            if(pos) {
+               pos->x=entry->x;
+               pos->y=entry->y;
+               pos->pinned=TRUE;
+               routing_position_save(node->id,pos);
+               if(applied) { ++*applied; }
+            }
+            break;
+         }
+      }
+      graph_canvas_update_size();
+   }
+   g_ptr_array_unref(pending);
+   return valid;
+}
+static void routing_layout_export_file(GtkButton *button,gpointer unused) {
+   (void)button;(void)unused;
+   gchar *snapshot=routing_layout_snapshot();
+   gchar *source=rr_gtk_patchbay_script_export("client-audio-layout",snapshot);
+   if(source) {
+      (void)rr_gtk_patchbay_file_dialog(TRUE,"client-audio-layout",&source);
+   }
+   g_free(source);g_free(snapshot);
+}
+static void routing_layout_import_file(GtkButton *button,gpointer unused) {
+   (void)button;(void)unused;
+   gchar *source=NULL;
+   if(!rr_gtk_patchbay_file_dialog(FALSE,"client-audio-layout",&source)) {
+      return;
+   }
+   gchar *snapshot=rr_gtk_patchbay_script_import("client-audio-layout",source);
+   g_free(source);
+   guint placed=0;
+   if(snapshot && routing_layout_import(snapshot,&placed)) {
+      g_message("Client patchbay imported layout for %u matching blocks",placed);
+   } else {
+      g_warning("Client patchbay layout import rejected; previous layout retained");
+   }
+   g_free(snapshot);
+}
+
 static void graph_profile_load(GtkButton *button, gpointer unused) {
    (void)button;
    (void)unused;
@@ -10738,6 +10857,12 @@ void gtk_audio_graph_present(void) {
       GtkWidget *load = gtk_button_new_with_label("Load");
       GtkWidget *save = gtk_button_new_with_label("Save");
       GtkWidget *remove = gtk_button_new_with_label("Remove");
+      GtkWidget *layout_export=gtk_button_new_with_label("Export Layout…");
+      GtkWidget *layout_import=gtk_button_new_with_label("Import Layout…");
+      g_signal_connect(layout_export,"clicked",
+         G_CALLBACK(routing_layout_export_file),NULL);
+      g_signal_connect(layout_import,"clicked",
+         G_CALLBACK(routing_layout_import_file),NULL);
       graph_profile_load_button = load;
       graph_profile_save_button = save;
       graph_profile_remove_button = remove;
@@ -10750,6 +10875,8 @@ void gtk_audio_graph_present(void) {
       gtk_box_pack_start(GTK_BOX(profiles), load, FALSE, FALSE, 0);
       gtk_box_pack_start(GTK_BOX(profiles), save, FALSE, FALSE, 0);
       gtk_box_pack_start(GTK_BOX(profiles), remove, FALSE, FALSE, 0);
+      gtk_box_pack_start(GTK_BOX(profiles),layout_export,FALSE,FALSE,0);
+      gtk_box_pack_start(GTK_BOX(profiles),layout_import,FALSE,FALSE,0);
 
       if (!routing_marks) {
          routing_marks = rr_marks_new(routing_marks_changed, NULL);
