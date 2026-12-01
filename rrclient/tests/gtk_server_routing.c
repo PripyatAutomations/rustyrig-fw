@@ -806,6 +806,40 @@ int main(void) {
    assert(strstr(last_tail,"modem_input_enabled=true"));
    assert(strstr(last_tail,"ptt_control_enabled=true"));
    assert(strstr(last_tail,"x5="));
+   /* Worker-layout reset never discards an explicit PCM override, while
+    * inheriting routes never discards an already placed worker. */
+   GtkWidget *worker_action=gtk_menu_item_new();
+   g_object_set_data(G_OBJECT(worker_action),"modem",GUINT_TO_POINTER(1));
+   const char *uuid="a1234567-1234-1234-1234-123456789abc";
+   rr_audio_route_modem_t *saved_worker=rr_audio_route_document_modem(
+      audio_document,uuid,"test-fwdsp",false);
+   assert(saved_worker && saved_worker->placed &&
+          !saved_worker->inherit_routing);
+   const double saved_x=saved_worker->x,saved_y=saved_worker->y;
+   const bool saved_network=saved_worker->network;
+   const bool saved_playback=saved_worker->playback;
+   audio_modem_menu_reset(GTK_MENU_ITEM(worker_action),NULL);
+   saved_worker=rr_audio_route_document_modem(
+      audio_document,uuid,"test-fwdsp",false);
+   assert(saved_worker && !saved_worker->placed &&
+          saved_worker->network==saved_network &&
+          saved_worker->playback==saved_playback);
+   saved_worker->placed=true;
+   saved_worker->x=saved_x;
+   saved_worker->y=saved_y;
+   audio_modem_menu_inherit(GTK_MENU_ITEM(worker_action),NULL);
+   assert(saved_worker->placed && saved_worker->inherit_routing &&
+          saved_worker->x==saved_x && saved_worker->y==saved_y);
+   bool inherited_network=false,inherited_playback=false;
+   rr_audio_route_document_modem_state(audio_document,uuid,"test-fwdsp",
+      &inherited_network,&inherited_playback);
+   const rr_audio_route_state_t inherited_rig=audio_rig_state(uuid);
+   assert(inherited_network==inherited_rig.aux_to_transport &&
+          inherited_playback==inherited_rig.aux_to_playback);
+   audio_modem_menu_reset(GTK_MENU_ITEM(worker_action),NULL);
+   assert(!rr_audio_route_document_modem(
+      audio_document,uuid,"test-fwdsp",false));
+   gtk_widget_destroy(worker_action);
    /* An attached RTL-SDR slice is a separate RX-only source, sharing the
     * ordinary 16k PCM graph but never offering a modem input or PTT pin. */
    dict *sdr_source=dict_new();
