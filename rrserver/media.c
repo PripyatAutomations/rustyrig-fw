@@ -228,6 +228,208 @@ typedef struct {
    GMutex sink_lock;
    int sink_fd;
 } rr_server_audio_host_t;
+/* A physical sound-card node owns ONE fwdsp playback worker and one
+ * native-rate clock, regardless of how many rigs feed its speaker pins.
+ * Rig callbacks only publish per-lane PCM; the sink thread mixes and
+ * writes precisely one interleaved frame per device clock tick. */
+typedef struct {
+   char rig_uuid[64];
+   unsigned source_channel,sink_channel,gain_percent;
+   int16_t *samples; /* 20ms mono at the physical card clock */
+   bool ready;
+} rr_graph_sink_lane_t;
+typedef struct {
+   GMutex lock;
+   GThread *thread;
+   bool stopping;
+   unsigned rate,channels,frames,lane_count;
+   int fd;
+   char worker[80];
+   rr_graph_sink_lane_t *lanes;
+} rr_graph_sink_t;
+static GMutex graph_sinks_lock;
+static GPtrArray *graph_sinks;
+
+static gpointer graph_sink_clock(gpointer data) {
+   rr_graph_sink_t *sink=data;
+   const size_t samples=(size_t)sink->frames*sink->channels;
+   int16_t *output=g_new0(int16_t,samples);
+   rr_audio_channel_edge_t *edges=g_new0(rr_audio_channel_edge_t,
+                                         MAX(sink->lane_count,1u));
+   gint64 next=g_get_monotonic_time();
+   while(true) {
+      gint64 now=g_get_monotonic_time();
+      if(now<next) { g_usleep((gulong)(next-now)); }
+      next+=20000;
+      now=g_get_monotonic_time();
+      if(next<now-20000) { next=now+20000; }
+      g_mutex_lock(&sink->lock);
+      if(sink->stopping) {
+         g_mutex_unlock(&sink->lock);
+         break;
+      }
+      for(unsigned i=0;i<sink->lane_count;i++) {
+         rr_graph_sink_lane_t *lane=&sink->lanes[i];
+         if(!lane->ready) {
+            memset(lane->samples,0,sink->frames*sizeof(int16_t));
+         }
+         lane->ready=false;
+         edges[i]=(rr_audio_channel_edge_t){
+            .pcm=lane->samples,.source_channels=1,.source_channel=0,
+            .sink_channel=lane->sink_channel,
+            .gain_percent=lane->gain_percent
+         };
+      }
+      const bool mixed=rr_audio_channels_mix_s16(output,sink->frames,
+                           sink->channels,edges,sink->lane_count);
+      g_mutex_unlock(&sink->lock);
+      if(!mixed || sink->fd<0 ||
+         !fwdsp_pcm_write_fd(sink->fd,output,
+                            samples*sizeof(int16_t))) {
+         if(sink->fd>=0) {
+            close(sink->fd);
+            sink->fd=-1;
+         }
+         break;
+      }
+   }
+   g_free(edges);
+   g_free(output);
+   return NULL;
+}
+
+static void graph_sink_stop(rr_graph_sink_t *sink) {
+   if(!sink) { return; }
+   g_mutex_lock(&sink->lock);
+   sink->stopping=true;
+   g_mutex_unlock(&sink->lock);
+   if(sink->thread) { g_thread_join(sink->thread); }
+   if(sink->fd>=0) { close(sink->fd); }
+   if(sink->worker[0]) { fwdsp_processor_stop(sink->worker); }
+   for(unsigned i=0;i<sink->lane_count;i++) {
+      g_free(sink->lanes[i].samples);
+   }
+   g_free(sink->lanes);
+   g_mutex_clear(&sink->lock);
+   g_free(sink);
+}
+
+static void graph_sinks_stop(void) {
+   g_mutex_lock(&graph_sinks_lock);
+   GPtrArray *old=graph_sinks;
+   graph_sinks=NULL;
+   g_mutex_unlock(&graph_sinks_lock);
+   if(!old) { return; }
+   for(guint i=0;i<old->len;i++) {
+      graph_sink_stop(g_ptr_array_index(old,i));
+   }
+   g_ptr_array_unref(old);
+}
+
+static bool graph_sinks_start(void) {
+   rr_audio_route_document_t *document=g_new0(rr_audio_route_document_t,1);
+   if(!rrserver_audio_routing_sink_snapshot(document)) {
+      g_free(document);
+      return false;
+   }
+   GPtrArray *fresh=g_ptr_array_new();
+   bool ok=true;
+   for(unsigned i=0;i<document->sink_count && ok;i++) {
+      const rr_audio_route_sink_node_t *node=&document->sinks[i];
+      unsigned count=0;
+      for(unsigned e=0;e<document->sink_edge_count;e++) {
+         if(document->sink_edges[e].sink_index==i) { count++; }
+      }
+      if(!count) { continue; } /* Selecting a card does not open it. */
+      if(!server_audio_use_engine) { ok=false;break; }
+      rr_graph_sink_t *sink=g_new0(rr_graph_sink_t,1);
+      sink->rate=node->sample_rate_hz;
+      sink->channels=node->channels;
+      sink->frames=sink->rate/50u;
+      sink->lane_count=count;
+      sink->fd=-1;
+      g_mutex_init(&sink->lock);
+      sink->lanes=g_new0(rr_graph_sink_lane_t,count);
+      unsigned edge_index=0;
+      for(unsigned e=0;e<document->sink_edge_count;e++) {
+         const rr_audio_route_sink_edge_t *connection=
+            &document->sink_edges[e];
+         if(connection->sink_index!=i) { continue; }
+         rr_graph_sink_lane_t *lane=&sink->lanes[edge_index++];
+         g_strlcpy(lane->rig_uuid,connection->rig_uuid,
+                   sizeof(lane->rig_uuid));
+         lane->source_channel=connection->source_channel;
+         lane->sink_channel=connection->sink_channel;
+         lane->gain_percent=connection->gain_percent;
+         lane->samples=g_new0(int16_t,sink->frames);
+      }
+      char *digest=g_compute_checksum_for_string(G_CHECKSUM_SHA256,
+                                                node->name,-1);
+      g_snprintf(sink->worker,sizeof(sink->worker),"sink.graph.%.16s",
+                 digest?digest:"unknown");
+      g_free(digest);
+      rr_pipeline_recipe_t recipe={
+         .endpoint=sink->channels==2?RR_PIPELINE_PLAYBACK_STEREO:
+                   RR_PIPELINE_PLAYBACK_MULTICHANNEL,
+         .pcm_rate_hz=sink->rate,.device_rate_hz=sink->rate,
+         .channels=sink->channels,.device=node->name
+      };
+      char *pipeline=rr_pipeline_recipe_compile(&recipe);
+      bool started=pipeline && fwdsp_audio_playback_start_rate(
+         sink->worker,pipeline,sink->rate);
+      g_free(pipeline);
+      if(started) { sink->fd=fwdsp_processor_dup_input(sink->worker); }
+      if(sink->fd<0) {
+         Log(LOG_WARN,"routing","Unable to start graph sound card %s",
+             node->name);
+         graph_sink_stop(sink);
+         ok=false;
+         break;
+      }
+      sink->thread=g_thread_new("rr-physical-pcm",graph_sink_clock,sink);
+      g_ptr_array_add(fresh,sink);
+   }
+   g_free(document);
+   if(ok) {
+      g_mutex_lock(&graph_sinks_lock);
+      graph_sinks=fresh;
+      g_mutex_unlock(&graph_sinks_lock);
+   } else {
+      for(guint i=0;i<fresh->len;i++) {
+         graph_sink_stop(g_ptr_array_index(fresh,i));
+      }
+      g_ptr_array_unref(fresh);
+   }
+   return ok;
+}
+
+static bool graph_sinks_restart(void) {
+   graph_sinks_stop();
+   return graph_sinks_start();
+}
+
+/* Revisions and rig detach cannot free a worker while a callback submits. */
+static void graph_sinks_submit(const char *uuid,unsigned rate,
+                               const int16_t *stereo,size_t frames) {
+   if(!uuid || !stereo || !frames) { return; }
+   g_mutex_lock(&graph_sinks_lock);
+   for(guint i=0;graph_sinks && i<graph_sinks->len;i++) {
+      rr_graph_sink_t *sink=g_ptr_array_index(graph_sinks,i);
+      if(sink->rate!=rate || sink->frames!=frames) { continue; }
+      g_mutex_lock(&sink->lock);
+      for(unsigned n=0;n<sink->lane_count;n++) {
+         rr_graph_sink_lane_t *lane=&sink->lanes[n];
+         if(g_ascii_strcasecmp(lane->rig_uuid,uuid)) { continue; }
+         for(size_t f=0;f<frames;f++) {
+            lane->samples[f]=stereo[2*f+lane->source_channel];
+         }
+         lane->ready=true;
+      }
+      g_mutex_unlock(&sink->lock);
+   }
+   g_mutex_unlock(&graph_sinks_lock);
+}
+
 /* Tombstones prevent callbacks from recreating a host after rig removal. */
 static bool server_audio_use_engine;
 static unsigned server_audio_default_rate=48000;
