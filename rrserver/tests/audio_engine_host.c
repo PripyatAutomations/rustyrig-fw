@@ -282,6 +282,20 @@ int main(void) {
          assert(physical[ch]==0);
       }
    }
+   /* One external stereo fwdsp capture feed, two unrelated mono rigs.
+    * Both channels must stay independent before entering their HQ buses. */
+   const int16_t input_stereo[]={111,-222,333,-444,555,-666};
+   int16_t left_capture[6]={0},right_capture[6]={0};
+   assert(rr_audio_channels_capture_lane_s16(left_capture,input_stereo,3,0));
+   assert(rr_audio_channels_capture_lane_s16(right_capture,input_stereo,3,1));
+   const int16_t expected_left[]={111,111,333,333,555,555};
+   const int16_t expected_right[]={-222,-222,-444,-444,-666,-666};
+   assert(!memcmp(left_capture,expected_left,sizeof(expected_left)));
+   assert(!memcmp(right_capture,expected_right,sizeof(expected_right)));
+   assert(!rr_audio_channels_capture_lane_s16(left_capture,input_stereo,3,2));
+   assert(!memcmp(left_capture,expected_left,sizeof(expected_left)));
+   assert(!rr_audio_channels_capture_lane_s16(left_capture,left_capture,3,0));
+   assert(!memcmp(left_capture,expected_left,sizeof(expected_left)));
    edges[0].sink_channel=8;
    assert(!rr_audio_channels_mix_s16(physical,2,8,edges,G_N_ELEMENTS(edges)));
    assert(physical[0]==1000); /* reject transaction without modifying output */
