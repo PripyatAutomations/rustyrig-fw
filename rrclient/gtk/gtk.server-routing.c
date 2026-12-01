@@ -182,6 +182,88 @@ static void audio_sdr_setup_dialog(void) {
    }
    gtk_widget_destroy(dialog);
 }
+typedef struct {
+   char name[32],serial[128],rig_alias[64],mode[8],center[24],tune[24];
+   gboolean online,connected;
+} server_sdr_status_t;
+static GPtrArray *audio_sdr_status_rows;
+static void audio_sdr_status_request(GtkButton *button,gpointer user) {
+   (void)button;(void)user;
+   if(!audio_loaded || !*audio_profile) { return; }
+   if(!gtk_admin_command_event(audio_status,audio_profile,
+      "sdr-config-list","",NULL,NULL) && audio_status) {
+      gtk_label_set_text(GTK_LABEL(audio_status),
+         "Cannot request managed SDR inventory.");
+   }
+}
+static gboolean audio_sdr_status_result(const char *action,dict *row,
+                                         const char *profile) {
+   if(g_strcmp0(profile,audio_profile) ||
+      g_strcmp0(selected(),audio_profile)) { return TRUE; }
+   if(!strcmp(action,"begin")) {
+      if(!audio_sdr_status_rows) {
+         audio_sdr_status_rows=g_ptr_array_new_with_free_func(g_free);
+      } else { g_ptr_array_set_size(audio_sdr_status_rows,0); }
+   } else if(!strcmp(action,"row") && row) {
+      if(!audio_sdr_status_rows || audio_sdr_status_rows->len>=8) {
+         return TRUE;
+      }
+      server_sdr_status_t *item=g_new0(server_sdr_status_t,1);
+      g_strlcpy(item->name,dict_get(row,"name",""),sizeof(item->name));
+      g_strlcpy(item->serial,dict_get(row,"serial",""),sizeof(item->serial));
+      g_strlcpy(item->rig_alias,dict_get(row,"rig_alias",""),sizeof(item->rig_alias));
+      g_strlcpy(item->center,dict_get(row,"center_hz",""),sizeof(item->center));
+      g_strlcpy(item->tune,dict_get(row,"tune_hz",""),sizeof(item->tune));
+      g_strlcpy(item->mode,dict_get(row,"mode",""),sizeof(item->mode));
+      item->online=!strcmp(dict_get(row,"online","false"),"true");
+      item->connected=!strcmp(dict_get(row,"connected","false"),"true");
+      g_ptr_array_add(audio_sdr_status_rows,item);
+   } else if(!strcmp(action,"end")) {
+      GtkWidget *dialog=gtk_dialog_new_with_buttons(
+         "Managed server RTL-SDR receivers",NULL,GTK_DIALOG_MODAL,
+         "_Close",GTK_RESPONSE_CLOSE,"_Remove selected",GTK_RESPONSE_ACCEPT,
+         NULL);
+      GtkWidget *box=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+      guint n=audio_sdr_status_rows?audio_sdr_status_rows->len:0;
+      GtkWidget *list=gtk_combo_box_text_new();
+      for(guint i=0;i<n;i++) {
+         const server_sdr_status_t *item=
+            g_ptr_array_index(audio_sdr_status_rows,i);
+         gchar *label=g_strdup_printf(
+            "%s · %s · %s %s Hz · %s · %s",
+            item->name,item->serial,item->mode,item->tune,
+            item->rig_alias,item->connected?"Receiving":
+            item->online?"Connecting":"Offline");
+         gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(list),
+                                    item->name,label);
+         g_free(label);
+      }
+      if(n) { gtk_combo_box_set_active(GTK_COMBO_BOX(list),0); }
+      gtk_box_pack_start(GTK_BOX(box),list,FALSE,FALSE,8);
+      GtkWidget *tip=gtk_label_new(n?
+         "Receiving means the local slice is connected and tuned. "
+         "Use the routing editor to connect PCM_OUT to network or HQ playback.":
+         "No local SDR receivers are configured. Use RTL-SDRs… to add one.");
+      gtk_label_set_line_wrap(GTK_LABEL(tip),TRUE);
+      gtk_box_pack_start(GTK_BOX(box),tip,FALSE,FALSE,8);
+      gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog),
+         GTK_RESPONSE_ACCEPT,n>0 && audio_editable);
+      gtk_widget_show_all(dialog);
+      if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
+         const char *name=gtk_combo_box_get_active_id(GTK_COMBO_BOX(list));
+         if(name && gtk_admin_command_event(audio_status,audio_profile,
+            "sdr-remove",name,NULL,NULL) && audio_status) {
+            gtk_label_set_text(GTK_LABEL(audio_status),
+               "SDR removal requested. Refresh routing to update its blocks.");
+         }
+      }
+      gtk_widget_destroy(dialog);
+   } else if(!strcmp(action,"removed") && audio_status) {
+      gtk_label_set_text(GTK_LABEL(audio_status),
+         "RTL-SDR receiver removed and worker stopped.");
+   }
+   return TRUE;
+}
 static gboolean audio_sdr_inventory(const char *action,dict *row,
                                     const char *profile) {
    if(g_strcmp0(profile,audio_profile) ||
@@ -3059,6 +3141,11 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_widget_set_tooltip_text(refresh,"Reload this server's live PCM graph");
    GtkWidget *devices=gtk_button_new_with_label("Devices");
    gtk_widget_set_tooltip_text(devices,"Discover the server's Pulse/PipeWire devices");
+   GtkWidget *status_sdr=gtk_button_new_with_label("SDR Status…");
+   gtk_widget_set_tooltip_text(status_sdr,
+      "View running server RTL-SDR workers and remove a receiver");
+   g_signal_connect(status_sdr,"clicked",
+      G_CALLBACK(audio_sdr_status_request),NULL);
    GtkWidget *discover_sdr=gtk_button_new_with_label("RTL-SDRs…");
    gtk_widget_set_tooltip_text(discover_sdr,
       "Find RTL-SDR USB devices on the selected server (no capture started)");
@@ -3084,6 +3171,7 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_box_pack_start(GTK_BOX(toolbar),devices,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),add_backend,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),discover_sdr,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(toolbar),status_sdr,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),add_sink,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),audio_save_button,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),advanced,FALSE,FALSE,0);
@@ -3199,6 +3287,11 @@ gboolean gtk_server_routing_result(const char *table,const char *action,
    }
    if(!g_strcmp0(table,"server-sdr-devices")) {
       return audio_sdr_inventory(action,row,profile);
+   }
+   if(!g_strcmp0(table,"server-sdr-config") &&
+      (!g_strcmp0(action,"begin") || !g_strcmp0(action,"row") ||
+       !g_strcmp0(action,"end") || !g_strcmp0(action,"removed"))) {
+      return audio_sdr_status_result(action,row,profile);
    }
    if(!g_strcmp0(table,"server-sdr-config")) {
       if(!g_strcmp0(profile,audio_profile) &&
