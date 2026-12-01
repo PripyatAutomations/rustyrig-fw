@@ -257,18 +257,32 @@ bool rr_hamlib_transport_exchange(rr_hamlib_transport_t *t, uint16_t type,
    pthread_mutex_lock(&t->recv_mutex);
    if (++t->sequence == 0) ++t->sequence;
    uint32_t seq = t->sequence;
-   bool ok = send_frame(t, type, seq, payload, length);
+   int64_t started=now_ms();
+   bool sent=send_frame(t,type,seq,payload,length);
    uint8_t packet[PACKET];
-   rr_hamlib_ipc_header_t h;
-   if (ok) ok = recv_frame(t, &h, packet, timeout_ms) &&
-      h.type == reply_type && h.sequence == seq && h.payload_size <= capacity;
-   if (ok) {
-      if (h.payload_size) memcpy(reply, packet + HEADER, h.payload_size);
-      *reply_length = h.payload_size;
+   rr_hamlib_ipc_header_t h={0};
+   bool received=sent && recv_frame(t,&h,packet,timeout_ms);
+   bool ok=received && h.type==reply_type &&
+      h.sequence==seq && h.payload_size<=capacity;
+   if(ok) {
+      if(h.payload_size) { memcpy(reply,packet+HEADER,h.payload_size); }
+      *reply_length=h.payload_size;
    } else {
-      fprintf(stderr,"rrhamlib: IPC request failed (request-type=%u seq=%u "
-         "expected-reply=%u timeout-ms=%d); worker state UNKNOWN\n",
-         (unsigned)type,(unsigned)seq,(unsigned)reply_type,timeout_ms);
+      unsigned op=0, vfo=0;
+      if(type==RR_HAMLIB_IPC_REQUEST &&
+         length==RR_HAMLIB_IPC_COMMAND_SIZE && payload) {
+         op=((const uint8_t *)payload)[0];
+         vfo=((const uint8_t *)payload)[1];
+      }
+      int64_t elapsed=now_ms()-started;
+      const char *reason=!sent?"send-failed":
+         !received?"timeout-or-disconnect":"unexpected-reply";
+      fprintf(stderr,"rrhamlib: IPC request failed (request-type=%u op=%u "
+         "vfo=%u seq=%u expected-reply=%u got-reply=%u got-seq=%u "
+         "elapsed-ms=%lld timeout-ms=%d reason=%s); worker state UNKNOWN\n",
+         (unsigned)type,op,vfo,(unsigned)seq,(unsigned)reply_type,
+         (unsigned)h.type,(unsigned)h.sequence,(long long)elapsed,
+         timeout_ms,reason);
    }
    pthread_mutex_unlock(&t->recv_mutex);
    if (!ok) atomic_store(&t->connected, false);
