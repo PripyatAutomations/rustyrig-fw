@@ -120,13 +120,26 @@ electrical, serial, PCM or PTT cables; they do not authorize transmission.
 Independent graph-owned physical sinks may be shared by multiple rigs via
 their explicit per-channel PCM cables.
 
-The backend **type and backend-specific settings** (hamlib model/device,
-baud, CAT/PTT settings and the like) still come from the server's rig
-configuration file and are displayed read-only. The backend controls cannot
-yet be reconfigured or restarted from this graph. That requires a separate,
-type-validated configuration/reprovisioning API; writing a graph document
-alone would not configure a backend. Device assignment via the graph is live
-and revision checked when dynamic configuration is enabled.
+Backend blocks now open a **Configure backend** dialog, and the toolbar's
+**+ Rig** action stages a new backend. Owner/superadmin changes are validated
+and committed transactionally to the server's SQLite configuration layer,
+which overrides file defaults when `core.dynamic-config=true`.
+
+An existing isolated `hamlib` backend with an unchanged rig type and VFO
+layout can apply changes to model, serial/rigctld endpoint, baud rate, and
+Hamlib TX opt-in **without restarting rrserver**. The server halts the rig,
+rejects active transmitters, drains queued backend commands, stops the old
+Hamlib worker (including PTT release), refreshes only that rig's configuration
+overlay, and starts a new worker. The rig UUID, rooms, permissions and PCM
+routing remain intact. If the worker cannot restart, the rig stays halted
+rather than permitting an unsafe key-down. New rigs, backend-type switches,
+VFO layout changes, and native Yaesu backend changes still require daemon
+restart. The UI reports whether the worker restarted or a restart is required.
+
+Backend settings are deliberately **not PCM wires**. The rig's backend
+control block represents PTT, COS, frequency and mode capabilities, while
+sound devices and transport blocks own PCM wiring. Device assignment via the
+graph remains live and revision-checked.
 
 For operators who prefer file-based configuration, put
 `core.dynamic-config=false` in `rrserver.cfg` or the site-local include.
