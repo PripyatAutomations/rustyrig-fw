@@ -951,11 +951,15 @@ static void server_audio_view_build(server_audio_view_t *v) {
       guint rig_index=0;
       double x=0.,y=0.;
       const gboolean known=audio_modem_position(i,&x,&y,&rig_index);
-      v->ids[n]=g_strdup(modem->id);
+      const rr_server_audio_rig_view_t *owner=known?
+         g_ptr_array_index(audio_rigs,rig_index):NULL;
+      v->ids[n]=g_strdup_printf("%s.modem.%s",
+         owner?owner->alias:"unknown",modem->name);
       v->details[n]=g_strdup_printf(
-         "%s · 16 kHz PCM · %s",
+         "%s · 16 kHz PCM · %s · worker %s",
          modem->online?"Online":"Offline",
-         modem->pcm_output?"output available":"no output");
+         modem->pcm_output?"output available":"no output",
+         modem->id);
       pins[0]=(rr_gtk_graph_port_t){
          .name="PCM_IN",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
          .output=FALSE,.x=14.4,.y=56.
@@ -965,7 +969,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
          .output=TRUE,.x=145.6,.y=56.
       };
       *node=(rr_gtk_graph_node_t){
-         .x=x,.y=y,.title=modem->name,.subtitle="Modem worker",
+         .x=x,.y=y,.title=v->ids[n],.subtitle="Modem worker",
          .detail=v->details[n],.shape=RR_GTK_GRAPH_SHAPE_RECT,
          .io=RR_GTK_GRAPH_IO_BOTH,.fwdsp=TRUE,
          .hidden=!known,.stale=!modem->online,
