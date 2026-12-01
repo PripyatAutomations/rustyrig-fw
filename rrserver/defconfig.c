@@ -236,6 +236,11 @@ defconfig_t defcfg[] = {
       DEFCONFIG_BOOL, NULL
    },
    {
+      "audio.routing.file", "",
+      "Optional server-local v5 audio-routing graph file; file-only mode "
+      "uses it instead of persisted SQLite routing overrides"
+   },
+   {
       "audio.routing.auto", "true",
       "Auto-connect default server RX PCM branches when no saved graph exists; "
       "a saved administrator graph always overrides this setting",
