@@ -58,8 +58,21 @@ static gboolean test_confirm(GtkWindow *parent,const rrui_confirm_spec_t *spec) 
 
 static char last_profile[128],last_action[64],last_tail[16384];
 static unsigned requests;
+static gboolean selector_b_known=TRUE,selector_a_online=TRUE;
+static rrconn_t selector_a={.is_ws=true,.authenticated=true};
+static rrconn_t selector_b={.is_ws=true,.authenticated=true};
 const char *rrclient_connection_iter(unsigned i) {
-   return i==0?"node-a":i==1?"node-b":NULL;
+   return i==0?"node-a":i==1 && selector_b_known?"node-b":NULL;
+}
+rrconn_t *rrclient_connection_find(const char *name) {
+   if(!g_strcmp0(name,"node-a")) { return &selector_a; }
+   if(!g_strcmp0(name,"node-b") && selector_b_known) { return &selector_b; }
+   return NULL;
+}
+int rrclient_connection_state(const char *name) {
+   if(!g_strcmp0(name,"node-a")) { return selector_a_online?1:0; }
+   if(!g_strcmp0(name,"node-b")) { return selector_b_known?1:0; }
+   return 0;
 }
 const char *gtk_admin_selected_profile(void) { return "node-a"; }
 const char *rrclient_selected_server(void) { return "node-a"; }
@@ -359,6 +372,40 @@ int main(void) {
    }
    GtkWidget *page=gtk_server_routing_page();
    assert(page && audio_canvas && audio_save_button);
+   /* The selector is refreshed from online, authenticated RustyRig profiles,
+    * not the stale connection list captured when the page was constructed. */
+   GtkTreeModel *servers=gtk_combo_box_get_model(GTK_COMBO_BOX(server_entry));
+   assert(gtk_tree_model_iter_n_children(servers,NULL)==2);
+   assert(!strcmp(selected(),"node-a"));
+   selector_b_known=FALSE;
+   server_selector_refresh(GTK_COMBO_BOX_TEXT(server_entry));
+   assert(gtk_tree_model_iter_n_children(servers,NULL)==1);
+   selector_b_known=TRUE;
+   server_selector_refresh(GTK_COMBO_BOX_TEXT(server_entry));
+   assert(gtk_tree_model_iter_n_children(servers,NULL)==2);
+   selector_a_online=FALSE;
+   audio_dirty=TRUE;
+   server_selector_refresh(GTK_COMBO_BOX_TEXT(server_entry));
+   assert(gtk_tree_model_iter_n_children(servers,NULL)==1);
+   assert(!strcmp(selected(),"node-a")); /* preserve a staged draft */
+   audio_dirty=FALSE;
+   server_selector_refresh(GTK_COMBO_BOX_TEXT(server_entry));
+   assert(!strcmp(selected(),"node-b"));
+   selector_b.authenticated=false;
+   server_selector_refresh(GTK_COMBO_BOX_TEXT(server_entry));
+   assert(gtk_tree_model_iter_n_children(servers,NULL)==0);
+   assert(!*selected());
+   selector_b.authenticated=true;
+   selector_a_online=TRUE;
+   server_selector_refresh(GTK_COMBO_BOX_TEXT(server_entry));
+   assert(gtk_tree_model_iter_n_children(servers,NULL)==2);
+   assert(!strcmp(selected(),"node-a"));
+   selector_b.is_ws=false;
+   server_selector_refresh(GTK_COMBO_BOX_TEXT(server_entry));
+   assert(gtk_tree_model_iter_n_children(servers,NULL)==1);
+   selector_b.is_ws=true;
+   server_selector_refresh(GTK_COMBO_BOX_TEXT(server_entry));
+   assert(gtk_tree_model_iter_n_children(servers,NULL)==2);
    /* Toolbar and empty-canvas context share the exact menu builder. */
    GtkWidget *add_menu=audio_add_menu_items();
    GList *categories=gtk_container_get_children(GTK_CONTAINER(add_menu));
