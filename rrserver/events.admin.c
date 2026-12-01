@@ -1708,6 +1708,12 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
       ws_send_error(client,"Only owner or superadmin may edit Server Routing");
       return;
    }
+   const gboolean dynamic_config=cfg_get_bool("core.dynamic-config",true);
+   if(write && !dynamic_config) {
+      ws_send_error(client,
+         "Server Routing is read-only: core.dynamic-config=false (edit server config files)");
+      return;
+   }
    if(!masterdb || sqlite3_exec(masterdb,
       "CREATE TABLE IF NOT EXISTS server_routing_graphs("
       "name TEXT PRIMARY KEY, revision INTEGER NOT NULL,"
@@ -1732,7 +1738,8 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
       }
    }
    sqlite3_finalize(stmt);
-   if(!existing) {
+   if(!existing || !dynamic_config) {
+      g_clear_pointer(&existing,g_free);
       if(audio) {
          existing=rrserver_audio_routing_snapshot();
          if(!existing) { existing=g_strdup(initial); }
@@ -1814,7 +1821,7 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
       char num[32];g_snprintf(num,sizeof(num),"%"G_GINT64_FORMAT,revision);
       dict_add(row,"revision",num);
       dict_add(row,"data",existing?existing:initial);
-      dict_add(row,"writable",editable?"true":"false");
+      dict_add(row,"writable",editable && dynamic_config?"true":"false");
       dict_add(row,"live",audio?"true":"false");
       rrserver_admin_send(client,audio?"server-audio-routing":"server-routing","snapshot",row);
       dict_free(row);
@@ -2074,6 +2081,12 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
       return;
    }
    if(!strcmp(action,"audio-card-configure")) {
+      if(!cfg_get_bool("core.dynamic-config",true)) {
+         ws_send_error(client,
+            "Audio card configuration is read-only: core.dynamic-config=false");
+         dict_free(request);
+         return;
+      }
       /* A discovered card is node-local configuration, not a stream.
        * Only owners can persist an activation/profile choice, and neither
        * discovery nor selection grants room/media access. */
