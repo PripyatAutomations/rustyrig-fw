@@ -231,7 +231,9 @@ static void audio_sdr_discover(GtkButton *button,gpointer user) {
 }
 static void audio_sdr_rescan(GtkButton *button,gpointer user) {
    (void)button;(void)user;
-   audio_sdr_request(TRUE,TRUE);
+   /* A manual hardware scan updates the catalog/status, but does not
+    * unexpectedly launch the Add dialog. */
+   audio_sdr_request(TRUE,FALSE);
 }
 /* All hardware fields go to the owning server; the GUI never opens USB
  * devices or runs rrsdr locally. A saved source becomes a separate RX-only
