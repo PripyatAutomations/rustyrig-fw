@@ -74,9 +74,14 @@ codec transport. Do not open the private Unix `rrsdr` socket to TCP.
    The interactive login account and service account may have different
    supplementary USB groups.
 2. Start rrserver and connect from an owner/superadmin rrclient.
-   Open **Srv Routing** and select the desired server; use
-   **RTL-SDRs…** to ask the remote server for its locally attached radios.
-3. Select the listed USB serial, e.g. `0000NES1`, give it name `rtl0`,
+   Open **Srv Routing**, select the desired server, and press **Refresh**.
+   Choose **Add → Devices → RTL-SDR + RX slice…** to ask the selected server
+   to enumerate its locally attached USB receivers.
+3. Select the listed USB serial, e.g. `0000NES1`, or **type the exact USB
+   serial manually** if the discovery reply is empty/unavailable. This is the
+   same serial printed by `rrsdr --list` when run as the server's service user.
+   The form creates one receiver with one RX-only slice; a separate multi-slice
+   add-block operation is not implemented yet. Give it name `rtl0`,
    select an existing **PCM destination rig**, and set the hardware center
    and receive slice frequency within +/- 1 MHz. For a preliminary
    VHF receive test, try `162550000` for both and `NFM` (only if an
