@@ -349,6 +349,20 @@ static bool rrserver_sdr_send(rrconn_t *client,const char *target,
    return sent;
 }
 
+/* Deliver inventory failures to the UI rather than only the chat
+ * error stream. Labels are length-bounded; known serials can be entered
+ * manually even when remote discovery fails. */
+static void rrserver_sdr_discovery_error(rrconn_t *client,
+                                         const char *reason) {
+   dict *row=dict_new();
+   if(!row) { return; }
+   char message[240];
+   g_snprintf(message,sizeof(message),"RTL-SDR discovery: %s",
+      reason && *reason?reason:"unknown error");
+   dict_add(row,"message",message);
+   rrserver_sdr_send(client,"server-sdr-devices","error",row);
+   dict_free(row);
+}
 /* Route editor failures back to its table, rather than only the chat error stream. */
 static void admin_user_error(rrconn_t *client, const char *message) {
    dict *row = dict_new();
@@ -1468,6 +1482,8 @@ static void rrserver_sdr_command(rrconn_t *client,dict *request,
    }
    if(!strcmp(action,"devices-list")) {
       if(!admin_actor_has_priv(client,"admin|owner|superadmin")) {
+         rrserver_sdr_discovery_error(client,
+            "admin/owner/superadmin privilege required");
          ws_send_error(client,"SDR hardware inventory requires administration privilege");
          return;
       }
@@ -1479,6 +1495,8 @@ static void rrserver_sdr_command(rrconn_t *client,dict *request,
             "bin/rrsdr":"/usr/libexec/rustyrig/rrsdr";
       }
       if(strchr(path,'/') && !g_file_test(path,G_FILE_TEST_IS_EXECUTABLE)) {
+         rrserver_sdr_discovery_error(client,
+            "rrsdr executable missing on selected server");
          ws_send_error(client,"rrsdr executable missing: %s",path);
          return;
       }
@@ -1490,6 +1508,10 @@ static void rrserver_sdr_command(rrconn_t *client,dict *request,
       gboolean ok=g_spawn_sync(NULL,argv,NULL,G_SPAWN_SEARCH_PATH,NULL,
          NULL,&stdout_data,&stderr_data,&status,&spawn_error);
       if(!ok || !g_spawn_check_wait_status(status,NULL)) {
+         const char *reason=spawn_error?spawn_error->message:
+            stderr_data && *stderr_data?g_strstrip(stderr_data):
+            "rrsdr --list exited unsuccessfully";
+         rrserver_sdr_discovery_error(client,reason);
          ws_send_error(client,"rrsdr device discovery unavailable: %s",
             spawn_error?spawn_error->message:"rrsdr --list failed");
          g_clear_error(&spawn_error);
