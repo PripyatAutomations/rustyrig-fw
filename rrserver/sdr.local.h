@@ -20,6 +20,8 @@ typedef bool (*rrserver_sdr_device_visit_fn)(
    const rrserver_sdr_device_t *device,void *user);
 bool rrserver_sdr_local_devices_foreach(rrserver_sdr_device_visit_fn visit,
    void *user,char *error,unsigned error_length);
+/* Force a fresh read-only rrsdr --list and update the shared catalog cache. */
+bool rrserver_sdr_local_devices_rescan(char *error,unsigned error_length);
 
 /* All lifecycle operations run on rrserver's main/admin event loop. */
 bool rrserver_sdr_local_init(void);
