@@ -1332,7 +1332,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
          *node=(rr_gtk_graph_node_t){
             .x=x,.y=y,
             .selected=audio_selected_nodes[n],
-            .title=slot==SB_RIG?"Rig backend":v->ids[n],
+            .title=v->ids[n],
             /* UUID stays in v->ids/details for tooltips, not as pin text. */
             .subtitle=slot==SB_RIG?rig->backend_type:
                       slot==SB_NET_RX?"server → listeners":
