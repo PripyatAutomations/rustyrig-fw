@@ -144,8 +144,8 @@ static const server_block_spec_t server_specs[SB_COUNT]={
    {"mix.rx.16","RX 16k mixer",610.,25.,RR_GTK_GRAPH_IO_BOTH},
    {"gain.codec","Network RX gain",800.,25.,RR_GTK_GRAPH_IO_BOTH},
    {"transport.rx","Network RX",990.,25.,RR_GTK_GRAPH_IO_SINK},
-   {"gain.modem","Modem gain",420.,168.,RR_GTK_GRAPH_IO_BOTH},
-   {"modem.audio","Modem audio",610.,168.,RR_GTK_GRAPH_IO_BOTH},
+   {"gain.modem","Modem gain",800.,168.,RR_GTK_GRAPH_IO_BOTH},
+   {"modem.audio","Modem audio",990.,168.,RR_GTK_GRAPH_IO_BOTH},
    {"transport.tx","Network TX",40.,430.,RR_GTK_GRAPH_IO_SOURCE},
    {"mix.tx.16","TX 16k mixer",230.,430.,RR_GTK_GRAPH_IO_BOTH},
    {"src.tx","TX 16k → HQ SRC",420.,430.,RR_GTK_GRAPH_IO_BOTH},
@@ -1500,8 +1500,8 @@ static void audio_block_menu(GdkEventButton *event,guint rig_index,guint slot) {
       rr_audio_route_state_t state=audio_rig_state(view->id);
       GtkWidget *item=gtk_menu_item_new_with_label(
          state.talkback_to_codec?
-         "Disable decoded talkback fan-out to transport encoder":
-         "Enable decoded talkback fan-out to transport encoder");
+         "Stop relaying decoded talker audio to network listeners":
+         "Relay decoded talker audio to network listeners");
       audio_menu_item_data(item,rig_index,slot);
       g_signal_connect(item,"activate",G_CALLBACK(audio_menu_talkback),NULL);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
