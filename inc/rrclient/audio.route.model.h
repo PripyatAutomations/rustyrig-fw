@@ -12,6 +12,9 @@ typedef struct {
    /* Physical device capture and authorized decoded-talker playback.
     * A TX audio connection never grants PTT or a transmitter privilege. */
    bool capture_to_rx,tx_playback;
+   /* HQ TX mixer -> rig-owned playback endpoint. Independent of remote
+    * talker -> TX bus and of graph-owned shared physical sinks. */
+   bool playback_to_device;
    /* The two 16-kHz producers (rig capture and decoded transport) may
     * independently fan out to network, serial and hardware playback.
     * Capture monitor feeds the physical playback bus without keying PTT. */
