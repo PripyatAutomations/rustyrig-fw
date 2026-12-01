@@ -6,6 +6,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 //
 #include "build_config.h"       /* Server profile feature flags. */
+#include "hardware.watch.h"
 #include <librrprotocol/http.h>
 #include <rrserver/http.bans.h>
 #include <rrserver/receiver.directory.h>
