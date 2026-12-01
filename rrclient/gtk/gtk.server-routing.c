@@ -34,6 +34,7 @@ typedef struct {
    unsigned hq_rate;
    bool pulse;
    char backend_type[64];
+   char capture_device[256],playback_device[256];
 } rr_server_audio_rig_view_t;
 static GPtrArray *audio_rigs;
 typedef struct {
@@ -83,6 +84,10 @@ static void audio_rig_update(dict *row) {
    g_strlcpy(view->alias,alias,sizeof(view->alias));
    g_strlcpy(view->backend_type,dict_get(row,"backend_type","unknown"),
              sizeof(view->backend_type));
+   g_strlcpy(view->capture_device,dict_get(row,"capture_device","default"),
+             sizeof(view->capture_device));
+   g_strlcpy(view->playback_device,dict_get(row,"playback_device","default"),
+             sizeof(view->playback_device));
    view->has_rx=!strcmp(dict_get(row,"rx_configured","false"),"true");
    view->has_tx=!strcmp(dict_get(row,"tx_configured","false"),"true");
    const char *rate=dict_get(row,"device_rate_hz","0");
@@ -781,14 +786,18 @@ static void server_audio_view_build(server_audio_view_t *v) {
                v->details[n]=g_strdup_printf(
                   "%s · %u Hz · %s · %u ch · L→%u R→%u",
                   rig->pulse?"Pulse/PipeWire":"fwdsp endpoint",
-                  rig->hq_rate,*name?name:"configured/default",
+                  rig->hq_rate,*name?name:
+                     slot==SB_CAPTURE?rig->capture_device:
+                                      rig->playback_device,
                   selected_device->playback_channels,
                   selected_device->playback_left_channel,
                   selected_device->playback_right_channel);
             } else {
                v->details[n]=g_strdup_printf("%s · %u Hz · %s",
                   rig->pulse?"Pulse/PipeWire":"fwdsp endpoint",
-                  rig->hq_rate,*name?name:"configured/default");
+                  rig->hq_rate,*name?name:
+                     slot==SB_CAPTURE?rig->capture_device:
+                                      rig->playback_device);
             }
          } else if(slot==SB_RIG) {
             const rr_audio_route_rig_t *configured=audio_override(rig->id);
@@ -797,9 +806,9 @@ static void server_audio_view_build(server_audio_view_t *v) {
                "TX sound device: %s · control only; no implicit PTT/PCM",
                rig->backend_type,rig->alias,
                configured && configured->capture_device[0]?
-                  configured->capture_device:"rig config/default",
+                  configured->capture_device:rig->capture_device,
                configured && configured->playback_device[0]?
-                  configured->playback_device:"rig config/default");
+                  configured->playback_device:rig->playback_device);
          } else if(slot==SB_NET_RX) {
             v->details[n]=g_strdup(
                "Outbound RX PCM: fwdsp encodes server RX audio for subscribed "
