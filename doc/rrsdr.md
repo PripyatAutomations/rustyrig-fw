@@ -63,6 +63,46 @@ matched rules.
 The packaged worker is `/usr/libexec/rustyrig/rrsdr`; client and server
 use this path automatically outside the source tree.
 
+## First network receive test
+
+This is a **server PCM streaming** test, not a raw network I/Q listener.
+The RTL-SDR stays on the server's USB bus; `rrsdr` is spawned locally
+and only 16 kHz RX PCM enters RustyRig's existing authenticated, negotiated
+codec transport. Do not open the private Unix `rrsdr` socket to TCP.
+
+1. Confirm `./bin/rrsdr --list` works **as the rrserver service user**.
+   The interactive login account and service account may have different
+   supplementary USB groups.
+2. Start rrserver and connect from an owner/superadmin rrclient.
+   Open **Srv Routing** and select the desired server; use
+   **RTL-SDRs…** to ask the remote server for its locally attached radios.
+3. Select the listed USB serial, e.g. `0000NES1`, give it name `rtl0`,
+   select an existing **PCM destination rig**, and set the hardware center
+   and receive slice frequency within +/- 1 MHz. For a preliminary
+   VHF receive test, try `162550000` for both and `NFM` (only if an
+   audible signal is present on that frequency in your region).
+   Keep PPM at 0 and tuner gain at -1 initially.
+4. Save receiver, then **Refresh** server routing. The
+   `<rig>.sdr.rtl0` RX block exposes `PCM_OUT`. Connect it to that
+   rig's network/transport RX mixer path, enable the relevant persisted
+   auxiliary-to-transport cable, and **Save** routing. A configured
+   receiver alone does *not* imply an active network cable.
+5. Open the rig from a **different rrclient on another machine**, subscribe
+   to its receive audio/codec, and listen. SDR injection is RX-only; it
+   never requires or grants PTT.
+6. Back in **Srv Routing → Managed RTL-SDR receivers**, look for
+   *Receiving*. If it stays *Connecting* or *Offline*, inspect server
+   logs and the service account's USB access. If it says *Receiving*
+   but the remote client is silent, verify the `PCM_OUT` network cable,
+   the selected rig's RX audio subscription and gain, and activity
+   on the tuned frequency.
+
+The current server provisioning model is **one worker per named receiver**,
+with one configured slice each. The standalone `rrsdr` engine already
+supports up to eight slices on one device, but shared worker management
+for multiple named server slices is still pending. Do not create a second
+server receiver using the same USB serial as a workaround.
+
 ## Planned routing
 
 ![Local SDR patchbay](images/rrsdr-patchbay.svg)
