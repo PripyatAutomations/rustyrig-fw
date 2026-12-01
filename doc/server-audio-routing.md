@@ -564,3 +564,20 @@ named to avoid implying otherwise.
 Snapshot kinds are intentionally not interchangeable: a client audio layout
 cannot replace the server's active PCM graph, and a server snapshot cannot
 silently change local audio device selection.
+
+### Annotation tools and locking
+
+Client Routing and Srv Routing share the canvas annotation tools: select,
+pencil, divider, rectangle, text note, section, eraser, stroke color and width.
+Right-click either routing toolbar and use **Show Annotation Tools** to toggle
+just the annotation controls. Hiding them locks annotation mouse/keyboard
+editing while continuing to draw existing annotations. Normal block selection,
+movement and cable editing remain active. Reopening the tools unlocks annotation
+editing. Each toolbar's visibility preference is saved independently.
+
+Srv Routing annotations are currently cached in the **client database**, keyed
+by the selected server profile. This lets the annotation layer survive local
+restarts and server switching without changing the live PCM graph, but it does
+**not yet synchronize annotations between administrators or store them in
+the rrserver database**. Server-owned layout coordinates and PCM wiring still
+persist through Apply Routing as documented above.
