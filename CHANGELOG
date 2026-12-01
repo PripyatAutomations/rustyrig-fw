@@ -1,5 +1,9 @@
 rustyrig-fw (1.0.6) testing; urgency=medium
 
+  * Let Srv Routing configure a known RTL-SDR USB serial when automatic
+    server discovery returns no devices; surface enumeration errors in the
+    GTK editor and clarify that server integration currently creates one
+    demodulated RX slice per configured USB receiver.
   * Keep rrhamlib IPC/watchdog heartbeat servicing independent from slow
     Hamlib CAT calls. Add serialized CAT worker, longer bounded RX-only
     poll timeout, operation-specific diagnostics and slow-CAT regression.
