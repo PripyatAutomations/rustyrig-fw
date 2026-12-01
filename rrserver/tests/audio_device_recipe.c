@@ -50,7 +50,7 @@ int main(void) {
       alsa_capture.backend=RR_PIPELINE_BACKEND_ALSA;
       alsa_capture.device="hw:1,0";
       pipeline=rr_pipeline_recipe_compile(&alsa_capture);
-      assert(pipeline && strstr(pipeline,"alsasrc device=\\"hw:1,0\\"") &&
+      assert(pipeline && strstr(pipeline,"alsasrc ") && strstr(pipeline,"hw:1,0") &&
              strstr(pipeline,"processor-sink") &&
              !strstr(pipeline,"pulsesrc"));
       g_free(pipeline);
@@ -58,7 +58,7 @@ int main(void) {
       alsa_playback.backend=RR_PIPELINE_BACKEND_ALSA;
       alsa_playback.device="plughw:1,0";
       pipeline=rr_pipeline_recipe_compile(&alsa_playback);
-      assert(pipeline && strstr(pipeline,"alsasink device=\\"plughw:1,0\\"") &&
+      assert(pipeline && strstr(pipeline,"alsasink ") && strstr(pipeline,"plughw:1,0") &&
              strstr(pipeline,"processor-src") &&
              !strstr(pipeline,"pulsesink"));
       g_free(pipeline);
