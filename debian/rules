@@ -42,15 +42,22 @@ install-optional-$(1):
 endef
 $(foreach m,$(ENABLED_OPTIONAL_MODULES),$(eval $(call optional_install_rule,$(m))))
 
-# dpkg-buildpackage exposes requested parallelism as parallel=N.  Direct
-# debian/rules invocations remain serial unless that option is supplied.
-DEB_BUILD_JOBS = 1
-parallel_opt := $(filter parallel=%,$(DEB_BUILD_OPTIONS))
+# Debian builds are parallel by default, including direct debian/rules and
+# dpkg-buildpackage calls without -j. Respect an explicit parallel=N (including
+# parallel=1 for reproducible debugging) or DEB_BUILD_JOBS=N override.
+# nproc honours Linux CPU affinity/cgroup limits where available.
+DEB_CPU_JOBS := $(shell nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
+DEB_BUILD_JOBS ?= $(DEB_CPU_JOBS)
+parallel_opt := $(lastword $(filter parallel=%,$(DEB_BUILD_OPTIONS)))
 ifneq ($(parallel_opt),)
-DEB_BUILD_JOBS = $(patsubst parallel=%,%,$(parallel_opt))
-ifeq ($(DEB_BUILD_JOBS),auto)
-DEB_BUILD_JOBS = $(shell nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
+DEB_BUILD_JOBS := $(patsubst parallel=%,%,$(parallel_opt))
 endif
+ifeq ($(DEB_BUILD_JOBS),auto)
+DEB_BUILD_JOBS := $(DEB_CPU_JOBS)
+endif
+# A malformed override must fail clearly rather than invoking a broken -j flag.
+ifeq ($(shell printf '%s' '$(DEB_BUILD_JOBS)' | grep -Eq '^[1-9][0-9]*$' && echo valid),)
+$(error Invalid build job count '$(DEB_BUILD_JOBS)'; use DEB_BUILD_JOBS=N or DEB_BUILD_OPTIONS=parallel=N)
 endif
 
 %:
