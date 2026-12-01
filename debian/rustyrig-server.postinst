@@ -2,15 +2,30 @@
 set -e
 
 
-# The service account needs direct access to serial CAT/PTT interfaces,
-# ALSA PCM devices and USB SDR receivers on headless hosts. Do not create
-# optional distro groups; use only those provided by the installed system.
-# Reapplying membership on upgrades is idempotent.
-for group in dialout audio video plugdev; do
-    if getent group "$group" >/dev/null; then
-        adduser rustyrig "$group"
-    fi
-done
+# Apply the administrator's explicitly confirmed debconf hardware-group
+# selection. Do not silently add privileges on ordinary package upgrades.
+# Do not remove pre-existing memberships, which may be maintained locally.
+if [ -r /usr/share/debconf/confmodule ]; then
+    . /usr/share/debconf/confmodule
+fi
+if command -v db_get >/dev/null 2>&1 &&
+   db_get rustyrig-server/hardware-groups-pending &&
+   [ "${RET:-false}" = true ]; then
+    db_get rustyrig-server/hardware-groups || true
+    # Debconf multiselect values are comma-separated.
+    selected_groups=$(printf '%s' "${RET:-}" | tr ',' ' ')
+    for group in $selected_groups; do
+        case "$group" in
+            dialout|audio|video|plugdev)
+                if getent group "$group" >/dev/null; then
+                    adduser rustyrig "$group"
+                fi
+                ;;
+            *) echo "rustyrig-server: ignoring unknown hardware group: $group" >&2 ;;
+        esac
+    done
+    db_set rustyrig-server/hardware-groups-pending false || true
+fi
 
 for dir in /var/lib/rustyrig/db /var/lib/rustyrig/recordings /var/lib/rustyrig/modems /var/log/rustyrig; do
     install -d -o rustyrig -g rustyrig -m 0770 "$dir"
