@@ -722,7 +722,35 @@ static double routing_node_y(const rr_ag_view_node_t *node) {
    return pos ? pos->y : GRAPH_LAYOUT_MARGIN;
 }
 
+static double graph_drag_limit_x=100000.,graph_drag_limit_y=100000.;
+static void routing_drag_edge_pan(double cursor_x,double cursor_y) {
+   if(!graph_canvas || graph_scale<=0.) { return; }
+   double vw=gtk_widget_get_allocated_width(graph_canvas);
+   double vh=gtk_widget_get_allocated_height(graph_canvas);
+   double dx=0.,dy=0.;
+   rrui_patch_edge_delta(cursor_x,cursor_y,vw,vh,48.,18.,&dx,&dy);
+   double max_scroll_x=MAX(0.,
+      (graph_drag_limit_x+RR_GTK_GRAPH_NODE_W+48.)*graph_scale-vw);
+   double max_scroll_y=MAX(0.,
+      (graph_drag_limit_y+RR_GTK_GRAPH_NODE_H+48.)*graph_scale-vh);
+   graph_pan_x=CLAMP(graph_pan_x-dx,-max_scroll_x,0.);
+   graph_pan_y=CLAMP(graph_pan_y-dy,-max_scroll_y,0.);
+   /* Keep the pointer/world transform in step during an active drag;
+    * redraw deliberately freezes automatic fit to prevent jumping. */
+   graph_offset_x=graph_pan_x;
+   graph_offset_y=graph_pan_y;
+}
 static void routing_graph_begin_group(void) {
+   double width=0.,height=0.;
+   routing_graph_bounds(&width,&height);
+   double viewport_w=graph_canvas?
+      gtk_widget_get_allocated_width(graph_canvas):0.;
+   double viewport_h=graph_canvas?
+      gtk_widget_get_allocated_height(graph_canvas):0.;
+   graph_drag_limit_x=rrui_patch_drag_max(width,viewport_w,
+      MAX(.01,graph_scale),RR_GTK_GRAPH_NODE_W,220.);
+   graph_drag_limit_y=rrui_patch_drag_max(height,viewport_h,
+      MAX(.01,graph_scale),RR_GTK_GRAPH_NODE_H,220.);
    memset(graph_group_member, 0, sizeof(graph_group_member));
 
    if (!graph_snapshot || graph_node_drag < 0 || (guint) graph_node_drag >= graph_snapshot->node_count) {
@@ -9731,6 +9759,8 @@ static gboolean routing_graph_motion(GtkWidget *widget, GdkEventMotion *event, g
    }
 
    if (graph_node_drag >= 0 && (guint) graph_node_drag < graph_snapshot->node_count) {
+      routing_drag_edge_pan(event->x,event->y);
+      (void)graph_pointer(event->x,event->y,&gx,&gy);
       const rr_ag_view_node_t *n = &graph_snapshot->nodes[graph_node_drag];
       routing_position_t *pos = routing_position(n->id);
 
@@ -9758,8 +9788,8 @@ static gboolean routing_graph_motion(GtkWidget *widget, GdkEventMotion *event, g
             }
             min_dx = MAX(min_dx, -graph_group_origin_x[i]);
             min_dy = MAX(min_dy, -graph_group_origin_y[i]);
-            max_dx = MIN(max_dx, 100000. - graph_group_origin_x[i]);
-            max_dy = MIN(max_dy, 100000. - graph_group_origin_y[i]);
+            max_dx = MIN(max_dx, graph_drag_limit_x - graph_group_origin_x[i]);
+            max_dy = MIN(max_dy, graph_drag_limit_y - graph_group_origin_y[i]);
          }
 
          dx = CLAMP(dx, min_dx, max_dx);
