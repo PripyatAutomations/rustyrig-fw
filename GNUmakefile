@@ -201,7 +201,8 @@ test-hamlib-subprocess: bin/rrhamlib
 test-hamlib-dummy: bin/rrhamlib
 	@mkdir -p $(BUILD_DIR)/tests
 	$(CC) -std=gnu2x -Wall -Wextra $(RR_WARNING_FLAGS) -O2 -pthread -o $(BUILD_DIR)/tests/test-hamlib-dummy tests/rrserver/test_hamlib_dummy.c rrserver/hamlib.transport.c
-	python3 tests/rrserver/run_hamlib_dummy.py $(PROFILE)
+	$(CC) $(CFLAGS) -DRR_HAMLIB_TEST_SLOW_IO -pthread $(shell pkg-config --cflags hamlib) -o $(BUILD_DIR)/tests/rrhamlib-slow rrserver/rrhamlib.c $(shell pkg-config --libs hamlib) $(LDFLAGS) -pthread
+	RR_HAMLIB_SLOW_WORKER="$(abspath $(BUILD_DIR)/tests/rrhamlib-slow)" python3 tests/rrserver/run_hamlib_dummy.py $(PROFILE)
 
 # Full regression suites for both transport implementations. Disposable
 # worktrees keep their shared bin/ outputs, generated headers and build objects
