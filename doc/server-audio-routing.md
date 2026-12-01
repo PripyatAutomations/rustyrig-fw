@@ -436,6 +436,10 @@ Refresh Server Routing to see the source as `rig0.sdr.NAME`. This is an
 **RX-only source** with one `PCM_OUT` pin and no input, PTT or CAT
 capabilities. Connect its output to the network RX mixer or HQ playback
 using the usual patchbay cables, then **Apply Routing** to save those cables.
+Cables may be staged while the USB source is offline; the receiver appears
+as a stale RX block until its worker reconnects. The default new receiver
+form is set to 146.520 MHz NFM only as a convenient example; choose the
+actual frequency you intend to receive.
 A configured worker does not automatically transmit or create implicit
 audio connections. The existing 16k-to-HQ SRC runs once when required.
 
