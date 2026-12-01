@@ -35,6 +35,9 @@ typedef struct {
    bool pulse;
    char backend_type[64];
    char capture_device[256],playback_device[256];
+   char backend_device[256],backend_model[64],backend_baud[24];
+   char backend_vfos[64];
+   gboolean backend_tx_enabled;
 } rr_server_audio_rig_view_t;
 static GPtrArray *audio_rigs;
 typedef struct {
@@ -84,6 +87,16 @@ static void audio_rig_update(dict *row) {
    g_strlcpy(view->alias,alias,sizeof(view->alias));
    g_strlcpy(view->backend_type,dict_get(row,"backend_type","unknown"),
              sizeof(view->backend_type));
+   g_strlcpy(view->backend_device,dict_get(row,"backend_device",""),
+             sizeof(view->backend_device));
+   g_strlcpy(view->backend_model,dict_get(row,"backend_model",""),
+             sizeof(view->backend_model));
+   g_strlcpy(view->backend_baud,dict_get(row,"backend_baud","38400"),
+             sizeof(view->backend_baud));
+   g_strlcpy(view->backend_vfos,dict_get(row,"backend_vfos","A B"),
+             sizeof(view->backend_vfos));
+   view->backend_tx_enabled=!strcmp(
+      dict_get(row,"backend_tx_enabled","false"),"true");
    g_strlcpy(view->capture_device,dict_get(row,"capture_device","default"),
              sizeof(view->capture_device));
    g_strlcpy(view->playback_device,dict_get(row,"playback_device","default"),
