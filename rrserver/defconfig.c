@@ -241,6 +241,11 @@ defconfig_t defcfg[] = {
       "uses it instead of persisted SQLite routing overrides"
    },
    {
+      "sdr.rrsdr.path", "rrsdr",
+      "Local rrsdr executable for read-only RTL-SDR enumeration; "
+      "must be installed in PATH or set to an absolute executable path"
+   },
+   {
       "audio.routing.auto", "true",
       "Auto-connect default server RX PCM branches when no saved graph exists; "
       "a saved administrator graph always overrides this setting",
