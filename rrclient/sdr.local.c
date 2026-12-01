@@ -200,9 +200,14 @@ bool rrclient_sdr_local_start(const char *serial,uint32_t center_hz) {
    }
    char center_text[20];
    g_snprintf(center_text,sizeof(center_text),"%u",center_hz);
-   const char *program="rrsdr";
-   if(g_file_test("bin/rrsdr",G_FILE_TEST_IS_EXECUTABLE)) {
-      program="bin/rrsdr";
+   const char *program="bin/rrsdr";
+   if(!g_file_test(program,G_FILE_TEST_IS_EXECUTABLE)) {
+      program="/usr/libexec/rustyrig/rrsdr";
+   }
+   if(!g_file_test(program,G_FILE_TEST_IS_EXECUTABLE)) {
+      Log(LOG_WARN,"sdr.local","rrsdr executable missing: %s",program);
+      rrclient_sdr_local_stop();
+      return false;
    }
    gchar *argv[]={(gchar *)program,local.path,(gchar *)serial,
                   center_text,NULL};
