@@ -3466,22 +3466,74 @@ static gboolean audio_result(dict *row,const char *profile) {
    return TRUE;
 }
 
-/* Both server-facing tabs select a specific cluster node, independent of
- * the active chat/rig connection. Free-form entry still accepts a profile
- * that joins the cluster after the tab is opened. */
+/* Both server-facing tabs select an authenticated RustyRig connection,
+ * independently of the active chat server. Keep their editable profile entry
+ * for manually entered names, but refresh menu choices when connections change.
+ * connman retains disconnected sessions, so enumeration alone is not enough. */
+static gboolean server_selector_online(const char *profile) {
+   if(!profile || !*profile) { return FALSE; }
+   const rrconn_t *connection=rrclient_connection_find(profile);
+   return connection && connection->is_ws && connection->authenticated &&
+      rrclient_connection_state(profile)>0;
+}
+static void server_selector_refresh(GtkComboBoxText *combo) {
+   GtkWidget *entry=gtk_bin_get_child(GTK_BIN(combo));
+   gchar *old=g_strdup(gtk_entry_get_text(GTK_ENTRY(entry)));
+   const char *selected_server=rrclient_selected_server();
+   const char *admin_server=gtk_admin_selected_profile();
+   const char *preferred=server_selector_online(selected_server)?
+      selected_server:server_selector_online(admin_server)?admin_server:NULL;
+   gchar *first=NULL;
+   gboolean present=FALSE;
+   /* Removing/adding rows can emit "changed". Only a real target change
+    * should invalidate a loaded routing graph or its revision. */
+   const guint changed_signal=g_signal_lookup("changed",GTK_TYPE_COMBO_BOX);
+   g_signal_handlers_block_matched(combo,G_SIGNAL_MATCH_ID,
+      changed_signal,0,NULL,NULL,NULL);
+   gtk_combo_box_text_remove_all(combo);
+   for(unsigned i=0;i<1024;i++) {
+      const char *profile=rrclient_connection_iter(i);
+      if(!profile) { break; }
+      if(!server_selector_online(profile) || strlen(profile)>=128) {
+         continue;
+      }
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo),profile,profile);
+      if(!first) { first=g_strdup(profile); }
+      if(!strcmp(profile,old)) { present=TRUE; }
+   }
+   /* Do not discard staged edits just because a connection vanished.
+    * Users can still choose a different online target explicitly. */
+   const gboolean dirty=(GTK_WIDGET(combo)==server_entry && audio_dirty);
+   const char *wanted=(present || dirty)?old:preferred?preferred:first?first:"";
+   const gboolean switched=g_strcmp0(old,wanted)!=0;
+   gtk_entry_set_text(GTK_ENTRY(entry),wanted);
+   g_signal_handlers_unblock_matched(combo,G_SIGNAL_MATCH_ID,
+      changed_signal,0,NULL,NULL,NULL);
+   if(switched) { g_signal_emit_by_name(combo,"changed"); }
+   g_free(first);
+   g_free(old);
+}
+static void server_selector_mapped(GtkWidget *widget,gpointer unused) {
+   (void)unused;
+   server_selector_refresh(GTK_COMBO_BOX_TEXT(widget));
+}
+static void server_selector_popup_notify(GObject *object,GParamSpec *param,
+                                         gpointer unused) {
+   (void)param;(void)unused;
+   gboolean open=FALSE;
+   g_object_get(object,"popup-shown",&open,NULL);
+   if(open) { server_selector_refresh(GTK_COMBO_BOX_TEXT(object)); }
+}
 GtkWidget *gtk_server_routing_server_selector(void) {
    GtkWidget *combo=gtk_combo_box_text_new_with_entry();
-   for(unsigned i=0;i<128;i++) {
-      const char *profile=rrclient_connection_iter(i);
-      if(!profile)break;
-      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo),profile,profile);
-   }
-   const char *active=gtk_admin_selected_profile();
-   if(!active||!*active)active=rrclient_selected_server();
    GtkWidget *entry=gtk_bin_get_child(GTK_BIN(combo));
-   if(active&&*active)gtk_entry_set_text(GTK_ENTRY(entry),active);
    gtk_entry_set_max_length(GTK_ENTRY(entry),127);
-   gtk_widget_set_tooltip_text(combo,"Choose a connected cluster server profile");
+   gtk_widget_set_tooltip_text(combo,
+      "Live RustyRig servers; open the list to refresh available connections");
+   g_signal_connect(combo,"map",G_CALLBACK(server_selector_mapped),NULL);
+   g_signal_connect(combo,"notify::popup-shown",
+      G_CALLBACK(server_selector_popup_notify),NULL);
+   server_selector_refresh(GTK_COMBO_BOX_TEXT(combo));
    return combo;
 }
 
