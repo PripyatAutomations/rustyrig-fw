@@ -11,6 +11,30 @@ state paths, and the systemd/SysV service files to adapt:
 
 Adjust BuildRequires and Source0 for the target distribution and release.
 
+## Parallel Debian builds
+
+Binary package builds use the available CPU count by default (via `nproc`,
+which respects CPU affinity). These entry points pass concurrency explicitly
+to the compilation stage, instead of silently using one compiler:
+
+- `make deb` / `make debs` — inherits `make -jN` when provided,
+  otherwise uses available CPUs
+- `tools/update-and-mkdeb.sh` — uses available CPUs
+- `dpkg-buildpackage -us -uc -b -jN` — explicitly requests N jobs
+- `debian/rules` — defaults to available CPUs even without a dpkg job flag
+
+Set `DEB_BUILD_JOBS=4 make deb` or
+`DEB_BUILD_JOBS=4 tools/update-and-mkdeb.sh` to limit memory pressure.
+Debian's `DEB_BUILD_OPTIONS=parallel=1` deliberately forces serial builds;
+`parallel=auto` uses available CPUs. Server and client packaging passes
+remain ordered because both install shared binary names into `bin/`, but
+**each compilation pass runs parallel**. Do not run independent package
+builds against the same checkout simultaneously.
+
+The quick regression check is
+`bash packaging/tests/test_debian_parallel.sh`; it checks only make's
+job selection and does not rebuild packages.
+
 ## Loadable modules
 
 Server modules install under `/usr/lib/rustyrig/modules/rrserver`; client
