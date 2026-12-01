@@ -356,13 +356,13 @@ static bool rtl_usb_device(const struct udev_device *device) {
           (!g_ascii_strcasecmp(vid,"1b80") &&
                !g_ascii_strcasecmp(pid,"d393"));
 }
-#endif
 static bool sdr_watch_count_row(const rrserver_sdr_device_t *device,
                                  void *user) {
    (void)device;
    ++*(unsigned *)user;
    return false;
 }
+#endif
 static void usb_events(void) {
 #ifdef __linux__
    if(!device_monitor) { return; }
