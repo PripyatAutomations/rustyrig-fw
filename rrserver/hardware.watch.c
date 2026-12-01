@@ -12,6 +12,7 @@
 #include <librrprotocol/ws.mediachan.h>
 #include <librustyaxe/core.h>
 #include <pulse/pulseaudio.h>
+#include <alsa/asoundlib.h>
 #include <glib.h>
 #include <errno.h>
 #include <string.h>
@@ -25,9 +26,71 @@ static int uevent_fd=-1;
 static gint64 usb_scan_due,audio_scan_due,audio_reconnect_at;
 static pa_mainloop *audio_loop;
 static pa_context *audio_context;
-static GPtrArray *audio_devices,*audio_pending;
+static GPtrArray *audio_devices,*audio_pending,*alsa_devices;
+static gboolean alsa_dirty=TRUE;
 static unsigned audio_requests;
 static bool audio_failed;
+
+static void hardware_notify(const char *what);
+/* Read the ALSA PCM hint database, without opening a sound device.
+ * Refresh on sound/USB uevents, or periodically when events are unavailable.
+ * Use ALSA's actual PCM name as the stable, selectable identifier. */
+static void alsa_refresh(void) {
+   void **hints=NULL;
+   if(snd_device_name_hint(-1,"pcm",&hints)<0) {
+      Log(LOG_WARN,"hardware.watch","Unable to enumerate ALSA PCM devices");
+      return;
+   }
+   GPtrArray *next=g_ptr_array_new_with_free_func(g_free);
+   if(hints) for(void **hint=hints;*hint && next->len<256;hint++) {
+      char *name=snd_device_name_get_hint(*hint,"NAME");
+      char *desc=snd_device_name_get_hint(*hint,"DESC");
+      char *ioid=snd_device_name_get_hint(*hint,"IOID");
+      if(name && *name && strlen(name)<256) {
+         for(unsigned direction=0;direction<2;direction++) {
+            const gboolean capture=direction==0;
+            if(ioid && *ioid &&
+               strcmp(ioid,capture?"Input":"Output")) { continue; }
+            rrserver_audio_hardware_t *item=g_new0(rrserver_audio_hardware_t,1);
+            g_strlcpy(item->kind,capture?"alsa-capture":"alsa-playback",
+                      sizeof(item->kind));
+            g_strlcpy(item->name,name,sizeof(item->name));
+            g_strlcpy(item->description,desc&&*desc?desc:name,
+                      sizeof(item->description));
+            for(char *p=item->description;*p;p++) {
+               if(*p=='\\n' || *p=='\\r') { *p=' '; }
+            }
+            g_strlcpy(item->state,"available",sizeof(item->state));
+            gboolean duplicate=FALSE;
+            for(guint i=0;i<next->len;i++) {
+               const rrserver_audio_hardware_t *other=g_ptr_array_index(next,i);
+               if(!strcmp(other->kind,item->kind) &&
+                  !strcmp(other->name,item->name)) {
+                  duplicate=TRUE;break;
+               }
+            }
+            if(duplicate) { g_free(item); } else { g_ptr_array_add(next,item); }
+         }
+      }
+      free(name);free(desc);free(ioid);
+   }
+   if(hints) { snd_device_name_free_hint(hints); }
+   gboolean changed=!alsa_devices || alsa_devices->len!=next->len;
+   if(!changed) for(guint i=0;i<next->len;i++) {
+      const rrserver_audio_hardware_t *a=g_ptr_array_index(next,i);
+      gboolean found=FALSE;
+      for(guint j=0;j<alsa_devices->len;j++) {
+         const rrserver_audio_hardware_t *b=g_ptr_array_index(alsa_devices,j);
+         if(!strcmp(a->kind,b->kind) && !strcmp(a->name,b->name) &&
+            !strcmp(a->description,b->description)) { found=TRUE;break; }
+      }
+      if(!found) { changed=TRUE;break; }
+   }
+   if(alsa_devices) { g_ptr_array_unref(alsa_devices); }
+   alsa_devices=next;
+   alsa_dirty=FALSE;
+   if(changed) { hardware_notify("audio"); }
+}
 
 static void hardware_notify(const char *what) {
    /* Signed catalog reconciliation runs on the main loop, after callbacks. */
@@ -208,6 +271,9 @@ void rrserver_hardware_audio_foreach(rrserver_audio_hardware_visit_fn visit,
    for(guint i=0;visit && audio_devices && i<audio_devices->len;i++) {
       visit(g_ptr_array_index(audio_devices,i),user);
    }
+   for(guint i=0;visit && alsa_devices && i<alsa_devices->len;i++) {
+      visit(g_ptr_array_index(alsa_devices,i),user);
+   }
 }
 void rrserver_hardware_watch_init(void) {
 #ifdef __linux__
@@ -229,6 +295,7 @@ void rrserver_hardware_watch_init(void) {
          "Kernel USB/ALSA hotplug notifications unavailable; periodic fallback enabled");
    }
    audio_reconnect_at=g_get_monotonic_time();
+   alsa_dirty=TRUE;
    /* Physical USB inventory is scanned independently during SDR init. */
 }
 static void usb_events(void) {
@@ -255,9 +322,11 @@ static void usb_events(void) {
       if(!change) { continue; }
       if(is_usb && device) {
          usb_scan_due=g_get_monotonic_time()+450000;
+         alsa_dirty=TRUE;
       }
       if(is_sound) {
          audio_scan_due=g_get_monotonic_time()+450000;
+         alsa_dirty=TRUE;
       }
    }
 }
@@ -269,6 +338,11 @@ void rrserver_hardware_watch_poll(void) {
       fallback_at=now+30*G_USEC_PER_SEC;
       usb_scan_due=now;
       audio_scan_due=now;
+   }
+   static gint64 alsa_refresh_at;
+   if(alsa_dirty && now>=alsa_refresh_at) {
+      alsa_refresh_at=now+500000;
+      alsa_refresh();
    }
    if(usb_scan_due && now>=usb_scan_due) {
       usb_scan_due=0;
@@ -305,6 +379,8 @@ void rrserver_hardware_watch_fini(void) {
    if(uevent_fd>=0) { close(uevent_fd);uevent_fd=-1; }
    audio_disconnect();
    g_clear_pointer(&audio_devices,g_ptr_array_unref);
+   g_clear_pointer(&alsa_devices,g_ptr_array_unref);
+   alsa_dirty=TRUE;
    audio_reconnect_at=0;
    audio_scan_due=0;
    usb_scan_due=0;
