@@ -1227,7 +1227,8 @@ static void collect_pulse_hardware(const rrserver_audio_hardware_t *dev,
    dict *row=rr_inventory_row("",0,dev->kind,dev->name,NULL);
    if(!row) { return; }
    dict_add(row,"inventory.description",dev->description);
-   dict_add(row,"inventory.backend","PulseAudio / PipeWire");
+   dict_add(row,"inventory.backend",
+      !strncmp(dev->kind,"alsa-",5)?"ALSA":"PulseAudio / PipeWire");
    dict_add(row,"inventory.state",dev->state);
    dict_add(row,"inventory.access","read-only");
    dict_add(row,"inventory.action","Srv Routing > Devices > Audio");
