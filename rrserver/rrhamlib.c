@@ -417,6 +417,25 @@ static int run(int fd, pid_t parent, int model, const char *device, int baud, in
    if (pthread_create(&watch_thread, NULL, tx_watchdog_main, &watch)) {
       rig_close(rig); rig_cleanup(rig); return 5;
    }
+   cat_task_t task={.rig=rig,.watch=&watch};
+   if(pthread_mutex_init(&task.mutex,NULL)) {
+      atomic_store(&watch.stopping,true);
+      pthread_join(watch_thread,NULL);
+      rig_close(rig); rig_cleanup(rig); return 5;
+   }
+   if(pthread_cond_init(&task.wake,NULL)) {
+      pthread_mutex_destroy(&task.mutex);
+      atomic_store(&watch.stopping,true);
+      pthread_join(watch_thread,NULL);
+      rig_close(rig); rig_cleanup(rig); return 5;
+   }
+   if(pthread_create(&task.thread,NULL,cat_task_main,&task)) {
+      pthread_cond_destroy(&task.wake);
+      pthread_mutex_destroy(&task.mutex);
+      atomic_store(&watch.stopping,true);
+      pthread_join(watch_thread,NULL);
+      rig_close(rig); rig_cleanup(rig); return 5;
+   }
    uint8_t packet[MAX_PACKET];
    rr_hamlib_ipc_header_t h;
    if (send_packet(fd, RR_HAMLIB_IPC_HELLO, 0, NULL, 0)) goto disconnected;
