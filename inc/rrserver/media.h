@@ -21,6 +21,9 @@ struct rr_server_rig;
 extern void rrserver_media_audio_attach_rig(struct rr_server_rig *radio);
 extern void rrserver_media_audio_detach_rig(struct rr_server_rig *radio);
 extern void rrserver_media_rx_pcm(struct rr_server_rig *radio, const void *samples, size_t len);
+/* Named RX-only 16 kHz graph producer (SDR slice, modem, etc). */
+extern void rrserver_media_audio_source_16k(const char *name,const char *rig_alias,
+                                              const void *pcm,size_t bytes);
 extern bool rrserver_media_rx_requested(struct rr_server_rig *radio);
 extern bool rrserver_media_init(void);
 struct rr_mediachan;
