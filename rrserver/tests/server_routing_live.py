@@ -192,6 +192,10 @@ enabled=false
             # modem attaches. The server applies them when it appears.
             changed += (f"\n[modem.0]\nrig_uuid={rig['id']}\n"
                         "name=test-fwdsp\nnetwork=false\nplayback=true\n")
+            # A named RTL-SDR's layout is independent, without changing PCM.
+            changed += (f"\n[modem.1]\nrig_uuid={rig['id']}\n"
+                        "name=sdr.rtl0\nnetwork=false\nplayback=false\n"
+                        "inherit_routing=true\nx=1750.5\ny=620.25\n")
             # An unwired physical card persists without opening hardware.
             # One fwdsp worker per connected card, never per catalog entry.
             changed += ("\n[sink.0]\nname=alsa_output.test_unwired\n"
@@ -201,6 +205,10 @@ enabled=false
             assert int(saved["revision"]) == base_revision + 1, saved
             assert "aux_to_playback=true" in saved["data"], saved
             assert "name=test-fwdsp" in saved["data"], saved
+            assert "name=sdr.rtl0" in saved["data"], saved
+            assert "inherit_routing=true" in saved["data"], saved
+            assert "x=1750.5" in saved["data"], saved
+            assert "y=620.25" in saved["data"], saved
             assert "name=alsa_output.test_unwired" in saved["data"], saved
             assert "remote_gain_percent=75" in saved["data"], saved
 
@@ -217,6 +225,10 @@ enabled=false
             assert int(readback["revision"]) == base_revision + 1, readback
             assert "aux_to_playback=true" in readback["data"], readback
             assert "name=test-fwdsp" in readback["data"], readback
+            assert "name=sdr.rtl0" in readback["data"], readback
+            assert "inherit_routing=true" in readback["data"], readback
+            assert "x=1750.5" in readback["data"], readback
+            assert "y=620.25" in readback["data"], readback
             assert "name=alsa_output.test_unwired" in readback["data"], readback
             assert "remote_gain_percent=75" in readback["data"], readback
             print("PASS: live graph load, 3 sound-device inventory, saved "
