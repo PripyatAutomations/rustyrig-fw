@@ -335,7 +335,7 @@ static void usb_events(void) {
 static bool sdr_watch_fingerprint_row(const rrserver_sdr_device_t *device,
                                       void *user) {
    GString *inventory=user;
-   g_string_append_printf(inventory,"%u:%s:%s:%s\\n",
+   g_string_append_printf(inventory,"%u:%s:%s:%s\n",
       device->index,device->serial,device->manufacturer,device->product);
    return false;
 }
@@ -370,7 +370,7 @@ void rrserver_hardware_watch_poll(void) {
          char *after=sdr_watch_fingerprint();
          if(g_strcmp0(before,after)) {
             unsigned count=0;
-            for(const char *p=after;*p;p++) { if(*p=='\\n') { count++; } }
+            for(const char *p=after;*p;p++) { if(*p=='\n') { count++; } }
             Log(LOG_INFO,"hardware.watch",
                "RTL-SDR inventory changed: %u device(s) available",count);
             hardware_notify("sdr");
