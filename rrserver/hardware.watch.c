@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-/* Read-only hardware monitoring. Linux uevents report USB/ALSA hotplug;
+/* Read-only hardware monitoring. libudev reports USB/ALSA hotplug;
  * PulseAudio's subscription API reports PipeWire-Pulse cards, sinks, sources
  * and virtual endpoint changes. No systemd dependency and no device opened. */
 #include "hardware.watch.h"
@@ -17,13 +17,15 @@
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/socket.h>
 #include <unistd.h>
 #ifdef __linux__
-#include <linux/netlink.h>
+#include <libudev.h>
 #endif
 
-static int uevent_fd=-1;
+#ifdef __linux__
+static struct udev *device_udev;
+static struct udev_monitor *device_monitor;
+#endif
 static gint64 usb_scan_due,audio_scan_due,audio_reconnect_at;
 static pa_mainloop *audio_loop;
 static pa_context *audio_context;
@@ -277,60 +279,87 @@ void rrserver_hardware_audio_foreach(rrserver_audio_hardware_visit_fn visit,
       visit(g_ptr_array_index(alsa_devices,i),user);
    }
 }
+/* libudev enumerates currently attached kernel devices; libusb and ALSA
+ * remain the authoritative sources of usable RTL-SDRs and audio PCMs. */
+#ifdef __linux__
+static unsigned udev_initial_count(const char *subsystem,const char *type) {
+   struct udev_enumerate *enumeration=udev_enumerate_new(device_udev);
+   if(!enumeration) { return 0; }
+   udev_enumerate_add_match_subsystem(enumeration,subsystem);
+   if(udev_enumerate_scan_devices(enumeration)<0) {
+      udev_enumerate_unref(enumeration);
+      return 0;
+   }
+   unsigned count=0;
+   struct udev_list_entry *entry;
+   udev_list_entry_foreach(entry,udev_enumerate_get_list_entry(enumeration)) {
+      struct udev_device *device=udev_device_new_from_syspath(
+         device_udev,udev_list_entry_get_name(entry));
+      if(device) {
+         const char *devtype=udev_device_get_devtype(device);
+         if(!type || (devtype && !strcmp(type,devtype))) { count++; }
+         udev_device_unref(device);
+      }
+   }
+   udev_enumerate_unref(enumeration);
+   return count;
+}
+#endif
 void rrserver_hardware_watch_init(void) {
 #ifdef __linux__
-   uevent_fd=socket(AF_NETLINK,SOCK_DGRAM|SOCK_NONBLOCK|SOCK_CLOEXEC,
-                    NETLINK_KOBJECT_UEVENT);
-   if(uevent_fd>=0) {
-      struct sockaddr_nl addr={0};
-      addr.nl_family=AF_NETLINK;
-      addr.nl_pid=(unsigned)getpid();
-      addr.nl_groups=1;
-      if(bind(uevent_fd,(struct sockaddr *)&addr,sizeof(addr))<0) {
-         close(uevent_fd);
-         uevent_fd=-1;
+   device_udev=udev_new();
+   if(device_udev) {
+      const unsigned usb=udev_initial_count("usb","usb_device");
+      const unsigned sound=udev_initial_count("sound",NULL);
+      Log(LOG_INFO,"hardware.watch",
+          "libudev startup inventory: %u USB device(s), %u sound node(s)",
+          usb,sound);
+      device_monitor=udev_monitor_new_from_netlink(device_udev,"udev");
+      if(device_monitor) {
+         if(udev_monitor_filter_add_match_subsystem_devtype(
+               device_monitor,"usb","usb_device")<0 ||
+            udev_monitor_filter_add_match_subsystem_devtype(
+               device_monitor,"sound",NULL)<0 ||
+            udev_monitor_enable_receiving(device_monitor)<0) {
+            udev_monitor_unref(device_monitor);
+            device_monitor=NULL;
+         }
       }
+   }
+   if(!device_monitor) {
+      Log(LOG_WARN,"hardware.watch",
+          "libudev hotplug monitor unavailable; 30-second reconciliation enabled");
    }
 #endif
-   if(uevent_fd<0) {
-      Log(LOG_WARN,"hardware.watch",
-         "Kernel USB/ALSA hotplug notifications unavailable; periodic fallback enabled");
-   }
    audio_reconnect_at=g_get_monotonic_time();
    alsa_dirty=TRUE;
-   /* Physical USB inventory is scanned independently during SDR init. */
+   usb_scan_due=g_get_monotonic_time();
+   audio_scan_due=g_get_monotonic_time();
 }
 static void usb_events(void) {
-   if(uevent_fd<0) { return; }
-   for(unsigned event=0;event<32;event++) {
-      char data[4096];
-      ssize_t n=recv(uevent_fd,data,sizeof(data),MSG_DONTWAIT);
-      if(n<=0) { break; }
-      bool is_usb=false,is_sound=false,change=false,device=false;
-      const char *cursor=data,*end=data+n;
-      while(cursor<end) {
-         const char *nul=memchr(cursor,0,(size_t)(end-cursor));
-         if(!nul) { break; }
-         if(!strcmp(cursor,"SUBSYSTEM=usb")) { is_usb=true; }
-         if(!strcmp(cursor,"SUBSYSTEM=sound")) { is_sound=true; }
-         if(!strcmp(cursor,"DEVTYPE=usb_device")) { device=true; }
-         if(!strcmp(cursor,"ACTION=add") ||
-            !strcmp(cursor,"ACTION=remove") ||
-            !strcmp(cursor,"ACTION=change") ||
-            !strcmp(cursor,"ACTION=bind") ||
-            !strcmp(cursor,"ACTION=unbind")) { change=true; }
-         cursor=nul+1;
-      }
-      if(!change) { continue; }
-      if(is_usb && device) {
+#ifdef __linux__
+   if(!device_monitor) { return; }
+   for(unsigned n=0;n<64;n++) {
+      struct udev_device *device=udev_monitor_receive_device(device_monitor);
+      if(!device) { break; }
+      const char *subsystem=udev_device_get_subsystem(device);
+      const char *action=udev_device_get_action(device);
+      const char *devtype=udev_device_get_devtype(device);
+      const gboolean changed=action &&
+         (!strcmp(action,"add") || !strcmp(action,"remove") ||
+          !strcmp(action,"change") || !strcmp(action,"bind") ||
+          !strcmp(action,"unbind"));
+      if(changed && subsystem && !strcmp(subsystem,"usb") &&
+         devtype && !strcmp(devtype,"usb_device")) {
          usb_scan_due=g_get_monotonic_time()+450000;
          alsa_dirty=TRUE;
-      }
-      if(is_sound) {
+      } else if(changed && subsystem && !strcmp(subsystem,"sound")) {
          audio_scan_due=g_get_monotonic_time()+450000;
          alsa_dirty=TRUE;
       }
+      udev_device_unref(device);
    }
+#endif
 }
 static bool sdr_watch_fingerprint_row(const rrserver_sdr_device_t *device,
                                       void *user) {
@@ -349,8 +378,8 @@ void rrserver_hardware_watch_poll(void) {
    usb_events();
    gint64 now=g_get_monotonic_time();
    static gint64 fallback_at;
-   /* Always reconcile periodically: a healthy netlink socket can still
-    * miss events during startup, overrun or a USB interface reset. */
+   /* Reconcile periodically even when libudev monitoring is healthy:
+    * service restarts and lost events must not strand the hardware catalog. */
    if(now>=fallback_at) {
       fallback_at=now+30*G_USEC_PER_SEC;
       usb_scan_due=now;
@@ -404,7 +433,10 @@ void rrserver_hardware_watch_poll(void) {
    }
 }
 void rrserver_hardware_watch_fini(void) {
-   if(uevent_fd>=0) { close(uevent_fd);uevent_fd=-1; }
+#ifdef __linux__
+   if(device_monitor) { udev_monitor_unref(device_monitor);device_monitor=NULL; }
+   if(device_udev) { udev_unref(device_udev);device_udev=NULL; }
+#endif
    audio_disconnect();
    g_clear_pointer(&audio_devices,g_ptr_array_unref);
    g_clear_pointer(&alsa_devices,g_ptr_array_unref);
