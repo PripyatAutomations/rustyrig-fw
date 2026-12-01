@@ -5,6 +5,11 @@
 #include <stdint.h>
 /* Local RX never connects to rrbridge or rrserver. One USB owner; each
  * connected slicer is an independent named client PCM graph source. */
+/* One hardware-owner process, independently connected demodulation slices. */
+bool rrclient_sdr_local_start(const char *serial,uint32_t center_hz);
+bool rrclient_sdr_local_slice_add(const char *name,uint32_t tune_hz,
+                                   const char *mode);
+bool rrclient_sdr_local_slice_remove(const char *name);
 bool rrclient_sdr_local_open(const char *serial,uint32_t center_hz,
                              uint32_t tune_hz,const char *mode);
 void rrclient_sdr_local_stop(void);
