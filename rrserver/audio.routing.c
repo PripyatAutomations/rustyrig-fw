@@ -458,13 +458,7 @@ bool rrserver_audio_routing_devices_changed(const char *snapshot) {
                (after?after->capture_channel:0)) {
                changed=true;break;
             }
-            const rr_audio_route_rig_t *before=route_rig(route_doc,uuid);
-         const rr_audio_route_rig_t *after=route_rig(next,uuid);
-         if((before?before->capture_channel:0)!=
-            (after?after->capture_channel:0)) {
-            changed=true;break;
-         }
-         if(route_speaker_layout_differs(route_doc,next,uuid)) {
+            if(route_speaker_layout_differs(route_doc,next,uuid)) {
                changed=true;
                break;
             }
@@ -479,6 +473,13 @@ bool rrserver_audio_routing_devices_changed(const char *snapshot) {
       }
       for(unsigned i=0;i<next->rig_count && !changed;i++) {
          const char *uuid=next->rigs[i].uuid;
+         const rr_audio_route_rig_t *before=route_rig(route_doc,uuid);
+         const rr_audio_route_rig_t *after=route_rig(next,uuid);
+         if((before?before->capture_channel:0)!=
+            (after?after->capture_channel:0)) {
+            changed=true;
+            break;
+         }
          if(route_speaker_layout_differs(route_doc,next,uuid)) {
             changed=true;
             break;
