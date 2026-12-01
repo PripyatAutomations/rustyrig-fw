@@ -539,7 +539,10 @@ static gboolean graph_snap_enabled;
 
 
 static double routing_snap_coordinate(double value) {
-   return CLAMP(GRAPH_LAYOUT_MARGIN + round((value - GRAPH_LAYOUT_MARGIN) / GRAPH_SNAP_STEP) * GRAPH_SNAP_STEP, 0., 100000.);
+   /* Keep RustyRig's layout margin, delegate grid quantization to RustyUI. */
+   const rrui_patch_view_t policy={.grid=GRAPH_SNAP_STEP,.snap=true};
+   return CLAMP(GRAPH_LAYOUT_MARGIN+
+      rrui_patch_snap(&policy,value-GRAPH_LAYOUT_MARGIN),0.,100000.);
 }
 
 #define GRAPH_LAYOUT_GAP_X 355.0
