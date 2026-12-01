@@ -3113,5 +3113,7 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
 /* Register this domain's server-owned protocol listeners. */
 void rrserver_events_admin_register(void) {
    event_on("admin.cmd", rrserver_handle_admin_cmd, NULL);
+#ifdef USE_SQLITE
    event_on_binary(RR_SERVER_ROUTE_EVENT,rrserver_sdr_request,NULL);
+#endif
 }
