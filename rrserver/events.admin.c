@@ -21,6 +21,7 @@
 #include <librustyaxe/core.h>
 #include <librustyaxe/transport.h>
 #include <librrprotocol/rrprotocol.h>
+#include <librrprotocol/server.events.h>
 #include <librrprotocol/ws.mediachan.h>
 #include <librrprotocol/auth.h>
 #include <librrprotocol/objects.h>
@@ -1436,7 +1437,7 @@ static void rrserver_sdr_command(rrconn_t *client,dict *request,
          ws_send_error(client,"Owner privilege required to remove SDR workers");
          return;
       }
-      const char *name=dict_get(request,"talk.data","");
+      const char *name=dict_get(request,"sdr.data","");
       if(!name || !rrserver_sdr_local_remove(name)) {
          ws_send_error(client,"Cannot remove local SDR receiver %s",name?name:"");
       } else {
