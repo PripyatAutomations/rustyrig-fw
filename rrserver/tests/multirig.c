@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // See doc/LICENSE for the full GNU General Public License version 2 text.
 // Focused Phase 2 tests for the runtime rig and backend-instance registry.
+#if __has_include("build_config.h")
+#include "build_config.h"
+#endif
 #include <assert.h>
 #include <stdbool.h>
 #include <stdio.h>
