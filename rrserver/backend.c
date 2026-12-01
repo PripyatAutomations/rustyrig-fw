@@ -404,7 +404,20 @@ bool rr_backend_restart_hamlib(const char *alias) {
       Log(LOG_CRIT,"backend","Rig %s: backend config refresh failed; TX remains halted",alias);
       return false;
    }
+   /* worker_stop() destroys worker->io.data and clears backend->data.
+    * A fresh instance must run create() again BEFORE worker_start()
+    * snapshots backend into its new worker. Without this step the
+    * replacement Hamlib worker has a NULL proxy and never reconnects. */
+   if(!backend->type->api->create ||
+      backend->type->api->create(backend)) {
+      Log(LOG_CRIT,"backend",
+          "Rig %s: Hamlib instance recreation failed; TX remains halted",alias);
+      return false;
+   }
    if(rr_backend_worker_start(backend,rr_backend_publish_worker)) {
+      if(backend->type->api->destroy) {
+         backend->type->api->destroy(backend);
+      }
       Log(LOG_CRIT,"backend","Rig %s: Hamlib worker restart failed; TX remains halted",alias);
       return false;
    }
