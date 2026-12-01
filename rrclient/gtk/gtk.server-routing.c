@@ -2107,6 +2107,61 @@ static void audio_add_backend(GtkButton *button,gpointer user) {
    (void)button;(void)user;
    audio_backend_dialog(NULL);
 }
+static void audio_add_rig_menu(GtkMenuItem *item,gpointer user) {
+   (void)item;(void)user;
+   audio_backend_dialog(NULL);
+}
+static void audio_add_sdr_menu(GtkMenuItem *item,gpointer user) {
+   (void)item;(void)user;
+   audio_sdr_discover(NULL,NULL);
+}
+static void audio_add_sink_menu(GtkMenuItem *item,gpointer user) {
+   (void)item;(void)user;
+   audio_add_physical_sink(NULL,NULL);
+}
+static void audio_add_devices_menu(GtkMenuItem *item,gpointer user) {
+   (void)item;(void)user;
+   audio_devices_dialog_open(NULL,NULL);
+}
+/* Client and Srv Routing both use an Add button and right-click Add menu.
+ * The backing callbacks remain server-specific and permission checked. */
+static GtkWidget *audio_add_menu_items(void) {
+   GtkWidget *menu=gtk_menu_new();
+   GtkWidget *devices=rr_gtk_graph_menu_category(menu,"Devices");
+   rr_gtk_graph_menu_item(devices,"Rig…",
+      G_CALLBACK(audio_add_rig_menu),NULL);
+   rr_gtk_graph_menu_item(devices,"RTL-SDR…",
+      G_CALLBACK(audio_add_sdr_menu),NULL);
+   rr_gtk_graph_menu_item(devices,"Sound Card…",
+      G_CALLBACK(audio_add_sink_menu),NULL);
+   rr_gtk_graph_menu_item(devices,"PulseAudio / PipeWire Devices…",
+      G_CALLBACK(audio_add_devices_menu),NULL);
+   return menu;
+}
+static void audio_add_menu_done(GtkWidget *menu,gpointer user) {
+   (void)user;
+   gtk_widget_destroy(menu);
+}
+static void audio_add_button_clicked(GtkButton *button,gpointer user) {
+   (void)user;
+   GtkWidget *menu=audio_add_menu_items();
+   g_signal_connect(menu,"selection-done",
+      G_CALLBACK(audio_add_menu_done),NULL);
+   gtk_widget_show_all(menu);
+   gtk_menu_popup_at_widget(GTK_MENU(menu),GTK_WIDGET(button),
+      GDK_GRAVITY_SOUTH_WEST,GDK_GRAVITY_NORTH_WEST,NULL);
+}
+static void audio_add_canvas_menu(GdkEventButton *event) {
+   GtkWidget *menu=gtk_menu_new();
+   GtkWidget *add=gtk_menu_item_new_with_label("Add");
+   gtk_menu_item_set_submenu(GTK_MENU_ITEM(add),audio_add_menu_items());
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),add);
+   g_signal_connect(menu,"selection-done",
+      G_CALLBACK(audio_add_menu_done),NULL);
+   gtk_widget_show_all(menu);
+   gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
+}
+
 static void audio_menu_device(GtkMenuItem *item,gpointer user) {
    (void)user;
    guint rig_index=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"rig"))-1;
@@ -2531,6 +2586,12 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
       audio_size_canvas();
    }
    if(!found) {
+      if(event->button==GDK_BUTTON_SECONDARY &&
+         event->type==GDK_BUTTON_PRESS) {
+         server_audio_view_clear(&v);
+         audio_add_canvas_menu(event);
+         return TRUE;
+      }
       if(event->button==GDK_BUTTON_PRIMARY &&
          event->type==GDK_BUTTON_PRESS &&
          (event->state&GDK_SHIFT_MASK)) {
@@ -3741,27 +3802,16 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_menu_button_set_popover(GTK_MENU_BUTTON(settings),settings_popover);
    GtkWidget *refresh=gtk_button_new_with_label("Refresh");
    gtk_widget_set_tooltip_text(refresh,"Reload this server's live PCM graph");
-   GtkWidget *devices=gtk_button_new_with_label("Devices");
-   gtk_widget_set_tooltip_text(devices,"Discover the server's Pulse/PipeWire devices");
    GtkWidget *status_sdr=gtk_button_new_with_label("SDR Status…");
    gtk_widget_set_tooltip_text(status_sdr,
       "View running server RTL-SDR workers and remove a receiver");
    g_signal_connect(status_sdr,"clicked",
       G_CALLBACK(audio_sdr_status_request),NULL);
-   GtkWidget *discover_sdr=gtk_button_new_with_label("RTL-SDRs…");
-   gtk_widget_set_tooltip_text(discover_sdr,
-      "Find RTL-SDR USB devices on the selected server (no capture started)");
-   g_signal_connect(discover_sdr,"clicked",
-      G_CALLBACK(audio_sdr_discover),NULL);
-   GtkWidget *add_backend=gtk_button_new_with_label("+ Rig");
-   gtk_widget_set_tooltip_text(add_backend,
-      "Provision another server rig backend (applies after server restart)");
-   g_signal_connect(add_backend,"clicked",G_CALLBACK(audio_add_backend),NULL);
-   GtkWidget *add_sink=gtk_button_new_with_label("+ Sound Card");
-   gtk_widget_set_tooltip_text(add_sink,
-      "Add an independent physical output device with discrete speaker pins");
-   g_signal_connect(add_sink,"clicked",
-      G_CALLBACK(audio_add_physical_sink),NULL);
+   GtkWidget *add_button=gtk_button_new_with_label("Add");
+   gtk_widget_set_tooltip_text(add_button,
+      "Add devices to the server PCM graph; same menu on empty-canvas right click");
+   g_signal_connect(add_button,"clicked",
+      G_CALLBACK(audio_add_button_clicked),NULL);
    GtkWidget *export_graph=gtk_button_new_with_label("Export…");
    GtkWidget *import_graph=gtk_button_new_with_label("Import…");
    g_signal_connect(export_graph,"clicked",G_CALLBACK(audio_export_graph),NULL);
@@ -3774,11 +3824,8 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_box_pack_start(GTK_BOX(toolbar),auto_button,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),settings,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),refresh,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(toolbar),devices,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(toolbar),add_backend,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(toolbar),discover_sdr,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(toolbar),add_button,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),status_sdr,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(toolbar),add_sink,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),export_graph,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),import_graph,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),audio_save_button,FALSE,FALSE,0);
@@ -3897,7 +3944,6 @@ GtkWidget *gtk_server_routing_page(void) {
    g_signal_connect(wire_sag,"value-changed",
                     G_CALLBACK(audio_wire_sag_changed),NULL);
    g_signal_connect(refresh,"clicked",G_CALLBACK(audio_fetch),NULL);
-   g_signal_connect(devices,"clicked",G_CALLBACK(audio_devices_dialog_open),NULL);
    g_signal_connect(audio_save_button,"clicked",G_CALLBACK(audio_save),NULL);
    g_signal_connect(advanced,"clicked",G_CALLBACK(advanced_graph_open),NULL);
    g_signal_connect(zoom_out,"clicked",G_CALLBACK(audio_zoom_step),GINT_TO_POINTER(-1));
