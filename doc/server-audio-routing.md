@@ -244,6 +244,23 @@ A source's HQ clock must currently match the selected sink's clock
 (44.1 kHz or 48 kHz). Mixed-rate graph SRC, generic SDR sources and
 independent physical capture blocks are next stages.
 
+## Hardware discovery through libudev
+
+On Linux, rrserver uses libudev for a read-only startup inventory of USB
+devices and sound nodes and monitors add/remove/change for both subsystems.
+Events trigger a debounced refresh of the authoritative `rrsdr --list` USB
+catalog and `libasound` PCM hints, respectively. A 30-second reconciliation
+protects against events missed during boot or service restarts. The server does
+not claim or open devices merely to enumerate them. Devuan works normally:
+this needs `libudev`, not systemd as PID 1.
+
+Bluetooth audio needs a distinction: libudev can find USB Bluetooth radio
+adapters and Linux sound nodes, but Bluetooth A2DP/HFP *audio endpoints*
+are dynamically exposed by BlueZ plus PipeWire/PulseAudio or a separate
+Bluetooth-to-ALSA bridge such as BlueALSA. The existing Pulse/PipeWire
+subscription tracks those endpoints when available; bare ALSA/udev on a
+headless host does not automatically expose Bluetooth sound devices.
+
 ## Headless ALSA audio backend (initial support)
 
 For servers without a user-session PulseAudio or PipeWire daemon, use the
