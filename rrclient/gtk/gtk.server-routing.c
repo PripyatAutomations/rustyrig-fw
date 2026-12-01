@@ -1128,6 +1128,26 @@ static void audio_device_dialog(guint rig_index,guint slot) {
       *current?current:"inherit:");
    gtk_box_pack_start(GTK_BOX(body),combo,FALSE,FALSE,8);
    GtkWidget *layout_combo=NULL,*left_combo=NULL,*right_combo=NULL;
+   GtkWidget *capture_combo=NULL;
+   if(capture) {
+      GtkWidget *hint=gtk_label_new(
+         "Stereo capture: one external fwdsp source can feed two mono rigs. "
+         "Choose Left or Right independently; inherit preserves the "
+         "existing rig capture setting.");
+      gtk_label_set_line_wrap(GTK_LABEL(hint),TRUE);
+      gtk_box_pack_start(GTK_BOX(body),hint,FALSE,FALSE,4);
+      capture_combo=gtk_combo_box_text_new();
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(capture_combo),
+                                "inherit","Inherit rig capture");
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(capture_combo),
+                                "0","Left (channel 0)");
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(capture_combo),
+                                "1","Right (channel 1)");
+      gtk_combo_box_set_active_id(GTK_COMBO_BOX(capture_combo),
+         saved&&saved->capture_channel?
+         saved->capture_channel==1?"0":"1":"inherit");
+      gtk_box_pack_start(GTK_BOX(body),capture_combo,FALSE,FALSE,4);
+   }
    if(!capture) {
       GtkWidget *hint=gtk_label_new(
          "Physical speaker pins (0-based GStreamer channel positions): "
@@ -1201,7 +1221,12 @@ static void audio_device_dialog(guint rig_index,guint slot) {
             } else {
                char *dest=capture?rig->capture_device:rig->playback_device;
                g_strlcpy(dest,!strcmp(chosen,"inherit:")?"":chosen,256);
-               if(!capture) {
+               if(capture) {
+                  const char *side=gtk_combo_box_get_active_id(
+                     GTK_COMBO_BOX(capture_combo));
+                  rig->capture_channel=!side || !strcmp(side,"inherit")?
+                     0u:(unsigned)g_ascii_strtoull(side,NULL,10)+1u;
+               } else {
                   rig->playback_channels=width;
                   rig->playback_left_channel=width?left:0;
                   rig->playback_right_channel=width?right:0;
@@ -1209,7 +1234,7 @@ static void audio_device_dialog(guint rig_index,guint slot) {
                audio_dirty=TRUE;
                gtk_widget_queue_draw(audio_canvas);
                gtk_label_set_text(GTK_LABEL(audio_status),
-                  "Device and speaker pins staged. Apply Routing when PTT is inactive.");
+                  "Audio device channels staged. Apply Routing when PTT is inactive.");
             }
          }
       }
