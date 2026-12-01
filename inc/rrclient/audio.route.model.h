@@ -147,12 +147,6 @@ typedef struct {
    bool current_valid;
 } rr_audio_route_port_descriptor_t;
 const char *rr_audio_route_default(void);
-bool rr_audio_route_parse(const char *text,rr_audio_route_state_t *out,
-                          char *error,size_t error_size);
-/* Canonical snapshot shared by both hosts; returns false if state invalid
- * or destination cannot contain the entire v2 representation. */
-bool rr_audio_route_format(const rr_audio_route_state_t *state,
-                           char *out,size_t capacity);
 unsigned rr_audio_route_port_count(void);
 bool rr_audio_route_port_at(unsigned index,const rr_audio_route_state_t *state,
                             rr_audio_route_port_descriptor_t *out);
