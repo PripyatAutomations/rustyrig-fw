@@ -10,6 +10,17 @@ struct rr_server_sdr_config {
 };
 typedef bool (*rrserver_sdr_visit_fn)(const struct rr_server_sdr_config *config,
    bool online, bool connected, void *user);
+/* Authoritative local USB inventory. The same bounded, read-only snapshot
+ * feeds signed site catalog entries and Srv Routing's Add chooser. */
+typedef struct {
+   char serial[128],manufacturer[256],product[256];
+   unsigned index;
+} rrserver_sdr_device_t;
+typedef bool (*rrserver_sdr_device_visit_fn)(
+   const rrserver_sdr_device_t *device,void *user);
+bool rrserver_sdr_local_devices_foreach(rrserver_sdr_device_visit_fn visit,
+   void *user,char *error,unsigned error_length);
+
 /* All lifecycle operations run on rrserver's main/admin event loop. */
 bool rrserver_sdr_local_init(void);
 void rrserver_sdr_local_poll(void);
