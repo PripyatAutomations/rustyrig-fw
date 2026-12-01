@@ -1479,11 +1479,11 @@ static GtkWidget *backend_form_row(GtkWidget *grid,int n,
 }
 static void audio_backend_dialog(const rr_server_audio_rig_view_t *existing) {
    if(!audio_loaded || !audio_editable || !*audio_profile) { return; }
-   if(!audio_persistent) {
+   if(!audio_persistent && !existing) {
       if(audio_status) {
          gtk_label_set_text(GTK_LABEL(audio_status),
-            "Backend setup is file-managed; dynamic config is disabled. "
-            "Temporary PCM wiring is still allowed.");
+            "Adding new rig backends requires persistent configuration. "
+            "File-only mode permits temporary edits to an existing Hamlib worker.");
       }
       return;
    }
@@ -3014,7 +3014,9 @@ gboolean gtk_server_routing_result(const char *table,const char *action,
             const gboolean live=!g_strcmp0(
                dict_get(row,"worker_restarted","false"),"true");
             gtk_label_set_text(GTK_LABEL(audio_status),live?
-               "Hamlib worker restarted with new settings; rig and PCM graph preserved.":
+               (audio_persistent?
+                  "Hamlib worker restarted; settings saved in SQLite.":
+                  "Hamlib worker restarted with temporary settings; restart restores file defaults."):
                "Backend settings saved; restart rrserver for new rig, type or VFO changes.");
          }
          return TRUE;
