@@ -9,6 +9,8 @@
 #include "gtk.control-graph.h"
 #include "gtk.graph.h"
 #include "gtk.wire-sag.h"
+#include "gtk.canvas-marks.h"
+#include <rrclient/database.h>
 #include <rrclient/connman.h>
 #include <rrclient/control.graph.h>
 #include <rrclient/audio.route.model.h>
@@ -26,6 +28,153 @@ static void set_status(const char *message);
 static GtkWidget *audio_canvas,*audio_status,*audio_revision_label,*audio_save_button;
 static GtkWidget *audio_zoom_slider;
 static gboolean audio_snap_enabled;
+static RRMarks *server_marks;
+static GtkWidget *server_annotation_tools;
+static gboolean server_annotations_visible=TRUE;
+static void server_marks_save(void) {
+   if(!server_marks || !*audio_profile) { return; }
+   char *hash=g_compute_checksum_for_string(
+      G_CHECKSUM_SHA256,audio_profile,-1);
+   char *key=g_strdup_printf("server.audio.annotations.%s",hash);
+   char *snapshot=rr_marks_dump(server_marks);
+   rrclient_database_setting_set(key,snapshot);
+   g_free(snapshot);g_free(key);g_free(hash);
+}
+static void server_marks_reload(void) {
+   if(!server_marks || !*audio_profile) { return; }
+   char *hash=g_compute_checksum_for_string(
+      G_CHECKSUM_SHA256,audio_profile,-1);
+   char *key=g_strdup_printf("server.audio.annotations.%s",hash);
+   char *snapshot=rrclient_database_setting_get(key);
+   if(snapshot) {
+      (void)rr_marks_load(server_marks,snapshot);
+   } else {
+      GPtrArray *empty=g_ptr_array_new_with_free_func(rr_mark_free);
+      g_ptr_array_unref(server_marks->items);
+      server_marks->items=empty;
+      server_marks->active=NULL;
+   }
+   g_free(snapshot);g_free(key);g_free(hash);
+   if(audio_canvas) { gtk_widget_queue_draw(audio_canvas); }
+}
+static void server_marks_changed(gpointer unused) {
+   (void)unused;
+   if(audio_canvas) { gtk_widget_queue_draw(audio_canvas); }
+}
+static void server_annotations_set_visible(gboolean visible) {
+   server_annotations_visible=visible;
+   if(server_annotation_tools) {
+      gtk_widget_set_no_show_all(server_annotation_tools,!visible);
+      if(visible) { gtk_widget_show(server_annotation_tools); }
+      else { gtk_widget_hide(server_annotation_tools); }
+   }
+   if(!visible && server_marks) {
+      rr_marks_release(server_marks);
+      server_marks->tool=RR_MARK_SELECT;
+   }
+   rrclient_database_setting_set("server.audio.annotation-tools-visible",
+      visible?"true":"false");
+}
+static void server_annotations_toggle(GtkCheckMenuItem *item,gpointer unused) {
+   (void)unused;
+   server_annotations_set_visible(
+      gtk_check_menu_item_get_active(item));
+}
+static gboolean server_toolbar_menu(GtkWidget *widget,
+                                     GdkEventButton *event,gpointer unused) {
+   (void)widget;(void)unused;
+   if(event->button!=GDK_BUTTON_SECONDARY) { return FALSE; }
+   GtkWidget *menu=gtk_menu_new();
+   GtkWidget *check=gtk_check_menu_item_new_with_label("Show Annotation Tools");
+   gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(check),
+      server_annotations_visible);
+   g_signal_connect(check,"toggled",
+      G_CALLBACK(server_annotations_toggle),NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),check);
+   gtk_widget_show_all(menu);
+   gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
+   g_signal_connect_swapped(menu,"selection-done",
+      G_CALLBACK(gtk_widget_destroy),menu);
+   return TRUE;
+}
+static void server_mark_tool_changed(GtkToggleButton *button,gpointer unused) {
+   (void)unused;
+   if(server_marks && gtk_toggle_button_get_active(button)) {
+      server_marks->tool=GPOINTER_TO_INT(
+         g_object_get_data(G_OBJECT(button),"mark-tool"));
+   }
+}
+static void server_mark_color_changed(GtkColorButton *button,gpointer unused) {
+   (void)unused;
+   if(server_marks) {
+      gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(button),
+         &server_marks->default_color);
+   }
+}
+static void server_mark_width_changed(GtkSpinButton *spin,gpointer unused) {
+   (void)unused;
+   if(server_marks) {
+      server_marks->default_width=gtk_spin_button_get_value(spin);
+   }
+}
+static void server_mark_edit_label(RRMark *mark) {
+   GtkWidget *dialog=gtk_dialog_new_with_buttons(
+      mark->kind==RR_MARK_GROUP?"Section title":"Text note",
+      NULL,GTK_DIALOG_MODAL,"_Cancel",GTK_RESPONSE_CANCEL,
+      "_Save",GTK_RESPONSE_ACCEPT,NULL);
+   GtkWidget *entry=gtk_entry_new();
+   gtk_entry_set_max_length(GTK_ENTRY(entry),240);
+   gtk_entry_set_text(GTK_ENTRY(entry),mark->text?mark->text:"");
+   gtk_container_add(GTK_CONTAINER(
+      gtk_dialog_get_content_area(GTK_DIALOG(dialog))),entry);
+   gtk_widget_show_all(dialog);
+   if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
+      rr_marks_checkpoint(server_marks);
+      g_free(mark->text);
+      mark->text=g_strdup(gtk_entry_get_text(GTK_ENTRY(entry)));
+      server_marks_save();
+      server_marks_changed(NULL);
+   }
+   gtk_widget_destroy(dialog);
+}
+static gboolean server_mark_press(GdkEventButton *event) {
+   if(!server_annotations_visible || !server_marks ||
+      event->button!=GDK_BUTTON_PRIMARY) { return FALSE; }
+   double x=event->x/audio_zoom,y=event->y/audio_zoom;
+   if(event->type==GDK_2BUTTON_PRESS &&
+      server_marks->tool==RR_MARK_SELECT) {
+      for(gint i=(gint)server_marks->items->len-1;i>=0;i--) {
+         RRMark *mark=g_ptr_array_index(server_marks->items,i);
+         if((mark->kind==RR_MARK_LABEL || mark->kind==RR_MARK_GROUP) &&
+            rr_mark_hit(mark,x,y,8.)) {
+            server_mark_edit_label(mark);
+            return TRUE;
+         }
+      }
+   }
+   gboolean clicked=rr_marks_press(server_marks,x,y,
+      (event->state&(GDK_SHIFT_MASK|GDK_CONTROL_MASK))!=0);
+   if(clicked) {
+      server_marks_save();
+   }
+   return clicked;
+}
+static gboolean server_mark_motion(GdkEventMotion *event) {
+   return server_annotations_visible && server_marks &&
+      server_marks->dragging &&
+      rr_marks_motion(server_marks,event->x/audio_zoom,
+         event->y/audio_zoom,(event->state&GDK_SHIFT_MASK)!=0);
+}
+static gboolean server_mark_release(GdkEventButton *event) {
+   if(!server_annotations_visible || !server_marks ||
+      !server_marks->dragging || event->button!=GDK_BUTTON_PRIMARY) {
+      return FALSE;
+   }
+   rr_marks_release(server_marks);
+   server_marks_save();
+   return TRUE;
+}
+
 static double audio_wire_sag;
 static gint64 audio_revision;
 static gboolean audio_loaded,audio_editable,audio_persistent;
@@ -1007,6 +1156,7 @@ static void audio_size_canvas(void) {
          height=MAX(height,saved->y[p]+RR_GTK_GRAPH_NODE_H+40.);
       }
    }
+   rr_marks_bounds(server_marks,&width,&height);
    if(audio_document) {
       for(unsigned i=0;i<audio_document->sink_count;i++) {
          const rr_audio_route_sink_node_t *node=&audio_document->sinks[i];
@@ -1389,6 +1539,7 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer user) {
     * must not silently overwrite local Routing's wire-sag preference. */
    double previous_sag=rr_gtk_graph_wire_sag();
    rr_gtk_graph_set_wire_sag(audio_wire_sag);
+   rr_marks_draw(server_marks,cr);
    rr_gtk_graph_draw(cr,graph.nodes,graph.count,graph.edges,graph.edge_count);
    rr_gtk_graph_set_wire_sag(previous_sag);
    if(audio_drag_source>=0 && (guint)audio_drag_source<graph.count) {
@@ -2243,6 +2394,10 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
       audio_pan_begin(event);
       return TRUE;
    }
+   if(server_mark_press(event)) {
+      gtk_widget_grab_focus(widget);
+      return TRUE;
+   }
    if(!audio_loaded || !audio_rigs || !audio_rigs->len) { return FALSE; }
    gtk_widget_grab_focus(widget);
    double x=event->x/audio_zoom,y=event->y/audio_zoom;
@@ -2416,6 +2571,7 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
       }
       return TRUE;
    }
+   if(server_mark_motion(event)) { return TRUE; }
    double x=event->x/audio_zoom,y=event->y/audio_zoom;
    if(audio_drag_node>=0 && audio_rigs) {
       guint index=(guint)audio_drag_node;
@@ -2481,6 +2637,7 @@ static gboolean audio_canvas_release(GtkWidget *widget,GdkEventButton *event,
       audio_panning=FALSE;
       return TRUE;
    }
+   if(server_mark_release(event)) { return TRUE; }
    if(event->button!=GDK_BUTTON_PRIMARY) { return FALSE; }
    gboolean handled=audio_drag_node>=0 || audio_drag_source>=0 ||
                      audio_drag_target>=0;
@@ -2620,6 +2777,25 @@ static gboolean audio_canvas_tooltip(GtkWidget *widget,gint px,gint py,
 static gboolean audio_canvas_key(GtkWidget *widget,GdkEventKey *event,
                                  gpointer user) {
    (void)widget;(void)user;
+   if(server_annotations_visible && server_marks) {
+      gboolean edit=FALSE;
+      if((event->state&GDK_CONTROL_MASK) &&
+         (event->keyval==GDK_KEY_z || event->keyval==GDK_KEY_Z)) {
+         edit=rr_marks_history(server_marks,
+            (event->state&GDK_SHIFT_MASK)!=0);
+      } else if((event->state&GDK_CONTROL_MASK) &&
+                event->keyval==GDK_KEY_y) {
+         edit=rr_marks_history(server_marks,TRUE);
+      } else if((event->keyval==GDK_KEY_Delete ||
+                  event->keyval==GDK_KEY_BackSpace) &&
+                 server_marks->tool==RR_MARK_SELECT) {
+         edit=rr_marks_delete_selected(server_marks);
+      }
+      if(edit) {
+         server_marks_save();
+         return TRUE;
+      }
+   }
    if(!audio_loaded || !audio_rigs) { return FALSE; }
    if((event->state&GDK_CONTROL_MASK) &&
       (event->keyval==GDK_KEY_a || event->keyval==GDK_KEY_A)) {
@@ -2720,7 +2896,9 @@ static void audio_fetch(GtkButton *button,gpointer unused) {
    (void)button;(void)unused;
    const char *profile=selected();
    if(!*profile) { return; }
+   if(server_marks && *audio_profile) { server_marks_save(); }
    g_strlcpy(audio_profile,profile,sizeof(audio_profile));
+   server_marks_reload();
    audio_loaded=FALSE;
    audio_editable=FALSE;
    audio_revision=0;
@@ -3340,6 +3518,14 @@ static void advanced_graph_open(GtkButton *button,gpointer user) {
 }
 
 GtkWidget *gtk_server_routing_page(void) {
+   if(!server_marks) {
+      server_marks=rr_marks_new(server_marks_changed,NULL);
+   }
+   char *annotation_saved=rrclient_database_setting_get(
+      "server.audio.annotation-tools-visible");
+   server_annotations_visible=!annotation_saved ||
+      strcmp(annotation_saved,"false");
+   g_free(annotation_saved);
    audio_wire_sag=rr_gtk_graph_wire_sag();
    GtkWidget *page=gtk_box_new(GTK_ORIENTATION_VERTICAL,1);
    gtk_style_context_add_class(gtk_widget_get_style_context(page),"rr-routing-page");
@@ -3421,7 +3607,43 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_box_pack_start(GTK_BOX(toolbar),import_graph,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),audio_save_button,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),advanced,FALSE,FALSE,0);
+   gtk_widget_add_events(toolbar,GDK_BUTTON_PRESS_MASK);
+   g_signal_connect(toolbar,"button-press-event",
+      G_CALLBACK(server_toolbar_menu),NULL);
    gtk_box_pack_start(GTK_BOX(page),toolbar,FALSE,FALSE,0);
+   server_annotation_tools=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,3);
+   const char *labels[]={"Select","Pencil","Divider","Box","Note","Section","Eraser"};
+   GSList *annotation_group=NULL;
+   for(guint i=0;i<G_N_ELEMENTS(labels);i++) {
+      GtkWidget *choice=gtk_radio_button_new_with_label(annotation_group,
+         labels[i]);
+      annotation_group=gtk_radio_button_get_group(GTK_RADIO_BUTTON(choice));
+      g_object_set_data(G_OBJECT(choice),"mark-tool",GINT_TO_POINTER(i));
+      g_signal_connect(choice,"toggled",
+         G_CALLBACK(server_mark_tool_changed),NULL);
+      gtk_box_pack_start(GTK_BOX(server_annotation_tools),
+         choice,FALSE,FALSE,0);
+      if(!i) { gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(choice),TRUE); }
+   }
+   GtkWidget *mark_color=gtk_color_button_new_with_rgba(
+      &server_marks->default_color);
+   g_signal_connect(mark_color,"color-set",
+      G_CALLBACK(server_mark_color_changed),NULL);
+   gtk_box_pack_start(GTK_BOX(server_annotation_tools),
+      mark_color,FALSE,FALSE,0);
+   GtkWidget *mark_width=gtk_spin_button_new_with_range(.5,30.,.5);
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(mark_width),
+      server_marks->default_width);
+   g_signal_connect(mark_width,"value-changed",
+      G_CALLBACK(server_mark_width_changed),NULL);
+   gtk_box_pack_start(GTK_BOX(server_annotation_tools),
+      mark_width,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(page),server_annotation_tools,FALSE,FALSE,0);
+   gtk_widget_set_no_show_all(server_annotation_tools,
+      !server_annotations_visible);
+   if(!server_annotations_visible) {
+      gtk_widget_hide(server_annotation_tools);
+   }
 
    GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
    audio_scroller=scroll;
