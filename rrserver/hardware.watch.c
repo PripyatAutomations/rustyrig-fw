@@ -15,6 +15,7 @@
 #include <alsa/asoundlib.h>
 #include <glib.h>
 #include <errno.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -39,6 +40,7 @@ static void alsa_refresh(void) {
    void **hints=NULL;
    if(snd_device_name_hint(-1,"pcm",&hints)<0) {
       Log(LOG_WARN,"hardware.watch","Unable to enumerate ALSA PCM devices");
+      alsa_dirty=FALSE;
       return;
    }
    GPtrArray *next=g_ptr_array_new_with_free_func(g_free);
@@ -58,7 +60,7 @@ static void alsa_refresh(void) {
             g_strlcpy(item->description,desc&&*desc?desc:name,
                       sizeof(item->description));
             for(char *p=item->description;*p;p++) {
-               if(*p=='\\n' || *p=='\\r') { *p=' '; }
+               if((unsigned char)*p==10 || (unsigned char)*p==13) { *p=' '; }
             }
             g_strlcpy(item->state,"available",sizeof(item->state));
             gboolean duplicate=FALSE;
