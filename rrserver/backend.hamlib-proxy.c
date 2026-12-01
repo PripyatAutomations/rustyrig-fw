@@ -71,9 +71,18 @@ static bool request(rr_backend_t *b, rr_server_vfo_t *v, uint8_t op,
    command[1] = (uint8_t)(index - VFO_A);
    rr_hamlib_ipc_put32(command + 4, value);
    uint32_t length = 0;
+   /* One poll performs several distinct Hamlib CAT reads. FT-891 and other
+    * USB serial drivers can exceed the previous fixed 4s IPC budget while
+    * the child is still responsive. Bound RX polls separately from TX. */
+   int timeout_ms=4000;
+   if(op==RR_HAMLIB_OP_POLL) {
+      timeout_ms=rr_backend_config_get_int(b,"hamlib.poll-ipc-timeout-ms",8000);
+      if(timeout_ms<1000) { timeout_ms=1000; }
+      if(timeout_ms>15000) { timeout_ms=15000; }
+   }
    if (!rr_hamlib_transport_exchange(&p->transport, RR_HAMLIB_IPC_REQUEST,
          command, sizeof(command), RR_HAMLIB_IPC_REPLY, result, &length,
-         RR_HAMLIB_IPC_RESULT_SIZE, 4000) ||
+         RR_HAMLIB_IPC_RESULT_SIZE, timeout_ms) ||
        length != RR_HAMLIB_IPC_RESULT_SIZE || result[0]) {
       return false;
    }
