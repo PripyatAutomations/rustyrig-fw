@@ -233,6 +233,7 @@ typedef struct {
  * Rig callbacks only publish per-lane PCM; the sink thread mixes and
  * writes precisely one interleaved frame per device clock tick. */
 static bool server_audio_use_engine;
+static unsigned server_audio_rate(rr_server_rig_t *radio);
 typedef struct {
    char rig_uuid[64];
    unsigned source_channel,sink_channel,gain_percent;
@@ -342,6 +343,21 @@ static bool graph_sinks_start(void) {
          if(document->sink_edges[e].sink_index==i) { count++; }
       }
       if(!count) { continue; } /* Selecting a card does not open it. */
+      for(unsigned e=0;e<document->sink_edge_count;e++) {
+         const rr_audio_route_sink_edge_t *edge=&document->sink_edges[e];
+         if(edge->sink_index!=i) { continue; }
+         rr_server_rig_t *radio=rr_rig_registry_find_uuid(
+            rig.rigs,edge->rig_uuid);
+         if(!radio || server_audio_rate(radio)!=node->sample_rate_hz) {
+            Log(LOG_WARN,"routing",
+               "Graph sound card %s: missing rig or source clock mismatch "
+               "for %s; native speaker edges require matching HQ rates",
+               node->name,edge->rig_uuid);
+            ok=false;
+            break;
+         }
+      }
+      if(!ok) { break; }
       if(!server_audio_use_engine) { ok=false;break; }
       rr_graph_sink_t *sink=g_new0(rr_graph_sink_t,1);
       sink->rate=node->sample_rate_hz;
