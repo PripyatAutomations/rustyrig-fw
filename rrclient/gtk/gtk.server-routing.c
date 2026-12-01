@@ -847,10 +847,10 @@ static void server_audio_view_build(server_audio_view_t *v) {
             .ports=pins
          };
          if(slot==SB_RIG) {
-            /* Same typed backend capabilities as the shared rig model:
-             * PTT/COS, frequency/mode, and configured RX/TX PCM rates. */
-            const unsigned count=rr_audio_route_rig_port_count(
-               rig->has_rx,rig->has_tx);
+            /* This is the CAT/control backend, not a second audio path.
+             * PTT/COS/FREQ/MODE are typed control pins; PCM belongs to
+             * the separate src.audio and sink.audio device blocks. */
+            const unsigned count=rr_audio_route_rig_control_port_count();
             unsigned input=0,output=0;
             for(guint p=0;p<count;p++) {
                rr_audio_route_port_descriptor_t desc;
