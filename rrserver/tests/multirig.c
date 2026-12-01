@@ -414,6 +414,10 @@ int main(void) {
    assert(!strcmp(fake_data(rr_server_rig_backend(first))->config_token, "alpha"));
    assert(!strcmp(fake_data(rr_server_rig_backend(second))->config_token, "beta"));
    assert(rr_server_rig_backend(first)->type == rr_server_rig_backend(second)->type);
+   /* Live worker recreation is deliberately limited to isolated Hamlib.
+    * A different backend type must be rejected without halting its rig. */
+   assert(!rr_backend_restart_hamlib("first"));
+   assert(!rr_rig_halted(first));
    assert(strcmp(rr_server_rig_id(first), rr_server_rig_id(second)));
    rr_server_vfo_t *first_a = rr_server_vfo_find_alias(first, "A");
    rr_server_vfo_t *second_a = rr_server_vfo_find_alias(second, "A");
