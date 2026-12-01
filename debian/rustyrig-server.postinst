@@ -2,6 +2,16 @@
 set -e
 
 
+# The service account needs direct access to serial CAT/PTT interfaces,
+# ALSA PCM devices and USB SDR receivers on headless hosts. Do not create
+# optional distro groups; use only those provided by the installed system.
+# Reapplying membership on upgrades is idempotent.
+for group in dialout audio video plugdev; do
+    if getent group "$group" >/dev/null; then
+        adduser rustyrig "$group"
+    fi
+done
+
 for dir in /var/lib/rustyrig/db /var/lib/rustyrig/recordings /var/lib/rustyrig/modems /var/log/rustyrig; do
     install -d -o rustyrig -g rustyrig -m 0770 "$dir"
 done
