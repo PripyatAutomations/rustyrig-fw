@@ -1450,6 +1450,138 @@ static gboolean audio_physical_sink_link(guint rig_index,
    gtk_widget_queue_draw(audio_canvas);
    return TRUE;
 }
+typedef struct {
+   GtkWidget *type,*device,*model,*baud,*tx,*vfos;
+} server_backend_form_t;
+static void backend_form_type_changed(GtkComboBox *combo,gpointer user) {
+   server_backend_form_t *f=user;
+   const char *type=gtk_combo_box_get_active_id(combo);
+   gboolean hardware=type && strcmp(type,"internal");
+   gboolean hamlib=type && (!strcmp(type,"hamlib") ||
+                            !strcmp(type,"hamlib-legacy"));
+   gtk_widget_set_sensitive(f->device,hardware);
+   gtk_widget_set_sensitive(f->model,hardware);
+   gtk_widget_set_sensitive(f->baud,hardware);
+   gtk_widget_set_sensitive(f->tx,hamlib);
+   gtk_entry_set_placeholder_text(GTK_ENTRY(f->model),
+      hamlib?"Hamlib model number (FT-891: 1036)":
+      type && !strcmp(type,"yaesu")?"FT-891 or FT-991A":
+      "No model needed");
+}
+static GtkWidget *backend_form_row(GtkWidget *grid,int n,
+                                    const char *label,GtkWidget *widget) {
+   GtkWidget *caption=gtk_label_new(label);
+   gtk_widget_set_halign(caption,GTK_ALIGN_START);
+   gtk_grid_attach(GTK_GRID(grid),caption,0,n,1,1);
+   gtk_grid_attach(GTK_GRID(grid),widget,1,n,1,1);
+   gtk_widget_set_hexpand(widget,TRUE);
+   return widget;
+}
+static void audio_backend_dialog(const rr_server_audio_rig_view_t *existing) {
+   if(!audio_loaded || !audio_editable || !*audio_profile) { return; }
+   GtkWidget *dialog=gtk_dialog_new_with_buttons(
+      existing?"Configure rig backend":"Add server rig backend",
+      NULL,GTK_DIALOG_MODAL,
+      "_Cancel",GTK_RESPONSE_CANCEL,"_Save",GTK_RESPONSE_ACCEPT,NULL);
+   GtkWidget *area=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   GtkWidget *notice=gtk_label_new(
+      "Backend settings are stored on the server. Changes take effect "
+      "after restarting rrserver; no live PTT/CAT hardware is altered.");
+   gtk_label_set_line_wrap(GTK_LABEL(notice),TRUE);
+   gtk_box_pack_start(GTK_BOX(area),notice,FALSE,FALSE,6);
+   GtkWidget *grid=gtk_grid_new();
+   gtk_grid_set_row_spacing(GTK_GRID(grid),6);
+   gtk_grid_set_column_spacing(GTK_GRID(grid),8);
+   gtk_box_pack_start(GTK_BOX(area),grid,FALSE,FALSE,6);
+   GtkWidget *alias=backend_form_row(grid,0,"Rig alias",
+      gtk_entry_new());
+   gtk_entry_set_text(GTK_ENTRY(alias),existing?existing->alias:"rig1");
+   gtk_widget_set_sensitive(alias,!existing);
+   server_backend_form_t form={0};
+   form.type=backend_form_row(grid,1,"Backend",gtk_combo_box_text_new());
+   const char *types[]={"internal","hamlib","hamlib-legacy","yaesu"};
+   for(guint i=0;i<G_N_ELEMENTS(types);i++) {
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(form.type),
+                                 types[i],types[i]);
+   }
+   const char *current=existing?existing->backend_type:"internal";
+   if(!gtk_combo_box_set_active_id(GTK_COMBO_BOX(form.type),current)) {
+      gtk_combo_box_set_active(GTK_COMBO_BOX(form.type),0);
+   }
+   form.device=backend_form_row(grid,2,"CAT device / endpoint",gtk_entry_new());
+   gtk_entry_set_text(GTK_ENTRY(form.device),
+      existing?existing->backend_device:"/dev/ttyUSB0");
+   form.model=backend_form_row(grid,3,"Model",gtk_entry_new());
+   gtk_entry_set_text(GTK_ENTRY(form.model),
+      existing?existing->backend_model:"1036");
+   form.baud=backend_form_row(grid,4,"Baud",gtk_combo_box_text_new_with_entry());
+   const char *rates[]={"4800","9600","19200","38400","57600","115200"};
+   for(guint i=0;i<G_N_ELEMENTS(rates);i++) {
+      gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(form.baud),rates[i]);
+   }
+   GtkWidget *baud_entry=gtk_bin_get_child(GTK_BIN(form.baud));
+   gtk_entry_set_text(GTK_ENTRY(baud_entry),
+      existing?existing->backend_baud:"38400");
+   form.vfos=backend_form_row(grid,5,"VFOs",gtk_entry_new());
+   gtk_entry_set_text(GTK_ENTRY(form.vfos),
+      existing?existing->backend_vfos:"A B");
+   form.tx=backend_form_row(grid,6,"Enable Hamlib TX",gtk_check_button_new());
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(form.tx),
+      existing && existing->backend_tx_enabled);
+   g_signal_connect(form.type,"changed",
+      G_CALLBACK(backend_form_type_changed),&form);
+   backend_form_type_changed(GTK_COMBO_BOX(form.type),&form);
+   gtk_widget_show_all(dialog);
+   while(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
+      const char *kind=gtk_combo_box_get_active_id(GTK_COMBO_BOX(form.type));
+      const char *rig_alias=gtk_entry_get_text(GTK_ENTRY(alias));
+      const char *device=gtk_entry_get_text(GTK_ENTRY(form.device));
+      const char *model=gtk_entry_get_text(GTK_ENTRY(form.model));
+      const char *baud=gtk_entry_get_text(GTK_ENTRY(baud_entry));
+      const char *vfos=gtk_entry_get_text(GTK_ENTRY(form.vfos));
+      if(!kind || !*rig_alias || !*vfos) {
+         gtk_label_set_text(GTK_LABEL(notice),
+            "Rig alias, backend, and VFO list are required.");
+         continue;
+      }
+      GKeyFile *kf=g_key_file_new();
+      g_key_file_set_string(kf,"backend","alias",rig_alias);
+      g_key_file_set_string(kf,"backend","type",kind);
+      g_key_file_set_string(kf,"backend","device",device);
+      g_key_file_set_string(kf,"backend","model",model);
+      g_key_file_set_string(kf,"backend","baud",baud);
+      g_key_file_set_string(kf,"backend","vfos",vfos);
+      g_key_file_set_string(kf,"backend","tx_enabled",
+         gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(form.tx))?
+         "true":"false");
+      gchar *data=g_key_file_to_data(kf,NULL,NULL);
+      g_key_file_unref(kf);
+      gboolean sent=data && gtk_admin_command_event(audio_status,audio_profile,
+         "rig-backend-stage",data,NULL,NULL);
+      g_free(data);
+      if(sent && audio_status) {
+         gtk_label_set_text(GTK_LABEL(audio_status),
+            "Backend settings sent to server. Restart rrserver to apply.");
+      }
+      if(!sent) {
+         gtk_label_set_text(GTK_LABEL(notice),
+            "Unable to send backend settings to the selected server.");
+         continue;
+      }
+      break;
+   }
+   gtk_widget_destroy(dialog);
+}
+static void audio_menu_backend(GtkMenuItem *item,gpointer user) {
+   (void)user;
+   guint index=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"rig"))-1;
+   if(!audio_rigs || index>=audio_rigs->len) { return; }
+   audio_backend_dialog(g_ptr_array_index(audio_rigs,index));
+}
+static void audio_add_backend(GtkButton *button,gpointer user) {
+   (void)button;(void)user;
+   audio_backend_dialog(NULL);
+}
 static void audio_menu_device(GtkMenuItem *item,gpointer user) {
    (void)user;
    guint rig_index=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"rig"))-1;
@@ -1563,6 +1695,10 @@ static void audio_block_menu(GdkEventButton *event,guint rig_index,guint slot) {
       gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
    }
    if(slot==SB_RIG) {
+      GtkWidget *backend=gtk_menu_item_new_with_label("Configure backend…");
+      audio_menu_item_data(backend,rig_index,slot);
+      g_signal_connect(backend,"activate",G_CALLBACK(audio_menu_backend),NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),backend);
       GtkWidget *input=gtk_menu_item_new_with_label(
          "Assign backend RX sound device…");
       audio_menu_item_data(input,rig_index,SB_CAPTURE);
@@ -2725,6 +2861,10 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_widget_set_tooltip_text(refresh,"Reload this server's live PCM graph");
    GtkWidget *devices=gtk_button_new_with_label("Devices");
    gtk_widget_set_tooltip_text(devices,"Discover the server's Pulse/PipeWire devices");
+   GtkWidget *add_backend=gtk_button_new_with_label("+ Rig");
+   gtk_widget_set_tooltip_text(add_backend,
+      "Provision another server rig backend (applies after server restart)");
+   g_signal_connect(add_backend,"clicked",G_CALLBACK(audio_add_backend),NULL);
    GtkWidget *add_sink=gtk_button_new_with_label("+ Sound Card");
    gtk_widget_set_tooltip_text(add_sink,
       "Add an independent physical output device with discrete speaker pins");
@@ -2739,6 +2879,7 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_box_pack_start(GTK_BOX(toolbar),settings,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),refresh,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),devices,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(toolbar),add_backend,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),add_sink,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),audio_save_button,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),advanced,FALSE,FALSE,0);
@@ -2854,6 +2995,14 @@ gboolean gtk_server_routing_result(const char *table,const char *action,
    }
    if(!g_strcmp0(table,"server-audio-routing")) {
       if(!g_strcmp0(action,"snapshot")) { return audio_result(row,profile); }
+      if(!g_strcmp0(action,"backend-staged") && row &&
+         !g_strcmp0(profile,audio_profile)) {
+         if(audio_status) {
+            gtk_label_set_text(GTK_LABEL(audio_status),
+               "Backend configuration saved in server SQLite. Restart rrserver to apply.");
+         }
+         return TRUE;
+      }
       if(g_strcmp0(profile,audio_profile) ||
          g_strcmp0(selected(),audio_profile) || !row) { return TRUE; }
       if(!g_strcmp0(action,"rig")) {
