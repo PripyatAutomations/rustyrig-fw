@@ -64,6 +64,7 @@ void rrserver_script_shutdown(void);
 #include <rrserver/acl.h>
 #include <rrserver/media.direct.h>
 #include <rrserver/media.h>
+#include <rrserver/sdr.local.h>
 #include <rrserver/relay.h>
 #include <rrserver/maintenance.h>
 
@@ -1005,6 +1006,10 @@ int main(int argc, char **argv) {
     * Authorized clients can inspect/reconfigure a headless server even if
     * no capture device or DSP worker is available yet. */
    rrserver_media_audio_routing_init();
+   if(!rrserver_sdr_local_init()) {
+      Log(LOG_WARN,"sdr.local",
+          "Local SDR supervisor unavailable; USB receiver configuration disabled");
+   }
 
    // Network connectivity
    show_network_info();
@@ -1091,6 +1096,7 @@ int main(int argc, char **argv) {
       extern void rrserver_objects_poll(void);
       rr_backend_drain_all();
       rrserver_bridges_poll();
+      rrserver_sdr_local_poll();
       rrserver_relay_poll();
       rrserver_objects_poll();
       event_emit("server.poll", NULL, NULL);
@@ -1140,6 +1146,8 @@ int main(int argc, char **argv) {
    }
 
    rrserver_bridges_stop();
+   /* Stop SDR PCM producers before freeing their downstream audio graph. */
+   rrserver_sdr_local_fini();
    /* Shut down capture before stopping its audio consumer. No mixer worker
     * may call serial or media sinks after their cleanup begins. */
    if (fwdsp_ready) {
