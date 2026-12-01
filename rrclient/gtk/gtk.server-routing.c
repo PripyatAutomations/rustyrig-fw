@@ -762,17 +762,11 @@ static void server_audio_view_build(server_audio_view_t *v) {
          const server_block_spec_t *spec=&server_specs[slot];
          double x,y;
          audio_block_position(i,slot,&x,&y);
-         if(slot==SB_RIG) {
-            v->ids[n]=g_strdup_printf("%s.backend",rig->alias);
-         } else if(slot==SB_CAPTURE || slot==SB_PLAYBACK) {
-            v->ids[n]=g_strdup_printf("%s.%s",rig->alias,spec->name);
-         } else if(slot==SB_NET_RX || slot==SB_NET_TX) {
-            /* Logical graph endpoint IDs intentionally differ: one fwdsp
-             * transport implementation supplies separate RX and TX ports. */
-            v->ids[n]=g_strdup_printf("%s.%s",rig->alias,spec->name);
-         } else {
-            v->ids[n]=g_strdup_printf("%s.%s",rig->alias,spec->name);
-         }
+         /* Only the backend control node has a special suffix. All other
+          * per-rig blocks use their spec name; physical sinks are separate. */
+         v->ids[n]=slot==SB_RIG?
+            g_strdup_printf("%s.backend",rig->alias):
+            g_strdup_printf("%s.%s",rig->alias,spec->name);
          if(slot==SB_GAIN_CODEC || slot==SB_GAIN_SERIAL) {
             v->details[n]=g_strdup_printf("%u%% · server mixer",
                slot==SB_GAIN_CODEC?state.remote_gain_percent:
@@ -837,8 +831,6 @@ static void server_audio_view_build(server_audio_view_t *v) {
             .title=v->ids[n],
             /* Internal UUIDs stay in v->ids; the canvas needs concise labels. */
             .subtitle=slot==SB_RIG?rig->backend_type:
-                      (slot==SB_CAPTURE || slot==SB_PLAYBACK)?
-                         rig->alias:
                       slot==SB_NET_RX?"server → listeners":
                       slot==SB_NET_TX?"authorized talker → rig":
                       spec->name,
