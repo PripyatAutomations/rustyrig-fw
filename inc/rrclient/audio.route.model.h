@@ -18,6 +18,9 @@ typedef struct {
    /* Final 16 kHz modem input cable after the shared modem gain/bus.
     * This is distinct from the RX and decoded talker inputs to that bus. */
    bool modem_input_enabled;
+   /* Authorized talker PTT -> backend control cable. A disconnected cable
+    * can inhibit key-down; it can never originate a key-down request. */
+   bool ptt_control_enabled;
    /* The two 16-kHz producers (rig capture and decoded transport) may
     * independently fan out to network, serial and hardware playback.
     * Capture monitor feeds the physical playback bus without keying PTT. */
@@ -57,7 +60,7 @@ bool rr_audio_route_matrix_connected(const rr_audio_route_matrix_t *plan,
 /* Version-5 development routing: one executable policy per rig plus
  * independent physical sound-card nodes and per-channel PCM cables. */
 #define RR_AUDIO_ROUTE_MAX_RIGS 128u
-#define RR_AUDIO_ROUTE_RIG_BLOCKS 14u
+#define RR_AUDIO_ROUTE_RIG_BLOCKS 15u
 typedef struct {
    char uuid[64];
    /* Empty inherits the rig's configured device; "default" selects
