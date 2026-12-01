@@ -386,6 +386,24 @@ bool rrserver_audio_routing_devices_changed(const char *snapshot) {
    bool changed=false;
    if(valid) {
       g_mutex_lock(&route_lock);
+      /* A graph-owned sink is a physical endpoint. Detect additions,
+       * deletions and layout/rate changes as device reconfiguration;
+       * dragging a node is only a visual edit. */
+      const unsigned old_count=route_doc?route_doc->sink_count:0;
+      if(old_count!=next->sink_count) {
+         changed=true;
+      } else {
+         for(unsigned i=0;i<next->sink_count;i++) {
+            const rr_audio_route_sink_node_t *before=&route_doc->sinks[i];
+            const rr_audio_route_sink_node_t *after=&next->sinks[i];
+            if(strcmp(before->name,after->name) ||
+               before->sample_rate_hz!=after->sample_rate_hz ||
+               before->channels!=after->channels) {
+               changed=true;
+               break;
+            }
+         }
+      }
       if(route_doc) {
          for(unsigned i=0;i<route_doc->rig_count && !changed;i++) {
             const char *uuid=route_doc->rigs[i].uuid;
