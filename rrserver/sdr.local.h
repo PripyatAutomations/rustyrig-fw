@@ -17,4 +17,6 @@ void rrserver_sdr_local_fini(void);
 bool rrserver_sdr_local_configure(const struct rr_server_sdr_config *config,
    char *error, unsigned error_length);
 void rrserver_sdr_local_foreach(rrserver_sdr_visit_fn visit,void *user);
+/* Permanently (or for this process in RAM mode) remove the worker config. */
+bool rrserver_sdr_local_remove(const char *name);
 #endif
