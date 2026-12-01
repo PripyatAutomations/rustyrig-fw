@@ -218,7 +218,7 @@ static bool read_hz(const char *text,uint32_t *out) {
 }
 bool rrclient_sdr_local_cli(int argc,char **args) {
    const char *action=argc>1?args[1]:"status";
-   if(!g_ascii_strcasecmp(action,"status") && argc==2) {
+   if(!g_ascii_strcasecmp(action,"status") && argc<=2) {
       ui_print(ui_active_window_name(),
          "Local RTL-SDR: %s, serial %s, source %s",
          local.tuned?"receiving":local.pid>0?"connecting":"offline",
