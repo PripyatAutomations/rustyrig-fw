@@ -379,6 +379,33 @@ bool rr_backend_init(void) {
    return false;
 }
 
+/* Existing Hamlib instances keep their stable rig/VFO identities and
+ * media graph. Only their serialized backend worker and rrhamlib child are
+ * recycled. Halt the rig first: key-down requests are rejected while the
+ * worker queue drains and physical PTT is released. */
+bool rr_backend_restart_hamlib(const char *alias) {
+   if(!alias || !*alias || !rig.rigs) { return false; }
+   rr_server_rig_t *radio=rr_rig_registry_find_alias(rig.rigs,alias);
+   rr_backend_t *backend=radio?rr_server_rig_backend(radio):NULL;
+   if(!backend || !backend->type || !backend->type->name ||
+      strcmp(backend->type->name,"hamlib") || !backend->worker ||
+      rr_rig_halted(radio)) {
+      return false;
+   }
+   rr_rig_set_halted(radio,true);
+   rr_backend_worker_stop(backend);
+   if(!rr_rig_config_refresh_alias(alias)) {
+      Log(LOG_CRIT,"backend","Rig %s: backend config refresh failed; TX remains halted",alias);
+      return false;
+   }
+   if(rr_backend_worker_start(backend,rr_backend_publish_worker)) {
+      Log(LOG_CRIT,"backend","Rig %s: Hamlib worker restart failed; TX remains halted",alias);
+      return false;
+   }
+   rr_rig_set_halted(radio,false);
+   Log(LOG_AUDIT,"backend","Rig %s: isolated Hamlib worker recreated from updated config; PTT lease reset",alias);
+   return true;
+}
 bool rr_backend_fini(void) {
    event_off("backend.shutdown.request", rr_backend_shutdown_request, NULL);
    rig.ptt_rig = NULL;
