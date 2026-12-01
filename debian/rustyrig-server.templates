@@ -41,9 +41,10 @@ Type: multiselect
 Choices-C: dialout, audio, video, plugdev
 Choices: dialout — serial CAT/PTT/USB-serial ports, audio — direct ALSA sound cards, video — video capture devices, plugdev — USB SDR and other udev-authorized devices
 Default: dialout, audio, video, plugdev
-Description: System hardware groups to grant to the rustyrig service account:
- Select which hardware permissions the RustyRig service account needs.
- Each checkbox describes its group and intended devices.
+Description: Hardware access groups for rrserver (not the client):
+ These permissions are for the rustyrig system account running rrserver,
+ not the interactive rrclient application or your login user.
+ Each checkbox describes the group and hardware access it provides.
  .
  These groups can grant direct access to physical hardware. Only groups
  that already exist on this machine are used; actual permissions also
