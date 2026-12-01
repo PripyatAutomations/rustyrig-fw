@@ -48,8 +48,10 @@ bool rrsdr_owner_tune(rrsdr_owner *o,unsigned slot,uint32_t hz,const char *mode)
    pthread_mutex_lock(&o->lock);
    bool ok=o->slices[slot] &&
       rrsdr_iq_graph_connected(&o->graph,slot) &&
-      rrsdr_iq_graph_vfo_set(&o->graph,slot,hz) &&
       rrsdr_slice_tune(o->slices[slot],(int64_t)hz-o->center,mode);
+   if(ok) {
+      ok=rrsdr_iq_graph_vfo_set(&o->graph,slot,hz);
+   }
    pthread_mutex_unlock(&o->lock);
    return ok;
 }
