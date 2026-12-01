@@ -760,11 +760,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
          if(slot==SB_RIG) {
             v->ids[n]=g_strdup_printf("%s.backend",rig->alias);
          } else if(slot==SB_CAPTURE || slot==SB_PLAYBACK) {
-            char endpoint[128];
-            if(rr_audio_route_device_id(rig->id,slot==SB_CAPTURE,
-                                        endpoint,sizeof(endpoint))) {
-               v->ids[n]=g_strdup_printf("%s.%s",rig->alias,spec->name);
-            }
+            v->ids[n]=g_strdup_printf("%s.%s",rig->alias,spec->name);
          } else if(slot==SB_NET_RX || slot==SB_NET_TX) {
             /* Logical graph endpoint IDs intentionally differ: one fwdsp
              * transport implementation supplies separate RX and TX ports. */
