@@ -163,8 +163,8 @@ static void drag_authorized_ptt(gboolean disconnect) {
    release.type=GDK_BUTTON_RELEASE;
    release.button=GDK_BUTTON_PRIMARY;
    release.state=disconnect?GDK_CONTROL_MASK:0;
-   release.x=(dx+14.4)*audio_zoom;
-   release.y=(dy+19.)*audio_zoom;
+   release.x=dx*audio_zoom;
+   release.y=(dy+55.)*audio_zoom;
    assert(audio_canvas_release(audio_canvas,&release,NULL));
    assert(audio_drag_source<0 && audio_drag_target<0 &&
           audio_drag_node<0);
@@ -515,6 +515,10 @@ int main(void) {
    assert(view.nodes[SB_RIG].port_count==
           rr_audio_route_rig_control_port_count());
    assert(!strcmp(view.nodes[SB_RIG].ports[0].name,"PTT"));
+   assert(view.nodes[SB_RIG].ports[0].x==0.);
+   assert(view.nodes[SB_RIG].ports[0].y==55.);
+   assert(view.nodes[SB_RIG].ports[1].x==RR_GTK_GRAPH_NODE_W);
+   assert(view.nodes[SB_RIG].ports[1].y>=55.);
    assert(!strcmp(view.nodes[SB_RIG].ports[1].name,"COS"));
    assert(view.nodes[SB_RIG].ports[0].signal==
           RR_GTK_GRAPH_SIGNAL_BOOLEAN);
@@ -530,8 +534,8 @@ int main(void) {
    GdkEventButton ptt_click={0};
    ptt_click.type=GDK_BUTTON_PRESS;
    ptt_click.button=GDK_BUTTON_PRIMARY;
-   ptt_click.x=(view.nodes[SB_RIG].x+14.4)*audio_zoom;
-   ptt_click.y=(view.nodes[SB_RIG].y+19.)*audio_zoom;
+   ptt_click.x=view.nodes[SB_RIG].x*audio_zoom;
+   ptt_click.y=(view.nodes[SB_RIG].y+55.)*audio_zoom;
    const gboolean ptt_before=audio_rig_state(
       ((rr_server_audio_rig_view_t *)g_ptr_array_index(audio_rigs,0))->id)
       .ptt_control_enabled;
