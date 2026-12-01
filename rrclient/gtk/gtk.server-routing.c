@@ -212,7 +212,7 @@ static gboolean audio_sdr_inventory(const char *action,dict *row,
 }
 typedef struct {
    char id[128],name[96],rig_uuid[64];
-   gboolean online,pcm_output;
+   gboolean online,pcm_output,is_sdr;
 } rr_server_audio_modem_view_t;
 #define RR_SERVER_AUDIO_MODEMS_MAX 64u
 static GPtrArray *audio_modems;
@@ -296,6 +296,7 @@ static void audio_modem_update(dict *row) {
       rr_server_audio_modem_view_t *item=g_ptr_array_index(audio_modems,i);
       if(!strcmp(item->id,id) && !strcmp(item->rig_uuid,rig_uuid)) {
          item->online=!strcmp(dict_get(row,"online","false"),"true");
+         item->is_sdr=!strcmp(dict_get(row,"kind",""),"sdr-source");
          item->pcm_output=!strcmp(
             dict_get(row,"pcm_output_available","false"),"true");
          return;
@@ -308,6 +309,7 @@ static void audio_modem_update(dict *row) {
    g_strlcpy(item->name,name,sizeof(item->name));
    g_strlcpy(item->rig_uuid,rig_uuid,sizeof(item->rig_uuid));
    item->online=!strcmp(dict_get(row,"online","false"),"true");
+   item->is_sdr=!strcmp(dict_get(row,"kind",""),"sdr-source");
    item->pcm_output=!strcmp(
       dict_get(row,"pcm_output_available","false"),"true");
    g_ptr_array_add(audio_modems,item);
@@ -1146,27 +1148,38 @@ static void server_audio_view_build(server_audio_view_t *v) {
       const gboolean known=audio_modem_position(i,&x,&y,&rig_index);
       const rr_server_audio_rig_view_t *owner=known?
          g_ptr_array_index(audio_rigs,rig_index):NULL;
-      v->ids[n]=g_strdup_printf("%s.modem.%s",
-         owner?owner->alias:"unknown",modem->name);
+      v->ids[n]=modem->is_sdr?
+         g_strdup_printf("%s.%s",owner?owner->alias:"unknown",modem->name):
+         g_strdup_printf("%s.modem.%s",
+            owner?owner->alias:"unknown",modem->name);
       v->details[n]=g_strdup_printf(
          "%s · 16 kHz PCM · %s · worker %s",
          modem->online?"Online":"Offline",
          modem->pcm_output?"output available":"no output",
          modem->id);
-      pins[0]=(rr_gtk_graph_port_t){
-         .name="PCM_IN",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-         .output=FALSE,.x=14.4,.y=56.
-      };
-      pins[1]=(rr_gtk_graph_port_t){
-         .name="PCM_OUT",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-         .output=TRUE,.x=145.6,.y=56.
-      };
+      if(modem->is_sdr) {
+         pins[0]=(rr_gtk_graph_port_t){
+            .name="PCM_OUT",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+            .output=TRUE,.x=145.6,.y=56.
+         };
+      } else {
+         pins[0]=(rr_gtk_graph_port_t){
+            .name="PCM_IN",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+            .output=FALSE,.x=14.4,.y=56.
+         };
+         pins[1]=(rr_gtk_graph_port_t){
+            .name="PCM_OUT",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+            .output=TRUE,.x=145.6,.y=56.
+         };
+      }
       *node=(rr_gtk_graph_node_t){
-         .x=x,.y=y,.title=v->ids[n],.subtitle="Modem worker",
+         .x=x,.y=y,.title=v->ids[n],
+         .subtitle=modem->is_sdr?"Local RTL-SDR RX":"Modem worker",
          .detail=v->details[n],.shape=RR_GTK_GRAPH_SHAPE_RECT,
-         .io=RR_GTK_GRAPH_IO_BOTH,.fwdsp=TRUE,
+         .io=modem->is_sdr?RR_GTK_GRAPH_IO_SOURCE:RR_GTK_GRAPH_IO_BOTH,
+         .fwdsp=!modem->is_sdr,
          .hidden=!known,.stale=!modem->online,
-         .ports=pins,.port_count=2
+         .ports=pins,.port_count=modem->is_sdr?1u:2u
       };
       if(!known || !modem->online) { continue; }
       const rr_server_audio_rig_view_t *rig=
@@ -1175,7 +1188,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
       bool modem_network=false,modem_playback=false;
       rr_audio_route_document_modem_state(audio_document,rig->id,
          modem->name,&modem_network,&modem_playback);
-      if(state.modem_input_enabled) {
+      if(!modem->is_sdr && state.modem_input_enabled) {
          v->edges[v->edge_count++]=(rr_gtk_graph_edge_t){
             .from=rig_index*SB_COUNT+SB_GAIN_SERIAL,.to=n,
             .kind=RR_GTK_GRAPH_NORMAL
@@ -2083,7 +2096,9 @@ static gboolean audio_wire_disconnect(const server_audio_view_t *v,
       guint owner=0;
       double mx,my;
       if(audio_modem_position(edge->to-fixed,&mx,&my,&owner) &&
-         owner==edge->from/SB_COUNT) {
+         owner==edge->from/SB_COUNT &&
+         !((rr_server_audio_modem_view_t *)g_ptr_array_index(
+            audio_modems,edge->to-fixed))->is_sdr) {
          return audio_link_edit(owner,SB_GAIN_SERIAL,SB_SERIAL,FALSE);
       }
    }
