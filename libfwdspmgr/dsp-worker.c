@@ -38,8 +38,15 @@ rr_dsp_worker_ports_t rr_dsp_worker_modem_ports(void) {
 }
 
 static void child_reap(GPid pid, gint status, gpointer user) {
-   (void)status;
    (void)user;
+   GError *error=NULL;
+   if(!g_spawn_check_wait_status(status,&error)) {
+      g_warning("DSP subprocess pid=%ld exited abnormally: %s",
+         (long)pid,error?error->message:"unknown status");
+      g_clear_error(&error);
+   } else {
+      g_message("DSP subprocess pid=%ld exited", (long)pid);
+   }
    g_spawn_close_pid(pid);
 }
 
@@ -170,6 +177,8 @@ bool rr_dsp_worker_spawn_ports(rr_dsp_worker_t *w, const char *command, const rr
    nonblock(w->rx_pcm_fd);
    nonblock(w->tx_pcm_fd);
    g_child_watch_add(pid, child_reap, NULL);
+   g_message("DSP subprocess started pid=%ld executable=%s",
+      (long)pid,argv[0]);
    g_strfreev(argv);
 
    return true;
