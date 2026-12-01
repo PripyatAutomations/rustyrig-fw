@@ -265,7 +265,6 @@ static gboolean routing_marks_release_event(GdkEventButton *e) {
 static void routing_select_all_blocks(void);
 static void routing_graph_clear_selection(void);
 static gboolean routing_marks_key(GtkWidget *w, GdkEventKey *e, gpointer unused) {
-   if(!routing_annotation_tools_visible) { return FALSE; }
    (void)w;
    (void)unused;
    if ((e->state & GDK_CONTROL_MASK) &&
@@ -278,8 +277,8 @@ static gboolean routing_marks_key(GtkWidget *w, GdkEventKey *e, gpointer unused)
       graph_canvas_update_size();
       return TRUE;
    }
-   if (!routing_marks) {
-      return FALSE;
+   if (!routing_annotation_tools_visible || !routing_marks) {
+      return FALSE; /* Other graph shortcuts still work when annotations lock. */
    }
    gboolean ctrl = !!(e->state & GDK_CONTROL_MASK);
    gboolean handled = FALSE;
