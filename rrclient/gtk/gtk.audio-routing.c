@@ -509,11 +509,18 @@ static void routing_marquee_end(void);
 /* Shared RustyUI pointer controller; GTK owns only its viewport adapter. */
 static rrui_patch_view_t routing_patch_view;
 static rrui_patch_drag_t routing_patch_drag;
+static void routing_graph_bounds(double *width,double *height);
 static void routing_shared_pan_begin(GdkEventButton *event) {
+   double width=0.,height=0.;
+   routing_graph_bounds(&width,&height);
    rrui_patch_view_init(&routing_patch_view);
-   rrui_patch_view_resize(&routing_patch_view,1000000.,1000000.,0.,0.);
+   routing_patch_view.zoom=MAX(.1,graph_scale);
+   rrui_patch_view_resize(&routing_patch_view,width+220.,height+220.,
+      graph_canvas?gtk_widget_get_allocated_width(graph_canvas):0.,
+      graph_canvas?gtk_widget_get_allocated_height(graph_canvas):0.);
    routing_patch_view.x=-graph_pan_x;
    routing_patch_view.y=-graph_pan_y;
+   rrui_patch_view_clamp(&routing_patch_view);
    rrui_patch_pointer_down(&routing_patch_drag,&routing_patch_view,
       event->button,(event->state&GDK_MOD1_MASK)!=0,false,
       RRUI_PATCH_EMPTY,event->x,event->y);
