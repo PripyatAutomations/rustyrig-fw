@@ -1,9 +1,13 @@
 rustyrig-fw (1.0.6) testing; urgency=medium
 
-  * Let Srv Routing configure a known RTL-SDR USB serial when automatic
-    server discovery returns no devices; surface enumeration errors in the
-    GTK editor and clarify that server integration currently creates one
-    demodulated RX slice per configured USB receiver.
+  * Publish local RTL-SDRs and PulseAudio/PipeWire cards, sources and
+    sinks as node-owned resources in the signed global catalog. Scan USB
+    hardware at startup, watch Linux USB/sound hotplug and PulseAudio device
+    subscriptions, and offer a manual Scan RTL-SDRs button. The server Add
+    chooser uses detected catalog hardware only, not typed USB serials.
+  * Fix Srv Routing HQ TX mixer to primary playback cabling: paired L/R pins
+    and edges, correct connection validation even with legacy audio.sink=none,
+    and consistent rig.device.rx.hq / rig.device.tx.hq endpoint names.
   * Keep rrhamlib IPC/watchdog heartbeat servicing independent from slow
     Hamlib CAT calls. Add serialized CAT worker, longer bounded RX-only
     poll timeout, operation-specific diagnostics and slow-CAT regression.
