@@ -74,6 +74,8 @@ typedef struct {
    rr_gtk_graph_edge_kind_t kind;
    rr_gtk_graph_pin_t src_pin, dst_pin;
    guint8 control_pin; /* RR_GTK_GRAPH_NUMBER: oscillator property input 0..2 */
+   gboolean exact_ports; /* Explicit physical PCM port indexes, not stereo defaults */
+   guint16 from_port,to_port;
 } rr_gtk_graph_edge_t;
 #define RR_GTK_GRAPH_NODE_W 160
 #define RR_GTK_GRAPH_NODE_H 112
