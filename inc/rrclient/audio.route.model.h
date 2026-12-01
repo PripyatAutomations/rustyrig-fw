@@ -96,6 +96,10 @@ char *rr_audio_route_card_profile_key(const char *card_name);
 typedef struct {
    char rig_uuid[64],name[96];
    bool network,playback;
+   /* Position-only entries continue inheriting the rig's live PCM policy. */
+   bool inherit_routing;
+   double x,y;
+   bool placed;
 } rr_audio_route_modem_t;
 /* Independent physical output nodes in the server/client routing document.
  * A node is a selected Pulse/PipeWire sink, not a transport or rig.
