@@ -46,6 +46,37 @@ gboolean rr_gtk_graph_hit(const rr_gtk_graph_node_t *nodes,guint count,
    }
    return FALSE;
 }
+/* The standalone UI fixture has no live client database. Keep settings
+ * isolated in memory while retaining the real routing editor behavior. */
+static GHashTable *test_settings;
+char *rrclient_database_setting_get(const char *key) {
+   return test_settings ? g_strdup(g_hash_table_lookup(test_settings,key)) : NULL;
+}
+bool rrclient_database_setting_set(const char *key,const char *value) {
+   if(!test_settings) {
+      test_settings=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
+   }
+   if(!key || !value) { return false; }
+   g_hash_table_replace(test_settings,g_strdup(key),g_strdup(value));
+   return true;
+}
+/* These GTK menu constructors are deliberately equivalent to the shared
+ * graph helpers; this isolated fixture already stubs drawing/hit-testing. */
+GtkWidget *rr_gtk_graph_menu_category(GtkWidget *parent,const char *label) {
+   GtkWidget *item=gtk_menu_item_new_with_label(label);
+   GtkWidget *submenu=gtk_menu_new();
+   gtk_menu_item_set_submenu(GTK_MENU_ITEM(item),submenu);
+   gtk_menu_shell_append(GTK_MENU_SHELL(parent),item);
+   return submenu;
+}
+GtkWidget *rr_gtk_graph_menu_item(GtkWidget *parent,const char *label,
+                                   GCallback callback,gpointer user) {
+   GtkWidget *item=gtk_menu_item_new_with_label(label);
+   if(callback) { g_signal_connect(item,"activate",callback,user); }
+   gtk_menu_shell_append(GTK_MENU_SHELL(parent),item);
+   return item;
+}
+
 static gboolean allow_confirmation=TRUE;
 static gboolean test_confirm(GtkWindow *parent,const rrui_confirm_spec_t *spec) {
    (void)parent;
