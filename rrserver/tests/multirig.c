@@ -389,7 +389,9 @@ int main(void) {
 
    /* Full configuration startup: two instances of one backend receive only their scoped values and an explicit default selection. */
    dict_add(cfg, "station.name", "test-node");
-   masterdb = (sqlite3 *) 1;    // Identity helper mock handle, never dereferenced.
+   /* The runtime config layer now queries SQLite for optional rig
+    * overrides. Keep identity helpers mocked, but use a real memory DB. */
+   assert(sqlite3_open(":memory:",&masterdb)==SQLITE_OK);
    dict_add(cfg, "rig.instances", "first second");
    dict_add(cfg, "rig.default", "second");
    dict_add(cfg, "rig:first.backend", "fake");
@@ -468,6 +470,7 @@ int main(void) {
    assert(rr_backend_init());
    assert(!rig.rigs && !rig.default_cat && live_backends == 0);
    vfo_identity_failure = false;
+   assert(sqlite3_close(masterdb)==SQLITE_OK);
    masterdb = NULL;
    assert(rr_backend_init());
    assert(!rig.rigs && live_backends == 0);
