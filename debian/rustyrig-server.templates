@@ -38,13 +38,12 @@ Description: Local users to add to the rruser device-access group:
 
 Template: rustyrig-server/hardware-groups
 Type: multiselect
-Choices: dialout, audio, video, plugdev
+Choices-C: dialout, audio, video, plugdev
+Choices: dialout — serial CAT/PTT/USB-serial ports, audio — direct ALSA sound cards, video — video capture devices, plugdev — USB SDR and other udev-authorized devices
 Default: dialout, audio, video, plugdev
 Description: System hardware groups to grant to the rustyrig service account:
- Choose which existing host groups should be assigned to the RustyRig
- server service account. dialout provides serial CAT/PTT device access,
- audio provides direct ALSA sound device access, video may be needed for
- capture hardware, and plugdev is commonly used by USB SDR udev rules.
+ Select which hardware permissions the RustyRig service account needs.
+ Each checkbox describes its group and intended devices.
  .
  These groups can grant direct access to physical hardware. Only groups
  that already exist on this machine are used; actual permissions also
