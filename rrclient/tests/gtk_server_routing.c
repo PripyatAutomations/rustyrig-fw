@@ -394,6 +394,48 @@ int main(void) {
    assert(audio_loaded && audio_editable && audio_revision==3);
    rig_reply("node-a","a1234567-1234-1234-1234-123456789abc","rig0");
    assert(audio_rigs && audio_rigs->len==1);
+   /* A marquee begins only on empty space; selection survives the redraw.
+    * Ctrl+Shift extends the previous selection, just like Client Routing. */
+   server_audio_view_t marquee_view;
+   server_audio_view_build(&marquee_view);
+   assert(marquee_view.count>=2);
+   server_annotations_set_visible(FALSE);
+   memset(audio_selected_nodes,0,sizeof(audio_selected_nodes));
+   double x0=marquee_view.nodes[0].x,y0=marquee_view.nodes[0].y;
+   GdkEventButton marquee_down={0};
+   marquee_down.type=GDK_BUTTON_PRESS;
+   marquee_down.button=GDK_BUTTON_PRIMARY;
+   marquee_down.state=GDK_SHIFT_MASK;
+   marquee_down.x=(x0-8.)*audio_zoom;
+   marquee_down.y=(y0-8.)*audio_zoom;
+   assert(audio_canvas_press(audio_canvas,&marquee_down,NULL));
+   assert(audio_marquee_active);
+   GdkEventMotion marquee_move={0};
+   marquee_move.x=(x0+RR_GTK_GRAPH_NODE_W+8.)*audio_zoom;
+   marquee_move.y=(y0+RR_GTK_GRAPH_NODE_H+8.)*audio_zoom;
+   assert(audio_canvas_motion(audio_canvas,&marquee_move,NULL));
+   assert(audio_selected_nodes[0]);
+   GdkEventButton marquee_up={0};
+   marquee_up.type=GDK_BUTTON_RELEASE;
+   marquee_up.button=GDK_BUTTON_PRIMARY;
+   marquee_up.x=marquee_move.x;
+   marquee_up.y=marquee_move.y;
+   assert(audio_canvas_release(audio_canvas,&marquee_up,NULL));
+   assert(!audio_marquee_active && audio_selected_nodes[0]);
+   /* Shift alone replaces, while Ctrl+Shift preserves the original. */
+   audio_marquee_active=TRUE;
+   audio_marquee_additive=TRUE;
+   memcpy(audio_marquee_base,audio_selected_nodes,sizeof(audio_marquee_base));
+   audio_marquee_x0=marquee_view.nodes[1].x-8.;
+   audio_marquee_y0=marquee_view.nodes[1].y-8.;
+   audio_marquee_x1=marquee_view.nodes[1].x+RR_GTK_GRAPH_NODE_W+8.;
+   audio_marquee_y1=marquee_view.nodes[1].y+RR_GTK_GRAPH_NODE_H+8.;
+   audio_marquee_update();
+   assert(audio_selected_nodes[0] && audio_selected_nodes[1]);
+   audio_marquee_end();
+   memset(audio_selected_nodes,0,sizeof(audio_selected_nodes));
+   server_annotations_set_visible(TRUE);
+   server_audio_view_clear(&marquee_view);
    const rr_server_audio_rig_view_t *backend_rig=
       g_ptr_array_index(audio_rigs,0);
    assert(!strcmp(backend_rig->backend_type,"hamlib"));
