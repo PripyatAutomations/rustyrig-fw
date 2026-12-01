@@ -2656,6 +2656,21 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
             return FALSE;
          }
          if(dx || dy) {
+            /* Constrain the displacement once for the whole selection.
+             * Never squeeze members together at a workspace boundary. */
+            double min_dx=-G_MAXDOUBLE,max_dx=G_MAXDOUBLE;
+            double min_dy=-G_MAXDOUBLE,max_dy=G_MAXDOUBLE;
+            for(guint n=0;n<audio_rigs->len*SB_COUNT;n++) {
+               if(!audio_selected_nodes[n]) { continue; }
+               double bx=0.,by=0.;
+               audio_block_position(n/SB_COUNT,n%SB_COUNT,&bx,&by);
+               min_dx=MAX(min_dx,-bx);
+               min_dy=MAX(min_dy,-by);
+               max_dx=MIN(max_dx,audio_drag_limit_x-bx);
+               max_dy=MIN(max_dy,audio_drag_limit_y-by);
+            }
+            dx=CLAMP(dx,min_dx,max_dx);
+            dy=CLAMP(dy,min_dy,max_dy);
             for(guint n=0;n<audio_rigs->len*SB_COUNT;n++) {
                if(!audio_selected_nodes[n]) { continue; }
                guint target_rig=n/SB_COUNT,target_slot=n%SB_COUNT;
