@@ -212,7 +212,9 @@ static void live_per_rig_routes(void) {
    assert(pos_group);
    char *ykey=strstr(pos_group,"y=");
    assert(ykey);
-   memmove(ykey,ykey+strlen("y=650.25"),strlen(ykey+strlen("y=650.25"))+1);
+   char *next_line=strchr(ykey,'\n');
+   assert(next_line);
+   memmove(ykey,next_line+1,strlen(next_line+1)+1);
    assert(!rr_audio_route_document_parse(missing_y,position_parsed,
                                           error,sizeof(error)));
    g_free(missing_y);
