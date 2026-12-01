@@ -147,6 +147,28 @@ static void drag_wire(guint source,guint destination,gboolean reverse,
    assert(audio_canvas_release(audio_canvas,&release,NULL));
 }
 /* The TX HQ mixer has three ports, with L OUT at y=44 (not 56). */
+/* PTT is an inhibit-only Boolean cable, never a key-down command. */
+static void drag_authorized_ptt(gboolean disconnect) {
+   double sx,sy,dx,dy;
+   audio_block_position(0,SB_AUTH_PTT,&sx,&sy);
+   audio_block_position(0,SB_RIG,&dx,&dy);
+   GdkEventButton press={0};
+   press.type=GDK_BUTTON_PRESS;
+   press.button=GDK_BUTTON_PRIMARY;
+   press.x=(sx+145.6)*audio_zoom;
+   press.y=(sy+56.)*audio_zoom;
+   assert(audio_canvas_press(audio_canvas,&press,NULL));
+   assert(audio_drag_source==SB_AUTH_PTT);
+   GdkEventButton release={0};
+   release.type=GDK_BUTTON_RELEASE;
+   release.button=GDK_BUTTON_PRIMARY;
+   release.state=disconnect?GDK_CONTROL_MASK:0;
+   release.x=(dx+14.4)*audio_zoom;
+   release.y=(dy+19.)*audio_zoom;
+   assert(audio_canvas_release(audio_canvas,&release,NULL));
+   assert(audio_drag_source<0 && audio_drag_target<0 &&
+          audio_drag_node<0);
+}
 static void drag_hq_playback_wire(gboolean remove) {
    double sx,sy,dx,dy;
    audio_block_position(0,SB_TX_HQ,&sx,&sy);
@@ -460,6 +482,11 @@ int main(void) {
       "a1234567-1234-1234-1234-123456789abc");
    assert(rig && rig->state.serial_rx);
    assert(rig->state.modem_input_enabled);
+   assert(rig->state.ptt_control_enabled);
+   drag_authorized_ptt(TRUE);
+   assert(!rig->state.ptt_control_enabled);
+   drag_authorized_ptt(FALSE);
+   assert(rig->state.ptt_control_enabled);
    drag_to_modem_input(TRUE);
    assert(!rig->state.modem_input_enabled);
    drag_to_modem_input(FALSE);
@@ -591,6 +618,7 @@ int main(void) {
    assert(strstr(last_tail,"capture_device=alsa_input.test_rig"));
    assert(strstr(last_tail,"playback_to_device=true"));
    assert(strstr(last_tail,"modem_input_enabled=true"));
+   assert(strstr(last_tail,"ptt_control_enabled=true"));
    assert(strstr(last_tail,"x5="));
    choose("node-b");
    assert(!audio_loaded && audio_rigs->len==0);
