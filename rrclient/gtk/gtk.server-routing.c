@@ -60,6 +60,128 @@ static void audio_sdr_discover(GtkButton *button,gpointer user) {
          "Enumerating RTL-SDR devices on the selected server…");
    }
 }
+/* All hardware fields go to the owning server; the GUI never opens USB
+ * devices or runs rrsdr locally. A saved source becomes a separate RX-only
+ * PCM block on the next graph refresh. */
+static GtkWidget *audio_sdr_form_row(GtkWidget *grid,int n,
+                                    const char *label,GtkWidget *value) {
+   GtkWidget *caption=gtk_label_new(label);
+   gtk_widget_set_halign(caption,GTK_ALIGN_START);
+   gtk_grid_attach(GTK_GRID(grid),caption,0,n,1,1);
+   gtk_grid_attach(GTK_GRID(grid),value,1,n,1,1);
+   gtk_widget_set_hexpand(value,TRUE);
+   return value;
+}
+static void audio_sdr_setup_dialog(void) {
+   guint available=audio_sdr_devices?audio_sdr_devices->len:0;
+   GtkWidget *dialog=gtk_dialog_new_with_buttons(
+      "Add server RTL-SDR receiver",NULL,GTK_DIALOG_MODAL,
+      "_Cancel",GTK_RESPONSE_CANCEL,"_Save receiver",GTK_RESPONSE_ACCEPT,NULL);
+   GtkWidget *box=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   GtkWidget *intro=gtk_label_new(available?
+      "Select the server's USB receiver and connect its 16 kHz RX output "
+      "to a rig's PCM graph. Drag cables from its block after refreshing.":
+      "No USB RTL-SDRs were found on the selected server. "
+      "Check that rrsdr is installed and the device is connected.");
+   gtk_label_set_line_wrap(GTK_LABEL(intro),TRUE);
+   gtk_label_set_xalign(GTK_LABEL(intro),0.);
+   gtk_box_pack_start(GTK_BOX(box),intro,FALSE,FALSE,8);
+   GtkWidget *grid=gtk_grid_new();
+   gtk_grid_set_row_spacing(GTK_GRID(grid),6);
+   gtk_grid_set_column_spacing(GTK_GRID(grid),8);
+   gtk_box_pack_start(GTK_BOX(box),grid,FALSE,FALSE,6);
+   GtkWidget *serial=audio_sdr_form_row(grid,0,"RTL-SDR USB device",
+      gtk_combo_box_text_new());
+   for(guint i=0;i<available;i++) {
+      const server_sdr_device_t *device=
+         g_ptr_array_index(audio_sdr_devices,i);
+      gchar *label=g_strdup_printf("%s · %s (%s)",device->manufacturer,
+         device->product,device->serial);
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(serial),
+         device->serial,label);
+      g_free(label);
+   }
+   if(available) { gtk_combo_box_set_active(GTK_COMBO_BOX(serial),0); }
+   GtkWidget *name=audio_sdr_form_row(grid,1,"Receiver name",
+      gtk_entry_new());
+   gtk_entry_set_text(GTK_ENTRY(name),"rtl0");
+   GtkWidget *rig=audio_sdr_form_row(grid,2,"PCM destination rig",
+      gtk_combo_box_text_new());
+   for(guint i=0;audio_rigs && i<audio_rigs->len;i++) {
+      const rr_server_audio_rig_view_t *item=
+         g_ptr_array_index(audio_rigs,i);
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rig),
+         item->alias,item->alias);
+   }
+   if(audio_rigs && audio_rigs->len) {
+      gtk_combo_box_set_active(GTK_COMBO_BOX(rig),0);
+   }
+   GtkWidget *center=audio_sdr_form_row(grid,3,"Hardware center (Hz)",
+      gtk_entry_new());
+   gtk_entry_set_text(GTK_ENTRY(center),"100000000");
+   GtkWidget *tuned=audio_sdr_form_row(grid,4,"Slice frequency (Hz)",
+      gtk_entry_new());
+   gtk_entry_set_text(GTK_ENTRY(tuned),"100000000");
+   GtkWidget *mode=audio_sdr_form_row(grid,5,"Demodulation",
+      gtk_combo_box_text_new());
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode),"NFM","NFM");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode),"AM","AM");
+   gtk_combo_box_set_active(GTK_COMBO_BOX(mode),0);
+   GtkWidget *ppm=audio_sdr_form_row(grid,6,"PPM correction",
+      gtk_entry_new());
+   gtk_entry_set_text(GTK_ENTRY(ppm),"0");
+   GtkWidget *gain=audio_sdr_form_row(grid,7,
+      "Tuner gain (0.1 dB, -1 = auto)",gtk_entry_new());
+   gtk_entry_set_text(GTK_ENTRY(gain),"-1");
+   GtkWidget *notice=gtk_label_new(
+      "The RTL-SDR worker is RX-only. It cannot enable PTT. "
+      "Configure explicit network/playback PCM cables after the block appears.");
+   gtk_label_set_line_wrap(GTK_LABEL(notice),TRUE);
+   gtk_box_pack_start(GTK_BOX(box),notice,FALSE,FALSE,8);
+   gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog),
+      GTK_RESPONSE_ACCEPT,available>0 && audio_rigs && audio_rigs->len>0 &&
+      audio_editable);
+   gtk_widget_show_all(dialog);
+   while(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
+      const char *selected_serial=gtk_combo_box_get_active_id(
+         GTK_COMBO_BOX(serial));
+      const char *selected_rig=gtk_combo_box_get_active_id(
+         GTK_COMBO_BOX(rig));
+      if(!selected_serial || !selected_rig) {
+         gtk_label_set_text(GTK_LABEL(notice),
+            "Choose an RTL-SDR device and destination rig.");
+         continue;
+      }
+      GKeyFile *file=g_key_file_new();
+      g_key_file_set_string(file,"sdr","name",
+         gtk_entry_get_text(GTK_ENTRY(name)));
+      g_key_file_set_string(file,"sdr","serial",selected_serial);
+      g_key_file_set_string(file,"sdr","rig_alias",selected_rig);
+      g_key_file_set_string(file,"sdr","center_hz",
+         gtk_entry_get_text(GTK_ENTRY(center)));
+      g_key_file_set_string(file,"sdr","tune_hz",
+         gtk_entry_get_text(GTK_ENTRY(tuned)));
+      g_key_file_set_string(file,"sdr","mode",
+         gtk_combo_box_get_active_id(GTK_COMBO_BOX(mode)));
+      g_key_file_set_string(file,"sdr","ppm",
+         gtk_entry_get_text(GTK_ENTRY(ppm)));
+      g_key_file_set_string(file,"sdr","gain",
+         gtk_entry_get_text(GTK_ENTRY(gain)));
+      gchar *payload=g_key_file_to_data(file,NULL,NULL);
+      g_key_file_unref(file);
+      gboolean sent=payload && gtk_admin_command_event(audio_status,
+         audio_profile,"sdr-configure",payload,NULL,NULL);
+      g_free(payload);
+      if(sent) {
+         gtk_label_set_text(GTK_LABEL(audio_status),
+            "RTL-SDR configuration submitted. Refresh routing to see its RX block.");
+         break;
+      }
+      gtk_label_set_text(GTK_LABEL(notice),
+         "Could not submit the SDR configuration to this server.");
+   }
+   gtk_widget_destroy(dialog);
+}
 static gboolean audio_sdr_inventory(const char *action,dict *row,
                                     const char *profile) {
    if(g_strcmp0(profile,audio_profile) ||
@@ -84,40 +206,7 @@ static gboolean audio_sdr_inventory(const char *action,dict *row,
       return TRUE;
    }
    if(!g_strcmp0(action,"end")) {
-      GtkWidget *dialog=gtk_dialog_new_with_buttons(
-         "Server RTL-SDR devices",NULL,GTK_DIALOG_MODAL,
-         "_Close",GTK_RESPONSE_CLOSE,NULL);
-      GtkWidget *box=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
-      guint count=audio_sdr_devices?audio_sdr_devices->len:0;
-      GtkWidget *heading=gtk_label_new(count?
-         "Detected local RTL-SDR hardware (read-only inventory):":
-         "No local RTL-SDR devices were detected on this server.");
-      gtk_label_set_xalign(GTK_LABEL(heading),0.);
-      gtk_box_pack_start(GTK_BOX(box),heading,FALSE,FALSE,8);
-      for(guint i=0;i<count;i++) {
-         const server_sdr_device_t *device=
-            g_ptr_array_index(audio_sdr_devices,i);
-         gchar *description=g_strdup_printf("%s — %s — Serial: %s",
-            device->manufacturer,device->product,device->serial);
-         GtkWidget *label=gtk_label_new(description);
-         gtk_label_set_xalign(GTK_LABEL(label),0.);
-         gtk_label_set_selectable(GTK_LABEL(label),TRUE);
-         gtk_box_pack_start(GTK_BOX(box),label,FALSE,FALSE,3);
-         g_free(description);
-      }
-      GtkWidget *note=gtk_label_new(
-         "Discovery does not start capture or create a receiver. "
-         "Local rrsdr worker provisioning is the next integration step.");
-      gtk_label_set_line_wrap(GTK_LABEL(note),TRUE);
-      gtk_label_set_xalign(GTK_LABEL(note),0.);
-      gtk_box_pack_start(GTK_BOX(box),note,FALSE,FALSE,8);
-      gtk_widget_show_all(dialog);
-      gtk_dialog_run(GTK_DIALOG(dialog));
-      gtk_widget_destroy(dialog);
-      if(audio_status) {
-         gtk_label_set_text(GTK_LABEL(audio_status),
-            "RTL-SDR discovery completed on selected server.");
-      }
+      audio_sdr_setup_dialog();
    }
    return TRUE;
 }
