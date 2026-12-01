@@ -11,6 +11,24 @@ The server—not the client—owns all DSP, PCM worker, routing and authorizatio
 state. Saving a graph **does not** grant PTT, change CAT permissions or permit
 an unauthorized talker to transmit.
 
+## Add menu parity
+
+Srv Routing has the same two entry points as Client Routing: the toolbar
+**Add** button and **right-click on empty canvas → Add**. Both construct
+the same category menu through the shared GTK graph menu helpers. Under
+**Devices** are **Rig…**, **RTL-SDR…**, **Sound Card…**, and
+**PulseAudio / PipeWire Devices…**. Their actions still use server-owned
+configuration/discovery and never open a USB receiver locally. The old
+row of separate `+ Rig`, `RTL-SDRs`, and `+ Sound Card` buttons
+has been removed to leave more room for the graph.
+
+**Shift+drag** from empty canvas selects fully enclosed blocks, while
+**Ctrl+Shift+drag** adds to the existing selection. This includes rig
+blocks, modem/RTL-SDR inventory blocks and physical sound-card nodes;
+rig and sound-card nodes can move together as a group. The server's
+modem/SDR inventory positions are currently derived from its rig layout,
+so selecting them does not yet independently reposition those workers.
+
 ## Canvas navigation
 
 Srv Routing now uses the standard mouse gestures: left-drag empty canvas,
