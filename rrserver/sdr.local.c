@@ -330,13 +330,20 @@ static bool ensure_schema(sqlite3 *db) {
       "ppm INTEGER NOT NULL,gain INTEGER NOT NULL)",
       NULL,NULL,NULL)==SQLITE_OK;
 }
+static bool sdr_count_device(const rrserver_sdr_device_t *device,void *user) {
+   (void)device;
+   ++*(unsigned *)user;
+   return false;
+}
 bool rrserver_sdr_local_init(void) {
    if(initialized) { return true; }
    /* Detect USB hardware at startup, before local mesh catalog publication.
     * A missing dongle is not a server initialization failure. */
    char scan_error[256]={0};
    if(rrserver_sdr_local_devices_rescan(scan_error,sizeof(scan_error))) {
-      Log(LOG_INFO,"sdr.local","Startup RTL-SDR USB discovery completed");
+      unsigned count=0;
+      rrserver_sdr_local_devices_foreach(sdr_count_device,&count,NULL,0);
+      Log(LOG_INFO,"sdr.local","Startup RTL-SDR USB discovery: %u device(s)",count);
    } else {
       Log(LOG_WARN,"sdr.local","Startup RTL-SDR discovery: %s",scan_error);
    }
