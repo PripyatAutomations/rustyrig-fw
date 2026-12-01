@@ -639,6 +639,10 @@ static void server_audio_aux_output(const int16_t *stereo,
                                        size_t frames,void *userdata) {
    rr_server_audio_host_t *host=userdata;
    if(!host || !host->radio || !stereo || frames!=320) { return; }
+   /* The modem is a normal PCM consumer: its final input cable is
+    * independently editable, even when the upstream RX/talker mixer runs. */
+   if(!rrserver_audio_routing_current_rig(
+         rr_server_rig_id(host->radio)).modem_input_enabled) { return; }
    int16_t mono[320];
    for(size_t i=0;i<frames;i++) {
       mono[i]=(int16_t)(((int32_t)stereo[i*2]+stereo[i*2+1])/2);
