@@ -83,6 +83,7 @@ rrserver_objs += events.o		# Our event hooks
 rrserver_objs += events.admin.o
 rrserver_objs += audio.routing.o   # Server-side RX graph routes
 rrserver_objs += sdr.local.o      # Local RTL-SDR worker, persistent config and 16k slice PCM
+rrserver_objs += hardware.watch.o # USB uevents and PipeWire/Pulse device hotplug monitoring
 rrserver_objs += events.quota.o
 rrserver_objs += events.rig.o
 rrserver_objs += events.rooms.o
