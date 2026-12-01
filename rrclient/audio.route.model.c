@@ -405,9 +405,16 @@ bool rr_audio_route_port_at(unsigned index,const rr_audio_route_state_t *state,
 }
 static const char initial[]=
    "[audio-routing]\n"
-   "version=2\n"
+   "version=5\n"
    "rig_rx_remote_rx=true\n"
    "rig_rx_serial_rx=true\n"
+   "capture_to_rx=true\n"
+   "tx_playback=true\n"
+   "talkback_to_codec=true\n"
+   "talkback_to_serial=false\n"
+   "capture_monitor=false\n"
+   "aux_to_transport=false\n"
+   "aux_to_playback=false\n"
    "remote_gain_percent=100\n"
    "serial_gain_percent=100\n";
 
@@ -824,10 +831,6 @@ static bool document_read_state(GKeyFile *file,const char *group,
    gboolean values[G_N_ELEMENTS(bools)];
    int levels[G_N_ELEMENTS(gains)];
    for(unsigned i=0;i<G_N_ELEMENTS(bools);i++) {
-      if(version<4 && i>=4) {
-         values[i]=(i==4); /* v3 talkback always reached the codec */
-         continue;
-      }
       values[i]=g_key_file_get_boolean(file,group,bools[i],&e);
       if(e) { g_clear_error(&e);return false; }
    }
@@ -839,15 +842,13 @@ static bool document_read_state(GKeyFile *file,const char *group,
       }
    }
    bool aux_to_transport=false;
-   if(version>=4 &&
-      g_key_file_has_key(file,group,"aux_to_transport",NULL)) {
+   if(g_key_file_has_key(file,group,"aux_to_transport",NULL)) {
       aux_to_transport=g_key_file_get_boolean(file,group,
                                               "aux_to_transport",&e);
       if(e) { g_clear_error(&e);return false; }
    }
    bool aux_to_playback=false;
-   if(version>=4 &&
-      g_key_file_has_key(file,group,"aux_to_playback",NULL)) {
+   if(g_key_file_has_key(file,group,"aux_to_playback",NULL)) {
       aux_to_playback=g_key_file_get_boolean(file,group,
                                              "aux_to_playback",&e);
       if(e) { g_clear_error(&e);return false; }
@@ -1023,14 +1024,7 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
    if(e) { g_clear_error(&e);goto done; }
    rr_audio_route_document_t *staged=g_new0(rr_audio_route_document_t,1);
    rr_audio_route_document_init(staged);
-   if(version==1 || version==2) {
-      ok=rr_audio_route_parse(text,&staged->defaults,error,error_size);
-      if(ok) {
-         staged->defaults.capture_to_rx=true;
-         staged->defaults.tx_playback=true;
-         staged->defaults.talkback_to_codec=true;
-      }
-   } else if(version==3 || version==4 || version==5) {
+   if(version==5) {
       ok=document_keys_valid(kf,"audio-routing",true) &&
          document_read_state(kf,"audio-routing",(unsigned)version,
                              &staged->defaults);
@@ -1043,7 +1037,7 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
       for(gsize i=0;ok && i<count;i++) {
          const char *group=groups[i];
          if(!strcmp(group,"audio-routing")) { continue; }
-         if(version==5 && g_str_has_prefix(group,"sink.")) {
+         if(g_str_has_prefix(group,"sink.")) {
             unsigned index=0;
             static const char *const keys[]={
                "name","rate","channels","x","y"
@@ -1077,7 +1071,7 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
             g_clear_error(&e);
             continue;
          }
-         if(version==5 && g_str_has_prefix(group,"sink-edge.")) {
+         if(g_str_has_prefix(group,"sink-edge.")) {
             unsigned index=0;
             static const char *const keys[]={
                "rig_uuid","source_channel","sink_index","sink_channel",
@@ -1117,7 +1111,7 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
             g_clear_error(&e);
             continue;
          }
-         if(g_str_has_prefix(group,"modem.") && version>=4) {
+         if(g_str_has_prefix(group,"modem.")) {
             const char *index=group+6;
             char *end=NULL;
             guint64 ordinal=g_ascii_strtoull(index,&end,10);
