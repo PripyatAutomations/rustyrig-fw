@@ -543,6 +543,40 @@ rrserver_audio_load_result_t rrserver_audio_routing_load(bool automatic) {
       const char *value=(const char *)sqlite3_column_text(statement,0);
       result=value && rrserver_audio_routing_apply(value)?
          RR_SRV_AUDIO_ROUTE_SAVED:RR_SRV_AUDIO_ROUTE_INVALID;
+      if(result==RR_SRV_AUDIO_ROUTE_INVALID && value) {
+         /* HEAD-only development: old snapshots are reset, not migrated.
+          * Invalid v5 documents are left in SQLite for investigation. */
+         GKeyFile *stored=g_key_file_new();
+         GError *error=NULL;
+         int version=0;
+         if(g_key_file_load_from_data(stored,value,-1,
+                                     G_KEY_FILE_NONE,&error)) {
+            version=g_key_file_get_integer(stored,"audio-routing",
+                                            "version",NULL);
+         }
+         g_clear_error(&error);
+         g_key_file_unref(stored);
+         if(version>0 && version<5) {
+            char *reset=rrserver_audio_routing_snapshot();
+            sqlite3_stmt *update=NULL;
+            if(reset && sqlite3_prepare_v2(masterdb,
+               "UPDATE server_routing_graphs SET snapshot=?1,"
+               "revision=revision+1,updated_by='v5-schema-reset',"
+               "updated_at=strftime('%s','now') WHERE name='audio'",
+               -1,&update,NULL)==SQLITE_OK) {
+               sqlite3_bind_text(update,1,reset,-1,SQLITE_TRANSIENT);
+               if(sqlite3_step(update)==SQLITE_DONE &&
+                  sqlite3_changes(masterdb)==1) {
+                  Log(LOG_WARN,"routing",
+                     "Reset obsolete v%d PCM graph to v5 defaults "
+                     "(development schema; no migration)",version);
+                  result=RR_SRV_AUDIO_ROUTE_DEFAULT;
+               }
+            }
+            sqlite3_finalize(update);
+            g_free(reset);
+         }
+      }
    } else if(step!=SQLITE_DONE) {
       result=RR_SRV_AUDIO_ROUTE_DB_ERROR;
    }
