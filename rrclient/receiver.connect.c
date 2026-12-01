@@ -134,10 +134,10 @@ static bool send_receiver_request(rrconn_t *connection) {
    if (!message) {
       return false;
    }
-   dict_add(message, "msg.type", "talk");
-   dict_add(message, "talk.cmd", "admin");
-   dict_add(message, "talk.action", pending.release ? "websdr-disconnect" : pending.save ? "websdr-add" : "websdr-connect");
-   dict_add(message, "talk.data", pending.payload);
+   dict_add(message, "msg.type", "bridge");
+   dict_add(message, "bridge.cmd", pending.release ? "disconnect" :
+      pending.save ? "add" : "connect");
+   dict_add(message, "bridge.data", pending.payload);
    bool sent = ws_send_dict(NULL, connection, message, WEBSOCKET_OP_TEXT);
    dict_free(message);
 
@@ -429,12 +429,12 @@ static void receiver_result(const char *event, const char *text, rrconn_t *conne
    }
    dict *message = text ? json2dict(text) : NULL;
 
-   if (!message || strcmp(dict_get(message, "talk.action", ""), "websdr-result")) {
+   if (!message || strcmp(dict_get(message, "bridge.cmd", ""), "result")) {
       dict_free(message);
 
       return;
    }
-   dict *result = json2dict(dict_get(message, "talk.data", ""));
+   dict *result = json2dict(dict_get(message, "bridge.data", ""));
 
    if (result && !strcmp(dict_get(result, "request", ""), pending.request)) {
       Log(LOG_INFO, "receiver.connect", "Received SDR result: request=%s room=%s error=%s", pending.request, dict_get(result, "room", ""), dict_get(result,
@@ -862,7 +862,7 @@ void rrclient_receiver_connect_init(void) {
    if (!command_token) {
       Log(LOG_WARN, "receiver", "Unable to register SDR connect command event");
    }
-   result_token = event_on_token("admin.result", receiver_result, NULL);
+   result_token = event_on_token("ws.msg.bridge", receiver_result, NULL);
    close_token = event_on_token("disconnected", receiver_closed, NULL);
    joined_token = event_on_token("client.room.joined", receiver_room_joined, NULL);
    removed_token = event_on_token("room.deleted", receiver_room_removed, NULL);
