@@ -23,11 +23,11 @@ row of separate `+ Rig`, `RTL-SDRs`, and `+ Sound Card` buttons
 has been removed to leave more room for the graph.
 
 **Shift+drag** from empty canvas selects fully enclosed blocks, while
-**Ctrl+Shift+drag** adds to the existing selection. This includes rig
-blocks, modem/RTL-SDR inventory blocks and physical sound-card nodes;
-rig and sound-card nodes can move together as a group. The server's
-modem/SDR inventory positions are currently derived from its rig layout,
-so selecting them does not yet independently reposition those workers.
+**Ctrl+Shift+drag** adds to the existing selection. Rig, modem, RTL-SDR
+and physical sound-card blocks can all move independently or together
+as a group. New worker blocks are initially placed near their rig; once
+dragged, they retain their own server-owned positions. Right-click a worker
+to **Reset block position** without changing its PCM connections.
 
 ## Canvas navigation
 
@@ -84,12 +84,11 @@ Connections never assert PTT on their own.
 
 The server enumerates named `modem.<name>` PCM endpoints for each
 configured worker; its existing `ttyMODEM` data/control connection remains
-separate. The current version-5 server snapshot supports per-rig
-`aux_to_transport` connection for worker audio output. **It currently
-aggregates all configured modem workers on that rig**, rather than
-persisting a different live cable for each named worker. The individual
-identities and typed pins are now available for moving this to true
-per-instance graph wiring.
+separate. Version-5 server snapshots support per-worker network and playback
+PCM overrides. A worker without explicit audio overrides inherits the rig's
+`aux_to_transport` and `aux_to_playback` policy. Position-only entries
+set `inherit_routing=true`, so rearranging an SDR or modem cannot silently
+freeze or modify its executable PCM wiring.
 
 A modem block uses the **same typed PCM_IN/PCM_OUT descriptors** as
 any other audio processor. Multiple consumers may receive a source; neither
@@ -437,7 +436,7 @@ with accessible Pulse/PipeWire devices and a permitted admin account.
 
 ## RTL-SDR hardware discovery
 
-The **RTL-SDRs…** button in Server Routing asks the selected server to enumerate
+The **Add → Devices → RTL-SDR…** item in Server Routing asks the selected server to enumerate
 its locally attached RTL2832-compatible USB receivers through `rrsdr --list`.
 The worker prints a tab-separated device index, USB serial, manufacturer and
 product name without opening the radio, starting IQ capture, or changing tune.
@@ -449,7 +448,7 @@ the selected server (never to client-local USB devices). Discovery requires
 server admin privilege. Configure `sdr.rrsdr.path` if `rrsdr` is not installed in
 the server's executable search path.
 
-Use **RTL-SDRs…** to discover attached devices and open the server-side
+Use **Add → Devices → RTL-SDR…** to discover attached devices and open the server-side
 receiver configuration form. Choose the USB serial, receiver name, destination
 rig (for a shared PCM graph), hardware center frequency in Hz, slice frequency
 in Hz, demodulation (AM/NFM), PPM and tuner gain. Owner/superadmin may save.
@@ -545,9 +544,12 @@ fanout and PCM demodulation without physical RTL-SDR hardware.
 
 ## Graph layout persistence and portable snapshots
 
-**Srv Routing** stores individual rig-block coordinates and physical sink
-coordinates in the same versioned v5 PCM routing document as its cables and
-gain/state. An authenticated owner/superadmin can drag blocks and select
+**Srv Routing** stores individual rig, named modem/RTL-SDR worker and physical
+sink coordinates in the same versioned v5 PCM routing document as its cables
+and gain/state. A worker's `[modem.N]` record can contain optional paired
+`x`/`y` coordinates. The parser rejects missing partners, nonfinite values
+or positions outside the 0–100000 canvas range. `inherit_routing=true`
+denotes a layout-only record; explicit PCM overrides retain their own state. An authenticated owner/superadmin can drag blocks and select
 **Apply Routing** to commit the new revision to server SQLite (when
 `core.dynamic-config=true`). Another administrator opening the graph sees
 those saved coordinates. The editor never writes graph coordinates into a
