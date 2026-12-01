@@ -1000,10 +1000,13 @@ static rrs_value_t *native_server_audio(rrs_vm_t *vm,int argc,
          return NULL;
       }
       snapshot=rrs_value_string(args[2]);
-      rr_audio_route_state_t state;
+      rr_audio_route_document_t *document=g_new0(rr_audio_route_document_t,1);
       char problem[256]={0};
-      if(!rr_audio_route_parse(snapshot,&state,problem,sizeof(problem))) {
-         rrs_vm_raise(vm,problem[0]?problem:"Invalid server audio routing snapshot");
+      const bool valid=rr_audio_route_document_parse(
+         snapshot,document,problem,sizeof(problem));
+      g_free(document);
+      if(!valid) {
+         rrs_vm_raise(vm,problem[0]?problem:"Invalid v5 server audio routing snapshot");
          return NULL;
       }
       g_snprintf(revision,sizeof(revision),"%"G_GINT64_FORMAT,
