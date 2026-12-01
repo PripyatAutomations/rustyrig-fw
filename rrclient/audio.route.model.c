@@ -602,8 +602,10 @@ void rr_audio_route_document_modem_state(
          const rr_audio_route_modem_t *modem=&doc->modems[i];
          if(!g_ascii_strcasecmp(modem->rig_uuid,rig_uuid) &&
             !strcmp(modem->name,name)) {
-            to_network=modem->network;
-            to_playback=modem->playback;
+            if(!modem->inherit_routing) {
+               to_network=modem->network;
+               to_playback=modem->playback;
+            }
             break;
          }
       }
@@ -919,6 +921,19 @@ char *rr_audio_route_document_format(const rr_audio_route_document_t *doc) {
       g_key_file_set_string(kf,group,"name",modem->name);
       g_key_file_set_boolean(kf,group,"network",modem->network);
       g_key_file_set_boolean(kf,group,"playback",modem->playback);
+      if(modem->inherit_routing) {
+         g_key_file_set_boolean(kf,group,"inherit_routing",TRUE);
+      }
+      if(modem->placed) {
+         if(!isfinite(modem->x) || !isfinite(modem->y) ||
+            modem->x<0. || modem->y<0. ||
+            modem->x>100000. || modem->y>100000.) {
+            valid=false;
+            break;
+         }
+         g_key_file_set_double(kf,group,"x",modem->x);
+         g_key_file_set_double(kf,group,"y",modem->y);
+      }
    }
    gchar *out=valid?g_key_file_to_data(kf,NULL,NULL):NULL;
    g_key_file_unref(kf);
@@ -1036,8 +1051,16 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
             }
             gsize key_count=0;
             gchar **keys=g_key_file_get_keys(kf,group,&key_count,&e);
-            bool fields_valid=!e && key_count==4;
-            const char *allowed[]={"rig_uuid","name","network","playback"};
+            const gboolean has_x=g_key_file_has_key(kf,group,"x",NULL);
+            const gboolean has_y=g_key_file_has_key(kf,group,"y",NULL);
+            const gboolean has_inherit=g_key_file_has_key(
+               kf,group,"inherit_routing",NULL);
+            bool fields_valid=!e && has_x==has_y &&
+               key_count==(has_x?6u:4u)+(has_inherit?1u:0u);
+            const char *allowed[]={
+               "rig_uuid","name","network","playback",
+               "inherit_routing","x","y"
+            };
             for(gsize j=0;fields_valid && j<key_count;j++) {
                bool known=false;
                for(guint k=0;k<G_N_ELEMENTS(allowed);k++) {
@@ -1052,7 +1075,8 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
             }
             gchar *uuid=g_key_file_get_string(kf,group,"rig_uuid",&e);
             gchar *name=NULL;
-            gboolean network=FALSE,playback=FALSE;
+            gboolean network=FALSE,playback=FALSE,inherit=FALSE;
+            double x=0.,y=0.;
             if(!e) { name=g_key_file_get_string(kf,group,"name",&e); }
             if(!e) {
                network=g_key_file_get_boolean(kf,group,"network",&e);
@@ -1060,8 +1084,15 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
             if(!e) {
                playback=g_key_file_get_boolean(kf,group,"playback",&e);
             }
+            if(!e && has_inherit) {
+               inherit=g_key_file_get_boolean(kf,group,"inherit_routing",&e);
+            }
+            if(!e && has_x) { x=g_key_file_get_double(kf,group,"x",&e); }
+            if(!e && has_y) { y=g_key_file_get_double(kf,group,"y",&e); }
             rr_audio_route_modem_t *modem=NULL;
-            if(!e && document_uuid_valid(uuid) &&
+            if(!e && (!has_x || (isfinite(x) && isfinite(y) &&
+               x>=0. && y>=0. && x<=100000. && y<=100000.)) &&
+               document_uuid_valid(uuid) &&
                document_modem_name_valid(name) &&
                !rr_audio_route_document_modem(staged,uuid,name,false)) {
                modem=rr_audio_route_document_modem(staged,uuid,name,true);
@@ -1069,6 +1100,10 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
             if(modem) {
                modem->network=network;
                modem->playback=playback;
+               modem->inherit_routing=inherit;
+               modem->placed=has_x;
+               modem->x=x;
+               modem->y=y;
             } else {
                ok=false;
             }
