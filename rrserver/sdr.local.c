@@ -1,0 +1,338 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* Locally attached RTL-SDRs are RX-only, independently supervised workers.
+ * One receiver owns one USB stick and one first-class 16 kHz PCM slice.
+ * No SDR path invokes rig control, CAT or PTT.
+ */
+#include "build_config.h"
+#include "sdr.local.h"
+#include <rrserver/cfg.rig.h>
+#include <rrserver/media.h>
+#include <rrserver/database.h>
+#include <rrserver/globalstate.h>
+#include <rrserver/rig.registry.h>
+#include <librustyaxe/core.h>
+#include <glib.h>
+#include <sqlite3.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#define SDR_MAX 8u
+#define SDR_RETRY_US (10 * G_USEC_PER_SEC)
+typedef struct {
+   struct rr_server_sdr_config config;
+   GPid pid;
+   int fd;
+   bool ready, tuned;
+   gint64 retry_at;
+   char socket_path[108];
+   char source_name[64];
+} sdr_worker_t;
+static sdr_worker_t workers[SDR_MAX];
+static unsigned worker_count;
+static gchar *socket_dir;
+static bool initialized;
+
+static bool valid_token(const char *v,size_t max) {
+   if(!v || !*v || strlen(v)>max) { return false; }
+   for(const unsigned char *p=(const unsigned char *)v;*p;p++) {
+      if(!g_ascii_isalnum(*p) && *p!='_' && *p!='-') { return false; }
+   }
+   return true;
+}
+static bool valid_serial(const char *v) {
+   if(!v || !*v || strlen(v)>127) { return false; }
+   for(const unsigned char *p=(const unsigned char *)v;*p;p++) {
+      if(*p<33 || *p>126) { return false; }
+   }
+   return true;
+}
+static bool valid_config(const struct rr_server_sdr_config *c) {
+   if(!c || !valid_token(c->name,31) ||
+      !valid_token(c->rig_alias,63) || !valid_serial(c->serial) ||
+      (strcmp(c->mode,"AM") && strcmp(c->mode,"NFM")) ||
+      c->center_hz<1000000u || c->center_hz>UINT32_MAX-1000000u ||
+      c->tune_hz<1000000u ||
+      (int64_t)c->tune_hz-(int64_t)c->center_hz < -1000000 ||
+      (int64_t)c->tune_hz-(int64_t)c->center_hz > 1000000 ||
+      c->ppm < -1000 || c->ppm>1000 ||
+      c->gain_tenths < -1 || c->gain_tenths >1000) {
+      return false;
+   }
+   return true;
+}
+static void stop_worker(sdr_worker_t *w) {
+   if(w->fd>=0) { close(w->fd);w->fd=-1; }
+   w->ready=w->tuned=false;
+   if(w->pid>0) {
+      int status=0;
+      kill(w->pid,SIGTERM);
+      bool exited=false;
+      for(unsigned i=0;i<40;i++) {
+         pid_t rc=waitpid(w->pid,&status,WNOHANG);
+         if(rc==w->pid || (rc<0 && errno==ECHILD)) {
+            exited=true;
+            break;
+         }
+         g_usleep(25000);
+      }
+      if(!exited) {
+         kill(w->pid,SIGKILL);
+         (void)waitpid(w->pid,&status,0);
+      }
+      g_spawn_close_pid(w->pid);
+      w->pid=0;
+   }
+   if(w->socket_path[0]) { unlink(w->socket_path); }
+}
+static bool start_worker(sdr_worker_t *w) {
+   if(!socket_dir || !*socket_dir) { return false; }
+   g_snprintf(w->socket_path,sizeof(w->socket_path),
+              "%s/%s.sock",socket_dir,w->config.name);
+   if(strlen(w->socket_path)>=sizeof(((struct sockaddr_un *)0)->sun_path)) {
+      return false;
+   }
+   unlink(w->socket_path);
+   const char *path=cfg_get("sdr.rrsdr.path");
+   if(!path || !*path) { path="rrsdr"; }
+   char center[20],ppm[16],gain[16];
+   g_snprintf(center,sizeof(center),"%u",w->config.center_hz);
+   g_snprintf(ppm,sizeof(ppm),"%d",w->config.ppm);
+   g_snprintf(gain,sizeof(gain),"%d",w->config.gain_tenths);
+   gchar *argv[]={(gchar *)path,w->socket_path,w->config.serial,
+                  center,ppm,gain,NULL};
+   GError *error=NULL;
+   bool ok=g_spawn_async(NULL,argv,NULL,
+      G_SPAWN_SEARCH_PATH|G_SPAWN_DO_NOT_REAP_CHILD,
+      NULL,NULL,&w->pid,&error);
+   if(!ok) {
+      Log(LOG_WARN,"sdr.local","Failed to spawn rrsdr for %s: %s",
+          w->config.name,error?error->message:"unknown error");
+      g_clear_error(&error);
+      w->pid=0;
+      return false;
+   }
+   w->ready=w->tuned=false;
+   w->retry_at=g_get_monotonic_time()+SDR_RETRY_US;
+   Log(LOG_INFO,"sdr.local","Started rrsdr %s serial=%s center=%u pid=%ld",
+       w->config.name,w->config.serial,w->config.center_hz,(long)w->pid);
+   return true;
+}
+static void connect_worker(sdr_worker_t *w) {
+   struct sockaddr_un addr={.sun_family=AF_UNIX};
+   g_strlcpy(addr.sun_path,w->socket_path,sizeof(addr.sun_path));
+   int fd=socket(AF_UNIX,SOCK_SEQPACKET|SOCK_NONBLOCK|SOCK_CLOEXEC,0);
+   if(fd<0) { return; }
+   if(connect(fd,(struct sockaddr *)&addr,sizeof(addr))<0) {
+      close(fd);
+      return;
+   }
+   w->fd=fd;
+}
+static void consume_worker(sdr_worker_t *w) {
+   if(w->fd<0) { return; }
+   for(unsigned i=0;i<32;i++) {
+      uint8_t record[512];
+      ssize_t n=recv(w->fd,record,sizeof(record),MSG_DONTWAIT);
+      if(n<=0) {
+         if(n<0 && (errno==EAGAIN || errno==EINTR)) { break; }
+         close(w->fd);
+         w->fd=-1;
+         w->ready=w->tuned=false;
+         break;
+      }
+      if(record[0]=='R') {
+         if(n>=7 && !memcmp(record,"R READY",7)) {
+            w->ready=true;
+            char cmd[64];
+            g_snprintf(cmd,sizeof(cmd),"TUNE %u %s",
+                       w->config.tune_hz,w->config.mode);
+            if(send(w->fd,cmd,strlen(cmd),MSG_DONTWAIT|MSG_NOSIGNAL)<0) {
+               close(w->fd);
+               w->fd=-1;
+               w->ready=false;
+            }
+         } else if(n>=4 && !memcmp(record,"R OK",4)) {
+            w->tuned=true;
+         } else if(n>=9 && !memcmp(record,"R INVALID",9)) {
+            Log(LOG_WARN,"sdr.local","SDR %s rejected requested slice",w->config.name);
+            w->tuned=false;
+         }
+      } else if(record[0]=='P' && w->tuned && n>1 && ((n-1)&1)==0) {
+         /* rrsdr's seqpacket record holds one mono 16kHz PCM slice.
+          * It flows through the normal graph source with explicit edges,
+          * never through CAT, serial data, or physical PTT. */
+         rrserver_media_audio_source_16k(w->source_name,
+            w->config.rig_alias,record+1,(size_t)n-1);
+      }
+   }
+}
+void rrserver_sdr_local_poll(void) {
+   if(!initialized) { return; }
+   for(unsigned i=0;i<worker_count;i++) {
+      sdr_worker_t *w=&workers[i];
+      if(w->pid>0) {
+         int status=0;
+         pid_t rc=waitpid(w->pid,&status,WNOHANG);
+         if(rc==w->pid || (rc<0 && errno==ECHILD)) {
+            if(w->fd>=0) { close(w->fd);w->fd=-1; }
+            g_spawn_close_pid(w->pid);
+            w->pid=0;
+            w->ready=w->tuned=false;
+            Log(LOG_WARN,"sdr.local","SDR %s worker exited; will retry",w->config.name);
+            w->retry_at=g_get_monotonic_time()+SDR_RETRY_US;
+         }
+      }
+      if(w->pid<=0) {
+         if(g_get_monotonic_time()>=w->retry_at) {
+            if(!start_worker(w)) {
+               w->retry_at=g_get_monotonic_time()+SDR_RETRY_US;
+            }
+         }
+      } else {
+         if(w->fd<0) { connect_worker(w); }
+         consume_worker(w);
+      }
+   }
+}
+static bool ensure_schema(sqlite3 *db) {
+   return db && sqlite3_exec(db,
+      "CREATE TABLE IF NOT EXISTS server_sdr_receivers("
+      "name TEXT PRIMARY KEY,serial TEXT NOT NULL,"
+      "rig_alias TEXT NOT NULL,center_hz INTEGER NOT NULL,"
+      "tune_hz INTEGER NOT NULL,mode TEXT NOT NULL,"
+      "ppm INTEGER NOT NULL,gain INTEGER NOT NULL)",
+      NULL,NULL,NULL)==SQLITE_OK;
+}
+bool rrserver_sdr_local_init(void) {
+   if(initialized) { return true; }
+   sqlite3 *db=rr_server_config_db();
+   if(!ensure_schema(db)) { return false; }
+   GError *error=NULL;
+   socket_dir=g_dir_make_tmp("rustyrig-rrsdr-XXXXXX",&error);
+   if(!socket_dir) {
+      Log(LOG_WARN,"sdr.local","Cannot create private SDR socket directory: %s",
+          error?error->message:"unknown");
+      g_clear_error(&error);
+      return false;
+   }
+   initialized=true;
+   sqlite3_stmt *stmt=NULL;
+   if(sqlite3_prepare_v2(db,
+      "SELECT name,serial,rig_alias,center_hz,tune_hz,mode,ppm,gain "
+      "FROM server_sdr_receivers ORDER BY name",
+      -1,&stmt,NULL)!=SQLITE_OK) { return false; }
+   while(sqlite3_step(stmt)==SQLITE_ROW && worker_count<SDR_MAX) {
+      struct rr_server_sdr_config config={0};
+      g_strlcpy(config.name,(const char *)sqlite3_column_text(stmt,0),sizeof(config.name));
+      g_strlcpy(config.serial,(const char *)sqlite3_column_text(stmt,1),sizeof(config.serial));
+      g_strlcpy(config.rig_alias,(const char *)sqlite3_column_text(stmt,2),sizeof(config.rig_alias));
+      config.center_hz=(uint32_t)sqlite3_column_int64(stmt,3);
+      config.tune_hz=(uint32_t)sqlite3_column_int64(stmt,4);
+      g_strlcpy(config.mode,(const char *)sqlite3_column_text(stmt,5),sizeof(config.mode));
+      config.ppm=sqlite3_column_int(stmt,6);
+      config.gain_tenths=sqlite3_column_int(stmt,7);
+      if(!valid_config(&config)) { continue; }
+      sdr_worker_t *w=&workers[worker_count++];
+      w->config=config;
+      w->fd=-1;
+      g_snprintf(w->source_name,sizeof(w->source_name),"sdr.%s",config.name);
+      start_worker(w);
+   }
+   sqlite3_finalize(stmt);
+   return true;
+}
+bool rrserver_sdr_local_configure(const struct rr_server_sdr_config *config,
+                                  char *error,unsigned error_length) {
+   if(!initialized || !valid_config(config)) {
+      g_strlcpy(error,"Invalid SDR configuration",error_length);
+      return false;
+   }
+   /* Bind only to an existing rig's PCM graph. It will remain an RX source
+    * even if that rig has a physical TX backend. */
+   extern struct GlobalState rig;
+   if(!rig.rigs || !rr_rig_registry_find_alias(rig.rigs,config->rig_alias)) {
+      g_strlcpy(error,"Selected rig alias does not exist",error_length);
+      return false;
+   }
+   unsigned index=0;
+   while(index<worker_count && strcmp(workers[index].config.name,config->name)) {
+      index++;
+   }
+   if(index==worker_count && worker_count==SDR_MAX) {
+      g_strlcpy(error,"Maximum of 8 local SDR devices",error_length);
+      return false;
+   }
+   for(unsigned i=0;i<worker_count;i++) {
+      if(i!=index && !strcmp(workers[i].config.serial,config->serial)) {
+         g_strlcpy(error,"RTL-SDR serial already provisioned",error_length);
+         return false;
+      }
+   }
+   sqlite3 *db=rr_server_config_db();
+   if(!ensure_schema(db)) {
+      g_strlcpy(error,"SDR configuration database unavailable",error_length);
+      return false;
+   }
+   sqlite3_stmt *stmt=NULL;
+   if(sqlite3_prepare_v2(db,
+      "INSERT INTO server_sdr_receivers(name,serial,rig_alias,center_hz,"
+      "tune_hz,mode,ppm,gain) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)"
+      " ON CONFLICT(name) DO UPDATE SET serial=excluded.serial,"
+      "rig_alias=excluded.rig_alias,center_hz=excluded.center_hz,"
+      "tune_hz=excluded.tune_hz,mode=excluded.mode,"
+      "ppm=excluded.ppm,gain=excluded.gain",
+      -1,&stmt,NULL)!=SQLITE_OK) {
+      g_strlcpy(error,"SDR configuration SQL prepare failed",error_length);
+      return false;
+   }
+   sqlite3_bind_text(stmt,1,config->name,-1,SQLITE_TRANSIENT);
+   sqlite3_bind_text(stmt,2,config->serial,-1,SQLITE_TRANSIENT);
+   sqlite3_bind_text(stmt,3,config->rig_alias,-1,SQLITE_TRANSIENT);
+   sqlite3_bind_int64(stmt,4,config->center_hz);
+   sqlite3_bind_int64(stmt,5,config->tune_hz);
+   sqlite3_bind_text(stmt,6,config->mode,-1,SQLITE_TRANSIENT);
+   sqlite3_bind_int(stmt,7,config->ppm);
+   sqlite3_bind_int(stmt,8,config->gain_tenths);
+   bool saved=sqlite3_step(stmt)==SQLITE_DONE;
+   sqlite3_finalize(stmt);
+   if(!saved) {
+      g_strlcpy(error,"Unable to save SDR configuration",error_length);
+      return false;
+   }
+   sdr_worker_t *w=&workers[index];
+   if(index==worker_count) { worker_count++;w->fd=-1; }
+   else { stop_worker(w); }
+   w->config=*config;
+   g_snprintf(w->source_name,sizeof(w->source_name),"sdr.%s",config->name);
+   w->retry_at=0;
+   if(!start_worker(w)) {
+      Log(LOG_WARN,"sdr.local","Saved SDR %s; worker launch pending retry",config->name);
+      w->retry_at=g_get_monotonic_time()+SDR_RETRY_US;
+   }
+   return true;
+}
+void rrserver_sdr_local_foreach(rrserver_sdr_visit_fn visit,void *user) {
+   if(!visit) { return; }
+   for(unsigned i=0;i<worker_count;i++) {
+      sdr_worker_t *w=&workers[i];
+      if(visit(&w->config,w->pid>0,w->tuned,user)) { break; }
+   }
+}
+void rrserver_sdr_local_fini(void) {
+   if(!initialized) { return; }
+   for(unsigned i=0;i<worker_count;i++) { stop_worker(&workers[i]); }
+   worker_count=0;
+   initialized=false;
+   if(socket_dir) {
+      rmdir(socket_dir);
+      g_clear_pointer(&socket_dir,g_free);
+   }
+}
