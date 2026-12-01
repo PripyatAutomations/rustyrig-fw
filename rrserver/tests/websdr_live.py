@@ -137,7 +137,7 @@ with (work / 'console.log').open('w') as console:
         connector.until_frame(lambda opcode, payload: opcode == 2 and payload)
 
         assert second.connections
-        saved = request(manager, arbitrary, 'websdr-add')
+        saved = request(manager, arbitrary, 'add')
         assert not saved['error'], saved
         assert 'websdr-' in config.read_text() and '[bridge:configured]' in config.read_text()
         assert not request(listener, arbitrary)['error'], 'saved receiver not available to websdr.listen'
