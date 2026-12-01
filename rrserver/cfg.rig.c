@@ -14,6 +14,31 @@
 #ifdef USE_SQLITE
 #include <sqlite3.h>
 #include <rrserver/database.h>
+/* Core state (users, authentication, auditing) always stays on masterdb.
+ * File-only configuration uses this independent RAM SQLite handle; graph
+ * and card writes still get transactions and revision checks, but disappear
+ * when rrserver exits. FULLMUTEX permits callers on admin/audio threads. */
+static GMutex transient_config_mutex;
+static sqlite3 *transient_config_db;
+sqlite3 *rr_server_config_db(void) {
+   if(cfg_get_bool("core.dynamic-config",true)) { return masterdb; }
+   g_mutex_lock(&transient_config_mutex);
+   if(!transient_config_db) {
+      sqlite3 *opened=NULL;
+      int rc=sqlite3_open_v2(":memory:",&opened,
+         SQLITE_OPEN_READWRITE|SQLITE_OPEN_CREATE|SQLITE_OPEN_FULLMUTEX,NULL);
+      if(rc==SQLITE_OK) {
+         transient_config_db=opened;
+      } else {
+         Log(LOG_CRIT,"config","Cannot initialize in-memory configuration SQLite: %s",
+             opened?sqlite3_errmsg(opened):"out of memory");
+         if(opened) { sqlite3_close(opened); }
+      }
+   }
+   sqlite3 *db=transient_config_db;
+   g_mutex_unlock(&transient_config_mutex);
+   return db;
+}
 /* Read once, after masterdb opens. These overrides take effect when
  * backends are constructed at startup, never halfway through an active CAT
  * transaction. Restart is required after an admin update. */
