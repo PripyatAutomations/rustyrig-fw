@@ -70,18 +70,36 @@ The RTL-SDR stays on the server's USB bus; `rrsdr` is spawned locally
 and only 16 kHz RX PCM enters RustyRig's existing authenticated, negotiated
 codec transport. Do not open the private Unix `rrsdr` socket to TCP.
 
+## Hardware hotplug and discovery
+
+`rrserver` scans local RTL-SDR USB devices once at startup. A Linux kernel
+uevent socket listens for USB add/remove/change/bind/unbind and triggers a
+debounced rescan; without uevents the service periodically rescans as a
+fallback. The same server-owned inventory drives both the signed node
+catalog (**Resource Explorer → SDR Devices**) and the Srv Routing Add
+chooser. The **Scan RTL-SDRs** button performs an explicit fresh scan.
+Discovering a USB stick never opens a receiver for IQ capture, creates a
+slice, or grants access to transmit.
+
+The same watcher subscribes to PulseAudio/PipeWire-Pulse card, source and
+sink changes and republishes **Audio Devices** in the global catalog.
+The GTK server audio-device chooser refreshes when its dialog is open.
+Hardware hotplug does not automatically change saved routing or PTT.
+
 1. Confirm `./bin/rrsdr --list` works **as the rrserver service user**.
    The interactive login account and service account may have different
    supplementary USB groups.
-2. Start rrserver and connect from an owner/superadmin rrclient.
-   Open **Srv Routing**, select the desired server, and press **Refresh**.
-   Choose **Add → Devices → RTL-SDR + RX slice…** to ask the selected server
-   to enumerate its locally attached USB receivers.
-3. Select the listed USB serial, e.g. `0000NES1`, or **type the exact USB
-   serial manually** if the discovery reply is empty/unavailable. This is the
-   same serial printed by `rrsdr --list` when run as the server's service user.
-   The form creates one receiver with one RX-only slice; a separate multi-slice
-   add-block operation is not implemented yet. Give it name `rtl0`,
+2. The server invokes `rrsdr --list` at startup and publishes discovered
+   USB receivers to the signed, node-owned global catalog. It watches USB
+   add/remove events and refreshes the inventory automatically. **Scan
+   RTL-SDRs** in the Srv Routing toolbar forces discovery on demand.
+3. Connect as an owner/superadmin client, open **Srv Routing**, choose the
+   owning server and **Refresh**. Under **Add → Devices → RTL-SDR +
+   RX slice…**, select the discovered USB device (e.g. `0000NES1`) from
+   the global hardware catalog. There is no manually typed USB serial;
+   unavailable hardware is not presented as a selectable device.
+   The form creates one RX-only slice per configured receiver; an independent
+   multi-slice add-block operation is not implemented yet. Name it `rtl0`,
    select an existing **PCM destination rig**, and set the hardware center
    and receive slice frequency within +/- 1 MHz. For a preliminary
    VHF receive test, try `162550000` for both and `NFM` (only if an
