@@ -136,7 +136,7 @@ static void audio_modem_update(dict *row) {
 enum {
    SB_RIG,SB_CAPTURE,SB_RX_HQ,SB_RX_SRC,SB_RX_16,SB_GAIN_CODEC,
    SB_NET_RX,SB_GAIN_SERIAL,SB_SERIAL,SB_NET_TX,SB_TX_16,
-   SB_TX_SRC,SB_TX_HQ,SB_PLAYBACK,SB_COUNT
+   SB_TX_SRC,SB_TX_HQ,SB_PLAYBACK,SB_AUTH_PTT,SB_COUNT
 };
 typedef struct {
    const char *name,*title;
@@ -158,7 +158,8 @@ static const server_block_spec_t server_specs[SB_COUNT]={
    {"mix.tx.16","TX 16k mixer",230.,430.,RR_GTK_GRAPH_IO_BOTH},
    {"src.tx","TX 16k → HQ SRC",420.,430.,RR_GTK_GRAPH_IO_BOTH},
    {"mix.tx.hq","TX HQ mixer",610.,430.,RR_GTK_GRAPH_IO_BOTH},
-   {"sink.audio","Sound card TX",800.,430.,RR_GTK_GRAPH_IO_SINK}
+   {"sink.audio","Sound card TX",800.,430.,RR_GTK_GRAPH_IO_SINK},
+   {"control.ptt","Authorized PTT",40.,630.,RR_GTK_GRAPH_IO_SOURCE}
 };
 typedef struct {
    rr_gtk_graph_node_t *nodes;
@@ -524,7 +525,7 @@ static void audio_block_position(guint rig_index,guint slot,double *x,double *y)
       *y=saved->y[slot];
    } else {
       *x=server_specs[slot].x;
-      *y=server_specs[slot].y+rig_index*575.;
+      *y=server_specs[slot].y+rig_index*760.;
    }
 }
 static gboolean audio_modem_position(guint modem_index,double *x,double *y,
@@ -614,13 +615,17 @@ static gboolean audio_link_on(const rr_audio_route_state_t *r,
    if(src==SB_NET_TX && dst==SB_TX_16) { return r->tx_playback; }
    if(src==SB_TX_16 && dst==SB_TX_SRC) { return TRUE; }
    if(src==SB_TX_SRC && dst==SB_TX_HQ) { return TRUE; }
+   if(src==SB_AUTH_PTT && dst==SB_RIG) {
+      return r->ptt_control_enabled;
+   }
    if(src==SB_TX_HQ && dst==SB_PLAYBACK) {
       return r->playback_to_device;
    }
    return FALSE;
 }
 static gboolean audio_link_supported(guint src,guint dst) {
-   return (src==SB_CAPTURE && dst==SB_RX_HQ) ||
+   return (src==SB_AUTH_PTT && dst==SB_RIG) ||
+      (src==SB_CAPTURE && dst==SB_RX_HQ) ||
       (src==SB_RX_16 && (dst==SB_GAIN_CODEC || dst==SB_GAIN_SERIAL)) ||
       (src==SB_SERIAL &&
        (dst==SB_GAIN_CODEC || dst==SB_TX_16)) ||
@@ -639,7 +644,9 @@ static gboolean audio_link_edit(guint rig_index,guint src,guint dst,
    rr_audio_route_rig_t *rig=audio_edit_override(view->id);
    if(!rig) { return FALSE; }
    rr_audio_route_state_t before=rig->state;
-   if(src==SB_CAPTURE) {
+   if(src==SB_AUTH_PTT && dst==SB_RIG) {
+      rig->state.ptt_control_enabled=enable;
+   } else if(src==SB_CAPTURE) {
       if(!view->has_rx) { return FALSE; }
       rig->state.capture_to_rx=enable;
    } else if(dst==SB_GAIN_CODEC && src==SB_RX_16) {
@@ -681,7 +688,7 @@ static gboolean audio_link_edit(guint rig_index,guint src,guint dst,
 static void audio_size_canvas(void) {
    if(!audio_canvas) { return; }
    guint rigs=audio_rigs?audio_rigs->len:0;
-   double width=1200.,height=MAX(580.,40.+rigs*575.);
+   double width=1200.,height=MAX(760.,40.+rigs*760.);
    for(guint i=0;i<rigs;i++) {
       const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,i);
       const rr_audio_route_rig_t *saved=audio_override(rig->id);
@@ -750,7 +757,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
       {SB_GAIN_SERIAL,SB_SERIAL},{SB_NET_TX,SB_GAIN_SERIAL},
       {SB_RX_HQ,SB_TX_HQ},{SB_NET_TX,SB_TX_16},
       {SB_TX_16,SB_TX_SRC},{SB_TX_SRC,SB_TX_HQ},
-      {SB_TX_HQ,SB_PLAYBACK}
+      {SB_TX_HQ,SB_PLAYBACK},{SB_AUTH_PTT,SB_RIG}
    };
    for(guint i=0;i<rigs;i++) {
       const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,i);
@@ -843,7 +850,13 @@ static void server_audio_view_build(server_audio_view_t *v) {
                    (slot==SB_PLAYBACK && !rig->has_tx),
             .ports=pins
          };
-         if(slot==SB_RIG) {
+         if(slot==SB_AUTH_PTT) {
+            pins[0]=(rr_gtk_graph_port_t){
+               .name="AUTHORIZED",.signal=RR_GTK_GRAPH_SIGNAL_BOOLEAN,
+               .output=TRUE,.x=145.6,.y=56.
+            };
+            node->port_count=1;
+         } else if(slot==SB_RIG) {
             /* This is the CAT/control backend, not a second audio path.
              * PTT/COS/FREQ/MODE are typed control pins; PCM belongs to
              * the separate src.audio and sink.audio device blocks. */
@@ -1474,6 +1487,7 @@ static void audio_block_menu(GdkEventButton *event,guint rig_index,guint slot) {
    else if(slot==SB_TX_16) { src=SB_NET_TX; }
    else if(slot==SB_TX_HQ) { src=SB_RX_HQ; }
    else if(slot==SB_PLAYBACK) { src=SB_TX_HQ; }
+   else if(slot==SB_RIG) { src=SB_AUTH_PTT; }
    if(src<SB_COUNT) {
       const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,rig_index);
       rr_audio_route_state_t state=audio_rig_state(rig->id);
@@ -1882,7 +1896,10 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
       server_audio_view_clear(&v);
       return TRUE;
    }
-   if(hit.on_port && slot==SB_RIG) {
+   if(hit.on_port && slot==SB_RIG && hit.port==0) {
+      audio_drag_target=(gint)hit.node;
+      audio_drag_target_pin=hit.port;
+   } else if(hit.on_port && slot==SB_RIG) {
       /* These are genuine typed backend capability descriptors, not
        * implicit PTT permissions. Until the server has an authorized
        * control-graph executor, never stage a dummy CAT/PTT cable. */
@@ -2012,7 +2029,14 @@ static gboolean audio_canvas_release(GtkWidget *widget,GdkEventButton *event,
             const guint fixed=audio_rigs->len*SB_COUNT;
             const guint sink_base=fixed+
                (audio_modems?audio_modems->len:0);
-            if((guint)from<fixed &&
+            if((guint)from<fixed && (guint)to<fixed &&
+               from/SB_COUNT==to/SB_COUNT &&
+               from%SB_COUNT==SB_AUTH_PTT && to%SB_COUNT==SB_RIG &&
+               v.nodes[from].ports[0].signal==RR_GTK_GRAPH_SIGNAL_BOOLEAN &&
+               v.nodes[to].ports[hit.port].signal==RR_GTK_GRAPH_SIGNAL_BOOLEAN) {
+               accepted=audio_link_edit((guint)from/SB_COUNT,
+                                        SB_AUTH_PTT,SB_RIG,enable);
+            } else if((guint)from<fixed &&
                (guint)from%SB_COUNT==SB_GAIN_SERIAL &&
                (guint)to>=fixed && (guint)to<sink_base) {
                guint owner=0;
@@ -2024,7 +2048,7 @@ static gboolean audio_canvas_release(GtkWidget *widget,GdkEventButton *event,
                   accepted=audio_link_edit(owner,SB_GAIN_SERIAL,
                                            SB_SERIAL,enable);
                }
-            } else             if((guint)from<fixed &&
+            } else if((guint)from<fixed &&
                (guint)from%SB_COUNT==SB_TX_HQ &&
                (guint)to>=sink_base && audio_document &&
                (guint)to-sink_base<audio_document->sink_count) {
