@@ -28,6 +28,7 @@ static void set_status(const char *message);
 static GtkWidget *audio_canvas,*audio_status,*audio_revision_label,*audio_save_button;
 static GtkWidget *audio_zoom_slider;
 static gboolean audio_snap_enabled;
+static double audio_zoom=1.;
 static RRMarks *server_marks;
 static GtkWidget *server_annotation_tools;
 static gboolean server_annotations_visible=TRUE;
@@ -459,7 +460,7 @@ static void audio_modems_clear(void) {
 /* Local selection state only: never transmitted as a server graph edit. */
 static gboolean audio_selected_nodes[RR_AUDIO_ROUTE_MAX_RIGS*RR_AUDIO_ROUTE_RIG_BLOCKS];
 static GtkWidget *audio_scroller;
-static double audio_zoom=1.;
+
 static gboolean audio_panning;
 static rrui_patch_view_t audio_patch_view;
 static rrui_patch_drag_t audio_patch_drag;
