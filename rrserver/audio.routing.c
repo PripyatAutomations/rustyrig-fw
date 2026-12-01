@@ -186,7 +186,8 @@ bool rrserver_audio_card_set(const char *card,bool enabled,
 static rr_audio_route_state_t route_default_state(void) {
    return (rr_audio_route_state_t){
       .remote_rx=true,.serial_rx=true,.capture_to_rx=true,.tx_playback=true,
-      .playback_to_device=true,.talkback_to_codec=true,
+      .playback_to_device=true,.modem_input_enabled=true,
+      .talkback_to_codec=true,
       .remote_gain_percent=100,.serial_gain_percent=100
    };
 }
