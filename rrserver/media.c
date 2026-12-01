@@ -223,6 +223,7 @@ typedef struct {
    unsigned playback_channels; /* Native device output width, 2/4/6/8 */
    unsigned playback_left_channel,playback_right_channel;
    bool tx_native,graph_playback;
+   int capture_side;
    char rx_endpoint[128],tx_endpoint[128];
    char capture_device[256],playback_device[256];
    GMutex sink_lock;
@@ -246,6 +247,8 @@ static GPtrArray *shared_rx_cards;
 static rr_server_audio_host_t *server_audio_host_get_locked(rr_server_rig_t *);
 static void server_audio_sync_rx_gains(rr_server_audio_host_t *);
 static int shared_rx_side(rr_server_rig_t *radio) {
+   int graph=rrserver_audio_routing_capture_channel(rr_server_rig_id(radio));
+   if(graph>=0) { return graph; }
    return rr_rig_config_get_int(rr_rig_registry_alias(rig.rigs,radio),
                                  "audio.capture-channel",-1);
 }
@@ -266,7 +269,8 @@ static bool shared_rx_enabled(rr_server_rig_t *radio) {
    const char *mode=rr_rig_config_get(alias,"audio.pipeline-mode");
    if(!mode) { mode=cfg_get("audio.pipeline-mode"); }
    char device[256];
-   return (mode && !g_ascii_strcasecmp(mode,"generated")) ||
+   return rrserver_audio_routing_capture_channel(rr_server_rig_id(radio))>=0 ||
+      (mode && !g_ascii_strcasecmp(mode,"generated")) ||
       rrserver_audio_routing_device_for_rig(rr_server_rig_id(radio),true,
                                              device,sizeof(device));
 }
@@ -1147,7 +1151,9 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
       rr_server_rig_id(radio),&saved_channels,&saved_left,&saved_right);
    const bool graph_playback=graph_playback_connected(rr_server_rig_id(radio));
    const bool generated=(requested_generated || device_override ||
-                         layout_override || graph_playback) &&
+                         layout_override || graph_playback ||
+                         rrserver_audio_routing_capture_channel(
+                            rr_server_rig_id(radio))>=0) &&
                          server_audio_use_engine;
    if(requested_generated && !server_audio_use_engine) {
       Log(LOG_WARN,"routing","Rig %s: generated HQ Pulse/PipeWire pipeline "
@@ -1253,6 +1259,8 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
          g_strlcpy(host->rx_endpoint,(rx && !shared)?rx:"",sizeof(host->rx_endpoint));
          g_strlcpy(host->tx_endpoint,(tx && !graph_playback)?tx:"",
                    sizeof(host->tx_endpoint));
+         host->capture_side=shared_rx_enabled(radio)?
+            shared_rx_side(radio):-1;
          g_strlcpy(host->capture_device,generated?
             (capture_device&&*capture_device?capture_device:"default"):
             "legacy",sizeof(host->capture_device));
@@ -1306,7 +1314,8 @@ static bool reload_rig_audio(rr_server_rig_t *radio,void *user) {
    const gboolean generated=server_audio_use_engine &&
       ((mode && !g_ascii_strcasecmp(mode,"generated")) ||
        capture_selected || playback_selected || saved_layout ||
-       graph_playback);
+       graph_playback ||
+       rrserver_audio_routing_capture_channel(rr_server_rig_id(radio))>=0);
    if(!generated) { capture=playback="legacy"; }
    char old_rx[128]={0},old_tx[128]={0};
    /* Never acquire the routing document mutex while holding the audio
@@ -1315,6 +1324,8 @@ static bool reload_rig_audio(rr_server_rig_t *radio,void *user) {
    rr_server_audio_host_t *host=server_audio_hosts?
       g_hash_table_lookup(server_audio_hosts,radio):NULL;
    if(host && host->graph_playback==graph_playback &&
+      host->capture_side==(shared_rx_enabled(radio)?
+                            shared_rx_side(radio):-1) &&
       !strcmp(host->capture_device,capture) &&
       !strcmp(host->playback_device,playback) &&
       host->playback_channels==width &&
@@ -1326,7 +1337,8 @@ static bool reload_rig_audio(rr_server_rig_t *radio,void *user) {
    /* Legacy rigs without a device override don't need a native pipeline
     * restart just because a different rig was reconfigured. */
    if(!host && !capture_selected && !playback_selected &&
-      !saved_layout && !graph_playback) {
+      !saved_layout && !graph_playback &&
+      rrserver_audio_routing_capture_channel(rr_server_rig_id(radio))<0) {
       g_mutex_unlock(&server_audio_lock);
       return false;
    }
