@@ -284,6 +284,17 @@ bool rrserver_audio_routing_plan_modem(const char *uuid,
 rrserver_audio_route_t rrserver_audio_routing_current(void) {
    return rrserver_audio_routing_current_rig(NULL);
 }
+bool rrserver_audio_routing_sink_snapshot(rr_audio_route_document_t *out) {
+   if(!out) { return false; }
+   g_mutex_lock(&route_lock);
+   if(route_doc) {
+      *out=*route_doc;
+   } else {
+      rr_audio_route_document_init(out);
+   }
+   g_mutex_unlock(&route_lock);
+   return true;
+}
 char *rrserver_audio_routing_snapshot(void) {
    rr_audio_route_document_t *copy=g_new0(rr_audio_route_document_t,1);
    g_mutex_lock(&route_lock);
