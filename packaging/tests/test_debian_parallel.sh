@@ -9,7 +9,7 @@ if [[ ! $cpu =~ ^[1-9][0-9]*$ ]]; then
    exit 1
 fi
 # Inspect only make's chosen build concurrency; never build or run debhelper.
-rule='print-parallel-jobs:;@printf "%s\\n" "$(DEB_BUILD_JOBS)"'
+rule='print-parallel-jobs:;@echo $(DEB_BUILD_JOBS)'
 jobs=$(env -u DEB_BUILD_OPTIONS make -s -f debian/rules \
    --eval "$rule" print-parallel-jobs)
 [[ $jobs == "$cpu" ]] || { echo "FAIL: default jobs=$jobs, expected $cpu" >&2; exit 1; }
