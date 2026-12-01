@@ -1581,8 +1581,10 @@ static void server_audio_view_build(server_audio_view_t *v) {
       const gboolean known=audio_modem_position(i,&x,&y,&rig_index);
       const rr_server_audio_rig_view_t *owner=known?
          g_ptr_array_index(audio_rigs,rig_index):NULL;
+      /* The SDR's source identity belongs to the receiver, not the rig
+       * whose legacy audio host currently carries its PCM. */
       v->ids[n]=modem->is_sdr?
-         g_strdup_printf("%s.%s",owner?owner->alias:"unknown",modem->name):
+         g_strdup(modem->name):
          g_strdup_printf("%s.modem.%s",
             owner?owner->alias:"unknown",modem->name);
       v->details[n]=g_strdup_printf(
@@ -1608,7 +1610,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
       *node=(rr_gtk_graph_node_t){
          .x=x,.y=y,.title=v->ids[n],
          .selected=audio_selected_nodes[n],
-         .subtitle=modem->is_sdr?"Local RTL-SDR RX":"Modem worker",
+         .subtitle=modem->is_sdr?"Remote RTL-SDR RX":"Modem worker",
          .detail=v->details[n],.shape=RR_GTK_GRAPH_SHAPE_RECT,
          .io=modem->is_sdr?RR_GTK_GRAPH_IO_SOURCE:RR_GTK_GRAPH_IO_BOTH,
          .fwdsp=!modem->is_sdr,
