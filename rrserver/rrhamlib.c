@@ -443,6 +443,41 @@ static int run(int fd, pid_t parent, int model, const char *device, int baud, in
    int64_t last_heartbeat = monotonic_ms();
    int status = 0;
    while (!quitting && getppid() == parent) {
+      /* Forward results once CAT finishes; keep reading IPC while it runs. */
+      uint8_t reply[RR_HAMLIB_IPC_RESULT_SIZE]={0};
+      uint8_t op=0,vfo_index=0;
+      uint16_t task_type=0;
+      uint32_t task_seq=0,task_size=0;
+      pthread_mutex_lock(&task.mutex);
+      if(task.complete) {
+         task_type=task.type;
+         task_seq=task.sequence;
+         task_size=task.result_size;
+         op=task.command[0];
+         vfo_index=task.command[1];
+         memcpy(reply,task.result,task_size);
+         task.complete=false;
+         task.busy=false;
+      }
+      pthread_mutex_unlock(&task.mutex);
+      if(task_type) {
+         uint16_t response=task_type==RR_HAMLIB_IPC_RELEASE?
+            RR_HAMLIB_IPC_RELEASE_RESULT:RR_HAMLIB_IPC_REPLY;
+         if(send_packet(fd,response,task_seq,reply,task_size)) {
+            status=6;
+            break;
+         }
+         /* A failed read is not an ordinary rejected tuning command:
+          * the CAT link may be lost, so retire the child after replying. */
+         if(task_type==RR_HAMLIB_IPC_REQUEST &&
+            op==RR_HAMLIB_OP_POLL && reply[0]) {
+            fprintf(stderr,"rrhamlib: CAT observation failed on VFO %c; "
+               "retiring worker (PTT state UNKNOWN)\\n",
+               vfo_index==0?'A':'B');
+            status=7;
+            break;
+         }
+      }
       int64_t now = monotonic_ms();
       if (now < 0 || now - last_heartbeat > 3000) { status = 6; break; }
       struct pollfd p = { .fd = fd, .events = POLLIN };
