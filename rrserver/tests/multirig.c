@@ -455,6 +455,16 @@ int main(void) {
    assert(!strcmp(fake_data(test_backend)->config_token,"after-restart"));
    assert(rr_rig_registry_find_alias(rig.rigs,"hamtest")==test_radio);
    assert(!strcmp(rr_server_rig_id(test_radio),test_uuid));
+   /* A failed replacement constructor must never rearm the rig or leave
+    * an invalid worker pointer after the previous worker was stopped. */
+   assert(sqlite3_exec(masterdb,
+      "INSERT INTO server_rig_backend_settings(alias,key,value) "
+      "VALUES('hamtest','fail-create','true')",
+      NULL,NULL,NULL)==SQLITE_OK);
+   assert(!rr_backend_restart_hamlib("hamtest"));
+   assert(rr_rig_halted(test_radio));
+   assert(!test_backend->worker);
+   assert(!fake_data(test_backend));
    assert(!rr_rig_registry_remove(rig.rigs,test_uuid));
 #endif
    assert(strcmp(rr_server_rig_id(first), rr_server_rig_id(second)));
