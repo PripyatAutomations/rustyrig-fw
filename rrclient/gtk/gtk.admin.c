@@ -1416,9 +1416,16 @@ void gtk_admin_result_profile(const char *data, const char *profile) {
    if (!reply) {
       return;
    }
-   const char *name = dict_get(reply, "talk.target", "");
-   const char *action = dict_get(reply, "talk.action", "");
-   dict *row = json2dict(dict_get(reply, "talk.data", "{}"));
+   const bool sdr_result=!strcmp(dict_get(reply,"msg.type",""),"sdr");
+   const char *name = dict_get(reply,sdr_result?"sdr.target":"talk.target","");
+   const char *action = dict_get(reply,sdr_result?"sdr.action":"talk.action","");
+   dict *row = json2dict(dict_get(reply,sdr_result?"sdr.data":"talk.data","{}"));
+   if(sdr_result) {
+      (void)gtk_server_routing_result(name,action,row,profile);
+      dict_free(row);
+      dict_free(reply);
+      return;
+   }
    if (gtk_server_routing_result(name,action,row,profile)) {
       dict_free(row);
       dict_free(reply);
