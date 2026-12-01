@@ -57,6 +57,9 @@ typedef struct {
    /* Empty inherits the rig's configured device; "default" selects
     * the server Pulse/PipeWire default, otherwise use a discovered name. */
    char capture_device[256],playback_device[256];
+   /* 0 = inherit existing capture; 1 = stereo left; 2 = stereo right.
+    * The two explicit choices share one physical fwdsp capture worker. */
+   unsigned capture_channel;
    /* Optional native speaker lane assignment; 0=inherited rig config.
     * Layout and physical pins are zero-based and persist in snapshot v5. */
    unsigned playback_channels,playback_left_channel,playback_right_channel;
