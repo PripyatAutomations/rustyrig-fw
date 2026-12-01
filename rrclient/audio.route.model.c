@@ -628,7 +628,7 @@ static bool document_keys_valid(GKeyFile *kf,const char *group,
    static const char *allowed[]={
       "rig_rx_remote_rx","rig_rx_serial_rx","capture_to_rx",
       "tx_playback","remote_gain_percent","serial_gain_percent",
-      "capture_device","playback_device","playback_channels",
+      "capture_device","capture_channel","playback_device","playback_channels",
       "playback_left_channel","playback_right_channel",
       "talkback_to_codec",
       "talkback_to_serial","capture_monitor","aux_to_transport",
@@ -787,6 +787,11 @@ char *rr_audio_route_document_format(const rr_audio_route_document_t *doc) {
                                 (int)rig->playback_left_channel);
          g_key_file_set_integer(kf,group,"playback_right_channel",
                                 (int)rig->playback_right_channel);
+      }
+      if(rig->capture_channel>2) { valid=false;break; }
+      if(rig->capture_channel) {
+         g_key_file_set_integer(kf,group,"capture_channel",
+                                (int)rig->capture_channel-1);
       }
       if(rig->capture_device[0]) {
          g_key_file_set_string(kf,group,"capture_device",rig->capture_device);
@@ -1041,6 +1046,14 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
                                   rig->playback_device)) {
             ok=false;
             break;
+         }
+         if(g_key_file_has_key(kf,group,"capture_channel",NULL)) {
+            gint side=g_key_file_get_integer(kf,group,"capture_channel",&e);
+            if(e || side<0 || side>1) {
+               g_clear_error(&e);
+               ok=false;break;
+            }
+            rig->capture_channel=(unsigned)side+1;
          }
          const gboolean layout=g_key_file_has_key(kf,group,
                                                   "playback_channels",NULL);
