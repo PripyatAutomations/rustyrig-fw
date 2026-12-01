@@ -196,7 +196,7 @@ static void drag_hq_playback_wire(gboolean remove) {
    release.button=GDK_BUTTON_PRIMARY;
    release.state=remove?GDK_CONTROL_MASK:0;
    release.x=(dx+14.4)*audio_zoom;
-   release.y=(dy+56.)*audio_zoom;
+   release.y=(dy+44.)*audio_zoom;
    assert(audio_canvas_release(audio_canvas,&release,NULL));
 }
 static void double_click_wire(guint from,guint to) {
