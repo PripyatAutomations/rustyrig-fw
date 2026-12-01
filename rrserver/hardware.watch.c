@@ -1,0 +1,309 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* Read-only hardware monitoring. Linux uevents report USB/ALSA hotplug;
+ * PulseAudio's subscription API reports PipeWire-Pulse cards, sinks, sources
+ * and virtual endpoint changes. No systemd dependency and no device opened. */
+#include "hardware.watch.h"
+#include "sdr.local.h"
+#include <rrserver/relay.internal.h>
+#include <rrserver/relay.h>
+#include <librrprotocol/http.h>
+#include <librrprotocol/ws.mediachan.h>
+#include <librustyaxe/core.h>
+#include <pulse/pulseaudio.h>
+#include <glib.h>
+#include <errno.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#ifdef __linux__
+#include <linux/netlink.h>
+#endif
+
+static int uevent_fd=-1;
+static gint64 usb_scan_due,audio_scan_due,audio_reconnect_at;
+static pa_mainloop *audio_loop;
+static pa_context *audio_context;
+static GPtrArray *audio_devices,*audio_pending;
+static unsigned audio_requests;
+static bool audio_failed;
+
+static void hardware_notify(const char *what) {
+   /* Signed catalog reconciliation runs on the main loop, after callbacks. */
+   rr_relay_catalog_dirty=true;
+   dict *message=dict_new();
+   if(!message) { return; }
+   if(!strcmp(what,"sdr")) {
+      dict_add(message,"msg.type","sdr");
+      dict_add(message,"sdr.cmd","result");
+      dict_add(message,"sdr.target","server-sdr-devices");
+      dict_add(message,"sdr.action","changed");
+      dict_add(message,"sdr.data","{}");
+   } else {
+      dict_add(message,"msg.type","talk");
+      dict_add(message,"talk.cmd","admin");
+      dict_add(message,"talk.target","audio-devices");
+      dict_add(message,"talk.action","changed");
+      dict_add(message,"talk.data","{}");
+   }
+   for(rrconn_t *client=http_client_list;client;client=client->next) {
+      if(client->authenticated && client->is_ws) {
+         ws_send_dict(NULL,client,message,WEBSOCKET_OP_TEXT);
+      }
+   }
+   dict_free(message);
+}
+static void audio_snapshot_complete(void) {
+   if(audio_requests || !audio_pending) { return; }
+   if(audio_failed) {
+      g_clear_pointer(&audio_pending,g_ptr_array_unref);
+      return;
+   }
+   GPtrArray *old=audio_devices;
+   audio_devices=audio_pending;
+   audio_pending=NULL;
+   /* Only broadcast genuine changes: no update storm on periodic reconnect. */
+   gboolean changed=!old || old->len!=audio_devices->len;
+   if(!changed) {
+      for(guint i=0;i<old->len;i++) {
+         const rrserver_audio_hardware_t *a=g_ptr_array_index(old,i);
+         gboolean found=FALSE;
+         for(guint j=0;j<audio_devices->len;j++) {
+            const rrserver_audio_hardware_t *b=g_ptr_array_index(
+               audio_devices,j);
+            if(!strcmp(a->kind,b->kind) && !strcmp(a->name,b->name) &&
+               !strcmp(a->description,b->description) &&
+               !strcmp(a->state,b->state)) {
+               found=TRUE;
+               break;
+            }
+         }
+         if(!found) { changed=TRUE;break; }
+      }
+   }
+   if(old) { g_ptr_array_unref(old); }
+   if(changed) { hardware_notify("audio"); }
+}
+static void audio_info_add(const char *kind,const char *name,
+                           const char *description,const char *state) {
+   if(!audio_pending || !name || !*name ||
+      strlen(name)>=256 || audio_pending->len>=256) { return; }
+   rrserver_audio_hardware_t *item=g_new0(rrserver_audio_hardware_t,1);
+   g_strlcpy(item->kind,kind,sizeof(item->kind));
+   g_strlcpy(item->name,name,sizeof(item->name));
+   g_strlcpy(item->description,description?description:"",
+      sizeof(item->description));
+   g_strlcpy(item->state,state?state:"available",sizeof(item->state));
+   g_ptr_array_add(audio_pending,item);
+}
+static void audio_info_done(int eol) {
+   if(eol<0) { audio_failed=true; }
+   if(audio_requests) { audio_requests--; }
+   if(!audio_requests) { audio_snapshot_complete(); }
+}
+static void audio_card_info(pa_context *ctx,const pa_card_info *info,
+                            int eol,void *userdata) {
+   (void)ctx;(void)userdata;
+   if(eol) { audio_info_done(eol);return; }
+   if(!info) { return; }
+   const char *description=info->proplist?
+      pa_proplist_gets(info->proplist,PA_PROP_DEVICE_DESCRIPTION):NULL;
+   audio_info_add("audio-card",info->name,description,
+      info->active_profile?info->active_profile->name:"available");
+}
+static void audio_source_info(pa_context *ctx,const pa_source_info *info,
+                              int eol,void *userdata) {
+   (void)ctx;(void)userdata;
+   if(eol) { audio_info_done(eol);return; }
+   if(!info || info->monitor_of_sink!=PA_INVALID_INDEX) { return; }
+   audio_info_add("audio-source",info->name,info->description,
+      info->state==PA_SOURCE_RUNNING?"running":
+      info->state==PA_SOURCE_SUSPENDED?"suspended":"idle");
+}
+static void audio_sink_info(pa_context *ctx,const pa_sink_info *info,
+                            int eol,void *userdata) {
+   (void)ctx;(void)userdata;
+   if(eol) { audio_info_done(eol);return; }
+   if(!info) { return; }
+   audio_info_add("audio-sink",info->name,info->description,
+      info->state==PA_SINK_RUNNING?"running":
+      info->state==PA_SINK_SUSPENDED?"suspended":"idle");
+}
+static void audio_refresh(void) {
+   if(!audio_context || pa_context_get_state(audio_context)!=PA_CONTEXT_READY ||
+      audio_pending) { return; }
+   audio_pending=g_ptr_array_new_with_free_func(g_free);
+   audio_requests=0;
+   audio_failed=false;
+   pa_operation *op=pa_context_get_card_info_list(
+      audio_context,audio_card_info,NULL);
+   if(op) { audio_requests++;pa_operation_unref(op); }
+   else { audio_failed=true; }
+   op=pa_context_get_source_info_list(audio_context,audio_source_info,NULL);
+   if(op) { audio_requests++;pa_operation_unref(op); }
+   else { audio_failed=true; }
+   op=pa_context_get_sink_info_list(audio_context,audio_sink_info,NULL);
+   if(op) { audio_requests++;pa_operation_unref(op); }
+   else { audio_failed=true; }
+   if(!audio_requests) { audio_snapshot_complete(); }
+}
+static void audio_subscription(pa_context *ctx,
+                               pa_subscription_event_type_t type,
+                               uint32_t index,void *userdata) {
+   (void)ctx;(void)index;(void)userdata;
+   const unsigned facility=type&PA_SUBSCRIPTION_EVENT_FACILITY_MASK;
+   if(facility==PA_SUBSCRIPTION_EVENT_CARD ||
+      facility==PA_SUBSCRIPTION_EVENT_SOURCE ||
+      facility==PA_SUBSCRIPTION_EVENT_SINK ||
+      facility==PA_SUBSCRIPTION_EVENT_SERVER) {
+      audio_scan_due=g_get_monotonic_time()+300000;
+   }
+}
+static void audio_state(pa_context *ctx,void *userdata) {
+   (void)userdata;
+   if(pa_context_get_state(ctx)!=PA_CONTEXT_READY) { return; }
+   pa_context_set_subscribe_callback(ctx,audio_subscription,NULL);
+   pa_operation *op=pa_context_subscribe(ctx,
+      PA_SUBSCRIPTION_MASK_CARD|PA_SUBSCRIPTION_MASK_SOURCE|
+      PA_SUBSCRIPTION_MASK_SINK|PA_SUBSCRIPTION_MASK_SERVER,
+      NULL,NULL);
+   if(op) { pa_operation_unref(op); }
+   audio_scan_due=g_get_monotonic_time();
+}
+static void audio_disconnect(void) {
+   if(audio_context) {
+      pa_context_set_state_callback(audio_context,NULL,NULL);
+      pa_context_set_subscribe_callback(audio_context,NULL,NULL);
+      pa_context_disconnect(audio_context);
+      pa_context_unref(audio_context);
+      audio_context=NULL;
+   }
+   if(audio_loop) { pa_mainloop_free(audio_loop);audio_loop=NULL; }
+   g_clear_pointer(&audio_pending,g_ptr_array_unref);
+   audio_requests=0;
+   audio_reconnect_at=g_get_monotonic_time()+15000000;
+   if(audio_devices && audio_devices->len) {
+      g_ptr_array_set_size(audio_devices,0);
+      hardware_notify("audio");
+   }
+}
+static void audio_connect(void) {
+   audio_loop=pa_mainloop_new();
+   audio_context=audio_loop?
+      pa_context_new(pa_mainloop_get_api(audio_loop),
+         "RustyRig server hardware catalog"):NULL;
+   if(!audio_context) {
+      audio_disconnect();
+      return;
+   }
+   pa_context_set_state_callback(audio_context,audio_state,NULL);
+   /* Never spawn a hidden PulseAudio daemon as root or a service account. */
+   if(pa_context_connect(audio_context,NULL,PA_CONTEXT_NOAUTOSPAWN,NULL)<0) {
+      audio_disconnect();
+   }
+}
+void rrserver_hardware_audio_foreach(rrserver_audio_hardware_visit_fn visit,
+                                      void *user) {
+   for(guint i=0;visit && audio_devices && i<audio_devices->len;i++) {
+      visit(g_ptr_array_index(audio_devices,i),user);
+   }
+}
+void rrserver_hardware_watch_init(void) {
+#ifdef __linux__
+   uevent_fd=socket(AF_NETLINK,SOCK_DGRAM|SOCK_NONBLOCK|SOCK_CLOEXEC,
+                    NETLINK_KOBJECT_UEVENT);
+   if(uevent_fd>=0) {
+      struct sockaddr_nl addr={0};
+      addr.nl_family=AF_NETLINK;
+      addr.nl_pid=(unsigned)getpid();
+      addr.nl_groups=1;
+      if(bind(uevent_fd,(struct sockaddr *)&addr,sizeof(addr))<0) {
+         close(uevent_fd);
+         uevent_fd=-1;
+      }
+   }
+#endif
+   if(uevent_fd<0) {
+      Log(LOG_WARN,"hardware.watch",
+         "Kernel USB/ALSA hotplug notifications unavailable; periodic fallback enabled");
+   }
+   audio_reconnect_at=g_get_monotonic_time();
+   /* Physical USB inventory is scanned independently during SDR init. */
+}
+static void usb_events(void) {
+   if(uevent_fd<0) { return; }
+   for(unsigned event=0;event<32;event++) {
+      char data[4096];
+      ssize_t n=recv(uevent_fd,data,sizeof(data),MSG_DONTWAIT);
+      if(n<=0) { break; }
+      bool is_usb=false,is_sound=false,change=false,device=false;
+      const char *cursor=data,*end=data+n;
+      while(cursor<end) {
+         const char *nul=memchr(cursor,0,(size_t)(end-cursor));
+         if(!nul) { break; }
+         if(!strcmp(cursor,"SUBSYSTEM=usb")) { is_usb=true; }
+         if(!strcmp(cursor,"SUBSYSTEM=sound")) { is_sound=true; }
+         if(!strcmp(cursor,"DEVTYPE=usb_device")) { device=true; }
+         if(!strcmp(cursor,"ACTION=add") ||
+            !strcmp(cursor,"ACTION=remove") ||
+            !strcmp(cursor,"ACTION=change") ||
+            !strcmp(cursor,"ACTION=bind") ||
+            !strcmp(cursor,"ACTION=unbind")) { change=true; }
+         cursor=nul+1;
+      }
+      if(!change) { continue; }
+      if(is_usb && device) {
+         usb_scan_due=g_get_monotonic_time()+450000;
+      }
+      if(is_sound) {
+         audio_scan_due=g_get_monotonic_time()+450000;
+      }
+   }
+}
+void rrserver_hardware_watch_poll(void) {
+   usb_events();
+   gint64 now=g_get_monotonic_time();
+   static gint64 fallback_at;
+   if(uevent_fd<0 && now>=fallback_at) {
+      fallback_at=now+30*G_USEC_PER_SEC;
+      usb_scan_due=now;
+      audio_scan_due=now;
+   }
+   if(usb_scan_due && now>=usb_scan_due) {
+      usb_scan_due=0;
+      char error[256]={0};
+      if(rrserver_sdr_local_devices_rescan(error,sizeof(error))) {
+         hardware_notify("sdr");
+      } else if(*error) {
+         Log(LOG_WARN,"hardware.watch","USB RTL-SDR rescan: %s",error);
+      }
+   }
+   if(!audio_context && now>=audio_reconnect_at) {
+      audio_connect();
+   }
+   if(audio_loop && audio_context) {
+      for(unsigned i=0;i<4;i++) {
+         int result=pa_mainloop_iterate(audio_loop,0,NULL);
+         if(result<0) { break; }
+         if(!result) { break; }
+      }
+      pa_context_state_t state=pa_context_get_state(audio_context);
+      if(state==PA_CONTEXT_FAILED || state==PA_CONTEXT_TERMINATED) {
+         audio_disconnect();
+      }
+   }
+   if(audio_scan_due && now>=audio_scan_due &&
+      audio_context &&
+      pa_context_get_state(audio_context)==PA_CONTEXT_READY &&
+      !audio_pending) {
+      audio_scan_due=0;
+      audio_refresh();
+   }
+}
+void rrserver_hardware_watch_fini(void) {
+   if(uevent_fd>=0) { close(uevent_fd);uevent_fd=-1; }
+   audio_disconnect();
+   g_clear_pointer(&audio_devices,g_ptr_array_unref);
+   audio_reconnect_at=0;
+   audio_scan_due=0;
+   usb_scan_due=0;
+}
