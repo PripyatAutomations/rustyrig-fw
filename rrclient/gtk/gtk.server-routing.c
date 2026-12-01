@@ -127,7 +127,7 @@ static void audio_modem_update(dict *row) {
  * inputs carry PCM only; serial bytes never flow through this audio graph. */
 enum {
    SB_RIG,SB_CAPTURE,SB_RX_HQ,SB_RX_SRC,SB_RX_16,SB_GAIN_CODEC,
-   SB_TX_CODEC,SB_GAIN_SERIAL,SB_SERIAL,SB_RX_CODEC,SB_TX_16,
+   SB_NET_RX,SB_GAIN_SERIAL,SB_SERIAL,SB_NET_TX,SB_TX_16,
    SB_TX_SRC,SB_TX_HQ,SB_PLAYBACK,SB_COUNT
 };
 typedef struct {
@@ -137,20 +137,20 @@ typedef struct {
 } server_block_spec_t;
 G_STATIC_ASSERT(SB_COUNT==RR_AUDIO_ROUTE_RIG_BLOCKS);
 static const server_block_spec_t server_specs[SB_COUNT]={
-   {"rig","Rig controls",40.,220.,RR_GTK_GRAPH_IO_BOTH},
+   {"rig","Rig controls",40.,260.,RR_GTK_GRAPH_IO_BOTH},
    {"device.capture","Audio capture",40.,25.,RR_GTK_GRAPH_IO_SOURCE},
    {"mix.rx.hq","RX HQ mixer",230.,25.,RR_GTK_GRAPH_IO_BOTH},
-   {"src.rx","HQ → 16k SRC",420.,25.,RR_GTK_GRAPH_IO_BOTH},
+   {"src.rx","RX HQ → 16k SRC",420.,25.,RR_GTK_GRAPH_IO_BOTH},
    {"mix.rx.16","RX 16k mixer",610.,25.,RR_GTK_GRAPH_IO_BOTH},
-   {"gain.codec","Remote RX gain",800.,25.,RR_GTK_GRAPH_IO_BOTH},
-   {"transport","Network transport",990.,25.,RR_GTK_GRAPH_IO_BOTH},
-   {"gain.serial","Modem audio gain",800.,168.,RR_GTK_GRAPH_IO_BOTH},
+   {"gain.codec","Network RX gain",800.,25.,RR_GTK_GRAPH_IO_BOTH},
+   {"transport.rx","Network RX",990.,25.,RR_GTK_GRAPH_IO_SINK},
+   {"gain.modem","Modem gain",800.,168.,RR_GTK_GRAPH_IO_BOTH},
    {"modem.audio","Modem audio",990.,168.,RR_GTK_GRAPH_IO_BOTH},
-   {"reserved","Reserved layout",40.,387.,RR_GTK_GRAPH_IO_SOURCE},
-   {"mix.tx.16","TX 16k mixer",230.,387.,RR_GTK_GRAPH_IO_BOTH},
-   {"src.tx","16k → HQ SRC",420.,387.,RR_GTK_GRAPH_IO_BOTH},
-   {"mix.tx.hq","TX HQ mixer",610.,387.,RR_GTK_GRAPH_IO_BOTH},
-   {"device.playback","Audio playback",800.,387.,RR_GTK_GRAPH_IO_SINK}
+   {"transport.tx","Network TX",40.,430.,RR_GTK_GRAPH_IO_SOURCE},
+   {"mix.tx.16","TX 16k mixer",230.,430.,RR_GTK_GRAPH_IO_BOTH},
+   {"src.tx","TX 16k → HQ SRC",420.,430.,RR_GTK_GRAPH_IO_BOTH},
+   {"mix.tx.hq","TX HQ mixer",610.,430.,RR_GTK_GRAPH_IO_BOTH},
+   {"device.playback","Audio playback",800.,430.,RR_GTK_GRAPH_IO_SINK}
 };
 typedef struct {
    rr_gtk_graph_node_t *nodes;
@@ -596,12 +596,12 @@ static gboolean audio_link_on(const rr_audio_route_state_t *r,
    if(src==SB_RX_16 && dst==SB_GAIN_CODEC) { return r->remote_rx; }
    if(src==SB_SERIAL && dst==SB_GAIN_CODEC) { return r->aux_to_transport; }
    if(src==SB_SERIAL && dst==SB_TX_16) { return r->aux_to_playback; }
-   if(src==SB_GAIN_CODEC && dst==SB_TX_CODEC) { return TRUE; }
+   if(src==SB_GAIN_CODEC && dst==SB_NET_RX) { return TRUE; }
    if(src==SB_RX_16 && dst==SB_GAIN_SERIAL) { return r->serial_rx; }
-   if(src==SB_TX_CODEC && dst==SB_GAIN_SERIAL) { return r->talkback_to_serial; }
+   if(src==SB_NET_TX && dst==SB_GAIN_SERIAL) { return r->talkback_to_serial; }
    if(src==SB_RX_HQ && dst==SB_TX_HQ) { return r->capture_monitor && r->capture_to_rx; }
    if(src==SB_GAIN_SERIAL && dst==SB_SERIAL) { return TRUE; }
-   if(src==SB_TX_CODEC && dst==SB_TX_16) { return r->tx_playback; }
+   if(src==SB_NET_TX && dst==SB_TX_16) { return r->tx_playback; }
    if(src==SB_TX_16 && dst==SB_TX_SRC) { return TRUE; }
    if(src==SB_TX_SRC && dst==SB_TX_HQ) { return TRUE; }
    if(src==SB_TX_HQ && dst==SB_PLAYBACK) { return TRUE; }
@@ -612,7 +612,7 @@ static gboolean audio_link_supported(guint src,guint dst) {
       (src==SB_RX_16 && (dst==SB_GAIN_CODEC || dst==SB_GAIN_SERIAL)) ||
       (src==SB_SERIAL &&
        (dst==SB_GAIN_CODEC || dst==SB_TX_16)) ||
-      (src==SB_TX_CODEC && (dst==SB_TX_16 || dst==SB_GAIN_SERIAL)) ||
+      (src==SB_NET_TX && (dst==SB_TX_16 || dst==SB_GAIN_SERIAL)) ||
       (src==SB_RX_HQ && dst==SB_TX_HQ);
 }
 static gboolean audio_link_edit(guint rig_index,guint src,guint dst,
@@ -637,12 +637,12 @@ static gboolean audio_link_edit(guint rig_index,guint src,guint dst,
       rig->state.aux_to_playback=enable;
    } else if(dst==SB_GAIN_SERIAL && src==SB_RX_16) {
       rig->state.serial_rx=enable;
-   } else if(dst==SB_GAIN_SERIAL && src==SB_TX_CODEC) {
+   } else if(dst==SB_GAIN_SERIAL && src==SB_NET_RX) {
       rig->state.talkback_to_serial=enable;
    } else if(src==SB_RX_HQ && dst==SB_TX_HQ) {
       if(!view->has_rx || !view->has_tx) { return FALSE; }
       rig->state.capture_monitor=enable;
-   } else if(src==SB_TX_CODEC) {
+   } else if(src==SB_NET_TX) {
       if(!view->has_tx) { return FALSE; }
       rig->state.tx_playback=enable;
    }
@@ -727,9 +727,9 @@ static void server_audio_view_build(server_audio_view_t *v) {
       {SB_CAPTURE,SB_RX_HQ},{SB_RX_HQ,SB_RX_SRC},
       {SB_RX_SRC,SB_RX_16},{SB_RX_16,SB_GAIN_CODEC},
       {SB_SERIAL,SB_GAIN_CODEC},{SB_SERIAL,SB_TX_16},
-      {SB_GAIN_CODEC,SB_TX_CODEC},{SB_RX_16,SB_GAIN_SERIAL},
-      {SB_GAIN_SERIAL,SB_SERIAL},{SB_TX_CODEC,SB_GAIN_SERIAL},
-      {SB_RX_HQ,SB_TX_HQ},{SB_TX_CODEC,SB_TX_16},
+      {SB_GAIN_CODEC,SB_NET_RX},{SB_RX_16,SB_GAIN_SERIAL},
+      {SB_GAIN_SERIAL,SB_SERIAL},{SB_NET_TX,SB_GAIN_SERIAL},
+      {SB_RX_HQ,SB_TX_HQ},{SB_NET_TX,SB_TX_16},
       {SB_TX_16,SB_TX_SRC},{SB_TX_SRC,SB_TX_HQ},
       {SB_TX_HQ,SB_PLAYBACK}
    };
@@ -751,7 +751,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
                                         endpoint,sizeof(endpoint))) {
                v->ids[n]=g_strdup(endpoint);
             }
-         } else if(slot==SB_TX_CODEC) {
+         } else if(slot==SB_NET_RX || slot==SB_NET_TX) {
             char endpoint[128];
             if(rr_audio_route_transport_id(rig->id,endpoint,sizeof(endpoint))) {
                v->ids[n]=g_strdup(endpoint);
@@ -790,11 +790,15 @@ static void server_audio_view_build(server_audio_view_t *v) {
             }
          } else if(slot==SB_RIG) {
             v->details[n]=g_strdup("CAT / VFO / PTT / COS · no implicit TX");
-         } else if(slot==SB_TX_CODEC) {
+         } else if(slot==SB_NET_RX) {
+            v->details[n]=g_strdup(
+               "Outbound RX PCM: fwdsp encodes server RX audio for subscribed "
+               "listeners. This endpoint does not connect to TX.");
+         } else if(slot==SB_NET_TX) {
             v->details[n]=g_strdup_printf(
-               "Duplex: RX PCM IN encodes to listeners; TALKER OUT decodes "
-               "remote audio for the TX mixer (PTT authorization required). "
-               "Talkback fan-out %s",
+               "Inbound TX PCM: decoded audio from an authorized remote "
+               "talker enters the separate TX mixer. PTT is enforced "
+               "by the server. Talkback fan-out %s",
                state.talkback_to_codec?"ON":"OFF");
          } else if(slot==SB_SERIAL) {
             v->details[n]=g_strdup("16 kHz PCM IN/OUT · output may feed network mixer; no PTT");
@@ -807,15 +811,14 @@ static void server_audio_view_build(server_audio_view_t *v) {
             .title=slot==SB_RIG?rig->alias:spec->title,
             /* Internal UUIDs stay in v->ids; the canvas needs concise labels. */
             .subtitle=slot==SB_RIG?"Rig controls":
-                      slot==SB_TX_CODEC?"RX encode / talker decode":
+                      slot==SB_NET_RX?"server → listeners":
+                      slot==SB_NET_TX?"authorized talker → rig":
                       spec->name,
             .detail=v->details[n],
             .io=spec->io,
             .shape=RR_GTK_GRAPH_SHAPE_RECT,
-            .fwdsp=slot==SB_TX_CODEC ||
+            .fwdsp=slot==SB_NET_RX || slot==SB_NET_TX ||
                    slot==SB_CAPTURE || slot==SB_PLAYBACK,
-            /* Slot 9 is retained only to keep v3 saved positions stable. */
-            .hidden=slot==SB_RX_CODEC,
             .stale=(slot==SB_CAPTURE && !rig->has_rx) ||
                    (slot==SB_PLAYBACK && !rig->has_tx),
             .ports=pins
@@ -851,21 +854,20 @@ static void server_audio_view_build(server_audio_view_t *v) {
                .output=TRUE,.x=145.6,.y=72.
             };
             node->port_count=3;
-         } else if(slot==SB_TX_CODEC) {
+         } else if(slot==SB_NET_RX || slot==SB_NET_TX) {
             char endpoint[128];
-            if(rr_audio_route_transport_id(rig->id,endpoint,sizeof(endpoint))) {
-               for(unsigned direction=0;direction<2;direction++) {
-                  rr_audio_route_port_descriptor_t port;
-                  if(!rr_audio_route_transport_port_at(
-                     endpoint,direction!=0,&port)) { continue; }
-                  pins[node->port_count++]=(rr_gtk_graph_port_t){
-                     .name=port.output?"TALKER OUT":"RX TO NET",
-                     .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-                     .output=port.output,
-                     .x=port.output?145.6:14.4,
-                     .y=76.
-                  };
-               }
+            const gboolean output=slot==SB_NET_TX;
+            rr_audio_route_port_descriptor_t port;
+            if(rr_audio_route_transport_id(rig->id,endpoint,sizeof(endpoint)) &&
+               rr_audio_route_transport_port_at(endpoint,output,&port)) {
+               pins[0]=(rr_gtk_graph_port_t){
+                  .name=output?"TALKER OUT":"RX TO NET",
+                  .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+                  .output=output,
+                  .x=output?145.6:14.4,
+                  .y=56.
+               };
+               node->port_count=1;
             }
          } else if(slot==SB_SERIAL) {
             /* Same PCM descriptor as any other audio processor. */
@@ -1440,7 +1442,7 @@ static void audio_block_menu(GdkEventButton *event,guint rig_index,guint slot) {
    guint src=SB_COUNT;
    if(slot==SB_RX_HQ) { src=SB_CAPTURE; }
    else if(slot==SB_GAIN_CODEC || slot==SB_GAIN_SERIAL) { src=SB_RX_16; }
-   else if(slot==SB_TX_16) { src=SB_TX_CODEC; }
+   else if(slot==SB_TX_16) { src=SB_NET_RX; }
    else if(slot==SB_TX_HQ) { src=SB_RX_HQ; }
    if(src<SB_COUNT) {
       const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,rig_index);
@@ -1487,12 +1489,12 @@ static void audio_block_menu(GdkEventButton *event,guint rig_index,guint slot) {
          "Disconnect transport audio → virtual modem":
          "Connect transport audio → virtual modem");
       audio_menu_item_data(item,rig_index,slot);
-      g_object_set_data(G_OBJECT(item),"src",GUINT_TO_POINTER(SB_TX_CODEC+1));
+      g_object_set_data(G_OBJECT(item),"src",GUINT_TO_POINTER(SB_NET_RX+1));
       g_object_set_data(G_OBJECT(item),"dst",GUINT_TO_POINTER(SB_GAIN_SERIAL+1));
       g_signal_connect(item,"activate",G_CALLBACK(audio_menu_toggle),NULL);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
    }
-   if(slot==SB_TX_CODEC) {
+   if(slot==SB_NET_RX) {
       const rr_server_audio_rig_view_t *view=g_ptr_array_index(audio_rigs,rig_index);
       rr_audio_route_state_t state=audio_rig_state(view->id);
       GtkWidget *item=gtk_menu_item_new_with_label(
@@ -2045,7 +2047,7 @@ static gboolean audio_canvas_key(GtkWidget *widget,GdkEventKey *event,
    if((event->state&GDK_CONTROL_MASK) &&
       (event->keyval==GDK_KEY_a || event->keyval==GDK_KEY_A)) {
       for(guint n=0;n<audio_rigs->len*SB_COUNT;n++) {
-         audio_selected_nodes[n]=(n%SB_COUNT)!=SB_RX_CODEC;
+         audio_selected_nodes[n]=TRUE;
       }
    } else if(event->keyval==GDK_KEY_Escape) {
       memset(audio_selected_nodes,0,sizeof(audio_selected_nodes));
