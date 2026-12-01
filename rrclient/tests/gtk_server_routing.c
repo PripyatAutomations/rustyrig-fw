@@ -618,6 +618,41 @@ int main(void) {
       "test-fwdsp",FALSE);
    assert(position_only && position_only->placed);
    assert(position_only->inherit_routing);
+   /* Drag a modem together with its rig's serial anchor. The initially
+    * derived worker position must not receive the group delta twice. */
+   GdkEventKey all_blocks={0};
+   all_blocks.state=GDK_CONTROL_MASK;
+   all_blocks.keyval=GDK_KEY_a;
+   assert(audio_canvas_key(audio_canvas,&all_blocks,NULL));
+   assert(audio_selected_nodes[SB_SERIAL] &&
+          audio_selected_nodes[SB_COUNT]);
+   double anchor_x=0.,anchor_y=0.;
+   audio_block_position(0,SB_SERIAL,&anchor_x,&anchor_y);
+   GdkEventButton group_press={0};
+   group_press.type=GDK_BUTTON_PRESS;
+   group_press.button=GDK_BUTTON_PRIMARY;
+   group_press.x=(moved_x+60.)*audio_zoom;
+   group_press.y=(moved_y+70.)*audio_zoom;
+   assert(audio_canvas_press(audio_canvas,&group_press,NULL));
+   assert(audio_drag_node==SB_COUNT);
+   GdkEventMotion group_move={0};
+   group_move.x=group_press.x+40.*audio_zoom;
+   group_move.y=group_press.y+20.*audio_zoom;
+   assert(audio_canvas_motion(audio_canvas,&group_move,NULL));
+   GdkEventButton group_release={0};
+   group_release.button=GDK_BUTTON_PRIMARY;
+   group_release.x=group_move.x;
+   group_release.y=group_move.y;
+   assert(audio_canvas_release(audio_canvas,&group_release,NULL));
+   double anchor_x2=0.,anchor_y2=0.,moved_x2=0.,moved_y2=0.;
+   audio_block_position(0,SB_SERIAL,&anchor_x2,&anchor_y2);
+   assert(audio_modem_position(0,&moved_x2,&moved_y2,NULL));
+   assert(anchor_x2>anchor_x && anchor_y2>anchor_y);
+   assert(moved_x2-moved_x==anchor_x2-anchor_x);
+   assert(moved_y2-moved_y==anchor_y2-anchor_y);
+   all_blocks.state=0;
+   all_blocks.keyval=GDK_KEY_Escape;
+   assert(audio_canvas_key(audio_canvas,&all_blocks,NULL));
    drag_modem_wire(SB_GAIN_CODEC,FALSE);
    rr_audio_route_modem_t *modem_override=rr_audio_route_document_modem(
       audio_document,"a1234567-1234-1234-1234-123456789abc",
