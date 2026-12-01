@@ -424,7 +424,11 @@ bool rrserver_audio_routing_needs_engine(const char *snapshot) {
          needed=document->rigs[i].state.aux_to_playback;
       }
       for(unsigned i=0;i<document->modem_count && !needed;i++) {
-         needed=document->modems[i].playback;
+         const rr_audio_route_modem_t *worker=&document->modems[i];
+         bool network=false,playback=false;
+         rr_audio_route_document_modem_state(document,worker->rig_uuid,
+            worker->name,&network,&playback);
+         needed=playback;
       }
    }
    g_free(document);
