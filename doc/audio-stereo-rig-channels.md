@@ -19,8 +19,12 @@ channel, duplicated internally for the existing HQ stereo mixer, then
 resampled into that rig's own 16 kHz RX bus. fwdsp alone opens the
 PulseAudio/PipeWire source; device enumeration and profile selection still
 use libpulse. A rig with no `audio.capture-channel` retains its
-existing per-rig worker. This is a headless config feature; the GTK patchbay
-does not yet expose capture-card L/R graph pins.
+existing per-rig worker. The server-side GTK patchbay now stages this selection in the
+capture-device dialog (Inherit / Left / Right), using the same strict v5
+routing snapshot and revision-checked Apply as other device settings.
+A physical capture node with separately draggable L/R cables is still a
+future visual enhancement; the selected per-rig channel is an executable
+routing assignment, not an extra per-rig Pulse source.
 
 For the older, fully configured independent-pipeline alternative, see
 [the original example](../config/examples/stereo-two-rigs.cfg).
@@ -70,10 +74,9 @@ references.
   channel mapping and PTT routing are confirmed.
 - This config is a concrete **pipeline-based option today**, not yet a
   first-class `channel=left|right` field in the GTK routing editor.
-  A future patchbay edit should persist explicit capture device nodes and
-  channel cables in the graph snapshot. Currently the shared capture worker
-  uses per-rig config for these assignments; the visual capture block still
-  does not display them.
+  The GTK patchbay's capture-device dialog now persists the shared input
+  channel for each rig. Explicit physical capture-device nodes with separately
+  draggable channel cables are still pending.
 
 Note that this is **server-side rig hardware wiring**. The client
 Routing tab's mono source with separate `L OUT`/`R OUT` controls
