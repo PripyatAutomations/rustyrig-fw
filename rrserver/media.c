@@ -234,6 +234,139 @@ typedef struct {
  * writes precisely one interleaved frame per device clock tick. */
 static bool server_audio_use_engine;
 static unsigned server_audio_rate(rr_server_rig_t *radio);
+
+/* One physical stereo capture client, owned by fwdsp, fans out to mono rigs. */
+typedef struct { char uuid[64]; unsigned side; } shared_rx_lane_t;
+typedef struct {
+   char device[256],worker[80];
+   unsigned rate;
+   GPtrArray *lanes;
+} shared_rx_card_t;
+static GPtrArray *shared_rx_cards;
+static rr_server_audio_host_t *server_audio_host_get_locked(rr_server_rig_t *);
+static void server_audio_sync_rx_gains(rr_server_audio_host_t *);
+static int shared_rx_side(rr_server_rig_t *radio) {
+   return rr_rig_config_get_int(rr_rig_registry_alias(rig.rigs,radio),
+                                 "audio.capture-channel",-1);
+}
+static bool shared_rx_enabled(rr_server_rig_t *radio) {
+   if(!radio || !server_audio_use_engine ||
+      !strcmp(rr_server_rig_backend(radio)->type->name,"bridge")) {
+      return false;
+   }
+   const int side=shared_rx_side(radio);
+   if(side!=0 && side!=1) { return false; }
+   const char *alias=rr_rig_registry_alias(rig.rigs,radio);
+   const char *mode=rr_rig_config_get(alias,"audio.pipeline-mode");
+   if(!mode) { mode=cfg_get("audio.pipeline-mode"); }
+   char device[256];
+   return (mode && !g_ascii_strcasecmp(mode,"generated")) ||
+      rrserver_audio_routing_device_for_rig(rr_server_rig_id(radio),true,
+                                             device,sizeof(device));
+}
+static void shared_rx_pcm(const char *name,const void *pcm,size_t bytes,
+                          void *user) {
+   (void)name;
+   shared_rx_card_t *card=user;
+   if(!card || !pcm || (bytes&3u) ||
+      g_atomic_int_get(&server_audio_stopping)) { return; }
+   const size_t frames=bytes/4u;
+   if(!frames || frames>4800u) { return; }
+   const int16_t *source=pcm;
+   int16_t *selected=g_new(int16_t,frames*2u);
+   g_mutex_lock(&server_audio_lock);
+   for(guint i=0;i<card->lanes->len;i++) {
+      shared_rx_lane_t *lane=g_ptr_array_index(card->lanes,i);
+      rr_server_rig_t *radio=rr_rig_registry_find_uuid(rig.rigs,lane->uuid);
+      if(!radio || (server_audio_detached &&
+         g_hash_table_contains(server_audio_detached,radio)) ||
+         !rrserver_audio_routing_current_rig(lane->uuid).capture_to_rx) {
+         continue;
+      }
+      rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
+      if(!host || host->hq_rate!=card->rate || !host->rx_hq) { continue; }
+      for(size_t f=0;f<frames;f++) {
+         selected[2*f]=source[2*f+lane->side];
+         selected[2*f+1]=selected[2*f];
+      }
+      server_audio_sync_rx_gains(host);
+      rr_audio_engine_push_pcm(host->rx_hq,"soundcard.rx",selected,frames);
+   }
+   g_mutex_unlock(&server_audio_lock);
+   g_free(selected);
+}
+static void shared_rx_stop(void) {
+   GPtrArray *cards=shared_rx_cards;
+   shared_rx_cards=NULL;
+   if(!cards) { return; }
+   for(guint i=0;i<cards->len;i++) {
+      shared_rx_card_t *card=g_ptr_array_index(cards,i);
+      if(card->worker[0]) { fwdsp_processor_stop(card->worker); }
+      g_ptr_array_free(card->lanes,TRUE);
+      g_free(card);
+   }
+   g_ptr_array_free(cards,TRUE);
+}
+static bool shared_rx_collect(rr_server_rig_t *radio,void *userdata) {
+   if(!shared_rx_enabled(radio)) { return false; }
+   GPtrArray *cards=userdata;
+   const char *alias=rr_rig_registry_alias(rig.rigs,radio);
+   char override[256];
+   const char *device=rrserver_audio_routing_device_for_rig(
+      rr_server_rig_id(radio),true,override,sizeof(override))?
+      override:rr_rig_config_get(alias,"audio.capture-device");
+   if(!device || !*device) { device="default"; }
+   const unsigned rate=server_audio_rate(radio);
+   shared_rx_card_t *card=NULL;
+   for(guint i=0;i<cards->len;i++) {
+      shared_rx_card_t *item=g_ptr_array_index(cards,i);
+      if(item->rate==rate && !strcmp(item->device,device)) {
+         card=item;break;
+      }
+   }
+   if(!card) {
+      card=g_new0(shared_rx_card_t,1);
+      g_strlcpy(card->device,device,sizeof(card->device));
+      card->rate=rate;
+      card->lanes=g_ptr_array_new_with_free_func(g_free);
+      g_ptr_array_add(cards,card);
+   }
+   shared_rx_lane_t *lane=g_new0(shared_rx_lane_t,1);
+   g_strlcpy(lane->uuid,rr_server_rig_id(radio),sizeof(lane->uuid));
+   lane->side=(unsigned)shared_rx_side(radio);
+   g_ptr_array_add(card->lanes,lane);
+   return false;
+}
+static bool shared_rx_start(void) {
+   GPtrArray *cards=g_ptr_array_new();
+   shared_rx_cards=cards;
+   rr_rig_registry_foreach(rig.rigs,shared_rx_collect,cards);
+   for(guint i=0;i<cards->len;i++) {
+      shared_rx_card_t *card=g_ptr_array_index(cards,i);
+      char *id=g_strdup_printf("%s:%u",card->device,card->rate);
+      char *digest=g_compute_checksum_for_string(G_CHECKSUM_SHA256,id,-1);
+      g_snprintf(card->worker,sizeof(card->worker),"src.graph.%.16s",
+                 digest);
+      g_free(id);
+      g_free(digest);
+      const rr_pipeline_recipe_t recipe={
+         .endpoint=RR_PIPELINE_CAPTURE_STEREO,
+         .device_rate_hz=card->rate,.pcm_rate_hz=card->rate,
+         .device=card->device
+      };
+      char *pipeline=rr_pipeline_recipe_compile(&recipe);
+      const bool ok=pipeline && fwdsp_audio_capture_start_rate(
+         card->worker,pipeline,card->rate,shared_rx_pcm,card);
+      g_free(pipeline);
+      if(!ok) {
+         Log(LOG_WARN,"routing","Unable to start shared capture %s",
+             card->device);
+         shared_rx_stop();
+         return false;
+      }
+   }
+   return true;
+}
 typedef struct {
    char rig_uuid[64];
    unsigned source_channel,sink_channel,gain_percent;
@@ -844,6 +977,7 @@ void rrserver_media_audio_detach_rig(rr_server_rig_t *radio) {
 }
 void rrserver_media_audio_shutdown(void) {
    rrserver_serial_modem_pcm_set_output(NULL,NULL);
+   shared_rx_stop();
    graph_sinks_stop();
    g_atomic_int_set(&server_audio_stopping,1);
    g_mutex_lock(&server_audio_lock);
@@ -1045,7 +1179,8 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
       rr_pipeline_recipe_compile(&capture):NULL;
    char *playback_pipeline=tx && generated?
       rr_pipeline_recipe_compile(&playback):NULL;
-   bool source_ok=!rx || (generated?
+   const bool shared=rx && generated && shared_rx_enabled(radio);
+   bool source_ok=!rx || shared || (generated?
       (capture_pipeline && fwdsp_audio_capture_start_rate(rx,capture_pipeline,
           rate,rrserver_rig_rx_hq_pcm,radio)):
       fwdsp_audio_capture_start(rx,NULL,rrserver_rig_rx_pcm,radio));
@@ -1079,7 +1214,7 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
       g_mutex_lock(&server_audio_lock);
       rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
       if(host) {
-         g_strlcpy(host->rx_endpoint,rx?rx:"",sizeof(host->rx_endpoint));
+         g_strlcpy(host->rx_endpoint,(rx && !shared)?rx:"",sizeof(host->rx_endpoint));
          g_strlcpy(host->tx_endpoint,tx?tx:"",sizeof(host->tx_endpoint));
          g_strlcpy(host->capture_device,generated?
             (capture_device&&*capture_device?capture_device:"default"):
@@ -1190,10 +1325,12 @@ static bool reload_rig_audio(rr_server_rig_t *radio,void *user) {
 bool rrserver_media_audio_reload_devices(void) {
    if(!rig.rigs || whos_talking() ||
       g_atomic_int_get(&server_audio_stopping)) { return false; }
+   shared_rx_stop();
    const bool rigs_ok=!rr_rig_registry_foreach(rig.rigs,
                                                reload_rig_audio,NULL);
+   const bool captures_ok=shared_rx_start();
    const bool sinks_ok=graph_sinks_restart();
-   return rigs_ok && sinks_ok;
+   return rigs_ok && captures_ok && sinks_ok;
 }
 void rrserver_media_audio_routing_init(void) {
    server_audio_use_engine=cfg_get_bool("audio.routing.use-engine",true);
@@ -1231,8 +1368,9 @@ bool rrserver_media_audio_init(void) {
    }
    const bool rigs_ok=!rr_rig_registry_foreach(rig.rigs,
                                                 start_rig_audio,NULL);
+   const bool captures_ok=shared_rx_start();
    const bool sinks_ok=graph_sinks_start();
-   return rigs_ok && sinks_ok;
+   return rigs_ok && captures_ok && sinks_ok;
 }
 
 static bool media_record_log_transition(const char *uuid, bool active) {
