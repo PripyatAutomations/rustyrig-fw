@@ -79,7 +79,10 @@ static bool sdr_scan_devices(void) {
    g_free(sdr_inventory_path);
    sdr_inventory_path=path;
    sdr_inventory_error[0]=0;
-   sdr_inventory_deadline=g_get_monotonic_time()+15*G_USEC_PER_SEC;
+   /* USB hardware is stable until a hotplug event or explicit scan.
+    * Avoid spawning rrsdr during unrelated 30-second catalog refreshes.
+    * If kernel uevents are unavailable the watcher forces a 30s scan. */
+   sdr_inventory_deadline=G_MAXINT64;
    if(strchr(path,'/') && !g_file_test(path,G_FILE_TEST_IS_EXECUTABLE)) {
       g_snprintf(sdr_inventory_error,sizeof(sdr_inventory_error),
          "rrsdr helper missing or not executable: %s",path);
