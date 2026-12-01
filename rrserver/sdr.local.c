@@ -40,6 +40,112 @@ static unsigned worker_count;
 static gchar *socket_dir;
 static bool initialized;
 
+/* The global site catalog and the server Add chooser share one USB
+ * inventory; no second, UI-private discovery list or guessed USB paths. */
+static GPtrArray *sdr_devices;
+static gint64 sdr_inventory_deadline;
+static gchar *sdr_inventory_path;
+static char sdr_inventory_error[256];
+
+static gchar *sdr_executable(void) {
+   const char *configured=cfg_get("sdr.rrsdr.path");
+   if(configured && *configured && strcmp(configured,"rrsdr")) {
+      return g_strdup(configured);
+   }
+   if(g_file_test("bin/rrsdr",G_FILE_TEST_IS_EXECUTABLE)) {
+      return g_strdup("bin/rrsdr");
+   }
+   if(g_file_test("/usr/libexec/rustyrig/rrsdr",
+                  G_FILE_TEST_IS_EXECUTABLE)) {
+      return g_strdup("/usr/libexec/rustyrig/rrsdr");
+   }
+   gchar *on_path=g_find_program_in_path("rrsdr");
+   return on_path?on_path:g_strdup("/usr/libexec/rustyrig/rrsdr");
+}
+
+static bool sdr_scan_devices(void) {
+   gchar *path=sdr_executable();
+   if(sdr_devices && sdr_inventory_path &&
+      !strcmp(sdr_inventory_path,path) &&
+      g_get_monotonic_time()<sdr_inventory_deadline) {
+      g_free(path);
+      return !sdr_inventory_error[0];
+   }
+   if(!sdr_devices) {
+      sdr_devices=g_ptr_array_new_with_free_func(g_free);
+   } else {
+      g_ptr_array_set_size(sdr_devices,0);
+   }
+   g_free(sdr_inventory_path);
+   sdr_inventory_path=path;
+   sdr_inventory_error[0]=0;
+   sdr_inventory_deadline=g_get_monotonic_time()+15*G_USEC_PER_SEC;
+   if(strchr(path,'/') && !g_file_test(path,G_FILE_TEST_IS_EXECUTABLE)) {
+      g_snprintf(sdr_inventory_error,sizeof(sdr_inventory_error),
+         "rrsdr helper missing or not executable: %s",path);
+      return false;
+   }
+   gchar *argv[]={path,"--list",NULL};
+   gchar *out=NULL,*err=NULL;
+   gint status=0;
+   GError *spawn_error=NULL;
+   gboolean ok=g_spawn_sync(NULL,argv,NULL,G_SPAWN_SEARCH_PATH,
+      NULL,NULL,&out,&err,&status,&spawn_error);
+   if(!ok || !g_spawn_check_wait_status(status,NULL)) {
+      const char *detail=spawn_error?spawn_error->message:
+         err && *err?g_strstrip(err):"rrsdr --list failed";
+      g_snprintf(sdr_inventory_error,sizeof(sdr_inventory_error),
+         "rrsdr --list: %s",detail);
+      g_clear_error(&spawn_error);
+      g_free(out);
+      g_free(err);
+      return false;
+   }
+   g_clear_error(&spawn_error);
+   gchar **lines=g_strsplit(out?out:"","\n",65);
+   for(unsigned i=0;lines && lines[i] && sdr_devices->len<64;i++) {
+      if(!*lines[i] || strlen(lines[i])>1024) { continue; }
+      gchar **cols=g_strsplit(lines[i],"\t",4);
+      if(cols && g_strv_length(cols)==4) {
+         char *end=NULL;
+         errno=0;
+         unsigned long index=strtoul(cols[0],&end,10);
+         bool serial_ok=cols[1][0] && strlen(cols[1])<128;
+         for(const unsigned char *ch=(const unsigned char *)cols[1];
+             serial_ok && *ch;ch++) {
+            if(*ch<33 || *ch>126) { serial_ok=false; }
+         }
+         if(!errno && end!=cols[0] && !*end &&
+            index<=UINT32_MAX && serial_ok) {
+            rrserver_sdr_device_t *device=g_new0(rrserver_sdr_device_t,1);
+            device->index=(unsigned)index;
+            g_strlcpy(device->serial,cols[1],sizeof(device->serial));
+            g_strlcpy(device->manufacturer,cols[2],sizeof(device->manufacturer));
+            g_strlcpy(device->product,cols[3],sizeof(device->product));
+            g_ptr_array_add(sdr_devices,device);
+         }
+      }
+      g_strfreev(cols);
+   }
+   g_strfreev(lines);
+   g_free(out);
+   g_free(err);
+   return true;
+}
+
+bool rrserver_sdr_local_devices_foreach(rrserver_sdr_device_visit_fn visit,
+   void *user,char *error,unsigned error_length) {
+   bool ok=sdr_scan_devices();
+   if(error && error_length) {
+      g_strlcpy(error,sdr_inventory_error,error_length);
+   }
+   if(!ok) { return false; }
+   for(guint i=0;visit && sdr_devices && i<sdr_devices->len;i++) {
+      if(visit(g_ptr_array_index(sdr_devices,i),user)) { break; }
+   }
+   return true;
+}
+
 static bool valid_token(const char *v,size_t max) {
    if(!v || !*v || strlen(v)>max) { return false; }
    for(const unsigned char *p=(const unsigned char *)v;*p;p++) {
@@ -100,13 +206,10 @@ static bool start_worker(sdr_worker_t *w) {
       return false;
    }
    unlink(w->socket_path);
-   const char *path=cfg_get("sdr.rrsdr.path");
-   if(!path || !*path || !strcmp(path,"rrsdr")) {
-      path=g_file_test("bin/rrsdr",G_FILE_TEST_IS_EXECUTABLE)?
-         "bin/rrsdr":"/usr/libexec/rustyrig/rrsdr";
-   }
+   gchar *path=sdr_executable();
    if(!g_file_test(path,G_FILE_TEST_IS_EXECUTABLE) && strchr(path,'/')) {
       Log(LOG_WARN,"sdr.local","rrsdr executable missing: %s",path);
+      g_free(path);
       return false;
    }
    char center[20],ppm[16],gain[16];
@@ -119,6 +222,7 @@ static bool start_worker(sdr_worker_t *w) {
    bool ok=g_spawn_async(NULL,argv,NULL,
       G_SPAWN_SEARCH_PATH|G_SPAWN_DO_NOT_REAP_CHILD,
       NULL,NULL,&w->pid,&error);
+   g_free(path);
    if(!ok) {
       Log(LOG_WARN,"sdr.local","Failed to spawn rrsdr for %s: %s",
           w->config.name,error?error->message:"unknown error");
@@ -363,6 +467,10 @@ void rrserver_sdr_local_foreach(rrserver_sdr_visit_fn visit,void *user) {
    }
 }
 void rrserver_sdr_local_fini(void) {
+   g_clear_pointer(&sdr_devices,g_ptr_array_unref);
+   g_clear_pointer(&sdr_inventory_path,g_free);
+   sdr_inventory_deadline=0;
+   sdr_inventory_error[0]=0;
    if(!initialized) { return; }
    for(unsigned i=0;i<worker_count;i++) { stop_worker(&workers[i]); }
    worker_count=0;
