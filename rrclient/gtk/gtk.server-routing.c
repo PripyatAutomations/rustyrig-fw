@@ -201,7 +201,13 @@ typedef struct {
 static GPtrArray *audio_sdr_devices;
 static void audio_sdr_discover(GtkButton *button,gpointer user) {
    (void)button;(void)user;
-   if(!audio_loaded || !*audio_profile) { return; }
+   if(!audio_loaded || !*audio_profile) {
+      if(audio_status) {
+         gtk_label_set_text(GTK_LABEL(audio_status),
+            "Select a connected server and Refresh routing before adding an RTL-SDR.");
+      }
+      return;
+   }
    if(audio_sdr_devices) { g_ptr_array_set_size(audio_sdr_devices,0); }
    else { audio_sdr_devices=g_ptr_array_new_with_free_func(g_free); }
    if(!gtk_admin_command_event(audio_status,audio_profile,
@@ -212,6 +218,23 @@ static void audio_sdr_discover(GtkButton *button,gpointer user) {
       gtk_label_set_text(GTK_LABEL(audio_status),
          "Enumerating RTL-SDR devices on the selected server…");
    }
+}
+/* The server enumerates receivers, but a late/failed inventory must not
+ * prevent a valid known USB serial being configured. The typed serial uses
+ * the same strict bound/printable check as the server's SDR configuration. */
+static gboolean audio_sdr_serial_valid(const char *serial) {
+   if(!serial || !*serial || strlen(serial)>127) { return FALSE; }
+   for(const unsigned char *p=(const unsigned char *)serial;*p;p++) {
+      if(*p<33 || *p>126) { return FALSE; }
+   }
+   return TRUE;
+}
+static const char *audio_sdr_serial_value(GtkWidget *combo) {
+   const char *active=gtk_combo_box_get_active_id(GTK_COMBO_BOX(combo));
+   if(active && *active) { return active; }
+   GtkWidget *entry=gtk_bin_get_child(GTK_BIN(combo));
+   return GTK_IS_ENTRY(entry)?
+      gtk_entry_get_text(GTK_ENTRY(entry)):"";
 }
 /* All hardware fields go to the owning server; the GUI never opens USB
  * devices or runs rrsdr locally. A saved source becomes a separate RX-only
@@ -232,10 +255,11 @@ static void audio_sdr_setup_dialog(void) {
       "_Cancel",GTK_RESPONSE_CANCEL,"_Save receiver",GTK_RESPONSE_ACCEPT,NULL);
    GtkWidget *box=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    GtkWidget *intro=gtk_label_new(available?
-      "Select the server's USB receiver and connect its 16 kHz RX output "
-      "to a rig's PCM graph. Drag cables from its block after refreshing.":
-      "No USB RTL-SDRs were found on the selected server. "
-      "Check that rrsdr is installed and the device is connected.");
+      "Select the server's USB receiver or enter its exact serial manually. "
+      "This creates one RX-only 16 kHz slice; cable PCM_OUT after Refresh.":
+      "The selected server did not return USB devices. If rrsdr --list works "
+      "as the server user, enter the device's exact USB serial below. "
+      "This creates one RX-only slice, not a separate slicer block.");
    gtk_label_set_line_wrap(GTK_LABEL(intro),TRUE);
    gtk_label_set_xalign(GTK_LABEL(intro),0.);
    gtk_box_pack_start(GTK_BOX(box),intro,FALSE,FALSE,8);
@@ -243,8 +267,12 @@ static void audio_sdr_setup_dialog(void) {
    gtk_grid_set_row_spacing(GTK_GRID(grid),6);
    gtk_grid_set_column_spacing(GTK_GRID(grid),8);
    gtk_box_pack_start(GTK_BOX(box),grid,FALSE,FALSE,6);
-   GtkWidget *serial=audio_sdr_form_row(grid,0,"RTL-SDR USB device",
-      gtk_combo_box_text_new());
+   GtkWidget *serial=audio_sdr_form_row(grid,0,"RTL-SDR USB serial",
+      gtk_combo_box_text_new_with_entry());
+   GtkWidget *serial_entry=gtk_bin_get_child(GTK_BIN(serial));
+   gtk_entry_set_max_length(GTK_ENTRY(serial_entry),127);
+   gtk_entry_set_placeholder_text(GTK_ENTRY(serial_entry),
+      "Select discovered device or type serial (e.g. 0000NES1)");
    for(guint i=0;i<available;i++) {
       const server_sdr_device_t *device=
          g_ptr_array_index(audio_sdr_devices,i);
@@ -291,18 +319,19 @@ static void audio_sdr_setup_dialog(void) {
       "Configure explicit network/playback PCM cables after the block appears.");
    gtk_label_set_line_wrap(GTK_LABEL(notice),TRUE);
    gtk_box_pack_start(GTK_BOX(box),notice,FALSE,FALSE,8);
+   /* The server still validates every field and USB identity. An empty
+    * inventory is not proof the hardware is absent. */
    gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog),
-      GTK_RESPONSE_ACCEPT,available>0 && audio_rigs && audio_rigs->len>0 &&
-      audio_editable);
+      GTK_RESPONSE_ACCEPT,audio_rigs && audio_rigs->len>0 && audio_editable);
    gtk_widget_show_all(dialog);
    while(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
-      const char *selected_serial=gtk_combo_box_get_active_id(
-         GTK_COMBO_BOX(serial));
+      const char *selected_serial=audio_sdr_serial_value(serial);
       const char *selected_rig=gtk_combo_box_get_active_id(
          GTK_COMBO_BOX(rig));
-      if(!selected_serial || !selected_rig) {
+      if(!audio_sdr_serial_valid(selected_serial) || !selected_rig) {
          gtk_label_set_text(GTK_LABEL(notice),
-            "Choose an RTL-SDR device and destination rig.");
+            "Enter an exact USB serial (1-127 printable non-space characters) "
+            "and choose a destination rig.");
          continue;
       }
       GKeyFile *file=g_key_file_new();
@@ -441,6 +470,11 @@ static gboolean audio_sdr_inventory(const char *action,dict *row,
       return TRUE;
    }
    if(!g_strcmp0(action,"end")) {
+      audio_sdr_setup_dialog();
+   } else if(!g_strcmp0(action,"error") && row && audio_status) {
+      const char *message=dict_get(row,"message","RTL-SDR enumeration failed");
+      gtk_label_set_text(GTK_LABEL(audio_status),message);
+      /* No automatic discovery is necessary when the exact serial is known. */
       audio_sdr_setup_dialog();
    }
    return TRUE;
@@ -2138,7 +2172,7 @@ static GtkWidget *audio_add_menu_items(void) {
    GtkWidget *devices=rr_gtk_graph_menu_category(menu,"Devices");
    rr_gtk_graph_menu_item(devices,"Rig…",
       G_CALLBACK(audio_add_rig_menu),NULL);
-   rr_gtk_graph_menu_item(devices,"RTL-SDR…",
+   rr_gtk_graph_menu_item(devices,"RTL-SDR + RX slice…",
       G_CALLBACK(audio_add_sdr_menu),NULL);
    rr_gtk_graph_menu_item(devices,"Sound Card…",
       G_CALLBACK(audio_add_sink_menu),NULL);
