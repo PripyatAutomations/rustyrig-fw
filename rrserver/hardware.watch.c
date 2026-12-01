@@ -332,14 +332,30 @@ static void usb_events(void) {
       }
    }
 }
+static bool sdr_watch_fingerprint_row(const rrserver_sdr_device_t *device,
+                                      void *user) {
+   GString *inventory=user;
+   g_string_append_printf(inventory,"%u:%s:%s:%s\\n",
+      device->index,device->serial,device->manufacturer,device->product);
+   return false;
+}
+static char *sdr_watch_fingerprint(void) {
+   GString *inventory=g_string_new(NULL);
+   rrserver_sdr_local_devices_foreach(sdr_watch_fingerprint_row,
+                                       inventory,NULL,0);
+   return g_string_free(inventory,FALSE);
+}
 void rrserver_hardware_watch_poll(void) {
    usb_events();
    gint64 now=g_get_monotonic_time();
    static gint64 fallback_at;
-   if(uevent_fd<0 && now>=fallback_at) {
+   /* Always reconcile periodically: a healthy netlink socket can still
+    * miss events during startup, overrun or a USB interface reset. */
+   if(now>=fallback_at) {
       fallback_at=now+30*G_USEC_PER_SEC;
       usb_scan_due=now;
       audio_scan_due=now;
+      alsa_dirty=TRUE;
    }
    static gint64 alsa_refresh_at;
    if(alsa_dirty && now>=alsa_refresh_at) {
@@ -349,11 +365,21 @@ void rrserver_hardware_watch_poll(void) {
    if(usb_scan_due && now>=usb_scan_due) {
       usb_scan_due=0;
       char error[256]={0};
+      char *before=sdr_watch_fingerprint();
       if(rrserver_sdr_local_devices_rescan(error,sizeof(error))) {
-         hardware_notify("sdr");
+         char *after=sdr_watch_fingerprint();
+         if(g_strcmp0(before,after)) {
+            unsigned count=0;
+            for(const char *p=after;*p;p++) { if(*p=='\\n') { count++; } }
+            Log(LOG_INFO,"hardware.watch",
+               "RTL-SDR inventory changed: %u device(s) available",count);
+            hardware_notify("sdr");
+         }
+         g_free(after);
       } else if(*error) {
          Log(LOG_WARN,"hardware.watch","USB RTL-SDR rescan: %s",error);
       }
+      g_free(before);
    }
    if(!audio_context && now>=audio_reconnect_at) {
       audio_connect();
