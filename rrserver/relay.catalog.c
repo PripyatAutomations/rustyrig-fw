@@ -24,6 +24,8 @@
 #include <rrserver/rig.rooms.h>
 #include <rrserver/database.h>
 #include <rrserver/discovery.h>
+#include "sdr.local.h"
+#include "hardware.watch.h"
 #include <rrserver/platform.controls.h>
 #include <rrserver/gps.h>
 #include <rrserver/relay.h>
@@ -807,7 +809,9 @@ bool rr_relay_catalog_put_reason(const char *owner, dict *d, enum rr_catalog_rej
          strcmp(dict_get(authority->descriptor, "object.type", ""), "rig") && strcmp(dict_get(authority->descriptor, "object.type", ""), "vfo")
          && !menu_child) || (strcmp(kind, "gps") && strcmp(kind, "serial") && strcmp(kind, "media") && strcmp(kind, "cat") && strcmp(kind, "share")
          && strcmp(kind, "control") && strcmp(kind, "rig-control") && strcmp(kind, "rig-menu") && strcmp(kind, "rig-menu-item")
-         && strcmp(kind, "performance-stat"))
+         && strcmp(kind, "performance-stat") &&
+         strcmp(kind, "sdr-device") && strcmp(kind, "audio-card") &&
+         strcmp(kind, "audio-source") && strcmp(kind, "audio-sink"))
          || strlen(service) < 9 + strlen(owner) || strlen(service) >= sizeof(key) || strncmp(service, "service:", 8)
          || strncmp(service + 8, owner, strlen(owner)) || service[8 + strlen(owner)] != ':') {
          return catalog_reject(reason, RR_CAT_SERVICE);
@@ -1201,6 +1205,34 @@ static void collect_audio_card(const char *name,bool selected,
       "Administer owning node in Srv Routing > Devices");
    collect_service(row,(void *)rrserver_links_node());
 }
+/* Local hardware catalog resources carry stable physical identifiers.
+ * They are metadata only; permission to open USB or edit routing is separate. */
+static bool collect_sdr_hardware(const rrserver_sdr_device_t *dev,void *user) {
+   const char *node=user;
+   dict *row=rr_inventory_row("",0,"sdr-device",dev->serial,NULL);
+   if(!row) { return false; }
+   dict_add(row,"inventory.manufacturer",dev->manufacturer);
+   dict_add(row,"inventory.model",dev->product);
+   dict_add(row,"inventory.serial",dev->serial);
+   dict_add(row,"inventory.source","RTL-SDR (local USB)");
+   dict_add(row,"inventory.state","available");
+   dict_add(row,"inventory.access","read-only");
+   dict_add(row,"inventory.action","Srv Routing > Add > Devices > RTL-SDR");
+   collect_service(row,(void *)node);
+   return false;
+}
+static void collect_pulse_hardware(const rrserver_audio_hardware_t *dev,
+                                    void *user) {
+   const char *node=user;
+   dict *row=rr_inventory_row("",0,dev->kind,dev->name,NULL);
+   if(!row) { return; }
+   dict_add(row,"inventory.description",dev->description);
+   dict_add(row,"inventory.backend","PulseAudio / PipeWire");
+   dict_add(row,"inventory.state",dev->state);
+   dict_add(row,"inventory.access","read-only");
+   dict_add(row,"inventory.action","Srv Routing > Devices > Audio");
+   collect_service(row,(void *)node);
+}
 static void collect_services(const char *parent, const char *scope) {
    rr_inventory_catalog_t collect = {
       .scope = scope, .emit = collect_service, .context = (void *)parent
@@ -1384,6 +1416,13 @@ void rr_relay_collect_local(void) {
    add_object(rrserver_links_node(), "node", NULL, cfg_get("station.name"), ws_site_room());
    collect_services(rrserver_links_node(), "station");
    rrserver_audio_card_foreach(collect_audio_card,NULL);
+   char sdr_error[256]={0};
+   if(!rrserver_sdr_local_devices_foreach(collect_sdr_hardware,
+      (void *)rrserver_links_node(),sdr_error,sizeof(sdr_error))) {
+      Log(LOG_WARN,"relay.catalog","SDR hardware discovery: %s",sdr_error);
+   }
+   rrserver_hardware_audio_foreach(collect_pulse_hardware,
+      (void *)rrserver_links_node());
    collect_process_metrics();
    collect_event_performance();
    collect_catalog_performance();
