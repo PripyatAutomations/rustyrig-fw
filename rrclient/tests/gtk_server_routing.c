@@ -359,6 +359,25 @@ int main(void) {
    }
    GtkWidget *page=gtk_server_routing_page();
    assert(page && audio_canvas && audio_save_button);
+   /* Toolbar and empty-canvas context share the exact menu builder. */
+   GtkWidget *add_menu=audio_add_menu_items();
+   GList *categories=gtk_container_get_children(GTK_CONTAINER(add_menu));
+   assert(g_list_length(categories)==1);
+   GtkWidget *category=categories->data;
+   assert(!strcmp(gtk_menu_item_get_label(GTK_MENU_ITEM(category)),"Devices"));
+   GtkWidget *device_menu=gtk_menu_item_get_submenu(GTK_MENU_ITEM(category));
+   GList *entries=gtk_container_get_children(GTK_CONTAINER(device_menu));
+   assert(g_list_length(entries)==4);
+   const char *names[]={"Rig…","RTL-SDR…","Sound Card…",
+      "PulseAudio / PipeWire Devices…"};
+   guint item=0;
+   for(GList *entry=entries;entry;entry=entry->next) {
+      assert(!strcmp(gtk_menu_item_get_label(GTK_MENU_ITEM(entry->data)),
+         names[item++]));
+   }
+   g_list_free(entries);
+   g_list_free(categories);
+   gtk_widget_destroy(add_menu);
    assert(server_marks && server_annotation_tools);
    assert(server_annotations_visible);
    rr_marks_checkpoint(server_marks);
