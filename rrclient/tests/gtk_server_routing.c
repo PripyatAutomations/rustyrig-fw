@@ -391,7 +391,7 @@ int main(void) {
    assert(audio_modems && audio_modems->len==1);
    server_audio_view_build(&view);
    assert(view.count==SB_COUNT+1);
-   assert(!strcmp(view.nodes[SB_COUNT].title,"test-fwdsp"));
+   assert(!strcmp(view.nodes[SB_COUNT].title,"rig0.modem.test-fwdsp"));
    assert(view.nodes[SB_COUNT].port_count==2);
    assert(!view.nodes[SB_COUNT].hidden && !view.nodes[SB_COUNT].stale);
    assert(view.nodes[SB_COUNT].ports[0].output==FALSE);
