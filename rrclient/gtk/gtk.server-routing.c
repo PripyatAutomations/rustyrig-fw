@@ -199,42 +199,39 @@ typedef struct {
    char serial[256],manufacturer[256],product[256];
 } server_sdr_device_t;
 static GPtrArray *audio_sdr_devices;
-static void audio_sdr_discover(GtkButton *button,gpointer user) {
-   (void)button;(void)user;
+static gboolean audio_sdr_pending,audio_sdr_open_on_end;
+/* The catalog is owned by rrserver, not by the GTK chooser. A normal Add
+ * reads the cached catalog; Scan forces rrsdr --list and republishes it. */
+static void audio_sdr_request(gboolean force,gboolean open_dialog) {
    if(!audio_loaded || !*audio_profile) {
       if(audio_status) {
          gtk_label_set_text(GTK_LABEL(audio_status),
-            "Select a connected server and Refresh routing before adding an RTL-SDR.");
+            "Select a connected server and Refresh routing before scanning RTL-SDRs.");
       }
       return;
    }
-   if(audio_sdr_devices) { g_ptr_array_set_size(audio_sdr_devices,0); }
-   else { audio_sdr_devices=g_ptr_array_new_with_free_func(g_free); }
+   if(audio_sdr_pending) { return; }
+   audio_sdr_pending=TRUE;
+   audio_sdr_open_on_end=open_dialog;
    if(!gtk_admin_command_event(audio_status,audio_profile,
-      "sdr-devices-list","",NULL,NULL)) {
+      force?"sdr-devices-rescan":"sdr-devices-list","",NULL,NULL)) {
+      audio_sdr_pending=FALSE;
+      audio_sdr_open_on_end=FALSE;
       gtk_label_set_text(GTK_LABEL(audio_status),
-         "Could not request RTL-SDR discovery from the selected server.");
+         "Could not request the selected server's RTL-SDR catalog.");
    } else {
       gtk_label_set_text(GTK_LABEL(audio_status),
-         "Enumerating RTL-SDR devices on the selected server…");
+         force?"Scanning server USB RTL-SDR hardware…":
+               "Reading the server's RTL-SDR hardware catalog…");
    }
 }
-/* The server enumerates receivers, but a late/failed inventory must not
- * prevent a valid known USB serial being configured. The typed serial uses
- * the same strict bound/printable check as the server's SDR configuration. */
-static gboolean audio_sdr_serial_valid(const char *serial) {
-   if(!serial || !*serial || strlen(serial)>127) { return FALSE; }
-   for(const unsigned char *p=(const unsigned char *)serial;*p;p++) {
-      if(*p<33 || *p>126) { return FALSE; }
-   }
-   return TRUE;
+static void audio_sdr_discover(GtkButton *button,gpointer user) {
+   (void)button;(void)user;
+   audio_sdr_request(FALSE,TRUE);
 }
-static const char *audio_sdr_serial_value(GtkWidget *combo) {
-   const char *active=gtk_combo_box_get_active_id(GTK_COMBO_BOX(combo));
-   if(active && *active) { return active; }
-   GtkWidget *entry=gtk_bin_get_child(GTK_BIN(combo));
-   return GTK_IS_ENTRY(entry)?
-      gtk_entry_get_text(GTK_ENTRY(entry)):"";
+static void audio_sdr_rescan(GtkButton *button,gpointer user) {
+   (void)button;(void)user;
+   audio_sdr_request(TRUE,TRUE);
 }
 /* All hardware fields go to the owning server; the GUI never opens USB
  * devices or runs rrsdr locally. A saved source becomes a separate RX-only
@@ -255,11 +252,11 @@ static void audio_sdr_setup_dialog(void) {
       "_Cancel",GTK_RESPONSE_CANCEL,"_Save receiver",GTK_RESPONSE_ACCEPT,NULL);
    GtkWidget *box=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    GtkWidget *intro=gtk_label_new(available?
-      "Select the server's USB receiver or enter its exact serial manually. "
-      "This creates one RX-only 16 kHz slice; cable PCM_OUT after Refresh.":
-      "The selected server did not return USB devices. If rrsdr --list works "
-      "as the server user, enter the device's exact USB serial below. "
-      "This creates one RX-only slice, not a separate slicer block.");
+      "Choose an RTL-SDR discovered by the owning server's global catalog. "
+      "The current worker creates one RX-only 16 kHz slice; cable PCM_OUT "
+      "after saving and refreshing.":
+      "No RTL-SDR hardware is in this server's catalog. Plug in a receiver "
+      "or use Scan RTL-SDRs to refresh the physical USB inventory.");
    gtk_label_set_line_wrap(GTK_LABEL(intro),TRUE);
    gtk_label_set_xalign(GTK_LABEL(intro),0.);
    gtk_box_pack_start(GTK_BOX(box),intro,FALSE,FALSE,8);
@@ -267,12 +264,8 @@ static void audio_sdr_setup_dialog(void) {
    gtk_grid_set_row_spacing(GTK_GRID(grid),6);
    gtk_grid_set_column_spacing(GTK_GRID(grid),8);
    gtk_box_pack_start(GTK_BOX(box),grid,FALSE,FALSE,6);
-   GtkWidget *serial=audio_sdr_form_row(grid,0,"RTL-SDR USB serial",
-      gtk_combo_box_text_new_with_entry());
-   GtkWidget *serial_entry=gtk_bin_get_child(GTK_BIN(serial));
-   gtk_entry_set_max_length(GTK_ENTRY(serial_entry),127);
-   gtk_entry_set_placeholder_text(GTK_ENTRY(serial_entry),
-      "Select discovered device or type serial (e.g. 0000NES1)");
+   GtkWidget *serial=audio_sdr_form_row(grid,0,"Detected RTL-SDR",
+      gtk_combo_box_text_new());
    for(guint i=0;i<available;i++) {
       const server_sdr_device_t *device=
          g_ptr_array_index(audio_sdr_devices,i);
@@ -322,16 +315,17 @@ static void audio_sdr_setup_dialog(void) {
    /* The server still validates every field and USB identity. An empty
     * inventory is not proof the hardware is absent. */
    gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog),
-      GTK_RESPONSE_ACCEPT,audio_rigs && audio_rigs->len>0 && audio_editable);
+      GTK_RESPONSE_ACCEPT,available>0 && audio_rigs &&
+      audio_rigs->len>0 && audio_editable);
    gtk_widget_show_all(dialog);
    while(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
-      const char *selected_serial=audio_sdr_serial_value(serial);
+      const char *selected_serial=gtk_combo_box_get_active_id(
+         GTK_COMBO_BOX(serial));
       const char *selected_rig=gtk_combo_box_get_active_id(
          GTK_COMBO_BOX(rig));
-      if(!audio_sdr_serial_valid(selected_serial) || !selected_rig) {
+      if(!selected_serial || !*selected_serial || !selected_rig) {
          gtk_label_set_text(GTK_LABEL(notice),
-            "Enter an exact USB serial (1-127 printable non-space characters) "
-            "and choose a destination rig.");
+            "Select a discovered RTL-SDR and destination rig.");
          continue;
       }
       GKeyFile *file=g_key_file_new();
@@ -469,13 +463,26 @@ static gboolean audio_sdr_inventory(const char *action,dict *row,
       g_ptr_array_add(audio_sdr_devices,device);
       return TRUE;
    }
-   if(!g_strcmp0(action,"end")) {
-      audio_sdr_setup_dialog();
+   if(!g_strcmp0(action,"changed")) {
+      /* Hotplug updates never open an unsolicited modal dialog. */
+      if(!audio_sdr_pending) { audio_sdr_request(FALSE,FALSE); }
+   } else if(!g_strcmp0(action,"end")) {
+      audio_sdr_pending=FALSE;
+      if(audio_status) {
+         gchar *message=g_strdup_printf(
+            "%u RTL-SDR device(s) available in server catalog.",
+            audio_sdr_devices?audio_sdr_devices->len:0);
+         gtk_label_set_text(GTK_LABEL(audio_status),message);
+         g_free(message);
+      }
+      if(audio_sdr_open_on_end) { audio_sdr_setup_dialog(); }
+      audio_sdr_open_on_end=FALSE;
    } else if(!g_strcmp0(action,"error") && row && audio_status) {
+      audio_sdr_pending=FALSE;
       const char *message=dict_get(row,"message","RTL-SDR enumeration failed");
       gtk_label_set_text(GTK_LABEL(audio_status),message);
-      /* No automatic discovery is necessary when the exact serial is known. */
-      audio_sdr_setup_dialog();
+      if(audio_sdr_open_on_end) { audio_sdr_setup_dialog(); }
+      audio_sdr_open_on_end=FALSE;
    }
    return TRUE;
 }
@@ -751,6 +758,15 @@ static gboolean audio_devices_result(const char *action,dict *row,
             dict_get(row,"name","server"));
          gtk_label_set_text(GTK_LABEL(audio_status),status);
          g_free(status);
+      }
+      return TRUE;
+   }
+   if(!strcmp(action,"changed")) {
+      /* A PipeWire-Pulse card/source/sink hotplug refreshes the open
+       * device selector in place; the graph itself is not rewritten. */
+      audio_devices_ready=FALSE;
+      if(audio_device_rows && !audio_devices_pending) {
+         audio_devices_fetch(NULL,NULL);
       }
       return TRUE;
    }
@@ -3721,6 +3737,8 @@ static void server_changed(GtkComboBox *combo,gpointer user) {
    audio_loaded=FALSE;
    audio_editable=FALSE;
    audio_profile[0]=0;
+   audio_sdr_pending=FALSE;
+   audio_sdr_open_on_end=FALSE;
    audio_rigs_clear();
    audio_devices_clear();
    audio_devices_pending=FALSE;
@@ -3970,6 +3988,11 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_menu_button_set_popover(GTK_MENU_BUTTON(settings),settings_popover);
    GtkWidget *refresh=gtk_button_new_with_label("Refresh");
    gtk_widget_set_tooltip_text(refresh,"Reload this server's live PCM graph");
+   GtkWidget *scan_sdr=gtk_button_new_with_label("Scan RTL-SDRs");
+   gtk_widget_set_tooltip_text(scan_sdr,
+      "Force server USB discovery and republish detected receivers to the global catalog");
+   g_signal_connect(scan_sdr,"clicked",
+      G_CALLBACK(audio_sdr_rescan),NULL);
    GtkWidget *status_sdr=gtk_button_new_with_label("SDR Status…");
    gtk_widget_set_tooltip_text(status_sdr,
       "View running server RTL-SDR workers and remove a receiver");
@@ -3993,6 +4016,7 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_box_pack_start(GTK_BOX(toolbar),settings,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),refresh,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),add_button,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(toolbar),scan_sdr,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),status_sdr,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),export_graph,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),import_graph,FALSE,FALSE,0);
