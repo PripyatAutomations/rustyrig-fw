@@ -109,12 +109,22 @@ and revision checked when dynamic configuration is enabled.
 
 For operators who prefer file-based configuration, put
 `core.dynamic-config=false` in `rrserver.cfg` or the site-local include.
+Optionally set `audio.routing.file=/absolute/path/to/server-audio-routing-v5.ini`
+to load an executable v5 graph directly from disk. The same strict parser
+and revision-independent runtime graph are used, so no format conversion is
+required. The sample in
+[`config/examples/server-audio-routing-v5.ini`](../config/examples/server-audio-routing-v5.ini)
+demonstrates the file layout. An unreadable or invalid graph file produces
+an invalid routing-load result rather than silently using unrelated saved
+SQLite state. When dynamic configuration remains enabled, the file is the
+starting graph and any saved SQLite revision takes precedence.
+
 This deliberately limits **server audio routing graph and physical sound-card
 selection** persistence:
 
-- Startup uses file-configured/default audio routing and hardware settings,
-  ignoring saved `server_routing_graphs` audio snapshots and
-  `server_audio_cards` overrides
+- Startup uses file-configured/default audio routing and hardware settings
+  (or `audio.routing.file`), ignoring saved `server_routing_graphs` audio
+  snapshots and `server_audio_cards` overrides
 - Srv Routing remains inspectable but read-only, with admin save requests
   refused; sound-card profile writes are also refused
 - No database migration or deletion occurs when toggling this setting;
