@@ -71,6 +71,23 @@ static void live_per_rig_routes(void) {
    const char *second="c4135633-b71a-4f48-aaf2-62b824c39100";
    rr_audio_route_document_t *doc=g_new0(rr_audio_route_document_t,1);
    rr_audio_route_document_init(doc);
+   /* HEAD is the only supported deployment: one strict v5 graph schema.
+    * Old snapshots fail cleanly instead of carrying a migration parser. */
+   char schema_error[256]={0};
+   rr_audio_route_document_t *defaults=g_new0(rr_audio_route_document_t,1);
+   assert(rr_audio_route_document_parse(rrserver_audio_routing_default(),
+                                        defaults,schema_error,
+                                        sizeof(schema_error)));
+   assert(defaults->defaults.remote_rx &&
+          defaults->defaults.tx_playback);
+   char *prior=g_strdup(rrserver_audio_routing_default());
+   char *version=strstr(prior,"version=5");
+   assert(version);
+   memcpy(version+8,"4",1);
+   assert(!rr_audio_route_document_parse(prior,defaults,schema_error,
+                                         sizeof(schema_error)));
+   g_free(prior);
+   g_free(defaults);
    rr_audio_route_rig_t *rig=rr_audio_route_document_ensure(doc,first);
    assert(rig);
    rig->state.capture_to_rx=false;
