@@ -104,6 +104,9 @@ extern void rr_backend_yaesu_register(void);
 
 extern bool rr_backend_init(void);
 extern bool rr_backend_fini(void);
+/* Live in-place restart for an existing isolated Hamlib worker only.
+ * Caller must have authenticated the admin and verified no active talker. */
+extern bool rr_backend_restart_hamlib(const char *alias);
 extern bool rr_backend_poll_all(void);
 extern void rr_backend_drain_all(void);
 extern bool rr_backend_poll_rig(struct rr_server_rig *radio, rr_server_vfo_t *vfo);
