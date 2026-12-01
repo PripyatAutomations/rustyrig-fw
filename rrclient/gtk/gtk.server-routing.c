@@ -458,7 +458,8 @@ static void audio_modems_clear(void) {
    }
 }
 /* Local selection state only: never transmitted as a server graph edit. */
-static gboolean audio_selected_nodes[RR_AUDIO_ROUTE_MAX_RIGS*RR_AUDIO_ROUTE_RIG_BLOCKS];
+#define AUDIO_SELECTION_CAPACITY (RR_AUDIO_ROUTE_MAX_RIGS*RR_AUDIO_ROUTE_RIG_BLOCKS + RR_SERVER_AUDIO_MODEMS_MAX + RR_AUDIO_ROUTE_MAX_SINKS)
+static gboolean audio_selected_nodes[AUDIO_SELECTION_CAPACITY];
 static GtkWidget *audio_scroller;
 
 /* Shift-drag selects blocks wholly enclosed by the marquee.
@@ -466,7 +467,7 @@ static GtkWidget *audio_scroller;
 static gboolean audio_marquee_active,audio_marquee_additive;
 static double audio_marquee_x0,audio_marquee_y0;
 static double audio_marquee_x1,audio_marquee_y1;
-static gboolean audio_marquee_base[RR_AUDIO_ROUTE_MAX_RIGS*RR_AUDIO_ROUTE_RIG_BLOCKS];
+static gboolean audio_marquee_base[AUDIO_SELECTION_CAPACITY];
 static void audio_marquee_update(void);
 static void audio_marquee_end(void);
 static gboolean audio_panning;
@@ -1485,6 +1486,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
       }
       *node=(rr_gtk_graph_node_t){
          .x=x,.y=y,.title=v->ids[n],
+         .selected=audio_selected_nodes[n],
          .subtitle=modem->is_sdr?"Local RTL-SDR RX":"Modem worker",
          .detail=v->details[n],.shape=RR_GTK_GRAPH_SHAPE_RECT,
          .io=modem->is_sdr?RR_GTK_GRAPH_IO_SOURCE:RR_GTK_GRAPH_IO_BOTH,
@@ -1542,6 +1544,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
       }
       v->nodes[n]=(rr_gtk_graph_node_t){
          .x=sink->x,.y=sink->y,.title="Physical sound card",
+         .selected=audio_selected_nodes[n],
          .subtitle=sink->name,.detail=v->details[n],
          .shape=RR_GTK_GRAPH_SHAPE_RECT,
          .io=RR_GTK_GRAPH_IO_SINK,.fwdsp=TRUE,
@@ -2440,15 +2443,15 @@ static void audio_marquee_update(void) {
    if(!audio_marquee_active || !audio_rigs) { return; }
    server_audio_view_t view;
    server_audio_view_build(&view);
-   const guint fixed=MIN(audio_rigs->len*SB_COUNT,
-      G_N_ELEMENTS(audio_selected_nodes));
+   const guint fixed=MIN(view.count,G_N_ELEMENTS(audio_selected_nodes));
    const double left=MIN(audio_marquee_x0,audio_marquee_x1);
    const double right=MAX(audio_marquee_x0,audio_marquee_x1);
    const double top=MIN(audio_marquee_y0,audio_marquee_y1);
    const double bottom=MAX(audio_marquee_y0,audio_marquee_y1);
    for(guint i=0;i<fixed && i<view.count;i++) {
       const rr_gtk_graph_node_t *node=&view.nodes[i];
-      const gboolean inside=node->x>=left && node->y>=top &&
+      const gboolean inside=!node->hidden &&
+         node->x>=left && node->y>=top &&
          node->x+RR_GTK_GRAPH_NODE_W<=right &&
          node->y+RR_GTK_GRAPH_NODE_H<=bottom;
       audio_selected_nodes[i]=(audio_marquee_additive &&
@@ -2554,6 +2557,29 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
       (audio_modems?audio_modems->len:0);
    if(hit.node>=device_base) {
       const guint index=(guint)hit.node-device_base;
+      if(event->button==GDK_BUTTON_PRIMARY && !hit.on_port &&
+         event->type==GDK_BUTTON_PRESS) {
+         rrui_patch_selection_t selection={0};
+         for(guint n=0;n<MIN(v.count,G_N_ELEMENTS(audio_selected_nodes));n++) {
+            if(audio_selected_nodes[n] && v.ids[n]) {
+               (void)rrui_patch_selection_set(&selection,v.ids[n],TRUE);
+            }
+         }
+         const gboolean multi=(event->state&
+            (GDK_CONTROL_MASK|GDK_SHIFT_MASK))!=0;
+         (void)rrui_patch_selection_click(&selection,v.ids[hit.node],
+            (event->state&GDK_SHIFT_MASK)!=0,
+            (event->state&GDK_CONTROL_MASK)!=0);
+         for(guint n=0;n<MIN(v.count,G_N_ELEMENTS(audio_selected_nodes));n++) {
+            audio_selected_nodes[n]=v.ids[n] &&
+               rrui_patch_selection_has(&selection,v.ids[n]);
+         }
+         gtk_widget_queue_draw(audio_canvas);
+         if(multi) {
+            server_audio_view_clear(&v);
+            return TRUE;
+         }
+      }
       if(event->button==GDK_BUTTON_SECONDARY) {
          audio_physical_sink_menu(event,index);
       } else if(event->type==GDK_BUTTON_PRESS &&
@@ -2576,6 +2602,22 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
     * PCM_OUT pin may feed the rig's network or HQ playback mixer without
     * ever entering the serial byte or physical PTT control plane. */
    if(hit.node>=audio_rigs->len*SB_COUNT) {
+      if(event->button==GDK_BUTTON_PRIMARY && !hit.on_port &&
+         event->type==GDK_BUTTON_PRESS) {
+         const gboolean multi=(event->state&
+            (GDK_CONTROL_MASK|GDK_SHIFT_MASK))!=0;
+         if(!multi && !audio_selected_nodes[hit.node]) {
+            memset(audio_selected_nodes,0,sizeof(audio_selected_nodes));
+         }
+         if(multi) {
+            audio_selected_nodes[hit.node]=!audio_selected_nodes[hit.node];
+         } else {
+            audio_selected_nodes[hit.node]=TRUE;
+         }
+         gtk_widget_queue_draw(audio_canvas);
+         server_audio_view_clear(&v);
+         return TRUE;
+      }
       if(event->button==GDK_BUTTON_SECONDARY) {
          audio_modem_block_menu(event,hit.node-audio_rigs->len*SB_COUNT);
       } else if(event->type==GDK_BUTTON_PRESS &&
@@ -2614,7 +2656,7 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
       /* Stable node identities and modifier semantics come from RustyUI.
        * Keep the server's bounded rendering bitset as an adapter only. */
       rrui_patch_selection_t selection={0};
-      const guint fixed=audio_rigs->len*SB_COUNT;
+      const guint fixed=MIN(v.count,G_N_ELEMENTS(audio_selected_nodes));
       for(guint n=0;n<fixed;n++) {
          if(audio_selected_nodes[n] && v.ids[n]) {
             rrui_patch_selection_set(&selection,v.ids[n],true);
@@ -2943,9 +2985,12 @@ static gboolean audio_canvas_key(GtkWidget *widget,GdkEventKey *event,
    if(!audio_loaded || !audio_rigs) { return FALSE; }
    if((event->state&GDK_CONTROL_MASK) &&
       (event->keyval==GDK_KEY_a || event->keyval==GDK_KEY_A)) {
-      for(guint n=0;n<audio_rigs->len*SB_COUNT;n++) {
-         audio_selected_nodes[n]=TRUE;
+      server_audio_view_t view;
+      server_audio_view_build(&view);
+      for(guint n=0;n<MIN(view.count,G_N_ELEMENTS(audio_selected_nodes));n++) {
+         audio_selected_nodes[n]=!view.nodes[n].hidden;
       }
+      server_audio_view_clear(&view);
    } else if(event->keyval==GDK_KEY_Escape) {
       memset(audio_selected_nodes,0,sizeof(audio_selected_nodes));
    } else {
