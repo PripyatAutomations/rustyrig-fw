@@ -20,6 +20,7 @@ static GtkWidget *server_entry,*editor,*status,*revision_label,*save_button;
 static GtkWidget *control_preview;
 static const char *selected(void);
 static gboolean pipeline_result(const char *action,dict *row,const char *profile);
+static void set_status(const char *message);
 /* Server PCM graph state is staged in the v4 document, not in local
  * audio-engine widgets. Only an authenticated, revisioned Save mutates rrserver. */
 static GtkWidget *audio_canvas,*audio_status,*audio_revision_label,*audio_save_button;
@@ -2738,6 +2739,163 @@ static void audio_fetch(GtkButton *button,gpointer unused) {
       gtk_label_set_text(GTK_LABEL(audio_status),"Unable to request server routing");
    }
 }
+
+/* A deliberately inert RustyScript-style patchbay snapshot. Do not execute
+ * imported code: only this exact declarative call and a strict base64
+ * payload are accepted, then the existing graph parser validates content.
+ * This keeps exported snapshots readable/editable in script tooling without
+ * granting file imports the privileges of arbitrary scripts. */
+static gchar *patchbay_script_export(const char *kind,const char *snapshot) {
+   if(!kind || !snapshot) { return NULL; }
+   gchar *encoded=g_base64_encode((const guchar *)snapshot,strlen(snapshot));
+   gchar *source=g_strdup_printf(
+      "// RustyRig patchbay snapshot v1; data is base64, never evaluated.\\n"
+      "patchbay.snapshot(\\\"%s\\\", \\\"%s\\\");\\n",kind,encoded);
+   g_free(encoded);
+   return source;
+}
+static gchar *patchbay_script_import(const char *kind,const char *source) {
+   if(!kind || !source || strlen(source)>262144) { return NULL; }
+   const char *call=strstr(source,"patchbay.snapshot(\\\"");
+   if(!call) { return NULL; }
+   /* Reject extra statements, rather than accidentally executing them. */
+   const gchar *prefix="// RustyRig patchbay snapshot v1; data is base64, never evaluated.\\n";
+   if(!g_str_has_prefix(source,prefix) ||
+      call!=source+strlen(prefix)) { return NULL; }
+   const char *start=call+strlen("patchbay.snapshot(\\\"");
+   if(strncmp(start,kind,strlen(kind)) ||
+      strncmp(start+strlen(kind),"\\\", \\\"",4)) { return NULL; }
+   const char *encoded=start+strlen(kind)+4;
+   const char *end=strstr(encoded,"\\\");\\n");
+   if(!end || end[4]!=0 || end==encoded) { return NULL; }
+   for(const char *p=encoded;p<end;p++) {
+      if(!g_ascii_isalnum(*p) && *p!='+' && *p!='/' && *p!='=') {
+         return NULL;
+      }
+   }
+   gsize len=(gsize)(end-encoded);
+   if(len%4 || len>180000) { return NULL; }
+   gchar *base64=g_strndup(encoded,len);
+   gsize size=0;
+   guchar *bytes=g_base64_decode(base64,&size);
+   g_free(base64);
+   if(!bytes || !size || size>131072 ||
+      memchr(bytes,0,size)) {
+      g_free(bytes);
+      return NULL;
+   }
+   gchar *decoded=g_strndup((const char *)bytes,size);
+   g_free(bytes);
+   return decoded;
+}
+static gboolean patchbay_file_dialog(gboolean save,const char *kind,
+                                     gchar **contents) {
+   if(!contents) { return FALSE; }
+   GtkWidget *dialog=gtk_file_chooser_dialog_new(save?"Export patchbay":"Import patchbay",
+      NULL,save?GTK_FILE_CHOOSER_ACTION_SAVE:GTK_FILE_CHOOSER_ACTION_OPEN,
+      "_Cancel",GTK_RESPONSE_CANCEL,
+      save?"_Export":"_Import",GTK_RESPONSE_ACCEPT,NULL);
+   if(save) {
+      gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(dialog),TRUE);
+      gchar *filename=g_strdup_printf("%s.rrs",kind);
+      gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(dialog),filename);
+      g_free(filename);
+   }
+   GtkFileFilter *filter=gtk_file_filter_new();
+   gtk_file_filter_set_name(filter,"RustyScript patchbay snapshot (*.rrs)");
+   gtk_file_filter_add_pattern(filter,"*.rrs");
+   gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(dialog),filter);
+   gboolean ok=FALSE;
+   if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
+      gchar *filename=gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(dialog));
+      if(filename) {
+         if(save) {
+            ok=*contents && g_file_set_contents(filename,*contents,-1,NULL);
+         } else {
+            gsize length=0;
+            gchar *source=NULL;
+            if(g_file_get_contents(filename,&source,&length,NULL) &&
+               length<=262144) {
+               *contents=source;
+               source=NULL;
+               ok=TRUE;
+            }
+            g_free(source);
+         }
+      }
+      g_free(filename);
+   }
+   gtk_widget_destroy(dialog);
+   return ok;
+}
+static void audio_export_graph(GtkButton *button,gpointer unused) {
+   (void)button;(void)unused;
+   if(!audio_loaded || !audio_document) { return; }
+   gchar *snapshot=rr_audio_route_document_format(audio_document);
+   gchar *source=patchbay_script_export("server-audio",snapshot);
+   if(source && patchbay_file_dialog(TRUE,"server-audio",&source)) {
+      gtk_label_set_text(GTK_LABEL(audio_status),"Server PCM graph exported with block positions.");
+   }
+   else if(!source) {
+      gtk_label_set_text(GTK_LABEL(audio_status),"Cannot serialize server PCM graph.");
+   }
+   g_free(source);g_free(snapshot);
+}
+static void audio_import_graph(GtkButton *button,gpointer unused) {
+   (void)button;(void)unused;
+   if(!audio_loaded || !audio_editable || !audio_document ||
+      g_strcmp0(audio_profile,selected())) { return; }
+   gchar *source=NULL;
+   if(!patchbay_file_dialog(FALSE,"server-audio",&source)) { return; }
+   gchar *snapshot=patchbay_script_import("server-audio",source);
+   g_free(source);
+   if(!snapshot) {
+      gtk_label_set_text(GTK_LABEL(audio_status),"Invalid RustyScript PCM snapshot.");
+      return;
+   }
+   rr_audio_route_document_t *staged=g_new0(rr_audio_route_document_t,1);
+   char error[256]={0};
+   gboolean valid=rr_audio_route_document_parse(snapshot,staged,error,sizeof(error));
+   g_free(snapshot);
+   if(!valid) {
+      gtk_label_set_text(GTK_LABEL(audio_status),
+         error[0]?error:"Invalid imported PCM graph. Previous graph retained.");
+      g_free(staged);
+      return;
+   }
+   g_clear_pointer(&audio_document,g_free);
+   audio_document=staged;
+   audio_dirty=TRUE;
+   audio_size_canvas();
+   gtk_widget_queue_draw(audio_canvas);
+   gtk_label_set_text(GTK_LABEL(audio_status),
+      "PCM graph imported and staged. Review wiring; Apply Routing to save on server.");
+}
+static void local_export_graph(GtkButton *button,gpointer unused) {
+   (void)button;(void)unused;
+   gchar *snapshot=rr_logic_canvas_export();
+   gchar *source=patchbay_script_export("client-control",snapshot);
+   if(source && patchbay_file_dialog(TRUE,"client-control",&source)) {
+      set_status("Local control graph exported.");
+   }
+   g_free(source);g_free(snapshot);
+}
+static void local_import_graph(GtkButton *button,gpointer unused) {
+   (void)button;(void)unused;
+   gchar *source=NULL;
+   if(!patchbay_file_dialog(FALSE,"client-control",&source)) { return; }
+   gchar *snapshot=patchbay_script_import("client-control",source);
+   g_free(source);
+   if(!snapshot || !rr_control_graph_text_validate(snapshot,NULL)) {
+      set_status("Invalid local control graph; existing graph retained.");
+   } else if(rr_logic_canvas_import(snapshot)) {
+      set_status("Local control graph imported.");
+   } else {
+      set_status("Local control graph import failed; existing graph retained.");
+   }
+   g_free(snapshot);
+}
+
 static void audio_save(GtkButton *button,gpointer unused) {
    (void)button;(void)unused;
    if(!audio_loaded || !audio_editable || !audio_document ||
@@ -3122,12 +3280,16 @@ static void advanced_graph_open(GtkButton *button,gpointer user) {
    GtkWidget *stage_button=gtk_button_new_with_label("Stage Client Graph");
    GtkWidget *validate_button=gtk_button_new_with_label("Validate");
    save_button=gtk_button_new_with_label("Save Control Graph");
+   GtkWidget *local_export=gtk_button_new_with_label("Export…");
+   GtkWidget *local_import=gtk_button_new_with_label("Import…");
+   g_signal_connect(local_export,"clicked",G_CALLBACK(local_export_graph),NULL);
+   g_signal_connect(local_import,"clicked",G_CALLBACK(local_import_graph),NULL);
    GtkWidget *copy_button=gtk_button_new_with_label("Copy");
    GtkWidget *apply_button=gtk_button_new_with_label("Apply to Client");
    gtk_widget_set_sensitive(save_button,FALSE);
    GtkWidget *buttons[]={
       refresh,stage_button,validate_button,save_button,
-      copy_button,apply_button
+      copy_button,apply_button,local_export,local_import
    };
    for(guint i=0;i<G_N_ELEMENTS(buttons);i++) {
       gtk_box_pack_start(GTK_BOX(toolbar),buttons[i],FALSE,FALSE,0);
@@ -3238,6 +3400,10 @@ GtkWidget *gtk_server_routing_page(void) {
       "Add an independent physical output device with discrete speaker pins");
    g_signal_connect(add_sink,"clicked",
       G_CALLBACK(audio_add_physical_sink),NULL);
+   GtkWidget *export_graph=gtk_button_new_with_label("Export…");
+   GtkWidget *import_graph=gtk_button_new_with_label("Import…");
+   g_signal_connect(export_graph,"clicked",G_CALLBACK(audio_export_graph),NULL);
+   g_signal_connect(import_graph,"clicked",G_CALLBACK(audio_import_graph),NULL);
    audio_save_button=gtk_button_new_with_label("Apply Routing");
    GtkWidget *advanced=gtk_button_new_with_label("Advanced…");
    gtk_widget_set_tooltip_text(advanced,"Stored server control graph (not yet executing)");
@@ -3251,6 +3417,8 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_box_pack_start(GTK_BOX(toolbar),discover_sdr,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),status_sdr,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),add_sink,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(toolbar),export_graph,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(toolbar),import_graph,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),audio_save_button,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),advanced,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(page),toolbar,FALSE,FALSE,0);
