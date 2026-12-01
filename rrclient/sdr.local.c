@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
-/* Local USB SDR acquisition is an rrsdr process, never rrbridge/rrserver.
- * One device owner -> typed IQ slices -> named client 16k PCM producers.
- * The final PCM graph retains control over speakers and other consumers.
+/* Client-local USB SDR. rrsdr is the sole hardware owner, exactly as on
+ * rrserver. Multiple independent Unix SEQPACKET consumers are DDC slicers;
+ * each produces a named 16k PCM source in the existing client patchbay.
+ * rrbridge is intentionally never involved.
  */
 #include <rrclient/sdr.local.h>
 #include <rrclient/audio.h>
@@ -18,166 +19,187 @@
 #include <sys/un.h>
 #include <sys/wait.h>
 #include <unistd.h>
-#include <fcntl.h>
 
-#define SDR_SOURCE "local.rtlsdr.0"
+#define LOCAL_MAX_SLICES 8u
+typedef struct {
+   int fd;
+   gboolean in_use,ready,tuned;
+   uint32_t frequency;
+   char name[32],mode[8],source[64];
+} client_slice_t;
 typedef struct {
    GPid pid;
-   int fd;
    guint timer;
-   gboolean ready,tuned;
-   gchar *directory;
-   gchar *path;
-   char serial[128],mode[8];
-   uint32_t center,tune;
+   gchar *directory,*path;
+   char serial[128];
+   uint32_t center;
+   client_slice_t slices[LOCAL_MAX_SLICES];
 } client_sdr_t;
-static client_sdr_t local={.fd=-1};
+static client_sdr_t local;
 
-static void sdr_kill(void) {
-   if(local.fd>=0) {
-      close(local.fd);
-      local.fd=-1;
+static bool valid_name(const char *name,size_t max) {
+   return name && *name && strlen(name)<max &&
+      strspn(name,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
+      ==strlen(name);
+}
+static bool valid_frequency(uint32_t center,uint32_t frequency) {
+   return center>=1000000u && center<=UINT32_MAX-1000000u &&
+      frequency>=1000000u &&
+      (int64_t)frequency-(int64_t)center>=-1000000 &&
+      (int64_t)frequency-(int64_t)center<=1000000;
+}
+static bool valid_mode(const char *mode) {
+   return mode && (!strcmp(mode,"AM") || !strcmp(mode,"NFM"));
+}
+static void slice_disconnect(client_slice_t *slice) {
+   if(slice->fd>=0) { close(slice->fd);slice->fd=-1; }
+   slice->ready=slice->tuned=FALSE;
+}
+bool rrclient_sdr_local_slice_remove(const char *name) {
+   if(!valid_name(name,32)) { return false; }
+   for(unsigned i=0;i<LOCAL_MAX_SLICES;i++) {
+      client_slice_t *slice=&local.slices[i];
+      if(!slice->in_use || strcmp(slice->name,name)) { continue; }
+      slice_disconnect(slice);
+      audio_local_rx_stop(slice->source);
+      memset(slice,0,sizeof(*slice));
+      slice->fd=-1;
+      return true;
    }
-   if(local.pid>0) {
-      int status=0;
-      kill(local.pid,SIGTERM);
-      gboolean reaped=FALSE;
-      for(unsigned i=0;i<40;i++) {
-         pid_t result=waitpid(local.pid,&status,WNOHANG);
-         if(result==local.pid || (result<0 && errno==ECHILD)) {
-            reaped=TRUE;
-            break;
-         }
-         g_usleep(25000);
+   return false;
+}
+static void stop_worker(void) {
+   if(local.pid<=0) { return; }
+   int status=0;
+   kill(local.pid,SIGTERM);
+   bool reaped=false;
+   for(unsigned i=0;i<40;i++) {
+      pid_t rc=waitpid(local.pid,&status,WNOHANG);
+      if(rc==local.pid || (rc<0 && errno==ECHILD)) {
+         reaped=true;
+         break;
       }
-      if(!reaped) {
-         kill(local.pid,SIGKILL);
-         (void)waitpid(local.pid,&status,0);
-      }
-      g_spawn_close_pid(local.pid);
-      local.pid=0;
+      g_usleep(25000);
    }
-   local.ready=local.tuned=FALSE;
+   if(!reaped) {
+      kill(local.pid,SIGKILL);
+      (void)waitpid(local.pid,&status,0);
+   }
+   g_spawn_close_pid(local.pid);
+   local.pid=0;
 }
 void rrclient_sdr_local_stop(void) {
-   if(local.timer) {
-      g_source_remove(local.timer);
-      local.timer=0;
+   if(local.timer) { g_source_remove(local.timer);local.timer=0; }
+   /* Detach every PCM producer before closing the source process. */
+   for(unsigned i=0;i<LOCAL_MAX_SLICES;i++) {
+      client_slice_t *slice=&local.slices[i];
+      if(slice->fd>=0) { close(slice->fd); }
+      if(slice->in_use) { audio_local_rx_stop(slice->source); }
+      memset(slice,0,sizeof(*slice));
+      slice->fd=-1;
    }
-   sdr_kill();
-   audio_local_rx_stop(SDR_SOURCE);
-   if(local.path) {
-      unlink(local.path);
-      g_clear_pointer(&local.path,g_free);
-   }
+   stop_worker();
+   if(local.path) { unlink(local.path);g_clear_pointer(&local.path,g_free); }
    if(local.directory) {
       rmdir(local.directory);
       g_clear_pointer(&local.directory,g_free);
    }
    local.serial[0]=0;
+   local.center=0;
 }
-bool rrclient_sdr_local_running(void) { return local.pid>0 && local.tuned; }
+bool rrclient_sdr_local_running(void) { return local.pid>0; }
 const char *rrclient_sdr_local_serial(void) { return local.serial; }
-const char *rrclient_sdr_local_source(void) { return SDR_SOURCE; }
+const char *rrclient_sdr_local_source(void) { return "local.sdr.0"; }
 
-static gboolean sdr_poll(gpointer unused) {
-   (void)unused;
-   if(local.pid<=0) {
-      local.timer=0;
-      return G_SOURCE_REMOVE;
+static void slice_connect(client_slice_t *slice) {
+   if(!local.path || slice->fd>=0 || !slice->in_use) { return; }
+   struct sockaddr_un address={.sun_family=AF_UNIX};
+   if(strlen(local.path)>=sizeof(address.sun_path)) { return; }
+   g_strlcpy(address.sun_path,local.path,sizeof(address.sun_path));
+   int fd=socket(AF_UNIX,SOCK_SEQPACKET|SOCK_NONBLOCK|SOCK_CLOEXEC,0);
+   if(fd<0) { return; }
+   if(connect(fd,(struct sockaddr *)&address,sizeof(address))<0) {
+      close(fd);
+      return;
    }
+   slice->fd=fd;
+}
+static void slice_poll(client_slice_t *slice) {
+   if(slice->fd<0) { return; }
+   for(unsigned i=0;i<64;i++) {
+      unsigned char record[2048];
+      ssize_t n=recv(slice->fd,record,sizeof(record),MSG_DONTWAIT);
+      if(n<0 && (errno==EAGAIN || errno==EINTR)) { break; }
+      if(n<=0) {
+         slice_disconnect(slice);
+         break;
+      }
+      if(record[0]=='R') {
+         if(n>=7 && !memcmp(record,"R READY",7)) {
+            slice->ready=TRUE;
+            char cmd[64];
+            int length=g_snprintf(cmd,sizeof(cmd),"TUNE %u %s",
+                                  slice->frequency,slice->mode);
+            if(length>0 && (size_t)length<sizeof(cmd)) {
+               (void)send(slice->fd,cmd,(size_t)length,
+                          MSG_DONTWAIT|MSG_NOSIGNAL);
+            }
+         } else if(n>=4 && !memcmp(record,"R OK",4)) {
+            slice->tuned=TRUE;
+            Log(LOG_INFO,"sdr.local","Local slice %s: %u Hz %s -> %s",
+                slice->name,slice->frequency,slice->mode,slice->source);
+         } else if(n>=9 && !memcmp(record,"R INVALID",9)) {
+            Log(LOG_WARN,"sdr.local","Local slice %s rejected frequency/mode",
+                slice->name);
+            slice->tuned=FALSE;
+         }
+      } else if(record[0]=='P' && slice->tuned && n>1 && ((n-1)&1)==0) {
+         int16_t pcm[1024];
+         size_t frames=((size_t)n-1)/2;
+         if(frames>G_N_ELEMENTS(pcm)) { continue; }
+         for(size_t j=0;j<frames;j++) {
+            pcm[j]=(int16_t)((uint16_t)record[1+2*j] |
+                             ((uint16_t)record[2+2*j]<<8));
+         }
+         audio_local_rx_push_pcm(slice->source,pcm,frames);
+      }
+   }
+}
+static gboolean local_poll(gpointer unused) {
+   (void)unused;
+   if(local.pid<=0) { local.timer=0;return G_SOURCE_REMOVE; }
    int status=0;
    pid_t rc=waitpid(local.pid,&status,WNOHANG);
    if(rc==local.pid || (rc<0 && errno==ECHILD)) {
-      Log(LOG_WARN,"sdr.local","Local rrsdr exited; USB device or worker unavailable");
+      Log(LOG_WARN,"sdr.local","rrsdr USB owner exited; stopping slices");
       local.timer=0;
       rrclient_sdr_local_stop();
       return G_SOURCE_REMOVE;
    }
-   if(local.fd<0) {
-      struct sockaddr_un address={.sun_family=AF_UNIX};
-      if(!local.path || strlen(local.path)>=sizeof(address.sun_path)) {
-         return G_SOURCE_CONTINUE;
-      }
-      g_strlcpy(address.sun_path,local.path,sizeof(address.sun_path));
-      int fd=socket(AF_UNIX,SOCK_SEQPACKET|SOCK_NONBLOCK|SOCK_CLOEXEC,0);
-      if(fd<0) { return G_SOURCE_CONTINUE; }
-      if(connect(fd,(struct sockaddr *)&address,sizeof(address))<0) {
-         close(fd);
-         return G_SOURCE_CONTINUE;
-      }
-      local.fd=fd;
-   }
-   for(unsigned i=0;i<128;i++) {
-      unsigned char buf[2048];
-      ssize_t n=recv(local.fd,buf,sizeof(buf),MSG_DONTWAIT);
-      if(n<0 && (errno==EAGAIN || errno==EINTR)) { break; }
-      if(n<=0) {
-         close(local.fd);
-         local.fd=-1;
-         local.ready=local.tuned=FALSE;
-         break;
-      }
-      if(buf[0]=='R') {
-         if(n>=7 && !memcmp(buf,"R READY",7)) {
-            local.ready=TRUE;
-            char command[64];
-            int length=g_snprintf(command,sizeof(command),"TUNE %u %s",
-                                  local.tune,local.mode);
-            if(length>0 && (size_t)length<sizeof(command)) {
-               (void)send(local.fd,command,(size_t)length,
-                          MSG_DONTWAIT|MSG_NOSIGNAL);
-            }
-         } else if(n>=4 && !memcmp(buf,"R OK",4)) {
-            local.tuned=TRUE;
-            Log(LOG_INFO,"sdr.local",
-                "RTL-SDR %s receiving %u Hz %s -> %s (16k mono)",
-                local.serial,local.tune,local.mode,SDR_SOURCE);
-         } else if(n>=9 && !memcmp(buf,"R INVALID",9)) {
-            Log(LOG_WARN,"sdr.local","Local SDR slicer rejected tune request");
-            local.tuned=FALSE;
-         }
-      } else if(buf[0]=='P' && local.tuned && n>1 && ((n-1)&1)==0) {
-         /* The worker already performs DDC/AM or NFM at 16 kHz. The
-          * graph's PCM source is independent of any connected server. */
-         int16_t pcm[1024];
-         size_t samples=((size_t)n-1)/2;
-         if(samples>G_N_ELEMENTS(pcm)) { continue; }
-         for(size_t j=0;j<samples;j++) {
-            pcm[j]=(int16_t)((uint16_t)buf[1+j*2] |
-                         ((uint16_t)buf[2+j*2]<<8));
-         }
-         audio_local_rx_push_pcm(SDR_SOURCE,pcm,samples);
-      }
+   for(unsigned i=0;i<LOCAL_MAX_SLICES;i++) {
+      client_slice_t *slice=&local.slices[i];
+      if(!slice->in_use) { continue; }
+      if(slice->fd<0) { slice_connect(slice); }
+      slice_poll(slice);
    }
    return G_SOURCE_CONTINUE;
 }
-bool rrclient_sdr_local_open(const char *serial,uint32_t center,
-                             uint32_t tune,const char *mode) {
-   if(!serial || !*serial || strlen(serial)>=sizeof(local.serial) ||
-      strspn(serial,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
-         !=strlen(serial) ||
-      center<1000000 || center>UINT32_MAX-1000000u ||
-      tune<1000000 ||
-      (int64_t)tune-(int64_t)center < -1000000 ||
-      (int64_t)tune-(int64_t)center > 1000000 ||
-      !mode || (strcmp(mode,"NFM") && strcmp(mode,"AM"))) {
+bool rrclient_sdr_local_start(const char *serial,uint32_t center_hz) {
+   if(!valid_name(serial,sizeof(local.serial)) ||
+      center_hz<1000000u || center_hz>UINT32_MAX-1000000u) {
       return false;
    }
    rrclient_sdr_local_stop();
    GError *error=NULL;
    local.directory=g_dir_make_tmp("rustyrig-client-sdr-XXXXXX",&error);
-   if(!local.directory) {
-      g_clear_error(&error);
-      return false;
-   }
+   if(!local.directory) { g_clear_error(&error);return false; }
    local.path=g_build_filename(local.directory,"receiver.sock",NULL);
    if(strlen(local.path)>=sizeof(((struct sockaddr_un *)0)->sun_path)) {
       rrclient_sdr_local_stop();
       return false;
    }
    char center_text[20];
-   g_snprintf(center_text,sizeof(center_text),"%u",center);
+   g_snprintf(center_text,sizeof(center_text),"%u",center_hz);
    const char *program="rrsdr";
    if(g_file_test("bin/rrsdr",G_FILE_TEST_IS_EXECUTABLE)) {
       program="bin/rrsdr";
@@ -194,55 +216,113 @@ bool rrclient_sdr_local_open(const char *serial,uint32_t center,
       rrclient_sdr_local_stop();
       return false;
    }
-   const rr_pcm_stream_format_t fmt={
-      .sample_rate_hz=16000,.channels=1,.format=RR_PCM_S16LE
-   };
-   if(!audio_local_rx_start_format(SDR_SOURCE,&fmt)) {
-      rrclient_sdr_local_stop();
+   g_strlcpy(local.serial,serial,sizeof(local.serial));
+   local.center=center_hz;
+   local.timer=g_timeout_add(10,local_poll,NULL);
+   Log(LOG_INFO,"sdr.local","Local rrsdr opened serial %s center %u Hz",
+       local.serial,local.center);
+   return true;
+}
+bool rrclient_sdr_local_slice_add(const char *name,uint32_t frequency,
+                                   const char *mode) {
+   if(local.pid<=0 || !valid_name(name,32) ||
+      !valid_frequency(local.center,frequency) || !valid_mode(mode)) {
       return false;
    }
-   g_strlcpy(local.serial,serial,sizeof(local.serial));
-   g_strlcpy(local.mode,mode,sizeof(local.mode));
-   local.center=center;
-   local.tune=tune;
-   local.timer=g_timeout_add(10,sdr_poll,NULL);
-   return TRUE;
+   for(unsigned i=0;i<LOCAL_MAX_SLICES;i++) {
+      if(local.slices[i].in_use && !strcmp(local.slices[i].name,name)) {
+         return false;
+      }
+   }
+   for(unsigned i=0;i<LOCAL_MAX_SLICES;i++) {
+      client_slice_t *slice=&local.slices[i];
+      if(slice->in_use) { continue; }
+      g_snprintf(slice->source,sizeof(slice->source),"local.sdr.%s",name);
+      rr_pcm_stream_format_t fmt={.sample_rate_hz=16000,
+         .channels=1,.format=RR_PCM_S16LE};
+      if(!audio_local_rx_start_format(slice->source,&fmt)) {
+         memset(slice,0,sizeof(*slice));
+         slice->fd=-1;
+         return false;
+      }
+      slice->in_use=TRUE;
+      slice->fd=-1;
+      slice->frequency=frequency;
+      g_strlcpy(slice->name,name,sizeof(slice->name));
+      g_strlcpy(slice->mode,mode,sizeof(slice->mode));
+      return true;
+   }
+   return false;
 }
-static bool read_hz(const char *text,uint32_t *out) {
+bool rrclient_sdr_local_open(const char *serial,uint32_t center,
+                             uint32_t frequency,const char *mode) {
+   if(!valid_frequency(center,frequency) || !valid_mode(mode) ||
+      !rrclient_sdr_local_start(serial,center)) { return false; }
+   if(rrclient_sdr_local_slice_add("0",frequency,mode)) { return true; }
+   rrclient_sdr_local_stop();
+   return false;
+}
+static bool parse_hz(const char *value,uint32_t *out) {
+   if(!value || !*value) { return false; }
    char *end=NULL;
    errno=0;
-   guint64 value=g_ascii_strtoull(text,&end,10);
-   if(errno || end==text || *end || value>UINT32_MAX) { return false; }
-   *out=(uint32_t)value;
+   guint64 hz=g_ascii_strtoull(value,&end,10);
+   if(errno || end==value || *end || hz>UINT32_MAX) { return false; }
+   *out=(uint32_t)hz;
    return true;
 }
 bool rrclient_sdr_local_cli(int argc,char **args) {
    const char *action=argc>1?args[1]:"status";
    if(!g_ascii_strcasecmp(action,"status") && argc<=2) {
-      ui_print(ui_active_window_name(),
-         "Local RTL-SDR: %s, serial %s, source %s",
-         local.tuned?"receiving":local.pid>0?"connecting":"offline",
-         *local.serial?local.serial:"-",SDR_SOURCE);
+      ui_print(ui_active_window_name(),"Local rrsdr: %s at %u Hz",
+         local.pid>0?local.serial:"offline",local.center);
+      for(unsigned i=0;i<LOCAL_MAX_SLICES;i++) {
+         const client_slice_t *slice=&local.slices[i];
+         if(!slice->in_use) { continue; }
+         ui_print(ui_active_window_name(),"  %s: %u Hz %s (%s) -> %s",
+            slice->name,slice->frequency,slice->mode,
+            slice->tuned?"receiving":"connecting",slice->source);
+      }
       return false;
    }
    if(!g_ascii_strcasecmp(action,"close") && argc==2) {
       rrclient_sdr_local_stop();
-      ui_print(ui_active_window_name(),"Local RTL-SDR stopped");
+      ui_print(ui_active_window_name(),"Local rrsdr stopped");
+      return false;
+   }
+   if(!g_ascii_strcasecmp(action,"start") && argc==4) {
+      uint32_t center;
+      if(parse_hz(args[3],&center) &&
+         rrclient_sdr_local_start(args[2],center)) {
+         ui_print(ui_active_window_name(),"Started rrsdr; add slices with /sdr slice");
+      } else { ui_print(ui_active_window_name(),"Could not start local rrsdr"); }
       return false;
    }
    if(!g_ascii_strcasecmp(action,"open") && argc==6) {
-      uint32_t center=0,tune=0;
-      if(read_hz(args[3],&center) && read_hz(args[4],&tune) &&
-         rrclient_sdr_local_open(args[2],center,tune,args[5])) {
-         ui_print(ui_active_window_name(),
-            "Local rrsdr starting; PCM source %s",SDR_SOURCE);
-      } else {
-         ui_print(ui_active_window_name(),
-            "Cannot start local RTL-SDR; check serial, frequency, mode and rrsdr binary");
+      uint32_t center,frequency;
+      if(parse_hz(args[3],&center) && parse_hz(args[4],&frequency) &&
+         rrclient_sdr_local_open(args[2],center,frequency,args[5])) {
+         ui_print(ui_active_window_name(),"Local rrsdr and slice 0 started");
+      } else { ui_print(ui_active_window_name(),"Could not open local RTL-SDR"); }
+      return false;
+   }
+   if(!g_ascii_strcasecmp(action,"slice") && argc==5) {
+      uint32_t frequency;
+      if(parse_hz(args[3],&frequency) &&
+         rrclient_sdr_local_slice_add(args[2],frequency,args[4])) {
+         ui_print(ui_active_window_name(),"Created PCM source local.sdr.%s",args[2]);
+      } else { ui_print(ui_active_window_name(),"Could not add local SDR slice"); }
+      return false;
+   }
+   if(!g_ascii_strcasecmp(action,"remove") && argc==3) {
+      if(!rrclient_sdr_local_slice_remove(args[2])) {
+         ui_print(ui_active_window_name(),"Unknown SDR slice %s",args[2]);
       }
       return false;
    }
    ui_print(ui_active_window_name(),
-      "Usage: /sdr open SERIAL CENTER_HZ TUNE_HZ AM|NFM | /sdr status | /sdr close");
+      "Usage: /sdr start SERIAL CENTER_HZ | /sdr slice NAME FREQ_HZ AM|NFM");
+   ui_print(ui_active_window_name(),
+      "       /sdr open SERIAL CENTER_HZ FREQ_HZ AM|NFM | status | remove NAME | close");
    return false;
 }
