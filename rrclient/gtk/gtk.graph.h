@@ -42,7 +42,8 @@ typedef enum {
 typedef enum {
    RR_GTK_GRAPH_SIGNAL_AUDIO,
    RR_GTK_GRAPH_SIGNAL_NUMBER,
-   RR_GTK_GRAPH_SIGNAL_BOOLEAN
+   RR_GTK_GRAPH_SIGNAL_BOOLEAN,
+   RR_GTK_GRAPH_SIGNAL_IQ /* complex sample stream, never PCM */
 } rr_gtk_graph_signal_t;
 typedef struct {
    const char *name;
