@@ -1024,6 +1024,14 @@ static gboolean audio_modem_position(guint modem_index,double *x,double *y,
    for(guint i=0;i<audio_rigs->len;i++) {
       const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,i);
       if(strcmp(rig->id,modem->rig_uuid)) { continue; }
+      const rr_audio_route_modem_t *saved=rr_audio_route_document_modem(
+         audio_document,modem->rig_uuid,modem->name,false);
+      if(saved && saved->placed) {
+         *x=saved->x;
+         *y=saved->y;
+         if(rig_index) { *rig_index=i; }
+         return TRUE;
+      }
       guint index=0;
       for(guint j=0;j<modem_index;j++) {
          const rr_server_audio_modem_view_t *previous=
@@ -1064,8 +1072,12 @@ static gboolean audio_modem_link_edit(guint modem_index,guint destination,
    rr_audio_route_modem_t *override=rr_audio_route_document_modem(
       audio_document,rig->id,worker->name,true);
    if(!override) { return FALSE; }
-   const bool old_network=override->network;
-   const bool old_playback=override->playback;
+   const rr_audio_route_modem_t previous=*override;
+   if(override->inherit_routing) {
+      rr_audio_route_document_modem_state(audio_document,rig->id,
+         worker->name,&override->network,&override->playback);
+      override->inherit_routing=false;
+   }
    if(destination==SB_GAIN_CODEC) {
       override->network=enable;
    } else {
@@ -1076,8 +1088,7 @@ static gboolean audio_modem_link_edit(guint modem_index,guint destination,
    state.aux_to_playback=override->playback;
    rr_audio_route_matrix_t matrix;
    if(!rr_audio_route_compile_matrix(&state,&matrix)) {
-      override->network=old_network;
-      override->playback=old_playback;
+      *override=previous;
       audio_document->modem_count=previous_count;
       return FALSE;
    }
@@ -2331,25 +2342,44 @@ static void audio_modem_menu_inherit(GtkMenuItem *item,gpointer unused) {
    const rr_server_audio_modem_view_t *worker=
       g_ptr_array_index(audio_modems,index);
    for(unsigned i=0;i<audio_document->modem_count;i++) {
-      const rr_audio_route_modem_t *entry=&audio_document->modems[i];
+      rr_audio_route_modem_t *entry=&audio_document->modems[i];
       if(!strcmp(entry->rig_uuid,worker->rig_uuid) &&
          !strcmp(entry->name,worker->name)) {
-         const unsigned remaining=audio_document->modem_count-i-1;
-         if(remaining) {
-            memmove(&audio_document->modems[i],
-                    &audio_document->modems[i+1],
-                    remaining*sizeof(audio_document->modems[0]));
+         if(entry->placed) {
+            /* Reset PCM links without discarding a saved block position. */
+            entry->inherit_routing=true;
+         } else {
+            const unsigned remaining=audio_document->modem_count-i-1;
+            if(remaining) {
+               memmove(&audio_document->modems[i],
+                       &audio_document->modems[i+1],
+                       remaining*sizeof(audio_document->modems[0]));
+            }
+            audio_document->modem_count--;
+            memset(&audio_document->modems[audio_document->modem_count],
+                   0,sizeof(audio_document->modems[0]));
          }
-         audio_document->modem_count--;
-         memset(&audio_document->modems[audio_document->modem_count],
-                0,sizeof(audio_document->modems[0]));
          audio_dirty=TRUE;
          gtk_widget_queue_draw(audio_canvas);
          gtk_label_set_text(GTK_LABEL(audio_status),
-            "Rig PCM defaults restored for this modem; Apply to commit.");
+            "Rig PCM defaults restored for this worker; Apply to commit.");
          return;
       }
    }
+}
+static void audio_modem_menu_reset(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   guint index=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"modem"))-1;
+   if(!audio_editable || !audio_document || !audio_modems ||
+      index>=audio_modems->len) { return; }
+   const rr_server_audio_modem_view_t *worker=
+      g_ptr_array_index(audio_modems,index);
+   rr_audio_route_modem_t *entry=rr_audio_route_document_modem(
+      audio_document,worker->rig_uuid,worker->name,false);
+   if(!entry || !entry->placed) { return; }
+   entry->placed=false;
+   audio_dirty=TRUE;
+   audio_size_canvas();
 }
 static void audio_modem_block_menu(GdkEventButton *event,guint index) {
    if(!audio_editable || !audio_modems || index>=audio_modems->len) {
@@ -2385,6 +2415,10 @@ static void audio_modem_block_menu(GdkEventButton *event,guint index) {
    g_signal_connect(inherit,"activate",
                     G_CALLBACK(audio_modem_menu_inherit),NULL);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),inherit);
+   GtkWidget *reset=gtk_menu_item_new_with_label("Reset block position");
+   g_object_set_data(G_OBJECT(reset),"modem",GUINT_TO_POINTER(index+1));
+   g_signal_connect(reset,"activate",G_CALLBACK(audio_modem_menu_reset),NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),reset);
    g_signal_connect_swapped(menu,"selection-done",
                             G_CALLBACK(gtk_widget_destroy),menu);
    gtk_widget_show_all(menu);
@@ -2669,6 +2703,12 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
             (event->state&GDK_SHIFT_MASK)!=0,
             (event->state&GDK_CONTROL_MASK)!=0);
          gtk_widget_queue_draw(audio_canvas);
+         if(!(event->state&(GDK_CONTROL_MASK|GDK_SHIFT_MASK)) &&
+            audio_editable) {
+            audio_drag_node=(gint)hit.node;
+            audio_drag_offset_x=x-v.nodes[hit.node].x;
+            audio_drag_offset_y=y-v.nodes[hit.node].y;
+         }
          server_audio_view_clear(&v);
          return TRUE;
       }
