@@ -84,11 +84,11 @@ def login(name):
     client.until(lambda m: m.get('object', {}).get('cmd') == 'end')
     return client
 
-def request(client, endpoint, action='websdr-connect'):
-    client.send({'msg': {'type': 'talk'}, 'talk': {'cmd': 'admin', 'action': action,
+def request(client, endpoint, action='connect'):
+    client.send({'msg': {'type': 'bridge'}, 'bridge': {'cmd': action,
         'data': json.dumps({'request': 'test', 'driver': 'kiwi', 'url': endpoint})}})
-    result = client.until(lambda m: m.get('talk', {}).get('action') == 'websdr-result')
-    return json.loads(result['talk']['data'])
+    result = client.until(lambda m: m.get('bridge', {}).get('cmd') == 'result')
+    return json.loads(result['bridge']['data'])
 
 def run():
     process = subprocess.Popen([str(ROOT / 'bin/rrserver'), '-f', str(config)], cwd=work, env=env,
@@ -115,7 +115,7 @@ with (work / 'console.log').open('w') as console:
         arbitrary = f'http://127.0.0.1:{second.port}/'
         assert not request(listener, configured)['error']
         assert 'websdr.connect' in request(listener, arbitrary)['error']
-        assert 'websdr.admin' in request(connector, arbitrary, 'websdr-add')['error']
+        assert 'websdr.admin' in request(connector, arbitrary, 'add')['error']
         assert request(connector, 'http://user@127.0.0.1:8073/')['error']
         # The configured receiver may start after an authorized listen request;
         # only the rejected/unconfigured endpoint must remain untouched.
