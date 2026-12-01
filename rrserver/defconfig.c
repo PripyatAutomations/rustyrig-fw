@@ -455,6 +455,9 @@ defconfig_t defcfg[] = {
       "webcam.codec", "h264", "Four-character capture pipeline and video codec tag"
    },
    {
+      "core.dynamic-config", "true", "Use SQLite-stored routing graphs and sound-card selections; false keeps file configuration authoritative and disables admin saves", DEFCONFIG_BOOL, NULL
+   },
+   {
       "core.daemonize", "false", "Should we go to background after starting?", DEFCONFIG_BOOL, NULL
    },
    {
