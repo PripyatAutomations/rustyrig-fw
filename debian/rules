@@ -103,6 +103,7 @@ endif
 ifeq ($(USE_RTLSDR),true)
 	install -Dm755 bin/rrsdr debian/rustyrig-rrbridge$(LIBEXECDIR)/rrsdr
 	install -Dm644 packaging/60-rustyrig-rtl-sdr.rules debian/rustyrig-rrbridge/usr/lib/udev/rules.d/60-rustyrig-rtl-sdr.rules
+	install -Dm644 packaging/rtl-sdr-blacklist.conf debian/rustyrig-rrbridge/usr/lib/modprobe.d/rustyrig-rtl-sdr.conf
 endif
 ifneq ($(MODEMS_ENABLED),)
 	install -Dm755 modems/rrmodem-psk debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-psk
