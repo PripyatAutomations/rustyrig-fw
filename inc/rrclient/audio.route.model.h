@@ -15,6 +15,9 @@ typedef struct {
    /* HQ TX mixer -> rig-owned playback endpoint. Independent of remote
     * talker -> TX bus and of graph-owned shared physical sinks. */
    bool playback_to_device;
+   /* Final 16 kHz modem input cable after the shared modem gain/bus.
+    * This is distinct from the RX and decoded talker inputs to that bus. */
+   bool modem_input_enabled;
    /* The two 16-kHz producers (rig capture and decoded transport) may
     * independently fan out to network, serial and hardware playback.
     * Capture monitor feeds the physical playback bus without keying PTT. */
