@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Realtek RTL2838UHIDIR (RTL2832U-based SDR).
+# Devuan without logind/uaccess uses the plugdev group; interactive desktops
+# can additionally use a seat-aware ACL where uaccess is available.
+# Restrict access to this device ID instead of all USB devices.
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0bda", ATTR{idProduct}=="2838", MODE="0660", GROUP="plugdev", TAG+="uaccess"
