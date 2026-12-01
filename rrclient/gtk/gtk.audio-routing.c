@@ -8,6 +8,7 @@
 #include <rrclient/sercom.h>
 #include <rrclient/connman.h>
 #include <librustyaxe/json.h>
+#include <librustyui/patchbay.h>
 #include <librustyaxe/event-bus.h>
 #include <librustyaxe/config.h>
 #include <rrclient/audio.h>
@@ -458,7 +459,19 @@ static void routing_marquee_update(void);
 static void routing_marquee_draw(cairo_t *cr);
 static gboolean routing_marquee_begin(double x, double y, guint modifiers);
 static void routing_marquee_end(void);
-static double graph_pan_begin_x, graph_pan_begin_y, graph_pan_base_x, graph_pan_base_y;
+/* Shared RustyUI pointer controller; GTK owns only its viewport adapter. */
+static rrui_patch_view_t routing_patch_view;
+static rrui_patch_drag_t routing_patch_drag;
+static void routing_shared_pan_begin(GdkEventButton *event) {
+   rrui_patch_view_init(&routing_patch_view);
+   rrui_patch_view_resize(&routing_patch_view,1000000.,1000000.,0.,0.);
+   routing_patch_view.x=-graph_pan_x;
+   routing_patch_view.y=-graph_pan_y;
+   rrui_patch_pointer_down(&routing_patch_drag,&routing_patch_view,
+      event->button,(event->state&GDK_MOD1_MASK)!=0,false,
+      RRUI_PATCH_EMPTY,event->x,event->y);
+   graph_pan_dragging=routing_patch_drag.action==RRUI_PATCH_PAN;
+}
 static void graph_canvas_update_size(void) {
    if (graph_canvas) {
       gtk_widget_queue_draw(graph_canvas);
@@ -8148,6 +8161,7 @@ static void routing_touch_long_pressed(GtkGestureLongPress *gesture, gdouble x, 
    graph_drag_modem_target = graph_drag_rig_target = graph_drag_lv2_target = -1;
    graph_drag_mixer = graph_drag_moved = FALSE;
    graph_node_drag = gain_drag_source = gain_drag_channel = -1;
+   rrui_patch_cancel(&routing_patch_drag);
    graph_pan_dragging = FALSE;
 }
 
@@ -9179,11 +9193,7 @@ static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, 
    }
 
    if (event->type == GDK_BUTTON_PRESS && (event->button == GDK_BUTTON_MIDDLE || (event->button == GDK_BUTTON_PRIMARY && (event->state & GDK_MOD1_MASK)))) {
-      graph_pan_dragging = TRUE;
-      graph_pan_begin_x = event->x;
-      graph_pan_begin_y = event->y;
-      graph_pan_base_x = graph_pan_x;
-      graph_pan_base_y = graph_pan_y;
+      routing_shared_pan_begin(event);
 
       return TRUE;
    }
@@ -9522,11 +9532,7 @@ static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, 
 
    }
    /* Empty-space left drag pans like qpwgraph; occupied controls retain their own gesture precedence above. */
-   graph_pan_dragging = TRUE;
-   graph_pan_begin_x = event->x;
-   graph_pan_begin_y = event->y;
-   graph_pan_base_x = graph_pan_x;
-   graph_pan_base_y = graph_pan_y;
+   routing_shared_pan_begin(event);
 
    return TRUE;
 }
@@ -9609,9 +9615,12 @@ static gboolean routing_graph_motion(GtkWidget *widget, GdkEventMotion *event, g
    }
 
    if (graph_pan_dragging) {
-      graph_pan_x = graph_pan_base_x + event->x - graph_pan_begin_x;
-      graph_pan_y = graph_pan_base_y + event->y - graph_pan_begin_y;
-      routing_pan_clamp_left();
+      double dx=0.,dy=0.;
+      if(rrui_patch_pointer_move(&routing_patch_drag,&routing_patch_view,
+         event->x,event->y,&dx,&dy)) {
+         graph_pan_x=-routing_patch_view.x;
+         graph_pan_y=-routing_patch_view.y;
+      }
       graph_canvas_update_size();
 
       return TRUE;
@@ -9897,7 +9906,8 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
       return TRUE;
    }
 
-   if (graph_pan_dragging && (event->button == GDK_BUTTON_MIDDLE || event->button == GDK_BUTTON_PRIMARY)) {
+   if (graph_pan_dragging &&
+      rrui_patch_pointer_up(&routing_patch_drag,event->button)) {
       graph_pan_dragging = FALSE;
 
       return TRUE;
