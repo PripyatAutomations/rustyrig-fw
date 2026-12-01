@@ -21,7 +21,7 @@ static GtkWidget *control_preview;
 static const char *selected(void);
 static gboolean pipeline_result(const char *action,dict *row,const char *profile);
 static void set_status(const char *message);
-/* Server PCM graph state is staged in the v4 document, not in local
+/* Server PCM graph state is staged in the v5 document, not in local
  * audio-engine widgets. Only an authenticated, revisioned Save mutates rrserver. */
 static GtkWidget *audio_canvas,*audio_status,*audio_revision_label,*audio_save_button;
 static GtkWidget *audio_zoom_slider;
