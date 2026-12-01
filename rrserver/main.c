@@ -1011,6 +1011,7 @@ int main(int argc, char **argv) {
       Log(LOG_WARN,"sdr.local",
           "Local SDR supervisor unavailable; USB receiver configuration disabled");
    }
+   rrserver_hardware_watch_init();
 
    // Network connectivity
    show_network_info();
@@ -1098,6 +1099,7 @@ int main(int argc, char **argv) {
       rr_backend_drain_all();
       rrserver_bridges_poll();
       rrserver_sdr_local_poll();
+      rrserver_hardware_watch_poll();
       rrserver_relay_poll();
       rrserver_objects_poll();
       event_emit("server.poll", NULL, NULL);
@@ -1147,7 +1149,8 @@ int main(int argc, char **argv) {
    }
 
    rrserver_bridges_stop();
-   /* Stop SDR PCM producers before freeing their downstream audio graph. */
+   /* Stop subscriptions before SDR workers and the downstream audio graph. */
+   rrserver_hardware_watch_fini();
    rrserver_sdr_local_fini();
    /* Shut down capture before stopping its audio consumer. No mixer worker
     * may call serial or media sinks after their cleanup begins. */
