@@ -259,6 +259,92 @@ static void execute_command(RIG *rig, tx_watchdog_t *watch, const uint8_t *comma
    }
    reply[0] = rc == RIG_OK ? 0 : 1;
 }
+/* CAT I/O runs separately from the IPC reader. Serial timeouts must never
+ * prevent PONG/HEARTBEAT handling or cause spurious watchdog faults. Only one
+ * CAT request is in flight; the independent lease watchdog remains active. */
+typedef struct {
+   pthread_mutex_t mutex;
+   pthread_cond_t wake;
+   pthread_t thread;
+   RIG *rig;
+   tx_watchdog_t *watch;
+   uint8_t command[RR_HAMLIB_IPC_COMMAND_SIZE];
+   uint8_t result[RR_HAMLIB_IPC_RESULT_SIZE];
+   uint16_t type;
+   uint32_t sequence,result_size;
+   bool pending,busy,complete,stopping;
+} cat_task_t;
+static void *cat_task_main(void *user) {
+   cat_task_t *task=user;
+   for(;;) {
+      pthread_mutex_lock(&task->mutex);
+      while(!task->pending && !task->stopping) {
+         pthread_cond_wait(&task->wake,&task->mutex);
+      }
+      if(task->stopping) {
+         pthread_mutex_unlock(&task->mutex);
+         break;
+      }
+      uint16_t type=task->type;
+      uint8_t command[RR_HAMLIB_IPC_COMMAND_SIZE];
+      memcpy(command,task->command,sizeof(command));
+      task->pending=false;
+      pthread_mutex_unlock(&task->mutex);
+
+      uint8_t result[RR_HAMLIB_IPC_RESULT_SIZE]={0};
+      uint32_t size=type==RR_HAMLIB_IPC_REQUEST?
+         RR_HAMLIB_IPC_RESULT_SIZE:1;
+      int64_t started=monotonic_ms();
+      if(type==RR_HAMLIB_IPC_REQUEST) {
+         execute_command(task->rig,task->watch,command,result);
+      } else {
+         result[0]=ptt_release_verified(task->rig)?1:0;
+         if(result[0]) { atomic_store(&task->watch->fault,true); }
+      }
+      int64_t elapsed=monotonic_ms()-started;
+      if(elapsed>1000) {
+         fprintf(stderr,"rrhamlib: slow CAT %s operation=%u VFO=%c elapsed-ms=%lld status=%u\\n",
+            type==RR_HAMLIB_IPC_RELEASE?"release":"request",
+            (unsigned)command[0],command[1]==0?'A':'B',
+            (long long)elapsed,(unsigned)result[0]);
+      }
+      pthread_mutex_lock(&task->mutex);
+      memcpy(task->result,result,size);
+      task->result_size=size;
+      task->complete=true;
+      pthread_mutex_unlock(&task->mutex);
+   }
+   return NULL;
+}
+static bool cat_task_submit(cat_task_t *task,uint16_t type,uint32_t seq,
+                            const uint8_t *payload) {
+   pthread_mutex_lock(&task->mutex);
+   bool free_slot=!task->busy && !task->stopping;
+   if(free_slot) {
+      task->type=type;
+      task->sequence=seq;
+      if(type==RR_HAMLIB_IPC_REQUEST) {
+         memcpy(task->command,payload,sizeof(task->command));
+      } else {
+         memset(task->command,0,sizeof(task->command));
+         atomic_store(&task->watch->expires_ms,0);
+      }
+      task->busy=true;
+      task->pending=true;
+      pthread_cond_signal(&task->wake);
+   }
+   pthread_mutex_unlock(&task->mutex);
+   return free_slot;
+}
+static void cat_task_stop(cat_task_t *task) {
+   pthread_mutex_lock(&task->mutex);
+   task->stopping=true;
+   pthread_cond_signal(&task->wake);
+   pthread_mutex_unlock(&task->mutex);
+   pthread_join(task->thread,NULL);
+   pthread_cond_destroy(&task->wake);
+   pthread_mutex_destroy(&task->mutex);
+}
 static int parse_int(const char *value, int low, int high, int *out) {
    if (!value || !*value) return -1;
    char *end = NULL;
