@@ -85,15 +85,18 @@ currently discovered devices on the owning node through `audio-devices-list`
 even if not yet selected. Catalog presence neither shares PCM nor bypasses
 the normal authenticated room/subscription mechanisms.
 
-**Current execution limit:** additional server cards are cataloged and
-persisted, but not yet instantiated as independent graph-owned fwdsp
-capture/playback workers. The server still runs the old per-rig primary
-physical pair, and the shared live mixer and generated GStreamer playback
-recipe remain stereo. Multichannel pin/channel mapping and arbitrary
-cross-rig wiring will require the corresponding runtime change before a
-5.1/7.1 card can carry multiple independently selected SDR programs.
-Do not confuse the newly reported hardware channel map with an executable
-graph cable.
+Graph-owned playback devices are now independent worker instances. Use
+**+ Sound Card** in Srv Routing to add one physical sink (2/4/6/8 channels),
+then connect a rig's HQ mixer L/R output pins to its speaker channel pins.
+One fwdsp playback worker and one native 20 ms clock belong to each connected
+card, with multiple rig sources mixed at the physical output channel.
+Unwired cards remain closed. Saved edits are revision checked and recompile
+the physical worker. The previous per-rig playback workers still exist until
+fully migrated; do not leave redundant routes enabled unintentionally.
+
+A source's HQ clock must currently match the selected sink's clock
+(44.1 kHz or 48 kHz). Mixed-rate graph SRC, generic SDR sources and
+independent physical capture blocks are next stages.
 
 ## Pulse/PipeWire device selection
 
@@ -135,52 +138,57 @@ Device selection names are not a general Pulse module manager: selecting
 an endpoint does not export client-local sound devices or grant access to
 another server's hardware.
 
-## Versioned snapshot and compatibility
+## Saved PCM graph format (development-only v5)
 
-The server persists the live graph under the `audio` key in its SQLite
-`server_routing_graphs` table. A revision conflict fails rather than
-silently overwriting another administrator's work. Every successful change
-is audited.
-
-Example version-3 snapshot:
+The authoritative graph is stored under the `audio` key in the server's
+SQLite `server_routing_graphs` table, with revision checking and audit
+events. This development branch accepts **version 5 only**, with no
+legacy snapshot conversion. Because everyone is currently on main/HEAD,
+older test snapshots must be reset or replaced, not migrated.
 
 ```ini
 [audio-routing]
-version=3
+version=5
 rig_rx_remote_rx=true
 rig_rx_serial_rx=true
 capture_to_rx=true
 tx_playback=true
+talkback_to_codec=true
+talkback_to_serial=false
+capture_monitor=false
+aux_to_transport=false
+aux_to_playback=false
 remote_gain_percent=100
 serial_gain_percent=100
 
-[rig.8debe6b4-1b35-4101-904d-2e4e853d760b]
-rig_rx_remote_rx=true
-rig_rx_serial_rx=false
-capture_to_rx=true
-tx_playback=false
-remote_gain_percent=80
-serial_gain_percent=100
-capture_device=default
-playback_device=default
-x0=40
-y0=220
+[sink.0]
+name=alsa_output.example
+rate=48000
+channels=6
+x=1280
+y=380
+
+[sink-edge.0]
+rig_uuid=8debe6b4-1b35-4101-904d-2e4e853d760b
+source_channel=0
+sink_index=0
+sink_channel=4
+gain_percent=100
 ```
 
-The default group applies to rigs without an explicit override. Each
-`[rig.<uuid>]` group overrides all four route switches, both gains and may
-include a selected capture/playback name plus saved visual positions
-(`x0/y0` through `x13/y13`). UUIDs and keys are validated; malformed or
-unknown connections, invalid gains, and unsupported PTT/TX-control edges
-are rejected. The old version-1/version-2 two-branch snapshots remain
-readable and are upgraded to version 3 on the next save, retaining their
-RX remote/serial choices and gain values.
+Each `sink.N` is a physical playback node and each `sink-edge.N`
+is a real source-to-speaker cable; `source_channel=0/1` selects
+an existing rig HQ mixer L/R lane. Multiple cables can feed one
+physical speaker and one source can fan out across speakers and cards.
+Unconnected speaker channels output silence. Cards with no cables
+are not opened. Unknown rig UUIDs, source rate mismatches and
+unsupported sink layouts are rejected when the runtime attempts
+to provision the graph; validation rejects invalid topology/pins.
 
-The server loads its saved snapshot **before** starting fwdsp physical
-workers. Without a saved snapshot, `audio.routing.auto=true` enables the
-default RX/capture/talkback paths. An explicit saved graph always wins.
-If graph recovery fails, the server logs the error without overwriting
-the saved snapshot.
+The default group applies to rigs without an explicit override.
+Per-rig blocks can additionally select capture/playback endpoints and
+speaker channels. Layout positions remain part of the saved graph.
+The old codec transport and PTT authorization are unchanged.
 
 ## Ownership and limitations
 
@@ -251,13 +259,12 @@ The server rejects invalid channel assignments instead of misinterpreting
 surround data as stereo. Changing these rig settings requires reprovisioning
 the corresponding physical fwdsp endpoint (restart rrserver for now).
 
-This is **not yet** the complete arbitrary PCM patchbay: separate graph-owned
-sound-card blocks, unrestricted drag-wired source-to-physical-channel edges,
-and routing arbitrary SDRs to those cards still need implementation.
-The currently executable edges map the existing per-rig HQ playback mixer's
-L/R outputs to distinct physical speaker pins. A single Pulse sink may be
-shared by independent rigs using different pins. Selected card profiles
-persist, but a profile alone does not create a new executable device node.
+The patchbay now has independent playback-card blocks and executable
+HQ L/R → physical channel cables. The remaining work is generalized
+arbitrary audio-graph sources (including SDRs without per-rig HQ mixers),
+mixed-rate source conversion, capture-side graph-owned devices and complete
+retirement of the legacy per-rig playback path. Card profile selection still
+does not by itself create a PCM cable.
 Verify actual channel mapping with a physical surround-capable sink, since
 the headless unit tests cannot validate Pulse/PipeWire hardware placement.
 
