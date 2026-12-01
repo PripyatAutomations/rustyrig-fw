@@ -524,3 +524,43 @@ Do not confuse the descriptive control pins with active frequency wiring.
 
 Run `bash rrsdr/tests/test_graph.sh` to exercise independent IQ
 fanout and PCM demodulation without physical RTL-SDR hardware.
+
+## Graph layout persistence and portable snapshots
+
+**Srv Routing** stores individual rig-block coordinates and physical sink
+coordinates in the same versioned v5 PCM routing document as its cables and
+gain/state. An authenticated owner/superadmin can drag blocks and select
+**Apply Routing** to commit the new revision to server SQLite (when
+`core.dynamic-config=true`). Another administrator opening the graph sees
+those saved coordinates. The editor never writes graph coordinates into a
+client-local UI database. When the server is file-managed, Apply is temporary;
+use `audio.routing.file` for durable boot-time configuration.
+
+The Srv Routing toolbar now has **Export…** and **Import…**. Export captures
+the staged v5 PCM document, including positions, devices and links. Import
+validates and stages the document locally; it does not execute arbitrary
+scripts, connect cables or modify the server until the user explicitly chooses
+**Apply Routing**, confirms the privileged operation and passes the revision
+check. A mismatched or invalid snapshot leaves the current graph unchanged.
+
+The portable `.rrs` file is a restricted, declarative RustyScript-style
+`patchbay.snapshot("server-audio", "BASE64")` container. The encoded payload
+is the existing validated v5 graph document. This is **not yet a callable
+RustyScript runtime API**: importing strictly parses this one data statement
+rather than executing a script. This first format preserves all current graph
+properties without inventing an executable graph language.
+
+**Client Routing** exposes **Export Layout…** and **Import Layout…** beside
+the existing graph profile selector. It saves each displayed block's stable
+ID and X/Y coordinate in `client-audio-layout` snapshots; importing matches
+existing nodes by ID and persists their positions in client SQLite, without
+rewiring the running audio pipeline. Unmatched devices are ignored. Local
+control-graph snapshots have corresponding full Export/Import controls in
+the Advanced editor, using the same safe file wrapper. A complete live client
+audio topology importer (connections, modem/soundcard provisioning and
+validation) is a separate outstanding step; layout-only imports are clearly
+named to avoid implying otherwise.
+
+Snapshot kinds are intentionally not interchangeable: a client audio layout
+cannot replace the server's active PCM graph, and a server snapshot cannot
+silently change local audio device selection.
