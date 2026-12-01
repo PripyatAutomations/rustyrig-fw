@@ -101,10 +101,13 @@ static bool start_worker(sdr_worker_t *w) {
    }
    unlink(w->socket_path);
    const char *path=cfg_get("sdr.rrsdr.path");
-   if(!path || !*path) { path="rrsdr"; }
-   if(!strcmp(path,"rrsdr") &&
-      g_file_test("bin/rrsdr",G_FILE_TEST_IS_EXECUTABLE)) {
-      path="bin/rrsdr";
+   if(!path || !*path || !strcmp(path,"rrsdr")) {
+      path=g_file_test("bin/rrsdr",G_FILE_TEST_IS_EXECUTABLE)?
+         "bin/rrsdr":"/usr/libexec/rustyrig/rrsdr";
+   }
+   if(!g_file_test(path,G_FILE_TEST_IS_EXECUTABLE) && strchr(path,'/')) {
+      Log(LOG_WARN,"sdr.local","rrsdr executable missing: %s",path);
+      return false;
    }
    char center[20],ppm[16],gain[16];
    g_snprintf(center,sizeof(center),"%u",w->config.center_hz);
