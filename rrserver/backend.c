@@ -393,6 +393,12 @@ bool rr_backend_restart_hamlib(const char *alias) {
       return false;
    }
    rr_rig_set_halted(radio,true);
+   /* Close the race between the admin's initial idle check and a new
+    * talker arriving: never tear down hardware with active PTT intent. */
+   if(whos_talking()) {
+      rr_rig_set_halted(radio,false);
+      return false;
+   }
    rr_backend_worker_stop(backend);
    if(!rr_rig_config_refresh_alias(alias)) {
       Log(LOG_CRIT,"backend","Rig %s: backend config refresh failed; TX remains halted",alias);
