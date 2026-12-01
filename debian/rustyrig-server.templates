@@ -36,6 +36,28 @@ Description: Local users to add to the rruser device-access group:
  Leave empty to add nobody. Existing memberships are preserved.
  Members must log out and back in for new group access.
 
+Template: rustyrig-server/hardware-groups
+Type: multiselect
+Choices: dialout, audio, video, plugdev
+Default: dialout, audio, video, plugdev
+Description: System hardware groups to grant to the rustyrig service account:
+ Choose which existing host groups should be assigned to the RustyRig
+ server service account. dialout provides serial CAT/PTT device access,
+ audio provides direct ALSA sound device access, video may be needed for
+ capture hardware, and plugdev is commonly used by USB SDR udev rules.
+ .
+ These groups can grant direct access to physical hardware. Only groups
+ that already exist on this machine are used; actual permissions also
+ depend on udev rules. Existing supplementary memberships are retained
+ when a group is not selected.
+
+Template: rustyrig-server/hardware-groups-pending
+Type: boolean
+Default: false
+Description: Pending service hardware-group update (internal)
+ This flag applies an explicitly confirmed group selection at package
+ configuration time, not on unrelated upgrades.
+
 Template: rustyrig-server/allow-remote-admin
 Type: boolean
 Default: false
