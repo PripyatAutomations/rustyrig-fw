@@ -635,6 +635,29 @@ int main(void) {
    assert(strstr(last_tail,"modem_input_enabled=true"));
    assert(strstr(last_tail,"ptt_control_enabled=true"));
    assert(strstr(last_tail,"x5="));
+   /* An attached RTL-SDR slice is a separate RX-only source, sharing the
+    * ordinary 16k PCM graph but never offering a modem input or PTT pin. */
+   dict *sdr_source=dict_new();
+   dict_add(sdr_source,"id","sdr.rtl0");
+   dict_add(sdr_source,"name","sdr.rtl0");
+   dict_add(sdr_source,"rig_uuid","a1234567-1234-1234-1234-123456789abc");
+   dict_add(sdr_source,"kind","sdr-source");
+   dict_add(sdr_source,"online","true");
+   dict_add(sdr_source,"pcm_output_available","true");
+   assert(gtk_server_routing_result("server-audio-routing",
+                                   "modem",sdr_source,"node-a"));
+   dict_free(sdr_source);
+   assert(audio_modems && audio_modems->len==2);
+   server_audio_view_build(&view);
+   assert(view.count==SB_COUNT+2);
+   assert(!strcmp(view.nodes[SB_COUNT+1].title,"rig0.sdr.rtl0"));
+   assert(!strcmp(view.nodes[SB_COUNT+1].subtitle,"Local RTL-SDR RX"));
+   assert(view.nodes[SB_COUNT+1].port_count==1);
+   assert(view.nodes[SB_COUNT+1].ports[0].output);
+   assert(!strcmp(view.nodes[SB_COUNT+1].ports[0].name,"PCM_OUT"));
+   assert(view.nodes[SB_COUNT+1].ports[0].signal==
+          RR_GTK_GRAPH_SIGNAL_AUDIO);
+   server_audio_view_clear(&view);
    choose("node-b");
    assert(!audio_loaded && audio_rigs->len==0);
    assert(audio_modems && audio_modems->len==0);
