@@ -19,8 +19,9 @@ bin/rrsdr "$HOME/.cache/rrsdr/rtl0.sock" 00000001 145700000
 ```
 
 Use the actual USB serial; optional positional arguments are PPM and tuner gain
-in tenths of a dB (default -1, automatic). Do not open the same device with
-the temporary rrbridge-rtlsdr module at the same time.
+in tenths of a dB (default -1, automatic). The local USB device is owned exclusively by `rrsdr` for both client and
+server. `rrbridge` is reserved for remote receiver connections; the old
+`rrbridge-rtlsdr.so` target is no longer built.
 
 Socket is Unix SOCK_SEQPACKET, owner-only by default; use a private directory.
 The worker never removes an existing socket on startup. After an abnormal
