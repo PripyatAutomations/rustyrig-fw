@@ -405,3 +405,20 @@ make -j"$(nproc)"
 These tests exercise the validated per-rig snapshot, gains, PCM engine and
 single-canvas GTK state; final integration also requires running rrserver
 with accessible Pulse/PipeWire devices and a permitted admin account.
+
+## RTL-SDR hardware discovery
+
+The **RTL-SDRs…** button in Server Routing asks the selected server to enumerate
+its locally attached RTL2832-compatible USB receivers through `rrsdr --list`.
+The worker prints a tab-separated device index, USB serial, manufacturer and
+product name without opening the radio, starting IQ capture, or changing tune.
+Results are returned through the authenticated `sdr-devices-list` admin
+operation, and the GTK dialog filters results to the currently selected
+server (never to the client's local USB devices). Discovery requires server
+admin privilege. Configure `sdr.rrsdr.path` if `rrsdr` is not installed in
+the server's executable search path.
+
+This currently provides **discovery only**. It does not create a routing
+block, spawn a permanent `rrsdr` receiver, or publish an SDR through the
+cluster. Those require server worker lifecycle management and per-device
+configuration separate from the backend CAT worker.
