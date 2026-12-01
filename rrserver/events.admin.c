@@ -1606,6 +1606,27 @@ static bool rr_server_audio_rig_describe(rr_server_rig_t *radio,void *userdata) 
       backend->type->name?backend->type->name:"unknown";
    dict_add(item,"backend_type",backend_type);
    dict_add(item,"backend_id",alias);
+   /* Report the effective device associations so all client renderers
+    * agree on which backend owns which physical capture/playback source. */
+   char graph_capture[256],graph_playback[256];
+   const char *capture_device=
+      rrserver_audio_routing_device_for_rig(id,true,graph_capture,
+                                            sizeof(graph_capture))?
+      graph_capture:rr_rig_config_get(alias,"audio.capture-device");
+   const char *playback_device=
+      rrserver_audio_routing_device_for_rig(id,false,graph_playback,
+                                            sizeof(graph_playback))?
+      graph_playback:rr_rig_config_get(alias,"audio.playback-device");
+   if(!capture_device || !*capture_device) {
+      capture_device=cfg_get("audio.capture-device");
+   }
+   if(!playback_device || !*playback_device) {
+      playback_device=cfg_get("audio.playback-device");
+   }
+   dict_add(item,"capture_device",
+            capture_device && *capture_device?capture_device:"default");
+   dict_add(item,"playback_device",
+            playback_device && *playback_device?playback_device:"default");
    dict_add(item,"rx_configured",rx?"true":"false");
    dict_add(item,"tx_configured",tx?"true":"false");
    char rate_text[16];
