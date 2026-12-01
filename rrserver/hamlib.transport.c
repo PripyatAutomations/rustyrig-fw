@@ -177,7 +177,7 @@ bool rr_hamlib_transport_open(rr_hamlib_transport_t *t, const char *path,
       goto fail;
    }
    fprintf(stderr,"rrhamlib: spawned worker pid=%ld path=%s model=%d device=%s\n",
-      (long)t->pid,path,(long)t->pid,model,device);
+      (long)t->pid,path,model,device);
    t->fd = sockets[0];
    sockets[0] = -1;
    uint8_t packet[PACKET];
@@ -198,7 +198,7 @@ bool rr_hamlib_transport_open(rr_hamlib_transport_t *t, const char *path,
       } else {
          fprintf(stderr,"rrhamlib: worker pid=%ld no HELLO within 7000ms "
             "(model=%d device=%s); check CAT endpoint and PTT state\n",
-            model,device);
+            (long)t->pid,model,device);
       }
       goto fail;
    }
