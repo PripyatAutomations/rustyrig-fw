@@ -40,6 +40,10 @@
 #include <rrserver/database.h>
 #endif
 
+/* Standalone PTT tests omit the routing module. In a normal server the
+ * routing executor supplies this additional inhibit-only gate. */
+extern bool rrserver_audio_routing_ptt_allowed(const char *uuid)
+   __attribute__((weak));
 extern struct GlobalState rig;  // Global state
 extern time_t ptt_tot_time;
 
@@ -534,6 +538,14 @@ bool rr_ptt_request(rr_vfo_t vfo, bool ptt, const char *reason) {
    }
 
    rr_server_rig_t *target_rig = rig.ptt_rig ? rig.ptt_rig : rr_rig_registry_default(rig.rigs);
+
+   if (ptt && rrserver_audio_routing_ptt_allowed &&
+       (!target_rig || !rrserver_audio_routing_ptt_allowed(
+          rr_server_rig_id(target_rig)))) {
+      Log(LOG_AUDIT,"ptt","TX key-down rejected: rig=%s reason=graph PTT cable disconnected",
+          target_rig?rr_rig_registry_public_alias(rig.rigs,target_rig):"unknown");
+      return true;
+   }
 
    if (ptt && rr_rig_halted(target_rig)) {
       Log(LOG_AUDIT, "ptt", "TX key-down rejected: rig=%s uuid=%s reason=halted", target_rig ? rr_rig_registry_public_alias(rig.rigs, target_rig) : "unknown",
