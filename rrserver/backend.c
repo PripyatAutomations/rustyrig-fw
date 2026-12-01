@@ -214,9 +214,10 @@ static void rr_backend_shutdown_request(const char *event, const char *data, rrc
 
 bool rr_backend_init(void) {
    rr_backend_register_builtin_types();
-   const char *configured_rigs = cfg_get("rig.instances");
+   char *configured_rigs = rr_rig_config_instances();
 
    if (!configured_rigs || !*configured_rigs) {
+      g_free(configured_rigs);
       Log(LOG_CRIT, "core", "No rig.instances setting in config");
 
       return true;
@@ -373,6 +374,7 @@ bool rr_backend_init(void) {
    }
 
    Log(LOG_INFO, "core", "Default rig is %s (%s)", rr_server_rig_id(radio), rr_rig_registry_alias(rig.rigs, radio));
+   g_free(configured_rigs);
 
    return false;
 }
