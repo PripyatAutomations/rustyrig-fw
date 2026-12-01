@@ -6,6 +6,8 @@
 #include "sdr.local.h"
 #include <rrserver/relay.internal.h>
 #include <rrserver/relay.h>
+#include <rrserver/srv.send.h>
+#include <librrprotocol/rrprotocol.h>
 #include <librrprotocol/http.h>
 #include <librrprotocol/ws.mediachan.h>
 #include <librustyaxe/core.h>
