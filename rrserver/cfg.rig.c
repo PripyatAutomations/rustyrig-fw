@@ -133,6 +133,39 @@ bool rr_rig_config_section_cb(const char *path, int line, const char *section, c
    return true;
 }
 
+/* The file remains the baseline. Additional backend definitions may be
+ * provisioned from an authorized client and become rigs on next startup.
+ * No configured alias is lost when dynamic config is turned off. */
+char *rr_rig_config_instances(void) {
+   const char *file=cfg_get("rig.instances");
+   GString *joined=g_string_new(file?file:"");
+#ifdef USE_SQLITE
+   if(masterdb && cfg_get_bool("core.dynamic-config",true)) {
+      sqlite3_stmt *st=NULL;
+      if(sqlite3_prepare_v2(masterdb,
+         "SELECT DISTINCT alias FROM server_rig_backend_settings "
+         "WHERE key='backend' ORDER BY alias",
+         -1,&st,NULL)==SQLITE_OK) {
+         while(sqlite3_step(st)==SQLITE_ROW) {
+            const char *alias=(const char *)sqlite3_column_text(st,0);
+            if(!rr_rig_config_alias_valid(alias)) { continue; }
+            bool found=false;
+            gchar **tokens=g_strsplit_set(joined->str," ,\\t\\r\\n",-1);
+            for(guint i=0;tokens && tokens[i];i++) {
+               if(!strcmp(tokens[i],alias)) { found=true;break; }
+            }
+            g_strfreev(tokens);
+            if(!found) {
+               if(joined->len) { g_string_append_c(joined,' '); }
+               g_string_append(joined,alias);
+            }
+         }
+      }
+      sqlite3_finalize(st);
+   }
+#endif
+   return g_string_free(joined,FALSE);
+}
 bool rr_rig_config_init(void) {
    return cfg_add_callback(NULL, "rig:*", rr_rig_config_section_cb);
 }
