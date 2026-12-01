@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <poll.h>
 #ifdef __linux__
 #include <libudev.h>
 #endif
@@ -339,7 +340,11 @@ void rrserver_hardware_watch_init(void) {
 static void usb_events(void) {
 #ifdef __linux__
    if(!device_monitor) { return; }
+   const int fd=udev_monitor_get_fd(device_monitor);
+   if(fd<0) { return; }
    for(unsigned n=0;n<64;n++) {
+      struct pollfd pfd={.fd=fd,.events=POLLIN};
+      if(poll(&pfd,1,0)<=0 || !(pfd.revents&POLLIN)) { break; }
       struct udev_device *device=udev_monitor_receive_device(device_monitor);
       if(!device) { break; }
       const char *subsystem=udev_device_get_subsystem(device);
