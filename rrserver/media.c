@@ -256,6 +256,12 @@ static bool shared_rx_enabled(rr_server_rig_t *radio) {
    }
    const int side=shared_rx_side(radio);
    if(side!=0 && side!=1) { return false; }
+   /* Preserve audio.source=none: an explicit channel does not create
+    * an otherwise disabled physical capture endpoint. */
+   char endpoint[128];
+   if(!rig_endpoint(radio,false,endpoint,sizeof(endpoint))) {
+      return false;
+   }
    const char *alias=rr_rig_registry_alias(rig.rigs,radio);
    const char *mode=rr_rig_config_get(alias,"audio.pipeline-mode");
    if(!mode) { mode=cfg_get("audio.pipeline-mode"); }
@@ -1306,7 +1312,8 @@ static bool reload_rig_audio(rr_server_rig_t *radio,void *user) {
     * src.<alias>/sink.<alias> worker, never overwrites shared src.pink. */
    if(*old_rx) {
       fwdsp_processor_stop(old_rx);
-   } else {
+   } else if(!shared_rx_enabled(radio)) {
+      /* Shared graph capture has no per-rig worker to stop. */
       const char *previous=rr_rig_config_get(alias,"audio.source");
       if(previous && *previous && g_ascii_strcasecmp(previous,"none")) {
          fwdsp_processor_stop(previous);
