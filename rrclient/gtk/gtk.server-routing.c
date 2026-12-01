@@ -823,6 +823,8 @@ static void server_audio_view_build(server_audio_view_t *v) {
                    v->ids[n]:spec->title,
             /* Internal UUIDs stay in v->ids; the canvas needs concise labels. */
             .subtitle=slot==SB_RIG?rig->backend_type:
+                      (slot==SB_CAPTURE || slot==SB_PLAYBACK)?
+                         rig->alias:
                       slot==SB_NET_RX?"server → listeners":
                       slot==SB_NET_TX?"authorized talker → rig":
                       spec->name,
@@ -1516,6 +1518,18 @@ static void audio_block_menu(GdkEventButton *event,guint rig_index,guint slot) {
       audio_menu_item_data(item,rig_index,slot);
       g_signal_connect(item,"activate",G_CALLBACK(audio_menu_talkback),NULL);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
+   }
+   if(slot==SB_RIG) {
+      GtkWidget *input=gtk_menu_item_new_with_label(
+         "Assign backend RX sound device…");
+      audio_menu_item_data(input,rig_index,SB_CAPTURE);
+      g_signal_connect(input,"activate",G_CALLBACK(audio_menu_device),NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),input);
+      GtkWidget *output=gtk_menu_item_new_with_label(
+         "Assign backend TX sound device…");
+      audio_menu_item_data(output,rig_index,SB_PLAYBACK);
+      g_signal_connect(output,"activate",G_CALLBACK(audio_menu_device),NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),output);
    }
    if(slot==SB_CAPTURE || slot==SB_PLAYBACK) {
       GtkWidget *device=gtk_menu_item_new_with_label(
