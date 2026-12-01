@@ -140,22 +140,29 @@ an invalid routing-load result rather than silently using unrelated saved
 SQLite state. When dynamic configuration remains enabled, the file is the
 starting graph and any saved SQLite revision takes precedence.
 
-This deliberately limits **server audio routing graph and physical sound-card
-selection** persistence:
+**Configuration storage modes:**
 
-- Startup uses file-configured/default audio routing and hardware settings
-  (or `audio.routing.file`), ignoring saved `server_routing_graphs` audio
-  snapshots and `server_audio_cards` overrides
-- Srv Routing remains inspectable but read-only, with admin save requests
-  refused; sound-card profile writes are also refused
-- No database migration or deletion occurs when toggling this setting;
-  existing saved values take effect again if it is changed back to `true`
-- Authentication, users, auditing and other unrelated SQLite services are
-  unaffected
+- `core.dynamic-config=true` (default): file configuration supplies the
+  baseline; the server's persistent SQLite configuration overrides are
+  authoritative for audio routing, physical sound-card choices and
+  client-provisioned rig backends
+- `core.dynamic-config=false`: the same SQLite routing and physical-card
+  tables live in a dedicated **`:memory:` configuration database**, initially
+  populated from the effective file/default graph. Authorized client edits
+  remain usable and revision-checked until the daemon exits, then vanish.
+  Next startup reads the file again
+- The **master database stays persistent** in either mode for accounts,
+  authentication, permissions, audit records and stable rig identities.
+  Disabling dynamic config neither deletes nor overwrites earlier persistent
+  configuration rows; re-enabling it restores their precedence
+- Backend-specific hardware parameters and the rig inventory still come
+  from file configuration when dynamic config is disabled. Because backend
+  worker changes currently require a daemon restart, adding or changing
+  those backends in the temporary in-memory store is intentionally disabled
+  until safe live reprovisioning is implemented
 
-This is **not** yet a global prohibition on every database-backed runtime
-configuration feature. Backend-specific configuration remains file based
-regardless of this switch.
+The config-database switch is deliberately scoped; it does not disable
+unrelated persistence such as users, logs, identity or access controls.
 
 ## Physical cards and remote mode selection
 
@@ -165,8 +172,9 @@ cards, discovered card profiles, sources, sinks, channel counts and current
 channel maps. Inputs and outputs on the same card are grouped under one
 checkbox and a profile dropdown. The selection does not create a PCM
 subscription. An owner may save choices remotely through the audited
-`audio-card-configure` command; the owning server persists them in the
-`server_audio_cards` SQLite table. Profiles are applied on restart before
+`audio-card-configure` command; the owning server writes them to the
+`server_audio_cards` SQLite table in the selected configuration store
+(persistent or in-memory). Profiles are applied on restart before
 the sound-card fwdsp workers are opened. Changes are deferred until restart
 to avoid disrupting active capture/playback unexpectedly.
 
