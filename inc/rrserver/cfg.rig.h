@@ -8,6 +8,12 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#ifdef USE_SQLITE
+#include <sqlite3.h>
+/* Only configuration tables use this handle. Auth/audit always use masterdb.
+ * In file-only mode the handle lives in RAM until server shutdown. */
+sqlite3 *rr_server_config_db(void);
+#endif
 
 extern bool rr_rig_config_init(void);
 /* Caller frees the combined file + SQLite rig alias list. */
