@@ -18,6 +18,30 @@ bool rrsdr_iq_graph_connected(const rrsdr_iq_graph_t *graph,unsigned slicer) {
    return graph && slicer<RRSDR_GRAPH_MAX_SLICES &&
           graph->connected[slicer];
 }
+bool rrsdr_iq_graph_vfo_link(rrsdr_iq_graph_t *graph,unsigned slicer,
+                              bool connected) {
+   if(!graph || slicer>=RRSDR_GRAPH_MAX_SLICES) { return false; }
+   graph->vfo_connected[slicer]=connected;
+   return true;
+}
+bool rrsdr_iq_graph_vfo_set(rrsdr_iq_graph_t *graph,unsigned slicer,
+                             uint32_t frequency_hz) {
+   if(!graph || slicer>=RRSDR_GRAPH_MAX_SLICES ||
+      !graph->vfo_connected[slicer] ||
+      !rrsdr_iq_graph_tune_valid(graph,frequency_hz)) {
+      return false;
+   }
+   graph->frequency_hz[slicer]=frequency_hz;
+   return true;
+}
+rrsdr_graph_port_t rrsdr_iq_graph_vfo_source(void) {
+   return (rrsdr_graph_port_t){.signal=RRSDR_GRAPH_VFO_HZ,
+      .rate_hz=0,.output=true};
+}
+rrsdr_graph_port_t rrsdr_iq_graph_slice_vfo_input(void) {
+   return (rrsdr_graph_port_t){.signal=RRSDR_GRAPH_VFO_HZ,
+      .rate_hz=0,.output=false};
+}
 bool rrsdr_iq_graph_tune_valid(const rrsdr_iq_graph_t *graph,
                                uint32_t frequency_hz) {
    if(!graph || !graph->sample_rate_hz ||
