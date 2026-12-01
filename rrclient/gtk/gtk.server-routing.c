@@ -7,6 +7,7 @@
 #include "gtk.admin.command.h"
 #include "gtk.control-graph.h"
 #include "gtk.graph.h"
+#include "gtk.wire-sag.h"
 #include <rrclient/connman.h>
 #include <rrclient/control.graph.h>
 #include <rrclient/audio.route.model.h>
@@ -1605,6 +1606,100 @@ static void audio_modem_block_menu(GdkEventButton *event,guint index) {
    gtk_widget_show_all(menu);
    gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
 }
+/* Pick the same cubic as gtk.graph draws, in unzoomed canvas units.
+ * Sampling short segments handles backward cables and user-selected sag.
+ * Pin/endcap hits are deliberately left to ordinary block interaction. */
+static const rr_gtk_graph_port_t *audio_wire_port(
+   const rr_gtk_graph_node_t *node,gboolean output,unsigned ordinal) {
+   if(!node || !node->ports) { return NULL; }
+   unsigned seen=0;
+   const rr_gtk_graph_port_t *first=NULL;
+   for(guint i=0;i<node->port_count;i++) {
+      const rr_gtk_graph_port_t *port=&node->ports[i];
+      if(port->output!=output ||
+         port->signal!=RR_GTK_GRAPH_SIGNAL_AUDIO) { continue; }
+      if(!first) { first=port; }
+      if(seen++==ordinal) { return port; }
+   }
+   return first;
+}
+static gint audio_wire_hit(const server_audio_view_t *v,
+                            double x,double y) {
+   if(!v) { return -1; }
+   double nearest=10.*10.;
+   gint result=-1;
+   for(guint i=0;i<v->edge_count;i++) {
+      const rr_gtk_graph_edge_t *edge=&v->edges[i];
+      if(edge->from>=v->count || edge->to>=v->count) { continue; }
+      const rr_gtk_graph_node_t *from=&v->nodes[edge->from];
+      const rr_gtk_graph_node_t *to=&v->nodes[edge->to];
+      if(from->hidden || to->hidden ||
+         edge->kind!=RR_GTK_GRAPH_NORMAL) { continue; }
+      const rr_gtk_graph_port_t *out=NULL,*in=NULL;
+      if(edge->exact_ports) {
+         if(edge->from_port>=from->port_count ||
+            edge->to_port>=to->port_count) { continue; }
+         out=&from->ports[edge->from_port];
+         in=&to->ports[edge->to_port];
+         if(!out->output || in->output) { continue; }
+      } else {
+         out=audio_wire_port(from,TRUE,
+            edge->src_pin==RR_GTK_GRAPH_PIN_RIGHT?1u:0u);
+         in=audio_wire_port(to,FALSE,
+            edge->dst_pin==RR_GTK_GRAPH_PIN_RIGHT?1u:0u);
+      }
+      const double x0=from->x+(out?out->x:RR_GTK_GRAPH_NODE_W);
+      const double y0=from->y+(out?out->y:56.);
+      const double x1=to->x+(in?in->x-8.:-9.);
+      const double y1=to->y+(in?in->y:56.);
+      double px=x0,py=y0;
+      for(unsigned step=1;step<=64;step++) {
+         double nx,ny;
+         rr_patchbay_wire_point(x0,y0,x1,y1,audio_wire_sag,
+                                (double)step/64.,&nx,&ny);
+         double dx=nx-px,dy=ny-py;
+         double denom=dx*dx+dy*dy;
+         double t=denom>0.?CLAMP(((x-px)*dx+(y-py)*dy)/denom,0.,1.):0.;
+         double dist=(x-px-t*dx)*(x-px-t*dx)+
+                     (y-py-t*dy)*(y-py-t*dy);
+         if(dist<nearest) {
+            nearest=dist;
+            result=(gint)i;
+         }
+         px=nx;
+         py=ny;
+      }
+   }
+   return result;
+}
+static gboolean audio_wire_disconnect(const server_audio_view_t *v,
+                                       guint index) {
+   if(!v || index>=v->edge_count || !audio_rigs || !audio_editable) {
+      return FALSE;
+   }
+   const rr_gtk_graph_edge_t *edge=&v->edges[index];
+   const guint fixed=audio_rigs->len*SB_COUNT;
+   const guint modem_count=audio_modems?audio_modems->len:0;
+   const guint sink_base=fixed+modem_count;
+   if(edge->exact_ports && edge->from<fixed &&
+      edge->to>=sink_base && edge->to<v->count) {
+      const guint src=edge->from%SB_COUNT;
+      if(src!=SB_TX_HQ || edge->from_port<1) { return FALSE; }
+      return audio_physical_sink_link(edge->from/SB_COUNT,
+         edge->from_port-1,edge->to-sink_base,edge->to_port,FALSE);
+   }
+   if(edge->from>=fixed && edge->from<sink_base &&
+      edge->to<fixed) {
+      return audio_modem_link_edit(edge->from-fixed,
+                                  edge->to%SB_COUNT,FALSE);
+   }
+   if(edge->from<fixed && edge->to<fixed &&
+      edge->from/SB_COUNT==edge->to/SB_COUNT) {
+      return audio_link_edit(edge->from/SB_COUNT,
+         edge->from%SB_COUNT,edge->to%SB_COUNT,FALSE);
+   }
+   return FALSE;
+}
 static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
                                     gpointer user) {
    (void)user;
@@ -1627,6 +1722,25 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
    double x=event->x/audio_zoom,y=event->y/audio_zoom;
    server_audio_view_t v;
    server_audio_view_build(&v);
+   /* A double click on empty cable space disconnects only a staged,
+    * editable cable. Never interpret a block/port double-click as a cut. */
+   if(event->type==GDK_2BUTTON_PRESS &&
+      event->button==GDK_BUTTON_PRIMARY) {
+      rr_gtk_graph_hit_t block_hit;
+      if(!rr_gtk_graph_hit(v.nodes,v.count,x,y,13.,&block_hit)) {
+         const gint cable=audio_wire_hit(&v,x,y);
+         if(cable>=0) {
+            gboolean removed=audio_wire_disconnect(&v,(guint)cable);
+            if(audio_status) {
+               gtk_label_set_text(GTK_LABEL(audio_status),removed?
+                  "PCM cable disconnected (staged). Apply Routing to save.":
+                  "Fixed internal PCM connection cannot be disconnected.");
+            }
+            server_audio_view_clear(&v);
+            return TRUE;
+         }
+      }
+   }
    rr_gtk_graph_hit_t hit;
    gboolean found=rr_gtk_graph_hit(v.nodes,v.count,x,y,13.,&hit);
    if(!found) {
