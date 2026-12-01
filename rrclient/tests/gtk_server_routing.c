@@ -331,6 +331,33 @@ static void drag_block(void) {
    assert(rig->x[SB_GAIN_CODEC]==x+38.);
    assert(rig->y[SB_GAIN_CODEC]==y+33.);
 }
+/* Backend and authorization widgets must use stable rig layout slots 0/14.
+ * Exercise real drag events, not just model serialization. */
+static void drag_control_block(guint slot) {
+   double x=0.,y=0.;
+   audio_block_position(0,slot,&x,&y);
+   GdkEventButton press={0};
+   press.type=GDK_BUTTON_PRESS;
+   press.button=GDK_BUTTON_PRIMARY;
+   press.x=(x+60.)*audio_zoom;
+   press.y=(y+70.)*audio_zoom;
+   assert(audio_canvas_press(audio_canvas,&press,NULL));
+   assert(audio_drag_node==(gint)slot);
+   GdkEventMotion motion={0};
+   motion.x=press.x+28.*audio_zoom;
+   motion.y=press.y+22.*audio_zoom;
+   assert(audio_canvas_motion(audio_canvas,&motion,NULL));
+   GdkEventButton release={0};
+   release.type=GDK_BUTTON_RELEASE;
+   release.button=GDK_BUTTON_PRIMARY;
+   release.x=motion.x;
+   release.y=motion.y;
+   assert(audio_canvas_release(audio_canvas,&release,NULL));
+   const rr_audio_route_rig_t *rig=audio_override(
+      "a1234567-1234-1234-1234-123456789abc");
+   assert(rig && rig->placed[slot]);
+   assert(rig->x[slot]==x+28. && rig->y[slot]==y+22.);
+}
 /* Selection, synchronized movement and panning use only local GTK state.
  * A graph save still requires the explicit revision-checked Apply action. */
 static void drag_selected_blocks(void) {
@@ -895,6 +922,8 @@ int main(void) {
              sizeof(rig->capture_device));
    audio_dirty=TRUE;
    drag_block();
+   drag_control_block(SB_RIG);
+   drag_control_block(SB_AUTH_PTT);
    drag_selected_blocks();
    draws_before=graph_draw_calls;
    audio_draw(audio_canvas,cr,NULL);
@@ -922,6 +951,23 @@ int main(void) {
    assert(strstr(last_tail,"modem_input_enabled=true"));
    assert(strstr(last_tail,"ptt_control_enabled=true"));
    assert(strstr(last_tail,"x5="));
+   assert(strstr(last_tail,"x0=") && strstr(last_tail,"y0="));
+   assert(strstr(last_tail,"x14=") && strstr(last_tail,"y14="));
+   rr_audio_route_document_t *persisted_controls=g_new0(rr_audio_route_document_t,1);
+   assert(rr_audio_route_document_parse(last_tail,persisted_controls,NULL,0));
+   const rr_audio_route_rig_t *restored_rig=
+      rr_audio_route_document_ensure(persisted_controls,
+         "a1234567-1234-1234-1234-123456789abc");
+   assert(restored_rig && restored_rig->placed[SB_RIG] &&
+          restored_rig->placed[SB_AUTH_PTT]);
+   const rr_audio_route_rig_t *before_restore=audio_override(
+      "a1234567-1234-1234-1234-123456789abc");
+   assert(before_restore);
+   assert(restored_rig->x[SB_RIG]==before_restore->x[SB_RIG] &&
+          restored_rig->y[SB_RIG]==before_restore->y[SB_RIG] &&
+          restored_rig->x[SB_AUTH_PTT]==before_restore->x[SB_AUTH_PTT] &&
+          restored_rig->y[SB_AUTH_PTT]==before_restore->y[SB_AUTH_PTT]);
+   g_free(persisted_controls);
    /* Worker-layout reset never discards an explicit PCM override, while
     * inheriting routes never discards an already placed worker. */
    GtkWidget *worker_action=gtk_menu_item_new();
