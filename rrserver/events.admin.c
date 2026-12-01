@@ -1783,6 +1783,26 @@ static bool rr_server_audio_rig_describe(rr_server_rig_t *radio,void *userdata) 
       backend->type->name?backend->type->name:"unknown";
    dict_add(item,"backend_type",backend_type);
    dict_add(item,"backend_id",alias);
+   const bool native_yaesu=!strcmp(backend_type,"yaesu");
+   const bool backend_hamlib=!strcmp(backend_type,"hamlib") ||
+      !strcmp(backend_type,"hamlib-legacy");
+   const char *backend_device=rr_rig_config_get(alias,
+      native_yaesu?"yaesu.device":"hamlib.device");
+   const char *backend_model=rr_rig_config_get(alias,
+      native_yaesu?"yaesu.model":"hamlib.model");
+   const char *backend_vfos=rr_rig_config_get(alias,"vfos");
+   if(!backend_vfos || !*backend_vfos) { backend_vfos="A B"; }
+   dict_add(item,"backend_device",backend_device?backend_device:"");
+   dict_add(item,"backend_model",backend_model?backend_model:"");
+   char backend_baud[24];
+   g_snprintf(backend_baud,sizeof(backend_baud),"%d",
+      rr_rig_config_get_int(alias,native_yaesu?
+         "yaesu.baud":"hamlib.baud",38400));
+   dict_add(item,"backend_baud",backend_baud);
+   dict_add(item,"backend_vfos",backend_vfos);
+   dict_add(item,"backend_tx_enabled",backend_hamlib &&
+      rr_rig_config_get_bool(alias,"hamlib.tx-enabled",false)?
+      "true":"false");
    /* Report the effective device associations so all client renderers
     * agree on which backend owns which physical capture/playback source. */
    char graph_capture[256],graph_playback[256];
