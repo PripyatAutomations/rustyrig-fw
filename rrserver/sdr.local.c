@@ -403,7 +403,7 @@ bool rrserver_sdr_local_init(void) {
       sdr_worker_t *w=&workers[worker_count++];
       w->config=config;
       w->fd=-1;
-      g_snprintf(w->source_name,sizeof(w->source_name),"sdr.%s",config.name);
+      g_snprintf(w->source_name,sizeof(w->source_name),"%s.slice0",config.name);
       start_worker(w);
    }
    sqlite3_finalize(stmt);
@@ -471,7 +471,7 @@ bool rrserver_sdr_local_configure(const struct rr_server_sdr_config *config,
    if(index==worker_count) { worker_count++;w->fd=-1; }
    else { stop_worker(w); }
    w->config=*config;
-   g_snprintf(w->source_name,sizeof(w->source_name),"sdr.%s",config->name);
+   g_snprintf(w->source_name,sizeof(w->source_name),"%s.slice0",config->name);
    w->retry_at=0;
    if(!start_worker(w)) {
       Log(LOG_WARN,"sdr.local","Saved SDR %s; worker launch pending retry",config->name);
