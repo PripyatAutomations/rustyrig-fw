@@ -462,9 +462,14 @@ int main(void) {
       !strcmp(port.pin_id,"GAIN") && port.has_range &&
       port.minimum==0 && port.maximum==200);
    assert(!rrserver_audio_routing_port_at(9,&port));
-   const char *custom="[audio-routing]\nversion=1\n"
-      "rig_rx_remote_rx=false\nrig_rx_serial_rx=true\n";
-   assert(rrserver_audio_routing_apply(custom));
+   rr_audio_route_document_t *fixture=g_new0(rr_audio_route_document_t,1);
+   assert(rr_audio_route_document_parse(rrserver_audio_routing_default(),
+                                        fixture,error,sizeof(error)));
+   fixture->defaults.remote_rx=false;
+   fixture->defaults.serial_rx=true;
+   char *custom=rr_audio_route_document_format(fixture);
+   assert(custom && rrserver_audio_routing_apply(custom));
+   g_free(custom);
    state=rrserver_audio_routing_current();
    assert(!state.remote_rx && state.serial_rx);
    assert(rr_audio_route_topology(&state,&graph));
@@ -486,10 +491,12 @@ int main(void) {
    assert(!rrserver_audio_routing_apply("[audio-routing]\nversion=1\n"
       "rig_rx_remote_rx=true\nrig_rx_serial_rx=maybe\n"));
    assert(rrserver_audio_routing_apply(rrserver_audio_routing_default()));
-   const char *attenuated="[audio-routing]\nversion=2\n"
-      "rig_rx_remote_rx=true\nrig_rx_serial_rx=true\n"
-      "remote_gain_percent=50\nserial_gain_percent=200\n";
-   assert(rrserver_audio_routing_apply(attenuated));
+   rr_audio_route_document_init(fixture);
+   fixture->defaults.remote_gain_percent=50;
+   fixture->defaults.serial_gain_percent=200;
+   char *attenuated=rr_audio_route_document_format(fixture);
+   assert(attenuated && rrserver_audio_routing_apply(attenuated));
+   g_free(attenuated);
    state=rrserver_audio_routing_current();
    assert(state.remote_gain_percent==50 && state.serial_gain_percent==200);
    assert(rr_audio_route_topology(&state,&graph));
@@ -518,10 +525,7 @@ int main(void) {
    assert(rrserver_audio_routing_apply(rrserver_audio_routing_default()));
    const char *legacy="[audio-routing]\nversion=1\n"
       "rig_rx_remote_rx=true\nrig_rx_serial_rx=false\n";
-   assert(rrserver_audio_routing_apply(legacy));
-   state=rrserver_audio_routing_current();
-   assert(state.remote_gain_percent==100 && state.serial_gain_percent==100);
-   assert(state.remote_rx && !state.serial_rx);
+   assert(!rrserver_audio_routing_apply(legacy));
    assert(rrserver_audio_routing_apply(rrserver_audio_routing_default()));
 #ifndef USE_SQLITE
    /* Autoplumb only applies when there is no saved database snapshot. */
@@ -534,17 +538,10 @@ int main(void) {
    assert(first_boot.remote_rx && first_boot.serial_rx);
    assert(first_boot.capture_to_rx && first_boot.tx_playback);
 #endif
-   char snapshot[256];
-   assert(rr_audio_route_format(&state,snapshot,sizeof(snapshot)));
-   rrserver_audio_route_t roundtrip={0};
-   assert(rr_audio_route_parse(snapshot,&roundtrip,error,sizeof(error)));
-   assert(roundtrip.remote_rx==state.remote_rx &&
-      roundtrip.serial_rx==state.serial_rx);
-   assert(roundtrip.remote_gain_percent==state.remote_gain_percent &&
-      roundtrip.serial_gain_percent==state.serial_gain_percent);
-   assert(!rr_audio_route_format(&state,snapshot,12));
-   state.remote_gain_percent=201;
-   assert(!rr_audio_route_format(&state,snapshot,sizeof(snapshot)));
+   rr_audio_route_document_init(fixture);
+   fixture->defaults.remote_gain_percent=201;
+   assert(rr_audio_route_document_format(fixture)==NULL);
+   g_free(fixture);
    puts("PASS: server PCM fabric, 44.1/48k clocks, virtual-modem audio and duplex fwdsp transport");
    return 0;
 }
