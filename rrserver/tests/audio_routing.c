@@ -113,6 +113,9 @@ static void live_per_rig_routes(void) {
    assert(worker);
    worker->network=false;
    worker->playback=true;
+   worker->placed=true;
+   worker->x=1500.25;
+   worker->y=492.75;
    rig->state.serial_gain_percent=145;
    snprintf(rig->capture_device,sizeof(rig->capture_device),
             "alsa_input.rig0");
@@ -169,7 +172,52 @@ static void live_per_rig_routes(void) {
    assert(parsed->modem_count==1);
    assert(!strcmp(parsed->modems[0].name,"test-fwdsp"));
    assert(!parsed->modems[0].network && parsed->modems[0].playback);
+   assert(parsed->modems[0].placed &&
+          parsed->modems[0].x==1500.25 &&
+          parsed->modems[0].y==492.75);
    assert(rrserver_audio_routing_needs_engine(text));
+   /* v5 snapshots without coordinates still parse. A layout-only worker
+    * inherits current routing even after the rig's routes change. */
+   rr_audio_route_modem_t *layout=rr_audio_route_document_modem(
+      parsed,first,"sdr.rtl0",true);
+   assert(layout);
+   layout->inherit_routing=true;
+   layout->placed=true;
+   layout->x=1730.5;
+   layout->y=650.25;
+   char *position_snapshot=rr_audio_route_document_format(parsed);
+   assert(position_snapshot && strstr(position_snapshot,"inherit_routing=true"));
+   rr_audio_route_document_t *position_parsed=
+      g_new0(rr_audio_route_document_t,1);
+   assert(rr_audio_route_document_parse(position_snapshot,position_parsed,
+                                         error,sizeof(error)));
+   rr_audio_route_modem_t *roundtrip=rr_audio_route_document_modem(
+      position_parsed,first,"sdr.rtl0",false);
+   assert(roundtrip && roundtrip->placed && roundtrip->inherit_routing &&
+          roundtrip->x==1730.5 && roundtrip->y==650.25);
+   bool network=false,playback=false;
+   position_parsed->rigs[0].state.aux_to_transport=false;
+   position_parsed->rigs[0].state.aux_to_playback=false;
+   rr_audio_route_document_modem_state(position_parsed,first,"sdr.rtl0",
+                                        &network,&playback);
+   assert(!network && !playback);
+   rr_audio_route_document_modem_state(position_parsed,first,"test-fwdsp",
+                                        &network,&playback);
+   assert(!network && playback);
+   roundtrip->x=100001.;
+   assert(rr_audio_route_document_format(position_parsed)==NULL);
+   roundtrip->x=1730.5;
+   char *missing_y=g_strdup(position_snapshot);
+   char *pos_group=strstr(missing_y,"inherit_routing=true");
+   assert(pos_group);
+   char *ykey=strstr(pos_group,"y=");
+   assert(ykey);
+   memmove(ykey,ykey+strlen("y=650.25"),strlen(ykey+strlen("y=650.25"))+1);
+   assert(!rr_audio_route_document_parse(missing_y,position_parsed,
+                                          error,sizeof(error)));
+   g_free(missing_y);
+   g_free(position_parsed);
+   g_free(position_snapshot);
    assert(parsed->rigs[0].placed[0] && parsed->rigs[0].x[0]==271.5);
    assert(!strcmp(parsed->rigs[0].capture_device,"alsa_input.rig0"));
    assert(parsed->rigs[0].capture_channel==2);
