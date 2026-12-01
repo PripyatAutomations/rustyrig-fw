@@ -146,6 +146,24 @@ static void drag_wire(guint source,guint destination,gboolean reverse,
    release.y=(reverse?sy:dy)*audio_zoom+56.*audio_zoom;
    assert(audio_canvas_release(audio_canvas,&release,NULL));
 }
+/* The TX HQ mixer has three ports, with L OUT at y=44 (not 56). */
+static void drag_hq_playback_wire(gboolean remove) {
+   double sx,sy,dx,dy;
+   audio_block_position(0,SB_TX_HQ,&sx,&sy);
+   audio_block_position(0,SB_PLAYBACK,&dx,&dy);
+   GdkEventButton press={0};
+   press.type=GDK_BUTTON_PRESS;
+   press.button=GDK_BUTTON_PRIMARY;
+   press.x=(sx+145.6)*audio_zoom;
+   press.y=(sy+44.)*audio_zoom;
+   assert(audio_canvas_press(audio_canvas,&press,NULL));
+   GdkEventButton release={0};
+   release.button=GDK_BUTTON_PRIMARY;
+   release.state=remove?GDK_CONTROL_MASK:0;
+   release.x=(dx+14.4)*audio_zoom;
+   release.y=(dy+56.)*audio_zoom;
+   assert(audio_canvas_release(audio_canvas,&release,NULL));
+}
 static void double_click_wire(guint from,guint to) {
    server_audio_view_t view;
    server_audio_view_build(&view);
@@ -340,7 +358,21 @@ int main(void) {
       assert(!(wire->from==SB_NET_TX && wire->to==SB_NET_RX));
    }
    assert(view.nodes[SB_CAPTURE].shape==RR_GTK_GRAPH_SHAPE_RECT);
-   assert(!strcmp(view.nodes[SB_CAPTURE].subtitle,"device.capture"));
+   assert(!strcmp(view.nodes[SB_CAPTURE].subtitle,"src.audio"));
+   assert(!strcmp(view.nodes[SB_CAPTURE].title,"rig0.src.audio"));
+   assert(!strcmp(view.nodes[SB_PLAYBACK].title,"rig0.sink.audio"));
+   assert(!strcmp(view.nodes[SB_RIG].title,"rig0.backend"));
+   assert(view.nodes[SB_RIG].port_count==8);
+   assert(!strcmp(view.nodes[SB_RIG].ports[0].name,"PTT"));
+   assert(!strcmp(view.nodes[SB_RIG].ports[1].name,"COS"));
+   assert(view.nodes[SB_RIG].ports[0].signal==
+          RR_GTK_GRAPH_SIGNAL_BOOLEAN);
+   assert(view.nodes[SB_RIG].ports[1].output);
+   assert(!view.nodes[SB_RIG].ports[0].output);
+   assert(view.nodes[SB_RIG].ports[4].signal==
+          RR_GTK_GRAPH_SIGNAL_AUDIO);
+   assert(view.nodes[SB_RIG].ports[6].signal==
+          RR_GTK_GRAPH_SIGNAL_AUDIO);
    const rr_gtk_graph_node_t *modem=&view.nodes[SB_SERIAL];
    assert(modem->port_count==2);
    assert(!strcmp(modem->ports[0].name,"PCM_IN"));
@@ -385,6 +417,11 @@ int main(void) {
    rr_audio_route_rig_t *rig=audio_edit_override(
       "a1234567-1234-1234-1234-123456789abc");
    assert(rig && rig->state.serial_rx);
+   assert(rig->state.playback_to_device);
+   drag_hq_playback_wire(TRUE);
+   assert(!rig->state.playback_to_device);
+   drag_hq_playback_wire(FALSE);
+   assert(rig->state.playback_to_device);
    double_click_wire(SB_RX_16,SB_GAIN_SERIAL);
    assert(!rig->state.serial_rx);
    drag_wire(SB_RX_16,SB_GAIN_SERIAL,FALSE,FALSE);
@@ -505,6 +542,7 @@ int main(void) {
    assert(strstr(last_tail,"remote_gain_percent=75"));
    assert(strstr(last_tail,"serial_gain_percent=100"));
    assert(strstr(last_tail,"capture_device=alsa_input.test_rig"));
+   assert(strstr(last_tail,"playback_to_device=true"));
    assert(strstr(last_tail,"x5="));
    choose("node-b");
    assert(!audio_loaded && audio_rigs->len==0);
