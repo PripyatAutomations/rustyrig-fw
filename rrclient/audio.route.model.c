@@ -411,6 +411,7 @@ static const char initial[]=
    "capture_to_rx=true\n"
    "tx_playback=true\n"
    "playback_to_device=true\n"
+   "modem_input_enabled=true\n"
    "talkback_to_codec=true\n"
    "talkback_to_serial=false\n"
    "capture_monitor=false\n"
@@ -491,7 +492,7 @@ void rr_audio_route_document_init(rr_audio_route_document_t *doc) {
    doc->defaults=(rr_audio_route_state_t){
       .remote_rx=true,.serial_rx=true,.remote_gain_percent=100,
       .serial_gain_percent=100,.capture_to_rx=true,.tx_playback=true,
-      .playback_to_device=true,
+      .playback_to_device=true,.modem_input_enabled=true,
       .talkback_to_codec=true
    };
 }
@@ -517,7 +518,8 @@ rr_audio_route_state_t rr_audio_route_document_state(
       return (rr_audio_route_state_t){
          .remote_rx=true,.serial_rx=true,
          .capture_to_rx=true,.tx_playback=true,
-         .playback_to_device=true,.talkback_to_codec=true,
+         .playback_to_device=true,.modem_input_enabled=true,
+         .talkback_to_codec=true,
          .remote_gain_percent=100,.serial_gain_percent=100
       };
    }
@@ -632,7 +634,7 @@ static bool document_keys_valid(GKeyFile *kf,const char *group,
       "rig_rx_remote_rx","rig_rx_serial_rx","capture_to_rx",
       "tx_playback","remote_gain_percent","serial_gain_percent",
       "capture_device","capture_channel","playback_device",
-      "playback_to_device","playback_channels",
+      "playback_to_device","modem_input_enabled","playback_channels",
       "playback_left_channel","playback_right_channel",
       "talkback_to_codec",
       "talkback_to_serial","capture_monitor","aux_to_transport",
@@ -731,6 +733,12 @@ static bool document_read_state(GKeyFile *file,const char *group,
                                                 "playback_to_device",&e);
       if(e) { g_clear_error(&e);return false; }
    }
+   bool modem_input_enabled=true;
+   if(g_key_file_has_key(file,group,"modem_input_enabled",NULL)) {
+      modem_input_enabled=g_key_file_get_boolean(file,group,
+                                                 "modem_input_enabled",&e);
+      if(e) { g_clear_error(&e);return false; }
+   }
    *state=(rr_audio_route_state_t){
       .remote_rx=values[0],.serial_rx=values[1],
       .capture_to_rx=values[2],.tx_playback=values[3],
@@ -738,6 +746,7 @@ static bool document_read_state(GKeyFile *file,const char *group,
       .capture_monitor=values[6],.aux_to_transport=aux_to_transport,
       .aux_to_playback=aux_to_playback,
       .playback_to_device=playback_to_device,
+      .modem_input_enabled=modem_input_enabled,
       .remote_gain_percent=(unsigned)levels[0],
       .serial_gain_percent=(unsigned)levels[1]
    };
@@ -751,6 +760,8 @@ static void document_write_state(GKeyFile *file,const char *group,
    g_key_file_set_boolean(file,group,"tx_playback",state->tx_playback);
    g_key_file_set_boolean(file,group,"playback_to_device",
                           state->playback_to_device);
+   g_key_file_set_boolean(file,group,"modem_input_enabled",
+                          state->modem_input_enabled);
    g_key_file_set_boolean(file,group,"talkback_to_codec",
                           state->talkback_to_codec);
    g_key_file_set_boolean(file,group,"talkback_to_serial",
