@@ -463,16 +463,20 @@ static void main_panels_popup(GtkButton *button,gpointer unused) {
       g_signal_connect(this_view,"toggled",
          G_CALLBACK(main_panel_view_visibility),NULL);
       gtk_menu_shell_append(GTK_MENU_SHELL(submenu),this_view);
-      GtkWidget *move=gtk_menu_item_new_with_label("Move to");
-      GtkWidget *places=gtk_menu_new();
-      gtk_menu_item_set_submenu(GTK_MENU_ITEM(move),places);
-      gtk_menu_shell_append(GTK_MENU_SHELL(submenu),move);
-      static const char *labels[]={"Floating","Left dock","Right dock",
-         "Top dock","Bottom dock","Top center"};
-      static const char *locations[]={"M","W","E","N","S","T"};
-      for(guint j=0;j<G_N_ELEMENTS(labels);j++) {
-         main_panel_action(places,labels[j],
-            G_CALLBACK(main_panel_move),panel->id,locations[j]);
+      /* Connection progress panels are floating-only; don't advertise
+       * dock moves that the panel deliberately rejects. */
+      if(!g_str_has_prefix(panel->id,"connecting-")) {
+         GtkWidget *move=gtk_menu_item_new_with_label("Move to");
+         GtkWidget *places=gtk_menu_new();
+         gtk_menu_item_set_submenu(GTK_MENU_ITEM(move),places);
+         gtk_menu_shell_append(GTK_MENU_SHELL(submenu),move);
+         static const char *labels[]={"Floating","Left dock","Right dock",
+            "Top dock","Bottom dock","Top center"};
+         static const char *locations[]={"M","W","E","N","S","T"};
+         for(guint j=0;j<G_N_ELEMENTS(labels);j++) {
+            main_panel_action(places,labels[j],
+               G_CALLBACK(main_panel_move),panel->id,locations[j]);
+         }
       }
    }
    for(guint i=0;i<G_N_ELEMENTS(launchers);i++) {
