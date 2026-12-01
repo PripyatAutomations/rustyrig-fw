@@ -1302,15 +1302,18 @@ static bool reload_rig_audio(rr_server_rig_t *radio,void *user) {
       (unsigned)rr_rig_config_get_int(alias,"audio.playback-left-channel",0);
    const unsigned right=saved_layout?saved_right:
       (unsigned)rr_rig_config_get_int(alias,"audio.playback-right-channel",1);
+   const bool graph_playback=graph_playback_connected(rr_server_rig_id(radio));
    const gboolean generated=server_audio_use_engine &&
       ((mode && !g_ascii_strcasecmp(mode,"generated")) ||
-       capture_selected || playback_selected || saved_layout);
+       capture_selected || playback_selected || saved_layout ||
+       graph_playback);
    if(!generated) { capture=playback="legacy"; }
    char old_rx[128]={0},old_tx[128]={0};
+   /* Never acquire the routing document mutex while holding the audio
+    * host lock: the admin Apply path also uses these locks. */
    g_mutex_lock(&server_audio_lock);
    rr_server_audio_host_t *host=server_audio_hosts?
       g_hash_table_lookup(server_audio_hosts,radio):NULL;
-   const bool graph_playback=graph_playback_connected(rr_server_rig_id(radio));
    if(host && host->graph_playback==graph_playback &&
       !strcmp(host->capture_device,capture) &&
       !strcmp(host->playback_device,playback) &&
