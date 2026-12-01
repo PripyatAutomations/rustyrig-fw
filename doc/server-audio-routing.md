@@ -423,10 +423,12 @@ The **RTL-SDRs…** button in Server Routing asks the selected server to enumera
 its locally attached RTL2832-compatible USB receivers through `rrsdr --list`.
 The worker prints a tab-separated device index, USB serial, manufacturer and
 product name without opening the radio, starting IQ capture, or changing tune.
-Results are returned through the authenticated `sdr-devices-list` admin
-operation, and the GTK dialog filters results to the currently selected
-server (never to the client's local USB devices). Discovery requires server
-admin privilege. Configure `sdr.rrsdr.path` if `rrsdr` is not installed in
+Results are returned via the dedicated authenticated
+`sdr.devices-list` operation with `sdr.result` inventory replies (rather
+than chat/admin messages). Configuration uses `sdr.config-list`,
+`sdr.configure` and `sdr.remove`. The GTK dialog filters results to
+the selected server (never to client-local USB devices). Discovery requires
+server admin privilege. Configure `sdr.rrsdr.path` if `rrsdr` is not installed in
 the server's executable search path.
 
 Use **RTL-SDRs…** to discover attached devices and open the server-side
