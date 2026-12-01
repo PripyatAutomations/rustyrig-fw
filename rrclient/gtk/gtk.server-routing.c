@@ -527,7 +527,7 @@ static void audio_rig_update(dict *row) {
       rr_server_audio_rig_view_t *existing=g_ptr_array_index(audio_rigs,i);
       if(!strcmp(existing->id,id)) { return; }
    }
-   /* Selection indices and persisted v4 positions are bounded by the same
+   /* Selection indices and persisted v5 positions are bounded by the same
     * shared routing model. Ignore a larger or malformed remote catalog. */
    if(audio_rigs->len>=RR_AUDIO_ROUTE_MAX_RIGS) { return; }
    rr_server_audio_rig_view_t *view=g_new0(rr_server_audio_rig_view_t,1);
@@ -594,7 +594,7 @@ static void audio_modem_update(dict *row) {
    audio_size_canvas();
 }
 /* The server patchbay shares renderer and typed pin geometry with the client.
- * Persisted v4 PCM connections drive the server runtime. Virtual modem
+ * Persisted v5 PCM connections drive the server runtime. Virtual modem
  * inputs carry PCM only; serial bytes never flow through this audio graph. */
 enum {
    SB_RIG,SB_CAPTURE,SB_RX_HQ,SB_RX_SRC,SB_RX_16,SB_GAIN_CODEC,
@@ -2377,7 +2377,20 @@ static void audio_modem_menu_reset(GtkMenuItem *item,gpointer unused) {
    rr_audio_route_modem_t *entry=rr_audio_route_document_modem(
       audio_document,worker->rig_uuid,worker->name,false);
    if(!entry || !entry->placed) { return; }
-   entry->placed=false;
+   if(entry->inherit_routing) {
+      /* No explicit cables remain: discard the layout-only record. */
+      const unsigned i=(unsigned)(entry-audio_document->modems);
+      const unsigned remaining=audio_document->modem_count-i-1;
+      if(remaining) {
+         memmove(&audio_document->modems[i],&audio_document->modems[i+1],
+                 remaining*sizeof(audio_document->modems[0]));
+      }
+      audio_document->modem_count--;
+      memset(&audio_document->modems[audio_document->modem_count],
+             0,sizeof(audio_document->modems[0]));
+   } else {
+      entry->placed=false;
+   }
    audio_dirty=TRUE;
    audio_size_canvas();
 }
