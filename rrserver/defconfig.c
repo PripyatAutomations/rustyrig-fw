@@ -222,6 +222,13 @@ defconfig_t defcfg[] = {
       DEFCONFIG_ENUM, "44100|48000"
    },
    {
+      "audio.device-backend", "pulse",
+      "Physical audio backend for generated server rig endpoints: "
+      "pulse (PulseAudio/PipeWire-Pulse) or alsa (headless GStreamer ALSA). "
+      "Per-rig audio.device-backend overrides this setting",
+      DEFCONFIG_ENUM, "pulse|alsa"
+   },
+   {
       "audio.pipeline-mode", "generated",
       "Use generated Pulse/PipeWire devices by default (no manual fwdsp "
       "pipeline strings), or choose configured for legacy custom pipelines. "
