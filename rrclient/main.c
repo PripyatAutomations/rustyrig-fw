@@ -60,6 +60,7 @@ extern defconfig_t defcfg[];
 #include <rrclient/receiver.connect.h>
 #include <rrclient/rooms.h>
 #include <rrclient/local.bridge.h>
+#include <rrclient/sdr.local.h>
 #include <rrclient/dcc.h>
 #include <rrclient/media.direct.h>
 #include <rrclient/config.layers.h>
@@ -2229,6 +2230,8 @@ bool rrclient_cleanup(void) {
    receiver_directory_shutdown();
 
    /* Stop/join the RX mixer and close its duplicated playback descriptor before destroying the fwdsp processes it writes to. */
+   /* Stop client-owned USB capture before tearing down its PCM sinks. */
+   rrclient_sdr_local_stop();
    ws_audio_shutdown();
 
    // Stop all fwdsp children while their Mongoose wrappers and logging are
