@@ -463,3 +463,51 @@ libraries; the server can run without SDR hardware. Current slicer modes
 are AM and NFM, with slice tuning within 1 MHz of hardware center.
 This milestone does not yet implement multiple simultaneous slices from a
 single USB device or cluster-wide exposure of the device.
+
+## Local SDR operation without rrserver
+
+Client-local USB hardware is owned by `rrsdr`, **not** `rrbridge`. The
+latter remains responsible for remote receiver protocols (KiwiSDR,
+OpenWebRX, etc.). Client and server use the same `rrsdr` hardware owner,
+complex I/Q acquisition format and independent DDC slicer implementation.
+
+The GTK/TUI client's native `/sdr` commands operate without a connected
+server. They start exactly **one** USB acquisition worker, then add up to
+eight independent DDC consumers to that worker's private Unix
+`SOCK_SEQPACKET` socket:
+
+```text
+/sdr start 77771111153705700 146500000
+/sdr slice simplex 146520000 NFM
+/sdr slice repeater 146580000 NFM
+/sdr status
+/sdr tune simplex 146550000 NFM
+/sdr remove repeater
+/sdr close
+```
+
+A single-command shortcut creates the worker and slice `0`:
+
+```text
+/sdr open 77771111153705700 146500000 146520000 NFM
+```
+
+Each slice registers its own named 16 kHz mono PCM source,
+`local.sdr.simplex` etc., with the ordinary client audio graph.
+Configure playback/mixer cables through Routing; the USB reader does not
+autoconnect to a transmitter, media transport or physical PTT.
+The hardware owner must run under a user with appropriate udev permissions.
+
+The typed graph model now separates `IQ_U8` (2.4 MS/s complex I/Q),
+`VFO_HZ` (frequency control), and `PCM_S16LE` (16 kHz audio).
+The rig backend exposes `VFO_OUT` separately from its tunable `FREQ`
+input, with per-slicer `VFO_IN` control modeled in the shared SDR
+graph. Hardware center frequency is shared; each slicer DDC has an
+independent frequency within the approximately +/-1 MHz passband.
+**Live editor wiring from a rig/virtual-rig VFO_OUT into slicer VFO_IN
+remains to be integrated with the control executor**; for now
+`/sdr tune` drives the same per-slicer control endpoint directly.
+Do not confuse the descriptive control pins with active frequency wiring.
+
+Run `bash rrsdr/tests/test_graph.sh` to exercise independent IQ
+fanout and PCM demodulation without physical RTL-SDR hardware.
