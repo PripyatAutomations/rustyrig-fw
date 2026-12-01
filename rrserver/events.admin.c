@@ -1439,6 +1439,10 @@ static void admin_access_requests(rrconn_t *client, dict *request) {
        * is started, and no user-controlled shell arguments are accepted. */
       const char *path=cfg_get("sdr.rrsdr.path");
       if(!path || !*path) { path="rrsdr"; }
+      if(!strcmp(path,"rrsdr") &&
+         g_file_test("bin/rrsdr",G_FILE_TEST_IS_EXECUTABLE)) {
+         path="bin/rrsdr";
+      }
       gchar *argv[]={(gchar *)path,"--list",NULL};
       gchar *stdout_data=NULL,*stderr_data=NULL;
       gint status=0;
