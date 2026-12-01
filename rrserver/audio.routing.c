@@ -227,8 +227,8 @@ bool rrserver_audio_routing_document_validate(const char *text,
          const rr_audio_route_modem_t *modem=&doc->modems[i];
          rr_audio_route_state_t state=rr_audio_route_document_state(
             doc,modem->rig_uuid);
-         state.aux_to_transport=modem->network;
-         state.aux_to_playback=modem->playback;
+         rr_audio_route_document_modem_state(doc,modem->rig_uuid,
+            modem->name,&state.aux_to_transport,&state.aux_to_playback);
          rr_audio_graph_t *graph=rr_audio_route_fabric_create(&state);
          /* Validate the per-worker source path as an executable graph. */
          rr_audio_route_matrix_t matrix;
