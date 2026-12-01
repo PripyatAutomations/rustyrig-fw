@@ -1274,6 +1274,17 @@ static void rrclient_handle_admin_result(const char *event, const char *data, rr
    dict_free(reply);
 }
 
+static void rrclient_handle_sdr_result(const char *event,
+                                      const char *data,rrconn_t *connection,
+                                      void *user) {
+   (void)event;
+   (void)user;
+   if(!data) { return; }
+   if(frontend_present() && frontend_ops()->admin_result) {
+      frontend_ops()->admin_result(data,connection);
+   }
+}
+
 static void rrclient_handle_admin_command_request(const char *event, const char *payload, rrconn_t *unused_connection, void *unused) {
    (void)event;
    (void)unused_connection;
@@ -1296,6 +1307,18 @@ static void rrclient_handle_admin_command_request(const char *event, const char 
       dict *message = dict_new();
 
       if (message) {
+         const bool sdr_command=!strcmp(command,"sdr-devices-list") ||
+            !strcmp(command,"sdr-config-list") ||
+            !strcmp(command,"sdr-configure") || !strcmp(command,"sdr-remove");
+         if(sdr_command) {
+            dict_add(message,"msg.type","sdr");
+            dict_add(message,"sdr.cmd",!strcmp(command,"sdr-devices-list")?
+               "devices-list":!strcmp(command,"sdr-config-list")?"config-list":
+               !strcmp(command,"sdr-configure")?"configure":"remove");
+            dict_add(message,"sdr.data",dict_get(request,"tail",""));
+            accepted=ws_send_dict(NULL,connection,message,WEBSOCKET_OP_TEXT);
+            result=accepted?"":"Unable to send SDR request";
+         } else {
          dict_add(message, "msg.type", "talk");
 
          bool access_action = !strncmp(command, "access-request-", 15);
@@ -1337,6 +1360,7 @@ static void rrclient_handle_admin_command_request(const char *event, const char 
 
          accepted = ws_send_dict(NULL, connection, message, WEBSOCKET_OP_TEXT);
          result = accepted ? "" : "Unable to send administration request";
+         }
          dict_free(message);
       } else {
          result = "Unable to allocate administration request";
@@ -2273,6 +2297,7 @@ void rrclient_register_events(void) {
    event_on("notice.msg", rrclient_handle_notice, NULL);
    event_on("supervise.result", rrclient_supervision_result, NULL);
    event_on("admin.result", rrclient_handle_admin_result, NULL);
+   event_on("ws.msg.sdr",rrclient_handle_sdr_result,NULL);
    event_on_domain_token("client.admin.command-request", rrclient_handle_admin_command_request, NULL, "core");
    event_on_domain_token("client.admin.profile-request", rrclient_admin_profile_request, NULL, "core");
    event_on_domain_token("client.admin.select-profile", rrclient_admin_select_profile, NULL, "core");
