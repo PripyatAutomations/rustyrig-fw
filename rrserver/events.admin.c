@@ -35,6 +35,7 @@
 #include <rrserver/rig.registry.h>
 #include <rrserver/cfg.rig.h>
 #include <rrserver/sdr.local.h>
+#include <rrserver/hardware.watch.h>
 #include <rrserver/globalstate.h>
 #include <rrserver/ptt.h>
 #include <rrserver/supervision.h>
@@ -188,6 +189,24 @@ static void admin_pa_card(pa_context *ctx,const pa_card_info *info,
       dict_free(profile_row);
    }
 }
+static void admin_alsa_audio_device(const rrserver_audio_hardware_t *device,
+                                     void *userdata) {
+   rr_admin_pa_scan_t *scan=userdata;
+   if(strcmp(device->kind,"alsa-capture") &&
+      strcmp(device->kind,"alsa-playback")) { return; }
+   dict *row=dict_new();
+   if(!row) { return; }
+   dict_add(row,"backend","alsa");
+   dict_add(row,"direction",!strcmp(device->kind,"alsa-capture")?
+            "capture":"playback");
+   dict_add(row,"name",device->name);
+   dict_add(row,"description",device->description);
+   dict_add(row,"state",device->state);
+   if(rrserver_admin_send(scan->client,"audio-devices","row",row)) {
+      scan->count++;
+   }
+   dict_free(row);
+}
 static void admin_audio_devices_list(rrconn_t *client) {
    /* The protocol event thread also services radio controls. Never stall
     * an active transmission while probing the host Pulse socket. */
@@ -220,6 +239,8 @@ static void admin_audio_devices_list(rrconn_t *client) {
       }
    }
    rrserver_admin_send(client,"audio-devices","begin",NULL);
+   rrserver_hardware_audio_foreach(admin_alsa_audio_device,&scan);
+   const unsigned alsa_count=scan.count;
    if(ready) {
       pa_operation *sources=pa_context_get_source_info_list(context,admin_pa_source,&scan);
       pa_operation *sinks=pa_context_get_sink_info_list(context,admin_pa_sink,&scan);
@@ -241,7 +262,7 @@ static void admin_audio_devices_list(rrconn_t *client) {
       }
       if(scan.pending) { scan.failed=TRUE; }
    } else {
-      scan.failed=TRUE;
+      scan.failed=alsa_count==0;
       g_strlcpy(scan.error,
          "PulseAudio/PipeWire-Pulse is unavailable to the rrserver account",
          sizeof(scan.error));
