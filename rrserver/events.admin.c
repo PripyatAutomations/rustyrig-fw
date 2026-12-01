@@ -33,6 +33,7 @@
 #include <rrserver/rig.vfo.h>
 #include <rrserver/rig.registry.h>
 #include <rrserver/cfg.rig.h>
+#include <rrserver/sdr.local.h>
 #include <rrserver/globalstate.h>
 #include <rrserver/ptt.h>
 #include <rrserver/supervision.h>
@@ -1311,11 +1312,142 @@ backend_done:
    g_free(vfos);
    g_key_file_unref(kf);
 }
+static bool admin_sdr_describe(const struct rr_server_sdr_config *config,
+                               bool online,bool connected,void *userdata) {
+   rrconn_t *client=userdata;
+   dict *row=dict_new();
+   if(!row) { return true; }
+   char center[24],tune[24],ppm[24],gain[24];
+   g_snprintf(center,sizeof(center),"%u",config->center_hz);
+   g_snprintf(tune,sizeof(tune),"%u",config->tune_hz);
+   g_snprintf(ppm,sizeof(ppm),"%d",config->ppm);
+   g_snprintf(gain,sizeof(gain),"%d",config->gain_tenths);
+   dict_add(row,"name",config->name);
+   dict_add(row,"serial",config->serial);
+   dict_add(row,"rig_alias",config->rig_alias);
+   dict_add(row,"mode",config->mode);
+   dict_add(row,"center_hz",center);
+   dict_add(row,"tune_hz",tune);
+   dict_add(row,"ppm",ppm);
+   dict_add(row,"gain",gain);
+   dict_add(row,"online",online?"true":"false");
+   dict_add(row,"connected",connected?"true":"false");
+   rrserver_admin_send(client,"server-sdr-config","row",row);
+   dict_free(row);
+   return false;
+}
+static bool admin_sdr_pcm_describe(const struct rr_server_sdr_config *config,
+                                  bool online,bool connected,void *userdata) {
+   rr_server_audio_modem_catalog_t *ctx=userdata;
+   if(!ctx || g_strcmp0(ctx->rig_alias,config->rig_alias)) { return false; }
+   char name[96],block_id[128];
+   g_snprintf(name,sizeof(name),"sdr.%s",config->name);
+   g_snprintf(block_id,sizeof(block_id),"sdr.%s",config->name);
+   dict *row=dict_new();
+   if(!row) { return true; }
+   dict_add(row,"id",block_id);
+   dict_add(row,"name",name);
+   dict_add(row,"rig_uuid",ctx->rig_id);
+   dict_add(row,"kind","sdr-source");
+   dict_add(row,"online",online?"true":"false");
+   dict_add(row,"pcm_output_available",connected?"true":"false");
+   dict_add(row,"ptt_authorized","false");
+   rrserver_admin_send(ctx->client,"server-audio-routing","modem",row);
+   dict_free(row);
+   return false;
+}
+static bool admin_sdr_number(const char *text,long long low,
+                             long long high,long long *out) {
+   if(!text || !*text) { return false; }
+   char *end=NULL;
+   errno=0;
+   long long n=g_ascii_strtoll(text,&end,10);
+   if(errno || end==text || *end || n<low || n>high) { return false; }
+   *out=n;
+   return true;
+}
+static void admin_sdr_configure(rrconn_t *client,dict *request) {
+   if(!admin_actor_has_priv(client,"owner|superadmin")) {
+      ws_send_error(client,"Owner privilege required to configure SDR workers");
+      return;
+   }
+   const char *data=dict_get(request,"talk.data","");
+   if(!data || !*data || strlen(data)>2048) {
+      ws_send_error(client,"Invalid SDR configuration payload");
+      return;
+   }
+   GKeyFile *file=g_key_file_new();
+   gboolean valid=g_key_file_load_from_data(file,data,-1,
+                                             G_KEY_FILE_NONE,NULL);
+   gchar *name=valid?g_key_file_get_string(file,"sdr","name",NULL):NULL;
+   gchar *serial=valid?g_key_file_get_string(file,"sdr","serial",NULL):NULL;
+   gchar *rig_alias=valid?g_key_file_get_string(file,"sdr","rig_alias",NULL):NULL;
+   gchar *center=valid?g_key_file_get_string(file,"sdr","center_hz",NULL):NULL;
+   gchar *tune=valid?g_key_file_get_string(file,"sdr","tune_hz",NULL):NULL;
+   gchar *mode=valid?g_key_file_get_string(file,"sdr","mode",NULL):NULL;
+   gchar *ppm=valid?g_key_file_get_string(file,"sdr","ppm",NULL):NULL;
+   gchar *gain=valid?g_key_file_get_string(file,"sdr","gain",NULL):NULL;
+   struct rr_server_sdr_config c={0};
+   long long hz=0,tuned=0,correction=0,amplification=0;
+   valid=valid && name && strlen(name)<sizeof(c.name) &&
+      serial && strlen(serial)<sizeof(c.serial) &&
+      rig_alias && strlen(rig_alias)<sizeof(c.rig_alias) &&
+      mode && strlen(mode)<sizeof(c.mode) &&
+      admin_sdr_number(center,1000000,UINT32_MAX-1000000u,&hz) &&
+      admin_sdr_number(tune,1000000,UINT32_MAX,&tuned) &&
+      admin_sdr_number(ppm,-1000,1000,&correction) &&
+      admin_sdr_number(gain,-1,1000,&amplification);
+   if(valid) {
+      g_strlcpy(c.name,name,sizeof(c.name));
+      g_strlcpy(c.serial,serial,sizeof(c.serial));
+      g_strlcpy(c.rig_alias,rig_alias,sizeof(c.rig_alias));
+      g_strlcpy(c.mode,mode,sizeof(c.mode));
+      c.center_hz=(uint32_t)hz;
+      c.tune_hz=(uint32_t)tuned;
+      c.ppm=(int)correction;
+      c.gain_tenths=(int)amplification;
+      char err[160]={0};
+      if(!rrserver_sdr_local_configure(&c,err,sizeof(err))) {
+         ws_send_error(client,"Cannot configure RTL-SDR: %s",err);
+      } else {
+         dict *reply=dict_new();
+         if(reply) {
+            dict_add(reply,"name",c.name);
+            dict_add(reply,"worker","starting");
+            dict_add(reply,"persistent",
+               cfg_get_bool("core.dynamic-config",true)?"true":"false");
+            rrserver_admin_send(client,"server-sdr-config","saved",reply);
+            dict_free(reply);
+         }
+         db_add_audit_event(masterdb,client->chatname,
+            "sdr.local.configure",c.name);
+      }
+   } else {
+      ws_send_error(client,"Invalid SDR alias, USB serial, frequency or gain");
+   }
+   g_free(name);g_free(serial);g_free(rig_alias);
+   g_free(center);g_free(tune);g_free(mode);g_free(ppm);g_free(gain);
+   g_key_file_unref(file);
+}
 /* Bound SQL parameters only: free-form request messages never become SQL. */
 static void admin_access_requests(rrconn_t *client, dict *request) {
    const char *action = dict_get(request, "talk.action", "");
    if(!strcmp(action,"rig-backend-stage")) {
       admin_backend_stage(client,request);
+      return;
+   }
+   if(!strcmp(action,"sdr-configure")) {
+      admin_sdr_configure(client,request);
+      return;
+   }
+   if(!strcmp(action,"sdr-config-list")) {
+      if(!admin_actor_has_priv(client,"admin|owner|superadmin")) {
+         ws_send_error(client,"SDR configuration inventory requires admin privilege");
+         return;
+      }
+      rrserver_admin_send(client,"server-sdr-config","begin",NULL);
+      rrserver_sdr_local_foreach(admin_sdr_describe,client);
+      rrserver_admin_send(client,"server-sdr-config","end",NULL);
       return;
    }
    if(!strcmp(action,"sdr-devices-list")) {
@@ -1923,6 +2055,7 @@ static bool rr_server_audio_rig_describe(rr_server_rig_t *radio,void *userdata) 
       .client=ctx->client,.rig_id=id,.rig_alias=alias
    };
    rrserver_serial_modem_pcm_foreach(rr_server_audio_modem_describe,&modems);
+   rrserver_sdr_local_foreach(admin_sdr_pcm_describe,&modems);
    /* The same unbounded device-selection inventory as rrclient.
     * Distinguish selected devices from live endpoints: at present only
     * the per-rig primary device workers are attached to the server HQ
