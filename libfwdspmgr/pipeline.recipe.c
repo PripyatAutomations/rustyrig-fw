@@ -35,7 +35,9 @@ static char *device_argument(const char *device) {
 }
 
 char *rr_pipeline_recipe_compile(const rr_pipeline_recipe_t *recipe) {
-   if (!recipe || (recipe->device_rate_hz != 44100 && recipe->device_rate_hz != 48000)) {
+   if (!recipe || (recipe->backend != RR_PIPELINE_BACKEND_PULSE &&
+                   recipe->backend != RR_PIPELINE_BACKEND_ALSA) ||
+       (recipe->device_rate_hz != 44100 && recipe->device_rate_hz != 48000)) {
       return NULL;
    }
    const bool capture_mono = recipe->endpoint == RR_PIPELINE_CAPTURE_MONO;
@@ -61,17 +63,24 @@ char *rr_pipeline_recipe_compile(const rr_pipeline_recipe_t *recipe) {
       return NULL;
    }
    char *description;
+   const bool alsa=recipe->backend==RR_PIPELINE_BACKEND_ALSA;
+   const char *source=alsa?"alsasrc":"pulsesrc";
+   const char *sink=alsa?"alsasink":"pulsesink";
+   const char *source_properties=alsa?"do-timestamp=true":
+      "client-name=rustyrig-capture do-timestamp=true";
+   const char *sink_properties=alsa?"sync=false":
+      "client-name=rustyrig-playback sync=false";
 
    if (capture) {
       /* This is the same PulseAudio/PipeWire-Pulse block for either host.
        * HQ capture delivers native stereo PCM; the core 16 kHz RX bus
        * performs the ONE required rate conversion downstream. */
-      description = g_strdup_printf("pulsesrc %s name=processor-mic client-name=rustyrig-capture do-timestamp=true ! "
+      description = g_strdup_printf("%s %s name=processor-mic %s ! "
          "audioconvert ! capsfilter name=processor-device-caps caps=audio/x-raw ! "
          "audioresample ! audio/x-raw,format=S16LE,rate=%u,channels=%u,layout=interleaved ! "
          "queue max-size-buffers=8 max-size-time=100000000 leaky=downstream ! "
          "appsink name=processor-sink emit-signals=false sync=false max-buffers=5 drop=true",
-         device,recipe->pcm_rate_hz,capture_hq?2u:1u);
+         source,device,source_properties,recipe->pcm_rate_hz,capture_hq?2u:1u);
    } else if(multichannel) {
       /* Canonical GStreamer channel positions, pinned on BOTH sides of the
        * converter: FL FR RL RR (4), FL FR FC LFE RL RR (6), and
@@ -85,16 +94,16 @@ char *rr_pipeline_recipe_compile(const rr_pipeline_recipe_t *recipe) {
          "queue max-size-buffers=8 max-size-time=100000000 leaky=downstream ! "
          "volume name=processor-vol ! audioconvert ! audioresample ! "
          "capsfilter name=processor-device-caps caps=audio/x-raw,rate=%u,channels=%u,channel-mask=(bitmask)%s ! "
-         "pulsesink %s name=processor-speaker client-name=rustyrig-playback sync=false",
+         "%s %s name=processor-speaker %s",
          recipe->pcm_rate_hz,recipe->channels,mask,
-         recipe->device_rate_hz,recipe->channels,mask,device);
+         recipe->device_rate_hz,recipe->channels,mask,sink,device,sink_properties);
    } else {
       description = g_strdup_printf("appsrc name=processor-src is-live=true format=time do-timestamp=true "
          "caps=audio/x-raw,format=S16LE,rate=%u,channels=2,layout=interleaved ! "
          "queue max-size-buffers=8 max-size-time=100000000 leaky=downstream ! "
          "volume name=processor-vol ! audioconvert ! audioresample ! "
          "capsfilter name=processor-device-caps caps=audio/x-raw,rate=%u ! "
-         "pulsesink %s name=processor-speaker client-name=rustyrig-playback sync=false", recipe->pcm_rate_hz, recipe->device_rate_hz, device);
+         "%s %s name=processor-speaker %s", recipe->pcm_rate_hz, recipe->device_rate_hz, sink, device, sink_properties);
    }
    g_free(device);
 
