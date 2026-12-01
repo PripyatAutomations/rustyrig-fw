@@ -144,6 +144,9 @@ int main(void) {
    assert(event_domain_register("core", dispatch_immediately, NULL));
    rrclient_receiver_connect_init();
    assert(rrclient_receiver_connect_room_ex(receiver.url, false, NULL, true));
+   assert(sent && !strcmp(dict_get(sent,"msg.type",""),"bridge"));
+   assert(!strcmp(dict_get(sent,"bridge.cmd",""),"connect"));
+   assert(*dict_get(sent,"bridge.data",""));
    assert(!rrclient_receiver_connect_room_ex(receiver.url, false, NULL, true));
    char *request = g_strdup(pending.request);
    reply(&beta, request, "");
