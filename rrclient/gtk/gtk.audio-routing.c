@@ -530,6 +530,39 @@ static void routing_graph_clear_selection(void) {
       g_hash_table_remove_all(graph_selection);
    }
 }
+/* Keep the existing dynamically-sized GTK selection store, but let RustyUI
+ * decide modifier/click semantics. A larger-than-controller selection falls
+ * back safely to equivalent local operations instead of losing any nodes. */
+static void routing_shared_selection_click(const char *id,guint modifiers) {
+   if(!id || !*id) { return; }
+   const gboolean multi=(modifiers&(GDK_CONTROL_MASK|GDK_SHIFT_MASK))!=0;
+   rrui_patch_selection_t selected={0};
+   gboolean supported=TRUE;
+   if(graph_selection) {
+      GHashTableIter it;
+      gpointer key;
+      g_hash_table_iter_init(&it,graph_selection);
+      while(g_hash_table_iter_next(&it,&key,NULL)) {
+         if(!rrui_patch_selection_set(&selected,(const char *)key,true)) {
+            supported=FALSE;
+            break;
+         }
+      }
+   }
+   if(supported && rrui_patch_selection_click(&selected,id,
+       (modifiers&GDK_SHIFT_MASK)!=0,
+       (modifiers&GDK_CONTROL_MASK)!=0)) {
+      routing_graph_clear_selection();
+      for(size_t i=0;i<selected.count;i++) {
+         routing_graph_select(selected.ids[i],TRUE);
+      }
+   } else if(multi) {
+      routing_graph_select(id,!routing_graph_is_selected(id));
+   } else if(!routing_graph_is_selected(id)) {
+      routing_graph_clear_selection();
+      routing_graph_select(id,TRUE);
+   }
+}
 
 /* The snap setting affects only interactive node movement. Stored coordinates remain exact, and Shift temporarily bypasses snapping for fine placement. */
 #define GRAPH_LAYOUT_MARGIN 28.0
@@ -8991,7 +9024,7 @@ static gboolean group_begin(double x,double y,guint modifiers) {
    group_block_t *hit=group_hit(list,x,y);
    if (!hit) { g_ptr_array_unref(list); return FALSE; }
    if (modifiers & (GDK_CONTROL_MASK|GDK_SHIFT_MASK)) {
-      routing_graph_select(hit->id,!routing_graph_is_selected(hit->id));
+      routing_shared_selection_click(hit->id,modifiers);
       g_ptr_array_unref(list);
       graph_canvas_update_size();
       return TRUE;
@@ -9027,10 +9060,7 @@ static gboolean group_begin(double x,double y,guint modifiers) {
       }
    }
    if (pin) { g_ptr_array_unref(list); return FALSE; }
-   if (!routing_graph_is_selected(hit->id)) {
-      routing_graph_clear_selection();
-      routing_graph_select(hit->id,TRUE);
-   }
+   routing_shared_selection_click(hit->id,0);
    group_press_x=x; group_press_y=y;
    group_anchor_x=hit->x; group_anchor_y=hit->y;
    g_clear_pointer(&group_blocks,g_ptr_array_unref);
@@ -9371,7 +9401,7 @@ static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, 
          if (gx < nx || gx > nx + RR_GTK_GRAPH_NODE_W || gy < ny || gy > ny + RR_GTK_GRAPH_NODE_H) {
             continue;
          }
-         routing_graph_select(node->id, !routing_graph_is_selected(node->id));
+         routing_shared_selection_click(node->id,event->state);
          graph_canvas_update_size();
 
          return TRUE;
@@ -9494,17 +9524,14 @@ static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, 
 
       if (gx >= nx && gx <= nx + RR_GTK_GRAPH_NODE_W && gy >= ny && gy <= ny + RR_GTK_GRAPH_NODE_H) {
          if (event->state & (GDK_CONTROL_MASK | GDK_SHIFT_MASK)) {
-            routing_graph_select(n->id, !routing_graph_is_selected(n->id));
+            routing_shared_selection_click(n->id,event->state);
             graph_canvas_update_size();
 
             return TRUE;
          }
 
          /* An unmodified click on one selected block keeps the entire existing selection; an outside block becomes a new selection. */
-         if (!routing_graph_is_selected(n->id)) {
-            routing_graph_clear_selection();
-            routing_graph_select(n->id, TRUE);
-         }
+         routing_shared_selection_click(n->id,0);
          graph_node_drag = i;
          graph_node_drag_x = gx - nx;
          graph_node_drag_y = gy - ny;
