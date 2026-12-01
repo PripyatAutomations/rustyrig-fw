@@ -80,6 +80,15 @@ static void live_per_rig_routes(void) {
                                         sizeof(schema_error)));
    assert(defaults->defaults.remote_rx &&
           defaults->defaults.tx_playback);
+   /* File-only deployment must use the exact strict runtime v5 parser. */
+   gchar *file_snapshot=NULL;
+   assert(g_file_get_contents("config/examples/server-audio-routing-v5.ini",
+                              &file_snapshot,NULL,NULL));
+   assert(rr_audio_route_document_parse(file_snapshot,defaults,
+                                        schema_error,sizeof(schema_error)));
+   assert(defaults->defaults.capture_to_rx &&
+          defaults->defaults.tx_playback);
+   g_free(file_snapshot);
    char *prior=g_strdup(rrserver_audio_routing_default());
    char *version=strstr(prior,"version=5");
    assert(version);
