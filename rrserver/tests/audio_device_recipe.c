@@ -45,6 +45,29 @@ int main(void) {
                 strstr(pipeline,"processor-speaker"));
          g_free(pipeline);
       }
+      /* Headless ALSA uses the same HQ/16k boundaries and IPC endpoints. */
+      rr_pipeline_recipe_t alsa_capture=capture;
+      alsa_capture.backend=RR_PIPELINE_BACKEND_ALSA;
+      alsa_capture.device="hw:1,0";
+      pipeline=rr_pipeline_recipe_compile(&alsa_capture);
+      assert(pipeline && strstr(pipeline,"alsasrc device=\\"hw:1,0\\"") &&
+             strstr(pipeline,"processor-sink") &&
+             !strstr(pipeline,"pulsesrc"));
+      g_free(pipeline);
+      rr_pipeline_recipe_t alsa_playback=playback;
+      alsa_playback.backend=RR_PIPELINE_BACKEND_ALSA;
+      alsa_playback.device="plughw:1,0";
+      pipeline=rr_pipeline_recipe_compile(&alsa_playback);
+      assert(pipeline && strstr(pipeline,"alsasink device=\\"plughw:1,0\\"") &&
+             strstr(pipeline,"processor-src") &&
+             !strstr(pipeline,"pulsesink"));
+      g_free(pipeline);
+      alsa_playback.device="default";
+      pipeline=rr_pipeline_recipe_compile(&alsa_playback);
+      assert(pipeline && strstr(pipeline,"alsasink  name=processor-speaker"));
+      g_free(pipeline);
+      alsa_playback.backend=(rr_pipeline_backend_t)99;
+      assert(!rr_pipeline_recipe_compile(&alsa_playback));
       rr_pipeline_recipe_t invalid=playback;
       invalid.endpoint=RR_PIPELINE_PLAYBACK_MULTICHANNEL;
       invalid.channels=3;
@@ -52,6 +75,6 @@ int main(void) {
       capture.pcm_rate_hz=16000;
       assert(!rr_pipeline_recipe_compile(&capture));
    }
-   puts("PASS: shared Pulse/PipeWire 44.1/48k RX and TX device recipes");
+   puts("PASS: shared Pulse/PipeWire and ALSA 44.1/48k RX and TX device recipes");
    return 0;
 }
