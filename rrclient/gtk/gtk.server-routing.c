@@ -2103,10 +2103,6 @@ static void audio_menu_backend(GtkMenuItem *item,gpointer user) {
    if(!audio_rigs || index>=audio_rigs->len) { return; }
    audio_backend_dialog(g_ptr_array_index(audio_rigs,index));
 }
-static void audio_add_backend(GtkButton *button,gpointer user) {
-   (void)button;(void)user;
-   audio_backend_dialog(NULL);
-}
 static void audio_add_rig_menu(GtkMenuItem *item,gpointer user) {
    (void)item;(void)user;
    audio_backend_dialog(NULL);
@@ -2538,7 +2534,14 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
       gtk_widget_grab_focus(widget);
       return TRUE;
    }
-   if(!audio_loaded || !audio_rigs || !audio_rigs->len) { return FALSE; }
+   if(!audio_loaded || !audio_rigs || !audio_rigs->len) {
+      if(event->button==GDK_BUTTON_SECONDARY &&
+         event->type==GDK_BUTTON_PRESS) {
+         audio_add_canvas_menu(event);
+         return TRUE;
+      }
+      return FALSE;
+   }
    gtk_widget_grab_focus(widget);
    double x=event->x/audio_zoom,y=event->y/audio_zoom;
    server_audio_view_t v;
