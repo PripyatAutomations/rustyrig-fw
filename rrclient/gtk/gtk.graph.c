@@ -489,6 +489,20 @@ void rr_gtk_graph_draw(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_no
          TRUE,signal,!number && !control && !cos && e->src_pin==RR_GTK_GRAPH_PIN_RIGHT);
       const rr_gtk_graph_port_t *bp=rr_gtk_graph_find_port(b->ports,b->port_count,
          FALSE,signal,number?e->control_pin:(!control && !cos && e->dst_pin==RR_GTK_GRAPH_PIN_RIGHT));
+      if(e->exact_ports) {
+         if(!a->ports || !b->ports ||
+            e->from_port>=a->port_count ||
+            e->to_port>=b->port_count) {
+            continue;
+         }
+         ap=&a->ports[e->from_port];
+         bp=&b->ports[e->to_port];
+         if(!ap->output || bp->output ||
+            ap->signal!=RR_GTK_GRAPH_SIGNAL_AUDIO ||
+            bp->signal!=RR_GTK_GRAPH_SIGNAL_AUDIO) {
+            continue;
+         }
+      }
       if(!ap && signal==RR_GTK_GRAPH_SIGNAL_AUDIO) {
          ap=rr_gtk_graph_find_port(a->ports,a->port_count,TRUE,signal,0);
       }
