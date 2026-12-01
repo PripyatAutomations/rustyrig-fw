@@ -7,6 +7,22 @@
 #include <math.h>
 #include <string.h>
 
+GtkWidget *rr_gtk_graph_menu_category(GtkWidget *parent,const char *label) {
+   GtkWidget *item=gtk_menu_item_new_with_label(label);
+   GtkWidget *submenu=gtk_menu_new();
+   gtk_menu_item_set_submenu(GTK_MENU_ITEM(item),submenu);
+   gtk_menu_shell_append(GTK_MENU_SHELL(parent),item);
+   return submenu;
+}
+GtkWidget *rr_gtk_graph_menu_item(GtkWidget *parent,const char *label,
+                                   GCallback callback,gpointer user) {
+   GtkWidget *item=gtk_menu_item_new_with_label(label);
+   if(callback) {
+      g_signal_connect(item,"activate",callback,user);
+   }
+   gtk_menu_shell_append(GTK_MENU_SHELL(parent),item);
+   return item;
+}
 static double graph_wire_sag;
 void rr_gtk_graph_set_wire_sag(double sag) {
    graph_wire_sag = isfinite(sag) ? CLAMP(sag,0.,240.) : 0.;
