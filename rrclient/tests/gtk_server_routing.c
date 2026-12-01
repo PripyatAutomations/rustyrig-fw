@@ -106,6 +106,7 @@ static void rig_reply(const char *profile,const char *id,const char *alias) {
    dict *row=dict_new();
    dict_add(row,"id",id);
    dict_add(row,"alias",alias);
+   dict_add(row,"backend_type","hamlib");
    dict_add(row,"rx_configured","true");
    dict_add(row,"tx_configured","true");
    dict_add(row,"device_rate_hz","48000");
@@ -302,6 +303,9 @@ int main(void) {
    assert(audio_loaded && audio_editable && audio_revision==3);
    rig_reply("node-a","a1234567-1234-1234-1234-123456789abc","rig0");
    assert(audio_rigs && audio_rigs->len==1);
+   const rr_server_audio_rig_view_t *backend_rig=
+      g_ptr_array_index(audio_rigs,0);
+   assert(!strcmp(backend_rig->backend_type,"hamlib"));
    cairo_surface_t *surface=cairo_image_surface_create(
       CAIRO_FORMAT_ARGB32,1200,580);
    cairo_t *cr=cairo_create(surface);
