@@ -250,13 +250,13 @@ static GtkWidget *audio_sdr_form_row(GtkWidget *grid,int n,
 static void audio_sdr_setup_dialog(void) {
    guint available=audio_sdr_devices?audio_sdr_devices->len:0;
    GtkWidget *dialog=gtk_dialog_new_with_buttons(
-      "Add server RTL-SDR receiver",NULL,GTK_DIALOG_MODAL,
+      "Add remote RTL-SDR receiver",NULL,GTK_DIALOG_MODAL,
       "_Cancel",GTK_RESPONSE_CANCEL,"_Save receiver",GTK_RESPONSE_ACCEPT,NULL);
    GtkWidget *box=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    GtkWidget *intro=gtk_label_new(available?
-      "Choose an RTL-SDR discovered by the owning server's global catalog. "
-      "The current worker creates one RX-only 16 kHz slice; cable PCM_OUT "
-      "after saving and refreshing.":
+      "Choose an RTL-SDR discovered by the connected server. "
+      "Currently the RX-only 16 kHz worker uses an existing rig audio "
+      "host; independent sdr# codec/transport routing is not available yet.":
       "No RTL-SDR hardware is in this server's catalog. Plug in a receiver "
       "or use Scan RTL-SDRs to refresh the physical USB inventory.");
    gtk_label_set_line_wrap(GTK_LABEL(intro),TRUE);
@@ -281,7 +281,7 @@ static void audio_sdr_setup_dialog(void) {
    GtkWidget *name=audio_sdr_form_row(grid,1,"Receiver name",
       gtk_entry_new());
    gtk_entry_set_text(GTK_ENTRY(name),"rtl0");
-   GtkWidget *rig=audio_sdr_form_row(grid,2,"PCM destination rig",
+   GtkWidget *rig=audio_sdr_form_row(grid,2,"Existing rig audio host (temporary)",
       gtk_combo_box_text_new());
    for(guint i=0;audio_rigs && i<audio_rigs->len;i++) {
       const rr_server_audio_rig_view_t *item=
@@ -310,8 +310,9 @@ static void audio_sdr_setup_dialog(void) {
       "Tuner gain (0.1 dB, -1 = auto)",gtk_entry_new());
    gtk_entry_set_text(GTK_ENTRY(gain),"-1");
    GtkWidget *notice=gtk_label_new(
-      "The RTL-SDR worker is RX-only. It cannot enable PTT. "
-      "Configure explicit network/playback PCM cables after the block appears.");
+      "The RTL-SDR worker is RX-only and cannot enable PTT. "
+      "The rig selection currently borrows that rig's audio transport; "
+      "it is not the final destination or an independent SDR transport.");
    gtk_label_set_line_wrap(GTK_LABEL(notice),TRUE);
    gtk_box_pack_start(GTK_BOX(box),notice,FALSE,FALSE,8);
    /* The server still validates every field and USB identity. An empty
@@ -327,7 +328,7 @@ static void audio_sdr_setup_dialog(void) {
          GTK_COMBO_BOX(rig));
       if(!selected_serial || !*selected_serial || !selected_rig) {
          gtk_label_set_text(GTK_LABEL(notice),
-            "Select a discovered RTL-SDR and destination rig.");
+            "Select an RTL-SDR and existing rig audio host.");
          continue;
       }
       GKeyFile *file=g_key_file_new();
@@ -2242,7 +2243,7 @@ static GtkWidget *audio_add_menu_items(void) {
    GtkWidget *devices=rr_gtk_graph_menu_category(menu,"Devices");
    rr_gtk_graph_menu_item(devices,"Rig…",
       G_CALLBACK(audio_add_rig_menu),NULL);
-   rr_gtk_graph_menu_item(devices,"RTL-SDR + RX slice…",
+   rr_gtk_graph_menu_item(devices,"Remote RTL-SDR…",
       G_CALLBACK(audio_add_sdr_menu),NULL);
    rr_gtk_graph_menu_item(devices,"Sound Card…",
       G_CALLBACK(audio_add_sink_menu),NULL);
