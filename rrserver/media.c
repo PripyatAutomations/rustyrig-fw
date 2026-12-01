@@ -232,6 +232,7 @@ typedef struct {
  * native-rate clock, regardless of how many rigs feed its speaker pins.
  * Rig callbacks only publish per-lane PCM; the sink thread mixes and
  * writes precisely one interleaved frame per device clock tick. */
+static bool server_audio_use_engine;
 typedef struct {
    char rig_uuid[64];
    unsigned source_channel,sink_channel,gain_percent;
@@ -431,7 +432,6 @@ static void graph_sinks_submit(const char *uuid,unsigned rate,
 }
 
 /* Tombstones prevent callbacks from recreating a host after rig removal. */
-static bool server_audio_use_engine;
 static unsigned server_audio_default_rate=48000;
 static unsigned server_audio_rate(rr_server_rig_t *radio) {
    const char *alias=radio?rr_rig_registry_alias(rig.rigs,radio):NULL;
@@ -578,6 +578,10 @@ static void server_audio_tx_hq_output(const int16_t *stereo,size_t frames,
       host->sink_fd=-1;
    }
    g_mutex_unlock(&host->sink_lock);
+   /* Graph-owned physical cards are separate sinks; they receive the
+    * native HQ mixer output even if the rig has no legacy speaker fd. */
+   graph_sinks_submit(rr_server_rig_id(host->radio),host->hq_rate,
+                      stereo,frames);
 }
 static void server_audio_host_free(rr_server_audio_host_t *host) {
    if(!host) { return; }
@@ -824,6 +828,7 @@ void rrserver_media_audio_detach_rig(rr_server_rig_t *radio) {
 }
 void rrserver_media_audio_shutdown(void) {
    rrserver_serial_modem_pcm_set_output(NULL,NULL);
+   graph_sinks_stop();
    g_atomic_int_set(&server_audio_stopping,1);
    g_mutex_lock(&server_audio_lock);
    GHashTable *hosts=server_audio_hosts;
@@ -1169,7 +1174,10 @@ static bool reload_rig_audio(rr_server_rig_t *radio,void *user) {
 bool rrserver_media_audio_reload_devices(void) {
    if(!rig.rigs || whos_talking() ||
       g_atomic_int_get(&server_audio_stopping)) { return false; }
-   return !rr_rig_registry_foreach(rig.rigs,reload_rig_audio,NULL);
+   const bool rigs_ok=!rr_rig_registry_foreach(rig.rigs,
+                                               reload_rig_audio,NULL);
+   const bool sinks_ok=graph_sinks_restart();
+   return rigs_ok && sinks_ok;
 }
 void rrserver_media_audio_routing_init(void) {
    server_audio_use_engine=cfg_get_bool("audio.routing.use-engine",true);
@@ -1205,7 +1213,10 @@ bool rrserver_media_audio_init(void) {
       Log(failed?LOG_WARN:LOG_INFO,"audio.device",
          "Server Pulse card profiles: %u restored, %u failed",changed,failed);
    }
-   return !rr_rig_registry_foreach(rig.rigs,start_rig_audio,NULL);
+   const bool rigs_ok=!rr_rig_registry_foreach(rig.rigs,
+                                                start_rig_audio,NULL);
+   const bool sinks_ok=graph_sinks_start();
+   return rigs_ok && sinks_ok;
 }
 
 static bool media_record_log_transition(const char *uuid, bool active) {
