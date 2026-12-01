@@ -46,6 +46,7 @@ static GPtrArray *sdr_devices;
 static gint64 sdr_inventory_deadline;
 static gchar *sdr_inventory_path;
 static char sdr_inventory_error[256];
+static bool sdr_inventory_logged;
 
 static gchar *sdr_executable(void) {
    const char *configured=cfg_get("sdr.rrsdr.path");
@@ -69,7 +70,7 @@ static char *sdr_inventory_signature(void) {
    GString *signature=g_string_new(NULL);
    for(guint i=0;sdr_devices && i<sdr_devices->len;i++) {
       const rrserver_sdr_device_t *d=g_ptr_array_index(sdr_devices,i);
-      g_string_append_printf(signature,"%u\\t%s\\t%s\\t%s\\n",
+      g_string_append_printf(signature,"%u\t%s\t%s\t%s\n",
          d->index,d->serial,d->manufacturer,d->product);
    }
    return g_string_free(signature,FALSE);
@@ -146,7 +147,8 @@ static bool sdr_scan_devices(void) {
    }
    g_strfreev(lines);
    char *after=sdr_inventory_signature();
-   if(g_strcmp0(before,after)) {
+   if(!sdr_inventory_logged || g_strcmp0(before,after)) {
+      sdr_inventory_logged=true;
       Log(LOG_INFO,"sdr.local","RTL-SDR USB inventory (%s): %u device(s)",
          path,sdr_devices->len);
       for(guint i=0;i<sdr_devices->len;i++) {
@@ -360,11 +362,6 @@ static bool ensure_schema(sqlite3 *db) {
       "tune_hz INTEGER NOT NULL,mode TEXT NOT NULL,"
       "ppm INTEGER NOT NULL,gain INTEGER NOT NULL)",
       NULL,NULL,NULL)==SQLITE_OK;
-}
-static bool sdr_count_device(const rrserver_sdr_device_t *device,void *user) {
-   (void)device;
-   ++*(unsigned *)user;
-   return false;
 }
 bool rrserver_sdr_local_init(void) {
    if(initialized) { return true; }
