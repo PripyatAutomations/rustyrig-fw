@@ -1458,10 +1458,13 @@ static void admin_access_requests(rrconn_t *client, dict *request) {
       /* Read-only device enumeration; no radio is opened, no IQ capture
        * is started, and no user-controlled shell arguments are accepted. */
       const char *path=cfg_get("sdr.rrsdr.path");
-      if(!path || !*path) { path="rrsdr"; }
-      if(!strcmp(path,"rrsdr") &&
-         g_file_test("bin/rrsdr",G_FILE_TEST_IS_EXECUTABLE)) {
-         path="bin/rrsdr";
+      if(!path || !*path || !strcmp(path,"rrsdr")) {
+         path=g_file_test("bin/rrsdr",G_FILE_TEST_IS_EXECUTABLE)?
+            "bin/rrsdr":"/usr/libexec/rustyrig/rrsdr";
+      }
+      if(strchr(path,'/') && !g_file_test(path,G_FILE_TEST_IS_EXECUTABLE)) {
+         ws_send_error(client,"rrsdr executable missing: %s",path);
+         return;
       }
       gchar list_arg[]="--list";
       gchar *argv[]={(gchar *)path,list_arg,NULL};
