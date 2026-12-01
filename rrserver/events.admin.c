@@ -1463,7 +1463,8 @@ static void admin_access_requests(rrconn_t *client, dict *request) {
          g_file_test("bin/rrsdr",G_FILE_TEST_IS_EXECUTABLE)) {
          path="bin/rrsdr";
       }
-      gchar *argv[]={(gchar *)path,"--list",NULL};
+      gchar list_arg[]="--list";
+      gchar *argv[]={(gchar *)path,list_arg,NULL};
       gchar *stdout_data=NULL,*stderr_data=NULL;
       gint status=0;
       GError *spawn_error=NULL;
