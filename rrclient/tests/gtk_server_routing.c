@@ -145,6 +145,45 @@ static void drag_wire(guint source,guint destination,gboolean reverse,
                 dy+(destination==SB_TX_CODEC?76.:56.))*audio_zoom;
    assert(audio_canvas_release(audio_canvas,&release,NULL));
 }
+static void double_click_wire(guint from,guint to) {
+   server_audio_view_t view;
+   server_audio_view_build(&view);
+   gint edge_index=-1;
+   for(guint i=0;i<view.edge_count;i++) {
+      if(view.edges[i].from==from && view.edges[i].to==to) {
+         edge_index=(gint)i;
+         break;
+      }
+   }
+   assert(edge_index>=0);
+   const rr_gtk_graph_node_t *a=&view.nodes[from];
+   const rr_gtk_graph_node_t *b=&view.nodes[to];
+   const rr_gtk_graph_port_t *out=audio_wire_port(a,TRUE,0);
+   const rr_gtk_graph_port_t *in=audio_wire_port(b,FALSE,0);
+   double x0=a->x+(out?out->x:RR_GTK_GRAPH_NODE_W);
+   double y0=a->y+(out?out->y:56.);
+   double x1=b->x+(in?in->x-8.:-9.);
+   double y1=b->y+(in?in->y:56.);
+   GdkEventButton event={0};
+   event.type=GDK_2BUTTON_PRESS;
+   event.button=GDK_BUTTON_PRIMARY;
+   gboolean found=FALSE;
+   for(unsigned t=15;t<=85;t+=5) {
+      double x,y;
+      rr_patchbay_wire_point(x0,y0,x1,y1,audio_wire_sag,
+                             (double)t/100.,&x,&y);
+      rr_gtk_graph_hit_t block;
+      if(rr_gtk_graph_hit(view.nodes,view.count,x,y,13.,&block) ||
+         audio_wire_hit(&view,x,y)!=edge_index) { continue; }
+      event.x=x*audio_zoom;
+      event.y=y*audio_zoom;
+      found=TRUE;
+      break;
+   }
+   assert(found);
+   server_audio_view_clear(&view);
+   assert(audio_canvas_press(audio_canvas,&event,NULL));
+}
 static void drag_modem_wire(guint destination,gboolean remove) {
    double sx,sy,dx,dy;
    guint rig_index=0;
@@ -324,6 +363,10 @@ int main(void) {
    rr_audio_route_rig_t *rig=audio_edit_override(
       "a1234567-1234-1234-1234-123456789abc");
    assert(rig && rig->state.serial_rx);
+   double_click_wire(SB_RX_16,SB_GAIN_SERIAL);
+   assert(!rig->state.serial_rx);
+   drag_wire(SB_RX_16,SB_GAIN_SERIAL,FALSE,FALSE);
+   assert(rig->state.serial_rx);
    drag_wire(SB_RX_16,SB_GAIN_SERIAL,FALSE,TRUE);
    assert(!rig->state.serial_rx);
    drag_wire(SB_RX_16,SB_GAIN_SERIAL,TRUE,FALSE);
