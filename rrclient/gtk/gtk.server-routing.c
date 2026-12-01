@@ -2343,18 +2343,31 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
       return FALSE;
    }
    if(!hit.on_port) {
-      const gboolean multi=(event->state&(GDK_CONTROL_MASK|GDK_SHIFT_MASK))!=0;
+      /* Stable node identities and modifier semantics come from RustyUI.
+       * Keep the server's bounded rendering bitset as an adapter only. */
+      rrui_patch_selection_t selection={0};
+      const guint fixed=audio_rigs->len*SB_COUNT;
+      for(guint n=0;n<fixed;n++) {
+         if(audio_selected_nodes[n] && v.ids[n]) {
+            rrui_patch_selection_set(&selection,v.ids[n],true);
+         }
+      }
+      const gboolean multi=(event->state&
+         (GDK_CONTROL_MASK|GDK_SHIFT_MASK))!=0;
+      if(v.ids[hit.node] &&
+         rrui_patch_selection_click(&selection,v.ids[hit.node],
+            (event->state&GDK_SHIFT_MASK)!=0,
+            (event->state&GDK_CONTROL_MASK)!=0)) {
+         for(guint n=0;n<fixed;n++) {
+            audio_selected_nodes[n]=v.ids[n] &&
+               rrui_patch_selection_has(&selection,v.ids[n]);
+         }
+      }
+      gtk_widget_queue_draw(audio_canvas);
       if(multi) {
-         audio_selected_nodes[hit.node]=!audio_selected_nodes[hit.node];
-         gtk_widget_queue_draw(audio_canvas);
          server_audio_view_clear(&v);
          return TRUE;
       }
-      if(!audio_selected_nodes[hit.node]) {
-         memset(audio_selected_nodes,0,sizeof(audio_selected_nodes));
-         audio_selected_nodes[hit.node]=TRUE;
-      }
-      gtk_widget_queue_draw(audio_canvas);
    }
    if(!audio_editable) {
       server_audio_view_clear(&v);
@@ -2413,10 +2426,10 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
             &audio_document->sinks[index-sink_base];
          double px=CLAMP(x-audio_drag_offset_x,0.,100000.);
          double py=CLAMP(y-audio_drag_offset_y,0.,100000.);
-         if(audio_snap_enabled && !(event->state&GDK_SHIFT_MASK)) {
-            px=round(px/20.)*20.;
-            py=round(py/20.)*20.;
-         }
+         rrui_patch_view_t policy={.grid=20.,
+            .snap=audio_snap_enabled && !(event->state&GDK_SHIFT_MASK)};
+         px=rrui_patch_snap(&policy,px);
+         py=rrui_patch_snap(&policy,py);
          if(px!=sink->x || py!=sink->y) {
             sink->x=px;sink->y=py;
             audio_dirty=TRUE;
@@ -2426,11 +2439,13 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
          audio_block_position(rig_index,slot,&old_x,&old_y);
          double next_x=CLAMP(x-audio_drag_offset_x,0.,100000.);
          double next_y=CLAMP(y-audio_drag_offset_y,0.,100000.);
-         if(audio_snap_enabled && !(event->state&GDK_SHIFT_MASK)) {
-            next_x=round(next_x/20.)*20.;
-            next_y=round(next_y/20.)*20.;
+         rrui_patch_view_t policy={.grid=20.,
+            .snap=audio_snap_enabled};
+         double dx=0.,dy=0.;
+         if(!rrui_patch_move_offset(&policy,old_x,old_y,
+            next_x,next_y,(event->state&GDK_SHIFT_MASK)!=0,&dx,&dy)) {
+            return FALSE;
          }
-         const double dx=next_x-old_x,dy=next_y-old_y;
          if(dx || dy) {
             for(guint n=0;n<audio_rigs->len*SB_COUNT;n++) {
                if(!audio_selected_nodes[n]) { continue; }
