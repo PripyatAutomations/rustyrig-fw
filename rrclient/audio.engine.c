@@ -49,6 +49,20 @@ bool rr_audio_channels_mix_s16(int16_t *output,size_t frames,
    }
    return true;
 }
+bool rr_audio_channels_capture_lane_s16(int16_t *output,
+                                        const int16_t *stereo,
+                                        size_t frames,unsigned channel) {
+   if(!output || !stereo || channel>1 ||
+      frames>SIZE_MAX/(2u*sizeof(int16_t)) || output==stereo) {
+      return false;
+   }
+   for(size_t i=0;i<frames;i++) {
+      const int16_t sample=stereo[i*2u+channel];
+      output[i*2u]=sample;
+      output[i*2u+1u]=sample;
+   }
+   return true;
+}
 #define AUDIO_RATE 16000u
 #define AUDIO_BLOCK 320u
 #define AUDIO_MAX_RATE 48000u
