@@ -122,6 +122,47 @@ static void routing_snap_checkbox_toggled(GtkToggleButton *button,gpointer unuse
 static void routing_visibility_checkbox_toggled(GtkToggleButton *toggle,gpointer kind);
 /* Reusable annotation layer: viewport transformations stay with the host. */
 static RRMarks *routing_marks;
+static gboolean routing_annotation_tools_visible=TRUE;
+static GPtrArray *routing_annotation_widgets;
+/* The tools can be hidden without hiding the ordinary Routing toolbar. */
+static void routing_annotation_tools_set_visible(gboolean visible) {
+   routing_annotation_tools_visible=visible;
+   if(routing_annotation_widgets) {
+      for(guint i=0;i<routing_annotation_widgets->len;i++) {
+         GtkWidget *w=g_ptr_array_index(routing_annotation_widgets,i);
+         gtk_widget_set_no_show_all(w,!visible);
+         if(visible) { gtk_widget_show(w); }
+         else { gtk_widget_hide(w); }
+      }
+   }
+   if(!visible && routing_marks) {
+      rr_marks_release(routing_marks);
+      routing_marks->tool=RR_MARK_SELECT;
+   }
+   rrclient_database_setting_set("audio.graph.annotation-tools-visible",
+      visible?"true":"false");
+}
+static void routing_annotation_menu_toggled(GtkCheckMenuItem *item,gpointer unused) {
+   (void)unused;
+   routing_annotation_tools_set_visible(
+      gtk_check_menu_item_get_active(item));
+}
+static gboolean routing_toolbar_button_press(GtkWidget *widget,
+                                             GdkEventButton *event,gpointer unused) {
+   (void)unused;
+   if(event->button!=GDK_BUTTON_SECONDARY) { return FALSE; }
+   GtkWidget *menu=gtk_menu_new();
+   GtkWidget *toggle=gtk_check_menu_item_new_with_label("Show Annotation Tools");
+   gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(toggle),
+      routing_annotation_tools_visible);
+   g_signal_connect(toggle,"toggled",G_CALLBACK(routing_annotation_menu_toggled),NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),toggle);
+   gtk_widget_show_all(menu);
+   gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
+   g_signal_connect_swapped(menu,"selection-done",G_CALLBACK(gtk_widget_destroy),menu);
+   return TRUE;
+}
+
 static void routing_marks_save(void) {
    if (!routing_marks) {
       return;
@@ -161,7 +202,7 @@ static void routing_marks_edit_text(RRMark *mark) {
 }
 
 static gboolean routing_marks_press_event(GdkEventButton *e) {
-   if (!routing_marks || e->button != 1) {
+   if (!routing_annotation_tools_visible || !routing_marks || e->button != 1) {
       return FALSE;
    }
 
@@ -203,7 +244,7 @@ static gboolean routing_marks_press_event(GdkEventButton *e) {
 }
 
 static gboolean routing_marks_motion_event(GdkEventMotion *e) {
-   if (!routing_marks || !routing_marks->dragging) {
+   if (!routing_annotation_tools_visible || !routing_marks || !routing_marks->dragging) {
       return FALSE;
    }
 
@@ -212,7 +253,7 @@ static gboolean routing_marks_motion_event(GdkEventMotion *e) {
 }
 
 static gboolean routing_marks_release_event(GdkEventButton *e) {
-   if (!routing_marks || !routing_marks->dragging || e->button != 1) {
+   if (!routing_annotation_tools_visible || !routing_marks || !routing_marks->dragging || e->button != 1) {
       return FALSE;
    }
    rr_marks_release(routing_marks);
@@ -224,6 +265,7 @@ static gboolean routing_marks_release_event(GdkEventButton *e) {
 static void routing_select_all_blocks(void);
 static void routing_graph_clear_selection(void);
 static gboolean routing_marks_key(GtkWidget *w, GdkEventKey *e, gpointer unused) {
+   if(!routing_annotation_tools_visible) { return FALSE; }
    (void)w;
    (void)unused;
    if ((e->state & GDK_CONTROL_MASK) &&
@@ -341,6 +383,9 @@ static void routing_marks_width(GtkSpinButton *button, gpointer unused) {
 }
 
 static void routing_marks_toolbar(GtkFlowBox *flow) {
+   if(!routing_annotation_widgets) {
+      routing_annotation_widgets=g_ptr_array_new();
+   }
    static const char *names[] = {
       "Select", "Pencil", "Divider", "Box", "Note", "Section", "Eraser"
    };
@@ -357,6 +402,7 @@ static void routing_marks_toolbar(GtkFlowBox *flow) {
       g_object_set_data(G_OBJECT(button), "mark-tool", GINT_TO_POINTER(i));
       g_signal_connect(button, "toggled", G_CALLBACK(routing_marks_tool_toggled), NULL);
       gtk_flow_box_insert(flow, button, -1);
+      g_ptr_array_add(routing_annotation_widgets,gtk_widget_get_parent(button));
 
       if (i == 0) {
          gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(button), TRUE);
@@ -367,11 +413,13 @@ static void routing_marks_toolbar(GtkFlowBox *flow) {
    gtk_widget_set_tooltip_text(color, "Color for new or selected shapes");
    g_signal_connect(color, "color-set", G_CALLBACK(routing_marks_color), NULL);
    gtk_flow_box_insert(flow, color, -1);
+   g_ptr_array_add(routing_annotation_widgets,gtk_widget_get_parent(color));
    GtkWidget *width = gtk_spin_button_new_with_range(.5, 30., .5);
    gtk_spin_button_set_value(GTK_SPIN_BUTTON(width), routing_marks->default_width);
    gtk_widget_set_tooltip_text(width, "Stroke width for new or selected shapes");
    g_signal_connect(width, "value-changed", G_CALLBACK(routing_marks_width), NULL);
    gtk_flow_box_insert(flow, width, -1);
+   g_ptr_array_add(routing_annotation_widgets,gtk_widget_get_parent(width));
 }
 
 static void routing_pan_clamp_left(void) {
@@ -10896,6 +10944,12 @@ void gtk_audio_graph_present(void) {
       gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(tools), 2);
       gtk_widget_set_hexpand(tools, TRUE);
       routing_marks_toolbar(GTK_FLOW_BOX(tools));
+      char *annotations_visible=rrclient_database_setting_get(
+         "audio.graph.annotation-tools-visible");
+      routing_annotation_tools_visible=!annotations_visible ||
+         strcmp(annotations_visible,"false");
+      g_free(annotations_visible);
+      /* FlowBox children are created above; hide after show-all below. */
       GtkWidget *auto_layout = gtk_button_new_with_label("AUTO");
       gtk_widget_set_tooltip_text(auto_layout, "Auto-arrange by wire topology in non-overlapping, wrapped columns; reset saved positions");
       g_signal_connect(auto_layout, "clicked", G_CALLBACK(routing_auto_layout_clicked), NULL);
@@ -11022,6 +11076,16 @@ void gtk_audio_graph_present(void) {
       gtk_flow_box_insert(GTK_FLOW_BOX(tools),refresh_button,-1);
       gtk_box_pack_start(GTK_BOX(routing_page), profiles, FALSE, FALSE, 0);
       gtk_box_pack_start(GTK_BOX(routing_page), tools, FALSE, FALSE, 0);
+      gtk_widget_add_events(tools,GDK_BUTTON_PRESS_MASK);
+      g_signal_connect(tools,"button-press-event",
+         G_CALLBACK(routing_toolbar_button_press),NULL);
+      if(!routing_annotation_tools_visible && routing_annotation_widgets) {
+         for(guint i=0;i<routing_annotation_widgets->len;i++) {
+            gtk_widget_set_no_show_all(
+               g_ptr_array_index(routing_annotation_widgets,i),TRUE);
+            gtk_widget_hide(g_ptr_array_index(routing_annotation_widgets,i));
+         }
+      }
       graph_profile_refresh(NULL);
       /* Routing gesture help is available on the toolbar tooltip, without consuming another full-height line above the canvas. */
       GtkWidget *scroller = gtk_scrolled_window_new(NULL, NULL);
