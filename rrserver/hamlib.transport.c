@@ -227,6 +227,14 @@ bool rr_hamlib_transport_service(rr_hamlib_transport_t *t) {
    rr_hamlib_ipc_header_t h;
    int rc = recv_one(t, &h, packet, 0);
    bool ok = rc >= 0 && (rc == 0 || serve_ping(t, &h));
+   if(!ok) {
+      if(rc<0) {
+         fprintf(stderr,"rrhamlib: IPC idle receive failed (disconnected or invalid frame)\n");
+      } else {
+         fprintf(stderr,"rrhamlib: unexpected idle IPC frame type=%u sequence=%u\n",
+            (unsigned)h.type,(unsigned)h.sequence);
+      }
+   }
    pthread_mutex_unlock(&t->recv_mutex);
    if (!ok) atomic_store(&t->connected, false);
    return ok;
@@ -254,6 +262,10 @@ bool rr_hamlib_transport_exchange(rr_hamlib_transport_t *t, uint16_t type,
    if (ok) {
       if (h.payload_size) memcpy(reply, packet + HEADER, h.payload_size);
       *reply_length = h.payload_size;
+   } else {
+      fprintf(stderr,"rrhamlib: IPC request failed (request-type=%u seq=%u "
+         "expected-reply=%u timeout-ms=%d); worker state UNKNOWN\n",
+         (unsigned)type,(unsigned)seq,(unsigned)reply_type,timeout_ms);
    }
    pthread_mutex_unlock(&t->recv_mutex);
    if (!ok) atomic_store(&t->connected, false);
