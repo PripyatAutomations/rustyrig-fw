@@ -608,7 +608,9 @@ static gboolean audio_link_on(const rr_audio_route_state_t *r,
    if(src==SB_RX_16 && dst==SB_GAIN_SERIAL) { return r->serial_rx; }
    if(src==SB_NET_TX && dst==SB_GAIN_SERIAL) { return r->talkback_to_serial; }
    if(src==SB_RX_HQ && dst==SB_TX_HQ) { return r->capture_monitor && r->capture_to_rx; }
-   if(src==SB_GAIN_SERIAL && dst==SB_SERIAL) { return TRUE; }
+   if(src==SB_GAIN_SERIAL && dst==SB_SERIAL) {
+      return r->modem_input_enabled;
+   }
    if(src==SB_NET_TX && dst==SB_TX_16) { return r->tx_playback; }
    if(src==SB_TX_16 && dst==SB_TX_SRC) { return TRUE; }
    if(src==SB_TX_SRC && dst==SB_TX_HQ) { return TRUE; }
@@ -624,6 +626,7 @@ static gboolean audio_link_supported(guint src,guint dst) {
        (dst==SB_GAIN_CODEC || dst==SB_TX_16)) ||
       (src==SB_NET_TX && (dst==SB_TX_16 || dst==SB_GAIN_SERIAL)) ||
       (src==SB_TX_HQ && dst==SB_PLAYBACK) ||
+      (src==SB_GAIN_SERIAL && dst==SB_SERIAL) ||
       (src==SB_RX_HQ && dst==SB_TX_HQ);
 }
 static gboolean audio_link_edit(guint rig_index,guint src,guint dst,
@@ -650,6 +653,8 @@ static gboolean audio_link_edit(guint rig_index,guint src,guint dst,
       rig->state.serial_rx=enable;
    } else if(dst==SB_GAIN_SERIAL && src==SB_NET_TX) {
       rig->state.talkback_to_serial=enable;
+   } else if(src==SB_GAIN_SERIAL && dst==SB_SERIAL) {
+      rig->state.modem_input_enabled=enable;
    } else if(src==SB_TX_HQ && dst==SB_PLAYBACK) {
       if(!view->has_tx) { return FALSE; }
       rig->state.playback_to_device=enable;
@@ -982,7 +987,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
       bool modem_network=false,modem_playback=false;
       rr_audio_route_document_modem_state(audio_document,rig->id,
          modem->name,&modem_network,&modem_playback);
-      if(state.serial_rx || state.talkback_to_serial) {
+      if(state.modem_input_enabled) {
          v->edges[v->edge_count++]=(rr_gtk_graph_edge_t){
             .from=rig_index*SB_COUNT+SB_GAIN_SERIAL,.to=n,
             .kind=RR_GTK_GRAPH_NORMAL
@@ -1740,6 +1745,15 @@ static gboolean audio_wire_disconnect(const server_audio_view_t *v,
       return audio_modem_link_edit(edge->from-fixed,
                                   edge->to%SB_COUNT,FALSE);
    }
+   if(edge->from<fixed && edge->to>=fixed && edge->to<sink_base &&
+      edge->from%SB_COUNT==SB_GAIN_SERIAL) {
+      guint owner=0;
+      double mx,my;
+      if(audio_modem_position(edge->to-fixed,&mx,&my,&owner) &&
+         owner==edge->from/SB_COUNT) {
+         return audio_link_edit(owner,SB_GAIN_SERIAL,SB_SERIAL,FALSE);
+      }
+   }
    if(edge->from<fixed && edge->to<fixed &&
       edge->from/SB_COUNT==edge->to/SB_COUNT) {
       return audio_link_edit(edge->from/SB_COUNT,
@@ -2007,6 +2021,18 @@ static gboolean audio_canvas_release(GtkWidget *widget,GdkEventButton *event,
             const guint sink_base=fixed+
                (audio_modems?audio_modems->len:0);
             if((guint)from<fixed &&
+               (guint)from%SB_COUNT==SB_GAIN_SERIAL &&
+               (guint)to>=fixed && (guint)to<sink_base) {
+               guint owner=0;
+               double mx,my;
+               if(audio_modem_position((guint)to-fixed,&mx,&my,&owner) &&
+                  owner==(guint)from/SB_COUNT &&
+                  v.nodes[to].ports[hit.port].signal==
+                     RR_GTK_GRAPH_SIGNAL_AUDIO) {
+                  accepted=audio_link_edit(owner,SB_GAIN_SERIAL,
+                                           SB_SERIAL,enable);
+               }
+            } else             if((guint)from<fixed &&
                (guint)from%SB_COUNT==SB_TX_HQ &&
                (guint)to>=sink_base && audio_document &&
                (guint)to-sink_base<audio_document->sink_count) {
