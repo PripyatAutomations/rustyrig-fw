@@ -521,21 +521,15 @@ int main(void) {
    const server_sdr_device_t *sdr=
       g_ptr_array_index(audio_sdr_devices,0);
    assert(!strcmp(sdr->serial,"00000042"));
-   /* Discovery supplies an opaque USB ID; manual entry supplies the same
-    * ID without depending on a successful inventory round trip. */
-   GtkWidget *serial_picker=gtk_combo_box_text_new_with_entry();
+   /* Hardware now comes exclusively from the owning server's catalog.
+    * Add uses a non-editable chooser, never raw USB serial input. */
+   GtkWidget *serial_picker=gtk_combo_box_text_new();
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(serial_picker),
       "00000042","Generic RTL2832 (00000042)");
    gtk_combo_box_set_active(GTK_COMBO_BOX(serial_picker),0);
-   assert(!strcmp(audio_sdr_serial_value(serial_picker),"00000042"));
-   GtkWidget *serial_entry=gtk_bin_get_child(GTK_BIN(serial_picker));
-   gtk_combo_box_set_active(GTK_COMBO_BOX(serial_picker),-1);
-   gtk_entry_set_text(GTK_ENTRY(serial_entry),"0000NES1");
-   assert(!strcmp(audio_sdr_serial_value(serial_picker),"0000NES1"));
-   assert(audio_sdr_serial_valid(audio_sdr_serial_value(serial_picker)));
-   assert(!audio_sdr_serial_valid(""));
-   assert(!audio_sdr_serial_valid("invalid serial"));
-   assert(!audio_sdr_serial_valid("serial\nattack"));
+   assert(!strcmp(gtk_combo_box_get_active_id(
+      GTK_COMBO_BOX(serial_picker)),"00000042"));
+   assert(!gtk_combo_box_get_has_entry(GTK_COMBO_BOX(serial_picker)));
    gtk_widget_destroy(serial_picker);
    dict_free(sdr_row);
    /* Managed worker inventory remains server-scoped as well. Do not
