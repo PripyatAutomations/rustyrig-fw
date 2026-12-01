@@ -97,6 +97,11 @@ const rr_gtk_graph_port_t *rr_gtk_graph_find_port(const rr_gtk_graph_port_t *por
 void rr_gtk_graph_typed_port_draw(cairo_t *cr, double x, double y,
                                   rr_gtk_graph_signal_t signal, gboolean output);
 
+/* Shared GTK menu construction for Client and Srv Routing Add menus.
+ * The application chooses actions; menu construction stays identical. */
+GtkWidget *rr_gtk_graph_menu_category(GtkWidget *parent,const char *label);
+GtkWidget *rr_gtk_graph_menu_item(GtkWidget *parent,const char *label,
+                                   GCallback callback,gpointer user);
 /* Shared pointer hit testing for interactive client and server patchbays.
  * Pins are picked before block bodies. This uses exactly the named port
  * coordinates rendered by rr_gtk_graph_draw, avoiding UI-specific hitboxes. */
