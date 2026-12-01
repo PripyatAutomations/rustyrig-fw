@@ -2745,7 +2745,7 @@ static void audio_fetch(GtkButton *button,gpointer unused) {
  * payload are accepted, then the existing graph parser validates content.
  * This keeps exported snapshots readable/editable in script tooling without
  * granting file imports the privileges of arbitrary scripts. */
-static gchar *patchbay_script_export(const char *kind,const char *snapshot) {
+gchar *rr_gtk_patchbay_script_export(const char *kind,const char *snapshot) {
    if(!kind || !snapshot) { return NULL; }
    gchar *encoded=g_base64_encode((const guchar *)snapshot,strlen(snapshot));
    gchar *source=g_strdup_printf(
@@ -2754,7 +2754,7 @@ static gchar *patchbay_script_export(const char *kind,const char *snapshot) {
    g_free(encoded);
    return source;
 }
-static gchar *patchbay_script_import(const char *kind,const char *source) {
+gchar *rr_gtk_patchbay_script_import(const char *kind,const char *source) {
    if(!kind || !source || strlen(source)>262144) { return NULL; }
    const gchar *prefix="// RustyRig patchbay snapshot v1; data is base64, never evaluated.\n";
    if(!g_str_has_prefix(source,prefix)) { return NULL; }
@@ -2788,7 +2788,7 @@ static gchar *patchbay_script_import(const char *kind,const char *source) {
    g_free(bytes);
    return decoded;
 }
-static gboolean patchbay_file_dialog(gboolean save,const char *kind,
+gboolean rr_gtk_patchbay_file_dialog(gboolean save,const char *kind,
                                      gchar **contents) {
    if(!contents) { return FALSE; }
    GtkWidget *dialog=gtk_file_chooser_dialog_new(save?"Export patchbay":"Import patchbay",
@@ -2832,8 +2832,8 @@ static void audio_export_graph(GtkButton *button,gpointer unused) {
    (void)button;(void)unused;
    if(!audio_loaded || !audio_document) { return; }
    gchar *snapshot=rr_audio_route_document_format(audio_document);
-   gchar *source=patchbay_script_export("server-audio",snapshot);
-   if(source && patchbay_file_dialog(TRUE,"server-audio",&source)) {
+   gchar *source=rr_gtk_patchbay_script_export("server-audio",snapshot);
+   if(source && rr_gtk_patchbay_file_dialog(TRUE,"server-audio",&source)) {
       gtk_label_set_text(GTK_LABEL(audio_status),"Server PCM graph exported with block positions.");
    }
    else if(!source) {
@@ -2846,8 +2846,8 @@ static void audio_import_graph(GtkButton *button,gpointer unused) {
    if(!audio_loaded || !audio_editable || !audio_document ||
       g_strcmp0(audio_profile,selected())) { return; }
    gchar *source=NULL;
-   if(!patchbay_file_dialog(FALSE,"server-audio",&source)) { return; }
-   gchar *snapshot=patchbay_script_import("server-audio",source);
+   if(!rr_gtk_patchbay_file_dialog(FALSE,"server-audio",&source)) { return; }
+   gchar *snapshot=rr_gtk_patchbay_script_import("server-audio",source);
    g_free(source);
    if(!snapshot) {
       gtk_label_set_text(GTK_LABEL(audio_status),"Invalid RustyScript PCM snapshot.");
@@ -2874,8 +2874,8 @@ static void audio_import_graph(GtkButton *button,gpointer unused) {
 static void local_export_graph(GtkButton *button,gpointer unused) {
    (void)button;(void)unused;
    gchar *snapshot=rr_logic_canvas_export();
-   gchar *source=patchbay_script_export("client-control",snapshot);
-   if(source && patchbay_file_dialog(TRUE,"client-control",&source)) {
+   gchar *source=rr_gtk_patchbay_script_export("client-control",snapshot);
+   if(source && rr_gtk_patchbay_file_dialog(TRUE,"client-control",&source)) {
       set_status("Local control graph exported.");
    }
    g_free(source);g_free(snapshot);
@@ -2883,8 +2883,8 @@ static void local_export_graph(GtkButton *button,gpointer unused) {
 static void local_import_graph(GtkButton *button,gpointer unused) {
    (void)button;(void)unused;
    gchar *source=NULL;
-   if(!patchbay_file_dialog(FALSE,"client-control",&source)) { return; }
-   gchar *snapshot=patchbay_script_import("client-control",source);
+   if(!rr_gtk_patchbay_file_dialog(FALSE,"client-control",&source)) { return; }
+   gchar *snapshot=rr_gtk_patchbay_script_import("client-control",source);
    g_free(source);
    if(!snapshot || !rr_control_graph_text_validate(snapshot,NULL)) {
       set_status("Invalid local control graph; existing graph retained.");
