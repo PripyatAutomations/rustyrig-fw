@@ -125,9 +125,16 @@ static int list_devices(void) {
          "Check rtl_test -t, USB access and driver support; "
          "lsusb alone does not establish librtlsdr visibility.\n");
    }
+   unsigned listed=0;
    for(uint32_t i=0;i<count;i++) {
       char manufacturer[256]={0},product[256]={0},serial[256]={0};
-      if(rtlsdr_get_device_usb_strings(i,manufacturer,product,serial)<0) {
+      int rc=rtlsdr_get_device_usb_strings(i,manufacturer,product,serial);
+      if(rc<0 || !serial[0]) {
+         fprintf(stderr,
+            "rrsdr: device %u (%s) detected, but reading its USB serial "
+            "failed (code %d). Check USB permissions, reconnect the "
+            "dongle, and try rtl_test -t.\n",
+            i,rtlsdr_get_device_name(i),rc);
          continue;
       }
       /* Fixed tab-separated columns; strip embedded controls so USB
@@ -139,8 +146,11 @@ static int list_devices(void) {
          }
       }
       printf("%u\t%s\t%s\t%s\n",i,serial,manufacturer,product);
+      listed++;
    }
-   return 0;
+   /* A nonzero status prevents the admin UI from mistaking an unreadable
+    * USB descriptor for an empty, successfully completed inventory. */
+   return count && !listed ? 1 : 0;
 }
 int main(int argc,char **argv) {
    if(argc==2 && !strcmp(argv[1],"--list")) {
