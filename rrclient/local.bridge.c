@@ -1745,8 +1745,8 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
       , host, port, tls ? "true" : "false", start_hz,start_mode);
    if(local_rtl) {
       gchar *extra=g_strdup_printf(
-         "serial=%s\\ncenter=%" G_GUINT64_FORMAT
-         "\\nppm=%ld\\ngain-tenths=%ld\\n",
+         "serial=%s\ncenter=%" G_GUINT64_FORMAT
+         "\nppm=%ld\ngain-tenths=%ld\n",
          host,rtl_center,rtl_ppm,rtl_gain);
       char *combined=g_strconcat(text,extra,NULL);
       g_free(text);
