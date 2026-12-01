@@ -2490,10 +2490,18 @@ static gboolean audio_canvas_release(GtkWidget *widget,GdkEventButton *event,
       if(rr_gtk_graph_hit(v.nodes,v.count,x,y,15.,&hit) && hit.on_port) {
          gint from=audio_drag_source>=0?audio_drag_source:(gint)hit.node;
          gint to=audio_drag_target>=0?audio_drag_target:(gint)hit.node;
-         const gboolean picked_output=
-            v.nodes[hit.node].ports[hit.port].output;
-         const gboolean compatible_direction=audio_drag_source>=0?
-            !picked_output:picked_output;
+         const guint source_pin=audio_drag_source>=0?
+            audio_drag_source_pin:hit.port;
+         const guint target_pin=audio_drag_target>=0?
+            audio_drag_target_pin:hit.port;
+         const gboolean compatible_direction=from>=0 && to>=0 &&
+            source_pin<v.nodes[from].port_count &&
+            target_pin<v.nodes[to].port_count &&
+            rrui_patch_wire_compatible(
+               (unsigned)v.nodes[from].ports[source_pin].signal+1u,
+               v.nodes[from].ports[source_pin].output,
+               (unsigned)v.nodes[to].ports[target_pin].signal+1u,
+               v.nodes[to].ports[target_pin].output);
          if(from>=0 && to>=0 && compatible_direction) {
             gboolean accepted=FALSE;
             gboolean enable=!(event->state&GDK_CONTROL_MASK);
