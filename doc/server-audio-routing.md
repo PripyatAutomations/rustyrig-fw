@@ -244,6 +244,47 @@ A source's HQ clock must currently match the selected sink's clock
 (44.1 kHz or 48 kHz). Mixed-rate graph SRC, generic SDR sources and
 independent physical capture blocks are next stages.
 
+## Headless ALSA audio backend (initial support)
+
+For servers without a user-session PulseAudio or PipeWire daemon, use the
+GStreamer ALSA backend in the same fwdsp worker and 44.1/48 kHz server PCM
+mixer. The configuration is:
+
+```ini
+[audio]
+device-backend=alsa
+pipeline-mode=generated
+routing.use-engine=true
+
+[rig.rig0]
+audio.capture-device=default
+audio.playback-device=default
+```
+
+The equivalent flat keys are `audio.device-backend=alsa` and
+`audio.pipeline-mode=generated`. Per-rig `audio.device-backend` may
+override the global backend. `pulse` is still the default.
+
+ALSA device selectors are ALSA PCM names such as `default`, `plughw:1,0`
+or a stable card-ID alias; they are **not** PulseAudio names such as
+`alsa_input.usb-...`. The server's generated fwdsp recipe uses
+`alsasrc`/`alsasink`, maintaining native HQ RX/TX sample boundaries and
+the existing 16 kHz codec mix. Install `gstreamer1.0-alsa` (included as an
+fwdsp Debian dependency). Check `gst-inspect-1.0 alsasrc alsasink` and
+`sudo -u rustyrig aplay -l` when diagnosing access; the service account
+also needs read/write access to the selected ALSA device, usually via
+the `audio` group or a suitable udev rule.
+
+ALSA uses exclusive hardware access for `hw:` devices. Prefer
+`plughw:` or a configured ALSA `dmix`/`dsnoop` PCM for compatible
+format/rate behavior and multiple consumers. The generated ALSA path
+initially applies to *per-rig physical fwdsp capture/playback workers*.
+The server's remote Pulse card enumeration and graph-owned multichannel
+speaker blocks remain Pulse-oriented; they do not yet offer ALSA PCM
+enumeration or independent shared ALSA card ownership. Remote
+RTL-SDR PCM, which already enters the 16 kHz graph directly, does not need
+an ALSA capture device at all.
+
 ## Pulse/PipeWire device selection
 
 The client and server use the same dynamically allocated selection catalog:
