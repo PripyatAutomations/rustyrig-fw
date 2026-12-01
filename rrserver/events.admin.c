@@ -1138,10 +1138,6 @@ static void admin_backend_stage(rrconn_t *client,dict *request) {
       ws_send_error(client,"Owner privilege required to configure rig backends");
       return;
    }
-   if(!cfg_get_bool("core.dynamic-config",true)) {
-      ws_send_error(client,"Rig backends are file-managed (core.dynamic-config=false)");
-      return;
-   }
    if(whos_talking()) {
       ws_send_error(client,"Release PTT before staging backend changes");
       return;
@@ -1204,7 +1200,8 @@ static void admin_backend_stage(rrconn_t *client,dict *request) {
       }
       g_strfreev(keys);
    }
-   if(!ok || !masterdb) {
+   sqlite3 *configdb=rr_server_config_db();
+   if(!ok || !configdb) {
       ws_send_error(client,"Invalid backend options or database unavailable");
       goto backend_done;
    }
@@ -1221,11 +1218,17 @@ static void admin_backend_stage(rrconn_t *client,dict *request) {
       !strcmp(current_backend->type->name,"hamlib") &&
       current_backend->worker &&
       !g_strcmp0(previous_vfos?previous_vfos:"A B",vfos);
-   if(sqlite3_exec(masterdb,
+   if(!cfg_get_bool("core.dynamic-config",true) && !live_hamlib) {
+      ws_send_error(client,
+         "Temporary config permits live Hamlib settings only; adding rigs "
+         "or changing backend/VFO topology requires persistent configuration");
+      goto backend_done;
+   }
+   if(sqlite3_exec(configdb,
       "CREATE TABLE IF NOT EXISTS server_rig_backend_settings("
       "alias TEXT NOT NULL,key TEXT NOT NULL,value TEXT NOT NULL,"
       "PRIMARY KEY(alias,key))",NULL,NULL,NULL)!=SQLITE_OK ||
-      sqlite3_exec(masterdb,"BEGIN IMMEDIATE",NULL,NULL,NULL)!=SQLITE_OK) {
+      sqlite3_exec(configdb,"BEGIN IMMEDIATE",NULL,NULL,NULL)!=SQLITE_OK) {
       ws_send_error(client,"Cannot prepare backend configuration transaction");
       goto backend_done;
    }
@@ -1234,7 +1237,7 @@ static void admin_backend_stage(rrconn_t *client,dict *request) {
    const char *values[7]={type,vfos,device,model,baud,device,model};
    gboolean saved=TRUE;
    sqlite3_stmt *stmt=NULL;
-   if(sqlite3_prepare_v2(masterdb,
+   if(sqlite3_prepare_v2(configdb,
       "DELETE FROM server_rig_backend_settings WHERE alias=?1",
       -1,&stmt,NULL)==SQLITE_OK) {
       sqlite3_bind_text(stmt,1,alias,-1,SQLITE_TRANSIENT);
@@ -1246,7 +1249,7 @@ static void admin_backend_stage(rrconn_t *client,dict *request) {
       if(i>=5 && !is_yaesu) { continue; }
       if(i>=2 && i<=4 && !is_hamlib) { continue; }
       stmt=NULL;
-      saved=sqlite3_prepare_v2(masterdb,
+      saved=sqlite3_prepare_v2(configdb,
          "INSERT INTO server_rig_backend_settings(alias,key,value)"
          " VALUES(?1,?2,?3)",-1,&stmt,NULL)==SQLITE_OK;
       if(saved) {
@@ -1261,7 +1264,7 @@ static void admin_backend_stage(rrconn_t *client,dict *request) {
       const char *key=is_yaesu?"yaesu.baud":"hamlib.tx-enabled";
       const char *value=is_yaesu?baud:(tx?tx:"false");
       stmt=NULL;
-      saved=sqlite3_prepare_v2(masterdb,
+      saved=sqlite3_prepare_v2(configdb,
          "INSERT INTO server_rig_backend_settings(alias,key,value)"
          " VALUES(?1,?2,?3)",-1,&stmt,NULL)==SQLITE_OK;
       if(saved) {
@@ -1272,7 +1275,7 @@ static void admin_backend_stage(rrconn_t *client,dict *request) {
       }
       sqlite3_finalize(stmt);
    }
-   if(sqlite3_exec(masterdb,saved?"COMMIT":"ROLLBACK",
+   if(sqlite3_exec(configdb,saved?"COMMIT":"ROLLBACK",
                    NULL,NULL,NULL)!=SQLITE_OK) { saved=FALSE; }
    if(!saved) {
       ws_send_error(client,"Could not save backend configuration");
