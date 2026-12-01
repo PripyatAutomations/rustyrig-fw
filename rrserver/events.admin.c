@@ -1927,15 +1927,8 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
       return;
    }
    const gboolean dynamic_config=cfg_get_bool("core.dynamic-config",true);
-   if(write && !dynamic_config && !audio) {
-      ws_send_error(client,
-         "Control graph is file-managed: core.dynamic-config=false");
-      return;
-   }
-   /* File-only audio routing may be edited live, but nothing is persisted
-    * to SQLite. These edits disappear on restart or file reload. */
-   static gint64 volatile_audio_revision;
-   if(dynamic_config && (!masterdb || sqlite3_exec(masterdb,
+   sqlite3 *configdb=rr_server_config_db();
+   if(!configdb || sqlite3_exec(configdb,
       "CREATE TABLE IF NOT EXISTS server_routing_graphs("
       "name TEXT PRIMARY KEY, revision INTEGER NOT NULL,"
       "snapshot TEXT NOT NULL, updated_by TEXT NOT NULL,"
@@ -1946,10 +1939,9 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
    const char *initial=audio?rrserver_audio_routing_default():
       "[control]\nversion=2\ngates=0\nwires=0\nserial=0\n";
    sqlite3_stmt *stmt=NULL;
-   gint64 revision=!dynamic_config && audio?
-      volatile_audio_revision:0;
+   gint64 revision=0;
    gchar *existing=NULL;
-   if(dynamic_config && sqlite3_prepare_v2(masterdb,
+   if(sqlite3_prepare_v2(configdb,
       "SELECT revision,snapshot FROM server_routing_graphs WHERE name=?1",
       -1,&stmt,NULL)==SQLITE_OK) {
       sqlite3_bind_text(stmt,1,graph_name,-1,SQLITE_STATIC);
@@ -1960,7 +1952,7 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
       }
    }
    sqlite3_finalize(stmt);
-   if(!existing || !dynamic_config) {
+   if(!existing) {
       g_clear_pointer(&existing,g_free);
       if(audio) {
          existing=rrserver_audio_routing_snapshot();
@@ -1996,26 +1988,10 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
          ws_send_error(client,"Server Routing validation failed: %s",
                        audio?(audio_error[0]?audio_error:"invalid audio graph"):
                        (validation_error?validation_error:"invalid graph"));
-      } else if(!dynamic_config && audio) {
-         if(!rrserver_audio_routing_apply(data)) {
-            ws_send_error(client,"Cannot apply temporary server routing");
-         } else {
-            if(device_change && !rrserver_media_audio_reload_devices()) {
-               ws_send_error(client,
-                  "Temporary routing applied, but device reload failed");
-            }
-            revision=++volatile_audio_revision;
-            g_free(existing);
-            existing=g_strdup(data);
-            Log(LOG_AUDIT,"routing",
-                "Temporary server audio routing revision %"G_GINT64_FORMAT
-                " applied by %s (core.dynamic-config=false)",
-                revision,client->chatname);
-         }
       } else {
-         gboolean ok=sqlite3_exec(masterdb,"BEGIN IMMEDIATE",NULL,NULL,NULL)==SQLITE_OK;
+         gboolean ok=sqlite3_exec(configdb,"BEGIN IMMEDIATE",NULL,NULL,NULL)==SQLITE_OK;
          sqlite3_stmt *put=NULL;
-         if(ok && sqlite3_prepare_v2(masterdb,
+         if(ok && sqlite3_prepare_v2(configdb,
             "INSERT INTO server_routing_graphs(name,revision,snapshot,updated_by,updated_at)"
             " VALUES(?5,?1,?2,?3,strftime('%s','now'))"
             " ON CONFLICT(name) DO UPDATE SET revision=excluded.revision,"
@@ -2027,12 +2003,12 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
             sqlite3_bind_text(put,3,client->chatname,-1,SQLITE_TRANSIENT);
             sqlite3_bind_int64(put,4,revision);
             sqlite3_bind_text(put,5,graph_name,-1,SQLITE_STATIC);
-            ok=sqlite3_step(put)==SQLITE_DONE && sqlite3_changes(masterdb)==1;
+            ok=sqlite3_step(put)==SQLITE_DONE && sqlite3_changes(configdb)==1;
          } else ok=FALSE;
          sqlite3_finalize(put);
-         if(ok)ok=sqlite3_exec(masterdb,"COMMIT",NULL,NULL,NULL)==SQLITE_OK;
+         if(ok)ok=sqlite3_exec(configdb,"COMMIT",NULL,NULL,NULL)==SQLITE_OK;
          if(!ok) {
-            sqlite3_exec(masterdb,"ROLLBACK",NULL,NULL,NULL);
+            sqlite3_exec(configdb,"ROLLBACK",NULL,NULL,NULL);
             ws_send_error(client,"Server Routing save failed or revision conflict");
          } else {
             revision++;
@@ -2063,8 +2039,7 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
       char num[32];g_snprintf(num,sizeof(num),"%"G_GINT64_FORMAT,revision);
       dict_add(row,"revision",num);
       dict_add(row,"data",existing?existing:initial);
-      dict_add(row,"writable",editable && (dynamic_config || audio)?
-         "true":"false");
+      dict_add(row,"writable",editable?"true":"false");
       dict_add(row,"persistent",dynamic_config?"true":"false");
       dict_add(row,"live",audio?"true":"false");
       rrserver_admin_send(client,audio?"server-audio-routing":"server-routing","snapshot",row);
