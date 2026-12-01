@@ -11,6 +11,17 @@ The server—not the client—owns all DSP, PCM worker, routing and authorizatio
 state. Saving a graph **does not** grant PTT, change CAT permissions or permit
 an unauthorized talker to transmit.
 
+## Canvas navigation
+
+Srv Routing now uses the standard mouse gestures: left-drag empty canvas,
+middle-drag or Alt+left-drag to pan; mouse wheel to scroll vertically;
+Shift+wheel to scroll horizontally; Ctrl+wheel to zoom. Dragging a block
+moves the block, and dragging an output pin toward a compatible input
+stages a PCM cable. The right-click menus configure blocks, and
+double-clicking an editable cable disconnects it. Panning and zooming
+are local viewport state; only supported topology or position edits are
+persisted when **Apply Routing** succeeds.
+
 ## What is live
 
 There are currently **four editable edges per rig**:
