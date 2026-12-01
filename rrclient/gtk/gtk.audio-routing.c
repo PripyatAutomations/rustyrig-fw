@@ -10598,7 +10598,7 @@ static gchar *routing_layout_snapshot(void) {
    guint count=0;
    for(guint i=0;i<graph_snapshot->node_count;i++) {
       const rr_ag_view_node_t *node=&graph_snapshot->nodes[i];
-      if(!node->id || !*node->id) { continue; }
+      if(!node->id[0]) { continue; }
       routing_position_t *position=routing_position(node->id);
       if(!position || !isfinite(position->x) || !isfinite(position->y)) {
          continue;
