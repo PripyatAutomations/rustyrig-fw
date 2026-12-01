@@ -76,9 +76,29 @@ and decoded-modem PCM is never replayed when first connected. A transport
 output -> modem input -> modem output -> transport input feedback loop
 is rejected unless a future explicit loop/delay mechanism is added.
 
-Rig blocks show CAT/VFO/mode/PTT/COS controls separately from audio. Physical
-capture/playback, the 16 kHz and HQ mixers, gain stages, resamplers and
-codec endpoints appear as separate movable blocks. Supported PCM cables can
+The `rig0.backend` block now uses the shared typed rig descriptor list
+for PTT (boolean input), COS (boolean output), frequency/mode (numeric
+inputs), and configured RX/TX 16 kHz and 44.1/48 kHz PCM capability pins.
+These pins are rendered with the same signal types and direction conventions
+as client Routing. **The server control-graph executor is not yet wired to
+these pins**: GTK explicitly refuses a backend pin drag instead of saving a
+nonfunctional CAT/PTT link or bypassing TX authorization. They describe
+capabilities, not an assertion that COS telemetry is available on every
+backend. Backend-specific control wiring must be implemented and validated
+in the server control plane before any pin can actuate hardware.
+
+All per-rig nodes use the rig alias prefix, such as
+`rig0.src.audio`, `rig0.mix.rx.hq`, `rig0.mix.tx.hq`,
+`rig0.sink.audio`, `rig0.transport.rx` and
+`rig0.transport.tx`. The backend control node is
+`rig0.backend`. Shared physical sound-card sink nodes stay
+independent of individual rigs. In the server routing graph the
+`mix.tx.hq → sink.audio` cable can be connected by dragging and
+removed by Ctrl-drag or double-click. The saved
+`playback_to_device` flag controls whether the server sends HQ output
+to the per-rig fwdsp playback worker and graph-owned speaker card lanes.
+Physical capture/playback, the 16 kHz and HQ mixers, gain stages, resamplers
+and transport endpoints appear as separate movable blocks. Supported PCM cables can
 be added by dragging an output to an input, removed by Ctrl-dragging the
 same connection, or toggled with a block's right-click menu. Double-click a
 gain block to edit its level. Moving blocks preserves their positions on
