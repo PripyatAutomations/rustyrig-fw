@@ -295,6 +295,14 @@ static void *cat_task_main(void *user) {
       uint32_t size=type==RR_HAMLIB_IPC_REQUEST?
          RR_HAMLIB_IPC_RESULT_SIZE:1;
       int64_t started=monotonic_ms();
+#if defined(RR_HAMLIB_TEST_SLOW_IO)
+      /* Test-only slow CAT operation: prove PONG processing is independent
+       * of the Hamlib thread. This branch is absent from packaged workers. */
+      if(type==RR_HAMLIB_IPC_REQUEST && command[0]==RR_HAMLIB_OP_POLL) {
+         struct timespec delay={.tv_sec=1,.tv_nsec=350000000L};
+         nanosleep(&delay,NULL);
+      }
+#endif
       if(type==RR_HAMLIB_IPC_REQUEST) {
          execute_command(task->rig,task->watch,command,result);
       } else {
@@ -303,7 +311,7 @@ static void *cat_task_main(void *user) {
       }
       int64_t elapsed=monotonic_ms()-started;
       if(elapsed>1000) {
-         fprintf(stderr,"rrhamlib: slow CAT %s operation=%u VFO=%c elapsed-ms=%lld status=%u\\n",
+         fprintf(stderr,"rrhamlib: slow CAT %s operation=%u VFO=%c elapsed-ms=%lld status=%u\n",
             type==RR_HAMLIB_IPC_RELEASE?"release":"request",
             (unsigned)command[0],command[1]==0?'A':'B',
             (long long)elapsed,(unsigned)result[0]);
@@ -472,7 +480,7 @@ static int run(int fd, pid_t parent, int model, const char *device, int baud, in
          if(task_type==RR_HAMLIB_IPC_REQUEST &&
             op==RR_HAMLIB_OP_POLL && reply[0]) {
             fprintf(stderr,"rrhamlib: CAT observation failed on VFO %c; "
-               "retiring worker (PTT state UNKNOWN)\\n",
+               "retiring worker (PTT state UNKNOWN)\n",
                vfo_index==0?'A':'B');
             status=7;
             break;
