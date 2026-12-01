@@ -487,7 +487,7 @@ static gboolean resource_type_match(GtkTreeModel *model, GtkTreeIter *iter) {
       static const char *known[] = {
          "local", "local-port", "device", "attachment", "server", "cluster-health", "cluster-node",
          "site", "rig", "vfo", "room", "irc-channel", "media", "gps", "control",
-         "serial", "serial-folder", "file", "share", "bridge", "group", "rig-control", "network-service"
+         "serial", "serial-folder", "file", "share", "bridge", "group", "rig-control", "network-service", "sdr-device", "audio-card", "audio-source", "audio-sink"
       };
       gboolean known_kind = FALSE;
 
@@ -505,7 +505,7 @@ static gboolean resource_type_match(GtkTreeModel *model, GtkTreeIter *iter) {
       static const char *known[] = {
          "local", "local-port", "device", "attachment", "server",
          "site", "rig", "vfo", "room", "irc-channel", "media", "gps", "control",
-         "serial", "serial-folder", "file", "share", "bridge", "group", "network-service"
+         "serial", "serial-folder", "file", "share", "bridge", "group", "network-service", "sdr-device", "audio-card", "audio-source", "audio-sink"
       };
       gboolean known_kind = FALSE;
 
@@ -670,6 +670,14 @@ void resource_icon_cell(GtkTreeViewColumn *column, GtkCellRenderer *cell, GtkTre
    } else if (!g_strcmp0(kind, "device") || !g_strcmp0(kind, "attachment")) {
       /* Local tty endpoints are serial ports whether physical or attached PTYs. */
       icon = name && g_str_has_prefix(name, "tty") ? "network-wired-symbolic" : "drive-harddisk-symbolic";
+   } else if (!g_strcmp0(kind, "sdr-device")) {
+      icon = "network-wireless-symbolic";
+   } else if (!g_strcmp0(kind, "audio-card")) {
+      icon = "audio-card-symbolic";
+   } else if (!g_strcmp0(kind, "audio-source")) {
+      icon = "audio-input-microphone-symbolic";
+   } else if (!g_strcmp0(kind, "audio-sink")) {
+      icon = "audio-speakers-symbolic";
    } else if (!g_strcmp0(kind, "network-service")) {
       icon = "network-transmit-receive-symbolic";
    } else if (!g_strcmp0(kind, "file") || !g_strcmp0(kind, "share")) {
