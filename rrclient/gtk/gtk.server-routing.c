@@ -637,7 +637,7 @@ static gboolean audio_link_edit(guint rig_index,guint src,guint dst,
       rig->state.aux_to_playback=enable;
    } else if(dst==SB_GAIN_SERIAL && src==SB_RX_16) {
       rig->state.serial_rx=enable;
-   } else if(dst==SB_GAIN_SERIAL && src==SB_NET_RX) {
+   } else if(dst==SB_GAIN_SERIAL && src==SB_NET_TX) {
       rig->state.talkback_to_serial=enable;
    } else if(src==SB_RX_HQ && dst==SB_TX_HQ) {
       if(!view->has_rx || !view->has_tx) { return FALSE; }
