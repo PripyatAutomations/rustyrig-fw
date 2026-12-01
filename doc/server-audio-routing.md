@@ -84,6 +84,48 @@ same connection, or toggled with a block's right-click menu. Double-click a
 gain block to edit its level. Moving blocks preserves their positions on
 Save. Pin/connection validity is checked server-side independently of GTK.
 
+## Rig backend ownership and file-only operation
+
+Every rig's **control/backend** node is identified by its stable rig UUID
+and shows the actual server backend type (e.g. `internal` or `hamlib`)
+reported by the server, not guessed by the GTK client. Sound devices are
+associated with that rig through the existing authoritative per-rig
+`capture_device` and `playback_device` fields in the revisioned audio
+graph. The rig's backend block displays its effective assignments, and its
+right-click menu offers **Assign backend RX sound device** and
+**Assign backend TX sound device**. The audio capture/playback nodes display
+the owning rig alias. Those are ownership/association relationships, **not**
+electrical, serial, PCM or PTT cables; they do not authorize transmission.
+Independent graph-owned physical sinks may be shared by multiple rigs via
+their explicit per-channel PCM cables.
+
+The backend **type and backend-specific settings** (hamlib model/device,
+baud, CAT/PTT settings and the like) still come from the server's rig
+configuration file and are displayed read-only. The backend controls cannot
+yet be reconfigured or restarted from this graph. That requires a separate,
+type-validated configuration/reprovisioning API; writing a graph document
+alone would not configure a backend. Device assignment via the graph is live
+and revision checked when dynamic configuration is enabled.
+
+For operators who prefer file-based configuration, put
+`core.dynamic-config=false` in `rrserver.cfg` or the site-local include.
+This deliberately limits **server audio routing graph and physical sound-card
+selection** persistence:
+
+- Startup uses file-configured/default audio routing and hardware settings,
+  ignoring saved `server_routing_graphs` audio snapshots and
+  `server_audio_cards` overrides
+- Srv Routing remains inspectable but read-only, with admin save requests
+  refused; sound-card profile writes are also refused
+- No database migration or deletion occurs when toggling this setting;
+  existing saved values take effect again if it is changed back to `true`
+- Authentication, users, auditing and other unrelated SQLite services are
+  unaffected
+
+This is **not** yet a global prohibition on every database-backed runtime
+configuration feature. Backend-specific configuration remains file based
+regardless of this switch.
+
 ## Physical cards and remote mode selection
 
 The **Devices** button opens a server-side libpulse chooser in the same
