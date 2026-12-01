@@ -1336,26 +1336,6 @@ static bool admin_sdr_describe(const struct rr_server_sdr_config *config,
    dict_free(row);
    return false;
 }
-static bool admin_sdr_pcm_describe(const struct rr_server_sdr_config *config,
-                                  bool online,bool connected,void *userdata) {
-   rr_server_audio_modem_catalog_t *ctx=userdata;
-   if(!ctx || g_strcmp0(ctx->rig_alias,config->rig_alias)) { return false; }
-   char name[96],block_id[128];
-   g_snprintf(name,sizeof(name),"sdr.%s",config->name);
-   g_snprintf(block_id,sizeof(block_id),"sdr.%s",config->name);
-   dict *row=dict_new();
-   if(!row) { return true; }
-   dict_add(row,"id",block_id);
-   dict_add(row,"name",name);
-   dict_add(row,"rig_uuid",ctx->rig_id);
-   dict_add(row,"kind","sdr-source");
-   dict_add(row,"online",online?"true":"false");
-   dict_add(row,"pcm_output_available",connected?"true":"false");
-   dict_add(row,"ptt_authorized","false");
-   rrserver_admin_send(ctx->client,"server-audio-routing","modem",row);
-   dict_free(row);
-   return false;
-}
 static bool admin_sdr_number(const char *text,long long low,
                              long long high,long long *out) {
    if(!text || !*text) { return false; }
@@ -1936,6 +1916,26 @@ typedef struct {
    rrconn_t *client;
    const char *rig_id,*rig_alias;
 } rr_server_audio_modem_catalog_t;
+static bool admin_sdr_pcm_describe(const struct rr_server_sdr_config *config,
+                                  bool online,bool connected,void *userdata) {
+   rr_server_audio_modem_catalog_t *ctx=userdata;
+   if(!ctx || g_strcmp0(ctx->rig_alias,config->rig_alias)) { return false; }
+   char name[96],block_id[128];
+   g_snprintf(name,sizeof(name),"sdr.%s",config->name);
+   g_snprintf(block_id,sizeof(block_id),"sdr.%s",config->name);
+   dict *row=dict_new();
+   if(!row) { return true; }
+   dict_add(row,"id",block_id);
+   dict_add(row,"name",name);
+   dict_add(row,"rig_uuid",ctx->rig_id);
+   dict_add(row,"kind","sdr-source");
+   dict_add(row,"online",online?"true":"false");
+   dict_add(row,"pcm_output_available",connected?"true":"false");
+   dict_add(row,"ptt_authorized","false");
+   rrserver_admin_send(ctx->client,"server-audio-routing","modem",row);
+   dict_free(row);
+   return false;
+}
 static bool rr_server_audio_modem_describe(const char *name,
                                           const char *rig_alias,
                                           bool online,bool has_pcm_output,
