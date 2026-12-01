@@ -2559,21 +2559,12 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
       const guint index=(guint)hit.node-device_base;
       if(event->button==GDK_BUTTON_PRIMARY && !hit.on_port &&
          event->type==GDK_BUTTON_PRESS) {
-         rrui_patch_selection_t selection={0};
-         for(guint n=0;n<MIN(v.count,G_N_ELEMENTS(audio_selected_nodes));n++) {
-            if(audio_selected_nodes[n] && v.ids[n]) {
-               (void)rrui_patch_selection_set(&selection,v.ids[n],TRUE);
-            }
-         }
          const gboolean multi=(event->state&
             (GDK_CONTROL_MASK|GDK_SHIFT_MASK))!=0;
-         (void)rrui_patch_selection_click(&selection,v.ids[hit.node],
+         (void)rrui_patch_selection_index(audio_selected_nodes,
+            MIN(v.count,G_N_ELEMENTS(audio_selected_nodes)),hit.node,
             (event->state&GDK_SHIFT_MASK)!=0,
             (event->state&GDK_CONTROL_MASK)!=0);
-         for(guint n=0;n<MIN(v.count,G_N_ELEMENTS(audio_selected_nodes));n++) {
-            audio_selected_nodes[n]=v.ids[n] &&
-               rrui_patch_selection_has(&selection,v.ids[n]);
-         }
          gtk_widget_queue_draw(audio_canvas);
          if(multi) {
             server_audio_view_clear(&v);
@@ -2604,16 +2595,10 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
    if(hit.node>=audio_rigs->len*SB_COUNT) {
       if(event->button==GDK_BUTTON_PRIMARY && !hit.on_port &&
          event->type==GDK_BUTTON_PRESS) {
-         const gboolean multi=(event->state&
-            (GDK_CONTROL_MASK|GDK_SHIFT_MASK))!=0;
-         if(!multi && !audio_selected_nodes[hit.node]) {
-            memset(audio_selected_nodes,0,sizeof(audio_selected_nodes));
-         }
-         if(multi) {
-            audio_selected_nodes[hit.node]=!audio_selected_nodes[hit.node];
-         } else {
-            audio_selected_nodes[hit.node]=TRUE;
-         }
+         (void)rrui_patch_selection_index(audio_selected_nodes,
+            MIN(v.count,G_N_ELEMENTS(audio_selected_nodes)),hit.node,
+            (event->state&GDK_SHIFT_MASK)!=0,
+            (event->state&GDK_CONTROL_MASK)!=0);
          gtk_widget_queue_draw(audio_canvas);
          server_audio_view_clear(&v);
          return TRUE;
@@ -2653,26 +2638,13 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
       return FALSE;
    }
    if(!hit.on_port) {
-      /* Stable node identities and modifier semantics come from RustyUI.
-       * Keep the server's bounded rendering bitset as an adapter only. */
-      rrui_patch_selection_t selection={0};
-      const guint fixed=MIN(v.count,G_N_ELEMENTS(audio_selected_nodes));
-      for(guint n=0;n<fixed;n++) {
-         if(audio_selected_nodes[n] && v.ids[n]) {
-            rrui_patch_selection_set(&selection,v.ids[n],true);
-         }
-      }
+      /* The same RustyUI selection policy applies to all block types. */
       const gboolean multi=(event->state&
          (GDK_CONTROL_MASK|GDK_SHIFT_MASK))!=0;
-      if(v.ids[hit.node] &&
-         rrui_patch_selection_click(&selection,v.ids[hit.node],
-            (event->state&GDK_SHIFT_MASK)!=0,
-            (event->state&GDK_CONTROL_MASK)!=0)) {
-         for(guint n=0;n<fixed;n++) {
-            audio_selected_nodes[n]=v.ids[n] &&
-               rrui_patch_selection_has(&selection,v.ids[n]);
-         }
-      }
+      (void)rrui_patch_selection_index(audio_selected_nodes,
+         MIN(v.count,G_N_ELEMENTS(audio_selected_nodes)),hit.node,
+         (event->state&GDK_SHIFT_MASK)!=0,
+         (event->state&GDK_CONTROL_MASK)!=0);
       gtk_widget_queue_draw(audio_canvas);
       if(multi) {
          server_audio_view_clear(&v);
