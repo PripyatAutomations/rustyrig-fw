@@ -1,5 +1,8 @@
 rustyrig-fw (1.0.6) testing; urgency=medium
 
+  * Keep rrhamlib IPC/watchdog heartbeat servicing independent from slow
+    Hamlib CAT calls. Add serialized CAT worker, longer bounded RX-only
+    poll timeout, operation-specific diagnostics and slow-CAT regression.
   * Refresh Srv Routing and server pipeline selectors when mapped or opened,
     listing the currently authenticated RustyRig connections instead of
     retaining disconnected sessions from an initial static list. Preserve
@@ -29,7 +32,7 @@ rustyrig-fw (1.0.6) testing; urgency=medium
   * Use the existing GTK-free rr_audio_graph validator on both hosts and
     serialize the actual bootstrap graph before the first administrator save.
 
- -- Pripyat Automations <dangerousdevices@istabpeople.com>  Tue, 01 Dec 2026 08:30:00 -0500
+ -- Pripyat Automations <dangerousdevices@istabpeople.com>  Tue, 01 Dec 2026 10:09:00 -0500
 
 rustyrig-fw (1.0.5) testing; urgency=medium
 
