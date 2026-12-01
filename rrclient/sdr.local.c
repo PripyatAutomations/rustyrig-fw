@@ -224,8 +224,8 @@ bool rrclient_sdr_local_start(const char *serial,uint32_t center_hz) {
    g_strlcpy(local.serial,serial,sizeof(local.serial));
    local.center=center_hz;
    local.timer=g_timeout_add(10,local_poll,NULL);
-   Log(LOG_INFO,"sdr.local","Local rrsdr opened serial %s center %u Hz",
-       local.serial,local.center);
+   Log(LOG_INFO,"sdr.local","Local rrsdr pid=%ld opened serial %s center %u Hz",
+       (long)local.pid,local.serial,local.center);
    return true;
 }
 bool rrclient_sdr_local_slice_add(const char *name,uint32_t frequency,
