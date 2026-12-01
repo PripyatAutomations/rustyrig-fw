@@ -791,7 +791,9 @@ static void server_audio_view_build(server_audio_view_t *v) {
             v->details[n]=g_strdup("CAT / VFO / PTT / COS · no implicit TX");
          } else if(slot==SB_TX_CODEC) {
             v->details[n]=g_strdup_printf(
-               "fwdsp codec chain · decoded talkback fan-out %s",
+               "Duplex: RX PCM IN encodes to listeners; TALKER OUT decodes "
+               "remote audio for the TX mixer (PTT authorization required). "
+               "Talkback fan-out %s",
                state.talkback_to_codec?"ON":"OFF");
          } else if(slot==SB_SERIAL) {
             v->details[n]=g_strdup("16 kHz PCM IN/OUT · output may feed network mixer; no PTT");
@@ -803,7 +805,9 @@ static void server_audio_view_build(server_audio_view_t *v) {
             .selected=audio_selected_nodes[n],
             .title=slot==SB_RIG?rig->alias:spec->title,
             /* Internal UUIDs stay in v->ids; the canvas needs concise labels. */
-            .subtitle=slot==SB_RIG?"Rig controls":spec->name,
+            .subtitle=slot==SB_RIG?"Rig controls":
+                      slot==SB_TX_CODEC?"RX encode / talker decode":
+                      spec->name,
             .detail=v->details[n],
             .io=spec->io,
             .shape=RR_GTK_GRAPH_SHAPE_RECT,
@@ -854,7 +858,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
                   if(!rr_audio_route_transport_port_at(
                      endpoint,direction!=0,&port)) { continue; }
                   pins[node->port_count++]=(rr_gtk_graph_port_t){
-                     .name=port.pin_id,
+                     .name=port.output?"TALKER OUT":"RX TO NET",
                      .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
                      .output=port.output,
                      .x=port.output?145.6:14.4,
