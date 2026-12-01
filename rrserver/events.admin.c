@@ -1442,6 +1442,27 @@ static void admin_sdr_configure(rrconn_t *client,dict *request) {
    g_free(center);g_free(tune);g_free(mode);g_free(ppm);g_free(gain);
    g_key_file_unref(file);
 }
+typedef struct {
+   rrconn_t *client;
+   unsigned sent;
+} rr_sdr_catalog_reply_t;
+static bool rrserver_sdr_catalog_row(const rrserver_sdr_device_t *device,
+                                       void *userdata) {
+   rr_sdr_catalog_reply_t *reply=userdata;
+   dict *row=dict_new();
+   if(!row) { return false; }
+   char index[24];
+   g_snprintf(index,sizeof(index),"%u",device->index);
+   dict_add(row,"index",index);
+   dict_add(row,"serial",device->serial);
+   dict_add(row,"manufacturer",device->manufacturer);
+   dict_add(row,"product",device->product);
+   if(rrserver_sdr_send(reply->client,"server-sdr-devices","device",row)) {
+      reply->sent++;
+   }
+   dict_free(row);
+   return false;
+}
 /* Bound SQL parameters only: free-form request messages never become SQL. */
 /* Privileged SDR hardware operations are not chat/admin commands. */
 static void rrserver_sdr_command(rrconn_t *client,dict *request,
@@ -1480,81 +1501,36 @@ static void rrserver_sdr_command(rrconn_t *client,dict *request,
       rrserver_sdr_send(client,"server-sdr-config","end",NULL);
       return;
    }
-   if(!strcmp(action,"devices-list")) {
+   if(!strcmp(action,"devices-list") || !strcmp(action,"devices-rescan")) {
       if(!admin_actor_has_priv(client,"admin|owner|superadmin")) {
          rrserver_sdr_discovery_error(client,
             "admin/owner/superadmin privilege required");
-         ws_send_error(client,"SDR hardware inventory requires administration privilege");
          return;
       }
-      /* Read-only device enumeration; no radio is opened, no IQ capture
-       * is started, and no user-controlled shell arguments are accepted. */
-      const char *path=cfg_get("sdr.rrsdr.path");
-      if(!path || !*path || !strcmp(path,"rrsdr")) {
-         path=g_file_test("bin/rrsdr",G_FILE_TEST_IS_EXECUTABLE)?
-            "bin/rrsdr":"/usr/libexec/rustyrig/rrsdr";
-      }
-      if(strchr(path,'/') && !g_file_test(path,G_FILE_TEST_IS_EXECUTABLE)) {
-         rrserver_sdr_discovery_error(client,
-            "rrsdr executable missing on selected server");
-         ws_send_error(client,"rrsdr executable missing: %s",path);
-         return;
-      }
-      gchar list_arg[]="--list";
-      gchar *argv[]={(gchar *)path,list_arg,NULL};
-      gchar *stdout_data=NULL,*stderr_data=NULL;
-      gint status=0;
-      GError *spawn_error=NULL;
-      gboolean ok=g_spawn_sync(NULL,argv,NULL,G_SPAWN_SEARCH_PATH,NULL,
-         NULL,&stdout_data,&stderr_data,&status,&spawn_error);
-      if(!ok || !g_spawn_check_wait_status(status,NULL)) {
-         const char *reason=spawn_error?spawn_error->message:
-            stderr_data && *stderr_data?g_strstrip(stderr_data):
-            "rrsdr --list exited unsuccessfully";
-         rrserver_sdr_discovery_error(client,reason);
-         ws_send_error(client,"rrsdr device discovery unavailable: %s",
-            spawn_error?spawn_error->message:"rrsdr --list failed");
-         g_clear_error(&spawn_error);
-         g_free(stdout_data);
-         g_free(stderr_data);
-         return;
-      }
-      g_clear_error(&spawn_error);
-      g_free(stderr_data);
-      dict *begin=dict_new();
-      if(begin) {
-         rrserver_sdr_send(client,"server-sdr-devices","begin",begin);
-         dict_free(begin);
-      }
-      gchar **lines=g_strsplit(stdout_data?stdout_data:"","\n",65);
-      unsigned sent=0;
-      for(unsigned i=0;lines && lines[i] && sent<64;i++) {
-         if(!*lines[i] || strlen(lines[i])>1024) { continue; }
-         gchar **columns=g_strsplit(lines[i],"\t",4);
-         if(columns && g_strv_length(columns)==4 &&
-            *columns[1] && strlen(columns[1])<256) {
-            dict *row=dict_new();
-            if(row) {
-               dict_add(row,"index",columns[0]);
-               dict_add(row,"serial",columns[1]);
-               dict_add(row,"manufacturer",columns[2]);
-               dict_add(row,"product",columns[3]);
-               rrserver_sdr_send(client,"server-sdr-devices","device",row);
-               dict_free(row);
-               sent++;
-            }
+      char error[256]={0};
+      if(!strcmp(action,"devices-rescan")) {
+         if(!rrserver_sdr_local_devices_rescan(error,sizeof(error))) {
+            rrserver_sdr_discovery_error(client,error);
+            return;
          }
-         g_strfreev(columns);
+         rr_relay_catalog_dirty=true;
       }
-      g_strfreev(lines);
-      g_free(stdout_data);
-      dict *end=dict_new();
-      if(end) {
-         char count[24];
-         g_snprintf(count,sizeof(count),"%u",sent);
-         dict_add(end,"count",count);
-         rrserver_sdr_send(client,"server-sdr-devices","end",end);
-         dict_free(end);
+      /* Do not re-enumerate hardware on Add: both this chooser and the
+       * signed mesh use the exact same cached, server-owned USB catalog. */
+      if(!rrserver_sdr_local_devices_foreach(NULL,NULL,
+          error,sizeof(error))) {
+         rrserver_sdr_discovery_error(client,error);
+         return;
+      }
+      rr_sdr_catalog_reply_t reply={.client=client};
+      rrserver_sdr_send(client,"server-sdr-devices","begin",NULL);
+      rrserver_sdr_local_devices_foreach(rrserver_sdr_catalog_row,
+          &reply,NULL,0);
+      dict *last=dict_new();
+      if(last) {
+         dict_add_uint(last,"count",reply.sent);
+         rrserver_sdr_send(client,"server-sdr-devices","end",last);
+         dict_free(last);
       }
       return;
    }
@@ -1570,8 +1546,9 @@ static void rrserver_sdr_request(const char *event,const void *data,
       return;
    }
    const char *action=dict_get(io->message,"sdr.cmd","");
-   if(strcmp(action,"devices-list") && strcmp(action,"config-list") &&
-      strcmp(action,"configure") && strcmp(action,"remove")) {
+   if(strcmp(action,"devices-list") && strcmp(action,"devices-rescan") &&
+      strcmp(action,"config-list") && strcmp(action,"configure") &&
+      strcmp(action,"remove")) {
       ws_send_error(client,"Unsupported SDR operation");
       io->handled=io->result=true;
       return;
