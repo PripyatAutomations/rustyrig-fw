@@ -10,7 +10,7 @@ ${CC:-cc} ${CFLAGS:-} -pthread -std=gnu11 -I. -Iinc -Ibuild/${PROFILE:-radio} \
    rrserver/backend.instance.c rrserver/backend.worker.c rrserver/rig.properties.c \
    rrserver/rig.compat.c rrserver/rig.registry.c rrserver/tests/rig_media_stubs.c rrserver/cfg.rig.c \
    -L. -Wl,-rpath,"$PWD" -lrrprotocol -lrustyaxe \
-   $(pkg-config --libs glib-2.0) ${LDFLAGS:-} \
+   $(pkg-config --libs glib-2.0 sqlite3) ${LDFLAGS:-} \
    -o "$work/multirig"
 LD_LIBRARY_PATH="$PWD${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
    "$work/multirig"
