@@ -90,6 +90,7 @@ static void live_per_rig_routes(void) {
    g_free(defaults);
    rr_audio_route_rig_t *rig=rr_audio_route_document_ensure(doc,first);
    assert(rig);
+   rig->capture_channel=2; /* right channel of shared stereo capture */
    rig->state.capture_to_rx=false;
    rig->state.remote_rx=false;
    rig->state.serial_rx=true;
@@ -148,6 +149,9 @@ static void live_per_rig_routes(void) {
    assert(rrserver_audio_routing_needs_engine(text));
    assert(parsed->rigs[0].placed[0] && parsed->rigs[0].x[0]==271.5);
    assert(!strcmp(parsed->rigs[0].capture_device,"alsa_input.rig0"));
+   assert(parsed->rigs[0].capture_channel==2);
+   assert(strstr(text,"capture_channel=1"));
+   assert(rrserver_audio_routing_capture_channel(first)==-1);
    assert(!strcmp(parsed->rigs[0].playback_device,"alsa_output.rig0"));
    assert(parsed->rigs[0].playback_channels==6 &&
           parsed->rigs[0].playback_left_channel==4 &&
@@ -160,7 +164,19 @@ static void live_per_rig_routes(void) {
           parsed->sink_edges[1].sink_channel==5);
    assert(rrserver_audio_routing_devices_changed(text));
    assert(rrserver_audio_routing_apply(text));
+   assert(rrserver_audio_routing_capture_channel(first)==1);
    assert(!rrserver_audio_routing_devices_changed(text));
+   parsed->rigs[0].capture_channel=1;
+   char *left_capture=rr_audio_route_document_format(parsed);
+   assert(left_capture && rrserver_audio_routing_devices_changed(left_capture));
+   g_free(left_capture);
+   parsed->rigs[0].capture_channel=2;
+   parsed->rigs[0].capture_channel=3;
+   assert(rr_audio_route_document_format(parsed)==NULL);
+   parsed->rigs[0].capture_channel=2;
+   char *invalid_capture=g_strconcat(text,"capture_channel=2\n",NULL);
+   assert(!rr_audio_route_document_parse(invalid_capture,parsed,error,sizeof(error)));
+   g_free(invalid_capture);
    unsigned channels=0,left=0,right=0;
    assert(rrserver_audio_routing_playback_layout(first,&channels,&left,&right));
    assert(channels==6 && left==4 && right==5);
