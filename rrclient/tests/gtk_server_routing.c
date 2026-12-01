@@ -362,17 +362,18 @@ int main(void) {
    assert(!strcmp(view.nodes[SB_CAPTURE].title,"rig0.src.audio"));
    assert(!strcmp(view.nodes[SB_PLAYBACK].title,"rig0.sink.audio"));
    assert(!strcmp(view.nodes[SB_RIG].title,"rig0.backend"));
-   assert(view.nodes[SB_RIG].port_count==8);
+   assert(view.nodes[SB_RIG].port_count==
+          rr_audio_route_rig_control_port_count());
    assert(!strcmp(view.nodes[SB_RIG].ports[0].name,"PTT"));
    assert(!strcmp(view.nodes[SB_RIG].ports[1].name,"COS"));
    assert(view.nodes[SB_RIG].ports[0].signal==
           RR_GTK_GRAPH_SIGNAL_BOOLEAN);
    assert(view.nodes[SB_RIG].ports[1].output);
    assert(!view.nodes[SB_RIG].ports[0].output);
-   assert(view.nodes[SB_RIG].ports[4].signal==
-          RR_GTK_GRAPH_SIGNAL_AUDIO);
-   assert(view.nodes[SB_RIG].ports[6].signal==
-          RR_GTK_GRAPH_SIGNAL_AUDIO);
+   assert(!strcmp(view.nodes[SB_RIG].ports[2].name,"FREQ"));
+   assert(!strcmp(view.nodes[SB_RIG].ports[3].name,"MODE"));
+   assert(view.nodes[SB_RIG].ports[2].signal==
+          RR_GTK_GRAPH_SIGNAL_NUMBER);
    const rr_gtk_graph_node_t *modem=&view.nodes[SB_SERIAL];
    assert(modem->port_count==2);
    assert(!strcmp(modem->ports[0].name,"PCM_IN"));
