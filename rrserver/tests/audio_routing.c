@@ -152,6 +152,20 @@ static void live_per_rig_routes(void) {
    assert(parsed->rigs[0].state.talkback_to_serial);
    assert(parsed->rigs[0].state.capture_monitor);
    assert(parsed->rigs[0].state.aux_to_playback);
+   assert(parsed->defaults.playback_to_device);
+   assert(parsed->rigs[0].state.playback_to_device);
+   assert(strstr(text,"playback_to_device=true"));
+   parsed->rigs[0].state.playback_to_device=false;
+   char *disconnected=rr_audio_route_document_format(parsed);
+   assert(disconnected && strstr(disconnected,"playback_to_device=false"));
+   rr_audio_route_document_t *disconnected_doc=
+      g_new0(rr_audio_route_document_t,1);
+   assert(rr_audio_route_document_parse(disconnected,disconnected_doc,
+                                        error,sizeof(error)));
+   assert(!disconnected_doc->rigs[0].state.playback_to_device);
+   g_free(disconnected_doc);
+   g_free(disconnected);
+   parsed->rigs[0].state.playback_to_device=true;
    assert(parsed->modem_count==1);
    assert(!strcmp(parsed->modems[0].name,"test-fwdsp"));
    assert(!parsed->modems[0].network && parsed->modems[0].playback);
