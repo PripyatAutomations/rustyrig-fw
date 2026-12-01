@@ -1,12 +1,17 @@
 install-build-deps: rrserver-deps audit-deps
 FAKEROOT=$(shell which fakeroot)
 
-# dpkg-buildpackage does not inherit GNU make's jobserver automatically.
-# Forward the outer `make -jN` count so package builds do not become serial.
-DEB_JOBS := $(patsubst -j%,%,$(filter -j%,$(MAKEFLAGS)))
-
-ifeq ($(strip $(DEB_JOBS)),)
-DEB_JOBS := $(shell nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
+# dpkg-buildpackage starts its own make process and cannot borrow this
+# invocation's jobserver. Propagate explicit -jN; otherwise use available CPUs.
+# DEB_BUILD_JOBS overrides both (also respected by tools/update-and-mkdeb.sh).
+DEB_CPU_JOBS := $(shell nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
+DEB_PARENT_JOBS := $(patsubst -j%,%,$(filter -j%,$(MAKEFLAGS)))
+DEB_JOBS := $(or $(DEB_BUILD_JOBS),$(DEB_PARENT_JOBS),$(DEB_CPU_JOBS))
+ifeq ($(DEB_JOBS),auto)
+DEB_JOBS := $(DEB_CPU_JOBS)
+endif
+ifeq ($(shell printf '%s' '$(DEB_JOBS)' | grep -Eq '^[1-9][0-9]*$' && echo valid),)
+$(error Invalid build job count '$(DEB_JOBS)'; use DEB_BUILD_JOBS=N or make -jN deb)
 endif
 
 indent:
