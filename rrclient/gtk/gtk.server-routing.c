@@ -1332,13 +1332,15 @@ static void server_audio_view_build(server_audio_view_t *v) {
          *node=(rr_gtk_graph_node_t){
             .x=x,.y=y,
             .selected=audio_selected_nodes[n],
-            .title=v->ids[n],
-            /* Internal UUIDs stay in v->ids; the canvas needs concise labels. */
+            .title=slot==SB_RIG?"Rig backend":v->ids[n],
+            /* UUID stays in v->ids/details for tooltips, not as pin text. */
             .subtitle=slot==SB_RIG?rig->backend_type:
                       slot==SB_NET_RX?"server → listeners":
                       slot==SB_NET_TX?"authorized talker → rig":
                       spec->name,
-            .detail=v->details[n],
+            /* Dense control pins reserve rows 55-100 for their labels.
+             * Full backend/device metadata remains in the tooltip. */
+            .detail=slot==SB_RIG?NULL:v->details[n],
             .io=spec->io,
             .shape=RR_GTK_GRAPH_SHAPE_RECT,
             .fwdsp=slot==SB_NET_RX || slot==SB_NET_TX ||
@@ -1364,6 +1366,9 @@ static void server_audio_view_build(server_audio_view_t *v) {
                if(!rr_audio_route_rig_port_at_rate(rig->id,p,
                   rig->has_rx,rig->has_tx,rig->hq_rate,&desc)) { continue; }
                const guint ordinal=desc.output?output++:input++;
+               /* The backend is a rectangle, not a rounded capsule:
+                * draw and hit-test sockets at its actual walls.
+                * Keep the title/subtitle above the pin-label rows. */
                pins[node->port_count++]=(rr_gtk_graph_port_t){
                   .name=desc.pin_id,
                   .signal=desc.signal==RR_AUDIO_ROUTE_PORT_BOOLEAN?
@@ -1371,8 +1376,8 @@ static void server_audio_view_build(server_audio_view_t *v) {
                      desc.signal==RR_AUDIO_ROUTE_PORT_PCM?
                         RR_GTK_GRAPH_SIGNAL_AUDIO:RR_GTK_GRAPH_SIGNAL_NUMBER,
                   .output=desc.output,
-                  .x=desc.output?145.6:14.4,
-                  .y=19.+ordinal*15.
+                  .x=desc.output?RR_GTK_GRAPH_NODE_W:0.,
+                  .y=desc.output?68.+ordinal*24.:55.+ordinal*22.
                };
             }
          } else if(slot==SB_TX_HQ) {
