@@ -1601,6 +1601,11 @@ static bool rr_server_audio_rig_describe(rr_server_rig_t *radio,void *userdata) 
    dict_add(item,"id",id);
    dict_add(item,"alias",alias);
    dict_add(item,"kind","rig");
+   const rr_backend_t *backend=rr_server_rig_backend(radio);
+   const char *backend_type=backend && backend->type &&
+      backend->type->name?backend->type->name:"unknown";
+   dict_add(item,"backend_type",backend_type);
+   dict_add(item,"backend_id",alias);
    dict_add(item,"rx_configured",rx?"true":"false");
    dict_add(item,"tx_configured",tx?"true":"false");
    char rate_text[16];
