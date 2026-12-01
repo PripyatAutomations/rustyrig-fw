@@ -1208,6 +1208,19 @@ static void admin_backend_stage(rrconn_t *client,dict *request) {
       ws_send_error(client,"Invalid backend options or database unavailable");
       goto backend_done;
    }
+   /* Reconfigure only an existing, unchanged Hamlib instance with identical
+    * VFO topology. New rigs, type swaps and VFO changes need registry
+    * reprovisioning and remain restart-applied for now. */
+   rr_server_rig_t *current_rig=rig.rigs?
+      rr_rig_registry_find_alias(rig.rigs,alias):NULL;
+   rr_backend_t *current_backend=current_rig?
+      rr_server_rig_backend(current_rig):NULL;
+   const char *previous_vfos=rr_rig_config_get(alias,"vfos");
+   gboolean live_hamlib=is_hamlib && !strcmp(type,"hamlib") &&
+      current_backend && current_backend->type &&
+      !strcmp(current_backend->type->name,"hamlib") &&
+      current_backend->worker &&
+      !g_strcmp0(previous_vfos?previous_vfos:"A B",vfos);
    if(sqlite3_exec(masterdb,
       "CREATE TABLE IF NOT EXISTS server_rig_backend_settings("
       "alias TEXT NOT NULL,key TEXT NOT NULL,value TEXT NOT NULL,"
@@ -1264,15 +1277,21 @@ static void admin_backend_stage(rrconn_t *client,dict *request) {
    if(!saved) {
       ws_send_error(client,"Could not save backend configuration");
    } else {
+      /* The worker's physical key-up path is serialized by its shutdown.
+       * Do not start a replacement while any talker is active. */
+      gboolean restarted=live_hamlib && !whos_talking() &&
+         rr_backend_restart_hamlib(alias);
       dict *reply=dict_new();
       if(reply) {
          dict_add(reply,"alias",alias);
          dict_add(reply,"type",type);
-         dict_add(reply,"restart_required","true");
+         dict_add(reply,"restart_required",restarted?"false":"true");
+         dict_add(reply,"worker_restarted",restarted?"true":"false");
          rrserver_admin_send(client,"server-audio-routing","backend-staged",reply);
          dict_free(reply);
       }
-      char *audit=g_strdup_printf("rig=%s backend=%s restart-required",alias,type);
+      char *audit=g_strdup_printf("rig=%s backend=%s %s",alias,type,
+         restarted?"hamlib-worker-restarted":"server-restart-required");
       if(audit) {
          db_add_audit_event(masterdb,client->chatname,
                             "rig.backend.stage",audit);
