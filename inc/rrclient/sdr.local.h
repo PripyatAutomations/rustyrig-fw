@@ -10,6 +10,9 @@ bool rrclient_sdr_local_start(const char *serial,uint32_t center_hz);
 bool rrclient_sdr_local_slice_add(const char *name,uint32_t tune_hz,
                                    const char *mode);
 bool rrclient_sdr_local_slice_remove(const char *name);
+/* Feed a validated VFO Hz control value to an independent live DDC slice. */
+bool rrclient_sdr_local_slice_tune(const char *name,uint32_t tune_hz,
+                                   const char *mode);
 bool rrclient_sdr_local_open(const char *serial,uint32_t center_hz,
                              uint32_t tune_hz,const char *mode);
 void rrclient_sdr_local_stop(void);
