@@ -144,8 +144,8 @@ static const server_block_spec_t server_specs[SB_COUNT]={
    {"mix.rx.16","RX 16k mixer",610.,25.,RR_GTK_GRAPH_IO_BOTH},
    {"gain.codec","Network RX gain",800.,25.,RR_GTK_GRAPH_IO_BOTH},
    {"transport.rx","Network RX",990.,25.,RR_GTK_GRAPH_IO_SINK},
-   {"gain.modem","Modem gain",800.,168.,RR_GTK_GRAPH_IO_BOTH},
-   {"modem.audio","Modem audio",990.,168.,RR_GTK_GRAPH_IO_BOTH},
+   {"gain.modem","Modem gain",420.,168.,RR_GTK_GRAPH_IO_BOTH},
+   {"modem.audio","Modem audio",610.,168.,RR_GTK_GRAPH_IO_BOTH},
    {"transport.tx","Network TX",40.,430.,RR_GTK_GRAPH_IO_SOURCE},
    {"mix.tx.16","TX 16k mixer",230.,430.,RR_GTK_GRAPH_IO_BOTH},
    {"src.tx","TX 16k → HQ SRC",420.,430.,RR_GTK_GRAPH_IO_BOTH},
@@ -752,10 +752,9 @@ static void server_audio_view_build(server_audio_view_t *v) {
                v->ids[n]=g_strdup(endpoint);
             }
          } else if(slot==SB_NET_RX || slot==SB_NET_TX) {
-            char endpoint[128];
-            if(rr_audio_route_transport_id(rig->id,endpoint,sizeof(endpoint))) {
-               v->ids[n]=g_strdup(endpoint);
-            }
+            /* Logical graph endpoint IDs intentionally differ: one fwdsp
+             * transport implementation supplies separate RX and TX ports. */
+            v->ids[n]=g_strdup_printf("%s.%s",rig->id,spec->name);
          } else {
             v->ids[n]=g_strdup_printf("%s.%s",rig->id,spec->name);
          }
@@ -1053,7 +1052,7 @@ static void audio_gain_dialog(guint rig_index,guint slot) {
    guint value=slot==SB_GAIN_CODEC?state.remote_gain_percent:
                                    state.serial_gain_percent;
    GtkWidget *dialog=gtk_dialog_new_with_buttons(
-      slot==SB_GAIN_CODEC?"Remote RX gain":"Serial RX gain",NULL,
+      slot==SB_GAIN_CODEC?"Remote RX gain":"Modem gain",NULL,
       GTK_DIALOG_MODAL,"_Cancel",GTK_RESPONSE_CANCEL,
       "_Apply",GTK_RESPONSE_ACCEPT,NULL);
    GtkWidget *scale=gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL,0,200,5);
@@ -1442,7 +1441,7 @@ static void audio_block_menu(GdkEventButton *event,guint rig_index,guint slot) {
    guint src=SB_COUNT;
    if(slot==SB_RX_HQ) { src=SB_CAPTURE; }
    else if(slot==SB_GAIN_CODEC || slot==SB_GAIN_SERIAL) { src=SB_RX_16; }
-   else if(slot==SB_TX_16) { src=SB_NET_RX; }
+   else if(slot==SB_TX_16) { src=SB_NET_TX; }
    else if(slot==SB_TX_HQ) { src=SB_RX_HQ; }
    if(src<SB_COUNT) {
       const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,rig_index);
@@ -1486,15 +1485,15 @@ static void audio_block_menu(GdkEventButton *event,guint rig_index,guint slot) {
       rr_audio_route_state_t state=audio_rig_state(view->id);
       GtkWidget *item=gtk_menu_item_new_with_label(
          state.talkback_to_serial?
-         "Disconnect transport audio → virtual modem":
-         "Connect transport audio → virtual modem");
+         "Disconnect network TX PCM → modem":
+         "Connect network TX PCM → modem");
       audio_menu_item_data(item,rig_index,slot);
-      g_object_set_data(G_OBJECT(item),"src",GUINT_TO_POINTER(SB_NET_RX+1));
+      g_object_set_data(G_OBJECT(item),"src",GUINT_TO_POINTER(SB_NET_TX+1));
       g_object_set_data(G_OBJECT(item),"dst",GUINT_TO_POINTER(SB_GAIN_SERIAL+1));
       g_signal_connect(item,"activate",G_CALLBACK(audio_menu_toggle),NULL);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
    }
-   if(slot==SB_NET_RX) {
+   if(slot==SB_NET_TX) {
       const rr_server_audio_rig_view_t *view=g_ptr_array_index(audio_rigs,rig_index);
       rr_audio_route_state_t state=audio_rig_state(view->id);
       GtkWidget *item=gtk_menu_item_new_with_label(
