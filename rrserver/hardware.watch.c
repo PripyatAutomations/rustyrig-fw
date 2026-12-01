@@ -334,8 +334,34 @@ void rrserver_hardware_watch_init(void) {
 #endif
    audio_reconnect_at=g_get_monotonic_time();
    alsa_dirty=TRUE;
-   usb_scan_due=g_get_monotonic_time();
+   /* sdr.local has already enumerated at startup. Do not run it again. */
+   usb_scan_due=0;
    audio_scan_due=g_get_monotonic_time();
+}
+#ifdef __linux__
+/* The common RTL2832U/RTL2838 USB IDs, including non-Realtek rebrands.
+ * Keep libusb/rrsdr authoritative: these IDs only select refresh events. */
+static bool rtl_usb_device(const struct udev_device *device) {
+   const char *vid=udev_device_get_sysattr_value((struct udev_device *)device,"idVendor");
+   const char *pid=udev_device_get_sysattr_value((struct udev_device *)device,"idProduct");
+   if(!vid) { vid=udev_device_get_property_value((struct udev_device *)device,"ID_VENDOR_ID"); }
+   if(!pid) { pid=udev_device_get_property_value((struct udev_device *)device,"ID_MODEL_ID"); }
+   if(!vid || !pid) { return false; }
+   return (!g_ascii_strcasecmp(vid,"0bda") &&
+              (!g_ascii_strcasecmp(pid,"2838") ||
+               !g_ascii_strcasecmp(pid,"2832") ||
+               !g_ascii_strcasecmp(pid,"2830"))) ||
+          (!g_ascii_strcasecmp(vid,"1d19") &&
+               !g_ascii_strcasecmp(pid,"1101")) ||
+          (!g_ascii_strcasecmp(vid,"1b80") &&
+               !g_ascii_strcasecmp(pid,"d393"));
+}
+#endif
+static bool sdr_watch_count_row(const rrserver_sdr_device_t *device,
+                                 void *user) {
+   (void)device;
+   ++*(unsigned *)user;
+   return false;
 }
 static void usb_events(void) {
 #ifdef __linux__
@@ -356,7 +382,16 @@ static void usb_events(void) {
           !strcmp(action,"unbind"));
       if(changed && subsystem && !strcmp(subsystem,"usb") &&
          devtype && !strcmp(devtype,"usb_device")) {
-         usb_scan_due=g_get_monotonic_time()+450000;
+         /* A removal may lose its sysattrs before userspace observes it.
+          * Rescan removals when we previously had an RTL-SDR in inventory. */
+         bool relevant=rtl_usb_device(device);
+         if(!relevant && !strcmp(action,"remove")) {
+            unsigned count=0;
+            rrserver_sdr_local_devices_foreach(sdr_watch_count_row,
+               &count,NULL,0);
+            relevant=count>0;
+         }
+         if(relevant) { usb_scan_due=g_get_monotonic_time()+450000; }
          alsa_dirty=TRUE;
       } else if(changed && subsystem && !strcmp(subsystem,"sound")) {
          audio_scan_due=g_get_monotonic_time()+450000;
@@ -383,11 +418,16 @@ void rrserver_hardware_watch_poll(void) {
    usb_events();
    gint64 now=g_get_monotonic_time();
    static gint64 fallback_at;
-   /* Reconcile periodically even when libudev monitoring is healthy:
-    * service restarts and lost events must not strand the hardware catalog. */
+   /* ALSA refresh remains periodic; SDR needs startup/hotplug/manual
+    * scans only while the monitor is healthy. Without it, reconcile once
+    * per minute as a fallback for missed USB devices. */
    if(now>=fallback_at) {
-      fallback_at=now+30*G_USEC_PER_SEC;
+      fallback_at=now+60*G_USEC_PER_SEC;
+#ifdef __linux__
+      if(!device_monitor) { usb_scan_due=now; }
+#else
       usb_scan_due=now;
+#endif
       audio_scan_due=now;
       alsa_dirty=TRUE;
    }
@@ -403,10 +443,6 @@ void rrserver_hardware_watch_poll(void) {
       if(rrserver_sdr_local_devices_rescan(error,sizeof(error))) {
          char *after=sdr_watch_fingerprint();
          if(g_strcmp0(before,after)) {
-            unsigned count=0;
-            for(const char *p=after;*p;p++) { if(*p=='\n') { count++; } }
-            Log(LOG_INFO,"hardware.watch",
-               "RTL-SDR inventory changed: %u device(s) available",count);
             hardware_notify("sdr");
          }
          g_free(after);
