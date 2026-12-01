@@ -2017,8 +2017,8 @@ static bool admin_sdr_pcm_describe(const struct rr_server_sdr_config *config,
    rr_server_audio_modem_catalog_t *ctx=userdata;
    if(!ctx || g_strcmp0(ctx->rig_alias,config->rig_alias)) { return false; }
    char name[96],block_id[128];
-   g_snprintf(name,sizeof(name),"sdr.%s",config->name);
-   g_snprintf(block_id,sizeof(block_id),"sdr.%s",config->name);
+   g_snprintf(name,sizeof(name),"%s.slice0",config->name);
+   g_snprintf(block_id,sizeof(block_id),"%s.slice0",config->name);
    dict *row=dict_new();
    if(!row) { return true; }
    dict_add(row,"id",block_id);
