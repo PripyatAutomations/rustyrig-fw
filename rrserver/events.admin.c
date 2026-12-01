@@ -1416,6 +1416,26 @@ static void admin_access_requests(rrconn_t *client, dict *request) {
       admin_backend_stage(client,request);
       return;
    }
+   if(!strcmp(action,"sdr-remove")) {
+      if(!admin_actor_has_priv(client,"owner|superadmin")) {
+         ws_send_error(client,"Owner privilege required to remove SDR workers");
+         return;
+      }
+      const char *name=dict_get(request,"talk.data","");
+      if(!name || !rrserver_sdr_local_remove(name)) {
+         ws_send_error(client,"Cannot remove local SDR receiver %s",name?name:"");
+      } else {
+         dict *reply=dict_new();
+         if(reply) {
+            dict_add(reply,"name",name);
+            rrserver_admin_send(client,"server-sdr-config","removed",reply);
+            dict_free(reply);
+         }
+         db_add_audit_event(masterdb,client->chatname,
+                            "sdr.local.remove",name);
+      }
+      return;
+   }
    if(!strcmp(action,"sdr-configure")) {
       admin_sdr_configure(client,request);
       return;
