@@ -40,6 +40,87 @@ typedef struct {
    gboolean backend_tx_enabled;
 } rr_server_audio_rig_view_t;
 static GPtrArray *audio_rigs;
+/* The inventory comes from the selected server's rrsdr process, not from
+ * GTK's local host. Keep serials as opaque USB identities. */
+typedef struct {
+   char serial[256],manufacturer[256],product[256];
+} server_sdr_device_t;
+static GPtrArray *audio_sdr_devices;
+static void audio_sdr_discover(GtkButton *button,gpointer user) {
+   (void)button;(void)user;
+   if(!audio_loaded || !*audio_profile) { return; }
+   if(audio_sdr_devices) { g_ptr_array_set_size(audio_sdr_devices,0); }
+   else { audio_sdr_devices=g_ptr_array_new_with_free_func(g_free); }
+   if(!gtk_admin_command_event(audio_status,audio_profile,
+      "sdr-devices-list","",NULL,NULL)) {
+      gtk_label_set_text(GTK_LABEL(audio_status),
+         "Could not request RTL-SDR discovery from the selected server.");
+   } else {
+      gtk_label_set_text(GTK_LABEL(audio_status),
+         "Enumerating RTL-SDR devices on the selected server…");
+   }
+}
+static gboolean audio_sdr_inventory(const char *action,dict *row,
+                                    const char *profile) {
+   if(g_strcmp0(profile,audio_profile) ||
+      g_strcmp0(selected(),audio_profile)) { return TRUE; }
+   if(!g_strcmp0(action,"begin")) {
+      if(!audio_sdr_devices) {
+         audio_sdr_devices=g_ptr_array_new_with_free_func(g_free);
+      } else { g_ptr_array_set_size(audio_sdr_devices,0); }
+      return TRUE;
+   }
+   if(!g_strcmp0(action,"device") && row) {
+      if(!audio_sdr_devices || audio_sdr_devices->len>=64) { return TRUE; }
+      const char *serial=dict_get(row,"serial","");
+      if(!*serial || strlen(serial)>=256) { return TRUE; }
+      server_sdr_device_t *device=g_new0(server_sdr_device_t,1);
+      g_strlcpy(device->serial,serial,sizeof(device->serial));
+      g_strlcpy(device->manufacturer,
+         dict_get(row,"manufacturer",""),sizeof(device->manufacturer));
+      g_strlcpy(device->product,
+         dict_get(row,"product",""),sizeof(device->product));
+      g_ptr_array_add(audio_sdr_devices,device);
+      return TRUE;
+   }
+   if(!g_strcmp0(action,"end")) {
+      GtkWidget *dialog=gtk_dialog_new_with_buttons(
+         "Server RTL-SDR devices",NULL,GTK_DIALOG_MODAL,
+         "_Close",GTK_RESPONSE_CLOSE,NULL);
+      GtkWidget *box=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+      guint count=audio_sdr_devices?audio_sdr_devices->len:0;
+      GtkWidget *heading=gtk_label_new(count?
+         "Detected local RTL-SDR hardware (read-only inventory):":
+         "No local RTL-SDR devices were detected on this server.");
+      gtk_label_set_xalign(GTK_LABEL(heading),0.);
+      gtk_box_pack_start(GTK_BOX(box),heading,FALSE,FALSE,8);
+      for(guint i=0;i<count;i++) {
+         const server_sdr_device_t *device=
+            g_ptr_array_index(audio_sdr_devices,i);
+         gchar *description=g_strdup_printf("%s — %s — Serial: %s",
+            device->manufacturer,device->product,device->serial);
+         GtkWidget *label=gtk_label_new(description);
+         gtk_label_set_xalign(GTK_LABEL(label),0.);
+         gtk_label_set_selectable(GTK_LABEL(label),TRUE);
+         gtk_box_pack_start(GTK_BOX(box),label,FALSE,FALSE,3);
+         g_free(description);
+      }
+      GtkWidget *note=gtk_label_new(
+         "Discovery does not start capture or create a receiver. "
+         "Local rrsdr worker provisioning is the next integration step.");
+      gtk_label_set_line_wrap(GTK_LABEL(note),TRUE);
+      gtk_label_set_xalign(GTK_LABEL(note),0.);
+      gtk_box_pack_start(GTK_BOX(box),note,FALSE,FALSE,8);
+      gtk_widget_show_all(dialog);
+      gtk_dialog_run(GTK_DIALOG(dialog));
+      gtk_widget_destroy(dialog);
+      if(audio_status) {
+         gtk_label_set_text(GTK_LABEL(audio_status),
+            "RTL-SDR discovery completed on selected server.");
+      }
+   }
+   return TRUE;
+}
 typedef struct {
    char id[128],name[96],rig_uuid[64];
    gboolean online,pcm_output;
@@ -2874,6 +2955,11 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_widget_set_tooltip_text(refresh,"Reload this server's live PCM graph");
    GtkWidget *devices=gtk_button_new_with_label("Devices");
    gtk_widget_set_tooltip_text(devices,"Discover the server's Pulse/PipeWire devices");
+   GtkWidget *discover_sdr=gtk_button_new_with_label("RTL-SDRs…");
+   gtk_widget_set_tooltip_text(discover_sdr,
+      "Find RTL-SDR USB devices on the selected server (no capture started)");
+   g_signal_connect(discover_sdr,"clicked",
+      G_CALLBACK(audio_sdr_discover),NULL);
    GtkWidget *add_backend=gtk_button_new_with_label("+ Rig");
    gtk_widget_set_tooltip_text(add_backend,
       "Provision another server rig backend (applies after server restart)");
@@ -2893,6 +2979,7 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_box_pack_start(GTK_BOX(toolbar),refresh,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),devices,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),add_backend,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(toolbar),discover_sdr,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),add_sink,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),audio_save_button,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(toolbar),advanced,FALSE,FALSE,0);
@@ -3005,6 +3092,9 @@ gboolean gtk_server_routing_result(const char *table,const char *action,
    }
    if(!g_strcmp0(table,"server-pipelines")) {
       return pipeline_result(action,row,profile);
+   }
+   if(!g_strcmp0(table,"server-sdr-devices")) {
+      return audio_sdr_inventory(action,row,profile);
    }
    if(!g_strcmp0(table,"server-audio-routing")) {
       if(!g_strcmp0(action,"snapshot")) { return audio_result(row,profile); }
