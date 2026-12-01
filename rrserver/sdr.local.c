@@ -323,6 +323,35 @@ bool rrserver_sdr_local_configure(const struct rr_server_sdr_config *config,
    }
    return true;
 }
+bool rrserver_sdr_local_remove(const char *name) {
+   if(!initialized || !valid_token(name,31)) { return false; }
+   unsigned index=0;
+   while(index<worker_count && strcmp(workers[index].config.name,name)) {
+      index++;
+   }
+   if(index==worker_count) { return false; }
+   sqlite3 *db=rr_server_config_db();
+   sqlite3_stmt *stmt=NULL;
+   if(!db || sqlite3_prepare_v2(db,
+      "DELETE FROM server_sdr_receivers WHERE name=?1",
+      -1,&stmt,NULL)!=SQLITE_OK) {
+      sqlite3_finalize(stmt);
+      return false;
+   }
+   sqlite3_bind_text(stmt,1,name,-1,SQLITE_TRANSIENT);
+   bool removed=sqlite3_step(stmt)==SQLITE_DONE &&
+                sqlite3_changes(db)==1;
+   sqlite3_finalize(stmt);
+   if(!removed) { return false; }
+   stop_worker(&workers[index]);
+   if(index+1<worker_count) {
+      memmove(&workers[index],&workers[index+1],
+              (worker_count-index-1)*sizeof(workers[0]));
+   }
+   worker_count--;
+   memset(&workers[worker_count],0,sizeof(workers[0]));
+   return true;
+}
 void rrserver_sdr_local_foreach(rrserver_sdr_visit_fn visit,void *user) {
    if(!visit) { return; }
    for(unsigned i=0;i<worker_count;i++) {
