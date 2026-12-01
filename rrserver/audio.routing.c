@@ -133,9 +133,11 @@ const char *rrserver_audio_card_profile_setting(const char *key) {
 }
 bool rrserver_audio_card_set(const char *card,bool enabled,
                              const char *profile) {
+#ifdef USE_SQLITE
    if(!cfg_get_bool("core.dynamic-config",true)) {
       return false;
    }
+#endif
    if(!server_card_name_valid(card) || !server_profile_valid(profile)) {
 #ifdef USE_SQLITE
       Log(LOG_WARN,"audio.device",
