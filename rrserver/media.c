@@ -241,6 +241,7 @@ typedef struct { char uuid[64]; unsigned side; } shared_rx_lane_t;
 typedef struct {
    char device[256],worker[80];
    unsigned rate;
+   rr_pipeline_backend_t backend;
    GPtrArray *lanes;
 } shared_rx_card_t;
 static GPtrArray *shared_rx_cards;
@@ -327,10 +328,16 @@ static bool shared_rx_collect(rr_server_rig_t *radio,void *userdata) {
       override:rr_rig_config_get(alias,"audio.capture-device");
    if(!device || !*device) { device="default"; }
    const unsigned rate=server_audio_rate(radio);
+   const char *backend=rr_rig_config_get(alias,"audio.device-backend");
+   if(!backend || !*backend) { backend=cfg_get("audio.device-backend"); }
+   const rr_pipeline_backend_t backend_type=backend &&
+      !g_ascii_strcasecmp(backend,"alsa")?
+      RR_PIPELINE_BACKEND_ALSA:RR_PIPELINE_BACKEND_PULSE;
    shared_rx_card_t *card=NULL;
    for(guint i=0;i<cards->len;i++) {
       shared_rx_card_t *item=g_ptr_array_index(cards,i);
-      if(item->rate==rate && !strcmp(item->device,device)) {
+      if(item->rate==rate && item->backend==backend_type &&
+         !strcmp(item->device,device)) {
          card=item;break;
       }
    }
@@ -338,6 +345,7 @@ static bool shared_rx_collect(rr_server_rig_t *radio,void *userdata) {
       card=g_new0(shared_rx_card_t,1);
       g_strlcpy(card->device,device,sizeof(card->device));
       card->rate=rate;
+      card->backend=backend_type;
       card->lanes=g_ptr_array_new_with_free_func(g_free);
       g_ptr_array_add(cards,card);
    }
@@ -353,7 +361,7 @@ static bool shared_rx_start(void) {
    rr_rig_registry_foreach(rig.rigs,shared_rx_collect,cards);
    for(guint i=0;i<cards->len;i++) {
       shared_rx_card_t *card=g_ptr_array_index(cards,i);
-      char *id=g_strdup_printf("%s:%u",card->device,card->rate);
+      char *id=g_strdup_printf("%u:%s:%u",card->backend,card->device,card->rate);
       char *digest=g_compute_checksum_for_string(G_CHECKSUM_SHA256,id,-1);
       g_snprintf(card->worker,sizeof(card->worker),"src.graph.%.16s",
                  digest);
@@ -362,7 +370,7 @@ static bool shared_rx_start(void) {
       const rr_pipeline_recipe_t recipe={
          .endpoint=RR_PIPELINE_CAPTURE_STEREO,
          .device_rate_hz=card->rate,.pcm_rate_hz=card->rate,
-         .device=card->device
+         .device=card->device,.backend=card->backend
       };
       char *pipeline=rr_pipeline_recipe_compile(&recipe);
       const bool ok=pipeline && fwdsp_audio_capture_start_rate(
