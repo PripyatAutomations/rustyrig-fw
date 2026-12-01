@@ -949,6 +949,30 @@ static rr_audio_route_document_t *audio_document;
 static gint audio_drag_node=-1,audio_drag_source=-1,audio_drag_target=-1;
 static guint audio_drag_source_pin,audio_drag_target_pin;
 static double audio_drag_offset_x,audio_drag_offset_y;
+/* Frozen during a block drag: occupied graph bounds + small working margin. */
+static gboolean audio_drag_bounded;
+static double audio_drag_limit_x=100000.,audio_drag_limit_y=100000.;
+static void audio_drag_edge_scroll(GdkEventMotion *event) {
+   if(!audio_scroller || !audio_drag_bounded) { return; }
+   GtkAdjustment *h=gtk_scrolled_window_get_hadjustment(
+      GTK_SCROLLED_WINDOW(audio_scroller));
+   GtkAdjustment *v=gtk_scrolled_window_get_vadjustment(
+      GTK_SCROLLED_WINDOW(audio_scroller));
+   double vw=gtk_adjustment_get_page_size(h);
+   double vh=gtk_adjustment_get_page_size(v);
+   double dx=0.,dy=0.;
+   rrui_patch_edge_delta(event->x-gtk_adjustment_get_value(h),
+      event->y-gtk_adjustment_get_value(v),vw,vh,48.,18.,&dx,&dy);
+   double max_x=MAX(0.,MIN(
+      gtk_adjustment_get_upper(h)-vw,
+      (audio_drag_limit_x+RR_GTK_GRAPH_NODE_W+48.)*audio_zoom-vw));
+   double max_y=MAX(0.,MIN(
+      gtk_adjustment_get_upper(v)-vh,
+      (audio_drag_limit_y+RR_GTK_GRAPH_NODE_H+48.)*audio_zoom-vh));
+   gtk_adjustment_set_value(h,CLAMP(gtk_adjustment_get_value(h)+dx,0.,max_x));
+   gtk_adjustment_set_value(v,CLAMP(gtk_adjustment_get_value(v)+dy,0.,max_y));
+}
+
 static double audio_drag_x,audio_drag_y;
 static bool audio_dirty;
 static const rr_audio_route_rig_t *audio_override(const char *uuid) {
@@ -1173,6 +1197,10 @@ static void audio_size_canvas(void) {
             height=MAX(height,y+RR_GTK_GRAPH_NODE_H+40.);
          }
       }
+   }
+   if(audio_drag_bounded) {
+      width=MAX(width,audio_drag_limit_x+RR_GTK_GRAPH_NODE_W+48.);
+      height=MAX(height,audio_drag_limit_y+RR_GTK_GRAPH_NODE_H+48.);
    }
    gtk_widget_set_size_request(audio_canvas,
       (int)ceil(width*audio_zoom),(int)ceil(height*audio_zoom));
@@ -2425,6 +2453,27 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
    }
    rr_gtk_graph_hit_t hit;
    gboolean found=rr_gtk_graph_hit(v.nodes,v.count,x,y,13.,&hit);
+   if(found && !hit.on_port &&
+      event->button==GDK_BUTTON_PRIMARY &&
+      event->type==GDK_BUTTON_PRESS && audio_editable) {
+      double occupied_w=0.,occupied_h=0.;
+      for(guint i=0;i<v.count;i++) {
+         occupied_w=MAX(occupied_w,v.nodes[i].x+RR_GTK_GRAPH_NODE_W);
+         occupied_h=MAX(occupied_h,v.nodes[i].y+RR_GTK_GRAPH_NODE_H);
+      }
+      GtkAdjustment *h=gtk_scrolled_window_get_hadjustment(
+         GTK_SCROLLED_WINDOW(audio_scroller));
+      GtkAdjustment *vscroll=gtk_scrolled_window_get_vadjustment(
+         GTK_SCROLLED_WINDOW(audio_scroller));
+      audio_drag_limit_x=rrui_patch_drag_max(occupied_w,
+         gtk_adjustment_get_page_size(h),audio_zoom,
+         RR_GTK_GRAPH_NODE_W,220.);
+      audio_drag_limit_y=rrui_patch_drag_max(occupied_h,
+         gtk_adjustment_get_page_size(vscroll),audio_zoom,
+         RR_GTK_GRAPH_NODE_H,220.);
+      audio_drag_bounded=TRUE;
+      audio_size_canvas();
+   }
    if(!found) {
       if(event->button==GDK_BUTTON_PRIMARY &&
          !(event->state&(GDK_SHIFT_MASK|GDK_CONTROL_MASK))) {
@@ -2573,6 +2622,7 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
       return TRUE;
    }
    if(server_mark_motion(event)) { return TRUE; }
+   if(audio_drag_node>=0) { audio_drag_edge_scroll(event); }
    double x=event->x/audio_zoom,y=event->y/audio_zoom;
    if(audio_drag_node>=0 && audio_rigs) {
       guint index=(guint)audio_drag_node;
@@ -2583,8 +2633,8 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
          index-sink_base<audio_document->sink_count) {
          rr_audio_route_sink_node_t *sink=
             &audio_document->sinks[index-sink_base];
-         double px=CLAMP(x-audio_drag_offset_x,0.,100000.);
-         double py=CLAMP(y-audio_drag_offset_y,0.,100000.);
+         double px=CLAMP(x-audio_drag_offset_x,0.,audio_drag_limit_x);
+         double py=CLAMP(y-audio_drag_offset_y,0.,audio_drag_limit_y);
          rrui_patch_view_t policy={.grid=20.,
             .snap=audio_snap_enabled && !(event->state&GDK_SHIFT_MASK)};
          px=rrui_patch_snap(&policy,px);
@@ -2596,8 +2646,8 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
       } else if(rig_index<audio_rigs->len) {
          double old_x,old_y;
          audio_block_position(rig_index,slot,&old_x,&old_y);
-         double next_x=CLAMP(x-audio_drag_offset_x,0.,100000.);
-         double next_y=CLAMP(y-audio_drag_offset_y,0.,100000.);
+         double next_x=CLAMP(x-audio_drag_offset_x,0.,audio_drag_limit_x);
+         double next_y=CLAMP(y-audio_drag_offset_y,0.,audio_drag_limit_y);
          rrui_patch_view_t policy={.grid=20.,
             .snap=audio_snap_enabled};
          double dx=0.,dy=0.;
@@ -2615,8 +2665,8 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
                if(!rig) { continue; }
                double px,py;
                audio_block_position(target_rig,target_slot,&px,&py);
-               rig->x[target_slot]=CLAMP(px+dx,0.,100000.);
-               rig->y[target_slot]=CLAMP(py+dy,0.,100000.);
+               rig->x[target_slot]=CLAMP(px+dx,0.,audio_drag_limit_x);
+               rig->y[target_slot]=CLAMP(py+dy,0.,audio_drag_limit_y);
                rig->placed[target_slot]=true;
                audio_dirty=TRUE;
             }
@@ -2640,6 +2690,10 @@ static gboolean audio_canvas_release(GtkWidget *widget,GdkEventButton *event,
    }
    if(server_mark_release(event)) { return TRUE; }
    if(event->button!=GDK_BUTTON_PRIMARY) { return FALSE; }
+   if(audio_drag_bounded) {
+      audio_drag_bounded=FALSE;
+      audio_size_canvas();
+   }
    gboolean handled=audio_drag_node>=0 || audio_drag_source>=0 ||
                      audio_drag_target>=0;
    if(audio_drag_source>=0 || audio_drag_target>=0) {
