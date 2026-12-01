@@ -2315,6 +2315,7 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
          event->button==GDK_BUTTON_PRIMARY && hit.on_port &&
          v.nodes[hit.node].ports[hit.port].output && audio_editable) {
          audio_drag_source=(gint)hit.node;
+         audio_drag_source_pin=hit.port;
          audio_drag_x=x;
          audio_drag_y=y;
       } else if(audio_status) {
