@@ -1792,18 +1792,18 @@ static void websdr_request(const char *event, const void *data, size_t length, r
    }
    rr_server_io_t *io = (rr_server_io_t *) data;
 
-   if (io->handled || strcmp(dict_get(io->message, "msg.type", ""), "talk") || strcmp(dict_get(io->message, "talk.cmd", ""), "admin")) {
+   if (io->handled || strcmp(dict_get(io->message, "msg.type", ""), "bridge")) {
       return;
    }
-   const char *action = dict_get(io->message, "talk.action", "");
-   bool save = !strcmp(action, "websdr-add");
-   bool release = !strcmp(action, "websdr-disconnect");
+   const char *action = dict_get(io->message, "bridge.cmd", "");
+   bool save = !strcmp(action, "add");
+   bool release = !strcmp(action, "disconnect");
 
-   if (!save && !release && strcmp(action, "websdr-connect")) {
+   if (!save && !release && strcmp(action, "connect")) {
       return;
    }
    io->handled = io->result = true;
-   dict *request = json2dict(dict_get(io->message, "talk.data", ""));
+   dict *request = json2dict(dict_get(io->message, "bridge.data", ""));
    const char *error = "Invalid or unsupported WebSDR endpoint";
    struct bridge_child *b = NULL;
    char *host = NULL;
@@ -2194,11 +2194,9 @@ static void websdr_request(const char *event, const void *data, size_t length, r
    dict_add(result, "error", release && !*error ? "" : b ? "" : error);
    dict_add_bool(result, "disconnected", release && !*error);
    char *json = dict2json(result);
-   dict_add(reply, "msg.type", "talk");
-   dict_add(reply, "talk.cmd", "admin");
-   dict_add(reply, "talk.action", "websdr-result");
-   dict_add(reply, "talk.target", "websdr");
-   dict_add(reply, "talk.data", json);
+   dict_add(reply, "msg.type", "bridge");
+   dict_add(reply, "bridge.cmd", "result");
+   dict_add(reply, "bridge.data", json);
    size_t queued_before = client && client->native_transport ? rr_transport_queued_bytes(client->native_transport) : 0;
    bool reply_sent = ws_send_dict(NULL, client, reply, WEBSOCKET_OP_TEXT);
    size_t queued_after = client && client->native_transport ? rr_transport_queued_bytes(client->native_transport) : 0;
