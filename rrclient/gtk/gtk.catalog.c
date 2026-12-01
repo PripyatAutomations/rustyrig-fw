@@ -1366,6 +1366,14 @@ static void resource_create(void) {
       }, {
          "device", "Devices"
       }, {
+         "sdr-device", "RTL-SDR hardware"
+      }, {
+         "audio-card", "Sound cards"
+      }, {
+         "audio-source", "Audio inputs"
+      }, {
+         "audio-sink", "Audio outputs"
+      }, {
          "attachment", "Attachments"
       },
       {
