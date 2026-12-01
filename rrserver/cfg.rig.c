@@ -11,6 +11,44 @@
 
 #include <librustyaxe/core.h>
 #include <rrserver/cfg.rig.h>
+#ifdef USE_SQLITE
+#include <sqlite3.h>
+#include <rrserver/database.h>
+/* Read once, after masterdb opens. These overrides take effect when
+ * backends are constructed at startup, never halfway through an active CAT
+ * transaction. Restart is required after an admin update. */
+static GHashTable *backend_overrides;
+static bool backend_overrides_loaded;
+static void backend_overrides_load(void) {
+   if(backend_overrides_loaded || !masterdb ||
+      !cfg_get_bool("core.dynamic-config",true)) { return; }
+   backend_overrides_loaded=true;
+   backend_overrides=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
+   sqlite3_stmt *stmt=NULL;
+   if(sqlite3_prepare_v2(masterdb,
+      "SELECT alias,key,value FROM server_rig_backend_settings",
+      -1,&stmt,NULL)!=SQLITE_OK) { return; }
+   while(sqlite3_step(stmt)==SQLITE_ROW) {
+      const char *alias=(const char *)sqlite3_column_text(stmt,0);
+      const char *key=(const char *)sqlite3_column_text(stmt,1);
+      const char *value=(const char *)sqlite3_column_text(stmt,2);
+      if(!rr_rig_config_alias_valid(alias) || !key || !value) { continue; }
+      gchar *name=g_strdup_printf("%s.%s",alias,key);
+      g_hash_table_replace(backend_overrides,name,g_strdup(value));
+   }
+   sqlite3_finalize(stmt);
+}
+static const char *backend_override_get(const char *alias,const char *key) {
+   if(!rr_rig_config_alias_valid(alias) || !key ||
+      !cfg_get_bool("core.dynamic-config",true)) { return NULL; }
+   backend_overrides_load();
+   if(!backend_overrides) { return NULL; }
+   gchar *name=g_strdup_printf("%s.%s",alias,key);
+   const char *value=g_hash_table_lookup(backend_overrides,name);
+   g_free(name);
+   return value;
+}
+#endif
 
 #define RR_RIG_CONFIG_KEY_MAX 256
 
@@ -106,6 +144,10 @@ const char *rr_rig_config_get(const char *alias, const char *key) {
       return NULL;
    }
 
+#ifdef USE_SQLITE
+   const char *override=backend_override_get(alias,key);
+   if(override) { return override; }
+#endif
    return cfg_get(fullkey);
 }
 
@@ -116,6 +158,10 @@ char *rr_rig_config_get_exp(const char *alias, const char *key) {
       return NULL;
    }
 
+#ifdef USE_SQLITE
+   const char *override=backend_override_get(alias,key);
+   if(override) { return g_strdup(override); }
+#endif
    return (char *)cfg_get_exp(fullkey);
 }
 
@@ -126,6 +172,16 @@ int rr_rig_config_get_int(const char *alias, const char *key, int default_value)
       return default_value;
    }
 
+#ifdef USE_SQLITE
+   const char *override=backend_override_get(alias,key);
+   if(override) {
+      char *end=NULL;
+      long parsed=strtol(override,&end,10);
+      if(end!=override && !*end && parsed>=INT32_MIN && parsed<=INT32_MAX) {
+         return (int)parsed;
+      }
+   }
+#endif
    return cfg_get_int(fullkey, default_value);
 }
 
@@ -136,6 +192,13 @@ bool rr_rig_config_get_bool(const char *alias, const char *key, bool default_val
       return default_value;
    }
 
+#ifdef USE_SQLITE
+   const char *override=backend_override_get(alias,key);
+   if(override) {
+      if(!g_ascii_strcasecmp(override,"true")) { return true; }
+      if(!g_ascii_strcasecmp(override,"false")) { return false; }
+   }
+#endif
    return cfg_get_bool(fullkey, default_value);
 }
 
