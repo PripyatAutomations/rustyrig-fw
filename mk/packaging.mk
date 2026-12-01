@@ -10,7 +10,7 @@ DEB_JOBS := $(or $(DEB_BUILD_JOBS),$(DEB_PARENT_JOBS),$(DEB_CPU_JOBS))
 ifeq ($(DEB_JOBS),auto)
 DEB_JOBS := $(DEB_CPU_JOBS)
 endif
-ifeq ($(shell printf '%s' '$(DEB_JOBS)' | grep -Eq '^[1-9][0-9]*$' && echo valid),)
+ifeq ($(shell printf '%s' '$(DEB_JOBS)' | grep -Eqx '[1-9][0-9]*' && echo valid),)
 $(error Invalid build job count '$(DEB_JOBS)'; use DEB_BUILD_JOBS=N or make -jN deb)
 endif
 
