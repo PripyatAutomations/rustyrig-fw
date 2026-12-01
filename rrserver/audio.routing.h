@@ -19,6 +19,10 @@ bool rrserver_audio_routing_parse(const char *text,rrserver_audio_route_t *out,
 bool rrserver_audio_routing_apply(const char *text);
 rrserver_audio_route_t rrserver_audio_routing_current(void);
 rrserver_audio_route_t rrserver_audio_routing_current_rig(const char *rig_uuid);
+/* PTT authorization is external; this graph wire only inhibits key-down. */
+bool rrserver_audio_routing_ptt_allowed(const char *rig_uuid);
+/* Reject editing an active rig's PTT control path during transmission. */
+bool rrserver_audio_routing_ptt_changed(const char *snapshot);
 /* Copy the validated wiring plan into a stack value before a PCM callback
  * dispatches; fwdsp and the transport subscription loop stay unchanged. */
 bool rrserver_audio_routing_plan_rig(const char *rig_uuid,
