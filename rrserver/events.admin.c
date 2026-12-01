@@ -1778,8 +1778,12 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
       char audio_error[256]={0};
       const gboolean device_change=audio &&
          rrserver_audio_routing_devices_changed(data);
+      const gboolean ptt_change=audio &&
+         rrserver_audio_routing_ptt_changed(data);
       if(!*expect || !end || *end || errno==ERANGE || requested!=revision) {
          ws_send_error(client,"Server Routing revision changed; refresh before saving");
+      } else if(ptt_change && whos_talking()) {
+         ws_send_error(client,"PTT control wiring cannot change while a transmitter is active");
       } else if(device_change && whos_talking()) {
          ws_send_error(client,"Audio device changes are blocked during an active transmission");
       } else if(audio && !cfg_get_bool("audio.routing.use-engine",true) &&
