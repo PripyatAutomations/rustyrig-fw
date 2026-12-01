@@ -540,7 +540,9 @@ rrserver_audio_load_result_t rrserver_audio_routing_load(bool automatic) {
    int step=sqlite3_step(statement);
    rrserver_audio_load_result_t result=RR_SRV_AUDIO_ROUTE_DEFAULT;
    if(step==SQLITE_ROW) {
-      const char *value=(const char *)sqlite3_column_text(statement,0);
+      char *value=g_strdup((const char *)sqlite3_column_text(statement,0));
+      sqlite3_finalize(statement);
+      statement=NULL; /* Release the SELECT before any schema-reset UPDATE. */
       result=value && rrserver_audio_routing_apply(value)?
          RR_SRV_AUDIO_ROUTE_SAVED:RR_SRV_AUDIO_ROUTE_INVALID;
       if(result==RR_SRV_AUDIO_ROUTE_INVALID && value) {
@@ -577,6 +579,7 @@ rrserver_audio_load_result_t rrserver_audio_routing_load(bool automatic) {
             g_free(reset);
          }
       }
+      g_free(value);
    } else if(step!=SQLITE_DONE) {
       result=RR_SRV_AUDIO_ROUTE_DB_ERROR;
    }
