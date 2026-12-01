@@ -384,6 +384,28 @@ int main(void) {
       g_ptr_array_index(audio_sdr_devices,0);
    assert(!strcmp(sdr->serial,"00000042"));
    dict_free(sdr_row);
+   /* Managed worker inventory remains server-scoped as well. Do not
+    * open the modal status dialog during the headless GTK fixture. */
+   dict *sdr_managed=dict_new();
+   dict_add(sdr_managed,"name","rtl0");
+   dict_add(sdr_managed,"serial","00000042");
+   dict_add(sdr_managed,"rig_alias","rig0");
+   dict_add(sdr_managed,"center_hz","146520000");
+   dict_add(sdr_managed,"tune_hz","146520000");
+   dict_add(sdr_managed,"mode","NFM");
+   dict_add(sdr_managed,"online","true");
+   dict_add(sdr_managed,"connected","true");
+   assert(gtk_server_routing_result("server-sdr-config","begin",
+                                    NULL,"node-a"));
+   assert(gtk_server_routing_result("server-sdr-config","row",
+                                    sdr_managed,"node-b"));
+   assert(audio_sdr_status_rows && audio_sdr_status_rows->len==0);
+   assert(gtk_server_routing_result("server-sdr-config","row",
+                                    sdr_managed,"node-a"));
+   assert(audio_sdr_status_rows->len==1);
+   assert(((server_sdr_status_t *)g_ptr_array_index(
+      audio_sdr_status_rows,0))->connected);
+   dict_free(sdr_managed);
    cairo_surface_t *surface=cairo_image_surface_create(
       CAIRO_FORMAT_ARGB32,1200,580);
    cairo_t *cr=cairo_create(surface);
