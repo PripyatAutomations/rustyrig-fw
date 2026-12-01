@@ -187,6 +187,23 @@ static void live_per_rig_routes(void) {
           parsed->sink_edges[1].sink_channel==5);
    assert(rrserver_audio_routing_devices_changed(text));
    assert(rrserver_audio_routing_apply(text));
+   /* An authorized PTT edge may only inhibit TX. Disconnecting the
+    * control cable must be reflected in the running per-rig policy. */
+   assert(rrserver_audio_routing_ptt_allowed(first));
+   assert(!rrserver_audio_routing_ptt_allowed(NULL));
+   parsed->rigs[0].state.ptt_control_enabled=false;
+   char *ptt_disconnected=rr_audio_route_document_format(parsed);
+   assert(ptt_disconnected);
+   assert(rrserver_audio_routing_ptt_changed(ptt_disconnected));
+   assert(rrserver_audio_routing_apply(ptt_disconnected));
+   assert(!rrserver_audio_routing_ptt_allowed(first));
+   assert(rrserver_audio_routing_ptt_allowed(second));
+   assert(!rrserver_audio_routing_ptt_changed(ptt_disconnected));
+   parsed->rigs[0].state.ptt_control_enabled=true;
+   assert(rrserver_audio_routing_ptt_changed(text));
+   assert(rrserver_audio_routing_apply(text));
+   assert(rrserver_audio_routing_ptt_allowed(first));
+   g_free(ptt_disconnected);
    assert(rrserver_audio_routing_capture_channel(first)==1);
    assert(!rrserver_audio_routing_devices_changed(text));
    parsed->rigs[0].capture_channel=1;
