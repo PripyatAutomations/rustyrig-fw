@@ -612,7 +612,9 @@ static gboolean audio_link_on(const rr_audio_route_state_t *r,
    if(src==SB_NET_TX && dst==SB_TX_16) { return r->tx_playback; }
    if(src==SB_TX_16 && dst==SB_TX_SRC) { return TRUE; }
    if(src==SB_TX_SRC && dst==SB_TX_HQ) { return TRUE; }
-   if(src==SB_TX_HQ && dst==SB_PLAYBACK) { return TRUE; }
+   if(src==SB_TX_HQ && dst==SB_PLAYBACK) {
+      return r->playback_to_device;
+   }
    return FALSE;
 }
 static gboolean audio_link_supported(guint src,guint dst) {
@@ -621,6 +623,7 @@ static gboolean audio_link_supported(guint src,guint dst) {
       (src==SB_SERIAL &&
        (dst==SB_GAIN_CODEC || dst==SB_TX_16)) ||
       (src==SB_NET_TX && (dst==SB_TX_16 || dst==SB_GAIN_SERIAL)) ||
+      (src==SB_TX_HQ && dst==SB_PLAYBACK) ||
       (src==SB_RX_HQ && dst==SB_TX_HQ);
 }
 static gboolean audio_link_edit(guint rig_index,guint src,guint dst,
@@ -647,6 +650,9 @@ static gboolean audio_link_edit(guint rig_index,guint src,guint dst,
       rig->state.serial_rx=enable;
    } else if(dst==SB_GAIN_SERIAL && src==SB_NET_TX) {
       rig->state.talkback_to_serial=enable;
+   } else if(src==SB_TX_HQ && dst==SB_PLAYBACK) {
+      if(!view->has_tx) { return FALSE; }
+      rig->state.playback_to_device=enable;
    } else if(src==SB_RX_HQ && dst==SB_TX_HQ) {
       if(!view->has_rx || !view->has_tx) { return FALSE; }
       rig->state.capture_monitor=enable;
@@ -752,19 +758,19 @@ static void server_audio_view_build(server_audio_view_t *v) {
          double x,y;
          audio_block_position(i,slot,&x,&y);
          if(slot==SB_RIG) {
-            v->ids[n]=g_strdup(rig->id);
+            v->ids[n]=g_strdup_printf("%s.backend",rig->alias);
          } else if(slot==SB_CAPTURE || slot==SB_PLAYBACK) {
             char endpoint[128];
             if(rr_audio_route_device_id(rig->id,slot==SB_CAPTURE,
                                         endpoint,sizeof(endpoint))) {
-               v->ids[n]=g_strdup(endpoint);
+               v->ids[n]=g_strdup_printf("%s.%s",rig->alias,spec->name);
             }
          } else if(slot==SB_NET_RX || slot==SB_NET_TX) {
             /* Logical graph endpoint IDs intentionally differ: one fwdsp
              * transport implementation supplies separate RX and TX ports. */
             v->ids[n]=g_strdup_printf("%s.%s",rig->alias,spec->name);
          } else {
-            v->ids[n]=g_strdup_printf("%s.%s",rig->id,spec->name);
+            v->ids[n]=g_strdup_printf("%s.%s",rig->alias,spec->name);
          }
          if(slot==SB_GAIN_CODEC || slot==SB_GAIN_SERIAL) {
             v->details[n]=g_strdup_printf("%u%% · server mixer",
@@ -828,8 +834,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
             .x=x,.y=y,
             .selected=audio_selected_nodes[n],
             .title=slot==SB_RIG?rig->alias:
-                   (slot==SB_NET_RX || slot==SB_NET_TX)?
-                   v->ids[n]:spec->title,
+                   v->ids[n],
             /* Internal UUIDs stay in v->ids; the canvas needs concise labels. */
             .subtitle=slot==SB_RIG?rig->backend_type:
                       (slot==SB_CAPTURE || slot==SB_PLAYBACK)?
@@ -1467,6 +1472,7 @@ static void audio_block_menu(GdkEventButton *event,guint rig_index,guint slot) {
    else if(slot==SB_GAIN_CODEC || slot==SB_GAIN_SERIAL) { src=SB_RX_16; }
    else if(slot==SB_TX_16) { src=SB_NET_TX; }
    else if(slot==SB_TX_HQ) { src=SB_RX_HQ; }
+   else if(slot==SB_PLAYBACK) { src=SB_TX_HQ; }
    if(src<SB_COUNT) {
       const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,rig_index);
       rr_audio_route_state_t state=audio_rig_state(rig->id);
