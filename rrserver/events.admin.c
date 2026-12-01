@@ -1116,9 +1116,186 @@ static void handle_script_admin(rrconn_t *client, dict *request, const char *act
 
 #ifdef USE_SQLITE
 static void admin_routing_config(rrconn_t *client, dict *request, const char *action);
+/* Rig backend configuration is declarative. New instances and changed
+ * hardware parameters are constructed at next rrserver restart, never in
+ * the middle of a live PTT/CAT transaction. */
+static bool backend_stage_number(const char *value,long min,long max) {
+   if(!value || !*value) { return false; }
+   char *end=NULL;
+   errno=0;
+   long n=strtol(value,&end,10);
+   return !errno && end!=value && !*end && n>=min && n<=max;
+}
+static bool backend_stage_string(const char *value,size_t max) {
+   if(!value || !*value || strlen(value)>max) { return false; }
+   for(const unsigned char *p=(const unsigned char *)value;*p;p++) {
+      if(*p<32 || *p==127) { return false; }
+   }
+   return true;
+}
+static void admin_backend_stage(rrconn_t *client,dict *request) {
+   if(!admin_actor_has_priv(client,"owner|superadmin")) {
+      ws_send_error(client,"Owner privilege required to configure rig backends");
+      return;
+   }
+   if(!cfg_get_bool("core.dynamic-config",true)) {
+      ws_send_error(client,"Rig backends are file-managed (core.dynamic-config=false)");
+      return;
+   }
+   if(whos_talking()) {
+      ws_send_error(client,"Release PTT before staging backend changes");
+      return;
+   }
+   const char *data=dict_get(request,"talk.data","");
+   if(!data || !*data || strlen(data)>4096) {
+      ws_send_error(client,"Invalid backend configuration payload");
+      return;
+   }
+   GKeyFile *kf=g_key_file_new();
+   gboolean ok=g_key_file_load_from_data(kf,data,-1,G_KEY_FILE_NONE,NULL);
+   gchar *alias=ok?g_key_file_get_string(kf,"backend","alias",NULL):NULL;
+   gchar *type=ok?g_key_file_get_string(kf,"backend","type",NULL):NULL;
+   gchar *device=ok?g_key_file_get_string(kf,"backend","device",NULL):NULL;
+   gchar *model=ok?g_key_file_get_string(kf,"backend","model",NULL):NULL;
+   gchar *baud=ok?g_key_file_get_string(kf,"backend","baud",NULL):NULL;
+   gchar *tx=ok?g_key_file_get_string(kf,"backend","tx_enabled",NULL):NULL;
+   gchar *vfos=ok?g_key_file_get_string(kf,"backend","vfos",NULL):NULL;
+   const bool is_internal=type && !strcmp(type,"internal");
+   const bool is_hamlib=type &&
+      (!strcmp(type,"hamlib") || !strcmp(type,"hamlib-legacy"));
+   const bool is_yaesu=type && !strcmp(type,"yaesu");
+   ok=ok && rr_rig_config_alias_valid(alias) &&
+      (is_internal || is_hamlib || is_yaesu) &&
+      backend_stage_string(vfos,64);
+   if(ok) {
+      for(const char *p=vfos;*p;p++) {
+         if(!g_ascii_isalpha(*p) && *p!=' ' && *p!=',') { ok=false;break; }
+      }
+   }
+   if(ok && !is_internal) {
+      ok=backend_stage_string(device,200) &&
+         backend_stage_string(model,32) &&
+         backend_stage_number(baud,4800,115200);
+      if(ok) {
+         long speed=strtol(baud,NULL,10);
+         ok=speed==4800 || speed==9600 || speed==19200 ||
+            speed==38400 || speed==57600 || speed==115200;
+      }
+      if(ok && is_hamlib) {
+         ok=backend_stage_number(model,1,100000);
+      }
+      if(ok && is_yaesu) {
+         ok=!strcmp(model,"FT-891") || !strcmp(model,"FT-991A");
+      }
+   }
+   if(ok && tx && strcmp(tx,"true") && strcmp(tx,"false")) { ok=false; }
+   if(ok) {
+      const char *allowed[]={"alias","type","device","model","baud",
+                             "tx_enabled","vfos"};
+      gsize count=0;
+      gchar **keys=g_key_file_get_keys(kf,"backend",&count,NULL);
+      ok=keys && count<=G_N_ELEMENTS(allowed);
+      for(gsize i=0;ok && i<count;i++) {
+         bool found=false;
+         for(guint j=0;j<G_N_ELEMENTS(allowed);j++) {
+            if(!strcmp(keys[i],allowed[j])) { found=true;break; }
+         }
+         if(!found) { ok=false; }
+      }
+      g_strfreev(keys);
+   }
+   if(!ok || !masterdb) {
+      ws_send_error(client,"Invalid backend options or database unavailable");
+      goto backend_done;
+   }
+   if(sqlite3_exec(masterdb,
+      "CREATE TABLE IF NOT EXISTS server_rig_backend_settings("
+      "alias TEXT NOT NULL,key TEXT NOT NULL,value TEXT NOT NULL,"
+      "PRIMARY KEY(alias,key))",NULL,NULL,NULL)!=SQLITE_OK ||
+      sqlite3_exec(masterdb,"BEGIN IMMEDIATE",NULL,NULL,NULL)!=SQLITE_OK) {
+      ws_send_error(client,"Cannot prepare backend configuration transaction");
+      goto backend_done;
+   }
+   const char *fields[7]={"backend","vfos","hamlib.device","hamlib.model",
+                          "hamlib.baud","yaesu.device","yaesu.model"};
+   const char *values[7]={type,vfos,device,model,baud,device,model};
+   gboolean saved=TRUE;
+   sqlite3_stmt *stmt=NULL;
+   if(sqlite3_prepare_v2(masterdb,
+      "DELETE FROM server_rig_backend_settings WHERE alias=?1",
+      -1,&stmt,NULL)==SQLITE_OK) {
+      sqlite3_bind_text(stmt,1,alias,-1,SQLITE_TRANSIENT);
+      saved=sqlite3_step(stmt)==SQLITE_DONE;
+   } else { saved=FALSE; }
+   sqlite3_finalize(stmt);
+   for(guint i=0;saved && i<G_N_ELEMENTS(fields);i++) {
+      if(i>=2 && is_internal) { continue; }
+      if(i>=5 && !is_yaesu) { continue; }
+      if(i>=2 && i<=4 && !is_hamlib) { continue; }
+      stmt=NULL;
+      saved=sqlite3_prepare_v2(masterdb,
+         "INSERT INTO server_rig_backend_settings(alias,key,value)"
+         " VALUES(?1,?2,?3)",-1,&stmt,NULL)==SQLITE_OK;
+      if(saved) {
+         sqlite3_bind_text(stmt,1,alias,-1,SQLITE_TRANSIENT);
+         sqlite3_bind_text(stmt,2,fields[i],-1,SQLITE_STATIC);
+         sqlite3_bind_text(stmt,3,values[i],-1,SQLITE_TRANSIENT);
+         saved=sqlite3_step(stmt)==SQLITE_DONE;
+      }
+      sqlite3_finalize(stmt);
+   }
+   if(saved && !is_internal) {
+      const char *key=is_yaesu?"yaesu.baud":"hamlib.tx-enabled";
+      const char *value=is_yaesu?baud:(tx?tx:"false");
+      stmt=NULL;
+      saved=sqlite3_prepare_v2(masterdb,
+         "INSERT INTO server_rig_backend_settings(alias,key,value)"
+         " VALUES(?1,?2,?3)",-1,&stmt,NULL)==SQLITE_OK;
+      if(saved) {
+         sqlite3_bind_text(stmt,1,alias,-1,SQLITE_TRANSIENT);
+         sqlite3_bind_text(stmt,2,key,-1,SQLITE_STATIC);
+         sqlite3_bind_text(stmt,3,value,-1,SQLITE_TRANSIENT);
+         saved=sqlite3_step(stmt)==SQLITE_DONE;
+      }
+      sqlite3_finalize(stmt);
+   }
+   if(sqlite3_exec(masterdb,saved?"COMMIT":"ROLLBACK",
+                   NULL,NULL,NULL)!=SQLITE_OK) { saved=FALSE; }
+   if(!saved) {
+      ws_send_error(client,"Could not save backend configuration");
+   } else {
+      dict *reply=dict_new();
+      if(reply) {
+         dict_add(reply,"alias",alias);
+         dict_add(reply,"type",type);
+         dict_add(reply,"restart_required","true");
+         rrserver_admin_send(client,"server-audio-routing","backend-staged",reply);
+         dict_free(reply);
+      }
+      char *audit=g_strdup_printf("rig=%s backend=%s restart-required",alias,type);
+      if(audit) {
+         db_add_audit_event(masterdb,client->chatname,
+                            "rig.backend.stage",audit);
+         g_free(audit);
+      }
+   }
+backend_done:
+   g_free(alias);
+   g_free(type);
+   g_free(device);
+   g_free(model);
+   g_free(baud);
+   g_free(tx);
+   g_free(vfos);
+   g_key_file_unref(kf);
+}
 /* Bound SQL parameters only: free-form request messages never become SQL. */
 static void admin_access_requests(rrconn_t *client, dict *request) {
    const char *action = dict_get(request, "talk.action", "");
+   if(!strcmp(action,"rig-backend-stage")) {
+      admin_backend_stage(client,request);
+      return;
+   }
    if(!strcmp(action,"pipeline-inventory")) {
       /* The read-only worker list is visible to every authenticated client.
        * Starting, stopping or reconfiguring any pipeline remains privileged. */
