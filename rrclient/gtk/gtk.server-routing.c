@@ -1082,6 +1082,78 @@ static void audio_block_position(guint rig_index,guint slot,double *x,double *y)
       *y=server_specs[slot].y+rig_index*760.;
    }
 }
+/* SDR continuation nodes live after the physical sink nodes; map each
+ * node back to its own slice and slot without borrowing a rig identity. */
+static gboolean audio_sdr_node(guint node,guint *modem_index,guint *part) {
+   const guint rigs=audio_rigs?audio_rigs->len:0;
+   const guint modems=audio_modems?audio_modems->len:0;
+   const guint sinks=audio_document?audio_document->sink_count:0;
+   const guint base=rigs*SB_COUNT+modems+sinks;
+   if(node<base || !audio_modems) { return FALSE; }
+   guint ordinal=(node-base)/3u;
+   for(guint i=0;i<modems;i++) {
+      const rr_server_audio_modem_view_t *worker=
+         g_ptr_array_index(audio_modems,i);
+      if(!worker->is_sdr) { continue; }
+      if(ordinal--==0) {
+         if(modem_index) { *modem_index=i; }
+         if(part) { *part=1+(node-base)%3u; }
+         return TRUE;
+      }
+   }
+   return FALSE;
+}
+static gboolean audio_sdr_position(guint modem_index,unsigned part,
+                                   double *x,double *y) {
+   if(!x || !y || part>=RR_AUDIO_ROUTE_SDR_BLOCKS ||
+      !audio_modems || modem_index>=audio_modems->len) { return FALSE; }
+   const rr_server_audio_modem_view_t *worker=
+      g_ptr_array_index(audio_modems,modem_index);
+   if(!worker->is_sdr) { return FALSE; }
+   const rr_audio_route_sdr_t *saved=audio_document?
+      rr_audio_route_document_sdr(audio_document,worker->name,false):NULL;
+   if(saved && saved->placed[part]) {
+      *x=saved->x[part];*y=saved->y[part];
+      return TRUE;
+   }
+   guint order=0;
+   for(guint i=0;i<modem_index;i++) {
+      const rr_server_audio_modem_view_t *previous=
+         g_ptr_array_index(audio_modems,i);
+      if(previous->is_sdr) { order++; }
+   }
+   *x=40.+part*210.;
+   *y=800.+order*170.;
+   return TRUE;
+}
+static gboolean audio_sdr_edge_edit(guint from,guint to,gboolean enable) {
+   if(!audio_loaded || !audio_editable || !audio_document ||
+      !audio_modems) { return FALSE; }
+   const guint fixed=(audio_rigs?audio_rigs->len:0)*SB_COUNT;
+   const guint count=audio_modems->len;
+   guint modem_index=G_MAXUINT,part=0,src_part=0;
+   if(from>=fixed && from<fixed+count) {
+      modem_index=from-fixed;
+      const rr_server_audio_modem_view_t *worker=
+         g_ptr_array_index(audio_modems,modem_index);
+      if(!worker->is_sdr) { return FALSE; }
+      src_part=0;
+   } else if(audio_sdr_node(from,&modem_index,&src_part)) {
+      if(src_part>=3) { return FALSE; }
+   } else { return FALSE; }
+   guint destination_modem=G_MAXUINT;
+   if(!audio_sdr_node(to,&destination_modem,&part) ||
+      destination_modem!=modem_index || part!=src_part+1) { return FALSE; }
+   const rr_server_audio_modem_view_t *worker=
+      g_ptr_array_index(audio_modems,modem_index);
+   rr_audio_route_sdr_t *state=rr_audio_route_document_sdr(
+      audio_document,worker->name,true);
+   if(!state) { return FALSE; }
+   state->edges[src_part]=enable;
+   audio_dirty=TRUE;
+   gtk_widget_queue_draw(audio_canvas);
+   return TRUE;
+}
 static gboolean audio_modem_position(guint modem_index,double *x,double *y,
                                      guint *rig_index) {
    if(!audio_modems || modem_index>=audio_modems->len || !x || !y) {
@@ -1098,8 +1170,7 @@ static gboolean audio_modem_position(guint modem_index,double *x,double *y,
             g_ptr_array_index(audio_modems,j);
          if(previous->is_sdr) { order++; }
       }
-      *x=40.;
-      *y=800.+order*170.;
+      if(!audio_sdr_position(modem_index,0,x,y)) { return FALSE; }
       if(rig_index) { *rig_index=0; }
       return TRUE;
    }
@@ -1698,8 +1769,6 @@ static void server_audio_view_build(server_audio_view_t *v) {
       if(!receiver->is_sdr) { continue; }
       const guint from=rigs*SB_COUNT+i;
       const guint first=base+sinks+sdr_row*3u;
-      double x=0.,y=0.;
-      audio_modem_position(i,&x,&y,NULL);
       static const char *const suffixes[]={
          "rx.mix","rx.codec","transport.rx"
       };
@@ -1723,8 +1792,10 @@ static void server_audio_view_build(server_audio_view_t *v) {
                .output=TRUE,.x=145.6,.y=56.
             };
          }
+         double x=0.,y=0.;
+         audio_sdr_position(i,j+1,&x,&y);
          v->nodes[n]=(rr_gtk_graph_node_t){
-            .x=x+(j+1)*210.,.y=y,.title=v->ids[n],
+            .x=x,.y=y,.title=v->ids[n],
             .selected=audio_selected_nodes[n],
             .subtitle=labels[j],.detail=v->details[n],
             .shape=RR_GTK_GRAPH_SHAPE_RECT,
@@ -1733,10 +1804,13 @@ static void server_audio_view_build(server_audio_view_t *v) {
             .stale=!receiver->online,
             .ports=pins,.port_count=j==2?1u:2u
          };
-         v->edges[v->edge_count++]=(rr_gtk_graph_edge_t){
-            .from=j?first+j-1:from,.to=n,
-            .kind=RR_GTK_GRAPH_NORMAL
-         };
+         if(rr_audio_route_document_sdr_edge(
+              audio_document,receiver->name,j)) {
+            v->edges[v->edge_count++]=(rr_gtk_graph_edge_t){
+               .from=j?first+j-1:from,.to=n,
+               .kind=RR_GTK_GRAPH_NORMAL
+            };
+         }
       }
       sdr_row++;
    }
