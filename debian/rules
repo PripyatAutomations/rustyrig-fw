@@ -140,6 +140,7 @@ ifeq ($(RR_BUILD_CLIENT),yes)
 	install -Dm755 bin/rrclient-gtk.so debian/rustyrig-client-gtk$(MODULEDIR)/rrclient/rrclient-gtk.so
 	$(MAKE) -C gmatrix -f debian/package.mk install DEB_DESTDIR=../debian/gmatrix
 	install -Dm644 packaging/rustyrig-client.desktop debian/rustyrig-client-gtk/usr/share/applications/rustyrig-client.desktop
+	install -Dm644 packaging/rustyrig-rrr.desktop debian/rustyrig-client-gtk/usr/share/applications/rustyrig-rrr.desktop
 	install -Dm644 res/rustyrig.png debian/rustyrig-client-gtk/usr/share/icons/hicolor/48x48/apps/rustyrig.png
 endif
 	install -Dm755 bin/fwdsp debian/rustyrig-fwdsp$(LIBEXECDIR)/fwdsp
