@@ -449,6 +449,10 @@ GtkWidget *rr_connect_dialog_new(GtkWindow *parent) {
    g_signal_connect(state->close_button, "clicked", G_CALLBACK(connect_panel_button), state->canvas);
    gtk_container_add(GTK_CONTAINER(actions), state->close_button);
    gtk_box_pack_start(GTK_BOX(rr_floating_panel_body(panel)), actions, FALSE, FALSE, 2);
+   /* This is a fixed progress illustration, not scrollable document content.
+    * Ignore stale manually sized geometry from earlier connecting panels. */
+   rr_floating_panel_set_content_sized(panel);
+   rr_floating_panel_set_never_scroll(panel);
    state->timer = g_timeout_add(150, tick, state);
    state->reveal_timer = g_timeout_add(450, connect_panel_reveal, state);
 
