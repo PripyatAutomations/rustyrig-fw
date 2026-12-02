@@ -35,7 +35,7 @@ struct rr_floating_panel {
    gint dock_width, dock_height; /* -1 means size to natural contents */
    gboolean dock_forced_resizable;
    guint layout_bucket;         /* viewport-width class, not exact pixels */
-   gboolean saved_minimized, loaded_state, ever_shown, restoring_state, last_saved_valid;
+   gboolean saved_minimized, saved_hidden, loaded_state, ever_shown, restoring_state, last_saved_valid;
    rrclient_window_state_t last_saved;
    void (*on_close)(gpointer);
    gpointer close_data;
@@ -1609,14 +1609,16 @@ static void panel_state_save(RRFloatPanel *p) {
       .y = gtk_widget_get_margin_top(p->frame),
       .width = p->saved_width, .height = p->saved_height,
       .zoom = p->zoom, .opacity = p->opacity, .rolled = p->rolled,
-      .minimized = p->minimized, .pinned = p->pinned
+      .minimized = p->minimized, .pinned = p->pinned,
+      .hidden = p->explicitly_hidden
    };
 
    if (p->last_saved_valid &&
       p->last_saved.x == state.x && p->last_saved.y == state.y &&
       p->last_saved.width == state.width && p->last_saved.height == state.height &&
       p->last_saved.zoom == state.zoom && p->last_saved.opacity == state.opacity && p->last_saved.rolled == state.rolled &&
-      p->last_saved.minimized == state.minimized && p->last_saved.pinned == state.pinned) {
+      p->last_saved.minimized == state.minimized && p->last_saved.pinned == state.pinned &&
+      p->last_saved.hidden == state.hidden) {
       return;
    }
 
@@ -2507,6 +2509,7 @@ void rr_floating_panel_restore(RRFloatPanel *p) {
       return;
    }
    p->minimized = FALSE;
+   p->saved_hidden = FALSE;
    p->explicitly_hidden = FALSE;
    gtk_widget_set_no_show_all(p->frame, FALSE);
 
@@ -3310,6 +3313,8 @@ RRFloatPanel *rr_floating_panel_new(GtkOverlay *overlay, GtkNotebook *tabs, cons
       p->opacity = CLAMP(stored.opacity, 30, 100);
       p->rolled = stored.rolled;
       p->saved_minimized = stored.minimized;
+      p->saved_hidden = stored.hidden;
+      p->explicitly_hidden = stored.hidden;
       p->pinned = stored.pinned;
       panel_position_save(p, stored.x, stored.y);
       p->float_x = stored.x;
@@ -3332,6 +3337,7 @@ RRFloatPanel *rr_floating_panel_new(GtkOverlay *overlay, GtkNotebook *tabs, cons
    gtk_overlay_add_overlay(overlay, p->scrim);
    gtk_widget_hide(p->scrim);
    p->frame = gtk_frame_new(NULL);
+   gtk_widget_set_no_show_all(p->frame,p->explicitly_hidden);
    /* Chat tab destruction may destroy a dock child before its panel owner. */
    g_object_add_weak_pointer(G_OBJECT(p->frame), (gpointer *) &p->frame);
    gtk_widget_set_opacity(p->frame, p->opacity / 100.0);
@@ -3837,6 +3843,15 @@ void rr_floating_panel_set_initial_centered(RRFloatPanel *p, gboolean centered) 
 
 void rr_floating_panel_show(RRFloatPanel *p) {
    if (!p || p->minimized) {
+      return;
+   }
+   /* Honor an explicitly hidden saved panel on its first automatic show.
+    * Subsequent user-facing show/present requests reopen it normally. */
+   if(p->saved_hidden) {
+      p->saved_hidden=FALSE;
+      p->explicitly_hidden=TRUE;
+      gtk_widget_set_no_show_all(p->frame,TRUE);
+      gtk_widget_hide(p->frame);
       return;
    }
 
