@@ -100,6 +100,16 @@ int main(int argc,char **argv) {
    assert(sent_freq==1 && sent_mode==1 && sent_width==1);
    assert(last_hz==3840000 && !strcmp(last_room,"#test-rig0") && !strcmp(last_vfo,"B"));
    assert(!rr_channel_preset_apply_profile(wasteland,"absent","#test-rig0","A"));
+   rr_channel_preset_t special=*wasteland;
+   g_strlcpy(special.group,"HF.Broadcast\\\\Archive",sizeof(special.group));
+   special.slot=77;
+   assert(rr_channel_preset_replace_many(&special,1,false));
+   assert(rr_channel_preset_export(argv[1],&error));
+   assert(!error);
+   assert(rr_channel_preset_import(argv[1],true,&error));
+   assert(!error);
+   assert(find("HF.Broadcast\\\\Archive",77));
+   assert(find("HF.Broadcast\\\\Archive",77)->frequency_hz==special.frequency_hz);
    puts("PASS: server channel JSON import/export; portable receiver tuning; no automatic PTT/power");
    return 0;
 }
