@@ -1716,8 +1716,8 @@ static rrs_value_t *native_channels(rrs_vm_t *vm,int argc,
       return list;
    }
    if(op==2 || op==4 || op==7) {
-      int expected=op==7?4:2;
-      if(argc!=expected || rrs_value_type(args[0])!=RRS_STRING ||
+      if((op==7?(argc!=4 && argc!=5):(argc!=2)) ||
+         rrs_value_type(args[0])!=RRS_STRING ||
          rrs_value_type(args[1])!=RRS_INT ||
          rrs_value_int(args[1])<0 || rrs_value_int(args[1])>99999)
          goto invalid;
@@ -1729,7 +1729,9 @@ static rrs_value_t *native_channels(rrs_vm_t *vm,int argc,
       if(op==2)return channel_value(&p);
       if(rrs_value_type(args[2])!=RRS_STRING ||
          rrs_value_type(args[3])!=RRS_STRING)goto invalid;
-      return rrs_boolean(rr_channel_preset_apply(&p,
+      if(argc==5 && rrs_value_type(args[4])!=RRS_STRING)goto invalid;
+      return rrs_boolean(rr_channel_preset_apply_profile(&p,
+         argc==5?rrs_value_string(args[4]):NULL,
          rrs_value_string(args[2]),rrs_value_string(args[3])));
    }
    if(op==3) {
