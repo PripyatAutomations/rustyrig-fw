@@ -1289,6 +1289,28 @@ int main(void) {
    rig_reply("node-a","b1234567-1234-1234-1234-123456789abc","rig1");
    assert(audio_rigs && audio_rigs->len==2);
    const guint target_rig=SB_COUNT+SB_RIG;
+   /* Exercise the actual GTK wire-drag path, not only the editing helper.
+    * This previously refused every backend VFO pin before mouse release. */
+   server_audio_view_build(&view);
+   const rr_gtk_graph_node_t *source_node=&view.nodes[SB_RIG];
+   const rr_gtk_graph_node_t *target_node=&view.nodes[target_rig];
+   GdkEventButton control_press={0},control_release={0};
+   control_press.type=GDK_BUTTON_PRESS;
+   control_press.button=GDK_BUTTON_PRIMARY;
+   control_press.x=(source_node->x+source_node->ports[4].x)*audio_zoom;
+   control_press.y=(source_node->y+source_node->ports[4].y)*audio_zoom;
+   control_release.button=GDK_BUTTON_PRIMARY;
+   control_release.x=(target_node->x+target_node->ports[2].x)*audio_zoom;
+   control_release.y=(target_node->y+target_node->ports[2].y)*audio_zoom;
+   server_audio_view_clear(&view);
+   assert(audio_canvas_press(audio_canvas,&control_press,NULL));
+   assert(audio_drag_source==SB_RIG && audio_drag_source_pin==4);
+   assert(audio_canvas_release(audio_canvas,&control_release,NULL));
+   const rr_audio_route_rig_t *linked=audio_override(
+      "b1234567-1234-1234-1234-123456789abc");
+   assert(linked && !strcmp(linked->frequency_source_rig,
+      "a1234567-1234-1234-1234-123456789abc"));
+   assert(audio_rig_control_link_edit(SB_RIG,4,target_rig,2,FALSE));
    assert(!audio_rig_control_link_edit(
       SB_RIG,1,target_rig,2,TRUE));
    assert(audio_rig_control_link_edit(
