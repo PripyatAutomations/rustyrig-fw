@@ -415,11 +415,13 @@ static void station_setup_dialog(gboolean first_run) {
    gtk_entry_set_placeholder_text(GTK_ENTRY(call),"N0CALL");
    gtk_entry_set_placeholder_text(GTK_ENTRY(grid),"e.g. EM98 (optional)");
    char *saved_call=rrclient_database_setting_get("station.callsign");
+   char *prior_call=rrclient_database_setting_get("modem.my_callsign");
    char *saved_grid=rrclient_database_setting_get("station.gridsquare");
-   gtk_entry_set_text(GTK_ENTRY(call),saved_call&&*saved_call?saved_call:"N0CALL");
+   gtk_entry_set_text(GTK_ENTRY(call),saved_call&&*saved_call?saved_call:
+      prior_call&&*prior_call?prior_call:"N0CALL");
    const char *prior=saved_grid?saved_grid:cfg_get("site:gridsquare");
    if(prior)gtk_entry_set_text(GTK_ENTRY(grid),prior);
-   g_free(saved_call);g_free(saved_grid);
+   g_free(saved_call);g_free(prior_call);g_free(saved_grid);
    gtk_grid_attach(GTK_GRID(form),gtk_label_new("Callsign"),0,1,1,1);
    gtk_grid_attach(GTK_GRID(form),call,1,1,1,1);
    gtk_grid_attach(GTK_GRID(form),gtk_label_new("Grid square"),0,2,1,1);
