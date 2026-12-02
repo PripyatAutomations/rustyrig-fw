@@ -48,6 +48,18 @@ bool rr_map_store_open(rr_map_store_t *store,const char *directory) {
    int rc=sqlite3_load_extension(store->map,"mod_spatialite",NULL,NULL);
    sqlite3_enable_load_extension(store->map,0);
    store->spatialite=rc==SQLITE_OK;
+   if(store->spatialite) {
+      /* Initialize the user map database as a genuine SpatiaLite catalog,
+       * preserving existing metadata when reopening it. */
+      sqlite3_stmt *check=NULL;
+      int initialized=1;
+      if(sqlite3_prepare_v2(store->map,"SELECT CheckSpatialMetaData()",
+         -1,&check,NULL)==SQLITE_OK && sqlite3_step(check)==SQLITE_ROW)
+         initialized=sqlite3_column_int(check,0);
+      sqlite3_finalize(check);
+      if(!initialized && !run(store->map,"SELECT InitSpatialMetaData(1)"))
+         goto failed;
+   }
    if(!run(store->map,
       "CREATE TABLE IF NOT EXISTS rr_map_layers("
       "name TEXT PRIMARY KEY, scale INTEGER NOT NULL CHECK(scale IN (50,110)),"
