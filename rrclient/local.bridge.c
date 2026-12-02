@@ -133,7 +133,10 @@ static void kiwi_settings_restore_controls(bridge_instance *b) {
 #define KIWI_LAST_FREQUENCY_KEY "sdr.plugin.kiwi.last_frequency_hz"
 #define KIWI_LAST_MODE_KEY "sdr.plugin.kiwi.last_mode"
 static const char *kiwi_valid_mode(const char *mode){
-   static const char *modes[]={"USB","LSB","AM","CW"};
+   static const char *modes[]={
+      "USB","USN","LSB","LSN","AM","AMN","AMW",
+      "SAM","SAL","SAU","SAS","QAM","CW","CWN","NBFM","NNFM","IQ"
+   };
    for(size_t i=0;mode&&i<G_N_ELEMENTS(modes);i++)if(!g_ascii_strcasecmp(mode,modes[i]))return modes[i];
    return NULL;
 }
@@ -819,6 +822,11 @@ bool rrclient_local_bridge_set_frequency(char vfo, uint64_t hz) {
    return rrclient_local_bridge_tune_vfo(vfo, hz, mode);
 }
 
+bool rrclient_local_bridge_mode_supported(char vfo,const char *mode) {
+   unsigned slot=(unsigned)(vfo-'A');
+   return slot<G_N_ELEMENTS(bridges) && bridges[slot] && mode &&
+      rrp_bridge_mode_valid(bridges[slot]->caps.rx_modes,mode);
+}
 bool rrclient_local_bridge_set_mode(char vfo, const char *mode) {
    unsigned slot = (unsigned)(vfo - 'A');
 

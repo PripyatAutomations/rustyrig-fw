@@ -1,4 +1,4 @@
-# PSK / Olivia / FT8 / optional SSTV external modem workers
+# PSK / Olivia / FT8 / WEFAX / optional SSTV external modem workers
 
 This is a staging area for isolated modem processes packaged together as `rustyrig-modems`. Neither
 third-party library is copied or extracted. Build with:
@@ -90,6 +90,65 @@ Olivia is GPL-3.0-or-later. libpsk source headers claim MIT but its README
 license section says GPL-3.0: treat it as GPL-3.0 pending clarification.
 Keep both workers separate from rrserver; later move each worker directory
 and its build/packaging rules into standalone repositories.
+
+
+## WEFAX weather fax (receive-only)
+
+**Routing / Patchbay → Add → Modem → WEFAX** creates an ordinary
+\`modemN\` decoder, with the same 16 kHz mono S16LE input pin, modem
+worker lifecycle and decoder tab as FT8, PSK31 and SSTV. Its executable
+is \`rrmodem-wefax\`, installed in the standard modems directory.
+Unlike PSK/Olivia, it has no TX encoder or authorized PTT path.
+
+WEFAX is image FM on audio, normally with a 1900 Hz center and
+1500–2300 Hz black-to-white range. Tune the receiver appropriately
+(e.g. USB on the weather-fax carrier offset) and route its audio to the
+decoder. Configure IOC 576 or 288 and 60, 90, 120 or 240 lines/minute;
+defaults are 576 / 120. This first version scans continuously at the
+configured timing and **does not yet detect APT start/stop or correct
+phasing/skew automatically**.
+
+Each completed scan line is emitted from the decoder's normal worker stdout
+as bounded `WEFAX_LINE chart_id row width offset count hex_pixels` fragments
+(96 grayscale pixels maximum per fragment, below the existing 256-byte
+modem decode event limit). `WEFAX_BEGIN chart_id width height IOC LPM`
+starts a new chart; `WEFAX_END chart_id` closes it.
+
+**No image file or shared filesystem is required**. The GTK decoder tab
+reconstructs the chart from the image events and repaints the updated rows
+inside the same image/scrollback widget used by SSTV. The same worker
+executable and PCM FD4 protocol are available to client-local modems and
+server-owned modem serial exports. Server operators can export it using
+`serial.ttyMODEM0=modem:/usr/libexec/rustyrig/modems/rrmodem-wefax 576 120`;
+the existing server serial tunnel carries worker stdout, though automatic
+remote subscription into GTK's local modem decoder tabs is still separate
+work. Optionally `RR_WEFAX_ARCHIVE=1` writes a private
+`$XDG_DATA_HOME/rustyrig/wefax/` PGM archive at the worker host.
+
+Offline synthetic black/white scan test:
+
+\`\`\`sh
+make -C modems test-wefax
+\`\`\`
+
+This checks emitted per-line events and the image file, not RF live
+acquisition, APT alignment, carrier offsets or image fidelity under
+fading/noise. Run a live weather-fax test before treating it as
+production-grade.
+
+## SSTV verification
+
+The SSTV worker remains an **optional** external dependency; its
+upstream source and distribution license must be reviewed by the
+operator. There is already a synthesized Martin M1 roundtrip test:
+
+\`\`\`sh
+make -C modems WITH_SSTV=yes test-sstv
+\`\`\`
+
+That test verifies the 16 kHz FD4 input and \`SSTV_IMAGE\` PPM output.
+WEFAX and SSTV now share GTK image presentation, but **SSTV decoding
+and rendering have not been verified on a live receiver here**.
 
 ## Weak-signal AWGN benchmarks
 

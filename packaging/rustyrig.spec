@@ -28,7 +28,7 @@ Standalone SDR bridge executable and KiwiSDR driver for clients and servers.
 %package -n rustyrig-modems
 Summary: External software modem workers for RustyRig
 %description -n rustyrig-modems
-Receive-only PSK, Olivia and FT8 modem subprocesses for the RustyRig
+Receive-only PSK, Olivia, FT8 and WEFAX modem subprocesses for the RustyRig
 server and client, installed outside the user executable PATH.
 
 %package server
@@ -75,6 +75,7 @@ GStreamer-based audio codec and pipeline service.
 install -Dpm0755 modems/rrmodem-psk %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-psk
 install -Dpm0755 modems/rrmodem-olivia %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-olivia
 install -Dpm0755 modems/ft8/rrmodem-ft8 %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-ft8
+install -Dpm0755 modems/rrmodem-wefax %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-wefax
 install -Dpm0755 bin/rrbridge %{buildroot}%{_bindir}/rrbridge
 install -Dpm0755 bin/rrbridge-kiwi.so %{buildroot}/usr/lib/rustyrig/modules/rrbridge/rrbridge-kiwi.so
 install -Dpm0755 bin/rrbridge-openwebrx.so %{buildroot}/usr/lib/rustyrig/modules/rrbridge/rrbridge-openwebrx.so
@@ -124,6 +125,7 @@ getent passwd rustyrig-modems >/dev/null || useradd -r -g rustyrig-modems -d /va
 %{_prefix}/libexec/rustyrig/modems/rrmodem-psk
 %{_prefix}/libexec/rustyrig/modems/rrmodem-olivia
 %{_prefix}/libexec/rustyrig/modems/rrmodem-ft8
+%{_prefix}/libexec/rustyrig/modems/rrmodem-wefax
 
 %files -n rustyrig-rrbridge
 %{_bindir}/rrbridge

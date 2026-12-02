@@ -140,6 +140,10 @@ GtkWidget *fm_dialog_create(void) {
    if (!fm_panel) {
       return NULL;
    }
+   /* Repeater controls are an ordinary utility panel: users may resize
+    * them and dock them on any workspace edge. */
+   rr_floating_panel_set_resizable(fm_panel,TRUE);
+   rr_floating_panel_set_default_dimensions(fm_panel,360,280);
 
    GtkWidget *grid = gtk_grid_new();
    gtk_grid_set_row_spacing(GTK_GRID(grid), 6);

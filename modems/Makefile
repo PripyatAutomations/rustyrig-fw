@@ -37,8 +37,8 @@ SSTV_SOURCES := $(addprefix $(SSTV_SRC)/src/,$(addsuffix .c,$(SSTV_COMMON)))
 
 PSK_TESTS := $(addprefix $(BUILD_DIR)/tests/psk-,$(strip varicode tx loopback snr modes))
 
-.PHONY: all test test-snr ft8-snr test-ft8 test-sstv install clean fetch
-all: fetch rrmodem-psk rrmodem-olivia rrmodem-ft8 $(SSTV_TARGET)
+.PHONY: all test test-snr ft8-snr test-ft8 test-sstv test-wefax install clean fetch
+all: fetch rrmodem-psk rrmodem-olivia rrmodem-ft8 rrmodem-wefax $(SSTV_TARGET)
 # Fetch once, before any parallel compile. CMake is not used by this build.
 # Preserve existing files and user modifications; restore only *missing*
 # files when the checkout's own HEAD tracks them.
@@ -130,6 +130,12 @@ rrmodem-ft8:
 
 # Does not install, embed, or modify third-party SSTV sources.
 # The operator must obtain the checkout and verify its redistribution terms.
+rrmodem-wefax: wefax/rrmodem-wefax.c
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
+
+test-wefax: rrmodem-wefax
+	@python3 tests/wefax_lines.py ./rrmodem-wefax
+
 rrmodem-sstv: sstv/rrmodem-sstv.c
 	@test -f "$(SSTV_SRC)/src/sstv_decode.h" || { \
 		echo "Missing sstv-ref source at $(SSTV_SRC); clone https://github.com/brainwagon/sstv-ref.git there" >&2; exit 1; \
@@ -157,6 +163,7 @@ test: all $(PSK_TESTS)
 	@set -e; for t in $(PSK_TESTS); do echo "[TEST] $$t"; "./$$t"; done
 	@./rrmodem-psk BPSK31 1500 4</dev/null >/dev/null
 	@./rrmodem-olivia 8 500 4</dev/null >/dev/null
+	@python3 tests/wefax_lines.py ./rrmodem-wefax
 ifneq ($(SSTV_TARGET),)
 	@./rrmodem-sstv 4</dev/null >/dev/null
 endif
@@ -185,10 +192,11 @@ ft8-snr:
 install: all
 	install -d "$(DESTDIR)$(MODEMDIR)"
 	install -m 0755 rrmodem-psk rrmodem-olivia ft8/rrmodem-ft8 "$(DESTDIR)$(MODEMDIR)/"
+	install -m 0755 rrmodem-wefax "$(DESTDIR)$(MODEMDIR)/"
 ifneq ($(SSTV_TARGET),)
 	install -m 0755 rrmodem-sstv "$(DESTDIR)$(MODEMDIR)/"
 endif
 
 clean:
-	rm -rf "$(BUILD_DIR)" rrmodem-psk rrmodem-olivia rrmodem-sstv
+	rm -rf "$(BUILD_DIR)" rrmodem-psk rrmodem-olivia rrmodem-sstv rrmodem-wefax
 	$(MAKE) -C ft8 clean

@@ -3406,7 +3406,8 @@ static void routing_modem_engine_changed(GtkComboBox *engine, gpointer unused) {
    const char *selected = gtk_combo_box_get_active_id(engine);
 
    if (tx) {
-      gboolean ready = g_strcmp0(selected, "ft8") != 0 && g_strcmp0(selected, "sstv") != 0;
+      gboolean ready = g_strcmp0(selected, "ft8") != 0 && g_strcmp0(selected, "sstv") != 0 &&
+         g_strcmp0(selected,"wefax") != 0;
       gtk_widget_set_sensitive(tx, ready);
 
       if (!ready) {
@@ -3416,7 +3417,16 @@ static void routing_modem_engine_changed(GtkComboBox *engine, gpointer unused) {
    }
    gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(mode));
 
-   if (!g_strcmp0(selected, "ft8") || !g_strcmp0(selected, "sstv")) {
+   if (!g_strcmp0(selected,"wefax")) {
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode),"576","IOC 576");
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode),"288","IOC 288");
+      gtk_combo_box_set_active_id(GTK_COMBO_BOX(mode),"576");
+      gtk_spin_button_set_range(GTK_SPIN_BUTTON(value),60,240);
+      gtk_spin_button_set_increments(GTK_SPIN_BUTTON(value),30,60);
+      gtk_spin_button_set_value(GTK_SPIN_BUTTON(value),120);
+      gtk_widget_set_sensitive(mode,TRUE);
+      gtk_widget_set_sensitive(value,TRUE);
+   } else if (!g_strcmp0(selected, "ft8") || !g_strcmp0(selected, "sstv")) {
       gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode), "auto", "Auto");
       gtk_spin_button_set_range(GTK_SPIN_BUTTON(value), 0, 0);
       gtk_spin_button_set_value(GTK_SPIN_BUTTON(value), 0);
@@ -3470,6 +3480,7 @@ static void routing_new_modem(GtkButton *button, gpointer unused) {
    GtkWidget *engine = gtk_combo_box_text_new();
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(engine), "ft8", "FT8");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(engine), "sstv", "SSTV (images)");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(engine), "wefax", "WEFAX (weather fax)");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(engine), "psk", "PSK31 / PSK");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(engine), "olivia", "Olivia");
    gtk_combo_box_set_active(GTK_COMBO_BOX(engine), 0);
@@ -3589,7 +3600,9 @@ static void routing_modem_properties(GtkMenuItem *item, gpointer unused) {
    gtk_label_set_xalign(GTK_LABEL(name), 0);
    GtkWidget *tx = gtk_check_button_new_with_label("Enable TX routing");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(tx), routing_modem_tx_enabled[slot]);
-   gboolean supported = strcmp(routing_modem_engine[slot], "ft8") != 0 && strcmp(routing_modem_engine[slot], "sstv") != 0;
+   gboolean supported = strcmp(routing_modem_engine[slot], "ft8") != 0 &&
+      strcmp(routing_modem_engine[slot], "sstv") != 0 &&
+      strcmp(routing_modem_engine[slot], "wefax") != 0;
    gtk_widget_set_sensitive(tx, supported);
    gtk_widget_set_tooltip_text(tx, supported ? "Requires wired TX audio/PTT and transmit privileges" : "This worker is RX-only");
    gtk_widget_set_size_request(tx, 220, 44);

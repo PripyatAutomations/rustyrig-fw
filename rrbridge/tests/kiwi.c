@@ -46,13 +46,20 @@ int main(void) {
    assert(driver->capabilities(rx, &cap));
    assert(cap.rx && !cap.tx && cap.rx_audio && !cap.tx_audio);
    assert(cap.rx_max_hz == 30000000 && cap.tx_max_hz == 0);
-   assert(strcmp(cap.rx_modes, "USB LSB AM CW") == 0);
+   assert(strcmp(cap.rx_modes,
+      "USB USN LSB LSN AM AMN AMW SAM SAL SAU SAS QAM CW CWN NBFM NNFM IQ") == 0);
    assert(cap.tx_modes == NULL);
    assert(!driver->start(rx));  // Host configuration is required for a live session.
    driver->poll(rx);
    assert(!driver->set_receiver(rx, 1, 14200000, "USB"));
    assert(driver->tune(rx, 14200000, "usb", cmd, sizeof(cmd)));
    assert(strcmp(cmd, "SET mod=usb low_cut=300 high_cut=2700 freq=14200.000") == 0);
+   assert(driver->tune(rx,14200000,"SAM",cmd,sizeof(cmd)));
+   assert(strstr(cmd,"mod=sam low_cut=-4900 high_cut=4900"));
+   assert(driver->tune(rx,14200000,"CWN",cmd,sizeof(cmd)));
+   assert(strstr(cmd,"mod=cwn low_cut=450 high_cut=550"));
+   assert(driver->tune(rx,14200000,"NNFM",cmd,sizeof(cmd)));
+   assert(strstr(cmd,"mod=nnfm low_cut=-2500 high_cut=2500"));
    assert(!driver->tune(rx, 14200000, "invalid", cmd, sizeof(cmd)));
    assert(!driver->tune(rx, 14200000, "usb", cmd, 4));
    assert(driver->receive(rx, "MSG bandwidth=28000000", strlen("MSG bandwidth=28000000")));

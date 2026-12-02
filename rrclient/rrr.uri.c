@@ -60,10 +60,14 @@ static gboolean parse_link(const char *raw,RRRRequest *request) {
          if(!*value || !end || *end || hz<1000 || hz>30000000)ok=FALSE;
          else request->hz=hz;
       } else if(ok && field==2) {
-         if(g_ascii_strcasecmp(value,"usb") &&
-            g_ascii_strcasecmp(value,"lsb") &&
-            g_ascii_strcasecmp(value,"am") &&
-            g_ascii_strcasecmp(value,"cw"))ok=FALSE;
+         static const char *const modes[]={
+            "usb","usn","lsb","lsn","am","amn","amw","sam","sal",
+            "sau","sas","qam","cw","cwn","nbfm","nnfm","iq"
+         };
+         gboolean valid=FALSE;
+         for(guint m=0;m<G_N_ELEMENTS(modes);m++)
+            if(!g_ascii_strcasecmp(value,modes[m])){valid=TRUE;break;}
+         if(!valid)ok=FALSE;
          else g_strlcpy(request->mode,value,sizeof(request->mode));
       } else if(ok && field==4) {
          if(g_ascii_strcasecmp(value,"kiwisdr") &&

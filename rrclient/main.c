@@ -1584,19 +1584,29 @@ static void tui_local_cycle_mode(void) {
       return;
    }
    static const char *modes[] = {
-      "USB", "LSB", "AM", "CW", "FM"
+      "USB","USN","LSB","LSN","AM","AMN","AMW",
+      "SAM","SAL","SAU","SAS","QAM","CW","CWN",
+      "NBFM","NNFM","IQ","FM"
    };
    unsigned i = 0;
    while (i < G_N_ELEMENTS(modes) && g_ascii_strcasecmp(modes[i], mode ? mode : "")) {
       i++;
    }
-   const char *next = modes[(i + 1) % G_N_ELEMENTS(modes)];
-
-   if (!rrclient_local_bridge_set_mode(tui_local_vfo, next)) {
-      g_snprintf(tui_local_message, sizeof(tui_local_message), "%s unsupported; check bridge capabilities.", next);
-   } else {
-      g_snprintf(tui_local_message, sizeof(tui_local_message), "Requested mode %s.", next);
+   /* Skip modes not advertised by this receiver, not merely the first
+    * entry in our union of Kiwi and other SDR modulation options. */
+   for(unsigned n=1;n<=G_N_ELEMENTS(modes);n++) {
+      const char *next=modes[(i+n)%G_N_ELEMENTS(modes)];
+      if(!rrclient_local_bridge_mode_supported(tui_local_vfo,next))continue;
+      if(rrclient_local_bridge_set_mode(tui_local_vfo,next))
+         g_snprintf(tui_local_message,sizeof(tui_local_message),
+            "Requested mode %s.",next);
+      else
+         g_snprintf(tui_local_message,sizeof(tui_local_message),
+            "%s tune request failed.",next);
+      return;
    }
+   g_strlcpy(tui_local_message,"No advertised modes for this SDR",
+             sizeof(tui_local_message));
 }
 
 static void tui_local_action(int action) {
