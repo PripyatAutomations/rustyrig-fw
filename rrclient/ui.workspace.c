@@ -2029,7 +2029,24 @@ static bool patch_key(tui_window_t *w,unsigned key,unsigned mods,void *unused){
       }
       return true;
    }
-   if(key==TERMKEY_SYM_ESCAPE){patch_panning=false;patch_source[0]=0;patch_source_pin=-1;patch_wire_mouse=false;patch_notice("Connection cancelled.");return true;}
+   if(key==TERMKEY_SYM_ESCAPE){
+      patch_panning=false;
+      if(*patch_source || patch_wire_mouse) {
+         patch_source[0]=0;patch_source_pin=-1;patch_wire_mouse=false;
+         patch_notice("Connection cancelled.");
+      } else {
+         for(unsigned j=0;j<patch_count;j++)patch_pos[j].selected=false;
+         patch_notice("Selection cleared.");
+      }
+      return true;
+   }
+   /* Match GTK Ctrl+A / Escape multi-selection semantics. Plain 'a'
+    * continues to auto-layout the terminal workspace. */
+   if((mods&TERMKEY_KEYMOD_CTRL)&&(key=='a'||key=='A')){
+      for(unsigned j=0;j<patch_count;j++)patch_pos[j].selected=true;
+      patch_notice("All patchbay blocks selected; drag or use WHSD to move.");
+      return true;
+   }
    if(key=='T'||key=='t'){patch_toggle_list();return true;}
    if(key=='a'){patch_layout(true);patch_x=patch_y=0;patch_notice("Automatic layout.");return true;}
    if (key=='o' || key=='O') {
@@ -2125,7 +2142,13 @@ static bool patch_mouse(tui_window_t *w,int row,int col,int button,int action,un
       }
       return true;
    }
-   if(action==TERMKEY_MOUSE_PRESS&&(button==4||button==5)){patch_y=CLAMP(patch_y+(button==4?-3:3),0,4000);return true;}
+   if(action==TERMKEY_MOUSE_PRESS&&(button==4||button==5)){
+      const int delta=button==4?-3:3;
+      if(mods&TERMKEY_KEYMOD_SHIFT)patch_x=CLAMP(patch_x+delta,0,4000);
+      else patch_y=CLAMP(patch_y+delta,0,4000);
+      tui_redraw_request();
+      return true;
+   }
    /* Handle release even outside the canvas so a drag cannot remain stuck. */
    if(action==TERMKEY_MOUSE_RELEASE&&patch_panning){
       patch_panning=false;tui_redraw_request();return true;
