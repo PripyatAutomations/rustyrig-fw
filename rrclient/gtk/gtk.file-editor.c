@@ -2479,7 +2479,7 @@ enum {
 typedef struct {
    GtkListStore *store;
    GtkWidget *regex_entry,*status;
-   GHashTable *titles,*staged,*delete_ids;
+   GHashTable *titles,*staged,*delete_ids,*visibility_edits;
 } WindowStateEditor;
 static void window_editor_title(const char *id,const char *title,
    gboolean visible,const char *location,gpointer user) {
@@ -2574,7 +2574,10 @@ static void window_editor_toggle(GtkCellRendererToggle *cell,char *path,
    } else {
       if(col==WC_ROLLED)state->rolled=!checked;
       if(col==WC_MINIMIZED)state->minimized=!checked;
-      if(col==WC_HIDDEN)state->hidden=!checked;
+      if(col==WC_HIDDEN) {
+         state->hidden=!checked;
+         g_hash_table_add(ui->visibility_edits,g_strdup(id));
+      }
       if(col==WC_PINNED)state->pinned=!checked;
    }
    g_free(id);
@@ -2653,6 +2656,7 @@ static void window_editor_free(GtkWidget *widget,gpointer data) {
    g_hash_table_destroy(ui->titles);
    g_hash_table_destroy(ui->staged);
    g_hash_table_destroy(ui->delete_ids);
+   g_hash_table_destroy(ui->visibility_edits);
    g_free(ui);
 }
 static void window_editor_save(GtkButton *button,gpointer data) {
@@ -2668,10 +2672,21 @@ static void window_editor_save(GtkButton *button,gpointer data) {
    char *error=NULL;
    if(rrclient_database_window_update_selected((const char *const *)ids->pdata,
        (const rrclient_window_state_t *)values->data,ids->len,&error)) {
+      /* Hidden is a recovery control. Apply it to instantiated panels now;
+       * geometry still takes effect on restart. Do not change visibility for
+       * rows where the user only edited coordinates or dimensions. */
+      for(guint i=0;i<ids->len;i++) {
+         const char *id=g_ptr_array_index(ids,i);
+         if(g_hash_table_contains(ui->visibility_edits,id)) {
+            rrclient_window_state_t *state=&g_array_index(values,rrclient_window_state_t,i);
+            rr_floating_panel_set_visible_named(id,!state->hidden);
+         }
+      }
+      g_hash_table_remove_all(ui->visibility_edits);
       g_hash_table_remove_all(ui->staged);
       window_editor_refresh(NULL,ui);
       gtk_label_set_text(GTK_LABEL(ui->status),
-         "Window states saved. Restart rrclient to apply the edited layout.");
+         "Saved. Visibility changes applied; restart rrclient for geometry changes.");
    } else {
       GtkWidget *top=gtk_widget_get_toplevel(GTK_WIDGET(button));
       window_editor_message(GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,
@@ -2717,6 +2732,7 @@ static void window_editor_discard(GtkButton *button,gpointer data) {
    WindowStateEditor *ui=data;
    g_hash_table_remove_all(ui->staged);
    g_hash_table_remove_all(ui->delete_ids);
+   g_hash_table_remove_all(ui->visibility_edits);
    window_editor_refresh(NULL,ui);
 }
 static GtkWidget *window_state_editor_page(void) {
@@ -2724,7 +2740,7 @@ static GtkWidget *window_state_editor_page(void) {
    gtk_container_set_border_width(GTK_CONTAINER(box),6);
    GtkWidget *note=gtk_label_new(
       "Edit saved window geometry and flags directly (double-click a number). "
-      "Zoom and opacity are percentages. Changes take effect after restarting rrclient.");
+      "Zoom and opacity are percentages. Hidden changes apply on Save; geometry changes take effect after restarting rrclient.");
    gtk_label_set_line_wrap(GTK_LABEL(note),TRUE);
    gtk_label_set_xalign(GTK_LABEL(note),0);
    gtk_box_pack_start(GTK_BOX(box),note,FALSE,FALSE,6);
@@ -2732,6 +2748,7 @@ static GtkWidget *window_state_editor_page(void) {
    ui->titles=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
    ui->staged=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
    ui->delete_ids=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+   ui->visibility_edits=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
    rr_floating_panel_foreach(window_editor_title,ui);
    ui->store=gtk_list_store_new(WC_COUNT,G_TYPE_BOOLEAN,G_TYPE_STRING,
       G_TYPE_STRING,G_TYPE_INT,G_TYPE_INT,G_TYPE_INT,G_TYPE_INT,G_TYPE_INT,
