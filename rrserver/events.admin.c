@@ -1504,6 +1504,7 @@ static void requested_sdr_poll(const char *event,const char *data,
    (void)event;(void)data;(void)client;(void)user;
    requested_sdr_sweep(NULL,NULL,TRUE);
 }
+/* Existing-slice attachment requires an exact name and matching serial. */
 typedef struct {const char *serial,*requested;char slice[64];} SdrReuseRequest;
 static bool admin_sdr_find_slice(const struct rr_server_sdr_config *c,
    bool online,bool connected,void *user) {
