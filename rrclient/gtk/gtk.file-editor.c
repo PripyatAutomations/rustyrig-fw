@@ -2470,6 +2470,199 @@ static void compact_db_category(GtkWidget *parent,const char *name,
    }
    gtk_box_pack_start(GTK_BOX(parent),frame,FALSE,FALSE,4);
 }
+/* Saved window states live in window_states, not the audio routing graph.
+ * Inventory on demand; never delete config, routing or arbitrary DB rows. */
+enum {
+   WC_DELETE,WC_ID,WC_NAME,WC_XY,WC_WH,WC_ZOOM,WC_OPACITY,
+   WC_FLAGS,WC_COUNT
+};
+typedef struct {
+   GtkListStore *store;
+   GtkWidget *regex_entry,*status;
+   GHashTable *titles;
+} WindowClearUI;
+static void window_clear_title(const char *id,const char *title,
+   gboolean visible,const char *location,gpointer user) {
+   (void)visible;(void)location;
+   WindowClearUI *ui=user;
+   if(id && title && *title)
+      g_hash_table_replace(ui->titles,g_strdup(id),g_strdup(title));
+}
+static void window_clear_append(const char *id,
+   const rrclient_window_state_t *s,void *user) {
+   WindowClearUI *ui=user;
+   const char *pattern=gtk_entry_get_text(GTK_ENTRY(ui->regex_entry));
+   GRegex *regex=g_object_get_data(G_OBJECT(ui->regex_entry),"rr-clear-regex");
+   const char *name=g_hash_table_lookup(ui->titles,id);
+   if(*pattern && (!regex ||
+       (!g_regex_match(regex,id,0,NULL) &&
+        (!name || !g_regex_match(regex,name,0,NULL)))))return;
+   GtkTreeIter row;
+   gchar *xy=g_strdup_printf("%d, %d",s->x,s->y);
+   gchar *wh=g_strdup_printf("%d × %d",s->width,s->height);
+   gchar *zoom=g_strdup_printf("%d%%",100+s->zoom);
+   gchar *opacity=g_strdup_printf("%d%%",s->opacity);
+   gchar *flags=g_strdup_printf("%s%s%s",
+      s->rolled?"Rolled ":"",s->minimized?"Minimized ":"",
+      s->pinned?"Pinned":"");
+   gtk_list_store_append(ui->store,&row);
+   gtk_list_store_set(ui->store,&row,WC_DELETE,TRUE,WC_ID,id,
+      WC_NAME,name?name:id,WC_XY,xy,WC_WH,wh,WC_ZOOM,zoom,
+      WC_OPACITY,opacity,WC_FLAGS,flags,-1);
+   g_free(xy);g_free(wh);g_free(zoom);g_free(opacity);g_free(flags);
+}
+static void window_clear_refilter(GtkEditable *editable,gpointer user) {
+   (void)editable;
+   WindowClearUI *ui=user;
+   const char *pattern=gtk_entry_get_text(GTK_ENTRY(ui->regex_entry));
+   GRegex *prior=g_object_steal_data(G_OBJECT(ui->regex_entry),"rr-clear-regex");
+   if(prior)g_regex_unref(prior);
+   GError *error=NULL;
+   GRegex *regex=*pattern?g_regex_new(pattern,G_REGEX_CASELESS|G_REGEX_OPTIMIZE,
+      0,&error):NULL;
+   if(error) {
+      gtk_label_set_text(GTK_LABEL(ui->status),error->message);
+      g_error_free(error);
+      return; /* Keep the preview intact on invalid regex. */
+   }
+   if(regex)g_object_set_data_full(G_OBJECT(ui->regex_entry),"rr-clear-regex",
+      regex,(GDestroyNotify)g_regex_unref);
+   gtk_list_store_clear(ui->store);
+   rrclient_database_window_foreach(window_clear_append,ui);
+   gint count=gtk_tree_model_iter_n_children(GTK_TREE_MODEL(ui->store),NULL);
+   char *status=g_strdup_printf("%d matching saved window records; tick the ones to clear.",count);
+   gtk_label_set_text(GTK_LABEL(ui->status),status);
+   g_free(status);
+}
+static void window_clear_toggle(GtkCellRendererToggle *renderer,gchar *path,
+   gpointer user) {
+   (void)renderer;
+   WindowClearUI *ui=user;
+   GtkTreeIter row;
+   if(!gtk_tree_model_get_iter_from_string(GTK_TREE_MODEL(ui->store),&row,path))
+      return;
+   gboolean checked=FALSE;
+   gtk_tree_model_get(GTK_TREE_MODEL(ui->store),&row,WC_DELETE,&checked,-1);
+   gtk_list_store_set(ui->store,&row,WC_DELETE,!checked,-1);
+}
+static void window_clear_mark(GtkButton *button,gpointer user) {
+   WindowClearUI *ui=user;
+   gboolean checked=GPOINTER_TO_INT(g_object_get_data(G_OBJECT(button),"rr-mark"));
+   GtkTreeIter iter;
+   GtkTreeModel *model=GTK_TREE_MODEL(ui->store);
+   for(gboolean valid=gtk_tree_model_get_iter_first(model,&iter);valid;
+       valid=gtk_tree_model_iter_next(model,&iter))
+      gtk_list_store_set(ui->store,&iter,WC_DELETE,checked,-1);
+}
+static void on_clear_window_state_button(GtkButton *button,gpointer unused) {
+   (void)unused;
+   GtkWidget *top=gtk_widget_get_toplevel(GTK_WIDGET(button));
+   GtkWindow *parent=GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL;
+   GtkWidget *dialog=gtk_dialog_new_with_buttons("Clear saved window state",
+      parent,GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Cancel",GTK_RESPONSE_CANCEL,"_Delete selected…",GTK_RESPONSE_ACCEPT,NULL);
+   gtk_window_set_default_size(GTK_WINDOW(dialog),900,490);
+   GtkWidget *box=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   GtkWidget *note=gtk_label_new(
+      "Select saved window records by regular expression (ID or live window title). "
+      "The checked records will lose saved position, size, zoom, opacity and flags. "
+      "Restart rrclient to apply default layouts to currently open windows.");
+   gtk_label_set_line_wrap(GTK_LABEL(note),TRUE);
+   gtk_label_set_xalign(GTK_LABEL(note),0);
+   gtk_box_pack_start(GTK_BOX(box),note,FALSE,FALSE,6);
+   WindowClearUI ui={0};
+   ui.titles=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
+   rr_floating_panel_foreach(window_clear_title,&ui);
+   ui.store=gtk_list_store_new(WC_COUNT,G_TYPE_BOOLEAN,G_TYPE_STRING,
+      G_TYPE_STRING,G_TYPE_STRING,G_TYPE_STRING,G_TYPE_STRING,
+      G_TYPE_STRING,G_TYPE_STRING);
+   GtkWidget *filter=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
+   gtk_box_pack_start(GTK_BOX(filter),gtk_label_new("Regex:"),FALSE,FALSE,0);
+   ui.regex_entry=gtk_search_entry_new();
+   gtk_entry_set_placeholder_text(GTK_ENTRY(ui.regex_entry),
+      "All windows (empty), or e.g. ^sdr|spectrum");
+   gtk_box_pack_start(GTK_BOX(filter),ui.regex_entry,TRUE,TRUE,0);
+   gtk_box_pack_start(GTK_BOX(box),filter,FALSE,FALSE,4);
+   GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
+   gtk_widget_set_vexpand(scroll,TRUE);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
+      GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
+   GtkWidget *tree=gtk_tree_view_new_with_model(GTK_TREE_MODEL(ui.store));
+   gtk_tree_view_set_headers_visible(GTK_TREE_VIEW(tree),TRUE);
+   GtkCellRenderer *toggle=gtk_cell_renderer_toggle_new();
+   g_signal_connect(toggle,"toggled",G_CALLBACK(window_clear_toggle),&ui);
+   gtk_tree_view_append_column(GTK_TREE_VIEW(tree),
+      gtk_tree_view_column_new_with_attributes("Delete",toggle,"active",WC_DELETE,NULL));
+   const struct {const char *title;int col;} columns[]={
+      {"Window ID",WC_ID},{"Name",WC_NAME},{"X / Y",WC_XY},
+      {"W / H",WC_WH},{"Zoom",WC_ZOOM},{"Opacity",WC_OPACITY},
+      {"Flags",WC_FLAGS}
+   };
+   for(guint i=0;i<G_N_ELEMENTS(columns);i++) {
+      GtkCellRenderer *renderer=gtk_cell_renderer_text_new();
+      gtk_tree_view_append_column(GTK_TREE_VIEW(tree),
+         gtk_tree_view_column_new_with_attributes(columns[i].title,renderer,
+            "text",columns[i].col,NULL));
+   }
+   gtk_container_add(GTK_CONTAINER(scroll),tree);
+   gtk_box_pack_start(GTK_BOX(box),scroll,TRUE,TRUE,0);
+   GtkWidget *controls=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
+   GtkWidget *all=gtk_button_new_with_label("Select all matches");
+   GtkWidget *none=gtk_button_new_with_label("Keep all matches");
+   g_object_set_data(G_OBJECT(all),"rr-mark",GINT_TO_POINTER(1));
+   g_signal_connect(all,"clicked",G_CALLBACK(window_clear_mark),&ui);
+   g_signal_connect(none,"clicked",G_CALLBACK(window_clear_mark),&ui);
+   gtk_box_pack_start(GTK_BOX(controls),all,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(controls),none,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(box),controls,FALSE,FALSE,0);
+   ui.status=gtk_label_new("");
+   gtk_label_set_xalign(GTK_LABEL(ui.status),0);
+   gtk_box_pack_start(GTK_BOX(box),ui.status,FALSE,FALSE,4);
+   g_signal_connect(ui.regex_entry,"changed",G_CALLBACK(window_clear_refilter),&ui);
+   window_clear_refilter(NULL,&ui);
+   gtk_widget_show_all(dialog);
+   if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
+      GPtrArray *selected=g_ptr_array_new_with_free_func(g_free);
+      GtkTreeIter row;
+      GtkTreeModel *model=GTK_TREE_MODEL(ui.store);
+      for(gboolean valid=gtk_tree_model_get_iter_first(model,&row);valid;
+          valid=gtk_tree_model_iter_next(model,&row)) {
+         gboolean checked=FALSE;
+         char *id=NULL;
+         gtk_tree_model_get(model,&row,WC_DELETE,&checked,WC_ID,&id,-1);
+         if(checked && id)g_ptr_array_add(selected,id);
+         else g_free(id);
+      }
+      if(selected->len) {
+         GtkWidget *confirm=gtk_message_dialog_new(parent,
+            GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+            GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,
+            "Permanently clear %u saved window records? This cannot be undone.",
+            selected->len);
+         gtk_dialog_add_buttons(GTK_DIALOG(confirm),"_Cancel",
+            GTK_RESPONSE_CANCEL,"_Clear saved state",GTK_RESPONSE_ACCEPT,NULL);
+         gboolean ok=gtk_dialog_run(GTK_DIALOG(confirm))==GTK_RESPONSE_ACCEPT;
+         gtk_widget_destroy(confirm);
+         if(ok) {
+            char *error=NULL;
+            if(!rrclient_database_window_delete_selected(
+               (const char *const *)selected->pdata,selected->len,&error)) {
+               GtkWidget *failure=gtk_message_dialog_new(parent,GTK_DIALOG_MODAL,
+                  GTK_MESSAGE_ERROR,GTK_BUTTONS_CLOSE,
+                  "Unable to clear saved window state: %s",error?error:"unknown error");
+               gtk_dialog_run(GTK_DIALOG(failure));
+               gtk_widget_destroy(failure);
+            }
+            g_free(error);
+         }
+      }
+      g_ptr_array_unref(selected);
+   }
+   gtk_widget_destroy(dialog);
+   g_object_unref(ui.store);
+   g_hash_table_destroy(ui.titles);
+}
+
 static void on_compact_db_button(GtkButton *button,gpointer userdata) {
    (void)userdata;
    GtkWidget *top=gtk_widget_get_toplevel(GTK_WIDGET(button));
@@ -2637,6 +2830,12 @@ GtkWidget *init_config_tab(void) {
       "VACUUM client.db to reclaim free pages; saved device routes remain intact");
    g_signal_connect(btn_compact,"clicked",G_CALLBACK(on_compact_db_button),NULL);
    gtk_box_pack_start(GTK_BOX(buttons),btn_compact,FALSE,FALSE,0);
+   GtkWidget *clear_windows=config_action_button("Clear saved window state",
+      "edit-clear-symbolic",
+      "Preview saved window positions, sizes, zoom, opacity and flags; remove selected IDs");
+   g_signal_connect(clear_windows,"clicked",
+      G_CALLBACK(on_clear_window_state_button),NULL);
+   gtk_box_pack_start(GTK_BOX(buttons),clear_windows,FALSE,FALSE,0);
    GtkWidget *btn_backup = config_action_button("Backup", "document-save-as-symbolic", "Export encrypted SQL or SQL + private identity keys");
    g_signal_connect(btn_backup, "clicked", G_CALLBACK(gtk_backup_action), GINT_TO_POINTER(0));
    gtk_box_pack_start(GTK_BOX(buttons), btn_backup, FALSE, FALSE, 0);
