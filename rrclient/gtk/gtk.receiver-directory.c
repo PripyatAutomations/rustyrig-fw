@@ -17,6 +17,7 @@
 #include <librustyaxe/core.h>
 #include "gtk.receiver-directory.h"
 #include "gtk.chat.h"
+#include "gtk.catalog.h"
 #include <librustyaxe/event-bus.h>
 
 enum {
@@ -59,9 +60,9 @@ static void rr_list_zebra_cell(GtkTreeViewColumn *column, GtkCellRenderer *cell,
       char *kind=NULL,*label_text=NULL;
       gtk_tree_model_get(model,iter,COL_INDEX,&row,COL_GROUP,&kind,
          COL_LOCATION,&label_text,-1);
-      if (row==G_MAXUINT && kind && (!strcmp(kind,"2") || !strcmp(kind,"3"))) {
+      if (row==G_MAXUINT && kind && (!strcmp(kind,"3") || !strcmp(kind,"4"))) {
          gint matches=0;
-         if(!strcmp(kind,"3")) {
+         if(!strcmp(kind,"4")) {
             matches=gtk_tree_model_iter_n_children(model,iter);
          } else {
             GtkTreeIter country;
@@ -634,7 +635,7 @@ static gboolean directory_random_visit(GtkTreeModel *model,GtkTreePath *path,
    char *group=NULL;
    if(gtk_tree_model_iter_parent(model,&parent,iter))
       gtk_tree_model_get(model,&parent,COL_GROUP,&group,-1);
-   gboolean country_copy=group && !strcmp(group,"3");
+   gboolean country_copy=group && !strcmp(group,"4");
    g_free(group);
    const receiver_directory_entry_t *r=country_copy?snapshot_receiver(index):NULL;
    if(!r || !r->url || !receiver_directory_entry_accessible(r) ||
@@ -665,6 +666,19 @@ static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointe
    guint index;
    gtk_tree_model_get(model, iter, COL_INDEX, &index, -1);
 
+   if (index == G_MAXUINT-1) {
+      if(!(directory_sources_mask & RR_SDR_SOURCE_CLUSTER))return FALSE;
+      const char *query=gtk_entry_get_text(GTK_ENTRY(search_entry));
+      if(!*query)return TRUE;
+      char *name=NULL,*location=NULL;
+      gtk_tree_model_get(model,iter,COL_NAME,&name,COL_LOCATION,&location,-1);
+      char *haystack=g_strdup_printf("%s %s",name?name:"",location?location:"");
+      char *fold=g_utf8_casefold(haystack,-1);
+      char *needle=g_utf8_casefold(query,-1);
+      gboolean match=strstr(fold,needle)!=NULL;
+      g_free(name);g_free(location);g_free(haystack);g_free(fold);g_free(needle);
+      return match;
+   }
    if (index == G_MAXUINT) {
       /* Connected/Favorites are permanent navigation roots even when empty.
        * Everything else must have a visible descendant after filtering. */
@@ -917,7 +931,7 @@ static void populate(void) {
          continent_iter=g_new0(GtkTreeIter,1);
          gtk_tree_store_append(directory_store,continent_iter,NULL);
          gtk_tree_store_set(directory_store,continent_iter,COL_INDEX,G_MAXUINT,
-            COL_LOCATION,continent,COL_CONTINENT,continent,COL_GROUP,"2",-1);
+            COL_LOCATION,continent,COL_CONTINENT,continent,COL_GROUP,"4",-1);
          g_hash_table_insert(continents,g_strdup(continent),continent_iter);
       }
       char *group_key=g_strdup_printf("%s\x1f%s",continent,country);
@@ -927,7 +941,7 @@ static void populate(void) {
          gtk_tree_store_append(directory_store,parent,continent_iter);
          gtk_tree_store_set(directory_store,parent,COL_INDEX,G_MAXUINT,
             COL_LOCATION,country,COL_COUNTRY,country,COL_CONTINENT,continent,
-            COL_GROUP,"3",-1);
+            COL_GROUP,"4",-1);
          g_hash_table_insert(groups,group_key,parent);
       } else g_free(group_key);
       bool local = directory_connected_local(r->url);
@@ -952,7 +966,7 @@ static void populate(void) {
             COL_CONNECTED_COLOR, r->favorite && r->missing_upstream ?
                "missing" : (local || remote ? "connected" : NULL), COL_URL, r->url,
             COL_CONTINENT, continent, COL_TYPE, rr_sdr_platform_label(r->driver),
-            COL_GROUP, "4", -1);
+            COL_GROUP, "5", -1);
       }
       g_free(display_name);
    }
