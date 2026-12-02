@@ -278,7 +278,7 @@ static void complete_download(void) {
    request.length = 0;
 }
 
-static void start_fetch(void) {
+static void start_fetch(bool forced) {
    if (request.thread) {
       return;
    }
@@ -305,7 +305,7 @@ static void start_fetch(void) {
       return;
    }
 
-   if (!snapshot && next_fetch > time(NULL)) {
+   if (!forced && !snapshot && next_fetch > time(NULL)) {
       return;
    }
    const char *url = cfg_get("receiver-directory.url");
@@ -383,7 +383,7 @@ static void request_handler(const char *event, const void *data, size_t length, 
 
    if (!strcmp(cmd, "status") || !strcmp(cmd, "list")) {
       if (!request.thread && time(NULL) >= next_fetch) {
-         start_fetch();
+         start_fetch(false);
       }
       respond(client, "status", nonce);
 
@@ -450,7 +450,7 @@ static void request_handler(const char *event, const void *data, size_t length, 
       /* Bypass the daily TTL, but coalesce concurrent requests and bound
        * deliberate repeats to avoid turning the directory into a fetch storm. */
       if (!request.thread && time(NULL) - last_attempt >= 60) {
-         start_fetch();
+         start_fetch(true);
       }
       respond(client,"status",nonce);
    }
@@ -465,7 +465,7 @@ static void poll_dir(const char *event, const char *data, rrconn_t *client, void
 
    /* The server must refresh upstream without requiring a client to open the directory or press Refresh. This work runs in its existing worker. */
    if (db && !request.thread && time(NULL) >= next_fetch) {
-      start_fetch();
+      start_fetch(false);
    }
 }
 
