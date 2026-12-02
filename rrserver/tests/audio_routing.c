@@ -71,6 +71,11 @@ static void live_per_rig_routes(void) {
    const char *second="c4135633-b71a-4f48-aaf2-62b824c39100";
    rr_audio_route_document_t *doc=g_new0(rr_audio_route_document_t,1);
    rr_audio_route_document_init(doc);
+   /* Auto-routing provisions a complete RX chain for any new slice,
+    * including one introduced after a different slice was edited. */
+   for(unsigned edge=0;edge<3;edge++) {
+      assert(rr_audio_route_document_sdr_edge(doc,"sdr0.slice0",edge));
+   }
    /* Independent SDR slice patchbay rows persist all four positions and
     * all three executable RX cable states; unrelated slices are unchanged. */
    rr_audio_route_sdr_t *sdr0=rr_audio_route_document_sdr(
@@ -78,6 +83,9 @@ static void live_per_rig_routes(void) {
    rr_audio_route_sdr_t *sdr1=rr_audio_route_document_sdr(
       doc,"sdr0.slice1",true);
    assert(sdr0 && sdr1 && sdr0!=sdr1);
+   for(unsigned edge=0;edge<3;edge++) {
+      assert(sdr0->edges[edge] && sdr1->edges[edge]);
+   }
    sdr0->edges[1]=false;
    g_strlcpy(sdr0->frequency_source_rig,
       "a1234567-1234-1234-1234-123456789abc",
@@ -112,6 +120,16 @@ static void live_per_rig_routes(void) {
    assert(sdr0_again->placed[2] && sdr0_again->x[2]==640. &&
           sdr0_again->y[2]==822.);
    assert(!sdr1_again->edges[2] && sdr1_again->edges[1]);
+   /* A third, newly configured slice inherits the default chain while
+    * explicit cable disconnects on earlier slices remain untouched. */
+   rr_audio_route_sdr_t *fresh=rr_audio_route_document_sdr(
+      sdr_restored,"sdr0.slice2",true);
+   assert(fresh);
+   for(unsigned edge=0;edge<3;edge++) {
+      assert(fresh->edges[edge]);
+   }
+   assert(!rr_audio_route_document_sdr_edge(sdr_restored,"sdr0.slice0",1));
+   assert(!rr_audio_route_document_sdr_edge(sdr_restored,"sdr0.slice1",2));
    g_free(sdr_restored);
    g_free(sdr_snapshot);
    /* HEAD is the only supported deployment: one strict v5 graph schema.
