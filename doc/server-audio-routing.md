@@ -16,7 +16,7 @@ an unauthorized talker to transmit.
 Srv Routing has the same two entry points as Client Routing: the toolbar
 **Add** button and **right-click on empty canvas → Add**. Both construct
 the same category menu through the shared GTK graph menu helpers. Under
-**Devices** are **Rig…**, **RTL-SDR…**, **Sound Card…**, and
+**Devices** are **Rig…**, **Remote RTL-SDR…**, **Sound Card…**, and
 **PulseAudio / PipeWire Devices…**. Their actions still use server-owned
 configuration/discovery and never open a USB receiver locally. The old
 row of separate `+ Rig`, `RTL-SDRs`, and `+ Sound Card` buttons
@@ -25,9 +25,31 @@ has been removed to leave more room for the graph.
 **Shift+drag** from empty canvas selects fully enclosed blocks, while
 **Ctrl+Shift+drag** adds to the existing selection. Rig, modem, RTL-SDR
 and physical sound-card blocks can all move independently or together
-as a group. New worker blocks are initially placed near their rig; once
-dragged, they retain their own server-owned positions. Right-click a worker
-to **Reset block position** without changing its PCM connections.
+as a group. Modem worker blocks are initially placed near their rig; once dragged,
+they retain their server-owned positions. Independent SDR slices are
+displayed in their own RX rows rather than near a physical rig; SDR internal
+node positions are currently fixed until per-slice graph layout persistence
+is implemented.
+
+## Independent remote RTL-SDR slices
+
+**Add → Devices → Remote RTL-SDR…** configures a server-attached USB
+receiver. The dialog needs a hardware serial, logical slice name (for
+example `sdr0` or `sdr0.slice1`), center/slice frequency, demodulation,
+PPM correction and tuner gain. No PCM destination rig is selected.
+
+One physical `rrsdr` process captures I/Q from the USB stick; each named
+slice has its own Unix socket connection, 16 kHz mixer, fwdsp encoder
+instance, media UUID and subscriber transport. The displayed chain is
+`sdr0.slice0 → sdr0.slice0.rx.mix → sdr0.slice0.rx.codec →
+sdr0.slice0.transport.rx`. There is no hidden edge to a rig's RX mixer,
+transport, TX, or PTT. The client can independently subscribe to each
+slice, or intentionally mix multiple subscribed streams locally.
+
+These receiver-owned nodes currently display the executable fixed RX
+path; arbitrary edits to their internal PCM cables and positions are not
+yet supported by the version-5 routing document. This does not affect
+ordinary rig/modem graph editing.
 
 ## Canvas navigation
 
