@@ -3641,7 +3641,7 @@ static gboolean audio_canvas_release(GtkWidget *widget,GdkEventButton *event,
             }
             if(!accepted && audio_status) {
                gtk_label_set_text(GTK_LABEL(audio_status),
-                  "Unsupported PCM cable or feedback; no changes staged.");
+                  "Unsupported or unsafe cable; no routing changes staged.");
             }
          }
       }
