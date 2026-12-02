@@ -644,9 +644,11 @@ GtkWidget *create_vfo_box(void) {
    GtkWidget *flow_viewport = gtk_scrolled_window_new(NULL, NULL);
    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(flow_viewport), GTK_POLICY_NEVER, GTK_POLICY_NEVER);
    gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(flow_viewport), 1);
-   gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(flow_viewport), FALSE);
+   /* The floating VFO is shrinkwrapped. Let future user-added controls
+    * update the natural width/height instead of freezing an old viewport. */
+   gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(flow_viewport), TRUE);
    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(flow_viewport), TRUE);
-   gtk_widget_set_hexpand(flow_viewport, TRUE);
+   gtk_widget_set_hexpand(flow_viewport, FALSE);
    gtk_container_add(GTK_CONTAINER(flow_viewport), vfo_controls_row);
    g_signal_connect(flow_viewport, "size-allocate", G_CALLBACK(vfo_viewport_allocation), NULL);
    gtk_box_pack_start(GTK_BOX(control_box), flow_viewport, FALSE, FALSE, 0);
