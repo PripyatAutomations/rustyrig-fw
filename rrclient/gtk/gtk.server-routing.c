@@ -1164,12 +1164,6 @@ static gboolean audio_modem_position(guint modem_index,double *x,double *y,
    if(modem->is_sdr) {
       /* No physical rig owns this receiver. Each slice gets an isolated row
        * of source -> RX mixer -> codec -> subscriber transport blocks. */
-      guint order=0;
-      for(guint j=0;j<modem_index;j++) {
-         const rr_server_audio_modem_view_t *previous=
-            g_ptr_array_index(audio_modems,j);
-         if(previous->is_sdr) { order++; }
-      }
       if(!audio_sdr_position(modem_index,0,x,y)) { return FALSE; }
       if(rig_index) { *rig_index=0; }
       return TRUE;
