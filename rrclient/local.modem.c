@@ -367,7 +367,7 @@ static void decode_bytes(decoder_t *d, unsigned slot, const char *bytes, size_t 
             };
             event_emit_message(&msg);
             /* SSTV_IMAGE is a local picture path, not callsign text. */
-            if (strcmp(d->engine,"sstv")) {
+            if (strcmp(d->engine,"sstv") && strcmp(d->engine,"wefax")) {
                notify_decode_callsigns(&item);
             }
             d->line_len = 0;
