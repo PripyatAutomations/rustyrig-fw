@@ -5,6 +5,9 @@
 #include <rrclient/ui.h>
 #include <librustyaxe/core.h>
 #include <glib.h>
+#ifndef _WIN32
+#include <glib-unix.h>
+#endif
 #include <string.h>
 #include <math.h>
 #ifndef _WIN32
@@ -133,8 +136,8 @@ void rrclient_rrr_listen(void) {
    int fd=socket(AF_UNIX,SOCK_DGRAM|SOCK_NONBLOCK|SOCK_CLOEXEC,0);
    struct sockaddr_un addr={.sun_family=AF_UNIX};
    g_strlcpy(addr.sun_path,path,sizeof(addr.sun_path));
-   if(fd>=0 && bind(fd,(struct sockaddr *)&addr,sizeof(addr))<0 &&
-      errno==EADDRINUSE) {
+   int bound=fd>=0?bind(fd,(struct sockaddr *)&addr,sizeof(addr)):-1;
+   if(bound<0 && errno==EADDRINUSE) {
       /* A crash can leave an inode. Never delete an active listener. */
       int probe=socket(AF_UNIX,SOCK_DGRAM|SOCK_CLOEXEC,0);
       if(probe>=0 && connect(probe,(struct sockaddr *)&addr,sizeof(addr))<0 &&
@@ -142,11 +145,11 @@ void rrclient_rrr_listen(void) {
          struct stat st;
          if(lstat(path,&st)==0 && S_ISSOCK(st.st_mode) && st.st_uid==geteuid())
             unlink(path);
-         bind(fd,(struct sockaddr *)&addr,sizeof(addr));
+         bound=bind(fd,(struct sockaddr *)&addr,sizeof(addr));
       }
       if(probe>=0)close(probe);
    }
-   if(fd<0 || fchmod(fd,0600)<0) {
+   if(fd<0 || bound<0) {
       if(fd>=0)close(fd);
       g_free(path);return;
    }
