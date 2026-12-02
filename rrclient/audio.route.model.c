@@ -837,9 +837,37 @@ static void document_write_state(GKeyFile *file,const char *group,
    g_key_file_set_integer(file,group,"serial_gain_percent",
                           (int)state->serial_gain_percent);
 }
+/* Control graph loops cannot be clocked safely. Each numeric/enum input
+ * has at most one upstream driver, and edges are directional. */
+static bool document_vfo_controls_acyclic(
+   const rr_audio_route_document_t *doc) {
+   if(!doc || doc->rig_count>RR_AUDIO_ROUTE_MAX_RIGS) { return false; }
+   for(unsigned part=0;part<2;part++) {
+      for(unsigned start=0;start<doc->rig_count;start++) {
+         const rr_audio_route_rig_t *current=&doc->rigs[start];
+         for(unsigned depth=0;depth<=doc->rig_count;depth++) {
+            const char *source=part?current->mode_source_rig:
+               current->frequency_source_rig;
+            if(!*source) { break; }
+            const rr_audio_route_rig_t *next=NULL;
+            for(unsigned j=0;j<doc->rig_count;j++) {
+               if(!strcmp(doc->rigs[j].uuid,source)) {
+                  next=&doc->rigs[j];break;
+               }
+            }
+            if(!next) { break; } /* external live rig with no override */
+            if(!strcmp(next->uuid,doc->rigs[start].uuid) ||
+               depth==doc->rig_count) { return false; }
+            current=next;
+         }
+      }
+   }
+   return true;
+}
 char *rr_audio_route_document_format(const rr_audio_route_document_t *doc) {
    if(!doc || doc->rig_count>RR_AUDIO_ROUTE_MAX_RIGS ||
-      !document_state_valid(&doc->defaults)) { return NULL; }
+      !document_state_valid(&doc->defaults) ||
+      !document_vfo_controls_acyclic(doc)) { return NULL; }
    GKeyFile *kf=g_key_file_new();
    g_key_file_set_integer(kf,"audio-routing","version",5);
    document_write_state(kf,"audio-routing",&doc->defaults);
@@ -1433,6 +1461,7 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
          }
       }
    }
+   if(ok && !document_vfo_controls_acyclic(staged)) { ok=false; }
    if(ok) { *out=*staged; }
    g_free(staged);
 done:
