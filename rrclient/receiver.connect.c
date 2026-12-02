@@ -816,22 +816,33 @@ static guint directory_maintenance_id;
 static time_t catalog_next_check;
 static gboolean receiver_directory_maintenance(gpointer unused) {
    (void)unused;
-
-   if (receiver_directory_refresh_due()) {
-      Log(LOG_INFO, "receiver.directory", "Daily upstream SDR directory check is due");
-      receiver_directory_refresh();
-   }
-
-   if (time(NULL) >= catalog_next_check) {
-      if (rrclient_receiver_catalog_request(false)) {
-         /* A server can finish updating just after our snapshot request. Recheck its cache periodically without re-fetching upstream. */
-         catalog_next_check = time(NULL) + 6 * 3600;
-      } else {
-         /* Offline or an older server: retry gently, not every tick. */
-         catalog_next_check = time(NULL) + 3600;
+   time_t current=time(NULL);
+   /* Prefer the cluster's verified catalog. While an authenticated server
+    * is available, don't make an independent public-directory HTTP fetch. */
+   bool server_available=false;
+   for(unsigned i=0;;i++) {
+      const char *profile=rrclient_connection_iter(i);
+      if(!profile)break;
+      rrconn_t *connection=rrclient_connection_find(profile);
+      if(connection && connection->is_ws && connection->authenticated &&
+         rrclient_connection_state(profile)==1) {
+         server_available=true;
+         break;
       }
    }
-
+   if(current>=catalog_next_check) {
+      if(server_available && rrclient_receiver_catalog_request(false)) {
+         catalog_next_check=current+6*3600;
+      } else {
+         catalog_next_check=current+3600;
+      }
+   }
+   /* Standalone clients retain a persistent local list. Fetch public
+    * directories only on the existing per-provider daily schedule. */
+   if(!server_available && receiver_directory_refresh_due()) {
+      Log(LOG_INFO,"receiver.directory","Daily standalone SDR directory check is due");
+      receiver_directory_refresh();
+   }
    return G_SOURCE_CONTINUE;
 }
 
