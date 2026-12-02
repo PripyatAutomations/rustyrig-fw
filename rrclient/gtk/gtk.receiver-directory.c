@@ -1143,7 +1143,7 @@ static void populate(void) {
       }
       char *region=directory_region(country,r->location);
       if(region && !direct_unknown) {
-         char *key=g_strdup_printf("%s\\x1f%s\\x1f%s",continent,country,region);
+         char *key=g_strdup_printf("%s\x1f%s\x1f%s",continent,country,region);
          GtkTreeIter *sub=g_hash_table_lookup(subdivisions,key);
          if(!sub) {
             sub=g_new0(GtkTreeIter,1);
