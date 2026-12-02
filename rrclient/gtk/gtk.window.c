@@ -8,6 +8,7 @@
 #include "gtk.screensaver.h"
 #include "gtk.freqentry.h"
 #include "gtk.floating-panel.h"
+#include "gtk.map.h"
 #include "gtk.scripts.h"
 #include "gtk.help.h"
 #include "gtk.fm-mode.h"
@@ -529,6 +530,8 @@ static void main_toolbar_tool_clicked(GtkButton *button, gpointer data) {
    } else if (!strcmp(tool, "sdr-directory")) {
       /* Same GTK event-domain action as Alt-Z. */
       event_emit("client.receiver-directory.show", NULL, NULL);
+   } else if (!strcmp(tool, "map")) {
+      rr_gtk_map_show();
    } else if (!strcmp(tool, "recordings")) {
       event_emit("client.recordings.open", NULL, NULL);
    } else if (!strcmp(tool, "scripts")) {
@@ -916,6 +919,7 @@ bool gui_init(void) {
    /* Tool pages are selected from the toolbar, not the tab strip. */
    main_toolbar_tool(rr_main_toolbar, "Explorer", "explorer", "explorer", "Explorer: Explore available resources in the cluster");
    main_toolbar_tool(rr_main_toolbar, "Remote SDRs", "directory", "sdr-directory", "Remote SDRs: Access remote SDRs such as KiwiSDR");
+   main_toolbar_tool(rr_main_toolbar, "Map", "globe", "map", "Open the world map, Maidenhead grids and decoded station spots");
    main_toolbar_tool(rr_main_toolbar, "Recordings", "recordings", "recordings", "Record and manage client audio recordings");
    main_toolbar_tool(rr_main_toolbar, "Scripts", "scripts", "scripts", "Manage RustyScript files, loading and editing");
    main_toolbar_tool(rr_main_toolbar, "Routing", "routing", "audio", "Routing: Audio, control signals, serial ports, virtual rigs and DSP pipelines");
