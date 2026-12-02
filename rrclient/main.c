@@ -2521,16 +2521,20 @@ int main(int argc, char *argv[]) {
       printf("\n");
    }
 
-   if(rrr_startup_uri) {
-      if(!rrclient_rrr_validate(rrr_startup_uri)) {
-         fprintf(stderr,"Invalid or unsupported rrr:// URL.\n");
-         g_free(rrr_startup_uri);
-         return EXIT_FAILURE;
-      }
-      if(rrclient_rrr_forward(rrr_startup_uri)) {
-         g_free(rrr_startup_uri);
-         return EXIT_SUCCESS;
-      }
+   if(rrr_startup_uri && !rrclient_rrr_validate(rrr_startup_uri)) {
+      fprintf(stderr,"Invalid or unsupported rrr:// URL.\n");
+      g_free(rrr_startup_uri);
+      return EXIT_FAILURE;
+   }
+   /* Every normal rrclient claims the URI listener early. If a browser
+    * starts another client while the first is initializing, only the lock
+    * owner may start GTK: the launcher forwards its link and exits. */
+   if(!reset_option && !rrclient_rrr_claim() && rrr_startup_uri) {
+      gboolean forwarded=rrclient_rrr_forward_retry(rrr_startup_uri);
+      if(!forwarded)
+         fprintf(stderr,"rrclient is starting but its rrr:// listener is unavailable.\n");
+      g_free(rrr_startup_uri);
+      return forwarded?EXIT_SUCCESS:EXIT_FAILURE;
    }
 
    /* Maintenance exits without config, UI, transport or database startup. */
