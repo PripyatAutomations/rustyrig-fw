@@ -684,7 +684,18 @@ int main(void) {
    assert(view.nodes[SB_RIG].ports[0].x==0.);
    assert(view.nodes[SB_RIG].ports[0].y==55.);
    assert(view.nodes[SB_RIG].ports[1].x==RR_GTK_GRAPH_NODE_W);
-   assert(view.nodes[SB_RIG].ports[1].y>=55.);
+   assert(view.nodes[SB_RIG].ports[1].y==55.);
+   /* All six backend control sockets remain on the rectangular block,
+    * with matching input/output rows and no phantom pin below its edge. */
+   for(guint pin_index=0;pin_index<view.nodes[SB_RIG].port_count;pin_index++) {
+      const rr_gtk_graph_port_t *pin=&view.nodes[SB_RIG].ports[pin_index];
+      assert(pin->y>=0. && pin->y<=RR_GTK_GRAPH_NODE_H);
+      assert(pin->x==(pin->output?RR_GTK_GRAPH_NODE_W:0.));
+   }
+   assert(view.nodes[SB_RIG].ports[0].y==
+          view.nodes[SB_RIG].ports[1].y);
+   assert(view.nodes[SB_RIG].ports[3].y==
+          view.nodes[SB_RIG].ports[5].y);
    assert(!strcmp(view.nodes[SB_RIG].ports[1].name,"COS"));
    assert(view.nodes[SB_RIG].ports[0].signal==
           RR_GTK_GRAPH_SIGNAL_BOOLEAN);
