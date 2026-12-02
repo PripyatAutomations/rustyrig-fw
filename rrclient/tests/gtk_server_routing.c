@@ -85,6 +85,14 @@ static gboolean test_confirm(GtkWindow *parent,const rrui_confirm_spec_t *spec) 
    return allow_confirmation;
 }
 #define rr_gtk_confirm_operation test_confirm
+static char autojoin_profile[128],autojoin_room[128];
+static unsigned autojoin_count;
+bool rrclient_room_request_join_on_server(const char *profile,const char *room) {
+   g_strlcpy(autojoin_profile,profile,sizeof(autojoin_profile));
+   g_strlcpy(autojoin_room,room,sizeof(autojoin_room));
+   autojoin_count++;
+   return true;
+}
 #include <rrclient/gtk/gtk.server-routing.c>
 /* The real digit VFO is linked into rrclient; this standalone patchbay test
  * stubs its widget surface while verifying admin request payloads below. */
@@ -1215,12 +1223,17 @@ int main(void) {
    unsigned before_sdr_save=requests;
    dict *saved_receiver=dict_new();
    dict_add(saved_receiver,"name","sdr0");
+   dict_add(saved_receiver,"room","#sdr-1234abcd");
    dict_add(saved_receiver,"persistent","true");
+   const unsigned joins_before=autojoin_count;
    assert(gtk_server_routing_result("server-sdr-config",
                                     "saved",saved_receiver,"node-b"));
-   assert(requests==before_sdr_save);
+   assert(requests==before_sdr_save && autojoin_count==joins_before);
    assert(gtk_server_routing_result("server-sdr-config",
                                     "saved",saved_receiver,"node-a"));
+   assert(autojoin_count==joins_before+1 &&
+          !strcmp(autojoin_room,"#sdr-1234abcd") &&
+          !strcmp(autojoin_profile,"node-a"));
    assert(requests==before_sdr_save+1 &&
           !strcmp(last_action,"audio-routing-get") &&
           !strcmp(last_profile,"node-a"));
