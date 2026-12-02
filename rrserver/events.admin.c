@@ -1632,6 +1632,9 @@ static void admin_sdr_request_slice(rrconn_t *client,dict *request) {
    if(valid && allocated) {
       char room[32]={0};
       if(rrserver_media_sdr_room(slice,room,sizeof(room))) {
+         /* Publish the just-created signed room before returning its JOIN
+          * address; the relay already knows how to proxy RX media. */
+         if(!reuse)rr_relay_refresh_catalog();
          dict *reply=dict_new();
          if(reply) {
             dict_add(reply,"slice",slice);
