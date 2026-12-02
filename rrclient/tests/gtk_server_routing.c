@@ -1051,6 +1051,47 @@ int main(void) {
    assert(!audio_modem_link_edit(1,SB_GAIN_CODEC,TRUE));
    assert(!audio_modem_link_edit(1,SB_TX_16,TRUE));
    server_audio_view_clear(&view);
+   /* Two slices belonging to the same USB receiver still get distinct
+    * source/mixer/codec/transport blocks and no paths into rig0. */
+   dict *second_slice=dict_new();
+   dict_add(second_slice,"id","sdr0.slice1");
+   dict_add(second_slice,"name","sdr0.slice1");
+   dict_add(second_slice,"rig_uuid","");
+   dict_add(second_slice,"kind","sdr-source");
+   dict_add(second_slice,"online","true");
+   dict_add(second_slice,"pcm_output_available","true");
+   assert(gtk_server_routing_result("server-audio-routing",
+                                   "modem",second_slice,"node-a"));
+   dict_free(second_slice);
+   server_audio_view_build(&view);
+   assert(view.count==SB_COUNT+9);
+   assert(!strcmp(view.nodes[SB_COUNT+2].title,"sdr0.slice1"));
+   assert(!strcmp(view.nodes[SB_COUNT+3].title,"sdr0.slice0.rx.mix"));
+   assert(!strcmp(view.nodes[SB_COUNT+4].title,"sdr0.slice0.rx.codec"));
+   assert(!strcmp(view.nodes[SB_COUNT+5].title,
+                  "sdr0.slice0.transport.rx"));
+   assert(!strcmp(view.nodes[SB_COUNT+6].title,"sdr0.slice1.rx.mix"));
+   assert(!strcmp(view.nodes[SB_COUNT+7].title,"sdr0.slice1.rx.codec"));
+   assert(!strcmp(view.nodes[SB_COUNT+8].title,
+                  "sdr0.slice1.transport.rx"));
+   unsigned slice0_edges=0,slice1_edges=0;
+   for(guint i=0;i<view.edge_count;i++) {
+      const rr_gtk_graph_edge_t *edge=&view.edges[i];
+      if(edge->from==SB_COUNT+1 || edge->from==SB_COUNT+3 ||
+         edge->from==SB_COUNT+4) {
+         assert(edge->to==SB_COUNT+3 || edge->to==SB_COUNT+4 ||
+                edge->to==SB_COUNT+5);
+         slice0_edges++;
+      }
+      if(edge->from==SB_COUNT+2 || edge->from==SB_COUNT+6 ||
+         edge->from==SB_COUNT+7) {
+         assert(edge->to==SB_COUNT+6 || edge->to==SB_COUNT+7 ||
+                edge->to==SB_COUNT+8);
+         slice1_edges++;
+      }
+   }
+   assert(slice0_edges==3 && slice1_edges==3);
+   server_audio_view_clear(&view);
    choose("node-b");
    assert(!audio_loaded && audio_rigs->len==0);
    assert(audio_modems && audio_modems->len==0);
