@@ -27,6 +27,24 @@ bridges, not hardware rig VFOs.
 
 **Validation needed:** Full client build; Kiwi direct and proxy endpoint tests; TLS/proxy handshake, switch/local disconnect/restart, RX routing changes, clean process reaping, audio starvation under catalog/UI load.
 
+## Transient Kiwi disconnections
+
+The Kiwi SND WebSocket retries until the user explicitly disconnects. Backoff
+starts at one second and doubles up to 64 seconds, resetting after a successful
+online recovery. W/F spectrum has its own retry policy and cannot stop audio.
+While the worker is connecting or retrying, the receiver remains in the
+**Connected SDRs** directory group with a yellow background and
+**Pending connection…** or **Pending reconnect…** state. Cancelling/disconnecting
+the receiver stops its helper and its retries.
+
+## GTK digit VFO editing
+
+Holding a frequency digit for at least 650 ms, double-clicking it, pressing
+Delete, or typing zero clears that digit **and all less significant digits**
+in a single change. Example: clearing the 100 kHz position in
+`14.072.860` yields `14.000.000`. Ordinary +/- buttons, wheel stepping and
+nonzero digit entry are unchanged.
+
 ## Standalone receiver directory and server forwarding policy
 
 The directory can open without any rrserver connection. It immediately displays
