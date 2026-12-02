@@ -93,7 +93,7 @@ announce:
    fflush(stdout);
 }
 /* The image transport is self-contained: the worker sends each decoded
- * scanline in bounded 384-byte HEX fragments on its existing stdout event
+ * scanline in bounded 96-byte HEX fragments on its existing stdout event
  * channel. No consumer reads a local image file, so these same events can
  * later be forwarded through rrserver's modem event transport. */
 static void chart_line(chart_t *chart,const uint8_t *pixels,unsigned width,
