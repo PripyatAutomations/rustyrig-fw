@@ -86,6 +86,24 @@ static gboolean test_confirm(GtkWindow *parent,const rrui_confirm_spec_t *spec) 
 }
 #define rr_gtk_confirm_operation test_confirm
 #include <rrclient/gtk/gtk.server-routing.c>
+/* The real digit VFO is linked into rrclient; this standalone patchbay test
+ * stubs its widget surface while verifying admin request payloads below. */
+GType gtk_freq_entry_get_type(void) { return GTK_TYPE_BOX; }
+GtkWidget *gtk_freq_entry_new(int digits) {
+   (void)digits;
+   return gtk_box_new(GTK_ORIENTATION_HORIZONTAL,0);
+}
+void gtk_freq_entry_set_frequency(GtkFreqEntry *fe,unsigned long hz) {
+   (void)fe;(void)hz;
+}
+unsigned long gtk_freq_entry_get_frequency(GtkFreqEntry *fe) {
+   (void)fe;
+   return 0;
+}
+void gtk_freq_entry_set_tune_callback(GtkFreqEntry *fe,
+                                      GtkFreqTuneFunc fn,void *user) {
+   (void)fe;(void)fn;(void)user;
+}
 
 static char last_profile[128],last_action[64],last_tail[16384];
 static unsigned requests;
