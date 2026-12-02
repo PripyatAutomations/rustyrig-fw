@@ -24,6 +24,13 @@ int main(int argc,char **argv) {
    assert(rr_map_store_open(&map,argv[1]));
    assert(map.map && map.spots && map.map!=map.spots);
    assert(!rr_map_log_all_decodes(&map));
+   assert(!rr_map_decode_add(&map,"test","ft8",14074000,"CQ K1ABC FN31",1733000000));
+   assert(count(map.spots,"SELECT count(*) FROM raw_decodes")==0);
+   assert(rr_map_set_log_all_decodes(&map,true));
+   assert(rr_map_log_all_decodes(&map));
+   assert(rr_map_decode_add(&map,"test","ft8",14074000,"CQ K1ABC FN31",1733000000));
+   assert(count(map.spots,"SELECT count(*) FROM raw_decodes")==1);
+   assert(rr_map_set_log_all_decodes(&map,false));
    assert(rr_map_spot_add(&map,"server/ttyMODEM0","ft8","K1ABC","FN31",
       14074000,"CQ K1ABC FN31",1733000000));
    assert(!rr_map_spot_add(&map,"server","ft8","K1ABC","NOT-A-GRID",
