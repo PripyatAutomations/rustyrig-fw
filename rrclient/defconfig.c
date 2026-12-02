@@ -156,22 +156,22 @@ defconfig_t defcfg[] = {
       "generated: selected PulseAudio devices (default); configured: explicit custom GStreamer pipelines"
    },
    {
-      "audio.capture-devices", "", "Semicolon-separated selected microphone and synthetic source IDs; multiple endpoints are staged for routing support"
+      "audio.capture-devices", "", "Audio Device Setup: selected microphone/synthetic endpoints for the live patchbay"
    },
    {
-      "audio.playback-devices", "", "Semicolon-separated selected PulseAudio speaker IDs; multiple endpoints are staged for routing support"
+      "audio.playback-devices", "", "Audio Device Setup: selected PulseAudio/PipeWire speaker endpoints for the live patchbay"
    },
    {
-      "audio.capture-device", "none", "Active primary input: none (default), PulseAudio source, src.pink, or src.tone"
+      "audio.capture-device", "none", "Audio Device Setup: primary capture endpoint; none disables microphone capture"
    },
    {
-      "audio.playback-device", "default", "Output device for generated client audio pipelines (PulseAudio / PipeWire-Pulse)"
+      "audio.playback-device", "default", "Audio Device Setup: primary playback endpoint for fwdsp/PulseAudio/PipeWire"
    },
    {
-      "audio.capture-rate", "auto", "Mic device rate: auto (prefer 48000), 44100 or 48000; codec PCM remains 16000"
+      "audio.capture-rate", "auto", "Audio Device Setup: capture rate; auto prefers 48000, codec PCM remains 16000"
    },
    {
-      "audio.playback-rate", "auto", "Speaker device rate: auto (prefer 48000), 44100 or 48000; codec PCM remains 16000"
+      "audio.playback-rate", "auto", "Audio Device Setup: playback rate; auto prefers 48000, codec PCM remains 16000"
    },
    {
       "audio.volume.rx", "30", "Default RX volume", DEFCONFIG_UINT, NULL
