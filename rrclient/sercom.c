@@ -935,8 +935,7 @@ static void remote_modem_clear_connection(rrconn_t *connection) {
 }
 static void remote_modem_command(rrconn_t *connection,const char *cmd,
                                  const char *port) {
-   if(!connection || !connection->authenticated || !connection->connected ||
-      !connection->active || !connection->is_ws) return;
+   if(!connection || !connection->authenticated || !connection->is_ws) return;
    dict *d=dict_new();
    if(!d) return;
    dict_add(d,"msg.type","modem");
@@ -1001,8 +1000,12 @@ static void remote_modem_message(const char *event,const char *json,
    unsigned seq=dict_get_uint(d,"modem.seq",0);
    if(!seq) goto done;
    if(m->have_seq && seq!=m->last_seq+1) {
-      remote_modem_reset_slot(slot_index);
-      m->chart_ready=false;
+      Log(LOG_WARN,"modem","%s/%s: decoder event sequence gap (%u -> %u)",
+          rrclient_connection_name(connection),port,m->last_seq,seq);
+      if(!strcmp(m->engine,"wefax")) {
+         remote_modem_reset_slot(slot_index);
+         m->chart_ready=false;
+      }
    }
    m->last_seq=seq;
    m->have_seq=true;
