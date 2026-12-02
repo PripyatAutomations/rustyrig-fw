@@ -147,9 +147,10 @@ operator. There is already a synthesized Martin M1 roundtrip test:
 make -C modems WITH_SSTV=yes test-sstv
 \`\`\`
 
-That test verifies the 16 kHz FD4 input and \`SSTV_IMAGE\` PPM output.
-WEFAX and SSTV now share GTK image presentation, but **SSTV decoding
-and rendering have not been verified on a live receiver here**.
+That test validates 16 kHz FD4 input, complete `SSTV_BEGIN`, `SSTV_LINE`, and
+`SSTV_END` RGB events, reconstructs the pixel raster, and compares it against
+an optional locally archived PPM. Both decoders share GTK image scrollback.
+**SSTV decoding and rendering have not been verified on a live receiver here**.
 
 ## Weak-signal AWGN benchmarks
 
@@ -182,9 +183,13 @@ An optional **C11** SSTV worker, `rrmodem-sstv`, uses
 [brainwagon/sstv-ref](https://github.com/brainwagon/sstv-ref), whose upstream
 contains both an encoder and a decoder. RustyRig currently enables only
 **receive**, using the regular 16 kHz signed mono PCM stream on fd 4. Completed
-images are saved as PPM under `$XDG_DATA_HOME/rustyrig/sstv` (or
-`~/.local/share/rustyrig/sstv`). GTK displays them in the modem decoder
-tab; TUI shows the saved image paths.
+images are emitted as bounded RGB pixel packets (`SSTV_BEGIN`, `SSTV_LINE`,
+`SSTV_END`) directly on the modem event channel. GTK renders these records
+locally or over the remote modem subscription without opening a shared file.
+Set `RR_SSTV_ARCHIVE=1` to *optionally* save PPM under
+`$XDG_DATA_HOME/rustyrig/sstv` (or `~/.local/share/rustyrig/sstv`).
+The current decoder computes a full frame before emitting its rows, so the
+transport updates progressively but the decode DSP is not yet scanline-live.
 
 The upstream currently **does not state a redistribution license**.
 Consequently RustyRig does not bundle the code, download it automatically,
@@ -202,7 +207,8 @@ make -C modems test-sstv
 
 `make -C modems test-sstv` builds the upstream C encoder and sends a
 generated Martin M1 test waveform into the worker over fd 4; the test
-requires a decoded PPM. This integration is experimental and has **not**
+requires a complete RGB event stream and checks its raster against a test-only
+optional PPM archive. This integration is experimental and has **not**
 yet passed an end-to-end local build or off-air RX test. Decodes are
 buffered until a complete image is received. No TX/PTT path is available.
 
