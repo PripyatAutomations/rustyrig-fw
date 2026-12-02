@@ -185,6 +185,11 @@ static gboolean draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
    }
    return FALSE;
 }
+static void log_toggled(GtkToggleButton *button,gpointer unused) {
+   (void)unused;
+   rr_map_set_log_all_decodes(&map_view.store,
+      gtk_toggle_button_get_active(button));
+}
 static void toggled(GtkToggleButton *button,gpointer data) {
    unsigned which=GPOINTER_TO_UINT(data);
    if(which<2)map_view.enabled[which]=gtk_toggle_button_get_active(button);
@@ -234,6 +239,8 @@ static void decoded(const rr_event_message_t *event,void *unused) {
    if(!g_ascii_strcasecmp(d->engine,"sstv")||!g_ascii_strcasecmp(d->engine,"wefax"))return;
    /* Only explicit grids from the decoded message: never geolocate by
     * prefix or invent a station's exact location from a callsign. */
+   rr_map_decode_add(&map_view.store,d->source,d->engine,d->frequency_hz,
+      d->line,(int64_t)time(NULL));
    gchar **tokens=g_strsplit_set(d->line," \t\r\n",0);
    for(int i=1;tokens[i];i++) {
       rr_map_bounds_t bounds;
@@ -278,6 +285,13 @@ void rr_gtk_map_add_page(GtkNotebook *book) {
       g_signal_connect(cb,"toggled",G_CALLBACK(toggled),GUINT_TO_POINTER(i));
       gtk_box_pack_start(GTK_BOX(options),cb,FALSE,FALSE,2);
    }
+   GtkWidget *log=gtk_check_button_new_with_label("Log all decodes");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(log),
+      rr_map_log_all_decodes(&v->store));
+   gtk_widget_set_tooltip_text(log,
+      "Off by default. WARNING: full logging grows spots.sqlite3; retention and quota controls are TODO.");
+   g_signal_connect(log,"toggled",G_CALLBACK(log_toggled),NULL);
+   gtk_box_pack_end(GTK_BOX(options),log,FALSE,FALSE,2);
    gtk_box_pack_start(GTK_BOX(v->page),options,FALSE,FALSE,0);
    v->canvas=gtk_drawing_area_new();
    gtk_widget_set_size_request(v->canvas,300,220);
