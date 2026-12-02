@@ -70,6 +70,7 @@ static const char *setting(struct kiwi_instance *k, const char *key) {
 }
 
 /* SND and W/F must share the same redirect policy. Never send a configured Kiwi password to a different origin via HTTP 307. */
+#define KIWI_DEFAULT_USER_AGENT "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 static bool kiwi_allow_cross_origin(struct kiwi_instance *k) {
    const char *password = setting(k, "password");
 
@@ -868,7 +869,7 @@ static void kiwi_poll(void *instance) {
       const char *ua = setting(k, "user-agent");
 
       if (!ua || !*ua) {
-         ua = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+         ua = KIWI_DEFAULT_USER_AGENT;
       }
       /* Never allow configuration to inject additional HTTP headers. */
       size_t ua_len = strlen(ua);
@@ -903,7 +904,7 @@ static void kiwi_poll(void *instance) {
          const char *ua = setting(k, "user-agent");
 
          if (!ua || !*ua) {
-            ua = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36";
+            ua = KIWI_DEFAULT_USER_AGENT;
          }
 
          if (strlen(ua) < 384 && !strpbrk(ua, "\r\n")) {
