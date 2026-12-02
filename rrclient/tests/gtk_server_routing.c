@@ -1151,11 +1151,11 @@ int main(void) {
    g_free(sdr_saved);
    /* Typed backend VFO_OUT -> receiver FREQ_IN is a persisted control wire.
     * A PCM pin or unrelated control pin cannot masquerade as frequency. */
-   assert(!audio_sdr_frequency_link_edit(
+   assert(!audio_sdr_control_link_edit(
       SB_RIG,0,SB_COUNT+1,1,TRUE));
-   assert(!audio_sdr_frequency_link_edit(
+   assert(!audio_sdr_control_link_edit(
       SB_RIG,4,SB_COUNT+1,0,TRUE));
-   assert(audio_sdr_frequency_link_edit(
+   assert(audio_sdr_control_link_edit(
       SB_RIG,4,SB_COUNT+1,1,TRUE));
    rr_audio_route_sdr_t *tuned=rr_audio_route_document_sdr(
       audio_document,"sdr0.slice0",FALSE);
@@ -1174,9 +1174,28 @@ int main(void) {
    }
    assert(found_control);
    server_audio_view_clear(&view);
-   assert(audio_sdr_frequency_link_edit(
+   assert(audio_sdr_control_link_edit(
       SB_RIG,4,SB_COUNT+1,1,FALSE));
    assert(!tuned->frequency_source_rig[0]);
+   assert(audio_sdr_control_link_edit(SB_RIG,5,SB_COUNT+1,2,TRUE));
+   assert(!strcmp(tuned->mode_source_rig,
+      "a1234567-1234-1234-1234-123456789abc"));
+   assert(!audio_sdr_control_link_edit(SB_RIG,5,SB_COUNT+1,1,TRUE));
+   server_audio_view_build(&view);
+   gboolean found_mode=FALSE;
+   for(guint e=0;e<view.edge_count;e++) {
+      if(view.edges[e].from==SB_RIG &&
+         view.edges[e].to==SB_COUNT+1 &&
+         view.edges[e].exact_ports &&
+         view.edges[e].from_port==5 &&
+         view.edges[e].to_port==2) {
+         found_mode=TRUE;break;
+      }
+   }
+   assert(found_mode);
+   server_audio_view_clear(&view);
+   assert(audio_sdr_control_link_edit(SB_RIG,5,SB_COUNT+1,2,FALSE));
+   assert(!tuned->mode_source_rig[0]);
    /* Confirmed server add automatically re-fetches its fresh graph; never
     * refresh on mere submission, and never discard dirty cable edits. */
    audio_dirty=FALSE;
