@@ -618,7 +618,12 @@ static void local_bridge_tune_request(const rr_event_message_t *message, void *u
 
    switch (req->kind) {
       case RR_LOCAL_TUNE_FREQUENCY: {
-         rrclient_local_bridge_set_frequency(vfo, req->hz);
+         if(!rrclient_local_bridge_set_frequency(vfo, req->hz)) {
+            /* A spectrum click may have shown a provisional frequency;
+             * publish the unchanged authoritative state on rejection. */
+            bridge_publish_ui();
+            local_bridge_vfo_changed();
+         }
          break;
       }
       case RR_LOCAL_TUNE_MODE: {
