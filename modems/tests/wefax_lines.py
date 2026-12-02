@@ -41,7 +41,7 @@ with tempfile.TemporaryDirectory(prefix="rr-wefax-") as home:
         _, _, row, full_width, offset, length, hex_data = event
         row, offset, length = int(row), int(offset), int(length)
         assert 0 <= row < 4 and int(full_width) == width
-        assert 0 < length <= 384 and offset+length <= width
+        assert 0 < length <= 96 and offset+length <= width
         decoded = bytes.fromhex(hex_data)
         assert len(decoded) == length
         image[row][offset:offset+length] = decoded
