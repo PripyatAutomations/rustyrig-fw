@@ -44,6 +44,24 @@ The client package ships `ascii-art.rrs` (`/artwork`), `hf-conditions.rrs`
 without a per-user copy. A matching user script takes precedence over an
 administrator or packaged script; upgrades never overwrite user scripts.
 
+The client callsign workbench is opened with `/az` or `/callbook`. Enter
+A and Z callsigns, press **Lookup**, or enter Maidenhead/WGS-84 locations
+directly. Blank A uses the configured `site:coordinates` or
+`site:gridsquare`. The panel displays great-circle kilometers, miles,
+forward azimuth and reverse azimuth. The existing `/call` (alias of
+`/qrz`) and `/grid` chat commands remain available.
+
+RustyScript clients may call `callsign.lookup(call)` or
+`callsign.grid(locator_or_coordinates)`; each queues the existing command
+on the client core context. Both local and remote callsign-lookup replies
+emit `event client.lookup.line` with `text` and optional
+`status`, `callsign`, `field`, `value`, or `done`. Local helper
+completion also supplies `success`. `geo.path(from, to)` returns a
+dictionary containing `distance`, `azimuth`, `reverse`,
+`from_grid`, `to_grid` and `approximate`, or `null` on invalid
+input. These calculations reuse the shared Maidenhead/WGS-84 resolver
+and great-circle helpers; no external geocoding API is required.
+
 Place scripts in an `autoload/` subdirectory to load them when the process
 starts. Only immediate `*.rrs` files are loaded, in lexical filename order;
 the parent directory and any other subdirectories are **not** executed.
