@@ -60,7 +60,7 @@ static void modem_notify(rrconn_t *conn,const char *cmd,const char *port,
    dict_add(d,"msg.type","modem");
    dict_add(d,"modem.cmd",cmd);
    dict_add(d,"modem.port",port);
-   dict_add(d,"modem.engine","wefax");
+   dict_add(d,"modem.engine",strstr(port,"SSTV")?"sstv":"wefax");
    if(line) dict_add(d,"modem.line",line);
    if(seq) dict_add_uint(d,"modem.seq",seq);
    event_emit_dict("ws.msg.modem",conn,d);
