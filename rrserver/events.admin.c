@@ -1492,6 +1492,12 @@ static gboolean requested_sdr_has_listener(const char *room,
       if(c!=leaving && c->is_ws && c->authenticated &&
          ws_client_in_room(c,room))return TRUE;
    }
+   /* Linked listeners live in owner-side virtual sessions, not the
+    * HTTP client list. Do not collect slices while those users are joined. */
+   for(struct remote_session *r=rr_relay_remotes;r;r=r->next) {
+      if(&r->client!=leaving && r->client.authenticated &&
+         ws_client_in_room(&r->client,room))return TRUE;
+   }
    return FALSE;
 }
 static void requested_sdr_sweep(const char *room,const rrconn_t *leaving,
