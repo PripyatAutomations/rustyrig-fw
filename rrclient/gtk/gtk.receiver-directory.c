@@ -6,6 +6,7 @@
 
 #include <gtk/gtk.h>
 #include <rrclient/receiver.directory.h>
+#include <rrclient/database.h>
 #include <rrclient/receiver.sources.h>
 #include <rrclient/receiver.connect.h>
 #include <rrclient/local.bridge.h>
@@ -140,6 +141,7 @@ static guint8 *directory_connection_layout;
 /* Sorting affects receiver siblings only: special roots and continents stay pinned/alphabetical. */
 static gint directory_leaf_sort_column = COL_LOCATION;
 static gboolean directory_leaf_sort_descending;
+static gboolean directory_restoring_expansion;
 static size_t directory_connection_layout_count;
 static gboolean directory_update_rows_in_place(gboolean refilter, gboolean selected_changed);
 static char snapshot_status[512], snapshot_info[1024];
@@ -152,6 +154,20 @@ static gboolean snapshot_pending, snapshot_dirty;
 /* Optimistic visual state for disconnect requests. The transport/bridge remains authoritative, and failures restore the previous row. */
 static GHashTable *disconnect_pending;
 static void populate(void);
+/* Connected is an operator-controlled navigation section, not a view
+ * whose expansion should reset whenever connection state changes. */
+static void directory_connected_expansion(GtkTreeView *view,GtkTreeIter *iter,
+   GtkTreePath *path,gpointer user) {
+   (void)path;
+   if(directory_restoring_expansion)return;
+   char *kind=NULL;
+   gtk_tree_model_get(gtk_tree_view_get_model(view),iter,COL_GROUP,&kind,-1);
+   if(kind && !strcmp(kind,"0"))
+      rrclient_database_setting_set("receiver-directory.connected-expanded",
+         GPOINTER_TO_INT(user)?"1":"0");
+   g_free(kind);
+}
+
 static gboolean directory_disconnecting(const char *url) {
    return url && disconnect_pending && g_hash_table_contains(disconnect_pending, url);
 }
@@ -1086,16 +1102,23 @@ static void populate(void) {
             COL_LOCATION,continent,COL_CONTINENT,continent,COL_GROUP,"3",-1);
          g_hash_table_insert(continents,g_strdup(continent),continent_iter);
       }
-      char *group_key=g_strdup_printf("%s\x1f%s",continent,country);
-      GtkTreeIter *parent=g_hash_table_lookup(groups,group_key);
-      if(!parent) {
-         parent=g_new0(GtkTreeIter,1);
-         gtk_tree_store_append(directory_store,parent,continent_iter);
-         gtk_tree_store_set(directory_store,parent,COL_INDEX,G_MAXUINT,
-            COL_LOCATION,country,COL_COUNTRY,country,COL_CONTINENT,continent,
-            COL_GROUP,"4",-1);
-         g_hash_table_insert(groups,group_key,parent);
-      } else g_free(group_key);
+      /* An unknown country within the Unknown continent is the same
+       * classification: don't display a redundant Unknown → Unknown row. */
+      gboolean direct_unknown=!strcmp(continent,"Unknown") &&
+         !strcmp(country,"Unknown");
+      GtkTreeIter *parent=continent_iter;
+      if(!direct_unknown) {
+         char *group_key=g_strdup_printf("%s\x1f%s",continent,country);
+         parent=g_hash_table_lookup(groups,group_key);
+         if(!parent) {
+            parent=g_new0(GtkTreeIter,1);
+            gtk_tree_store_append(directory_store,parent,continent_iter);
+            gtk_tree_store_set(directory_store,parent,COL_INDEX,G_MAXUINT,
+               COL_LOCATION,country,COL_COUNTRY,country,COL_CONTINENT,continent,
+               COL_GROUP,"4",-1);
+            g_hash_table_insert(groups,group_key,parent);
+         } else g_free(group_key);
+      }
       bool local = directory_connected_local(r->url);
       bool remote = directory_connected_remote(r->url);
       bool pending = directory_pending_local(r->url);
@@ -1131,14 +1154,22 @@ static void populate(void) {
    /* Restore special groups and any explicitly expanded continents/countries.
     * Opening the directory does not expand geographic groups automatically. */
    GtkTreeModel *view=gtk_tree_view_get_model(GTK_TREE_VIEW(directory_tree));
+   char *connected_preference=rrclient_database_setting_get(
+      "receiver-directory.connected-expanded");
+   gboolean connected_open=connected_preference?
+      strcmp(connected_preference,"0")!=0:
+      !had_groups;
+   g_free(connected_preference);
+   directory_restoring_expansion=TRUE;
    GtkTreeIter top;
    for(gboolean valid=gtk_tree_model_get_iter_first(view,&top);valid;
        valid=gtk_tree_model_iter_next(view,&top)) {
       char *name=NULL;
       gtk_tree_model_get(view,&top,COL_LOCATION,&name,-1);
-      gboolean open=name && (g_hash_table_contains(expanded,name) ||
-          (!had_groups && (!strcmp(name,"Favorites") ||
-                           !strcmp(name,"Connected SDRs"))));
+      gboolean open=name && (!strcmp(name,"Connected SDRs")?
+          connected_open:
+          (g_hash_table_contains(expanded,name) ||
+           (!had_groups && !strcmp(name,"Favorites"))));
       if(open) {
          GtkTreePath *path=gtk_tree_model_get_path(view,&top);
          gtk_tree_view_expand_row(GTK_TREE_VIEW(directory_tree),path,FALSE);
@@ -1159,6 +1190,7 @@ static void populate(void) {
       }
       g_free(name);
    }
+   directory_restoring_expansion=FALSE;
    g_hash_table_destroy(expanded);
 
    char *summary = g_strdup_printf("%s\n%s", snapshot_status, snapshot_info);
@@ -2418,6 +2450,10 @@ static gboolean directory_finish_show(gpointer unused) {
       G_CALLBACK(directory_drag_received),NULL);
    g_signal_connect(directory_tree, "button-press-event", G_CALLBACK(directory_context_menu), NULL);
    g_signal_connect(directory_tree, "key-press-event", G_CALLBACK(directory_tree_key_press), NULL);
+   g_signal_connect(directory_tree,"row-expanded",
+      G_CALLBACK(directory_connected_expansion),GINT_TO_POINTER(1));
+   g_signal_connect(directory_tree,"row-collapsed",
+      G_CALLBACK(directory_connected_expansion),GINT_TO_POINTER(0));
    /* Don't block the first paint on cached directory population. */
    gtk_widget_show_all(directory_page);
    gtk_notebook_set_current_page(GTK_NOTEBOOK(main_notebook), gtk_notebook_page_num(GTK_NOTEBOOK(main_notebook), directory_page));
