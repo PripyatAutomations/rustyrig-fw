@@ -10,7 +10,7 @@
 #include <rrclient/database.h>
 
 struct rr_floating_panel {
-   GtkWidget *frame, *scrim, *body, *header, *compact_drag_handle, *scale_wrapper, *header_scale_wrapper, *panel_layout_box, *title, *title_hit, *roll, *minimize, *restore_tab, *menu, *close_button,
+   GtkWidget *frame, *scrim, *body, *header, *compact_drag_handle, *scale_wrapper, *content_scroller, *header_scale_wrapper, *panel_layout_box, *title, *title_hit, *roll, *minimize, *restore_tab, *menu, *close_button,
       *menu_close, *menu_on_top, *menu_minimize, *menu_button, *resize_grip;
    GtkWidget *resize_targets[8];
    GtkCssProvider *scale_css;
@@ -3417,7 +3417,18 @@ RRFloatPanel *rr_floating_panel_new(GtkOverlay *overlay, GtkNotebook *tabs, cons
     * GTK controls capable of expanding or wrapping can reflow naturally. */
    gtk_widget_set_hexpand(p->scale_wrapper, TRUE);
    gtk_widget_set_vexpand(p->scale_wrapper, TRUE);
-   gtk_box_pack_start(GTK_BOX(panel), p->scale_wrapper, TRUE, TRUE, 0);
+   /* The title/header always stays outside the scrollable region. Unlike
+    * gtk_widget_set_size_request, GtkScrolledWindow provides an actual
+    * size boundary when content reports a huge natural requisition. */
+   p->content_scroller=gtk_scrolled_window_new(NULL,NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(p->content_scroller),
+      GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
+   gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(p->content_scroller),1);
+   gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(p->content_scroller),1);
+   gtk_widget_set_hexpand(p->content_scroller,TRUE);
+   gtk_widget_set_vexpand(p->content_scroller,TRUE);
+   gtk_container_add(GTK_CONTAINER(p->content_scroller),p->scale_wrapper);
+   gtk_box_pack_start(GTK_BOX(panel),p->content_scroller,TRUE,TRUE,0);
    /* Content is populated by the caller after panel construction; apply saved zoom when the panel is actually shown, not to an empty body. */
    /* Invisible edge/corner hit targets provide resize from every side.
     * No resize glyph or extra border graphics are drawn. */
@@ -3981,6 +3992,15 @@ void rr_floating_panel_set_content_sized(RRFloatPanel *p) {
       return;
    p->content_sized = TRUE;
    p->resizable = FALSE;
+   if(p->content_scroller) {
+      /* Compact panels should retain their natural intrinsic dimensions. */
+      gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(p->content_scroller),
+         GTK_POLICY_NEVER,GTK_POLICY_NEVER);
+      gtk_scrolled_window_set_propagate_natural_width(
+         GTK_SCROLLED_WINDOW(p->content_scroller),TRUE);
+      gtk_scrolled_window_set_propagate_natural_height(
+         GTK_SCROLLED_WINDOW(p->content_scroller),TRUE);
+   }
    /* Do not let the zoom wrapper/body absorb spare dock width: the
     * contents' natural requisition determines the whole panel size. */
    gtk_widget_set_hexpand(p->header_scale_wrapper, FALSE);
