@@ -1304,7 +1304,8 @@ static void rrclient_handle_media_vfo(const char *event, const char *data, rrcon
       bool active = (gps_metadata && kp->subscribed) || gps_wanted(kp) ||
          (kp->subsystem == RR_BINFRAME_SUBSYS_WATERFALL && kp->joined) ||
          (kp->subsystem == RR_BINFRAME_SUBSYS_AUDIO &&
-            (kp->vfo == RR_BINFRAME_VFO_NA || kp->vfo == (uint8_t) (vfo_state_get_active() - 'A')) &&
+            (kp->sdr_name[0] || kp->vfo == RR_BINFRAME_VFO_NA ||
+             kp->vfo == (uint8_t) (vfo_state_get_active() - 'A')) &&
             (!kp->room[0] || (kp->joined && !strcasecmp(kp->room, media_room))));
 
       // PARITY: rustyrig-www/js/webui.media.js mediaSyncActiveVfo.
@@ -1347,7 +1348,9 @@ void rrclient_media_room_joined(const char *room) {
       struct rr_client_media_chan *channel = &known_chans[i];
 
       if (channel->direction == RR_BINFRAME_DIR_RX && (channel->vfo < 32 || channel->vfo == RR_BINFRAME_VFO_NA) &&
-         ws_room_same_rig(room, channel->control_room) && rrclient_room_is_joined(room)) {
+         (ws_room_same_rig(room, channel->control_room) ||
+          (channel->sdr_name[0] && !strcasecmp(room,channel->control_room))) &&
+         rrclient_room_is_joined(room)) {
          snprintf(channel->room, sizeof(channel->room), "%s", room);
          channel->joined = channel->sdr_name[0] ?
             rrclient_room_is_joined(room) :
