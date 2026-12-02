@@ -37,6 +37,9 @@ void rr_floating_panel_set_content_sized(RRFloatPanel *panel);
 void rr_floating_panel_set_dimensions(RRFloatPanel *panel, gint width, gint height);
 /* Apply an initial size without clobbering the user's persisted resize. */
 void rr_floating_panel_set_default_dimensions(RRFloatPanel *panel, gint width, gint height);
+/* Constrain restored floating size to a viewport percentage so saved geometry
+ * from a different resolution cannot cover the entire workspace. */
+void rr_floating_panel_cap_restored_size(RRFloatPanel *panel, guint percent);
 /* Hide the floating chrome and optionally make a widget the drag handle. */
 void rr_floating_panel_set_compact(RRFloatPanel *panel, GtkWidget *drag_handle);
 /* Optional content-driven sizing; the minimum tracks this widget at panel zoom. */
