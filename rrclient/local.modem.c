@@ -724,7 +724,8 @@ static bool start_one(const rr_local_modem_request_t *req) {
    d->text_len = 0;
    d->text[0] = 0;
    d->tx_target[0] = d->ptt_target[0] = 0;
-   d->tx_enabled = req->tx_enabled && strcmp(engine, "ft8") != 0 && strcmp(engine, "sstv") != 0;
+   d->tx_enabled = req->tx_enabled && strcmp(engine, "ft8") != 0 && strcmp(engine, "sstv") != 0 &&
+      strcmp(engine,"wefax") != 0;
    d->ptt_owned = d->tx_running = d->tx_was_allowed = false;
    d->stream_active = d->stream_worker_started = d->stream_ending = false;
    d->stream_len = 0;
