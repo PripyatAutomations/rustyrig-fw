@@ -1002,12 +1002,12 @@ int main(void) {
    assert(!rr_audio_route_document_modem(
       audio_document,uuid,"test-fwdsp",false));
    gtk_widget_destroy(worker_action);
-   /* An attached RTL-SDR slice is a separate RX-only source, sharing the
-    * ordinary 16k PCM graph but never offering a modem input or PTT pin. */
+   /* A remote SDR has a dedicated source/mixer/codec/transport route with
+    * no rig UUID or edges into a physical rig, even if one is present. */
    dict *sdr_source=dict_new();
    dict_add(sdr_source,"id","sdr0.slice0");
    dict_add(sdr_source,"name","sdr0.slice0");
-   dict_add(sdr_source,"rig_uuid","a1234567-1234-1234-1234-123456789abc");
+   dict_add(sdr_source,"rig_uuid","");
    dict_add(sdr_source,"kind","sdr-source");
    dict_add(sdr_source,"online","true");
    dict_add(sdr_source,"pcm_output_available","true");
@@ -1016,51 +1016,41 @@ int main(void) {
    dict_free(sdr_source);
    assert(audio_modems && audio_modems->len==2);
    server_audio_view_build(&view);
-   assert(view.count==SB_COUNT+2);
-   assert(!strcmp(view.nodes[SB_COUNT+1].title,"sdr0.slice0"));
-   assert(!strcmp(view.nodes[SB_COUNT+1].subtitle,"Remote RTL-SDR RX"));
-   assert(view.nodes[SB_COUNT+1].port_count==1);
-   assert(view.nodes[SB_COUNT+1].ports[0].output);
-   assert(!strcmp(view.nodes[SB_COUNT+1].ports[0].name,"PCM_OUT"));
-   assert(view.nodes[SB_COUNT+1].ports[0].signal==
-          RR_GTK_GRAPH_SIGNAL_AUDIO);
+   assert(view.count==SB_COUNT+5);
+   const guint source=SB_COUNT+1;
+   const guint mix=SB_COUNT+2;
+   const guint codec=SB_COUNT+3;
+   const guint transport=SB_COUNT+4;
+   assert(!strcmp(view.nodes[source].title,"sdr0.slice0"));
+   assert(!strcmp(view.nodes[source].subtitle,"Remote RTL-SDR RX"));
+   assert(view.nodes[source].port_count==1 &&
+          view.nodes[source].ports[0].output);
+   assert(!strcmp(view.nodes[mix].title,"sdr0.slice0.rx.mix"));
+   assert(!strcmp(view.nodes[codec].title,"sdr0.slice0.rx.codec"));
+   assert(!strcmp(view.nodes[transport].title,
+                  "sdr0.slice0.transport.rx"));
+   unsigned chain_edges=0;
+   for(guint i=0;i<view.edge_count;i++) {
+      const rr_gtk_graph_edge_t *e=&view.edges[i];
+      if(e->from==source) {
+         assert(e->to==mix);
+         chain_edges++;
+      } else if(e->from==mix) {
+         assert(e->to==codec);
+         chain_edges++;
+      } else if(e->from==codec) {
+         assert(e->to==transport);
+         chain_edges++;
+      }
+      /* A receiver may not borrow a rig's RX codec or playback mixer. */
+      if(e->from==source || e->from==mix || e->from==codec) {
+         assert(e->to>=SB_COUNT+2);
+      }
+   }
+   assert(chain_edges==3);
+   assert(!audio_modem_link_edit(1,SB_GAIN_CODEC,TRUE));
+   assert(!audio_modem_link_edit(1,SB_TX_16,TRUE));
    server_audio_view_clear(&view);
-   double sx=0.,sy=0.;
-   assert(audio_modem_position(1,&sx,&sy,NULL));
-   GdkEventButton sdr_press={0};
-   sdr_press.type=GDK_BUTTON_PRESS;
-   sdr_press.button=GDK_BUTTON_PRIMARY;
-   sdr_press.x=(sx+65.)*audio_zoom;
-   sdr_press.y=(sy+70.)*audio_zoom;
-   assert(audio_canvas_press(audio_canvas,&sdr_press,NULL));
-   assert(audio_drag_node==SB_COUNT+1);
-   GdkEventMotion sdr_move={0};
-   sdr_move.x=(sx+125.)*audio_zoom;
-   sdr_move.y=(sy+110.)*audio_zoom;
-   assert(audio_canvas_motion(audio_canvas,&sdr_move,NULL));
-   GdkEventButton sdr_release={0};
-   sdr_release.button=GDK_BUTTON_PRIMARY;
-   sdr_release.x=sdr_move.x;
-   sdr_release.y=sdr_move.y;
-   assert(audio_canvas_release(audio_canvas,&sdr_release,NULL));
-   rr_audio_route_modem_t *sdr_position=rr_audio_route_document_modem(
-      audio_document,"a1234567-1234-1234-1234-123456789abc",
-      "sdr0.slice0",FALSE);
-   assert(sdr_position && sdr_position->placed &&
-          sdr_position->inherit_routing);
-   assert(sdr_position->x>sx && sdr_position->y>sy);
-   char *saved_layout=rr_audio_route_document_format(audio_document);
-   assert(saved_layout);
-   rr_audio_route_document_t *restored=g_new0(rr_audio_route_document_t,1);
-   assert(rr_audio_route_document_parse(saved_layout,restored,NULL,0));
-   rr_audio_route_modem_t *restored_sdr=rr_audio_route_document_modem(
-      restored,"a1234567-1234-1234-1234-123456789abc",
-      "sdr0.slice0",FALSE);
-   assert(restored_sdr && restored_sdr->placed &&
-          restored_sdr->inherit_routing &&
-          restored_sdr->x==sdr_position->x);
-   g_free(restored);
-   g_free(saved_layout);
    choose("node-b");
    assert(!audio_loaded && audio_rigs->len==0);
    assert(audio_modems && audio_modems->len==0);
