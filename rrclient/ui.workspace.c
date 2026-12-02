@@ -1018,8 +1018,8 @@ static void patch_draw(tui_window_t *w,int rows,int cols,void *unused){
       *patch_source?patch_source:"No pending connection");
    rrui_canvas_text(c,0,patch_rows,patch_cols,header,0xffff70);
    rrui_canvas_text(c,0,patch_rows+1,patch_cols,patch_message,0xc2d1da);
-   rrui_canvas_text(c,0,patch_rows+2,patch_cols,"Arrows block | Tab/Shift-Tab pin | Enter connect | Esc cancel | a auto | t list",UINT32_MAX);
-   rrui_canvas_text(c,0,patch_rows+3,patch_cols,"N Add | P Properties | Space / Shift/Ctrl-click select | Drag group | Background pan",UINT32_MAX);
+   rrui_canvas_text(c,0,patch_rows+2,patch_cols,"Arrows block | Tab/Shift-Tab pin | Enter wire | Esc cancel/clear | a auto | t list",UINT32_MAX);
+   rrui_canvas_text(c,0,patch_rows+3,patch_cols,"N Add | P Properties | Ctrl+A all | Shift add / Ctrl toggle | Drag group | Shift+wheel pan",UINT32_MAX);
    rrui_canvas_draw(c,2,1);rrui_canvas_free(c);
 }
 static unsigned patch_slot(const char *id,const char *pattern,unsigned max){
