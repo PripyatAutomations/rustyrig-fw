@@ -719,7 +719,7 @@ char *receiver_directory_bridge_config(const receiver_directory_entry_t *r) {
       "profile = %s\nrig = receiver-selected\n"
       "%srx-modes = %s\nrx-audio = true\ntx-supported = false\n",
       r->driver,host,port,secure?"true":"false",profile,coverage,
-      kiwi?"USB LSB AM CW":"USB LSB AM NFM WFM CW");
+      kiwi?"USB USN LSB LSN AM AMN AMW SAM SAL SAU SAS QAM CW CWN NBFM NNFM IQ":"USB LSB AM NFM WFM CW");
    g_free(coverage);
    g_uri_unref(uri);
    return config;
