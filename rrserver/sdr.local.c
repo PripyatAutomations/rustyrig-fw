@@ -817,7 +817,10 @@ bool rrserver_sdr_local_request_slice(const char *serial,uint32_t frequency,
          g_strlcpy(error,"All SDR slices are in use",error_length);
       return false;
    }
-   g_snprintf(config.name,sizeof(config.name),"%s.slice%u",base,slot);
+   /* slice0 is represented by the bare configuration name; the media
+    * endpoint still uses the canonical sdrN.slice0 identity. */
+   if(slot==0)g_strlcpy(config.name,base,sizeof(config.name));
+   else g_snprintf(config.name,sizeof(config.name),"%s.slice%u",base,slot);
    g_strlcpy(config.serial,serial,sizeof(config.serial));
    g_strlcpy(config.mode,mode,sizeof(config.mode));
    config.tune_hz=frequency;
