@@ -125,7 +125,7 @@ static void apply_clicked(GtkButton *button,gpointer user) {
    const char *vfo=gtk_combo_box_text_get_active_text(GTK_COMBO_BOX_TEXT(ui->vfo));
    const char *profile=gtk_combo_box_text_get_active_text(
       GTK_COMBO_BOX_TEXT(ui->server));
-   if(rr_channel_preset_apply_profile(&p,profile,room,vfo))
+   if(rr_channel_preset_request_apply(&p,profile,room,vfo))
       tell(ui,"Tuning requested for target receiver (TX power unchanged).");
    else tell(ui,"Unable to tune selected receiver; verify room and connection.");
    g_free((char *)profile);
