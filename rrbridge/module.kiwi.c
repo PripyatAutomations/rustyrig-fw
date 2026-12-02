@@ -43,6 +43,7 @@ struct kiwi_instance {
    bool redirecting;
    uint64_t max_hz, hz, wanted_hz, request, deadline, retry, keepalive, received, online_since;
    char mode[16], wanted_mode[16], url[512], redirect_url[512];
+   char user_agent[385]; /* Same effective bridge.user-agent for SND and W/F */
    uint32_t sequence;
    bool have_sequence;
 };
@@ -71,6 +72,16 @@ static const char *setting(struct kiwi_instance *k, const char *key) {
 
 /* SND and W/F must share the same redirect policy. Never send a configured Kiwi password to a different origin via HTTP 307. */
 #define KIWI_DEFAULT_USER_AGENT "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+/* [bridge:<name>] user-agent overrides [bridge] user-agent, whose config
+ * key is bridge.user-agent. Snapshot once per SND connection attempt. */
+static bool kiwi_set_user_agent(struct kiwi_instance *k) {
+   const char *ua=setting(k,"user-agent");
+   if(!ua || !*ua)ua=KIWI_DEFAULT_USER_AGENT;
+   size_t n=strlen(ua);
+   if(!n || n>384 || strpbrk(ua,"\\r\\n"))return false;
+   memcpy(k->user_agent,ua,n+1);
+   return true;
+}
 static bool kiwi_allow_cross_origin(struct kiwi_instance *k) {
    const char *password = setting(k, "password");
 
@@ -865,22 +876,13 @@ static void kiwi_poll(void *instance) {
    if (!k->connection && current >= k->retry) {
       k->authenticated = k->configured = k->online = k->have_sequence = k->failed = false;
       k->rate = 0;
-      /* Allow a per-bridge User-Agent; default to Chrome for Kiwi proxies. */
-      const char *ua = setting(k, "user-agent");
-
-      if (!ua || !*ua) {
-         ua = KIWI_DEFAULT_USER_AGENT;
-      }
-      /* Never allow configuration to inject additional HTTP headers. */
-      size_t ua_len = strlen(ua);
-
-      if (ua_len > 384 || strpbrk(ua, "\r\n") || ua_len == 0) {
-         fail(k, "Invalid Kiwi User-Agent configuration");
-
+      if(!kiwi_set_user_agent(k)) {
+         fail(k,"Invalid Kiwi User-Agent configuration");
          return;
       }
       rr_wss_client_options_t options = {
-         .user_agent = ua, .allow_cross_origin_redirect = kiwi_allow_cross_origin(k)
+         .user_agent = k->user_agent,
+         .allow_cross_origin_redirect = kiwi_allow_cross_origin(k)
       };
       k->connection = rr_transport_wss_connect(k->url, &options, websocket, k);
       k->snd_last_rx = k->snd_last_tx = 0;
@@ -901,20 +903,14 @@ static void kiwi_poll(void *instance) {
 
       if (snd && !snd[4]) {
          memcpy(snd + 1, "W/F", 4);
-         const char *ua = setting(k, "user-agent");
-
-         if (!ua || !*ua) {
-            ua = KIWI_DEFAULT_USER_AGENT;
-         }
-
-         if (strlen(ua) < 384 && !strpbrk(ua, "\r\n")) {
+         if (k->user_agent[0]) {
             char detail[560];
             snprintf(detail, sizeof(detail), "Connecting Kiwi RF waterfall: %s", wf_url);
             note(k, detail);
             /* Kiwi proxies can HTTP 307 the W/F route to a different host, just as they do for SND. Follow redirects only when no Kiwi password could be sent
              * to the redirected receiver. */
             rr_wss_client_options_t options = {
-               .user_agent = ua,
+               .user_agent = k->user_agent,
                .allow_cross_origin_redirect = kiwi_allow_cross_origin(k)
             };
             k->waterfall = rr_transport_wss_connect(wf_url, &options, waterfall_ws, k);
