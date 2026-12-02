@@ -234,6 +234,12 @@ bool rrclient_database_setting_set(const char *key, const char *value) {
    g_hash_table_replace(vrig_settings, g_strdup(key), g_strdup(value));
    return true;
 }
+static rr_sercom_vrig_bind_result_t last_vrig_result;
+static void vrig_result_received(const rr_event_message_t *msg,void *unused) {
+   (void)unused;
+   assert(msg && msg->payload && msg->length==sizeof(last_vrig_result));
+   memcpy(&last_vrig_result,msg->payload,sizeof(last_vrig_result));
+}
 static void vrig_request(unsigned pins, const char *rig) {
    rr_sercom_vrig_bind_t req = {.slot = 7, .pins = pins};
    if (*rig) {
@@ -243,8 +249,12 @@ static void vrig_request(unsigned pins, const char *rig) {
    rr_event_message_t msg = {
       .name = RR_SERCOM_VRIG_BIND_REQUEST, .payload = &req, .length = sizeof(req)
    };
+   memset(&last_vrig_result,0,sizeof(last_vrig_result));
    event_emit_message(&msg);
    pump();
+   if(!last_vrig_result.success)
+      fprintf(stderr,"vrig7 binding failed: %s\\n",last_vrig_result.detail);
+   assert(last_vrig_result.slot==7 && last_vrig_result.success);
 }
 static rr_sercom_serial_bytes_t serial_received;
 static void serial_test_input(const rr_event_message_t *msg, void *unused) {
@@ -291,6 +301,7 @@ static void test_serial_wire(const char *directory) {
    event_off_token(token);
 }
 static void test_vrig_connections(const char *directory) {
+   rr_event_token_t bind_result_token=event_on_message_domain_token(RR_SERCOM_VRIG_BIND_RESULT,vrig_result_received,NULL,"core");
    char cat[512], gps[512];
    g_snprintf(cat, sizeof(cat), "%s/ttyCAT7", directory);
    g_snprintf(gps, sizeof(gps), "%s/ttyGPS7", directory);
@@ -333,6 +344,7 @@ static void test_vrig_connections(const char *directory) {
    rr_sercom_shutdown();
    g_hash_table_destroy(vrig_settings);
    vrig_settings = NULL;
+   event_off_token(bind_result_token);
 }
 
 static void gps_input(const char *event, const char *data, rrconn_t *client, void *user) {
