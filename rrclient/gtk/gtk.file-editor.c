@@ -2631,44 +2631,120 @@ static void window_editor_message(GtkWindow *parent,GtkMessageType kind,
    gtk_dialog_run(GTK_DIALOG(dialog));
    gtk_widget_destroy(dialog);
 }
-static void on_clear_window_state_button(GtkButton *button,gpointer unused) {
-   (void)unused;
-   GtkWidget *top=gtk_widget_get_toplevel(GTK_WIDGET(button));
-   GtkWindow *parent=GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL;
-   GtkWidget *dialog=gtk_dialog_new_with_buttons("Saved Window State Editor",
-      parent,GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
-      "_Cancel",GTK_RESPONSE_CANCEL,
-      "_Save Changes",GTK_RESPONSE_APPLY,
-      "_Delete Checked…",GTK_RESPONSE_ACCEPT,NULL);
-   gtk_window_set_default_size(GTK_WINDOW(dialog),1100,530);
-   GtkWidget *box=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+/* The editor owns its staging state for as long as the Config page lives.
+ * Switching tabs or using the top-right Window Tools shortcut preserves edits. */
+static GtkWidget *config_sections,*config_window_page;
+void gtk_config_show_window_state(void) {
+   extern GtkWidget *main_notebook;
+   if(!GTK_IS_NOTEBOOK(main_notebook) || !config_tab ||
+      !GTK_IS_NOTEBOOK(config_sections) || !config_window_page)return;
+   gint outer=gtk_notebook_page_num(GTK_NOTEBOOK(main_notebook),config_tab);
+   gint inner=gtk_notebook_page_num(GTK_NOTEBOOK(config_sections),config_window_page);
+   if(outer>=0)gtk_notebook_set_current_page(GTK_NOTEBOOK(main_notebook),outer);
+   if(inner>=0)gtk_notebook_set_current_page(GTK_NOTEBOOK(config_sections),inner);
+}
+static void window_editor_free(GtkWidget *widget,gpointer data) {
+   (void)widget;
+   WindowStateEditor *ui=data;
+   g_object_unref(ui->store);
+   g_hash_table_destroy(ui->titles);
+   g_hash_table_destroy(ui->staged);
+   g_hash_table_destroy(ui->delete_ids);
+   g_free(ui);
+}
+static void window_editor_save(GtkButton *button,gpointer data) {
+   WindowStateEditor *ui=data;
+   GPtrArray *ids=g_ptr_array_new_with_free_func(g_free);
+   GArray *values=g_array_new(FALSE,FALSE,sizeof(rrclient_window_state_t));
+   GHashTableIter iter;gpointer key,value;
+   g_hash_table_iter_init(&iter,ui->staged);
+   while(g_hash_table_iter_next(&iter,&key,&value)) {
+      g_ptr_array_add(ids,g_strdup(key));
+      g_array_append_val(values,*(rrclient_window_state_t *)value);
+   }
+   char *error=NULL;
+   if(rrclient_database_window_update_selected((const char *const *)ids->pdata,
+       (const rrclient_window_state_t *)values->data,ids->len,&error)) {
+      g_hash_table_remove_all(ui->staged);
+      window_editor_refresh(NULL,ui);
+      gtk_label_set_text(GTK_LABEL(ui->status),
+         "Window states saved. Restart rrclient to apply the edited layout.");
+   } else {
+      GtkWidget *top=gtk_widget_get_toplevel(GTK_WIDGET(button));
+      window_editor_message(GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,
+         GTK_MESSAGE_ERROR,error?error:"Unable to save window states");
+   }
+   g_free(error);g_array_unref(values);g_ptr_array_unref(ids);
+}
+static void window_editor_delete(GtkButton *button,gpointer data) {
+   WindowStateEditor *ui=data;
+   GPtrArray *ids=g_ptr_array_new_with_free_func(g_free);
+   GHashTableIter iter;gpointer key;
+   g_hash_table_iter_init(&iter,ui->delete_ids);
+   while(g_hash_table_iter_next(&iter,&key,NULL))
+      g_ptr_array_add(ids,g_strdup(key));
+   if(ids->len) {
+      GtkWidget *top=gtk_widget_get_toplevel(GTK_WIDGET(button));
+      GtkWindow *parent=GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL;
+      GtkWidget *confirm=gtk_message_dialog_new(parent,
+         GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+         GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,
+         "Permanently clear %u saved window records? This cannot be undone.",ids->len);
+      gtk_dialog_add_buttons(GTK_DIALOG(confirm),"_Cancel",GTK_RESPONSE_CANCEL,
+         "_Clear saved state",GTK_RESPONSE_ACCEPT,NULL);
+      gboolean accepted=gtk_dialog_run(GTK_DIALOG(confirm))==GTK_RESPONSE_ACCEPT;
+      gtk_widget_destroy(confirm);
+      if(accepted) {
+         char *error=NULL;
+         if(rrclient_database_window_delete_selected(
+             (const char *const *)ids->pdata,ids->len,&error)) {
+            g_hash_table_remove_all(ui->delete_ids);
+            for(guint i=0;i<ids->len;i++)
+               g_hash_table_remove(ui->staged,g_ptr_array_index(ids,i));
+            window_editor_refresh(NULL,ui);
+         } else window_editor_message(parent,GTK_MESSAGE_ERROR,
+            error?error:"Unable to delete window states");
+         g_free(error);
+      }
+   }
+   g_ptr_array_unref(ids);
+}
+static void window_editor_discard(GtkButton *button,gpointer data) {
+   (void)button;
+   WindowStateEditor *ui=data;
+   g_hash_table_remove_all(ui->staged);
+   g_hash_table_remove_all(ui->delete_ids);
+   window_editor_refresh(NULL,ui);
+}
+static GtkWidget *window_state_editor_page(void) {
+   GtkWidget *box=gtk_box_new(GTK_ORIENTATION_VERTICAL,6);
+   gtk_container_set_border_width(GTK_CONTAINER(box),6);
    GtkWidget *note=gtk_label_new(
       "Edit saved window geometry and flags directly (double-click a number). "
-      "Zoom and opacity are displayed as percentages. "
-      "Check rows to delete, or use Select All Matches. Changes take effect on next startup.");
+      "Zoom and opacity are percentages. Changes take effect after restarting rrclient.");
    gtk_label_set_line_wrap(GTK_LABEL(note),TRUE);
    gtk_label_set_xalign(GTK_LABEL(note),0);
    gtk_box_pack_start(GTK_BOX(box),note,FALSE,FALSE,6);
-   WindowStateEditor ui={0};
-   ui.titles=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
-   ui.staged=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
-   ui.delete_ids=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
-   rr_floating_panel_foreach(window_editor_title,&ui);
-   ui.store=gtk_list_store_new(WC_COUNT,G_TYPE_BOOLEAN,G_TYPE_STRING,
+   WindowStateEditor *ui=g_new0(WindowStateEditor,1);
+   ui->titles=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
+   ui->staged=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
+   ui->delete_ids=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+   rr_floating_panel_foreach(window_editor_title,ui);
+   ui->store=gtk_list_store_new(WC_COUNT,G_TYPE_BOOLEAN,G_TYPE_STRING,
       G_TYPE_STRING,G_TYPE_INT,G_TYPE_INT,G_TYPE_INT,G_TYPE_INT,G_TYPE_INT,
       G_TYPE_INT,G_TYPE_BOOLEAN,G_TYPE_BOOLEAN,G_TYPE_BOOLEAN);
    GtkWidget *filter=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
    gtk_box_pack_start(GTK_BOX(filter),gtk_label_new("Regex (ID/name):"),FALSE,FALSE,0);
-   ui.regex_entry=gtk_search_entry_new();
-   gtk_entry_set_placeholder_text(GTK_ENTRY(ui.regex_entry),
+   ui->regex_entry=gtk_search_entry_new();
+   gtk_entry_set_placeholder_text(GTK_ENTRY(ui->regex_entry),
       "All windows (empty), or e.g. ^sdr|spectrum");
-   gtk_box_pack_start(GTK_BOX(filter),ui.regex_entry,TRUE,TRUE,0);
+   gtk_box_pack_start(GTK_BOX(filter),ui->regex_entry,TRUE,TRUE,0);
    gtk_box_pack_start(GTK_BOX(box),filter,FALSE,FALSE,4);
    GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
    gtk_widget_set_vexpand(scroll,TRUE);
    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
       GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
-   GtkWidget *tree=gtk_tree_view_new_with_model(GTK_TREE_MODEL(ui.store));
+   GtkWidget *tree=gtk_tree_view_new_with_model(GTK_TREE_MODEL(ui->store));
    gtk_tree_view_set_headers_visible(GTK_TREE_VIEW(tree),TRUE);
    for(int col=0;col<WC_COUNT;col++) {
       const char *labels[]={"Delete","Window ID","Name","X","Y",
@@ -2677,13 +2753,13 @@ static void on_clear_window_state_button(GtkButton *button,gpointer unused) {
       if(col==WC_DELETE || col>=WC_ROLLED) {
          renderer=gtk_cell_renderer_toggle_new();
          g_object_set_data(G_OBJECT(renderer),"rr-col",GINT_TO_POINTER(col));
-         g_signal_connect(renderer,"toggled",G_CALLBACK(window_editor_toggle),&ui);
+         g_signal_connect(renderer,"toggled",G_CALLBACK(window_editor_toggle),ui);
       } else {
          renderer=gtk_cell_renderer_text_new();
          if(col>=WC_X) {
             g_object_set(renderer,"editable",TRUE,NULL);
             g_object_set_data(G_OBJECT(renderer),"rr-col",GINT_TO_POINTER(col));
-            g_signal_connect(renderer,"edited",G_CALLBACK(window_editor_number),&ui);
+            g_signal_connect(renderer,"edited",G_CALLBACK(window_editor_number),ui);
          }
       }
       gtk_tree_view_append_column(GTK_TREE_VIEW(tree),
@@ -2696,82 +2772,29 @@ static void on_clear_window_state_button(GtkButton *button,gpointer unused) {
    GtkWidget *all=gtk_button_new_with_label("Select All Matches for Deletion");
    GtkWidget *none=gtk_button_new_with_label("Keep All Matches");
    g_object_set_data(G_OBJECT(all),"rr-mark",GINT_TO_POINTER(1));
-   g_signal_connect(all,"clicked",G_CALLBACK(window_editor_mark),&ui);
-   g_signal_connect(none,"clicked",G_CALLBACK(window_editor_mark),&ui);
+   g_signal_connect(all,"clicked",G_CALLBACK(window_editor_mark),ui);
+   g_signal_connect(none,"clicked",G_CALLBACK(window_editor_mark),ui);
    gtk_box_pack_start(GTK_BOX(controls),all,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(controls),none,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(box),controls,FALSE,FALSE,0);
-   ui.status=gtk_label_new("");
-   gtk_label_set_xalign(GTK_LABEL(ui.status),0);
-   gtk_box_pack_start(GTK_BOX(box),ui.status,FALSE,FALSE,4);
-   g_signal_connect(ui.regex_entry,"changed",G_CALLBACK(window_editor_refresh),&ui);
-   window_editor_refresh(NULL,&ui);
-   gtk_widget_show_all(dialog);
-   for(;;) {
-      gint response=gtk_dialog_run(GTK_DIALOG(dialog));
-      if(response!=GTK_RESPONSE_APPLY && response!=GTK_RESPONSE_ACCEPT)break;
-      if(response==GTK_RESPONSE_APPLY) {
-         GPtrArray *ids=g_ptr_array_new_with_free_func(g_free);
-         GArray *values=g_array_new(FALSE,FALSE,sizeof(rrclient_window_state_t));
-         GHashTableIter iter;
-         gpointer key,value;
-         g_hash_table_iter_init(&iter,ui.staged);
-         while(g_hash_table_iter_next(&iter,&key,&value)) {
-            g_ptr_array_add(ids,g_strdup(key));
-            g_array_append_val(values,*(rrclient_window_state_t *)value);
-         }
-         char *error=NULL;
-         gboolean ok=rrclient_database_window_update_selected(
-            (const char *const *)ids->pdata,
-            (const rrclient_window_state_t *)values->data,ids->len,&error);
-         if(ok) {
-            g_hash_table_remove_all(ui.staged);
-            window_editor_message(GTK_WINDOW(dialog),GTK_MESSAGE_INFO,
-               "Saved window states updated. Restart to restore the edited layout.");
-            window_editor_refresh(NULL,&ui);
-         } else window_editor_message(GTK_WINDOW(dialog),GTK_MESSAGE_ERROR,
-            error?error:"Unable to save window states");
-         g_free(error);
-         g_array_unref(values);
-         g_ptr_array_unref(ids);
-      } else {
-         GPtrArray *ids=g_ptr_array_new_with_free_func(g_free);
-         GHashTableIter iter;
-         gpointer key;
-         g_hash_table_iter_init(&iter,ui.delete_ids);
-         while(g_hash_table_iter_next(&iter,&key,NULL))
-            g_ptr_array_add(ids,g_strdup(key));
-         if(ids->len) {
-            GtkWidget *confirm=gtk_message_dialog_new(GTK_WINDOW(dialog),
-               GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
-               GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,
-               "Permanently clear %u saved window records? This cannot be undone.",
-               ids->len);
-            gtk_dialog_add_buttons(GTK_DIALOG(confirm),"_Cancel",
-               GTK_RESPONSE_CANCEL,"_Clear saved state",GTK_RESPONSE_ACCEPT,NULL);
-            gboolean accepted=gtk_dialog_run(GTK_DIALOG(confirm))==GTK_RESPONSE_ACCEPT;
-            gtk_widget_destroy(confirm);
-            if(accepted) {
-               char *error=NULL;
-               if(rrclient_database_window_delete_selected(
-                  (const char *const *)ids->pdata,ids->len,&error)) {
-                  g_hash_table_remove_all(ui.delete_ids);
-                  for(guint i=0;i<ids->len;i++)
-                     g_hash_table_remove(ui.staged,g_ptr_array_index(ids,i));
-                  window_editor_refresh(NULL,&ui);
-               } else window_editor_message(GTK_WINDOW(dialog),
-                  GTK_MESSAGE_ERROR,error?error:"Unable to delete window states");
-               g_free(error);
-            }
-         }
-         g_ptr_array_unref(ids);
-      }
-   }
-   gtk_widget_destroy(dialog);
-   g_object_unref(ui.store);
-   g_hash_table_destroy(ui.titles);
-   g_hash_table_destroy(ui.staged);
-   g_hash_table_destroy(ui.delete_ids);
+   ui->status=gtk_label_new("");
+   gtk_label_set_xalign(GTK_LABEL(ui->status),0);
+   gtk_box_pack_start(GTK_BOX(box),ui->status,FALSE,FALSE,4);
+   g_signal_connect(ui->regex_entry,"changed",G_CALLBACK(window_editor_refresh),ui);
+   window_editor_refresh(NULL,ui);
+   GtkWidget *actions=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
+   GtkWidget *save=gtk_button_new_with_label("Save Changes");
+   GtkWidget *discard=gtk_button_new_with_label("Discard Changes");
+   GtkWidget *del=gtk_button_new_with_label("Delete Checked…");
+   g_signal_connect(save,"clicked",G_CALLBACK(window_editor_save),ui);
+   g_signal_connect(discard,"clicked",G_CALLBACK(window_editor_discard),ui);
+   g_signal_connect(del,"clicked",G_CALLBACK(window_editor_delete),ui);
+   gtk_box_pack_start(GTK_BOX(actions),save,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(actions),discard,FALSE,FALSE,0);
+   gtk_box_pack_end(GTK_BOX(actions),del,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(box),actions,FALSE,FALSE,0);
+   g_signal_connect(box,"destroy",G_CALLBACK(window_editor_free),ui);
+   return box;
 }
 
 static void on_compact_db_button(GtkButton *button,gpointer userdata) {
@@ -2891,6 +2914,7 @@ GtkWidget *init_config_tab(void) {
    gtk_widget_set_vexpand(cfg_panel, TRUE);
    gtk_box_pack_start(GTK_BOX(settings), cfg_panel, TRUE, TRUE, 0);
    GtkWidget *sections = gtk_notebook_new();
+   config_sections=sections;
    gtk_notebook_set_scrollable(GTK_NOTEBOOK(sections), TRUE);
    /* The notebook's minimum height is the maximum of every page, even an
     * inactive page. At >100% zoom it used to push the bottom action bar
@@ -2911,6 +2935,8 @@ GtkWidget *init_config_tab(void) {
    gtk_notebook_append_page(GTK_NOTEBOOK(sections), cfg_theme_panel(), gtk_label_new("Theme"));
    gtk_notebook_append_page(GTK_NOTEBOOK(sections), client_audio_setup_panel(), gtk_label_new("Audio Devices"));
    gtk_notebook_append_page(GTK_NOTEBOOK(sections), watched_calls_panel(), gtk_label_new("Watched Calls"));
+   config_window_page=window_state_editor_page();
+   gtk_notebook_append_page(GTK_NOTEBOOK(sections),config_window_page,gtk_label_new("Window State"));
 
    /* The complete action row must not set the notebook's minimum width.
     * At narrow dock widths, scroll the actions instead of hiding the
@@ -2941,12 +2967,6 @@ GtkWidget *init_config_tab(void) {
       "VACUUM client.db to reclaim free pages; saved device routes remain intact");
    g_signal_connect(btn_compact,"clicked",G_CALLBACK(on_compact_db_button),NULL);
    gtk_box_pack_start(GTK_BOX(buttons),btn_compact,FALSE,FALSE,0);
-   GtkWidget *clear_windows=config_action_button("Saved Window States",
-      "edit-clear-symbolic",
-      "Edit persisted window geometry and flags; regex filter and selective deletion");
-   g_signal_connect(clear_windows,"clicked",
-      G_CALLBACK(on_clear_window_state_button),NULL);
-   gtk_box_pack_start(GTK_BOX(buttons),clear_windows,FALSE,FALSE,0);
    GtkWidget *btn_backup = config_action_button("Backup", "document-save-as-symbolic", "Export encrypted SQL or SQL + private identity keys");
    g_signal_connect(btn_backup, "clicked", G_CALLBACK(gtk_backup_action), GINT_TO_POINTER(0));
    gtk_box_pack_start(GTK_BOX(buttons), btn_backup, FALSE, FALSE, 0);
