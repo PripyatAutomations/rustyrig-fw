@@ -1452,6 +1452,8 @@ static gboolean poll_local(gpointer unused) {
             if (!m.success) {
                Log(LOG_WARN, "local.bridge", "%s tuning request rejected", b->stream);
                ui_print("&local-sdr", "%s: tuning rejected by receiver", b->stream);
+               bridge_publish_ui();
+               local_bridge_vfo_changed();
             } else if (!strcmp(b->driver,"kiwi") &&
                        b->pending_hz>=1000 && b->pending_hz<=30000000) {
                char value[32];
