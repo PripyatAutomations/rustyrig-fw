@@ -16,6 +16,7 @@ Build-Depends:
  librrprotocol-dev (>= 0.2.0-1),
  librustyirc-dev,
  libcurl4-openssl-dev,
+ libjson-c-dev <!pkg.rustyrig.server-only>,
  libflac-dev,
  libpulse-dev,
  libasound2-dev,
