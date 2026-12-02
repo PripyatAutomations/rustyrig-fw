@@ -814,6 +814,18 @@ void rr_relay_execute(const char *origin, const char *id, const char *username, 
       /* File paths are roomless. The file handler enforces per-share and
        * per-operation destination grants, including root-list filtering. */
       scoped = true;
+   } else if (r && room && !g_ascii_strncasecmp(room,"#sdr-",5) &&
+              c && rr_relay_local_owner(c->owner)) {
+      /* Transient SDR media rooms do not exist in db_room_list().
+       * Their site-scoped RX grant is checked by the hardware owner. */
+      const char *host=rrserver_relay_client_server(&r->client);
+      const char *local_site=cfg_get("station.name");
+      if(host && *host && local_site && strcmp(host,local_site)) {
+         scoped=db_resource_access_named(masterdb,username,host,
+            "site","*","websdr.connect",time(NULL),NULL)==RR_RESOURCE_ALLOW ||
+            db_resource_access_named(masterdb,username,host,
+            "site","*","websdr.admin",time(NULL),NULL)==RR_RESOURCE_ALLOW;
+      }
    } else if (r && room && *room) {
       const char *host = rrserver_relay_client_server(&r->client);
       rr_server_rig_t *radio = rrserver_rig_for_room(room);
