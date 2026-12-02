@@ -1746,6 +1746,10 @@ static bool rrserver_sdr_catalog_row(const rrserver_sdr_device_t *device,
 /* Privileged SDR hardware operations are not chat/admin commands. */
 static void rrserver_sdr_command(rrconn_t *client,dict *request,
                                  const char *action) {
+   if(!strcmp(action,"slices-list")) {
+      admin_sdr_list_slices(client,request);
+      return;
+   }
    if(!strcmp(action,"request-slice")) {
       admin_sdr_request_slice(client,request);
       return;
@@ -1836,7 +1840,7 @@ static void rrserver_sdr_request(const char *event,const void *data,
    if(strcmp(action,"devices-list") && strcmp(action,"devices-rescan") &&
       strcmp(action,"config-list") && strcmp(action,"configure") &&
       strcmp(action,"tune") && strcmp(action,"remove") &&
-      strcmp(action,"request-slice")) {
+      strcmp(action,"request-slice") && strcmp(action,"slices-list")) {
       ws_send_error(client,"Unsupported SDR operation");
       io->handled=io->result=true;
       return;
