@@ -1002,18 +1002,22 @@ static void remote_modem_message(const char *event,const char *json,
    if(m->have_seq && seq!=m->last_seq+1) {
       Log(LOG_WARN,"modem","%s/%s: decoder event sequence gap (%u -> %u)",
           rrclient_connection_name(connection),port,m->last_seq,seq);
-      if(!strcmp(m->engine,"wefax")) {
+      if(!strcmp(m->engine,"wefax") || !strcmp(m->engine,"sstv")) {
          remote_modem_reset_slot(slot_index);
          m->chart_ready=false;
       }
    }
    m->last_seq=seq;
    m->have_seq=true;
-   if(!strcmp(m->engine,"wefax")) {
-      if(g_str_has_prefix(line,"WEFAX_BEGIN ")) m->chart_ready=true;
-      else if(g_str_has_prefix(line,"WEFAX_LINE ") && !m->chart_ready)
+   if(!strcmp(m->engine,"wefax") || !strcmp(m->engine,"sstv")) {
+      const bool sstv=!strcmp(m->engine,"sstv");
+      if(g_str_has_prefix(line,sstv?"SSTV_BEGIN ":"WEFAX_BEGIN "))
+         m->chart_ready=true;
+      else if(g_str_has_prefix(line,sstv?"SSTV_LINE ":"WEFAX_LINE ") &&
+              !m->chart_ready)
          goto done;
-      else if(g_str_has_prefix(line,"WEFAX_END ")) m->chart_ready=false;
+      else if(g_str_has_prefix(line,sstv?"SSTV_END ":"WEFAX_END "))
+         m->chart_ready=false;
    }
    rr_local_modem_decode_t decoded={.slot=RR_LOCAL_MODEM_MAX+slot_index+1};
    g_strlcpy(decoded.engine,m->engine,sizeof(decoded.engine));
