@@ -20,6 +20,10 @@ int main(int argc,char **argv) {
    assert(!rr_map_grid_bounds("ZZ99",&a));
    assert(!rr_map_grid_bounds("FN3",&a));
    assert(!rr_map_grid_bounds("FN31p!",&a));
+   assert(rr_map_message_is_cq("CQ K1ABC FN31"));
+   assert(rr_map_message_is_cq("cq dx K1ABC FN31"));
+   assert(!rr_map_message_is_cq("K1ABC W1XYZ FN31"));
+   assert(!rr_map_message_is_cq("KCQ1ABC FN31"));
    rr_map_store_t map={0};
    assert(rr_map_store_open(&map,argv[1]));
    assert(map.map && map.spots && map.map!=map.spots);
@@ -35,11 +39,15 @@ int main(int argc,char **argv) {
       14074000,"CQ K1ABC FN31",1733000000));
    assert(!rr_map_spot_add(&map,"server","ft8","K1ABC","NOT-A-GRID",
       0,"",1733000000));
-   assert(count(map.spots,"SELECT count(*) FROM spots")==1);
+   assert(rr_map_spot_add(&map,"server/ttyMODEM0","ft8","W1XYZ","FN31",
+      14074000,"K1ABC W1XYZ FN31",1733000030));
+   assert(count(map.spots,"SELECT count(*) FROM spots")==2);
+   assert(count(map.spots,"SELECT count(*) FROM spots WHERE is_cq=1")==1);
+   assert(count(map.spots,"SELECT count(*) FROM spots WHERE is_cq=0")==1);
    assert(count(map.map,"SELECT count(*) FROM rr_map_layers")==0);
    rr_map_store_close(&map);
    assert(rr_map_store_open(&map,argv[1]));
-   assert(count(map.spots,"SELECT count(*) FROM spots")==1);
+   assert(count(map.spots,"SELECT count(*) FROM spots")==2);
    rr_map_store_close(&map);
    puts("PASS: separate offline map and spot databases, Maidenhead bounds, persisted spots");
    return 0;
