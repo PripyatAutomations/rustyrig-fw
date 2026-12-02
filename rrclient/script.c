@@ -1263,12 +1263,16 @@ static rrs_value_t *native_callsign_lookup(rrs_vm_t *vm,int argc,
    if(!request)return rrs_boolean(false);
    request->grid=grid;
    g_strlcpy(request->query,value,sizeof(request->query));
-   if(!g_idle_add_full(G_PRIORITY_DEFAULT_IDLE,script_lookup_idle,
-                      request,g_free)) {
+   GSource *source=g_idle_source_new();
+   if(!source) {
       g_free(request);
       return rrs_boolean(false);
    }
-   return rrs_boolean(true);
+   g_source_set_priority(source,G_PRIORITY_DEFAULT_IDLE);
+   g_source_set_callback(source,script_lookup_idle,request,g_free);
+   guint attached=g_source_attach(source,rrclient_core_context());
+   g_source_unref(source);
+   return rrs_boolean(attached!=0);
 }
 /* Portable Maidenhead/WGS-84 great-circle path API for client scripts.
  * Empty A uses the configured station position; both inputs may be grids
