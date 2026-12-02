@@ -20,7 +20,7 @@
 #include <librustyaxe/event-bus.h>
 
 enum {
-   COL_INDEX, COL_NAME, COL_LOCATION, COL_COUNTRY, COL_USERS, COL_API, COL_STATE, COL_URL, COL_TYPE, COL_CONNECTED_COLOR, COL_GROUP, COL_COUNT
+   COL_INDEX, COL_NAME, COL_LOCATION, COL_COUNTRY, COL_CONTINENT, COL_USERS, COL_API, COL_STATE, COL_URL, COL_TYPE, COL_CONNECTED_COLOR, COL_GROUP, COL_COUNT
 };
 /* Theme-relative alternating row backgrounds, including sorted/filtered lists. */
 static void rr_list_zebra_cell(GtkTreeViewColumn *column, GtkCellRenderer *cell, GtkTreeModel *model, GtkTreeIter *iter, gpointer unused) {
@@ -56,15 +56,25 @@ static void rr_list_zebra_cell(GtkTreeViewColumn *column, GtkCellRenderer *cell,
     * favorites and connection filters all affect the displayed number. */
    if (g_object_get_data(G_OBJECT(column),"rr-country-count")) {
       guint row=0;
-      char *country=NULL;
-      gtk_tree_model_get(model,iter,COL_INDEX,&row,COL_COUNTRY,&country,-1);
-      if (row==G_MAXUINT && country && *country) {
-         gint matches=gtk_tree_model_iter_n_children(model,iter);
-         char *label=g_strdup_printf("%s (%d)",country,matches);
+      char *kind=NULL,*label_text=NULL;
+      gtk_tree_model_get(model,iter,COL_INDEX,&row,COL_GROUP,&kind,
+         COL_LOCATION,&label_text,-1);
+      if (row==G_MAXUINT && kind && (!strcmp(kind,"2") || !strcmp(kind,"3"))) {
+         gint matches=0;
+         if(!strcmp(kind,"3")) {
+            matches=gtk_tree_model_iter_n_children(model,iter);
+         } else {
+            GtkTreeIter country;
+            for(gboolean valid=gtk_tree_model_iter_children(model,&country,iter);
+                valid;valid=gtk_tree_model_iter_next(model,&country))
+               matches+=gtk_tree_model_iter_n_children(model,&country);
+         }
+         char *label=g_strdup_printf("%s (%d)",label_text?label_text:"",matches);
          g_object_set(cell,"text",label,NULL);
          g_free(label);
       }
-      g_free(country);
+      g_free(kind);
+      g_free(label_text);
    }
    if (path) {
       gtk_tree_path_free(path);
@@ -89,6 +99,9 @@ static size_t snapshot_count;
 /* Cached tree topology. In-place metadata refresh is safe only while both
  * roster/group ownership and connected-row duplication are unchanged. */
 static guint8 *directory_connection_layout;
+/* Sorting affects receiver siblings only: special roots and continents stay pinned/alphabetical. */
+static gint directory_leaf_sort_column = COL_LOCATION;
+static gboolean directory_leaf_sort_descending;
 static size_t directory_connection_layout_count;
 static gboolean directory_update_rows_in_place(gboolean refilter, gboolean selected_changed);
 static char snapshot_status[512], snapshot_info[1024];
@@ -392,6 +405,30 @@ static char *regional_sort_key(const char *country, const char *location) {
    g_strfreev(parts);
 
    return key;
+}
+
+/* Offline-only continent lookup: no HTTP, GeoIP or server dependency.
+ * Receiver catalog country labels are not always ISO codes, so recognize
+ * common published names/aliases and safely group unfamiliar names as Unknown. */
+static const char *directory_continent(const char *country) {
+   if(!country || !*country)return "Unknown";
+   static const struct {const char *name,*countries;} regions[]={
+      {"Africa","|algeria|angola|benin|botswana|british indian ocean territory|burkina faso|burundi|cameroon|cape verde|cabo verde|central african republic|chad|comoros|congo|democratic republic of the congo|dr congo|djibouti|egypt|equatorial guinea|eritrea|eswatini|ethiopia|gabon|gambia|ghana|guinea|guinea-bissau|ivory coast|côte d'ivoire|kenya|lesotho|liberia|libya|madagascar|malawi|mali|mauritania|mauritius|mayotte|morocco|mozambique|namibia|niger|nigeria|republic of the congo|rwanda|réunion|reunion|saint helena|senegal|seychelles|sierra leone|somalia|south africa|south sudan|sudan|swaziland|são tomé and príncipe|sao tome and principe|tanzania|togo|tunisia|uganda|western sahara|zambia|zimbabwe|"},
+      {"Asia","|afghanistan|armenia|azerbaijan|bahrain|bangladesh|bhutan|brunei|cambodia|china|east timor|timor-leste|georgia|hong kong|india|indonesia|iran|iraq|israel|japan|jordan|kazakhstan|kuwait|kyrgyzstan|laos|lebanon|macau|macao|malaysia|maldives|mongolia|myanmar|burma|nepal|north korea|oman|pakistan|palestine|philippines|qatar|saudi arabia|singapore|south korea|korea, republic of|korea, democratic people's republic of|sri lanka|syria|taiwan|tajikistan|thailand|turkey|türkiye|turkiye|turkmenistan|united arab emirates|uzbekistan|vietnam|viet nam|yemen|"},
+      {"Europe","|albania|andorra|austria|belarus|belgium|bosnia and herzegovina|bulgaria|croatia|cyprus|czech republic|czechia|denmark|estonia|faroe islands|finland|france|germany|gibraltar|greece|guernsey|hungary|iceland|ireland|isle of man|italy|jersey|kosovo|latvia|liechtenstein|lithuania|luxembourg|malta|moldova|monaco|montenegro|netherlands|north macedonia|norway|poland|portugal|republic of macedonia|romania|russia|russian federation|san marino|serbia|slovakia|slovenia|spain|svalbard and jan mayen|sweden|switzerland|ukraine|united kingdom|uk|great britain|vatican city|holy see|"},
+      {"North America","|anguilla|antigua and barbuda|aruba|bahamas|barbados|belize|bermuda|bonaire|canada|cayman islands|costa rica|cuba|curaçao|curacao|dominica|dominican republic|el salvador|greenland|grenada|guadeloupe|guatemala|haiti|honduras|jamaica|martinique|mexico|montserrat|nicaragua|panama|puerto rico|saint barthélemy|saint kitts and nevis|saint lucia|saint martin|saint pierre and miquelon|saint vincent and the grenadines|sint maarten|the bahamas|trinidad and tobago|turks and caicos islands|united states|united states of america|usa|us|u.s.a.|virgin islands|british virgin islands|u.s. virgin islands|"},
+      {"Oceania","|american samoa|australia|christmas island|cocos (keeling) islands|cook islands|federated states of micronesia|micronesia|fiji|french polynesia|guam|kiribati|marshall islands|nauru|new caledonia|new zealand|niue|norfolk island|northern mariana islands|palau|papua new guinea|pitcairn islands|samoa|solomon islands|tokelau|tonga|tuvalu|vanuatu|wallis and futuna|"},
+      {"South America","|argentina|bolivia|brazil|brasil|chile|colombia|ecuador|falkland islands|french guiana|guyana|paraguay|peru|south georgia|suriname|uruguay|venezuela|"},
+      {"Antarctica","|antarctica|bouvet island|french southern territories|french southern and antarctic lands|heard island and mcdonald islands|south georgia and the south sandwich islands|"},
+   };
+   char *fold=g_utf8_casefold(country,-1);
+   char *token=g_strdup_printf("|%s|",fold);
+   const char *found="Unknown";
+   for(guint i=0;i<G_N_ELEMENTS(regions);i++) {
+      if(strstr(regions[i].countries,token)){found=regions[i].name;break;}
+   }
+   g_free(token);g_free(fold);
+   return found;
 }
 
 /* Child rows are sorted within their country by location, then receiver name and URL. For US/CA/AU, keep the established state/province-first ordering; other
