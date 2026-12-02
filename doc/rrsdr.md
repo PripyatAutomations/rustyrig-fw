@@ -119,37 +119,42 @@ Hardware hotplug does not automatically change saved routing or PTT.
    add/remove events and refreshes the inventory automatically. **Scan
    RTL-SDRs** in the Srv Routing toolbar forces discovery on demand.
 3. Connect as an owner/superadmin client, open **Srv Routing**, choose the
-   owning server and **Refresh**. Under **Add → Devices → RTL-SDR +
-   RX slice…**, select the discovered USB device (e.g. `0000NES1`) from
-   the global hardware catalog. There is no manually typed USB serial;
-   unavailable hardware is not presented as a selectable device.
-   The form creates one RX-only slice per configured receiver; an independent
-   multi-slice add-block operation is not implemented yet. Name it `rtl0`,
-   select an existing **PCM destination rig**, and set the hardware center
-   and receive slice frequency within +/- 1 MHz. For a preliminary
-   VHF receive test, try `162550000` for both and `NFM` (only if an
-   audible signal is present on that frequency in your region).
-   Keep PPM at 0 and tuner gain at -1 initially.
-4. Save receiver, then **Refresh** server routing. The
-   `<rig>.sdr.rtl0` RX block exposes `PCM_OUT`. Connect it to that
-   rig's network/transport RX mixer path, enable the relevant persisted
-   auxiliary-to-transport cable, and **Save** routing. A configured
-   receiver alone does *not* imply an active network cable.
-5. Open the rig from a **different rrclient on another machine**, subscribe
-   to its receive audio/codec, and listen. SDR injection is RX-only; it
-   never requires or grants PTT.
-6. Back in **Srv Routing → Managed RTL-SDR receivers**, look for
-   *Receiving*. If it stays *Connecting* or *Offline*, inspect server
-   logs and the service account's USB access. If it says *Receiving*
-   but the remote client is silent, verify the `PCM_OUT` network cable,
-   the selected rig's RX audio subscription and gain, and activity
-   on the tuned frequency.
+   connected server and **Refresh**. Under **Add → Devices → Remote RTL-SDR…**,
+   select the USB device discovered by the global server hardware catalog.
+   There is no manually typed USB serial.
+4. Configure slice `sdr0` (its stream identity is `sdr0.slice0`) and choose
+   center, tune frequency, mode, PPM and gain. To add a second independently
+   tuned slice on the **same** USB stick, configure `sdr0.slice1` with that
+   device selected. All slices sharing a physical stick must use the same
+   center frequency, PPM correction and gain; slice tuning may differ within
+   +/- 1 MHz. The server starts **one** `rrsdr` process for the device and
+   opens a separate Unix seqpacket connection for each slice.
+5. Saving a slice provisions an **independent** 16 kHz audio mixer, unique
+   RX media UUID, subscriber-aware fwdsp codec instance and network transport:
+   `sdr0.slice0 → sdr0.slice0.rx.mix → sdr0.slice0.rx.codec → sdr0.slice0.transport.rx`.
+   No existing rig is required. Unlike the earlier implementation, the
+   RTL-SDR's audio never enters a rig's `transport_mix` or another SDR
+   slice's mixer. Srv Routing shows the per-slice chain; the current SDR
+   internal connections are fixed and not yet freely editable.
+6. The server logs the media UUID and the dedicated `#sdr-XXXXXXXX` room
+   under `sdr.media`. Connect another client to the server, join that room,
+   and subscribe to the corresponding RX media channel. Audio is never
+   automatically mixed with the client's other receiver streams; use
+   Client Routing to mix locally if desired. No PTT or TX stream is created.
+7. **Managed RTL-SDR receivers** shows the hardware worker and each slice's
+   tuning status. If a slice is offline, check the shared physical worker
+   and service account's USB access. If it is receiving but silent, check
+   the stream's media subscription and codec, the logged room, and whether
+   there is activity on the tuned frequency.
 
-The current server provisioning model is **one worker per named receiver**,
-with one configured slice each. The standalone `rrsdr` engine already
-supports up to eight slices on one device, but shared worker management
-for multiple named server slices is still pending. Do not create a second
-server receiver using the same USB serial as a workaround.
+The standalone `rrsdr` worker already supports up to eight slices on one
+hardware device. Server-side slice configs can now share that same worker;
+their PCM, mixers, encoder instances and media identities remain separate.
+Changes to the common hardware center/PPM/gain require consistent settings
+across all active slices. The GTK patchbay currently displays the independent
+RX chain but does not yet persist arbitrary rewiring or moved positions
+for its internal nodes. This is not a substitute for hardware and end-to-end
+client subscription testing.
 
 ## Planned routing
 
