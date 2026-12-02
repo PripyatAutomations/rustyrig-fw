@@ -778,6 +778,11 @@ static void modem_publish_line(struct serial_export *p) {
       dict_add(d,"modem.cmd","event");
       dict_add(d,"modem.port",p->name);
       dict_add(d,"modem.rig",p->modem_rig);
+      dict_add(d,"modem.engine",strstr(p->command,"rrmodem-wefax") ? "wefax" :
+               strstr(p->command,"rrmodem-sstv") ? "sstv" :
+               strstr(p->command,"rrmodem-ft8") ? "ft8" :
+               strstr(p->command,"rrmodem-psk") ? "psk" :
+               strstr(p->command,"rrmodem-olivia") ? "olivia" : "unknown");
       dict_add(d,"modem.line",p->decode_line);
       dict_add_uint(d,"modem.seq",seq);
       ws_send_dict(NULL,client,d,WEBSOCKET_OP_TEXT);
