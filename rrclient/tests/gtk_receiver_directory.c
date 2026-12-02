@@ -284,6 +284,17 @@ int main(int argc, char **argv) {
    assert(!g_strcmp0(favorite_name,"Favorites"));
    g_free(favorite_name);
    assert(gtk_tree_model_iter_n_children(favorite_model,&favorite_parent)==1);
+   /* Sorting by a leaf field must not move Favorites below a continent
+    * or reverse the pinned top-level hierarchy. */
+   GtkTreeViewColumn *by_name=gtk_tree_view_get_column(GTK_TREE_VIEW(directory_tree),3);
+   gtk_tree_view_column_clicked(by_name);
+   gtk_tree_view_column_clicked(by_name);
+   GtkTreeIter top_after_sort;
+   assert(gtk_tree_model_get_iter_first(favorite_model,&top_after_sort));
+   char *first_after_sort=NULL;
+   gtk_tree_model_get(favorite_model,&top_after_sort,COL_LOCATION,&first_after_sort,-1);
+   assert(!g_strcmp0(first_after_sort,"Favorites"));
+   g_free(first_after_sort);
    assert(selected_receiver() && selected_receiver()->favorite);
    assert(!strcmp(gtk_button_get_label(GTK_BUTTON(favorite_button)),"Remove from favorites"));
    assert_in_place_edit("http://a.invalid:8073/",FALSE);
