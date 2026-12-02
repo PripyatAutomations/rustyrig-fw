@@ -158,6 +158,31 @@ Cross-slice and physical-rig audio connections are not automatically
 created; explicit arbitrary mixer fan-in/fan-out remains future work.
 Hardware and end-to-end subscription tests are still required.
 
+## Live VFO tuning from the client
+
+A configured and tuned slice publishes its own name, center frequency,
+observed frequency and demodulation mode with its RX `media.available`
+announcement. Select/join the slice's `#sdr-XXXXXXXX` room to expose the
+**normal floating VFO widget** in rrclient. Its frequency digits (including
+wheel/arrow stepping and direct entry) and Mode selector target only that
+slice, not whichever physical rig happens to be in another room.
+
+`AM` and `NFM` are currently the supported demodulators; the normal
+FM selector maps to NFM for RTL-SDR. The shared USB hardware center stays
+fixed and each slice may tune independently within ±1 MHz of that center.
+The server accepts tuning from owners/elmer operators, or from an RX-privileged
+user who has joined that particular slice's room. There is **no TX/PTT**.
+
+For configuration work, right-click the slice source or its mixer/codec/
+transport blocks in **Srv Routing → Tune VFO…** to open a standalone instance
+of the same GTK digit VFO bound to that slice. Normal listening requires
+no Srv Routing/admin panel.
+
+The worker protocol's unsequenced `R OK` response is authoritative. The
+server serializes/coalesces rapid digit changes per socket and republishes
+the acknowledged frequency/mode; rejected changes do not become the
+published VFO state. Multiple slices retain separate streams and tune state.
+
 ## Planned routing
 
 ![Local SDR patchbay](images/rrsdr-patchbay.svg)
