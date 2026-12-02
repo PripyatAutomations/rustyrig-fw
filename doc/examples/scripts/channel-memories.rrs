@@ -22,9 +22,17 @@ void memory_load() {
 
 void memory_save() {
     int slot = ui.val("memory_slot")
-    int freq = string.int(ui.val("memory_frequency"))
-    int width = string.int(ui.val("memory_width"))
-    int power = string.int(ui.val("memory_power"))
+    string f = ui.val("memory_frequency")
+    string w = ui.val("memory_width")
+    string p = ui.val("memory_power")
+    if (!string.regex(f, "^[0-9]+$") || !string.regex(w, "^[0-9]+$") ||
+        !string.regex(p, "^[0-9]+$")) {
+        ui.set("memory_status", "Enter numeric frequency/width/power")
+        return
+    }
+    int freq = string.int(f)
+    int width = string.int(w)
+    int power = string.int(p)
     if (freq <= 0 || width < 0 || power < 0) {
         ui.set("memory_status", "Frequency, width and power must be nonnegative Hz/values")
         return
@@ -32,7 +40,8 @@ void memory_save() {
     bool ok = channel.save(ui.val("memory_group"), slot,
         ui.val("memory_name"), freq, ui.val("memory_mode"),
         width, power, ui.val("memory_notes"))
-    ui.set("memory_status", ok ? "Saved to client channel library" : "Save failed")
+    if (ok) { ui.set("memory_status", "Saved to client channel library") }
+    else { ui.set("memory_status", "Save failed") }
 }
 
 void memory_apply() {
@@ -40,8 +49,8 @@ void memory_apply() {
     string room = ui.val("memory_room")
     string server = ui.val("memory_server")
     bool ok = channel.apply(ui.val("memory_group"), slot, room, "A", server)
-    ui.set("memory_status", ok ? "Tuning requested (TX unchanged)" :
-        "Unable to tune: check connected server, room and mode")
+    if (ok) { ui.set("memory_status", "Tuning requested (TX unchanged)") }
+    else { ui.set("memory_status", "Unable to tune: check connected server, room and mode") }
 }
 
 event script.init {
