@@ -13,6 +13,7 @@
 #include "gtk.canvas-marks.h"
 #include <rrclient/database.h>
 #include <rrclient/connman.h>
+#include <rrclient/rooms.h>
 #include <rrclient/control.graph.h>
 #include <rrclient/audio.route.model.h>
 #include <glib.h>
@@ -4886,6 +4887,15 @@ gboolean gtk_server_routing_result(const char *table,const char *action,
             name,persisted?"persistent SQLite":"temporary RAM SQLite");
          gtk_label_set_text(GTK_LABEL(audio_status),message);
          g_free(message);
+         /* Kiwi's attach path automatically requests JOIN. A successfully
+          * configured server RTL-SDR is an equivalent RX-only receiver:
+          * join its server-issued room, then allow media.available and the
+          * normal JOIN confirmation to drive automatic RX subscription. */
+         const char *room=dict_get(row,"room","");
+         if(*room && !rrclient_room_request_join_on_server(profile,room)) {
+            gtk_label_set_text(GTK_LABEL(audio_status),
+               "RTL-SDR saved, but automatic room JOIN could not be sent.");
+         }
          audio_sdr_refresh_graph();
       }
       return TRUE;
