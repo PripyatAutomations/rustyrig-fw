@@ -73,8 +73,12 @@ static void rr_list_zebra_cell(GtkTreeViewColumn *column, GtkCellRenderer *cell,
          } else {
             GtkTreeIter country;
             for(gboolean valid=gtk_tree_model_iter_children(model,&country,iter);
-                valid;valid=gtk_tree_model_iter_next(model,&country))
-               matches+=gtk_tree_model_iter_n_children(model,&country);
+                valid;valid=gtk_tree_model_iter_next(model,&country)) {
+               guint child_index=G_MAXUINT;
+               gtk_tree_model_get(model,&country,COL_INDEX,&child_index,-1);
+               matches+=child_index==G_MAXUINT?
+                  gtk_tree_model_iter_n_children(model,&country):1;
+            }
          }
          char *label=g_strdup_printf("%s (%d)",label_text?label_text:"",matches);
          g_object_set(cell,"text",label,NULL);
