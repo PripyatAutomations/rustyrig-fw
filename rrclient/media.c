@@ -167,6 +167,8 @@ bool rrclient_media_sdr_tune(const char *room,uint32_t frequency,
       dict_add(message,"msg.type","sdr");
       dict_add(message,"sdr.cmd","tune");
       dict_add(message,"sdr.data",payload);
+      /* The relay resolves this room against the signed owner catalog. */
+      dict_add(message,"sdr.room",room);
       sent=ws_send_dict(NULL,cptr,message,WEBSOCKET_OP_TEXT);
    }
    dict_free(message);
