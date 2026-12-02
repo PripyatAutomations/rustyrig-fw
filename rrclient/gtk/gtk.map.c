@@ -136,6 +136,29 @@ static void draw_places(MapView *v,cairo_t *cr,int w,int h,int index) {
    }
    sqlite3_finalize(q);
 }
+static void draw_countries(MapView *v,cairo_t *cr,int w,int h,int index) {
+   if(!v->enabled[index] || !v->data[index])return;
+   char sql[256];
+   g_snprintf(sql,sizeof(sql),
+      "SELECT name, X(PointOnSurface(geometry)), Y(PointOnSurface(geometry)) "
+      "FROM ne%d_countries ORDER BY labelrank LIMIT 300",index?50:110);
+   sqlite3_stmt *q=NULL;
+   if(sqlite3_prepare_v2(v->data[index],sql,-1,&q,NULL)!=SQLITE_OK)return;
+   cairo_set_source_rgba(cr,.15,.20,.21,.73);
+   cairo_set_font_size(cr,10.);
+   while(sqlite3_step(q)==SQLITE_ROW) {
+      const char *name=(const char *)sqlite3_column_text(q,0);
+      if(!name || sqlite3_column_type(q,1)==SQLITE_NULL ||
+         sqlite3_column_type(q,2)==SQLITE_NULL)continue;
+      double x,y;
+      project(v,sqlite3_column_double(q,1),sqlite3_column_double(q,2),
+              w,h,&x,&y);
+      if(x<2||y<12||x>w-60||y>h-8)continue;
+      cairo_move_to(cr,x,y);
+      cairo_show_text(cr,name);
+   }
+   sqlite3_finalize(q);
+}
 static gboolean draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
    (void)unused;
    MapView *v=&map_view;
@@ -160,8 +183,12 @@ static gboolean draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
    }
    draw_layer(v,cr,w,h,0,"countries");
    draw_layer(v,cr,w,h,1,"countries");
-   draw_places(v,cr,w,h,0);
-   if(v->zoom>=1.8)draw_places(v,cr,w,h,1);
+   /* Prefer detailed names at larger zoom, without stacking both
+    * editions' identical labels over each other. */
+   unsigned label_scale=v->zoom>=2. && v->enabled[1] && v->data[1]?1:
+      (v->enabled[0] && v->data[0]?0:1);
+   draw_countries(v,cr,w,h,label_scale);
+   draw_places(v,cr,w,h,label_scale);
    if(v->store.spots) {
       sqlite3_stmt *q=NULL;
       if(sqlite3_prepare_v2(v->store.spots,
