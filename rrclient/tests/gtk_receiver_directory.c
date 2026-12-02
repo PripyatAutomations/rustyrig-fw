@@ -14,6 +14,18 @@ GMainContext *rrclient_core_context(void) {
    return g_main_context_default();
 }
 
+/* Mimic persistent client settings in the browser-only fixture. */
+static char *connected_preference_test;
+char *rrclient_database_setting_get(const char *key) {
+   return !strcmp(key,"receiver-directory.connected-expanded") &&
+      connected_preference_test?g_strdup(connected_preference_test):NULL;
+}
+bool rrclient_database_setting_set(const char *key,const char *value) {
+   if(strcmp(key,"receiver-directory.connected-expanded"))return false;
+   g_free(connected_preference_test);
+   connected_preference_test=g_strdup(value);
+   return true;
+}
 #include <rrclient/gtk/gtk.receiver-directory.c>
 time_t now = 1792080000;
 
