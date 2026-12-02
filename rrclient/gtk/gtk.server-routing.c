@@ -2757,6 +2757,7 @@ static gboolean audio_wire_disconnect(const server_audio_view_t *v,
       return FALSE;
    }
    const rr_gtk_graph_edge_t *edge=&v->edges[index];
+   if(audio_sdr_edge_edit(edge->from,edge->to,FALSE)) { return TRUE; }
    const guint fixed=audio_rigs->len*SB_COUNT;
    const guint modem_count=audio_modems?audio_modems->len:0;
    const guint sink_base=fixed+modem_count;
@@ -3195,19 +3196,26 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
             } else if(n<sink_base) {
                const rr_server_audio_modem_view_t *worker=
                   g_ptr_array_index(audio_modems,n-rig_count);
-               const gboolean existed=rr_audio_route_document_modem(
-                  audio_document,worker->rig_uuid,worker->name,false)!=NULL;
-               rr_audio_route_modem_t *modem=rr_audio_route_document_modem(
-                  audio_document,worker->rig_uuid,worker->name,true);
-               if(!modem) { continue; }
-               if(!existed) {
-                  /* Moving a node is never a change to its PCM policy. */
-                  modem->inherit_routing=true;
+               if(worker->is_sdr) {
+                  rr_audio_route_sdr_t *slice=rr_audio_route_document_sdr(
+                     audio_document,worker->name,true);
+                  if(!slice) { continue; }
+                  slice->x[0]=CLAMP(before_x[n]+dx,0.,audio_drag_limit_x);
+                  slice->y[0]=CLAMP(before_y[n]+dy,0.,audio_drag_limit_y);
+                  slice->placed[0]=true;
+                  audio_dirty=TRUE;
+               } else {
+                  const gboolean existed=rr_audio_route_document_modem(
+                     audio_document,worker->rig_uuid,worker->name,false)!=NULL;
+                  rr_audio_route_modem_t *modem=rr_audio_route_document_modem(
+                     audio_document,worker->rig_uuid,worker->name,true);
+                  if(!modem) { continue; }
+                  if(!existed) { modem->inherit_routing=true; }
+                  modem->x=CLAMP(before_x[n]+dx,0.,audio_drag_limit_x);
+                  modem->y=CLAMP(before_y[n]+dy,0.,audio_drag_limit_y);
+                  modem->placed=true;
+                  audio_dirty=TRUE;
                }
-               modem->x=CLAMP(before_x[n]+dx,0.,audio_drag_limit_x);
-               modem->y=CLAMP(before_y[n]+dy,0.,audio_drag_limit_y);
-               modem->placed=true;
-               audio_dirty=TRUE;
             } else if(n-sink_base<sink_count) {
                rr_audio_route_sink_node_t *sink=
                   &audio_document->sinks[n-sink_base];
@@ -3287,7 +3295,9 @@ static gboolean audio_canvas_release(GtkWidget *widget,GdkEventButton *event,
             const guint fixed=audio_rigs->len*SB_COUNT;
             const guint sink_base=fixed+
                (audio_modems?audio_modems->len:0);
-            if((guint)from<fixed && (guint)to<fixed &&
+            if(audio_sdr_edge_edit((guint)from,(guint)to,enable)) {
+               accepted=TRUE;
+            } else if((guint)from<fixed && (guint)to<fixed &&
                from/SB_COUNT==to/SB_COUNT &&
                from%SB_COUNT==SB_AUTH_PTT && to%SB_COUNT==SB_RIG &&
                v.nodes[from].ports[0].signal==RR_GTK_GRAPH_SIGNAL_BOOLEAN &&
