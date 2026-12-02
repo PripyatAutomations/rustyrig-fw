@@ -52,7 +52,7 @@ typedef struct bridge_instance {
    char driver[32];
    char stream[64], resampler[64];
    unsigned slot;
-   bool online, pcm_started;
+   bool online, pcm_started, ever_online;
    bool approximate_location;
    int32_t latitude_e7, longitude_e7;
    char location_grid[11];
@@ -248,6 +248,7 @@ static rr_local_bridge_ui_state_t bridge_ui_vfos[26];
 static char bridge_ui_urls[26][1024];
 static bool bridge_ui_urls_live[26];
 static bool bridge_ui_urls_connecting[26];
+static bool bridge_ui_urls_reconnecting[26];
 
 static void bridge_publish_ui(void) {
    rr_local_bridge_ui_state_t state = {
@@ -292,6 +293,7 @@ static void bridge_publish_ui(void) {
       /* A spawned/retrying worker is not a connected receiver. */
       bridge_ui_urls_live[i] = b && b->online && b->pid > 0 && b->url;
       bridge_ui_urls_connecting[i] = b && !b->online && b->pid > 0 && b->url;
+      bridge_ui_urls_reconnecting[i] = bridge_ui_urls_connecting[i] && b->ever_online;
       bridge_ui_urls[i][0] = 0;
 
       if (bridge_ui_urls_live[i] || bridge_ui_urls_connecting[i]) {
@@ -349,6 +351,19 @@ bool rrclient_local_bridge_ui_connecting(const char *url) {
    g_mutex_lock(&bridge_ui_lock);
    for(unsigned i=0;i<G_N_ELEMENTS(bridge_ui_urls_connecting);i++) {
       if(bridge_ui_urls_connecting[i] && !strcmp(url,bridge_ui_urls[i])) {
+         found=true;break;
+      }
+   }
+   g_mutex_unlock(&bridge_ui_lock);
+   return found;
+}
+
+bool rrclient_local_bridge_ui_reconnecting(const char *url) {
+   if(!url)return false;
+   bool found=false;
+   g_mutex_lock(&bridge_ui_lock);
+   for(unsigned i=0;i<G_N_ELEMENTS(bridge_ui_urls_reconnecting);i++) {
+      if(bridge_ui_urls_reconnecting[i] && !strcmp(url,bridge_ui_urls[i])) {
          found=true;break;
       }
    }
@@ -1454,6 +1469,7 @@ static gboolean poll_local(gpointer unused) {
          b->online = m.available != 0;
 
          if (b->online) {
+            b->ever_online = true;
             b->frequency_hz = m.frequency_hz;
             g_strlcpy(b->mode, m.mode, sizeof(b->mode));
             kiwi_settings_capture(b);
@@ -1466,16 +1482,14 @@ static gboolean poll_local(gpointer unused) {
          }
 
          if (!b->online && was_online) {
-            /* The upstream receiver dropped after being established.
-             * Do not leave an offline/retrying process attached to the
-             * directory and local VFO until someone presses Disconnect. */
-            char *notice=g_strdup_printf("%s: receiver disconnected; connection cancelled",
+            /* The helper retries transient upstream failures itself.
+             * Release only when it reports terminal retry exhaustion or
+             * exits; don't convert the first brief interruption to failure. */
+            char *notice=g_strdup_printf("%s: receiver offline; reconnecting",
                                          b->stream);
-            bridge_stop(b);
             event_emit("client.receiver-directory.connection",NULL,notice);
             ui_print("&local-sdr","%s",notice);
             g_free(notice);
-            return G_SOURCE_REMOVE;
          }
          if (b->online != was_online) {
             local_room_refresh();
