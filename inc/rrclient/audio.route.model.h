@@ -119,8 +119,18 @@ typedef struct {
    unsigned sink_channel;   /* Physical channel index */
    unsigned gain_percent;   /* 0..200 */
 } rr_audio_route_sink_edge_t;
+#define RR_AUDIO_ROUTE_MAX_SDR_SLICES 64u
+#define RR_AUDIO_ROUTE_SDR_BLOCKS 4u
+typedef struct {
+   char name[64]; /* e.g. sdr0.slice0; no rig UUID */
+   bool edges[3]; /* source→mix, mix→codec, codec→transport */
+   double x[RR_AUDIO_ROUTE_SDR_BLOCKS],y[RR_AUDIO_ROUTE_SDR_BLOCKS];
+   bool placed[RR_AUDIO_ROUTE_SDR_BLOCKS];
+} rr_audio_route_sdr_t;
 typedef struct {
    rr_audio_route_state_t defaults;
+   unsigned sdr_count;
+   rr_audio_route_sdr_t sdrs[RR_AUDIO_ROUTE_MAX_SDR_SLICES];
    unsigned rig_count;
    rr_audio_route_rig_t rigs[RR_AUDIO_ROUTE_MAX_RIGS];
    /* Optional per-worker source routing overrides. When absent, the
@@ -133,6 +143,10 @@ typedef struct {
 } rr_audio_route_document_t;
 /* Name is the serial/PCM worker name, not its display label or an fd.
  * This never conveys permission for PTT or physical rig transmission. */
+rr_audio_route_sdr_t *rr_audio_route_document_sdr(
+   rr_audio_route_document_t *doc,const char *name,bool create);
+bool rr_audio_route_document_sdr_edge(
+   const rr_audio_route_document_t *doc,const char *name,unsigned edge);
 rr_audio_route_modem_t *rr_audio_route_document_modem(
    rr_audio_route_document_t *doc,const char *rig_uuid,
    const char *name,bool create);
