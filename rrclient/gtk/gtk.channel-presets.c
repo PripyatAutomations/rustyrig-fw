@@ -21,6 +21,24 @@ typedef struct {
    GtkListStore *store;
 } PresetUI;
 static PresetUI *active;
+static void refresh_servers(PresetUI *ui) {
+   if(!ui->server)return;
+   gchar *prior=gtk_combo_box_text_get_active_text(GTK_COMBO_BOX_TEXT(ui->server));
+   const char *selected=prior && *prior?prior:rrclient_selected_server();
+   gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(ui->server));
+   int active_index=-1,items=0;
+   for(unsigned i=0;i<128;i++) {
+      const char *profile=rrclient_connection_iter(i);
+      if(!profile)break;
+      if(rrclient_connection_state(profile)!=1)continue;
+      gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(ui->server),profile);
+      if(selected && !strcmp(profile,selected))active_index=items;
+      items++;
+   }
+   if(active_index<0 && items)active_index=0;
+   gtk_combo_box_set_active(GTK_COMBO_BOX(ui->server),active_index);
+   g_free(prior);
+}
 static void tell(PresetUI *ui,const char *message) {
    gtk_label_set_text(GTK_LABEL(ui->status),message);
 }
@@ -102,7 +120,7 @@ static void delete_clicked(GtkButton *button,gpointer user) {
 }
 static void apply_clicked(GtkButton *button,gpointer user) {
    (void)button;PresetUI *ui=user;rr_channel_preset_t p;
-   if(!read_form(ui,&p)) {tell(ui,"Save or correct the preset first.");return;}
+   if(!read_form(ui,&p)) {tell(ui,"Correct the preset fields before applying.");return;}
    const char *room=gtk_entry_get_text(GTK_ENTRY(ui->room));
    const char *vfo=gtk_combo_box_text_get_active_text(GTK_COMBO_BOX_TEXT(ui->vfo));
    const char *profile=gtk_combo_box_text_get_active_text(
@@ -166,7 +184,7 @@ static GtkWidget *action(GtkWidget *row,const char *name,GCallback callback,
    return button;
 }
 void gtk_channel_presets_show(void) {
-   if(active) {rr_floating_panel_present(active->panel);return;}
+   if(active) {refresh_servers(active);rr_floating_panel_present(active->panel);return;}
    extern GtkWidget *main_window,*main_notebook;
    GtkWidget *root=main_window && GTK_IS_BIN(main_window)?
       gtk_bin_get_child(GTK_BIN(main_window)):NULL;
@@ -222,19 +240,7 @@ void gtk_channel_presets_show(void) {
    GtkWidget *target=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
    gtk_box_pack_start(GTK_BOX(target),gtk_label_new("Server:"),FALSE,FALSE,0);
    ui->server=gtk_combo_box_text_new();
-   const char *selected=rrclient_selected_server();
-   int active_index=-1;
-   for(unsigned index=0;index<128;index++) {
-      const char *profile=rrclient_connection_iter(index);
-      if(!profile)break;
-      if(rrclient_connection_state(profile)!=1)continue;
-      gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(ui->server),profile);
-      if(selected && !strcmp(profile,selected))active_index=
-         gtk_tree_model_iter_n_children(gtk_combo_box_get_model(
-            GTK_COMBO_BOX(ui->server)),NULL)-1;
-   }
-   if(active_index<0)active_index=0;
-   gtk_combo_box_set_active(GTK_COMBO_BOX(ui->server),active_index);
+   refresh_servers(ui);
    gtk_widget_set_tooltip_text(ui->server,"Choose a connected server; local SDR ignores server selection");
    gtk_box_pack_start(GTK_BOX(target),ui->server,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(target),gtk_label_new("Apply to room:"),FALSE,FALSE,0);
@@ -261,6 +267,7 @@ void gtk_channel_presets_show(void) {
    gtk_box_pack_start(GTK_BOX(main),buttons,FALSE,FALSE,0);
    ui->status=gtk_label_new("Select a memory or enter a new group and slot. Applying never changes TX power.");
    gtk_label_set_xalign(GTK_LABEL(ui->status),0.);
+   gtk_label_set_line_wrap(GTK_LABEL(ui->status),TRUE);
    gtk_box_pack_start(GTK_BOX(main),ui->status,FALSE,FALSE,0);
    refresh(ui);
    rr_floating_panel_present(ui->panel);
