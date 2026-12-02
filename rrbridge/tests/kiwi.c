@@ -46,7 +46,8 @@ int main(void) {
    assert(driver->capabilities(rx, &cap));
    assert(cap.rx && !cap.tx && cap.rx_audio && !cap.tx_audio);
    assert(cap.rx_max_hz == 30000000 && cap.tx_max_hz == 0);
-   assert(strcmp(cap.rx_modes, "USB LSB AM CW") == 0);
+   assert(strcmp(cap.rx_modes,
+      "USB USN LSB LSN AM AMN AMW SAM SAL SAU SAS QAM CW CWN NBFM NNFM IQ") == 0);
    assert(cap.tx_modes == NULL);
    assert(!driver->start(rx));  // Host configuration is required for a live session.
    driver->poll(rx);
