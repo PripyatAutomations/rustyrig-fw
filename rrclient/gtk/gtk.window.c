@@ -491,7 +491,9 @@ static void main_panels_popup(GtkButton *button,gpointer unused) {
          }
       }
       if(!exists) {
-         char *label=g_strdup_printf("%s  [Not opened]",launchers[i].label);
+         char *label=!strcmp(launchers[i].id,"window-state")?
+            g_strdup(launchers[i].label):
+            g_strdup_printf("%s  [Not opened]",launchers[i].label);
          main_panel_action(sections[launchers[i].group],label,
             G_CALLBACK(main_panel_open_tool),launchers[i].id,NULL);
          g_free(label);
