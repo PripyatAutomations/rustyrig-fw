@@ -1481,8 +1481,12 @@ bool rrclient_database_window_update_selected(const char *const *ids,
       sqlite3_exec(client_db,"ROLLBACK",NULL,NULL,NULL);
       return false;
    }
+   /* A live panel must not overwrite the edited row during shutdown.
+    * The edited values become authoritative when a new client starts. */
+   if(!window_reset_ids)
+      window_reset_ids=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
    for(size_t i=0;i<count;i++) {
-      if(window_reset_ids)g_hash_table_remove(window_reset_ids,ids[i]);
+      g_hash_table_add(window_reset_ids,g_strdup(ids[i]));
       if(window_pending)g_hash_table_remove(window_pending,ids[i]);
    }
    return true;
