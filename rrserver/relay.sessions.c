@@ -503,6 +503,18 @@ bool rr_relay_remove_remote(struct remote_session **link) {
       return false;
    }
    rr_relay_media_forget(&r->client, NULL, NULL);
+   /* Remove virtual SDR membership before freeing the borrowed client
+    * pointer retained by the first-listener tuning policy. */
+   {
+      char joined[AUTOJOIN_LEN];
+      char *save=NULL;
+      g_strlcpy(joined,rooms,sizeof(joined));
+      for(char *room=strtok_r(joined,",",&save);room;
+          room=strtok_r(NULL,",",&save)) {
+         if(!g_ascii_strncasecmp(room,"#sdr-",5))
+            ws_client_part_room(&r->client,room);
+      }
+   }
    *link = r->next;
    rr_relay_remote_count--;
 
