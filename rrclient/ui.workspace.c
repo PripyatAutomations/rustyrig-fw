@@ -2758,7 +2758,7 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
       const char *option=rrui_form_value(f,"option"),*value=rrui_form_value(f,"value");
       if (!engine || (strcmp(engine,"psk") && strcmp(engine,"olivia") && strcmp(engine,"ft8") && strcmp(engine,"sstv") && strcmp(engine,"wefax")) ||
           !source || strlen(source)>=sizeof(req.source) || !option || strlen(option)>=sizeof(req.option)) {
-         view_notice(f,"Engine: psk, olivia, ft8 or sstv. Check source and mode.");return;
+         view_notice(f,"Engine: psk, olivia, ft8, sstv or wefax. Check source and mode.");return;
       }
       char *end=NULL;unsigned long hz=value?strtoul(value,&end,10):0;
       if (strcmp(engine,"ft8") && strcmp(engine,"sstv") && (!value || !*value || !end || *end || hz<100 || hz>3500)) {
