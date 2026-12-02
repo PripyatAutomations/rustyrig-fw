@@ -1682,6 +1682,114 @@ bool rrserver_media_uuid_assign_node(struct rr_mediachan *channel, const char *r
    return rrserver_media_uuid_assign(channel, node, role);
 }
 
+/* A locally hosted SDR slice is a first-class RX media endpoint.
+ * Its mixer and encoder are never shared with rig/bridge/other SDR hosts.
+ * Only physical I/Q acquisition may be shared across slices. */
+#define RR_SERVER_SDR_MEDIA_MAX 8u
+typedef struct {
+   char name[64];
+   char uuid[64];
+   rr_audio_engine_t *mix;
+} rr_server_sdr_media_t;
+static rr_server_sdr_media_t sdr_media[RR_SERVER_SDR_MEDIA_MAX];
+
+static void sdr_media_output(const int16_t *stereo,size_t frames,void *userdata) {
+   rr_server_sdr_media_t *slot=userdata;
+   if(!slot || !slot->name[0] || !stereo || frames!=320) { return; }
+   struct rr_mediachan *channel=media_chan_find_uuid(slot->uuid);
+   if(!channel || channel->subsystem!=RR_BINFRAME_SUBSYS_AUDIO ||
+      channel->direction!=RR_BINFRAME_DIR_RX || !channel->codec[0] ||
+      !ws_media_channel_has_subscribers(channel)) { return; }
+   if(channel->codec[3]=='T' || channel->codec[3]=='P') { return; }
+   int16_t mono[320];
+   for(size_t i=0;i<frames;i++) {
+      mono[i]=(int16_t)(((int32_t)stereo[2*i]+stereo[2*i+1])/2);
+   }
+   if(!fwdsp_find_channel_instance(channel->codec,true,channel->uuid) &&
+      fwdsp_codec_start(channel->codec,true,channel->uuid)<0) {
+      return;
+   }
+   if(!fwdsp_write_channel_samples(channel->codec,true,channel->uuid,
+                                    mono,sizeof(mono))) {
+      /* The receiver remains independently buffered; a failed encoder
+       * cannot feed another slice's PCM transport or rig mixer. */
+      return;
+   }
+}
+bool rrserver_media_sdr_register(const char *slice_name) {
+   if(!slice_name || !*slice_name || strlen(slice_name)>=64) { return false; }
+   for(unsigned i=0;i<RR_SERVER_SDR_MEDIA_MAX;i++) {
+      if(!strcmp(sdr_media[i].name,slice_name)) { return true; }
+   }
+   unsigned free_slot=RR_SERVER_SDR_MEDIA_MAX;
+   for(unsigned i=0;i<RR_SERVER_SDR_MEDIA_MAX;i++) {
+      if(!sdr_media[i].name[0]) { free_slot=i;break; }
+   }
+   if(free_slot==RR_SERVER_SDR_MEDIA_MAX) { return false; }
+   rr_server_sdr_media_t *slot=&sdr_media[free_slot];
+   /* Use RIG_NA and a private VFO discriminator: media routing must never
+    * collide with a physical rig's channel or inherit its PTT privileges. */
+   struct rr_mediachan *channel=media_chan_add(
+      RR_BINFRAME_SUBSYS_AUDIO,RR_BINFRAME_DIR_RX,(uint8_t)free_slot,
+      RR_BINFRAME_RIG_NA,NULL,slice_name);
+   if(!channel) { return false; }
+   char role[96];
+   g_snprintf(role,sizeof(role),"sdr.%s.rx",slice_name);
+   if(!rrserver_media_uuid_assign_node(channel,role)) { return false; }
+   g_snprintf(channel->name,sizeof(channel->name),"%s.transport.rx",slice_name);
+   /* Normal SDR room namespace. A listener explicitly joins its room,
+    * then subscribes to this UUID; no rig room membership is borrowed. */
+   g_snprintf(channel->room,sizeof(channel->room),"#sdr-%08x",
+      g_str_hash(slice_name));
+   g_strlcpy(slot->uuid,channel->uuid,sizeof(slot->uuid));
+   g_strlcpy(slot->name,slice_name,sizeof(slot->name));
+   slot->mix=rr_audio_engine_new(sdr_media_output,slot);
+   if(!slot->mix || !rr_audio_engine_add_stream(slot->mix,"rx.pcm") ||
+      !rr_audio_engine_start(slot->mix)) {
+      rr_audio_engine_free(slot->mix);
+      slot->mix=NULL;
+      media_chan_remove(slot->uuid);
+      memset(slot,0,sizeof(*slot));
+      return false;
+   }
+   for(rrconn_t *client=http_client_list;client;client=client->next) {
+      if(rrserver_client_is_connected(client) && !client->is_server) {
+         media_send_available(client,channel);
+      }
+   }
+   Log(LOG_INFO,"sdr.media","Independent RX media %s channel=%s room=%s",
+      slice_name,slot->uuid,channel->room);
+   return true;
+}
+void rrserver_media_sdr_remove(const char *slice_name) {
+   if(!slice_name) { return; }
+   for(unsigned i=0;i<RR_SERVER_SDR_MEDIA_MAX;i++) {
+      rr_server_sdr_media_t *slot=&sdr_media[i];
+      if(strcmp(slot->name,slice_name)) { continue; }
+      /* Stop and join the 16 kHz mixer before retiring its channel. */
+      if(slot->mix) { rr_audio_engine_free(slot->mix);slot->mix=NULL; }
+      struct rr_mediachan *channel=media_chan_find_uuid(slot->uuid);
+      if(channel) {
+         media_send_chan_removed_all(channel);
+         media_chan_remove(slot->uuid);
+      }
+      memset(slot,0,sizeof(*slot));
+      return;
+   }
+}
+bool rrserver_media_sdr_push(const char *slice_name,
+                             const void *pcm,size_t bytes) {
+   if(!slice_name || !pcm || !bytes || (bytes&1u)) { return false; }
+   for(unsigned i=0;i<RR_SERVER_SDR_MEDIA_MAX;i++) {
+      rr_server_sdr_media_t *slot=&sdr_media[i];
+      if(!strcmp(slot->name,slice_name) && slot->mix) {
+         return rr_audio_engine_push(slot->mix,"rx.pcm",
+                                     pcm,bytes/sizeof(int16_t));
+      }
+   }
+   return false;
+}
+
 static bool media_assign_stable_uuid(struct rr_mediachan *channel, const char *rig_uuid, const char *vfo_uuid, bool tx) {
    char *role = g_strdup_printf("audio.%s.%s", tx ? "tx" : "rx", vfo_uuid ? vfo_uuid : "shared");
 
