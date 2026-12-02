@@ -1660,14 +1660,22 @@ static void favorite_clicked(GtkButton *button, gpointer unused) {
 static const GtkTargetEntry directory_drag_targets[]={
    {"application/x-rustyrig-sdr-url",GTK_TARGET_SAME_APP,0}
 };
+static void directory_drag_begin(GtkWidget *widget,GdkDragContext *context,
+   gpointer unused) {
+   (void)widget;(void)unused;
+   const receiver_directory_entry_t *r=selected_receiver();
+   if(r && r->url && *r->url)
+      g_object_set_data_full(G_OBJECT(context),"rr-sdr-url",
+         g_strdup(r->url),g_free);
+}
 static void directory_drag_data_get(GtkWidget *widget,GdkDragContext *context,
    GtkSelectionData *data,guint info,guint time,gpointer unused) {
    (void)widget;(void)context;(void)info;(void)time;(void)unused;
-   const receiver_directory_entry_t *r=selected_receiver();
-   if(r && r->url && *r->url)
+   const char *url=g_object_get_data(G_OBJECT(context),"rr-sdr-url");
+   if(url)
       gtk_selection_data_set(data,gdk_atom_intern_static_string(
-         "application/x-rustyrig-sdr-url"),8,(const guchar *)r->url,
-         (gint)strlen(r->url));
+         "application/x-rustyrig-sdr-url"),8,(const guchar *)url,
+         (gint)strlen(url));
 }
 static gboolean directory_drag_motion(GtkWidget *widget,GdkDragContext *context,
    gint x,gint y,guint time,gpointer unused) {
@@ -2044,8 +2052,10 @@ static gboolean directory_finish_show(gpointer unused) {
     * mutates hierarchy or alters sorting; both act on the source URL. */
    gtk_drag_source_set(directory_tree,GDK_BUTTON1_MASK,
       directory_drag_targets,G_N_ELEMENTS(directory_drag_targets),GDK_ACTION_COPY);
-   gtk_drag_dest_set(directory_tree,GTK_DEST_DEFAULT_MOTION,
+   gtk_drag_dest_set(directory_tree,GTK_DEST_DEFAULT_MOTION|GTK_DEST_DEFAULT_DROP,
       directory_drag_targets,G_N_ELEMENTS(directory_drag_targets),GDK_ACTION_COPY);
+   g_signal_connect(directory_tree,"drag-begin",
+      G_CALLBACK(directory_drag_begin),NULL);
    g_signal_connect(directory_tree,"drag-data-get",
       G_CALLBACK(directory_drag_data_get),NULL);
    g_signal_connect(directory_tree,"drag-motion",
