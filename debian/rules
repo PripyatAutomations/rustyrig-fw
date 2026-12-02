@@ -47,10 +47,12 @@ $(foreach m,$(ENABLED_OPTIONAL_MODULES),$(eval $(call optional_install_rule,$(m)
 # parallel=1 for reproducible debugging) or DEB_BUILD_JOBS=N override.
 # nproc honours Linux CPU affinity/cgroup limits where available.
 DEB_CPU_JOBS := $(shell nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
-DEB_BUILD_JOBS ?= $(DEB_CPU_JOBS)
 parallel_opt := $(lastword $(filter parallel=%,$(DEB_BUILD_OPTIONS)))
-ifneq ($(parallel_opt),)
-DEB_BUILD_JOBS := $(patsubst parallel=%,%,$(parallel_opt))
+# An explicit make -jN must not silently become -j1 because a parent
+# packaging environment left DEB_BUILD_OPTIONS=parallel=1 behind.
+DEB_MAKE_JOBS := $(lastword $(patsubst -j%,%,$(filter -j%,$(MAKEFLAGS))))
+ifeq ($(origin DEB_BUILD_JOBS),undefined)
+DEB_BUILD_JOBS := $(or $(DEB_MAKE_JOBS),$(patsubst parallel=%,%,$(parallel_opt)),$(DEB_CPU_JOBS))
 endif
 ifeq ($(DEB_BUILD_JOBS),auto)
 DEB_BUILD_JOBS := $(DEB_CPU_JOBS)
