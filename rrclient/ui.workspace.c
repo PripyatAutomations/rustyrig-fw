@@ -2756,7 +2756,7 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
       if (e->running) { view_notice(f,"Stop the existing modem before replacing it.");return; }
       const char *engine=rrui_form_value(f,"engine"),*source=rrui_form_value(f,"source");
       const char *option=rrui_form_value(f,"option"),*value=rrui_form_value(f,"value");
-      if (!engine || (strcmp(engine,"psk") && strcmp(engine,"olivia") && strcmp(engine,"ft8") && strcmp(engine,"sstv")) ||
+      if (!engine || (strcmp(engine,"psk") && strcmp(engine,"olivia") && strcmp(engine,"ft8") && strcmp(engine,"sstv") && strcmp(engine,"wefax")) ||
           !source || strlen(source)>=sizeof(req.source) || !option || strlen(option)>=sizeof(req.option)) {
          view_notice(f,"Engine: psk, olivia, ft8 or sstv. Check source and mode.");return;
       }
