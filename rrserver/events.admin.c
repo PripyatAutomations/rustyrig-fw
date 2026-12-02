@@ -1451,6 +1451,64 @@ static void admin_sdr_tune(rrconn_t *client,dict *request) {
    g_free(name);g_free(frequency);g_free(mode);
    g_key_file_unref(file);
 }
+/* Client-requested RX slice. Never expose the owner-only configure
+ * operation: this allocates a fresh slot on an enumerated physical dongle,
+ * sharing its existing center and leaving all other listeners untouched. */
+static void admin_sdr_request_slice(rrconn_t *client,dict *request) {
+   if(!admin_actor_has_priv(client,
+      "owner|admin|superadmin|websdr.connect|websdr.admin")) {
+      dict *denied=dict_new();
+      if(denied) {
+         dict_add(denied,"message","websdr.connect privilege required");
+         rrserver_sdr_send(client,"cluster-sdr-slice","error",denied);
+         dict_free(denied);
+      }
+      return;
+   }
+   const char *data=dict_get(request,"sdr.data","");
+   GKeyFile *file=g_key_file_new();
+   gboolean parsed=data && strlen(data)<=2048 &&
+      g_key_file_load_from_data(file,data,-1,G_KEY_FILE_NONE,NULL);
+   gchar *serial=parsed?g_key_file_get_string(file,"sdr","serial",NULL):NULL;
+   gchar *frequency=parsed?g_key_file_get_string(file,"sdr","frequency",NULL):NULL;
+   gchar *mode=parsed?g_key_file_get_string(file,"sdr","mode",NULL):NULL;
+   long long hz=0;
+   gboolean valid=serial && *serial && frequency &&
+      admin_sdr_number(frequency,1000000,UINT32_MAX-1000000u,&hz) &&
+      mode && (!strcmp(mode,"AM") || !strcmp(mode,"NFM"));
+   char slice[64]={0},error[256]={0};
+   if(valid && rrserver_sdr_local_request_slice(serial,(uint32_t)hz,mode,
+      slice,sizeof(slice),error,sizeof(error))) {
+      char room[32]={0};
+      if(rrserver_media_sdr_room(slice,room,sizeof(room))) {
+         dict *reply=dict_new();
+         if(reply) {
+            dict_add(reply,"slice",slice);
+            dict_add(reply,"room",room);
+            dict_add(reply,"serial",serial);
+            rrserver_sdr_send(client,"cluster-sdr-slice","allocated",reply);
+            dict_free(reply);
+         }
+         db_add_audit_event(masterdb,client->chatname,
+            "sdr.slice.request",slice);
+      } else {
+         /* A created but unusable receiver must not leak a worker slot. */
+         rrserver_sdr_local_remove(slice);
+         g_strlcpy(error,"Unable to obtain slice listening room",sizeof(error));
+         valid=FALSE;
+      }
+   } else valid=FALSE;
+   if(!valid) {
+      dict *reply=dict_new();
+      if(reply) {
+         dict_add(reply,"message",*error?error:"Invalid slice request");
+         rrserver_sdr_send(client,"cluster-sdr-slice","error",reply);
+         dict_free(reply);
+      }
+   }
+   g_free(serial);g_free(frequency);g_free(mode);
+   g_key_file_unref(file);
+}
 static void admin_sdr_configure(rrconn_t *client,dict *request) {
    if(!admin_actor_has_priv(client,"owner|superadmin")) {
       ws_send_error(client,"Owner privilege required to configure SDR workers");
@@ -1545,6 +1603,10 @@ static bool rrserver_sdr_catalog_row(const rrserver_sdr_device_t *device,
 /* Privileged SDR hardware operations are not chat/admin commands. */
 static void rrserver_sdr_command(rrconn_t *client,dict *request,
                                  const char *action) {
+   if(!strcmp(action,"request-slice")) {
+      admin_sdr_request_slice(client,request);
+      return;
+   }
    if(!strcmp(action,"remove")) {
       if(!admin_actor_has_priv(client,"owner|superadmin")) {
          ws_send_error(client,"Owner privilege required to remove SDR workers");
@@ -1630,7 +1692,8 @@ static void rrserver_sdr_request(const char *event,const void *data,
    const char *action=dict_get(io->message,"sdr.cmd","");
    if(strcmp(action,"devices-list") && strcmp(action,"devices-rescan") &&
       strcmp(action,"config-list") && strcmp(action,"configure") &&
-      strcmp(action,"tune") && strcmp(action,"remove")) {
+      strcmp(action,"tune") && strcmp(action,"remove") &&
+      strcmp(action,"request-slice")) {
       ws_send_error(client,"Unsupported SDR operation");
       io->handled=io->result=true;
       return;
