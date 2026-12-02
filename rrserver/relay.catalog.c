@@ -1436,6 +1436,19 @@ void rr_relay_collect_local(void) {
       dict_free(site);
    }
    rr_rig_registry_foreach(rig.rigs, collect_rig, NULL);
+   /* Client-requested SDR rooms are transient media rooms, not rows in
+    * db_room_list(). Publish them so linked clients can JOIN/subscribe. */
+   for(unsigned i=0;i<MAX_MEDIA_CHANNELS;i++) {
+      const struct rr_mediachan *channel=&media_channels[i];
+      if(!channel->uuid[0] || channel->direction!=RR_BINFRAME_DIR_RX ||
+         g_ascii_strncasecmp(channel->room,"#sdr-",5))continue;
+      dict *d=dict_new();
+      if(!d)continue;
+      dict_add(d,"catalog.room",channel->room);
+      dict_add_ulong(d,"catalog.mask",0);
+      rr_relay_catalog_put(rrserver_links_node(),d);
+      dict_free(d);
+   }
 #ifdef USE_SQLITE
    char *rooms = db_room_list(masterdb), *save = NULL;
 
