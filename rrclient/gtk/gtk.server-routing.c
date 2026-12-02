@@ -1145,6 +1145,42 @@ static gboolean audio_sdr_position(guint modem_index,unsigned part,
    *y=800.+order*170.;
    return TRUE;
 }
+/* Typed source-to-sink control links may bridge rig backends, but never
+ * synthesize a PTT assertion or create frequency/mode feedback cycles. */
+static gboolean audio_rig_control_link_edit(
+   guint from,guint from_pin,guint to,guint to_pin,gboolean enable) {
+   if(!audio_editable || !audio_loaded || !audio_document ||
+      !audio_rigs ||
+      !((from_pin==4 && to_pin==2) || (from_pin==5 && to_pin==3))) {
+      return FALSE;
+   }
+   const guint fixed=audio_rigs->len*SB_COUNT;
+   if(from>=fixed || to>=fixed || from%SB_COUNT!=SB_RIG ||
+      to%SB_COUNT!=SB_RIG || from/SB_COUNT==to/SB_COUNT) {
+      return FALSE;
+   }
+   const rr_server_audio_rig_view_t *source=
+      g_ptr_array_index(audio_rigs,from/SB_COUNT);
+   const rr_server_audio_rig_view_t *target=
+      g_ptr_array_index(audio_rigs,to/SB_COUNT);
+   rr_audio_route_rig_t *saved=audio_edit_override(target->id);
+   if(!saved) { return FALSE; }
+   char *connection=from_pin==4?saved->frequency_source_rig:
+      saved->mode_source_rig;
+   if(!enable && strcmp(connection,source->id)) { return FALSE; }
+   char previous[64];
+   g_strlcpy(previous,connection,sizeof(previous));
+   g_strlcpy(connection,enable?source->id:"",64);
+   char *validated=rr_audio_route_document_format(audio_document);
+   if(!validated) {
+      g_strlcpy(connection,previous,64);
+      return FALSE;
+   }
+   g_free(validated);
+   audio_dirty=TRUE;
+   gtk_widget_queue_draw(audio_canvas);
+   return TRUE;
+}
 static gboolean audio_sdr_control_link_edit(
    guint from,guint from_pin,guint to,guint to_pin,gboolean enable) {
    if(!audio_editable || !audio_loaded || !audio_document ||
@@ -2847,6 +2883,10 @@ static gboolean audio_wire_disconnect(const server_audio_view_t *v,
       return FALSE;
    }
    const rr_gtk_graph_edge_t *edge=&v->edges[index];
+   if(edge->exact_ports && audio_rig_control_link_edit(
+      edge->from,edge->from_port,edge->to,edge->to_port,FALSE)) {
+      return TRUE;
+   }
    if(edge->exact_ports && audio_sdr_control_link_edit(
       edge->from,edge->from_port,edge->to,edge->to_port,FALSE)) {
       return TRUE;
@@ -3576,7 +3616,10 @@ static gboolean audio_canvas_release(GtkWidget *widget,GdkEventButton *event,
             const guint fixed=audio_rigs->len*SB_COUNT;
             const guint sink_base=fixed+
                (audio_modems?audio_modems->len:0);
-            if(audio_sdr_frequency_link_edit(
+            if(audio_rig_control_link_edit(
+               (guint)from,source_pin,(guint)to,target_pin,enable)) {
+               accepted=TRUE;
+            } else if(audio_sdr_control_link_edit(
                (guint)from,source_pin,(guint)to,target_pin,enable)) {
                accepted=TRUE;
             } else if(audio_sdr_edge_edit((guint)from,(guint)to,enable)) {
