@@ -2263,6 +2263,7 @@ bool rrclient_cleanup(void) {
 #ifdef RR_HAVE_RUSTYSCRIPT
    rrclient_script_shutdown();
 #endif
+   rr_channel_preset_events_shutdown();
    event_shutdown();
 
    // Persist the running config (including window placements learned while
@@ -2630,6 +2631,7 @@ int main(int argc, char *argv[]) {
    if (!event_domain_register("core", rrclient_core_dispatch_event, rr_core_context ? rr_core_context : g_main_context_default())) {
       Log(LOG_WARN, "core.event", "Unable to register core event delivery domain");
    }
+   rr_channel_preset_events_init();
    Log(LOG_INFO, "core.thread", "Frontend threading model: %s", threaded_gtk ? "dedicated GTK thread" : "TUI");
 #ifndef _WIN32
    const char *module_dir = cfg_get("path.modules");
