@@ -35,6 +35,12 @@ rrclient_objs += rrr.uri.o # Safe receive-only desktop protocol dispatcher
 rrclient_objs += sdr.local.o # Client-owned RTL-SDR via rrsdr; no rrbridge/rrserver
 rrclient_objs += local.modem.o # RX-only local worker for remote and local SDR PCM
 rrclient_objs += spectrum.af.o
+# Channel library JSON is a normal client feature, not a silent optional link.
+ifeq ($(filter clean distclean uninstall gmatrix-clean,$(MAKECMDGOALS)),)
+ifneq ($(shell pkg-config --exists json-c && echo yes),yes)
+$(error rrclient channel memories require json-c development headers (Debian/Devuan: apt install libjson-c-dev))
+endif
+endif
 rrclient_curl_cflags := $(shell pkg-config --cflags libcurl sqlite3)
 rrclient_curl_libs := $(shell pkg-config --libs libcurl sqlite3 json-c)
 ${BUILD_DIR}/rrclient/receiver.directory.o: extra_cflags += ${rrclient_curl_cflags}
