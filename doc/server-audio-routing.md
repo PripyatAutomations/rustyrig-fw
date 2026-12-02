@@ -46,10 +46,13 @@ sdr0.slice0.transport.rx`. There is no hidden edge to a rig's RX mixer,
 transport, TX, or PTT. The client can independently subscribe to each
 slice, or intentionally mix multiple subscribed streams locally.
 
-These receiver-owned nodes currently display the executable fixed RX
-path; arbitrary edits to their internal PCM cables and positions are not
-yet supported by the version-5 routing document. This does not affect
-ordinary rig/modem graph editing.
+These receiver-owned blocks can be moved separately or multi-selected for
+group moves. Their positions and the three RX cable enablement states are
+stored in the server's revisioned version-5 graph. Disconnecting/reconnecting
+a cable changes the executable slice PCM path. The editor currently restricts
+slice connections to the source→mixer→codec→transport chain; arbitrary
+cross-slice mixer fan-in and other new PCM endpoints require further runtime
+and model integration. Nothing connects to rig TX or PTT implicitly.
 
 ## Canvas navigation
 
