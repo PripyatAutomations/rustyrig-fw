@@ -3417,7 +3417,16 @@ static void routing_modem_engine_changed(GtkComboBox *engine, gpointer unused) {
    }
    gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(mode));
 
-   if (!g_strcmp0(selected, "ft8") || !g_strcmp0(selected, "sstv")) {
+   if (!g_strcmp0(selected,"wefax")) {
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode),"576","IOC 576");
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode),"288","IOC 288");
+      gtk_combo_box_set_active_id(GTK_COMBO_BOX(mode),"576");
+      gtk_spin_button_set_range(GTK_SPIN_BUTTON(value),60,240);
+      gtk_spin_button_set_increments(GTK_SPIN_BUTTON(value),30,60);
+      gtk_spin_button_set_value(GTK_SPIN_BUTTON(value),120);
+      gtk_widget_set_sensitive(mode,TRUE);
+      gtk_widget_set_sensitive(value,TRUE);
+   } else if (!g_strcmp0(selected, "ft8") || !g_strcmp0(selected, "sstv")) {
       gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode), "auto", "Auto");
       gtk_spin_button_set_range(GTK_SPIN_BUTTON(value), 0, 0);
       gtk_spin_button_set_value(GTK_SPIN_BUTTON(value), 0);
