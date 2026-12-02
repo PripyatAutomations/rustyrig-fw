@@ -25,6 +25,19 @@
 enum {
    COL_INDEX, COL_NAME, COL_LOCATION, COL_COUNTRY, COL_CONTINENT, COL_USERS, COL_API, COL_STATE, COL_URL, COL_TYPE, COL_CONNECTED_COLOR, COL_GROUP, COL_PROFILE, COL_COUNT
 };
+/* Count visible leaf receivers at arbitrary geography depth (including
+ * subdivisions), not merely the immediate children of a country. */
+static gint directory_leaf_count(GtkTreeModel *model,GtkTreeIter *parent) {
+   GtkTreeIter child;
+   gint total=0;
+   for(gboolean valid=gtk_tree_model_iter_children(model,&child,parent);
+       valid;valid=gtk_tree_model_iter_next(model,&child)) {
+      guint index=G_MAXUINT;
+      gtk_tree_model_get(model,&child,COL_INDEX,&index,-1);
+      total+=index==G_MAXUINT?directory_leaf_count(model,&child):1;
+   }
+   return total;
+}
 /* Theme-relative alternating row backgrounds, including sorted/filtered lists. */
 static void rr_list_zebra_cell(GtkTreeViewColumn *column, GtkCellRenderer *cell, GtkTreeModel *model, GtkTreeIter *iter, gpointer unused) {
    (void)unused;
@@ -66,20 +79,9 @@ static void rr_list_zebra_cell(GtkTreeViewColumn *column, GtkCellRenderer *cell,
       char *kind=NULL,*label_text=NULL;
       gtk_tree_model_get(model,iter,COL_INDEX,&row,COL_GROUP,&kind,
          COL_LOCATION,&label_text,-1);
-      if (row==G_MAXUINT && kind && (!strcmp(kind,"3") || !strcmp(kind,"4"))) {
-         gint matches=0;
-         if(!strcmp(kind,"4")) {
-            matches=gtk_tree_model_iter_n_children(model,iter);
-         } else {
-            GtkTreeIter country;
-            for(gboolean valid=gtk_tree_model_iter_children(model,&country,iter);
-                valid;valid=gtk_tree_model_iter_next(model,&country)) {
-               guint child_index=G_MAXUINT;
-               gtk_tree_model_get(model,&country,COL_INDEX,&child_index,-1);
-               matches+=child_index==G_MAXUINT?
-                  gtk_tree_model_iter_n_children(model,&country):1;
-            }
-         }
+      if (row==G_MAXUINT && kind && (!strcmp(kind,"3") ||
+          !strcmp(kind,"4") || !strcmp(kind,"6"))) {
+         gint matches=directory_leaf_count(model,iter);
          char *label=g_strdup_printf("%s (%d)",label_text?label_text:"",matches);
          g_object_set(cell,"text",label,NULL);
          g_free(label);
@@ -157,6 +159,39 @@ static guint snapshot_timeout_source;
 static gboolean snapshot_pending, snapshot_dirty;
 /* Optimistic visual state for disconnect requests. The transport/bridge remains authoritative, and failures restore the previous row. */
 static GHashTable *disconnect_pending;
+/* Only one geographic branch at each depth: opening a country closes
+ * neighboring countries, opening a state closes neighboring states. Pinned
+ * Connected/Favorites and the operator's manually chosen visibility remain
+ * independent. */
+static void directory_accordion(GtkTreeView *tree,GtkTreeIter *iter,
+   GtkTreePath *path,gpointer unused) {
+   (void)unused;
+   if(directory_restoring_expansion)return;
+   GtkTreeModel *model=gtk_tree_view_get_model(tree);
+   char *kind=NULL;
+   gtk_tree_model_get(model,iter,COL_GROUP,&kind,-1);
+   gboolean geographic=kind && (!strcmp(kind,"3") ||
+      !strcmp(kind,"4") || !strcmp(kind,"6"));
+   g_free(kind);
+   if(!geographic)return;
+   GtkTreePath *parent=gtk_tree_path_copy(path);
+   if(!gtk_tree_path_up(parent)) {
+      gtk_tree_path_free(parent);
+      return;
+   }
+   GtkTreeIter parent_iter,sibling;
+   gboolean found=gtk_tree_model_get_iter(model,&parent_iter,parent);
+   for(gboolean valid=found &&
+       gtk_tree_model_iter_children(model,&sibling,&parent_iter);
+       valid;valid=gtk_tree_model_iter_next(model,&sibling)) {
+      GtkTreePath *other=gtk_tree_model_get_path(model,&sibling);
+      if(gtk_tree_path_compare(path,other)!=0 &&
+         gtk_tree_view_row_expanded(tree,other))
+         gtk_tree_view_collapse_row(tree,other);
+      gtk_tree_path_free(other);
+   }
+   gtk_tree_path_free(parent);
+}
 static void populate(void);
 /* Connected is an operator-controlled navigation section, not a view
  * whose expansion should reset whenever connection state changes. */
@@ -2488,6 +2523,8 @@ static gboolean directory_finish_show(gpointer unused) {
       G_CALLBACK(directory_drag_received),NULL);
    g_signal_connect(directory_tree, "button-press-event", G_CALLBACK(directory_context_menu), NULL);
    g_signal_connect(directory_tree, "key-press-event", G_CALLBACK(directory_tree_key_press), NULL);
+   g_signal_connect(directory_tree,"row-expanded",
+      G_CALLBACK(directory_accordion),NULL);
    g_signal_connect(directory_tree,"row-expanded",
       G_CALLBACK(directory_connected_expansion),GINT_TO_POINTER(1));
    g_signal_connect(directory_tree,"row-collapsed",
