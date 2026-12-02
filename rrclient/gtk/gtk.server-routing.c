@@ -3922,8 +3922,8 @@ static void audio_fetch(GtkButton *button,gpointer unused) {
          .title="Discard staged server routing?",
          .summary="Refreshing reloads the live server graph and discards unapplied changes.",
          .impact="Unsaved block positions and cable changes will be lost.",
-         .target=audio_profile,.confirmation="DISCARD",
-         .severity=RRUI_CONFIRM_PRIVILEGED
+         .target=audio_profile,.required_role="owner or superadmin",
+         .confirmation="DISCARD",.severity=RRUI_CONFIRM_PRIVILEGED
       };
       if(!rr_gtk_confirm_operation(NULL,&prompt)) { return; }
    }
