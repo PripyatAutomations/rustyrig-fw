@@ -31,9 +31,9 @@ typedef struct {
    struct rr_server_sdr_config config;
    GPid pid;
    int fd;
-   bool ready, tuned, tune_pending;
-   uint32_t pending_hz;
-   char pending_mode[8];
+   bool ready, tuned, tune_pending, tune_queued, tuned_before_pending;
+   uint32_t pending_hz, queued_hz;
+   char pending_mode[8],queued_mode[8];
    gint64 retry_at;
    char socket_path[108];
    char source_name[64];
@@ -360,6 +360,24 @@ static void sdr_store_tuning(const sdr_worker_t *w) {
    }
    sqlite3_finalize(stmt);
 }
+static bool sdr_send_queued_tune(sdr_worker_t *w) {
+   if(!w->tune_queued || w->tune_pending || w->fd<0 || !w->ready) {
+      return false;
+   }
+   char command[64];
+   g_snprintf(command,sizeof(command),"TUNE %u %s",
+              w->queued_hz,w->queued_mode);
+   if(send(w->fd,command,strlen(command),MSG_DONTWAIT|MSG_NOSIGNAL)<0) {
+      return false;
+   }
+   w->pending_hz=w->queued_hz;
+   g_strlcpy(w->pending_mode,w->queued_mode,sizeof(w->pending_mode));
+   w->tune_queued=false;
+   w->tune_pending=true;
+   w->tuned_before_pending=w->tuned;
+   w->tuned=false;
+   return true;
+}
 static void consume_worker(sdr_worker_t *w) {
    if(w->fd<0) { return; }
    for(unsigned i=0;i<32;i++) {
@@ -394,11 +412,15 @@ static void consume_worker(sdr_worker_t *w) {
             }
             /* Only acknowledged values update every listener's VFO. */
             media_send_available_all(NULL);
+            (void)sdr_send_queued_tune(w);
          } else if(n>=9 && !memcmp(record,"R INVALID",9)) {
             Log(LOG_WARN,"sdr.local","SDR %s rejected requested slice",w->config.name);
+            if(w->tune_pending) {
+               w->tuned=w->tuned_before_pending;
+            } else { w->tuned=false; }
             w->tune_pending=false;
-            w->tuned=false;
             media_send_available_all(NULL);
+            (void)sdr_send_queued_tune(w);
          }
       } else if(record[0]=='P' && w->tuned && n>1 && ((n-1)&1)==0) {
          /* rrsdr's seqpacket record holds one mono 16kHz PCM slice.
@@ -430,6 +452,7 @@ void rrserver_sdr_local_poll(void) {
                    sizeof(w->socket_path));
          if(w->fd<0) { connect_worker(w); }
          consume_worker(w);
+         (void)sdr_send_queued_tune(w);
       } else if(w->pid<=0) {
          if(g_get_monotonic_time()>=w->retry_at &&
             !start_worker(w)) {
@@ -634,20 +657,19 @@ bool rrserver_sdr_local_tune(const char *name,uint32_t frequency,
       !strcmp(w->config.mode,next_mode)) { return true; }
    /* Store the requested state so a reconnect replays the most recent
     * choice. Keep the old state if a live command cannot be queued. */
-   char request[64];
-   g_snprintf(request,sizeof(request),"TUNE %u %s",frequency,next_mode);
-   if(w->fd<0 || !w->ready ||
-      send(w->fd,request,strlen(request),MSG_DONTWAIT|MSG_NOSIGNAL)<0) {
+   if(w->fd<0 || !w->ready) {
       if(error && error_length) {
          g_strlcpy(error,"SDR slice is not connected; retry after READY",
                     error_length);
       }
       return false;
    }
-   w->pending_hz=frequency;
-   g_strlcpy(w->pending_mode,next_mode,sizeof(w->pending_mode));
-   w->tune_pending=true;
-   w->tuned=false; /* actual state updates only after this socket's R OK */
+   /* One in-flight request per slice: seqpacket R OK has no request ID.
+    * Coalesce digit-wheel changes and only commit the corresponding ACK. */
+   w->queued_hz=frequency;
+   g_strlcpy(w->queued_mode,next_mode,sizeof(w->queued_mode));
+   w->tune_queued=true;
+   (void)sdr_send_queued_tune(w);
    Log(LOG_INFO,"sdr.local","Slice %s tuned request frequency=%u mode=%s",
        w->source_name,frequency,next_mode);
    return true;
