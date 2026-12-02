@@ -1749,7 +1749,9 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
          rr_local_modem_request_t req={.action=RR_LOCAL_MODEM_START,.value=(unsigned)value,.tx_enabled=false};
          g_strlcpy(req.engine,engine,sizeof(req.engine));
          g_strlcpy(req.source,source?source:"",sizeof(req.source));
-         g_strlcpy(req.option,option&&*option?option:psk?"BPSK31":rx_only?"":"8",sizeof(req.option));
+         g_strlcpy(req.option,option&&*option?option:psk?"BPSK31":
+            !strcmp(engine,"wefax")?"576":rx_only?"":"8",sizeof(req.option));
+         if(!strcmp(engine,"wefax"))req.value=120;
          rr_local_modem_request(&req);
       }else{
          view_notice(f,"Choose a supported block type; existing LV2/modem blocks can be removed here.");
