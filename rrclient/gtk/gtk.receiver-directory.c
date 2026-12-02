@@ -2438,6 +2438,29 @@ static void local_vfo_changed(const char *event, const char *data, rrconn_t *con
  * open a separate audio channel from the GTK directory. */
 gboolean gtk_receiver_directory_sdr_result(const char *table,
    const char *action,dict *row,const char *profile) {
+   if(!g_strcmp0(table,"cluster-sdr-slices")) {
+      if(!cluster_slice_combo || !row ||
+         g_strcmp0(profile,cluster_slice_profile) ||
+         g_strcmp0(dict_get(row,"serial",""),cluster_slice_serial))
+         return TRUE;
+      if(!g_strcmp0(action,"begin"))
+         gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(cluster_slice_combo));
+      else if(!g_strcmp0(action,"row")) {
+         const char *slice=dict_get(row,"slice","");
+         const char *freq=dict_get(row,"frequency","");
+         const char *mode=dict_get(row,"mode","");
+         if(*slice) {
+            char *label=g_strdup_printf("%s · %.3f MHz · %s",
+               slice,g_ascii_strtod(freq,NULL)/1000000.0,mode);
+            gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(cluster_slice_combo),
+               slice,label);
+            g_free(label);
+            if(gtk_combo_box_get_active(GTK_COMBO_BOX(cluster_slice_combo))<0)
+               gtk_combo_box_set_active(GTK_COMBO_BOX(cluster_slice_combo),0);
+         }
+      }
+      return TRUE;
+   }
    if(g_strcmp0(table,"cluster-sdr-slice"))return FALSE;
    if(!g_strcmp0(action,"error")) {
       const char *reason=row?dict_get(row,"message","Slice request denied"):
