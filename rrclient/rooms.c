@@ -257,6 +257,27 @@ bool rrclient_room_request_join_on_server(const char *profile,const char *room) 
    return request.sent;
 }
 
+static void rrclient_room_part_in_context(void *userdata) {
+   rr_room_join_request_t *request=userdata;
+   dict *d=dict_new();
+   if(!d)return;
+   dict_add(d,"msg.type","talk");
+   dict_add(d,"talk.cmd","part");
+   dict_add(d,"talk.target",request->room);
+   request->sent=ws_send_dict(NULL,rrclient_connection_context(),
+      d,WEBSOCKET_OP_TEXT);
+   dict_free(d);
+}
+bool rrclient_room_request_part_on_server(const char *profile,const char *room) {
+   if(!profile || !*profile || !room || !*room)return false;
+   rrconn_t *connection=rrclient_connection_find(profile);
+   if(!connection || !connection->is_ws || !connection->authenticated ||
+      !rrclient_connection_is_connected(connection))return false;
+   rr_room_join_request_t request={.room=room,.sent=false};
+   rrclient_connection_dispatch(connection,rrclient_room_part_in_context,&request);
+   return request.sent;
+}
+
 bool rrclient_room_part(const char *room) {
    const char *name = canonical(room);
 
