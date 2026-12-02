@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* Receive-only HF WEFAX: 16 kHz signed little-endian PCM on worker FD 4.
+ * Decode 1500..2300 Hz FM luminance at 1900 Hz center. IOC 576 or 288,
+ * at 60/90/120/240 LPM. Output grayscale PGM pages to XDG data and
+ * WEFAX_IMAGE /absolute/path events on stdout. No TX/PTT capability.
+ *
+ * This is a continuous-scanning decoder: tune the USB receiver so the
+ * 1900 Hz center is in the audio passband. Phasing/IOC/LPM can be selected
+ * when creating the block; automatic APT/phasing detection is future work.
+ */
+#define _POSIX_C_SOURCE 200809L
+#include <errno.h>
+#include <limits.h>
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+
+#define RATE 16000
+#define MAX_LINES 1200
+#define SNAPSHOT_LINES 120
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
+static int mkdir_tree(const char *path) {
+   if (!path || *path!='/') return -1;
+   char copy[PATH_MAX];
+   if (snprintf(copy,sizeof(copy),"%s",path)>=(int)sizeof(copy))return -1;
+   for(char *p=copy+1;;p++) {
+      if(*p!='/' && *p)continue;
+      char c=*p;
+      *p=0;
+      if(mkdir(copy,0700)<0 && errno!=EEXIST)return -1;
+      struct stat st;
+      if(lstat(copy,&st)<0 || !S_ISDIR(st.st_mode) ||
+         st.st_uid!=geteuid() || (st.st_mode&022))return -1;
+      *p=c;
+      if(!c)break;
+   }
+   return 0;
+}
+static int image_directory(char *path,size_t size) {
+   const char *base=getenv("XDG_DATA_HOME");
+   char fallback[PATH_MAX];
+   if(!base || *base!='/') {
+      const char *home=getenv("HOME");
+      if(!home || *home!='/')return -1;
+      if(snprintf(fallback,sizeof(fallback),"%s/.local/share",home)>=(int)sizeof(fallback))return -1;
+      base=fallback;
+   }
+   if(snprintf(path,size,"%s/rustyrig/wefax",base)>=(int)size)return -1;
+   return mkdir_tree(path);
+}
+static void publish(const char *directory,const uint8_t *pixels,
+                    unsigned width,unsigned lines,unsigned ioc,unsigned lpm,
+                    unsigned long serial) {
+   if(!lines)return;
+   char path[PATH_MAX];
+   if(snprintf(path,sizeof(path),"%s/wefax-%u-%u-%ld-%lu.pgm",
+       directory,ioc,lpm,(long)time(NULL),serial)>=(int)sizeof(path))return;
+   /* O_EXCL prevents replacing a user's earlier received chart. */
+   FILE *fp=fopen(path,"wx");
+   if(!fp)return;
+   int success=fprintf(fp,"P5\n%u %u\n255\n",width,lines)>0 &&
+       fwrite(pixels,1,(size_t)width*lines,fp)==(size_t)width*lines &&
+       fflush(fp)==0 && ferror(fp)==0;
+   if(fclose(fp)!=0)success=0;
+   if(!success){unlink(path);return;}
+   printf("WEFAX_IMAGE %s\n",path);
+   fflush(stdout);
+}
+int main(int argc,char **argv) {
+   unsigned ioc=576,lpm=120;
+   if(argc>1 && (!strcmp(argv[1],"288") || !strcmp(argv[1],"576")))
+      ioc=(unsigned)atoi(argv[1]);
+   else if(argc>1){fprintf(stderr,"WEFAX: IOC must be 288 or 576\n");return 2;}
+   if(argc>2 && (!strcmp(argv[2],"60") || !strcmp(argv[2],"90") ||
+                  !strcmp(argv[2],"120") || !strcmp(argv[2],"240")))
+      lpm=(unsigned)atoi(argv[2]);
+   else if(argc>2){fprintf(stderr,"WEFAX: invalid lines per minute\n");return 2;}
+   if(argc>3)return 2;
+   char directory[PATH_MAX];
+   if(image_directory(directory)<0){
+      fprintf(stderr,"WEFAX: cannot create protected output directory\n");return 1;
+   }
+   const unsigned width=(unsigned)lround(M_PI*ioc);
+   uint8_t *pixels=malloc((size_t)width*MAX_LINES);
+   if(!pixels)return 1;
+   const double samples_per_line=(double)RATE*60./lpm;
+   const double oscillator=2.*M_PI*1900./RATE;
+   double osc=0.,filtered_i=0.,filtered_q=0.,previous=0.;
+   double line_phase=0.,column_sum=0.;
+   unsigned line=0,column=0,column_samples=0;
+   unsigned long serial=0;
+   unsigned char raw[4096],low_byte=0;
+   int incomplete=0;
+   for(;;) {
+      ssize_t count=read(4,raw,sizeof(raw));
+      if(count==0)break;
+      if(count<0){if(errno==EINTR)continue;break;}
+      for(ssize_t j=0;j<count;j++) {
+         if(!incomplete){low_byte=raw[j];incomplete=1;continue;}
+         int16_t pcm=(int16_t)((unsigned)low_byte|((unsigned)raw[j]<<8));
+         incomplete=0;
+         double sample=(double)pcm/32768.;
+         /* Quadrature FM discriminator; smooth I/Q before unwrapping
+          * phase to reject audio/image noise outside the 800 Hz channel. */
+         double i=sample*cos(osc),q=-sample*sin(osc);
+         osc+=oscillator;
+         if(osc>=2.*M_PI)osc-=2.*M_PI;
+         filtered_i+=.14*(i-filtered_i);
+         filtered_q+=.14*(q-filtered_q);
+         double phase=atan2(filtered_q,filtered_i);
+         double difference=remainder(phase-previous,2.*M_PI);
+         previous=phase;
+         double hz=1900.+difference*RATE/(2.*M_PI);
+         /* Black 1500 Hz, white 2300 Hz on standard WEFAX FM. */
+         double luminance=(hz-1500.)*(255./800.);
+         if(luminance<0)luminance=0;
+         if(luminance>255)luminance=255;
+         column_sum+=luminance;
+         column_samples++;
+         line_phase+=1.;
+         /* Fixed fractional timing avoids sample-count drift at 90 LPM. */
+         unsigned next=(unsigned)(line_phase*width/samples_per_line);
+         if(next>width)next=width;
+         if(next>column && column<width) {
+            uint8_t value=(uint8_t)lround(column_sum/column_samples);
+            while(column<next) pixels[(size_t)line*width+column++]=value;
+            column_sum=0;column_samples=0;
+         }
+         if(line_phase>=samples_per_line) {
+            while(column<width)pixels[(size_t)line*width+column++]=
+               column_samples?(uint8_t)lround(column_sum/column_samples):128;
+            line++;
+            line_phase-=samples_per_line;
+            column=0;column_sum=0;column_samples=0;
+            if(line==MAX_LINES) {
+               publish(directory,pixels,width,line,ioc,lpm,++serial);
+               line=0;
+            } else if(line % SNAPSHOT_LINES==0) {
+               publish(directory,pixels,width,line,ioc,lpm,++serial);
+            }
+         }
+      }
+   }
+   if(line)publish(directory,pixels,width,line,ioc,lpm,++serial);
+   free(pixels);
+   return 0;
+}
