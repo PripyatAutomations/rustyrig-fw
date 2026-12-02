@@ -291,6 +291,12 @@ GtkWidget *create_mode_box(void) {
    mode_combo = gtk_combo_box_text_new();
    gtk_widget_set_tooltip_text(mode_combo, "Modulation Mode (type a first letter to cycle matching modes)");
    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode_combo), "CW");
+   const char *kiwi_modes[]={
+      "CWN","USN","LSN","AMN","AMW","SAM","SAL","SAU","SAS",
+      "QAM","NBFM","NNFM","IQ"
+   };
+   for(guint i=0;i<G_N_ELEMENTS(kiwi_modes);i++)
+      gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode_combo),kiwi_modes[i]);
    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode_combo), "AM");
    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode_combo), "LSB");
    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode_combo), "USB");
