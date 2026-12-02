@@ -1918,7 +1918,7 @@ static void favorite_clicked(GtkButton *button, gpointer unused) {
 
 /* Keep DND identity independent of row paths: sort/filter/updates can move
  * a receiver between drag start and drop. The in-process target is its URL. */
-static const GtkTargetEntry directory_drag_targets[]={
+static GtkTargetEntry directory_drag_targets[]={
    {"application/x-rustyrig-sdr-url",GTK_TARGET_SAME_APP,0}
 };
 static void directory_drag_begin(GtkWidget *widget,GdkDragContext *context,
