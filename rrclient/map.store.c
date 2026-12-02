@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* Standalone map/spots stores: neither requires a basemap to exist. */
+#include <rrclient/map.store.h>
+#include <glib.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/stat.h>
+
+static bool run(sqlite3 *db,const char *sql) {
+   char *error=NULL;
+   int rc=sqlite3_exec(db,sql,NULL,NULL,&error);
+   if(rc!=SQLITE_OK) {
+      g_warning("map database: %s",error?error:sqlite3_errmsg(db));
+      sqlite3_free(error);
+   }
+   return rc==SQLITE_OK;
+}
+static bool connect_db(sqlite3 **out,const char *directory,const char *file) {
+   char *path=g_build_filename(directory,file,NULL);
+   int rc=sqlite3_open_v2(path,out,SQLITE_OPEN_READWRITE|
+      SQLITE_OPEN_CREATE|SQLITE_OPEN_FULLMUTEX,NULL);
+   g_free(path);
+   if(rc!=SQLITE_OK)return false;
+   sqlite3_busy_timeout(*out,1500);
+   return run(*out,"PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;");
+}
+bool rr_map_store_open(rr_map_store_t *store,const char *directory) {
+   if(!store)return false;
+   memset(store,0,sizeof(*store));
+   char *default_dir=NULL;
+   if(!directory) {
+      const char *base=g_get_user_state_dir();
+      default_dir=g_build_filename(base,"rustyrig",NULL);
+      directory=default_dir;
+   }
+   if(g_mkdir_with_parents(directory,0700)!=0) {
+      g_free(default_dir);return false;
+   }
+   bool ok=connect_db(&store->map,directory,"map.sqlite3") &&
+      connect_db(&store->spots,directory,"spots.sqlite3");
+   g_free(default_dir);
+   if(!ok) {rr_map_store_close(store);return false;}
+   /* SpatiaLite is optional. Load only the locally installed module, never
+    * an arbitrary extension or a path received from a radio/server.
+    * ogr2ogr's SQLite/SpatiaLite driver can import Natural Earth layers. */
+   sqlite3_enable_load_extension(store->map,1);
+   int rc=sqlite3_load_extension(store->map,"mod_spatialite",NULL,NULL);
+   sqlite3_enable_load_extension(store->map,0);
+   store->spatialite=rc==SQLITE_OK;
+   if(store->spatialite) {
+      /* Initialize the user map database as a genuine SpatiaLite catalog,
+       * preserving existing metadata when reopening it. */
+      sqlite3_stmt *check=NULL;
+      int initialized=1;
+      if(sqlite3_prepare_v2(store->map,"SELECT CheckSpatialMetaData()",
+         -1,&check,NULL)==SQLITE_OK && sqlite3_step(check)==SQLITE_ROW)
+         initialized=sqlite3_column_int(check,0);
+      sqlite3_finalize(check);
+      if(!initialized && !run(store->map,"SELECT InitSpatialMetaData(1)"))
+         goto failed;
+   }
+   if(!run(store->map,
+      "CREATE TABLE IF NOT EXISTS rr_map_layers("
+      "name TEXT PRIMARY KEY, scale INTEGER NOT NULL CHECK(scale IN (50,110)),"
+      "kind TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'Natural Earth',"
+      "installed_at INTEGER NOT NULL DEFAULT (unixepoch()));"))goto failed;
+   if(!run(store->spots,
+      "CREATE TABLE IF NOT EXISTS settings("
+      "key TEXT PRIMARY KEY,value TEXT NOT NULL);"
+      "INSERT OR IGNORE INTO settings VALUES('log_all_decodes','0');"
+      "CREATE TABLE IF NOT EXISTS spots("
+      "id INTEGER PRIMARY KEY,received_at INTEGER NOT NULL,"
+      "source TEXT NOT NULL,mode TEXT NOT NULL,callsign TEXT NOT NULL,"
+      "grid TEXT NOT NULL,lat REAL NOT NULL,lon REAL NOT NULL,"
+      "frequency_hz INTEGER NOT NULL DEFAULT 0,message TEXT NOT NULL DEFAULT '');"
+      "CREATE INDEX IF NOT EXISTS spots_time ON spots(received_at);"
+      "CREATE INDEX IF NOT EXISTS spots_call_time ON spots(callsign,received_at);"
+      /* TODO(map-GC): implement age-based pruning, configurable size quota,
+       * WAL checkpoint/VACUUM, and optional scheduled compaction. Unbounded
+       * full decode retention must never become the default. */
+      "CREATE TABLE IF NOT EXISTS raw_decodes("
+      "id INTEGER PRIMARY KEY,received_at INTEGER NOT NULL,"
+      "source TEXT NOT NULL,engine TEXT NOT NULL,frequency_hz INTEGER NOT NULL,"
+      "message TEXT NOT NULL);"
+      "CREATE INDEX IF NOT EXISTS decode_time ON raw_decodes(received_at);"))goto failed;
+   return true;
+failed:
+   rr_map_store_close(store);
+   return false;
+}
+void rr_map_store_close(rr_map_store_t *store) {
+   if(!store)return;
+   if(store->map)sqlite3_close(store->map);
+   if(store->spots)sqlite3_close(store->spots);
+   memset(store,0,sizeof(*store));
+}
+bool rr_map_grid_bounds(const char *grid,rr_map_bounds_t *out) {
+   if(!grid || !out)return false;
+   size_t n=strlen(grid);
+   if(n<2 || n>8 || (n&1))return false;
+   double lon=-180.,lat=-90.,dx=20.,dy=10.;
+   for(size_t i=0;i<n;i+=2) {
+      int a=g_ascii_toupper(grid[i]),b=g_ascii_toupper(grid[i+1]);
+      if(i==0) {
+         if(a<'A'||a>'R'||b<'A'||b>'R')return false;
+         lon+=(a-'A')*20.;lat+=(b-'A')*10.;
+      } else if(i==2) {
+         if(a<'0'||a>'9'||b<'0'||b>'9')return false;
+         dx=2.;dy=1.;
+         lon+=(a-'0')*dx;lat+=(b-'0')*dy;
+      } else if(i==4) {
+         if(a<'A'||a>'X'||b<'A'||b>'X')return false;
+         dx=2./24.;dy=1./24.;
+         lon+=(a-'A')*dx;lat+=(b-'A')*dy;
+      } else {
+         if(a<'0'||a>'9'||b<'0'||b>'9')return false;
+         dx=2./240.;dy=1./240.;
+         lon+=(a-'0')*dx;lat+=(b-'0')*dy;
+      }
+   }
+   *out=(rr_map_bounds_t){.west=lon,.south=lat,.east=lon+dx,
+      .north=lat+dy,.lon=lon+dx/2.,.lat=lat+dy/2.};
+   return true;
+}
+bool rr_map_spot_add(rr_map_store_t *store,const char *source,
+   const char *mode,const char *callsign,const char *grid,
+   uint64_t frequency_hz,const char *message,int64_t timestamp) {
+   if(!store || !store->spots || !source || !mode || !callsign || !grid)return false;
+   rr_map_bounds_t bounds;
+   if(!rr_map_grid_bounds(grid,&bounds) || strlen(callsign)>32 ||
+      strlen(source)>128 || strlen(mode)>32 ||
+      (message && strlen(message)>2048))return false;
+   sqlite3_stmt *q=NULL;
+   const char *sql="INSERT INTO spots(received_at,source,mode,callsign,"
+      "grid,lat,lon,frequency_hz,message) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)";
+   if(sqlite3_prepare_v2(store->spots,sql,-1,&q,NULL)!=SQLITE_OK)return false;
+   sqlite3_bind_int64(q,1,timestamp);
+   sqlite3_bind_text(q,2,source,-1,SQLITE_TRANSIENT);
+   sqlite3_bind_text(q,3,mode,-1,SQLITE_TRANSIENT);
+   sqlite3_bind_text(q,4,callsign,-1,SQLITE_TRANSIENT);
+   sqlite3_bind_text(q,5,grid,-1,SQLITE_TRANSIENT);
+   sqlite3_bind_double(q,6,bounds.lat);
+   sqlite3_bind_double(q,7,bounds.lon);
+   sqlite3_bind_int64(q,8,(sqlite3_int64)frequency_hz);
+   sqlite3_bind_text(q,9,message?message:"",-1,SQLITE_TRANSIENT);
+   bool ok=sqlite3_step(q)==SQLITE_DONE;
+   sqlite3_finalize(q);
+   return ok;
+}
+bool rr_map_log_all_decodes(rr_map_store_t *store) {
+   if(!store || !store->spots)return false;
+   sqlite3_stmt *q=NULL;
+   bool enabled=false;
+   if(sqlite3_prepare_v2(store->spots,
+      "SELECT value FROM settings WHERE key='log_all_decodes'",-1,&q,NULL)==SQLITE_OK &&
+      sqlite3_step(q)==SQLITE_ROW)
+      enabled=!strcmp((const char *)sqlite3_column_text(q,0),"1");
+   sqlite3_finalize(q);
+   return enabled;
+}
+
+bool rr_map_set_log_all_decodes(rr_map_store_t *store,bool enabled) {
+   if(!store || !store->spots)return false;
+   sqlite3_stmt *q=NULL;
+   if(sqlite3_prepare_v2(store->spots,
+      "INSERT INTO settings(key,value) VALUES('log_all_decodes',?1)"
+      " ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+      -1,&q,NULL)!=SQLITE_OK)return false;
+   sqlite3_bind_text(q,1,enabled?"1":"0",-1,SQLITE_STATIC);
+   bool ok=sqlite3_step(q)==SQLITE_DONE;
+   sqlite3_finalize(q);return ok;
+}
+bool rr_map_decode_add(rr_map_store_t *store,const char *source,
+   const char *engine,uint64_t frequency_hz,const char *message,int64_t timestamp) {
+   if(!store || !store->spots || !source || !engine || !message ||
+      !rr_map_log_all_decodes(store) || strlen(source)>128 ||
+      strlen(engine)>32 || strlen(message)>2048)return false;
+   sqlite3_stmt *q=NULL;
+   if(sqlite3_prepare_v2(store->spots,
+      "INSERT INTO raw_decodes(received_at,source,engine,frequency_hz,message)"
+      " VALUES(?1,?2,?3,?4,?5)",-1,&q,NULL)!=SQLITE_OK)return false;
+   sqlite3_bind_int64(q,1,timestamp);
+   sqlite3_bind_text(q,2,source,-1,SQLITE_TRANSIENT);
+   sqlite3_bind_text(q,3,engine,-1,SQLITE_TRANSIENT);
+   sqlite3_bind_int64(q,4,(sqlite3_int64)frequency_hz);
+   sqlite3_bind_text(q,5,message,-1,SQLITE_TRANSIENT);
+   bool ok=sqlite3_step(q)==SQLITE_DONE;
+   sqlite3_finalize(q);return ok;
+}
