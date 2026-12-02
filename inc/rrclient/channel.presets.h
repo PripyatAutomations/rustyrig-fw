@@ -29,4 +29,7 @@ bool rr_channel_preset_replace_many(const rr_channel_preset_t *items,size_t coun
  * automatically, even if a source file contains tx_power > 0. */
 bool rr_channel_preset_apply(const rr_channel_preset_t *preset,
    const char *room,const char *vfo);
+/* Target a connected server by profile without switching the UI server. */
+bool rr_channel_preset_apply_profile(const rr_channel_preset_t *preset,
+   const char *profile,const char *room,const char *vfo);
 #endif
