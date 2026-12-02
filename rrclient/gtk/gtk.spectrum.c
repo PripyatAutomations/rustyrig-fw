@@ -28,11 +28,13 @@
  * Cairo text is not scaled by gtk-xft-dpi, so use the shared UI geometry
  * multiplier for axes, hover labels and their hit-test margins. */
 extern double gtk_ui_geometry_scale(void);
+extern double gtk_ui_font_scale(void);
 static double spectrum_ui_scale(void) {
-   return CLAMP(gtk_ui_geometry_scale(), .75, 3.);
+   return CLAMP(gtk_ui_font_scale(), .75, 3.);
 }
 static int spectrum_axis_height(void) {
-   return (int)round(SPECTRUM_AXIS_HEIGHT*spectrum_ui_scale());
+   return (int)round(SPECTRUM_AXIS_HEIGHT*
+      MAX(spectrum_ui_scale(),CLAMP(gtk_ui_geometry_scale(),.75,3.)));
 }
 static int spectrum_tick_intervals(int width) {
    double logical=width/spectrum_ui_scale();
