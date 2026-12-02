@@ -37,6 +37,9 @@ char *rrserver_audio_routing_snapshot(void);
 /* Copy the complete authoritative physical graph under its revision lock.
  * Caller supplies heap storage; no GTK or fwdsp dependency. */
 bool rrserver_audio_routing_sink_snapshot(rr_audio_route_document_t *out);
+/* Missing slice rows default to a complete RX chain. */
+bool rrserver_audio_routing_sdr_edge(const char *slice,unsigned edge);
+
 /* Return a configured physical device override, if present. No pointer
  * into mutable graph state escapes the routing lock. */
 bool rrserver_audio_routing_device_for_rig(const char *rig_uuid,bool capture,
