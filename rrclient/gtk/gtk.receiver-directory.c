@@ -2358,6 +2358,16 @@ void gtk_receiver_directory_init(void) {
    rr_event_token_t catalog_token=event_on_domain_token(
       "client.resources.inventory-updated",directory_catalog_changed,NULL,"gtk");
    if(catalog_token)rr_module_token_add(catalog_token);
+   /* Room JOIN/PART confirmation updates Connected SDRs from local state.
+    * This does not ask the server to refresh its public receiver catalog. */
+   const char *room_events[]={
+      "client.room.joined","part","room.deleted","disconnected"
+   };
+   for(guint i=0;i<G_N_ELEMENTS(room_events);i++) {
+      rr_event_token_t token=event_on_domain_token(room_events[i],
+         directory_catalog_changed,NULL,"gtk");
+      if(token)rr_module_token_add(token);
+   }
    show_token = event_on_domain_token("client.receiver-directory.show", show_directory, NULL, "gtk");
    failure_token = event_on_domain_token("client.receiver-directory.failed", receiver_failed, NULL, "gtk");
 }
