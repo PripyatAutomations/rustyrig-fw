@@ -29,6 +29,7 @@ struct rr_floating_panel {
    gboolean temporary_override; /* explicit user request while panels are masked */
    gboolean explicitly_hidden;  /* close/hide must not be undone by show_all */
    gint saved_width, saved_height, opacity;
+   guint max_restored_percent; /* 0 means no extra cap */
    gint dock_edge;              /* -1 floating, 0 left, 1 right, 2 top, 3 bottom */
    gint float_x, float_y, dock_x, dock_y;
    gint dock_width, dock_height; /* -1 means size to natural contents */
@@ -1510,6 +1511,12 @@ static void panel_layout_apply(RRFloatPanel *p, guint bucket) {
    if (found) {
       int max_w = MAX(200, gtk_widget_get_allocated_width(GTK_WIDGET(p->overlay)) - 24);
       int max_h = MAX(160, gtk_widget_get_allocated_height(GTK_WIDGET(p->overlay)) - 24);
+      if(p->max_restored_percent) {
+         max_w=MIN(max_w,MAX(200,gtk_widget_get_allocated_width(GTK_WIDGET(p->overlay))*
+            (int)p->max_restored_percent/100));
+         max_h=MIN(max_h,MAX(160,gtk_widget_get_allocated_height(GTK_WIDGET(p->overlay))*
+            (int)p->max_restored_percent/100));
+      }
       /* Only geometry is size-specific. The panel's visibility, user zoom, opacity, and pin status are shared across viewport sizes. */
       p->saved_width = p->content_sized ? 0 : CLAMP(saved.width, 0, max_w);
       p->saved_height = p->content_sized ? 0 : CLAMP(saved.height, 0, max_h);
@@ -3701,11 +3708,26 @@ void rr_floating_panel_show(RRFloatPanel *p) {
       p->restoring_state = TRUE;
 
       if (!p->content_sized && p->dock_edge < 0 && p->loaded_state && (p->saved_width > 1 || p->saved_height > 1)) {
-         int max_w = MAX(200, gtk_widget_get_allocated_width(GTK_WIDGET(p->overlay)) - 24);
-         int max_h = MAX(120, gtk_widget_get_allocated_height(GTK_WIDGET(p->overlay)) - 24);
-
-         gtk_widget_set_size_request(p->frame, p->saved_width > 1 ? MIN(p->saved_width, max_w) : -1, !p->rolled && p->saved_height > 1 ? MIN(p->saved_height,
-            max_h) : -1);
+         int overlay_w=gtk_widget_get_allocated_width(GTK_WIDGET(p->overlay));
+         int overlay_h=gtk_widget_get_allocated_height(GTK_WIDGET(p->overlay));
+         int max_w=MAX(200,overlay_w-24), max_h=MAX(120,overlay_h-24);
+         if(p->max_restored_percent && overlay_w>=320 && overlay_h>=240) {
+            max_w=MIN(max_w,MAX(200,overlay_w*(int)p->max_restored_percent/100));
+            max_h=MIN(max_h,MAX(120,overlay_h*(int)p->max_restored_percent/100));
+         }
+         int width=p->saved_width>1?MIN(p->saved_width,max_w):-1;
+         int height=!p->rolled && p->saved_height>1?
+            MIN(p->saved_height,max_h):-1;
+         gtk_widget_set_size_request(p->frame,width,height);
+         if(p->max_restored_percent && overlay_w>=320 && overlay_h>=240) {
+            int x=CLAMP(gtk_widget_get_margin_start(p->frame),0,
+               MAX(0,overlay_w-MAX(1,width)-12));
+            int y=CLAMP(gtk_widget_get_margin_top(p->frame),0,
+               MAX(0,overlay_h-MAX(1,height)-12));
+            gtk_widget_set_margin_start(p->frame,x);
+            gtk_widget_set_margin_top(p->frame,y);
+            panel_position_save(p,x,y);
+         }
       }
       p->ever_shown = TRUE;
    }
@@ -3899,6 +3921,11 @@ void rr_floating_panel_set_dimensions(RRFloatPanel *p,gint width,gint height) {
    panel_resize_targets_visibility(p);
    gtk_widget_queue_resize(p->frame);
    panel_state_save(p);
+}
+
+void rr_floating_panel_cap_restored_size(RRFloatPanel *p,guint percent) {
+   if(!p || p->ever_shown)return;
+   p->max_restored_percent=CLAMP(percent,50u,95u);
 }
 
 void rr_floating_panel_set_default_dimensions(RRFloatPanel *p,gint width,gint height) {
