@@ -690,6 +690,19 @@ static bool start_one(const rr_local_modem_request_t *req) {
          return false;
       }
       g_snprintf(command, sizeof(command), "%s %u %u", exe, tones, req->value);
+   } else if (!strcmp(engine,"wefax")) {
+      unsigned ioc=strcmp(req->option,"288")==0?288:576;
+      if(req->option[0] && strcmp(req->option,"288") &&
+         strcmp(req->option,"576") && strcmp(req->option,"auto")) {
+         g_strlcpy(last_status,"WEFAX IOC must be 288 or 576",sizeof(last_status));
+         return false;
+      }
+      unsigned lpm=req->value?req->value:120;
+      if(lpm!=60 && lpm!=90 && lpm!=120 && lpm!=240) {
+         g_strlcpy(last_status,"WEFAX LPM must be 60, 90, 120 or 240",sizeof(last_status));
+         return false;
+      }
+      g_snprintf(command,sizeof(command),"%s %u %u",exe,ioc,lpm);
    } else {
       g_snprintf(command, sizeof(command), "%s", exe);
    }
