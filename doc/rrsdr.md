@@ -106,6 +106,14 @@ chooser. The **Scan RTL-SDRs** button performs an explicit fresh scan.
 Discovering a USB stick never opens a receiver for IQ capture, creates a
 slice, or grants access to transmit.
 
+The supervisor checks the configured USB serial against that inventory before
+spawning `rrsdr`. If a running worker exits, it refreshes inventory once:
+when the serial is missing, it marks the slice offline and skips further
+respawns until the corresponding device is rediscovered through hotplug,
+fallback reconciliation, or a manual scan. The slice configuration and
+independent RX channel remain intact for reconnection. A worker failure
+with hardware still present retains the bounded retry policy.
+
 The same watcher subscribes to PulseAudio/PipeWire-Pulse card, source and
 sink changes and republishes **Audio Devices** in the global catalog.
 The GTK server audio-device chooser refreshes when its dialog is open.
