@@ -487,7 +487,7 @@ static void audio_modems_clear(void) {
    }
 }
 /* Local selection state only: never transmitted as a server graph edit. */
-#define AUDIO_SELECTION_CAPACITY (RR_AUDIO_ROUTE_MAX_RIGS*RR_AUDIO_ROUTE_RIG_BLOCKS + RR_SERVER_AUDIO_MODEMS_MAX + RR_AUDIO_ROUTE_MAX_SINKS)
+#define AUDIO_SELECTION_CAPACITY (RR_AUDIO_ROUTE_MAX_RIGS*RR_AUDIO_ROUTE_RIG_BLOCKS + RR_SERVER_AUDIO_MODEMS_MAX*4u + RR_AUDIO_ROUTE_MAX_SINKS)
 static bool audio_selected_nodes[AUDIO_SELECTION_CAPACITY];
 static GtkWidget *audio_scroller;
 
@@ -1080,10 +1080,26 @@ static void audio_block_position(guint rig_index,guint slot,double *x,double *y)
 }
 static gboolean audio_modem_position(guint modem_index,double *x,double *y,
                                      guint *rig_index) {
-   if(!audio_modems || modem_index>=audio_modems->len ||
-      !audio_rigs || !x || !y) { return FALSE; }
+   if(!audio_modems || modem_index>=audio_modems->len || !x || !y) {
+      return FALSE;
+   }
    const rr_server_audio_modem_view_t *modem=
       g_ptr_array_index(audio_modems,modem_index);
+   if(modem->is_sdr) {
+      /* No physical rig owns this receiver. Each slice gets an isolated row
+       * of source -> RX mixer -> codec -> subscriber transport blocks. */
+      guint order=0;
+      for(guint j=0;j<modem_index;j++) {
+         const rr_server_audio_modem_view_t *previous=
+            g_ptr_array_index(audio_modems,j);
+         if(previous->is_sdr) { order++; }
+      }
+      *x=40.;
+      *y=800.+order*170.;
+      if(rig_index) { *rig_index=0; }
+      return TRUE;
+   }
+   if(!audio_rigs) { return FALSE; }
    for(guint i=0;i<audio_rigs->len;i++) {
       const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,i);
       if(strcmp(rig->id,modem->rig_uuid)) { continue; }
@@ -1122,7 +1138,8 @@ static gboolean audio_modem_link_edit(guint modem_index,guint destination,
    /* A provisioned SDR source can be wired while USB capture is offline.
     * The worker remains inert until connected; graph cables are persisted
     * independently of whether hardware is currently present. */
-   if(!worker->is_sdr && (!worker->online || !worker->pcm_output)) {
+   /* No cable from an independent SDR stream may target a rig mixer. */
+   if(worker->is_sdr || !worker->online || !worker->pcm_output) {
       return FALSE;
    }
    double x,y;
@@ -1314,13 +1331,18 @@ static void server_audio_view_build(server_audio_view_t *v) {
    guint rigs=audio_rigs?audio_rigs->len:0;
    guint modems=audio_modems?audio_modems->len:0;
    const guint sinks=audio_document?audio_document->sink_count:0;
-   v->count=rigs*SB_COUNT+modems+sinks;
+   guint sdrs=0;
+   for(guint i=0;i<modems;i++) {
+      if(((const rr_server_audio_modem_view_t *)
+          g_ptr_array_index(audio_modems,i))->is_sdr) { sdrs++; }
+   }
+   v->count=rigs*SB_COUNT+modems+sinks+sdrs*3u;
    v->nodes=g_new0(rr_gtk_graph_node_t,MAX(v->count,1u));
    v->ports=g_new0(rr_gtk_graph_port_t,MAX(v->count,1u)*8u);
    v->ids=g_new0(gchar *,MAX(v->count,1u));
    v->details=g_new0(gchar *,MAX(v->count,1u));
    v->edges=g_new0(rr_gtk_graph_edge_t,
-                   MAX(rigs*18u+modems*3u+
+                   MAX(rigs*18u+modems*3u+sdrs*3u+
                        (audio_document?audio_document->sink_edge_count:0),1u));
    static const guint topology[][2]={
       {SB_CAPTURE,SB_RX_HQ},{SB_RX_HQ,SB_RX_SRC},
@@ -1563,7 +1585,9 @@ static void server_audio_view_build(server_audio_view_t *v) {
       guint rig_index=0;
       double x=0.,y=0.;
       const gboolean known=audio_modem_position(i,&x,&y,&rig_index);
-      const rr_server_audio_rig_view_t *owner=known?
+      const rr_server_audio_rig_view_t *owner=
+         known && !modem->is_sdr && audio_rigs &&
+         rig_index<audio_rigs->len?
          g_ptr_array_index(audio_rigs,rig_index):NULL;
       /* The SDR's source identity belongs to the receiver, not the rig
        * whose legacy audio host currently carries its PCM. */
@@ -1602,6 +1626,9 @@ static void server_audio_view_build(server_audio_view_t *v) {
          .ports=pins,.port_count=modem->is_sdr?1u:2u
       };
       if(!known || (!modem->online && !modem->is_sdr)) { continue; }
+      /* The per-slice network path has no connection to a rig's RX or TX
+       * engine. The three continuation nodes are constructed below. */
+      if(modem->is_sdr) { continue; }
       const rr_server_audio_rig_view_t *rig=
          g_ptr_array_index(audio_rigs,rig_index);
       const rr_audio_route_state_t state=audio_rig_state(rig->id);
@@ -1657,6 +1684,57 @@ static void server_audio_view_build(server_audio_view_t *v) {
          .io=RR_GTK_GRAPH_IO_SINK,.fwdsp=TRUE,
          .ports=pins,.port_count=sink->channels
       };
+   }
+   /* One complete RX-only chain per slice. These nodes describe the live
+    * independent mixer and UUID-bound fwdsp encoder, not a shared rig host. */
+   guint sdr_row=0;
+   for(guint i=0;i<modems;i++) {
+      const rr_server_audio_modem_view_t *receiver=
+         g_ptr_array_index(audio_modems,i);
+      if(!receiver->is_sdr) { continue; }
+      const guint from=rigs*SB_COUNT+i;
+      const guint first=base+sinks+sdr_row*3u;
+      double x=0.,y=0.;
+      audio_modem_position(i,&x,&y,NULL);
+      static const char *const suffixes[]={
+         "rx.mix","rx.codec","transport.rx"
+      };
+      static const char *const labels[]={
+         "16 kHz RX mixer","fwdsp RX encoder","Subscriber RX transport"
+      };
+      for(guint j=0;j<3;j++) {
+         const guint n=first+j;
+         rr_gtk_graph_port_t *pins=&v->ports[n*8u];
+         v->ids[n]=g_strdup_printf("%s.%s",receiver->name,suffixes[j]);
+         v->details[n]=g_strdup_printf(
+            "%s · independent SDR slice %s · RX only",
+            labels[j],receiver->name);
+         pins[0]=(rr_gtk_graph_port_t){
+            .name="PCM_IN",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+            .output=FALSE,.x=14.4,.y=56.
+         };
+         if(j<2) {
+            pins[1]=(rr_gtk_graph_port_t){
+               .name="PCM_OUT",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+               .output=TRUE,.x=145.6,.y=56.
+            };
+         }
+         v->nodes[n]=(rr_gtk_graph_node_t){
+            .x=x+(j+1)*210.,.y=y,.title=v->ids[n],
+            .selected=audio_selected_nodes[n],
+            .subtitle=labels[j],.detail=v->details[n],
+            .shape=RR_GTK_GRAPH_SHAPE_RECT,
+            .io=j==2?RR_GTK_GRAPH_IO_SINK:RR_GTK_GRAPH_IO_BOTH,
+            .fwdsp=j>=1,
+            .stale=!receiver->online,
+            .ports=pins,.port_count=j==2?1u:2u
+         };
+         v->edges[v->edge_count++]=(rr_gtk_graph_edge_t){
+            .from=j?first+j-1:from,.to=n,
+            .kind=RR_GTK_GRAPH_NORMAL
+         };
+      }
+      sdr_row++;
    }
    for(guint i=0;audio_document && i<audio_document->sink_edge_count;i++) {
       const rr_audio_route_sink_edge_t *edge=&audio_document->sink_edges[i];
