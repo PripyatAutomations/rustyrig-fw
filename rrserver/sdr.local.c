@@ -5,6 +5,7 @@
  */
 #include "build_config.h"
 #include "sdr.local.h"
+#include "audio.routing.h"
 #include <rrserver/cfg.rig.h>
 #include <rrserver/media.h>
 #include <librrprotocol/ws.mediachan.h>
@@ -42,6 +43,7 @@ static sdr_worker_t workers[SDR_MAX];
 static unsigned worker_count;
 static gchar *socket_dir;
 static bool initialized;
+extern struct GlobalState rig;
 
 /* The global site catalog and the server Add chooser share one USB
  * inventory; no second, UI-private discovery list or guessed USB paths. */
@@ -430,10 +432,46 @@ static void consume_worker(sdr_worker_t *w) {
       }
    }
 }
+/* Control graph: a saved VFO_OUT -> slice FREQ_IN wire follows an
+ * observed rig VFO frequency. The receiver remains RX-only, and no CAT
+ * write or PTT command is ever sent to the source rig. */
+static void sdr_follow_frequency_wire(sdr_worker_t *slice) {
+   if(!slice || !slice->ready || slice->fd<0 || !rig.rigs) { return; }
+   char rig_uuid[64];
+   if(!rrserver_audio_routing_sdr_frequency_source(
+      slice->source_name,rig_uuid,sizeof(rig_uuid))) { return; }
+   rr_server_rig_t *radio=rr_rig_registry_find_uuid(rig.rigs,rig_uuid);
+   if(!radio) { return; }
+   rr_server_vfo_t *vfo=rr_server_vfo_find_alias(radio,"A");
+   rr_property_snapshot_t observed={0};
+   if(!vfo || !rr_vfo_property_read(vfo,RR_PROP_VFO_FREQUENCY,
+                                    &observed) || !observed.known ||
+      !observed.available) { return; }
+   /* Keep unsigned conversion and the hardware center bound explicit.
+    * An invalid input silently leaves the last accepted slice state. */
+   const int64_t frequency=observed.value.l;
+   if(frequency<1000000 || frequency>UINT32_MAX ||
+      frequency-(int64_t)slice->config.center_hz < -1000000 ||
+      frequency-(int64_t)slice->config.center_hz > 1000000) {
+      return;
+   }
+   if(slice->tune_queued && slice->queued_hz==(uint32_t)frequency) {
+      return;
+   }
+   if(slice->tune_pending && slice->pending_hz==(uint32_t)frequency) {
+      return;
+   }
+   if(!slice->tune_pending && !slice->tune_queued &&
+      slice->config.tune_hz==(uint32_t)frequency) { return; }
+   char error[128]={0};
+   (void)rrserver_sdr_local_tune(slice->source_name,
+                                (uint32_t)frequency,NULL,error,sizeof(error));
+}
 void rrserver_sdr_local_poll(void) {
    if(!initialized) { return; }
    for(unsigned i=0;i<worker_count;i++) {
       sdr_worker_t *w=&workers[i];
+      sdr_follow_frequency_wire(w);
       if(w->pid>0) {
          int status=0;
          pid_t rc=waitpid(w->pid,&status,WNOHANG);
