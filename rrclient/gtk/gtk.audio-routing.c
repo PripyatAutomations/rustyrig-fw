@@ -3406,7 +3406,8 @@ static void routing_modem_engine_changed(GtkComboBox *engine, gpointer unused) {
    const char *selected = gtk_combo_box_get_active_id(engine);
 
    if (tx) {
-      gboolean ready = g_strcmp0(selected, "ft8") != 0 && g_strcmp0(selected, "sstv") != 0;
+      gboolean ready = g_strcmp0(selected, "ft8") != 0 && g_strcmp0(selected, "sstv") != 0 &&
+         g_strcmp0(selected,"wefax") != 0;
       gtk_widget_set_sensitive(tx, ready);
 
       if (!ready) {
