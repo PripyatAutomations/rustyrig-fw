@@ -1909,9 +1909,17 @@ static void panel_enforce_viewport(RRFloatPanel *p) {
    int allocated_h=gtk_widget_get_allocated_height(p->frame);
    int width=MAX(allocated_w,request_w),height=MAX(allocated_h,request_h);
    if(width>max_w || height>max_h) {
-      /* A size request is a minimum, not a maximum in GTK3; also
-       * restrict the contents' requisition so an oversized waterfall
-       * cannot immediately grow the floating frame again. */
+      /* Compact/content-sized controls usually use natural dimensions,
+       * but even they must scroll rather than escape a smaller monitor. */
+      if(p->content_sized && p->content_scroller) {
+         GtkScrolledWindow *scroll=GTK_SCROLLED_WINDOW(p->content_scroller);
+         gtk_scrolled_window_set_propagate_natural_width(scroll,FALSE);
+         gtk_scrolled_window_set_propagate_natural_height(scroll,FALSE);
+         gtk_scrolled_window_set_policy(scroll,GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
+      }
+      /* A size request is a minimum, not a maximum in GTK3; the
+       * scrolled content also prevents its natural size from forcing
+       * the panel larger than the visible workspace. */
       int w=MIN(width,max_w),h=MIN(height,max_h);
       gtk_widget_set_size_request(p->frame,w,h);
       if(!p->rolled && !p->content_sized) {
