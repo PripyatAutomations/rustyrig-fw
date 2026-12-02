@@ -236,6 +236,18 @@ with (work / 'console.log').open('w') as console:
             _, frame = client.until_frame(lambda opcode,data: opcode == 2 and data[:8] == b'RR\x02\x01pc16')
             assert any(frame[28:])
         if fixture:
+            # A real connection must recover after more than three
+            # consecutive upstream disconnects without losing its RX stream.
+            for attempt in range(4):
+                previous_connections = fixture.connections
+                fixture.drop()
+                state(radio, 'online', False)
+                state(radio, 'online', True)
+                assert fixture.connections > previous_connections, f'Kiwi reconnect {attempt + 1} missing'
+                _, frame = client.until_frame(
+                    lambda opcode,data: opcode == 2 and data[:8] == b'RR\\x02\\x01pc16')
+                assert any(frame[28:]), f'Kiwi audio missing after reconnect {attempt + 1}'
+        if fixture:
             client.send({'msg': {'type': 'talk'}, 'talk': {'cmd': 'part', 'target': objects[radio]['room']}})
             until(lambda m: m.get('talk', {}).get('cmd') == 'part')
             state(radio, 'online', False)
