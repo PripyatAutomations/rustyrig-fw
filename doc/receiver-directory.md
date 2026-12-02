@@ -170,10 +170,23 @@ they do not authorize clients to submit unchecked endpoints to rrserver.
 
 Receiver Directory uses an expandable hierarchy: **Connected SDRs**
 (when any are actually online), **Favorites** (when any match the filters),
-then alphabetical **Continents → Countries → Receivers**. The special groups
+then **Cluster SDRs** (only when discovered hardware is present), followed
+by alphabetical **Continents → Countries → Receivers**. The special groups
 open on first display while geographic groups start collapsed. Unknown or
 unrecognized published country names are grouped under **Unknown**; the
 continent lookup is entirely offline and never contacts a mapping service.
+Discovered RTL-SDR devices are displayed from the already-received resource
+catalog, grouped under Cluster SDRs with their owning server, model and USB
+serial. These rows represent physical hardware; an rrsdr slice must be
+configured in Server Routing before it is a tunable receive stream. Opening,
+filtering, and rebuilding this tree never triggers a network fetch.
+
+Connected SDRs and Favorites remain visible even when empty; any other group
+with no matching children is hidden. Drag a receiver onto **Favorites** to
+add it to favorites, or onto **Connected SDRs** to start the normal connection
+workflow (including the existing permission and room selection checks). DND
+uses the stable receiver URL rather than a sorted tree row number.
+
 Column sorting changes only the order of receiver siblings in each group,
 never the Connected/Favorites/continent priority or the alphabetical order of
 countries. Expansion of continents and countries survives directory redraws.
