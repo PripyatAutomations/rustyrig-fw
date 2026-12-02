@@ -1839,9 +1839,18 @@ static void directory_drag_begin(GtkWidget *widget,GdkDragContext *context,
    gpointer unused) {
    (void)widget;(void)unused;
    const receiver_directory_entry_t *r=selected_receiver();
-   if(r && r->url && *r->url)
+   if(r && r->url && *r->url) {
       g_object_set_data_full(G_OBJECT(context),"rr-sdr-url",
          g_strdup(r->url),g_free);
+   } else {
+      char *profile=NULL,*serial=NULL;
+      if(directory_selected_cluster(&profile,&serial)) {
+         char *identity=g_strdup_printf("cluster:\t%s\t%s",profile,serial);
+         g_object_set_data_full(G_OBJECT(context),"rr-sdr-url",
+            identity,g_free);
+      }
+      g_free(profile);g_free(serial);
+   }
 }
 static void directory_drag_data_get(GtkWidget *widget,GdkDragContext *context,
    GtkSelectionData *data,guint info,guint time,gpointer unused) {
@@ -1887,6 +1896,23 @@ static gboolean directory_drop_find(GtkTreeModel *model,GtkTreePath *path,
    }
    return FALSE;
 }
+typedef struct {const char *profile,*serial;GtkTreeIter row;gboolean found;}
+   DirectoryClusterFind;
+static gboolean directory_cluster_find(GtkTreeModel *model,GtkTreePath *path,
+   GtkTreeIter *iter,gpointer userdata) {
+   (void)path;
+   DirectoryClusterFind *find=userdata;
+   guint index=G_MAXUINT;
+   gtk_tree_model_get(model,iter,COL_INDEX,&index,-1);
+   if(index!=G_MAXUINT-1)return FALSE;
+   char *profile=NULL,*serial=NULL;
+   gtk_tree_model_get(model,iter,COL_PROFILE,&profile,COL_URL,&serial,-1);
+   gboolean same=!g_strcmp0(profile,find->profile) &&
+      !g_strcmp0(serial,find->serial);
+   g_free(profile);g_free(serial);
+   if(same){find->row=*iter;find->found=TRUE;return TRUE;}
+   return FALSE;
+}
 static void directory_drag_received(GtkWidget *widget,GdkDragContext *context,
    gint x,gint y,GtkSelectionData *data,guint info,guint time,gpointer unused) {
    (void)info;(void)unused;
@@ -1909,6 +1935,22 @@ static void directory_drag_received(GtkWidget *widget,GdkDragContext *context,
    g_free(kind);
    if(!favorite && !connect)goto finished;
    char *url=g_strndup((const char *)bytes,(gsize)len);
+   if(connect && g_str_has_prefix(url,"cluster:\t")) {
+      char **parts=g_strsplit(url+9,"\t",2);
+      if(parts[0] && *parts[0] && parts[1] && *parts[1]) {
+         DirectoryClusterFind choice={.profile=parts[0],.serial=parts[1]};
+         gtk_tree_model_foreach(model,directory_cluster_find,&choice);
+         if(choice.found) {
+            gtk_tree_selection_select_iter(
+               gtk_tree_view_get_selection(GTK_TREE_VIEW(widget)),&choice.row);
+            connect_clicked(NULL,NULL);
+            success=TRUE;
+         }
+      }
+      g_strfreev(parts);
+      g_free(url);
+      goto finished;
+   }
    DirectoryDropFind find={.url=url};
    gtk_tree_model_foreach(model,directory_drop_find,&find);
    const receiver_directory_entry_t *receiver=NULL;
