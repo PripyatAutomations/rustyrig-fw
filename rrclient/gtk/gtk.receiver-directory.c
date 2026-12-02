@@ -579,13 +579,26 @@ static void selection_changed(GtkTreeSelection *selection, gpointer unused) {
       gtk_button_set_label(GTK_BUTTON(favorite_button), r && r->favorite ? "Remove from favorites" : "Add to favorites");
    }
    gtk_widget_set_sensitive(url_button, r != NULL);
+   gboolean cluster=FALSE;
+   if(!r && directory_tree) {
+      GtkTreeIter selected;
+      GtkTreeModel *selected_model=NULL;
+      if(gtk_tree_selection_get_selected(
+         gtk_tree_view_get_selection(GTK_TREE_VIEW(directory_tree)),
+         &selected_model,&selected)) {
+         guint kind_index=G_MAXUINT;
+         gtk_tree_model_get(selected_model,&selected,COL_INDEX,&kind_index,-1);
+         cluster=kind_index==G_MAXUINT-1;
+      }
+   }
    bool pending = r && directory_disconnecting(r->url);
    bool connecting = r && !pending && rrclient_local_bridge_ui_connecting(r->url);
    bool connected = r && !pending && (directory_connected_local(r->url) || directory_connected_remote(r->url));
-   gtk_button_set_label(GTK_BUTTON(connect_button), pending ? "Disconnecting…" :
+   gtk_button_set_label(GTK_BUTTON(connect_button), cluster ? "Request Slice…" :
+      pending ? "Disconnecting…" :
       connected ? "Disconnect" : connecting ? "Cancel Connection" : "Connect");
-   gtk_widget_set_sensitive(connect_button, r && !pending &&
-      (connected || connecting || receiver_directory_entry_accessible(r)));
+   gtk_widget_set_sensitive(connect_button,cluster || (r && !pending &&
+      (connected || connecting || receiver_directory_entry_accessible(r))));
 
    /* Physical rrsdr devices are catalog hardware, not public Kiwi
     * endpoints. Show the identifying metadata without pretending that a
@@ -2221,6 +2234,33 @@ static void local_vfo_changed(const char *event, const char *data, rrconn_t *con
    gtk_chat_room_vfos_changed("&local-sdr");
 }
 
+/* The SDR protocol ACK carries the authoritative room. Joining it
+ * activates the existing media.available RX subscription machinery; do not
+ * open a separate audio channel from the GTK directory. */
+gboolean gtk_receiver_directory_sdr_result(const char *table,
+   const char *action,const dict *row,const char *profile) {
+   if(g_strcmp0(table,"cluster-sdr-slice"))return FALSE;
+   if(!directory_page)return TRUE;
+   if(!g_strcmp0(action,"error")) {
+      const char *reason=row?dict_get(row,"message","Slice request denied"):
+         "Slice request denied";
+      gtk_label_set_text(GTK_LABEL(directory_status),reason);
+   } else if(!g_strcmp0(action,"allocated") && row) {
+      const char *room=dict_get(row,"room","");
+      const char *slice=dict_get(row,"slice","");
+      if(!*room || !rrclient_room_request_join_on_server(profile,room)) {
+         gtk_label_set_text(GTK_LABEL(directory_status),
+            "Slice allocated, but its room JOIN could not be requested.");
+      } else {
+         char *message=g_strdup_printf(
+            "Slice %s allocated on %s; joining %s for RX audio.",
+            slice,profile,room);
+         gtk_label_set_text(GTK_LABEL(directory_status),message);
+         g_free(message);
+      }
+   }
+   return TRUE;
+}
 void gtk_receiver_directory_init(void) {
    rr_event_token_t snapshot_event = event_on_message_domain_token("client.ui.receiver.snapshot", snapshot_received, NULL, "gtk");
 
