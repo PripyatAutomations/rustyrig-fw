@@ -1074,8 +1074,11 @@ zoom settings remain user-adjustable for dense and high-resolution layouts.
 
 ## Saved window state editor
 
-Config → **Saved Window States** opens a persistent-state editor for GTK
-floating windows/panels. A regular expression filters stable window IDs and
+Config → **Window State** contains the persistent-state editor for GTK
+floating windows/panels. The top-right four-square menu also offers
+**Window Tools → Saved Window States**, which navigates to the same tab
+without discarding staged edits. This is an embedded editor, not a separate
+modal window. A regular expression filters stable window IDs and
 the titles of currently instantiated panels; an empty expression shows all
 persisted rows. Each row displays ID/name, X/Y, W/H, zoom and opacity
 percentages, and editable rolled/minimized/pinned flags. Double-click numeric

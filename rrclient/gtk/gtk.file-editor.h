@@ -10,6 +10,8 @@
 #include <librustyaxe/config.h>
 #include <glib.h>
 void gtk_file_editor_shutdown(void);
+/* Switch the main Config notebook to its persistent Window State editor. */
+void gtk_config_show_window_state(void);
 /* Choose native PulseAudio / PipeWire-Pulse sources and sinks for Routing. */
 void gtk_client_audio_setup_open(void);
 void gui_file_editor_open(const char *filepath);

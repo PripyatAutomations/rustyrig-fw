@@ -354,7 +354,7 @@ static unsigned main_panel_category(const char *id) {
       g_str_has_prefix(id,"connecting") || g_str_has_prefix(id,"supervision")) { return 2; }
    if(g_str_has_prefix(id,"client-") || g_str_has_prefix(id,"remote-") ||
       g_str_has_prefix(id,"file-")) { return 3; }
-   return 4;
+   return 5; /* Other Panels; index 4 is reserved for Window Tools. */
 }
 static GtkWidget *main_panel_action(GtkWidget *menu,const char *label,
       GCallback callback,const char *id,const char *location) {
@@ -396,6 +396,7 @@ static void main_panel_open_tool(GtkMenuItem *item,gpointer unused) {
    if(!action) { return; }
    if(!strcmp(action,"new-sticky-note")) { gtk_note_new_dialog(); }
    else if(!strcmp(action,"client-help")) { gtk_help_show(); }
+   else if(!strcmp(action,"window-state")) { gtk_config_show_window_state(); }
    else if(!strcmp(action,"scripts")) { gtk_scripts_open(); }
    else if(!strcmp(action,"scripts-debugger")) { gtk_scripts_debug_open(); }
    else if(!strcmp(action,"serverpick")) { gtk_show_server_chooser(); }
@@ -413,7 +414,7 @@ static void main_panel_open_tool(GtkMenuItem *item,gpointer unused) {
 static void main_panels_popup(GtkButton *button,gpointer unused) {
    (void)unused;
    static const char *groups[]={
-      "Radio & Audio","Scripting","Connections","Resources","Other Panels"
+      "Radio & Audio","Scripting","Connections","Resources","Window Tools","Other Panels"
    };
    static const struct {
       const char *id,*label;
@@ -429,8 +430,9 @@ static void main_panels_popup(GtkButton *button,gpointer unused) {
       {"sdr-directory","Receiver Directory",3},
       {"client-recordings","Recordings",3},
       {"remote-files","Remote Files",3},
-      {"client-help","Help",4},
-      {"new-sticky-note","New Sticky Note",4}
+      {"window-state","Saved Window States",4},
+      {"client-help","Help",5},
+      {"new-sticky-note","New Sticky Note",5}
    };
    GPtrArray *panels=g_ptr_array_new_with_free_func(main_panel_entry_free);
    rr_floating_panel_foreach(main_panel_collect,panels);
@@ -489,7 +491,9 @@ static void main_panels_popup(GtkButton *button,gpointer unused) {
          }
       }
       if(!exists) {
-         char *label=g_strdup_printf("%s  [Not opened]",launchers[i].label);
+         char *label=!strcmp(launchers[i].id,"window-state")?
+            g_strdup(launchers[i].label):
+            g_strdup_printf("%s  [Not opened]",launchers[i].label);
          main_panel_action(sections[launchers[i].group],label,
             G_CALLBACK(main_panel_open_tool),launchers[i].id,NULL);
          g_free(label);
