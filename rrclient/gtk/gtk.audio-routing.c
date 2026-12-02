@@ -3600,7 +3600,9 @@ static void routing_modem_properties(GtkMenuItem *item, gpointer unused) {
    gtk_label_set_xalign(GTK_LABEL(name), 0);
    GtkWidget *tx = gtk_check_button_new_with_label("Enable TX routing");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(tx), routing_modem_tx_enabled[slot]);
-   gboolean supported = strcmp(routing_modem_engine[slot], "ft8") != 0 && strcmp(routing_modem_engine[slot], "sstv") != 0;
+   gboolean supported = strcmp(routing_modem_engine[slot], "ft8") != 0 &&
+      strcmp(routing_modem_engine[slot], "sstv") != 0 &&
+      strcmp(routing_modem_engine[slot], "wefax") != 0;
    gtk_widget_set_sensitive(tx, supported);
    gtk_widget_set_tooltip_text(tx, supported ? "Requires wired TX audio/PTT and transmit privileges" : "This worker is RX-only");
    gtk_widget_set_size_request(tx, 220, 44);
