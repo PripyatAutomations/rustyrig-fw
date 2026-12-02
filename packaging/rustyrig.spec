@@ -75,6 +75,7 @@ GStreamer-based audio codec and pipeline service.
 install -Dpm0755 modems/rrmodem-psk %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-psk
 install -Dpm0755 modems/rrmodem-olivia %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-olivia
 install -Dpm0755 modems/ft8/rrmodem-ft8 %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-ft8
+install -Dpm0755 modems/rrmodem-wefax %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-wefax
 install -Dpm0755 bin/rrbridge %{buildroot}%{_bindir}/rrbridge
 install -Dpm0755 bin/rrbridge-kiwi.so %{buildroot}/usr/lib/rustyrig/modules/rrbridge/rrbridge-kiwi.so
 install -Dpm0755 bin/rrbridge-openwebrx.so %{buildroot}/usr/lib/rustyrig/modules/rrbridge/rrbridge-openwebrx.so
