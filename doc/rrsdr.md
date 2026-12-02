@@ -31,9 +31,31 @@ multiple slices, removing an unused owner is deferred instead of killing the
 remaining streams. Client-requested slices are transient and are not restored from the configuration
 DB after a hard server crash; explicitly configured receivers remain persistent.
 
-A relay's resource catalog can advertise linked-node USB devices, but the
-initial request protocol only allocates on a directly connected owner node.
-No public SDR directory HTTP fetch is involved in browsing Cluster SDRs.
+Cluster SDRs advertised through another linked rrserver now carry the
+verified USB-owning node UUID in their signed catalog parent. Requests for
+`slices-list`, `request-slice` and `tune` are forwarded to that node over
+the signed mesh control plane. Only the owner allocates USB/slice resources;
+the client joins the advertised `#sdr-XXXXXXXX` room through the existing
+linked-room and media relay. The ordinary VFO widget routes tuning using the
+authoritative room owner, even when the GTK directory is closed.
+
+**Cross-server permissions:** the account needs a local
+`websdr.connect` or `websdr.admin` (or local admin/owner) privilege on its
+connected server. The USB-owning node must also grant that same remote
+`user@origin-site` principal `websdr.connect` or `websdr.admin` on the
+destination site resource. Signed peering does *not* import administrator
+privileges and `remote-admin` is not required for RX slices. Actual tuning
+still requires first-listener control of the joined slice room, or the
+appropriate explicitly granted destination control privilege.
+
+Client-created slice rooms are advertised as signed transient room descriptors
+and withdrawn as workers disappear. Remote listener sessions prevent
+temporary-slice cleanup while they remain joined. Link loss and PART trigger
+the ordinary room and media cleanup paths. Browsing never fetches public SDR
+directory HTTP data.
+
+Live multi-node hardware and audio testing is still required before treating
+the workflow as verified on deployed clusters.
 
 
 ## Initial worker
