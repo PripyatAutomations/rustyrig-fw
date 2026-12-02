@@ -206,6 +206,10 @@ static void freqentry_hold_cancel(GtkFreqEntry *fe) {
    }
    fe->digit_hold_index=-1;
 }
+static void freqentry_destroy(GtkWidget *widget,gpointer unused) {
+   (void)unused;
+   freqentry_hold_cancel(GTK_FREQ_ENTRY(widget));
+}
 static void freqentry_bump_digit(GtkFreqEntry *fe, int idx, int delta) {
    if (!fe || idx < 0 || idx >= fe->num_digits || !delta) {
       return;
@@ -305,6 +309,8 @@ static gboolean on_digit_key_press(GtkWidget *widget, GdkEventKey *event, gpoint
    }
    GtkFreqEntry *fe = GTK_FREQ_ENTRY(user_data);
    GtkEntry *entry = GTK_ENTRY(widget);
+   /* Keyboard input supersedes a pending mouse hold. */
+   freqentry_hold_cancel(fe);
 
    int idx = -1;
 
@@ -721,6 +727,7 @@ void gtk_freq_entry_init(GtkFreqEntry *fe) {
    fe->scroll_divider = (global_scroll_divider ? global_scroll_divider : 1.0);
    fe->editing = false;
    fe->digit_hold_index=-1;
+   g_signal_connect(fe,"destroy",G_CALLBACK(freqentry_destroy),NULL);
 
    // Allocate arrays
    fe->digits = g_new0(GtkWidget *, fe->num_digits);
