@@ -160,7 +160,6 @@ static void arm(void) {
 }
 
 bool rrclient_receiver_catalog_request(bool force) {
-   (void)force;                 /* Server refresh is governed by its shared TTL. */
    rrconn_t *connection = rrclient_active_connection();
 
    if (!connection || !connection->is_ws || !connection->authenticated) {
@@ -175,9 +174,14 @@ bool rrclient_receiver_catalog_request(bool force) {
    transfer.connection = connection;
    snprintf(transfer.token, sizeof(transfer.token), "client-%u", ++serial);
 
+   /* Only an explicit network update sends the privileged command. A list
+    * request still follows so denied operators can use the cached catalog. */
+   if (force && !send_request(connection, "refresh", 0)) {
+      reset();
+      return false;
+   }
    if (!send_request(connection, "list", 0)) {
       reset();
-
       return false;
    }
    arm();
@@ -204,7 +208,12 @@ static void received(const char *event, const char *data, rrconn_t *connection, 
       goto done;
    }
 
-   if (!strcmp(command, "status")) {
+   if (!strcmp(command, "denied")) {
+      const char *error=dict_get(d,"directory.error",
+         "Not permitted to force-refresh the server SDR directory");
+      Log(LOG_WARN,"receiver.directory","Server refused directory update: %s",error);
+      ui_print(NULL,"SDR directory: %s",error);
+   } else if (!strcmp(command, "status")) {
       /* Preserve the distinction between the server's revalidation time and the timestamp published by the upstream directory provider. */
       time_t age = (time_t) dict_get_llong(d, "directory.published-age", 0);
       time_t checked = (time_t) dict_get_llong(d, "directory.fetched", 0);
