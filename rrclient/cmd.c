@@ -301,6 +301,9 @@ client_cmd_t client_cmds[] = {
       .cmd = "object", .help_section = "Radio and discovery", .cb = cmd_object, .desc = "Resource tree; /object <rig0|rig0.A|uuid> inspects cached properties"
    },
    {
+      .cmd = "call", .help_section = "Radio and discovery", .cb = cmd_qrz, .max_args = 1, .desc = "Look up a callsign (alias of /qrz)"
+   },
+   {
       .cmd = "qrz", .help_section = "Radio and discovery", .cb = cmd_qrz, .max_args = 1, .desc = "Look up a callsign"
    },
    {

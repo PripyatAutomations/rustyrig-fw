@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Client autoload: /az or /callbook opens the A/Z callsign and grid workbench.
+// Blank A position uses configured site:coordinates/site:gridsquare.
+// Callsign data arrives on client.lookup.line whether the helper is local
+// or the selected rrserver performs the lookup.
+
+void az_calculate() {
+    char from = ui.val("az_a_location")
+    char to = ui.val("az_z_location")
+    if (to == "") {
+        ui.set("az_distance", "Enter Z Maidenhead grid or WGS-84 coordinates")
+        return
+    }
+    dict path = geo.path(from, to)
+    if (path == null) {
+        ui.set("az_distance", "Invalid A/Z position, or no station location configured")
+        return
+    }
+    char approximate = ""
+    if (path.approximate) { approximate = " (grid center estimate)" }
+    ui.set("az_distance", "Distance: " + path.distance + approximate)
+    ui.set("az_bearings", "A→Z: " + path.azimuth + "° · Z→A: " +
+           path.reverse + "°")
+    ui.set("az_locators", path.from_grid + " → " + path.to_grid)
+}
+
+void az_lookup(char side) {
+    if (state.get("az.pending") != null) {
+        ui.set("az_status", "Lookup in progress; finish it before requesting another")
+        return
+    }
+    char call = ui.val("az_a_call")
+    if (side == "z") { call = ui.val("az_z_call") }
+    if (!string.regex(call, "^[A-Za-z0-9./-]{1,32}$")) {
+        ui.set("az_status", "Enter a valid callsign (letters, digits, /, - or .)")
+        return
+    }
+    state.set("az.pending", side)
+    state.set("az.active", side)
+    state.set("az.accepting", false)
+    state.set("az.call", call)
+    state.set("az.coords", "")
+    ui.set("az_details", "")
+    ui.set("az_status", "Looking up " + call + "…")
+    if (!callsign.lookup(call)) {
+        state.set("az.pending", null)
+        state.set("az.active", null)
+        ui.set("az_status", "Unable to start lookup for " + call)
+        return
+    }
+    timer.after("az-timeout", 30000)
+}
+
+void az_create() {
+    if (state.get("az.created") != null) { return }
+    ui.panel("az_workbench", "Callsign / A-Z Distance and Bearing")
+    ui.add("az_workbench", "column", "az_body", "")
+    ui.add("az_body", "label", "az_title", "Callsign lookup and A/Z great-circle path")
+    ui.add("az_body", "row", "az_a_row", "")
+    ui.add("az_a_row", "entry", "az_a_call", "A callsign")
+    ui.add("az_a_row", "button", "az_lookup_a", "Lookup A")
+    ui.add("az_body", "entry", "az_a_location",
+           "A Maidenhead / lat,lon (blank = station)")
+    ui.add("az_body", "row", "az_z_row", "")
+    ui.add("az_z_row", "entry", "az_z_call", "Z callsign")
+    ui.add("az_z_row", "button", "az_lookup_z", "Lookup Z")
+    ui.add("az_body", "entry", "az_z_location", "Z Maidenhead / lat,lon")
+    ui.add("az_body", "row", "az_actions", "")
+    ui.add("az_actions", "button", "az_calc", "Calculate A→Z")
+    ui.add("az_actions", "button", "az_grid_a", "/grid A")
+    ui.add("az_actions", "button", "az_grid_z", "/grid Z")
+    ui.add("az_body", "label", "az_distance", "Distance: --")
+    ui.add("az_body", "label", "az_bearings", "A→Z: -- · Z→A: --")
+    ui.add("az_body", "label", "az_locators", "Locator centers: --")
+    ui.add("az_body", "label", "az_status", "Enter a callsign or two positions")
+    ui.add("az_body", "multiline", "az_details", "Lookup details")
+    ui.size("az_workbench", 560, 480)
+    state.set("az.created", true)
+}
+
+script("/az", {
+    az_create()
+    ui.show("az_workbench")
+})
+script("/callbook", {
+    az_create()
+    ui.show("az_workbench")
+})
+
+event script.init {
+    state.use("")
+    state.set("az.created", null)
+    state.set("az.pending", null)
+    state.set("az.active", null)
+    state.set("az.accepting", false)
+}
+event ui.click {
+    if (event.id == "az_lookup_a") { az_lookup("a") }
+    if (event.id == "az_lookup_z") { az_lookup("z") }
+    if (event.id == "az_calc") { az_calculate() }
+    if (event.id == "az_grid_a" || event.id == "az_grid_z") {
+        char side = "a"
+        if (event.id == "az_grid_z") { side = "z" }
+        char location = ui.val("az_a_location")
+        if (side == "z") { location = ui.val("az_z_location") }
+        if (location == "") {
+            ui.set("az_status", "Enter a grid or coordinates to use /grid")
+        } else {
+            if (callsign.grid(location)) {
+                ui.set("az_status", "/grid result will appear in chat")
+            } else {
+                ui.set("az_status", "Invalid /grid query")
+            }
+        }
+    }
+}
+event ui.change {
+    if (event.id == "az_a_location" || event.id == "az_z_location") {
+        az_calculate()
+    }
+}
+event client.lookup.line {
+    // Only collect results for a lookup started by this panel; /grid and
+    // unrelated chat lookups still print normally without changing A/Z.
+    char side = state.get("az.active")
+    if (side == null) { return }
+    if (event.status != null) {
+        if (event.callsign != null &&
+            !string.regex(event.callsign,
+                "(?i)^" + state.get("az.call") + "$")) {
+            return
+        }
+        state.set("az.accepting", true)
+        if (event.status != "ok") {
+            ui.set("az_status", "No callsign result for " + state.get("az.call"))
+        } else {
+            ui.set("az_status", "Received " + state.get("az.call"))
+        }
+    }
+    if (state.get("az.accepting") == true &&
+        event.field != null && event.value != null) {
+        char details = ui.val("az_details")
+        if (string.length(details) < 6000) {
+            char label = event.field
+            if (label == "heading") { label = "station-based lookup heading" }
+            ui.set("az_details", details + label + ": " + event.value + "\n")
+        }
+        if (event.field == "wgs-84") {
+            char coords = string.capture(event.value,
+                "^([+-]?[0-9]+([.][0-9]+)?, *[+-]?[0-9]+([.][0-9]+)?)")
+            if (coords != null && coords != "") {
+                state.set("az.coords", coords)
+                if (side == "a") { ui.set("az_a_location", coords) }
+                else { ui.set("az_z_location", coords) }
+                az_calculate()
+            }
+        }
+        if (event.field == "grid" && state.get("az.coords") == "") {
+            char grid = string.capture(event.value,
+                "^([A-Ra-r]{2}[0-9]{2}([A-Xa-x]{2}([0-9]{2})?)?)")
+            if (grid != null && grid != "") {
+                if (side == "a") { ui.set("az_a_location", grid) }
+                else { ui.set("az_z_location", grid) }
+                az_calculate()
+            }
+        }
+    }
+    if (event.done == true && state.get("az.accepting") == true) {
+        if (event.success == false) {
+            ui.set("az_status", "Local callsign helper failed; see the chat log")
+        }
+        timer.cancel("az-timeout")
+        state.set("az.pending", null)
+        state.set("az.active", null)
+        state.set("az.accepting", false)
+    }
+}
+event ui.timer {
+    if (event.id == "az-timeout" && state.get("az.pending") != null) {
+        state.set("az.pending", null)
+        state.set("az.active", null)
+        ui.set("az_status", "Lookup timed out; retry or use a grid directly")
+    }
+}

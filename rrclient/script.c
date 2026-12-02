@@ -21,6 +21,7 @@
 #include <rrclient/frontend.h>
 #include <librustyscript/runtime.h>
 #include <librustyaxe/core.h>
+#include <librustyaxe/maidenhead.h>
 #include <glib.h>
 #include <stdint.h>
 #include <math.h>
@@ -1228,6 +1229,95 @@ static rrs_value_t *native_routing_utility(rrs_vm_t *vm,int argc,
    return NULL;
 }
 
+/* Run lookup commands on the next core-loop iteration. This prevents a
+ * synchronous local helper from re-entering the same RustyScript VM while
+ * a button's ui.click handler is still executing. */
+typedef struct {
+   char query[129];
+   bool grid;
+} script_lookup_request_t;
+static gboolean script_lookup_idle(gpointer data) {
+   script_lookup_request_t *request=data;
+   char *args[]={(char *)(request->grid?"/grid":"/call"),
+                 request->query,NULL};
+   if(request->grid)cmd_grid(2,args);
+   else cmd_qrz(2,args);
+   return G_SOURCE_REMOVE;
+}
+static rrs_value_t *native_callsign_lookup(rrs_vm_t *vm,int argc,
+   const rrs_value_t *const argv[],void *user) {
+   bool grid=GPOINTER_TO_INT(user)!=0;
+   if(argc!=1 || rrs_value_type(argv[0])!=RRS_STRING) {
+      rrs_vm_raise(vm,grid?"callsign.grid(locator_or_coordinates)":
+                         "callsign.lookup(callsign)");
+      return NULL;
+   }
+   const char *value=rrs_value_string(argv[0]);
+   if(!value || !*value || strlen(value)>128 ||
+      !g_utf8_validate(value,-1,NULL) || strpbrk(value,"\r\n") ||
+      (!grid && !g_regex_match_simple("^[A-Za-z0-9./-]{1,32}$",
+                                      value,0,0))) {
+      return rrs_boolean(false);
+   }
+   script_lookup_request_t *request=g_new0(script_lookup_request_t,1);
+   if(!request)return rrs_boolean(false);
+   request->grid=grid;
+   g_strlcpy(request->query,value,sizeof(request->query));
+   GSource *source=g_idle_source_new();
+   if(!source) {
+      g_free(request);
+      return rrs_boolean(false);
+   }
+   g_source_set_priority(source,G_PRIORITY_DEFAULT_IDLE);
+   g_source_set_callback(source,script_lookup_idle,request,g_free);
+   guint attached=g_source_attach(source,rrclient_core_context());
+   g_source_unref(source);
+   return rrs_boolean(attached!=0);
+}
+/* Portable Maidenhead/WGS-84 great-circle path API for client scripts.
+ * Empty A uses the configured station position; both inputs may be grids
+ * or "latitude,longitude". The shared resolver validates both. */
+static rrs_value_t *native_geo_path(rrs_vm_t *vm,int argc,
+   const rrs_value_t *const argv[],void *unused) {
+   (void)unused;
+   if(argc!=2 || rrs_value_type(argv[0])!=RRS_STRING ||
+      rrs_value_type(argv[1])!=RRS_STRING) {
+      rrs_vm_raise(vm,"geo.path(from_grid_or_coordinates, to_grid_or_coordinates)");
+      return NULL;
+   }
+   const char *a=rrs_value_string(argv[0]);
+   const char *z=rrs_value_string(argv[1]);
+   if(!a || !z || strlen(a)>128 || strlen(z)>128)return rrs_null();
+   rr_location_t from={0},to={0};
+   bool a_ok=*a?rr_location_resolve(a,a,&from):
+      rr_location_resolve(cfg_get("site:coordinates"),
+         cfg_get("site:gridsquare"),&from);
+   if(!a_ok || !rr_location_resolve(z,z,&to))return rrs_null();
+   double distance=calculateDistance(from.latitude,from.longitude,
+      to.latitude,to.longitude);
+   double azimuth=calculateBearing(from.latitude,from.longitude,
+      to.latitude,to.longitude);
+   double reverse=calculateBearing(to.latitude,to.longitude,
+      from.latitude,from.longitude);
+   if(!isfinite(distance)||!isfinite(azimuth)||!isfinite(reverse))
+      return rrs_null();
+   rrs_value_t *out=rrs_dictionary();
+   if(!out)return NULL;
+   char temp[100];
+   snprintf(temp,sizeof(temp),"%.1f km / %.1f mi",distance,distance*0.6213711922);
+   rrs_value_t *v=rrs_string(temp);
+   rrs_dict_put(out,"distance",v);rrs_value_free(v);
+   snprintf(temp,sizeof(temp),"%.1f",azimuth);
+   v=rrs_string(temp);rrs_dict_put(out,"azimuth",v);rrs_value_free(v);
+   snprintf(temp,sizeof(temp),"%.1f",reverse);
+   v=rrs_string(temp);rrs_dict_put(out,"reverse",v);rrs_value_free(v);
+   v=rrs_string(from.locator);rrs_dict_put(out,"from_grid",v);rrs_value_free(v);
+   v=rrs_string(to.locator);rrs_dict_put(out,"to_grid",v);rrs_value_free(v);
+   v=rrs_boolean(from.approximate || to.approximate);
+   rrs_dict_put(out,"approximate",v);rrs_value_free(v);
+   return out;
+}
+
 static rrs_value_t *native_client_command(rrs_vm_t *vm,int argc,const rrs_value_t *const args[],void *unused) {
    (void)unused;
    if (argc!=1 || rrs_value_type(args[0])!=RRS_STRING) {
@@ -1625,6 +1715,9 @@ static bool register_window_api(rrs_vm_t *vm) {
       rrs_vm_register_native(vm,"routing.server.audio.refresh",native_server_audio,GINT_TO_POINTER(1)) &&
       rrs_vm_register_native(vm,"routing.server.audio.save",native_server_audio,GINT_TO_POINTER(2)) &&
       rrs_vm_register_native(vm,"routing.server.audio.default",native_server_audio,GINT_TO_POINTER(3)) &&
+      rrs_vm_register_native(vm,"callsign.lookup",native_callsign_lookup,NULL) &&
+      rrs_vm_register_native(vm,"callsign.grid",native_callsign_lookup,GINT_TO_POINTER(1)) &&
+      rrs_vm_register_native(vm,"geo.path",native_geo_path,NULL) &&
       rrs_vm_register_native(vm,"command.run",native_client_command,NULL) &&
       rrs_vm_register_native(vm,"sdr.connect_favorite",native_sdr_favorite,NULL) &&
       rrs_vm_register_native(vm,"sdr.parse",native_sdr_args,NULL) &&

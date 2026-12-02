@@ -24,6 +24,7 @@
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <librustyaxe/core.h>
+#include <librustyaxe/event-bus.h>
 #include <librustyui/tui.h>
 #include <librrprotocol/rrprotocol.h>
 #include <rrclient/connman.h>
@@ -309,14 +310,17 @@ static bool run_local_lookup(const char *program, const char *config, const char
       }
    }
    fclose(output);
-
-   int status = 0;
-
-   if (waitpid(child, &status, 0) < 0) {
-      return false;
+   int status=0;
+   bool success=waitpid(child,&status,0)>=0 &&
+      WIFEXITED(status) && WEXITSTATUS(status)==0;
+   dict *completed=dict_new();
+   if(completed) {
+      dict_add_bool(completed,"done",true);
+      dict_add_bool(completed,"success",success);
+      event_emit_dict("client.lookup.line",NULL,completed);
+      dict_free(completed);
    }
-
-   return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+   return success;
 }
 
 bool cmd_qrz(int argc, char **args) {
@@ -431,6 +435,43 @@ bool cmd_grid(int argc, char **args) {
 void rrclient_print_callsign_line(const char *line) {
    if (!line || !*line) {
       return;
+   }
+
+   /* One toolkit-independent event per rendered line. This is shared by
+    * server and local helper replies, so scripts do not scrape chat text
+    * or depend on where lookup credentials are configured. */
+   dict *result=dict_new();
+   if(result) {
+      dict_add(result,"text",line);
+      if(!strncmp(line,"200 OK ",7) || !strncmp(line,"404 NOT FOUND ",14)) {
+         const char *call=!strncmp(line,"200 OK ",7)?line+7:line+14;
+         size_t length=strcspn(call," \t\r\n");
+         if(length && length<=32) {
+            char name[33];
+            memcpy(name,call,length);name[length]=0;
+            dict_add(result,"callsign",name);
+         }
+         dict_add(result,"status",!strncmp(line,"200 OK ",7)?"ok":"not-found");
+      } else {
+         const char *colon=strchr(line,':');
+         if(colon && colon>line && colon-line<64) {
+            char name[64];
+            memcpy(name,line,(size_t)(colon-line));
+            name[colon-line]=0;
+            char *lower=g_ascii_strdown(name,-1);
+            if(lower) {
+               dict_add(result,"field",lower);
+               char *trimmed=g_strdup(colon+1);
+               if(trimmed) {
+                  dict_add(result,"value",g_strstrip(trimmed));
+                  g_free(trimmed);
+               }
+               g_free(lower);
+            }
+         }
+      }
+      event_emit_dict("client.lookup.line",NULL,result);
+      dict_free(result);
    }
 
    /* The helper emits a compact, line-oriented response. Keep the protocol header recognizable, and align the field labels without parsing or discarding any
