@@ -29,6 +29,11 @@ void rrserver_sdr_local_poll(void);
 void rrserver_sdr_local_fini(void);
 bool rrserver_sdr_local_configure(const struct rr_server_sdr_config *config,
    char *error, unsigned error_length);
+/* Allocate a fresh, non-disruptive slice for a discovered USB serial. Reuse
+ * the physical owner's hardware center and return its dedicated media room. */
+bool rrserver_sdr_local_request_slice(const char *serial, uint32_t frequency,
+   const char *mode, char *slice, unsigned slice_size,
+   char *error, unsigned error_length);
 /* Live frequency/mode update. The USB center never changes and no other
  * slice or RX media UUID is affected. Changes are acknowledged by rrsdr. */
 bool rrserver_sdr_local_slice_state(const char *name,
