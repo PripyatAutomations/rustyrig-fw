@@ -161,5 +161,6 @@ uninstall:
 	rm -f "$(DESTDIR)$(PREFIX)/lib/rustyrig/rrhashpass"
 	rm -f "$(DESTDIR)$(PREFIX)/share/icons/hicolor/48x48/apps/rustyrig.png"
 	rm -f "$(DESTDIR)$(PREFIX)/share/applications/rustyrig-client.desktop"
+	rm -f "$(DESTDIR)$(PREFIX)/share/applications/rustyrig-rrr.desktop"
 	rm -f "$(DESTDIR)$(DATADIR)/sql/sqlite.master.sql" "$(DESTDIR)$(DATADIR)/sql/sqlite.master.preload.sql" "$(DESTDIR)$(DATADIR)/sql/sqlite.client.sql"
 	@echo "Removed RustyRig-owned installed files; retained configs, state and web data."
