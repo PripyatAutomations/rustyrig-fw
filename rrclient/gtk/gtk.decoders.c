@@ -476,6 +476,11 @@ static void decode_wefax_line(decode_tab_t *tab,const char *payload) {
                guchar grey=raw[(size_t)x*width/w];
                dst[x*channels]=dst[x*channels+1]=dst[x*channels+2]=grey;
             }
+            /* Notify GtkImage that the pixbuf pixels changed: queue_draw
+             * alone can reuse its cached icon surface on some GTK themes. */
+            g_object_ref(pix);
+            gtk_image_set_from_pixbuf(GTK_IMAGE(tab->wefax_image),pix);
+            g_object_unref(pix);
             gtk_widget_queue_draw(tab->wefax_image);
          }
       }
