@@ -57,15 +57,19 @@ bool rr_channel_preset_import(const char *filename,bool replace,char **error) {
       if(error)*error=g_strdup(read_error?read_error->message:"Unable to read file");
       g_clear_error(&read_error);return false;
    }
-   if(len>4*1024*1024 || memchr(data,0,len)) {
+   if(len>4*1024*1024 || memchr(data,0,len) ||
+      !g_utf8_validate(data,(gssize)len,NULL)) {
       set_error(error,"Invalid or oversized channel JSON");g_free(data);return false;
    }
    struct json_tokener *parser=json_tokener_new();
    struct json_object *root=json_tokener_parse_ex(parser,data,(int)len);
    enum json_tokener_error parse_error=json_tokener_get_error(parser);
    size_t consumed=json_tokener_get_parse_end(parser);
+   bool trailing=false;
+   for(size_t i=consumed;i<len;i++)
+      if(!g_ascii_isspace(data[i])) {trailing=true;break;}
    json_tokener_free(parser);g_free(data);
-   if(parse_error!=json_tokener_success || !root) {
+   if(parse_error!=json_tokener_success || !root || trailing) {
       if(root)json_object_put(root);
       set_error(error,"Malformed channel JSON");return false;
    }
