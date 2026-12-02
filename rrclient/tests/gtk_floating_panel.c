@@ -155,6 +155,17 @@ int main(int argc, char **argv) {
    rr_floating_panel_show(compact);
    drain_events();
    g_assert_false(compact->resizable);
+   g_assert_true(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(compact->menu_shrinkwrap)));
+   /* The same popover setting is available on ordinary floating panels,
+    * and leaving shrinkwrap must restore resize handles and manual sizing. */
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(compact->menu_shrinkwrap),FALSE);
+   drain_events();
+   g_assert_true(compact->resizable);
+   g_assert_false(compact->content_sized);
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(compact->menu_shrinkwrap),TRUE);
+   drain_events();
+   g_assert_true(compact->content_sized);
+   g_assert_false(compact->resizable);
    gint natural_width = gtk_widget_get_allocated_width(compact->frame);
    gint natural_height = gtk_widget_get_allocated_height(compact->frame);
    compact->zoom = 25;
