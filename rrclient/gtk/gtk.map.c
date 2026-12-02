@@ -114,7 +114,8 @@ static void draw_places(MapView *v,cairo_t *cr,int w,int h,int index) {
    if(!v->enabled[index] || !v->data[index])return;
    char sql[180];
    g_snprintf(sql,sizeof(sql),
-      "SELECT name,AsBinary(geometry) FROM ne%d_places LIMIT 1500",index?50:110);
+      "SELECT name,AsBinary(geometry) FROM ne%d_places "
+      "ORDER BY scalerank LIMIT 1500",index?50:110);
    sqlite3_stmt *q=NULL;
    if(sqlite3_prepare_v2(v->data[index],sql,-1,&q,NULL)!=SQLITE_OK)return;
    cairo_set_source_rgba(cr,.16,.20,.19,.83);
@@ -310,6 +311,7 @@ void rr_gtk_map_add_page(GtkNotebook *book) {
 void rr_gtk_map_shutdown(void) {
    MapView *v=&map_view;
    if(v->token)event_off_token(v->token);
+   if(v->page)gtk_widget_destroy(v->page);
    for(unsigned i=0;i<2;i++)if(v->data[i])sqlite3_close(v->data[i]);
    rr_map_store_close(&v->store);
    memset(v,0,sizeof(*v));
