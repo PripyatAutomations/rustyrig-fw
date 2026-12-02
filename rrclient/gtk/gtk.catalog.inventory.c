@@ -145,6 +145,8 @@ void resource_row(const char *event, const char *text, rrconn_t *connection, voi
          resource_domain_assign(branch, NULL);
       }
       resource_domain_rebuild(branch->domain);
+      /* Notify cached SDR consumers without triggering any upstream fetch. */
+      event_emit("client.resources.inventory-updated",NULL,NULL);
       resource_schedule_restore_scroll();
       gtk_label_set_text(GTK_LABEL(browser->status), "All available resources are shown. Select a resource to manage your connection.");
    } else if (branch->pending_inventory && !strcmp(cmd, "inventory-entry")) {
