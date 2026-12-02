@@ -1145,10 +1145,12 @@ static gboolean audio_sdr_position(guint modem_index,unsigned part,
    *y=800.+order*170.;
    return TRUE;
 }
-static gboolean audio_sdr_frequency_link_edit(
+static gboolean audio_sdr_control_link_edit(
    guint from,guint from_pin,guint to,guint to_pin,gboolean enable) {
    if(!audio_editable || !audio_loaded || !audio_document ||
-      !audio_rigs || !audio_modems || from_pin!=4 || to_pin!=1) {
+      !audio_rigs || !audio_modems ||
+      !((from_pin==4 && to_pin==1) ||
+        (from_pin==5 && to_pin==2))) {
       return FALSE;
    }
    const guint fixed=audio_rigs->len*SB_COUNT;
@@ -1164,11 +1166,10 @@ static gboolean audio_sdr_frequency_link_edit(
    rr_audio_route_sdr_t *slice=rr_audio_route_document_sdr(
       audio_document,sdr->name,TRUE);
    if(!slice) { return FALSE; }
-   if(!enable && strcmp(slice->frequency_source_rig,rig->id)) {
-      return FALSE;
-   }
-   g_strlcpy(slice->frequency_source_rig,
-             enable?rig->id:"",sizeof(slice->frequency_source_rig));
+   char *source=from_pin==4?slice->frequency_source_rig:
+      slice->mode_source_rig;
+   if(!enable && strcmp(source,rig->id)) { return FALSE; }
+   g_strlcpy(source,enable?rig->id:"",64);
    audio_dirty=TRUE;
    gtk_widget_queue_draw(audio_canvas);
    return TRUE;
@@ -1472,7 +1473,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
    v->ids=g_new0(gchar *,MAX(v->count,1u));
    v->details=g_new0(gchar *,MAX(v->count,1u));
    v->edges=g_new0(rr_gtk_graph_edge_t,
-                   MAX(rigs*18u+modems*4u+sdrs*3u+
+                   MAX(rigs*18u+modems*5u+sdrs*3u+
                        (audio_document?audio_document->sink_edge_count:0),1u));
    static const guint topology[][2]={
       {SB_CAPTURE,SB_RX_HQ},{SB_RX_HQ,SB_RX_SRC},
@@ -1739,6 +1740,10 @@ static void server_audio_view_build(server_audio_view_t *v) {
             .name="FREQ_IN",.signal=RR_GTK_GRAPH_SIGNAL_NUMBER,
             .output=FALSE,.x=0.,.y=78.
          };
+         pins[2]=(rr_gtk_graph_port_t){
+            .name="MODE_IN",.signal=RR_GTK_GRAPH_SIGNAL_NUMBER,
+            .output=FALSE,.x=0.,.y=100.
+         };
       } else {
          pins[0]=(rr_gtk_graph_port_t){
             .name="PCM_IN",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
@@ -1757,7 +1762,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
          .io=modem->is_sdr?RR_GTK_GRAPH_IO_SOURCE:RR_GTK_GRAPH_IO_BOTH,
          .fwdsp=!modem->is_sdr,
          .hidden=!known,.stale=!modem->online,
-         .ports=pins,.port_count=2u
+          .ports=pins,.port_count=modem->is_sdr?3u:2u
       };
       if(!known || (!modem->online && !modem->is_sdr)) { continue; }
       /* The per-slice network path has no connection to a rig's RX or TX
@@ -1766,17 +1771,24 @@ static void server_audio_view_build(server_audio_view_t *v) {
          const rr_audio_route_sdr_t *slice=audio_document?
             rr_audio_route_document_sdr(
                audio_document,modem->name,FALSE):NULL;
-         if(slice && slice->frequency_source_rig[0]) {
-            for(guint r=0;r<rigs;r++) {
-               const rr_server_audio_rig_view_t *source=
-                  g_ptr_array_index(audio_rigs,r);
-               if(!strcmp(source->id,slice->frequency_source_rig)) {
-                  v->edges[v->edge_count++]=(rr_gtk_graph_edge_t){
-                     .from=r*SB_COUNT+SB_RIG,.to=n,
-                     .kind=RR_GTK_GRAPH_CONTROL,.exact_ports=TRUE,
-                     .from_port=4,.to_port=1
-                  };
-                  break;
+         if(slice) {
+            const char *const sources[2]={
+               slice->frequency_source_rig,slice->mode_source_rig
+            };
+            for(guint pin=0;pin<2;pin++) {
+               if(!sources[pin][0]) { continue; }
+               for(guint r=0;r<rigs;r++) {
+                  const rr_server_audio_rig_view_t *source=
+                     g_ptr_array_index(audio_rigs,r);
+                  if(!strcmp(source->id,sources[pin])) {
+                     v->edges[v->edge_count++]=(rr_gtk_graph_edge_t){
+                        .from=r*SB_COUNT+SB_RIG,.to=n,
+                        .kind=RR_GTK_GRAPH_CONTROL,.exact_ports=TRUE,
+                        .from_port=(guint16)(4+pin),
+                        .to_port=(guint16)(1+pin)
+                     };
+                     break;
+                  }
                }
             }
          }
@@ -2835,7 +2847,7 @@ static gboolean audio_wire_disconnect(const server_audio_view_t *v,
       return FALSE;
    }
    const rr_gtk_graph_edge_t *edge=&v->edges[index];
-   if(edge->exact_ports && audio_sdr_frequency_link_edit(
+   if(edge->exact_ports && audio_sdr_control_link_edit(
       edge->from,edge->from_port,edge->to,edge->to_port,FALSE)) {
       return TRUE;
    }
