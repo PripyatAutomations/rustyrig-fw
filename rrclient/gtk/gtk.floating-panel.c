@@ -2786,10 +2786,35 @@ static void panel_dock_drop_at(RRFloatPanel *p, RRChatDocks *d, gint edge,
          sy += gtk_widget_get_allocated_height(d->line[edge]);
       }
    }
-   p->dock_x = MAX(0, root_x - ox - sx - p->grab_x);
-   p->dock_y = MAX(0, root_y - oy - sy - p->grab_y);
+   /* Pointer coordinates refer to the visible dock viewport. Account for
+    * its scroll position, but never drop the header outside the viewport:
+    * GtkFixed otherwise expands its scrollable surface and the title/bar
+    * can disappear above a top dock after dropping. */
+   GtkWidget *scroll=g_object_get_data(G_OBJECT(slot),"rr-section-scroll");
+   GtkAdjustment *hadj=GTK_IS_SCROLLED_WINDOW(scroll)?
+      gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(scroll)):NULL;
+   GtkAdjustment *vadj=GTK_IS_SCROLLED_WINDOW(scroll)?
+      gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroll)):NULL;
+   gint visible_w=GTK_IS_WIDGET(scroll)?gtk_widget_get_allocated_width(scroll):0;
+   gint visible_h=GTK_IS_WIDGET(scroll)?gtk_widget_get_allocated_height(scroll):0;
+   gint local_x=root_x-ox-sx-p->grab_x;
+   gint local_y=root_y-oy-sy-p->grab_y;
+   p->dock_x=MAX(0,local_x+(hadj?(gint)gtk_adjustment_get_value(hadj):0));
+   p->dock_y=MAX(0,local_y+(vadj?(gint)gtk_adjustment_get_value(vadj):0));
+   if(visible_w>100)p->dock_x=MIN(p->dock_x,
+      (gint)(hadj?gtk_adjustment_get_value(hadj):0)+visible_w-100);
+   if(visible_h>60)p->dock_y=MIN(p->dock_y,
+      (gint)(vadj?gtk_adjustment_get_value(vadj):0)+visible_h-60);
    p->dock_drop_positioned = TRUE;
    panel_dock_attach_slot(p, d, edge, slot);
+   /* When the dock is expanded for the first time, GTK can retain a
+    * scrolled offset from its prior child. Reveal the dropped header. */
+   if(GTK_IS_SCROLLED_WINDOW(scroll)) {
+      GtkAdjustment *v=gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroll));
+      GtkAdjustment *h=gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(scroll));
+      if(v)gtk_adjustment_clamp_page(v,p->dock_y,p->dock_y+60);
+      if(h)gtk_adjustment_clamp_page(h,p->dock_x,p->dock_x+100);
+   }
    char *key = panel_section_key(p, d, edge);
    char *value = g_strdup_printf("%u", GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(slot), "rr-section-id")) - 1);
    rrclient_database_setting_defer(key, value);
