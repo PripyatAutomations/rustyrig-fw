@@ -2178,7 +2178,9 @@ static bool patch_mouse(tui_window_t *w,int row,int col,int button,int action,un
       }
       patch_pos_t *p=&patch_pos[i];g_strlcpy(patch_selected,p->id,sizeof(patch_selected));
       if (mods&(TERMKEY_KEYMOD_SHIFT|TERMKEY_KEYMOD_CTRL)) {
-         p->selected=!p->selected;
+         /* Same selection policy as GTK: Shift adds, Ctrl toggles. */
+         if(mods&TERMKEY_KEYMOD_CTRL)p->selected=!p->selected;
+         else p->selected=true;
          patch_drag=-1;
          patch_notice("Group selection: drag a selected block to move all.");
          return true;
