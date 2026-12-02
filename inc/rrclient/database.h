@@ -61,7 +61,7 @@ void rrclient_database_proxy_foreach(void (*cb) (const char *, const char *, voi
 typedef struct {
    int x, y, width, height;
    int zoom, opacity;           /* opacity percentage, 30..100 */
-   bool rolled, minimized, pinned;
+   bool rolled, minimized, pinned, hidden; /* explicit user hide, not temporary visibility */
 } rrclient_window_state_t;
 /* Session-count expiration: untouched records are pruned after five runs. */
 /* Named RX graph route presets; callers retain ownership of their strings. */
