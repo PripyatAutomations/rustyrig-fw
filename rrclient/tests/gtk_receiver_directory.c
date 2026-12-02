@@ -54,6 +54,10 @@ bool rrclient_room_request_join_on_server(const char *profile,
    const char *room) {
    (void)profile;(void)room;return false;
 }
+bool rrclient_room_request_part_on_server(const char *profile,
+   const char *room) {
+   (void)profile;(void)room;return false;
+}
 rrconn_t *rrclient_active_connection(void) { return NULL; }
 const char *rrclient_connection_name(const rrconn_t *connection) { (void)connection; return NULL; }
 int rrclient_connection_state(const char *profile) { (void)profile; return 0; }
