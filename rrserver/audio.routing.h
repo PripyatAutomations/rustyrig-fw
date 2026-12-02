@@ -42,6 +42,8 @@ bool rrserver_audio_routing_sdr_edge(const char *slice,unsigned edge);
 /* Returns the explicitly wired rig UUID, or false if unconnected. */
 bool rrserver_audio_routing_sdr_frequency_source(const char *slice,
    char *uuid,size_t capacity);
+bool rrserver_audio_routing_sdr_mode_source(const char *slice,
+   char *uuid,size_t capacity);
 
 /* Return a configured physical device override, if present. No pointer
  * into mutable graph state escapes the routing lock. */
