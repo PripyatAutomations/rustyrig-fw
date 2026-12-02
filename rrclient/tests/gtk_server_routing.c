@@ -1209,12 +1209,13 @@ int main(void) {
    audio_reply("node-a","4",TRUE,TRUE,TRUE);
    assert(!audio_loaded);
    audio_fetch(NULL,NULL);
-   assert(requests==3 && !strcmp(last_profile,"node-b"));
+   assert(requests==before_draft+2 &&
+          !strcmp(last_profile,"node-b"));
    audio_reply("node-b","5",FALSE,FALSE,TRUE);
    assert(audio_loaded && !audio_editable);
    assert(!gtk_widget_get_sensitive(audio_save_button));
    audio_save(NULL,NULL);
-   assert(requests==3);
+   assert(requests==before_draft+2);
    /* The same GTK VFO digits used for rig CAT now send a slice-scoped SDR
     * tune request, retaining the selected server and hardware bounds. */
    rr_server_sdr_vfo_t remote_vfo={0};
@@ -1228,7 +1229,8 @@ int main(void) {
                              "NFM","NFM");
    gtk_combo_box_set_active_id(GTK_COMBO_BOX(remote_vfo.mode_combo),"NFM");
    assert(audio_sdr_vfo_tune(145800000,&remote_vfo));
-   assert(requests==4 && !strcmp(last_action,"sdr-tune") &&
+   assert(requests==before_draft+3 &&
+          !strcmp(last_action,"sdr-tune") &&
           !strcmp(last_profile,"node-a"));
    GKeyFile *tune_payload=g_key_file_new();
    assert(g_key_file_load_from_data(tune_payload,last_tail,-1,
@@ -1244,7 +1246,7 @@ int main(void) {
    g_free(tuned_name);g_free(tuned_mode);
    g_key_file_unref(tune_payload);
    assert(!audio_sdr_vfo_tune(148000000,&remote_vfo));
-   assert(requests==4);
+   assert(requests==before_draft+3);
    gtk_widget_destroy(remote_vfo.mode_combo);
    cairo_destroy(cr);
    cairo_surface_destroy(surface);
