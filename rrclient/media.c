@@ -1002,7 +1002,8 @@ static void media_try_autosubscribe(rrconn_t *cptr, struct rr_client_media_chan 
    // PARITY: rustyrig-www/js/webui.media.js mediaTryAutosubscribe.
    // Auto audio follows the selected joined rig room; site chat has no media.
    if (kp->subsystem != RR_BINFRAME_SUBSYS_AUDIO ||
-      (kp->vfo != RR_BINFRAME_VFO_NA && kp->vfo != (uint8_t) (vfo_state_get_active() - 'A')) ||
+      (!kp->sdr_name[0] && kp->vfo != RR_BINFRAME_VFO_NA &&
+       kp->vfo != (uint8_t) (vfo_state_get_active() - 'A')) ||
       (kp->room[0] && (!kp->joined || strcasecmp(kp->room, media_room)))) {
       return;
    }
@@ -1015,7 +1016,10 @@ static void media_try_autosubscribe(rrconn_t *cptr, struct rr_client_media_chan 
          if (other != kp && other->uuid[0] && other->subscribed &&
             other->subsystem == kp->subsystem &&
             other->direction == kp->direction && other->vfo == kp->vfo &&
-            other->rig == kp->rig && !strcmp(other->rig_uuid, kp->rig_uuid) && !strcmp(other->vfo_uuid, kp->vfo_uuid)) {
+            other->rig == kp->rig &&
+            !strcmp(other->sdr_name,kp->sdr_name) &&
+            !strcmp(other->rig_uuid, kp->rig_uuid) &&
+            !strcmp(other->vfo_uuid, kp->vfo_uuid)) {
             return;
          }
       }
