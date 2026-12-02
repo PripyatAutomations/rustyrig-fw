@@ -1771,7 +1771,7 @@ static gboolean panel_place_initial(RRFloatPanel *p) {
    int min_x, min_y, max_x, max_y;
    panel_bounds(p, panel_width, panel_height, &min_x, &min_y, &max_x, &max_y);
 
-   if (p->initial_centered && !p->loaded_state) {
+   if (p->initial_centered && (!p->loaded_state || p->modal)) {
       int x = CLAMP((overlay_width - panel_width) / 2, min_x, max_x);
       int y = CLAMP((overlay_height - panel_height) / 2, min_y, max_y);
       gtk_widget_set_margin_start(p->frame, x);
@@ -3304,7 +3304,9 @@ RRFloatPanel *rr_floating_panel_new(GtkOverlay *overlay, GtkNotebook *tabs, cons
       0
    };
 
-   if (rrclient_database_window_load(id, &stored)) {
+   /* Ephemeral connecting dialogs must not inherit previous sign-on geometry,
+    * minimized/hidden state or zoom from a reused sequential panel ID. */
+   if (!g_str_has_prefix(id,"connecting-") && rrclient_database_window_load(id, &stored)) {
       /* A saved location is always authoritative, including (12,12). Automatic non-overlap placement is only for unsaved panels. */
       p->loaded_state = TRUE;
       p->saved_width = CLAMP(stored.width, 0, 8192);
@@ -3836,7 +3838,7 @@ void rr_floating_panel_set_initial_centered(RRFloatPanel *p, gboolean centered) 
    if (!p) {
       return;
    }
-   p->initial_centered = centered && !p->loaded_state;
+   p->initial_centered = centered && (!p->loaded_state || p->modal);
    p->initial_positioned = FALSE;
    p->initial_center_pending = p->initial_centered;
 }
@@ -3921,6 +3923,8 @@ void rr_floating_panel_show(RRFloatPanel *p) {
    }
    panel_raise(p);
    if(p->modal) {
+      gtk_widget_set_can_focus(p->frame,TRUE);
+      gtk_widget_grab_focus(p->frame);
       gtk_widget_set_no_show_all(p->scrim,FALSE);
       gtk_widget_show(p->scrim);
       gtk_overlay_reorder_overlay(p->overlay,p->scrim,-1);
