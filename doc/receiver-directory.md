@@ -180,11 +180,12 @@ catalog, grouped under Cluster SDRs with their receiving server, model and USB
 serial. These rows represent physical hardware, not yet a tuned receive stream.
 Click **Request Slice…** (or drop hardware onto Connected SDRs) to request an
 independent `sdrN.sliceN` receiver, specifying frequency and AM/NFM; or
-choose **Listen to an existing slice** to reuse the first configured slice for
-that dongle and share its VFO. The authenticated owning rrserver enforces
+choose **Listen to an existing slice** to select a configured slice from the
+owning server, displaying its frequency/mode, and share its VFO. The authenticated owning rrserver enforces
 `websdr.connect`, `websdr.admin`, owner or admin rights. When accepted, its
 dedicated RX media channel has an authoritative `#sdr-XXXXXXXX` listening
-room; rrclient requests JOIN on the owning connection. The client displays
+room; rrclient requests JOIN through the selected connected server (directly
+or across authenticated mesh relays). The client displays
 the hardware in Connected SDRs once the room is joined, with **Disconnect**
 (PART) and **Tune Slice…** actions. For shared slices, the longest-present
 listener owns tuning, and the server accepts changes only within the shared
@@ -194,9 +195,12 @@ owner while sibling slices remain. Existing slices are not deleted when a
 listener leaves. Room joining, filtering, and rebuilding this tree never
 trigger a public SDR-directory network fetch.
 
-A linked-node catalog entry may be visible through a relay even when its
-USB-owning node is not directly connected; request-slice currently requires
-a direct authenticated connection to that owning rrserver.
+A linked-node SDR catalog entry can be requested via an intermediate
+connected rrserver: the signed service parent identifies the USB owner and
+only that node performs slice allocation. The originating user needs locally
+a `websdr.connect` privilege (or higher) and an explicit matching
+`user@site` RX grant on the owner. The signed SDR room is then JOINed and
+its RX media is subscribed through the existing linked-server relay path.
 
 Connected SDRs and Favorites remain visible even when empty; any other group
 with no matching children is hidden. Drag a receiver onto **Favorites** to
@@ -280,8 +284,8 @@ Manual / Local, Cluster and Other. The graphical TUI opens the same
 multi-select with **D**. The setting is preserved in
 `~/.config/rustyrig/receiver-directories.ini`. Hiding a source only changes
 visibility: favorites, marks and cached receivers are never deleted by a
-checkbox. The Cluster category is reserved for upcoming receiver sharing
-through other RustyRig nodes; checking it does not yet publish RTL-SDRs.
+checkbox. Cluster hardware discovery is sourced from the signed resource catalog;
+checking it only changes which discovered SDRs are visible.
 
 Receiver names are explicitly prefixed with the platform, such as
 `[KiwiSDR] Station A` and `[OpenWebRX] Station B`, in GTK, TUI and
