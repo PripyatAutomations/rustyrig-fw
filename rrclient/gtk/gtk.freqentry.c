@@ -52,7 +52,15 @@ struct _GtkFreqEntry {
    int last_focused_idx;
    double scroll_accum_y;
    double scroll_accum_x;
+   GtkFreqTuneFunc tune_callback;
+   void *tune_user;
 };
+void gtk_freq_entry_set_tune_callback(GtkFreqEntry *fe,
+                                      GtkFreqTuneFunc fn,void *user) {
+   if(!fe) { return; }
+   fe->tune_callback=fn;
+   fe->tune_user=user;
+}
 
 G_DEFINE_TYPE(GtkFreqEntry, gtk_freq_entry, GTK_TYPE_BOX)
 enum {
@@ -397,7 +405,9 @@ static void freqentry_finalize(GtkFreqEntry *fe) {
       bool local_only = bound_local || local_room;
       bool sent = false;
 
-      if (local_only) {
+      if (fe->tune_callback) {
+         sent=fe->tune_callback(freq,fe->tune_user);
+      } else if (local_only) {
          sent = rrclient_local_bridge_request_tune(RR_LOCAL_TUNE_FREQUENCY, 0, freq, NULL);
       } else {
          sent = ws_send_freq_cmd_in_room(rrclient_active_connection(), vfo, freq, room);
