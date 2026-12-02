@@ -69,6 +69,11 @@
     "description": "Read the tuned frequency",
     "scope": "resource"
   },
+  "kiwi.dir.refresh": {
+    "label": "Refresh SDR directory",
+    "description": "Force an upstream SDR directory update on the connected server",
+    "scope": "resource"
+  },
   "media.source": {
     "label": "Publish media",
     "description": "Provide audio or other media sources",
