@@ -1415,7 +1415,6 @@ static void admin_sdr_configure(rrconn_t *client,dict *request) {
                                              G_KEY_FILE_NONE,NULL);
    gchar *name=valid?g_key_file_get_string(file,"sdr","name",NULL):NULL;
    gchar *serial=valid?g_key_file_get_string(file,"sdr","serial",NULL):NULL;
-   gchar *rig_alias=valid?g_key_file_get_string(file,"sdr","rig_alias",NULL):NULL;
    gchar *center=valid?g_key_file_get_string(file,"sdr","center_hz",NULL):NULL;
    gchar *tune=valid?g_key_file_get_string(file,"sdr","tune_hz",NULL):NULL;
    gchar *mode=valid?g_key_file_get_string(file,"sdr","mode",NULL):NULL;
@@ -1425,7 +1424,6 @@ static void admin_sdr_configure(rrconn_t *client,dict *request) {
    long long hz=0,tuned=0,correction=0,amplification=0;
    valid=valid && name && strlen(name)<sizeof(c.name) &&
       serial && strlen(serial)<sizeof(c.serial) &&
-      rig_alias && strlen(rig_alias)<sizeof(c.rig_alias) &&
       mode && strlen(mode)<sizeof(c.mode) &&
       admin_sdr_number(center,1000000,UINT32_MAX-1000000u,&hz) &&
       admin_sdr_number(tune,1000000,UINT32_MAX,&tuned) &&
@@ -1434,7 +1432,6 @@ static void admin_sdr_configure(rrconn_t *client,dict *request) {
    if(valid) {
       g_strlcpy(c.name,name,sizeof(c.name));
       g_strlcpy(c.serial,serial,sizeof(c.serial));
-      g_strlcpy(c.rig_alias,rig_alias,sizeof(c.rig_alias));
       g_strlcpy(c.mode,mode,sizeof(c.mode));
       c.center_hz=(uint32_t)hz;
       c.tune_hz=(uint32_t)tuned;
@@ -1459,7 +1456,7 @@ static void admin_sdr_configure(rrconn_t *client,dict *request) {
    } else {
       ws_send_error(client,"Invalid SDR alias, USB serial, frequency or gain");
    }
-   g_free(name);g_free(serial);g_free(rig_alias);
+   g_free(name);g_free(serial);
    g_free(center);g_free(tune);g_free(mode);g_free(ppm);g_free(gain);
    g_key_file_unref(file);
 }
@@ -2015,7 +2012,7 @@ typedef struct {
 static bool admin_sdr_pcm_describe(const struct rr_server_sdr_config *config,
                                   bool online,bool connected,void *userdata) {
    rr_server_audio_modem_catalog_t *ctx=userdata;
-   if(!ctx || g_strcmp0(ctx->rig_alias,config->rig_alias)) { return false; }
+   if(!ctx) { return false; }
    char name[96],block_id[128];
    g_snprintf(name,sizeof(name),"%s.slice0",config->name);
    g_snprintf(block_id,sizeof(block_id),"%s.slice0",config->name);
@@ -2023,7 +2020,7 @@ static bool admin_sdr_pcm_describe(const struct rr_server_sdr_config *config,
    if(!row) { return true; }
    dict_add(row,"id",block_id);
    dict_add(row,"name",name);
-   dict_add(row,"rig_uuid",ctx->rig_id);
+   dict_add(row,"rig_uuid","");
    dict_add(row,"kind","sdr-source");
    dict_add(row,"online",online?"true":"false");
    dict_add(row,"pcm_output_available",connected?"true":"false");
@@ -2151,7 +2148,6 @@ static bool rr_server_audio_rig_describe(rr_server_rig_t *radio,void *userdata) 
       .client=ctx->client,.rig_id=id,.rig_alias=alias
    };
    rrserver_serial_modem_pcm_foreach(rr_server_audio_modem_describe,&modems);
-   rrserver_sdr_local_foreach(admin_sdr_pcm_describe,&modems);
    /* The same unbounded device-selection inventory as rrclient.
     * Distinguish selected devices from live endpoints: at present only
     * the per-rig primary device workers are attached to the server HQ
