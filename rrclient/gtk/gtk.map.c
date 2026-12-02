@@ -8,6 +8,7 @@
 #include <rrclient/database.h>
 #include <rrclient/vfo.snapshot.h>
 #include <librustyaxe/core.h>
+#include <librrprotocol/rrprotocol.h>
 #include <librustyaxe/event-bus.h>
 #include <cairo.h>
 #include <glib.h>
@@ -403,8 +404,8 @@ static void station_setup_dialog(gboolean first_run) {
    gtk_grid_set_row_spacing(GTK_GRID(form),9);
    gtk_grid_set_column_spacing(GTK_GRID(form),10);
    GtkWidget *intro=gtk_label_new(
-      "Enter your callsign, or N0CALL if you have none.\\n"
-      "Leave the grid square blank for mobile operation: the map will follow\\n"
+      "Enter your callsign, or N0CALL if you have none.\n"
+      "Leave the grid square blank for mobile operation: the map will follow\n"
       "the active rig's reported location when available.");
    gtk_label_set_xalign(GTK_LABEL(intro),0);
    gtk_grid_attach(GTK_GRID(form),intro,0,0,2,1);
@@ -494,6 +495,13 @@ void rr_gtk_map_init(void) {
    v->aging_tick=g_timeout_add_seconds(60,age_redraw,NULL);
    map_station_reload(v);
 }
+static void map_panel_destroyed(GtkWidget *widget,gpointer unused) {
+   (void)widget;(void)unused;
+   map_view.panel=NULL;
+   map_view.page=NULL;
+   map_view.canvas=NULL;
+   map_view.dragging=FALSE;
+}
 void rr_gtk_map_show(void) {
    MapView *v=&map_view;
    rr_gtk_map_init();
@@ -508,6 +516,8 @@ void rr_gtk_map_show(void) {
    v->panel=rr_floating_panel_new(GTK_OVERLAY(root),
       GTK_NOTEBOOK(main_notebook),"offline-map","Map / Decoder Spots");
    if(!v->panel)return;
+   g_signal_connect(rr_floating_panel_widget(v->panel),"destroy",
+      G_CALLBACK(map_panel_destroyed),NULL);
    rr_floating_panel_set_default_dimensions(v->panel,900,560);
    rr_floating_panel_cap_restored_size(v->panel,85);
    v->page=gtk_box_new(GTK_ORIENTATION_VERTICAL,2);
