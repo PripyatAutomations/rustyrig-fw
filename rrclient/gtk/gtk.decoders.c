@@ -29,9 +29,9 @@ typedef struct {
    unsigned wefax_width, wefax_height;
    GdkPixbuf *wefax_pix;
 } decode_tab_t;
-#define RR_DECODER_TABS (RR_LOCAL_MODEM_MAX * 2)
+#define RR_DECODER_TABS (RR_LOCAL_MODEM_MAX + RR_REMOTE_MODEM_SLOTS)
 static decode_tab_t decode_tabs[RR_DECODER_TABS];
-static rr_event_token_t decode_token, decode_snapshot_token;
+static rr_event_token_t decode_token, decode_snapshot_token, decode_reset_token;
 static char decode_highlight_call[32];
 
 static gboolean decode_follow_idle(gpointer data) {
@@ -603,6 +603,15 @@ static void decode_received(const rr_event_message_t *message, void *unused) {
    g_free(body);
 }
 
+static void decode_remote_reset(const rr_event_message_t *message,void *unused) {
+   (void)unused;
+   if(!message || !message->payload || message->length!=sizeof(unsigned)) return;
+   unsigned slot=*(const unsigned *)message->payload;
+   if(slot<=RR_LOCAL_MODEM_MAX || slot>RR_DECODER_TABS) return;
+   decode_tab_t *tab=&decode_tabs[slot-1];
+   if(tab->page) gtk_widget_destroy(tab->page);
+}
+
 static void decode_snapshot_received(const rr_event_message_t *message, void *unused) {
    (void)unused;
 
@@ -675,6 +684,7 @@ void gtk_decoder_view_init(GtkWidget *notebook,GtkWidget *toolbar) {
    gtk_box_pack_start(GTK_BOX(toolbar), highlight_call, FALSE, FALSE, 0);
    /* Each decoder creates its own decode subtab on its first event. */
    decode_token = event_on_message_domain_token(RR_LOCAL_MODEM_DECODE, decode_received, NULL, "gtk");
+   decode_reset_token = event_on_message_domain_token(RR_LOCAL_MODEM_REMOTE_RESET, decode_remote_reset, NULL, "gtk");
    decode_snapshot_token = event_on_message_domain_token(RR_LOCAL_MODEM_RESULT, decode_snapshot_received, NULL, "gtk");
    rr_local_modem_request_t request = {
       .action = RR_LOCAL_MODEM_SNAPSHOT
@@ -702,7 +712,8 @@ void gtk_decoder_view_shutdown(void) {
    if (decode_snapshot_token) {
       event_off_token(decode_snapshot_token);
    }
-   decode_token = decode_snapshot_token = 0;
+   if (decode_reset_token) event_off_token(decode_reset_token);
+   decode_token = decode_snapshot_token = decode_reset_token = 0;
    /* The terminal notebook still owns decoder pages: destroy them before
     * clearing the state, so row follow-idles are cancelled by page teardown. */
    for (unsigned i = 0; i < RR_DECODER_TABS; i++) {
