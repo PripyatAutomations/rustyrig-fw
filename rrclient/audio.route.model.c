@@ -567,6 +567,43 @@ static bool document_modem_name_valid(const char *name) {
    }
    return true;
 }
+static bool document_sdr_name_valid(const char *name) {
+   if(!name || !*name || strlen(name)>=64) { return false; }
+   for(const unsigned char *p=(const unsigned char *)name;*p;p++) {
+      if(!g_ascii_isalnum(*p) && *p!='_' && *p!='-' && *p!='.') {
+         return false;
+      }
+   }
+   return strstr(name,".slice")!=NULL;
+}
+rr_audio_route_sdr_t *rr_audio_route_document_sdr(
+   rr_audio_route_document_t *doc,const char *name,bool create) {
+   if(!doc || !document_sdr_name_valid(name) ||
+      doc->sdr_count>RR_AUDIO_ROUTE_MAX_SDR_SLICES) { return NULL; }
+   for(unsigned i=0;i<doc->sdr_count;i++) {
+      if(!strcmp(doc->sdrs[i].name,name)) { return &doc->sdrs[i]; }
+   }
+   if(!create || doc->sdr_count==RR_AUDIO_ROUTE_MAX_SDR_SLICES) {
+      return NULL;
+   }
+   rr_audio_route_sdr_t *row=&doc->sdrs[doc->sdr_count++];
+   memset(row,0,sizeof(*row));
+   g_strlcpy(row->name,name,sizeof(row->name));
+   for(unsigned i=0;i<3;i++) { row->edges[i]=true; }
+   return row;
+}
+bool rr_audio_route_document_sdr_edge(
+   const rr_audio_route_document_t *doc,const char *name,unsigned edge) {
+   if(edge>=3) { return false; }
+   if(doc && name) {
+      for(unsigned i=0;i<doc->sdr_count;i++) {
+         if(!strcmp(doc->sdrs[i].name,name)) {
+            return doc->sdrs[i].edges[edge];
+         }
+      }
+   }
+   return true; /* no override: complete default RX chain */
+}
 rr_audio_route_modem_t *rr_audio_route_document_modem(
    rr_audio_route_document_t *doc,const char *rig_uuid,
    const char *name,bool create) {
@@ -858,6 +895,36 @@ char *rr_audio_route_document_format(const rr_audio_route_document_t *doc) {
          g_key_file_set_double(kf,group,key,rig->y[p]);
       }
    }
+   if(doc->sdr_count>RR_AUDIO_ROUTE_MAX_SDR_SLICES) { valid=false; }
+   for(unsigned i=0;i<doc->sdr_count && valid;i++) {
+      const rr_audio_route_sdr_t *slice=&doc->sdrs[i];
+      if(!document_sdr_name_valid(slice->name)) { valid=false;break; }
+      for(unsigned j=0;j<i;j++) {
+         if(!strcmp(slice->name,doc->sdrs[j].name)) { valid=false;break; }
+      }
+      if(!valid) { break; }
+      char group[32];
+      g_snprintf(group,sizeof(group),"sdr.%u",i);
+      g_key_file_set_string(kf,group,"name",slice->name);
+      for(unsigned edge=0;edge<3;edge++) {
+         char key[16];
+         g_snprintf(key,sizeof(key),"edge%u",edge);
+         g_key_file_set_boolean(kf,group,key,slice->edges[edge]);
+      }
+      for(unsigned node=0;node<RR_AUDIO_ROUTE_SDR_BLOCKS;node++) {
+         if(!slice->placed[node]) { continue; }
+         if(!isfinite(slice->x[node]) || !isfinite(slice->y[node]) ||
+            slice->x[node]<0. || slice->y[node]<0. ||
+            slice->x[node]>100000. || slice->y[node]>100000.) {
+            valid=false;break;
+         }
+         char key[16];
+         g_snprintf(key,sizeof(key),"x%u",node);
+         g_key_file_set_double(kf,group,key,slice->x[node]);
+         g_snprintf(key,sizeof(key),"y%u",node);
+         g_key_file_set_double(kf,group,key,slice->y[node]);
+      }
+   }
    if(doc->sink_count>RR_AUDIO_ROUTE_MAX_SINKS ||
       doc->sink_edge_count>RR_AUDIO_ROUTE_MAX_SINK_EDGES) {
       valid=false;
@@ -960,12 +1027,61 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
       gsize count=0;
       gchar **groups=g_key_file_get_groups(kf,&count);
       if(count>RR_AUDIO_ROUTE_MAX_RIGS+RR_AUDIO_ROUTE_MAX_MODEMS+
-               RR_AUDIO_ROUTE_MAX_SINKS+RR_AUDIO_ROUTE_MAX_SINK_EDGES+1) {
+               RR_AUDIO_ROUTE_MAX_SINKS+RR_AUDIO_ROUTE_MAX_SINK_EDGES+
+               RR_AUDIO_ROUTE_MAX_SDR_SLICES+1) {
          ok=false;
       }
       for(gsize i=0;ok && i<count;i++) {
          const char *group=groups[i];
          if(!strcmp(group,"audio-routing")) { continue; }
+         if(g_str_has_prefix(group,"sdr.")) {
+            unsigned index=0;
+            if(!document_group_index(group,"sdr.",
+                  RR_AUDIO_ROUTE_MAX_SDR_SLICES,&index)) {
+               ok=false;break;
+            }
+            gchar *name=g_key_file_get_string(kf,group,"name",&e);
+            rr_audio_route_sdr_t *slice=NULL;
+            if(!e && document_sdr_name_valid(name) &&
+               !rr_audio_route_document_sdr(staged,name,false)) {
+               slice=rr_audio_route_document_sdr(staged,name,true);
+            }
+            if(!slice) { ok=false; }
+            static const char *const allowed[]={
+               "name","edge0","edge1","edge2",
+               "x0","y0","x1","y1","x2","y2","x3","y3"
+            };
+            if(ok && !document_group_keys(kf,group,allowed,
+                                          G_N_ELEMENTS(allowed))) {
+               ok=false;
+            }
+            for(unsigned edge=0;ok && edge<3;edge++) {
+               char key[16];
+               g_snprintf(key,sizeof(key),"edge%u",edge);
+               slice->edges[edge]=g_key_file_get_boolean(kf,group,key,&e);
+               if(e) { g_clear_error(&e);ok=false; }
+            }
+            for(unsigned node=0;ok && node<RR_AUDIO_ROUTE_SDR_BLOCKS;node++) {
+               char xkey[16],ykey[16];
+               g_snprintf(xkey,sizeof(xkey),"x%u",node);
+               g_snprintf(ykey,sizeof(ykey),"y%u",node);
+               gboolean has_x=g_key_file_has_key(kf,group,xkey,NULL);
+               gboolean has_y=g_key_file_has_key(kf,group,ykey,NULL);
+               if(has_x!=has_y) { ok=false;break; }
+               if(!has_x) { continue; }
+               double x=g_key_file_get_double(kf,group,xkey,&e);
+               double y=e?0:g_key_file_get_double(kf,group,ykey,&e);
+               if(e || !isfinite(x) || !isfinite(y) ||
+                  x<0 || y<0 || x>100000 || y>100000) {
+                  g_clear_error(&e);ok=false;break;
+               }
+               slice->x[node]=x;
+               slice->y[node]=y;
+               slice->placed[node]=true;
+            }
+            g_free(name);
+            continue;
+         }
          if(g_str_has_prefix(group,"sink.")) {
             unsigned index=0;
             static const char *const keys[]={
