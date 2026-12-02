@@ -521,6 +521,19 @@ void rr_gtk_graph_draw(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_no
             continue;
          }
       }
+      if(e->exact_ports) {
+         /* Explicit CAT/IQ/PCM cables use their actual signal color,
+          * independent of the legacy edge category. */
+         switch(ap->signal) {
+            case RR_GTK_GRAPH_SIGNAL_NUMBER:
+               cairo_set_source_rgb(cr,.29,.84,.46); break;
+            case RR_GTK_GRAPH_SIGNAL_IQ:
+               cairo_set_source_rgb(cr,.80,.52,.98); break;
+            case RR_GTK_GRAPH_SIGNAL_BOOLEAN:
+               cairo_set_source_rgb(cr,.96,.20,.20); break;
+            default: break;
+         }
+      }
       if(!ap && signal==RR_GTK_GRAPH_SIGNAL_AUDIO) {
          ap=rr_gtk_graph_find_port(a->ports,a->port_count,TRUE,signal,0);
       }
