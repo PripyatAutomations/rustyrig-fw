@@ -79,6 +79,7 @@ rrclient_objs += cmd.misc.o		# unsorted commands
 rrclient_objs += cmd.tabs.o		# tab/window switching
 rrclient_objs += database.o
 rrclient_objs += channel.presets.o # Shared channel library JSON and receiver-independent RX apply
+rrclient_objs += map.store.o # Separate local map/spot databases and Maidenhead positions
 rrclient_objs += backup.o
 rrclient_objs += config.layers.o
 rrclient_objs += identity.store.o
@@ -207,6 +208,7 @@ gtk_module_objs += gtk/gtk.tabs.menu.o
 gtk_module_objs += gtk/gtk.tabs.o
 gtk_module_objs += gtk/gtk.decoders.o # independent RX decoder window
 gtk_module_objs += gtk/gtk.channel-presets.o # Cross-receiver channel memory manager
+gtk_module_objs += gtk/gtk.map.o # Offline dual-scale Natural Earth and decode spot map
 gtk_module_objs += gtk/gtk.terminal.o
 gtk_module_objs += gtk/gtk.txpower.o	# TX power box
 gtk_module_objs += gtk/gtk.userlist.o	# GTK part of the userlist
@@ -283,7 +285,7 @@ VTE_CFLAGS := $(shell pkg-config --cflags vte-2.91) -DRR_HAVE_VTE=1
 VTE_LIBS := $(shell pkg-config --libs vte-2.91)
 endif
 GTK_CFLAGS := ${GTK_MODULE_CFLAGS} ${VTE_CFLAGS} $(shell pkg-config --cflags libpulse)
-GTK_LDFLAGS := $(shell pkg-config --libs gtk+-3.0 libpulse) ${VTE_LIBS} $(RRCLIENT_UI_LIBS) -lm
+GTK_LDFLAGS := $(shell pkg-config --libs gtk+-3.0 libpulse sqlite3) ${VTE_LIBS} $(RRCLIENT_UI_LIBS) -lm
 ifeq (${USE_GSTREAMER},true)
 GTK_CFLAGS += $(shell pkg-config --cflags gstreamer-1.0 gstreamer-pbutils-1.0) -DRR_HAVE_GSTREAMER=1
 GTK_LDFLAGS += $(shell pkg-config --libs gstreamer-1.0 gstreamer-pbutils-1.0)
