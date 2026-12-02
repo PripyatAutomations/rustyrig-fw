@@ -71,6 +71,43 @@ static void live_per_rig_routes(void) {
    const char *second="c4135633-b71a-4f48-aaf2-62b824c39100";
    rr_audio_route_document_t *doc=g_new0(rr_audio_route_document_t,1);
    rr_audio_route_document_init(doc);
+   /* Independent SDR slice patchbay rows persist all four positions and
+    * all three executable RX cable states; unrelated slices are unchanged. */
+   rr_audio_route_sdr_t *sdr0=rr_audio_route_document_sdr(
+      doc,"sdr0.slice0",true);
+   rr_audio_route_sdr_t *sdr1=rr_audio_route_document_sdr(
+      doc,"sdr0.slice1",true);
+   assert(sdr0 && sdr1 && sdr0!=sdr1);
+   sdr0->edges[1]=false;
+   sdr0->placed[0]=true;
+   sdr0->x[0]=155.;
+   sdr0->y[0]=731.;
+   sdr0->placed[2]=true;
+   sdr0->x[2]=640.;
+   sdr0->y[2]=822.;
+   sdr1->edges[2]=false;
+   assert(!rr_audio_route_document_sdr_edge(doc,"sdr0.slice0",1));
+   assert(rr_audio_route_document_sdr_edge(doc,"sdr0.slice1",1));
+   char *sdr_snapshot=rr_audio_route_document_format(doc);
+   assert(sdr_snapshot);
+   rr_audio_route_document_t *sdr_restored=g_new0(
+      rr_audio_route_document_t,1);
+   assert(rr_audio_route_document_parse(
+      sdr_snapshot,sdr_restored,NULL,0));
+   rr_audio_route_sdr_t *sdr0_again=rr_audio_route_document_sdr(
+      sdr_restored,"sdr0.slice0",false);
+   rr_audio_route_sdr_t *sdr1_again=rr_audio_route_document_sdr(
+      sdr_restored,"sdr0.slice1",false);
+   assert(sdr0_again && sdr1_again);
+   assert(!sdr0_again->edges[1] && sdr0_again->edges[0] &&
+          sdr0_again->edges[2]);
+   assert(sdr0_again->placed[0] && sdr0_again->x[0]==155. &&
+          sdr0_again->y[0]==731.);
+   assert(sdr0_again->placed[2] && sdr0_again->x[2]==640. &&
+          sdr0_again->y[2]==822.);
+   assert(!sdr1_again->edges[2] && sdr1_again->edges[1]);
+   g_free(sdr_restored);
+   g_free(sdr_snapshot);
    /* HEAD is the only supported deployment: one strict v5 graph schema.
     * Old snapshots fail cleanly instead of carrying a migration parser. */
    char schema_error[256]={0};
