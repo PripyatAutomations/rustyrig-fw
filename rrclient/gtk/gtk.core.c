@@ -40,6 +40,7 @@ extern void gtk_scripts_startup_errors_init(void);
 extern void gtk_script_gui_shutdown(void);
 #include <rrclient/gtk/gtk.core.h>
 #include <rrclient/gtk/gtk.decoders.h>
+#include <rrclient/gtk/gtk.map.h>
 #include "gtk.kiwi-panel.h"
 #include "gtk.clock.h"
 #include "gtk.identity.h"
@@ -1441,6 +1442,11 @@ static void frontend_gtk_vfo_snapshot_event(const rr_event_message_t *message, v
 static void frontend_gtk_chat_incoming_event(const rr_event_message_t *message, void *unused);
 static void frontend_gtk_supervision_event(const rr_event_message_t *message, void *unused);
 static void frontend_gtk_admin_result_event(const rr_event_message_t *message, void *unused);
+static gboolean frontend_gtk_first_station_setup(gpointer unused) {
+   (void)unused;
+   rr_gtk_map_station_setup_prompt();
+   return G_SOURCE_REMOVE;
+}
 static bool frontend_gtk_init(int *argc, char ***argv) {
    frontend_gtk_owner = g_thread_self();
    frontend_gtk_assert_owner();
@@ -1468,6 +1474,9 @@ static bool frontend_gtk_init(int *argc, char ***argv) {
    if (gui_init()) {
       return true;              // gui_init failed; module loader will unload us
    }
+   /* The window must exist before the first-run station prompt can be modal.
+    * Run it on the GTK loop, never the core transport/event thread. */
+   g_idle_add(frontend_gtk_first_station_setup,NULL);
    gtk_clock_init();
    gtk_script_gui_init();
    gtk_scripts_startup_errors_init();
