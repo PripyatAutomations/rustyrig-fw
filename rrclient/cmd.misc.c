@@ -433,6 +433,39 @@ void rrclient_print_callsign_line(const char *line) {
       return;
    }
 
+   /* One toolkit-independent event per rendered line. This is shared by
+    * server and local helper replies, so scripts do not scrape chat text
+    * or depend on where lookup credentials are configured. */
+   dict *result=dict_new();
+   if(result) {
+      dict_add(result,"text",line);
+      if(!strncmp(line,"200 OK ",7) || !strncmp(line,"404 NOT FOUND ",14)) {
+         const char *call=!strncmp(line,"200 OK ",7)?line+7:line+14;
+         size_t length=strcspn(call," \\t\\r\\n");
+         if(length && length<=32) {
+            char name[33];
+            memcpy(name,call,length);name[length]=0;
+            dict_add(result,"callsign",name);
+         }
+         dict_add(result,"status",!strncmp(line,"200 OK ",7)?"ok":"not-found");
+      } else {
+         const char *colon=strchr(line,':');
+         if(colon && colon>line && colon-line<64) {
+            char name[64];
+            memcpy(name,line,(size_t)(colon-line));
+            name[colon-line]=0;
+            char *lower=g_ascii_strdown(name,-1);
+            if(lower) {
+               dict_add(result,"field",lower);
+               dict_add(result,"value",g_strstrip(g_strdup(colon+1)));
+               g_free(lower);
+            }
+         }
+      }
+      event_emit_dict("client.lookup.line",NULL,result);
+      dict_free(result);
+   }
+
    /* The helper emits a compact, line-oriented response. Keep the protocol header recognizable, and align the field labels without parsing or discarding any
     * returned data. */
    if (strncmp(line, "200 OK ", 7) == 0) {
