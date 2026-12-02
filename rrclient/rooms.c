@@ -10,6 +10,7 @@
 #include <rrclient/rooms.h>
 #include <rrclient/ui.h>
 #include <rrclient/connman.h>
+#include <rrclient/connection.state.h>
 #include <rrclient/frontend.h>
 
 typedef struct client_room {
