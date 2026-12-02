@@ -115,8 +115,10 @@ static void chart_line(chart_t *chart,const uint8_t *pixels,unsigned width,
       encoded[2*n]=0;
       printf("WEFAX_LINE %lu %u %u %u %u %s\n",
              chart->id,line,width,offset,n,encoded);
+      /* Separate packet for each fragment; buffered multi-line writes
+       * can exceed rrclient's recv size and truncate a SEQPACKET. */
+      fflush(stdout);
    }
-   fflush(stdout);
 }
 static void chart_close(chart_t *chart) {
    if(!chart->id)return;
