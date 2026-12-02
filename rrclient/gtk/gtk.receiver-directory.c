@@ -479,29 +479,45 @@ static gint country_compare(GtkTreeModel *model, GtkTreeIter *a, GtkTreeIter *b,
    return result;
 }
 
-/* Connected first (if present), then Favorites, then alphabetical countries. */
-static gint group_compare(GtkTreeModel *model, GtkTreeIter *a, GtkTreeIter *b, gpointer unused) {
+/* Root order is fixed regardless of column clicks: Connected, Favorites,
+ * then alphabetized continents. Countries are alphabetic within a continent.
+ * Column sort applies only to receiver siblings, never to their ancestors. */
+static gint group_compare(GtkTreeModel *model,GtkTreeIter *a,GtkTreeIter *b,gpointer unused) {
    (void)unused;
-   guint ai = G_MAXUINT, bi = G_MAXUINT;
-   char *al = NULL, *bl = NULL;
-   gtk_tree_model_get(model, a, COL_INDEX, &ai, COL_LOCATION, &al, -1);
-   gtk_tree_model_get(model, b, COL_INDEX, &bi, COL_LOCATION, &bl, -1);
-   gint result;
-
-   if (ai == G_MAXUINT && bi == G_MAXUINT) {
-      int ar = !g_strcmp0(al,"Connected SDRs") ? 0 :
-         !g_strcmp0(al,"Favorites") ? 1 : 2;
-      int br = !g_strcmp0(bl,"Connected SDRs") ? 0 :
-         !g_strcmp0(bl,"Favorites") ? 1 : 2;
-      result = ar != br ? (ar < br ? -1 : 1) :
-         g_utf8_collate(al ? al : "", bl ? bl : "");
-   } else {
-      result = country_compare(model, a, b, NULL);
-   }
-   g_free(al);
-   g_free(bl);
-
+   guint ai=G_MAXUINT,bi=G_MAXUINT;
+   char *ak=NULL,*bk=NULL,*al=NULL,*bl=NULL;
+   gtk_tree_model_get(model,a,COL_INDEX,&ai,COL_GROUP,&ak,COL_LOCATION,&al,-1);
+   gtk_tree_model_get(model,b,COL_INDEX,&bi,COL_GROUP,&bk,COL_LOCATION,&bl,-1);
+   int ar=ak?atoi(ak):99,br=bk?atoi(bk):99;
+   gint result=0;
+   if(ai==G_MAXUINT && bi==G_MAXUINT) {
+      result=ar!=br?(ar<br?-1:1):g_utf8_collate(al?al:"",bl?bl:"");
+   } else if(ai!=G_MAXUINT && bi!=G_MAXUINT) {
+      if(directory_leaf_sort_column==COL_LOCATION ||
+         directory_leaf_sort_column==COL_COUNTRY)
+         result=country_compare(model,a,b,NULL);
+      else {
+         char *av=NULL,*bv=NULL;
+         gtk_tree_model_get(model,a,directory_leaf_sort_column,&av,-1);
+         gtk_tree_model_get(model,b,directory_leaf_sort_column,&bv,-1);
+         result=g_utf8_collate(av?av:"",bv?bv:"");
+         g_free(av);g_free(bv);
+         if(!result)result=country_compare(model,a,b,NULL);
+      }
+      if(directory_leaf_sort_descending)result=-result;
+   } else result=ai==G_MAXUINT?-1:1;
+   g_free(ak);g_free(bk);g_free(al);g_free(bl);
    return result;
+}
+static void directory_sort_clicked(GtkTreeViewColumn *column,gpointer sorted) {
+   int field=GPOINTER_TO_INT(g_object_get_data(G_OBJECT(column),"rr-sort-field"));
+   if(directory_leaf_sort_column==field)
+      directory_leaf_sort_descending=!directory_leaf_sort_descending;
+   else {
+      directory_leaf_sort_column=field;
+      directory_leaf_sort_descending=FALSE;
+   }
+   gtk_tree_sortable_sort_column_changed(GTK_TREE_SORTABLE(sorted));
 }
 
 static const char *api_policy(const receiver_directory_entry_t *r) {
@@ -1654,7 +1670,6 @@ static gboolean directory_finish_show(gpointer unused) {
    GtkTreeModel *sorted = gtk_tree_model_sort_new_with_model(GTK_TREE_MODEL(directory_filter));
    directory_tree = gtk_tree_view_new_with_model(sorted);
    rr_gtk_tree_style(directory_tree);
-   gtk_tree_sortable_set_sort_func(GTK_TREE_SORTABLE(sorted), COL_COUNTRY, country_compare, NULL, NULL);
    gtk_tree_sortable_set_sort_func(GTK_TREE_SORTABLE(sorted), COL_GROUP, group_compare, NULL, NULL);
    gtk_tree_sortable_set_sort_column_id(GTK_TREE_SORTABLE(sorted), COL_GROUP, GTK_SORT_ASCENDING);
    g_object_unref(sorted);
@@ -1685,7 +1700,11 @@ static gboolean directory_finish_show(gpointer unused) {
          g_object_set_data(G_OBJECT(column),"rr-country-count",GINT_TO_POINTER(1));
       }
       gtk_tree_view_column_set_cell_data_func(column, renderer, rr_list_zebra_cell, NULL, NULL);
-      gtk_tree_view_column_set_sort_column_id(column, field);
+      /* Do not set GtkTreeViewColumn's native sort ID: DESCENDING would
+       * reverse the root categories. Sort the leaf comparator only. */
+      gtk_tree_view_column_set_clickable(column,TRUE);
+      g_object_set_data(G_OBJECT(column),"rr-sort-field",GINT_TO_POINTER(field));
+      g_signal_connect(column,"clicked",G_CALLBACK(directory_sort_clicked),sorted);
       gtk_tree_view_append_column(GTK_TREE_VIEW(directory_tree), column);
    }
 
