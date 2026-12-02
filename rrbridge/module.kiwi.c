@@ -495,6 +495,8 @@ static bool kiwi_receive(void *instance, const void *frame, size_t length) {
       }
 
       if (!k->online) {
+         k->failures=0;
+         k->attempts=0;
          k->online_since = mono_us();
          char text[96];
          snprintf(text, sizeof(text), "Kiwi receiver online (%u Hz mono PCM)", k->rate);
@@ -761,20 +763,16 @@ static void websocket(rr_transport_t *t, enum rr_transport_event event, rr_trans
             note(k, "Kiwi WebSocket connection lost after receiver was online");
          }
 
-         if (k->attempts >= 3) {
-            note(k, "Kiwi receiver stopped after 3 connection attempts");
-            k->retry = UINT64_MAX;
-         } else {
-            unsigned delay = 1u << (k->failures < 6 ? k->failures : 6);
-
-            if (k->failures < 6) {
-               k->failures++;
-            }
-            char text[96];
-            snprintf(text, sizeof(text), "Kiwi receiver disconnected; retrying in %u seconds", delay);
-            note(k, text);
-            k->retry = mono_us() + (uint64_t) delay * 1000000;
-         }
+         /* Never terminate an established receiver merely because the
+          * upstream socket disappears. Retry with capped exponential
+          * backoff until the user explicitly disconnects. */
+         unsigned delay=1u << (k->failures < 6 ? k->failures : 6);
+         if(k->failures < 6)k->failures++;
+         char text[96];
+         snprintf(text,sizeof(text),
+            "Kiwi receiver disconnected; retrying in %u seconds",delay);
+         note(k,text);
+         k->retry=mono_us()+(uint64_t)delay*1000000;
       }
    }
 }
@@ -865,8 +863,8 @@ static void kiwi_poll(void *instance) {
       return;
    }
 
-   if (!k->connection && current >= k->retry && k->attempts < 3) {
-      k->attempts++;
+   if (!k->connection && current >= k->retry) {
+      if(k->attempts<UINT_MAX)k->attempts++;
       k->authenticated = k->configured = k->online = k->have_sequence = k->failed = false;
       k->rate = 0;
       /* Allow a per-bridge User-Agent; default to Chrome for Kiwi proxies. */
