@@ -1584,7 +1584,9 @@ static void tui_local_cycle_mode(void) {
       return;
    }
    static const char *modes[] = {
-      "USB", "LSB", "AM", "CW", "FM"
+      "USB","USN","LSB","LSN","AM","AMN","AMW",
+      "SAM","SAL","SAU","SAS","QAM","CW","CWN",
+      "NBFM","NNFM","IQ","FM"
    };
    unsigned i = 0;
    while (i < G_N_ELEMENTS(modes) && g_ascii_strcasecmp(modes[i], mode ? mode : "")) {
