@@ -25,6 +25,13 @@ jobs=$(DEB_BUILD_JOBS=3 env -u DEB_BUILD_OPTIONS make -s -f debian/rules \
 jobs=$(DEB_BUILD_OPTIONS=parallel=1 make -s -f debian/rules \
    --eval "$rule" print-parallel-jobs)
 [[ $jobs == 1 ]] || { echo "FAIL: parallel=1 yielded $jobs" >&2; exit 1; }
+# The caller's explicit -j4 takes priority over stale inherited parallel=1.
+jobs=$(DEB_BUILD_OPTIONS=parallel=1 make -s -j4 -f debian/rules \
+   --eval "$rule" print-parallel-jobs)
+[[ $jobs == 4 ]] || { echo "FAIL: make -j4 overridden by parallel=1: $jobs" >&2; exit 1; }
+jobs=$(DEB_BUILD_OPTIONS=parallel=1 DEB_BUILD_JOBS=3 make -s -j4 -f debian/rules \
+   --eval "$rule" print-parallel-jobs)
+[[ $jobs == 3 ]] || { echo "FAIL: explicit DEB_BUILD_JOBS=3 overridden: $jobs" >&2; exit 1; }
 if DEB_BUILD_OPTIONS=parallel=invalid make -s -f debian/rules \
    --eval "$rule" print-parallel-jobs >/dev/null 2>&1; then
    echo 'FAIL: invalid concurrency limit was accepted' >&2
