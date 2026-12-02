@@ -19,6 +19,7 @@
 #include <rrclient/gtk/gtk.core.h>
 #include <rrclient/gtk/gtk.admin.command.h>
 #include "gtk.server-routing.h"
+#include "gtk.receiver-directory.h"
 #include <rrclient/gtk/gtk.privileges.h>
 #include <rrclient/gtk/gtk.admin.controls.h>
 #include <rrclient/gtk/gtk.admin.access.h>
@@ -1421,7 +1422,8 @@ void gtk_admin_result_profile(const char *data, const char *profile) {
    const char *action = dict_get(reply,sdr_result?"sdr.action":"talk.action","");
    dict *row = json2dict(dict_get(reply,sdr_result?"sdr.data":"talk.data","{}"));
    if(sdr_result) {
-      (void)gtk_server_routing_result(name,action,row,profile);
+      if(!gtk_receiver_directory_sdr_result(name,action,row,profile))
+         (void)gtk_server_routing_result(name,action,row,profile);
       dict_free(row);
       dict_free(reply);
       return;
