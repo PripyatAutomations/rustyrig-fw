@@ -102,9 +102,11 @@ static void chart_line(chart_t *chart,const uint8_t *pixels,unsigned width,
    if(line>=MAX_LINES)return;
    if(chart->fp && fseek(chart->fp,chart->offset+(long)width*line,SEEK_SET)==0)
       if(fwrite(pixels,1,width,chart->fp)==width)fflush(chart->fp);
-   for(unsigned offset=0;offset<width;offset+=384) {
-      unsigned n=width-offset<384?width-offset:384;
-      char encoded[384*2+1];
+   /* rrclient/local.modem.c uses 256-byte SOCK_SEQPACKET reads.
+    * A single stdout write must remain below that limit. */
+   for(unsigned offset=0;offset<width;offset+=96) {
+      unsigned n=width-offset<96?width-offset:96;
+      char encoded[96*2+1];
       for(unsigned i=0;i<n;i++){
          unsigned char value=pixels[offset+i];
          encoded[2*i]=digits[value>>4];
