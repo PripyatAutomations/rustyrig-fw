@@ -6,6 +6,7 @@
 typedef struct { const char *name,*svg; } rr_icon_asset;
 static const rr_icon_asset rr_icon_assets[]={
    {"connect", "<path d=\"M9 15l6-6M8 17l-1 1a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0M12 17a4 4 0 0 0 6 0l5-5a4 4 0 0 0-6-6l-1 1\" transform=\"translate(1 1) scale(.91)\"/>"},
+   {"globe", "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M3 12h18M12 3c-3 3-4.5 6-4.5 9s1.5 6 4.5 9M12 3c3 3 4.5 6 4.5 9s-1.5 6-4.5 9M5 7h14M5 17h14\"/>"},
    {"directory", "<circle cx=\"8\" cy=\"14\" r=\"5\"/><path d=\"m12 18 4 4M12 6a8 8 0 0 1 7 7M13 2a12 12 0 0 1 10 10\"/>"},
    {"panels", "<rect x=\"3\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"14\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/>"},
    {"settings", "<path d=\"M3 5h3m5 0h10M3 12h11m5 0h2M3 19h5m5 0h8\"/><circle cx=\"8.5\" cy=\"5\" r=\"2.5\"/><circle cx=\"16.5\" cy=\"12\" r=\"2.5\"/><circle cx=\"10.5\" cy=\"19\" r=\"2.5\"/>"},
