@@ -1177,6 +1177,32 @@ int main(void) {
    assert(audio_sdr_frequency_link_edit(
       SB_RIG,4,SB_COUNT+1,1,FALSE));
    assert(!tuned->frequency_source_rig[0]);
+   /* Confirmed server add automatically re-fetches its fresh graph; never
+    * refresh on mere submission, and never discard dirty cable edits. */
+   audio_dirty=FALSE;
+   unsigned before_sdr_save=requests;
+   dict *saved_receiver=dict_new();
+   dict_add(saved_receiver,"name","sdr0");
+   dict_add(saved_receiver,"persistent","true");
+   assert(gtk_server_routing_result("server-sdr-config",
+                                    "saved",saved_receiver,"node-b"));
+   assert(requests==before_sdr_save);
+   assert(gtk_server_routing_result("server-sdr-config",
+                                    "saved",saved_receiver,"node-a"));
+   assert(requests==before_sdr_save+1 &&
+          !strcmp(last_action,"audio-routing-get") &&
+          !strcmp(last_profile,"node-a"));
+   audio_reply("node-a","31",TRUE,TRUE,TRUE);
+   assert(audio_loaded && !audio_dirty);
+   audio_dirty=TRUE;
+   unsigned before_draft=requests;
+   assert(gtk_server_routing_result("server-sdr-config",
+                                    "saved",saved_receiver,"node-a"));
+   assert(requests==before_draft+1 &&
+          !strcmp(last_action,"audio-routing-get"));
+   audio_reply("node-a","32",TRUE,TRUE,TRUE);
+   assert(audio_dirty);
+   dict_free(saved_receiver);
    choose("node-b");
    assert(!audio_loaded && audio_rigs->len==0);
    assert(audio_modems && audio_modems->len==0);
