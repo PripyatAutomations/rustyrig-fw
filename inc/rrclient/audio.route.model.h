@@ -75,6 +75,9 @@ typedef struct {
    rr_audio_route_state_t state;
    double x[RR_AUDIO_ROUTE_RIG_BLOCKS],y[RR_AUDIO_ROUTE_RIG_BLOCKS];
    bool placed[RR_AUDIO_ROUTE_RIG_BLOCKS];
+   /* Explicit read-only VFO observations feeding this backend's inputs.
+    * No implicit TX/PTT wiring or control permissions are inferred. */
+   char frequency_source_rig[64],mode_source_rig[64];
 } rr_audio_route_rig_t;
 /* Common client/server device selection model. Lists are semicolon-delimited,
  * owned by the caller and may have any number of unique endpoints. The
