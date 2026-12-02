@@ -218,8 +218,11 @@ test-transports:
 	bash tests/test-transports.sh both
 
 TEST_SUITES ?= selftest packaging rrserver rrclient fwdsp libfwdspmgr
-.PHONY: test
-test tests: ${bins} bin/rrhashpass test-rrsdrutils
+# Test binaries and integration suites need the complete configured build,
+# including generated headers and optional components. GNU make waits for
+# every prerequisite to succeed before starting the test runner, even with -j.
+.PHONY: test tests
+test tests: world bin/rrhashpass test-rrsdrutils
 	PROFILE='$(PROFILE)' ./tests/run-tests.sh ${TEST_SUITES}
 
 # Keep the historical alias for scripts which invoke "after-eeprom".
