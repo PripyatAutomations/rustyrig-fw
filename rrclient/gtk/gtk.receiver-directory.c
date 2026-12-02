@@ -619,10 +619,25 @@ static void selection_changed(GtkTreeSelection *selection, gpointer unused) {
          cluster=kind_index==G_MAXUINT-1;
       }
    }
+   gboolean cluster_joined=FALSE;
+   if(cluster) {
+      GtkTreeIter iter;
+      GtkTreeModel *model=NULL;
+      if(gtk_tree_selection_get_selected(
+         gtk_tree_view_get_selection(GTK_TREE_VIEW(directory_tree)),
+         &model,&iter)) {
+         char *profile=NULL,*serial=NULL;
+         gtk_tree_model_get(model,&iter,COL_PROFILE,&profile,
+            COL_URL,&serial,-1);
+         cluster_joined=cluster_session_joined(profile,serial);
+         g_free(profile);g_free(serial);
+      }
+   }
    bool pending = r && directory_disconnecting(r->url);
    bool connecting = r && !pending && rrclient_local_bridge_ui_connecting(r->url);
    bool connected = r && !pending && (directory_connected_local(r->url) || directory_connected_remote(r->url));
-   gtk_button_set_label(GTK_BUTTON(connect_button), cluster ? "Request Slice…" :
+   gtk_button_set_label(GTK_BUTTON(connect_button), cluster ?
+      (cluster_joined?"Disconnect":"Request Slice…") :
       pending ? "Disconnecting…" :
       connected ? "Disconnect" : connecting ? "Cancel Connection" : "Connect");
    gtk_widget_set_sensitive(connect_button,cluster || (r && !pending &&
@@ -1537,6 +1552,19 @@ static gboolean directory_selected_cluster(char **profile,char **serial) {
 static void directory_request_cluster_slice(void) {
    char *profile=NULL,*serial=NULL;
    if(!directory_selected_cluster(&profile,&serial))return;
+   ClusterSdrSession *existing=cluster_session_find(profile,serial);
+   if(existing && cluster_session_joined(profile,serial)) {
+      if(!rrclient_room_request_part_on_server(profile,existing->room)) {
+         gtk_label_set_text(GTK_LABEL(directory_status),
+            "Unable to disconnect this slice from its owning server.");
+      } else {
+         char *key=cluster_session_key(profile,serial);
+         g_hash_table_remove(cluster_sessions,key);
+         g_free(key);
+         if(directory_page)populate();
+      }
+      goto done;
+   }
    rrconn_t *server=rrclient_connection_find(profile);
    if(!server || !server->is_ws || !server->authenticated ||
       rrclient_connection_state(profile)<=0) {
@@ -2289,6 +2317,22 @@ gboolean gtk_receiver_directory_sdr_result(const char *table,
          if(directory_status)gtk_label_set_text(GTK_LABEL(directory_status),
             "Slice allocated, but its room JOIN could not be requested.");
       } else {
+         if(!cluster_sessions)
+            cluster_sessions=g_hash_table_new_full(g_str_hash,g_str_equal,
+               g_free,cluster_session_free);
+         ClusterSdrSession *session=g_new0(ClusterSdrSession,1);
+         session->profile=g_strdup(profile);
+         session->serial=g_strdup(dict_get(row,"serial",""));
+         session->slice=g_strdup(slice);
+         session->room=g_strdup(room);
+         char *key=cluster_session_key(profile,session->serial);
+         g_hash_table_replace(cluster_sessions,key,session);
+         if(directory_page && directory_store) {
+            /* JOIN confirmation changes whether this hardware has a
+             * Connected SDRs copy; don't use metadata-only refilter. */
+            directory_connection_layout_count=0;
+            populate();
+         }
          char *message=g_strdup_printf(
             "Slice %s allocated on %s; joining %s for RX audio.",
             slice,profile,room);
