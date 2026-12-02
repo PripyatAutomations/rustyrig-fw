@@ -31,6 +31,8 @@ bool rrserver_sdr_local_configure(const struct rr_server_sdr_config *config,
    char *error, unsigned error_length);
 /* Live frequency/mode update. The USB center never changes and no other
  * slice or RX media UUID is affected. Changes are acknowledged by rrsdr. */
+bool rrserver_sdr_local_slice_state(const char *name,
+   struct rr_server_sdr_config *out);
 bool rrserver_sdr_local_tune(const char *name,uint32_t frequency,
    const char *mode,char *error,unsigned error_length);
 void rrserver_sdr_local_foreach(rrserver_sdr_visit_fn visit,void *user);
