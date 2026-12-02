@@ -1059,6 +1059,21 @@ are native operating-system features; browser GPS/NMEA events and server serial
 wire behavior remain unchanged. Native GPS output scopes may also be stream
 UUIDs to distinguish identically named resources on linked sites.
 
+## Saved window state editor
+
+Config → **Saved Window States** opens a persistent-state editor for GTK
+floating windows/panels. A regular expression filters stable window IDs and
+the titles of currently instantiated panels; an empty expression shows all
+persisted rows. Each row displays ID/name, X/Y, W/H, zoom and opacity
+percentages, and editable rolled/minimized/pinned flags. Double-click numeric
+cells to edit them; **Save Changes** commits staged edits transactionally.
+**Select All Matches for Deletion** and individual Delete checkboxes select
+records for an independently confirmed deletion. Filtering does not discard
+staged edits or delete selections, and Cancel does not save changes. Saved
+states apply after restarting the GTK client; a running panel cannot
+overwrite an edited or deleted record when closing. The operation does not
+delete audio routes or unrelated client preferences.
+
 ## Matrix easter egg widget
 
 `rrclient/gtk/gtk.matrix.c` is an optional GTK-only Unicode rain widget with
