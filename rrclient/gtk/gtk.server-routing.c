@@ -3429,13 +3429,17 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
       audio_drag_target=(gint)hit.node;
       audio_drag_target_pin=hit.port;
    } else if(hit.on_port && slot==SB_RIG) {
-      /* These are genuine typed backend capability descriptors, not
-       * implicit PTT permissions. Until the server has an authorized
-       * control-graph executor, never stage a dummy CAT/PTT cable. */
-      if(audio_status) {
-         gtk_label_set_text(GTK_LABEL(audio_status),
-            "Backend control/PCM capability pin. Server control wiring "
-            "is not yet executable; no change staged.");
+      /* VFO_OUT/MODE_OUT -> FREQ/MODE and SDR slice inputs are
+       * executable server PCM-document control edges. Never infer PTT
+       * authority from these observational pins; PTT remains the
+       * independently authorized SB_AUTH_PTT -> backend input path. */
+      const rr_gtk_graph_port_t *port=&v.nodes[hit.node].ports[hit.port];
+      if(port->output) {
+         audio_drag_source=(gint)hit.node;
+         audio_drag_source_pin=hit.port;
+      } else {
+         audio_drag_target=(gint)hit.node;
+         audio_drag_target_pin=hit.port;
       }
    } else if(hit.on_port) {
       const rr_gtk_graph_port_t *port=&v.nodes[hit.node].ports[hit.port];
