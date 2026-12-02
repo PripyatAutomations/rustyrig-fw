@@ -54,7 +54,10 @@ static int image_directory(char *path,size_t size) {
       base=fallback;
    }
    if(snprintf(path,size,"%s/rustyrig/wefax",base)>=(int)size)return -1;
-   return mkdir_tree(path);
+   if(mkdir_tree(path)<0)return -1;
+   struct stat st;
+   return lstat(path,&st)==0 && S_ISDIR(st.st_mode) &&
+      st.st_uid==geteuid() && !(st.st_mode&077)?0:-1;
 }
 /* Keep one PGM backing file per chart. Each scan line is written in place
  * and announced via the usual worker stdout / modem.decode pipeline. The
