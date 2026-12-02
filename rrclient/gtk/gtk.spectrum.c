@@ -1980,9 +1980,13 @@ static void rf_fullscreen_closed(GtkWidget *widget, gpointer user) {
 static gboolean rf_single_tune(gpointer user) {
    rf_strip_t *p = user;
    p->click_timer = 0;
-   if (p->click_vfo >= 'A' && p->click_vfo <= 'Z')
-      rrclient_local_bridge_request_tune(RR_LOCAL_TUNE_FREQUENCY,
-         p->click_vfo, p->click_hz, NULL);
+   if (p->click_vfo >= 'A' && p->click_vfo <= 'Z' &&
+       rrclient_local_bridge_request_tune(RR_LOCAL_TUNE_FREQUENCY,
+          p->click_vfo, p->click_hz, NULL)) {
+      /* Match the display to the exact spectrum VFO that was clicked,
+       * without changing active room/VFO selection. */
+      vfo_controls_local_spectrum_tuned(p->click_vfo,p->click_hz);
+   }
    return G_SOURCE_REMOVE;
 }
 static gboolean rf_release(GtkWidget *widget, GdkEventButton *event, gpointer user) {
