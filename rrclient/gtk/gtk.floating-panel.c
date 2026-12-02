@@ -52,6 +52,7 @@ struct rr_floating_panel {
    gint grab_x, grab_y; /* Pointer position relative to panel during a drag. */
    gboolean dock_drop_positioned;
    gulong overlay_allocate_handler;
+   gulong shrinkwrap_toggled_handler;
    double drag_x, drag_y, drag_pending_x, drag_pending_y, resize_x, resize_y;
    guint drag_tick_id;
    gboolean drag_pending;
@@ -3460,7 +3461,7 @@ RRFloatPanel *rr_floating_panel_new(GtkOverlay *overlay, GtkNotebook *tabs, cons
    gtk_widget_set_tooltip_text(p->menu_shrinkwrap,
       "Follow the natural size of visible controls as they are added, removed or resized");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(p->menu_shrinkwrap),p->content_sized);
-   g_signal_connect(p->menu_shrinkwrap,"toggled",
+   p->shrinkwrap_toggled_handler=g_signal_connect(p->menu_shrinkwrap,"toggled",
       G_CALLBACK(panel_shrinkwrap_changed),p);
    gtk_box_pack_start(GTK_BOX(settings),p->menu_shrinkwrap,FALSE,FALSE,0);
    p->menu_minimize = gtk_button_new_with_label("Minimize to tabs");
@@ -4060,11 +4061,9 @@ void rr_floating_panel_set_dimensions(RRFloatPanel *p,gint width,gint height) {
    p->resizable=TRUE;
    if(p->menu_shrinkwrap &&
       gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(p->menu_shrinkwrap))) {
-      g_signal_handlers_block_by_func(p->menu_shrinkwrap,
-         G_CALLBACK(panel_shrinkwrap_changed),p);
+      g_signal_handler_block(p->menu_shrinkwrap,p->shrinkwrap_toggled_handler);
       gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(p->menu_shrinkwrap),FALSE);
-      g_signal_handlers_unblock_by_func(p->menu_shrinkwrap,
-         G_CALLBACK(panel_shrinkwrap_changed),p);
+      g_signal_handler_unblock(p->menu_shrinkwrap,p->shrinkwrap_toggled_handler);
    }
    if(p->content_scroller) {
       gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(p->content_scroller),
@@ -4117,11 +4116,9 @@ void rr_floating_panel_set_content_sized(RRFloatPanel *p) {
    if(p->menu_shrinkwrap &&
       !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(p->menu_shrinkwrap))) {
       /* Avoid recursively applying policy during the sync signal. */
-      g_signal_handlers_block_by_func(p->menu_shrinkwrap,
-         G_CALLBACK(panel_shrinkwrap_changed),p);
+      g_signal_handler_block(p->menu_shrinkwrap,p->shrinkwrap_toggled_handler);
       gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(p->menu_shrinkwrap),TRUE);
-      g_signal_handlers_unblock_by_func(p->menu_shrinkwrap,
-         G_CALLBACK(panel_shrinkwrap_changed),p);
+      g_signal_handler_unblock(p->menu_shrinkwrap,p->shrinkwrap_toggled_handler);
    }
    if(p->content_scroller) {
       /* Compact panels should retain their natural intrinsic dimensions. */
