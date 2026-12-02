@@ -2068,6 +2068,12 @@ static bool admin_sdr_pcm_describe(const struct rr_server_sdr_config *config,
    dict_add(row,"name",name);
    dict_add(row,"rig_uuid","");
    dict_add(row,"kind","sdr-source");
+   char number[32];
+   g_snprintf(number,sizeof(number),"%u",config->center_hz);
+   dict_add(row,"center_hz",number);
+   g_snprintf(number,sizeof(number),"%u",config->tune_hz);
+   dict_add(row,"tune_hz",number);
+   dict_add(row,"mode",config->mode);
    dict_add(row,"online",online?"true":"false");
    dict_add(row,"pcm_output_available",connected?"true":"false");
    dict_add(row,"ptt_authorized","false");
