@@ -1130,7 +1130,7 @@ void rrclient_media_available(dict *d, rrconn_t *cptr) {
          remote_rf_publish_source(cptr, kp);
          gps_prefer_packed(cptr);
          rrclient_media_sync_audio();
-         if(kp->sdr_name[0] &&
+         if(kp->sdr_name[0] && rrclient_media_active_room() &&
             !g_ascii_strcasecmp(rrclient_media_active_room(),
                                 kp->control_room)) {
             vfo_update_ui(); /* VFO readback on R OK, not on request */
@@ -1340,7 +1340,10 @@ void rrclient_media_room_joined(const char *room) {
       if (channel->direction == RR_BINFRAME_DIR_RX && (channel->vfo < 32 || channel->vfo == RR_BINFRAME_VFO_NA) &&
          ws_room_same_rig(room, channel->control_room) && rrclient_room_is_joined(room)) {
          snprintf(channel->room, sizeof(channel->room), "%s", room);
-         channel->joined = channel->vfo == RR_BINFRAME_VFO_NA ? mask != 0 : (mask & (UINT32_C(1) << channel->vfo)) != 0;
+         channel->joined = channel->sdr_name[0] ?
+            rrclient_room_is_joined(room) :
+            channel->vfo == RR_BINFRAME_VFO_NA ? mask != 0 :
+            (mask & (UINT32_C(1) << channel->vfo)) != 0;
 
          if (channel->subsystem == RR_BINFRAME_SUBSYS_WATERFALL) {
             remote_rf_publish_source(rrclient_active_connection(), channel);
