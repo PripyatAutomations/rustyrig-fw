@@ -120,9 +120,10 @@ inside the same image/scrollback widget used by SSTV. The same worker
 executable and PCM FD4 protocol are available to client-local modems and
 server-owned modem serial exports. Server operators can export it using
 `serial.ttyMODEM0=modem:/usr/libexec/rustyrig/modems/rrmodem-wefax 576 120`;
-the existing server serial tunnel carries worker stdout, though automatic
-remote subscription into GTK's local modem decoder tabs is still separate
-work. Optionally `RR_WEFAX_ARCHIVE=1` writes a private
+native clients now automatically subscribe to permitted server modem decode
+events, and remote WEFAX scanlines render in independent RX-only GTK decoder
+tabs without opening a serial PTY (see `doc/modem-events.md`).
+Optionally `RR_WEFAX_ARCHIVE=1` writes a private
 `$XDG_DATA_HOME/rustyrig/wefax/` PGM archive at the worker host.
 
 Offline synthetic black/white scan test:
