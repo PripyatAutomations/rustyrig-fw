@@ -689,7 +689,7 @@ static bool document_keys_valid(GKeyFile *kf,const char *group,
       "playback_left_channel","playback_right_channel",
       "talkback_to_codec",
       "talkback_to_serial","capture_monitor","aux_to_transport",
-      "aux_to_playback"
+      "aux_to_playback","frequency_source_rig","mode_source_rig"
    };
    GError *error=NULL;
    gsize count=0;
@@ -863,6 +863,22 @@ char *rr_audio_route_document_format(const rr_audio_route_document_t *doc) {
           rig->playback_right_channel>=rig->playback_channels)) {
          valid=false;
          break;
+      }
+      if(rig->frequency_source_rig[0]) {
+         if(!document_uuid_valid(rig->frequency_source_rig) ||
+            !strcmp(rig->frequency_source_rig,rig->uuid)) {
+            valid=false;break;
+         }
+         g_key_file_set_string(kf,group,"frequency_source_rig",
+                               rig->frequency_source_rig);
+      }
+      if(rig->mode_source_rig[0]) {
+         if(!document_uuid_valid(rig->mode_source_rig) ||
+            !strcmp(rig->mode_source_rig,rig->uuid)) {
+            valid=false;break;
+         }
+         g_key_file_set_string(kf,group,"mode_source_rig",
+                               rig->mode_source_rig);
       }
       if(rig->playback_channels) {
          g_key_file_set_integer(kf,group,"playback_channels",
@@ -1293,6 +1309,32 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
                                   rig->playback_device)) {
             ok=false;
             break;
+         }
+         if(g_key_file_has_key(kf,group,"frequency_source_rig",NULL)) {
+            gchar *source=g_key_file_get_string(
+               kf,group,"frequency_source_rig",&e);
+            if(e || !document_uuid_valid(source) ||
+               !strcmp(source,rig->uuid)) { ok=false; }
+            else {
+               g_strlcpy(rig->frequency_source_rig,source,
+                         sizeof(rig->frequency_source_rig));
+            }
+            g_free(source);
+            g_clear_error(&e);
+            if(!ok) { break; }
+         }
+         if(g_key_file_has_key(kf,group,"mode_source_rig",NULL)) {
+            gchar *source=g_key_file_get_string(
+               kf,group,"mode_source_rig",&e);
+            if(e || !document_uuid_valid(source) ||
+               !strcmp(source,rig->uuid)) { ok=false; }
+            else {
+               g_strlcpy(rig->mode_source_rig,source,
+                         sizeof(rig->mode_source_rig));
+            }
+            g_free(source);
+            g_clear_error(&e);
+            if(!ok) { break; }
          }
          if(g_key_file_has_key(kf,group,"capture_channel",NULL)) {
             gint side=g_key_file_get_integer(kf,group,"capture_channel",&e);
