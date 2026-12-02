@@ -1400,6 +1400,47 @@ static bool admin_sdr_number(const char *text,long long low,
    *out=n;
    return true;
 }
+static void admin_sdr_tune(rrconn_t *client,dict *request) {
+   if(!admin_actor_has_priv(client,"owner|superadmin|elmer")) {
+      ws_send_error(client,"SDR tuning requires owner or elmer privilege");
+      return;
+   }
+   const char *data=dict_get(request,"sdr.data","");
+   if(!data || strlen(data)>512) {
+      ws_send_error(client,"Invalid slice tuning request");
+      return;
+   }
+   GKeyFile *file=g_key_file_new();
+   gboolean valid=g_key_file_load_from_data(file,data,-1,
+                                           G_KEY_FILE_NONE,NULL);
+   gchar *name=valid?g_key_file_get_string(file,"sdr","name",NULL):NULL;
+   gchar *frequency=valid?g_key_file_get_string(file,"sdr","frequency",NULL):NULL;
+   gchar *mode=valid?g_key_file_get_string(file,"sdr","mode",NULL):NULL;
+   long long hz=0;
+   char error[160]={0};
+   valid=valid && name && *name && strlen(name)<64 &&
+      admin_sdr_number(frequency,1000000,UINT32_MAX,&hz) &&
+      (!mode || !*mode || !strcmp(mode,"AM") || !strcmp(mode,"NFM"));
+   if(!valid || !rrserver_sdr_local_tune(name,(uint32_t)hz,mode,
+                                         error,sizeof(error))) {
+      ws_send_error(client,"SDR tune rejected: %s",
+         valid?error:"Invalid slice, frequency or mode");
+   } else {
+      dict *reply=dict_new();
+      if(reply) {
+         char number[32];
+         g_snprintf(number,sizeof(number),"%u",(uint32_t)hz);
+         dict_add(reply,"name",name);
+         dict_add(reply,"frequency",number);
+         if(mode && *mode) { dict_add(reply,"mode",mode); }
+         dict_add(reply,"pending","true");
+         rrserver_sdr_send(client,"server-sdr-config","tune-pending",reply);
+         dict_free(reply);
+      }
+   }
+   g_free(name);g_free(frequency);g_free(mode);
+   g_key_file_unref(file);
+}
 static void admin_sdr_configure(rrconn_t *client,dict *request) {
    if(!admin_actor_has_priv(client,"owner|superadmin")) {
       ws_send_error(client,"Owner privilege required to configure SDR workers");
@@ -1505,6 +1546,10 @@ static void rrserver_sdr_command(rrconn_t *client,dict *request,
       }
       return;
    }
+   if(!strcmp(action,"tune")) {
+      admin_sdr_tune(client,request);
+      return;
+   }
    if(!strcmp(action,"configure")) {
       admin_sdr_configure(client,request);
       return;
@@ -1566,7 +1611,7 @@ static void rrserver_sdr_request(const char *event,const void *data,
    const char *action=dict_get(io->message,"sdr.cmd","");
    if(strcmp(action,"devices-list") && strcmp(action,"devices-rescan") &&
       strcmp(action,"config-list") && strcmp(action,"configure") &&
-      strcmp(action,"remove")) {
+      strcmp(action,"tune") && strcmp(action,"remove")) {
       ws_send_error(client,"Unsupported SDR operation");
       io->handled=io->result=true;
       return;
