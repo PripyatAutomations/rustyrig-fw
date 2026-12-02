@@ -2763,8 +2763,17 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
          view_notice(f,"Engine: psk, olivia, ft8, sstv or wefax. Check source and mode.");return;
       }
       char *end=NULL;unsigned long hz=value?strtoul(value,&end,10):0;
-      if (strcmp(engine,"ft8") && strcmp(engine,"sstv") &&
-           (!value || !*value || *end || hz<100 || hz>3500)) {
+      if (!strcmp(engine,"wefax")) {
+         if(strcmp(option,"288") && strcmp(option,"576") &&
+            strcmp(option,"auto")) {
+            view_notice(f,"WEFAX IOC must be 288 or 576.");return;
+         }
+         if(!value || !*value || *end ||
+            (hz!=60 && hz!=90 && hz!=120 && hz!=240)) {
+            view_notice(f,"WEFAX LPM must be 60, 90, 120 or 240.");return;
+         }
+      } else if (strcmp(engine,"ft8") && strcmp(engine,"sstv") &&
+                 (!value || !*value || *end || hz<100 || hz>3500)) {
          view_notice(f,"Carrier or bandwidth must be 100..3500 Hz.");return;
       }
       req.action=RR_LOCAL_MODEM_START;req.value=(!strcmp(engine,"ft8") || !strcmp(engine,"sstv"))?0:(unsigned)hz;
