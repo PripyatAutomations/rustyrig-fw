@@ -31,6 +31,7 @@
 #include <librrprotocol/rrprotocol.h>
 #include <rrclient/gtk/gtk.core.h>
 #include "gtk.floating-panel.h"
+#include "gtk.channel-presets.h"
 #include "gtk.audio-routing.h"
 extern GtkWidget *main_window;
 
@@ -3005,6 +3006,12 @@ GtkWidget *init_config_tab(void) {
       config_action_button("Import", "document-open-symbolic", "Restore a password-protected RustyRig backup; restart afterwards");
    g_signal_connect(btn_import, "clicked", G_CALLBACK(gtk_backup_action), GINT_TO_POINTER(1));
    gtk_box_pack_start(GTK_BOX(buttons), btn_import, FALSE, FALSE, 0);
+
+   GtkWidget *btn_channels=config_action_button("Channel Memories",
+      "view-list-symbolic","Edit, import and export channel memories; tune a chosen receiver");
+   g_signal_connect_swapped(btn_channels,"clicked",
+      G_CALLBACK(gtk_channel_presets_show),NULL);
+   gtk_box_pack_start(GTK_BOX(buttons),btn_channels,FALSE,FALSE,0);
 
    GtkWidget *btn_certificates = gtk_certificates_button_new();
    gtk_box_pack_start(GTK_BOX(buttons), btn_certificates, FALSE, FALSE, 0);
