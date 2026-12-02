@@ -1811,7 +1811,7 @@ static void patch_editor_open(bool add){
    for(unsigned i=0;i<G_N_ELEMENTS(gates);i++) {
       rrui_form_list_append(patch_editor,"gate_kind",gates[i],gates[i]);
    }
-   const char *engines[]={"psk","olivia","ft8","sstv"};
+   const char *engines[]={"psk","olivia","ft8","sstv","wefax"};
    for(unsigned i=0;i<G_N_ELEMENTS(engines);i++) {
       rrui_form_list_append(patch_editor,"modem_engine",engines[i],engines[i]);
    }
