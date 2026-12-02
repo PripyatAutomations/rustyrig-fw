@@ -288,7 +288,8 @@ static void bridge_publish_ui(void) {
          view->min_zoom = b->caps.waterfall_zoom_min;
          view->max_zoom = b->caps.waterfall_zoom_max;
       }
-      bridge_ui_urls_live[i] = b && b->pid > 0 && b->url;
+      /* A spawned/retrying worker is not a connected receiver. */
+      bridge_ui_urls_live[i] = b && b->online && b->pid > 0 && b->url;
       bridge_ui_urls[i][0] = 0;
 
       if (bridge_ui_urls_live[i]) {
@@ -1445,6 +1446,20 @@ static gboolean poll_local(gpointer unused) {
             local_bridge_vfo_changed();
          }
 
+         if (!b->online && was_online) {
+            /* The upstream receiver dropped after being established.
+             * Do not leave an offline/retrying process attached to the
+             * directory and local VFO until someone presses Disconnect. */
+            char *url=g_strdup(b->url);
+            char *notice=g_strdup_printf("%s: receiver disconnected; connection cancelled",
+                                         b->stream);
+            bridge_stop(b);
+            event_emit("client.receiver-directory.connection",NULL,notice);
+            ui_print("&local-sdr","%s",notice);
+            g_free(notice);
+            g_free(url);
+            return G_SOURCE_REMOVE;
+         }
          if (b->online != was_online) {
             local_room_refresh();
          }
