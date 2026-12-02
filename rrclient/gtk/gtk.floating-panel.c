@@ -11,7 +11,7 @@
 
 struct rr_floating_panel {
    GtkWidget *frame, *scrim, *body, *header, *compact_drag_handle, *scale_wrapper, *content_scroller, *header_scale_wrapper, *panel_layout_box, *title, *title_hit, *roll, *minimize, *restore_tab, *menu, *close_button,
-      *menu_close, *menu_on_top, *menu_minimize, *menu_button, *resize_grip;
+      *menu_close, *menu_on_top, *menu_minimize, *menu_button, *menu_shrinkwrap, *resize_grip;
    GtkWidget *resize_targets[8];
    GtkCssProvider *scale_css;
    GtkWidget *min_width_widget;
@@ -2387,6 +2387,24 @@ static void panel_on_top_changed(GtkToggleButton *button, gpointer data) {
    rr_floating_panel_set_pinned(p, gtk_toggle_button_get_active(button));
 }
 
+static void panel_shrinkwrap_changed(GtkToggleButton *button,gpointer data) {
+   RRFloatPanel *p=data;
+   if(!p || !p->frame)return;
+   gboolean enabled=gtk_toggle_button_get_active(button);
+   if(enabled) {
+      rr_floating_panel_set_content_sized(p);
+   } else if(p->content_sized) {
+      /* Return to a manually resizable panel at its current displayed size.
+       * Never reinstate oversized geometry from an earlier session. */
+      gint w=gtk_widget_get_allocated_width(p->frame);
+      gint h=gtk_widget_get_allocated_height(p->frame);
+      rr_floating_panel_set_dimensions(p,MAX(160,w),MAX(100,h));
+   }
+   char *key=g_strdup_printf("ui.panel.shrinkwrap.%s",p->id);
+   rrclient_database_setting_set(key,enabled?"true":"false");
+   g_free(key);
+}
+
 static void panel_menu_action(GtkButton *button, gpointer data) {
    RRFloatPanel *p = data;
    const char *action = g_object_get_data(G_OBJECT(button), "rr-action");
@@ -3431,6 +3449,13 @@ RRFloatPanel *rr_floating_panel_new(GtkOverlay *overlay, GtkNotebook *tabs, cons
    gtk_box_pack_start(GTK_BOX(settings), p->menu_on_top, FALSE, FALSE, 0);
    panel_menu_add_action(p, settings, "Roll up / expand", "roll");
    panel_menu_add_action(p, settings, "Reset panel size", "reset-size");
+   p->menu_shrinkwrap=gtk_check_button_new_with_label("Shrinkwrap to contents");
+   gtk_widget_set_tooltip_text(p->menu_shrinkwrap,
+      "Follow the natural size of visible controls as they are added, removed or resized");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(p->menu_shrinkwrap),p->content_sized);
+   g_signal_connect(p->menu_shrinkwrap,"toggled",
+      G_CALLBACK(panel_shrinkwrap_changed),p);
+   gtk_box_pack_start(GTK_BOX(settings),p->menu_shrinkwrap,FALSE,FALSE,0);
    p->menu_minimize = gtk_button_new_with_label("Minimize to tabs");
    gtk_button_set_relief(GTK_BUTTON(p->menu_minimize), GTK_RELIEF_NONE);
    g_object_set_data(G_OBJECT(p->menu_minimize), "rr-action", (gpointer) "minimize");
@@ -3484,6 +3509,13 @@ RRFloatPanel *rr_floating_panel_new(GtkOverlay *overlay, GtkNotebook *tabs, cons
    /* Invisible edge/corner hit targets provide resize from every side.
     * No resize glyph or extra border graphics are drawn. */
    panel_resize_targets_create(p, GTK_OVERLAY(panel_overlay));
+   /* Restore the operator's shrinkwrap choice before the first show. */
+   char *shrink_key=g_strdup_printf("ui.panel.shrinkwrap.%s",p->id);
+   char *shrink_saved=rrclient_database_setting_get(shrink_key);
+   if(!g_strcmp0(shrink_saved,"true"))
+      rr_floating_panel_set_content_sized(p);
+   g_free(shrink_saved);
+   g_free(shrink_key);
    gtk_widget_show_all(p->frame);
    gtk_widget_hide(p->frame);
    /* A newly added overlay must not cover already visible pinned utilities. */
@@ -4019,6 +4051,32 @@ void rr_floating_panel_set_dimensions(RRFloatPanel *p,gint width,gint height) {
    if(!p || !p->frame || width<60 || height<60 || width>4096 || height>4096)return;
    p->content_sized=FALSE;
    p->resizable=TRUE;
+   if(p->menu_shrinkwrap &&
+      gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(p->menu_shrinkwrap))) {
+      g_signal_handlers_block_by_func(p->menu_shrinkwrap,
+         G_CALLBACK(panel_shrinkwrap_changed),p);
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(p->menu_shrinkwrap),FALSE);
+      g_signal_handlers_unblock_by_func(p->menu_shrinkwrap,
+         G_CALLBACK(panel_shrinkwrap_changed),p);
+   }
+   if(p->content_scroller) {
+      gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(p->content_scroller),
+         GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
+      gtk_scrolled_window_set_propagate_natural_width(
+         GTK_SCROLLED_WINDOW(p->content_scroller),FALSE);
+      gtk_scrolled_window_set_propagate_natural_height(
+         GTK_SCROLLED_WINDOW(p->content_scroller),FALSE);
+   }
+   if(p->scale_wrapper) {
+      gtk_widget_set_hexpand(p->scale_wrapper,TRUE);
+      gtk_widget_set_vexpand(p->scale_wrapper,TRUE);
+      gtk_widget_set_halign(p->scale_wrapper,GTK_ALIGN_FILL);
+      gtk_widget_set_valign(p->scale_wrapper,GTK_ALIGN_FILL);
+   }
+   if(p->body) {
+      gtk_widget_set_hexpand(p->body,TRUE);
+      gtk_widget_set_vexpand(p->body,TRUE);
+   }
    p->saved_width=width;
    p->saved_height=height;
    p->last_saved_valid=FALSE;
@@ -4043,6 +4101,15 @@ void rr_floating_panel_set_content_sized(RRFloatPanel *p) {
       return;
    p->content_sized = TRUE;
    p->resizable = FALSE;
+   if(p->menu_shrinkwrap &&
+      !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(p->menu_shrinkwrap))) {
+      /* Avoid recursively applying policy during the sync signal. */
+      g_signal_handlers_block_by_func(p->menu_shrinkwrap,
+         G_CALLBACK(panel_shrinkwrap_changed),p);
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(p->menu_shrinkwrap),TRUE);
+      g_signal_handlers_unblock_by_func(p->menu_shrinkwrap,
+         G_CALLBACK(panel_shrinkwrap_changed),p);
+   }
    if(p->content_scroller) {
       /* Compact panels should retain their natural intrinsic dimensions. */
       gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(p->content_scroller),
@@ -4070,6 +4137,8 @@ void rr_floating_panel_set_content_sized(RRFloatPanel *p) {
    p->last_saved_valid = FALSE;
    gtk_widget_set_size_request(p->frame, -1, -1);
    panel_resize_targets_visibility(p);
+   gtk_widget_queue_resize(p->frame);
+   panel_state_save(p);
 }
 
 /* Utility windows stay in the main overlay, even if an old layout docked them. */
