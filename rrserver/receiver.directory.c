@@ -430,11 +430,29 @@ static void request_handler(const char *event, const void *data, size_t length, 
          g_free(encoded);
       }
    } else if (!strcmp(cmd, "refresh")) {
-      /* A refresh is advisory: bypassing the cache requires a separate privileged operation, not a normal user clicking the button. */
-      if (!request.thread && time(NULL) >= next_fetch) {
+      /* Never trust the frontend for authorization. Cached list/status remain
+       * readable to all authenticated clients; only designated operators can
+       * bypass the upstream TTL. */
+      if (!client->user || !has_priv(client->user->uid,
+                                   "owner|admin|kiwi.dir.refresh")) {
+         dict *denied=dict_new();
+         if (denied) {
+            dict_add(denied,"msg.type","receiver-directory");
+            dict_add(denied,"directory.cmd","denied");
+            dict_add(denied,"directory.request",nonce);
+            dict_add(denied,"directory.error",
+                     "Owner, admin or kiwi.dir.refresh privilege required");
+            ws_send_dict(NULL,client,denied,WEBSOCKET_OP_TEXT);
+            dict_free(denied);
+         }
+         return;
+      }
+      /* Bypass the daily TTL, but coalesce concurrent requests and bound
+       * deliberate repeats to avoid turning the directory into a fetch storm. */
+      if (!request.thread && time(NULL) - last_attempt >= 60) {
          start_fetch();
       }
-      respond(client, "status", nonce);
+      respond(client,"status",nonce);
    }
 }
 
