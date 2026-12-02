@@ -4105,7 +4105,7 @@ void rr_floating_panel_cap_restored_size(RRFloatPanel *p,guint percent) {
 }
 
 void rr_floating_panel_set_default_dimensions(RRFloatPanel *p,gint width,gint height) {
-   if(!p || p->loaded_state) { return; }
+   if(!p || p->loaded_state || p->content_sized) { return; }
    rr_floating_panel_set_dimensions(p,width,height);
 }
 
