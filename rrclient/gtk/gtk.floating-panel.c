@@ -2415,6 +2415,13 @@ static void panel_menu_action(GtkButton *button, gpointer data) {
    } else if (!g_strcmp0(action, "roll")) {
       panel_roll(NULL, p);
    } else if (!g_strcmp0(action, "reset-size")) {
+      /* A shrinkwrapped panel already follows the control requisitions:
+       * reset must not force arbitrary 240x200 geometry onto it. */
+      if(p->content_sized) {
+         gtk_widget_set_size_request(p->frame,-1,-1);
+         gtk_widget_queue_resize(p->frame);
+         return;
+      }
       /* Recover from stale/corrupt oversized layouts without manual DB
        * edits.  Explicit dimensions override a previously saved width and
        * are persisted immediately for both floating and docked panels. */
