@@ -271,6 +271,20 @@ static void local_sdr_controls_clicked(GtkButton *button, gpointer unused) {
    gtk_local_sdr_controls_show();
 }
 
+void vfo_controls_local_spectrum_tuned(char vfo, uint64_t hz) {
+   const char *room=gtk_chat_controls_room();
+   if(!freq_entry || !GTK_IS_FREQ_ENTRY(freq_entry) ||
+      !room || g_ascii_strcasecmp(room,"&local-sdr") ||
+      rrclient_room_active_vfo("&local-sdr")!=vfo ||
+      !hz || hz>G_MAXULONG)return;
+   rr_local_bridge_ui_state_t state={0};
+   if(!rrclient_local_bridge_ui_state_vfo(vfo,&state))return;
+   /* An RF click is a new user tuning action, not a CAT poll. It may
+    * supersede a stale digit-edit flag. The receiver's subsequent state
+    * notification remains authoritative if the requested tune is rejected. */
+   gtk_freq_entry_set_frequency(GTK_FREQ_ENTRY(freq_entry),(unsigned long)hz);
+}
+
 static void local_vfo_refresh(const char *event, const char *data, rrconn_t *connection, void *unused) {
    (void)event;
    (void)data;
