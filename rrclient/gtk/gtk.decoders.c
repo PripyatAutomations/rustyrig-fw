@@ -464,7 +464,7 @@ static void decode_wefax_line(decode_tab_t *tab,const char *payload) {
    if(!tab || !tab->wefax_pix || !tab->wefax_image)return;
    unsigned long id=0;
    unsigned row=0,width=0,offset=0,count=0;
-   char hex[769]={0};
+   char hex[193]={0};
    int used=0;
    if(sscanf(payload,"%lu %u %u %u %u %768s %n",
        &id,&row,&width,&offset,&count,hex,&used)!=6 ||
