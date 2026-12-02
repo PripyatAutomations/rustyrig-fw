@@ -514,9 +514,10 @@ void rr_gtk_graph_draw(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_no
          }
          ap=&a->ports[e->from_port];
          bp=&b->ports[e->to_port];
-         if(!ap->output || bp->output ||
-            ap->signal!=RR_GTK_GRAPH_SIGNAL_AUDIO ||
-            bp->signal!=RR_GTK_GRAPH_SIGNAL_AUDIO) {
+         /* Explicit socket indices are used for PCM AND typed control
+          * connections (CAT frequency/mode, PTT, COS, IQ). Do not silently
+          * hide non-audio cables merely because their endpoints are typed. */
+         if(!ap->output || bp->output || ap->signal!=bp->signal) {
             continue;
          }
       }
@@ -529,7 +530,9 @@ void rr_gtk_graph_draw(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_no
       if(ap) { from_y=a->y+ap->y; }
       if(bp) { to_y=b->y+bp->y; }
       const double sx=a->x+(ap?ap->x:RR_GTK_GRAPH_NODE_W);
-      const double ex=b->x+(bp?bp->x-8.:-9.);
+      /* Terminate explicit wires at the receiving socket's outside
+       * rim, instead of offsetting them from an assumed default port. */
+      const double ex=b->x+(bp?bp->x-(e->exact_ports?6.:8.):-9.);
       double cx,cy0,cy1;
       rr_patchbay_wire_controls(sx,from_y,ex,to_y,graph_wire_sag,
                                 &cx,&cy0,&cy1);
