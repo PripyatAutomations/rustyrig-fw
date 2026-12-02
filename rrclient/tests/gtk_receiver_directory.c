@@ -36,6 +36,9 @@ void rrclient_receiver_catalog_shutdown(void) {}
 bool rrclient_local_bridge_ui_connected(const char *url) { (void)url; return false; }
 bool rrclient_local_bridge_ui_connecting(const char *url) { (void)url; return false; }
 bool rrclient_local_bridge_ui_reconnecting(const char *url) { (void)url; return false; }
+void gtk_resources_foreach_sdr_device(GtkCatalogSdrVisit visit,void *user) {
+   (void)visit;(void)user;
+}
 bool rrclient_receiver_is_connected(const char *url) { (void)url; return false; }
 bool rrclient_receiver_is_connected_any(const char *url) { (void)url; return false; }
 bool rrclient_receiver_disconnect(const char *url) { (void)url; return false; }
@@ -143,7 +146,7 @@ static gboolean count_receiver_leaf(GtkTreeModel *model,GtkTreePath *path,
    char *group=NULL;
    if(gtk_tree_model_iter_parent(model,&parent,iter))
       gtk_tree_model_get(model,&parent,COL_GROUP,&group,-1);
-   if(!g_strcmp0(group,"3"))++*(unsigned *)data;
+   if(!g_strcmp0(group,"4"))++*(unsigned *)data;
    g_free(group);
    return FALSE;
 }
@@ -163,7 +166,7 @@ static void assert_country_matches(unsigned expected) {
       char *kind=NULL,*region=NULL;
       gtk_tree_model_get(model,&continent,COL_GROUP,&kind,
          COL_LOCATION,&region,-1);
-      if(g_strcmp0(kind,"2")){g_free(kind);g_free(region);continue;}
+      if(g_strcmp0(kind,"3")){g_free(kind);g_free(region);continue;}
       continents++;
       assert(!g_strcmp0(region,"Unknown"));
       GtkTreeIter country;
@@ -253,16 +256,20 @@ int main(int argc, char **argv) {
    assert(!strcmp(directory_continent("Germany"),"Europe"));
    assert(!strcmp(directory_continent("South Africa"),"Africa"));
    assert(!strcmp(directory_continent("Not a real country"),"Unknown"));
-   /* No connected receivers or favorites: the first sorted country must
-    * not be expanded just because it occupies tree row zero. */
+   /* Connected/Favorites stay pinned and visible while geographic groups
+    * are collapsed on first display. */
    GtkTreeModel *initial_model=gtk_tree_view_get_model(GTK_TREE_VIEW(directory_tree));
    GtkTreeIter first_group;
    assert(gtk_tree_model_get_iter_first(initial_model,&first_group));
    char *first_name=NULL;
    gtk_tree_model_get(initial_model,&first_group,COL_LOCATION,&first_name,-1);
-   assert(first_name && strcmp(first_name,"Connected SDRs") &&
-          strcmp(first_name,"Favorites"));
+   assert(!g_strcmp0(first_name,"Connected SDRs"));
    g_free(first_name);
+   assert(gtk_tree_model_iter_next(initial_model,&first_group));
+   gtk_tree_model_get(initial_model,&first_group,COL_LOCATION,&first_name,-1);
+   assert(!g_strcmp0(first_name,"Favorites"));
+   g_free(first_name);
+   assert(gtk_tree_model_iter_next(initial_model,&first_group));
    GtkTreePath *first_path=gtk_tree_model_get_path(initial_model,&first_group);
    assert(!gtk_tree_view_row_expanded(GTK_TREE_VIEW(directory_tree),first_path));
    gtk_tree_path_free(first_path);
@@ -281,6 +288,10 @@ int main(int argc, char **argv) {
    assert(gtk_tree_model_get_iter_first(favorite_model,&favorite_parent));
    char *favorite_name=NULL;
    gtk_tree_model_get(favorite_model,&favorite_parent,COL_LOCATION,&favorite_name,-1);
+   assert(!g_strcmp0(favorite_name,"Connected SDRs"));
+   g_free(favorite_name);
+   assert(gtk_tree_model_iter_next(favorite_model,&favorite_parent));
+   gtk_tree_model_get(favorite_model,&favorite_parent,COL_LOCATION,&favorite_name,-1);
    assert(!g_strcmp0(favorite_name,"Favorites"));
    g_free(favorite_name);
    assert(gtk_tree_model_iter_n_children(favorite_model,&favorite_parent)==1);
@@ -293,7 +304,7 @@ int main(int argc, char **argv) {
    assert(gtk_tree_model_get_iter_first(favorite_model,&top_after_sort));
    char *first_after_sort=NULL;
    gtk_tree_model_get(favorite_model,&top_after_sort,COL_LOCATION,&first_after_sort,-1);
-   assert(!g_strcmp0(first_after_sort,"Favorites"));
+   assert(!g_strcmp0(first_after_sort,"Connected SDRs"));
    g_free(first_after_sort);
    assert(selected_receiver() && selected_receiver()->favorite);
    assert(!strcmp(gtk_button_get_label(GTK_BUTTON(favorite_button)),"Remove from favorites"));
