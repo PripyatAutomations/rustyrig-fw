@@ -1229,6 +1229,47 @@ static rrs_value_t *native_routing_utility(rrs_vm_t *vm,int argc,
    return NULL;
 }
 
+/* Run lookup commands on the next core-loop iteration. This prevents a
+ * synchronous local helper from re-entering the same RustyScript VM while
+ * a button's ui.click handler is still executing. */
+typedef struct {
+   char query[129];
+   bool grid;
+} script_lookup_request_t;
+static gboolean script_lookup_idle(gpointer data) {
+   script_lookup_request_t *request=data;
+   char *args[]={(char *)(request->grid?"/grid":"/call"),
+                 request->query,NULL};
+   if(request->grid)cmd_grid(2,args);
+   else cmd_qrz(2,args);
+   return G_SOURCE_REMOVE;
+}
+static rrs_value_t *native_callsign_lookup(rrs_vm_t *vm,int argc,
+   const rrs_value_t *const argv[],void *user) {
+   bool grid=GPOINTER_TO_INT(user)!=0;
+   if(argc!=1 || rrs_value_type(argv[0])!=RRS_STRING) {
+      rrs_vm_raise(vm,grid?"callsign.grid(locator_or_coordinates)":
+                         "callsign.lookup(callsign)");
+      return NULL;
+   }
+   const char *value=rrs_value_string(argv[0]);
+   if(!value || !*value || strlen(value)>128 ||
+      !g_utf8_validate(value,-1,NULL) || strpbrk(value,"\\r\\n") ||
+      (!grid && !g_regex_match_simple("^[A-Za-z0-9./-]{1,32}$",
+                                      value,0,0))) {
+      return rrs_boolean(false);
+   }
+   script_lookup_request_t *request=g_new0(script_lookup_request_t,1);
+   if(!request)return rrs_boolean(false);
+   request->grid=grid;
+   g_strlcpy(request->query,value,sizeof(request->query));
+   if(!g_idle_add_full(G_PRIORITY_DEFAULT_IDLE,script_lookup_idle,
+                      request,g_free)) {
+      g_free(request);
+      return rrs_boolean(false);
+   }
+   return rrs_boolean(true);
+}
 /* Portable Maidenhead/WGS-84 great-circle path API for client scripts.
  * Empty A uses the configured station position; both inputs may be grids
  * or "latitude,longitude". The shared resolver validates both. */
@@ -1670,6 +1711,8 @@ static bool register_window_api(rrs_vm_t *vm) {
       rrs_vm_register_native(vm,"routing.server.audio.refresh",native_server_audio,GINT_TO_POINTER(1)) &&
       rrs_vm_register_native(vm,"routing.server.audio.save",native_server_audio,GINT_TO_POINTER(2)) &&
       rrs_vm_register_native(vm,"routing.server.audio.default",native_server_audio,GINT_TO_POINTER(3)) &&
+      rrs_vm_register_native(vm,"callsign.lookup",native_callsign_lookup,NULL) &&
+      rrs_vm_register_native(vm,"callsign.grid",native_callsign_lookup,GINT_TO_POINTER(1)) &&
       rrs_vm_register_native(vm,"geo.path",native_geo_path,NULL) &&
       rrs_vm_register_native(vm,"command.run",native_client_command,NULL) &&
       rrs_vm_register_native(vm,"sdr.connect_favorite",native_sdr_favorite,NULL) &&
