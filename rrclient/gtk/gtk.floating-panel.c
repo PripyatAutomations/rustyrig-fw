@@ -3379,9 +3379,8 @@ RRFloatPanel *rr_floating_panel_new(GtkOverlay *overlay, GtkNotebook *tabs, cons
    gtk_widget_set_tooltip_text(handle, "Drag to move panel; hold Shift to disable snapping");
    p->minimize = gtk_button_new_from_icon_name("window-minimize", GTK_ICON_SIZE_MENU);
    p->roll = gtk_button_new_from_icon_name("go-up", GTK_ICON_SIZE_MENU);
-   /* Close stays at the left; the remaining controls belong on the right. */
+   /* Keep all chrome together at the far right, including Close. */
    p->close_button = gtk_button_new_from_icon_name("window-close", GTK_ICON_SIZE_MENU);
-   gtk_box_pack_start(GTK_BOX(header), p->close_button, FALSE, FALSE, 0);
    g_signal_connect(p->close_button, "clicked", G_CALLBACK(panel_close), p);
    g_signal_connect(p->minimize, "clicked", G_CALLBACK(panel_minimize), p);
    g_signal_connect(p->roll, "clicked", G_CALLBACK(panel_roll), p);
@@ -3421,6 +3420,7 @@ RRFloatPanel *rr_floating_panel_new(GtkOverlay *overlay, GtkNotebook *tabs, cons
 
    g_object_unref(chrome_css);
    gtk_widget_set_tooltip_text(menu_button, "Panel settings");
+   gtk_box_pack_end(GTK_BOX(header), p->close_button, FALSE, FALSE, 0);
    gtk_box_pack_end(GTK_BOX(header), menu_button, FALSE, FALSE, 0);
    gtk_box_pack_end(GTK_BOX(header), p->roll, FALSE, FALSE, 0);
    gtk_box_pack_end(GTK_BOX(header), p->minimize, FALSE, FALSE, 0);
@@ -3920,6 +3920,16 @@ void rr_floating_panel_show(RRFloatPanel *p) {
       gtk_widget_set_size_request(p->frame, p->dock_edge >= 0 ? (p->dock_width > 0 ? p->dock_width : -1) : (p->saved_width > 1 ? p->saved_width : -1), -1);
    }
    panel_raise(p);
+   if(p->modal) {
+      gtk_widget_set_no_show_all(p->scrim,FALSE);
+      gtk_widget_show(p->scrim);
+      gtk_overlay_reorder_overlay(p->overlay,p->scrim,-1);
+      gtk_overlay_reorder_overlay(p->overlay,p->frame,-1);
+      if(!p->modal_grabbed) {
+         gtk_grab_add(p->frame);
+         p->modal_grabbed=TRUE;
+      }
+   }
    p->restoring_state = FALSE;
 
    if (p->saved_minimized && p->minimizable) {
@@ -3957,6 +3967,7 @@ void rr_floating_panel_destroy(RRFloatPanel *p) {
    }
    panel_drag_cancel_tick(p);
    p->dragging = FALSE;
+   panel_modal_release(p);
 
    floating_panels = g_list_remove(floating_panels, p);
 
@@ -4154,9 +4165,11 @@ void rr_floating_panel_set_content_sized(RRFloatPanel *p) {
    }
    /* Do not let the zoom wrapper/body absorb spare dock width: the
     * contents' natural requisition determines the whole panel size. */
-   gtk_widget_set_hexpand(p->header_scale_wrapper, FALSE);
+   /* Fill the content-sized panel width: its titlebar controls must stay
+    * at the far right rather than following the header natural width. */
+   gtk_widget_set_hexpand(p->header_scale_wrapper, TRUE);
    gtk_widget_set_vexpand(p->header_scale_wrapper, FALSE);
-   gtk_widget_set_halign(p->header_scale_wrapper, GTK_ALIGN_START);
+   gtk_widget_set_halign(p->header_scale_wrapper, GTK_ALIGN_FILL);
    gtk_widget_set_valign(p->header_scale_wrapper, GTK_ALIGN_START);
    gtk_widget_set_hexpand(p->scale_wrapper, FALSE);
    gtk_widget_set_vexpand(p->scale_wrapper, FALSE);
@@ -4354,6 +4367,8 @@ void rr_floating_panel_set_modal(RRFloatPanel *p, gboolean modal) {
       panel_modal_release(p);
    }
    p->modal = modal;
+   gtk_widget_set_no_show_all(p->minimize,modal);
+   gtk_widget_set_no_show_all(p->roll,modal);
    gtk_widget_set_visible(p->minimize, !modal);
    gtk_widget_set_visible(p->roll, !modal);
 
