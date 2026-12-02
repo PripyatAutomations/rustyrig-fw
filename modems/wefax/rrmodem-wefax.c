@@ -2,7 +2,7 @@
 /* Receive-only HF WEFAX: 16 kHz signed little-endian PCM on worker FD 4.
  * Decode 1500..2300 Hz FM luminance at 1900 Hz center. IOC 576 or 288,
  * at 60/90/120/240 LPM. Output grayscale PGM pages to XDG data and
- * WEFAX_IMAGE /absolute/path events on stdout. No TX/PTT capability.
+ * WEFAX_LINE /absolute/path row width per scan line, plus WEFAX_IMAGE on close. No TX/PTT capability.
  *
  * This is a continuous-scanning decoder: tune the USB receiver so the
  * 1900 Hz center is in the audio passband. Phasing/IOC/LPM can be selected
@@ -22,7 +22,6 @@
 
 #define RATE 16000
 #define MAX_LINES 1200
-#define SNAPSHOT_LINES 120
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
 #endif
@@ -56,22 +55,45 @@ static int image_directory(char *path,size_t size) {
    if(snprintf(path,size,"%s/rustyrig/wefax",base)>=(int)size)return -1;
    return mkdir_tree(path);
 }
-static void publish(const char *directory,const uint8_t *pixels,
-                    unsigned width,unsigned lines,unsigned ioc,unsigned lpm,
-                    unsigned long serial) {
-   if(!lines)return;
-   char path[PATH_MAX];
-   if(snprintf(path,sizeof(path),"%s/wefax-%u-%u-%ld-%lu.pgm",
-       directory,ioc,lpm,(long)time(NULL),serial)>=(int)sizeof(path))return;
-   /* O_EXCL prevents replacing a user's earlier received chart. */
-   FILE *fp=fopen(path,"wx");
-   if(!fp)return;
-   int success=fprintf(fp,"P5\n%u %u\n255\n",width,lines)>0 &&
-       fwrite(pixels,1,(size_t)width*lines,fp)==(size_t)width*lines &&
-       fflush(fp)==0 && ferror(fp)==0;
-   if(fclose(fp)!=0)success=0;
-   if(!success){unlink(path);return;}
-   printf("WEFAX_IMAGE %s\n",path);
+/* Keep one PGM backing file per chart. Each scan line is written in place
+ * and announced via the usual worker stdout / modem.decode pipeline. The
+ * output is prefilled white so its PGM header stays valid while receiving. */
+typedef struct { FILE *fp; char path[PATH_MAX]; long offset; unsigned long id; } chart_t;
+static int chart_open(chart_t *chart,const char *directory,unsigned width,
+                      unsigned ioc,unsigned lpm,unsigned long id) {
+   if(snprintf(chart->path,sizeof(chart->path),"%s/wefax-%u-%u-%ld-%lu.pgm",
+       directory,ioc,lpm,(long)time(NULL),id)>=(int)sizeof(chart->path))return -1;
+   chart->fp=fopen(chart->path,"wx+");
+   if(!chart->fp)return -1;
+   if(fprintf(chart->fp,"P5\n%u %u\n255\n",width,MAX_LINES)<=0 ||
+      (chart->offset=ftell(chart->fp))<0)goto fail;
+   uint8_t blank[2048];
+   memset(blank,255,sizeof(blank));
+   size_t left=(size_t)width*MAX_LINES;
+   while(left) {
+      size_t n=left<sizeof(blank)?left:sizeof(blank);
+      if(fwrite(blank,1,n,chart->fp)!=n)goto fail;
+      left-=n;
+   }
+   chart->id=id;
+   return 0;
+fail:
+   fclose(chart->fp);chart->fp=NULL;unlink(chart->path);
+   return -1;
+}
+static void chart_line(chart_t *chart,const uint8_t *pixels,unsigned width,
+                       unsigned line) {
+   if(!chart->fp || line>=MAX_LINES)return;
+   if(fseek(chart->fp,chart->offset+(long)width*line,SEEK_SET)<0 ||
+      fwrite(pixels,1,width,chart->fp)!=width || fflush(chart->fp)<0)return;
+   printf("WEFAX_LINE %s %u %u\n",chart->path,line,width);
+   fflush(stdout);
+}
+static void chart_close(chart_t *chart) {
+   if(!chart->fp)return;
+   fclose(chart->fp);
+   chart->fp=NULL;
+   printf("WEFAX_IMAGE %s\n",chart->path);
    fflush(stdout);
 }
 int main(int argc,char **argv) {
@@ -97,6 +119,7 @@ int main(int argc,char **argv) {
    double line_phase=0.,column_sum=0.;
    unsigned line=0,column=0,column_samples=0;
    unsigned long serial=0;
+   chart_t chart={0};
    unsigned char raw[4096],low_byte=0;
    int incomplete=0;
    for(;;) {
@@ -137,19 +160,21 @@ int main(int argc,char **argv) {
          if(line_phase>=samples_per_line) {
             while(column<width)pixels[(size_t)line*width+column++]=
                column_samples?(uint8_t)lround(column_sum/column_samples):128;
+            if(!chart.fp && chart_open(&chart,directory,width,ioc,lpm,++serial)<0) {
+               fprintf(stderr,"WEFAX: image file unavailable\n");free(pixels);return 1;
+            }
+            chart_line(&chart,pixels+(size_t)line*width,width,line);
             line++;
             line_phase-=samples_per_line;
             column=0;column_sum=0;column_samples=0;
             if(line==MAX_LINES) {
-               publish(directory,pixels,width,line,ioc,lpm,++serial);
+               chart_close(&chart);
                line=0;
-            } else if(line % SNAPSHOT_LINES==0) {
-               publish(directory,pixels,width,line,ioc,lpm,++serial);
             }
          }
       }
    }
-   if(line)publish(directory,pixels,width,line,ioc,lpm,++serial);
+   chart_close(&chart);
    free(pixels);
    return 0;
 }
