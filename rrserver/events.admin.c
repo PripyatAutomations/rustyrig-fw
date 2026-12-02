@@ -1505,6 +1505,48 @@ static void requested_sdr_poll(const char *event,const char *data,
    requested_sdr_sweep(NULL,NULL,TRUE);
 }
 /* Existing-slice attachment requires an exact name and matching serial. */
+typedef struct {rrconn_t *client;const char *serial;} SdrVisibleSlices;
+static bool admin_sdr_visible_slice(const struct rr_server_sdr_config *c,
+   bool online,bool connected,void *user) {
+   SdrVisibleSlices *listing=user;
+   if(strcmp(c->serial,listing->serial))return false;
+   char canonical[64],tune[32];
+   g_snprintf(canonical,sizeof(canonical),
+      strstr(c->name,".slice")?"%s":"%s.slice0",c->name);
+   g_snprintf(tune,sizeof(tune),"%u",c->tune_hz);
+   dict *row=dict_new();
+   if(row) {
+      dict_add(row,"serial",c->serial);
+      dict_add(row,"slice",canonical);
+      dict_add(row,"frequency",tune);
+      dict_add(row,"mode",c->mode);
+      dict_add(row,"online",online?"true":"false");
+      dict_add(row,"connected",connected?"true":"false");
+      rrserver_sdr_send(listing->client,"cluster-sdr-slices","row",row);
+      dict_free(row);
+   }
+   return false;
+}
+static void admin_sdr_list_slices(rrconn_t *client,dict *request) {
+   if(!admin_actor_has_priv(client,
+      "owner|admin|superadmin|websdr.connect|websdr.admin")) {
+      ws_send_error(client,"websdr.connect privilege required");
+      return;
+   }
+   const char *serial=dict_get(request,"sdr.data","");
+   if(!serial || !*serial || strlen(serial)>128) {
+      ws_send_error(client,"Invalid USB SDR serial");
+      return;
+   }
+   dict *header=dict_new();
+   if(!header)return;
+   dict_add(header,"serial",serial);
+   rrserver_sdr_send(client,"cluster-sdr-slices","begin",header);
+   SdrVisibleSlices listing={.client=client,.serial=serial};
+   rrserver_sdr_local_foreach(admin_sdr_visible_slice,&listing);
+   rrserver_sdr_send(client,"cluster-sdr-slices","end",header);
+   dict_free(header);
+}
 typedef struct {const char *serial,*requested;char slice[64];} SdrReuseRequest;
 static bool admin_sdr_find_slice(const struct rr_server_sdr_config *c,
    bool online,bool connected,void *user) {
