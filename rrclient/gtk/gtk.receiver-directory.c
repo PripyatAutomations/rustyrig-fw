@@ -87,6 +87,34 @@ extern GtkWidget *main_window, *main_notebook;
 static GtkWidget *directory_page, *search_entry, *accessible_only, *connected_only, *favorites_only, *proxy_bridge, *directory_tree;
 static GtkWidget *directory_status, *directory_details, *refresh_button, *url_button;
 static guint directory_sources_mask=RR_SDR_SOURCE_ALL;
+typedef struct {
+   char *profile,*serial,*slice,*room;
+} ClusterSdrSession;
+static GHashTable *cluster_sessions;
+static void cluster_session_free(gpointer data) {
+   ClusterSdrSession *s=data;
+   if(!s)return;
+   g_free(s->profile);g_free(s->serial);g_free(s->slice);
+   g_free(s->room);g_free(s);
+}
+static char *cluster_session_key(const char *profile,const char *serial) {
+   return g_strdup_printf("%s\x1f%s",profile?profile:"",serial?serial:"");
+}
+static ClusterSdrSession *cluster_session_find(const char *profile,
+   const char *serial) {
+   if(!cluster_sessions || !profile || !serial)return NULL;
+   char *key=cluster_session_key(profile,serial);
+   ClusterSdrSession *s=g_hash_table_lookup(cluster_sessions,key);
+   g_free(key);
+   return s;
+}
+static gboolean cluster_session_joined(const char *profile,
+   const char *serial) {
+   ClusterSdrSession *s=cluster_session_find(profile,serial);
+   return s && s->room && rrclient_room_is_joined(s->room) &&
+      rrclient_connection_state(profile)>0;
+}
+
 static GtkWidget *connect_button, *favorite_button;
 static GtkWidget *download_status, *download_spinner;
 static GtkTreeStore *directory_store;
@@ -905,7 +933,7 @@ static gboolean directory_update_rows_in_place(gboolean refilter,gboolean select
    return TRUE;
 }
 typedef struct {
-   GtkTreeIter root;
+   GtkTreeIter root,connected;
    GHashTable *seen;
    guint count;
 } ClusterSdrBuild;
@@ -920,10 +948,20 @@ static void directory_add_cluster_sdr(const char *profile,const char *name,
    char *details=g_strdup_printf("Serial: %s · Model: %s",serial,model?model:"");
    GtkTreeIter iter;
    gtk_tree_store_append(directory_store,&iter,&build->root);
+   gboolean joined=cluster_session_joined(profile,serial);
    gtk_tree_store_set(directory_store,&iter,COL_INDEX,G_MAXUINT-1,
       COL_NAME,label,COL_LOCATION,details,COL_COUNTRY,"Cluster",
       COL_TYPE,"RTL-SDR",COL_URL,serial,COL_PROFILE,profile,
-      COL_STATE,"Available for slice request",COL_GROUP,"5",-1);
+      COL_STATE,joined?"Connected to slice":"Available for slice request",
+      COL_GROUP,"5",-1);
+   if(joined) {
+      GtkTreeIter connected;
+      gtk_tree_store_append(directory_store,&connected,&build->connected);
+      gtk_tree_store_set(directory_store,&connected,COL_INDEX,G_MAXUINT-1,
+         COL_NAME,label,COL_LOCATION,details,COL_COUNTRY,"Cluster",
+         COL_TYPE,"RTL-SDR",COL_URL,serial,COL_PROFILE,profile,
+         COL_STATE,"Connected to slice",COL_GROUP,"5",-1);
+   }
    build->count++;
    g_free(label);g_free(details);
 }
@@ -988,7 +1026,7 @@ static void populate(void) {
    gtk_tree_store_append(directory_store,&cluster_group,NULL);
    gtk_tree_store_set(directory_store,&cluster_group,COL_INDEX,G_MAXUINT,
       COL_LOCATION,"Cluster SDRs",COL_GROUP,"2",-1);
-   ClusterSdrBuild hardware={.root=cluster_group,
+   ClusterSdrBuild hardware={.root=cluster_group,.connected=connected_group,
       .seen=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL)};
    gtk_resources_foreach_sdr_device(directory_add_cluster_sdr,&hardware);
    g_hash_table_destroy(hardware.seen);
