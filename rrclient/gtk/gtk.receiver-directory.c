@@ -1588,7 +1588,7 @@ static void directory_request_cluster_slice(void) {
    if(existing && cluster_session_joined(profile,serial)) {
       if(!rrclient_room_request_part_on_server(profile,existing->room)) {
          gtk_label_set_text(GTK_LABEL(directory_status),
-            "Unable to disconnect this slice from its owning server.");
+            "Unable to send slice disconnect through the selected server.");
       } else {
          char *key=cluster_session_key(profile,serial);
          g_hash_table_remove(cluster_sessions,key);
@@ -1601,7 +1601,7 @@ static void directory_request_cluster_slice(void) {
    if(!server || !server->is_ws || !server->authenticated ||
       rrclient_connection_state(profile)<=0) {
       gtk_label_set_text(GTK_LABEL(directory_status),
-         "Connect to the SDR's owning rrserver before requesting a slice.");
+         "Connect to a RustyRig server advertising this SDR first.");
       goto done;
    }
    GtkWidget *dialog=gtk_dialog_new_with_buttons("Connect Cluster RTL-SDR",
@@ -1679,7 +1679,7 @@ static void directory_request_cluster_slice(void) {
       if(!directory_cluster_command(profile,serial,
            "sdr-request-slice",payload))
          gtk_label_set_text(GTK_LABEL(directory_status),
-            "Unable to send slice request to the owning rrserver.");
+            "Unable to send slice request through the selected server.");
       else gtk_label_set_text(GTK_LABEL(directory_status),
             "Waiting for server slice allocation and room authorization…");
       g_free(payload);g_free(hz);
