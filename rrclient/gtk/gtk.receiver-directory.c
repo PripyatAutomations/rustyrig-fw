@@ -863,6 +863,29 @@ static gboolean directory_update_rows_in_place(gboolean refilter,gboolean select
    if(selected_changed || refilter)selection_changed(NULL,NULL);
    return TRUE;
 }
+typedef struct {
+   GtkTreeIter root;
+   GHashTable *seen;
+   guint count;
+} ClusterSdrBuild;
+static void directory_add_cluster_sdr(const char *profile,const char *name,
+   const char *serial,const char *model,const char *identity,void *user) {
+   ClusterSdrBuild *build=user;
+   char *key=g_strdup_printf("%s:%s",identity&&*identity?identity:profile,serial);
+   if(g_hash_table_contains(build->seen,key)){g_free(key);return;}
+   g_hash_table_add(build->seen,key);
+   char *label=g_strdup_printf("%s · %s",profile&&*profile?profile:"rrserver",
+      name&&*name?name:serial);
+   char *details=g_strdup_printf("Serial: %s · Model: %s",serial,model?model:"");
+   GtkTreeIter iter;
+   gtk_tree_store_append(directory_store,&iter,&build->root);
+   gtk_tree_store_set(directory_store,&iter,COL_INDEX,G_MAXUINT-1,
+      COL_NAME,label,COL_LOCATION,details,COL_COUNTRY,"Cluster",
+      COL_TYPE,"RTL-SDR",COL_URL,serial,COL_STATE,"Discovered hardware",
+      COL_GROUP,"5",-1);
+   build->count++;
+   g_free(label);g_free(details);
+}
 static void populate(void) {
    if (!directory_page) {
       return;
@@ -913,11 +936,21 @@ static void populate(void) {
    directory_connection_layout_count=count;
    GHashTable *groups = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
    GHashTable *continents = g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
-   GtkTreeIter connected_group, favorite_group;
+   GtkTreeIter connected_group, favorite_group, cluster_group;
    gtk_tree_store_append(directory_store, &connected_group, NULL);
    gtk_tree_store_set(directory_store, &connected_group, COL_INDEX, G_MAXUINT, COL_LOCATION, "Connected SDRs", COL_GROUP, "0", -1);
    gtk_tree_store_append(directory_store, &favorite_group, NULL);
    gtk_tree_store_set(directory_store, &favorite_group, COL_INDEX, G_MAXUINT, COL_LOCATION, "Favorites", COL_GROUP, "1", -1);
+   /* Cluster hardware is a read-only projection of already received,
+    * authenticated inventory. Do not fetch here. An empty cluster root is
+    * removed automatically by the visibility filter. */
+   gtk_tree_store_append(directory_store,&cluster_group,NULL);
+   gtk_tree_store_set(directory_store,&cluster_group,COL_INDEX,G_MAXUINT,
+      COL_LOCATION,"Cluster SDRs",COL_GROUP,"2",-1);
+   ClusterSdrBuild hardware={.root=cluster_group,
+      .seen=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL)};
+   gtk_resources_foreach_sdr_device(directory_add_cluster_sdr,&hardware);
+   g_hash_table_destroy(hardware.seen);
    for (size_t i = 0 ; i < count ; i++) {
       const receiver_directory_entry_t *r = snapshot_receiver(i);
 
@@ -931,7 +964,7 @@ static void populate(void) {
          continent_iter=g_new0(GtkTreeIter,1);
          gtk_tree_store_append(directory_store,continent_iter,NULL);
          gtk_tree_store_set(directory_store,continent_iter,COL_INDEX,G_MAXUINT,
-            COL_LOCATION,continent,COL_CONTINENT,continent,COL_GROUP,"4",-1);
+            COL_LOCATION,continent,COL_CONTINENT,continent,COL_GROUP,"3",-1);
          g_hash_table_insert(continents,g_strdup(continent),continent_iter);
       }
       char *group_key=g_strdup_printf("%s\x1f%s",continent,country);
