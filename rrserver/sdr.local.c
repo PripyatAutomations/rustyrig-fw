@@ -551,6 +551,17 @@ bool rrserver_sdr_local_configure(const struct rr_server_sdr_config *config,
    }
    return true;
 }
+bool rrserver_sdr_local_slice_state(const char *name,
+                                    struct rr_server_sdr_config *out) {
+   if(!initialized || !name || !out) { return false; }
+   for(unsigned i=0;i<worker_count;i++) {
+      if(!strcmp(workers[i].source_name,name)) {
+         *out=workers[i].config;
+         return true;
+      }
+   }
+   return false;
+}
 bool rrserver_sdr_local_tune(const char *name,uint32_t frequency,
                               const char *mode,char *error,
                               unsigned error_length) {
