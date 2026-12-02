@@ -81,9 +81,9 @@ Old channel libraries use:
 }
 ```
 
-The imported slot numbers and group names are preserved. `bandwidth` may
+The imported slot numbers and group names are preserved (group names cannot contain dots because the shared dictionary JSON format uses dotted key paths). `bandwidth` may
 be numeric or a decimal string. An additional optional `notes` field is
-supported. Import is limited to 4 MiB and 10,000 records.
+supported. JSON parsing and serialization use the existing `librustyaxe` dictionary API, with no additional JSON dependency. Import is limited to 4 MiB and 10,000 records.
 
 Channel application is **RX control only**. For remote rigs, the client
 sends the existing room-scoped frequency/mode/width CAT commands. The
