@@ -194,6 +194,29 @@ static bool valid_token(const char *v,size_t max) {
    }
    return true;
 }
+/* A device named sdr0 gets its default slice0; explicit sdr0.sliceN
+ * names select additional independent demodulators on the same USB owner. */
+static bool valid_slice_name(const char *name) {
+   if(valid_token(name,31)) { return true; }
+   if(!name) { return false; }
+   const char *suffix=strstr(name,".slice");
+   if(!suffix || suffix==name || strchr(suffix+1,'.')) { return false; }
+   char base[32];
+   size_t length=(size_t)(suffix-name);
+   if(length>=sizeof(base)) { return false; }
+   memcpy(base,name,length);
+   base[length]=0;
+   if(!valid_token(base,31)) { return false; }
+   const char *digits=suffix+6;
+   if(!*digits || (digits[0]=='0' && digits[1])) { return false; }
+   char *end=NULL;
+   errno=0;
+   unsigned long index=strtoul(digits,&end,10);
+   return !errno && end!=digits && !*end && index>0 && index<8;
+}
+static void sdr_slice_name(char *out,size_t capacity,const char *name) {
+   g_snprintf(out,capacity,strstr(name,".slice")?"%s":"%s.slice0",name);
+}
 static bool valid_serial(const char *v) {
    if(!v || !*v || strlen(v)>127) { return false; }
    for(const unsigned char *p=(const unsigned char *)v;*p;p++) {
@@ -202,7 +225,7 @@ static bool valid_serial(const char *v) {
    return true;
 }
 static bool valid_config(const struct rr_server_sdr_config *c) {
-   if(!c || !valid_token(c->name,31) ||
+   if(!c || !valid_slice_name(c->name) ||
       !valid_serial(c->serial) ||
       (strcmp(c->mode,"AM") && strcmp(c->mode,"NFM")) ||
       c->center_hz<1000000u || c->center_hz>UINT32_MAX-1000000u ||
@@ -214,6 +237,18 @@ static bool valid_config(const struct rr_server_sdr_config *c) {
       return false;
    }
    return true;
+}
+/* One rrsdr process owns the USB device; each configured slice opens a
+ * separate seqpacket connection and has its own PCM/codec/media endpoint. */
+static sdr_worker_t *sdr_owner(const sdr_worker_t *slice) {
+   for(unsigned i=0;i<worker_count;i++) {
+      sdr_worker_t *candidate=&workers[i];
+      if(candidate!=slice && candidate->pid>0 &&
+         !strcmp(candidate->config.serial,slice->config.serial)) {
+         return candidate;
+      }
+   }
+   return NULL;
 }
 static void stop_worker(sdr_worker_t *w) {
    if(w->fd>=0) { close(w->fd);w->fd=-1; }
@@ -237,10 +272,28 @@ static void stop_worker(sdr_worker_t *w) {
       g_spawn_close_pid(w->pid);
       w->pid=0;
    }
-   if(w->socket_path[0]) { unlink(w->socket_path); }
+   /* Secondary slice sockets are owned by the physical worker. */
+   if(w->pid==0 && w->socket_path[0]) {
+      gboolean another=false;
+      for(unsigned i=0;i<worker_count;i++) {
+         if(&workers[i]!=w && workers[i].pid>0 &&
+            !strcmp(workers[i].socket_path,w->socket_path)) {
+            another=true;
+            break;
+         }
+      }
+      if(!another) { unlink(w->socket_path); }
+   }
 }
 static bool start_worker(sdr_worker_t *w) {
    if(!socket_dir || !*socket_dir) { return false; }
+   sdr_worker_t *owner=sdr_owner(w);
+   if(owner) {
+      /* Existing physical process: no second USB handle or extra IQ stream. */
+      g_strlcpy(w->socket_path,owner->socket_path,sizeof(w->socket_path));
+      w->retry_at=owner->retry_at;
+      return true;
+   }
    g_snprintf(w->socket_path,sizeof(w->socket_path),
               "%s/%s.sock",socket_dir,w->config.name);
    if(strlen(w->socket_path)>=sizeof(((struct sockaddr_un *)0)->sun_path)) {
@@ -341,11 +394,16 @@ void rrserver_sdr_local_poll(void) {
             w->retry_at=g_get_monotonic_time()+SDR_RETRY_US;
          }
       }
-      if(w->pid<=0) {
-         if(g_get_monotonic_time()>=w->retry_at) {
-            if(!start_worker(w)) {
-               w->retry_at=g_get_monotonic_time()+SDR_RETRY_US;
-            }
+      if(w->pid<=0 && sdr_owner(w)) {
+         sdr_worker_t *owner=sdr_owner(w);
+         g_strlcpy(w->socket_path,owner->socket_path,
+                   sizeof(w->socket_path));
+         if(w->fd<0) { connect_worker(w); }
+         consume_worker(w);
+      } else if(w->pid<=0) {
+         if(g_get_monotonic_time()>=w->retry_at &&
+            !start_worker(w)) {
+            w->retry_at=g_get_monotonic_time()+SDR_RETRY_US;
          }
       } else {
          if(w->fd<0) { connect_worker(w); }
@@ -402,7 +460,7 @@ bool rrserver_sdr_local_init(void) {
       sdr_worker_t *w=&workers[worker_count++];
       w->config=config;
       w->fd=-1;
-      g_snprintf(w->source_name,sizeof(w->source_name),"%s.slice0",config.name);
+      sdr_slice_name(w->source_name,sizeof(w->source_name),config.name);
       if(!rrserver_media_sdr_register(w->source_name)) {
          Log(LOG_WARN,"sdr.local",
             "Unable to provision independent RX channel %s",w->source_name);
@@ -432,8 +490,14 @@ bool rrserver_sdr_local_configure(const struct rr_server_sdr_config *config,
       return false;
    }
    for(unsigned i=0;i<worker_count;i++) {
-      if(i!=index && !strcmp(workers[i].config.serial,config->serial)) {
-         g_strlcpy(error,"RTL-SDR serial already provisioned",error_length);
+      const struct rr_server_sdr_config *existing=&workers[i].config;
+      if(i==index || strcmp(existing->serial,config->serial)) { continue; }
+      if(existing->center_hz!=config->center_hz ||
+         existing->ppm!=config->ppm ||
+         existing->gain_tenths!=config->gain_tenths) {
+         g_strlcpy(error,
+            "Slices sharing a USB receiver must use the same hardware "
+            "center frequency, PPM and tuner gain",error_length);
          return false;
       }
    }
@@ -443,7 +507,7 @@ bool rrserver_sdr_local_configure(const struct rr_server_sdr_config *config,
       return false;
    }
    char slice_name[64];
-   g_snprintf(slice_name,sizeof(slice_name),"%s.slice0",config->name);
+   sdr_slice_name(slice_name,sizeof(slice_name),config->name);
    if(!rrserver_media_sdr_register(slice_name)) {
       g_strlcpy(error,"Cannot provision dedicated SDR RX media channel",
          error_length);
@@ -479,7 +543,7 @@ bool rrserver_sdr_local_configure(const struct rr_server_sdr_config *config,
    if(index==worker_count) { worker_count++;w->fd=-1; }
    else { stop_worker(w); }
    w->config=*config;
-   g_snprintf(w->source_name,sizeof(w->source_name),"%s.slice0",config->name);
+   sdr_slice_name(w->source_name,sizeof(w->source_name),config->name);
    w->retry_at=0;
    if(!start_worker(w)) {
       Log(LOG_WARN,"sdr.local","Saved SDR %s; worker launch pending retry",config->name);
@@ -521,7 +585,8 @@ void rrserver_sdr_local_foreach(rrserver_sdr_visit_fn visit,void *user) {
    if(!visit) { return; }
    for(unsigned i=0;i<worker_count;i++) {
       sdr_worker_t *w=&workers[i];
-      if(visit(&w->config,w->pid>0,w->tuned,user)) { break; }
+      if(visit(&w->config,w->pid>0 || sdr_owner(w)!=NULL,
+               w->tuned,user)) { break; }
    }
 }
 void rrserver_sdr_local_fini(void) {
