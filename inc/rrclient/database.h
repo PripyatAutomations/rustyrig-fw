@@ -86,6 +86,12 @@ void rrclient_database_audio_profile_list(void (*cb) (const char *, void *), voi
 void rrclient_database_audio_profile_load(const char *name, void (*cb) (const char *, char, void *), void *user);
 bool rrclient_database_window_load(const char *id, rrclient_window_state_t *out);
 bool rrclient_database_window_save(const char *id, const rrclient_window_state_t *state);
+/* Inventory and selectively delete persisted window state. IDs are stable
+ * logical window names; callbacks must not retain the borrowed ID. */
+void rrclient_database_window_foreach(void (*callback)(const char *id,
+   const rrclient_window_state_t *state, void *user), void *user);
+bool rrclient_database_window_delete_selected(const char *const *ids,
+   size_t count, char **error);
 bool rrclient_database_load_themes(void);
 bool rrclient_database_theme_set(const char *name, const char *property, const char *value);
 #endif
