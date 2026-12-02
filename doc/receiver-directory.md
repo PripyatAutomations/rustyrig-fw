@@ -187,12 +187,14 @@ SDR instances absent from that catalog cannot be displayed by URL yet;
 exposing those requires an additional connected-resource inventory from the
 mesh/catalog. The same receiver can be selected under either tree group.
 
-Local rrbridge receiver rows report **Connected** only after the helper confirms
-it is online, not merely because its subprocess exists. A helper crash, control
-or media channel loss, or a failed reconnect closes the local session, clears
-the active VFO/stream, and refreshes the directory. Kiwi sessions that exhaust
-the driver's three connection attempts also release their slot automatically;
-the saved favorite and receiver cache entry remain for a later manual retry.
+Local rrbridge receiver rows report **Connected** only after the helper
+confirms it is online, not merely because its subprocess exists. An initial
+attempt displays **Connecting…**, with **Cancel Connection** available even
+before the handshake succeeds. If an established connection drops temporarily,
+the helper's recovery shows **Reconnecting…**, not an immediate disconnect.
+A crashed helper, broken control/media channel, or a Kiwi driver that exhausts
+its three attempts ends the session, clears the VFO/stream, and refreshes the
+directory. Saved favorites and cached receivers remain for manual retry.
 
 Group labels are displayed exclusively in the Location column; Receiver and Country cells remain blank on group rows. Connected SDRs is pinned first and Favorites second; continents and their countries sort alphabetically. User-expanded geographic groups are restored when the directory is rebuilt.
 
