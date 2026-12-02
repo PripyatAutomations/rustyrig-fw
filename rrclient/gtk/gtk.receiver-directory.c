@@ -1462,11 +1462,106 @@ static void receiver_local_lifecycle(const char *url, const char *driver, gboole
    event_emit_message(&event);
 }
 
+/* A hardware row is not a public URL. Allocate a new server-side
+ * receiver slice or attach to an existing one through the authenticated
+ * SDR protocol; the server alone owns USB, permissions and media channels. */
+static gboolean directory_selected_cluster(char **profile,char **serial) {
+   *profile=NULL;*serial=NULL;
+   GtkTreeIter iter;
+   GtkTreeModel *model=NULL;
+   if(!gtk_tree_selection_get_selected(
+         gtk_tree_view_get_selection(GTK_TREE_VIEW(directory_tree)),
+         &model,&iter))return FALSE;
+   guint index=G_MAXUINT;
+   gtk_tree_model_get(model,&iter,COL_INDEX,&index,-1);
+   if(index!=G_MAXUINT-1)return FALSE;
+   gtk_tree_model_get(model,&iter,COL_PROFILE,profile,COL_URL,serial,-1);
+   if(!*profile || !**profile || !*serial || !**serial) {
+      g_clear_pointer(profile,g_free);
+      g_clear_pointer(serial,g_free);
+      return FALSE;
+   }
+   return TRUE;
+}
+static void directory_request_cluster_slice(void) {
+   char *profile=NULL,*serial=NULL;
+   if(!directory_selected_cluster(&profile,&serial))return;
+   rrconn_t *server=rrclient_connection_find(profile);
+   if(!server || !server->is_ws || !server->authenticated ||
+      rrclient_connection_state(profile)<=0) {
+      gtk_label_set_text(GTK_LABEL(directory_status),
+         "Connect to the SDR's owning rrserver before requesting a slice.");
+      goto done;
+   }
+   GtkWidget *dialog=gtk_dialog_new_with_buttons("Connect Cluster RTL-SDR",
+      GTK_WINDOW(main_window),GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Cancel",GTK_RESPONSE_CANCEL,"_Request Slice",GTK_RESPONSE_ACCEPT,NULL);
+   GtkWidget *box=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   GtkWidget *grid=gtk_grid_new();
+   gtk_grid_set_column_spacing(GTK_GRID(grid),10);
+   gtk_grid_set_row_spacing(GTK_GRID(grid),8);
+   gtk_container_set_border_width(GTK_CONTAINER(grid),10);
+   GtkWidget *kind=gtk_combo_box_text_new();
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(kind),"new",
+      "Request independent slice (separate VFO/stream)");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(kind),"reuse",
+      "Listen to an existing slice (shared VFO)");
+   gtk_combo_box_set_active(GTK_COMBO_BOX(kind),0);
+   GtkWidget *freq=gtk_spin_button_new_with_range(1,4200,0.1);
+   gtk_spin_button_set_digits(GTK_SPIN_BUTTON(freq),3);
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(freq),100.0);
+   GtkWidget *mode=gtk_combo_box_text_new();
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode),"NFM","NFM");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode),"AM","AM");
+   gtk_combo_box_set_active(GTK_COMBO_BOX(mode),0);
+   GtkWidget *server_label=gtk_label_new(profile);
+   GtkWidget *serial_label=gtk_label_new(serial);
+   const char *labels[]={"Server","USB serial","Connection","Frequency (MHz)","Mode"};
+   GtkWidget *fields[]={server_label,serial_label,kind,freq,mode};
+   for(int i=0;i<5;i++) {
+      GtkWidget *label=gtk_label_new(labels[i]);
+      gtk_widget_set_halign(label,GTK_ALIGN_START);
+      gtk_grid_attach(GTK_GRID(grid),label,0,i,1,1);
+      gtk_grid_attach(GTK_GRID(grid),fields[i],1,i,1,1);
+   }
+   GtkWidget *hint=gtk_label_new(
+      "The owning server checks permissions and hardware availability. "
+      "A new slice gets its own RX mixer, codec and network transport. "
+      "An existing slice shares its current frequency.");
+   gtk_label_set_line_wrap(GTK_LABEL(hint),TRUE);
+   gtk_grid_attach(GTK_GRID(grid),hint,0,5,2,1);
+   gtk_box_pack_start(GTK_BOX(box),grid,TRUE,TRUE,0);
+   gtk_widget_show_all(dialog);
+   if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
+      GKeyFile *file=g_key_file_new();
+      g_key_file_set_string(file,"sdr","serial",serial);
+      gchar *hz=g_strdup_printf("%.0f",gtk_spin_button_get_value(
+         GTK_SPIN_BUTTON(freq))*1000000.0);
+      g_key_file_set_string(file,"sdr","frequency",hz);
+      g_key_file_set_string(file,"sdr","mode",
+         gtk_combo_box_get_active_id(GTK_COMBO_BOX(mode)));
+      g_key_file_set_boolean(file,"sdr","reuse",
+         !g_strcmp0(gtk_combo_box_get_active_id(GTK_COMBO_BOX(kind)),"reuse"));
+      gchar *payload=g_key_file_to_data(file,NULL,NULL);
+      if(!gtk_admin_command_event(directory_status,profile,
+           "sdr-request-slice",payload,NULL,NULL))
+         gtk_label_set_text(GTK_LABEL(directory_status),
+            "Unable to send slice request to the owning rrserver.");
+      else gtk_label_set_text(GTK_LABEL(directory_status),
+            "Waiting for server slice allocation and room authorization…");
+      g_free(payload);g_free(hz);
+      g_key_file_unref(file);
+   }
+   gtk_widget_destroy(dialog);
+done:
+   g_free(profile);g_free(serial);
+}
 static void connect_clicked(GtkButton *button, gpointer save) {
    (void)button;
    const receiver_directory_entry_t *r = selected_receiver();
 
    if (!r) {
+      directory_request_cluster_slice();
       return;
    }
 
