@@ -1,0 +1,107 @@
+# Client Channel Memories
+
+The client imports the reference `config/radio.channels.json` into its
+`client.db` channel library on first startup. Debian/source installations
+ship a read-only copy at
+`/usr/share/rustyrig/channels/radio.channels.json`. Existing channel records
+are never replaced by later startups or package upgrades.
+
+Channel memories are **portable receiver presets**, not server-specific
+settings. Each channel contains a group, numeric slot, display name,
+frequency in Hz, mode, bandwidth in Hz, optional notes, and a stored
+`tx_power` field. Storing TX power is for compatibility with the server
+channel file; **applying a preset never keys PTT or changes TX power**.
+
+## GTK editor
+
+Open **Config → Settings → Channel Memories**. This opens the normal
+dockable RustyRig floating panel.
+
+- Select a memory to populate its fields. Choose group and slot to create
+  or overwrite a channel, then use **Save** or **Delete**.
+- **Import JSON** offers **Merge** (update matching group/slot entries)
+  or **Replace** (replace the whole channel library). Invalid files never
+  partially alter the library.
+- **Export JSON** writes the same `groups → numbered slots` JSON structure
+  used by `config/radio.channels.json`. The server format's bandwidth is
+  retained as a decimal string; optional `notes` is supported.
+- To tune a receiver, choose the connected **Server**, enter/select its
+  control **Room** (e.g. `#example-rig0` or `#sdr-...`), choose VFO A/B,
+  and press **Apply to receiver**. A local SDR uses `&local-sdr` and
+  doesn't need a server. Nothing is transmitted: tuning requests must
+  still be accepted by the remote receiver's permissions and capabilities.
+
+The library is shared by GTK, TUI/RustyScript and other client code. The
+GTK panel does not need a particular receiver to be connected when editing
+presets. It also does not silently retune when selecting a row.
+
+## RustyScript API
+
+These functions use exactly the same client SQLite library as the GTK
+manager:
+
+| Method | Result |
+| --- | --- |
+| `channel.list()` | Array of dictionaries (all memories) |
+| `channel.get(group, slot)` | Dictionary or null |
+| `channel.save(group, slot, name, freq_hz, mode, width_hz, tx_power[, notes])` | Boolean |
+| `channel.delete(group, slot)` | Boolean |
+| `channel.import(path, replace)` | Boolean (or script error) |
+| `channel.export(path)` | Boolean (or script error) |
+| `channel.apply(group, slot, room, vfo[, server])` | Boolean |
+
+For example:
+
+```rustyscript
+channel.save("BEACON", 20, "WWV 10 MHz", 10000000, "AM", 12000, 0)
+channel.apply("BEACON", 20, "#rplywv00-rig0", "A", "localhost")
+```
+
+The example script `doc/examples/scripts/channel-memories.rrs` uses the
+new API and offers an independent script-created UI at `/memories`.
+
+## Compatibility and behavior
+
+Old channel libraries use:
+
+```json
+{
+  "groups": {
+    "BEACON": {
+      "0": {
+        "name": "WWV 2.5Mhz",
+        "freq": 2500000,
+        "bandwidth": "12000",
+        "mode": "AM",
+        "tx_power": 0
+      }
+    }
+  }
+}
+```
+
+The imported slot numbers and group names are preserved. `bandwidth` may
+be numeric or a decimal string. An additional optional `notes` field is
+supported. Import is limited to 4 MiB and 10,000 records.
+
+Channel application is **RX control only**. For remote rigs, the client
+sends the existing room-scoped frequency/mode/width CAT commands. The
+local SDR uses its native tuner. A connected remote SDR uses the existing
+remote SDR VFO API, which currently accepts only its supported modes and
+tuning range; unsupported presets fail rather than forcing a fallback.
+No preset implicitly selects a transmit destination.
+
+A returned true from apply means that the tuning commands were accepted
+for sending, **not** that the receiving hardware has confirmed them.
+
+## Tests
+
+```sh
+bash rrclient/tests/test_channel_presets.sh
+make test
+```
+
+The standalone C regression test imports the exact server reference JSON,
+checks WWV and Wasteland entries, exports and reimports, and verifies an
+explicit receiver/VFO tuning request. Full builds and GUI tests still need
+to be run on a system with RustyRig's development dependencies installed.
