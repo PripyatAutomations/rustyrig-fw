@@ -44,6 +44,14 @@ bool rrserver_audio_routing_sdr_frequency_source(const char *slice,
    char *uuid,size_t capacity);
 bool rrserver_audio_routing_sdr_mode_source(const char *slice,
    char *uuid,size_t capacity);
+typedef struct rrserver_vfo_control_link {
+   char source_rig[64],destination_rig[64];
+   bool mode; /* false: VFO_OUT→FREQ, true: MODE_OUT→MODE */
+} rrserver_vfo_control_link_t;
+/* The caller gets a copied graph snapshot; never a mutable route_doc ptr. */
+size_t rrserver_audio_routing_control_links(
+   rrserver_vfo_control_link_t *out,size_t capacity);
+
 
 /* Return a configured physical device override, if present. No pointer
  * into mutable graph state escapes the routing lock. */
