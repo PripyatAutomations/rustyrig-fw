@@ -151,10 +151,12 @@ The standalone `rrsdr` worker already supports up to eight slices on one
 hardware device. Server-side slice configs can now share that same worker;
 their PCM, mixers, encoder instances and media identities remain separate.
 Changes to the common hardware center/PPM/gain require consistent settings
-across all active slices. The GTK patchbay currently displays the independent
-RX chain but does not yet persist arbitrary rewiring or moved positions
-for its internal nodes. This is not a substitute for hardware and end-to-end
-client subscription testing.
+across all active slices. The GTK patchbay persists independent positions for all four blocks and
+supports disconnecting/reconnecting the source→mixer, mixer→codec, and
+codec→transport RX cables. These cable edits control the server PCM path.
+Cross-slice and physical-rig audio connections are not automatically
+created; explicit arbitrary mixer fan-in/fan-out remains future work.
+Hardware and end-to-end subscription tests are still required.
 
 ## Planned routing
 
