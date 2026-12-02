@@ -2,6 +2,7 @@
 /* Portable channel libraries; legacy server JSON imports without changing
  * its groups/numbered-channel structure. Frequency and width are in Hz. */
 #include <rrclient/channel.presets.h>
+#include <rrclient/database.h>
 #include <rrclient/media.h>
 #include <rrclient/local.bridge.h>
 #include <rrclient/connman.h>
@@ -202,4 +203,33 @@ bool rr_channel_preset_apply_profile(const rr_channel_preset_t *p,
 bool rr_channel_preset_apply(const rr_channel_preset_t *p,
                              const char *room,const char *vfo) {
    return rr_channel_preset_apply_profile(p,NULL,room,vfo);
+}
+
+static void count_preset(const rr_channel_preset_t *preset,void *data) {
+   (void)preset;
+   ++*(unsigned *)data;
+}
+bool rr_channel_preset_seed_defaults(void) {
+   char *done=rrclient_database_setting_get("channel.presets.seeded");
+   bool seeded=done && !strcmp(done,"true");
+   g_free(done);
+   if(seeded)return true;
+   unsigned count=0;rr_channel_preset_foreach(count_preset,&count);
+   if(count>0)
+      return rrclient_database_setting_set("channel.presets.seeded","true");
+   /* The installed copy is a reference library, not an operator-owned
+    * config file. Source checkouts can seed from config/ as well. */
+   const char *paths[]={"/usr/share/rustyrig/channels/radio.channels.json",
+                         "config/radio.channels.json"};
+   for(unsigned i=0;i<G_N_ELEMENTS(paths);i++) {
+      if(!g_file_test(paths[i],G_FILE_TEST_IS_REGULAR))continue;
+      char *error=NULL;
+      bool ok=rr_channel_preset_import(paths[i],false,&error);
+      if(!ok)g_warning("Unable to load default channel memories %s: %s",
+         paths[i],error?error:"unknown error");
+      g_free(error);
+      if(ok)return rrclient_database_setting_set("channel.presets.seeded","true");
+   }
+   /* Retry on next startup if no reference asset is installed. */
+   return false;
 }
