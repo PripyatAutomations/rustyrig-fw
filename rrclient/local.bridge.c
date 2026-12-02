@@ -1971,7 +1971,8 @@ bool rrclient_local_bridge_kiwi_tune_or_random(uint64_t hz,const char *mode) {
    /* Keep the current Kiwi if the active local VFO is one. */
    unsigned selected=(unsigned)(rrclient_room_active_vfo("&local-sdr")-'A');
    if(selected<G_N_ELEMENTS(bridges) && bridges[selected] &&
-      !strcmp(bridges[selected]->driver,"kiwi"))target=bridges[selected];
+      !strcmp(bridges[selected]->driver,"kiwi") &&
+      bridges[selected]->online)target=bridges[selected];
    if(!target)for(unsigned i=0;i<G_N_ELEMENTS(bridges);i++)
       if(bridges[i] && !strcmp(bridges[i]->driver,"kiwi") && bridges[i]->online) {
          target=bridges[i];break;
