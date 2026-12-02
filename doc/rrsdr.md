@@ -178,6 +178,16 @@ transport blocks in **Srv Routing → Tune VFO…** to open a standalone instanc
 of the same GTK digit VFO bound to that slice. Normal listening requires
 no Srv Routing/admin panel.
 
+Srv Routing also supports explicit **typed control cables**: a physical rig
+backend's `VFO_OUT` may drive `sdr0.sliceN.FREQ_IN`, and its
+`MODE_OUT` may drive `sdr0.sliceN.MODE_IN`. These connections are saved
+with the server's versioned routing graph, and the server evaluates the
+observed VFO-A frequency/mode while the SDR worker is running. Frequency
+is clamped by the slice's shared hardware center; only AM/NFM modes
+are supported. These are read-only observations of the source radio,
+so no tuning command, TX, or PTT is ever sent back to that rig.
+Disconnect the cable to return the slice to independent widget control.
+
 The worker protocol's unsequenced `R OK` response is authoritative. The
 server serializes/coalesces rapid digit changes per socket and republishes
 the acknowledged frequency/mode; rejected changes do not become the
