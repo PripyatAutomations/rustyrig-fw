@@ -255,7 +255,7 @@ static sdr_worker_t *sdr_owner(const sdr_worker_t *slice) {
 }
 static void stop_worker(sdr_worker_t *w) {
    if(w->fd>=0) { close(w->fd);w->fd=-1; }
-   w->ready=w->tuned=w->tune_pending=false;
+   w->ready=w->tuned=w->tune_pending=w->tune_queued=false;
    if(w->pid>0) {
       int status=0;
       kill(w->pid,SIGTERM);
@@ -327,7 +327,7 @@ static bool start_worker(sdr_worker_t *w) {
       w->pid=0;
       return false;
    }
-   w->ready=w->tuned=false;
+   w->ready=w->tuned=w->tune_pending=w->tune_queued=false;
    w->retry_at=g_get_monotonic_time()+SDR_RETRY_US;
    Log(LOG_INFO,"sdr.local","Started rrsdr %s serial=%s center=%u pid=%ld",
        w->config.name,w->config.serial,w->config.center_hz,(long)w->pid);
@@ -387,7 +387,7 @@ static void consume_worker(sdr_worker_t *w) {
          if(n<0 && (errno==EAGAIN || errno==EINTR)) { break; }
          close(w->fd);
          w->fd=-1;
-         w->ready=w->tuned=false;
+         w->ready=w->tuned=w->tune_pending=w->tune_queued=false;
          break;
       }
       if(record[0]=='R') {
@@ -653,7 +653,8 @@ bool rrserver_sdr_local_tune(const char *name,uint32_t frequency,
       }
       return false;
    }
-   if(w->config.tune_hz==frequency &&
+   if(!w->tune_pending && !w->tune_queued &&
+      w->config.tune_hz==frequency &&
       !strcmp(w->config.mode,next_mode)) { return true; }
    /* Store the requested state so a reconnect replays the most recent
     * choice. Keep the old state if a live command cannot be queued. */
