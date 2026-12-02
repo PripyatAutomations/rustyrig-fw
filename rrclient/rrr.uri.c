@@ -2,6 +2,7 @@
 /* Desktop URI parsing and one-instance delivery, without a GTK dependency. */
 #include <rrclient/rrr.uri.h>
 #include <rrclient/local.bridge.h>
+#include <rrclient/rrclient.h>
 #include <rrclient/ui.h>
 #include <librustyaxe/core.h>
 #include <glib.h>
