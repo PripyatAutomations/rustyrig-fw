@@ -759,9 +759,9 @@ static void modem_request(const char *event,const char *payload,
 
 static void modem_publish_line(struct serial_export *p) {
    p->decode_line[p->decode_len]=0;
-   uint32_t seq=++p->decode_seq;
    /* SSTV's local filename must not be sent as a remote image reference. */
    if(g_str_has_prefix(p->decode_line,"SSTV_IMAGE ")) return;
+   uint32_t seq=++p->decode_seq;
    for(unsigned i=0;i<16;i++) {
       rrconn_t *client=p->decode_subscribers[i];
       if(!client) continue;
