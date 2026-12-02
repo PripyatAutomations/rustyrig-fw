@@ -169,9 +169,12 @@ they do not authorize clients to submit unchecked endpoints to rrserver.
 ## GTK browser grouping
 
 Receiver Directory now uses an expandable tree: **Connected SDRs** appears
-first, followed by country groups (including **Unknown** for
-entries without published location metadata). A connected receiver also
-appears under its country. The connected section includes local Kiwi bridge
+first when any receivers are connected, followed by **Favorites** when any
+favorites match the current filters, then country groups (including **Unknown**
+for entries without published location metadata). The special groups open
+automatically on first display; country groups start collapsed, never
+implicitly expanding the first alphabetically sorted country.
+A connected or favorite receiver also appears under its country. The connected section includes local Kiwi bridge
 attachments and **this client's own** receiver connections associated with an authenticated,
 currently online server profile, not only the selected connection. It does not
 show SDRs merely because another mesh user is operating them.
@@ -181,7 +184,7 @@ SDR instances absent from that catalog cannot be displayed by URL yet;
 exposing those requires an additional connected-resource inventory from the
 mesh/catalog. The same receiver can be selected under either tree group.
 
-Group labels are displayed exclusively in the Location column; Receiver and Country cells remain blank on group rows. The connected group is pinned first and country groups sort alphabetically.
+Group labels are displayed exclusively in the Location column; Receiver and Country cells remain blank on group rows. Connected SDRs is pinned first, Favorites second, and country groups sort alphabetically. User-expanded country groups are restored when the directory is rebuilt.
 
 User favorites, marks and last-connected history are stored in persistent
 `$XDG_STATE_HOME/rustyrig/client.db` (normally `~/.local/state/rustyrig/client.db`).
