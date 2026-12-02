@@ -1735,7 +1735,7 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
          audio_request_effect_block(&req);
       }else if(!strcmp(kind,"modem")&&!*patch_edit_id){
          const char *engine=rrui_form_value(f,"modem_engine");
-         if(!engine||(strcmp(engine,"psk")&&strcmp(engine,"olivia")&&strcmp(engine,"ft8")&&strcmp(engine,"sstv"))||
+         if(!engine||(strcmp(engine,"psk")&&strcmp(engine,"olivia")&&strcmp(engine,"ft8")&&strcmp(engine,"sstv")&&strcmp(engine,"wefax"))||
             (source&&strlen(source)>=64)||(option&&strlen(option)>=24)){
             view_notice(f,"Modem engine: psk, olivia, ft8 or sstv.");
             return;
