@@ -737,7 +737,7 @@ static void decode_snapshot_received(const rr_event_message_t *message, void *un
 
 void gtk_decoder_view_init(GtkWidget *notebook,GtkWidget *toolbar) {
    decode_notebook=notebook;
-   rr_gtk_map_add_page(GTK_NOTEBOOK(notebook));
+   rr_gtk_map_init();
    GtkWidget *highlight_call = gtk_entry_new();
    gtk_entry_set_placeholder_text(GTK_ENTRY(highlight_call), "My callsign");
    gtk_entry_set_width_chars(GTK_ENTRY(highlight_call), 13);
