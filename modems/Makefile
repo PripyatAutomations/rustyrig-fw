@@ -130,6 +130,13 @@ rrmodem-ft8:
 
 # Does not install, embed, or modify third-party SSTV sources.
 # The operator must obtain the checkout and verify its redistribution terms.
+rrmodem-wefax: wefax/rrmodem-wefax.c
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
+
+test-wefax: rrmodem-wefax
+	@./rrmodem-wefax 576 120 4</dev/null >/dev/null
+	@echo "WEFAX worker built and exited successfully"
+
 rrmodem-sstv: sstv/rrmodem-sstv.c
 	@test -f "$(SSTV_SRC)/src/sstv_decode.h" || { \
 		echo "Missing sstv-ref source at $(SSTV_SRC); clone https://github.com/brainwagon/sstv-ref.git there" >&2; exit 1; \
