@@ -34,6 +34,8 @@ GtkWidget *main_window, *main_notebook;
 void rrclient_receiver_catalog_init(void) {}
 void rrclient_receiver_catalog_shutdown(void) {}
 bool rrclient_local_bridge_ui_connected(const char *url) { (void)url; return false; }
+bool rrclient_local_bridge_ui_connecting(const char *url) { (void)url; return false; }
+bool rrclient_local_bridge_ui_reconnecting(const char *url) { (void)url; return false; }
 bool rrclient_receiver_is_connected(const char *url) { (void)url; return false; }
 bool rrclient_receiver_is_connected_any(const char *url) { (void)url; return false; }
 bool rrclient_receiver_disconnect(const char *url) { (void)url; return false; }
