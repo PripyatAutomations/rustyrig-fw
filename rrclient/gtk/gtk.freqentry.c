@@ -517,18 +517,37 @@ static gboolean on_freq_focus_in(GtkWidget *entry, GdkEventFocus *event, gpointe
    return FALSE;
 }
 
-static gboolean on_freq_focus_out(GtkWidget *entry, GdkEventFocus *event, gpointer user_data) {
+/* Individual digit entries lose focus as the operator tabs across the
+ * frequency. Defer the focus check until GTK has assigned the new focus,
+ * otherwise crossing digits would prematurely release the debounce. */
+static gboolean freqentry_focus_left_idle(gpointer user_data) {
    GtkFreqEntry *fe = GTK_FREQ_ENTRY(user_data);
+   GtkWidget *top=gtk_widget_get_toplevel(GTK_WIDGET(fe));
+   GtkWidget *focused=GTK_IS_WINDOW(top)?
+      gtk_window_get_focus(GTK_WINDOW(top)):NULL;
+   if (focused && (focused==GTK_WIDGET(fe) ||
+                   gtk_widget_is_ancestor(focused,GTK_WIDGET(fe))))
+      return G_SOURCE_REMOVE;
+   fe->editing = FALSE;
+   freqentry_hold_cancel(fe);
+   /* This echo suppression belongs to the frequency editor, not to the
+    * receiver: once the editor is unfocused, incoming VFO state may paint. */
+   freqentry_last_send = 0;
+   return G_SOURCE_REMOVE;
+}
 
-   if (!fe) {
-      return FALSE;
-   }
-//   if (fe->editing) {
-   // Force a send
+static gboolean on_freq_focus_out(GtkWidget *entry, GdkEventFocus *event, gpointer user_data) {
+   (void)entry;
+   (void)event;
+   GtkFreqEntry *fe = GTK_FREQ_ENTRY(user_data);
+   if (!fe) return FALSE;
+   /* Preserve the existing commit-on-blur behavior before releasing edit
+    * state. An idle check distinguishes leaving the widget from changing
+    * focus between its digit entries. */
    poll_block_expire = now + 1;
    freqentry_finalize(fe);
-
-//   }
+   g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, freqentry_focus_left_idle,
+                   g_object_ref(fe), g_object_unref);
    return FALSE;
 }
 
