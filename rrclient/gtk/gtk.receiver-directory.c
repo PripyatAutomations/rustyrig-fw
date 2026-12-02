@@ -294,6 +294,8 @@ static void snapshot_received(const rr_event_message_t *message, void *unused) {
          guint8 connected = (directory_connected_local(rows[i].url) ? 1 : 0) |
             (directory_connected_remote(rows[i].url) ? 2 : 0);
          if (directory_connection_layout[i] != connected) same_layout = FALSE;
+         if (snapshot_entries[i].favorite != entries[i].favorite)
+            needs_refilter = TRUE;
       }
    }
    if (same_layout) {
@@ -440,7 +442,7 @@ static gint country_compare(GtkTreeModel *model, GtkTreeIter *a, GtkTreeIter *b,
    return result;
 }
 
-/* Connected group always first; countries alphabetical, receivers by location. */
+/* Connected first (if present), then Favorites, then alphabetical countries. */
 static gint group_compare(GtkTreeModel *model, GtkTreeIter *a, GtkTreeIter *b, gpointer unused) {
    (void)unused;
    guint ai = G_MAXUINT, bi = G_MAXUINT;
@@ -450,9 +452,12 @@ static gint group_compare(GtkTreeModel *model, GtkTreeIter *a, GtkTreeIter *b, g
    gint result;
 
    if (ai == G_MAXUINT && bi == G_MAXUINT) {
-      bool ac = !g_strcmp0(al, "Connected SDRs");
-      bool bc = !g_strcmp0(bl, "Connected SDRs");
-      result = ac != bc ? (ac ? -1 : 1) : g_utf8_collate(al ? al : "", bl ? bl : "");
+      int ar = !g_strcmp0(al,"Connected SDRs") ? 0 :
+         !g_strcmp0(al,"Favorites") ? 1 : 2;
+      int br = !g_strcmp0(bl,"Connected SDRs") ? 0 :
+         !g_strcmp0(bl,"Favorites") ? 1 : 2;
+      result = ar != br ? (ar < br ? -1 : 1) :
+         g_utf8_collate(al ? al : "", bl ? bl : "");
    } else {
       result = country_compare(model, a, b, NULL);
    }
@@ -618,11 +623,13 @@ static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointe
       char *group = NULL;
       gtk_tree_model_get(model, &parent, COL_LOCATION, &group, -1);
       gboolean connected_group = g_strcmp0(group, "Connected SDRs") == 0;
+      gboolean favorite_group = g_strcmp0(group, "Favorites") == 0;
       g_free(group);
       if (connected_group) {
          return directory_connected_local(r->url) ||
             directory_connected_remote(r->url);
       }
+      if (favorite_group && !r->favorite) { return FALSE; }
    }
 
 
@@ -750,7 +757,7 @@ static gboolean directory_update_rows_in_place(gboolean refilter, gboolean selec
    }
    guint expected=0;
    for (size_t i=0;i<snapshot_count;++i)
-      expected += directory_connection_layout[i] ? 2 : 1;
+      expected += (directory_connection_layout[i] ? 2 : 1) + 1;
    if (seen != expected) return FALSE;
 
    /* A filter dependent on updated metadata must be re-evaluated. Otherwise
@@ -772,6 +779,22 @@ static void populate(void) {
    if (gtk_tree_selection_get_selected(gtk_tree_view_get_selection(GTK_TREE_VIEW(directory_tree)), &old_model, &old_iter)) {
       gtk_tree_model_get(old_model, &old_iter, COL_URL, &url, -1);
    }
+   /* Retain groups the user expanded, without opening a country merely
+    * because it is the first visible row in the sorted model. */
+   GtkTreeModel *previous_model=gtk_tree_view_get_model(GTK_TREE_VIEW(directory_tree));
+   GHashTable *expanded=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+   GtkTreeIter previous;
+   gboolean had_groups=gtk_tree_model_get_iter_first(previous_model,&previous);
+   for(gboolean valid=had_groups;valid;
+       valid=gtk_tree_model_iter_next(previous_model,&previous)) {
+      GtkTreePath *path=gtk_tree_model_get_path(previous_model,&previous);
+      if(gtk_tree_view_row_expanded(GTK_TREE_VIEW(directory_tree),path)) {
+         char *name=NULL;
+         gtk_tree_model_get(previous_model,&previous,COL_LOCATION,&name,-1);
+         if(name) { g_hash_table_add(expanded,name); }
+      }
+      gtk_tree_path_free(path);
+   }
    /* GtkTreeModelSort atop GtkTreeModelFilter cannot safely be switched to UNSORTED during a live rebuild: GTK can assert in fill_sort_data() while
     * selection/filter callbacks are running. Keep sort columns stable. */
    gtk_tree_store_clear(directory_store);
@@ -780,9 +803,11 @@ static void populate(void) {
    directory_connection_layout = g_new0(guint8,count);
    directory_connection_layout_count=count;
    GHashTable *groups = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
-   GtkTreeIter connected_group;
+   GtkTreeIter connected_group, favorite_group;
    gtk_tree_store_append(directory_store, &connected_group, NULL);
    gtk_tree_store_set(directory_store, &connected_group, COL_INDEX, G_MAXUINT, COL_LOCATION, "Connected SDRs", COL_GROUP, "0", -1);
+   gtk_tree_store_append(directory_store, &favorite_group, NULL);
+   gtk_tree_store_set(directory_store, &favorite_group, COL_INDEX, G_MAXUINT, COL_LOCATION, "Favorites", COL_GROUP, "1", -1);
    for (size_t i = 0 ; i < count ; i++) {
       const receiver_directory_entry_t *r = snapshot_receiver(i);
 
@@ -796,7 +821,7 @@ static void populate(void) {
          parent = g_new0(GtkTreeIter, 1);
          gtk_tree_store_append(directory_store, parent, NULL);
          gtk_tree_store_set(directory_store, parent, COL_INDEX, G_MAXUINT,
-            COL_LOCATION, country, COL_COUNTRY, country, COL_GROUP, "1", -1);
+            COL_LOCATION, country, COL_COUNTRY, country, COL_GROUP, "2", -1);
          g_hash_table_insert(groups, g_strdup(country), parent);
       }
       bool local = directory_connected_local(r->url);
@@ -807,22 +832,40 @@ static void populate(void) {
       char *display_name=g_strdup_printf("[%s] %s",
          rr_sdr_platform_label(r->driver),*r->name?r->name:r->url);
 
-      for (unsigned copy = 0 ; copy < ((local || remote) ? 2u : 1u) ; copy++) {
+      /* Every receiver has a stable favorite copy. The filter hides it
+       * until favorited, so starring an SDR never tears down selected rows. */
+      for (unsigned copy = 0 ; copy < ((local || remote) ? 3u : 2u) ; copy++) {
          GtkTreeIter iter;
-         GtkTreeIter *group = (local || remote) && !copy ? &connected_group : parent;
+         GtkTreeIter *group = copy == 0 ? &favorite_group :
+            (local || remote) && copy == 1 ? &connected_group : parent;
          gtk_tree_store_append(directory_store, &iter, group);
          gtk_tree_store_set(directory_store, &iter, COL_INDEX, (guint) i, COL_NAME, display_name, COL_LOCATION, r->location, COL_COUNTRY, r->
             country, COL_USERS, users, COL_API, api_policy(r), COL_STATE, local ? "Local" : remote ? "Connected (server)" : receiver_state(r),
             COL_CONNECTED_COLOR, r->favorite && r->missing_upstream ?
-               "missing" : (local || remote ? "connected" : NULL), COL_URL, r->url, COL_TYPE, rr_sdr_platform_label(r->driver), COL_GROUP, "2", -1);
+               "missing" : (local || remote ? "connected" : NULL), COL_URL, r->url, COL_TYPE, rr_sdr_platform_label(r->driver), COL_GROUP, "3", -1);
       }
       g_free(display_name);
    }
 
    g_hash_table_destroy(groups);
-   GtkTreePath *connected_path = gtk_tree_path_new_from_indices(0, -1);
-   gtk_tree_view_expand_row(GTK_TREE_VIEW(directory_tree), connected_path, FALSE);
-   gtk_tree_path_free(connected_path);
+   /* Expand only named special groups by their paths in the sorted view.
+    * No country is expanded implicitly, even when it sorts to row zero. */
+   GtkTreeModel *view=gtk_tree_view_get_model(GTK_TREE_VIEW(directory_tree));
+   GtkTreeIter top;
+   for(gboolean valid=gtk_tree_model_get_iter_first(view,&top);valid;
+       valid=gtk_tree_model_iter_next(view,&top)) {
+      char *name=NULL;
+      gtk_tree_model_get(view,&top,COL_LOCATION,&name,-1);
+      if(name && (g_hash_table_contains(expanded,name) ||
+          (!had_groups && (!strcmp(name,"Favorites") ||
+                           !strcmp(name,"Connected SDRs"))))) {
+         GtkTreePath *path=gtk_tree_model_get_path(view,&top);
+         gtk_tree_view_expand_row(GTK_TREE_VIEW(directory_tree),path,FALSE);
+         gtk_tree_path_free(path);
+      }
+      g_free(name);
+   }
+   g_hash_table_destroy(expanded);
 
    char *summary = g_strdup_printf("%s\n%s", snapshot_status, snapshot_info);
    gtk_label_set_text(GTK_LABEL(directory_status), receiver_failure ? receiver_failure : summary);
@@ -844,8 +887,13 @@ static void populate(void) {
 
          if (match) {
             GtkTreePath *path = gtk_tree_model_get_path(tree_model, &child);
-            gtk_tree_view_expand_to_path(GTK_TREE_VIEW(directory_tree), path);
-            gtk_tree_selection_select_path(gtk_tree_view_get_selection(GTK_TREE_VIEW(directory_tree)), path);
+            GtkTreePath *parent_path=gtk_tree_path_copy(path);
+            if(gtk_tree_path_up(parent_path) &&
+               gtk_tree_view_row_expanded(GTK_TREE_VIEW(directory_tree),parent_path)) {
+               gtk_tree_selection_select_path(
+                  gtk_tree_view_get_selection(GTK_TREE_VIEW(directory_tree)),path);
+            }
+            gtk_tree_path_free(parent_path);
             gtk_tree_path_free(path);
             break;
          }
