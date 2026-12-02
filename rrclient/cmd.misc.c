@@ -24,6 +24,7 @@
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <librustyaxe/core.h>
+#include <librustyaxe/event-bus.h>
 #include <librustyui/tui.h>
 #include <librrprotocol/rrprotocol.h>
 #include <rrclient/connman.h>
@@ -457,7 +458,11 @@ void rrclient_print_callsign_line(const char *line) {
             char *lower=g_ascii_strdown(name,-1);
             if(lower) {
                dict_add(result,"field",lower);
-               dict_add(result,"value",g_strstrip(g_strdup(colon+1)));
+               char *trimmed=g_strdup(colon+1);
+               if(trimmed) {
+                  dict_add(result,"value",g_strstrip(trimmed));
+                  g_free(trimmed);
+               }
                g_free(lower);
             }
          }
