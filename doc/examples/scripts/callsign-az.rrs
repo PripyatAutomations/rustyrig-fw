@@ -141,7 +141,9 @@ event client.lookup.line {
         event.field != null && event.value != null) {
         char details = ui.val("az_details")
         if (string.length(details) < 6000) {
-            ui.set("az_details", details + event.field + ": " + event.value + "\n")
+            char label = event.field
+            if (label == "heading") { label = "station-based lookup heading" }
+            ui.set("az_details", details + label + ": " + event.value + "\n")
         }
         if (event.field == "wgs-84") {
             char coords = string.capture(event.value,
