@@ -357,6 +357,21 @@ static void cfg_editor_filter_changed(GtkEditable *search, gpointer user_data) {
    state->pending = g_timeout_add(100, cfg_list_filter_deferred, state);
 }
 
+/* These remain live configuration keys, but their values must be edited as
+ * one device/graph selection in Audio Device Setup. Showing them independently
+ * in Settings invites contradictory primary/secondary selections and bypasses
+ * live device reconciliation. Keep custom-pipeline mode visible separately. */
+static gboolean cfg_audio_managed_by_setup(const char *key) {
+   static const char *const managed[] = {
+      "audio.capture-device", "audio.capture-devices",
+      "audio.playback-device", "audio.playback-devices",
+      "audio.capture-rate", "audio.playback-rate"
+   };
+   for(guint i=0;i<G_N_ELEMENTS(managed);i++)
+      if(!g_strcmp0(key,managed[i]))return TRUE;
+   return FALSE;
+}
+
 static GtkWidget *cfg_editor_panel(GtkWidget **list_out) {
    GtkWidget *container = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
    GtkWidget *header = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
@@ -403,7 +418,8 @@ static GtkWidget *cfg_editor_panel(GtkWidget **list_out) {
       const defconfig_t *def = &defcfg[i];
 
       /* Pipeline definitions are managed exclusively by Edit Pipelines. */
-      if (g_str_has_prefix(def->key, "pipeline:")) {
+      if (g_str_has_prefix(def->key, "pipeline:") ||
+          cfg_audio_managed_by_setup(def->key)) {
          continue;
       }
       const char *value = cfg_get(def->key);
