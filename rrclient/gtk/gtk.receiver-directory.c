@@ -37,16 +37,20 @@ static void rr_list_zebra_cell(GtkTreeViewColumn *column, GtkCellRenderer *cell,
    gtk_tree_model_get(model, iter, COL_CONNECTED_COLOR, &connected_color, -1);
    gboolean connected = connected_color && !strcmp(connected_color,"connected");
    gboolean missing = connected_color && !strcmp(connected_color,"missing");
+   gboolean pending = connected_color && !strcmp(connected_color,"pending");
    g_free(connected_color);
 
-   if ((connected || missing || odd) && !selected && view) {
+   if ((connected || missing || pending || odd) && !selected && view) {
       GtkStyleContext *style = gtk_widget_get_style_context(view);
       GdkRGBA base, ink, shade;
       gtk_style_context_get_background_color(style, GTK_STATE_FLAG_NORMAL, &base);
       gtk_style_context_get_color(style, GTK_STATE_FLAG_NORMAL, &ink);
-      shade.red = missing ? 0.78 : connected ? base.red * 0.82 + 0.10 : base.red * 0.915 + ink.red * 0.085;
-      shade.green = missing ? 0.39 : connected ? base.green * 0.82 + 0.18 : base.green * 0.915 + ink.green * 0.085;
-      shade.blue = missing ? 0.10 : connected ? base.blue * 0.82 + 0.10 : base.blue * 0.915 + ink.blue * 0.085;
+      shade.red = missing ? 0.78 : pending ? 0.94 :
+         connected ? base.red * 0.82 + 0.10 : base.red * 0.915 + ink.red * 0.085;
+      shade.green = missing ? 0.39 : pending ? 0.82 :
+         connected ? base.green * 0.82 + 0.18 : base.green * 0.915 + ink.green * 0.085;
+      shade.blue = missing ? 0.10 : pending ? 0.26 :
+         connected ? base.blue * 0.82 + 0.10 : base.blue * 0.915 + ink.blue * 0.085;
       shade.alpha = 1.0;
       g_object_set(cell, "cell-background-rgba", &shade, "cell-background-set", TRUE, NULL);
    } else {
@@ -152,6 +156,10 @@ static gboolean directory_disconnecting(const char *url) {
    return url && disconnect_pending && g_hash_table_contains(disconnect_pending, url);
 }
 
+static gboolean directory_pending_local(const char *url) {
+   return !directory_disconnecting(url) &&
+      rrclient_local_bridge_ui_connecting(url);
+}
 static gboolean directory_connected_local(const char *url) {
    return !directory_disconnecting(url) && rrclient_local_bridge_ui_connected(url);
 }
@@ -339,7 +347,8 @@ static void snapshot_received(const rr_event_message_t *message, void *unused) {
                  receiver_directory_entry_accessible(&entries[i])))
             needs_refilter = TRUE;
          guint8 connected = (directory_connected_local(rows[i].url) ? 1 : 0) |
-            (directory_connected_remote(rows[i].url) ? 2 : 0);
+            (directory_connected_remote(rows[i].url) ? 2 : 0) |
+            (directory_pending_local(rows[i].url) ? 4 : 0);
          if (directory_connection_layout[i] != connected) same_layout = FALSE;
          if (snapshot_entries[i].favorite != entries[i].favorite)
             needs_refilter = TRUE;
@@ -807,7 +816,8 @@ static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointe
       g_free(group);
       if (connected_group) {
          return directory_connected_local(r->url) ||
-            directory_connected_remote(r->url);
+            directory_connected_remote(r->url) ||
+            directory_pending_local(r->url);
       }
       if (favorite_group && !r->favorite) { return FALSE; }
    }
@@ -818,7 +828,8 @@ static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointe
    }
 
    if (connected_only && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(connected_only)) &&
-      !directory_connected_local(r->url) && !directory_connected_remote(r->url)) {
+      !directory_connected_local(r->url) && !directory_connected_remote(r->url) &&
+      !directory_pending_local(r->url)) {
       return FALSE;
    }
 
@@ -914,6 +925,7 @@ static gboolean directory_update_row(GtkTreeModel *model,GtkTreePath *path,
    walk->seen++;
    gboolean local=directory_connected_local(r->url);
    gboolean remote=directory_connected_remote(r->url);
+   gboolean pending=directory_pending_local(r->url);
    char *name=g_strdup_printf("[%s] %s",rr_sdr_platform_label(r->driver),
       *r->name?r->name:r->url);
    char users[32];
@@ -924,7 +936,8 @@ static gboolean directory_update_row(GtkTreeModel *model,GtkTreePath *path,
       rrclient_local_bridge_ui_reconnecting(r->url)?"Reconnecting…":
       rrclient_local_bridge_ui_connecting(r->url)?"Connecting…":receiver_state(r),
       r->url,rr_sdr_platform_label(r->driver),
-      r->favorite&&r->missing_upstream?"missing":local||remote?"connected":NULL
+      r->favorite&&r->missing_upstream?"missing":
+      local||remote?"connected":pending?"pending":NULL
    };
    const gint columns[] = {COL_NAME,COL_LOCATION,COL_COUNTRY,COL_CONTINENT,
       COL_USERS,COL_API,COL_STATE,COL_URL,COL_TYPE,COL_CONNECTED_COLOR};
@@ -1085,7 +1098,9 @@ static void populate(void) {
       } else g_free(group_key);
       bool local = directory_connected_local(r->url);
       bool remote = directory_connected_remote(r->url);
-      directory_connection_layout[i] = (local ? 1 : 0) | (remote ? 2 : 0);
+      bool pending = directory_pending_local(r->url);
+      directory_connection_layout[i] = (local ? 1 : 0) | (remote ? 2 : 0) |
+         (pending ? 4 : 0);
       char users[32];
       g_snprintf(users, sizeof(users), "%d / %d", r->users, r->users_max);
       char *display_name=g_strdup_printf("[%s] %s",
@@ -1093,17 +1108,18 @@ static void populate(void) {
 
       /* Every receiver has a stable favorite copy. The filter hides it
        * until favorited, so starring an SDR never tears down selected rows. */
-      for (unsigned copy = 0 ; copy < ((local || remote) ? 3u : 2u) ; copy++) {
+      for (unsigned copy = 0 ; copy < ((local || remote || pending) ? 3u : 2u) ; copy++) {
          GtkTreeIter iter;
          GtkTreeIter *group = copy == 0 ? &favorite_group :
-            (local || remote) && copy == 1 ? &connected_group : parent;
+            (local || remote || pending) && copy == 1 ? &connected_group : parent;
          gtk_tree_store_append(directory_store, &iter, group);
          gtk_tree_store_set(directory_store, &iter, COL_INDEX, (guint) i, COL_NAME, display_name, COL_LOCATION, r->location, COL_COUNTRY, r->
             country, COL_USERS, users, COL_API, api_policy(r), COL_STATE, local ? "Local" : remote ? "Connected (server)" :
                rrclient_local_bridge_ui_reconnecting(r->url) ? "Reconnecting…" :
                rrclient_local_bridge_ui_connecting(r->url) ? "Connecting…" : receiver_state(r),
             COL_CONNECTED_COLOR, r->favorite && r->missing_upstream ?
-               "missing" : (local || remote ? "connected" : NULL), COL_URL, r->url,
+               "missing" : (local || remote ? "connected" :
+               pending ? "pending" : NULL), COL_URL, r->url,
             COL_CONTINENT, continent, COL_TYPE, rr_sdr_platform_label(r->driver),
             COL_GROUP, "5", -1);
       }
