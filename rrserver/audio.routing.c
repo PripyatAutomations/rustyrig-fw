@@ -327,6 +327,31 @@ bool rrserver_audio_routing_plan_modem(const char *uuid,
 rrserver_audio_route_t rrserver_audio_routing_current(void) {
    return rrserver_audio_routing_current_rig(NULL);
 }
+size_t rrserver_audio_routing_control_links(
+   rrserver_vfo_control_link_t *out,size_t capacity) {
+   size_t count=0;
+   g_mutex_lock(&route_lock);
+   for(unsigned i=0;route_doc && i<route_doc->rig_count;i++) {
+      const rr_audio_route_rig_t *rig=&route_doc->rigs[i];
+      for(unsigned mode=0;mode<2;mode++) {
+         const char *source=mode?rig->mode_source_rig:
+            rig->frequency_source_rig;
+         if(!*source) { continue; }
+         if(out && count<capacity) {
+            rrserver_vfo_control_link_t *link=&out[count];
+            memset(link,0,sizeof(*link));
+            g_strlcpy(link->source_rig,source,
+                      sizeof(link->source_rig));
+            g_strlcpy(link->destination_rig,rig->uuid,
+                      sizeof(link->destination_rig));
+            link->mode=mode!=0;
+         }
+         count++;
+      }
+   }
+   g_mutex_unlock(&route_lock);
+   return count;
+}
 bool rrserver_audio_routing_sdr_mode_source(
    const char *slice,char *uuid,size_t capacity) {
    if(uuid && capacity) { uuid[0]=0; }
