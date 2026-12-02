@@ -3896,6 +3896,9 @@ static void audio_auto_layout(GtkButton *button,gpointer unused) {
 }
 static void audio_fetch(GtkButton *button,gpointer unused) {
    (void)button;(void)unused;
+   /* Explicit refresh/server switching supersedes any pending automatic
+    * SDR inventory-only refresh; never misapply its stale draft flag. */
+   audio_sdr_refresh_preserve_draft=FALSE;
    const char *profile=selected();
    if(!*profile) { return; }
    if(server_marks && *audio_profile) { server_marks_save(); }
