@@ -108,15 +108,22 @@ defaults are 576 / 120. This first version scans continuously at the
 configured timing and **does not yet detect APT start/stop or correct
 phasing/skew automatically**.
 
-Each completed scan line is flushed into a growing, private
-\`$XDG_DATA_HOME/rustyrig/wefax/*.pgm\` chart. The worker prints
-\`WEFAX_LINE <path> <zero-based-line> <width>\` immediately after flushing,
-and \`WEFAX_IMAGE <path>\` at the end of a page or on EOF. The existing
-client modem event path carries these messages to GTK, which reuses the
-SSTV image row/scrollback and updates **only the new scan line**. PGM
-backing files use a fixed 1200-row white canvas, so images are readable
-even while still in progress. No extra IPC or receiver connection is
-created.
+Each completed scan line is emitted from the decoder's normal worker stdout
+as bounded `WEFAX_LINE chart_id row width offset count hex_pixels` fragments
+(384 grayscale pixels maximum per fragment, within the existing 2048-byte
+modem decode event limit). `WEFAX_BEGIN chart_id width height IOC LPM`
+starts a new chart; `WEFAX_END chart_id` closes it.
+
+**No image file or shared filesystem is required**. The GTK decoder tab
+reconstructs the chart from the image events and repaints the updated rows
+inside the same image/scrollback widget used by SSTV. The same worker
+executable and PCM FD4 protocol are available to client-local modems and
+server-owned modem serial exports. Server operators can export it using
+`serial.ttyMODEM0=modem:/usr/libexec/rustyrig/modems/rrmodem-wefax 576 120`;
+the existing server serial tunnel carries worker stdout, though automatic
+remote subscription into GTK's local modem decoder tabs is still separate
+work. Optionally `RR_WEFAX_ARCHIVE=1` writes a private
+`$XDG_DATA_HOME/rustyrig/wefax/` PGM archive at the worker host.
 
 Offline synthetic black/white scan test:
 
