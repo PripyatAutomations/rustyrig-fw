@@ -146,10 +146,10 @@ bool rr_audio_route_device_port_at(const char *block_id,bool capture,
    return true;
 }
 unsigned rr_audio_route_rig_control_port_count(void) {
-   return 5u;
+   return 6u;
 }
 unsigned rr_audio_route_rig_port_count(bool has_rx,bool has_tx) {
-   return 5u+(has_rx?2u:0u)+(has_tx?2u:0u);
+   return 6u+(has_rx?2u:0u)+(has_tx?2u:0u);
 }
 bool rr_audio_route_rig_port_at_rate(const char *rig_id,unsigned index,
                                      bool has_rx,bool has_tx,unsigned hq_rate,
@@ -169,6 +169,9 @@ bool rr_audio_route_rig_port_at_rate(const char *rig_id,unsigned index,
        * An output cable never grants authority to retune the source rig. */
       {NULL,"rig","VFO_OUT","Hz",RR_AUDIO_ROUTE_PORT_NUMBER,true,1,0,
          true,0,6000000000.,0,false},
+      /* Read-only mode observation. It cannot write to the source rig. */
+      {NULL,"rig","MODE_OUT","mode",RR_AUDIO_ROUTE_PORT_NUMBER,true,1,0,
+         false,0,0,0,false},
       {NULL,"rig","RX_PCM","PCM",RR_AUDIO_ROUTE_PORT_PCM,true,1,16000,
          false,0,0,0,false},
       {NULL,"rig","RX_HQ","PCM",RR_AUDIO_ROUTE_PORT_PCM,true,1,0,
@@ -179,16 +182,16 @@ bool rr_audio_route_rig_port_at_rate(const char *rig_id,unsigned index,
          false,0,0,0,false}
    };
    unsigned pick=index;
-   if(index>=5) {
-      if(has_rx && index<7) { pick=index; }
-      else if(has_tx && index>=5+(has_rx?2u:0u) &&
-              index<7+(has_rx?2u:0u)) {
-         pick=7+index-(5+(has_rx?2u:0u));
+   if(index>=6) {
+      if(has_rx && index<8) { pick=index; }
+      else if(has_tx && index>=6+(has_rx?2u:0u) &&
+              index<8+(has_rx?2u:0u)) {
+         pick=8+index-(6+(has_rx?2u:0u));
       } else { return false; }
    }
    if(pick>=G_N_ELEMENTS(capability)) { return false; }
    *out=capability[pick];
-   if(pick==6 || pick==8) {
+   if(pick==7 || pick==9) {
       if(hq_rate && hq_rate!=44100 && hq_rate!=48000) { return false; }
       out->rate_hz=hq_rate;
    }
