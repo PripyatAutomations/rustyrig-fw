@@ -461,6 +461,7 @@ void rrserver_sdr_local_poll(void) {
       } else {
          if(w->fd<0) { connect_worker(w); }
          consume_worker(w);
+         (void)sdr_send_queued_tune(w);
       }
    }
 }
