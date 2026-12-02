@@ -517,7 +517,14 @@ int main(void) {
    g_ptr_array_add(server_marks->items,note);
    server_annotations_set_visible(FALSE);
    assert(!server_annotations_visible);
-   assert(!gtk_widget_get_visible(server_annotation_tools));
+   /* The wrapping action toolbar remains visible when drawing tools lock. */
+   assert(server_annotation_tools && server_annotation_items &&
+          server_annotation_items->len==9);
+   assert(gtk_widget_get_visible(server_annotation_tools));
+   for(guint i=0;i<server_annotation_items->len;i++) {
+      assert(!gtk_widget_get_visible(
+         g_ptr_array_index(server_annotation_items,i)));
+   }
    assert(server_marks->items->len==1);
    GdkEventButton locked_event={0};
    locked_event.button=GDK_BUTTON_PRIMARY;
