@@ -7,6 +7,8 @@
 #include <gtk/gtk.h>
 #include <rrclient/receiver.directory.h>
 #include <rrclient/database.h>
+#include <rrclient/map.store.h>
+#include <sqlite3.h>
 #include <rrclient/receiver.sources.h>
 #include <rrclient/receiver.connect.h>
 #include <rrclient/local.bridge.h>
@@ -500,7 +502,9 @@ static bool region_code(const char *country, const char *piece) {
       " AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY PR GU VI ";
    static const char *ca = " AB BC MB NB NL NS NT NU ON PE QC SK YT ";
    static const char *au = " ACT NSW NT QLD SA TAS VIC WA ";
-   const char *codes = !g_ascii_strcasecmp(country, "United States") ? us :
+   const char *codes = (!g_ascii_strcasecmp(country, "United States") ||
+        !g_ascii_strcasecmp(country, "United States of America") ||
+        !g_ascii_strcasecmp(country, "USA")) ? us :
       !g_ascii_strcasecmp(country, "Canada") ? ca : !g_ascii_strcasecmp(country, "Australia") ? au : NULL;
 
    if (!codes) {
@@ -577,6 +581,87 @@ static const char *directory_continent(const char *country) {
    }
    g_free(token);g_free(fold);
    return found;
+}
+
+/* Opportunistic, entirely offline country recovery for missing catalog
+ * metadata. A Maidenhead locator describes an AREA, not a GPS fix. Only
+ * assign a country if its Natural Earth polygon encloses the entire grid
+ * rectangle; border/coastal grids remain unclassified. The installed
+ * optional map package supplies country polygons, not state boundaries. */
+static sqlite3 *directory_geo_db;
+static sqlite3_stmt *directory_geo_query;
+static GHashTable *directory_geo_cache;
+static gboolean directory_geo_attempted;
+static void directory_geo_init(void) {
+   if(directory_geo_attempted)return;
+   directory_geo_attempted=TRUE;
+   const char *dir=g_getenv("RR_MAPDATA_DIR");
+   if(!dir || !*dir)dir="/usr/share/rustyrig/maps";
+   for(unsigned i=0;i<2;i++) {
+      unsigned scale=i?110:50;
+      char *path=g_strdup_printf("%s/%um.sqlite3",dir,scale);
+      sqlite3 *db=NULL;
+      int rc=sqlite3_open_v2(path,&db,SQLITE_OPEN_READONLY,NULL);
+      g_free(path);
+      if(rc!=SQLITE_OK) {
+         if(db)sqlite3_close(db);
+         continue;
+      }
+      sqlite3_enable_load_extension(db,1);
+      rc=sqlite3_load_extension(db,"mod_spatialite",NULL,NULL);
+      sqlite3_enable_load_extension(db,0);
+      if(rc!=SQLITE_OK) {sqlite3_close(db);continue;}
+      char *sql=g_strdup_printf(
+         "SELECT name FROM ne%u_countries WHERE "
+         "MbrContains(geometry,BuildMbr(?1,?2,?3,?4,4326)) "
+         "AND ST_Contains(geometry,BuildMbr(?1,?2,?3,?4,4326)) LIMIT 2",
+         scale);
+      sqlite3_stmt *q=NULL;
+      rc=sqlite3_prepare_v2(db,sql,-1,&q,NULL);
+      g_free(sql);
+      if(rc==SQLITE_OK) {
+         directory_geo_db=db;directory_geo_query=q;
+         directory_geo_cache=g_hash_table_new_full(g_str_hash,g_str_equal,
+            g_free,g_free);
+         return;
+      }
+      sqlite3_finalize(q);
+      sqlite3_close(db);
+   }
+}
+static const char *directory_geo_country(const char *grid) {
+   if(!grid || strlen(grid)<4)return NULL;
+   rr_map_bounds_t bounds;
+   if(!rr_map_grid_bounds(grid,&bounds))return NULL;
+   directory_geo_init();
+   if(!directory_geo_query)return NULL;
+   char *key=g_ascii_strup(grid,-1);
+   const char *cached=g_hash_table_lookup(directory_geo_cache,key);
+   if(cached) {g_free(key);return *cached?cached:NULL;}
+   sqlite3_stmt *q=directory_geo_query;
+   sqlite3_reset(q);sqlite3_clear_bindings(q);
+   sqlite3_bind_double(q,1,bounds.west);
+   sqlite3_bind_double(q,2,bounds.south);
+   sqlite3_bind_double(q,3,bounds.east);
+   sqlite3_bind_double(q,4,bounds.north);
+   char *country=NULL;
+   if(sqlite3_step(q)==SQLITE_ROW) {
+      const char *name=(const char *)sqlite3_column_text(q,0);
+      if(name && *name)country=g_strdup(name);
+      /* Ambiguous matches must stay Unknown. */
+      if(sqlite3_step(q)==SQLITE_ROW)g_clear_pointer(&country,g_free);
+   }
+   sqlite3_reset(q);
+   g_hash_table_insert(directory_geo_cache,key,country?country:g_strdup(""));
+   return country;
+}
+static void directory_geo_shutdown(void) {
+   if(directory_geo_query)sqlite3_finalize(directory_geo_query);
+   directory_geo_query=NULL;
+   if(directory_geo_db)sqlite3_close(directory_geo_db);
+   directory_geo_db=NULL;
+   g_clear_pointer(&directory_geo_cache,g_hash_table_unref);
+   directory_geo_attempted=FALSE;
 }
 
 /* Child rows are sorted within their country by location, then receiver name and URL. For US/CA/AU, keep the established state/province-first ordering; other
@@ -1157,7 +1242,11 @@ static void populate(void) {
       if (!r) {
          continue;
       }
-      const char *country = r->country && *r->country ? r->country : "Unknown";
+      const char *country=r->country && *r->country?r->country:"Unknown";
+      if(!*r->country || !g_ascii_strcasecmp(r->country,"Unknown")) {
+         const char *geo=directory_geo_country(r->grid);
+         if(geo && *geo)country=geo;
+      }
       const char *continent = directory_continent(country);
       GtkTreeIter *continent_iter=g_hash_table_lookup(continents,continent);
       if(!continent_iter) {
@@ -2695,6 +2784,7 @@ void gtk_receiver_directory_shutdown(void) {
    snapshot_count = 0;
    g_clear_pointer(&directory_connection_layout, g_free);
    directory_connection_layout_count = 0;
+   directory_geo_shutdown();
 
    if (local_vfo_token) {
       event_off_token(local_vfo_token);
