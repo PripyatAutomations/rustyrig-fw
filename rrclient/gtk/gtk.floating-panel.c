@@ -16,7 +16,7 @@ struct rr_floating_panel {
    GtkCssProvider *scale_css;
    GtkWidget *min_width_widget;
    GtkWidget *script_zoom_scale, *script_opacity_scale;
-   gboolean fit_content, content_sized, floating_only;
+   gboolean fit_content, content_sized, floating_only, never_scroll;
    gint zoom;
    void (*zoom_callback)(double, gpointer);
    gpointer zoom_data;
@@ -1928,7 +1928,7 @@ static void panel_enforce_viewport(RRFloatPanel *p) {
    if(width>max_w || height>max_h) {
       /* Compact/content-sized controls usually use natural dimensions,
        * but even they must scroll rather than escape a smaller monitor. */
-      if(p->content_sized && p->content_scroller) {
+      if(p->content_sized && p->content_scroller && !p->never_scroll) {
          GtkScrolledWindow *scroll=GTK_SCROLLED_WINDOW(p->content_scroller);
          gtk_scrolled_window_set_propagate_natural_width(scroll,FALSE);
          gtk_scrolled_window_set_propagate_natural_height(scroll,FALSE);
@@ -4082,7 +4082,8 @@ void rr_floating_panel_set_dimensions(RRFloatPanel *p,gint width,gint height) {
    }
    if(p->content_scroller) {
       gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(p->content_scroller),
-         GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
+         p->never_scroll?GTK_POLICY_NEVER:GTK_POLICY_AUTOMATIC,
+         p->never_scroll?GTK_POLICY_NEVER:GTK_POLICY_AUTOMATIC);
       gtk_scrolled_window_set_propagate_natural_width(
          GTK_SCROLLED_WINDOW(p->content_scroller),FALSE);
       gtk_scrolled_window_set_propagate_natural_height(
@@ -4121,6 +4122,13 @@ void rr_floating_panel_cap_restored_size(RRFloatPanel *p,guint percent) {
 void rr_floating_panel_set_default_dimensions(RRFloatPanel *p,gint width,gint height) {
    if(!p || p->loaded_state || p->content_sized) { return; }
    rr_floating_panel_set_dimensions(p,width,height);
+}
+
+void rr_floating_panel_set_never_scroll(RRFloatPanel *p) {
+   if(!p || !p->content_scroller)return;
+   p->never_scroll=TRUE;
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(p->content_scroller),
+      GTK_POLICY_NEVER,GTK_POLICY_NEVER);
 }
 
 void rr_floating_panel_set_content_sized(RRFloatPanel *p) {
