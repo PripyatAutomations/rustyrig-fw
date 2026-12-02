@@ -86,6 +86,9 @@
   "files.write": [
     "rrserver/files.c:85"
   ],
+  "kiwi.dir.refresh": [
+    "rrserver/receiver.directory.c:437"
+  ],
   "media.source": [
     "librrprotocol/cli.main.c:766",
     "librrprotocol/srv.auth.c:461",
