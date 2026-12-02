@@ -1451,6 +1451,16 @@ static void admin_sdr_tune(rrconn_t *client,dict *request) {
    g_free(name);g_free(frequency);g_free(mode);
    g_key_file_unref(file);
 }
+typedef struct {const char *serial;char slice[64];} SdrReuseRequest;
+static bool admin_sdr_find_slice(const struct rr_server_sdr_config *c,
+   bool online,bool connected,void *user) {
+   (void)online;(void)connected;
+   SdrReuseRequest *request=user;
+   if(strcmp(c->serial,request->serial))return false;
+   g_snprintf(request->slice,sizeof(request->slice),
+      strstr(c->name,".slice")?"%s":"%s.slice0",c->name);
+   return true;
+}
 /* Client-requested RX slice. Never expose the owner-only configure
  * operation: this allocates a fresh slot on an enumerated physical dongle,
  * sharing its existing center and leaving all other listeners untouched. */
@@ -1472,13 +1482,25 @@ static void admin_sdr_request_slice(rrconn_t *client,dict *request) {
    gchar *serial=parsed?g_key_file_get_string(file,"sdr","serial",NULL):NULL;
    gchar *frequency=parsed?g_key_file_get_string(file,"sdr","frequency",NULL):NULL;
    gchar *mode=parsed?g_key_file_get_string(file,"sdr","mode",NULL):NULL;
+   gboolean reuse=parsed && g_key_file_get_boolean(file,"sdr","reuse",NULL);
    long long hz=0;
    gboolean valid=serial && *serial && frequency &&
       admin_sdr_number(frequency,1000000,UINT32_MAX-1000000u,&hz) &&
       mode && (!strcmp(mode,"AM") || !strcmp(mode,"NFM"));
    char slice[64]={0},error[256]={0};
-   if(valid && rrserver_sdr_local_request_slice(serial,(uint32_t)hz,mode,
-      slice,sizeof(slice),error,sizeof(error))) {
+   gboolean allocated=false;
+   if(valid && reuse) {
+      SdrReuseRequest request={.serial=serial};
+      rrserver_sdr_local_foreach(admin_sdr_find_slice,&request);
+      if(*request.slice) {
+         g_strlcpy(slice,request.slice,sizeof(slice));
+         allocated=true;
+      } else g_strlcpy(error,"No existing slice on this SDR",sizeof(error));
+   } else if(valid) {
+      allocated=rrserver_sdr_local_request_slice(serial,(uint32_t)hz,mode,
+         slice,sizeof(slice),error,sizeof(error));
+   }
+   if(valid && allocated) {
       char room[32]={0};
       if(rrserver_media_sdr_room(slice,room,sizeof(room))) {
          dict *reply=dict_new();
@@ -1486,6 +1508,7 @@ static void admin_sdr_request_slice(rrconn_t *client,dict *request) {
             dict_add(reply,"slice",slice);
             dict_add(reply,"room",room);
             dict_add(reply,"serial",serial);
+            dict_add(reply,"created",reuse?"false":"true");
             rrserver_sdr_send(client,"cluster-sdr-slice","allocated",reply);
             dict_free(reply);
          }
@@ -1493,7 +1516,14 @@ static void admin_sdr_request_slice(rrconn_t *client,dict *request) {
             "sdr.slice.request",slice);
       } else {
          /* A created but unusable receiver must not leak a worker slot. */
-         rrserver_sdr_local_remove(slice);
+         if(!reuse) {
+            /* The configuration API expects the bare owner name for slice0. */
+            char remove_name[64];
+            g_strlcpy(remove_name,slice,sizeof(remove_name));
+            char *suffix=strstr(remove_name,".slice0");
+            if(suffix && !suffix[7])*suffix=0;
+            rrserver_sdr_local_remove(remove_name);
+         }
          g_strlcpy(error,"Unable to obtain slice listening room",sizeof(error));
          valid=FALSE;
       }
