@@ -460,6 +460,9 @@ bool ws_process_dict(rrconn_t *cptr, dict *d) {
    } else if (strcasecmp(msg_type, "serial") == 0) {
       event_emit_dict("serial.request", cptr, d);
       result = true;
+   } else if (strcasecmp(msg_type, "modem") == 0) {
+      event_emit_dict("modem.request", cptr, d);
+      result = true;
    } else if (strcasecmp(msg_type, "alert") == 0) {
       const char *alert_from = dict_get(d, "alert.from", "*** SERVER ***");
       result = true;
