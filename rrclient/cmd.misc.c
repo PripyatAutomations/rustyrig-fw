@@ -310,6 +310,12 @@ static bool run_local_lookup(const char *program, const char *config, const char
       }
    }
    fclose(output);
+   dict *completed=dict_new();
+   if(completed) {
+      dict_add_bool(completed,"done",true);
+      event_emit_dict("client.lookup.line",NULL,completed);
+      dict_free(completed);
+   }
 
    int status = 0;
 
