@@ -22,6 +22,8 @@ void rr_channel_preset_foreach(rr_channel_preset_visitor visitor,void *user);
 bool rr_channel_preset_import(const char *file,bool replace,char **error);
 bool rr_channel_preset_export(const char *file,char **error);
 bool rr_channel_preset_valid(const rr_channel_preset_t *preset);
+/* Atomic insert/update or replacement for importing files. */
+bool rr_channel_preset_replace_many(const rr_channel_preset_t *items,size_t count,bool replace);
 
 /* RX-only tune request; TX power is stored metadata and never applied
  * automatically, even if a source file contains tx_power > 0. */
