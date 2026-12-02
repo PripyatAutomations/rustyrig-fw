@@ -300,7 +300,8 @@ static bool receiver_connect_tuned(const char *url, bool save, const char *room,
 
    if(!save){
       char *description=receiver_directory_display(pending.url);
-      char *notice=g_strdup_printf("%s to %s via %s",receiver&&receiver->last_connected?"Reconnecting":"Connecting",description,profile?profile:"rrserver");
+      /* last_connected records history, not whether this attempt is a retry. */
+      char *notice=g_strdup_printf("Connecting to %s via %s",description,profile?profile:"rrserver");
       report(notice,connection);
       g_free(notice);g_free(description);
    }
