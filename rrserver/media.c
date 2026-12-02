@@ -1718,6 +1718,15 @@ static void sdr_media_output(const int16_t *stereo,size_t frames,void *userdata)
       return;
    }
 }
+bool rrserver_media_sdr_room(const char *slice_name,char *room,size_t capacity) {
+   if(!slice_name || !*slice_name || !room || capacity<14) { return false; }
+   for(unsigned i=0;i<RR_SERVER_SDR_MEDIA_MAX;i++) {
+      if(strcmp(sdr_media[i].name,slice_name)) { continue; }
+      g_snprintf(room,capacity,"#sdr-%08x",g_str_hash(slice_name));
+      return true;
+   }
+   return false;
+}
 bool rrserver_media_sdr_register(const char *slice_name) {
    if(!slice_name || !*slice_name || strlen(slice_name)>=64) { return false; }
    for(unsigned i=0;i<RR_SERVER_SDR_MEDIA_MAX;i++) {
