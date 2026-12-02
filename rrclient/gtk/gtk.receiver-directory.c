@@ -91,6 +91,8 @@ typedef struct {
    char *profile,*serial,*slice,*room;
 } ClusterSdrSession;
 static GHashTable *cluster_sessions;
+static GtkWidget *cluster_slice_combo;
+static char *cluster_slice_profile,*cluster_slice_serial;
 static void cluster_session_free(gpointer data) {
    ClusterSdrSession *s=data;
    if(!s)return;
@@ -1597,9 +1599,18 @@ static void directory_request_cluster_slice(void) {
    gtk_combo_box_set_active(GTK_COMBO_BOX(mode),0);
    GtkWidget *server_label=gtk_label_new(profile);
    GtkWidget *serial_label=gtk_label_new(serial);
-   const char *labels[]={"Server","USB serial","Connection","Frequency (MHz)","Mode"};
-   GtkWidget *fields[]={server_label,serial_label,kind,freq,mode};
-   for(int i=0;i<5;i++) {
+   GtkWidget *slice_entry=gtk_combo_box_text_new();
+   gtk_widget_set_tooltip_text(slice_entry,
+      "Select an existing slice advertised by the owning server");
+   cluster_slice_combo=slice_entry;
+   g_free(cluster_slice_profile);
+   g_free(cluster_slice_serial);
+   cluster_slice_profile=g_strdup(profile);
+   cluster_slice_serial=g_strdup(serial);
+   const char *labels[]={"Server","USB serial","Connection",
+      "Existing slice","Frequency (MHz)","Mode"};
+   GtkWidget *fields[]={server_label,serial_label,kind,slice_entry,freq,mode};
+   for(int i=0;i<6;i++) {
       GtkWidget *label=gtk_label_new(labels[i]);
       gtk_widget_set_halign(label,GTK_ALIGN_START);
       gtk_grid_attach(GTK_GRID(grid),label,0,i,1,1);
@@ -1610,19 +1621,32 @@ static void directory_request_cluster_slice(void) {
       "A new slice gets its own RX mixer, codec and network transport. "
       "An existing slice shares its current frequency.");
    gtk_label_set_line_wrap(GTK_LABEL(hint),TRUE);
-   gtk_grid_attach(GTK_GRID(grid),hint,0,5,2,1);
+   gtk_grid_attach(GTK_GRID(grid),hint,0,6,2,1);
    gtk_box_pack_start(GTK_BOX(box),grid,TRUE,TRUE,0);
    gtk_widget_show_all(dialog);
+   if(!gtk_admin_command_event(directory_status,profile,
+        "sdr-slices-list",serial,NULL,NULL))
+      gtk_label_set_text(GTK_LABEL(directory_status),
+         "Unable to list existing slices on this receiver.");
    if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
+      gboolean reuse=!g_strcmp0(
+         gtk_combo_box_get_active_id(GTK_COMBO_BOX(kind)),"reuse");
+      const char *requested=gtk_combo_box_get_active_id(
+         GTK_COMBO_BOX(slice_entry));
+      if(reuse && (!requested || !*requested)) {
+         gtk_label_set_text(GTK_LABEL(directory_status),
+            "Select an available existing slice, or request a new one.");
+         goto close_dialog;
+      }
       GKeyFile *file=g_key_file_new();
       g_key_file_set_string(file,"sdr","serial",serial);
+      if(reuse)g_key_file_set_string(file,"sdr","slice",requested);
       gchar *hz=g_strdup_printf("%.0f",gtk_spin_button_get_value(
          GTK_SPIN_BUTTON(freq))*1000000.0);
       g_key_file_set_string(file,"sdr","frequency",hz);
       g_key_file_set_string(file,"sdr","mode",
          gtk_combo_box_get_active_id(GTK_COMBO_BOX(mode)));
-      g_key_file_set_boolean(file,"sdr","reuse",
-         !g_strcmp0(gtk_combo_box_get_active_id(GTK_COMBO_BOX(kind)),"reuse"));
+      g_key_file_set_boolean(file,"sdr","reuse",reuse);
       gchar *payload=g_key_file_to_data(file,NULL,NULL);
       if(!gtk_admin_command_event(directory_status,profile,
            "sdr-request-slice",payload,NULL,NULL))
@@ -1633,6 +1657,10 @@ static void directory_request_cluster_slice(void) {
       g_free(payload);g_free(hz);
       g_key_file_unref(file);
    }
+close_dialog:
+   cluster_slice_combo=NULL;
+   g_clear_pointer(&cluster_slice_profile,g_free);
+   g_clear_pointer(&cluster_slice_serial,g_free);
    gtk_widget_destroy(dialog);
 done:
    g_free(profile);g_free(serial);
@@ -2410,6 +2438,29 @@ static void local_vfo_changed(const char *event, const char *data, rrconn_t *con
  * open a separate audio channel from the GTK directory. */
 gboolean gtk_receiver_directory_sdr_result(const char *table,
    const char *action,dict *row,const char *profile) {
+   if(!g_strcmp0(table,"cluster-sdr-slices")) {
+      if(!cluster_slice_combo || !row ||
+         g_strcmp0(profile,cluster_slice_profile) ||
+         g_strcmp0(dict_get(row,"serial",""),cluster_slice_serial))
+         return TRUE;
+      if(!g_strcmp0(action,"begin"))
+         gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(cluster_slice_combo));
+      else if(!g_strcmp0(action,"row")) {
+         const char *slice=dict_get(row,"slice","");
+         const char *freq=dict_get(row,"frequency","");
+         const char *mode=dict_get(row,"mode","");
+         if(*slice) {
+            char *label=g_strdup_printf("%s · %.3f MHz · %s",
+               slice,g_ascii_strtod(freq,NULL)/1000000.0,mode);
+            gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(cluster_slice_combo),
+               slice,label);
+            g_free(label);
+            if(gtk_combo_box_get_active(GTK_COMBO_BOX(cluster_slice_combo))<0)
+               gtk_combo_box_set_active(GTK_COMBO_BOX(cluster_slice_combo),0);
+         }
+      }
+      return TRUE;
+   }
    if(g_strcmp0(table,"cluster-sdr-slice"))return FALSE;
    if(!g_strcmp0(action,"error")) {
       const char *reason=row?dict_get(row,"message","Slice request denied"):
