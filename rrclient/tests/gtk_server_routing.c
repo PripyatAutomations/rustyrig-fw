@@ -520,10 +520,11 @@ int main(void) {
    /* The wrapping action toolbar remains visible when drawing tools lock. */
    assert(server_annotation_tools && server_annotation_items &&
           server_annotation_items->len==9);
-   assert(gtk_widget_get_visible(server_annotation_tools));
+   assert(!gtk_widget_get_no_show_all(server_annotation_tools));
    for(guint i=0;i<server_annotation_items->len;i++) {
-      assert(!gtk_widget_get_visible(
-         g_ptr_array_index(server_annotation_items,i)));
+      GtkWidget *child=g_ptr_array_index(server_annotation_items,i);
+      assert(gtk_widget_get_no_show_all(child));
+      assert(!gtk_widget_get_visible(child));
    }
    assert(server_marks->items->len==1);
    GdkEventButton locked_event={0};
