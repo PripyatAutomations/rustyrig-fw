@@ -92,6 +92,9 @@ void rrclient_database_window_foreach(void (*callback)(const char *id,
    const rrclient_window_state_t *state, void *user), void *user);
 bool rrclient_database_window_delete_selected(const char *const *ids,
    size_t count, char **error);
+/* Replace selected saved records transactionally; no implicit GTK side effects. */
+bool rrclient_database_window_update_selected(const char *const *ids,
+   const rrclient_window_state_t *states, size_t count, char **error);
 bool rrclient_database_load_themes(void);
 bool rrclient_database_theme_set(const char *name, const char *property, const char *value);
 #endif
