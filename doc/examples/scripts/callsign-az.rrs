@@ -126,7 +126,8 @@ event client.lookup.line {
     if (side == null) { return }
     if (event.status != null) {
         if (event.callsign != null &&
-            event.callsign != state.get("az.call")) {
+            !string.regex(event.callsign,
+                "(?i)^" + state.get("az.call") + "$")) {
             return
         }
         state.set("az.accepting", true)
