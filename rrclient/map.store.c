@@ -2,11 +2,48 @@
 /* Standalone map/spots stores: neither requires a basemap to exist. */
 #include <rrclient/map.store.h>
 #include <glib.h>
+#include <ctype.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
 
+/* A CQ is a standalone decoded token, not a substring of another word. */
+bool rr_map_message_is_cq(const char *message) {
+   if(!message)return false;
+   const unsigned char *p=(const unsigned char *)message;
+   while(*p) {
+      while(*p && isspace(*p))p++;
+      const unsigned char *start=p;
+      while(*p && !isspace(*p))p++;
+      if(p-start==2 && g_ascii_toupper(start[0])=='C' &&
+         g_ascii_toupper(start[1])=='Q')return true;
+   }
+   return false;
+}
+static bool run(sqlite3 *db,const char *sql);
+static bool spot_schema_upgrade(sqlite3 *db) {
+   sqlite3_stmt *q=NULL;
+   bool column=false;
+   if(sqlite3_prepare_v2(db,"PRAGMA table_info(spots)",-1,&q,NULL)!=SQLITE_OK)
+      return false;
+   while(sqlite3_step(q)==SQLITE_ROW) {
+      const char *name=(const char *)sqlite3_column_text(q,1);
+      if(name && !strcmp(name,"is_cq"))column=true;
+   }
+   sqlite3_finalize(q);
+   if(!column) {
+      if(!run(db,"ALTER TABLE spots ADD COLUMN is_cq INTEGER NOT NULL DEFAULT 0"))
+         return false;
+      /* Upgrade existing spots once without deleting history. */
+      if(!run(db,"UPDATE spots SET is_cq = CASE WHEN "
+         "(' ' || upper(replace(replace(replace(message,char(9),' '),"
+         "char(10),' '),char(13),' ')) || ' ') LIKE '% CQ %' "
+         "THEN 1 ELSE 0 END"))return false;
+   }
+   return run(db,"CREATE INDEX IF NOT EXISTS spots_cq_time "
+      "ON spots(is_cq,received_at DESC)");
+}
 static bool run(sqlite3 *db,const char *sql) {
    char *error=NULL;
    int rc=sqlite3_exec(db,sql,NULL,NULL,&error);
@@ -73,7 +110,7 @@ bool rr_map_store_open(rr_map_store_t *store,const char *directory) {
       "id INTEGER PRIMARY KEY,received_at INTEGER NOT NULL,"
       "source TEXT NOT NULL,mode TEXT NOT NULL,callsign TEXT NOT NULL,"
       "grid TEXT NOT NULL,lat REAL NOT NULL,lon REAL NOT NULL,"
-      "frequency_hz INTEGER NOT NULL DEFAULT 0,message TEXT NOT NULL DEFAULT '');"
+      "frequency_hz INTEGER NOT NULL DEFAULT 0,message TEXT NOT NULL DEFAULT '',is_cq INTEGER NOT NULL DEFAULT 0);"
       "CREATE INDEX IF NOT EXISTS spots_time ON spots(received_at);"
       "CREATE INDEX IF NOT EXISTS spots_call_time ON spots(callsign,received_at);"
       /* TODO(map-GC): implement age-based pruning, configurable size quota,
@@ -84,6 +121,7 @@ bool rr_map_store_open(rr_map_store_t *store,const char *directory) {
       "source TEXT NOT NULL,engine TEXT NOT NULL,frequency_hz INTEGER NOT NULL,"
       "message TEXT NOT NULL);"
       "CREATE INDEX IF NOT EXISTS decode_time ON raw_decodes(received_at);"))goto failed;
+   if(!spot_schema_upgrade(store->spots))goto failed;
    return true;
 failed:
    rr_map_store_close(store);
@@ -133,7 +171,7 @@ bool rr_map_spot_add(rr_map_store_t *store,const char *source,
       (message && strlen(message)>2048))return false;
    sqlite3_stmt *q=NULL;
    const char *sql="INSERT INTO spots(received_at,source,mode,callsign,"
-      "grid,lat,lon,frequency_hz,message) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)";
+      "grid,lat,lon,frequency_hz,message,is_cq) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)";
    if(sqlite3_prepare_v2(store->spots,sql,-1,&q,NULL)!=SQLITE_OK)return false;
    sqlite3_bind_int64(q,1,timestamp);
    sqlite3_bind_text(q,2,source,-1,SQLITE_TRANSIENT);
@@ -144,6 +182,7 @@ bool rr_map_spot_add(rr_map_store_t *store,const char *source,
    sqlite3_bind_double(q,7,bounds.lon);
    sqlite3_bind_int64(q,8,(sqlite3_int64)frequency_hz);
    sqlite3_bind_text(q,9,message?message:"",-1,SQLITE_TRANSIENT);
+   sqlite3_bind_int(q,10,rr_map_message_is_cq(message));
    bool ok=sqlite3_step(q)==SQLITE_DONE;
    sqlite3_finalize(q);
    return ok;
