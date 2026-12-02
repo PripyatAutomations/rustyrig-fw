@@ -64,12 +64,17 @@ static int image_directory(char *path,size_t size) {
  * and announced via the usual worker stdout / modem.decode pipeline. The
  * output is prefilled white so its PGM header stays valid while receiving. */
 typedef struct { FILE *fp; char path[PATH_MAX]; long offset; unsigned long id; } chart_t;
-static int chart_open(chart_t *chart,const char *directory,unsigned width,
-                      unsigned ioc,unsigned lpm,unsigned long id) {
-   if(snprintf(chart->path,sizeof(chart->path),"%s/wefax-%u-%u-%ld-%lu.pgm",
-       directory,ioc,lpm,(long)time(NULL),id)>=(int)sizeof(chart->path))return -1;
+static void chart_open(chart_t *chart,const char *directory,unsigned width,
+                       unsigned ioc,unsigned lpm,unsigned long id) {
+   chart->id=id;
+   /* Saving a full PGM archive is optional. The raster event stream works
+    * identically on an unprivileged local client and a remote server. */
+   if(!directory || snprintf(chart->path,sizeof(chart->path),
+        "%s/wefax-%u-%u-%ld-%lu.pgm",directory,ioc,lpm,
+        (long)time(NULL),id)>=(int)sizeof(chart->path))
+      goto announce;
    chart->fp=fopen(chart->path,"wx+");
-   if(!chart->fp)return -1;
+   if(!chart->fp)goto announce;
    if(fprintf(chart->fp,"P5\n%u %u\n255\n",width,MAX_LINES)<=0 ||
       (chart->offset=ftell(chart->fp))<0)goto fail;
    uint8_t blank[2048];
@@ -80,13 +85,12 @@ static int chart_open(chart_t *chart,const char *directory,unsigned width,
       if(fwrite(blank,1,n,chart->fp)!=n)goto fail;
       left-=n;
    }
-   chart->id=id;
-   printf("WEFAX_BEGIN %lu %u %u %u %u\n",id,width,MAX_LINES,ioc,lpm);
-   fflush(stdout);
-   return 0;
+   goto announce;
 fail:
    fclose(chart->fp);chart->fp=NULL;unlink(chart->path);
-   return -1;
+announce:
+   printf("WEFAX_BEGIN %lu %u %u %u %u\n",id,width,MAX_LINES,ioc,lpm);
+   fflush(stdout);
 }
 /* The image transport is self-contained: the worker sends each decoded
  * scanline in bounded 384-byte HEX fragments on its existing stdout event
@@ -113,10 +117,13 @@ static void chart_line(chart_t *chart,const uint8_t *pixels,unsigned width,
    fflush(stdout);
 }
 static void chart_close(chart_t *chart) {
-   if(!chart->fp)return;
-   fclose(chart->fp);
-   chart->fp=NULL;
+   if(!chart->id)return;
+   if(chart->fp) {
+      fclose(chart->fp);
+      chart->fp=NULL;
+   }
    printf("WEFAX_END %lu\n",chart->id);
+   chart->id=0;
    /* Archive remains optional to the viewer; never transmit a local path. */
    fflush(stdout);
 }
@@ -131,8 +138,10 @@ int main(int argc,char **argv) {
    else if(argc>2){fprintf(stderr,"WEFAX: invalid lines per minute\n");return 2;}
    if(argc>3)return 2;
    char directory[PATH_MAX];
-   if(image_directory(directory)<0){
-      fprintf(stderr,"WEFAX: cannot create protected output directory\n");return 1;
+   const char *archive=NULL;
+   if(!strcmp(getenv("RR_WEFAX_ARCHIVE")?getenv("RR_WEFAX_ARCHIVE"):"","1")) {
+      if(image_directory(directory)==0)archive=directory;
+      else fprintf(stderr,"WEFAX: local archive unavailable; streaming continues\n");
    }
    const unsigned width=(unsigned)lround(M_PI*ioc);
    uint8_t *pixels=malloc((size_t)width*MAX_LINES);
@@ -184,9 +193,7 @@ int main(int argc,char **argv) {
          if(line_phase>=samples_per_line) {
             while(column<width)pixels[(size_t)line*width+column++]=
                column_samples?(uint8_t)lround(column_sum/column_samples):128;
-            if(!chart.fp && chart_open(&chart,directory,width,ioc,lpm,++serial)<0) {
-               fprintf(stderr,"WEFAX: image file unavailable\n");free(pixels);return 1;
-            }
+            if(!chart.id)chart_open(&chart,archive,width,ioc,lpm,++serial);
             chart_line(&chart,pixels+(size_t)line*width,width,line);
             line++;
             line_phase-=samples_per_line;
