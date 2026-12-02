@@ -42,8 +42,11 @@ native client lists and automatically subscribes to its permitted workers;
 a tab is created on first decode. Remote tabs are RX-only and show their
 server/worker source. Disconnect removes their state and closes the tabs.
 
-WEFAX records (`WEFAX_BEGIN`, `WEFAX_LINE`, `WEFAX_END`) are rendered
-progressively through the same GTK image path as local WEFAX. A sequence
+WEFAX records (`WEFAX_BEGIN`, `WEFAX_LINE`, `WEFAX_END`) and SSTV RGB
+records (`SSTV_BEGIN`, `SSTV_LINE`, `SSTV_END`) render through the shared
+GTK image row/scrollback component. SSTV emits up to 32 RGB pixels in each
+bounded packet (192 hex digits), with no need for a shared filesystem.
+Both formats reset the current incomplete image on sequence gaps. A sequence
 gap aborts the current chart; subsequent `WEFAX_LINE` fragments are
 ignored until a new `WEFAX_BEGIN`. Other decoder text is retained across
 gaps and the client logs the discontinuity. Source process restarts do
@@ -51,17 +54,20 @@ not implicitly authorize a transmission.
 
 Worker output is assembled across separate worker IPC/serial reads before
 network delivery. Bounded buffers drop malformed or overlong lines.
-A congested subscriber is skipped when its outgoing queue exceeds 64 KiB,
+A congested subscriber is skipped when its outgoing queue exceeds 2 MiB,
 so a slow client cannot stall the RF/worker loop. There is currently no
 replay or backfill after a sequence gap.
 
 ## Limitations
 
 This is a **generic decoded-record transport**, not yet a typed binary image
-protocol. The worker's WEFAX pixels remain hex-encoded within their
-bounded scanline records. `SSTV_IMAGE` contains a host-local filename and
-is **not forwarded as a usable remote image**. SSTV should migrate to
-chunked image/pixel records, and live SSTV decode remains unverified.
+protocol. WEFAX grayscale and SSTV RGB pixels remain hex-encoded in bounded text
+records rather than using a typed binary pixel payload. The former
+`SSTV_IMAGE` local-file output has been replaced by transportable RGB
+scanline records. A local PPM is optional (`RR_SSTV_ARCHIVE=1`). The current
+SSTV DSP still decodes a full image before publishing rows; incremental
+transport is implemented, but true scanline-live DSP and over-the-air
+verification are outstanding.
 Remote FT8/Olivia/PSK text may use the same envelope, without granting a
 local TX composer. No automatic media-route or rig-room access is created:
 workers still require configured PCM inputs.
@@ -72,10 +78,13 @@ Test commands (after building the project):
 bash rrserver/tests/test_serial_tunnel.sh
 bash rrclient/tests/test_sercom.sh
 make -C modems test-wefax
+make -C modems WITH_SSTV=yes test-sstv
 ```
 
 The server serial tunnel test includes synthetic split-line WEFAX events,
 permission denial/revocation and re-subscription. The client serial test
 covers remote decoder slot separation across simultaneous server
-connections and decoder cleanup on disconnect. These tests are not a
+connections, SSTV/WFAX event gaps, and decoder cleanup on disconnect.
+The optional SSTV roundtrip test verifies reconstructed RGB pixels against
+an optional PPM archive. These tests are not a
 substitute for a live receiver-to-GTK integration test.
