@@ -30,4 +30,7 @@ bool rr_map_spot_add(rr_map_store_t *store, const char *source,
    const char *mode, const char *callsign, const char *grid,
    uint64_t frequency_hz, const char *message, int64_t timestamp);
 bool rr_map_log_all_decodes(rr_map_store_t *store);
+bool rr_map_set_log_all_decodes(rr_map_store_t *store, bool enabled);
+bool rr_map_decode_add(rr_map_store_t *store,const char *source,
+   const char *engine,uint64_t frequency_hz,const char *message,int64_t timestamp);
 #endif
