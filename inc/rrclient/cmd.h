@@ -53,6 +53,10 @@ struct rr_client_media_chan {
    char control_room[128];
    char pending_codec[5];
    char gps_coordinates[64];
+   /* Advertised by rrserver for independent RTL-SDR RX slice channels.
+    * No physical rig VFO or TX privilege is implied. */
+   char sdr_name[64],sdr_mode[8];
+   uint32_t sdr_center_hz,sdr_frequency_hz;
 };
 
 // Iterate stored channels: idx 0..n. Returns NULL past the end. `listno`
