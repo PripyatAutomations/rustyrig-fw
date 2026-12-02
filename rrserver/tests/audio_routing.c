@@ -79,6 +79,9 @@ static void live_per_rig_routes(void) {
       doc,"sdr0.slice1",true);
    assert(sdr0 && sdr1 && sdr0!=sdr1);
    sdr0->edges[1]=false;
+   g_strlcpy(sdr0->frequency_source_rig,
+      "a1234567-1234-1234-1234-123456789abc",
+      sizeof(sdr0->frequency_source_rig));
    sdr0->placed[0]=true;
    sdr0->x[0]=155.;
    sdr0->y[0]=731.;
@@ -101,6 +104,9 @@ static void live_per_rig_routes(void) {
    assert(sdr0_again && sdr1_again);
    assert(!sdr0_again->edges[1] && sdr0_again->edges[0] &&
           sdr0_again->edges[2]);
+   assert(!strcmp(sdr0_again->frequency_source_rig,
+      "a1234567-1234-1234-1234-123456789abc"));
+   assert(!sdr1_again->frequency_source_rig[0]);
    assert(sdr0_again->placed[0] && sdr0_again->x[0]==155. &&
           sdr0_again->y[0]==731.);
    assert(sdr0_again->placed[2] && sdr0_again->x[2]==640. &&
