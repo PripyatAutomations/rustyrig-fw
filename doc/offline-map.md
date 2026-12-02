@@ -1,0 +1,102 @@
+# Offline world map and decoded station spots
+
+The GTK modem Decoder notebook now has an **Map** subtab. Its plate-carrée
+world map has independent **110m basemap**, **50m detail**, and **Maidenhead**
+toggles (all three default on). You can install one, both, or neither data
+package. Without data packages, the mathematical grid and decoded spots are
+still displayed. Mouse wheel zooms; left-drag pans.
+
+## Separate stores
+
+The client does **not** add map tables to `client.db`.
+
+- `$XDG_STATE_HOME/rustyrig/map.sqlite3` — application map catalog and
+  future per-user map cache. It opportunistically loads the local SpatiaLite
+  module (`libsqlite3-mod-spatialite`); map-data packages below are already
+  SpatiaLite databases.
+- `$XDG_STATE_HOME/rustyrig/spots.sqlite3` — decoded station spots,
+  indexed by time and callsign, plus explicit opt-in raw decoder history.
+- `/usr/share/rustyrig/maps/110m.sqlite3` — optional installed 1:110m
+  Natural Earth SpatiaLite layers (read-only).
+- `/usr/share/rustyrig/maps/50m.sqlite3` — optional installed 1:50m
+  Natural Earth SpatiaLite layers (read-only).
+
+When `XDG_STATE_HOME` is unset, GLib's normal user state directory is used.
+For testing without installing a package, set `RR_MAPDATA_DIR` to the
+directory containing `110m.sqlite3` and/or `50m.sqlite3`.
+
+## Build optional datasets
+
+Natural Earth supplies public-domain geographic data at both scales:
+https://www.naturalearthdata.com/downloads/
+
+Install `gdal-bin` and `libsqlite3-mod-spatialite`, then obtain **land**,
+**admin_0_countries** and **populated_places** Natural Earth shapefiles
+or ZIPs for each desired scale. Import and build an optional independent Debian
+package:
+
+```sh
+bash tools/mapdata-package.sh 110 dist \
+  ne_110m_land.zip ne_110m_admin_0_countries.zip ne_110m_populated_places.zip
+bash tools/mapdata-package.sh 50 dist \
+  ne_50m_land.zip ne_50m_admin_0_countries.zip ne_50m_populated_places.zip
+sudo dpkg -i dist/rustyrig-mapdata-{110m,50m}_1.0.0_all.deb
+```
+
+These files are **not bundled or downloaded at application runtime**.
+Installing both provides the coarse global basemap and higher-detail geometry
+simultaneously. The 110m and 50m layer switches are independent, and disabled
+layers do not query their databases.
+
+Note: these scripts are manual package builders; they are not yet wired into
+`rrpk`'s automatic build/publish pipeline.
+
+## Decoder spots and grid precision
+
+The map listens to the existing `RR_LOCAL_MODEM_DECODE` event, including
+subscribed remote decoders. It records a spot **only when** a Maidenhead locator
+is explicitly present alongside a plausible callsign in the decoded message.
+It uses the *center of that locator's bounding box*, not a purported precise
+operator location; callsign registration alone never guesses a position.
+There is no external callsign lookup for map placement.
+
+The 2-, 4-, 6- and 8-character Maidenhead conversion is standalone C and
+does not need any GIS data. The visible coarse grid is 20° longitude × 10°
+latitude; when zoomed in, the 4-character 2° × 1° grid is overlaid.
+
+The **Log all decodes** checkbox is **off by default**. It controls the
+`settings.log_all_decodes` opt-in for the `raw_decodes` table inside
+`spots.sqlite3`; spots identified from explicit locators are stored
+regardless of this setting.
+
+### Retention TODO (required before encouraging all-decode logging)
+
+- **TODO(map-GC):** configurable age-based pruning and database size quota for
+  `spots` and `raw_decodes`, with safer defaults for full-decode logging
+- Periodic SQLite WAL checkpoint, incremental vacuum, and background pruning
+  without stalling audio/GUI threads
+- Operator controls to delete spot history, delete raw history, inspect sizes,
+  and disable/clear full-decode logging
+
+**Do not enable long-running full-decode logging without a quota yet.**
+
+### Further integration TODO
+
+- rrserver advertises datasets with a content hash, edition, scale, and
+  available layers; authenticated clients download bounded pieces only when
+  needed and cache them by hash. No arbitrary server-provided executable
+  SQLite extensions or file paths.
+- Internet fallback must be opt-in and use a provider that explicitly permits
+  the intended caching/offline use. The existing view works entirely offline.
+- Geo-index spot queries, viewport clipping/caching for large 50m layers,
+  click/hover details, live event marker aging, frequency/mode filtering,
+  geographic label decluttering and exact-grid rectangles.
+- Test the GTK map against both real packaged basemaps, and run end-to-end
+  decoder-to-map tests. No CI or GUI run has yet verified this feature.
+
+## Tests
+
+```sh
+bash rrclient/tests/test_map_store.sh
+make test
+```
