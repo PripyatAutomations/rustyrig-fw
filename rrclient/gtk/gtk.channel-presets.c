@@ -5,6 +5,7 @@
 #include "gtk.chat.h"
 #include <rrclient/channel.presets.h>
 #include <rrclient/vfo.h>
+#include <rrclient/connman.h>
 #include <gtk/gtk.h>
 #include <glib.h>
 #include <stdlib.h>
@@ -13,7 +14,7 @@
 enum { P_GROUP,P_SLOT,P_NAME,P_FREQ,P_MODE,P_WIDTH,P_POWER,P_NOTES,P_COUNT };
 typedef struct {
    GtkWidget *window,*tree,*status,*group,*slot,*name,*freq,*mode,*width,*power,
-      *notes,*room,*vfo;
+      *notes,*room,*vfo,*server;
    GtkListStore *store;
 } PresetUI;
 static PresetUI *active;
@@ -101,9 +102,12 @@ static void apply_clicked(GtkButton *button,gpointer user) {
    if(!read_form(ui,&p)) {tell(ui,"Save or correct the preset first.");return;}
    const char *room=gtk_entry_get_text(GTK_ENTRY(ui->room));
    const char *vfo=gtk_combo_box_text_get_active_text(GTK_COMBO_BOX_TEXT(ui->vfo));
-   if(rr_channel_preset_apply(&p,room,vfo))
+   const char *profile=gtk_combo_box_text_get_active_text(
+      GTK_COMBO_BOX_TEXT(ui->server));
+   if(rr_channel_preset_apply_profile(&p,profile,room,vfo))
       tell(ui,"Tuning requested for target receiver (TX power unchanged).");
    else tell(ui,"Unable to tune selected receiver; verify room and connection.");
+   g_free((char *)profile);
    g_free((char *)vfo);
 }
 static void import_export(GtkButton *button,gpointer user) {
@@ -205,6 +209,23 @@ void gtk_channel_presets_show(void) {
    gtk_entry_set_text(GTK_ENTRY(ui->power),"0");
    gtk_box_pack_start(GTK_BOX(main),fields,FALSE,FALSE,0);
    GtkWidget *target=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
+   gtk_box_pack_start(GTK_BOX(target),gtk_label_new("Server:"),FALSE,FALSE,0);
+   ui->server=gtk_combo_box_text_new();
+   const char *selected=rrclient_selected_server();
+   int active_index=-1;
+   for(unsigned index=0;index<128;index++) {
+      const char *profile=rrclient_connection_iter(index);
+      if(!profile)break;
+      if(rrclient_connection_state(profile)!=1)continue;
+      gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(ui->server),profile);
+      if(selected && !strcmp(profile,selected))active_index=
+         gtk_tree_model_iter_n_children(gtk_combo_box_get_model(
+            GTK_COMBO_BOX(ui->server)),NULL)-1;
+   }
+   if(active_index<0)active_index=0;
+   gtk_combo_box_set_active(GTK_COMBO_BOX(ui->server),active_index);
+   gtk_widget_set_tooltip_text(ui->server,"Choose a connected server; local SDR ignores server selection");
+   gtk_box_pack_start(GTK_BOX(target),ui->server,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(target),gtk_label_new("Apply to room:"),FALSE,FALSE,0);
    ui->room=gtk_entry_new();
    const char *room=gtk_chat_controls_room();
