@@ -1449,6 +1449,45 @@ static bool database_window_write(const char *id, const rrclient_window_state_t 
    return ok;
 }
 
+bool rrclient_database_window_update_selected(const char *const *ids,
+   const rrclient_window_state_t *states,size_t count,char **error) {
+   if(error)*error=NULL;
+   if(!client_db || backup_imported || (!ids && count) || (!states && count)) {
+      if(error)*error=g_strdup("Client database unavailable or awaiting restart");
+      return false;
+   }
+   if(!count)return true;
+   if(window_save_timer){g_source_remove(window_save_timer);window_save_timer=0;}
+   database_window_flush(NULL);
+   if(sqlite3_exec(client_db,"BEGIN IMMEDIATE",NULL,NULL,NULL)!=SQLITE_OK) {
+      if(error)*error=g_strdup(sqlite3_errmsg(client_db));
+      return false;
+   }
+   bool ok=true;
+   for(size_t i=0;i<count && ok;i++) {
+      const rrclient_window_state_t *s=&states[i];
+      if(!ids[i] || !*ids[i] || s->width<0 || s->height<0 ||
+         s->width>32768 || s->height>32768 ||
+         s->zoom< -100 || s->zoom>200 || s->opacity<30 || s->opacity>100) {
+         ok=false;
+         if(error)*error=g_strdup("Invalid saved window geometry or ID");
+         break;
+      }
+      ok=database_window_write(ids[i],s);
+   }
+   if(ok)ok=sqlite3_exec(client_db,"COMMIT",NULL,NULL,NULL)==SQLITE_OK;
+   if(!ok) {
+      if(error && !*error)*error=g_strdup(sqlite3_errmsg(client_db));
+      sqlite3_exec(client_db,"ROLLBACK",NULL,NULL,NULL);
+      return false;
+   }
+   for(size_t i=0;i<count;i++) {
+      if(window_reset_ids)g_hash_table_remove(window_reset_ids,ids[i]);
+      if(window_pending)g_hash_table_remove(window_pending,ids[i]);
+   }
+   return true;
+}
+
 void rrclient_database_watched_calls_foreach(void (*callback) (const rrclient_watched_call_t *, void *), void *user) {
    if (!client_db || !callback) {
       return;
