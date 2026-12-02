@@ -110,7 +110,7 @@ phasing/skew automatically**.
 
 Each completed scan line is emitted from the decoder's normal worker stdout
 as bounded `WEFAX_LINE chart_id row width offset count hex_pixels` fragments
-(384 grayscale pixels maximum per fragment, within the existing 2048-byte
+(96 grayscale pixels maximum per fragment, below the existing 256-byte
 modem decode event limit). `WEFAX_BEGIN chart_id width height IOC LPM`
 starts a new chart; `WEFAX_END chart_id` closes it.
 
