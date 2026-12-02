@@ -2572,10 +2572,9 @@ static void window_editor_toggle(GtkCellRendererToggle *cell,char *path,
       if(checked)g_hash_table_remove(ui->delete_ids,id);
       else g_hash_table_add(ui->delete_ids,g_strdup(id));
    } else {
-      rrclient_window_state_t *s=window_editor_edit(ui,id,&iter);
-      if(col==WC_ROLLED)s->rolled=!checked;
-      if(col==WC_MINIMIZED)s->minimized=!checked;
-      if(col==WC_PINNED)s->pinned=!checked;
+      if(col==WC_ROLLED)state->rolled=!checked;
+      if(col==WC_MINIMIZED)state->minimized=!checked;
+      if(col==WC_PINNED)state->pinned=!checked;
    }
    g_free(id);
 }
