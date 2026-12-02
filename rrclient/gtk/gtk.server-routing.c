@@ -1376,6 +1376,20 @@ static void audio_size_canvas(void) {
          }
       }
    }
+   if(audio_modems) {
+      for(guint i=0;i<audio_modems->len;i++) {
+         const rr_server_audio_modem_view_t *worker=
+            g_ptr_array_index(audio_modems,i);
+         if(!worker->is_sdr) { continue; }
+         for(unsigned part=1;part<RR_AUDIO_ROUTE_SDR_BLOCKS;part++) {
+            double x=0.,y=0.;
+            if(audio_sdr_position(i,part,&x,&y)) {
+               width=MAX(width,x+RR_GTK_GRAPH_NODE_W+40.);
+               height=MAX(height,y+RR_GTK_GRAPH_NODE_H+40.);
+            }
+         }
+      }
+   }
    if(audio_drag_bounded) {
       width=MAX(width,audio_drag_limit_x+RR_GTK_GRAPH_NODE_W+48.);
       height=MAX(height,audio_drag_limit_y+RR_GTK_GRAPH_NODE_H+48.);
