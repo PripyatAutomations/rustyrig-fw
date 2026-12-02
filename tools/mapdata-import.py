@@ -48,8 +48,11 @@ def main():
         table = f"ne{args.scale}_{kind}"
         source = f"/vsizip/{src.resolve()}" if src.suffix.lower() == ".zip" else str(src.resolve())
         cmd = ["ogr2ogr", "-f", "SQLite", "-update", "-overwrite",
-               "-t_srs", "EPSG:4326", "-nln", table, "-nlt", "PROMOTE_TO_MULTI",
-               "-lco", "GEOMETRY_NAME=geometry", str(args.output), source]
+               "-t_srs", "EPSG:4326", "-nln", table,
+               "-lco", "GEOMETRY_NAME=geometry"]
+        if kind != "places":
+            cmd += ["-nlt", "PROMOTE_TO_MULTI"]
+        cmd += [str(args.output), source]
         print(f"Importing {kind} from {src}", file=sys.stderr)
         subprocess.run(cmd, check=True)
         db = sqlite3.connect(args.output)
