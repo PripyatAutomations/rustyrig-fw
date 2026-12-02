@@ -4341,9 +4341,11 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
             if(sscanf(node->id,"soundboard.%u",&slot)==1) {
                rr_soundboard_info_t board;
                if(rr_soundboard_get(slot,&board)) {
+                  /* Shown in modem RX source choosers as well as Routing:
+                   * identify the actual audio source, not its UI styling. */
                   g_snprintf(node->rig,sizeof(node->rig),
-                     "%ux%u colored pads | select %u",board.columns,
-                     board.rows,board.selected);
+                     "Soundboard %u (%ux%u pads, selected %u)",slot,
+                     board.columns,board.rows,board.selected);
                   node->pcm_output=TRUE;
                   node->channels=2;
                   node->rate_hz=16000;
