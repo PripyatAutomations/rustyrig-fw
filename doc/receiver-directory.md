@@ -168,13 +168,16 @@ they do not authorize clients to submit unchecked endpoints to rrserver.
 
 ## GTK browser grouping
 
-Receiver Directory now uses an expandable tree: **Connected SDRs** appears
-first when any receivers are connected, followed by **Favorites** when any
-favorites match the current filters, then country groups (including **Unknown**
-for entries without published location metadata). The special groups open
-automatically on first display; country groups start collapsed, never
-implicitly expanding the first alphabetically sorted country.
-A connected or favorite receiver also appears under its country. The connected section includes local Kiwi bridge
+Receiver Directory uses an expandable hierarchy: **Connected SDRs**
+(when any are actually online), **Favorites** (when any match the filters),
+then alphabetical **Continents → Countries → Receivers**. The special groups
+open on first display while geographic groups start collapsed. Unknown or
+unrecognized published country names are grouped under **Unknown**; the
+continent lookup is entirely offline and never contacts a mapping service.
+Column sorting changes only the order of receiver siblings in each group,
+never the Connected/Favorites/continent priority or the alphabetical order of
+countries. Expansion of continents and countries survives directory redraws.
+A connected or favorite receiver also appears under its continent/country. The connected section includes local Kiwi bridge
 attachments and **this client's own** receiver connections associated with an authenticated,
 currently online server profile, not only the selected connection. It does not
 show SDRs merely because another mesh user is operating them.
@@ -191,7 +194,7 @@ the active VFO/stream, and refreshes the directory. Kiwi sessions that exhaust
 the driver's three connection attempts also release their slot automatically;
 the saved favorite and receiver cache entry remain for a later manual retry.
 
-Group labels are displayed exclusively in the Location column; Receiver and Country cells remain blank on group rows. Connected SDRs is pinned first, Favorites second, and country groups sort alphabetically. User-expanded country groups are restored when the directory is rebuilt.
+Group labels are displayed exclusively in the Location column; Receiver and Country cells remain blank on group rows. Connected SDRs is pinned first and Favorites second; continents and their countries sort alphabetically. User-expanded geographic groups are restored when the directory is rebuilt.
 
 User favorites, marks and last-connected history are stored in persistent
 `$XDG_STATE_HOME/rustyrig/client.db` (normally `~/.local/state/rustyrig/client.db`).
