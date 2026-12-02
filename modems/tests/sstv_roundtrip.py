@@ -58,12 +58,12 @@ with tempfile.TemporaryDirectory(prefix="rustyrig-sstv-test-") as tmp:
             chunk = bytes.fromhex(pixels)
             pos = row * width + offset
             assert not any(seen[pos:pos + count]), "duplicate SSTV pixels"
-            seen[pos:pos + count] = b"\\x01" * count
+            seen[pos:pos + count] = bytes([1]) * count
             reconstructed[pos * 3:(pos + count) * 3] = chunk
         assert all(seen), "missing SSTV RGB fragments"
         assert any(item == ["SSTV_END", picture_id] for item in ends)
         raw = image_file.read_bytes()
-        header = f"P6\\n{width} {height}\\n255\\n".encode()
+        header = ("P6" + chr(10) + f"{width} {height}" + chr(10) + "255" + chr(10)).encode()
         assert raw.startswith(header), "invalid PPM header"
         assert raw[len(header):] == reconstructed, "RGB event/archive mismatch"
     print(f"PASS: SSTV RGB events reconstruct {len(begins)} picture(s)")
