@@ -7,6 +7,7 @@
 #include "sdr.local.h"
 #include <rrserver/cfg.rig.h>
 #include <rrserver/media.h>
+#include <librrprotocol/ws.mediachan.h>
 #include <rrserver/database.h>
 #include <rrserver/globalstate.h>
 #include <rrserver/rig.registry.h>
@@ -366,6 +367,9 @@ static void consume_worker(sdr_worker_t *w) {
             }
          } else if(n>=4 && !memcmp(record,"R OK",4)) {
             w->tuned=true;
+            /* Retune acknowledgement refreshes every joined listener's
+             * VFO state; no other slice's tuning is changed. */
+            media_send_available_all(NULL);
          } else if(n>=9 && !memcmp(record,"R INVALID",9)) {
             Log(LOG_WARN,"sdr.local","SDR %s rejected requested slice",w->config.name);
             w->tuned=false;
