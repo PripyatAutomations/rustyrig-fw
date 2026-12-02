@@ -405,6 +405,8 @@ int main(int argc, char **argv) {
    }
    assert(modem_pcm_received_count==10);
    assert(!memcmp(modem_pcm_received+6,pcm_request,sizeof(pcm_request)));
+   /* Drain the first worker raster while the prior grant remains revoked. */
+   for(unsigned i=0;i<100;i++) pump();
    /* Delivery checks authorization at emission time, not only subscribe. */
    assert(modem_lines==0);
    snprintf(user->privs,sizeof(user->privs),"serial");
