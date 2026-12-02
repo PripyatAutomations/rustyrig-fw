@@ -140,7 +140,7 @@ static void draw_countries(MapView *v,cairo_t *cr,int w,int h,int index) {
    if(!v->enabled[index] || !v->data[index])return;
    char sql[256];
    g_snprintf(sql,sizeof(sql),
-      "SELECT name, X(PointOnSurface(geometry)), Y(PointOnSurface(geometry)) "
+      "SELECT name, X(ST_PointOnSurface(geometry)), Y(ST_PointOnSurface(geometry)) "
       "FROM ne%d_countries ORDER BY labelrank LIMIT 300",index?50:110);
    sqlite3_stmt *q=NULL;
    if(sqlite3_prepare_v2(v->data[index],sql,-1,&q,NULL)!=SQLITE_OK)return;
