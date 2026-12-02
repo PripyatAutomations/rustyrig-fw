@@ -18,10 +18,11 @@
 #include "gtk.receiver-directory.h"
 #include "gtk.chat.h"
 #include "gtk.catalog.h"
+#include "gtk.admin.command.h"
 #include <librustyaxe/event-bus.h>
 
 enum {
-   COL_INDEX, COL_NAME, COL_LOCATION, COL_COUNTRY, COL_CONTINENT, COL_USERS, COL_API, COL_STATE, COL_URL, COL_TYPE, COL_CONNECTED_COLOR, COL_GROUP, COL_COUNT
+   COL_INDEX, COL_NAME, COL_LOCATION, COL_COUNTRY, COL_CONTINENT, COL_USERS, COL_API, COL_STATE, COL_URL, COL_TYPE, COL_CONNECTED_COLOR, COL_GROUP, COL_PROFILE, COL_COUNT
 };
 /* Theme-relative alternating row backgrounds, including sorted/filtered lists. */
 static void rr_list_zebra_cell(GtkTreeViewColumn *column, GtkCellRenderer *cell, GtkTreeModel *model, GtkTreeIter *iter, gpointer unused) {
@@ -908,8 +909,8 @@ static void directory_add_cluster_sdr(const char *profile,const char *name,
    gtk_tree_store_append(directory_store,&iter,&build->root);
    gtk_tree_store_set(directory_store,&iter,COL_INDEX,G_MAXUINT-1,
       COL_NAME,label,COL_LOCATION,details,COL_COUNTRY,"Cluster",
-      COL_TYPE,"RTL-SDR",COL_URL,serial,COL_STATE,"Discovered hardware",
-      COL_GROUP,"5",-1);
+      COL_TYPE,"RTL-SDR",COL_URL,serial,COL_PROFILE,profile,
+      COL_STATE,"Available for slice request",COL_GROUP,"5",-1);
    build->count++;
    g_free(label);g_free(details);
 }
@@ -1958,7 +1959,7 @@ static gboolean directory_finish_show(gpointer unused) {
    g_timeout_add_seconds(1, proxy_refresh_timer, NULL);
    directory_store =
       gtk_tree_store_new(COL_COUNT, G_TYPE_UINT, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING,
-      G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING);
+      G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING);
    directory_filter = GTK_TREE_MODEL_FILTER(gtk_tree_model_filter_new(GTK_TREE_MODEL(directory_store), NULL));
    gtk_tree_model_filter_set_visible_func(directory_filter, visible_receiver, NULL, NULL);
    GtkTreeModel *sorted = gtk_tree_model_sort_new_with_model(GTK_TREE_MODEL(directory_filter));
