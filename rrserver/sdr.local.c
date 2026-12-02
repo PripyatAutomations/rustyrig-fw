@@ -31,7 +31,9 @@ typedef struct {
    struct rr_server_sdr_config config;
    GPid pid;
    int fd;
-   bool ready, tuned;
+   bool ready, tuned, tune_pending;
+   uint32_t pending_hz;
+   char pending_mode[8];
    gint64 retry_at;
    char socket_path[108];
    char source_name[64];
@@ -253,7 +255,7 @@ static sdr_worker_t *sdr_owner(const sdr_worker_t *slice) {
 }
 static void stop_worker(sdr_worker_t *w) {
    if(w->fd>=0) { close(w->fd);w->fd=-1; }
-   w->ready=w->tuned=false;
+   w->ready=w->tuned=w->tune_pending=false;
    if(w->pid>0) {
       int status=0;
       kill(w->pid,SIGTERM);
@@ -342,6 +344,22 @@ static void connect_worker(sdr_worker_t *w) {
    }
    w->fd=fd;
 }
+static void sdr_store_tuning(const sdr_worker_t *w) {
+   sqlite3 *db=rr_server_config_db();
+   sqlite3_stmt *stmt=NULL;
+   if(db && sqlite3_prepare_v2(db,
+      "UPDATE server_sdr_receivers SET tune_hz=?1, mode=?2 WHERE name=?3",
+      -1,&stmt,NULL)==SQLITE_OK) {
+      sqlite3_bind_int64(stmt,1,w->config.tune_hz);
+      sqlite3_bind_text(stmt,2,w->config.mode,-1,SQLITE_TRANSIENT);
+      sqlite3_bind_text(stmt,3,w->config.name,-1,SQLITE_TRANSIENT);
+      if(sqlite3_step(stmt)!=SQLITE_DONE) {
+         Log(LOG_WARN,"sdr.local","Failed to persist SDR tune %s",
+             w->source_name);
+      }
+   }
+   sqlite3_finalize(stmt);
+}
 static void consume_worker(sdr_worker_t *w) {
    if(w->fd<0) { return; }
    for(unsigned i=0;i<32;i++) {
@@ -367,12 +385,20 @@ static void consume_worker(sdr_worker_t *w) {
             }
          } else if(n>=4 && !memcmp(record,"R OK",4)) {
             w->tuned=true;
-            /* Retune acknowledgement refreshes every joined listener's
-             * VFO state; no other slice's tuning is changed. */
+            if(w->tune_pending) {
+               w->config.tune_hz=w->pending_hz;
+               g_strlcpy(w->config.mode,w->pending_mode,
+                         sizeof(w->config.mode));
+               w->tune_pending=false;
+               sdr_store_tuning(w);
+            }
+            /* Only acknowledged values update every listener's VFO. */
             media_send_available_all(NULL);
          } else if(n>=9 && !memcmp(record,"R INVALID",9)) {
             Log(LOG_WARN,"sdr.local","SDR %s rejected requested slice",w->config.name);
+            w->tune_pending=false;
             w->tuned=false;
+            media_send_available_all(NULL);
          }
       } else if(record[0]=='P' && w->tuned && n>1 && ((n-1)&1)==0) {
          /* rrsdr's seqpacket record holds one mono 16kHz PCM slice.
@@ -618,23 +644,10 @@ bool rrserver_sdr_local_tune(const char *name,uint32_t frequency,
       }
       return false;
    }
-   w->config.tune_hz=frequency;
-   g_strlcpy(w->config.mode,next_mode,sizeof(w->config.mode));
-   w->tuned=false; /* wait for the slice's R OK before streaming PCM */
-   sqlite3 *db=rr_server_config_db();
-   sqlite3_stmt *stmt=NULL;
-   if(db && sqlite3_prepare_v2(db,
-      "UPDATE server_sdr_receivers SET tune_hz=?1, mode=?2 WHERE name=?3",
-      -1,&stmt,NULL)==SQLITE_OK) {
-      sqlite3_bind_int64(stmt,1,frequency);
-      sqlite3_bind_text(stmt,2,next_mode,-1,SQLITE_TRANSIENT);
-      sqlite3_bind_text(stmt,3,w->config.name,-1,SQLITE_TRANSIENT);
-      if(sqlite3_step(stmt)!=SQLITE_DONE) {
-         Log(LOG_WARN,"sdr.local","Could not persist live tune %s",
-             w->source_name);
-      }
-   }
-   sqlite3_finalize(stmt);
+   w->pending_hz=frequency;
+   g_strlcpy(w->pending_mode,next_mode,sizeof(w->pending_mode));
+   w->tune_pending=true;
+   w->tuned=false; /* actual state updates only after this socket's R OK */
    Log(LOG_INFO,"sdr.local","Slice %s tuned request frequency=%u mode=%s",
        w->source_name,frequency,next_mode);
    return true;
