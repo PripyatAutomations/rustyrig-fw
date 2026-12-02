@@ -1108,7 +1108,7 @@ bool cmd_local_modem(int argc, char **argv) {
       const bool ft8 = !strcmp(req.engine, "ft8");
       const bool sstv = !strcmp(req.engine, "sstv");
       const bool wefax = !strcmp(req.engine,"wefax");
-      g_strlcpy(req.option, argc >= 5 ? argv[4] : (psk ? "BPSK31" : (ft8 || sstv) ? "" : "8"), sizeof(req.option));
+      g_strlcpy(req.option, argc >= 5 ? argv[4] : (psk ? "BPSK31" : (ft8 || sstv) ? "" : wefax ? "576" : "8"), sizeof(req.option));
       req.value = argc >= 6 ? (unsigned)atoi(argv[5]) : (psk ? 1500u : (ft8 || sstv) ? 0u : 500u);
 
       return !start_one(&req);
