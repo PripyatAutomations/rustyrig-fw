@@ -62,6 +62,27 @@ A listener who joins that receiver's SDR room gets the normal floating VFO
 panel as well. The saved audio graph still owns only the slice PCM cables;
 changing frequency/mode does not create a TX path or mix another stream.
 
+## Executable VFO control cables
+
+The backend's typed control pins support **VFO_OUT → FREQ_IN** and
+**MODE_OUT → MODE_IN** between two distinct rig backends, or from a
+rig backend into an RTL-SDR slice's corresponding control inputs.
+Connections persist with the revisioned server routing document and
+are executed on the server. Backend-to-backend control is dispatched
+through the existing asynchronous per-rig control worker; the output
+is the observed VFO-A state, never a CAT write to the source rig.
+Mode outputs are only forwarded when the target backend accepts them.
+
+Feedback loops (including two-rig cycles) are rejected by both the
+editor and the server's graph parser. These routes carry no PTT
+authorization: the ordinary **AUTHORIZED → PTT** interlock remains
+separate, and no control wire alone can key a transmitter.
+
+The full boolean/logic patchbay is not yet executable on the server:
+COS-to-logic, arbitrary gate outputs, and numeric control fan-in
+remain separate integration work. Unsupported cables must fail
+closed rather than appear connected without a working backend path.
+
 ## Canvas navigation
 
 Srv Routing now uses the standard mouse gestures: left-drag empty canvas,
