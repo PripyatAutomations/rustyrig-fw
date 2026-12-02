@@ -822,10 +822,14 @@ static void open_browser(const char *event, const char *payload, rrconn_t *conne
    if (!ui.panel) {
       return;
    }
+   /* Recordings is a utility window: resize it freely, but never let it
+    * enter a dock (including a docking preference saved by an older client). */
    rr_floating_panel_set_floating_only(ui.panel);
+   rr_floating_panel_set_resizable(ui.panel, TRUE);
+   rr_floating_panel_set_default_dimensions(ui.panel, 900, 600);
    rr_floating_panel_set_close_callback(ui.panel, closed, NULL);
    GtkWidget *body = rr_floating_panel_body(ui.panel);
-   gtk_widget_set_size_request(body, 850, 520);
+   gtk_widget_set_size_request(body, 480, 300);
    GtkWidget *top = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
    gtk_box_pack_start(GTK_BOX(body), top, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(top), gtk_label_new("Format:"), FALSE, FALSE, 0);
