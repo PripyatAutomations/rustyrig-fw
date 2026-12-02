@@ -180,6 +180,32 @@ static gboolean draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
          cairo_move_to(cr,x0,y);cairo_line_to(cr,x1,y);
       }
       cairo_stroke(cr);
+      /* Label visible Maidenhead cells only when there is space to read
+       * them. Use their geometric centers, not a callsign position. */
+      double lon_step=step,lat_step=step/2.;
+      if(w*v->zoom*lon_step/360.>=42. &&
+         h*v->zoom*lat_step/180.>=18.) {
+         cairo_set_source_rgba(cr,.12,.25,.37,.43);
+         cairo_set_font_size(cr,9.);
+         unsigned labels=0;
+         for(unsigned row=0;row<(unsigned)(180./lat_step) && labels<180;row++)
+            for(unsigned col=0;col<(unsigned)(360./lon_step) && labels<180;col++) {
+               double lon=-180.+(col+.5)*lon_step;
+               double lat=-90.+(row+.5)*lat_step,x,y;
+               project(v,lon,lat,w,h,&x,&y);
+               if(x<8||x>w-42||y<12||y>h-4)continue;
+               unsigned f_lon=(unsigned)(col*lon_step/20.);
+               unsigned f_lat=(unsigned)(row*lat_step/10.);
+               char grid_name[5]={(char)('A'+f_lon),(char)('A'+f_lat),0,0,0};
+               if(step==2.) {
+                  grid_name[2]=(char)('0'+(col%10));
+                  grid_name[3]=(char)('0'+(row%10));
+               }
+               cairo_move_to(cr,x-10,y);
+               cairo_show_text(cr,grid_name);
+               labels++;
+            }
+      }
    }
    draw_layer(v,cr,w,h,0,"countries");
    draw_layer(v,cr,w,h,1,"countries");
