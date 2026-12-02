@@ -3423,8 +3423,10 @@ RRFloatPanel *rr_floating_panel_new(GtkOverlay *overlay, GtkNotebook *tabs, cons
    p->content_scroller=gtk_scrolled_window_new(NULL,NULL);
    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(p->content_scroller),
       GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
-   gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(p->content_scroller),1);
-   gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(p->content_scroller),1);
+   /* Keep an unsized new panel usable without inheriting the child widget's
+    * unbounded natural size (e.g. a newly created RF waterfall). */
+   gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(p->content_scroller),160);
+   gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(p->content_scroller),80);
    gtk_widget_set_hexpand(p->content_scroller,TRUE);
    gtk_widget_set_vexpand(p->content_scroller,TRUE);
    gtk_container_add(GTK_CONTAINER(p->content_scroller),p->scale_wrapper);
