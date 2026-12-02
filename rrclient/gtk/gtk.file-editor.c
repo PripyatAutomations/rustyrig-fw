@@ -2526,7 +2526,7 @@ static void window_editor_refresh(GtkEditable *unused,gpointer user) {
    gtk_list_store_clear(ui->store);
    rrclient_database_window_foreach(window_editor_append,ui);
    gint count=gtk_tree_model_iter_n_children(GTK_TREE_MODEL(ui->store),NULL);
-   char *msg=g_strdup_printf("%d visible records. Edited values are staged until Save Changes; deletion is separate.",count);
+   char *msg=g_strdup_printf("%d visible records. Click Save Changes to apply.",count);
    gtk_label_set_text(GTK_LABEL(ui->status),msg);
    g_free(msg);
 }
@@ -2764,9 +2764,20 @@ static GtkWidget *window_state_editor_page(void) {
             g_signal_connect(renderer,"edited",G_CALLBACK(window_editor_number),ui);
          }
       }
-      gtk_tree_view_append_column(GTK_TREE_VIEW(tree),
-         gtk_tree_view_column_new_with_attributes(labels[col],renderer,
-            col==WC_DELETE || col>=WC_ROLLED?"active":"text",col,NULL));
+      GtkTreeViewColumn *column=gtk_tree_view_column_new_with_attributes(
+         labels[col],renderer,col==WC_DELETE || col>=WC_ROLLED?"active":"text",
+         col,NULL);
+      /* Autosize Window ID to its longest visible value and keep checkbox
+       * columns as narrow as their labels. Name takes remaining width. */
+      if(col==WC_NAME) {
+         gtk_tree_view_column_set_min_width(column,180);
+         gtk_tree_view_column_set_expand(column,TRUE);
+         g_object_set(renderer,"ellipsize",PANGO_ELLIPSIZE_END,NULL);
+      } else {
+         gtk_tree_view_column_set_sizing(column,GTK_TREE_VIEW_COLUMN_AUTOSIZE);
+         gtk_tree_view_column_set_expand(column,FALSE);
+      }
+      gtk_tree_view_append_column(GTK_TREE_VIEW(tree),column);
    }
    gtk_container_add(GTK_CONTAINER(scroll),tree);
    gtk_box_pack_start(GTK_BOX(box),scroll,TRUE,TRUE,0);
