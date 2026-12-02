@@ -902,7 +902,7 @@ bool rrserver_sdr_local_tune(const char *name,uint32_t frequency,
    return true;
 }
 bool rrserver_sdr_local_remove(const char *name) {
-   if(!initialized || !valid_token(name,31)) { return false; }
+   if(!initialized || !valid_slice_name(name)) { return false; }
    unsigned index=0;
    while(index<worker_count && strcmp(workers[index].config.name,name)) {
       index++;
