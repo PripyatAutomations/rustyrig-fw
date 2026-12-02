@@ -163,6 +163,7 @@ test: all $(PSK_TESTS)
 	@set -e; for t in $(PSK_TESTS); do echo "[TEST] $$t"; "./$$t"; done
 	@./rrmodem-psk BPSK31 1500 4</dev/null >/dev/null
 	@./rrmodem-olivia 8 500 4</dev/null >/dev/null
+	@python3 tests/wefax_lines.py ./rrmodem-wefax
 ifneq ($(SSTV_TARGET),)
 	@./rrmodem-sstv 4</dev/null >/dev/null
 endif
