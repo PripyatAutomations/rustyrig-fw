@@ -1567,6 +1567,12 @@ static void panel_layout_sync(RRFloatPanel *p) {
       panel_state_save(p);
    }
    p->layout_bucket = next;
+   /* On startup the base window_state is the most recently saved geometry.
+    * Historical @compact/@half/@wide entries can be stale (or recorded on
+    * another DPI). Do not let them override that base record during the
+    * first allocation. Per-width profiles still apply to later live
+    * viewport class changes. */
+   if(!p->ever_shown && p->loaded_state)return;
    p->restoring_state = TRUE;
    panel_layout_apply(p, next);
    p->restoring_state = FALSE;
