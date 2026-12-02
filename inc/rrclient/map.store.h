@@ -26,6 +26,8 @@ bool rr_map_grid_bounds(const char *grid, rr_map_bounds_t *out);
 /* Only spots explicitly located by a decoder's Maidenhead exchange are
  * persisted by default. Raw decode logging is opt-in, not an implicit side
  * effect of opening the map. */
+/* Returns true only for a standalone CQ token, not substrings of callsigns. */
+bool rr_map_message_is_cq(const char *message);
 bool rr_map_spot_add(rr_map_store_t *store, const char *source,
    const char *mode, const char *callsign, const char *grid,
    uint64_t frequency_hz, const char *message, int64_t timestamp);
