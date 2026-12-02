@@ -192,9 +192,14 @@ void rr_scale_container_set_zoom(GtkWidget *wrapper, double scale) {
    }
    ctx->scale = CLAMP(scale, .10, 3.0);
    char css[240];
-   g_snprintf(css, sizeof(css), ".rr-scale-container { font-size: %.2fpx; } "
+   /* Use the inherited desktop font as our baseline. A hard-coded 13px
+    * font made floating controls microscopic on HiDPI/4K displays and
+    * cancelled the user's GTK font DPI and global UI zoom. em is relative
+    * to the parent font; only the panel-local zoom changes that ratio. */
+   g_snprintf(css, sizeof(css), ".rr-scale-container { font-size: %.3fem; } "
       ".rr-scale-container button, .rr-scale-container entry, "
-      ".rr-scale-container combobox { min-height: %.2fpx; padding: %.2fpx; }", 13.0 * ctx->scale, 20.0 * ctx->scale, 4.0 * ctx->scale);
+      ".rr-scale-container combobox { min-height: %.2fem; padding: %.2fem; }",
+      ctx->scale, 1.55 * ctx->scale, .31 * ctx->scale);
    gtk_css_provider_load_from_data(ctx->css, css, -1, NULL);
    rr_scale_widget(ctx->content, ctx->scale, ctx->css);
    rr_scale_install(ctx->content, wrapper);
