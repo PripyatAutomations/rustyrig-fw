@@ -276,7 +276,7 @@ void vfo_controls_local_spectrum_tuned(char vfo, uint64_t hz) {
    if(!freq_entry || !GTK_IS_FREQ_ENTRY(freq_entry) ||
       !room || g_ascii_strcasecmp(room,"&local-sdr") ||
       rrclient_room_active_vfo("&local-sdr")!=vfo ||
-      !hz || hz>ULONG_MAX)return;
+      !hz || hz>G_MAXULONG)return;
    rr_local_bridge_ui_state_t state={0};
    if(!rrclient_local_bridge_ui_state_vfo(vfo,&state))return;
    /* An RF click is a new user tuning action, not a CAT poll. It may
