@@ -134,8 +134,7 @@ rrmodem-wefax: wefax/rrmodem-wefax.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
 
 test-wefax: rrmodem-wefax
-	@./rrmodem-wefax 576 120 4</dev/null >/dev/null
-	@echo "WEFAX worker built and exited successfully"
+	@python3 tests/wefax_lines.py ./rrmodem-wefax
 
 rrmodem-sstv: sstv/rrmodem-sstv.c
 	@test -f "$(SSTV_SRC)/src/sstv_decode.h" || { \
