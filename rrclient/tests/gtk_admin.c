@@ -12,7 +12,7 @@ static dict *sent, *mutation;
 static unsigned admin_site_completions;
 /* The admin test has no routing UI; unrelated results must fall through. */
 gboolean gtk_receiver_directory_sdr_result(const char *table,
-   const char *action,const dict *row,const char *profile) {
+   const char *action,dict *row,const char *profile) {
    (void)table;(void)action;(void)row;(void)profile;
    return FALSE;
 }
