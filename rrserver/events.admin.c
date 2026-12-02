@@ -331,6 +331,33 @@ static bool admin_actor_has_priv(rrconn_t *client, const char *privilege) {
 #endif
 }
 
+/* RX slice admission is independent of remote-admin. A linked user's
+ * privileges are resolved by the owning server using user@origin-site. */
+static bool admin_actor_has_sdr_priv(rrconn_t *client,const char *privilege) {
+   if(!client || !client->user || !privilege)return false;
+   if(!rr_relay_remote_for(client))
+      return has_priv(client->user->uid,privilege);
+#ifdef USE_SQLITE
+   const char *host=rrserver_relay_client_server(client);
+   const char *local=cfg_get("station.name");
+   if(!host || !*host || !local || !strcmp(host,local))return false;
+   char *copy=g_strdup(privilege),*save=NULL;
+   bool granted=false;
+   if(!copy)return false;
+   for(char *token=strtok_r(copy,"|",&save);token;
+       token=strtok_r(NULL,"|",&save)) {
+      if(db_resource_access_named(masterdb,client->user->name,host,
+            "site","*",token,time(NULL),NULL)==RR_RESOURCE_ALLOW) {
+         granted=true;break;
+      }
+   }
+   g_free(copy);
+   return granted;
+#else
+   return false;
+#endif
+}
+
 #ifdef USE_SQLITE
 /* Send one structured administration result without credential fields. */
 bool rrserver_admin_send(rrconn_t *client, const char *table, const char *action, dict *row) {
@@ -1420,10 +1447,10 @@ static void admin_sdr_tune(rrconn_t *client,dict *request) {
    /* Administrators can tune configured slices from Srv Routing.
     * An ordinary RX operator may tune only the slice room they joined,
     * never an unrelated rig or another receiver's control endpoint. */
-   gboolean authorized=admin_actor_has_priv(
+   gboolean authorized=admin_actor_has_sdr_priv(
       client,"owner|superadmin|elmer");
    if(valid && !authorized && client->user &&
-      has_priv(client->user->uid,"rx|websdr.connect|websdr.admin")) {
+      admin_actor_has_sdr_priv(client,"rx|websdr.connect|websdr.admin")) {
       char room[32];
       g_snprintf(room,sizeof(room),"#sdr-%08x",
                  g_str_hash(name));
@@ -1464,6 +1491,12 @@ static gboolean requested_sdr_has_listener(const char *room,
    for(rrconn_t *c=http_client_list;c;c=c->next) {
       if(c!=leaving && c->is_ws && c->authenticated &&
          ws_client_in_room(c,room))return TRUE;
+   }
+   /* Linked listeners live in owner-side virtual sessions, not the
+    * HTTP client list. Do not collect slices while those users are joined. */
+   for(struct remote_session *r=rr_relay_remotes;r;r=r->next) {
+      if(&r->client!=leaving && r->client.authenticated &&
+         ws_client_in_room(&r->client,room))return TRUE;
    }
    return FALSE;
 }
@@ -1528,7 +1561,7 @@ static bool admin_sdr_visible_slice(const struct rr_server_sdr_config *c,
    return false;
 }
 static void admin_sdr_list_slices(rrconn_t *client,dict *request) {
-   if(!admin_actor_has_priv(client,
+   if(!admin_actor_has_sdr_priv(client,
       "owner|admin|superadmin|websdr.connect|websdr.admin")) {
       ws_send_error(client,"websdr.connect privilege required");
       return;
@@ -1564,7 +1597,7 @@ static bool admin_sdr_find_slice(const struct rr_server_sdr_config *c,
  * operation: this allocates a fresh slot on an enumerated physical dongle,
  * sharing its existing center and leaving all other listeners untouched. */
 static void admin_sdr_request_slice(rrconn_t *client,dict *request) {
-   if(!admin_actor_has_priv(client,
+   if(!admin_actor_has_sdr_priv(client,
       "owner|admin|superadmin|websdr.connect|websdr.admin")) {
       dict *denied=dict_new();
       if(denied) {
@@ -1605,6 +1638,9 @@ static void admin_sdr_request_slice(rrconn_t *client,dict *request) {
    if(valid && allocated) {
       char room[32]={0};
       if(rrserver_media_sdr_room(slice,room,sizeof(room))) {
+         /* Publish the just-created signed room before returning its JOIN
+          * address; the relay already knows how to proxy RX media. */
+         if(!reuse)rr_relay_refresh_catalog();
          dict *reply=dict_new();
          if(reply) {
             dict_add(reply,"slice",slice);
@@ -1835,6 +1871,15 @@ static void rrserver_sdr_request(const char *event,const void *data,
    rr_server_io_t *io=(rr_server_io_t *)data;
    if(io->handled || strcmp(dict_get(io->message,"msg.type",""),"sdr")) {
       return;
+   }
+   /* Do not consume a request destined for a linked hardware owner,
+    * regardless of event listener registration order. */
+   const char *owner=dict_get(io->message,"sdr.owner","");
+   const char *room=dict_get(io->message,"sdr.room","");
+   if(*owner && !rr_relay_local_owner(owner))return;
+   if(!*owner && *room) {
+      struct catalog *catalog=rr_relay_room_catalog(room);
+      if(catalog && !rr_relay_local_owner(catalog->owner))return;
    }
    const char *action=dict_get(io->message,"sdr.cmd","");
    if(strcmp(action,"devices-list") && strcmp(action,"devices-rescan") &&

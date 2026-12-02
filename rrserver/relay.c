@@ -412,6 +412,12 @@ bool rr_relay_permitted_message(dict *d) {
       return true;
    }
 
+   if (!strcmp(family, "sdr")) {
+      const char *op=dict_get(d,"sdr.cmd","");
+      return !strcmp(op,"slices-list") || !strcmp(op,"request-slice") ||
+             !strcmp(op,"tune");
+   }
+
    if (!strcmp(family, "media")) {
       const char *cmd = dict_get(d, "media.cmd", "");
 
@@ -443,6 +449,80 @@ static void route_request(const char *event, const void *data, size_t length, rr
    const char *family = dict_get(io->message, "msg.type", "");
 
    if ((!strcmp(family, "property") || !strcmp(family, "media")) && !rr_relay_permitted_message(io->message)) {
+      return;
+   }
+
+   /* Cluster SDR commands target the node owning the signed USB service,
+    * not whichever relay happens to display the hardware in its inventory. */
+   if (!strcmp(family,"sdr")) {
+      const char *dest=dict_get(io->message,"sdr.owner","");
+      const char *sdr_room=dict_get(io->message,"sdr.room","");
+      struct catalog *sdr_catalog=*sdr_room?
+         rr_relay_room_catalog(sdr_room):NULL;
+      if(!*dest && sdr_catalog)dest=sdr_catalog->owner;
+      if(!*dest)return;
+      if(rr_relay_local_owner(dest))return;
+      io->handled=true;
+      struct catalog *node=rr_relay_find_catalog(dest);
+      bool allowed=client->authenticated && client->user &&
+         rr_relay_permitted_message(io->message) &&
+         has_priv(client->user->uid,
+            "websdr.connect|websdr.admin|admin|owner|superadmin") &&
+         rr_object_uuid_valid(dest) && node &&
+         !strcmp(node->owner,dest) &&
+         !strcmp(dict_get(node->descriptor,"object.type",""),"node") &&
+         rrserver_links_route(dest);
+      const char *serial=NULL;
+      const char *op=dict_get(io->message,"sdr.cmd","");
+      GKeyFile *kf=NULL;
+      if(!strcmp(op,"slices-list")) {
+         serial=dict_get(io->message,"sdr.data","");
+      } else if(!strcmp(op,"request-slice")) {
+         kf=g_key_file_new();
+         if(g_key_file_load_from_data(kf,
+            dict_get(io->message,"sdr.data",""),-1,G_KEY_FILE_NONE,NULL))
+            serial=g_key_file_get_value(kf,"sdr","serial",NULL);
+      }
+      if(serial) {
+         bool found=false;
+         for(struct catalog *c=rr_relay_catalogs;c;c=c->next) {
+            if(!strcmp(c->owner,dest) &&
+               !strcmp(dict_get(c->descriptor,"inventory.kind",""),
+                       "sdr-device") &&
+               !strcmp(dict_get(c->descriptor,"inventory.serial",""),
+                       serial)) {
+               found=true;
+               break;
+            }
+         }
+         allowed=allowed && found;
+      }
+      if(!strcmp(op,"slices-list") || !strcmp(op,"request-slice"))
+         allowed=allowed && serial && *serial;
+      if(!strcmp(op,"tune") && *sdr_room)
+         allowed=allowed && sdr_catalog &&
+            !strcmp(sdr_catalog->owner,dest) &&
+            ws_client_in_room(client,sdr_room);
+      if(kf) {
+         if(serial && !strcmp(op,"request-slice"))g_free((void *)serial);
+         g_key_file_unref(kf);
+      }
+      if(!allowed) {
+         ws_send_error(client,
+            "Cluster SDR owner unavailable, untrusted or operation denied");
+         return;
+      }
+      struct relay_client *origin=rr_relay_client_for(client,true);
+      dict *request=origin?dict_clone(io->message):NULL;
+      if(request) {
+         dict_add(request,"sdr.owner",dest);
+         dict_add_ulong(request,"relay.deadline",time(NULL)+30);
+      }
+      io->result=request && rr_relay_packet(dest,"request",origin->id,
+                                             client->user->name,request);
+      dict_free(request);
+      if(!io->result)ws_send_error(client,
+         "Unable to reach owning Cluster SDR server");
       return;
    }
 

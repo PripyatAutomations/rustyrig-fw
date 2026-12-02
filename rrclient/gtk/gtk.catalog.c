@@ -1850,8 +1850,11 @@ void gtk_resources_foreach_sdr_device(GtkCatalogSdrVisit visit,void *user) {
             const char *serial=dict_get(row,"inventory.serial","");
             const char *name=dict_get(row,"inventory.name","");
             const char *model=dict_get(row,"inventory.model","");
-            const char *uuid=dict_get(row,"inventory.uuid","");
-            if(*serial)visit(branch->profile,name,serial,model,uuid,user);
+            /* Services are children of the actual USB owner node, even when
+             * this inventory arrived via an intermediate linked server. */
+            const char *owner=dict_get(row,"inventory.parent","");
+            if(*serial && g_uuid_string_is_valid(owner))
+               visit(branch->profile,name,serial,model,owner,user);
          }
          dict_free(row);
       }

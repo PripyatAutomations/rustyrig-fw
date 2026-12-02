@@ -45,6 +45,7 @@ static unsigned worker_count;
 static gchar *socket_dir;
 static bool initialized;
 extern struct GlobalState rig;
+extern bool rr_relay_catalog_dirty;
 
 /* The global site catalog and the server Add chooser share one USB
  * inventory; no second, UI-private discovery list or guessed USB paths. */
@@ -706,6 +707,7 @@ bool rrserver_sdr_local_configure(const struct rr_server_sdr_config *config,
    sdr_slice_name(w->source_name,sizeof(w->source_name),config->name);
    w->retry_at=0;
    w->hardware_missing=false;
+   rr_relay_catalog_dirty=true;
    if(!start_worker(w)) {
       if(!w->hardware_missing) {
          Log(LOG_WARN,"sdr.local","Saved SDR %s; worker launch pending retry",config->name);
@@ -964,6 +966,7 @@ bool rrserver_sdr_local_remove(const char *name) {
    }
    stop_worker(&workers[index]);
    rrserver_media_sdr_remove(workers[index].source_name);
+   rr_relay_catalog_dirty=true;
    if(index+1<worker_count) {
       memmove(&workers[index],&workers[index+1],
               (worker_count-index-1)*sizeof(workers[0]));

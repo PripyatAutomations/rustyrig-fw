@@ -1324,6 +1324,8 @@ static void rrclient_handle_admin_command_request(const char *event, const char 
                !strcmp(command,"sdr-request-slice")?"request-slice":
                !strcmp(command,"sdr-slices-list")?"slices-list":"remove");
             dict_add(message,"sdr.data",dict_get(request,"tail",""));
+            const char *owner=dict_get(request,"sdr.owner",NULL);
+            if(owner && *owner)dict_add(message,"sdr.owner",owner);
             accepted=ws_send_dict(NULL,connection,message,WEBSOCKET_OP_TEXT);
             result=accepted?"":"Unable to send SDR request";
          } else {

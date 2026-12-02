@@ -91,6 +91,8 @@ typedef struct {
    char *profile,*serial,*slice,*room;
 } ClusterSdrSession;
 static GHashTable *cluster_sessions;
+/* Catalog-verified owner UUID, keyed by connection profile and USB serial. */
+static GHashTable *cluster_owners;
 static GtkWidget *cluster_slice_combo;
 static char *cluster_slice_profile,*cluster_slice_serial;
 static void cluster_session_free(gpointer data) {
@@ -961,6 +963,12 @@ static void directory_add_cluster_sdr(const char *profile,const char *name,
    ClusterSdrBuild *build=user;
    char *key=g_strdup_printf("%s:%s",identity&&*identity?identity:profile,serial);
    if(g_hash_table_contains(build->seen,key)){g_free(key);return;}
+   if(identity && g_uuid_string_is_valid(identity)) {
+      if(!cluster_owners)
+         cluster_owners=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
+      char *session_key=cluster_session_key(profile,serial);
+      g_hash_table_replace(cluster_owners,session_key,g_strdup(identity));
+   }
    g_hash_table_add(build->seen,key);
    char *label=g_strdup_printf("%s · %s",profile&&*profile?profile:"rrserver",
       name&&*name?name:serial);
@@ -1553,6 +1561,26 @@ static gboolean directory_selected_cluster(char **profile,char **serial) {
    }
    return TRUE;
 }
+/* Keep the relay destination as a separate protocol field; do not treat an
+ * untrusted USB serial, room name or display label as an owner identity. */
+static gboolean directory_cluster_command(const char *profile,const char *serial,
+   const char *command,const char *payload) {
+   char *key=cluster_session_key(profile,serial);
+   const char *owner=cluster_owners?g_hash_table_lookup(cluster_owners,key):NULL;
+   g_free(key);
+   if(!owner || !g_uuid_string_is_valid(owner)) {
+      if(directory_status)gtk_label_set_text(GTK_LABEL(directory_status),
+         "SDR hardware owner not present in the verified catalog.");
+      return FALSE;
+   }
+   dict *fields=dict_new();
+   if(!fields)return FALSE;
+   dict_add(fields,"sdr.owner",owner);
+   gboolean sent=gtk_admin_command_event(directory_status,profile,
+      command,payload,NULL,fields);
+   dict_free(fields);
+   return sent;
+}
 static void directory_request_cluster_slice(void) {
    char *profile=NULL,*serial=NULL;
    if(!directory_selected_cluster(&profile,&serial))return;
@@ -1560,7 +1588,7 @@ static void directory_request_cluster_slice(void) {
    if(existing && cluster_session_joined(profile,serial)) {
       if(!rrclient_room_request_part_on_server(profile,existing->room)) {
          gtk_label_set_text(GTK_LABEL(directory_status),
-            "Unable to disconnect this slice from its owning server.");
+            "Unable to send slice disconnect through the selected server.");
       } else {
          char *key=cluster_session_key(profile,serial);
          g_hash_table_remove(cluster_sessions,key);
@@ -1573,7 +1601,7 @@ static void directory_request_cluster_slice(void) {
    if(!server || !server->is_ws || !server->authenticated ||
       rrclient_connection_state(profile)<=0) {
       gtk_label_set_text(GTK_LABEL(directory_status),
-         "Connect to the SDR's owning rrserver before requesting a slice.");
+         "Connect to a RustyRig server advertising this SDR first.");
       goto done;
    }
    GtkWidget *dialog=gtk_dialog_new_with_buttons("Connect Cluster RTL-SDR",
@@ -1624,8 +1652,8 @@ static void directory_request_cluster_slice(void) {
    gtk_grid_attach(GTK_GRID(grid),hint,0,6,2,1);
    gtk_box_pack_start(GTK_BOX(box),grid,TRUE,TRUE,0);
    gtk_widget_show_all(dialog);
-   if(!gtk_admin_command_event(directory_status,profile,
-        "sdr-slices-list",serial,NULL,NULL))
+   if(!directory_cluster_command(profile,serial,
+        "sdr-slices-list",serial))
       gtk_label_set_text(GTK_LABEL(directory_status),
          "Unable to list existing slices on this receiver.");
    if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
@@ -1648,10 +1676,10 @@ static void directory_request_cluster_slice(void) {
          gtk_combo_box_get_active_id(GTK_COMBO_BOX(mode)));
       g_key_file_set_boolean(file,"sdr","reuse",reuse);
       gchar *payload=g_key_file_to_data(file,NULL,NULL);
-      if(!gtk_admin_command_event(directory_status,profile,
-           "sdr-request-slice",payload,NULL,NULL))
+      if(!directory_cluster_command(profile,serial,
+           "sdr-request-slice",payload))
          gtk_label_set_text(GTK_LABEL(directory_status),
-            "Unable to send slice request to the owning rrserver.");
+            "Unable to send slice request through the selected server.");
       else gtk_label_set_text(GTK_LABEL(directory_status),
             "Waiting for server slice allocation and room authorization…");
       g_free(payload);g_free(hz);
@@ -1709,8 +1737,7 @@ static void directory_tune_cluster_clicked(GtkButton *button,
       g_key_file_set_string(file,"sdr","mode",
          gtk_combo_box_get_active_id(GTK_COMBO_BOX(mode)));
       char *payload=g_key_file_to_data(file,NULL,NULL);
-      if(!gtk_admin_command_event(directory_status,profile,"sdr-tune",
-           payload,NULL,NULL))
+      if(!directory_cluster_command(profile,serial,"sdr-tune",payload))
          gtk_label_set_text(GTK_LABEL(directory_status),
             "Could not send tuning request.");
       else gtk_label_set_text(GTK_LABEL(directory_status),
@@ -1918,7 +1945,7 @@ static void favorite_clicked(GtkButton *button, gpointer unused) {
 
 /* Keep DND identity independent of row paths: sort/filter/updates can move
  * a receiver between drag start and drop. The in-process target is its URL. */
-static const GtkTargetEntry directory_drag_targets[]={
+static GtkTargetEntry directory_drag_targets[]={
    {"application/x-rustyrig-sdr-url",GTK_TARGET_SAME_APP,0}
 };
 static void directory_drag_begin(GtkWidget *widget,GdkDragContext *context,
