@@ -2,6 +2,7 @@
 /* Desktop URI parsing and one-instance delivery, without a GTK dependency. */
 #include <rrclient/rrr.uri.h>
 #include <rrclient/local.bridge.h>
+#include <rrclient/rrclient.h>
 #include <rrclient/ui.h>
 #include <librustyaxe/core.h>
 #include <glib.h>
@@ -152,7 +153,10 @@ static gboolean receive_link(gint fd,GIOCondition cond,gpointer data) {
    for(int n=0;n<8;n++) {
       char buf[2049];
       ssize_t length=recv(fd,buf,sizeof(buf)-1,MSG_DONTWAIT);
-      if(length<0 && (errno==EAGAIN || errno==EWOULDBLOCK))break;
+      if(length<0 && errno==EAGAIN)break;
+#if EWOULDBLOCK != EAGAIN
+      if(length<0 && errno==EWOULDBLOCK)break;
+#endif
       if(length<=0)break;
       buf[length]=0;
       if(memchr(buf,0,length) || !rrclient_rrr_open(buf))

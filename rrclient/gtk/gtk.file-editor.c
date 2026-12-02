@@ -2589,8 +2589,7 @@ static void window_editor_number(GtkCellRendererText *cell,char *path,
    gint64 v=g_ascii_strtoll(value,&end,10);
    int low=col==WC_ZOOM?0:col==WC_OPACITY?30:
       col==WC_W || col==WC_H?0:-32768;
-   int high=col==WC_ZOOM?300:col==WC_OPACITY?100:
-      col==WC_W || col==WC_H?32768:32768;
+   int high=col==WC_ZOOM?300:col==WC_OPACITY?100:32768;
    if(!*value || !end || *end || v<low || v>high) {
       gchar *msg=g_strdup_printf("Invalid value: expected %d to %d",low,high);
       gtk_label_set_text(GTK_LABEL(ui->status),msg);
