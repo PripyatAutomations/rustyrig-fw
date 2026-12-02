@@ -996,14 +996,23 @@ bool rrserver_serial_poll(void) {
          modem_pcm_drain(p);
 
          if (!p->owner) {
-            /* An RX modem keeps running without subscribers. Drain its serial output so the child never blocks on an idle PTY. */
+            /* Bounded burst drain: SSTV RGB images can span thousands of
+             * 256-byte worker packets. Never block the server event loop,
+             * but do not throttle delivery to one packet per 100 ms tick. */
             if (p->fd >= 0) {
-               unsigned char discarded[1024];
-               ssize_t n = read(p->fd, discarded, sizeof(discarded));
-               if(n>0) modem_decode_bytes(p,discarded,(size_t)n);
-
-               if (!n || (n < 0 && errno != EAGAIN && errno != EINTR)) {
-                  modem_failed(p);
+               for(unsigned packet=0;packet<32;packet++) {
+                  unsigned char received[1024];
+                  ssize_t n=read(p->fd,received,sizeof(received));
+                  if(n>0) {
+                     modem_decode_bytes(p,received,(size_t)n);
+                     continue;
+                  }
+                  if(!n || (errno!=EAGAIN && errno!=EINTR
+#if EWOULDBLOCK != EAGAIN
+                      && errno!=EWOULDBLOCK
+#endif
+                      )) modem_failed(p);
+                  break;
                }
             }
             continue;
