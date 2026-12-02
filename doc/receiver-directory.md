@@ -176,10 +176,27 @@ open on first display while geographic groups start collapsed. Unknown or
 unrecognized published country names are grouped under **Unknown**; the
 continent lookup is entirely offline and never contacts a mapping service.
 Discovered RTL-SDR devices are displayed from the already-received resource
-catalog, grouped under Cluster SDRs with their owning server, model and USB
-serial. These rows represent physical hardware; an rrsdr slice must be
-configured in Server Routing before it is a tunable receive stream. Opening,
-filtering, and rebuilding this tree never triggers a network fetch.
+catalog, grouped under Cluster SDRs with their receiving server, model and USB
+serial. These rows represent physical hardware, not yet a tuned receive stream.
+Click **Request Slice…** (or drop hardware onto Connected SDRs) to request an
+independent `sdrN.sliceN` receiver, specifying frequency and AM/NFM; or
+choose **Listen to an existing slice** to reuse the first configured slice for
+that dongle and share its VFO. The authenticated owning rrserver enforces
+`websdr.connect`, `websdr.admin`, owner or admin rights. When accepted, its
+dedicated RX media channel has an authoritative `#sdr-XXXXXXXX` listening
+room; rrclient requests JOIN on the owning connection. The client displays
+the hardware in Connected SDRs once the room is joined, with **Disconnect**
+(PART) and **Tune Slice…** actions. For shared slices, the longest-present
+listener owns tuning, and the server accepts changes only within the shared
+hardware's ±1 MHz center. Unused client-created slices are automatically
+released after the last listener leaves, subject to preserving the physical
+owner while sibling slices remain. Existing slices are not deleted when a
+listener leaves. Room joining, filtering, and rebuilding this tree never
+trigger a public SDR-directory network fetch.
+
+A linked-node catalog entry may be visible through a relay even when its
+USB-owning node is not directly connected; request-slice currently requires
+a direct authenticated connection to that owning rrserver.
 
 Connected SDRs and Favorites remain visible even when empty; any other group
 with no matching children is hidden. Drag a receiver onto **Favorites** to
