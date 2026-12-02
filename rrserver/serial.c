@@ -770,7 +770,7 @@ static void modem_publish_line(struct serial_export *p) {
          continue;
       }
       if(!client->native_transport ||
-         rr_transport_queued_bytes(client->native_transport)>65536)
+         rr_transport_queued_bytes(client->native_transport)>2097152)
          continue;
       dict *d=dict_new();
       if(!d) continue;
