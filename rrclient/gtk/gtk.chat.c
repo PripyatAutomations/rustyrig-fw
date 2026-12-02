@@ -1796,6 +1796,10 @@ static void room_rf_panel_refresh(void) {
       if (!room_rf_panel) {
          return;
       }
+      /* A saved RF panel from a larger monitor can otherwise cover the
+       * entire workspace and leave its drag header out of reach. */
+      rr_floating_panel_cap_restored_size(room_rf_panel,80);
+      rr_floating_panel_set_default_dimensions(room_rf_panel,680,320);
       rr_floating_panel_set_resizable(room_rf_panel, TRUE);
       rr_floating_panel_set_minimizable(room_rf_panel, TRUE);
       rr_floating_panel_set_closable(room_rf_panel, FALSE);
