@@ -130,58 +130,59 @@ static gboolean select_receiver_row(GtkTreeModel *model, GtkTreePath *path, GtkT
    return TRUE;
 }
 
-/* Count visible receiver leaves, not country/connected group headings. */
-static gboolean count_receiver_leaf(GtkTreeModel *model, GtkTreePath *path, GtkTreeIter *iter, gpointer data) {
+/* Count only normal continent/country leaves, not Connected/Favorites copies. */
+static gboolean count_receiver_leaf(GtkTreeModel *model,GtkTreePath *path,
+   GtkTreeIter *iter,gpointer data) {
    (void)path;
-   guint index = G_MAXUINT;
-   gtk_tree_model_get(model, iter, COL_INDEX, &index, -1);
-   if (index != G_MAXUINT) {
-      GtkTreeIter parent;
-      char *group=NULL;
-      if(gtk_tree_model_iter_parent(model,&parent,iter))
-         gtk_tree_model_get(model,&parent,COL_LOCATION,&group,-1);
-      /* Country count is unchanged by extra Connected/Favorites copies. */
-      if(g_strcmp0(group,"Favorites") && g_strcmp0(group,"Connected SDRs"))
-         ++*(unsigned *)data;
-      g_free(group);
-   }
+   guint index=G_MAXUINT;
+   gtk_tree_model_get(model,iter,COL_INDEX,&index,-1);
+   if(index>=snapshot_count)return FALSE;
+   GtkTreeIter parent;
+   char *group=NULL;
+   if(gtk_tree_model_iter_parent(model,&parent,iter))
+      gtk_tree_model_get(model,&parent,COL_GROUP,&group,-1);
+   if(!g_strcmp0(group,"3"))++*(unsigned *)data;
+   g_free(group);
    return FALSE;
 }
-
 static int visible_count(void) {
-   unsigned count = 0;
-   gtk_tree_model_foreach(GTK_TREE_MODEL(directory_filter), count_receiver_leaf, &count);
+   unsigned count=0;
+   gtk_tree_model_foreach(GTK_TREE_MODEL(directory_filter),
+      count_receiver_leaf,&count);
    return (int)count;
 }
-
-/* Verify the exact label the GtkTreeView renders, not the stored raw
- * country name. GtkTreeModelFilter must hide empty country headers. */
+/* Verify filtered counts on the Continent / Country hierarchy. */
 static void assert_country_matches(unsigned expected) {
    GtkTreeModel *model=gtk_tree_view_get_model(GTK_TREE_VIEW(directory_tree));
-   GtkTreeIter iter;
-   unsigned countries=0;
-   for(gboolean valid=gtk_tree_model_get_iter_first(model,&iter);valid;
-       valid=gtk_tree_model_iter_next(model,&iter)) {
-      char *country=NULL;
-      gtk_tree_model_get(model,&iter,COL_COUNTRY,&country,-1);
-      if(country && *country) {
+   GtkTreeIter continent;
+   unsigned continents=0,countries=0;
+   for(gboolean valid=gtk_tree_model_get_iter_first(model,&continent);valid;
+       valid=gtk_tree_model_iter_next(model,&continent)) {
+      char *kind=NULL,*region=NULL;
+      gtk_tree_model_get(model,&continent,COL_GROUP,&kind,
+         COL_LOCATION,&region,-1);
+      if(g_strcmp0(kind,"2")){g_free(kind);g_free(region);continue;}
+      continents++;
+      assert(!g_strcmp0(region,"Unknown"));
+      GtkTreeIter country;
+      for(gboolean sub=gtk_tree_model_iter_children(model,&country,&continent);
+          sub;sub=gtk_tree_model_iter_next(model,&country)) {
          countries++;
-         assert(gtk_tree_model_iter_n_children(model,&iter)==(gint)expected);
+         assert(gtk_tree_model_iter_n_children(model,&country)==(gint)expected);
          GtkTreeViewColumn *column=gtk_tree_view_get_column(GTK_TREE_VIEW(directory_tree),1);
          GList *cells=gtk_cell_layout_get_cells(GTK_CELL_LAYOUT(column));
          assert(cells && GTK_IS_CELL_RENDERER(cells->data));
          GtkCellRenderer *renderer=cells->data;
-         rr_list_zebra_cell(column,renderer,model,&iter,NULL);
+         rr_list_zebra_cell(column,renderer,model,&country,NULL);
          char *shown=NULL;
          g_object_get(renderer,"text",&shown,NULL);
-         char *wanted=g_strdup_printf("%s (%u)",country,expected);
+         char *wanted=g_strdup_printf("Unknown (%u)",expected);
          assert(!g_strcmp0(shown,wanted));
-         g_free(wanted);
-         g_free(shown);
-         g_list_free(cells);
+         g_free(shown);g_free(wanted);g_list_free(cells);
       }
-      g_free(country);
+      g_free(kind);g_free(region);
    }
+   assert(continents==(expected?1u:0u));
    assert(countries==(expected?1u:0u));
 }
 
@@ -243,6 +244,13 @@ int main(int argc, char **argv) {
    event_emit("client.receiver-directory.show", NULL, NULL);
    drain_directory();
    assert(directory_page && visible_count() == 2 && !receiver_directory_busy());
+   assert(!strcmp(directory_continent("Argentina"),"South America"));
+   assert(!strcmp(directory_continent("Canada"),"North America"));
+   assert(!strcmp(directory_continent("Japan"),"Asia"));
+   assert(!strcmp(directory_continent("Australia"),"Oceania"));
+   assert(!strcmp(directory_continent("Germany"),"Europe"));
+   assert(!strcmp(directory_continent("South Africa"),"Africa"));
+   assert(!strcmp(directory_continent("Not a real country"),"Unknown"));
    /* No connected receivers or favorites: the first sorted country must
     * not be expanded just because it occupies tree row zero. */
    GtkTreeModel *initial_model=gtk_tree_view_get_model(GTK_TREE_VIEW(directory_tree));
