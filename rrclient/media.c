@@ -1084,6 +1084,7 @@ void rrclient_media_available(dict *d, rrconn_t *cptr) {
          snprintf(kp->rig_uuid, sizeof(kp->rig_uuid), "%s", dict_get(d, "media.rig-uuid", ""));
          snprintf(kp->vfo_uuid, sizeof(kp->vfo_uuid), "%s", dict_get(d, "media.vfo-uuid", ""));
          const char *sdr_name=dict_get(d,"media.sdr-name","");
+         bool new_sdr_vfo=*sdr_name && !kp->sdr_name[0];
          g_strlcpy(kp->sdr_name,sdr_name,sizeof(kp->sdr_name));
          g_strlcpy(kp->sdr_mode,dict_get(d,"media.sdr-mode",""),
                    sizeof(kp->sdr_mode));
@@ -1134,6 +1135,10 @@ void rrclient_media_available(dict *d, rrconn_t *cptr) {
          remote_rf_publish_source(cptr, kp);
          gps_prefer_packed(cptr);
          rrclient_media_sync_audio();
+         if(new_sdr_vfo && kp->joined && frontend_ops() &&
+            frontend_ops()->userlist_room_vfos_changed) {
+            frontend_ops()->userlist_room_vfos_changed(kp->control_room);
+         }
          if(kp->sdr_name[0] && rrclient_media_active_room() &&
             !g_ascii_strcasecmp(rrclient_media_active_room(),
                                 kp->control_room)) {
