@@ -2776,7 +2776,8 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
       if (!e->running || !source || strlen(source)>=sizeof(req.source)) { view_notice(f,"Select a running modem and source.");return; }
       req.action=RR_LOCAL_MODEM_ROUTE;g_strlcpy(req.source,source,sizeof(req.source));
    } else if (!strcmp(action,"tx")) {
-      if (!e->running || !strcmp(e->engine,"ft8") || !strcmp(e->engine,"sstv")) { rrui_form_set_checked(f,"tx",false);view_notice(f,"This modem has no TX encoder.");return; }
+      if (!e->running || !strcmp(e->engine,"ft8") ||
+          !strcmp(e->engine,"sstv") || !strcmp(e->engine,"wefax")) { rrui_form_set_checked(f,"tx",false);view_notice(f,"This modem has no TX encoder.");return; }
       req.action=RR_LOCAL_MODEM_SET_TX_ENABLED;req.tx_enabled=rrui_form_checked(f,"tx");
    } else if (!strcmp(action,"send")) {
       const char *text=rrui_form_value(f,"text");
