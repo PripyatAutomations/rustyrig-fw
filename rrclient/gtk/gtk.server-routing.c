@@ -7,6 +7,7 @@
 #include "gtk.confirm.h"
 #include "gtk.admin.command.h"
 #include "gtk.control-graph.h"
+#include "gtk.freqentry.h"
 #include "gtk.graph.h"
 #include "gtk.wire-sag.h"
 #include "gtk.canvas-marks.h"
@@ -479,6 +480,8 @@ static gboolean audio_sdr_inventory(const char *action,dict *row,
 typedef struct {
    char id[128],name[96],rig_uuid[64];
    gboolean online,pcm_output,is_sdr;
+   guint32 center_hz,tune_hz;
+   char mode[8];
 } rr_server_audio_modem_view_t;
 #define RR_SERVER_AUDIO_MODEMS_MAX 64u
 static GPtrArray *audio_modems;
@@ -608,6 +611,12 @@ static void audio_modem_update(dict *row) {
       if(!strcmp(item->id,id) && !strcmp(item->rig_uuid,rig_uuid)) {
          item->online=!strcmp(dict_get(row,"online","false"),"true");
          item->is_sdr=!strcmp(dict_get(row,"kind",""),"sdr-source");
+         item->center_hz=(guint32)g_ascii_strtoull(
+            dict_get(row,"center_hz","0"),NULL,10);
+         item->tune_hz=(guint32)g_ascii_strtoull(
+            dict_get(row,"tune_hz","0"),NULL,10);
+         g_strlcpy(item->mode,dict_get(row,"mode","AM"),
+                   sizeof(item->mode));
          item->pcm_output=!strcmp(
             dict_get(row,"pcm_output_available","false"),"true");
          return;
@@ -621,6 +630,12 @@ static void audio_modem_update(dict *row) {
    g_strlcpy(item->rig_uuid,rig_uuid,sizeof(item->rig_uuid));
    item->online=!strcmp(dict_get(row,"online","false"),"true");
    item->is_sdr=!strcmp(dict_get(row,"kind",""),"sdr-source");
+   item->center_hz=(guint32)g_ascii_strtoull(
+      dict_get(row,"center_hz","0"),NULL,10);
+   item->tune_hz=(guint32)g_ascii_strtoull(
+      dict_get(row,"tune_hz","0"),NULL,10);
+   g_strlcpy(item->mode,dict_get(row,"mode","AM"),
+             sizeof(item->mode));
    item->pcm_output=!strcmp(
       dict_get(row,"pcm_output_available","false"),"true");
    g_ptr_array_add(audio_modems,item);
