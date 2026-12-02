@@ -666,6 +666,13 @@ static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointe
    gtk_tree_model_get(model, iter, COL_INDEX, &index, -1);
 
    if (index == G_MAXUINT) {
+      /* Connected/Favorites are permanent navigation roots even when empty.
+       * Everything else must have a visible descendant after filtering. */
+      char *kind=NULL;
+      gtk_tree_model_get(model,iter,COL_GROUP,&kind,-1);
+      gboolean pinned=kind && (!strcmp(kind,"0") || !strcmp(kind,"1"));
+      g_free(kind);
+      if(pinned)return TRUE;
       GtkTreeIter child;
 
       if (!gtk_tree_model_iter_children(model, &child, iter)) {
