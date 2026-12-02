@@ -247,6 +247,7 @@ static rr_local_bridge_ui_state_t bridge_ui;
 static rr_local_bridge_ui_state_t bridge_ui_vfos[26];
 static char bridge_ui_urls[26][1024];
 static bool bridge_ui_urls_live[26];
+static bool bridge_ui_urls_connecting[26];
 
 static void bridge_publish_ui(void) {
    rr_local_bridge_ui_state_t state = {
@@ -290,9 +291,10 @@ static void bridge_publish_ui(void) {
       }
       /* A spawned/retrying worker is not a connected receiver. */
       bridge_ui_urls_live[i] = b && b->online && b->pid > 0 && b->url;
+      bridge_ui_urls_connecting[i] = b && !b->online && b->pid > 0 && b->url;
       bridge_ui_urls[i][0] = 0;
 
-      if (bridge_ui_urls_live[i]) {
+      if (bridge_ui_urls_live[i] || bridge_ui_urls_connecting[i]) {
          g_strlcpy(bridge_ui_urls[i], b->url, sizeof(bridge_ui_urls[i]));
       }
    }
@@ -338,6 +340,19 @@ bool rrclient_local_bridge_ui_connected(const char *url) {
 
    g_mutex_unlock(&bridge_ui_lock);
 
+   return found;
+}
+
+bool rrclient_local_bridge_ui_connecting(const char *url) {
+   if(!url)return false;
+   bool found=false;
+   g_mutex_lock(&bridge_ui_lock);
+   for(unsigned i=0;i<G_N_ELEMENTS(bridge_ui_urls_connecting);i++) {
+      if(bridge_ui_urls_connecting[i] && !strcmp(url,bridge_ui_urls[i])) {
+         found=true;break;
+      }
+   }
+   g_mutex_unlock(&bridge_ui_lock);
    return found;
 }
 
