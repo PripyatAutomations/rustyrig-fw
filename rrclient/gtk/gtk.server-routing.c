@@ -1444,7 +1444,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
    v->ids=g_new0(gchar *,MAX(v->count,1u));
    v->details=g_new0(gchar *,MAX(v->count,1u));
    v->edges=g_new0(rr_gtk_graph_edge_t,
-                   MAX(rigs*18u+modems*3u+sdrs*3u+
+                   MAX(rigs*18u+modems*4u+sdrs*3u+
                        (audio_document?audio_document->sink_edge_count:0),1u));
    static const guint topology[][2]={
       {SB_CAPTURE,SB_RX_HQ},{SB_RX_HQ,SB_RX_SRC},
@@ -1707,6 +1707,10 @@ static void server_audio_view_build(server_audio_view_t *v) {
             .name="PCM_OUT",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
             .output=TRUE,.x=145.6,.y=56.
          };
+         pins[1]=(rr_gtk_graph_port_t){
+            .name="FREQ_IN",.signal=RR_GTK_GRAPH_SIGNAL_NUMBER,
+            .output=FALSE,.x=0.,.y=78.
+         };
       } else {
          pins[0]=(rr_gtk_graph_port_t){
             .name="PCM_IN",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
@@ -1725,12 +1729,31 @@ static void server_audio_view_build(server_audio_view_t *v) {
          .io=modem->is_sdr?RR_GTK_GRAPH_IO_SOURCE:RR_GTK_GRAPH_IO_BOTH,
          .fwdsp=!modem->is_sdr,
          .hidden=!known,.stale=!modem->online,
-         .ports=pins,.port_count=modem->is_sdr?1u:2u
+         .ports=pins,.port_count=2u
       };
       if(!known || (!modem->online && !modem->is_sdr)) { continue; }
       /* The per-slice network path has no connection to a rig's RX or TX
        * engine. The three continuation nodes are constructed below. */
-      if(modem->is_sdr) { continue; }
+      if(modem->is_sdr) {
+         const rr_audio_route_sdr_t *slice=audio_document?
+            rr_audio_route_document_sdr(
+               audio_document,modem->name,FALSE):NULL;
+         if(slice && slice->frequency_source_rig[0]) {
+            for(guint r=0;r<rigs;r++) {
+               const rr_server_audio_rig_view_t *source=
+                  g_ptr_array_index(audio_rigs,r);
+               if(!strcmp(source->id,slice->frequency_source_rig)) {
+                  v->edges[v->edge_count++]=(rr_gtk_graph_edge_t){
+                     .from=r*SB_COUNT+SB_RIG,.to=n,
+                     .kind=RR_GTK_GRAPH_CONTROL,.exact_ports=TRUE,
+                     .from_port=4,.to_port=1
+                  };
+                  break;
+               }
+            }
+         }
+         continue;
+      }
       const rr_server_audio_rig_view_t *rig=
          g_ptr_array_index(audio_rigs,rig_index);
       const rr_audio_route_state_t state=audio_rig_state(rig->id);
