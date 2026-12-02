@@ -1,66 +1,69 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Portable channel memory editor. /memories opens the panel.
-// Storage is persistent in rrclient client.db via setting.get/set.
-// Loading a memory into this editor does NOT retune a rig.
-char memory_key(int slot, string field) {
-    return "channel.memory." + string.str(slot) + "." + field
-}
+// Scriptable channel memories: same client.db library as Config > Channel Memories.
+// Install in the client scripts directory, then /memories opens this panel.
+// Never transmits or automatically changes TX power.
 
 void memory_load() {
     int slot = ui.val("memory_slot")
-    if (slot < 1 || slot > 128) { return }
-    string name = setting.get(memory_key(slot, "name"))
-    string freq = setting.get(memory_key(slot, "frequency"))
-    string mode = setting.get(memory_key(slot, "mode"))
-    string width = setting.get(memory_key(slot, "width"))
-    string vfo = setting.get(memory_key(slot, "vfo"))
-    string notes = setting.get(memory_key(slot, "notes"))
-    if (name == null) { name = "" }
-    ui.set("memory_name", name)
-    if (freq == null) { freq = "" }
-    ui.set("memory_frequency", freq)
-    if (mode == null) { mode = "" }
-    ui.set("memory_mode", mode)
-    if (width == null) { width = "" }
-    ui.set("memory_width", width)
-    if (vfo == null) { vfo = "" }
-    ui.set("memory_vfo", vfo)
-    if (notes == null) { notes = "" }
-    ui.set("memory_notes", notes)
-    ui.set("memory_status", "Memory " + string.str(slot) + " loaded into editor (rig unchanged)")
+    string group = ui.val("memory_group")
+    dict memory = channel.get(group, slot)
+    if (memory == null) {
+        ui.set("memory_status", "No saved channel at this group/slot")
+        return
+    }
+    ui.set("memory_name", memory.name)
+    ui.set("memory_frequency", string.str(memory.freq))
+    ui.set("memory_mode", memory.mode)
+    ui.set("memory_width", string.str(memory.bandwidth))
+    ui.set("memory_power", string.str(memory.tx_power))
+    ui.set("memory_notes", memory.notes)
+    ui.set("memory_status", "Loaded " + memory.name + " (receiver unchanged)")
 }
 
 void memory_save() {
     int slot = ui.val("memory_slot")
-    if (slot < 1 || slot > 128) { return }
-    string freq = ui.val("memory_frequency")
-    if (freq == "" || !string.regex(freq, "^[0-9]+$")) {
-        ui.set("memory_status", "Enter frequency in Hz (digits only)")
+    int freq = string.int(ui.val("memory_frequency"))
+    int width = string.int(ui.val("memory_width"))
+    int power = string.int(ui.val("memory_power"))
+    if (freq <= 0 || width < 0 || power < 0) {
+        ui.set("memory_status", "Frequency, width and power must be nonnegative Hz/values")
         return
     }
-    setting.set(memory_key(slot, "name"), ui.val("memory_name"))
-    setting.set(memory_key(slot, "frequency"), freq)
-    setting.set(memory_key(slot, "mode"), ui.val("memory_mode"))
-    setting.set(memory_key(slot, "width"), ui.val("memory_width"))
-    setting.set(memory_key(slot, "vfo"), ui.val("memory_vfo"))
-    setting.set(memory_key(slot, "notes"), ui.val("memory_notes"))
-    ui.set("memory_status", "Saved memory " + string.str(slot) + " in client.db")
+    bool ok = channel.save(ui.val("memory_group"), slot,
+        ui.val("memory_name"), freq, ui.val("memory_mode"),
+        width, power, ui.val("memory_notes"))
+    ui.set("memory_status", ok ? "Saved to client channel library" : "Save failed")
+}
+
+void memory_apply() {
+    int slot = ui.val("memory_slot")
+    string room = ui.val("memory_room")
+    string server = ui.val("memory_server")
+    bool ok = channel.apply(ui.val("memory_group"), slot, room, "A", server)
+    ui.set("memory_status", ok ? "Tuning requested (TX unchanged)" :
+        "Unable to tune: check connected server, room and mode")
 }
 
 event script.init {
     ui.panel("channel_memories", "Channel Memories")
     ui.add("channel_memories", "column", "memory_layout", "")
     ui.add("memory_layout", "row", "memory_select", "")
-    ui.add("memory_select", "spin", "memory_slot", "Memory #", "1:128:1:1")
+    ui.add("memory_select", "entry", "memory_group", "Group")
+    ui.add("memory_select", "spin", "memory_slot", "Slot", "0:99999:1:0")
     ui.add("memory_select", "button", "memory_load", "Load")
     ui.add("memory_select", "button", "memory_save", "Save")
     ui.add("memory_layout", "entry", "memory_name", "Name")
     ui.add("memory_layout", "entry", "memory_frequency", "Frequency (Hz)")
-    ui.add("memory_layout", "entry", "memory_mode", "Mode (USB, LSB, AM, FM, etc.)")
+    ui.add("memory_layout", "entry", "memory_mode", "Mode")
     ui.add("memory_layout", "entry", "memory_width", "Bandwidth (Hz)")
-    ui.add("memory_layout", "entry", "memory_vfo", "VFO (A/B)")
-    ui.add("memory_layout", "multiline", "memory_notes", "Notes")
-    ui.add("memory_layout", "label", "memory_status", "Select a memory and press Load")
+    ui.add("memory_layout", "entry", "memory_power", "TX power (stored only)")
+    ui.add("memory_layout", "entry", "memory_notes", "Notes")
+    ui.add("memory_layout", "entry", "memory_server", "Connected server profile")
+    ui.add("memory_layout", "entry", "memory_room", "Target room / &local-sdr")
+    ui.add("memory_layout", "button", "memory_apply", "Apply to receiver")
+    ui.add("memory_layout", "label", "memory_status", "Choose a memory to load")
+    ui.set("memory_width", "0")
+    ui.set("memory_power", "0")
     ui.hide("channel_memories")
 }
 
@@ -71,4 +74,5 @@ script("/memories", {
 event ui.click {
     if (event.id == "memory_load") { memory_load() }
     if (event.id == "memory_save") { memory_save() }
+    if (event.id == "memory_apply") { memory_apply() }
 }
