@@ -1161,6 +1161,37 @@ int main(void) {
    assert(!gtk_widget_get_sensitive(audio_save_button));
    audio_save(NULL,NULL);
    assert(requests==3);
+   /* The same GTK VFO digits used for rig CAT now send a slice-scoped SDR
+    * tune request, retaining the selected server and hardware bounds. */
+   rr_server_sdr_vfo_t remote_vfo={0};
+   g_strlcpy(remote_vfo.name,"sdr0.slice0",sizeof(remote_vfo.name));
+   g_strlcpy(remote_vfo.profile,"node-a",sizeof(remote_vfo.profile));
+   remote_vfo.center_hz=145700000;
+   remote_vfo.mode_combo=gtk_combo_box_text_new();
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(remote_vfo.mode_combo),
+                             "AM","AM");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(remote_vfo.mode_combo),
+                             "NFM","NFM");
+   gtk_combo_box_set_active_id(GTK_COMBO_BOX(remote_vfo.mode_combo),"NFM");
+   assert(audio_sdr_vfo_tune(145800000,&remote_vfo));
+   assert(requests==4 && !strcmp(last_action,"sdr-tune") &&
+          !strcmp(last_profile,"node-a"));
+   GKeyFile *tune_payload=g_key_file_new();
+   assert(g_key_file_load_from_data(tune_payload,last_tail,-1,
+                                    G_KEY_FILE_NONE,NULL));
+   gchar *tuned_name=g_key_file_get_string(
+      tune_payload,"sdr","name",NULL);
+   gchar *tuned_mode=g_key_file_get_string(
+      tune_payload,"sdr","mode",NULL);
+   assert(!strcmp(tuned_name,"sdr0.slice0") &&
+          !strcmp(tuned_mode,"NFM") &&
+          g_key_file_get_integer(tune_payload,"sdr","frequency",NULL)
+             ==145800000);
+   g_free(tuned_name);g_free(tuned_mode);
+   g_key_file_unref(tune_payload);
+   assert(!audio_sdr_vfo_tune(148000000,&remote_vfo));
+   assert(requests==4);
+   gtk_widget_destroy(remote_vfo.mode_combo);
    cairo_destroy(cr);
    cairo_surface_destroy(surface);
    gtk_widget_destroy(window);
