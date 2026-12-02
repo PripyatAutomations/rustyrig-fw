@@ -1450,14 +1450,12 @@ static gboolean poll_local(gpointer unused) {
             /* The upstream receiver dropped after being established.
              * Do not leave an offline/retrying process attached to the
              * directory and local VFO until someone presses Disconnect. */
-            char *url=g_strdup(b->url);
             char *notice=g_strdup_printf("%s: receiver disconnected; connection cancelled",
                                          b->stream);
             bridge_stop(b);
             event_emit("client.receiver-directory.connection",NULL,notice);
             ui_print("&local-sdr","%s",notice);
             g_free(notice);
-            g_free(url);
             return G_SOURCE_REMOVE;
          }
          if (b->online != was_online) {
@@ -1475,6 +1473,21 @@ static gboolean poll_local(gpointer unused) {
             event_emit("client.audio.streams.changed", NULL, NULL);
          }
       } else if (m.type == RRP_BRIDGE_IPC_METADATA) {
+         /* The Kiwi driver gives up after three unsuccessful connection
+          * attempts. Its process may stay alive, but that is not an active
+          * SDR session: release the slot and mark the directory offline. */
+         if (memchr(m.metadata_value,0,sizeof(m.metadata_value)) &&
+             strstr(m.metadata_value,
+                    "Kiwi receiver stopped after 3 connection attempts")) {
+            char *notice=g_strdup_printf(
+               "%s: receiver connection failed after 3 attempts; cancelled",
+               b->stream);
+            bridge_stop(b);
+            event_emit("client.receiver-directory.connection",NULL,notice);
+            ui_print("&local-sdr","%s",notice);
+            g_free(notice);
+            return G_SOURCE_REMOVE;
+         }
          /* Private subprocess accounting, not receiver inventory fields. */
          if (memchr(m.metadata_key, 0, sizeof(m.metadata_key)) && memchr(m.metadata_value, 0, sizeof(m.metadata_value))) {
             if (!strcmp(m.metadata_key, "_rr_stats")) {
