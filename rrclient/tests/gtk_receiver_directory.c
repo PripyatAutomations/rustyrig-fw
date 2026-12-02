@@ -42,6 +42,18 @@ void gtk_resources_foreach_sdr_device(GtkCatalogSdrVisit visit,void *user) {
 bool rrclient_receiver_is_connected(const char *url) { (void)url; return false; }
 bool rrclient_receiver_is_connected_any(const char *url) { (void)url; return false; }
 bool rrclient_receiver_disconnect(const char *url) { (void)url; return false; }
+rrconn_t *rrclient_connection_find(const char *profile) {
+   (void)profile;return NULL;
+}
+bool gtk_admin_command_event(GtkWidget *status,const char *profile,
+   const char *command,const char *tail,const char *target,dict *fields) {
+   (void)status;(void)profile;(void)command;(void)tail;
+   (void)target;(void)fields;return false;
+}
+bool rrclient_room_request_join_on_server(const char *profile,
+   const char *room) {
+   (void)profile;(void)room;return false;
+}
 rrconn_t *rrclient_active_connection(void) { return NULL; }
 const char *rrclient_connection_name(const rrconn_t *connection) { (void)connection; return NULL; }
 int rrclient_connection_state(const char *profile) { (void)profile; return 0; }
