@@ -117,6 +117,64 @@ bool media_have_priv(const char *priv) {
 #define RR_MEDIA_MAX_CHANS RR_CLIENT_MEDIA_MAX_CHANS
 
 static struct rr_client_media_chan known_chans[RR_MEDIA_MAX_CHANS];
+bool rrclient_media_sdr_vfo(const char *room,char *slice,size_t capacity,
+                           uint32_t *frequency,uint32_t *center,
+                           const char **mode) {
+   if(!room || g_ascii_strncasecmp(room,"#sdr-",5)) { return false; }
+   for(unsigned i=0;i<RR_MEDIA_MAX_CHANS;i++) {
+      const struct rr_client_media_chan *ch=&known_chans[i];
+      if(!ch->sdr_name[0] || !ch->uuid[0] || !ch->joined ||
+         ch->direction!=RR_BINFRAME_DIR_RX ||
+         ch->subsystem!=RR_BINFRAME_SUBSYS_AUDIO ||
+         g_ascii_strcasecmp(room,ch->control_room)) { continue; }
+      if(slice && capacity) {
+         g_strlcpy(slice,ch->sdr_name,capacity);
+      }
+      if(frequency) { *frequency=ch->sdr_frequency_hz; }
+      if(center) { *center=ch->sdr_center_hz; }
+      if(mode) { *mode=ch->sdr_mode; }
+      return true;
+   }
+   return false;
+}
+bool rrclient_media_sdr_tune(const char *room,uint32_t frequency,
+                             const char *mode) {
+   char slice[64];
+   uint32_t old=0,center=0;
+   const char *current_mode=NULL;
+   if(!rrclient_media_sdr_vfo(room,slice,sizeof(slice),&old,&center,
+                              &current_mode)) { return false; }
+   const char *selected=mode && *mode?mode:current_mode;
+   if(selected && !strcmp(selected,"FM")) { selected="NFM"; }
+   if(!selected || (strcmp(selected,"AM") && strcmp(selected,"NFM")) ||
+      frequency<1000000u ||
+      (int64_t)frequency-(int64_t)center < -1000000 ||
+      (int64_t)frequency-(int64_t)center > 1000000) {
+      return false;
+   }
+   rrconn_t *cptr=rrclient_connection_context();
+   if(!cptr || !cptr->is_ws || !cptr->authenticated) { return false; }
+   GKeyFile *file=g_key_file_new();
+   g_key_file_set_string(file,"sdr","name",slice);
+   char number[32];
+   g_snprintf(number,sizeof(number),"%u",frequency);
+   g_key_file_set_string(file,"sdr","frequency",number);
+   g_key_file_set_string(file,"sdr","mode",selected);
+   gchar *payload=g_key_file_to_data(file,NULL,NULL);
+   dict *message=dict_new();
+   bool sent=false;
+   if(payload && message) {
+      dict_add(message,"msg.type","sdr");
+      dict_add(message,"sdr.cmd","tune");
+      dict_add(message,"sdr.data",payload);
+      sent=ws_send_dict(NULL,cptr,message,WEBSOCKET_OP_TEXT);
+   }
+   dict_free(message);
+   g_free(payload);
+   g_key_file_unref(file);
+   return sent;
+}
+
 /* Published as copied, synchronized values: GTK must never dereference the core thread's per-connection media-channel table. */
 static GMutex remote_rf_mutex;
 static rr_remote_rf_source_t remote_rf_sources[RR_REMOTE_RF_SOURCES_MAX];
@@ -1021,6 +1079,14 @@ void rrclient_media_available(dict *d, rrconn_t *cptr) {
          kp->source_rate_hz = source_rate >= 8000 && source_rate <= 192000 ? source_rate : 0;
          snprintf(kp->rig_uuid, sizeof(kp->rig_uuid), "%s", dict_get(d, "media.rig-uuid", ""));
          snprintf(kp->vfo_uuid, sizeof(kp->vfo_uuid), "%s", dict_get(d, "media.vfo-uuid", ""));
+         const char *sdr_name=dict_get(d,"media.sdr-name","");
+         g_strlcpy(kp->sdr_name,sdr_name,sizeof(kp->sdr_name));
+         g_strlcpy(kp->sdr_mode,dict_get(d,"media.sdr-mode",""),
+                   sizeof(kp->sdr_mode));
+         kp->sdr_frequency_hz=(uint32_t)dict_get_ulong(
+            d,"media.sdr-frequency",0);
+         kp->sdr_center_hz=(uint32_t)dict_get_ulong(
+            d,"media.sdr-center",0);
          const char *room = dict_get(d, "media.room", "");
          snprintf(kp->room, sizeof(kp->room), "%s", room);
          snprintf(kp->control_room, sizeof(kp->control_room), "%s", dict_get(d, "media.control-room", room));
@@ -1064,7 +1130,11 @@ void rrclient_media_available(dict *d, rrconn_t *cptr) {
          remote_rf_publish_source(cptr, kp);
          gps_prefer_packed(cptr);
          rrclient_media_sync_audio();
-
+         if(kp->sdr_name[0] &&
+            !g_ascii_strcasecmp(rrclient_media_active_room(),
+                                kp->control_room)) {
+            vfo_update_ui(); /* VFO readback on R OK, not on request */
+         }
       }
    }
 }
