@@ -56,6 +56,9 @@ typedef struct serial_binding {
    char buffer[512];
    size_t used;
    bool dropping;
+   char decoder_line[RR_LOCAL_MODEM_TEXT];
+   size_t decoder_used;
+   bool decoder_dropping;
    rr_serial_t *port;
    struct serial_binding *next;
 } serial_binding_t;
@@ -181,6 +184,8 @@ static void console_connection_status(serial_binding_t *b, const char *status) {
 }
 
 static void host_retry(serial_binding_t *b, const char *reason) {
+   b->decoder_used=0;
+   b->decoder_dropping=false;
    b->stream = 0;
    b->opening = b->tx_pending = b->rx_pending = false;
    b->open_started_us = 0;
@@ -968,6 +973,8 @@ static void host_message(const char *event, const char *data, rrconn_t *client, 
       if (b->opening && stream && stream < 256) {
          b->stream = stream;
          b->virtual_modem = !strcmp(dict_get(d, "serial.kind", ""), "modem");
+          b->decoder_used=0;
+          b->decoder_dropping=false;
          b->opening = false;
          b->failed = false;
          b->retry_seconds = 0;
@@ -1050,6 +1057,46 @@ done:
    dict_free(d);
 }
 
+/* Observe WEFAX lines on an explicitly opened remote modem serial stream.
+ * This is RX-only and leaves the serial byte consumer unchanged. */
+static void host_modem_decode_line(serial_binding_t *b) {
+   unsigned index=0;
+   int n=0;
+   if (!b->virtual_modem || sscanf(b->name,"ttyMODEM%u%n",&index,&n)!=1 ||
+       !n || b->name[n] || index>=RR_LOCAL_MODEM_MAX) return;
+   const char *line=b->decoder_line;
+   if (!g_str_has_prefix(line,"WEFAX_BEGIN ") &&
+       !g_str_has_prefix(line,"WEFAX_LINE ") &&
+       !g_str_has_prefix(line,"WEFAX_END ")) return;
+   rr_local_modem_decode_t event={.slot=RR_LOCAL_MODEM_MAX+index+1};
+   g_strlcpy(event.engine,"wefax",sizeof(event.engine));
+   g_snprintf(event.source,sizeof(event.source),"remote:%s/%s",b->profile,b->host_port);
+   g_strlcpy(event.line,line,sizeof(event.line));
+   rr_event_message_t msg={.name=RR_LOCAL_MODEM_DECODE,.payload=&event,.length=sizeof(event)};
+   event_emit_message(&msg);
+}
+static void host_modem_decode_bytes(serial_binding_t *b,const uint8_t *data,size_t len) {
+   if (!b->virtual_modem) return;
+   for (size_t i=0;i<len;i++) {
+      unsigned char ch=data[i];
+      if (ch=='\n') {
+         if (!b->decoder_dropping && b->decoder_used) {
+            b->decoder_line[b->decoder_used]=0;
+            host_modem_decode_line(b);
+         }
+         b->decoder_used=0;
+         b->decoder_dropping=false;
+      } else if (ch=='\r') {
+         continue;
+      } else if (ch<32 || ch>126 || b->decoder_used+1>=sizeof(b->decoder_line)) {
+         b->decoder_used=0;
+         b->decoder_dropping=true;
+      } else if (!b->decoder_dropping) {
+         b->decoder_line[b->decoder_used++]=(char)ch;
+      }
+   }
+}
+
 static void host_frame(const char *event, const void *data, size_t len, rrconn_t *client, void *user) {
    if (!client || !client->authenticated) {
       return;
@@ -1070,6 +1117,7 @@ static void host_frame(const char *event, const void *data, size_t len, rrconn_t
             return;
          }
          console_notify(b->name, (const char *)f.data, f.len, true);
+         host_modem_decode_bytes(b,f.data,f.len);
          b->rx_seq = f.hdr.seq;
          b->rx_pending = true;
 
