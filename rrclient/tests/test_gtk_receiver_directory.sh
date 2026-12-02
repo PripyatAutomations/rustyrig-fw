@@ -11,9 +11,9 @@ fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 ${CC:-cc} -std=gnu11 -DUSE_GTK=1 -Wno-deprecated-declarations -I. -Iinc -Ibuild/${PROFILE:-radio} \
-   $(pkg-config --cflags gtk+-3.0 libcurl sqlite3) rrclient/tests/gtk_receiver_directory.c \
+   $(pkg-config --cflags gtk+-3.0 libcurl sqlite3) rrclient/tests/gtk_receiver_directory.c rrclient/map.store.c \
    -L. -Wl,-rpath,"$PWD" -lrustyaxe -lrrprotocol \
-   $(pkg-config --libs gtk+-3.0 libcurl sqlite3) -o "$work/gtk-directory"
+   $(pkg-config --libs gtk+-3.0 libcurl sqlite3) -lm -o "$work/gtk-directory"
 if command -v xvfb-run >/dev/null 2>&1 && [[ -z "${DISPLAY:-}" ]]; then
    xvfb-run -a "$work/gtk-directory" "$work/cache.sqlite3"
 else
