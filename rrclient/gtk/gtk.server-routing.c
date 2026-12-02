@@ -29,6 +29,8 @@ static void set_status(const char *message);
 static GtkWidget *audio_canvas,*audio_status,*audio_revision_label,*audio_save_button;
 static GtkWidget *audio_zoom_slider;
 static gboolean audio_snap_enabled;
+/* Keep unsaved local graph edits when a new SDR is added/removed remotely. */
+static gboolean audio_sdr_refresh_preserve_draft;
 static double audio_zoom=1.;
 static RRMarks *server_marks;
 static GtkWidget *server_annotation_tools;
@@ -340,7 +342,7 @@ static void audio_sdr_setup_dialog(void) {
       g_free(payload);
       if(sent) {
          gtk_label_set_text(GTK_LABEL(audio_status),
-            "RTL-SDR RX chain submitted. Refresh routing to see its dedicated stream.");
+            "RTL-SDR configuration sent; updating graph after server confirmation.");
          break;
       }
       gtk_label_set_text(GTK_LABEL(notice),
@@ -421,13 +423,14 @@ static gboolean audio_sdr_status_result(const char *action,dict *row,
          if(name && gtk_admin_command_event(audio_status,audio_profile,
             "sdr-remove",name,NULL,NULL) && audio_status) {
             gtk_label_set_text(GTK_LABEL(audio_status),
-               "SDR removal requested. Refresh routing to update its blocks.");
+               "SDR removal requested; graph updates after server confirmation.");
          }
       }
       gtk_widget_destroy(dialog);
    } else if(!strcmp(action,"removed") && audio_status) {
       gtk_label_set_text(GTK_LABEL(audio_status),
-         "RTL-SDR receiver removed and worker stopped.");
+         "RTL-SDR receiver removed; updating Srv Routing graph…");
+      audio_sdr_refresh_graph();
    }
    return TRUE;
 }
@@ -3771,6 +3774,29 @@ static void audio_fetch(GtkButton *button,gpointer unused) {
    }
 }
 
+/* SDR configuration is asynchronous. Refresh on the server's confirmed
+ * saved/removed event, not on the optimistic dialog submit. */
+static void audio_sdr_refresh_graph(void) {
+   if(!audio_loaded || !*audio_profile ||
+      g_strcmp0(selected(),audio_profile)) { return; }
+   if(!audio_dirty) {
+      audio_fetch(NULL,NULL);
+      return;
+   }
+   /* Do not discard unsaved graph edits just because a receiver was added.
+    * Fetch the authoritative device/worker inventory while preserving the
+    * draft graph. The ordinary Apply Routing button remains responsible
+    * for saving that draft with its original revision. */
+   audio_sdr_refresh_preserve_draft=TRUE;
+   audio_modems_clear();
+   if(!gtk_admin_command_event(audio_status,audio_profile,
+                               "audio-routing-get","",NULL,NULL)) {
+      audio_sdr_refresh_preserve_draft=FALSE;
+      gtk_label_set_text(GTK_LABEL(audio_status),
+         "SDR saved, but the graph inventory could not be refreshed.");
+   }
+}
+
 /* A deliberately inert RustyScript-style patchbay snapshot. Do not execute
  * imported code: only this exact declarative call and a strict base64
  * payload are accepted, then the existing graph parser validates content.
@@ -3978,6 +4004,18 @@ static gboolean audio_result(dict *row,const char *profile) {
       gtk_label_set_text(GTK_LABEL(audio_status),
          error[0]?error:"Server returned an unsupported routing graph");
       return TRUE;
+   }
+   if(audio_sdr_refresh_preserve_draft) {
+      audio_sdr_refresh_preserve_draft=FALSE;
+      if(audio_dirty) {
+         /* The inventory follows this snapshot. Preserve every unsaved
+          * cable/position and its base revision; no silent data loss. */
+         g_free(document);
+         audio_size_canvas();
+         gtk_label_set_text(GTK_LABEL(audio_status),
+            "SDR blocks updating; unsaved routing edits preserved.");
+         return TRUE;
+      }
    }
    g_clear_pointer(&audio_document,g_free);
    audio_document=document;
@@ -4667,10 +4705,11 @@ gboolean gtk_server_routing_result(const char *table,const char *action,
          const gboolean persisted=!g_strcmp0(
             dict_get(row,"persistent","false"),"true");
          gchar *message=g_strdup_printf(
-            "%s saved (%s). Receiver worker starting; Refresh to see its RX PCM block.",
+            "%s saved (%s). Updating Srv Routing graph…",
             name,persisted?"persistent SQLite":"temporary RAM SQLite");
          gtk_label_set_text(GTK_LABEL(audio_status),message);
          g_free(message);
+         audio_sdr_refresh_graph();
       }
       return TRUE;
    }
