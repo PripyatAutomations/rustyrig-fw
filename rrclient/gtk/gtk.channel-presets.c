@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* Client channel-memory manager, intentionally independent of a specific rig.
  * All edits and imports operate on the same core-owned client.db table. */
+#include <gtk/gtk.h>
 #include "gtk.channel-presets.h"
 #include "gtk.chat.h"
 #include "gtk.floating-panel.h"
@@ -8,7 +9,6 @@
 #include <rrclient/channel.presets.h>
 #include <rrclient/vfo.h>
 #include <rrclient/connman.h>
-#include <gtk/gtk.h>
 #include <glib.h>
 #include <stdlib.h>
 #include <string.h>
