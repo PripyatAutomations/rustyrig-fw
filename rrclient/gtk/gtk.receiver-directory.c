@@ -810,6 +810,7 @@ static gboolean directory_update_row(GtkTreeModel *model,GtkTreePath *path,
    const char *values[] = {
       name,r->location,r->country,directory_continent(r->country),users,
       api_policy(r),local?"Local":remote?"Connected (server)":
+      rrclient_local_bridge_ui_reconnecting(r->url)?"Reconnecting…":
       rrclient_local_bridge_ui_connecting(r->url)?"Connecting…":receiver_state(r),
       r->url,rr_sdr_platform_label(r->driver),
       r->favorite&&r->missing_upstream?"missing":local||remote?"connected":NULL
@@ -939,6 +940,7 @@ static void populate(void) {
          gtk_tree_store_append(directory_store, &iter, group);
          gtk_tree_store_set(directory_store, &iter, COL_INDEX, (guint) i, COL_NAME, display_name, COL_LOCATION, r->location, COL_COUNTRY, r->
             country, COL_USERS, users, COL_API, api_policy(r), COL_STATE, local ? "Local" : remote ? "Connected (server)" :
+               rrclient_local_bridge_ui_reconnecting(r->url) ? "Reconnecting…" :
                rrclient_local_bridge_ui_connecting(r->url) ? "Connecting…" : receiver_state(r),
             COL_CONNECTED_COLOR, r->favorite && r->missing_upstream ?
                "missing" : (local || remote ? "connected" : NULL), COL_URL, r->url,
