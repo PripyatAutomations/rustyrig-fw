@@ -310,20 +310,17 @@ static bool run_local_lookup(const char *program, const char *config, const char
       }
    }
    fclose(output);
+   int status=0;
+   bool success=waitpid(child,&status,0)>=0 &&
+      WIFEXITED(status) && WEXITSTATUS(status)==0;
    dict *completed=dict_new();
    if(completed) {
       dict_add_bool(completed,"done",true);
+      dict_add_bool(completed,"success",success);
       event_emit_dict("client.lookup.line",NULL,completed);
       dict_free(completed);
    }
-
-   int status = 0;
-
-   if (waitpid(child, &status, 0) < 0) {
-      return false;
-   }
-
-   return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+   return success;
 }
 
 bool cmd_qrz(int argc, char **args) {
