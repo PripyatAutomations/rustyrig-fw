@@ -430,8 +430,9 @@ static void main_panels_popup(GtkButton *button,gpointer unused) {
       {"sdr-directory","Receiver Directory",3},
       {"client-recordings","Recordings",3},
       {"remote-files","Remote Files",3},
-      {"client-help","Help",4},
-      {"new-sticky-note","New Sticky Note",4}
+      {"window-state","Saved Window States",4},
+      {"client-help","Help",5},
+      {"new-sticky-note","New Sticky Note",5}
    };
    GPtrArray *panels=g_ptr_array_new_with_free_func(main_panel_entry_free);
    rr_floating_panel_foreach(main_panel_collect,panels);
