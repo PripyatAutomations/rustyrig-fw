@@ -200,31 +200,30 @@ static bool kiwi_tune(void *instance, uint64_t hz, const char *mode, char *comma
       return false;
    }
 
-   if (!strcasecmp(mode, "usb")) {
-      kiwi_mode = "usb";
-   } else if (!strcasecmp(mode, "lsb")) {
-      kiwi_mode = "lsb";
-   } else if (!strcasecmp(mode, "am")) {
-      kiwi_mode = "am";
-   } else if (!strcasecmp(mode, "cw")) {
-      kiwi_mode = "cw";
-   } else {
-      return false;
-   }
-   // Kiwi client.py set_mod/_default_passbands uses kHz and Hz cutoffs:
-   // https://github.com/jks-prv/kiwiclient/blob/master/kiwi/client.py
-   int low = 300, high = 2700;
-
-   if (!strcmp(kiwi_mode, "lsb")) {
-      low = -2700;
-      high = -300;
-   } else if (!strcmp(kiwi_mode, "am")) {
-      low = -4900;
-      high = 4900;
-   } else if (!strcmp(kiwi_mode, "cw")) {
-      low = 300;
-      high = 700;
-   }
+   /* KiwiSDR sends the same tokens over its SET mod= control protocol as
+    * kiwiclient: preserve variant names instead of silently falling back. */
+   static const char *const modes[]={
+      "usb","usn","lsb","lsn","am","amn","amw",
+      "sam","sal","sau","sas","qam","cw","cwn","nbfm","nnfm","iq"
+   };
+   for(size_t i=0;i<sizeof(modes)/sizeof(modes[0]);i++)
+      if(!strcasecmp(mode,modes[i])){kiwi_mode=modes[i];break;}
+   if(!kiwi_mode)return false;
+   int low=300,high=2700;
+   if(!strcmp(kiwi_mode,"usn")){low=300;high=1800;}
+   else if(!strcmp(kiwi_mode,"lsb")){low=-2700;high=-300;}
+   else if(!strcmp(kiwi_mode,"lsn")){low=-1800;high=-300;}
+   else if(!strcmp(kiwi_mode,"am") || !strcmp(kiwi_mode,"amw") ||
+           !strcmp(kiwi_mode,"sam") || !strcmp(kiwi_mode,"sal") ||
+           !strcmp(kiwi_mode,"sau") || !strcmp(kiwi_mode,"sas") ||
+           !strcmp(kiwi_mode,"qam")){low=-4900;high=4900;}
+   else if(!strcmp(kiwi_mode,"amn")){low=-2500;high=2500;}
+   else if(!strcmp(kiwi_mode,"cw")){low=300;high=700;}
+   else if(!strcmp(kiwi_mode,"cwn")){low=450;high=550;}
+   else if(!strcmp(kiwi_mode,"nbfm") || !strcmp(kiwi_mode,"nnfm")) {
+      low=!strcmp(kiwi_mode,"nnfm")?-2500:-6000;
+      high=-low;
+   } else if(!strcmp(kiwi_mode,"iq")) {low=-5000;high=5000;}
    n = snprintf(command, capacity, "SET mod=%s low_cut=%d high_cut=%d freq=%" PRIu64 ".%03" PRIu64, kiwi_mode, low, high, hz / 1000, hz % 1000);
 
    return n > 0 && (size_t)n < capacity;
