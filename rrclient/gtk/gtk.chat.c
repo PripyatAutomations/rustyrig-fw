@@ -2583,7 +2583,7 @@ static void estop_request_event(const char *event, const char *action, rrconn_t 
       gtk_box_pack_start(GTK_BOX(container), estop_status, FALSE, FALSE, 0);
       GtkCssProvider *css = gtk_css_provider_new();
       gtk_css_provider_load_from_data(css,
-         "#rr-emergency-stop { background: #ba101b; color: white; font-size: 34px; font-weight: bold; border: 5px solid #ff515b; border-radius: 105px; min-width: 190px; min-height: 190px; }"
+         "#rr-emergency-stop { background: #ba101b; color: white; font-size: 2.5em; font-weight: bold; border: 5px solid #ff515b; border-radius: 105px; min-width: 190px; min-height: 190px; }"
          "#rr-emergency-stop:hover { background: #e01826; }", -1, NULL);
       gtk_style_context_add_provider_for_screen(gtk_widget_get_screen(estop_window), GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
       g_object_unref(css);
