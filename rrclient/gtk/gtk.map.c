@@ -245,7 +245,10 @@ static void decoded(const rr_event_message_t *event,void *unused) {
    gchar **tokens=g_strsplit_set(d->line," \t\r\n",0);
    for(int i=1;tokens[i];i++) {
       rr_map_bounds_t bounds;
-      if(!rr_map_grid_bounds(tokens[i],&bounds) || !valid_call(tokens[i-1]))continue;
+      /* Two-letter fields are too coarse and often resemble ordinary words. */
+      if(strlen(tokens[i])<4 ||
+         !rr_map_grid_bounds(tokens[i],&bounds) ||
+         !valid_call(tokens[i-1]))continue;
       if(rr_map_spot_add(&map_view.store,d->source,d->engine,
            tokens[i-1],tokens[i],d->frequency_hz,d->line,(int64_t)time(NULL)))
          gtk_widget_queue_draw(map_view.canvas);
