@@ -18,9 +18,12 @@ cached generation, SHA-256, source, timestamps and fetch activity.
 `directory.sequence`, `directory.total`, `directory.digest`).
 The client must request subsequent pages and verify the digest before
 committing a snapshot. Empty server caches produce status-only responses while
-one asynchronous HTTPS fetch runs. Normal `refresh` respects the four-hour
-server-wide deadline; there is intentionally no ordinary user's forced
-download operation yet.
+one asynchronous HTTPS fetch runs. The `refresh` command bypasses the normal server-side cache deadline only
+for authenticated users with `owner`, `admin`, or `kiwi.dir.refresh`.
+Unauthorized requests receive a correlated `directory.cmd=denied` response
+and do not start an upstream download. Forced fetches are coalesced when one is
+running and rate-limited to once per 60 seconds. The `status` and `list`
+commands remain available to authenticated clients using the shared cache.
 
 Configuration keys: `receiver-directory.url` defaults to
 `https://cdn.aethersdr.com/kiwi.json`, and
@@ -72,9 +75,10 @@ source during the transition; it is not a long-term authority.
   digest. Send records in bounded, sequenced chunks plus a final checksum,
   not one unbounded WebSocket frame. A client applies the complete snapshot
   atomically; partial data must not overwrite its last good cache.
-- A normal request returns the cached generation. Forced refresh is explicit
-  and permission/rate-limited; the server never lets each client turn a
-  four-hour cache into a mirror-request storm.
+- A normal request returns the cached generation. Explicit force requests
+  require `owner`, `admin` or `kiwi.dir.refresh` on the receiving server and
+  are rate-limited; an unprivileged user cannot bypass the gate through
+  a client-side direct HTTPS fallback while connected to an rrserver.
 - Server links advertise the generation/digest once and transfer snapshot
   data on demand, rather than distributing thousands of entries through
   `server.inventory.catalog` every time a peer connects.
