@@ -618,26 +618,39 @@ static void selection_changed(GtkTreeSelection *selection, gpointer unused) {
 
 static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointer unused);
 static void connect_clicked(GtkButton *button,gpointer save);
-static void random_receiver_clicked(GtkButton *button,gpointer unused){
+typedef struct {GtkTreeIter selected;guint count;} DirectoryRandom;
+static gboolean directory_random_visit(GtkTreeModel *model,GtkTreePath *path,
+   GtkTreeIter *iter,gpointer user) {
+   (void)path;
+   DirectoryRandom *choice=user;
+   guint index=G_MAXUINT;
+   gtk_tree_model_get(model,iter,COL_INDEX,&index,-1);
+   if(index>=snapshot_count)return FALSE;
+   /* Draw from the country copy only, not Favorites/Connected duplicates. */
+   GtkTreeIter parent;
+   char *group=NULL;
+   if(gtk_tree_model_iter_parent(model,&parent,iter))
+      gtk_tree_model_get(model,&parent,COL_GROUP,&group,-1);
+   gboolean country_copy=group && !strcmp(group,"3");
+   g_free(group);
+   const receiver_directory_entry_t *r=country_copy?snapshot_receiver(index):NULL;
+   if(!r || !r->url || !receiver_directory_entry_accessible(r) ||
+      directory_connected_local(r->url) || directory_connected_remote(r->url) ||
+      directory_disconnecting(r->url))return FALSE;
+   if(g_random_int_range(0,++choice->count)==0)choice->selected=*iter;
+   return FALSE;
+}
+static void random_receiver_clicked(GtkButton *button,gpointer unused) {
    (void)button;(void)unused;
    GtkTreeModel *model=gtk_tree_view_get_model(GTK_TREE_VIEW(directory_tree));
-   GtkTreeIter chosen,group;
-   size_t eligible=0;
-   for(gboolean g=gtk_tree_model_get_iter_first(model,&group);g;g=gtk_tree_model_iter_next(model,&group)){
-      GtkTreeIter child;
-      for(gboolean c=gtk_tree_model_iter_children(model,&child,&group);c;c=gtk_tree_model_iter_next(model,&child)){
-         guint index=G_MAXUINT;
-         gtk_tree_model_get(model,&child,COL_INDEX,&index,-1);
-         const receiver_directory_entry_t *r=snapshot_receiver(index);
-         if(!r||!r->url||!receiver_directory_entry_accessible(r)||directory_connected_local(r->url)||directory_connected_remote(r->url)||directory_disconnecting(r->url))continue;
-         if(g_random_double()<1.0/(double)++eligible)chosen=child;
-      }
-   }
-   if(!eligible){
-      gtk_label_set_text(GTK_LABEL(directory_status),"No accessible, disconnected SDR matches the filters.");
+   DirectoryRandom choice={0};
+   gtk_tree_model_foreach(model,directory_random_visit,&choice);
+   if(!choice.count) {
+      gtk_label_set_text(GTK_LABEL(directory_status),
+         "No accessible, disconnected SDR matches the filters.");
       return;
    }
-   GtkTreePath *path=gtk_tree_model_get_path(model,&chosen);
+   GtkTreePath *path=gtk_tree_model_get_path(model,&choice.selected);
    gtk_tree_view_expand_to_path(GTK_TREE_VIEW(directory_tree),path);
    gtk_tree_view_set_cursor(GTK_TREE_VIEW(directory_tree),path,NULL,FALSE);
    gtk_tree_view_scroll_to_cell(GTK_TREE_VIEW(directory_tree),path,NULL,TRUE,0.5,0);
@@ -835,8 +848,8 @@ static void populate(void) {
    if (gtk_tree_selection_get_selected(gtk_tree_view_get_selection(GTK_TREE_VIEW(directory_tree)), &old_model, &old_iter)) {
       gtk_tree_model_get(old_model, &old_iter, COL_URL, &url, -1);
    }
-   /* Retain groups the user expanded, without opening a country merely
-    * because it is the first visible row in the sorted model. */
+   /* Save the expanded groups by their full logical hierarchy. Country
+    * labels can repeat in distinct regions, so a name alone is insufficient. */
    GtkTreeModel *previous_model=gtk_tree_view_get_model(GTK_TREE_VIEW(directory_tree));
    GHashTable *expanded=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
    GtkTreeIter previous;
@@ -845,9 +858,23 @@ static void populate(void) {
        valid=gtk_tree_model_iter_next(previous_model,&previous)) {
       GtkTreePath *path=gtk_tree_model_get_path(previous_model,&previous);
       if(gtk_tree_view_row_expanded(GTK_TREE_VIEW(directory_tree),path)) {
-         char *name=NULL;
+         char *name=NULL,*parent_name=NULL;
          gtk_tree_model_get(previous_model,&previous,COL_LOCATION,&name,-1);
-         if(name) { g_hash_table_add(expanded,name); }
+         GtkTreeIter child;
+         for(gboolean has=gtk_tree_model_iter_children(previous_model,&child,&previous);
+             has;has=gtk_tree_model_iter_next(previous_model,&child)) {
+            GtkTreePath *child_path=gtk_tree_model_get_path(previous_model,&child);
+            if(gtk_tree_view_row_expanded(GTK_TREE_VIEW(directory_tree),child_path)) {
+               gtk_tree_model_get(previous_model,&child,COL_LOCATION,&parent_name,-1);
+               if(name && parent_name) {
+                  char *key=g_strdup_printf("%s\x1f%s",name,parent_name);
+                  g_hash_table_add(expanded,key);
+               }
+               g_clear_pointer(&parent_name,g_free);
+            }
+            gtk_tree_path_free(child_path);
+         }
+         if(name)g_hash_table_add(expanded,name);
       }
       gtk_tree_path_free(path);
    }
@@ -918,20 +945,34 @@ static void populate(void) {
 
    g_hash_table_destroy(groups);
    g_hash_table_destroy(continents);
-   /* Expand only named special groups by their paths in the sorted view.
-    * No country is expanded implicitly, even when it sorts to row zero. */
+   /* Restore special groups and any explicitly expanded continents/countries.
+    * Opening the directory does not expand geographic groups automatically. */
    GtkTreeModel *view=gtk_tree_view_get_model(GTK_TREE_VIEW(directory_tree));
    GtkTreeIter top;
    for(gboolean valid=gtk_tree_model_get_iter_first(view,&top);valid;
        valid=gtk_tree_model_iter_next(view,&top)) {
       char *name=NULL;
       gtk_tree_model_get(view,&top,COL_LOCATION,&name,-1);
-      if(name && (g_hash_table_contains(expanded,name) ||
+      gboolean open=name && (g_hash_table_contains(expanded,name) ||
           (!had_groups && (!strcmp(name,"Favorites") ||
-                           !strcmp(name,"Connected SDRs"))))) {
+                           !strcmp(name,"Connected SDRs"))));
+      if(open) {
          GtkTreePath *path=gtk_tree_model_get_path(view,&top);
          gtk_tree_view_expand_row(GTK_TREE_VIEW(directory_tree),path,FALSE);
          gtk_tree_path_free(path);
+         GtkTreeIter country;
+         for(gboolean has=gtk_tree_model_iter_children(view,&country,&top);
+             has;has=gtk_tree_model_iter_next(view,&country)) {
+            char *country_name=NULL;
+            gtk_tree_model_get(view,&country,COL_LOCATION,&country_name,-1);
+            char *key=g_strdup_printf("%s\x1f%s",name,country_name?country_name:"");
+            if(g_hash_table_contains(expanded,key)) {
+               GtkTreePath *childpath=gtk_tree_model_get_path(view,&country);
+               gtk_tree_view_expand_row(GTK_TREE_VIEW(directory_tree),childpath,FALSE);
+               gtk_tree_path_free(childpath);
+            }
+            g_free(key);g_free(country_name);
+         }
       }
       g_free(name);
    }
@@ -941,31 +982,58 @@ static void populate(void) {
    gtk_label_set_text(GTK_LABEL(directory_status), receiver_failure ? receiver_failure : summary);
    g_free(summary);
    gtk_widget_set_sensitive(refresh_button, !snapshot_busy);
-   /* Restore a receiver by walking children of both country and connected groups. */
-   GtkTreeModel *tree_model = gtk_tree_view_get_model(GTK_TREE_VIEW(directory_tree));
-   GtkTreeIter parent;
-
-   for (gboolean group_valid = gtk_tree_model_get_iter_first(tree_model, &parent) ;
-      group_valid && url ; group_valid = gtk_tree_model_iter_next(tree_model, &parent)) {
-      GtkTreeIter child;
-
-      for (gboolean valid = gtk_tree_model_iter_children(tree_model, &child, &parent) ; valid ; valid = gtk_tree_model_iter_next(tree_model, &child)) {
-         char *candidate = NULL;
-         gtk_tree_model_get(tree_model, &child, COL_URL, &candidate, -1);
-         bool match = candidate && !strcmp(url, candidate);
-         g_free(candidate);
-
-         if (match) {
-            GtkTreePath *path = gtk_tree_model_get_path(tree_model, &child);
-            GtkTreePath *parent_path=gtk_tree_path_copy(path);
-            if(gtk_tree_path_up(parent_path) &&
-               gtk_tree_view_row_expanded(GTK_TREE_VIEW(directory_tree),parent_path)) {
+   /* Selection restore searches all depths without expanding collapsed
+    * continents or countries just to reveal a former selection. */
+   GtkTreeModel *tree_model=gtk_tree_view_get_model(GTK_TREE_VIEW(directory_tree));
+   if(url) {
+      GtkTreeIter root;
+      for(gboolean root_ok=gtk_tree_model_get_iter_first(tree_model,&root);root_ok;
+          root_ok=gtk_tree_model_iter_next(tree_model,&root)) {
+         GtkTreeIter country;
+         GtkTreeIter candidate;
+         gboolean root_expanded=FALSE;
+         GtkTreePath *root_path=gtk_tree_model_get_path(tree_model,&root);
+         root_expanded=gtk_tree_view_row_expanded(GTK_TREE_VIEW(directory_tree),root_path);
+         gtk_tree_path_free(root_path);
+         if(!root_expanded)continue;
+         for(gboolean child_ok=gtk_tree_model_iter_children(tree_model,&country,&root);
+             child_ok;child_ok=gtk_tree_model_iter_next(tree_model,&country)) {
+            guint index=G_MAXUINT;
+            gtk_tree_model_get(tree_model,&country,COL_INDEX,&index,-1);
+            if(index!=G_MAXUINT)candidate=country;
+            else {
+               GtkTreePath *country_path=gtk_tree_model_get_path(tree_model,&country);
+               gboolean country_expanded=gtk_tree_view_row_expanded(
+                  GTK_TREE_VIEW(directory_tree),country_path);
+               gtk_tree_path_free(country_path);
+               if(!country_expanded)continue;
+               GtkTreeIter leaf;
+               for(gboolean leaf_ok=gtk_tree_model_iter_children(tree_model,&leaf,&country);
+                   leaf_ok;leaf_ok=gtk_tree_model_iter_next(tree_model,&leaf)) {
+                  char *candidate_url=NULL;
+                  gtk_tree_model_get(tree_model,&leaf,COL_URL,&candidate_url,-1);
+                  gboolean match=!g_strcmp0(candidate_url,url);
+                  g_free(candidate_url);
+                  if(match) {
+                     GtkTreePath *path=gtk_tree_model_get_path(tree_model,&leaf);
+                     gtk_tree_selection_select_path(
+                        gtk_tree_view_get_selection(GTK_TREE_VIEW(directory_tree)),path);
+                     gtk_tree_path_free(path);
+                     break;
+                  }
+               }
+               continue;
+            }
+            char *candidate_url=NULL;
+            gtk_tree_model_get(tree_model,&candidate,COL_URL,&candidate_url,-1);
+            gboolean match=!g_strcmp0(candidate_url,url);
+            g_free(candidate_url);
+            if(match) {
+               GtkTreePath *path=gtk_tree_model_get_path(tree_model,&candidate);
                gtk_tree_selection_select_path(
                   gtk_tree_view_get_selection(GTK_TREE_VIEW(directory_tree)),path);
+               gtk_tree_path_free(path);
             }
-            gtk_tree_path_free(parent_path);
-            gtk_tree_path_free(path);
-            break;
          }
       }
    }
