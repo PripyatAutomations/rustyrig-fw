@@ -135,12 +135,16 @@ Hardware hotplug does not automatically change saved routing or PTT.
    No existing rig is required. Unlike the earlier implementation, the
    RTL-SDR's audio never enters a rig's `transport_mix` or another SDR
    slice's mixer. Srv Routing shows the per-slice chain; the current SDR
-   internal connections are fixed and not yet freely editable.
+   internal RX connections default to an enabled chain when the
+   slice is introduced, and may subsequently be disconnected or reconnected
+   in Srv Routing. Saved overrides are authoritative; new slices receive
+   independent default links rather than altering existing slices.
 6. The server logs the media UUID and the dedicated `#sdr-XXXXXXXX` room
-   under `sdr.media`. Connect another client to the server, join that room,
-   and subscribe to the corresponding RX media channel. Audio is never
-   automatically mixed with the client's other receiver streams; use
-   Client Routing to mix locally if desired. No PTT or TX stream is created.
+   under `sdr.media`. The successful slice-save reply returns this room
+   to the configuring GTK client. That client automatically requests JOIN
+   on the owning server; on JOIN confirmation, normal RX autosubscription
+   starts. Other clients can join/listen independently. No PTT or TX stream
+   is created, and no receiver is automatically mixed into another stream.
 7. **Managed RTL-SDR receivers** shows the hardware worker and each slice's
    tuning status. If a slice is offline, check the shared physical worker
    and service account's USB access. If it is receiving but silent, check
