@@ -51,8 +51,18 @@ parallel_opt := $(lastword $(filter parallel=%,$(DEB_BUILD_OPTIONS)))
 # An explicit make -jN must not silently become -j1 because a parent
 # packaging environment left DEB_BUILD_OPTIONS=parallel=1 behind.
 DEB_MAKE_JOBS := $(lastword $(patsubst -j%,%,$(filter -j%,$(MAKEFLAGS))))
+DEB_PARALLEL_JOBS := $(patsubst parallel=%,%,$(parallel_opt))
 ifeq ($(origin DEB_BUILD_JOBS),undefined)
-DEB_BUILD_JOBS := $(or $(DEB_MAKE_JOBS),$(patsubst parallel=%,%,$(parallel_opt)),$(DEB_CPU_JOBS))
+# dpkg-buildpackage -jN generally advertises parallel=N, even if the
+# debhelper parent make runs with fewer jobs itself. Keep that intent.
+DEB_BUILD_JOBS := $(or $(DEB_PARALLEL_JOBS),$(DEB_MAKE_JOBS),$(DEB_CPU_JOBS))
+# Conversely, make -j4 -f debian/rules must not be held to a stale
+# DEB_BUILD_OPTIONS=parallel=1 from a surrounding packaging environment.
+ifneq ($(DEB_MAKE_JOBS),)
+ifeq ($(DEB_PARALLEL_JOBS),1)
+DEB_BUILD_JOBS := $(DEB_MAKE_JOBS)
+endif
+endif
 endif
 ifeq ($(DEB_BUILD_JOBS),auto)
 DEB_BUILD_JOBS := $(DEB_CPU_JOBS)
