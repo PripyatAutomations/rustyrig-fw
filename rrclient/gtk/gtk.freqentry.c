@@ -522,11 +522,12 @@ static gboolean on_freq_focus_in(GtkWidget *entry, GdkEventFocus *event, gpointe
  * otherwise crossing digits would prematurely release the debounce. */
 static gboolean freqentry_focus_left_idle(gpointer user_data) {
    GtkFreqEntry *fe = GTK_FREQ_ENTRY(user_data);
-   for (int i = 0; i < fe->num_digits; i++) {
-      if (gtk_widget_has_focus(fe->digits[i])) {
-         return G_SOURCE_REMOVE;
-      }
-   }
+   GtkWidget *top=gtk_widget_get_toplevel(GTK_WIDGET(fe));
+   GtkWidget *focused=GTK_IS_WINDOW(top)?
+      gtk_window_get_focus(GTK_WINDOW(top)):NULL;
+   if (focused && (focused==GTK_WIDGET(fe) ||
+                   gtk_widget_is_ancestor(focused,GTK_WIDGET(fe))))
+      return G_SOURCE_REMOVE;
    fe->editing = FALSE;
    freqentry_hold_cancel(fe);
    /* This echo suppression belongs to the frequency editor, not to the
