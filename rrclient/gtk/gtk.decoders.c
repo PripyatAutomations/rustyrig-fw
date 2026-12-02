@@ -469,7 +469,7 @@ static void decode_wefax_line(decode_tab_t *tab,const char *payload) {
    if(sscanf(payload,"%lu %u %u %u %u %192s %n",
        &id,&row,&width,&offset,&count,hex,&used)!=6 ||
       payload[used] || id!=tab->wefax_id || width!=tab->wefax_width ||
-      row>=tab->wefax_height || count<1 || count>384 ||
+      row>=tab->wefax_height || count<1 || count>96 ||
       offset>=width || count>width-offset ||
       strlen(hex)!=(size_t)count*2)return;
    uint8_t samples[384];
