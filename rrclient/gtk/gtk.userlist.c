@@ -1163,10 +1163,10 @@ static GtkWidget *room_vfo_strip_create(room_userlist_entry_t *entry) {
 
    if (!compact_css) {
       compact_css = gtk_css_provider_new();
-      gtk_css_provider_load_from_data(compact_css, "#room-vfo-compact label { font-size: 10px; }"
-         "#room-vfo-compact #room-vfo-frequency { font-family: monospace; font-size: 17px; font-weight: bold; }"
-         "#room-vfo-compact button { font-size: 10px; padding: 0 3px; min-height: 18px; }"
-         "#room-vfo-compact #room-vfo-row { padding: 2px 3px; }"
+      gtk_css_provider_load_from_data(compact_css, "#room-vfo-compact label { font-size: 0.83em; }"
+         "#room-vfo-compact #room-vfo-frequency { font-family: monospace; font-size: 1.42em; font-weight: bold; }"
+         "#room-vfo-compact button { font-size: 0.83em; padding: 0 0.25em; min-height: 1.5em; }"
+         "#room-vfo-compact #room-vfo-row { padding: 0.17em 0.25em; }"
          "#room-vfo-compact #room-vfo-row.rr-vfo-transmitting {"
          " background-color: #ad1826; border: 1px solid #ef4a52; }" "#room-vfo-compact #room-vfo-row.rr-vfo-transmitting label { color: #fff; }", -1, NULL);
    }
