@@ -98,8 +98,9 @@ static void on_mode_changed(GtkComboBoxText *combo, gpointer user_data) {
       }
 
       // Show/hide repeater dialog locally based on FM mode
-      if (g_str_equal(text, "FM")) {
-         /* The controls live in the main overlay; opening them does not create another toplevel or steal focus from the mode selector. */
+      if (g_str_equal(text, "FM") &&
+          !rrclient_media_sdr_vfo(room,NULL,0,NULL,NULL,NULL)) {
+         /* Only physical rigs use repeater controls; SDR NFM is RX-only. */
          fm_dialog_show();
       } else {
          fm_dialog_hide();
