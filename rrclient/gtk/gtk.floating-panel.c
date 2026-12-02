@@ -1889,12 +1889,53 @@ static gboolean panel_place_initial(RRFloatPanel *p) {
 /* The preferred size used during show() can differ from the first real GTK allocation (notably for the Server Picker tree). Center once more with the actual
  * allocation, before allowing the user to drag the panel freely. */
 /* New compact panels may be initialized while the Routing tab is hidden. Finish initial placement on the overlay's first usable allocation. */
+/* Never permit floating panel geometry to escape the visible workspace.
+ * This is applied after GTK knows its real allocation, not just when reading
+ * persisted dimensions: CSS, per-panel zoom and monitor changes can all
+ * expand a widget after it was restored. Docked panels are handled by their
+ * own scrollable GtkFixed and full-screen is a separate explicit mode. */
+static void panel_enforce_viewport(RRFloatPanel *p) {
+   if(!p || p->dock_edge>=0 || p->modal || p->dragging || p->resizing ||
+      !p->frame || !GTK_IS_OVERLAY(p->overlay))return;
+   int ow=gtk_widget_get_allocated_width(GTK_WIDGET(p->overlay));
+   int oh=gtk_widget_get_allocated_height(GTK_WIDGET(p->overlay));
+   if(ow<160 || oh<120)return; /* ignore provisional GTK allocations */
+   int right=MAX(0,GPOINTER_TO_INT(g_object_get_data(
+      G_OBJECT(p->overlay),"rr-panel-right-inset")));
+   int max_w=MAX(1,ow-right-12),max_h=MAX(1,oh-12);
+   int request_w=-1,request_h=-1;
+   gtk_widget_get_size_request(p->frame,&request_w,&request_h);
+   int allocated_w=gtk_widget_get_allocated_width(p->frame);
+   int allocated_h=gtk_widget_get_allocated_height(p->frame);
+   int width=MAX(allocated_w,request_w),height=MAX(allocated_h,request_h);
+   if(width>max_w || height>max_h) {
+      /* A size request is a minimum, not a maximum in GTK3; also
+       * restrict the contents' requisition so an oversized waterfall
+       * cannot immediately grow the floating frame again. */
+      int w=MIN(width,max_w),h=MIN(height,max_h);
+      gtk_widget_set_size_request(p->frame,w,h);
+      if(!p->rolled && !p->content_sized) {
+         p->saved_width=w;p->saved_height=h;
+      }
+   }
+   int x=gtk_widget_get_margin_start(p->frame);
+   int y=gtk_widget_get_margin_top(p->frame);
+   int w=MIN(MAX(1,allocated_w),max_w);
+   int h=MIN(MAX(1,allocated_h),max_h);
+   int nx=CLAMP(x,0,MAX(0,ow-right-w));
+   int ny=CLAMP(y,0,MAX(0,oh-h));
+   if(x!=nx)gtk_widget_set_margin_start(p->frame,nx);
+   if(y!=ny)gtk_widget_set_margin_top(p->frame,ny);
+   if(x!=nx || y!=ny)panel_position_save(p,nx,ny);
+}
+
 static void panel_overlay_allocation(GtkWidget *widget, GtkAllocation *allocation, gpointer data) {
    (void)widget;
    RRFloatPanel *p = data;
 
    if (allocation->width >= 320 && allocation->height >= 240) {
       panel_layout_sync(p);
+      if(p->ever_shown)panel_enforce_viewport(p);
    }
 
    if (p->dock_edge >= 0 || !p->ever_shown || p->initial_positioned || allocation->width < 320 || allocation->height < 240) {
@@ -1914,6 +1955,7 @@ static void panel_initial_allocation(GtkWidget *widget, GtkAllocation *allocatio
    if (p->dock_edge >= 0) {
       return;
    }
+   panel_enforce_viewport(p);
 
    /* A resized, zoomed or reflowed VFO must not retain a position that leaves its right edge behind the notebook/overlay boundary. */
    if (p->min_width_widget && !p->dragging && !p->resizing && gtk_widget_get_visible(p->frame) && allocation->width > 1) {
@@ -2298,6 +2340,7 @@ static void panel_zoom_apply(RRFloatPanel *p, gint old_zoom, gint old_width, gin
       gtk_widget_set_size_request(p->frame, -1, -1);
    }
    gtk_widget_queue_resize(p->frame);
+   if(p->dock_edge<0)panel_enforce_viewport(p);
    panel_state_save(p);
 }
 
