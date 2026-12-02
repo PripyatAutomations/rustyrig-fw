@@ -203,7 +203,7 @@ static bool valid_serial(const char *v) {
 }
 static bool valid_config(const struct rr_server_sdr_config *c) {
    if(!c || !valid_token(c->name,31) ||
-      !valid_token(c->rig_alias,63) || !valid_serial(c->serial) ||
+      !valid_serial(c->serial) ||
       (strcmp(c->mode,"AM") && strcmp(c->mode,"NFM")) ||
       c->center_hz<1000000u || c->center_hz>UINT32_MAX-1000000u ||
       c->tune_hz<1000000u ||
@@ -321,8 +321,7 @@ static void consume_worker(sdr_worker_t *w) {
          /* rrsdr's seqpacket record holds one mono 16kHz PCM slice.
           * It flows through the normal graph source with explicit edges,
           * never through CAT, serial data, or physical PTT. */
-         rrserver_media_audio_source_16k(w->source_name,
-            w->config.rig_alias,record+1,(size_t)n-1);
+         rrserver_media_sdr_push(w->source_name,record+1,(size_t)n-1);
       }
    }
 }
@@ -404,6 +403,13 @@ bool rrserver_sdr_local_init(void) {
       w->config=config;
       w->fd=-1;
       g_snprintf(w->source_name,sizeof(w->source_name),"%s.slice0",config.name);
+      if(!rrserver_media_sdr_register(w->source_name)) {
+         Log(LOG_WARN,"sdr.local",
+            "Unable to provision independent RX channel %s",w->source_name);
+         worker_count--;
+         memset(w,0,sizeof(*w));
+         continue;
+      }
       start_worker(w);
    }
    sqlite3_finalize(stmt);
@@ -415,13 +421,8 @@ bool rrserver_sdr_local_configure(const struct rr_server_sdr_config *config,
       g_strlcpy(error,"Invalid SDR configuration",error_length);
       return false;
    }
-   /* Bind only to an existing rig's PCM graph. It will remain an RX source
-    * even if that rig has a physical TX backend. */
-   extern struct GlobalState rig;
-   if(!rig.rigs || !rr_rig_registry_find_alias(rig.rigs,config->rig_alias)) {
-      g_strlcpy(error,"Selected rig alias does not exist",error_length);
-      return false;
-   }
+   /* Each SDR slice owns its RX mixer and network channel. Never bind it
+    * to a physical rig's audio mixer or media identity. */
    unsigned index=0;
    while(index<worker_count && strcmp(workers[index].config.name,config->name)) {
       index++;
@@ -439,6 +440,13 @@ bool rrserver_sdr_local_configure(const struct rr_server_sdr_config *config,
    sqlite3 *db=rr_server_config_db();
    if(!ensure_schema(db)) {
       g_strlcpy(error,"SDR configuration database unavailable",error_length);
+      return false;
+   }
+   char slice_name[64];
+   g_snprintf(slice_name,sizeof(slice_name),"%s.slice0",config->name);
+   if(!rrserver_media_sdr_register(slice_name)) {
+      g_strlcpy(error,"Cannot provision dedicated SDR RX media channel",
+         error_length);
       return false;
    }
    sqlite3_stmt *stmt=NULL;
@@ -500,6 +508,7 @@ bool rrserver_sdr_local_remove(const char *name) {
    sqlite3_finalize(stmt);
    if(!removed) { return false; }
    stop_worker(&workers[index]);
+   rrserver_media_sdr_remove(workers[index].source_name);
    if(index+1<worker_count) {
       memmove(&workers[index],&workers[index+1],
               (worker_count-index-1)*sizeof(workers[0]));
@@ -521,7 +530,10 @@ void rrserver_sdr_local_fini(void) {
    sdr_inventory_deadline=0;
    sdr_inventory_error[0]=0;
    if(!initialized) { return; }
-   for(unsigned i=0;i<worker_count;i++) { stop_worker(&workers[i]); }
+   for(unsigned i=0;i<worker_count;i++) {
+      stop_worker(&workers[i]);
+      rrserver_media_sdr_remove(workers[i].source_name);
+   }
    worker_count=0;
    initialized=false;
    if(socket_dir) {
