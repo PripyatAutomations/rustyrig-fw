@@ -1619,6 +1619,106 @@ static void favorite_clicked(GtkButton *button, gpointer unused) {
    }
 }
 
+/* Keep DND identity independent of row paths: sort/filter/updates can move
+ * a receiver between drag start and drop. The in-process target is its URL. */
+static const GtkTargetEntry directory_drag_targets[]={
+   {"application/x-rustyrig-sdr-url",GTK_TARGET_SAME_APP,0}
+};
+static void directory_drag_data_get(GtkWidget *widget,GdkDragContext *context,
+   GtkSelectionData *data,guint info,guint time,gpointer unused) {
+   (void)widget;(void)context;(void)info;(void)time;(void)unused;
+   const receiver_directory_entry_t *r=selected_receiver();
+   if(r && r->url && *r->url)
+      gtk_selection_data_set(data,gdk_atom_intern_static_string(
+         "application/x-rustyrig-sdr-url"),8,(const guchar *)r->url,
+         (gint)strlen(r->url));
+}
+static gboolean directory_drag_motion(GtkWidget *widget,GdkDragContext *context,
+   gint x,gint y,guint time,gpointer unused) {
+   (void)unused;
+   GtkTreePath *path=NULL;
+   gboolean accepted=FALSE;
+   if(gtk_tree_view_get_path_at_pos(GTK_TREE_VIEW(widget),x,y,&path,NULL,NULL,NULL)) {
+      GtkTreeIter iter;
+      GtkTreeModel *model=gtk_tree_view_get_model(GTK_TREE_VIEW(widget));
+      if(gtk_tree_model_get_iter(model,&iter,path)) {
+         guint index=0;
+         char *kind=NULL;
+         gtk_tree_model_get(model,&iter,COL_INDEX,&index,COL_GROUP,&kind,-1);
+         accepted=index==G_MAXUINT &&
+            (!g_strcmp0(kind,"0") || !g_strcmp0(kind,"1"));
+         g_free(kind);
+      }
+      gtk_tree_path_free(path);
+   }
+   gdk_drag_status(context,accepted?GDK_ACTION_COPY:0,time);
+   return TRUE;
+}
+typedef struct {const char *url;GtkTreeIter row;gboolean found;} DirectoryDropFind;
+static gboolean directory_drop_find(GtkTreeModel *model,GtkTreePath *path,
+   GtkTreeIter *iter,gpointer user) {
+   (void)path;
+   DirectoryDropFind *find=user;
+   guint index=G_MAXUINT;
+   gtk_tree_model_get(model,iter,COL_INDEX,&index,-1);
+   const receiver_directory_entry_t *r=snapshot_receiver(index);
+   if(r && !g_strcmp0(r->url,find->url)) {
+      find->row=*iter;find->found=TRUE;
+      return TRUE;
+   }
+   return FALSE;
+}
+static void directory_drag_received(GtkWidget *widget,GdkDragContext *context,
+   gint x,gint y,GtkSelectionData *data,guint info,guint time,gpointer unused) {
+   (void)info;(void)unused;
+   gboolean success=FALSE;
+   GtkTreePath *dest=NULL;
+   const guchar *bytes=gtk_selection_data_get_data(data);
+   gint len=gtk_selection_data_get_length(data);
+   if(!bytes || len<=0 || len>1023 || memchr(bytes,0,(size_t)len))
+      goto finished;
+   if(!gtk_tree_view_get_path_at_pos(GTK_TREE_VIEW(widget),x,y,&dest,
+        NULL,NULL,NULL))goto finished;
+   GtkTreeModel *model=gtk_tree_view_get_model(GTK_TREE_VIEW(widget));
+   GtkTreeIter target;
+   if(!gtk_tree_model_get_iter(model,&target,dest))goto finished;
+   guint index=0;
+   char *kind=NULL;
+   gtk_tree_model_get(model,&target,COL_INDEX,&index,COL_GROUP,&kind,-1);
+   gboolean favorite=index==G_MAXUINT && !g_strcmp0(kind,"1");
+   gboolean connect=index==G_MAXUINT && !g_strcmp0(kind,"0");
+   g_free(kind);
+   if(!favorite && !connect)goto finished;
+   char *url=g_strndup((const char *)bytes,(gsize)len);
+   DirectoryDropFind find={.url=url};
+   gtk_tree_model_foreach(model,directory_drop_find,&find);
+   const receiver_directory_entry_t *receiver=NULL;
+   if(find.found) {
+      guint receiver_index=G_MAXUINT;
+      gtk_tree_model_get(model,&find.row,COL_INDEX,&receiver_index,-1);
+      receiver=snapshot_receiver(receiver_index);
+   }
+   if(receiver && favorite) {
+      if(!receiver->favorite)directory_mutate('F',url,NULL,true);
+      success=TRUE;
+   } else if(receiver && connect) {
+      if(!directory_connected_local(url) && !directory_connected_remote(url) &&
+         !rrclient_local_bridge_ui_connecting(url) &&
+         !directory_disconnecting(url) &&
+         receiver_directory_entry_accessible(receiver)) {
+         /* Preserve normal proxy/room dialog, authorization, and lifecycle
+          * behavior rather than opening a bypass via drag-and-drop. */
+         gtk_tree_selection_select_iter(
+            gtk_tree_view_get_selection(GTK_TREE_VIEW(widget)),&find.row);
+         connect_clicked(NULL,NULL);
+         success=TRUE;
+      }
+   }
+   g_free(url);
+finished:
+   if(dest)gtk_tree_path_free(dest);
+   gtk_drag_finish(context,success,FALSE,time);
+}
 static gboolean directory_populate_idle(gpointer unused) {
    (void)unused;
 
@@ -1904,6 +2004,18 @@ static gboolean directory_finish_show(gpointer unused) {
    g_signal_connect(connected_only, "toggled", G_CALLBACK(filter_changed), NULL);
    g_signal_connect(favorites_only, "toggled", G_CALLBACK(filter_changed), NULL);
    g_signal_connect(gtk_tree_view_get_selection(GTK_TREE_VIEW(directory_tree)), "changed", G_CALLBACK(selection_changed), NULL);
+   /* Drag a receiver to Favorites or Connected SDRs. Neither operation
+    * mutates hierarchy or alters sorting; both act on the source URL. */
+   gtk_drag_source_set(directory_tree,GDK_BUTTON1_MASK,
+      directory_drag_targets,G_N_ELEMENTS(directory_drag_targets),GDK_ACTION_COPY);
+   gtk_drag_dest_set(directory_tree,GTK_DEST_DEFAULT_MOTION,
+      directory_drag_targets,G_N_ELEMENTS(directory_drag_targets),GDK_ACTION_COPY);
+   g_signal_connect(directory_tree,"drag-data-get",
+      G_CALLBACK(directory_drag_data_get),NULL);
+   g_signal_connect(directory_tree,"drag-motion",
+      G_CALLBACK(directory_drag_motion),NULL);
+   g_signal_connect(directory_tree,"drag-data-received",
+      G_CALLBACK(directory_drag_received),NULL);
    g_signal_connect(directory_tree, "button-press-event", G_CALLBACK(directory_context_menu), NULL);
    g_signal_connect(directory_tree, "key-press-event", G_CALLBACK(directory_tree_key_press), NULL);
    /* Don't block the first paint on cached directory population. */
