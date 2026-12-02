@@ -25,6 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include "sdr.local.h"
 #include <stdbool.h>
 #include <librustyaxe/core.h>
 #include <librustyaxe/transport.h>
@@ -454,6 +455,31 @@ bool media_send_available(rrconn_t *cptr, struct rr_mediachan *cp) {
 
    if (cp->name[0] != '\0') {
       dict_add(d, "media.name", cp->name);
+   }
+   /* This RX-only channel is a complete per-slice VFO endpoint. Export
+    * observed tuning for ordinary client VFO widgets, scoped to its room. */
+   const char *suffix=".transport.rx";
+   const size_t suffix_len=strlen(suffix);
+   const size_t name_len=strlen(cp->name);
+   if(cp->subsystem==RR_BINFRAME_SUBSYS_AUDIO &&
+      cp->direction==RR_BINFRAME_DIR_RX &&
+      name_len>suffix_len &&
+      !strcmp(cp->name+name_len-suffix_len,suffix)) {
+      char slice[64]={0};
+      size_t n=name_len-suffix_len;
+      if(n<sizeof(slice)) {
+         memcpy(slice,cp->name,n);
+         struct rr_server_sdr_config config={0};
+         if(rrserver_sdr_local_slice_state(slice,&config)) {
+            char number[32];
+            dict_add(d,"media.sdr-name",slice);
+            dict_add(d,"media.sdr-mode",config.mode);
+            g_snprintf(number,sizeof(number),"%u",config.center_hz);
+            dict_add(d,"media.sdr-center",number);
+            g_snprintf(number,sizeof(number),"%u",config.tune_hz);
+            dict_add(d,"media.sdr-frequency",number);
+         }
+      }
    }
 
    if (cp->codec[0] != '\0') {
