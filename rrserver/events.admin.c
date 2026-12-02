@@ -1423,14 +1423,16 @@ static void admin_sdr_tune(rrconn_t *client,dict *request) {
    gboolean authorized=admin_actor_has_priv(
       client,"owner|superadmin|elmer");
    if(valid && !authorized && client->user &&
-      has_priv(client->user->uid,"rx")) {
+      has_priv(client->user->uid,"rx|websdr.connect|websdr.admin")) {
       char room[32];
       g_snprintf(room,sizeof(room),"#sdr-%08x",
                  g_str_hash(name));
-      authorized=ws_client_in_room(client,room);
+      /* Match the existing shared-receiver policy: the longest-present
+       * listener owns its VFO until they leave. */
+      authorized=ws_room_sdr_tuning_owner(client,room);
    }
    if(valid && !authorized) {
-      ws_send_error(client,"SDR tuning requires owner/elmer or RX room membership");
+      ws_send_error(client,"SDR tuning requires owner/elmer or first-listener RX control of the slice room");
    } else if(!valid || !rrserver_sdr_local_tune(name,(uint32_t)hz,mode,
                                          error,sizeof(error))) {
       ws_send_error(client,"SDR tune rejected: %s",
