@@ -728,10 +728,13 @@ static void receiver_refresh_request(const rr_event_message_t *message, void *un
       return;
    }
 
-   /* A connected rrserver owns the shared catalog. Ordinary refresh requests its verified snapshot; Shift+Refresh retains the operator's explicit, direct HTTPS
-    * mirror re-download behavior. */
-   if (force || !rrclient_receiver_catalog_request(false)) {
-      receiver_directory_refresh_force(force != 0);
+   /* UI refresh is always local and side-effect-free. The periodic
+    * maintenance worker already prefers the verified rrserver catalog when
+    * available, then falls back to the persisted standalone SQLite cache.
+    * Only an explicit Force Refresh may request upstream network data. */
+   if (force) {
+      if (!rrclient_receiver_catalog_request(true))
+         receiver_directory_refresh_force(true);
    }
    receiver_snapshot_request(NULL, NULL);
 }
