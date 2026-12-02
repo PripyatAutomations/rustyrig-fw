@@ -414,7 +414,7 @@ static void main_panel_open_tool(GtkMenuItem *item,gpointer unused) {
 static void main_panels_popup(GtkButton *button,gpointer unused) {
    (void)unused;
    static const char *groups[]={
-      "Radio & Audio","Scripting","Connections","Resources","Other Panels"
+      "Radio & Audio","Scripting","Connections","Resources","Window Tools","Other Panels"
    };
    static const struct {
       const char *id,*label;
