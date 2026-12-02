@@ -2346,7 +2346,7 @@ static void local_vfo_changed(const char *event, const char *data, rrconn_t *con
  * activates the existing media.available RX subscription machinery; do not
  * open a separate audio channel from the GTK directory. */
 gboolean gtk_receiver_directory_sdr_result(const char *table,
-   const char *action,const dict *row,const char *profile) {
+   const char *action,dict *row,const char *profile) {
    if(g_strcmp0(table,"cluster-sdr-slice"))return FALSE;
    if(!g_strcmp0(action,"error")) {
       const char *reason=row?dict_get(row,"message","Slice request denied"):
