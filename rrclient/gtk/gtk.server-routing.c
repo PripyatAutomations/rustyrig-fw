@@ -4001,6 +4001,8 @@ gboolean rr_gtk_patchbay_file_dialog(gboolean save,const char *kind,
       NULL,save?GTK_FILE_CHOOSER_ACTION_SAVE:GTK_FILE_CHOOSER_ACTION_OPEN,
       "_Cancel",GTK_RESPONSE_CANCEL,
       save?"_Export":"_Import",GTK_RESPONSE_ACCEPT,NULL);
+   /* Keep the shared client/server chooser compact on large desktops. */
+   gtk_window_set_default_size(GTK_WINDOW(dialog),720,480);
    if(save) {
       gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(dialog),TRUE);
       gchar *filename=g_strdup_printf("%s.rrs",kind);
