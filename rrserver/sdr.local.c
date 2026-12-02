@@ -467,11 +467,37 @@ static void sdr_follow_frequency_wire(sdr_worker_t *slice) {
    (void)rrserver_sdr_local_tune(slice->source_name,
                                 (uint32_t)frequency,NULL,error,sizeof(error));
 }
+/* MODE_OUT is observational, just like VFO_OUT. Only AM/NFM are
+ * implemented by rrsdr: never map a transmit-mode/PPT signal into it. */
+static void sdr_follow_mode_wire(sdr_worker_t *slice) {
+   if(!slice || !slice->ready || slice->fd<0 || !rig.rigs) { return; }
+   char rig_uuid[64];
+   if(!rrserver_audio_routing_sdr_mode_source(
+      slice->source_name,rig_uuid,sizeof(rig_uuid))) { return; }
+   rr_server_rig_t *radio=rr_rig_registry_find_uuid(rig.rigs,rig_uuid);
+   rr_server_vfo_t *vfo=radio?rr_server_vfo_find_alias(radio,"A"):NULL;
+   rr_property_snapshot_t observed={0};
+   if(!vfo || !rr_vfo_property_read(vfo,RR_PROP_VFO_MODE,
+                                    &observed) || !observed.known ||
+      !observed.available || !observed.value.s) { return; }
+   const char *mode=observed.value.s;
+   if(!strcmp(mode,"FM")) { mode="NFM"; }
+   if(strcmp(mode,"AM") && strcmp(mode,"NFM")) { return; }
+   const char *effective=slice->tune_queued?slice->queued_mode:
+      slice->tune_pending?slice->pending_mode:slice->config.mode;
+   if(!strcmp(effective,mode)) { return; }
+   uint32_t frequency=slice->tune_queued?slice->queued_hz:
+      slice->tune_pending?slice->pending_hz:slice->config.tune_hz;
+   char error[128]={0};
+   (void)rrserver_sdr_local_tune(slice->source_name,frequency,mode,
+                                error,sizeof(error));
+}
 void rrserver_sdr_local_poll(void) {
    if(!initialized) { return; }
    for(unsigned i=0;i<worker_count;i++) {
       sdr_worker_t *w=&workers[i];
       sdr_follow_frequency_wire(w);
+      sdr_follow_mode_wire(w);
       if(w->pid>0) {
          int status=0;
          pid_t rc=waitpid(w->pid,&status,WNOHANG);
@@ -676,7 +702,9 @@ bool rrserver_sdr_local_tune(const char *name,uint32_t frequency,
       }
       return false;
    }
-   const char *next_mode=(mode && *mode)?mode:w->config.mode;
+   const char *next_mode=(mode && *mode)?mode:
+      w->tune_queued?w->queued_mode:
+      w->tune_pending?w->pending_mode:w->config.mode;
    if(strcmp(next_mode,"AM") && strcmp(next_mode,"NFM")) {
       if(error && error_length) {
          g_strlcpy(error,"Only AM and NFM are supported",error_length);
