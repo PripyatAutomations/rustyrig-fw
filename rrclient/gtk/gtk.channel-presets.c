@@ -118,6 +118,29 @@ static void delete_clicked(GtkButton *button,gpointer user) {
    if(rr_channel_preset_delete(group,slot)) {refresh(ui);tell(ui,"Preset deleted.");}
    else tell(ui,"Unable to delete preset.");
 }
+static void use_current_clicked(GtkButton *button,gpointer user) {
+   (void)button;
+   PresetUI *ui=user;
+   const char *room=gtk_chat_controls_room();
+   if(room && *room)
+      gtk_entry_set_text(GTK_ENTRY(ui->room),room);
+   refresh_servers(ui);
+   const char *server=rrclient_selected_server();
+   GtkTreeModel *model=gtk_combo_box_get_model(GTK_COMBO_BOX(ui->server));
+   GtkTreeIter row;
+   int index=0;
+   for(gboolean valid=gtk_tree_model_get_iter_first(model,&row);
+       valid;valid=gtk_tree_model_iter_next(model,&row),index++) {
+      gchar *name=NULL;
+      gtk_tree_model_get(model,&row,0,&name,-1);
+      if(server && !g_strcmp0(name,server))
+         gtk_combo_box_set_active(GTK_COMBO_BOX(ui->server),index);
+      g_free(name);
+   }
+   char vfo=vfo_state_get_active();
+   gtk_combo_box_set_active(GTK_COMBO_BOX(ui->vfo),vfo=='B'?1:0);
+   tell(ui,"Using current receiver controls as the target.");
+}
 static void apply_clicked(GtkButton *button,gpointer user) {
    (void)button;PresetUI *ui=user;rr_channel_preset_t p;
    if(!read_form(ui,&p)) {tell(ui,"Correct the preset fields before applying.");return;}
@@ -255,6 +278,9 @@ void gtk_channel_presets_show(void) {
    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(ui->vfo),"B");
    gtk_combo_box_set_active(GTK_COMBO_BOX(ui->vfo),0);
    gtk_box_pack_start(GTK_BOX(target),ui->vfo,FALSE,FALSE,0);
+   GtkWidget *current=gtk_button_new_with_label("Use Current Receiver");
+   g_signal_connect(current,"clicked",G_CALLBACK(use_current_clicked),ui);
+   gtk_box_pack_start(GTK_BOX(target),current,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(main),target,FALSE,FALSE,0);
    GtkWidget *buttons=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
    action(buttons,"Save",G_CALLBACK(save_clicked),ui);
