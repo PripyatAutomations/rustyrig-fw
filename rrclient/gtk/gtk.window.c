@@ -396,6 +396,7 @@ static void main_panel_open_tool(GtkMenuItem *item,gpointer unused) {
    if(!action) { return; }
    if(!strcmp(action,"new-sticky-note")) { gtk_note_new_dialog(); }
    else if(!strcmp(action,"client-help")) { gtk_help_show(); }
+   else if(!strcmp(action,"window-state")) { gtk_config_show_window_state(); }
    else if(!strcmp(action,"scripts")) { gtk_scripts_open(); }
    else if(!strcmp(action,"scripts-debugger")) { gtk_scripts_debug_open(); }
    else if(!strcmp(action,"serverpick")) { gtk_show_server_chooser(); }
