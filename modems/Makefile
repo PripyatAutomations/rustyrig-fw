@@ -198,5 +198,5 @@ ifneq ($(SSTV_TARGET),)
 endif
 
 clean:
-	rm -rf "$(BUILD_DIR)" rrmodem-psk rrmodem-olivia rrmodem-sstv
+	rm -rf "$(BUILD_DIR)" rrmodem-psk rrmodem-olivia rrmodem-sstv rrmodem-wefax
 	$(MAKE) -C ft8 clean
