@@ -388,8 +388,13 @@ static gboolean on_digit_key_press(GtkWidget *widget, GdkEventKey *event, gpoint
          c, 0
       };
 
-      // Set the digit manually
-      gtk_entry_set_text(entry, buf);
+      // Zero is a place-clearing operation, including all digits to the
+      // right; other numeric keys still replace only their own place.
+      if(digit==0) {
+         freqentry_clear_from(fe,idx);
+      } else {
+         gtk_entry_set_text(entry, buf);
+      }
 
       // Move focus to next entry
       if (idx + 1 < fe->num_digits) {
