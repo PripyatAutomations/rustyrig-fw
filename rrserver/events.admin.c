@@ -2357,6 +2357,9 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
    if(audio) {
       rr_server_rig_catalog_t rig_catalog={.client=client};
       rr_rig_registry_foreach(rig.rigs,rr_server_audio_rig_describe,&rig_catalog);
+      /* Independent receiver streams must be visible without a rig. */
+      rr_server_audio_modem_catalog_t sdr_catalog={.client=client};
+      rrserver_sdr_local_foreach(admin_sdr_pcm_describe,&sdr_catalog);
       /* Descriptors come from the executable server model. Client frontends
        * display them but do not invent capabilities or control semantics. */
       for(unsigned i=0;i<rrserver_audio_routing_port_count();i++) {
