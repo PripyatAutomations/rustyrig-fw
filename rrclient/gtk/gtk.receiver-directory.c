@@ -814,7 +814,7 @@ static gboolean directory_update_row(GtkTreeModel *model,GtkTreePath *path,
    DirectoryUpdateWalk *walk=data;
    guint index=G_MAXUINT;
    gtk_tree_model_get(model,iter,COL_INDEX,&index,-1);
-   if(index==G_MAXUINT)return FALSE;
+   if(index==G_MAXUINT || index==G_MAXUINT-1)return FALSE;
    if(index>=snapshot_count) {
       walk->valid=FALSE;
       return TRUE;
@@ -2090,6 +2090,11 @@ void gtk_receiver_directory_init(void) {
    local_vfo_token = event_on_domain_token("client.local-bridge.vfo", local_vfo_changed, NULL, "gtk");
    /* Reconcile local bridge disconnects on their lifecycle update as well. */
    directory_token = event_on_domain_token("client.receiver-directory.changed", directory_changed, NULL, "gtk");
+   /* A newly applied Explorer catalog only rebuilds our cached projection.
+    * Neither this event nor the rebuild pulls any SDR data over the network. */
+   rr_event_token_t catalog_token=event_on_domain_token(
+      "client.resources.inventory-updated",directory_changed,NULL,"gtk");
+   if(catalog_token)rr_module_token_add(catalog_token);
    show_token = event_on_domain_token("client.receiver-directory.show", show_directory, NULL, "gtk");
    failure_token = event_on_domain_token("client.receiver-directory.failed", receiver_failed, NULL, "gtk");
 }
