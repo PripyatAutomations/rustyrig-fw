@@ -1205,7 +1205,17 @@ static gboolean audio_sdr_control_link_edit(
    char *source=from_pin==4?slice->frequency_source_rig:
       slice->mode_source_rig;
    if(!enable && strcmp(source,rig->id)) { return FALSE; }
+   char previous[64];
+   g_strlcpy(previous,source,sizeof(previous));
    g_strlcpy(source,enable?rig->id:"",64);
+   /* Validate SDR VFO/control dependencies just like rig-to-rig links.
+    * A rejected graph must leave the staged editor state unchanged. */
+   char *validated=rr_audio_route_document_format(audio_document);
+   if(!validated) {
+      g_strlcpy(source,previous,64);
+      return FALSE;
+   }
+   g_free(validated);
    audio_dirty=TRUE;
    gtk_widget_queue_draw(audio_canvas);
    return TRUE;
@@ -3901,6 +3911,16 @@ static void audio_fetch(GtkButton *button,gpointer unused) {
    audio_sdr_refresh_preserve_draft=FALSE;
    const char *profile=selected();
    if(!*profile) { return; }
+   if(audio_dirty && audio_loaded && !g_strcmp0(profile,audio_profile)) {
+      rrui_confirm_spec_t prompt={
+         .title="Discard staged server routing?",
+         .summary="Refreshing reloads the live server graph and discards unapplied changes.",
+         .impact="Unsaved block positions and cable changes will be lost.",
+         .target=audio_profile,.confirmation="DISCARD",
+         .severity=RRUI_CONFIRM_PRIVILEGED
+      };
+      if(!rr_gtk_confirm_operation(NULL,&prompt)) { return; }
+   }
    if(server_marks && *audio_profile) { server_marks_save(); }
    g_strlcpy(audio_profile,profile,sizeof(audio_profile));
    server_marks_reload();
