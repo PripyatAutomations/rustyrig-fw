@@ -90,6 +90,7 @@ The dependency helper prints the installation command for your selected build pr
 | [Operator guide](doc/operator-guide.md) | Tuning, audio, rooms, SDRs and troubleshooting |
 | [Installation and packaging](doc/INSTALLING) | Package and service installation |
 | [Radio rooms](doc/rig-rooms.md) | Multiple rigs, room access, and VFO/audio behavior |
+| [Offline map and spot databases](doc/offline-map.md) | Optional dual-scale Natural Earth maps, Maidenhead grids, and decoded spots |
 | [Audio codecs](doc/media-codecs.md) | Selecting codecs and setting up audio pipelines |
 | [IRC client settings](doc/irc-client.md) | Multiple connections and proxies |
 | [Serial devices, server exports and privileges](doc/serial-interfaces.md) | Map physical UART/USB devices, grant per-device access, attach from clients, and understand mesh limitations |
