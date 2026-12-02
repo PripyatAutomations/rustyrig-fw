@@ -413,8 +413,20 @@ int main(int argc, char **argv) {
    assert(decoder_resets==1);
    modem_notify(&another,"event","ttyMODEM0","WEFAX_LINE 7 0 2 0 2 10fe",2);
    assert(decoder_events==5);
+   /* SSTV shares the subscription protocol, but uses RGB packets. A
+    * sequence gap must discard its partial chart until a fresh BEGIN. */
+   modem_notify(&another,"available","ttySSTV0",NULL,0);
+   modem_notify(&another,"subscribed","ttySSTV0",NULL,0);
+   modem_notify(&another,"event","ttySSTV0","SSTV_BEGIN 9 2 1 44 m1",1);
+   assert(decoder_events==6);
+   modem_notify(&another,"event","ttySSTV0","SSTV_LINE 9 0 2 0 2 ff000000ff00",3);
+   assert(decoder_events==6 && decoder_resets==2);
+   modem_notify(&another,"event","ttySSTV0","SSTV_BEGIN 10 2 1 44 m1",4);
+   modem_notify(&another,"event","ttySSTV0","SSTV_LINE 10 0 2 0 2 ff000000ff00",5);
+   modem_notify(&another,"event","ttySSTV0","SSTV_END 10",6);
+   assert(decoder_events==9);
    event_emit("disconnected",&another,NULL);
-   assert(decoder_resets==2);
+   assert(decoder_resets==4);
    assert(!cmd_sercom(1, list_args));
    assert(local_rows == 2 * rows_per_list && serial_lists == 1);
    assert(!cmd_sercom(2, list_args));
