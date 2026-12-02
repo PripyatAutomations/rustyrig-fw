@@ -1038,7 +1038,7 @@ static void directory_menu_command(GtkMenuItem *item, gpointer user) {
    } else if (!strcmp(command, "copy-url")) {
       copy_clicked(NULL, NULL);
    } else if (!strcmp(command, "refresh")) {
-      directory_refresh_with_wait(FALSE);
+      snapshot_request();  /* Never fetch on a context-menu view refresh. */
    } else if (g_str_has_prefix(command, "mark:")) {
       const receiver_directory_entry_t *r = selected_receiver();
 
@@ -1685,8 +1685,8 @@ static gboolean directory_finish_show(gpointer unused) {
    g_signal_connect(favorite_button, "clicked", G_CALLBACK(favorite_clicked), NULL);
    GtkWidget *import = gtk_button_new_with_label("Import JSON…");
    url_button = gtk_button_new_with_label("Copy URL");
-   refresh_button = gtk_button_new_with_label("Force Refresh");
-   gtk_widget_set_tooltip_text(refresh_button, "Force-refresh both configured SDR directory feeds; automatic checks are limited to once per provider every 24 hours");
+   refresh_button = gtk_button_new_with_label("Update Directory (Network)");
+   gtk_widget_set_tooltip_text(refresh_button, "Explicitly request fresh SDR catalog data from a connected server, or fetch an HTTPS directory without a server. Normal view refresh never uses the network.");
    gtk_box_pack_start(GTK_BOX(buttons), import, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(buttons), url_button, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(buttons), refresh_button, FALSE, FALSE, 0);
@@ -1703,7 +1703,9 @@ static gboolean directory_finish_show(gpointer unused) {
    /* Don't block the first paint on cached directory population. */
    gtk_widget_show_all(directory_page);
    gtk_notebook_set_current_page(GTK_NOTEBOOK(main_notebook), gtk_notebook_page_num(GTK_NOTEBOOK(main_notebook), directory_page));
-   directory_refresh_with_wait(FALSE);
+   /* Open from the current verified catalog / local SQLite cache. The
+    * background maintenance timer handles upstream freshness separately. */
+   snapshot_request();
    g_timeout_add(60, directory_populate_idle, NULL);
 
    /* Keep loading visible until asynchronous directory fetch completes. */
@@ -1728,9 +1730,7 @@ static void show_directory(const char *event, const char *data, rrconn_t *connec
          gtk_notebook_set_current_page(GTK_NOTEBOOK(main_notebook), index);
       }
 
-      if (download_status) {
-         directory_refresh_with_wait(FALSE);
-      }
+      snapshot_request(); /* Reopening the view is not a network request. */
 
       return;
    }
