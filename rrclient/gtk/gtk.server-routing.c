@@ -1509,7 +1509,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
    v->ids=g_new0(gchar *,MAX(v->count,1u));
    v->details=g_new0(gchar *,MAX(v->count,1u));
    v->edges=g_new0(rr_gtk_graph_edge_t,
-                   MAX(rigs*18u+modems*5u+sdrs*3u+
+                   MAX(rigs*20u+modems*5u+sdrs*3u+
                        (audio_document?audio_document->sink_edge_count:0),1u));
    static const guint topology[][2]={
       {SB_CAPTURE,SB_RX_HQ},{SB_RX_HQ,SB_RX_SRC},
@@ -1745,8 +1745,12 @@ static void server_audio_view_build(server_audio_view_t *v) {
    for(guint destination=0;destination<rigs;destination++) {
       const rr_server_audio_rig_view_t *rig=
          g_ptr_array_index(audio_rigs,destination);
-      const rr_audio_route_rig_t *saved=audio_document?
-         rr_audio_route_document_find(audio_document,rig->id):NULL;
+      const rr_audio_route_rig_t *saved=NULL;
+      for(guint j=0;audio_document && j<audio_document->rig_count;j++) {
+         if(!strcmp(audio_document->rigs[j].uuid,rig->id)) {
+            saved=&audio_document->rigs[j];break;
+         }
+      }
       if(!saved) { continue; }
       const char *const sources[2]={
          saved->frequency_source_rig,saved->mode_source_rig
