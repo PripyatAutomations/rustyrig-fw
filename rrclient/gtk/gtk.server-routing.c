@@ -2923,18 +2923,27 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
       const guint index=(guint)hit.node-device_base;
       const guint sink_count=audio_document?audio_document->sink_count:0;
       if(index>=sink_count) {
-         /* Independent SDR mixer/codec/transport internals are currently
-          * shown read-only. Never treat them as a physical sound card. */
          if(event->button==GDK_BUTTON_PRIMARY && !hit.on_port) {
             (void)rrui_patch_selection_index(audio_selected_nodes,
                MIN(v.count,G_N_ELEMENTS(audio_selected_nodes)),hit.node,
                (event->state&GDK_SHIFT_MASK)!=0,
                (event->state&GDK_CONTROL_MASK)!=0);
             gtk_widget_queue_draw(audio_canvas);
-         }
-         if(event->button==GDK_BUTTON_SECONDARY && audio_status) {
-            gtk_label_set_text(GTK_LABEL(audio_status),
-               "Independent SDR RX chain; codec/transport are per slice.");
+            if(audio_editable &&
+               !(event->state&(GDK_CONTROL_MASK|GDK_SHIFT_MASK))) {
+               audio_drag_node=(gint)hit.node;
+               audio_drag_offset_x=x-v.nodes[hit.node].x;
+               audio_drag_offset_y=y-v.nodes[hit.node].y;
+            }
+         } else if(event->button==GDK_BUTTON_PRIMARY &&
+                   hit.on_port && audio_editable) {
+            if(v.nodes[hit.node].ports[hit.port].output) {
+               audio_drag_source=(gint)hit.node;
+               audio_drag_source_pin=hit.port;
+            } else {
+               audio_drag_target=(gint)hit.node;
+               audio_drag_target_pin=hit.port;
+            }
          }
          server_audio_view_clear(&v);
          return TRUE;
@@ -2984,8 +2993,7 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
          gtk_widget_queue_draw(audio_canvas);
          if(!(event->state&(GDK_CONTROL_MASK|GDK_SHIFT_MASK)) &&
             audio_editable &&
-            !((const rr_server_audio_modem_view_t *)g_ptr_array_index(
-               audio_modems,hit.node-audio_rigs->len*SB_COUNT))->is_sdr) {
+            audio_editable) {
             audio_drag_node=(gint)hit.node;
             audio_drag_offset_x=x-v.nodes[hit.node].x;
             audio_drag_offset_y=y-v.nodes[hit.node].y;
@@ -3000,10 +3008,6 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
          if(!worker->is_sdr) {
             audio_modem_block_menu(event,
                hit.node-audio_rigs->len*SB_COUNT);
-         } else if(audio_status) {
-            gtk_label_set_text(GTK_LABEL(audio_status),
-               "SDR stream is independent of every rig; remove/configure "
-               "it from Managed RTL-SDR receivers.");
          }
       } else if(event->type==GDK_BUTTON_PRESS &&
          event->button==GDK_BUTTON_PRIMARY && hit.on_port &&
@@ -3105,13 +3109,15 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
    if(server_mark_motion(event)) { return TRUE; }
    if(audio_drag_node>=0) { audio_drag_edge_scroll(event); }
    double x=event->x/audio_zoom,y=event->y/audio_zoom;
-   if(audio_drag_node>=0 && audio_rigs) {
+   if(audio_drag_node>=0 && audio_rigs && audio_document) {
       const guint index=(guint)audio_drag_node;
       const guint rig_count=audio_rigs->len*SB_COUNT;
       const guint modem_count=audio_modems?audio_modems->len:0;
       const guint sink_base=rig_count+modem_count;
       const guint sink_count=audio_document?audio_document->sink_count:0;
-      const guint count=sink_base+sink_count;
+      server_audio_view_t graph;
+      server_audio_view_build(&graph);
+      const guint count=MIN(graph.count,AUDIO_SELECTION_CAPACITY);
       double old_x=0.,old_y=0.;
       if(index<rig_count) {
          audio_block_position(index/SB_COUNT,index%SB_COUNT,&old_x,&old_y);
@@ -3124,7 +3130,11 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
             &audio_document->sinks[index-sink_base];
          old_x=sink->x;
          old_y=sink->y;
+      } else if(index<count) {
+         old_x=graph.nodes[index].x;
+         old_y=graph.nodes[index].y;
       } else {
+         server_audio_view_clear(&graph);
          return FALSE;
       }
       rrui_patch_view_t policy={.grid=20.,.snap=audio_snap_enabled};
@@ -3133,6 +3143,7 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
          CLAMP(x-audio_drag_offset_x,0.,audio_drag_limit_x),
          CLAMP(y-audio_drag_offset_y,0.,audio_drag_limit_y),
          (event->state&GDK_SHIFT_MASK)!=0,&dx,&dy)) {
+         server_audio_view_clear(&graph);
          return FALSE;
       }
       if(dx || dy) {
@@ -3151,11 +3162,14 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
                if(!audio_modem_position(n-rig_count,&bx,&by,NULL)) {
                   continue;
                }
-            } else {
+            } else if(n-sink_base<sink_count) {
                const rr_audio_route_sink_node_t *sink=
                   &audio_document->sinks[n-sink_base];
                bx=sink->x;
                by=sink->y;
+            } else {
+               bx=graph.nodes[n].x;
+               by=graph.nodes[n].y;
             }
             before_x[n]=bx;
             before_y[n]=by;
@@ -3194,15 +3208,28 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
                modem->y=CLAMP(before_y[n]+dy,0.,audio_drag_limit_y);
                modem->placed=true;
                audio_dirty=TRUE;
-            } else {
+            } else if(n-sink_base<sink_count) {
                rr_audio_route_sink_node_t *sink=
                   &audio_document->sinks[n-sink_base];
                sink->x=CLAMP(before_x[n]+dx,0.,audio_drag_limit_x);
                sink->y=CLAMP(before_y[n]+dy,0.,audio_drag_limit_y);
                audio_dirty=TRUE;
+            } else {
+               guint modem_index=0,part=0;
+               if(!audio_sdr_node(n,&modem_index,&part)) { continue; }
+               const rr_server_audio_modem_view_t *worker=
+                  g_ptr_array_index(audio_modems,modem_index);
+               rr_audio_route_sdr_t *slice=rr_audio_route_document_sdr(
+                  audio_document,worker->name,true);
+               if(!slice) { continue; }
+               slice->x[part]=CLAMP(before_x[n]+dx,0.,audio_drag_limit_x);
+               slice->y[part]=CLAMP(before_y[n]+dy,0.,audio_drag_limit_y);
+               slice->placed[part]=true;
+               audio_dirty=TRUE;
             }
          }
       }
+      server_audio_view_clear(&graph);
    }
    if(audio_drag_source>=0 || audio_drag_target>=0 || audio_drag_node>=0) {
       audio_drag_x=x;audio_drag_y=y;
