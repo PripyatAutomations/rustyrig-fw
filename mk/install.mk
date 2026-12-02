@@ -81,7 +81,7 @@ install-dev: install-libs
 
 install-assets:
 	install -d "$(DESTDIR)$(PREFIX)/share/rustyrig/scripts/client/autoload"
-	install -m644 doc/examples/scripts/soundboard.rrs "$(DESTDIR)$(PREFIX)/share/rustyrig/scripts/client/autoload/"
+	install -m644 doc/examples/scripts/soundboard.rrs doc/examples/scripts/callsign-az.rrs "$(DESTDIR)$(PREFIX)/share/rustyrig/scripts/client/autoload/"
 	install -d "$(DESTDIR)$(UI_SCRIPT_DIR)"
 	install -m644 doc/examples/scripts/ui/*.rrs doc/examples/scripts/ui/default.theme "$(DESTDIR)$(UI_SCRIPT_DIR)/"
 	install -d "$(DESTDIR)$(CONF_DIR)/scripts/client/ui"
