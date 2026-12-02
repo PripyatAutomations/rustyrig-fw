@@ -1870,7 +1870,9 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    rrclient_room_set_active_vfo("&local-sdr", (char)('A' + slot));
    local_bridge_vfo_changed();
    char *description=receiver_directory_display(url);
-   char *status=g_strdup_printf("%s to %s [%s]",directory&&directory->last_connected?"Reconnecting":"Connecting",description,driver);
+   /* A historical last_connected timestamp is not an active retry. Each
+    * user-initiated attachment starts with Connecting. */
+   char *status=g_strdup_printf("Connecting to %s [%s]",description,driver);
    g_free(description);
    event_emit("client.receiver-directory.connection", NULL, status);
    ui_print("&local-sdr", "%s", status);
