@@ -1065,9 +1065,9 @@ Floating-panel content now inherits the desktop GTK font DPI rather than
 forcing a literal 13px font. Per-panel zoom applies as a relative `em`
 multiplier and the control minimum sizes follow the inherited font. The
 compact room VFO and emergency-stop controls likewise use relative font
-sizes. AF/RF spectrum Cairo axes and recording waveform text use the shared
-global geometry scale, because Cairo does not automatically honor GTK font
-DPI. Custom graph canvases have their own separate world-space zoom and
+sizes. AF/RF spectrum Cairo text and recording waveform labels use the shared
+global font scale; spectrum axis height also accounts for widget scaling,
+because Cairo does not automatically honor GTK font DPI. Custom graph canvases have their own separate world-space zoom and
 should not apply desktop DPI twice to patchbay block coordinates. The
 `ui.gtk.zoom`, `ui.gtk.widget-scale`, `ui.gtk.font-scale`, and floating-panel
 zoom settings remain user-adjustable for dense and high-resolution layouts.
