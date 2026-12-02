@@ -25,7 +25,8 @@ dockable RustyRig floating panel.
 - **Export JSON** writes the same `groups → numbered slots` JSON structure
   used by `config/radio.channels.json`. The server format's bandwidth is
   retained as a decimal string; optional `notes` is supported.
-- To tune a receiver, choose the connected **Server**, enter/select its
+- To tune a receiver, use **Use Current Receiver** to copy the selected
+  room/server/VFO, or choose the connected **Server** and enter its
   control **Room** (e.g. `#example-rig0` or `#sdr-...`), choose VFO A/B,
   and press **Apply to receiver**. A local SDR uses `&local-sdr` and
   doesn't need a server. Nothing is transmitted: tuning requests must
