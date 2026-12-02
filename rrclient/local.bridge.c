@@ -1256,6 +1256,10 @@ static void bridge_stop(bridge_instance *b) {
    }
    local_room_refresh();
    bridge_publish_ui();
+   /* A dead child can disappear without a user-initiated disconnect.
+    * Invalidate GTK's directory snapshot for both that and normal teardown. */
+   event_emit("client.receiver-directory.connection",NULL,
+              "Local SDR bridge disconnected.");
 }
 
 void rrclient_local_bridge_disconnect_url(const char *url) {
