@@ -172,7 +172,7 @@ static gboolean draw_wave(GtkWidget *widget, cairo_t *cr, gpointer unused) {
       cairo_stroke(cr);
       cairo_set_source_rgba(cr, ink.red, ink.green, ink.blue, 0.8);
       cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-      cairo_set_font_size(cr, 11*CLAMP(gtk_ui_geometry_scale(),.75,3.));
+      cairo_set_font_size(cr, 11*CLAMP(gtk_ui_font_scale(),.75,3.));
       cairo_move_to(cr, 8, channel ? h * 0.58 : 15);
       cairo_show_text(cr, channel ? "R" : "L");
    }
@@ -190,7 +190,7 @@ static gboolean draw_wave(GtkWidget *widget, cairo_t *cr, gpointer unused) {
    } else {
       cairo_set_source_rgba(cr, ink.red, ink.green, ink.blue, 0.8);
       cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
-      cairo_set_font_size(cr, 12*CLAMP(gtk_ui_geometry_scale(),.75,3.));
+      cairo_set_font_size(cr, 12*CLAMP(gtk_ui_font_scale(),.75,3.));
       cairo_move_to(cr, 14, h * 0.5);
       cairo_show_text(cr, "Analyzing stereo waveform…");
    }
