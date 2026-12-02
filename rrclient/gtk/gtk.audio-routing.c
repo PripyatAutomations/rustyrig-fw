@@ -389,14 +389,15 @@ static void routing_marks_toolbar(GtkFlowBox *flow) {
       "Select", "Pencil", "Divider", "Box", "Note", "Section", "Eraser"
    };
    static const char *symbols[] = {
-      "↖", "✎", "─", "□", "T", "▣", "⌫"
+      "↖ Select", "✎ Pencil", "─ Divider", "□ Box",
+      "T Note", "▣ Section", "⌫ Eraser"
    };
    GSList *group = NULL;
 
    for (int i = 0 ; i < 7 ; i++) {
       GtkWidget *button = gtk_radio_button_new_with_label(group, symbols[i]);
       gtk_widget_set_tooltip_text(button, names[i]);
-      gtk_widget_set_size_request(button, 28, 28);
+      gtk_widget_set_size_request(button, -1, 28);
       group = gtk_radio_button_get_group(GTK_RADIO_BUTTON(button));
       g_object_set_data(G_OBJECT(button), "mark-tool", GINT_TO_POINTER(i));
       g_signal_connect(button, "toggled", G_CALLBACK(routing_marks_tool_toggled), NULL);
@@ -10976,7 +10977,6 @@ void gtk_audio_graph_present(void) {
       gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(tools), 1);
       gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(tools), 2);
       gtk_widget_set_hexpand(tools, TRUE);
-      routing_marks_toolbar(GTK_FLOW_BOX(tools));
       char *annotations_visible=rrclient_database_setting_get(
          "audio.graph.annotation-tools-visible");
       routing_annotation_tools_visible=!annotations_visible ||
@@ -11107,6 +11107,10 @@ void gtk_audio_graph_present(void) {
       g_signal_connect(refresh_button,"clicked",
          G_CALLBACK(routing_refresh_clicked),NULL);
       gtk_flow_box_insert(GTK_FLOW_BOX(tools),refresh_button,-1);
+      /* The actions stay at the front of the same wrapping toolbar.
+       * Annotation buttons follow with icon AND caption; hiding drawing
+       * tools never hides Add/Refresh/Settings/Auto. */
+      routing_marks_toolbar(GTK_FLOW_BOX(tools));
       gtk_box_pack_start(GTK_BOX(routing_page), profiles, FALSE, FALSE, 0);
       gtk_box_pack_start(GTK_BOX(routing_page), tools, FALSE, FALSE, 0);
       gtk_widget_add_events(tools,GDK_BUTTON_PRESS_MASK);
