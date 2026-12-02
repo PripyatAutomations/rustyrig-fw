@@ -2,7 +2,9 @@
 #ifndef RRCLIENT_GTK_MAP_H
 #define RRCLIENT_GTK_MAP_H
 #include <gtk/gtk.h>
-/* Add an independently scrollable offline map with decoder spots. */
-void rr_gtk_map_add_page(GtkNotebook *book);
+/* The decoded-spot listener is active independently of map visibility. */
+void rr_gtk_map_init(void);
+/* Open the offline map in a dockable floating panel, never a Terminal tab. */
+void rr_gtk_map_show(void);
 void rr_gtk_map_shutdown(void);
 #endif
