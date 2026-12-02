@@ -1872,6 +1872,15 @@ static void rrserver_sdr_request(const char *event,const void *data,
    if(io->handled || strcmp(dict_get(io->message,"msg.type",""),"sdr")) {
       return;
    }
+   /* Do not consume a request destined for a linked hardware owner,
+    * regardless of event listener registration order. */
+   const char *owner=dict_get(io->message,"sdr.owner","");
+   const char *room=dict_get(io->message,"sdr.room","");
+   if(*owner && !rr_relay_local_owner(owner))return;
+   if(!*owner && *room) {
+      struct catalog *catalog=rr_relay_room_catalog(room);
+      if(catalog && !rr_relay_local_owner(catalog->owner))return;
+   }
    const char *action=dict_get(io->message,"sdr.cmd","");
    if(strcmp(action,"devices-list") && strcmp(action,"devices-rescan") &&
       strcmp(action,"config-list") && strcmp(action,"configure") &&
