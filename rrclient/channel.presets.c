@@ -184,7 +184,8 @@ bool rr_channel_preset_apply_profile(const rr_channel_preset_t *p,
                                     const char *profile,
                                     const char *room,const char *vfo) {
    if(!rr_channel_preset_valid(p) || !room || !*room)return false;
-   const char *target_vfo=(vfo && (*vfo=='A'||*vfo=='B'))?vfo:"A";
+   if(vfo && *vfo && (vfo[1] || (vfo[0]!='A' && vfo[0]!='B')))return false;
+   const char *target_vfo=vfo && *vfo?vfo:"A";
    /* No transmitter control: power is intentionally not applied. */
    if(!g_ascii_strcasecmp(room,"&local-sdr")) {
       bool ok=rrclient_local_bridge_request_tune(RR_LOCAL_TUNE_FREQUENCY,
@@ -264,7 +265,7 @@ bool rr_channel_preset_request_apply(const rr_channel_preset_t *preset,
    if(!rr_channel_preset_valid(preset) || !room || !*room ||
       strlen(room)>=sizeof(((ChannelApplyRequest *)0)->room) ||
       (profile && strlen(profile)>=sizeof(((ChannelApplyRequest *)0)->profile)) ||
-      (vfo && strlen(vfo)>=sizeof(((ChannelApplyRequest *)0)->vfo)))
+      (vfo && (*vfo && (vfo[1] || (vfo[0]!='A' && vfo[0]!='B')))))
       return false;
    ChannelApplyRequest req={.preset=*preset};
    g_strlcpy(req.room,room,sizeof(req.room));
