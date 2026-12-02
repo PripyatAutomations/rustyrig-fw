@@ -2,6 +2,7 @@
 /* Offline plate-carree world map. Geometry comes from optional Natural Earth
  * SpatiaLite packages; the geographic graticule works without map data. */
 #include "gtk.map.h"
+#include "gtk.floating-panel.h"
 #include <rrclient/map.store.h>
 #include <rrclient/local.modem.h>
 #include <librustyaxe/event-bus.h>
@@ -14,6 +15,8 @@
 
 typedef struct {
    GtkWidget *page,*canvas;
+   RRFloatPanel *panel;
+   gboolean initialized;
    rr_map_store_t store;
    sqlite3 *data[2];
    gboolean enabled[2],grid;
@@ -326,13 +329,32 @@ static void open_dataset(MapView *v,unsigned i) {
    }
    g_free(path);
 }
-void rr_gtk_map_add_page(GtkNotebook *book) {
+void rr_gtk_map_init(void) {
    MapView *v=&map_view;
-   if(v->page)return;
+   if(v->initialized)return;
+   v->initialized=TRUE;
    v->enabled[0]=v->enabled[1]=v->grid=TRUE;
    v->zoom=1.;
    rr_map_store_open(&v->store,NULL);
    open_dataset(v,0);open_dataset(v,1);
+   v->token=event_on_message_domain_token(RR_LOCAL_MODEM_DECODE,decoded,NULL,"gtk");
+}
+void rr_gtk_map_show(void) {
+   MapView *v=&map_view;
+   rr_gtk_map_init();
+   if(v->panel) {
+      rr_floating_panel_present(v->panel);
+      return;
+   }
+   extern GtkWidget *main_window,*main_notebook;
+   GtkWidget *root=main_window && GTK_IS_BIN(main_window)?
+      gtk_bin_get_child(GTK_BIN(main_window)):NULL;
+   if(!GTK_IS_OVERLAY(root)||!GTK_IS_NOTEBOOK(main_notebook))return;
+   v->panel=rr_floating_panel_new(GTK_OVERLAY(root),
+      GTK_NOTEBOOK(main_notebook),"offline-map","Map / Decoder Spots");
+   if(!v->panel)return;
+   rr_floating_panel_set_default_dimensions(v->panel,900,560);
+   rr_floating_panel_cap_restored_size(v->panel,85);
    v->page=gtk_box_new(GTK_ORIENTATION_VERTICAL,2);
    GtkWidget *options=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
    const char *labels[]={"110m basemap","50m detail","Maidenhead grid"};
@@ -360,14 +382,13 @@ void rr_gtk_map_add_page(GtkNotebook *book) {
    g_signal_connect(v->canvas,"button-release-event",G_CALLBACK(release),NULL);
    g_signal_connect(v->canvas,"motion-notify-event",G_CALLBACK(motion),NULL);
    gtk_box_pack_start(GTK_BOX(v->page),v->canvas,TRUE,TRUE,0);
-   gtk_notebook_append_page(book,v->page,gtk_label_new("Map"));
-   gtk_widget_show_all(v->page);
-   v->token=event_on_message_domain_token(RR_LOCAL_MODEM_DECODE,decoded,NULL,"gtk");
+   gtk_box_pack_start(GTK_BOX(rr_floating_panel_body(v->panel)),v->page,TRUE,TRUE,0);
+   rr_floating_panel_present(v->panel);
 }
 void rr_gtk_map_shutdown(void) {
    MapView *v=&map_view;
    if(v->token)event_off_token(v->token);
-   if(v->page)gtk_widget_destroy(v->page);
+   if(v->panel)rr_floating_panel_destroy(v->panel);
    for(unsigned i=0;i<2;i++)if(v->data[i])sqlite3_close(v->data[i]);
    rr_map_store_close(&v->store);
    memset(v,0,sizeof(*v));
