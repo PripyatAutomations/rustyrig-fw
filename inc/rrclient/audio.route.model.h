@@ -126,6 +126,8 @@ typedef struct {
    bool edges[3]; /* source→mix, mix→codec, codec→transport */
    double x[RR_AUDIO_ROUTE_SDR_BLOCKS],y[RR_AUDIO_ROUTE_SDR_BLOCKS];
    bool placed[RR_AUDIO_ROUTE_SDR_BLOCKS];
+   /* Explicit RX-only VFO_OUT -> FREQ_IN connection; never grants PTT. */
+   char frequency_source_rig[64];
 } rr_audio_route_sdr_t;
 typedef struct {
    rr_audio_route_state_t defaults;
