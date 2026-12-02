@@ -36,8 +36,9 @@ static int mkdir_tree(const char *path) {
       *p=0;
       if(mkdir(copy,0700)<0 && errno!=EEXIST)return -1;
       struct stat st;
-      if(lstat(copy,&st)<0 || !S_ISDIR(st.st_mode) ||
-         st.st_uid!=geteuid() || (st.st_mode&022))return -1;
+      /* Ancestors such as / and /home may belong to root. Reject
+       * symlinks, but check ownership only on our final output folder. */
+      if(lstat(copy,&st)<0 || !S_ISDIR(st.st_mode))return -1;
       *p=c;
       if(!c)break;
    }
