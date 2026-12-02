@@ -6,6 +6,8 @@
 #include <stdbool.h>
 #include <librustyaxe/event-bus.h>
 #define RR_LOCAL_MODEM_MAX 8
+#define RR_REMOTE_MODEM_SLOTS 32
+#define RR_LOCAL_MODEM_REMOTE_RESET "client.modem.decoder.remote-reset"
 #define RR_LOCAL_MODEM_STREAMS 48
 #define RR_LOCAL_MODEM_TEXT 2048
 #define RR_LOCAL_MODEM_REQUEST "client.modem.decoder.request"
