@@ -1451,6 +1451,57 @@ static void admin_sdr_tune(rrconn_t *client,dict *request) {
    g_free(name);g_free(frequency);g_free(mode);
    g_key_file_unref(file);
 }
+typedef struct {
+   rrconn_t *creator;
+   char name[32],room[32];
+   gint64 created_at;
+} RequestedSdrSlice;
+static GHashTable *requested_sdr_slices;
+static gboolean requested_sdr_has_listener(const char *room,
+   const rrconn_t *leaving) {
+   for(rrconn_t *c=http_client_list;c;c=c->next) {
+      if(c!=leaving && c->is_ws && c->authenticated &&
+         ws_client_in_room(c,room))return TRUE;
+   }
+   return FALSE;
+}
+static void requested_sdr_sweep(const char *room,const rrconn_t *leaving,
+   gboolean timed_out) {
+   if(!requested_sdr_slices)return;
+   GHashTableIter iter;
+   gpointer key,value;
+   g_hash_table_iter_init(&iter,requested_sdr_slices);
+   while(g_hash_table_iter_next(&iter,&key,&value)) {
+      RequestedSdrSlice *lease=value;
+      if(room && strcmp(room,lease->room))continue;
+      if(!room && !timed_out && lease->creator!=leaving)continue;
+      if(timed_out && g_get_monotonic_time()-lease->created_at<
+         120*G_USEC_PER_SEC)continue;
+      if(requested_sdr_has_listener(lease->room,leaving))continue;
+      /* Each requested slice is independent, so deleting it cannot
+       * retune the physical center shared by other active slices. */
+      if(rrserver_sdr_local_remove(lease->name)) {
+         Log(LOG_INFO,"sdr.local","Released unused requested slice %s",
+            lease->name);
+         g_hash_table_iter_remove(&iter);
+      }
+   }
+}
+static void requested_sdr_room_part(const char *event,const char *room,
+   rrconn_t *client,void *user) {
+   (void)event;(void)user;
+   if(room)requested_sdr_sweep(room,client,FALSE);
+}
+static void requested_sdr_closed(const char *event,const char *data,
+   rrconn_t *client,void *user) {
+   (void)event;(void)data;(void)user;
+   requested_sdr_sweep(NULL,client,FALSE);
+}
+static void requested_sdr_poll(const char *event,const char *data,
+   rrconn_t *client,void *user) {
+   (void)event;(void)data;(void)client;(void)user;
+   requested_sdr_sweep(NULL,NULL,TRUE);
+}
 typedef struct {const char *serial;char slice[64];} SdrReuseRequest;
 static bool admin_sdr_find_slice(const struct rr_server_sdr_config *c,
    bool online,bool connected,void *user) {
@@ -1511,6 +1562,17 @@ static void admin_sdr_request_slice(rrconn_t *client,dict *request) {
             dict_add(reply,"created",reuse?"false":"true");
             rrserver_sdr_send(client,"cluster-sdr-slice","allocated",reply);
             dict_free(reply);
+         }
+         if(!reuse) {
+            if(!requested_sdr_slices)
+               requested_sdr_slices=g_hash_table_new_full(
+                  g_str_hash,g_str_equal,g_free,g_free);
+            RequestedSdrSlice *lease=g_new0(RequestedSdrSlice,1);
+            lease->creator=client;
+            lease->created_at=g_get_monotonic_time();
+            g_strlcpy(lease->name,slice,sizeof(lease->name));
+            g_strlcpy(lease->room,room,sizeof(lease->room));
+            g_hash_table_replace(requested_sdr_slices,g_strdup(slice),lease);
          }
          db_add_audit_event(masterdb,client->chatname,
             "sdr.slice.request",slice);
@@ -3298,5 +3360,8 @@ void rrserver_events_admin_register(void) {
    event_on("admin.cmd", rrserver_handle_admin_cmd, NULL);
 #ifdef USE_SQLITE
    event_on_binary(RR_SERVER_ROUTE_EVENT,rrserver_sdr_request,NULL);
+   event_on("room.part",requested_sdr_room_part,NULL);
+   event_on("protocol.session.closed",requested_sdr_closed,NULL);
+   event_on("server.poll",requested_sdr_poll,NULL);
 #endif
 }
