@@ -2563,6 +2563,10 @@ static void window_editor_toggle(GtkCellRendererToggle *cell,char *path,
    int col=GPOINTER_TO_INT(g_object_get_data(G_OBJECT(cell),"rr-col"));
    gboolean checked=FALSE;
    gtk_tree_model_get(GTK_TREE_MODEL(ui->store),&iter,col,&checked,-1);
+   /* Snapshot original values before repainting the row: first-time
+    * flag edits otherwise initialize staged state with the toggled value. */
+   rrclient_window_state_t *state=col==WC_DELETE?NULL:
+      window_editor_edit(ui,id,&iter);
    gtk_list_store_set(ui->store,&iter,col,!checked,-1);
    if(col==WC_DELETE) {
       if(checked)g_hash_table_remove(ui->delete_ids,id);
