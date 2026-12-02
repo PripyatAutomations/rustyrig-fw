@@ -2824,6 +2824,82 @@ static void audio_marquee_end(void) {
    audio_marquee_active=FALSE;
    gtk_widget_queue_draw(audio_canvas);
 }
+/* Right-click actions edit the same revisioned SDR cable state as
+ * dragging, never a UI-only copy of the graph. */
+static gboolean audio_sdr_from_node(guint node,guint *modem_index,
+                                   guint *part) {
+   const guint fixed=(audio_rigs?audio_rigs->len:0)*SB_COUNT;
+   const guint count=audio_modems?audio_modems->len:0;
+   if(node>=fixed && node<fixed+count) {
+      const rr_server_audio_modem_view_t *worker=
+         g_ptr_array_index(audio_modems,node-fixed);
+      if(worker->is_sdr) {
+         if(modem_index) { *modem_index=node-fixed; }
+         if(part) { *part=0; }
+         return TRUE;
+      }
+   }
+   return audio_sdr_node(node,modem_index,part);
+}
+static void audio_sdr_menu_action(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   guint node=GPOINTER_TO_UINT(g_object_get_data(
+      G_OBJECT(item),"sdr-node"));
+   guint operation=GPOINTER_TO_UINT(g_object_get_data(
+      G_OBJECT(item),"sdr-action"));
+   guint modem_index=0,part=0;
+   if(!audio_editable || !audio_document ||
+      !audio_sdr_from_node(node,&modem_index,&part)) { return; }
+   const rr_server_audio_modem_view_t *worker=
+      g_ptr_array_index(audio_modems,modem_index);
+   rr_audio_route_sdr_t *slice=rr_audio_route_document_sdr(
+      audio_document,worker->name,true);
+   if(!slice) { return; }
+   if(operation==0) {
+      slice->placed[part]=false;
+   } else if(operation>=1 && operation<=3) {
+      const guint edge=operation-1;
+      slice->edges[edge]=!slice->edges[edge];
+   } else { return; }
+   audio_dirty=TRUE;
+   audio_size_canvas();
+}
+static void audio_sdr_block_menu(GdkEventButton *event,guint node) {
+   guint modem_index=0,part=0;
+   if(!audio_editable ||
+      !audio_sdr_from_node(node,&modem_index,&part)) { return; }
+   const rr_server_audio_modem_view_t *worker=
+      g_ptr_array_index(audio_modems,modem_index);
+   GtkWidget *menu=gtk_menu_new();
+   GtkWidget *reset=gtk_menu_item_new_with_label("Reset block position");
+   g_object_set_data(G_OBJECT(reset),"sdr-node",GUINT_TO_POINTER(node));
+   g_object_set_data(G_OBJECT(reset),"sdr-action",GUINT_TO_POINTER(0));
+   g_signal_connect(reset,"activate",
+                    G_CALLBACK(audio_sdr_menu_action),NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),reset);
+   static const char *const cable_names[]={
+      "Slice → RX mixer","RX mixer → codec","Codec → RX transport"
+   };
+   for(guint edge=0;edge<3;edge++) {
+      gboolean connected=rr_audio_route_document_sdr_edge(
+         audio_document,worker->name,edge);
+      gchar *label=g_strdup_printf("%s %s",
+         connected?"Disconnect":"Connect",cable_names[edge]);
+      GtkWidget *option=gtk_menu_item_new_with_label(label);
+      g_free(label);
+      g_object_set_data(G_OBJECT(option),"sdr-node",
+                        GUINT_TO_POINTER(node));
+      g_object_set_data(G_OBJECT(option),"sdr-action",
+                        GUINT_TO_POINTER(edge+1));
+      g_signal_connect(option,"activate",
+                       G_CALLBACK(audio_sdr_menu_action),NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),option);
+   }
+   g_signal_connect_swapped(menu,"selection-done",
+                            G_CALLBACK(gtk_widget_destroy),menu);
+   gtk_widget_show_all(menu);
+   gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
+}
 static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
                                     gpointer user) {
    (void)user;
@@ -2944,6 +3020,9 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
                audio_drag_offset_x=x-v.nodes[hit.node].x;
                audio_drag_offset_y=y-v.nodes[hit.node].y;
             }
+         } else if(event->button==GDK_BUTTON_SECONDARY &&
+                   !hit.on_port) {
+            audio_sdr_block_menu(event,hit.node);
          } else if(event->button==GDK_BUTTON_PRIMARY &&
                    hit.on_port && audio_editable) {
             if(v.nodes[hit.node].ports[hit.port].output) {
@@ -3017,6 +3096,8 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
          if(!worker->is_sdr) {
             audio_modem_block_menu(event,
                hit.node-audio_rigs->len*SB_COUNT);
+         } else {
+            audio_sdr_block_menu(event,hit.node);
          }
       } else if(event->type==GDK_BUTTON_PRESS &&
          event->button==GDK_BUTTON_PRIMARY && hit.on_port &&
