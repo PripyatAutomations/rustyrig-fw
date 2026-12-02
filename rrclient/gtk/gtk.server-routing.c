@@ -36,6 +36,8 @@ static void audio_sdr_refresh_graph(void);
 static double audio_zoom=1.;
 static RRMarks *server_marks;
 static GtkWidget *server_annotation_tools;
+/* Only drawing widgets are hidden; graph actions share the wrapping row. */
+static GPtrArray *server_annotation_items;
 static gboolean server_annotations_visible=TRUE;
 /* Must precede the annotation persistence helpers. */
 static char audio_profile[128];
@@ -71,10 +73,13 @@ static void server_marks_changed(gpointer unused) {
 }
 static void server_annotations_set_visible(gboolean visible) {
    server_annotations_visible=visible;
-   if(server_annotation_tools) {
-      gtk_widget_set_no_show_all(server_annotation_tools,!visible);
-      if(visible) { gtk_widget_show(server_annotation_tools); }
-      else { gtk_widget_hide(server_annotation_tools); }
+   if(server_annotation_items) {
+      for(guint i=0;i<server_annotation_items->len;i++) {
+         GtkWidget *child=g_ptr_array_index(server_annotation_items,i);
+         gtk_widget_set_no_show_all(child,!visible);
+         if(visible)gtk_widget_show(child);
+         else gtk_widget_hide(child);
+      }
    }
    if(!visible && server_marks) {
       rr_marks_release(server_marks);
@@ -4712,22 +4717,33 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_widget_set_tooltip_text(advanced,"Stored server control graph (not yet executing)");
    gtk_widget_set_sensitive(audio_save_button,FALSE);
    gtk_box_pack_start(GTK_BOX(toolbar),server_entry,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(toolbar),auto_button,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(toolbar),settings,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(toolbar),refresh,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(toolbar),add_button,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(toolbar),scan_sdr,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(toolbar),status_sdr,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(toolbar),export_graph,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(toolbar),import_graph,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(toolbar),audio_save_button,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(toolbar),advanced,FALSE,FALSE,0);
+   /* Keep the server picker on its own compact row. Other actions and
+    * drawing tools share one wrapping toolbar for half-width layouts. */
    gtk_widget_add_events(toolbar,GDK_BUTTON_PRESS_MASK);
    g_signal_connect(toolbar,"button-press-event",
       G_CALLBACK(server_toolbar_menu),NULL);
    gtk_box_pack_start(GTK_BOX(page),toolbar,FALSE,FALSE,0);
-   server_annotation_tools=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,3);
-   const char *labels[]={"Select","Pencil","Divider","Box","Note","Section","Eraser"};
+   server_annotation_tools=gtk_flow_box_new();
+   gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(server_annotation_tools),
+                                   GTK_SELECTION_NONE);
+   gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(server_annotation_tools),1);
+   gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(server_annotation_tools),30);
+   gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(server_annotation_tools),2);
+   gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(server_annotation_tools),3);
+   gtk_widget_set_hexpand(server_annotation_tools,TRUE);
+   if(!server_annotation_items)server_annotation_items=g_ptr_array_new();
+   GtkWidget *graph_actions[]={
+      auto_button,settings,add_button,refresh,scan_sdr,status_sdr,
+      export_graph,import_graph,audio_save_button,advanced
+   };
+   for(guint i=0;i<G_N_ELEMENTS(graph_actions);i++) {
+      gtk_flow_box_insert(GTK_FLOW_BOX(server_annotation_tools),
+                          graph_actions[i],-1);
+   }
+   const char *labels[]={
+      "↖ Select","✎ Pencil","─ Divider","□ Box","T Note",
+      "▣ Section","⌫ Eraser"
+   };
    GSList *annotation_group=NULL;
    for(guint i=0;i<G_N_ELEMENTS(labels);i++) {
       GtkWidget *choice=gtk_radio_button_new_with_label(annotation_group,
@@ -4736,28 +4752,30 @@ GtkWidget *gtk_server_routing_page(void) {
       g_object_set_data(G_OBJECT(choice),"mark-tool",GINT_TO_POINTER(i));
       g_signal_connect(choice,"toggled",
          G_CALLBACK(server_mark_tool_changed),NULL);
-      gtk_box_pack_start(GTK_BOX(server_annotation_tools),
-         choice,FALSE,FALSE,0);
+      gtk_flow_box_insert(GTK_FLOW_BOX(server_annotation_tools),choice,-1);
+      g_ptr_array_add(server_annotation_items,gtk_widget_get_parent(choice));
       if(!i) { gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(choice),TRUE); }
    }
    GtkWidget *mark_color=gtk_color_button_new_with_rgba(
       &server_marks->default_color);
    g_signal_connect(mark_color,"color-set",
       G_CALLBACK(server_mark_color_changed),NULL);
-   gtk_box_pack_start(GTK_BOX(server_annotation_tools),
-      mark_color,FALSE,FALSE,0);
+   gtk_flow_box_insert(GTK_FLOW_BOX(server_annotation_tools),mark_color,-1);
+   g_ptr_array_add(server_annotation_items,gtk_widget_get_parent(mark_color));
    GtkWidget *mark_width=gtk_spin_button_new_with_range(.5,30.,.5);
    gtk_spin_button_set_value(GTK_SPIN_BUTTON(mark_width),
       server_marks->default_width);
    g_signal_connect(mark_width,"value-changed",
       G_CALLBACK(server_mark_width_changed),NULL);
-   gtk_box_pack_start(GTK_BOX(server_annotation_tools),
-      mark_width,FALSE,FALSE,0);
+   gtk_flow_box_insert(GTK_FLOW_BOX(server_annotation_tools),mark_width,-1);
+   g_ptr_array_add(server_annotation_items,gtk_widget_get_parent(mark_width));
    gtk_box_pack_start(GTK_BOX(page),server_annotation_tools,FALSE,FALSE,0);
-   gtk_widget_set_no_show_all(server_annotation_tools,
-      !server_annotations_visible);
    if(!server_annotations_visible) {
-      gtk_widget_hide(server_annotation_tools);
+      for(guint i=0;i<server_annotation_items->len;i++) {
+         GtkWidget *child=g_ptr_array_index(server_annotation_items,i);
+         gtk_widget_set_no_show_all(child,TRUE);
+         gtk_widget_hide(child);
+      }
    }
 
    GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
