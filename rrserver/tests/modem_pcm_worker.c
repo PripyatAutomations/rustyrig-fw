@@ -29,6 +29,11 @@ int main(void) {
       if(n<0 && errno==EINTR) { continue; }
       if(n<=0) { break; }
       if(send_all(5,data,(size_t)n)) { return 1; }
+      /* Two independent serial packets form one decoder record. */
+      static const char first[]="WEFAX_BEGIN 1 2";
+      static const char rest[]=" 1 576 120\nWEFAX_LINE 1 0 2 0 2 10fe\nWEFAX_END 1\n";
+      if(send_all(1,first,sizeof(first)-1)) { return 1; }
+      if(send_all(1,rest,sizeof(rest)-1)) { return 1; }
    }
    return 0;
 }
