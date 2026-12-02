@@ -447,6 +447,23 @@ static bool region_code(const char *country, const char *piece) {
    return known;
 }
 
+/* Region grouping is deliberately conservative: only verified subdivision
+ * codes in comma-delimited catalog locations are trusted. The basemap's
+ * populated places are not an authoritative point-to-state resolver. */
+static char *directory_region(const char *country,const char *location) {
+   if(!location || !*location)return NULL;
+   char **parts=g_strsplit(location,",",-1);
+   char *region=NULL;
+   for(guint i=1;parts[i];i++) {
+      char *token=g_strstrip(parts[i]);
+      if(region_code(country,token)) {
+         region=g_ascii_strup(token,-1);
+         break;
+      }
+   }
+   g_strfreev(parts);
+   return region;
+}
 static char *regional_sort_key(const char *country, const char *location) {
    char **parts = g_strsplit(location ? location : "", ",", -1);
    guint n = g_strv_length(parts);
@@ -1074,6 +1091,7 @@ static void populate(void) {
    directory_connection_layout = g_new0(guint8,count);
    directory_connection_layout_count=count;
    GHashTable *groups = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+   GHashTable *subdivisions = g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
    GHashTable *continents = g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
    GtkTreeIter connected_group, favorite_group, cluster_group;
    gtk_tree_store_append(directory_store, &connected_group, NULL);
@@ -1123,6 +1141,21 @@ static void populate(void) {
             g_hash_table_insert(groups,group_key,parent);
          } else g_free(group_key);
       }
+      char *region=directory_region(country,r->location);
+      if(region && !direct_unknown) {
+         char *key=g_strdup_printf("%s\\x1f%s\\x1f%s",continent,country,region);
+         GtkTreeIter *sub=g_hash_table_lookup(subdivisions,key);
+         if(!sub) {
+            sub=g_new0(GtkTreeIter,1);
+            gtk_tree_store_append(directory_store,sub,parent);
+            gtk_tree_store_set(directory_store,sub,COL_INDEX,G_MAXUINT,
+               COL_LOCATION,region,COL_COUNTRY,country,COL_CONTINENT,continent,
+               COL_GROUP,"6",-1);
+            g_hash_table_insert(subdivisions,key,sub);
+         } else g_free(key);
+         parent=sub;
+      }
+      g_free(region);
       bool local = directory_connected_local(r->url);
       bool remote = directory_connected_remote(r->url);
       bool pending = directory_pending_local(r->url);
@@ -1154,6 +1187,7 @@ static void populate(void) {
    }
 
    g_hash_table_destroy(groups);
+   g_hash_table_destroy(subdivisions);
    g_hash_table_destroy(continents);
    /* Restore special groups and any explicitly expanded continents/countries.
     * Opening the directory does not expand geographic groups automatically. */
