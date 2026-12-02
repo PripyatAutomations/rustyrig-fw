@@ -12,6 +12,7 @@
 #include <librustyaxe/core.h>
 #include <librrprotocol/rrprotocol.h>
 #include <rrclient/sercom.h>
+#include <rrclient/local.modem.h>
 #include <rrclient/objects.h>
 #include <rrclient/vfo.h>
 
@@ -35,6 +36,37 @@ static char sent_room[128], sent_vfo[8];
 static long sent_freq;
 static unsigned sends, gps_inputs, serial_lists, local_rows;
 static bool serial_send_ok = true;
+static unsigned modem_lists, modem_subscribes, decoder_events, decoder_resets;
+static unsigned decoder_slot;
+static void decoded_remote(const rr_event_message_t *message,void *unused) {
+   (void)unused;
+   assert(message && message->payload &&
+          message->length==sizeof(rr_local_modem_decode_t));
+   const rr_local_modem_decode_t *d=message->payload;
+   assert(d->slot>RR_LOCAL_MODEM_MAX && d->slot<=RR_LOCAL_MODEM_MAX+RR_REMOTE_MODEM_SLOTS);
+   decoder_slot=d->slot;
+   decoder_events++;
+}
+static void reset_remote(const rr_event_message_t *message,void *unused) {
+   (void)unused;
+   assert(message && message->payload && message->length==sizeof(unsigned));
+   assert(*(const unsigned *)message->payload>RR_LOCAL_MODEM_MAX);
+   decoder_resets++;
+}
+static void modem_notify(rrconn_t *conn,const char *cmd,const char *port,
+                         const char *line,unsigned seq) {
+   dict *d=dict_new();
+   assert(d);
+   dict_add(d,"msg.type","modem");
+   dict_add(d,"modem.cmd",cmd);
+   dict_add(d,"modem.port",port);
+   dict_add(d,"modem.engine","wefax");
+   if(line) dict_add(d,"modem.line",line);
+   if(seq) dict_add_uint(d,"modem.seq",seq);
+   event_emit_dict("ws.msg.modem",conn,d);
+   dict_free(d);
+}
+
 static bool sent_ptt;
 static char ptt_room[128], ptt_vfo[8];
 static char wire_rx[64], device_rx[64];
@@ -101,6 +133,11 @@ void ui_print(const char *win, const char *fmt, ...) {
 bool ws_send_dict(rrconn_t *sender, rrconn_t *dest, dict *d, int type) {
    (void)sender;
    (void)type;
+   if(!strcmp(dict_get(d,"msg.type",""),"modem")) {
+      if(!strcmp(dict_get(d,"modem.cmd",""),"list")) modem_lists++;
+      if(!strcmp(dict_get(d,"modem.cmd",""),"subscribe")) modem_subscribes++;
+      return true;
+   }
    assert(dest == ws_conn);
    assert(!strcmp(dict_get(d, "msg.type", ""), "serial"));
    assert(!strcmp(dict_get(d, "serial.cmd", ""), "list"));
@@ -351,6 +388,33 @@ int main(int argc, char **argv) {
    connection.authenticated = true;
    connection.is_ws = true;
    ws_conn = &connection;
+   event_on_message_domain_token(RR_LOCAL_MODEM_DECODE,decoded_remote,NULL,"core");
+   event_on_message_domain_token(RR_LOCAL_MODEM_REMOTE_RESET,reset_remote,NULL,"core");
+   event_emit("authorized",&connection,NULL);
+   assert(modem_lists==1);
+   modem_notify(&connection,"available","ttyMODEM0",NULL,0);
+   assert(modem_subscribes==1);
+   modem_notify(&connection,"subscribed","ttyMODEM0",NULL,0);
+   modem_notify(&connection,"event","ttyMODEM0","WEFAX_BEGIN 1 2 1 576 120",1);
+   unsigned first_slot=decoder_slot;
+   modem_notify(&connection,"event","ttyMODEM0","WEFAX_LINE 1 0 2 0 2 10fe",2);
+   modem_notify(&connection,"event","ttyMODEM0","WEFAX_END 1",3);
+   assert(decoder_events==3 && decoder_slot==first_slot);
+   /* A second authenticated server may expose the same port name. */
+   rrconn_t another={0};
+   another.authenticated=another.is_ws=true;
+   event_emit("authorized",&another,NULL);
+   assert(modem_lists==2);
+   modem_notify(&another,"available","ttyMODEM0",NULL,0);
+   modem_notify(&another,"subscribed","ttyMODEM0",NULL,0);
+   modem_notify(&another,"event","ttyMODEM0","WEFAX_BEGIN 7 2 1 576 120",1);
+   assert(decoder_events==4 && decoder_slot!=first_slot);
+   event_emit("disconnected",&connection,NULL);
+   assert(decoder_resets==1);
+   modem_notify(&another,"event","ttyMODEM0","WEFAX_LINE 7 0 2 0 2 10fe",2);
+   assert(decoder_events==5);
+   event_emit("disconnected",&another,NULL);
+   assert(decoder_resets==2);
    assert(!cmd_sercom(1, list_args));
    assert(local_rows == 2 * rows_per_list && serial_lists == 1);
    assert(!cmd_sercom(2, list_args));
