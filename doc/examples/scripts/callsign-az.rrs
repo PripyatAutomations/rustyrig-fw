@@ -37,6 +37,7 @@ void az_lookup(char side) {
     }
     state.set("az.pending", side)
     state.set("az.active", side)
+    state.set("az.accepting", false)
     state.set("az.call", call)
     state.set("az.coords", "")
     ui.set("az_details", "")
@@ -91,6 +92,7 @@ event script.init {
     state.set("az.created", null)
     state.set("az.pending", null)
     state.set("az.active", null)
+    state.set("az.accepting", false)
 }
 event ui.click {
     if (event.id == "az_lookup_a") { az_lookup("a") }
@@ -127,13 +129,15 @@ event client.lookup.line {
             event.callsign != state.get("az.call")) {
             return
         }
+        state.set("az.accepting", true)
         if (event.status != "ok") {
             ui.set("az_status", "No callsign result for " + state.get("az.call"))
         } else {
             ui.set("az_status", "Received " + state.get("az.call"))
         }
     }
-    if (event.field != null && event.value != null) {
+    if (state.get("az.accepting") == true &&
+        event.field != null && event.value != null) {
         char details = ui.val("az_details")
         if (string.length(details) < 6000) {
             ui.set("az_details", details + event.field + ": " + event.value + "\n")
@@ -158,10 +162,14 @@ event client.lookup.line {
             }
         }
     }
-    if (event.done == true) {
+    if (event.done == true && state.get("az.accepting") == true) {
+        if (event.success == false) {
+            ui.set("az_status", "Local callsign helper failed; see the chat log")
+        }
         timer.cancel("az-timeout")
         state.set("az.pending", null)
         state.set("az.active", null)
+        state.set("az.accepting", false)
     }
 }
 event ui.timer {
