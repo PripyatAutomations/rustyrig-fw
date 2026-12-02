@@ -133,7 +133,10 @@ static void kiwi_settings_restore_controls(bridge_instance *b) {
 #define KIWI_LAST_FREQUENCY_KEY "sdr.plugin.kiwi.last_frequency_hz"
 #define KIWI_LAST_MODE_KEY "sdr.plugin.kiwi.last_mode"
 static const char *kiwi_valid_mode(const char *mode){
-   static const char *modes[]={"USB","LSB","AM","CW"};
+   static const char *modes[]={
+      "USB","USN","LSB","LSN","AM","AMN","AMW",
+      "SAM","SAL","SAU","SAS","QAM","CW","CWN","NBFM","NNFM","IQ"
+   };
    for(size_t i=0;mode&&i<G_N_ELEMENTS(modes);i++)if(!g_ascii_strcasecmp(mode,modes[i]))return modes[i];
    return NULL;
 }
