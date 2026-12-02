@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=RustyRig URI Handler
+Comment=Open receive-only RustyRig tuning links
+Exec=rrclient --rrr %u
+Icon=rustyrig
+Terminal=false
+NoDisplay=true
+MimeType=x-scheme-handler/rrr;
+Categories=Network;HamRadio;
+StartupNotify=false
