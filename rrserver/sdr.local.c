@@ -825,7 +825,9 @@ bool rrserver_sdr_local_request_slice(const char *serial,uint32_t frequency,
    g_strlcpy(config.mode,mode,sizeof(config.mode));
    config.tune_hz=frequency;
    if(!rrserver_sdr_local_configure(&config,error,error_length))return false;
-   g_strlcpy(slice,config.name,slice_size);
+   /* The persistent configuration for slot zero uses the bare name.
+    * Every public media/room identity, including slice0, is canonical. */
+   sdr_slice_name(slice,slice_size,config.name);
    return true;
 }
 bool rrserver_sdr_local_slice_state(const char *name,
@@ -902,11 +904,14 @@ bool rrserver_sdr_local_tune(const char *name,uint32_t frequency,
    return true;
 }
 bool rrserver_sdr_local_remove(const char *name) {
-   if(!initialized || !valid_slice_name(name)) { return false; }
+   if(!initialized || !name || !*name) { return false; }
+   /* Accept both the stored bare slot-zero alias and the canonical stream
+    * identity. Other slots always use their fully qualified names. */
    unsigned index=0;
-   while(index<worker_count && strcmp(workers[index].config.name,name)) {
-      index++;
-   }
+   while(index<worker_count && strcmp(workers[index].config.name,name) &&
+         strcmp(workers[index].source_name,name))index++;
+   if(index<worker_count && !valid_slice_name(workers[index].config.name))
+      return false;
    if(index==worker_count) { return false; }
    sqlite3 *db=rr_server_config_db();
    sqlite3_stmt *stmt=NULL;
@@ -916,7 +921,7 @@ bool rrserver_sdr_local_remove(const char *name) {
       sqlite3_finalize(stmt);
       return false;
    }
-   sqlite3_bind_text(stmt,1,name,-1,SQLITE_TRANSIENT);
+   sqlite3_bind_text(stmt,1,workers[index].config.name,-1,SQLITE_TRANSIENT);
    bool removed=sqlite3_step(stmt)==SQLITE_DONE &&
                 sqlite3_changes(db)==1;
    sqlite3_finalize(stmt);
