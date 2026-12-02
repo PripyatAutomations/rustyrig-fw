@@ -149,8 +149,34 @@ bool rr_channel_preset_export(const char *filename,char **error) {
    g_clear_error(&write_error);json_object_put(root);
    return ok;
 }
-bool rr_channel_preset_apply(const rr_channel_preset_t *p,
-                             const char *room,const char *vfo) {
+typedef struct {
+   const rr_channel_preset_t *preset;
+   const char *room,*vfo;
+   rrconn_t *connection;
+   bool success;
+} ApplyContext;
+static void apply_on_connection(void *user) {
+   ApplyContext *ctx=user;
+   const rr_channel_preset_t *p=ctx->preset;
+   const char *room=ctx->room,*vfo=ctx->vfo;
+   if(rrclient_media_sdr_vfo(room,NULL,0,NULL,NULL,NULL)) {
+      if(p->frequency_hz>UINT32_MAX)return;
+      ctx->success=rrclient_media_sdr_tune(room,(uint32_t)p->frequency_hz,p->mode);
+      return;
+   }
+   if(!ctx->connection || p->frequency_hz>LONG_MAX)return;
+   bool ok=ws_send_freq_cmd_in_room(ctx->connection,vfo,
+      (long)p->frequency_hz,room);
+   ok=ws_send_mode_cmd_in_room(ctx->connection,vfo,p->mode,room) && ok;
+   if(p->bandwidth_hz) {
+      char width[32];g_snprintf(width,sizeof(width),"%u",p->bandwidth_hz);
+      ok=ws_send_width_cmd_in_room(ctx->connection,vfo,width,room) && ok;
+   }
+   ctx->success=ok;
+}
+bool rr_channel_preset_apply_profile(const rr_channel_preset_t *p,
+                                    const char *profile,
+                                    const char *room,const char *vfo) {
    if(!rr_channel_preset_valid(p) || !room || !*room)return false;
    const char *target_vfo=(vfo && (*vfo=='A'||*vfo=='B'))?vfo:"A";
    /* No transmitter control: power is intentionally not applied. */
@@ -166,19 +192,14 @@ bool rr_channel_preset_apply(const rr_channel_preset_t *p,
       }
       return ok;
    }
-   if(rrclient_media_sdr_vfo(room,NULL,0,NULL,NULL,NULL)) {
-      if(p->frequency_hz>UINT32_MAX)return false;
-      return rrclient_media_sdr_tune(room,(uint32_t)p->frequency_hz,p->mode);
-   }
-   if(p->frequency_hz>LONG_MAX)return false;
-   rrconn_t *connection=rrclient_active_connection();
+   rrconn_t *connection=profile && *profile?
+      rrclient_connection_find(profile):rrclient_active_connection();
    if(!connection)return false;
-   bool ok=ws_send_freq_cmd_in_room(connection,target_vfo,
-      (long)p->frequency_hz,room);
-   ok=ws_send_mode_cmd_in_room(connection,target_vfo,p->mode,room) && ok;
-   if(p->bandwidth_hz) {
-      char width[32];g_snprintf(width,sizeof(width),"%u",p->bandwidth_hz);
-      ok=ws_send_width_cmd_in_room(connection,target_vfo,width,room) && ok;
-   }
-   return ok;
+   ApplyContext ctx={.preset=p,.room=room,.vfo=target_vfo,.connection=connection};
+   rrclient_connection_dispatch(connection,apply_on_connection,&ctx);
+   return ctx.success;
+}
+bool rr_channel_preset_apply(const rr_channel_preset_t *p,
+                             const char *room,const char *vfo) {
+   return rr_channel_preset_apply_profile(p,NULL,room,vfo);
 }
