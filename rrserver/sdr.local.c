@@ -36,6 +36,7 @@ typedef struct {
    uint32_t pending_hz, queued_hz;
    char pending_mode[8],queued_mode[8];
    gint64 retry_at;
+   bool hardware_missing;
    char socket_path[108];
    char source_name[64];
 } sdr_worker_t;
@@ -192,6 +193,17 @@ bool rrserver_sdr_local_devices_rescan(char *error,unsigned error_length) {
    return rrserver_sdr_local_devices_foreach(NULL,NULL,error,error_length);
 }
 
+/* Consult the same authoritative USB inventory used by hotplug and the
+ * catalog. Never interpret an unknown/failed scan as permission to spawn. */
+static bool sdr_serial_available(const char *serial) {
+   if(!serial || !*serial || !sdr_scan_devices()) { return false; }
+   for(guint i=0;sdr_devices && i<sdr_devices->len;i++) {
+      const rrserver_sdr_device_t *device=g_ptr_array_index(sdr_devices,i);
+      if(!strcmp(device->serial,serial)) { return true; }
+   }
+   return false;
+}
+
 static bool valid_token(const char *v,size_t max) {
    if(!v || !*v || strlen(v)>max) { return false; }
    for(const unsigned char *p=(const unsigned char *)v;*p;p++) {
@@ -297,7 +309,22 @@ static bool start_worker(sdr_worker_t *w) {
       /* Existing physical process: no second USB handle or extra IQ stream. */
       g_strlcpy(w->socket_path,owner->socket_path,sizeof(w->socket_path));
       w->retry_at=owner->retry_at;
+      w->hardware_missing=false;
       return true;
+   }
+   if(!sdr_serial_available(w->config.serial)) {
+      if(!w->hardware_missing) {
+         Log(LOG_WARN,"sdr.local",
+            "SDR %s serial=%s unavailable; suspending worker until USB inventory restores it",
+            w->config.name,w->config.serial);
+      }
+      w->hardware_missing=true;
+      return false;
+   }
+   if(w->hardware_missing) {
+      Log(LOG_INFO,"sdr.local","SDR %s serial=%s detected again; resuming worker",
+          w->config.name,w->config.serial);
+      w->hardware_missing=false;
    }
    g_snprintf(w->socket_path,sizeof(w->socket_path),
               "%s/%s.sock",socket_dir,w->config.name);
@@ -506,7 +533,22 @@ void rrserver_sdr_local_poll(void) {
             g_spawn_close_pid(w->pid);
             w->pid=0;
             w->ready=w->tuned=false;
-            Log(LOG_WARN,"sdr.local","SDR %s worker exited; will retry",w->config.name);
+            /* An rrsdr process can exit because its USB stick vanished.
+             * Force one inventory reconciliation immediately, rather than
+             * spawning a known-missing device every ten seconds. */
+            char scan_error[256]={0};
+            (void)rrserver_sdr_local_devices_rescan(scan_error,sizeof(scan_error));
+            if(!sdr_serial_available(w->config.serial)) {
+               if(!w->hardware_missing) {
+                  Log(LOG_WARN,"sdr.local",
+                     "SDR %s worker exited; USB serial %s absent; waiting for hotplug",
+                     w->config.name,w->config.serial);
+               }
+               w->hardware_missing=true;
+            } else {
+               Log(LOG_WARN,"sdr.local","SDR %s worker exited; will retry",
+                   w->config.name);
+            }
             w->retry_at=g_get_monotonic_time()+SDR_RETRY_US;
          }
       }
@@ -663,8 +705,11 @@ bool rrserver_sdr_local_configure(const struct rr_server_sdr_config *config,
    w->config=*config;
    sdr_slice_name(w->source_name,sizeof(w->source_name),config->name);
    w->retry_at=0;
+   w->hardware_missing=false;
    if(!start_worker(w)) {
-      Log(LOG_WARN,"sdr.local","Saved SDR %s; worker launch pending retry",config->name);
+      if(!w->hardware_missing) {
+         Log(LOG_WARN,"sdr.local","Saved SDR %s; worker launch pending retry",config->name);
+      }
       w->retry_at=g_get_monotonic_time()+SDR_RETRY_US;
    }
    return true;
