@@ -36,6 +36,12 @@ extern bool gtk_freq_entry_focus_digit(GtkFreqEntry *fi, int digit);
 extern int gtk_freq_entry_num_digits(GtkFreqEntry *fi);
 extern void gtk_freq_entry_set_value(GtkFreqEntry *fe, guint64 freq);
 extern unsigned long gtk_freq_entry_get_value(GtkFreqEntry *fe);
+/* Optional independent VFO target. Without a callback, the widget retains
+ * its existing room-scoped CAT behavior. */
+typedef bool (*GtkFreqTuneFunc)(unsigned long hz,void *user);
+extern void gtk_freq_entry_set_tune_callback(GtkFreqEntry *fe,
+   GtkFreqTuneFunc fn,void *user);
+
 
 G_END_DECLS
 #endif // !defined(__rrclient_gtk_freqinput_h)
