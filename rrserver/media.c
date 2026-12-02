@@ -1695,7 +1695,9 @@ static rr_server_sdr_media_t sdr_media[RR_SERVER_SDR_MEDIA_MAX];
 
 static void sdr_media_output(const int16_t *stereo,size_t frames,void *userdata) {
    rr_server_sdr_media_t *slot=userdata;
-   if(!slot || !slot->name[0] || !stereo || frames!=320) { return; }
+   if(!slot || !slot->name[0] || !stereo || frames!=320 ||
+      !rrserver_audio_routing_sdr_edge(slot->name,1) ||
+      !rrserver_audio_routing_sdr_edge(slot->name,2)) { return; }
    struct rr_mediachan *channel=media_chan_find_uuid(slot->uuid);
    if(!channel || channel->subsystem!=RR_BINFRAME_SUBSYS_AUDIO ||
       channel->direction!=RR_BINFRAME_DIR_RX || !channel->codec[0] ||
@@ -1783,6 +1785,7 @@ bool rrserver_media_sdr_push(const char *slice_name,
    for(unsigned i=0;i<RR_SERVER_SDR_MEDIA_MAX;i++) {
       rr_server_sdr_media_t *slot=&sdr_media[i];
       if(!strcmp(slot->name,slice_name) && slot->mix) {
+         if(!rrserver_audio_routing_sdr_edge(slice_name,0)) { return true; }
          return rr_audio_engine_push(slot->mix,"rx.pcm",
                                      pcm,bytes/sizeof(int16_t));
       }
