@@ -91,6 +91,8 @@ typedef struct {
    char *profile,*serial,*slice,*room;
 } ClusterSdrSession;
 static GHashTable *cluster_sessions;
+static GtkWidget *cluster_slice_combo;
+static char *cluster_slice_profile,*cluster_slice_serial;
 static void cluster_session_free(gpointer data) {
    ClusterSdrSession *s=data;
    if(!s)return;
@@ -1597,10 +1599,14 @@ static void directory_request_cluster_slice(void) {
    gtk_combo_box_set_active(GTK_COMBO_BOX(mode),0);
    GtkWidget *server_label=gtk_label_new(profile);
    GtkWidget *serial_label=gtk_label_new(serial);
-   GtkWidget *slice_entry=gtk_entry_new();
-   gtk_entry_set_placeholder_text(GTK_ENTRY(slice_entry),"sdr0.slice0");
+   GtkWidget *slice_entry=gtk_combo_box_text_new();
    gtk_widget_set_tooltip_text(slice_entry,
-      "Exact slice name shown in the server SDR routing graph");
+      "Select an existing slice advertised by the owning server");
+   cluster_slice_combo=slice_entry;
+   g_free(cluster_slice_profile);
+   g_free(cluster_slice_serial);
+   cluster_slice_profile=g_strdup(profile);
+   cluster_slice_serial=g_strdup(serial);
    const char *labels[]={"Server","USB serial","Connection",
       "Existing slice","Frequency (MHz)","Mode"};
    GtkWidget *fields[]={server_label,serial_label,kind,slice_entry,freq,mode};
@@ -1618,15 +1624,19 @@ static void directory_request_cluster_slice(void) {
    gtk_grid_attach(GTK_GRID(grid),hint,0,6,2,1);
    gtk_box_pack_start(GTK_BOX(box),grid,TRUE,TRUE,0);
    gtk_widget_show_all(dialog);
+   if(!gtk_admin_command_event(directory_status,profile,
+        "sdr-slices-list",serial,NULL,NULL))
+      gtk_label_set_text(GTK_LABEL(directory_status),
+         "Unable to list existing slices on this receiver.");
    if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
       gboolean reuse=!g_strcmp0(
          gtk_combo_box_get_active_id(GTK_COMBO_BOX(kind)),"reuse");
-      const char *requested=gtk_entry_get_text(GTK_ENTRY(slice_entry));
+      const char *requested=gtk_combo_box_get_active_id(
+         GTK_COMBO_BOX(slice_entry));
       if(reuse && (!requested || !*requested)) {
          gtk_label_set_text(GTK_LABEL(directory_status),
-            "Enter an existing slice name from the server routing graph.");
-         gtk_widget_destroy(dialog);
-         goto done;
+            "Select an available existing slice, or request a new one.");
+         goto close_dialog;
       }
       GKeyFile *file=g_key_file_new();
       g_key_file_set_string(file,"sdr","serial",serial);
@@ -1647,6 +1657,10 @@ static void directory_request_cluster_slice(void) {
       g_free(payload);g_free(hz);
       g_key_file_unref(file);
    }
+close_dialog:
+   cluster_slice_combo=NULL;
+   g_clear_pointer(&cluster_slice_profile,g_free);
+   g_clear_pointer(&cluster_slice_serial,g_free);
    gtk_widget_destroy(dialog);
 done:
    g_free(profile);g_free(serial);
