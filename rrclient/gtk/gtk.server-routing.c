@@ -1740,6 +1740,34 @@ static void server_audio_view_build(server_audio_view_t *v) {
          }
       }
    }
+   /* Executable VFO feedback-free control routes connect distinct rig
+    * backend blocks. Source pins are observations; PTT remains separate. */
+   for(guint destination=0;destination<rigs;destination++) {
+      const rr_server_audio_rig_view_t *rig=
+         g_ptr_array_index(audio_rigs,destination);
+      const rr_audio_route_rig_t *saved=audio_document?
+         rr_audio_route_document_find(audio_document,rig->id):NULL;
+      if(!saved) { continue; }
+      const char *const sources[2]={
+         saved->frequency_source_rig,saved->mode_source_rig
+      };
+      for(guint kind=0;kind<2;kind++) {
+         if(!sources[kind][0]) { continue; }
+         for(guint source=0;source<rigs;source++) {
+            const rr_server_audio_rig_view_t *upstream=
+               g_ptr_array_index(audio_rigs,source);
+            if(strcmp(upstream->id,sources[kind])) { continue; }
+            v->edges[v->edge_count++]=(rr_gtk_graph_edge_t){
+               .from=source*SB_COUNT+SB_RIG,
+               .to=destination*SB_COUNT+SB_RIG,
+               .kind=RR_GTK_GRAPH_CONTROL,.exact_ports=TRUE,
+               .from_port=(guint16)(4+kind),
+               .to_port=(guint16)(2+kind)
+            };
+            break;
+         }
+      }
+   }
    /* Active workers are first-class PCM sources and consumers. These are
     * inventory-backed nodes (not fabricated per-worker save settings):
     * their live connections inherit the selected rig's routing policy. */
