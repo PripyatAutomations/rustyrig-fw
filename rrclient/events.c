@@ -1654,6 +1654,12 @@ static void rrclient_handle_callsign(const char *event, const char *data, rrconn
 
    if (done) {
       callsign_notice_active = false;
+      dict *completed=dict_new();
+      if(completed) {
+         dict_add_bool(completed,"done",true);
+         event_emit_dict("client.lookup.line",NULL,completed);
+         dict_free(completed);
+      }
    }
    dict_free(d);
 }
