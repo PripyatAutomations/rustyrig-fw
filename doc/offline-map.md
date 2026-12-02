@@ -1,7 +1,9 @@
 # Offline world map and decoded station spots
 
-The GTK modem Decoder notebook now has an **Map** subtab. Its plate-carrée
-world map has independent **110m basemap**, **50m detail**, and **Maidenhead**
+Use the **globe icon (Map)** on the main top toolbar to open the dockable,
+resizable **Map / Decoder Spots** panel. The map is not a Terminal or decoder
+subtab. Decoded spots continue to be collected while the map panel is hidden.
+Its plate-carrée world map has independent **110m basemap**, **50m detail**, and **Maidenhead**
 toggles (all three default on). You can install one, both, or neither data
 package. Without data packages, the mathematical grid and decoded spots are
 still displayed. Mouse wheel zooms; left-drag pans.
