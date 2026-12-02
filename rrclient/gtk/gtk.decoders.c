@@ -19,6 +19,10 @@ typedef struct {
    unsigned rows;
    gboolean follow;
    guint follow_idle;
+   /* Only the current WEFAX chart is writable. Completed charts remain
+    * in the same scrollback as SSTV images. */
+   GtkWidget *wefax_image;
+   gchar *wefax_path;
 } decode_tab_t;
 static decode_tab_t decode_tabs[RR_LOCAL_MODEM_MAX];
 static rr_event_token_t decode_token, decode_snapshot_token;
@@ -53,6 +57,7 @@ static void decode_tab_closed(GtkWidget *page, gpointer user) {
    if (tab->follow_idle) {
       g_source_remove(tab->follow_idle);
    }
+   g_clear_pointer(&tab->wefax_path,g_free);
    memset(tab, 0, sizeof(*tab));
 }
 
@@ -374,22 +379,24 @@ static gchar *decode_format_line(const rr_local_modem_decode_t *d, char **plain)
    return prefix;
 }
 
-/* Keep received SSTV pictures in the normal modem RX tab. The worker
- * writes PPM files; GTK only loads them after a completed decode event. */
-static void decode_sstv_picture(decode_tab_t *tab,const char *path) {
-   if (!tab || !tab->list || !path || !g_path_is_absolute(path)) {
-      return;
-   }
+/* Both SSTV and WEFAX use this picture row and scrollback. For WEFAX
+ * the returned GtkImage is updated after each completed scan line. */
+static GtkWidget *decode_modem_picture(decode_tab_t *tab,const char *path,
+                                       const char *engine) {
+   if (!tab || !tab->list || !path || !g_path_is_absolute(path))
+      return NULL;
    GError *error=NULL;
    GdkPixbuf *picture=gdk_pixbuf_new_from_file_at_scale(path,640,512,TRUE,&error);
    if (!picture) {
-      g_warning("SSTV image display failed: %s",error?error->message:"unknown");
+      g_warning("%s image display failed: %s",engine,error?error->message:"unknown");
       g_clear_error(&error);
-      return;
+      return NULL;
    }
    GtkWidget *row=gtk_list_box_row_new();
    GtkWidget *box=gtk_box_new(GTK_ORIENTATION_VERTICAL,4);
-   GtkWidget *label=gtk_label_new(path);
+   gchar *caption=g_strdup_printf("%s image: %s",engine,path);
+   GtkWidget *label=gtk_label_new(caption);
+   g_free(caption);
    gtk_label_set_xalign(GTK_LABEL(label),0);
    gtk_label_set_selectable(GTK_LABEL(label),TRUE);
    gtk_label_set_ellipsize(GTK_LABEL(label),PANGO_ELLIPSIZE_MIDDLE);
@@ -404,9 +411,74 @@ static void decode_sstv_picture(decode_tab_t *tab,const char *path) {
       GtkListBoxRow *first=gtk_list_box_get_row_at_index(GTK_LIST_BOX(tab->list),0);
       if (first) { gtk_widget_destroy(GTK_WIDGET(first)); }
    }
-   if (tab->follow && !tab->follow_idle) {
+   if (tab->follow && !tab->follow_idle)
       tab->follow_idle=g_idle_add(decode_follow_idle,tab);
+   return image;
+}
+
+/* WEFAX_LINE is one small metadata event per scan line. The PCM worker has
+ * already flushed that row into its PGM; read just that row, update only the
+ * display pixels affected, and never reload a growing full-resolution image
+ * or add hundreds of duplicate scrollback thumbnails. */
+static void decode_wefax_line(decode_tab_t *tab,const char *payload) {
+   if(!tab || !payload)return;
+   char *copy=g_strdup(payload);
+   char *last=strrchr(copy,' ');
+   if(!last){g_free(copy);return;}
+   *last++=0;
+   char *split=strrchr(copy,' ');
+   if(!split){g_free(copy);return;}
+   *split++=0;
+   char *end=NULL;
+   unsigned long row=strtoul(split,&end,10);
+   if(!*split || *end || row>=1200){g_free(copy);return;}
+   end=NULL;
+   unsigned long advertised=strtoul(last,&end,10);
+   if(!*last || *end || advertised<100 || advertised>4096 ||
+      !g_path_is_absolute(copy)){g_free(copy);return;}
+   if(g_strcmp0(tab->wefax_path,copy)) {
+      g_clear_pointer(&tab->wefax_path,g_free);
+      tab->wefax_image=decode_modem_picture(tab,copy,"WEFAX");
+      if(!tab->wefax_image){g_free(copy);return;}
+      tab->wefax_path=g_strdup(copy);
    }
+   FILE *file=fopen(copy,"rb");
+   if(!file){g_free(copy);return;}
+   char header[128],dimensions[128],depth[128];
+   unsigned width=0,height=0;
+   gboolean ok=fgets(header,sizeof(header),file) &&
+      !strcmp(header,"P5\n") &&
+      fgets(dimensions,sizeof(dimensions),file) &&
+      sscanf(dimensions,"%u %u",&width,&height)==2 &&
+      fgets(depth,sizeof(depth),file) && !strcmp(depth,"255\n") &&
+      width==advertised && height==1200;
+   long offset=ok?ftell(file):-1;
+   if(!ok || offset<0 ||
+      fseek(file,offset+(long)row*width,SEEK_SET)!=0) {
+      fclose(file);g_free(copy);return;
+   }
+   guchar *raw=g_malloc(width);
+   ok=fread(raw,1,width,file)==width;
+   fclose(file);
+   if(ok && GTK_IS_IMAGE(tab->wefax_image)) {
+      GdkPixbuf *pix=gtk_image_get_pixbuf(GTK_IMAGE(tab->wefax_image));
+      if(pix && gdk_pixbuf_get_n_channels(pix)>=3) {
+         const int w=gdk_pixbuf_get_width(pix);
+         const int h=gdk_pixbuf_get_height(pix);
+         int y=(int)(row*(unsigned long)h/height);
+         if(y<h) {
+            guchar *dst=gdk_pixbuf_get_pixels(pix)+
+               y*gdk_pixbuf_get_rowstride(pix);
+            int channels=gdk_pixbuf_get_n_channels(pix);
+            for(int x=0;x<w;x++) {
+               guchar grey=raw[(size_t)x*width/w];
+               dst[x*channels]=dst[x*channels+1]=dst[x*channels+2]=grey;
+            }
+            gtk_widget_queue_draw(tab->wefax_image);
+         }
+      }
+   }
+   g_free(raw);g_free(copy);
 }
 static void decode_received(const rr_event_message_t *message, void *unused) {
    (void)unused;
@@ -421,11 +493,23 @@ static void decode_received(const rr_event_message_t *message, void *unused) {
    if (!tab) {
       return;
    }
-   if ((!g_ascii_strcasecmp(d->engine,"sstv") &&
-        g_str_has_prefix(d->line,"SSTV_IMAGE ")) ||
-       (!g_ascii_strcasecmp(d->engine,"wefax") &&
-        g_str_has_prefix(d->line,"WEFAX_IMAGE "))) {
-      decode_sstv_picture(tab,d->line+11);
+   if (!g_ascii_strcasecmp(d->engine,"wefax")) {
+      if(g_str_has_prefix(d->line,"WEFAX_LINE ")) {
+         decode_wefax_line(tab,d->line+11);
+         return;
+      }
+      if(g_str_has_prefix(d->line,"WEFAX_IMAGE ")) {
+         /* Finalize the in-progress chart; leave its thumbnail in history. */
+         if(!g_strcmp0(tab->wefax_path,d->line+12)) {
+            g_clear_pointer(&tab->wefax_path,g_free);
+            tab->wefax_image=NULL;
+         } else decode_modem_picture(tab,d->line+12,"WEFAX");
+         return;
+      }
+   }
+   if (!g_ascii_strcasecmp(d->engine,"sstv") &&
+       g_str_has_prefix(d->line,"SSTV_IMAGE ")) {
+      decode_modem_picture(tab,d->line+11,"SSTV");
       return;
    }
    char *body = NULL;
