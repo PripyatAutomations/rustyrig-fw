@@ -29,7 +29,8 @@ void az_lookup(char side) {
         ui.set("az_status", "Lookup in progress; finish it before requesting another")
         return
     }
-    char call = ui.val(side == "a" ? "az_a_call" : "az_z_call")
+    char call = ui.val("az_a_call")
+    if (side == "z") { call = ui.val("az_z_call") }
     if (!string.regex(call, "^[A-Za-z0-9./-]{1,32}$")) {
         ui.set("az_status", "Enter a valid callsign (letters, digits, /, - or .)")
         return
@@ -98,7 +99,8 @@ event ui.click {
     if (event.id == "az_grid_a" || event.id == "az_grid_z") {
         char side = "a"
         if (event.id == "az_grid_z") { side = "z" }
-        char location = ui.val(side == "a" ? "az_a_location" : "az_z_location")
+        char location = ui.val("az_a_location")
+        if (side == "z") { location = ui.val("az_z_location") }
         if (location == "") {
             ui.set("az_status", "Enter a grid or coordinates to use /grid")
         } else {
@@ -141,7 +143,8 @@ event client.lookup.line {
                 "^([+-]?[0-9]+([.][0-9]+)?, *[+-]?[0-9]+([.][0-9]+)?)")
             if (coords != null && coords != "") {
                 state.set("az.coords", coords)
-                ui.set(side == "a" ? "az_a_location" : "az_z_location", coords)
+                if (side == "a") { ui.set("az_a_location", coords) }
+                else { ui.set("az_z_location", coords) }
                 az_calculate()
             }
         }
@@ -149,7 +152,8 @@ event client.lookup.line {
             char grid = string.capture(event.value,
                 "^([A-Ra-r]{2}[0-9]{2}([A-Xa-x]{2}([0-9]{2})?)?)")
             if (grid != null && grid != "") {
-                ui.set(side == "a" ? "az_a_location" : "az_z_location", grid)
+                if (side == "a") { ui.set("az_a_location", grid) }
+                else { ui.set("az_z_location", grid) }
                 az_calculate()
             }
         }
