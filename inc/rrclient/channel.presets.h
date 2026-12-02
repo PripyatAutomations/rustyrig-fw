@@ -34,4 +34,10 @@ bool rr_channel_preset_apply(const rr_channel_preset_t *preset,
 /* Target a connected server by profile without switching the UI server. */
 bool rr_channel_preset_apply_profile(const rr_channel_preset_t *preset,
    const char *profile,const char *room,const char *vfo);
+/* GTK/TUI requests cross to the core event domain before interacting with
+ * connection contexts. True means queued, not hardware confirmed. */
+bool rr_channel_preset_request_apply(const rr_channel_preset_t *preset,
+   const char *profile,const char *room,const char *vfo);
+void rr_channel_preset_events_init(void);
+void rr_channel_preset_events_shutdown(void);
 #endif
