@@ -1401,10 +1401,6 @@ static bool admin_sdr_number(const char *text,long long low,
    return true;
 }
 static void admin_sdr_tune(rrconn_t *client,dict *request) {
-   if(!admin_actor_has_priv(client,"owner|superadmin|elmer")) {
-      ws_send_error(client,"SDR tuning requires owner or elmer privilege");
-      return;
-   }
    const char *data=dict_get(request,"sdr.data","");
    if(!data || strlen(data)>512) {
       ws_send_error(client,"Invalid slice tuning request");
@@ -1421,7 +1417,21 @@ static void admin_sdr_tune(rrconn_t *client,dict *request) {
    valid=valid && name && *name && strlen(name)<64 &&
       admin_sdr_number(frequency,1000000,UINT32_MAX,&hz) &&
       (!mode || !*mode || !strcmp(mode,"AM") || !strcmp(mode,"NFM"));
-   if(!valid || !rrserver_sdr_local_tune(name,(uint32_t)hz,mode,
+   /* Administrators can tune configured slices from Srv Routing.
+    * An ordinary RX operator may tune only the slice room they joined,
+    * never an unrelated rig or another receiver's control endpoint. */
+   gboolean authorized=admin_actor_has_priv(
+      client,"owner|superadmin|elmer");
+   if(valid && !authorized && client->user &&
+      has_priv(client->user->uid,"rx")) {
+      char room[32];
+      g_snprintf(room,sizeof(room),"#sdr-%08x",
+                 g_str_hash(name));
+      authorized=ws_client_in_room(client,room);
+   }
+   if(valid && !authorized) {
+      ws_send_error(client,"SDR tuning requires owner/elmer or RX room membership");
+   } else if(!valid || !rrserver_sdr_local_tune(name,(uint32_t)hz,mode,
                                          error,sizeof(error))) {
       ws_send_error(client,"SDR tune rejected: %s",
          valid?error:"Invalid slice, frequency or mode");
