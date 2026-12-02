@@ -128,6 +128,7 @@ typedef struct {
    bool placed[RR_AUDIO_ROUTE_SDR_BLOCKS];
    /* Explicit RX-only VFO_OUT -> FREQ_IN connection; never grants PTT. */
    char frequency_source_rig[64];
+   char mode_source_rig[64];
 } rr_audio_route_sdr_t;
 typedef struct {
    rr_audio_route_state_t defaults;
