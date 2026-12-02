@@ -121,7 +121,7 @@ package_rustyrig-rrbridge() {
 }
 
 package_rustyrig-modems() {
-   pkgdesc='External PSK, Olivia and FT8 software modem workers for RustyRig'
+   pkgdesc='External PSK, Olivia, FT8 and WEFAX software modem workers for RustyRig'
    depends=('glibc' 'gcc-libs')
    cd "$srcdir/rustyrig-fw"
    install -Dm755 modems/rrmodem-psk "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-psk"
