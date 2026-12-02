@@ -3,6 +3,7 @@
  * its groups/numbered-channel structure. Frequency and width are in Hz. */
 #include <rrclient/channel.presets.h>
 #include <rrclient/database.h>
+#include <librustyaxe/event-bus.h>
 #include <rrclient/media.h>
 #include <rrclient/local.bridge.h>
 #include <rrclient/connman.h>
@@ -236,4 +237,50 @@ bool rr_channel_preset_seed_defaults(void) {
    }
    /* Retry on next startup if no reference asset is installed. */
    return false;
+}
+
+/* The GTK frontend has its own thread: never mutate the global connection
+ * context from a click callback. The core owns server selection/tuning. */
+#define RR_CHANNEL_APPLY_EVENT "client.channel.preset.apply"
+typedef struct {
+   rr_channel_preset_t preset;
+   char profile[128],room[128],vfo[4];
+} ChannelApplyRequest;
+static rr_event_token_t channel_apply_token;
+static void channel_apply_received(const rr_event_message_t *message,void *user) {
+   (void)user;
+   if(!message || !message->payload ||
+      message->length!=sizeof(ChannelApplyRequest))return;
+   const ChannelApplyRequest *req=message->payload;
+   if(!memchr(req->room,0,sizeof(req->room)) ||
+      !memchr(req->profile,0,sizeof(req->profile)) ||
+      !memchr(req->vfo,0,sizeof(req->vfo)))return;
+   rr_channel_preset_apply_profile(&req->preset,req->profile,
+      req->room,req->vfo);
+}
+bool rr_channel_preset_request_apply(const rr_channel_preset_t *preset,
+                                     const char *profile,
+                                     const char *room,const char *vfo) {
+   if(!rr_channel_preset_valid(preset) || !room || !*room ||
+      strlen(room)>=sizeof(((ChannelApplyRequest *)0)->room) ||
+      (profile && strlen(profile)>=sizeof(((ChannelApplyRequest *)0)->profile)) ||
+      (vfo && strlen(vfo)>=sizeof(((ChannelApplyRequest *)0)->vfo)))
+      return false;
+   ChannelApplyRequest req={.preset=*preset};
+   g_strlcpy(req.room,room,sizeof(req.room));
+   if(profile)g_strlcpy(req.profile,profile,sizeof(req.profile));
+   g_strlcpy(req.vfo,vfo&&*vfo?vfo:"A",sizeof(req.vfo));
+   event_emit_message(&(rr_event_message_t){
+      .name=RR_CHANNEL_APPLY_EVENT,.sender="gtk",.payload=&req,.length=sizeof(req)
+   });
+   return true;
+}
+void rr_channel_preset_events_init(void) {
+   if(!channel_apply_token)
+      channel_apply_token=event_on_message_domain_token(
+         RR_CHANNEL_APPLY_EVENT,channel_apply_received,NULL,"core");
+}
+void rr_channel_preset_events_shutdown(void) {
+   if(channel_apply_token)event_off_token(channel_apply_token);
+   channel_apply_token=0;
 }
