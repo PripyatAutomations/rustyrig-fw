@@ -6,6 +6,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 //
 #include <rrclient/database.h>
+#include <rrclient/channel.presets.h>
 #include <reset.files.h>
 #include <rrclient/backup.h>
 #include <getopt.h>
@@ -2599,6 +2600,9 @@ int main(int argc, char *argv[]) {
    if (!rrclient_database_init()) {
       Log(LOG_WARN, "db", "Client database unavailable; using file configuration (saved profiles and themes unavailable)");
    } else {
+      /* One-time import of the packaged reference memories; user edits are
+       * always authoritative afterward. Missing optional asset is harmless. */
+      rr_channel_preset_seed_defaults();
       /* Config overrides are optional; they must not prevent startup. Profiles and themes remain independent of --ignore-db-config. */
       if (!rrclient_config_ignore_db() && !rrclient_database_config_overlay()) {
          Log(LOG_WARN, "db", "Saved config overrides could not be read; using rrclient.cfg defaults. Try --ignore-db-config for recovery");
