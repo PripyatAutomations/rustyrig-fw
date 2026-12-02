@@ -144,7 +144,7 @@ int main(int argc,char **argv) {
    char directory[PATH_MAX];
    const char *archive=NULL;
    if(!strcmp(getenv("RR_WEFAX_ARCHIVE")?getenv("RR_WEFAX_ARCHIVE"):"","1")) {
-      if(image_directory(directory)==0)archive=directory;
+      if(image_directory(directory,sizeof(directory))==0)archive=directory;
       else fprintf(stderr,"WEFAX: local archive unavailable; streaming continues\n");
    }
    const unsigned width=(unsigned)lround(M_PI*ioc);
