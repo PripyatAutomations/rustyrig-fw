@@ -586,6 +586,33 @@ static void selection_changed(GtkTreeSelection *selection, gpointer unused) {
    gtk_widget_set_sensitive(connect_button, r && !pending &&
       (connected || connecting || receiver_directory_entry_accessible(r)));
 
+   /* Physical rrsdr devices are catalog hardware, not public Kiwi
+    * endpoints. Show the identifying metadata without pretending that a
+    * physical dongle is already a tunable stream. */
+   if(!r) {
+      GtkTreeModel *model=NULL;
+      GtkTreeIter item;
+      if(gtk_tree_selection_get_selected(
+            gtk_tree_view_get_selection(GTK_TREE_VIEW(directory_tree)),
+            &model,&item)) {
+         guint index=G_MAXUINT;
+         gtk_tree_model_get(model,&item,COL_INDEX,&index,-1);
+         if(index==G_MAXUINT-1) {
+            char *name=NULL,*details=NULL,*serial=NULL;
+            gtk_tree_model_get(model,&item,COL_NAME,&name,
+               COL_LOCATION,&details,COL_URL,&serial,-1);
+            char *info=g_strdup_printf(
+               "Cluster RTL-SDR hardware: %s\n%s\nSerial: %s\n"
+               "Create or select an rrsdr slice in Server Routing to expose "
+               "an individually tunable RX stream.",
+               name?name:"",details?details:"",serial?serial:"");
+            gtk_text_buffer_set_text(gtk_text_view_get_buffer(
+               GTK_TEXT_VIEW(directory_details)),info,-1);
+            g_free(info);g_free(name);g_free(details);g_free(serial);
+            return;
+         }
+      }
+   }
    GDateTime *date = r && r->state_updated > 0 ? g_date_time_new_from_unix_local(r->state_updated) : NULL;
    char *stamp = date ? g_date_time_format(date, "%Y-%m-%d %H:%M:%S %Z") : g_strdup("No local report");
    char *coverage = r && r->profile_count>0 ?
@@ -1171,6 +1198,15 @@ static void directory_changed(const char *event, const char *data, rrconn_t *con
    (void)data;
    (void)connection;
    (void)unused;
+   snapshot_request();
+}
+/* Unlike receiver metadata changes, resource catalog changes alter the
+ * Cluster SDRs topology even if the public receiver snapshot is identical. */
+static void directory_catalog_changed(const char *event,const char *data,
+   rrconn_t *connection,void *unused) {
+   (void)event;(void)data;(void)connection;(void)unused;
+   if(!directory_page)return;
+   directory_connection_layout_count=0;
    snapshot_request();
 }
 
@@ -2093,7 +2129,7 @@ void gtk_receiver_directory_init(void) {
    /* A newly applied Explorer catalog only rebuilds our cached projection.
     * Neither this event nor the rebuild pulls any SDR data over the network. */
    rr_event_token_t catalog_token=event_on_domain_token(
-      "client.resources.inventory-updated",directory_changed,NULL,"gtk");
+      "client.resources.inventory-updated",directory_catalog_changed,NULL,"gtk");
    if(catalog_token)rr_module_token_add(catalog_token);
    show_token = event_on_domain_token("client.receiver-directory.show", show_directory, NULL, "gtk");
    failure_token = event_on_domain_token("client.receiver-directory.failed", receiver_failed, NULL, "gtk");
