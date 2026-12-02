@@ -2474,7 +2474,7 @@ static void compact_db_category(GtkWidget *parent,const char *name,
  * staged edits survive regex filtering until Save/Cancel. */
 enum {
    WC_DELETE,WC_ID,WC_NAME,WC_X,WC_Y,WC_W,WC_H,WC_ZOOM,
-   WC_OPACITY,WC_ROLLED,WC_MINIMIZED,WC_PINNED,WC_COUNT
+   WC_OPACITY,WC_ROLLED,WC_MINIMIZED,WC_HIDDEN,WC_PINNED,WC_COUNT
 };
 typedef struct {
    GtkListStore *store;
@@ -2506,7 +2506,7 @@ static void window_editor_append(const char *id,
       WC_ID,id,WC_NAME,name?name:id,WC_X,s->x,WC_Y,s->y,
       WC_W,s->width,WC_H,s->height,WC_ZOOM,100+s->zoom,
       WC_OPACITY,s->opacity,WC_ROLLED,s->rolled,
-      WC_MINIMIZED,s->minimized,WC_PINNED,s->pinned,-1);
+      WC_MINIMIZED,s->minimized,WC_HIDDEN,s->hidden,WC_PINNED,s->pinned,-1);
 }
 static void window_editor_refresh(GtkEditable *unused,gpointer user) {
    (void)unused;
@@ -2542,14 +2542,14 @@ static rrclient_window_state_t *window_editor_edit(WindowStateEditor *ui,
    rrclient_window_state_t *s=g_hash_table_lookup(ui->staged,id);
    if(!s) {
       s=g_new0(rrclient_window_state_t,1);
-      gboolean rolled=FALSE,minimized=FALSE,pinned=FALSE;
+      gboolean rolled=FALSE,minimized=FALSE,hidden=FALSE,pinned=FALSE;
       gtk_tree_model_get(GTK_TREE_MODEL(ui->store),iter,
          WC_X,&s->x,WC_Y,&s->y,WC_W,&s->width,WC_H,&s->height,
          WC_ZOOM,&s->zoom,WC_OPACITY,&s->opacity,
          WC_ROLLED,&rolled,WC_MINIMIZED,&minimized,
-         WC_PINNED,&pinned,-1);
+         WC_HIDDEN,&hidden,WC_PINNED,&pinned,-1);
       s->zoom-=100; /* Model is human-readable percent, DB uses offset. */
-      s->rolled=rolled;s->minimized=minimized;s->pinned=pinned;
+      s->rolled=rolled;s->minimized=minimized;s->hidden=hidden;s->pinned=pinned;
       g_hash_table_insert(ui->staged,g_strdup(id),s);
    }
    return s;
@@ -2574,6 +2574,7 @@ static void window_editor_toggle(GtkCellRendererToggle *cell,char *path,
    } else {
       if(col==WC_ROLLED)state->rolled=!checked;
       if(col==WC_MINIMIZED)state->minimized=!checked;
+      if(col==WC_HIDDEN)state->hidden=!checked;
       if(col==WC_PINNED)state->pinned=!checked;
    }
    g_free(id);
@@ -2734,7 +2735,7 @@ static GtkWidget *window_state_editor_page(void) {
    rr_floating_panel_foreach(window_editor_title,ui);
    ui->store=gtk_list_store_new(WC_COUNT,G_TYPE_BOOLEAN,G_TYPE_STRING,
       G_TYPE_STRING,G_TYPE_INT,G_TYPE_INT,G_TYPE_INT,G_TYPE_INT,G_TYPE_INT,
-      G_TYPE_INT,G_TYPE_BOOLEAN,G_TYPE_BOOLEAN,G_TYPE_BOOLEAN);
+      G_TYPE_INT,G_TYPE_BOOLEAN,G_TYPE_BOOLEAN,G_TYPE_BOOLEAN,G_TYPE_BOOLEAN);
    GtkWidget *filter=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
    gtk_box_pack_start(GTK_BOX(filter),gtk_label_new("Regex (ID/name):"),FALSE,FALSE,0);
    ui->regex_entry=gtk_search_entry_new();
@@ -2750,7 +2751,7 @@ static GtkWidget *window_state_editor_page(void) {
    gtk_tree_view_set_headers_visible(GTK_TREE_VIEW(tree),TRUE);
    for(int col=0;col<WC_COUNT;col++) {
       const char *labels[]={"Delete","Window ID","Name","X","Y",
-         "W","H","Zoom %","Opacity %","Rolled","Minimized","Pinned"};
+         "W","H","Zoom %","Opacity %","Rolled","Minimized","Hidden","Pinned"};
       GtkCellRenderer *renderer;
       if(col==WC_DELETE || col>=WC_ROLLED) {
          renderer=gtk_cell_renderer_toggle_new();
