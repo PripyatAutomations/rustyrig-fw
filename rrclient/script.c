@@ -1254,7 +1254,7 @@ static rrs_value_t *native_callsign_lookup(rrs_vm_t *vm,int argc,
    }
    const char *value=rrs_value_string(argv[0]);
    if(!value || !*value || strlen(value)>128 ||
-      !g_utf8_validate(value,-1,NULL) || strpbrk(value,"\\r\\n") ||
+      !g_utf8_validate(value,-1,NULL) || strpbrk(value,"\r\n") ||
       (!grid && !g_regex_match_simple("^[A-Za-z0-9./-]{1,32}$",
                                       value,0,0))) {
       return rrs_boolean(false);
