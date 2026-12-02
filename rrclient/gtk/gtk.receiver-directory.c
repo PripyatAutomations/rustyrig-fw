@@ -115,7 +115,7 @@ static gboolean cluster_session_joined(const char *profile,
       rrclient_connection_state(profile)>0;
 }
 
-static GtkWidget *connect_button, *favorite_button;
+static GtkWidget *connect_button, *favorite_button, *cluster_tune_button;
 static GtkWidget *download_status, *download_spinner;
 static GtkTreeStore *directory_store;
 static GtkTreeModelFilter *directory_filter;
@@ -642,6 +642,8 @@ static void selection_changed(GtkTreeSelection *selection, gpointer unused) {
       connected ? "Disconnect" : connecting ? "Cancel Connection" : "Connect");
    gtk_widget_set_sensitive(connect_button,cluster || (r && !pending &&
       (connected || connecting || receiver_directory_entry_accessible(r))));
+   if(cluster_tune_button)
+      gtk_widget_set_visible(cluster_tune_button,cluster_joined);
 
    /* Physical rrsdr devices are catalog hardware, not public Kiwi
     * endpoints. Show the identifying metadata without pretending that a
@@ -1635,6 +1637,62 @@ static void directory_request_cluster_slice(void) {
 done:
    g_free(profile);g_free(serial);
 }
+static void directory_tune_cluster_clicked(GtkButton *button,
+   gpointer unused) {
+   (void)button;(void)unused;
+   char *profile=NULL,*serial=NULL;
+   if(!directory_selected_cluster(&profile,&serial))return;
+   ClusterSdrSession *session=cluster_session_find(profile,serial);
+   if(!session || !cluster_session_joined(profile,serial))goto done;
+   GtkWidget *dialog=gtk_dialog_new_with_buttons("Tune Cluster SDR Slice",
+      GTK_WINDOW(main_window),GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Cancel",GTK_RESPONSE_CANCEL,"_Tune",GTK_RESPONSE_ACCEPT,NULL);
+   GtkWidget *box=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   GtkWidget *grid=gtk_grid_new();
+   gtk_grid_set_column_spacing(GTK_GRID(grid),10);
+   gtk_grid_set_row_spacing(GTK_GRID(grid),8);
+   gtk_container_set_border_width(GTK_CONTAINER(grid),10);
+   GtkWidget *freq=gtk_spin_button_new_with_range(1,4200,0.001);
+   gtk_spin_button_set_digits(GTK_SPIN_BUTTON(freq),3);
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(freq),100.);
+   GtkWidget *mode=gtk_combo_box_text_new();
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode),"NFM","NFM");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode),"AM","AM");
+   gtk_combo_box_set_active(GTK_COMBO_BOX(mode),0);
+   GtkWidget *name=gtk_label_new(session->slice);
+   GtkWidget *labels[]={
+      gtk_label_new("Slice"),gtk_label_new("Frequency (MHz)"),
+      gtk_label_new("Mode")
+   };
+   GtkWidget *entries[]={name,freq,mode};
+   for(guint i=0;i<3;i++) {
+      gtk_widget_set_halign(labels[i],GTK_ALIGN_START);
+      gtk_grid_attach(GTK_GRID(grid),labels[i],0,i,1,1);
+      gtk_grid_attach(GTK_GRID(grid),entries[i],1,i,1,1);
+   }
+   gtk_box_pack_start(GTK_BOX(box),grid,TRUE,TRUE,0);
+   gtk_widget_show_all(dialog);
+   if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
+      GKeyFile *file=g_key_file_new();
+      g_key_file_set_string(file,"sdr","name",session->slice);
+      char *hz=g_strdup_printf("%.0f",
+         gtk_spin_button_get_value(GTK_SPIN_BUTTON(freq))*1000000.);
+      g_key_file_set_string(file,"sdr","frequency",hz);
+      g_key_file_set_string(file,"sdr","mode",
+         gtk_combo_box_get_active_id(GTK_COMBO_BOX(mode)));
+      char *payload=g_key_file_to_data(file,NULL,NULL);
+      if(!gtk_admin_command_event(directory_status,profile,"sdr-tune",
+           payload,NULL,NULL))
+         gtk_label_set_text(GTK_LABEL(directory_status),
+            "Could not send tuning request.");
+      else gtk_label_set_text(GTK_LABEL(directory_status),
+            "Tuning requested; awaiting the SDR worker acknowledgement.");
+      g_free(hz);g_free(payload);g_key_file_unref(file);
+   }
+   gtk_widget_destroy(dialog);
+done:
+   g_free(profile);g_free(serial);
+}
 static void connect_clicked(GtkButton *button, gpointer save) {
    (void)button;
    const receiver_directory_entry_t *r = selected_receiver();
@@ -2247,6 +2305,11 @@ static gboolean directory_finish_show(gpointer unused) {
    favorite_button = gtk_button_new_with_label("Add to favorites");
    gtk_widget_set_tooltip_text(connect_button, "Connect to the SDR using the selected local or rrserver bridge policy");
    gtk_box_pack_start(GTK_BOX(buttons), connect_button, FALSE, FALSE, 0);
+   cluster_tune_button=gtk_button_new_with_label("Tune Slice…");
+   gtk_widget_set_no_show_all(cluster_tune_button,TRUE);
+   gtk_box_pack_start(GTK_BOX(buttons),cluster_tune_button,FALSE,FALSE,0);
+   g_signal_connect(cluster_tune_button,"clicked",
+      G_CALLBACK(directory_tune_cluster_clicked),NULL);
    gtk_box_pack_start(GTK_BOX(buttons), favorite_button, FALSE, FALSE, 0);
    g_signal_connect(connect_button, "clicked", G_CALLBACK(connect_clicked), NULL);
    g_signal_connect(favorite_button, "clicked", G_CALLBACK(favorite_clicked), NULL);
@@ -2452,6 +2515,7 @@ void gtk_receiver_directory_shutdown(void) {
    directory_token = show_token = 0;
 
    download_status = download_spinner = NULL;
+   cluster_tune_button = NULL;
 
    if (directory_page) {
       gtk_widget_destroy(directory_page);
