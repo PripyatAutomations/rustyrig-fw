@@ -395,9 +395,9 @@ static gboolean audio_sdr_status_result(const char *action,dict *row,
          const server_sdr_status_t *item=
             g_ptr_array_index(audio_sdr_status_rows,i);
          gchar *label=g_strdup_printf(
-            "%s · %s · %s %s Hz · %s · %s",
+            "%s · USB %s · %s %s Hz · %s",
             item->name,item->serial,item->mode,item->tune,
-            item->rig_alias,item->connected?"Receiving":
+            item->connected?"Receiving":
             item->online?"Connecting":"Offline");
          gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(list),
                                     item->name,label);
@@ -406,9 +406,10 @@ static gboolean audio_sdr_status_result(const char *action,dict *row,
       if(n) { gtk_combo_box_set_active(GTK_COMBO_BOX(list),0); }
       gtk_box_pack_start(GTK_BOX(box),list,FALSE,FALSE,8);
       GtkWidget *tip=gtk_label_new(n?
-         "Receiving means the local slice is connected and tuned. "
-         "Use the routing editor to connect PCM_OUT to network or HQ playback.":
-         "No local SDR receivers are configured. Use RTL-SDRs… to add one.");
+         "Receiving means this slice is connected and tuned. "
+         "Its media channel, RX mixer, codec and transport are independent "
+         "of all rigs; listeners join its SDR room and subscribe to its stream.":
+         "No server SDR slices are configured. Use Remote RTL-SDR… to add one.");
       gtk_label_set_line_wrap(GTK_LABEL(tip),TRUE);
       gtk_box_pack_start(GTK_BOX(box),tip,FALSE,FALSE,8);
       gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog),
