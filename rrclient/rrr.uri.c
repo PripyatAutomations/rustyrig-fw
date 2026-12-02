@@ -89,7 +89,7 @@ static char *receiver_path;
 static char *socket_path(void) {
    const char *runtime=g_getenv("XDG_RUNTIME_DIR");
    char *folder=runtime && *runtime?
-      g_build_filename(runtime,"rustyrig",NULL):
+      g_build_filename(runtime,"rustyrig","rrr-ipc",NULL):
       g_build_filename(g_get_user_cache_dir(),"rustyrig","rrr-ipc",NULL);
    if(g_mkdir_with_parents(folder,0700)<0) {g_free(folder);return NULL;}
    struct stat st;
