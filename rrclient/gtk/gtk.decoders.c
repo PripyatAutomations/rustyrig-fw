@@ -3,6 +3,8 @@
 #include <gtk/gtk.h>
 #include <librustyaxe/core.h>
 #include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <rrclient/local.modem.h>
 #include <rrclient/modem.callsign.h>
