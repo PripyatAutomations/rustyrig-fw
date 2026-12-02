@@ -54,6 +54,9 @@ typedef struct {
 bool rrclient_local_bridge_ui_state(rr_local_bridge_ui_state_t *out);
 bool rrclient_local_bridge_ui_state_vfo(char vfo, rr_local_bridge_ui_state_t *out);
 bool rrclient_local_bridge_ui_connected(const char *url);
+/* True while rrbridge exists but has not reported the receiver online.
+ * This is cancellable, not a successful Connected state. */
+bool rrclient_local_bridge_ui_connecting(const char *url);
 #define RRCLIENT_LOCAL_BRIDGE_WATERFALL_REQUEST "client.local-bridge.waterfall.request"
 typedef struct {
    bool enabled;
