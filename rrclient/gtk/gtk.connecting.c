@@ -385,6 +385,13 @@ static void connect_panel_close(gpointer user) {
    connect_panel_dismiss(GTK_WIDGET(user), TRUE);
 }
 
+static void connect_panel_response(RRFloatPanel *panel,gint response,gpointer user) {
+   (void)panel;
+   (void)response;
+   /* Escape dismisses the progress UI; Cancel explicitly cancels transport. */
+   connect_panel_dismiss(GTK_WIDGET(user),FALSE);
+}
+
 static void connect_panel_button(GtkButton *button, gpointer user) {
    (void)button;
    connect_panel_close(user);
@@ -430,19 +437,22 @@ GtkWidget *rr_connect_dialog_new(GtkWindow *parent) {
    /* A connection is a transient progress dialog, never workspace content.
     * This also detaches old saved dock placements and blocks drag-to-dock. */
    rr_floating_panel_set_floating_only(panel);
+   rr_floating_panel_set_modal(panel,TRUE);
    rr_floating_panel_set_initial_centered(panel, TRUE);
    RRConnect *state = g_new0(RRConnect, 1);
    state->panel = panel;
    state->canvas = gtk_drawing_area_new();
    state->earth = load_earth();
    state->logo = load_logo();
-   gtk_widget_set_size_request(state->canvas, 520, 290);
+   /* Compact, AOL-style sign-on proportions; drawing scales from 520x290. */
+   gtk_widget_set_size_request(state->canvas, 480, 268);
    gtk_box_pack_start(GTK_BOX(rr_floating_panel_body(panel)), state->canvas, TRUE, TRUE, 0);
    g_object_set_data_full(G_OBJECT(state->canvas), "rr-connect-state", state, state_free);
    g_signal_connect(state->canvas, "draw", G_CALLBACK(redraw), state);
    g_signal_connect(state->canvas, "destroy", G_CALLBACK(destroyed), NULL);
    state->escape_handler = g_signal_connect(main_window, "key-press-event", G_CALLBACK(connect_panel_escape), state->canvas);
    rr_floating_panel_set_close_callback(panel, connect_panel_close, state->canvas);
+   rr_floating_panel_set_response_callback(panel,connect_panel_response,state->canvas);
    GtkWidget *actions = gtk_button_box_new(GTK_ORIENTATION_HORIZONTAL);
    gtk_button_box_set_layout(GTK_BUTTON_BOX(actions), GTK_BUTTONBOX_END);
    state->close_button = gtk_button_new_with_label("Cancel");
