@@ -822,6 +822,11 @@ bool rrclient_local_bridge_set_frequency(char vfo, uint64_t hz) {
    return rrclient_local_bridge_tune_vfo(vfo, hz, mode);
 }
 
+bool rrclient_local_bridge_mode_supported(char vfo,const char *mode) {
+   unsigned slot=(unsigned)(vfo-'A');
+   return slot<G_N_ELEMENTS(bridges) && bridges[slot] && mode &&
+      rrp_bridge_mode_valid(bridges[slot]->caps.rx_modes,mode);
+}
 bool rrclient_local_bridge_set_mode(char vfo, const char *mode) {
    unsigned slot = (unsigned)(vfo - 'A');
 
