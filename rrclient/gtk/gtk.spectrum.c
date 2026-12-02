@@ -13,6 +13,7 @@
 #include <rrclient/sercom.h>
 #include <rrclient/spectrum.af.h>
 #include <rrclient/gtk/gtk.spectrum.h>
+#include <rrclient/gtk/gtk.vfo-box.h>
 #include <rrclient/gtk/gtk.decoders.h>
 #include <rrbridge/spectrum.row.h>
 #include <rrclient/remote.spectrum.h>
