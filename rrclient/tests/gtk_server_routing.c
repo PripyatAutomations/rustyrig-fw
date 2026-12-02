@@ -1092,6 +1092,45 @@ int main(void) {
    }
    assert(slice0_edges==3 && slice1_edges==3);
    server_audio_view_clear(&view);
+   /* Removing one slice's mixer→codec cable cannot touch the other slice. */
+   assert(audio_sdr_edge_edit(SB_COUNT+3,SB_COUNT+4,FALSE));
+   assert(!rr_audio_route_document_sdr_edge(
+      audio_document,"sdr0.slice0",1));
+   assert(rr_audio_route_document_sdr_edge(
+      audio_document,"sdr0.slice1",1));
+   server_audio_view_build(&view);
+   unsigned disconnected_edges=0;
+   for(guint i=0;i<view.edge_count;i++) {
+      if(view.edges[i].from==SB_COUNT+3 &&
+         view.edges[i].to==SB_COUNT+4) { disconnected_edges++; }
+   }
+   assert(disconnected_edges==0);
+   server_audio_view_clear(&view);
+   assert(audio_sdr_edge_edit(SB_COUNT+3,SB_COUNT+4,TRUE));
+   /* All four nodes support independent persisted positions. */
+   rr_audio_route_sdr_t *sdr_layout=rr_audio_route_document_sdr(
+      audio_document,"sdr0.slice0",false);
+   assert(sdr_layout);
+   for(unsigned part=0;part<RR_AUDIO_ROUTE_SDR_BLOCKS;part++) {
+      sdr_layout->placed[part]=true;
+      sdr_layout->x[part]=200.+part*210.;
+      sdr_layout->y[part]=860.+part*40.;
+   }
+   char *sdr_saved=rr_audio_route_document_format(audio_document);
+   assert(sdr_saved);
+   rr_audio_route_document_t *sdr_loaded=g_new0(
+      rr_audio_route_document_t,1);
+   assert(rr_audio_route_document_parse(sdr_saved,sdr_loaded,NULL,0));
+   rr_audio_route_sdr_t *readback=rr_audio_route_document_sdr(
+      sdr_loaded,"sdr0.slice0",false);
+   assert(readback);
+   for(unsigned part=0;part<RR_AUDIO_ROUTE_SDR_BLOCKS;part++) {
+      assert(readback->placed[part] &&
+             readback->x[part]==sdr_layout->x[part] &&
+             readback->y[part]==sdr_layout->y[part]);
+   }
+   g_free(sdr_loaded);
+   g_free(sdr_saved);
    choose("node-b");
    assert(!audio_loaded && audio_rigs->len==0);
    assert(audio_modems && audio_modems->len==0);
