@@ -70,7 +70,24 @@ static void example_smoke_test(void) {
    rrs_value_free(ctx);
    rrs_vm_free(vm);
 }
+static void callsign_workbench_parse_test(void) {
+   FILE *file=fopen("doc/examples/scripts/callsign-az.rrs","rb");
+   assert(file);
+   assert(fseek(file,0,SEEK_END)==0);
+   long length=ftell(file);
+   assert(length>0 && length<65536);
+   rewind(file);
+   char *source=malloc((size_t)length+1);
+   assert(source && fread(source,1,(size_t)length,file)==(size_t)length);
+   source[length]=0;
+   fclose(file);
+   rrs_vm_t *vm=rrs_vm_new();
+   assert(vm && rrs_vm_load(vm,source));
+   rrs_vm_free(vm);
+   free(source);
+}
 int main(void) {
+   callsign_workbench_parse_test();
    example_smoke_test();
    int a[2]={0},b[2]={0};
    rrs_vm_t *one=rrs_vm_new(),*two=rrs_vm_new();
