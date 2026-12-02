@@ -24,6 +24,11 @@ extern void rrserver_media_rx_pcm(struct rr_server_rig *radio, const void *sampl
 /* Named RX-only 16 kHz graph producer (SDR slice, modem, etc). */
 extern void rrserver_media_audio_source_16k(const char *name,const char *rig_alias,
                                               const void *pcm,size_t bytes);
+/* Independent RX-only RTL-SDR slice pipelines. A slice has its own 16 kHz
+ * mixer, media channel UUID and fwdsp encoder; no rig mixer is involved. */
+extern bool rrserver_media_sdr_register(const char *slice_name);
+extern void rrserver_media_sdr_remove(const char *slice_name);
+extern bool rrserver_media_sdr_push(const char *slice_name,const void *pcm,size_t bytes);
 extern bool rrserver_media_rx_requested(struct rr_server_rig *radio);
 extern bool rrserver_media_init(void);
 struct rr_mediachan;
