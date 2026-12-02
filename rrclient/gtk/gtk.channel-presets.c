@@ -176,7 +176,7 @@ void gtk_channel_presets_show(void) {
    ui->panel=rr_floating_panel_new(GTK_OVERLAY(root),
       GTK_NOTEBOOK(main_notebook),"channel-memories","Channel Memories");
    if(!ui->panel){g_free(ui);active=NULL;return;}
-   rr_floating_panel_set_dimensions(ui->panel,980,650);
+   rr_floating_panel_set_default_dimensions(ui->panel,980,650);
    g_signal_connect(rr_floating_panel_widget(ui->panel),
       "destroy",G_CALLBACK(destroyed),ui);
    GtkWidget *main=gtk_box_new(GTK_ORIENTATION_VERTICAL,6);
