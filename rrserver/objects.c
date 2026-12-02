@@ -364,7 +364,86 @@ static bool collect_rig(rr_server_rig_t *radio, void *user) {
 /* Native wslay caps queued frames at 256, before the byte high-water mark. Bound each pump to 12 frames and leave ample room for other traffic. */
 #define OBJECT_SNAPSHOT_FRAMES_PER_POLL 12
 #define OBJECT_SNAPSHOT_QUEUE_HWM 32768
+/* Execute only owner-saved, acyclic typed scalar control wires.
+ * A control source is an observed VFO-A property; the destination is
+ * another rig's backend worker. The graph never directly asserts PTT. */
+typedef struct {
+   char source[64];
+   uint64_t version;
+   gint64 attempt_us;
+} rr_control_wire_state_t;
+static GHashTable *control_wire_states;
+static void rrserver_control_routing_poll(void) {
+   const size_t max_links=RR_AUDIO_ROUTE_MAX_RIGS*2u;
+   rrserver_vfo_control_link_t *links=
+      g_new0(rrserver_vfo_control_link_t,max_links);
+   size_t count=rrserver_audio_routing_control_links(links,max_links);
+   count=MIN(count,max_links);
+   if(!control_wire_states) {
+      control_wire_states=g_hash_table_new_full(
+         g_str_hash,g_str_equal,g_free,g_free);
+   }
+   gint64 now_us=g_get_monotonic_time();
+   for(size_t i=0;i<count;i++) {
+      const rrserver_vfo_control_link_t *link=&links[i];
+      rr_server_rig_t *source=rr_rig_registry_find_uuid(
+         rig.rigs,link->source_rig);
+      rr_server_rig_t *target=rr_rig_registry_find_uuid(
+         rig.rigs,link->destination_rig);
+      if(!source || !target || source==target) { continue; }
+      rr_server_vfo_t *out=rr_server_vfo_find_alias(source,"A");
+      rr_server_vfo_t *in=rr_server_vfo_find_alias(target,"A");
+      const char *property=link->mode?RR_PROP_VFO_MODE:
+         RR_PROP_VFO_FREQUENCY;
+      rr_property_snapshot_t observed={0};
+      if(!out || !in ||
+         !rr_vfo_property_read(out,property,&observed) ||
+         !observed.known || !observed.available ||
+         (link->mode && (!observed.value.s ||
+                          observed.value_type!=VAL_STR)) ||
+         (!link->mode && observed.value_type!=VAL_LONG)) {
+         continue;
+      }
+      rr_property_snapshot_t current={0};
+      if(rr_vfo_property_read(in,property,&current) &&
+         current.known && current.available &&
+         current.value_type==observed.value_type) {
+         if((link->mode && current.value.s &&
+             !strcmp(current.value.s,observed.value.s)) ||
+            (!link->mode && current.value.l==observed.value.l)) {
+            continue;
+         }
+      }
+      char key[96];
+      g_snprintf(key,sizeof(key),"%s/%s",
+                 link->destination_rig,property);
+      rr_control_wire_state_t *last=
+         g_hash_table_lookup(control_wire_states,key);
+      if(last && !strcmp(last->source,link->source_rig) &&
+         last->version==observed.version &&
+         now_us-last->attempt_us<2*G_USEC_PER_SEC) {
+         continue;
+      }
+      rr_control_request_t request={
+         .rig=target,.vfo=in,.property=property,
+         .value_type=observed.value_type,.value=observed.value,
+         .source="routing.patchbay"
+      };
+      rr_control_result_t result=rr_rig_control(&request);
+      if(result==RR_CONTROL_OK || result==RR_CONTROL_PENDING) {
+         if(!last) {
+            last=g_new0(rr_control_wire_state_t,1);
+            g_hash_table_insert(control_wire_states,g_strdup(key),last);
+         }
+         g_strlcpy(last->source,link->source_rig,sizeof(last->source));
+         last->version=observed.version;
+         last->attempt_us=now_us;
+      }
+   }
+   g_free(links);
+}
 void rrserver_objects_poll(void) {
+   rrserver_control_routing_poll();
    for (subscriber_t *s = subscribers ; s ; s = s->next) {
       if (!s->pending || !s->frames || !s->client->authenticated) {
          continue;
