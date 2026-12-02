@@ -354,7 +354,7 @@ static unsigned main_panel_category(const char *id) {
       g_str_has_prefix(id,"connecting") || g_str_has_prefix(id,"supervision")) { return 2; }
    if(g_str_has_prefix(id,"client-") || g_str_has_prefix(id,"remote-") ||
       g_str_has_prefix(id,"file-")) { return 3; }
-   return 4;
+   return 5; /* Other Panels; index 4 is reserved for Window Tools. */
 }
 static GtkWidget *main_panel_action(GtkWidget *menu,const char *label,
       GCallback callback,const char *id,const char *location) {
