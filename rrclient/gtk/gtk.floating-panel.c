@@ -3972,6 +3972,12 @@ void rr_floating_panel_destroy(RRFloatPanel *p) {
    panel_drag_cancel_tick(p);
    p->dragging = FALSE;
    panel_modal_release(p);
+   /* Every panel adds a separate overlay backdrop; release it with the
+    * frame rather than leaving an invisible overlay behind on dismissal. */
+   if(p->scrim) {
+      gtk_widget_destroy(p->scrim);
+      p->scrim=NULL;
+   }
 
    floating_panels = g_list_remove(floating_panels, p);
 
