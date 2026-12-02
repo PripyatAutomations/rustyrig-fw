@@ -3,6 +3,7 @@
 #include <rrscript/host.h>
 #include <rrclient/script.gui.h>
 #include <rrclient/database.h>
+#include <rrclient/channel.presets.h>
 #include <rrclient/cmd.h>
 #include <rrclient/audio.h>
 #include <rrclient/audio.blocks.h>
@@ -1684,8 +1685,108 @@ static rrs_value_t *native_note(rrs_vm_t *vm,int argc,
    g_free(key);
    return result;
 }
+/* Channel memories are shared with the GTK manager, not script-specific
+ * setting keys. All operations run on the client core thread. */
+static rrs_value_t *channel_value(const rr_channel_preset_t *p) {
+   rrs_value_t *out=rrs_dictionary(),*v;
+   if(!out)return NULL;
+#define CHANNEL_FIELD(key,val) do {v=(val);rrs_dict_put(out,key,v);rrs_value_free(v);}while(0)
+   CHANNEL_FIELD("group",rrs_string(p->group));
+   CHANNEL_FIELD("slot",rrs_integer(p->slot));
+   CHANNEL_FIELD("name",rrs_string(p->name));
+   CHANNEL_FIELD("freq",rrs_integer((int64_t)p->frequency_hz));
+   CHANNEL_FIELD("mode",rrs_string(p->mode));
+   CHANNEL_FIELD("bandwidth",rrs_integer(p->bandwidth_hz));
+   CHANNEL_FIELD("tx_power",rrs_integer(p->tx_power));
+   CHANNEL_FIELD("notes",rrs_string(p->notes));
+#undef CHANNEL_FIELD
+   return out;
+}
+static void channel_list_one(const rr_channel_preset_t *p,void *user) {
+   rrs_value_t *list=user,*entry=channel_value(p);
+   if(entry) {rrs_array_append(list,entry);rrs_value_free(entry);}
+}
+static rrs_value_t *native_channels(rrs_vm_t *vm,int argc,
+    const rrs_value_t *const args[],void *data) {
+   unsigned op=GPOINTER_TO_UINT(data);
+   if(op==1) {
+      if(argc)goto invalid;
+      rrs_value_t *list=rrs_array();
+      rr_channel_preset_foreach(channel_list_one,list);
+      return list;
+   }
+   if(op==2 || op==4 || op==7) {
+      if((op==7?(argc!=4 && argc!=5):(argc!=2)) ||
+         rrs_value_type(args[0])!=RRS_STRING ||
+         rrs_value_type(args[1])!=RRS_INT ||
+         rrs_value_int(args[1])<0 || rrs_value_int(args[1])>99999)
+         goto invalid;
+      rr_channel_preset_t p;
+      const char *group=rrs_value_string(args[0]);
+      unsigned slot=(unsigned)rrs_value_int(args[1]);
+      if(op==4)return rrs_boolean(rr_channel_preset_delete(group,slot));
+      if(!rr_channel_preset_load(group,slot,&p))return op==2?rrs_null():rrs_boolean(false);
+      if(op==2)return channel_value(&p);
+      if(rrs_value_type(args[2])!=RRS_STRING ||
+         rrs_value_type(args[3])!=RRS_STRING)goto invalid;
+      if(argc==5 && rrs_value_type(args[4])!=RRS_STRING)goto invalid;
+      return rrs_boolean(rr_channel_preset_apply_profile(&p,
+         argc==5?rrs_value_string(args[4]):NULL,
+         rrs_value_string(args[2]),rrs_value_string(args[3])));
+   }
+   if(op==3) {
+      if((argc!=7 && argc!=8) ||
+         rrs_value_type(args[0])!=RRS_STRING ||
+         rrs_value_type(args[1])!=RRS_INT ||
+         rrs_value_type(args[2])!=RRS_STRING ||
+         rrs_value_type(args[3])!=RRS_INT ||
+         rrs_value_type(args[4])!=RRS_STRING ||
+         rrs_value_type(args[5])!=RRS_INT ||
+         rrs_value_type(args[6])!=RRS_INT ||
+         (argc==8 && rrs_value_type(args[7])!=RRS_STRING))goto invalid;
+      gint64 slot=rrs_value_int(args[1]),freq=rrs_value_int(args[3]),
+         width=rrs_value_int(args[5]),power=rrs_value_int(args[6]);
+      if(slot<0 || slot>99999 || freq<=0 || width<0 || width>10000000 ||
+         power<0 || power>10000)goto invalid;
+      rr_channel_preset_t p={0};
+      g_strlcpy(p.group,rrs_value_string(args[0]),sizeof(p.group));
+      p.slot=(unsigned)slot;
+      g_strlcpy(p.name,rrs_value_string(args[2]),sizeof(p.name));
+      p.frequency_hz=(uint64_t)freq;
+      g_strlcpy(p.mode,rrs_value_string(args[4]),sizeof(p.mode));
+      p.bandwidth_hz=(unsigned)width;p.tx_power=(unsigned)power;
+      if(argc==8)g_strlcpy(p.notes,rrs_value_string(args[7]),sizeof(p.notes));
+      return rrs_boolean(rr_channel_preset_save(&p));
+   }
+   if(op==5 || op==6) {
+      if(argc!=(op==5?2:1) || rrs_value_type(args[0])!=RRS_STRING ||
+         (op==5 && rrs_value_type(args[1])!=RRS_BOOL))goto invalid;
+      const char *path=rrs_value_string(args[0]);
+      if(!path || !*path || strlen(path)>4096)goto invalid;
+      char *error=NULL;
+      bool ok=op==5?
+         rr_channel_preset_import(path,rrs_value_bool(args[1]),&error):
+         rr_channel_preset_export(path,&error);
+      if(!ok) {
+         rrs_vm_raise(vm,error?error:"Channel file operation failed");
+         g_free(error);return NULL;
+      }
+      g_free(error);
+      return rrs_boolean(true);
+   }
+invalid:
+   rrs_vm_raise(vm,"channel.list(), get(group,slot), save(group,slot,name,freq_hz,mode,width_hz,tx_power[,notes]), delete(group,slot), import(path,replace), export(path), apply(group,slot,room,vfo)");
+   return NULL;
+}
 static bool register_window_api(rrs_vm_t *vm) {
-   return rrs_vm_register_native(vm,"note.new",native_note,GINT_TO_POINTER(1)) &&
+   return rrs_vm_register_native(vm,"channel.list",native_channels,GINT_TO_POINTER(1)) &&
+      rrs_vm_register_native(vm,"channel.get",native_channels,GINT_TO_POINTER(2)) &&
+      rrs_vm_register_native(vm,"channel.save",native_channels,GINT_TO_POINTER(3)) &&
+      rrs_vm_register_native(vm,"channel.delete",native_channels,GINT_TO_POINTER(4)) &&
+      rrs_vm_register_native(vm,"channel.import",native_channels,GINT_TO_POINTER(5)) &&
+      rrs_vm_register_native(vm,"channel.export",native_channels,GINT_TO_POINTER(6)) &&
+      rrs_vm_register_native(vm,"channel.apply",native_channels,GINT_TO_POINTER(7)) &&
+      rrs_vm_register_native(vm,"note.new",native_note,GINT_TO_POINTER(1)) &&
       rrs_vm_register_native(vm,"note.set",native_note,GINT_TO_POINTER(2)) &&
       rrs_vm_register_native(vm,"note.get",native_note,GINT_TO_POINTER(3)) &&
       rrs_vm_register_native(vm,"note.remove",native_note,GINT_TO_POINTER(4)) &&

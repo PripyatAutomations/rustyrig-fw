@@ -6,6 +6,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 //
 #include <rrclient/database.h>
+#include <rrclient/channel.presets.h>
 #include <reset.files.h>
 #include <rrclient/backup.h>
 #include <getopt.h>
@@ -2262,6 +2263,7 @@ bool rrclient_cleanup(void) {
 #ifdef RR_HAVE_RUSTYSCRIPT
    rrclient_script_shutdown();
 #endif
+   rr_channel_preset_events_shutdown();
    event_shutdown();
 
    // Persist the running config (including window placements learned while
@@ -2599,6 +2601,9 @@ int main(int argc, char *argv[]) {
    if (!rrclient_database_init()) {
       Log(LOG_WARN, "db", "Client database unavailable; using file configuration (saved profiles and themes unavailable)");
    } else {
+      /* One-time import of the packaged reference memories; user edits are
+       * always authoritative afterward. Missing optional asset is harmless. */
+      rr_channel_preset_seed_defaults();
       /* Config overrides are optional; they must not prevent startup. Profiles and themes remain independent of --ignore-db-config. */
       if (!rrclient_config_ignore_db() && !rrclient_database_config_overlay()) {
          Log(LOG_WARN, "db", "Saved config overrides could not be read; using rrclient.cfg defaults. Try --ignore-db-config for recovery");
@@ -2626,6 +2631,7 @@ int main(int argc, char *argv[]) {
    if (!event_domain_register("core", rrclient_core_dispatch_event, rr_core_context ? rr_core_context : g_main_context_default())) {
       Log(LOG_WARN, "core.event", "Unable to register core event delivery domain");
    }
+   rr_channel_preset_events_init();
    Log(LOG_INFO, "core.thread", "Frontend threading model: %s", threaded_gtk ? "dedicated GTK thread" : "TUI");
 #ifndef _WIN32
    const char *module_dir = cfg_get("path.modules");
