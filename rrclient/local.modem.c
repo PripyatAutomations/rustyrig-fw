@@ -137,7 +137,8 @@ static void stop_one(unsigned index) {
 static const char *worker_path(const char *engine) {
    const char *exe = !strcmp(engine, "psk") ? "rrmodem-psk" :
       !strcmp(engine, "olivia") ? "rrmodem-olivia" :
-      !strcmp(engine, "sstv") ? "rrmodem-sstv" : "rrmodem-ft8";
+      !strcmp(engine, "sstv") ? "rrmodem-sstv" :
+      !strcmp(engine, "wefax") ? "rrmodem-wefax" : "rrmodem-ft8";
    static char candidate[256];
    snprintf(candidate, sizeof(candidate), "/usr/libexec/rustyrig/modems/%s", exe);
 
