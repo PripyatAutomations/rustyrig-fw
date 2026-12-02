@@ -629,7 +629,8 @@ static bool start_one(const rr_local_modem_request_t *req) {
    }
    const char *engine = req->engine;
 
-   if (strcmp(engine, "psk") && strcmp(engine, "olivia") && strcmp(engine, "ft8") && strcmp(engine, "sstv")) {
+   if (strcmp(engine, "psk") && strcmp(engine, "olivia") &&
+       strcmp(engine, "ft8") && strcmp(engine, "sstv") && strcmp(engine, "wefax")) {
       g_strlcpy(last_status, "Unknown decoder engine", sizeof(last_status));
 
       return false;
