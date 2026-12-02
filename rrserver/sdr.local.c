@@ -714,6 +714,117 @@ bool rrserver_sdr_local_configure(const struct rr_server_sdr_config *config,
    }
    return true;
 }
+typedef struct {const char *serial;bool found;} SdrRequestDevice;
+static bool request_device_match(const rrserver_sdr_device_t *device,
+   void *user) {
+   SdrRequestDevice *request=user;
+   if(!strcmp(device->serial,request->serial)) {
+      request->found=true;
+      return true;
+   }
+   return false;
+}
+bool rrserver_sdr_local_request_slice(const char *serial,uint32_t frequency,
+   const char *mode,char *slice,unsigned slice_size,
+   char *error,unsigned error_length) {
+   if(error && error_length)*error=0;
+   if(!slice || !slice_size || !serial || !valid_serial(serial) ||
+      frequency<1000000u || frequency>UINT32_MAX-1000000u ||
+      !mode || (strcmp(mode,"AM") && strcmp(mode,"NFM"))) {
+      if(error && error_length)
+         g_strlcpy(error,"Invalid SDR serial, frequency or mode",error_length);
+      return false;
+   }
+   slice[0]=0;
+   SdrRequestDevice found={.serial=serial};
+   if(!rrserver_sdr_local_devices_foreach(request_device_match,&found,
+          error,error_length) || !found.found) {
+      if(error && error_length && !*error)
+         g_strlcpy(error,"USB receiver is not present on this server",error_length);
+      return false;
+   }
+   struct rr_server_sdr_config config={0};
+   gboolean sharing=false;
+   unsigned used[8]={0};
+   for(unsigned i=0;i<worker_count;i++) {
+      const struct rr_server_sdr_config *prev=&workers[i].config;
+      if(!strcmp(prev->serial,serial)) {
+         if(!sharing) {
+            config.center_hz=prev->center_hz;
+            config.ppm=prev->ppm;
+            config.gain_tenths=prev->gain_tenths;
+            sharing=true;
+         }
+      }
+   }
+   if(!sharing) {
+      config.center_hz=frequency;
+      config.ppm=0;
+      config.gain_tenths=-1;
+   }
+   if((int64_t)frequency-(int64_t)config.center_hz < -1000000 ||
+      (int64_t)frequency-(int64_t)config.center_hz > 1000000) {
+      if(error && error_length)
+         g_strlcpy(error,"Requested frequency outside the owner's shared center +/-1 MHz",error_length);
+      return false;
+   }
+   /* Prefer an existing sdrN hardware owner for this serial. Never
+    * reconfigure an occupied slice or steal someone else's identity. */
+   char base[32]={0};
+   for(unsigned i=0;i<worker_count;i++) {
+      if(strcmp(workers[i].config.serial,serial))continue;
+      const char *name=workers[i].config.name;
+      const char *dot=strstr(name,".slice");
+      size_t n=dot?(size_t)(dot-name):strlen(name);
+      if(n>0 && n<sizeof(base)) {
+         memcpy(base,name,n);base[n]=0;break;
+      }
+   }
+   if(!*base) {
+      for(unsigned index=0;index<8;index++) {
+         char candidate[32];
+         g_snprintf(candidate,sizeof(candidate),"sdr%u",index);
+         gboolean taken=false;
+         for(unsigned i=0;i<worker_count;i++) {
+            const char *name=workers[i].config.name;
+            size_t n=strlen(candidate);
+            if(!strncmp(name,candidate,n) &&
+               (!name[n] || !strncmp(name+n,".slice",6))) {
+               taken=true;break;
+            }
+         }
+         if(!taken) {g_strlcpy(base,candidate,sizeof(base));break;}
+      }
+   }
+   if(!*base || worker_count>=SDR_MAX) {
+      if(error && error_length)
+         g_strlcpy(error,"No free SDR slice slots",error_length);
+      return false;
+   }
+   for(unsigned i=0;i<worker_count;i++) {
+      const char *name=workers[i].config.name;
+      for(unsigned n=0;n<8;n++) {
+         char proposed[64];
+         g_snprintf(proposed,sizeof(proposed),"%s.slice%u",base,n);
+         if(!strcmp(name,proposed) ||
+            (n==0 && !strcmp(name,base)))used[n]=1;
+      }
+   }
+   unsigned slot=0;
+   while(slot<8 && used[slot])slot++;
+   if(slot==8) {
+      if(error && error_length)
+         g_strlcpy(error,"All SDR slices are in use",error_length);
+      return false;
+   }
+   g_snprintf(config.name,sizeof(config.name),"%s.slice%u",base,slot);
+   g_strlcpy(config.serial,serial,sizeof(config.serial));
+   g_strlcpy(config.mode,mode,sizeof(config.mode));
+   config.tune_hz=frequency;
+   if(!rrserver_sdr_local_configure(&config,error,error_length))return false;
+   g_strlcpy(slice,config.name,slice_size);
+   return true;
+}
 bool rrserver_sdr_local_slice_state(const char *name,
                                     struct rr_server_sdr_config *out) {
    if(!initialized || !name || !out) { return false; }
