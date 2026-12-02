@@ -19,7 +19,8 @@ typedef struct {
    gboolean initialized;
    rr_map_store_t store;
    sqlite3 *data[2];
-   gboolean enabled[2],grid;
+   gboolean enabled[2],grid,cq_only;
+   guint aging_tick;
    gdouble zoom,pan_x,pan_y;
    gboolean dragging;
    gdouble drag_x,drag_y;
@@ -220,18 +221,28 @@ static gboolean draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
    draw_places(v,cr,w,h,label_scale);
    if(v->store.spots) {
       sqlite3_stmt *q=NULL;
-      if(sqlite3_prepare_v2(v->store.spots,
-        "SELECT lon,lat,callsign,grid FROM spots ORDER BY received_at DESC LIMIT 300",
-        -1,&q,NULL)==SQLITE_OK) {
+      const char *sql=v->cq_only?
+         "SELECT lon,lat,callsign,grid,received_at FROM spots "
+         "WHERE is_cq=1 ORDER BY received_at DESC LIMIT 300":
+         "SELECT lon,lat,callsign,grid,received_at FROM spots "
+         "ORDER BY received_at DESC LIMIT 300";
+      const int64_t now=(int64_t)time(NULL);
+      if(sqlite3_prepare_v2(v->store.spots,sql,-1,&q,NULL)==SQLITE_OK) {
          while(sqlite3_step(q)==SQLITE_ROW) {
             double lon=sqlite3_column_double(q,0),lat=sqlite3_column_double(q,1),x,y;
             project(v,lon,lat,w,h,&x,&y);
             if(x<0||x>w||y<0||y>h)continue;
-            cairo_set_source_rgb(cr,.86,.20,.13);
+            int64_t received=sqlite3_column_int64(q,4);
+            double age=(double)MAX((int64_t)0,now-received);
+            /* Keep marker/label sizes constant: aging changes opacity only.
+             * 12-hour e-fold; old history stays faintly visible. */
+            double opacity=.13+.87*exp(-age/(12.*3600.));
+            cairo_set_source_rgba(cr,.86,.20,.13,opacity);
             cairo_arc(cr,x,y,2.8,0,2*M_PI);cairo_fill(cr);
             if(v->zoom>=2.0) {
                const char *call=(const char *)sqlite3_column_text(q,2);
                if(call) {
+                  cairo_set_source_rgba(cr,.35,.10,.08,opacity);
                   cairo_move_to(cr,x+4,y-4);
                   cairo_set_font_size(cr,10);cairo_show_text(cr,call);
                }
@@ -241,6 +252,17 @@ static gboolean draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
       sqlite3_finalize(q);
    }
    return FALSE;
+}
+static gboolean age_redraw(gpointer unused) {
+   (void)unused;
+   if(map_view.canvas && gtk_widget_get_mapped(map_view.canvas))
+      gtk_widget_queue_draw(map_view.canvas);
+   return G_SOURCE_CONTINUE;
+}
+static void cq_toggled(GtkToggleButton *button,gpointer unused) {
+   (void)unused;
+   map_view.cq_only=gtk_toggle_button_get_active(button);
+   if(map_view.canvas)gtk_widget_queue_draw(map_view.canvas);
 }
 static void log_toggled(GtkToggleButton *button,gpointer unused) {
    (void)unused;
@@ -306,8 +328,8 @@ static void decoded(const rr_event_message_t *event,void *unused) {
          !rr_map_grid_bounds(tokens[i],&bounds) ||
          !valid_call(tokens[i-1]))continue;
       if(rr_map_spot_add(&map_view.store,d->source,d->engine,
-           tokens[i-1],tokens[i],d->frequency_hz,d->line,(int64_t)time(NULL)))
-         gtk_widget_queue_draw(map_view.canvas);
+           tokens[i-1],tokens[i],d->frequency_hz,d->line,(int64_t)time(NULL)) &&
+         map_view.canvas)gtk_widget_queue_draw(map_view.canvas);
       break;
    }
    g_strfreev(tokens);
@@ -338,6 +360,7 @@ void rr_gtk_map_init(void) {
    rr_map_store_open(&v->store,NULL);
    open_dataset(v,0);open_dataset(v,1);
    v->token=event_on_message_domain_token(RR_LOCAL_MODEM_DECODE,decoded,NULL,"gtk");
+   v->aging_tick=g_timeout_add_seconds(60,age_redraw,NULL);
 }
 void rr_gtk_map_show(void) {
    MapView *v=&map_view;
@@ -364,6 +387,12 @@ void rr_gtk_map_show(void) {
       g_signal_connect(cb,"toggled",G_CALLBACK(toggled),GUINT_TO_POINTER(i));
       gtk_box_pack_start(GTK_BOX(options),cb,FALSE,FALSE,2);
    }
+   GtkWidget *cq=gtk_check_button_new_with_label("CQ only");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(cq),v->cq_only);
+   gtk_widget_set_tooltip_text(cq,
+      "Show only stations heard calling CQ; unchecked shows all located transmissions");
+   g_signal_connect(cq,"toggled",G_CALLBACK(cq_toggled),NULL);
+   gtk_box_pack_start(GTK_BOX(options),cq,FALSE,FALSE,2);
    GtkWidget *log=gtk_check_button_new_with_label("Log all decodes");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(log),
       rr_map_log_all_decodes(&v->store));
@@ -388,6 +417,7 @@ void rr_gtk_map_show(void) {
 void rr_gtk_map_shutdown(void) {
    MapView *v=&map_view;
    if(v->token)event_off_token(v->token);
+   if(v->aging_tick)g_source_remove(v->aging_tick);
    if(v->panel)rr_floating_panel_destroy(v->panel);
    for(unsigned i=0;i<2;i++)if(v->data[i])sqlite3_close(v->data[i]);
    rr_map_store_close(&v->store);
