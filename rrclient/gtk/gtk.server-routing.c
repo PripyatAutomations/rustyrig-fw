@@ -255,8 +255,7 @@ static void audio_sdr_setup_dialog(void) {
    GtkWidget *box=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    GtkWidget *intro=gtk_label_new(available?
       "Choose an RTL-SDR discovered by the connected server. "
-      "Currently the RX-only 16 kHz worker uses an existing rig audio "
-      "host; independent sdr# codec/transport routing is not available yet.":
+      "Each 16 kHz RX slice has its own mixer, codec and subscriber transport.":
       "No RTL-SDR hardware is in this server's catalog. Plug in a receiver "
       "or use Scan RTL-SDRs to refresh the physical USB inventory.");
    gtk_label_set_line_wrap(GTK_LABEL(intro),TRUE);
@@ -281,17 +280,6 @@ static void audio_sdr_setup_dialog(void) {
    GtkWidget *name=audio_sdr_form_row(grid,1,"Receiver name",
       gtk_entry_new());
    gtk_entry_set_text(GTK_ENTRY(name),"sdr0");
-   GtkWidget *rig=audio_sdr_form_row(grid,2,"Existing rig audio host (temporary)",
-      gtk_combo_box_text_new());
-   for(guint i=0;audio_rigs && i<audio_rigs->len;i++) {
-      const rr_server_audio_rig_view_t *item=
-         g_ptr_array_index(audio_rigs,i);
-      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rig),
-         item->alias,item->alias);
-   }
-   if(audio_rigs && audio_rigs->len) {
-      gtk_combo_box_set_active(GTK_COMBO_BOX(rig),0);
-   }
    GtkWidget *center=audio_sdr_form_row(grid,3,"Hardware center (Hz)",
       gtk_entry_new());
    gtk_entry_set_text(GTK_ENTRY(center),"146520000");
@@ -311,31 +299,27 @@ static void audio_sdr_setup_dialog(void) {
    gtk_entry_set_text(GTK_ENTRY(gain),"-1");
    GtkWidget *notice=gtk_label_new(
       "The RTL-SDR worker is RX-only and cannot enable PTT. "
-      "The rig selection currently borrows that rig's audio transport; "
-      "it is not the final destination or an independent SDR transport.");
+      "Each slice owns an independent 16 kHz RX mixer, codec and network "
+      "transport. No physical rig or PTT connection is required.");
    gtk_label_set_line_wrap(GTK_LABEL(notice),TRUE);
    gtk_box_pack_start(GTK_BOX(box),notice,FALSE,FALSE,8);
    /* The server still validates every field and USB identity. An empty
     * inventory is not proof the hardware is absent. */
    gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog),
-      GTK_RESPONSE_ACCEPT,available>0 && audio_rigs &&
-      audio_rigs->len>0 && audio_editable);
+      GTK_RESPONSE_ACCEPT,available>0 && audio_editable);
    gtk_widget_show_all(dialog);
    while(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
       const char *selected_serial=gtk_combo_box_get_active_id(
          GTK_COMBO_BOX(serial));
-      const char *selected_rig=gtk_combo_box_get_active_id(
-         GTK_COMBO_BOX(rig));
-      if(!selected_serial || !*selected_serial || !selected_rig) {
+      if(!selected_serial || !*selected_serial) {
          gtk_label_set_text(GTK_LABEL(notice),
-            "Select an RTL-SDR and existing rig audio host.");
+            "Select a discovered RTL-SDR.");
          continue;
       }
       GKeyFile *file=g_key_file_new();
       g_key_file_set_string(file,"sdr","name",
          gtk_entry_get_text(GTK_ENTRY(name)));
       g_key_file_set_string(file,"sdr","serial",selected_serial);
-      g_key_file_set_string(file,"sdr","rig_alias",selected_rig);
       g_key_file_set_string(file,"sdr","center_hz",
          gtk_entry_get_text(GTK_ENTRY(center)));
       g_key_file_set_string(file,"sdr","tune_hz",
@@ -353,7 +337,7 @@ static void audio_sdr_setup_dialog(void) {
       g_free(payload);
       if(sent) {
          gtk_label_set_text(GTK_LABEL(audio_status),
-            "RTL-SDR configuration submitted. Refresh routing to see its RX block.");
+            "RTL-SDR RX chain submitted. Refresh routing to see its dedicated stream.");
          break;
       }
       gtk_label_set_text(GTK_LABEL(notice),
