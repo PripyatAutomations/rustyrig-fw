@@ -913,6 +913,16 @@ bool rrserver_sdr_local_remove(const char *name) {
    if(index<worker_count && !valid_slice_name(workers[index].config.name))
       return false;
    if(index==worker_count) { return false; }
+   /* Do not kill the sole physical rrsdr process while other independent
+    * slices still use its IQ stream. Deferred lease cleanup retries once
+    * those dependents are gone. */
+   if(workers[index].pid>0) {
+      for(unsigned i=0;i<worker_count;i++) {
+         if(i!=index && !strcmp(workers[i].config.serial,
+                                  workers[index].config.serial))
+            return false;
+      }
+   }
    sqlite3 *db=rr_server_config_db();
    sqlite3_stmt *stmt=NULL;
    if(!db || sqlite3_prepare_v2(db,
