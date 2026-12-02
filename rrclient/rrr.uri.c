@@ -16,6 +16,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <sys/file.h>
 #include <errno.h>
 #endif
 
@@ -83,7 +84,7 @@ bool rrclient_rrr_open(const char *uri) {
    return rrclient_local_bridge_kiwi_tune_or_random(req.hz,req.mode);
 }
 #ifndef _WIN32
-static int receiver_fd=-1;
+static int receiver_fd=-1, claim_fd=-1;
 static GSource *receiver_source;
 static char *receiver_path;
 static char *socket_path(void) {
@@ -101,6 +102,36 @@ static char *socket_path(void) {
       g_free(path);return NULL;
    }
    return path;
+}
+/* Claim before configuration/module startup, so simultaneous browser clicks
+ * cannot both launch a GTK client while the socket is being initialized. */
+bool rrclient_rrr_claim(void) {
+   if(claim_fd>=0)return TRUE;
+   char *sock=socket_path();
+   if(!sock)return FALSE;
+   char *lock=g_strconcat(sock,".lock",NULL);
+   int fd=open(lock,O_CREAT|O_RDWR|O_CLOEXEC|O_NOFOLLOW,0600);
+   g_free(lock);g_free(sock);
+   if(fd<0)return FALSE;
+   struct stat st;
+   if(fstat(fd,&st)<0 || !S_ISREG(st.st_mode) ||
+      st.st_uid!=geteuid() || (st.st_mode&077) ||
+      flock(fd,LOCK_EX|LOCK_NB)<0) {
+      close(fd);
+      return FALSE;
+   }
+   claim_fd=fd;
+   return TRUE;
+}
+bool rrclient_rrr_forward_retry(const char *uri) {
+   if(!rrclient_rrr_validate(uri))return FALSE;
+   /* The owner may be loading its config before the socket is ready.
+    * Wait in the short-lived launcher, never inside the existing GUI. */
+   for(int i=0;i<40;i++) {
+      if(rrclient_rrr_forward(uri))return TRUE;
+      g_usleep(100000);
+   }
+   return FALSE;
 }
 bool rrclient_rrr_forward(const char *uri) {
    if(!rrclient_rrr_validate(uri))return FALSE;
@@ -130,7 +161,7 @@ static gboolean receive_link(gint fd,GIOCondition cond,gpointer data) {
    return G_SOURCE_CONTINUE;
 }
 void rrclient_rrr_listen(void) {
-   if(receiver_fd>=0)return;
+   if(receiver_fd>=0 || claim_fd<0)return;
    char *path=socket_path();
    if(!path)return;
    int fd=socket(AF_UNIX,SOCK_DGRAM|SOCK_NONBLOCK|SOCK_CLOEXEC,0);
@@ -169,8 +200,11 @@ void rrclient_rrr_shutdown(void) {
    if(receiver_source){g_source_destroy(receiver_source);g_source_unref(receiver_source);receiver_source=NULL;}
    if(receiver_fd>=0){close(receiver_fd);receiver_fd=-1;}
    if(receiver_path){unlink(receiver_path);g_clear_pointer(&receiver_path,g_free);}
+   if(claim_fd>=0){flock(claim_fd,LOCK_UN);close(claim_fd);claim_fd=-1;}
 }
 #else
+bool rrclient_rrr_claim(void) {return TRUE;}
+bool rrclient_rrr_forward_retry(const char *uri) {(void)uri;return FALSE;}
 bool rrclient_rrr_forward(const char *uri) {(void)uri;return FALSE;}
 void rrclient_rrr_listen(void) {}
 void rrclient_rrr_shutdown(void) {}
