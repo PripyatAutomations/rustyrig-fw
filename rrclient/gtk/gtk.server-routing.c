@@ -3008,7 +3008,7 @@ typedef struct {
    char mode[8];
    GtkWidget *frequency,*mode_combo;
 } rr_server_sdr_vfo_t;
-static gboolean audio_sdr_vfo_tune(unsigned long frequency,void *userdata) {
+static bool audio_sdr_vfo_tune(unsigned long frequency,void *userdata) {
    rr_server_sdr_vfo_t *vfo=userdata;
    if(!vfo || !vfo->center_hz || frequency>UINT32_MAX) { return FALSE; }
    const gint64 offset=(gint64)frequency-(gint64)vfo->center_hz;
