@@ -186,7 +186,7 @@ static bool kiwi_capabilities(void *instance, rrp_sdr_capabilities_t *out) {
    }
    *out = (rrp_sdr_capabilities_t) {
       .rx = true, .rx_audio = true, .rx_waterfall = true, .waterfall_zoom = true, .waterfall_zoom_min = 0, .waterfall_zoom_max = 14, .rx_min_hz = 0, .rx_max_hz
-         = ((struct kiwi_instance *)instance)->max_hz, .rx_modes = "USB LSB AM CW"
+         = ((struct kiwi_instance *)instance)->max_hz, .rx_modes = "USB USN LSB LSN AM AMN AMW SAM SAL SAU SAS QAM CW CWN NBFM NNFM IQ"
    };
 
    return true;
