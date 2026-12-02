@@ -29,7 +29,8 @@ typedef struct {
    unsigned wefax_width, wefax_height;
    GdkPixbuf *wefax_pix;
 } decode_tab_t;
-static decode_tab_t decode_tabs[RR_LOCAL_MODEM_MAX];
+#define RR_DECODER_TABS (RR_LOCAL_MODEM_MAX * 2)
+static decode_tab_t decode_tabs[RR_DECODER_TABS];
 static rr_event_token_t decode_token, decode_snapshot_token;
 static char decode_highlight_call[32];
 
@@ -101,7 +102,7 @@ static void decode_close_clicked(GtkButton *button, gpointer user) {
 }
 
 static decode_tab_t *decode_tab_for(const rr_local_modem_decode_t *d) {
-   if (!decode_notebook || d->slot < 1 || d->slot > RR_LOCAL_MODEM_MAX) {
+   if (!decode_notebook || d->slot < 1 || d->slot > RR_DECODER_TABS) {
       return NULL;
    }
    decode_tab_t *tab = &decode_tabs[d->slot - 1];
@@ -160,7 +161,9 @@ static decode_tab_t *decode_tab_for(const rr_local_modem_decode_t *d) {
    GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(tab->scroll));
    g_signal_connect(adj, "value-changed", G_CALLBACK(decode_scroll_changed), tab);
    GtkWidget *title = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
-   gchar *name = g_strdup_printf("%s-%u", d->engine, d->slot);
+   gchar *name = d->slot > RR_LOCAL_MODEM_MAX ?
+      g_strdup_printf("remote-%s-%u",d->engine,d->slot-RR_LOCAL_MODEM_MAX) :
+      g_strdup_printf("%s-%u", d->engine, d->slot);
    gtk_box_pack_start(GTK_BOX(title), gtk_label_new(name), FALSE, FALSE, 0);
    g_free(name);
    GtkWidget *close = gtk_button_new_from_icon_name("window-close", GTK_ICON_SIZE_MENU);
@@ -186,7 +189,7 @@ static void decode_set_call(GtkEditable *edit, gpointer unused) {
    g_strlcpy(decode_highlight_call, value, sizeof(decode_highlight_call));
    rrclient_database_setting_set("modem.my_callsign", decode_highlight_call);
 
-   for (unsigned i = 0 ; i < RR_LOCAL_MODEM_MAX ; i++) {
+   for (unsigned i = 0 ; i < RR_DECODER_TABS ; i++) {
       decode_tab_t *tab = &decode_tabs[i];
 
       if (!tab->list) {
@@ -702,7 +705,7 @@ void gtk_decoder_view_shutdown(void) {
    decode_token = decode_snapshot_token = 0;
    /* The terminal notebook still owns decoder pages: destroy them before
     * clearing the state, so row follow-idles are cancelled by page teardown. */
-   for (unsigned i = 0; i < RR_LOCAL_MODEM_MAX; i++) {
+   for (unsigned i = 0; i < RR_DECODER_TABS; i++) {
       if (decode_tabs[i].page)
          gtk_widget_destroy(decode_tabs[i].page);
    }
