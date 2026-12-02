@@ -1269,6 +1269,42 @@ int main(void) {
    assert(!audio_sdr_vfo_tune(148000000,&remote_vfo));
    assert(requests==before_draft+3);
    gtk_widget_destroy(remote_vfo.mode_combo);
+   /* Two real rig backend nodes accept typed observational control wiring.
+    * A reverse edge would make a frequency cycle and must be rejected. */
+   choose("node-a");
+   audio_fetch(NULL,NULL);
+   audio_reply("node-a","42",TRUE,TRUE,TRUE);
+   rig_reply("node-a","a1234567-1234-1234-1234-123456789abc","rig0");
+   rig_reply("node-a","b1234567-1234-1234-1234-123456789abc","rig1");
+   assert(audio_rigs && audio_rigs->len==2);
+   const guint target_rig=SB_COUNT+SB_RIG;
+   assert(!audio_rig_control_link_edit(
+      SB_RIG,1,target_rig,2,TRUE));
+   assert(audio_rig_control_link_edit(
+      SB_RIG,4,target_rig,2,TRUE));
+   assert(audio_rig_control_link_edit(
+      SB_RIG,5,target_rig,3,TRUE));
+   server_audio_view_build(&view);
+   unsigned control_links=0;
+   for(guint e=0;e<view.edge_count;e++) {
+      if(view.edges[e].from==SB_RIG &&
+         view.edges[e].to==target_rig &&
+         view.edges[e].exact_ports &&
+         ((view.edges[e].from_port==4 &&
+           view.edges[e].to_port==2) ||
+          (view.edges[e].from_port==5 &&
+           view.edges[e].to_port==3))) {
+         control_links++;
+      }
+   }
+   assert(control_links==2);
+   server_audio_view_clear(&view);
+   assert(!audio_rig_control_link_edit(
+      target_rig,4,SB_RIG,2,TRUE));
+   assert(audio_rig_control_link_edit(
+      SB_RIG,4,target_rig,2,FALSE));
+   assert(audio_rig_control_link_edit(
+      SB_RIG,5,target_rig,3,FALSE));
    cairo_destroy(cr);
    cairo_surface_destroy(surface);
    gtk_widget_destroy(window);
