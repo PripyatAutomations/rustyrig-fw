@@ -37,7 +37,7 @@ SSTV_SOURCES := $(addprefix $(SSTV_SRC)/src/,$(addsuffix .c,$(SSTV_COMMON)))
 
 PSK_TESTS := $(addprefix $(BUILD_DIR)/tests/psk-,$(strip varicode tx loopback snr modes))
 
-.PHONY: all test test-snr ft8-snr test-ft8 test-sstv install clean fetch
+.PHONY: all test test-snr ft8-snr test-ft8 test-sstv test-wefax install clean fetch
 all: fetch rrmodem-psk rrmodem-olivia rrmodem-ft8 $(SSTV_TARGET)
 # Fetch once, before any parallel compile. CMake is not used by this build.
 # Preserve existing files and user modifications; restore only *missing*
