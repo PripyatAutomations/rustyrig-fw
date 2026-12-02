@@ -31,6 +31,7 @@ static GtkWidget *audio_zoom_slider;
 static gboolean audio_snap_enabled;
 /* Keep unsaved local graph edits when a new SDR is added/removed remotely. */
 static gboolean audio_sdr_refresh_preserve_draft;
+static void audio_sdr_refresh_graph(void);
 static double audio_zoom=1.;
 static RRMarks *server_marks;
 static GtkWidget *server_annotation_tools;
