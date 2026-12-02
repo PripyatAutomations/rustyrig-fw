@@ -398,6 +398,44 @@ static void live_per_rig_routes(void) {
    g_free(text);
    g_free(parsed);
    g_free(doc);
+   /* Two rig backends can route their observed VFOs without exposing PTT.
+    * A frequency/mode cycle is invalid and cannot be persisted. */
+   rr_audio_route_document_t *controls=g_new0(
+      rr_audio_route_document_t,1);
+   rr_audio_route_document_init(controls);
+   rr_audio_route_rig_t *rig_a=
+      rr_audio_route_document_ensure(controls,first);
+   rr_audio_route_rig_t *rig_b=
+      rr_audio_route_document_ensure(controls,second);
+   assert(rig_a && rig_b);
+   g_strlcpy(rig_b->frequency_source_rig,first,
+             sizeof(rig_b->frequency_source_rig));
+   g_strlcpy(rig_b->mode_source_rig,first,
+             sizeof(rig_b->mode_source_rig));
+   char *wires=rr_audio_route_document_format(controls);
+   assert(wires);
+   rr_audio_route_document_t *reloaded=g_new0(
+      rr_audio_route_document_t,1);
+   assert(rr_audio_route_document_parse(wires,reloaded,NULL,0));
+   rr_audio_route_rig_t *read_b=NULL;
+   for(unsigned i=0;i<reloaded->rig_count;i++) {
+      if(!strcmp(reloaded->rigs[i].uuid,second)) {
+         read_b=&reloaded->rigs[i];break;
+      }
+   }
+   assert(read_b && !strcmp(read_b->frequency_source_rig,first) &&
+          !strcmp(read_b->mode_source_rig,first));
+   g_strlcpy(rig_a->frequency_source_rig,second,
+             sizeof(rig_a->frequency_source_rig));
+   assert(!rr_audio_route_document_format(controls));
+   g_strlcpy(rig_a->frequency_source_rig,"",
+             sizeof(rig_a->frequency_source_rig));
+   g_strlcpy(rig_a->mode_source_rig,second,
+             sizeof(rig_a->mode_source_rig));
+   assert(!rr_audio_route_document_format(controls));
+   g_free(wires);
+   g_free(reloaded);
+   g_free(controls);
    assert(rrserver_audio_routing_apply(rrserver_audio_routing_default()));
 }
 int main(void) {
