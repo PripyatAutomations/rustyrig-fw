@@ -135,8 +135,16 @@ static gboolean count_receiver_leaf(GtkTreeModel *model, GtkTreePath *path, GtkT
    (void)path;
    guint index = G_MAXUINT;
    gtk_tree_model_get(model, iter, COL_INDEX, &index, -1);
-   if (index != G_MAXUINT)
-      ++*(unsigned *)data;
+   if (index != G_MAXUINT) {
+      GtkTreeIter parent;
+      char *group=NULL;
+      if(gtk_tree_model_iter_parent(model,&parent,iter))
+         gtk_tree_model_get(model,&parent,COL_LOCATION,&group,-1);
+      /* Country count is unchanged by extra Connected/Favorites copies. */
+      if(g_strcmp0(group,"Favorites") && g_strcmp0(group,"Connected SDRs"))
+         ++*(unsigned *)data;
+      g_free(group);
+   }
    return FALSE;
 }
 
@@ -235,6 +243,19 @@ int main(int argc, char **argv) {
    event_emit("client.receiver-directory.show", NULL, NULL);
    drain_directory();
    assert(directory_page && visible_count() == 2 && !receiver_directory_busy());
+   /* No connected receivers or favorites: the first sorted country must
+    * not be expanded just because it occupies tree row zero. */
+   GtkTreeModel *initial_model=gtk_tree_view_get_model(GTK_TREE_VIEW(directory_tree));
+   GtkTreeIter first_group;
+   assert(gtk_tree_model_get_iter_first(initial_model,&first_group));
+   char *first_name=NULL;
+   gtk_tree_model_get(initial_model,&first_group,COL_LOCATION,&first_name,-1);
+   assert(first_name && strcmp(first_name,"Connected SDRs") &&
+          strcmp(first_name,"Favorites"));
+   g_free(first_name);
+   GtkTreePath *first_path=gtk_tree_model_get_path(initial_model,&first_group);
+   assert(!gtk_tree_view_row_expanded(GTK_TREE_VIEW(directory_tree),first_path));
+   gtk_tree_path_free(first_path);
    /* Walk all levels of the sorted/filtered model and select receiver #0.
     * Group headings have COL_INDEX=G_MAXUINT; URLs are canonicalized. */
    GtkTreeModel *view_model = gtk_tree_view_get_model(GTK_TREE_VIEW(directory_tree));
@@ -243,6 +264,16 @@ int main(int argc, char **argv) {
    assert(chosen && !strcmp(chosen->name, "<b>Receiver A</b>"));
    assert(gtk_widget_get_sensitive(favorite_button) && gtk_widget_get_sensitive(connect_button));
    assert_in_place_edit("http://a.invalid:8073/",TRUE);
+   /* Favorites is a separate top-level group, above every country.
+    * Its child is filtered in without tearing down the country row. */
+   GtkTreeModel *favorite_model=gtk_tree_view_get_model(GTK_TREE_VIEW(directory_tree));
+   GtkTreeIter favorite_parent;
+   assert(gtk_tree_model_get_iter_first(favorite_model,&favorite_parent));
+   char *favorite_name=NULL;
+   gtk_tree_model_get(favorite_model,&favorite_parent,COL_LOCATION,&favorite_name,-1);
+   assert(!g_strcmp0(favorite_name,"Favorites"));
+   g_free(favorite_name);
+   assert(gtk_tree_model_iter_n_children(favorite_model,&favorite_parent)==1);
    assert(selected_receiver() && selected_receiver()->favorite);
    assert(!strcmp(gtk_button_get_label(GTK_BUTTON(favorite_button)),"Remove from favorites"));
    assert_in_place_edit("http://a.invalid:8073/",FALSE);
