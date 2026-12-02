@@ -39,7 +39,7 @@ struct kiwi_instance {
    int nb, nb_gate, nb_thresh, nb_click, de_emp;
    uint64_t waterfall_center_hz;
    bool started, authenticated, configured, online, closing, confirmed, failed;
-   unsigned rate, failures, attempts, redirects;
+   unsigned rate, failures, redirects;
    bool redirecting;
    uint64_t max_hz, hz, wanted_hz, request, deadline, retry, keepalive, received, online_since;
    char mode[16], wanted_mode[16], url[512], redirect_url[512];
@@ -496,7 +496,6 @@ static bool kiwi_receive(void *instance, const void *frame, size_t length) {
 
       if (!k->online) {
          k->failures=0;
-         k->attempts=0;
          k->online_since = mono_us();
          char text[96];
          snprintf(text, sizeof(text), "Kiwi receiver online (%u Hz mono PCM)", k->rate);
@@ -864,7 +863,6 @@ static void kiwi_poll(void *instance) {
    }
 
    if (!k->connection && current >= k->retry) {
-      if(k->attempts<UINT_MAX)k->attempts++;
       k->authenticated = k->configured = k->online = k->have_sequence = k->failed = false;
       k->rate = 0;
       /* Allow a per-bridge User-Agent; default to Chrome for Kiwi proxies. */
