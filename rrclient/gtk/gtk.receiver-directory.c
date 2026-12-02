@@ -2240,22 +2240,21 @@ static void local_vfo_changed(const char *event, const char *data, rrconn_t *con
 gboolean gtk_receiver_directory_sdr_result(const char *table,
    const char *action,const dict *row,const char *profile) {
    if(g_strcmp0(table,"cluster-sdr-slice"))return FALSE;
-   if(!directory_page)return TRUE;
    if(!g_strcmp0(action,"error")) {
       const char *reason=row?dict_get(row,"message","Slice request denied"):
          "Slice request denied";
-      gtk_label_set_text(GTK_LABEL(directory_status),reason);
+      if(directory_status)gtk_label_set_text(GTK_LABEL(directory_status),reason);
    } else if(!g_strcmp0(action,"allocated") && row) {
       const char *room=dict_get(row,"room","");
       const char *slice=dict_get(row,"slice","");
       if(!*room || !rrclient_room_request_join_on_server(profile,room)) {
-         gtk_label_set_text(GTK_LABEL(directory_status),
+         if(directory_status)gtk_label_set_text(GTK_LABEL(directory_status),
             "Slice allocated, but its room JOIN could not be requested.");
       } else {
          char *message=g_strdup_printf(
             "Slice %s allocated on %s; joining %s for RX audio.",
             slice,profile,room);
-         gtk_label_set_text(GTK_LABEL(directory_status),message);
+         if(directory_status)gtk_label_set_text(GTK_LABEL(directory_status),message);
          g_free(message);
       }
    }
