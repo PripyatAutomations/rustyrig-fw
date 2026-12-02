@@ -1846,7 +1846,9 @@ static void room_vfo_show(const char *name) {
          GTK_STYLE_PROVIDER(vfo_padding), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
       g_object_unref(vfo_padding);
       rr_floating_panel_set_closable(room_vfo_panel, FALSE);
-      rr_floating_panel_set_resizable(room_vfo_panel, TRUE);
+      /* VFO is a compact control palette, not a resizable canvas.
+       * Ignore saved floating dimensions; only its position and zoom persist. */
+      rr_floating_panel_set_content_sized(room_vfo_panel);
       rr_floating_panel_set_title_click(room_vfo_panel, G_CALLBACK(room_vfo_title_clicked), NULL);
       room_vfo_box = create_vfo_box();
       rr_floating_panel_set_min_width_widget(room_vfo_panel, freq_entry);
@@ -1862,8 +1864,7 @@ static void room_vfo_show(const char *name) {
    rr_floating_panel_set_title(room_vfo_panel, title);
    g_free(title);
    vfo_controls_set_local_sdr(name && !g_ascii_strcasecmp(name, "&local-sdr"));
-   /* Compute the initial single-column width only after all controls are packed and current receiver-specific visibility has been applied. */
-   rr_floating_panel_fit_content(room_vfo_panel);
+   /* Content sizing always follows the actual visible VFO controls. */
    rr_floating_panel_show(room_vfo_panel);
    room_rf_panel_refresh();
 }

@@ -1567,6 +1567,12 @@ static void panel_layout_sync(RRFloatPanel *p) {
       panel_state_save(p);
    }
    p->layout_bucket = next;
+   /* On startup the base window_state is the most recently saved geometry.
+    * Historical @compact/@half/@wide entries can be stale (or recorded on
+    * another DPI). Do not let them override that base record during the
+    * first allocation. Per-width profiles still apply to later live
+    * viewport class changes. */
+   if(!p->ever_shown && p->loaded_state)return;
    p->restoring_state = TRUE;
    panel_layout_apply(p, next);
    p->restoring_state = FALSE;
@@ -1903,6 +1909,14 @@ static void panel_enforce_viewport(RRFloatPanel *p) {
    int right=MAX(0,GPOINTER_TO_INT(g_object_get_data(
       G_OBJECT(p->overlay),"rr-panel-right-inset")));
    int max_w=MAX(1,ow-right-12),max_h=MAX(1,oh-12);
+   /* The cap must apply to the actual GTK allocation, not only to the
+    * saved size_request. At startup an expanding child or layout reflow
+    * can enlarge the frame beyond that request. Keep the restore cap until
+    * the operator explicitly drags a resize handle. */
+   if(p->max_restored_percent && p->loaded_state && !p->content_sized) {
+      max_w=MIN(max_w,MAX(160,ow*(int)p->max_restored_percent/100));
+      max_h=MIN(max_h,MAX(120,oh*(int)p->max_restored_percent/100));
+   }
    int request_w=-1,request_h=-1;
    gtk_widget_get_size_request(p->frame,&request_w,&request_h);
    int allocated_w=gtk_widget_get_allocated_width(p->frame);
@@ -3118,6 +3132,8 @@ static gboolean panel_resize_release(GtkWidget *widget, GdkEventButton *event, g
    panel_resize_to(p, event->x_root, event->y_root,
       (event->state & GDK_SHIFT_MASK) != 0);
    p->resizing = FALSE;
+   /* A deliberate manual resize supersedes the monitor-restore cap. */
+   if(p->dock_edge<0)p->max_restored_percent=0;
    gint w = -1, h = -1;
    gtk_widget_get_size_request(p->frame, &w, &h);
    if (p->dock_edge >= 0) {
