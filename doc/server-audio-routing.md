@@ -54,6 +54,14 @@ slice connections to the source→mixer→codec→transport chain; arbitrary
 cross-slice mixer fan-in and other new PCM endpoints require further runtime
 and model integration. Nothing connects to rig TX or PTT implicitly.
 
+The same per-slice VFO controls are available from **right-click on a
+slice block → Tune VFO…**. This opens the normal digit-stepping GTK VFO
+frequency widget and a receiver-specific AM/NFM selector; tuning goes to
+the selected server and slice, not the currently active physical rig.
+A listener who joins that receiver's SDR room gets the normal floating VFO
+panel as well. The saved audio graph still owns only the slice PCM cables;
+changing frequency/mode does not create a TX path or mix another stream.
+
 ## Canvas navigation
 
 Srv Routing now uses the standard mouse gestures: left-drag empty canvas,
