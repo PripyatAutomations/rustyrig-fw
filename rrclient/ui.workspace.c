@@ -2761,7 +2761,8 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
          view_notice(f,"Engine: psk, olivia, ft8, sstv or wefax. Check source and mode.");return;
       }
       char *end=NULL;unsigned long hz=value?strtoul(value,&end,10):0;
-      if (strcmp(engine,"ft8") && strcmp(engine,"sstv") && (!value || !*value || !end || *end || hz<100 || hz>3500)) {
+      if (strcmp(engine,"ft8") && strcmp(engine,"sstv") &&
+           (!value || !*value || *end || hz<100 || hz>3500)) {
          view_notice(f,"Carrier or bandwidth must be 100..3500 Hz.");return;
       }
       req.action=RR_LOCAL_MODEM_START;req.value=(!strcmp(engine,"ft8") || !strcmp(engine,"sstv"))?0:(unsigned)hz;
