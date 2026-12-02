@@ -60,6 +60,7 @@ extern defconfig_t defcfg[];
 #include <rrclient/receiver.connect.h>
 #include <rrclient/rooms.h>
 #include <rrclient/local.bridge.h>
+#include <rrclient/rrr.uri.h>
 #include <rrclient/sdr.local.h>
 #include <rrclient/dcc.h>
 #include <rrclient/media.direct.h>
@@ -2047,7 +2048,8 @@ static gboolean tui_clock_cb_real(gpointer user_data) {
    now = time(NULL);
 
    if (dying) {
-      rrclient_cleanup();
+      rrclient_rrr_shutdown();
+   rrclient_cleanup();
       rrclient_database_shutdown();
 
       return G_SOURCE_REMOVE;
@@ -2312,7 +2314,7 @@ static int rrclient_reset_local(const char *option,bool factory) {
 }
 
 void show_arg_help(int argc, char **argv) {
-   printf("%s [-T] [-f config] [-s server] [-S] [--ignore-db-config] [--reset-db|--reset-certs|--factory-reset] [-h]\n", argv[0]);
+   printf("%s [-T] [-f config] [-s server] [-S] [--rrr URI] [--ignore-db-config] [--reset-db|--reset-certs|--factory-reset] [-h]\n", argv[0]);
    printf("\t-S\t\tssh mode (implies -T; throttle screen updates)\n");
    printf("\t-T\t\tTUI only mode (no X11)\n");
    printf("\t-f config\tChose an alternative configuration file\n");
@@ -2321,6 +2323,7 @@ void show_arg_help(int argc, char **argv) {
    printf("\t--reset-db\tReset client SQLite database (interactive confirmation) and exit\n");
    printf("\t--reset-certs / --reset-identity\tDelete local client identity keys and exit\n");
    printf("\t--factory-reset\tDelete local configuration, databases, identities, caches and recordings and exit\n");
+   printf("\t--rrr URI\tOpen rrr:// tune-in URL (forward to running client if available)\n");
    printf("\t-h\t\tHelp\n");
 }
 
@@ -2368,6 +2371,7 @@ int main(int argc, char *argv[]) {
    char *display = getenv("DISPLAY");
    char *autoconnect_server = NULL; // -s: server profile to connect to on start
    const char *reset_option=NULL;
+   char *rrr_startup_uri=NULL;
 
    // Apply the hard-coded defaults from defconfig.c FIRST, so keys missing
    // from the user's config fall back to them.
@@ -2430,6 +2434,7 @@ int main(int argc, char *argv[]) {
          {"reset-certs", no_argument, 0, 1002},
          {"reset-identity", no_argument, 0, 1003},
          {"factory-reset", no_argument, 0, 1004},
+         {"rrr", required_argument, 0, 1005},
          {
             "help", no_argument, 0, 'h'
          },
@@ -2453,6 +2458,14 @@ int main(int argc, char *argv[]) {
                return EXIT_FAILURE;
             }
             reset_option=option;
+            break;
+         }
+         case 1005: {
+            if(rrr_startup_uri) {
+               fprintf(stderr,"Only one rrr:// URL may be opened at a time.\n");
+               return EXIT_FAILURE;
+            }
+            rrr_startup_uri=g_strdup(optarg);
             break;
          }
          case 1000: {
@@ -2506,6 +2519,22 @@ int main(int argc, char *argv[]) {
          printf("%s ", argv[optind++]);
       }
       printf("\n");
+   }
+
+   if(rrr_startup_uri && !rrclient_rrr_validate(rrr_startup_uri)) {
+      fprintf(stderr,"Invalid or unsupported rrr:// URL.\n");
+      g_free(rrr_startup_uri);
+      return EXIT_FAILURE;
+   }
+   /* Every normal rrclient claims the URI listener early. If a browser
+    * starts another client while the first is initializing, only the lock
+    * owner may start GTK: the launcher forwards its link and exits. */
+   if(!reset_option && !rrclient_rrr_claim() && rrr_startup_uri) {
+      gboolean forwarded=rrclient_rrr_forward_retry(rrr_startup_uri);
+      if(!forwarded)
+         fprintf(stderr,"rrclient is starting but its rrr:// listener is unavailable.\n");
+      g_free(rrr_startup_uri);
+      return forwarded?EXIT_SUCCESS:EXIT_FAILURE;
    }
 
    /* Maintenance exits without config, UI, transport or database startup. */
@@ -2788,12 +2817,19 @@ int main(int argc, char *argv[]) {
    }
    rrclient_receiver_connect_init();
    rrclient_local_bridge_controls_init();
+   rrclient_rrr_listen();
    webcam_client_register_events();
    connman_register_events();
 
    // GStreamer audio paths (RX pipeline feeds from media.frame.audio events;
    // TX pipeline pushes mic samples to the server)
    audio_init();
+
+   if(rrr_startup_uri) {
+      if(!rrclient_rrr_open(rrr_startup_uri))
+         ui_print(NULL,"Unable to open rrr:// tuning request");
+      g_clear_pointer(&rrr_startup_uri,g_free);
+   }
 
    // setup the client bits and autoconnect if configured
    ws_client_init();

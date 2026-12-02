@@ -1927,3 +1927,99 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
 bool rrclient_local_bridge_connect(const char *url) {
    return rrclient_local_bridge_connect_driver(url, "kiwi");
 }
+
+/* A public rrr://tune-in link is RX-only. We prefer an already connected
+ * Kiwi and use the same accessible/disconnected reservoir selection used by
+ * the directory's Random SDR action when none is running. The request waits
+ * for an actual bridge STATE before applying mode + frequency. */
+static struct {
+   uint64_t hz;
+   char mode[16];
+   char *url;
+   gint64 expires;
+   GSource *timer;
+} uri_tune;
+static gboolean uri_tune_tick(gpointer unused) {
+   (void)unused;
+   bridge_instance *target=NULL;
+   for(unsigned i=0;i<G_N_ELEMENTS(bridges);i++) {
+      bridge_instance *b=bridges[i];
+      if(b && !strcmp(b->driver,"kiwi") && b->url && uri_tune.url &&
+         !strcmp(b->url,uri_tune.url)) {target=b;break;}
+   }
+   if(target && target->online && target->frequency_hz &&
+      (target->caps.flags & RRP_BRIDGE_RX)) {
+      bool ok=rrclient_local_bridge_tune_vfo((char)('A'+target->slot),
+         uri_tune.hz,uri_tune.mode);
+      ui_print("&local-sdr",ok?"rrr:// tuning KiwiSDR to %" G_GUINT64_FORMAT
+         " Hz %s":"rrr:// KiwiSDR rejected %" G_GUINT64_FORMAT " Hz %s",
+         uri_tune.hz,uri_tune.mode);
+      g_clear_pointer(&uri_tune.url,g_free);
+      uri_tune.timer=NULL;
+      return G_SOURCE_REMOVE;
+   }
+   if(g_get_monotonic_time()>=uri_tune.expires) {
+      ui_print("&local-sdr","rrr:// Kiwi receiver did not become ready; tune expired");
+      g_clear_pointer(&uri_tune.url,g_free);
+      uri_tune.timer=NULL;
+      return G_SOURCE_REMOVE;
+   }
+   return G_SOURCE_CONTINUE;
+}
+bool rrclient_local_bridge_kiwi_tune_or_random(uint64_t hz,const char *mode) {
+   if(hz<1000 || hz>30000000 || !kiwi_valid_mode(mode))return false;
+   bridge_instance *target=NULL;
+   /* Keep the current Kiwi if the active local VFO is one. */
+   unsigned selected=(unsigned)(rrclient_room_active_vfo("&local-sdr")-'A');
+   if(selected<G_N_ELEMENTS(bridges) && bridges[selected] &&
+      !strcmp(bridges[selected]->driver,"kiwi") &&
+      bridges[selected]->online)target=bridges[selected];
+   if(!target)for(unsigned i=0;i<G_N_ELEMENTS(bridges);i++)
+      if(bridges[i] && !strcmp(bridges[i]->driver,"kiwi") && bridges[i]->online) {
+         target=bridges[i];break;
+      }
+   if(!target)for(unsigned i=0;i<G_N_ELEMENTS(bridges);i++)
+      if(bridges[i] && !strcmp(bridges[i]->driver,"kiwi")) {
+         target=bridges[i];break;
+      }
+   gchar *picked=NULL;
+   if(target) picked=g_strdup(target->url);
+   else {
+      /* Reservoir sampling without allocating a full candidate array.
+       * Cache-only (no directory HTTP refresh or external program). */
+      guint count=0;
+      for(size_t i=0;i<receiver_directory_count();i++) {
+         const receiver_directory_entry_t *r=receiver_directory_receiver(i);
+         if(!r || !r->url || !r->driver ||
+            g_ascii_strcasecmp(r->driver,"kiwi") ||
+            !receiver_directory_entry_accessible(r) ||
+            (r->low_hz && hz<r->low_hz) ||
+            (r->high_hz && hz>r->high_hz) ||
+            rrclient_local_bridge_connected(r->url))continue;
+         if(g_random_int_range(0,++count)==0) {
+            g_free(picked);picked=g_strdup(r->url);
+         }
+      }
+      if(!picked) {
+         ui_print("&local-sdr","rrr:// no accessible KiwiSDR in the cached directory");
+         return false;
+      }
+   }
+   if(!target && !rrclient_local_bridge_connect_driver(picked,"kiwi")) {
+      ui_print("&local-sdr","rrr:// failed to start random KiwiSDR bridge");
+      g_free(picked);return false;
+   }
+   g_free(uri_tune.url);
+   uri_tune.url=picked;
+   uri_tune.hz=hz;
+   g_strlcpy(uri_tune.mode,kiwi_valid_mode(mode),sizeof(uri_tune.mode));
+   uri_tune.expires=g_get_monotonic_time()+30*G_USEC_PER_SEC;
+   if(!uri_tune.timer) {
+      uri_tune.timer=g_timeout_source_new(100);
+      g_source_set_callback(uri_tune.timer,uri_tune_tick,NULL,NULL);
+      g_source_attach(uri_tune.timer,rrclient_core_context());
+      g_source_unref(uri_tune.timer);
+   }
+   return true;
+}
+

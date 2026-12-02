@@ -10,6 +10,8 @@ bool rrclient_local_bridge_connect(const char *url);
 /* Core-thread query: true when the selected local receiver has an approximate directory-grid location. */
 bool rrclient_local_bridge_gps_active(void);
 bool rrclient_local_bridge_connect_driver(const char *url, const char *driver);
+/* Use a connected Kiwi, or choose an accessible random cached Kiwi receiver. */
+bool rrclient_local_bridge_kiwi_tune_or_random(uint64_t hz,const char *mode);
 size_t rrclient_local_bridge_streams(char ids[][64], char vfos[], size_t capacity);
 /* Core-thread query: actual upstream PCM rate before the 16 kHz visualization/mixer resampler, or zero if unavailable. */
 uint32_t rrclient_local_bridge_stream_sample_rate(const char *stream_id);

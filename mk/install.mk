@@ -92,6 +92,7 @@ install-assets:
 	chmod 644 "$(DESTDIR)$(CONF_DIR)/rrclient.css"
 	install -Dm644 res/rustyrig.png "$(DESTDIR)$(PREFIX)/share/icons/hicolor/48x48/apps/rustyrig.png"
 	install -Dm644 packaging/rustyrig-client.desktop "$(DESTDIR)$(PREFIX)/share/applications/rustyrig-client.desktop"
+	install -Dm644 packaging/rustyrig-rrr.desktop "$(DESTDIR)$(PREFIX)/share/applications/rustyrig-rrr.desktop"
 	install -d "$(DESTDIR)$(WEB_ROOT)"
 	@if [ -d www ]; then cp -a www/. "$(DESTDIR)$(WEB_ROOT)/"; fi
 
@@ -160,5 +161,6 @@ uninstall:
 	rm -f "$(DESTDIR)$(PREFIX)/lib/rustyrig/rrhashpass"
 	rm -f "$(DESTDIR)$(PREFIX)/share/icons/hicolor/48x48/apps/rustyrig.png"
 	rm -f "$(DESTDIR)$(PREFIX)/share/applications/rustyrig-client.desktop"
+	rm -f "$(DESTDIR)$(PREFIX)/share/applications/rustyrig-rrr.desktop"
 	rm -f "$(DESTDIR)$(DATADIR)/sql/sqlite.master.sql" "$(DESTDIR)$(DATADIR)/sql/sqlite.master.preload.sql" "$(DESTDIR)$(DATADIR)/sql/sqlite.client.sql"
 	@echo "Removed RustyRig-owned installed files; retained configs, state and web data."
