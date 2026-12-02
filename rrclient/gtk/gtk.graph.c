@@ -451,12 +451,11 @@ static void graph_node_caption(cairo_t *cr,const char *text,
    cairo_show_text(cr,text?text:"");
    cairo_restore(cr);
 }
-void rr_gtk_graph_draw(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges) {
-   if ((!nodes && n_nodes) || (!edges && n_edges)) {
-      return;
-   }
-   cairo_set_line_width(cr, 2);
-
+/* Single cable painter shared by the local and remote render order. */
+static void graph_draw_edges(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
+                             guint n_nodes,const rr_gtk_graph_edge_t *edges,
+                             guint n_edges) {
+   cairo_set_line_width(cr,2.);
    for (guint i = 0 ; i < n_edges ; i++) {
       const rr_gtk_graph_edge_t *e = &edges[i];
 
@@ -559,6 +558,52 @@ void rr_gtk_graph_draw(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_no
          graph_arrow(cr, ex, to_y, 1., 0., 8.);
       }
    }
+
+   cairo_set_dash(cr,NULL,0,0);
+}
+static void graph_redraw_sockets(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
+                                  guint n_nodes) {
+   /* Foreground wires may cross a block, but socket rings remain readable
+    * and the cable never visually paints over its destination terminal. */
+   for(guint i=0;i<n_nodes;i++) {
+      const rr_gtk_graph_node_t *n=&nodes[i];
+      if(n->hidden)continue;
+      if(n->ports && n->port_count) {
+         for(guint j=0;j<n->port_count && j<64;j++) {
+            const rr_gtk_graph_port_t *p=&n->ports[j];
+            if(p->x<0 || p->x>RR_GTK_GRAPH_NODE_W ||
+               p->y<0 || p->y>RR_GTK_GRAPH_NODE_H)continue;
+            if(p->signal==RR_GTK_GRAPH_SIGNAL_BOOLEAN &&
+               !g_strcmp0(p->name,"COS")) {
+               cairo_set_source_rgb(cr,1.,.87,.13);
+               pin(cr,n->x+p->x,n->y+p->y,FALSE,!p->output);
+            } else if(p->signal==RR_GTK_GRAPH_SIGNAL_AUDIO &&
+                      !g_strcmp0(p->name,"R")) {
+               cairo_set_source_rgb(cr,.73,.48,1.);
+               pin(cr,n->x+p->x,n->y+p->y,FALSE,!p->output);
+            } else {
+               rr_gtk_graph_typed_port_draw(cr,n->x+p->x,n->y+p->y,
+                                             p->signal,p->output);
+            }
+         }
+      } else if(!n->ports_only) {
+         if(n->io!=RR_GTK_GRAPH_IO_SOURCE) {
+            cairo_set_source_rgb(cr,.30,.77,.92);
+            pin(cr,n->x,pin_y(n,RR_GTK_GRAPH_PIN_DEFAULT,FALSE),FALSE,TRUE);
+         }
+         if(n->io!=RR_GTK_GRAPH_IO_SINK) {
+            cairo_set_source_rgb(cr,.30,.77,.92);
+            pin(cr,n->x+RR_GTK_GRAPH_NODE_W,
+                pin_y(n,RR_GTK_GRAPH_PIN_DEFAULT,FALSE),FALSE,FALSE);
+         }
+      }
+   }
+}
+static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
+                               guint n_nodes,const rr_gtk_graph_edge_t *edges,
+                               guint n_edges,gboolean foreground) {
+   if ((!nodes && n_nodes) || (!edges && n_edges))return;
+   if(!foreground)graph_draw_edges(cr,nodes,n_nodes,edges,n_edges);
 
    cairo_set_dash(cr, NULL, 0, 0);
 
@@ -804,4 +849,18 @@ void rr_gtk_graph_draw(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_no
       }
    }
    }
+   if(foreground) {
+      graph_draw_edges(cr,nodes,n_nodes,edges,n_edges);
+      graph_redraw_sockets(cr,nodes,n_nodes);
+   }
+}
+void rr_gtk_graph_draw(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
+                       guint n_nodes,const rr_gtk_graph_edge_t *edges,
+                       guint n_edges) {
+   graph_draw_internal(cr,nodes,n_nodes,edges,n_edges,FALSE);
+}
+void rr_gtk_graph_draw_foreground(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
+                                  guint n_nodes,const rr_gtk_graph_edge_t *edges,
+                                  guint n_edges) {
+   graph_draw_internal(cr,nodes,n_nodes,edges,n_edges,TRUE);
 }
