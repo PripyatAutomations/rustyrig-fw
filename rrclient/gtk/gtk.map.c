@@ -5,6 +5,9 @@
 #include "gtk.floating-panel.h"
 #include <rrclient/map.store.h>
 #include <rrclient/local.modem.h>
+#include <rrclient/database.h>
+#include <rrclient/vfo.snapshot.h>
+#include <librustyaxe/core.h>
 #include <librustyaxe/event-bus.h>
 #include <cairo.h>
 #include <glib.h>
@@ -20,7 +23,10 @@ typedef struct {
    rr_map_store_t store;
    sqlite3 *data[2];
    gboolean enabled[2],grid,cq_only;
-   guint aging_tick;
+   guint aging_tick,locator_tick;
+   rr_event_token_t locator_token;
+   gboolean center_pending,manual_pan,follow_rig;
+   double center_lat,center_lon;
    gdouble zoom,pan_x,pan_y;
    gboolean dragging;
    gdouble drag_x,drag_y;
@@ -167,6 +173,11 @@ static gboolean draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
    (void)unused;
    MapView *v=&map_view;
    int w=gtk_widget_get_allocated_width(widget),h=gtk_widget_get_allocated_height(widget);
+   if(v->center_pending && w>1 && h>1) {
+      v->pan_x=-v->center_lon/360.*w*v->zoom;
+      v->pan_y=v->center_lat/180.*h*v->zoom;
+      v->center_pending=FALSE;
+   }
    cairo_set_source_rgb(cr,.85,.91,.96);cairo_paint(cr);
    draw_layer(v,cr,w,h,0,"land");
    draw_layer(v,cr,w,h,1,"land");
@@ -277,6 +288,7 @@ static void toggled(GtkToggleButton *button,gpointer data) {
 }
 static gboolean scroll_event(GtkWidget *widget,GdkEventScroll *event,gpointer unused) {
    (void)unused;
+   map_view.manual_pan=TRUE;
    if(event->direction==GDK_SCROLL_UP)map_view.zoom=MIN(16.,map_view.zoom*1.25);
    else if(event->direction==GDK_SCROLL_DOWN)map_view.zoom=MAX(1.,map_view.zoom/1.25);
    else return FALSE;
@@ -285,7 +297,8 @@ static gboolean scroll_event(GtkWidget *widget,GdkEventScroll *event,gpointer un
 static gboolean press(GtkWidget *widget,GdkEventButton *event,gpointer unused) {
    (void)widget;(void)unused;
    if(event->button!=1)return FALSE;
-   map_view.dragging=TRUE;map_view.drag_x=event->x;map_view.drag_y=event->y;
+   map_view.dragging=TRUE;map_view.manual_pan=TRUE;
+   map_view.drag_x=event->x;map_view.drag_y=event->y;
    return TRUE;
 }
 static gboolean motion(GtkWidget *widget,GdkEventMotion *event,gpointer unused) {
@@ -334,6 +347,113 @@ static void decoded(const rr_event_message_t *event,void *unused) {
    }
    g_strfreev(tokens);
 }
+
+/* The Maidenhead center is an approximate station location, not an exact fix.
+ * Saved fixed station grids take precedence over a remote rig's locator. */
+static gboolean map_center_grid(MapView *v,const char *grid,gboolean force) {
+   rr_map_bounds_t bounds;
+   if(!rr_map_grid_bounds(grid,&bounds))return FALSE;
+   if(v->manual_pan && !force)return FALSE;
+   v->center_lon=bounds.lon;v->center_lat=bounds.lat;
+   v->center_pending=TRUE;
+   if(v->canvas)gtk_widget_queue_draw(v->canvas);
+   return TRUE;
+}
+static void map_locator_snapshot(const char *event,const void *data,
+   size_t size,rrconn_t *conn,void *unused) {
+   (void)event;(void)conn;(void)unused;
+   MapView *v=&map_view;
+   if(!v->follow_rig || !data || size!=sizeof(rrclient_locator_snapshot_t))return;
+   const rrclient_locator_snapshot_t *snap=data;
+   if(!snap->online || !memchr(snap->grid,0,sizeof(snap->grid)))return;
+   map_center_grid(v,snap->grid,FALSE);
+}
+static gboolean map_locator_request(gpointer unused) {
+   (void)unused;
+   if(map_view.follow_rig)
+      event_emit(RRCLIENT_LOCATOR_REQUEST_EVENT,NULL,NULL);
+   return G_SOURCE_CONTINUE;
+}
+static void map_station_reload(MapView *v) {
+   char *grid=rrclient_database_setting_get("station.gridsquare");
+   const char *configured=grid?grid:cfg_get("site:gridsquare");
+   v->follow_rig=!configured || !*configured;
+   v->manual_pan=FALSE;
+   if(v->follow_rig)event_emit(RRCLIENT_LOCATOR_REQUEST_EVENT,NULL,NULL);
+   else map_center_grid(v,configured,TRUE);
+   g_free(grid);
+}
+/* First-run prompt happens only once. An empty grid explicitly enables
+ * follow-active-rig, while N0CALL represents no amateur callsign. */
+void rr_gtk_map_station_setup_prompt(void) {
+   char *complete=rrclient_database_setting_get("station.setup.complete");
+   if(complete && !strcmp(complete,"1")) {
+      g_free(complete);return;
+   }
+   g_free(complete);
+   extern GtkWidget *main_window;
+   GtkWindow *parent=GTK_IS_WINDOW(main_window)?GTK_WINDOW(main_window):NULL;
+   GtkWidget *dlg=gtk_dialog_new_with_buttons("Station details",parent,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Save",GTK_RESPONSE_ACCEPT,NULL);
+   GtkWidget *area=gtk_dialog_get_content_area(GTK_DIALOG(dlg));
+   GtkWidget *form=gtk_grid_new();
+   gtk_container_set_border_width(GTK_CONTAINER(form),14);
+   gtk_grid_set_row_spacing(GTK_GRID(form),9);
+   gtk_grid_set_column_spacing(GTK_GRID(form),10);
+   GtkWidget *intro=gtk_label_new(
+      "Enter your callsign, or N0CALL if you have none.\\n"
+      "Leave the grid square blank for mobile operation: the map will follow\\n"
+      "the active rig's reported location when available.");
+   gtk_label_set_xalign(GTK_LABEL(intro),0);
+   gtk_grid_attach(GTK_GRID(form),intro,0,0,2,1);
+   GtkWidget *call=gtk_entry_new(),*grid=gtk_entry_new();
+   gtk_entry_set_max_length(GTK_ENTRY(call),32);
+   gtk_entry_set_max_length(GTK_ENTRY(grid),8);
+   gtk_entry_set_placeholder_text(GTK_ENTRY(call),"N0CALL");
+   gtk_entry_set_placeholder_text(GTK_ENTRY(grid),"e.g. EM98 (optional)");
+   char *saved_call=rrclient_database_setting_get("station.callsign");
+   char *saved_grid=rrclient_database_setting_get("station.gridsquare");
+   gtk_entry_set_text(GTK_ENTRY(call),saved_call&&*saved_call?saved_call:"N0CALL");
+   const char *prior=saved_grid?saved_grid:cfg_get("site:gridsquare");
+   if(prior)gtk_entry_set_text(GTK_ENTRY(grid),prior);
+   g_free(saved_call);g_free(saved_grid);
+   gtk_grid_attach(GTK_GRID(form),gtk_label_new("Callsign"),0,1,1,1);
+   gtk_grid_attach(GTK_GRID(form),call,1,1,1,1);
+   gtk_grid_attach(GTK_GRID(form),gtk_label_new("Grid square"),0,2,1,1);
+   gtk_grid_attach(GTK_GRID(form),grid,1,2,1,1);
+   gtk_box_pack_start(GTK_BOX(area),form,TRUE,TRUE,0);
+   gtk_dialog_set_default_response(GTK_DIALOG(dlg),GTK_RESPONSE_ACCEPT);
+   gtk_widget_show_all(dlg);
+   for(;;) {
+      if(gtk_dialog_run(GTK_DIALOG(dlg))!=GTK_RESPONSE_ACCEPT)break;
+      const char *c=gtk_entry_get_text(GTK_ENTRY(call));
+      const char *g=gtk_entry_get_text(GTK_ENTRY(grid));
+      rr_map_bounds_t bounds;
+      gboolean valid_call=*c && strlen(c)<=32;
+      for(const unsigned char *p=(const unsigned char*)c;valid_call&&*p;p++)
+         if(!g_ascii_isalnum(*p) && *p!='/')valid_call=FALSE;
+      if(!valid_call || (*g && !rr_map_grid_bounds(g,&bounds))) {
+         GtkWidget *error=gtk_message_dialog_new(GTK_WINDOW(dlg),
+            GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_CLOSE,
+            "Enter a callsign (N0CALL for none) and a valid 2/4/6/8-character "
+            "Maidenhead grid, or leave the grid empty for mobile.");
+         gtk_dialog_run(GTK_DIALOG(error));
+         gtk_widget_destroy(error);continue;
+      }
+      char *normalized=g_ascii_strup(c,-1);
+      char *grid_upper=g_ascii_strup(g,-1);
+      rrclient_database_setting_set("station.callsign",normalized);
+      rrclient_database_setting_set("station.gridsquare",grid_upper);
+      rrclient_database_setting_set("station.setup.complete","1");
+      rrclient_database_setting_set("modem.my_callsign",
+         strcmp(normalized,"N0CALL")?normalized:"");
+      map_station_reload(&map_view);
+      g_free(normalized);g_free(grid_upper);
+      break;
+   }
+   gtk_widget_destroy(dlg);
+}
 static void open_dataset(MapView *v,unsigned i) {
    const char *dir=g_getenv("RR_MAPDATA_DIR");
    if(!dir || !*dir)dir="/usr/share/rustyrig/maps";
@@ -360,7 +480,11 @@ void rr_gtk_map_init(void) {
    rr_map_store_open(&v->store,NULL);
    open_dataset(v,0);open_dataset(v,1);
    v->token=event_on_message_domain_token(RR_LOCAL_MODEM_DECODE,decoded,NULL,"gtk");
+   v->locator_token=event_on_binary_domain_token(RRCLIENT_LOCATOR_SNAPSHOT_EVENT,
+      map_locator_snapshot,NULL,"gtk");
+   v->locator_tick=g_timeout_add_seconds(15,map_locator_request,NULL);
    v->aging_tick=g_timeout_add_seconds(60,age_redraw,NULL);
+   map_station_reload(v);
 }
 void rr_gtk_map_show(void) {
    MapView *v=&map_view;
@@ -418,6 +542,8 @@ void rr_gtk_map_shutdown(void) {
    MapView *v=&map_view;
    if(v->token)event_off_token(v->token);
    if(v->aging_tick)g_source_remove(v->aging_tick);
+   if(v->locator_tick)g_source_remove(v->locator_tick);
+   if(v->locator_token)event_off_token(v->locator_token);
    if(v->panel)rr_floating_panel_destroy(v->panel);
    for(unsigned i=0;i<2;i++)if(v->data[i])sqlite3_close(v->data[i]);
    rr_map_store_close(&v->store);
