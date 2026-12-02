@@ -2839,6 +2839,101 @@ static void audio_marquee_end(void) {
    audio_marquee_active=FALSE;
    gtk_widget_queue_draw(audio_canvas);
 }
+/* The ordinary digit-stepping GTK VFO may target a remote slice without
+ * changing the current rig VFO, client room, or any other SDR channel. */
+typedef struct {
+   char name[64],profile[128];
+   guint32 center_hz,tune_hz;
+   char mode[8];
+   GtkWidget *frequency,*mode_combo;
+} rr_server_sdr_vfo_t;
+static gboolean audio_sdr_vfo_tune(unsigned long frequency,void *userdata) {
+   rr_server_sdr_vfo_t *vfo=userdata;
+   if(!vfo || !vfo->center_hz || frequency>UINT32_MAX) { return FALSE; }
+   const gint64 offset=(gint64)frequency-(gint64)vfo->center_hz;
+   if(frequency<1000000UL || offset< -1000000 || offset>1000000) {
+      if(audio_status) {
+         gtk_label_set_text(GTK_LABEL(audio_status),
+            "SDR frequency must remain within hardware center ±1 MHz.");
+      }
+      return FALSE;
+   }
+   const char *mode=gtk_combo_box_get_active_id(
+      GTK_COMBO_BOX(vfo->mode_combo));
+   if(!mode || (strcmp(mode,"AM") && strcmp(mode,"NFM"))) {
+      return FALSE;
+   }
+   GKeyFile *file=g_key_file_new();
+   g_key_file_set_string(file,"sdr","name",vfo->name);
+   gchar *number=g_strdup_printf("%lu",frequency);
+   g_key_file_set_string(file,"sdr","frequency",number);
+   g_key_file_set_string(file,"sdr","mode",mode);
+   g_free(number);
+   gchar *data=g_key_file_to_data(file,NULL,NULL);
+   gboolean sent=data && gtk_admin_command_event(
+      audio_status,vfo->profile,"sdr-tune",data,NULL,NULL);
+   g_free(data);
+   g_key_file_unref(file);
+   if(sent) {
+      vfo->tune_hz=(guint32)frequency;
+      g_strlcpy(vfo->mode,mode,sizeof(vfo->mode));
+   }
+   return sent;
+}
+static void audio_sdr_vfo_mode_changed(GtkComboBox *combo,gpointer userdata) {
+   (void)combo;
+   rr_server_sdr_vfo_t *vfo=userdata;
+   if(vfo && vfo->frequency) {
+      (void)audio_sdr_vfo_tune(
+         gtk_freq_entry_get_frequency(GTK_FREQ_ENTRY(vfo->frequency)),vfo);
+   }
+}
+static void audio_sdr_vfo_dialog(guint index) {
+   if(!audio_modems || index>=audio_modems->len ||
+      !audio_editable || !*audio_profile) { return; }
+   const rr_server_audio_modem_view_t *worker=
+      g_ptr_array_index(audio_modems,index);
+   if(!worker->is_sdr || !worker->center_hz) { return; }
+   rr_server_sdr_vfo_t *vfo=g_new0(rr_server_sdr_vfo_t,1);
+   g_strlcpy(vfo->name,worker->name,sizeof(vfo->name));
+   g_strlcpy(vfo->profile,audio_profile,sizeof(vfo->profile));
+   g_strlcpy(vfo->mode,worker->mode,sizeof(vfo->mode));
+   vfo->center_hz=worker->center_hz;
+   vfo->tune_hz=worker->tune_hz;
+   gchar *title=g_strdup_printf("VFO — %s",worker->name);
+   GtkWidget *dialog=gtk_dialog_new_with_buttons(
+      title,NULL,GTK_DIALOG_MODAL,"_Close",GTK_RESPONSE_CLOSE,NULL);
+   g_free(title);
+   GtkWidget *content=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   GtkWidget *label=gtk_label_new(
+      "RX-only slice VFO · independent frequency and mode");
+   gtk_box_pack_start(GTK_BOX(content),label,FALSE,FALSE,4);
+   vfo->frequency=gtk_freq_entry_new(10);
+   gtk_freq_entry_set_frequency(GTK_FREQ_ENTRY(vfo->frequency),
+      worker->tune_hz);
+   gtk_freq_entry_set_tune_callback(GTK_FREQ_ENTRY(vfo->frequency),
+      audio_sdr_vfo_tune,vfo);
+   gtk_box_pack_start(GTK_BOX(content),vfo->frequency,FALSE,FALSE,4);
+   vfo->mode_combo=gtk_combo_box_text_new();
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(vfo->mode_combo),"AM","AM");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(vfo->mode_combo),"NFM","NFM");
+   gtk_combo_box_set_active_id(GTK_COMBO_BOX(vfo->mode_combo),
+      !strcmp(worker->mode,"NFM")?"NFM":"AM");
+   gtk_box_pack_start(GTK_BOX(content),vfo->mode_combo,FALSE,FALSE,4);
+   gchar *range=g_strdup_printf(
+      "Valid frequency: %u–%u Hz (hardware center %u Hz)",
+      worker->center_hz-1000000u,worker->center_hz+1000000u,
+      worker->center_hz);
+   GtkWidget *hint=gtk_label_new(range);
+   g_free(range);
+   gtk_box_pack_start(GTK_BOX(content),hint,FALSE,FALSE,4);
+   g_signal_connect(vfo->mode_combo,"changed",
+                    G_CALLBACK(audio_sdr_vfo_mode_changed),vfo);
+   gtk_widget_show_all(dialog);
+   gtk_dialog_run(GTK_DIALOG(dialog));
+   gtk_widget_destroy(dialog);
+   g_free(vfo);
+}
 /* Right-click actions edit the same revisioned SDR cable state as
  * dragging, never a UI-only copy of the graph. */
 static gboolean audio_sdr_from_node(guint node,guint *modem_index,
@@ -2879,6 +2974,11 @@ static void audio_sdr_menu_action(GtkMenuItem *item,gpointer unused) {
    audio_dirty=TRUE;
    audio_size_canvas();
 }
+static void audio_sdr_vfo_menu_action(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   audio_sdr_vfo_dialog(GPOINTER_TO_UINT(g_object_get_data(
+      G_OBJECT(item),"sdr-modem")));
+}
 static void audio_sdr_block_menu(GdkEventButton *event,guint node) {
    guint modem_index=0,part=0;
    if(!audio_editable ||
@@ -2886,6 +2986,12 @@ static void audio_sdr_block_menu(GdkEventButton *event,guint node) {
    const rr_server_audio_modem_view_t *worker=
       g_ptr_array_index(audio_modems,modem_index);
    GtkWidget *menu=gtk_menu_new();
+   GtkWidget *tune=gtk_menu_item_new_with_label("Tune VFO…");
+   g_object_set_data(G_OBJECT(tune),"sdr-modem",
+                     GUINT_TO_POINTER(modem_index));
+   g_signal_connect(tune,"activate",
+      G_CALLBACK(audio_sdr_vfo_menu_action),NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),tune);
    GtkWidget *reset=gtk_menu_item_new_with_label("Reset block position");
    g_object_set_data(G_OBJECT(reset),"sdr-node",GUINT_TO_POINTER(node));
    g_object_set_data(G_OBJECT(reset),"sdr-action",GUINT_TO_POINTER(0));
