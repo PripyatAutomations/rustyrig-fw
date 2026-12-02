@@ -37,6 +37,7 @@ with tempfile.TemporaryDirectory(prefix="rr-wefax-") as home:
     image = [bytearray(width) for _ in range(4)]
     coverage = [bytearray(width) for _ in range(4)]
     for event in fragments:
+        assert len(" ".join(event).encode()) + 1 <= 256, "SEQPACKET truncation risk"
         assert len(event) == 7 and event[1] == chart, event
         _, _, row, full_width, offset, length, hex_data = event
         row, offset, length = int(row), int(offset), int(length)
