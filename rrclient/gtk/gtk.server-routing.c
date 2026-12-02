@@ -2020,7 +2020,7 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer user) {
    double previous_sag=rr_gtk_graph_wire_sag();
    rr_gtk_graph_set_wire_sag(audio_wire_sag);
    rr_marks_draw(server_marks,cr);
-   rr_gtk_graph_draw(cr,graph.nodes,graph.count,graph.edges,graph.edge_count);
+   rr_gtk_graph_draw_foreground(cr,graph.nodes,graph.count,graph.edges,graph.edge_count);
    rr_gtk_graph_set_wire_sag(previous_sag);
    if(audio_marquee_active) {
       double left=MIN(audio_marquee_x0,audio_marquee_x1);
