@@ -421,8 +421,10 @@ static void decode_received(const rr_event_message_t *message, void *unused) {
    if (!tab) {
       return;
    }
-   if (!g_ascii_strcasecmp(d->engine,"sstv") &&
-       g_str_has_prefix(d->line,"SSTV_IMAGE ")) {
+   if ((!g_ascii_strcasecmp(d->engine,"sstv") &&
+        g_str_has_prefix(d->line,"SSTV_IMAGE ")) ||
+       (!g_ascii_strcasecmp(d->engine,"wefax") &&
+        g_str_has_prefix(d->line,"WEFAX_IMAGE "))) {
       decode_sstv_picture(tab,d->line+11);
       return;
    }
