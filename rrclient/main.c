@@ -2314,7 +2314,7 @@ static int rrclient_reset_local(const char *option,bool factory) {
 }
 
 void show_arg_help(int argc, char **argv) {
-   printf("%s [-T] [-f config] [-s server] [-S] [--ignore-db-config] [--reset-db|--reset-certs|--factory-reset] [-h]\n", argv[0]);
+   printf("%s [-T] [-f config] [-s server] [-S] [--rrr URI] [--ignore-db-config] [--reset-db|--reset-certs|--factory-reset] [-h]\n", argv[0]);
    printf("\t-S\t\tssh mode (implies -T; throttle screen updates)\n");
    printf("\t-T\t\tTUI only mode (no X11)\n");
    printf("\t-f config\tChose an alternative configuration file\n");
