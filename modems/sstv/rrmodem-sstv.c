@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* Isolated RX-only SSTV decoder using brainwagon/sstv-ref C DSP.
- * FD 4 is 16 kHz mono signed little-endian PCM, FD 1 reports completed PPM
- * images as "SSTV_IMAGE <absolute-path>". No TX or PTT output is opened.
+ * FD 4 is 16 kHz mono signed little-endian PCM. FD 1 emits bounded RGB
+ * SSTV_BEGIN/LINE/END pixel events; optional PPM archive is host-local.
+ * No TX or PTT output is opened.
  * The upstream source is an explicit opt-in dependency: see README.
  */
 #define _POSIX_C_SOURCE 200809L
@@ -136,18 +137,47 @@ static int make_dir(char *out,size_t capacity) {
        mkdir_tree(out)<0) { return -1; }
    return 0;
 }
+/* Limit each record below the existing 256-byte SOCK_SEQPACKET worker IPC
+ * receive size. 32 RGB pixels = 192 hex chars plus a bounded header. */
+static void publish_rgb(const sstv_mode_t *mode,const unsigned char *image,
+                        unsigned long id) {
+   static const char digits[]="0123456789abcdef";
+   printf("SSTV_BEGIN %lu %d %d %d %s\n",
+          id,mode->width,mode->height,mode->vis,mode->name);
+   fflush(stdout);
+   for(unsigned row=0;row<(unsigned)mode->height;row++) {
+      const unsigned char *src=image+(size_t)row*(size_t)mode->width*3;
+      for(unsigned offset=0;offset<(unsigned)mode->width;offset+=32) {
+         unsigned count=(unsigned)mode->width-offset;
+         if(count>32)count=32;
+         char hex[32*6+1];
+         for(unsigned i=0;i<count*3;i++) {
+            unsigned char value=src[(size_t)offset*3+i];
+            hex[2*i]=digits[value>>4];
+            hex[2*i+1]=digits[value&15];
+         }
+         hex[count*6]=0;
+         printf("SSTV_LINE %lu %u %d %u %u %s\n",
+                id,row,mode->width,offset,count,hex);
+         fflush(stdout); /* one IPC packet per bounded fragment */
+      }
+   }
+   printf("SSTV_END %lu\n",id);
+   fflush(stdout);
+}
 static void publish_image(const sstv_mode_t *mode,float *samples,size_t count,
                           const char *directory,unsigned long serial) {
    size_t bytes=(size_t)mode->width*(size_t)mode->height*3;
    unsigned char *image=calloc(1,bytes);
-   if (!image) { return; }
-   if (decode_image(mode,samples,count,image)==0) {
-      char path[PATH_MAX];
-      if (snprintf(path,sizeof(path),"%s/sstv-%s-%ld-%lu.ppm",
-                   directory,mode->name,(long)time(NULL),serial)<(int)sizeof(path) &&
-          write_ppm(path,mode->width,mode->height,image)==0) {
-         printf("SSTV_IMAGE %s\n",path);
-         fflush(stdout);
+   if(!image)return;
+   if(decode_image(mode,samples,count,image)==0) {
+      publish_rgb(mode,image,serial);
+      if(directory) {
+         char path[PATH_MAX];
+         if(snprintf(path,sizeof(path),"%s/sstv-%s-%ld-%lu.ppm",
+                     directory,mode->name,(long)time(NULL),serial)<(int)sizeof(path) &&
+            write_ppm(path,mode->width,mode->height,image)!=0)
+            fprintf(stderr,"rrmodem-sstv: optional archive failed\n");
       }
    } else {
       fprintf(stderr,"rrmodem-sstv: decode failed for %s\n",mode->name);
@@ -156,9 +186,14 @@ static void publish_image(const sstv_mode_t *mode,float *samples,size_t count,
 }
 int main(void) {
    char directory[PATH_MAX];
-   if (make_dir(directory,sizeof(directory))<0) {
-      fprintf(stderr,"rrmodem-sstv: cannot create private image directory\n");
-      return 1;
+   const char *archive=getenv("RR_SSTV_ARCHIVE");
+   const char *output_directory=NULL;
+   if(archive && !strcmp(archive,"1")) {
+      if(make_dir(directory,sizeof(directory))<0) {
+         fprintf(stderr,"rrmodem-sstv: cannot create archive directory\n");
+         return 1;
+      }
+      output_directory=directory;
    }
    float *buffer=malloc(MAX_SAMPLES*sizeof(*buffer));
    if (!buffer) { return 1; }
@@ -215,7 +250,7 @@ int main(void) {
          }
       }
       if (active && length>=expected) {
-         publish_image(active,buffer,length,directory,++serial);
+         publish_image(active,buffer,length,output_directory,++serial);
          /* Keep the tail for another VIS, without decoding the same image. */
          size_t keep=length>RATE?RATE:length;
          memmove(buffer,buffer+length-keep,keep*sizeof(*buffer));
