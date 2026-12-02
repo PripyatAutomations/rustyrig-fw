@@ -4074,6 +4074,12 @@ void rr_floating_panel_set_dimensions(RRFloatPanel *p,gint width,gint height) {
       gtk_scrolled_window_set_propagate_natural_height(
          GTK_SCROLLED_WINDOW(p->content_scroller),FALSE);
    }
+   if(p->header_scale_wrapper) {
+      gtk_widget_set_hexpand(p->header_scale_wrapper,TRUE);
+      gtk_widget_set_vexpand(p->header_scale_wrapper,FALSE);
+      gtk_widget_set_halign(p->header_scale_wrapper,GTK_ALIGN_FILL);
+      gtk_widget_set_valign(p->header_scale_wrapper,GTK_ALIGN_START);
+   }
    if(p->scale_wrapper) {
       gtk_widget_set_hexpand(p->scale_wrapper,TRUE);
       gtk_widget_set_vexpand(p->scale_wrapper,TRUE);
