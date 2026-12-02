@@ -255,7 +255,9 @@ static void audio_sdr_setup_dialog(void) {
    GtkWidget *box=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    GtkWidget *intro=gtk_label_new(available?
       "Choose an RTL-SDR discovered by the connected server. "
-      "Each 16 kHz RX slice has its own mixer, codec and subscriber transport.":
+      "Each 16 kHz RX slice has its own mixer, codec and subscriber transport. "
+      "For another slice on the same USB stick, choose sdr0.slice1 "
+      "with identical center frequency, PPM and tuner gain.":
       "No RTL-SDR hardware is in this server's catalog. Plug in a receiver "
       "or use Scan RTL-SDRs to refresh the physical USB inventory.");
    gtk_label_set_line_wrap(GTK_LABEL(intro),TRUE);
@@ -277,7 +279,7 @@ static void audio_sdr_setup_dialog(void) {
       g_free(label);
    }
    if(available) { gtk_combo_box_set_active(GTK_COMBO_BOX(serial),0); }
-   GtkWidget *name=audio_sdr_form_row(grid,1,"Receiver name",
+   GtkWidget *name=audio_sdr_form_row(grid,1,"Slice name (sdr0, sdr0.slice1…)",
       gtk_entry_new());
    gtk_entry_set_text(GTK_ENTRY(name),"sdr0");
    GtkWidget *center=audio_sdr_form_row(grid,3,"Hardware center (Hz)",
@@ -298,7 +300,7 @@ static void audio_sdr_setup_dialog(void) {
       "Tuner gain (0.1 dB, -1 = auto)",gtk_entry_new());
    gtk_entry_set_text(GTK_ENTRY(gain),"-1");
    GtkWidget *notice=gtk_label_new(
-      "The RTL-SDR worker is RX-only and cannot enable PTT. "
+      "The RTL-SDR slice is RX-only and cannot enable PTT. "
       "Each slice owns an independent 16 kHz RX mixer, codec and network "
       "transport. No physical rig or PTT connection is required.");
    gtk_label_set_line_wrap(GTK_LABEL(notice),TRUE);
