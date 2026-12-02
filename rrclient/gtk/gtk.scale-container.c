@@ -199,7 +199,7 @@ void rr_scale_container_set_zoom(GtkWidget *wrapper, double scale) {
    g_snprintf(css, sizeof(css), ".rr-scale-container { font-size: %.3fem; } "
       ".rr-scale-container button, .rr-scale-container entry, "
       ".rr-scale-container combobox { min-height: %.2fem; padding: %.2fem; }",
-      ctx->scale, 1.55 * ctx->scale, .31 * ctx->scale);
+      ctx->scale, 1.55, .31);
    gtk_css_provider_load_from_data(ctx->css, css, -1, NULL);
    rr_scale_widget(ctx->content, ctx->scale, ctx->css);
    rr_scale_install(ctx->content, wrapper);
