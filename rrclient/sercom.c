@@ -162,7 +162,7 @@ static bool serial_pty_startup_cleanup(void) {
    return true;
 }
 
-static rr_event_token_t gps_output_token, serial_message_token, serial_binary_token;
+static rr_event_token_t gps_output_token, serial_message_token, serial_binary_token, modem_message_token;
 static rr_event_token_t authorized_token, disconnected_token, auth_error_token, http_error_token;
 static GSource *host_timer, *gps_invalid_timer;
 static void console_notify(const char *name, const char *bytes, size_t len, bool incoming);
@@ -907,8 +907,138 @@ static gboolean host_tick(gpointer user) {
    return G_SOURCE_CONTINUE;
 }
 
+
+/* One RX-only UI identity per authenticated server connection + modem port.
+ * These subscriptions do not open serial ports and cannot transmit or key PTT. */
+typedef struct {
+   rrconn_t *connection;
+   char port[64], engine[16], rig[64];
+   uint32_t last_seq;
+   bool have_seq, chart_ready;
+} remote_modem_t;
+static remote_modem_t remote_modems[RR_REMOTE_MODEM_SLOTS];
+
+static void remote_modem_reset_slot(unsigned i) {
+   unsigned slot=RR_LOCAL_MODEM_MAX+i+1;
+   rr_event_message_t message={
+      .name=RR_LOCAL_MODEM_REMOTE_RESET,.payload=&slot,.length=sizeof(slot)
+   };
+   event_emit_message(&message);
+}
+static void remote_modem_clear_connection(rrconn_t *connection) {
+   if(!connection) return;
+   for(unsigned i=0;i<RR_REMOTE_MODEM_SLOTS;i++) {
+      if(remote_modems[i].connection!=connection) continue;
+      remote_modem_reset_slot(i);
+      memset(&remote_modems[i],0,sizeof(remote_modems[i]));
+   }
+}
+static void remote_modem_command(rrconn_t *connection,const char *cmd,
+                                 const char *port) {
+   if(!connection || !connection->authenticated || !connection->is_ws) return;
+   dict *d=dict_new();
+   if(!d) return;
+   dict_add(d,"msg.type","modem");
+   dict_add(d,"modem.cmd",cmd);
+   if(port) dict_add(d,"modem.port",port);
+   ws_send_dict(NULL,connection,d,WEBSOCKET_OP_TEXT);
+   dict_free(d);
+}
+static void remote_modem_message(const char *event,const char *json,
+                                 rrconn_t *connection,void *user) {
+   (void)event; (void)user;
+   if(!connection || !connection->authenticated || !json) return;
+   dict *d=json2dict(json);
+   if(!d) return;
+   const char *cmd=dict_get(d,"modem.cmd","");
+   const char *port=dict_get(d,"modem.port","");
+   const char *engine=dict_get(d,"modem.engine","unknown");
+   if(!strcmp(cmd,"available")) {
+      if(*port && strlen(port)<64)
+         remote_modem_command(connection,"subscribe",port);
+      goto done;
+   }
+   if(!strcmp(cmd,"unsubscribed")) {
+      for(unsigned i=0;i<RR_REMOTE_MODEM_SLOTS;i++)
+         if(remote_modems[i].connection==connection &&
+            !strcmp(remote_modems[i].port,port)) {
+            remote_modem_reset_slot(i);
+            memset(&remote_modems[i],0,sizeof(remote_modems[i]));
+         }
+      goto done;
+   }
+   if(!strcmp(cmd,"subscribed")) {
+      if(!*port || strlen(port)>=64) goto done;
+      for(unsigned i=0;i<RR_REMOTE_MODEM_SLOTS;i++)
+         if(remote_modems[i].connection==connection &&
+            !strcmp(remote_modems[i].port,port))
+            goto done;
+      for(unsigned i=0;i<RR_REMOTE_MODEM_SLOTS;i++) {
+         remote_modem_t *m=&remote_modems[i];
+         if(m->connection) continue;
+         m->connection=connection;
+         g_strlcpy(m->port,port,sizeof(m->port));
+         g_strlcpy(m->engine,engine,sizeof(m->engine));
+         g_strlcpy(m->rig,dict_get(d,"modem.rig",""),sizeof(m->rig));
+         goto done;
+      }
+      Log(LOG_WARN,"modem","Remote decoder slot limit reached; cannot show %s",port);
+      remote_modem_command(connection,"unsubscribe",port);
+      goto done;
+   }
+   if(strcmp(cmd,"event")) goto done;
+   const char *line=dict_get(d,"modem.line",NULL);
+   if(!line || !*line || strlen(line)>=RR_LOCAL_MODEM_TEXT || !*port) goto done;
+   remote_modem_t *m=NULL;
+   unsigned slot_index=0;
+   for(unsigned i=0;i<RR_REMOTE_MODEM_SLOTS;i++)
+      if(remote_modems[i].connection==connection &&
+         !strcmp(remote_modems[i].port,port)) {
+         m=&remote_modems[i]; slot_index=i; break;
+      }
+   if(!m) goto done;  /* Never accept unsolicited decoder events. */
+   unsigned seq=dict_get_uint(d,"modem.seq",0);
+   if(!seq) goto done;
+   if(m->have_seq && seq!=m->last_seq+1) {
+      Log(LOG_WARN,"modem","%s/%s: decoder event sequence gap (%u -> %u)",
+          rrclient_connection_name(connection),port,m->last_seq,seq);
+      if(!strcmp(m->engine,"wefax") || !strcmp(m->engine,"sstv")) {
+         remote_modem_reset_slot(slot_index);
+         m->chart_ready=false;
+      }
+   }
+   m->last_seq=seq;
+   m->have_seq=true;
+   if(!strcmp(m->engine,"wefax") || !strcmp(m->engine,"sstv")) {
+      const bool sstv=!strcmp(m->engine,"sstv");
+      if(g_str_has_prefix(line,sstv?"SSTV_BEGIN ":"WEFAX_BEGIN "))
+         m->chart_ready=true;
+      else if(g_str_has_prefix(line,sstv?"SSTV_LINE ":"WEFAX_LINE ") &&
+              !m->chart_ready)
+         goto done;
+      else if(g_str_has_prefix(line,sstv?"SSTV_END ":"WEFAX_END "))
+         m->chart_ready=false;
+   }
+   rr_local_modem_decode_t decoded={.slot=RR_LOCAL_MODEM_MAX+slot_index+1};
+   g_strlcpy(decoded.engine,m->engine,sizeof(decoded.engine));
+   const char *profile=rrclient_connection_name(connection);
+   g_snprintf(decoded.source,sizeof(decoded.source),"%s/%s",
+              profile?profile:"remote",m->port);
+   g_strlcpy(decoded.mode,dict_get(d,"modem.mode",""),sizeof(decoded.mode));
+   decoded.frequency_hz=dict_get_ulong(d,"modem.frequency_hz",0);
+   g_strlcpy(decoded.line,line,sizeof(decoded.line));
+   rr_event_message_t msg={
+      .name=RR_LOCAL_MODEM_DECODE,.payload=&decoded,.length=sizeof(decoded)
+   };
+   event_emit_message(&msg);
+done:
+   dict_free(d);
+}
+
 static void host_connection(const char *event, const char *data, rrconn_t *client, void *user) {
    bool authorized = !strcmp(event, "authorized");
+   remote_modem_clear_connection(client);
+   if(authorized) remote_modem_command(client,"list",NULL);
 
    for (serial_binding_t *b = bindings ; b ; b = b->next) {
       if (host_binding(b) && binding_connection(b) == client) {
@@ -2144,6 +2274,12 @@ void rr_sercom_shutdown(void) {
    }
    event_off_token(serial_message_token);
    event_off_token(serial_binary_token);
+   if(modem_message_token) event_off_token(modem_message_token);
+   modem_message_token=NULL;
+   for(unsigned i=0;i<RR_REMOTE_MODEM_SLOTS;i++) {
+      if(remote_modems[i].connection) remote_modem_reset_slot(i);
+      memset(&remote_modems[i],0,sizeof(remote_modems[i]));
+   }
    event_off_token(authorized_token);
    event_off_token(disconnected_token);
    event_off_token(auth_error_token);
@@ -2216,6 +2352,8 @@ bool rr_sercom_init(void) {
    if (!serial_message_token) {
       serial_message_token = event_on_token("ws.msg.serial", host_message, NULL);
    }
+   if(!modem_message_token)
+      modem_message_token=event_on_token("ws.msg.modem",remote_modem_message,NULL);
 
    if (!serial_binary_token) {
       serial_binary_token = event_on_binary_token(RR_SERIAL_FRAME_EVENT, host_frame, NULL);

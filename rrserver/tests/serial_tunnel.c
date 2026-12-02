@@ -112,6 +112,40 @@ static bool count_modem_pcm(const char *name,const char *rig_alias,
    modem_pcm_visits++;
    return false;
 }
+static unsigned modem_available, modem_subscribed, modem_denied;
+static unsigned modem_lines, modem_begin, modem_end, modem_rows;
+static uint32_t modem_last_seq;
+static void modem_events(const char *event,const char *payload,
+                         rrconn_t *connection,void *user) {
+   (void)event; (void)connection; (void)user;
+   dict *d=json2dict(payload);
+   assert(d);
+   const char *cmd=dict_get(d,"modem.cmd","");
+   if(!strcmp(cmd,"available")) modem_available++;
+   if(!strcmp(cmd,"subscribed")) modem_subscribed++;
+   if(!strcmp(cmd,"error")) modem_denied++;
+   if(!strcmp(cmd,"event")) {
+      const char *line=dict_get(d,"modem.line","");
+      unsigned seq=dict_get_uint(d,"modem.seq",0);
+      assert(seq && (!modem_last_seq || seq==modem_last_seq+1));
+      modem_last_seq=seq;
+      assert(!strcmp(dict_get(d,"modem.port",""),"ttyMODEM0"));
+      modem_lines++;
+      if(g_str_has_prefix(line,"WEFAX_BEGIN ")) modem_begin++;
+      if(g_str_has_prefix(line,"WEFAX_LINE ")) modem_rows++;
+      if(g_str_has_prefix(line,"WEFAX_END ")) modem_end++;
+   }
+   dict_free(d);
+}
+static void modem_command(rrconn_t *client,const char *command,const char *port) {
+   dict *d=dict_new();
+   assert(d);
+   dict_add(d,"msg.type","modem");
+   dict_add(d,"modem.cmd",command);
+   if(port) dict_add(d,"modem.port",port);
+   event_emit_dict("modem.request",client,d);
+   dict_free(d);
+}
 static char last_error[64];
 static unsigned tx_frames, rx_frames, configured;
 static bool send_request(rrconn_t *client, dict *d) {
@@ -172,6 +206,16 @@ static void wire_fini(void) {
 bool ws_send_dict(rrconn_t *sender, rrconn_t *dest, dict *d, int type) {
    (void)sender;
    assert(type == WEBSOCKET_OP_TEXT);
+   if(!strcmp(dict_get(d,"msg.type",""),"modem")) {
+      const char *command=dict_get(d,"modem.cmd","");
+      if(!strcmp(command,"list") || !strcmp(command,"subscribe") ||
+         !strcmp(command,"unsubscribe")) {
+         event_emit_dict("modem.request",dest,d);
+      } else {
+         event_emit_dict("ws.msg.modem",dest,d);
+      }
+      return true;
+   }
    const char *cmd = dict_get(d, "serial.cmd", "");
    if (!strcmp(cmd, "open") || !strcmp(cmd, "configure") ||
        !strcmp(cmd, "close") || !strcmp(cmd, "read") || !strcmp(cmd, "list"))
@@ -330,6 +374,19 @@ int main(int argc, char **argv) {
    wire_init(&client);
    rrserver_serial_modem_pcm_set_output(on_modem_pcm,NULL);
    rrserver_serial_init();
+   event_on("ws.msg.modem",modem_events,NULL);
+   /* A serial privilege for an unrelated port must not expose decoders. */
+   modem_command(&client,"list",NULL);
+   assert(modem_available==0);
+   modem_command(&client,"subscribe","ttyMODEM0");
+   assert(modem_denied==1);
+   snprintf(user->privs,sizeof(user->privs),"serial");
+   modem_command(&client,"list",NULL);
+   assert(modem_available==1);
+   modem_command(&client,"subscribe","ttyMODEM0");
+   modem_command(&client,"subscribe","ttyMODEM0");
+   assert(modem_subscribed==2); /* idempotent, not two deliveries */
+   snprintf(user->privs,sizeof(user->privs),"serial.ttyHOST0");
    rrserver_serial_modem_pcm_foreach(count_modem_pcm,NULL);
    assert(modem_pcm_visits==1);
    for(unsigned i=0;i<500 && modem_pcm_received_count<6;i++) {
@@ -348,6 +405,24 @@ int main(int argc, char **argv) {
    }
    assert(modem_pcm_received_count==10);
    assert(!memcmp(modem_pcm_received+6,pcm_request,sizeof(pcm_request)));
+   /* Drain the first worker raster while the prior grant remains revoked. */
+   for(unsigned i=0;i<100;i++) pump();
+   /* Delivery checks authorization at emission time, not only subscribe. */
+   assert(modem_lines==0);
+   snprintf(user->privs,sizeof(user->privs),"serial");
+   assert(rrserver_serial_modem_pcm_input("ttyMODEM0",
+                                          pcm_request,sizeof(pcm_request)));
+   for(unsigned i=0;i<500 && modem_lines<3;i++) pump();
+   /* Once a revoked subscriber is dropped, re-subscribe explicitly. */
+   assert(modem_lines==0);
+   modem_command(&client,"subscribe","ttyMODEM0");
+   assert(rrserver_serial_modem_pcm_input("ttyMODEM0",
+                                          pcm_request,sizeof(pcm_request)));
+   for(unsigned i=0;i<500 && modem_lines<3;i++) pump();
+   assert(modem_begin==1 && modem_rows==1 && modem_end==1);
+   assert(modem_lines==3);
+   modem_command(&client,"unsubscribe","ttyMODEM0");
+   snprintf(user->privs,sizeof(user->privs),"serial.ttyHOST0");
    dict_add(cfg, "serial.ttyHOST0", "host:ttyHOST0");
    assert(rr_sercom_init());
    /* Initialization opens bindings against the already authenticated fixture. */

@@ -28,9 +28,14 @@ typedef struct {
    unsigned long wefax_id;
    unsigned wefax_width, wefax_height;
    GdkPixbuf *wefax_pix;
+   GtkWidget *sstv_image;
+   GdkPixbuf *sstv_pix;
+   unsigned long sstv_id;
+   unsigned sstv_width, sstv_height;
 } decode_tab_t;
-static decode_tab_t decode_tabs[RR_LOCAL_MODEM_MAX];
-static rr_event_token_t decode_token, decode_snapshot_token;
+#define RR_DECODER_TABS (RR_LOCAL_MODEM_MAX + RR_REMOTE_MODEM_SLOTS)
+static decode_tab_t decode_tabs[RR_DECODER_TABS];
+static rr_event_token_t decode_token, decode_snapshot_token, decode_reset_token;
 static char decode_highlight_call[32];
 
 static gboolean decode_follow_idle(gpointer data) {
@@ -63,6 +68,7 @@ static void decode_tab_closed(GtkWidget *page, gpointer user) {
       g_source_remove(tab->follow_idle);
    }
    g_clear_object(&tab->wefax_pix);
+   g_clear_object(&tab->sstv_pix);
    memset(tab, 0, sizeof(*tab));
 }
 
@@ -101,7 +107,7 @@ static void decode_close_clicked(GtkButton *button, gpointer user) {
 }
 
 static decode_tab_t *decode_tab_for(const rr_local_modem_decode_t *d) {
-   if (!decode_notebook || d->slot < 1 || d->slot > RR_LOCAL_MODEM_MAX) {
+   if (!decode_notebook || d->slot < 1 || d->slot > RR_DECODER_TABS) {
       return NULL;
    }
    decode_tab_t *tab = &decode_tabs[d->slot - 1];
@@ -160,7 +166,9 @@ static decode_tab_t *decode_tab_for(const rr_local_modem_decode_t *d) {
    GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(tab->scroll));
    g_signal_connect(adj, "value-changed", G_CALLBACK(decode_scroll_changed), tab);
    GtkWidget *title = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
-   gchar *name = g_strdup_printf("%s-%u", d->engine, d->slot);
+   gchar *name = d->slot > RR_LOCAL_MODEM_MAX ?
+      g_strdup_printf("%s (%s)",d->engine,d->source) :
+      g_strdup_printf("%s-%u", d->engine, d->slot);
    gtk_box_pack_start(GTK_BOX(title), gtk_label_new(name), FALSE, FALSE, 0);
    g_free(name);
    GtkWidget *close = gtk_button_new_from_icon_name("window-close", GTK_ICON_SIZE_MENU);
@@ -186,7 +194,7 @@ static void decode_set_call(GtkEditable *edit, gpointer unused) {
    g_strlcpy(decode_highlight_call, value, sizeof(decode_highlight_call));
    rrclient_database_setting_set("modem.my_callsign", decode_highlight_call);
 
-   for (unsigned i = 0 ; i < RR_LOCAL_MODEM_MAX ; i++) {
+   for (unsigned i = 0 ; i < RR_DECODER_TABS ; i++) {
       decode_tab_t *tab = &decode_tabs[i];
 
       if (!tab->list) {
@@ -409,24 +417,6 @@ static GtkWidget *decode_picture_pixbuf(decode_tab_t *tab,
       tab->follow_idle=g_idle_add(decode_follow_idle,tab);
    return image;
 }
-static GtkWidget *decode_modem_picture(decode_tab_t *tab,const char *path,
-                                       const char *engine) {
-   if (!tab || !tab->list || !path || !g_path_is_absolute(path))
-      return NULL;
-   GError *error=NULL;
-   GdkPixbuf *picture=gdk_pixbuf_new_from_file_at_scale(path,640,512,TRUE,&error);
-   if (!picture) {
-      g_warning("%s image display failed: %s",engine,error?error->message:"unknown");
-      g_clear_error(&error);
-      return NULL;
-   }
-   gchar *caption=g_strdup_printf("%s image: %s",engine,path);
-   GtkWidget *image=decode_picture_pixbuf(tab,picture,caption);
-   g_free(caption);
-   g_object_unref(picture);
-   return image;
-}
-
 /* WEFAX is a transportable event stream: BEGIN establishes canvas dimensions,
  * LINE supplies bounded raster fragments, END closes the page. No path
  * appears in these events, so a server can relay the same decoder output. */
@@ -499,6 +489,72 @@ static void decode_wefax_line(decode_tab_t *tab,const char *payload) {
    if(offset+count==width)
       gtk_widget_queue_draw(tab->wefax_image);
 }
+/* SSTV uses the same GTK image-row/scrollback widget as WEFAX, but its
+ * fragments contain RGB triples rather than grayscale samples. */
+static void decode_sstv_begin(decode_tab_t *tab,const char *payload) {
+   unsigned long id=0;
+   unsigned width=0,height=0,vis=0;
+   char mode[16]={0};
+   int used=0;
+   if(sscanf(payload,"%lu %u %u %u %15s %n",
+             &id,&width,&height,&vis,mode,&used)!=5 ||
+      payload[used] || !id || !width || !height ||
+      width>2048 || height>2048 || (uint64_t)width*height>4194304)
+      return;
+   g_clear_object(&tab->sstv_pix);
+   tab->sstv_image=NULL;
+   GdkPixbuf *pix=gdk_pixbuf_new(GDK_COLORSPACE_RGB,FALSE,8,
+                                MIN(width,640u),MIN(height,512u));
+   if(!pix)return;
+   gdk_pixbuf_fill(pix,0x000000ff);
+   gchar *label=g_strdup_printf("SSTV %s / VIS %u — RGB",mode,vis);
+   tab->sstv_image=decode_picture_pixbuf(tab,pix,label);
+   g_free(label);
+   if(!tab->sstv_image) {g_object_unref(pix);return;}
+   tab->sstv_pix=pix;
+   tab->sstv_id=id;
+   tab->sstv_width=width;
+   tab->sstv_height=height;
+}
+static void decode_sstv_line(decode_tab_t *tab,const char *payload) {
+   if(!tab || !tab->sstv_pix || !tab->sstv_image)return;
+   unsigned long id=0;
+   unsigned row=0,width=0,offset=0,count=0;
+   char hex[193]={0};
+   int used=0;
+   if(sscanf(payload,"%lu %u %u %u %u %192s %n",
+      &id,&row,&width,&offset,&count,hex,&used)!=6 ||
+      payload[used] || id!=tab->sstv_id || width!=tab->sstv_width ||
+      row>=tab->sstv_height || count<1 || count>32 ||
+      offset>=width || count>width-offset ||
+      strlen(hex)!=(size_t)count*6)return;
+   uint8_t rgb[32*3];
+   for(unsigned i=0;i<count*3;i++) {
+      int hi=decode_hex_digit(hex[2*i]);
+      int lo=decode_hex_digit(hex[2*i+1]);
+      if(hi<0 || lo<0)return;
+      rgb[i]=(uint8_t)((hi<<4)|lo);
+   }
+   GdkPixbuf *pix=tab->sstv_pix;
+   unsigned sw=(unsigned)gdk_pixbuf_get_width(pix);
+   unsigned sh=(unsigned)gdk_pixbuf_get_height(pix);
+   unsigned y=(unsigned)((uint64_t)row*sh/tab->sstv_height);
+   unsigned yend=(unsigned)((uint64_t)(row+1)*sh/tab->sstv_height);
+   if(yend<=y)yend=MIN(y+1,sh);
+   unsigned xstart=(unsigned)((uint64_t)offset*sw/width);
+   unsigned xend=(unsigned)(((uint64_t)(offset+count)*sw+width-1)/width);
+   guchar *pixels=gdk_pixbuf_get_pixels(pix);
+   int stride=gdk_pixbuf_get_rowstride(pix);
+   for(unsigned yy=y;yy<yend;yy++)
+      for(unsigned x=xstart;x<xend && x<sw;x++) {
+         unsigned source=(unsigned)((uint64_t)x*width/sw);
+         if(source<offset || source>=offset+count)continue;
+         memcpy(pixels+(size_t)yy*stride+x*3,
+                rgb+(source-offset)*3,3);
+      }
+   if(offset+count==width)
+      gtk_widget_queue_draw(tab->sstv_image);
+}
 static void decode_received(const rr_event_message_t *message, void *unused) {
    (void)unused;
 
@@ -506,7 +562,8 @@ static void decode_received(const rr_event_message_t *message, void *unused) {
       return;
    }
    const rr_local_modem_decode_t *d = message->payload;
-   if (!g_ascii_strcasecmp(d->engine,"psk")) return;
+   /* Local PSK uses the modem terminal; remote text has no local PTY. */
+   if (!g_ascii_strcasecmp(d->engine,"psk") && d->slot<=RR_LOCAL_MODEM_MAX) return;
    decode_tab_t *tab = decode_tab_for(d);
 
    if (!tab) {
@@ -527,10 +584,22 @@ static void decode_received(const rr_event_message_t *message, void *unused) {
          return;
       }
    }
-   if (!g_ascii_strcasecmp(d->engine,"sstv") &&
-       g_str_has_prefix(d->line,"SSTV_IMAGE ")) {
-      decode_modem_picture(tab,d->line+11,"SSTV");
-      return;
+   if (!g_ascii_strcasecmp(d->engine,"sstv")) {
+      if(g_str_has_prefix(d->line,"SSTV_BEGIN ")) {
+         decode_sstv_begin(tab,d->line+11);
+         return;
+      }
+      if(g_str_has_prefix(d->line,"SSTV_LINE ")) {
+         decode_sstv_line(tab,d->line+10);
+         return;
+      }
+      if(g_str_has_prefix(d->line,"SSTV_END ")) {
+         tab->sstv_image=NULL;
+         g_clear_object(&tab->sstv_pix);
+         return;
+      }
+      /* Never interpret a server-controlled filename as a local image. */
+      if(g_str_has_prefix(d->line,"SSTV_IMAGE "))return;
    }
    char *body = NULL;
    gchar *prefix = decode_format_line(d, &body);
@@ -598,6 +667,15 @@ static void decode_received(const rr_event_message_t *message, void *unused) {
    g_free(escaped_prefix);
    g_free(prefix);
    g_free(body);
+}
+
+static void decode_remote_reset(const rr_event_message_t *message,void *unused) {
+   (void)unused;
+   if(!message || !message->payload || message->length!=sizeof(unsigned)) return;
+   unsigned slot=*(const unsigned *)message->payload;
+   if(slot<=RR_LOCAL_MODEM_MAX || slot>RR_DECODER_TABS) return;
+   decode_tab_t *tab=&decode_tabs[slot-1];
+   if(tab->page) gtk_widget_destroy(tab->page);
 }
 
 static void decode_snapshot_received(const rr_event_message_t *message, void *unused) {
@@ -672,6 +750,7 @@ void gtk_decoder_view_init(GtkWidget *notebook,GtkWidget *toolbar) {
    gtk_box_pack_start(GTK_BOX(toolbar), highlight_call, FALSE, FALSE, 0);
    /* Each decoder creates its own decode subtab on its first event. */
    decode_token = event_on_message_domain_token(RR_LOCAL_MODEM_DECODE, decode_received, NULL, "gtk");
+   decode_reset_token = event_on_message_domain_token(RR_LOCAL_MODEM_REMOTE_RESET, decode_remote_reset, NULL, "gtk");
    decode_snapshot_token = event_on_message_domain_token(RR_LOCAL_MODEM_RESULT, decode_snapshot_received, NULL, "gtk");
    rr_local_modem_request_t request = {
       .action = RR_LOCAL_MODEM_SNAPSHOT
@@ -699,10 +778,11 @@ void gtk_decoder_view_shutdown(void) {
    if (decode_snapshot_token) {
       event_off_token(decode_snapshot_token);
    }
-   decode_token = decode_snapshot_token = 0;
+   if (decode_reset_token) event_off_token(decode_reset_token);
+   decode_token = decode_snapshot_token = decode_reset_token = 0;
    /* The terminal notebook still owns decoder pages: destroy them before
     * clearing the state, so row follow-idles are cancelled by page teardown. */
-   for (unsigned i = 0; i < RR_LOCAL_MODEM_MAX; i++) {
+   for (unsigned i = 0; i < RR_DECODER_TABS; i++) {
       if (decode_tabs[i].page)
          gtk_widget_destroy(decode_tabs[i].page);
    }
