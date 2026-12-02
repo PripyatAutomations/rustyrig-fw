@@ -1740,7 +1740,8 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
             view_notice(f,"Modem engine: psk, olivia, ft8 or sstv.");
             return;
          }
-         bool psk=!strcmp(engine,"psk"),rx_only=!strcmp(engine,"ft8")||!strcmp(engine,"sstv");
+         bool psk=!strcmp(engine,"psk"),rx_only=!strcmp(engine,"ft8")||
+            !strcmp(engine,"sstv")||!strcmp(engine,"wefax");
          if(!rx_only&&(!patch_number(f,"value",100,3500,&value)||value!=(unsigned)value)){
             view_notice(f,"Enter carrier Hz (PSK) or bandwidth (Olivia).");
             return;
