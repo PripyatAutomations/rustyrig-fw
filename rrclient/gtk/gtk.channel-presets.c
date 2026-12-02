@@ -3,6 +3,8 @@
  * All edits and imports operate on the same core-owned client.db table. */
 #include "gtk.channel-presets.h"
 #include "gtk.chat.h"
+#include "gtk.floating-panel.h"
+#include "gtk.core.h"
 #include <rrclient/channel.presets.h>
 #include <rrclient/vfo.h>
 #include <rrclient/connman.h>
@@ -13,6 +15,7 @@
 
 enum { P_GROUP,P_SLOT,P_NAME,P_FREQ,P_MODE,P_WIDTH,P_POWER,P_NOTES,P_COUNT };
 typedef struct {
+   RRFloatPanel *panel;
    GtkWidget *window,*tree,*status,*group,*slot,*name,*freq,*mode,*width,*power,
       *notes,*room,*vfo,*server;
    GtkListStore *store;
@@ -163,15 +166,23 @@ static GtkWidget *action(GtkWidget *row,const char *name,GCallback callback,
    return button;
 }
 void gtk_channel_presets_show(void) {
-   if(active) {gtk_window_present(GTK_WINDOW(active->window));return;}
+   if(active) {rr_floating_panel_present(active->panel);return;}
+   extern GtkWidget *main_window,*main_notebook;
+   GtkWidget *root=main_window && GTK_IS_BIN(main_window)?
+      gtk_bin_get_child(GTK_BIN(main_window)):NULL;
+   if(!GTK_IS_OVERLAY(root) || !GTK_IS_NOTEBOOK(main_notebook))return;
    PresetUI *ui=g_new0(PresetUI,1);active=ui;
-   ui->window=gtk_window_new(GTK_WINDOW_TOPLEVEL);
-   gtk_window_set_title(GTK_WINDOW(ui->window),"Channel Memories");
-   gtk_window_set_default_size(GTK_WINDOW(ui->window),980,650);
-   gtk_container_set_border_width(GTK_CONTAINER(ui->window),8);
-   g_signal_connect(ui->window,"destroy",G_CALLBACK(destroyed),ui);
+   ui->window=main_window;
+   ui->panel=rr_floating_panel_new(GTK_OVERLAY(root),
+      GTK_NOTEBOOK(main_notebook),"channel-memories","Channel Memories");
+   if(!ui->panel){g_free(ui);active=NULL;return;}
+   rr_floating_panel_set_dimensions(ui->panel,980,650);
+   g_signal_connect(rr_floating_panel_widget(ui->panel),
+      "destroy",G_CALLBACK(destroyed),ui);
    GtkWidget *main=gtk_box_new(GTK_ORIENTATION_VERTICAL,6);
-   gtk_container_add(GTK_CONTAINER(ui->window),main);
+   gtk_container_set_border_width(GTK_CONTAINER(main),6);
+   gtk_box_pack_start(GTK_BOX(rr_floating_panel_body(ui->panel)),
+      main,TRUE,TRUE,0);
    ui->store=gtk_list_store_new(P_COUNT,G_TYPE_STRING,G_TYPE_UINT,
       G_TYPE_STRING,G_TYPE_STRING,G_TYPE_STRING,G_TYPE_STRING,
       G_TYPE_STRING,G_TYPE_STRING);
@@ -252,5 +263,5 @@ void gtk_channel_presets_show(void) {
    gtk_label_set_xalign(GTK_LABEL(ui->status),0.);
    gtk_box_pack_start(GTK_BOX(main),ui->status,FALSE,FALSE,0);
    refresh(ui);
-   gtk_widget_show_all(ui->window);
+   rr_floating_panel_present(ui->panel);
 }
