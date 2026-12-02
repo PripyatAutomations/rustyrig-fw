@@ -385,15 +385,16 @@ static void map_station_reload(MapView *v) {
 }
 /* First-run prompt happens only once. An empty grid explicitly enables
  * follow-active-rig, while N0CALL represents no amateur callsign. */
-void rr_gtk_map_station_setup_prompt(void) {
-   char *complete=rrclient_database_setting_get("station.setup.complete");
-   if(complete && !strcmp(complete,"1")) {
-      g_free(complete);return;
+static void station_setup_dialog(gboolean first_run) {
+   if(first_run) {
+      char *complete=rrclient_database_setting_get("station.setup.complete");
+      gboolean done=complete && !strcmp(complete,"1");
+      g_free(complete);
+      if(done)return;
    }
-   g_free(complete);
    extern GtkWidget *main_window;
    GtkWindow *parent=GTK_IS_WINDOW(main_window)?GTK_WINDOW(main_window):NULL;
-   GtkWidget *dlg=gtk_dialog_new_with_buttons("Station details",parent,
+   GtkWidget *dlg=gtk_dialog_new_with_buttons(first_run?"Station details":"Edit station details",parent,
       GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
       "_Save",GTK_RESPONSE_ACCEPT,NULL);
    GtkWidget *area=gtk_dialog_get_content_area(GTK_DIALOG(dlg));
@@ -453,6 +454,13 @@ void rr_gtk_map_station_setup_prompt(void) {
       break;
    }
    gtk_widget_destroy(dlg);
+}
+void rr_gtk_map_station_setup_prompt(void) {
+   station_setup_dialog(TRUE);
+}
+static void station_edit_clicked(GtkButton *button,gpointer unused) {
+   (void)button;(void)unused;
+   station_setup_dialog(FALSE);
 }
 static void open_dataset(MapView *v,unsigned i) {
    const char *dir=g_getenv("RR_MAPDATA_DIR");
@@ -517,6 +525,11 @@ void rr_gtk_map_show(void) {
       "Show only stations heard calling CQ; unchecked shows all located transmissions");
    g_signal_connect(cq,"toggled",G_CALLBACK(cq_toggled),NULL);
    gtk_box_pack_start(GTK_BOX(options),cq,FALSE,FALSE,2);
+   GtkWidget *station=gtk_button_new_with_label("Station…");
+   gtk_widget_set_tooltip_text(station,
+      "Edit the saved callsign and grid square; blank grid follows the active rig");
+   g_signal_connect(station,"clicked",G_CALLBACK(station_edit_clicked),NULL);
+   gtk_box_pack_end(GTK_BOX(options),station,FALSE,FALSE,2);
    GtkWidget *log=gtk_check_button_new_with_label("Log all decodes");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(log),
       rr_map_log_all_decodes(&v->store));
