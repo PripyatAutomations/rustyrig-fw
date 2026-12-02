@@ -778,6 +778,9 @@ void rr_relay_execute(const char *origin, const char *id, const char *username, 
    struct catalog *c = rr_relay_room_catalog(room);
 
    bool files = !strcmp(dict_get(d, "msg.type", ""), "file");
+   bool sdr = !strcmp(dict_get(d, "msg.type", ""), "sdr") &&
+      rr_relay_permitted_message(d) &&
+      !strcmp(dict_get(d,"sdr.owner",""),rrserver_links_node());
    bool administration = !strcmp(dict_get(d, "msg.type", ""), "talk") && !strcmp(dict_get(d, "talk.cmd", ""), "admin");
    /* Authentication of the originating link is not an authorization grant. Remote subjects need explicit resource grants on the owning server;
     * they must never be mapped to a local login merely to get a UID. */
@@ -795,6 +798,17 @@ void rr_relay_execute(const char *origin, const char *id, const char *username, 
          scoped = db_resource_access_named(masterdb, username, host, "site", "*", "remote-admin", time(NULL), NULL) == RR_RESOURCE_ALLOW &&
             (db_resource_access_named(masterdb, username, host, "site", "*", "admin", time(NULL), NULL) == RR_RESOURCE_ALLOW ||
                db_resource_access_named(masterdb, username, host, "site", "*", "owner", time(NULL), NULL) == RR_RESOURCE_ALLOW);
+      }
+   } else if (r && sdr) {
+      /* RX slice controls are not remote administration. The owner makes
+       * the final grant decision for the authenticated user@home-site. */
+      const char *host=rrserver_relay_client_server(&r->client);
+      const char *local_site=cfg_get("station.name");
+      if(host && *host && local_site && strcmp(host,local_site)) {
+         scoped=db_resource_access_named(masterdb,username,host,
+            "site","*","websdr.connect",time(NULL),NULL)==RR_RESOURCE_ALLOW ||
+            db_resource_access_named(masterdb,username,host,
+            "site","*","websdr.admin",time(NULL),NULL)==RR_RESOURCE_ALLOW;
       }
    } else if (r && files) {
       /* File paths are roomless. The file handler enforces per-share and
@@ -822,7 +836,7 @@ void rr_relay_execute(const char *origin, const char *id, const char *username, 
    }
 #endif
 
-   if (!r || !scoped || (!administration && !files && (!c || !rr_relay_local_owner(c->owner))) || (!administration && !rr_relay_permitted_message(d))) {
+   if (!r || !scoped || (!administration && !files && !sdr && (!c || !rr_relay_local_owner(c->owner))) || (!administration && !rr_relay_permitted_message(d))) {
       dict *error = dict_new();
 
       if (error && files) {
