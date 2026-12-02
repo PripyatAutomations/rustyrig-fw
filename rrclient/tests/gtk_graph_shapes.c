@@ -42,7 +42,50 @@ static void check_hidden_nodes(void) {
    cairo_destroy(cr);
    cairo_surface_destroy(surface);
 }
+static unsigned cable_gap_pixels(cairo_surface_t *surface) {
+   cairo_surface_flush(surface);
+   unsigned count=0;
+   const unsigned char *pixels=cairo_image_surface_get_data(surface);
+   const int stride=cairo_image_surface_get_stride(surface);
+   for(int y=60;y<105;y++) for(int x=202;x<246;x++) {
+      if(pixels[y*stride+x*4+3]) { count++; }
+   }
+   return count;
+}
+static void check_explicit_control_wires(void) {
+   /* CAT frequency/mode connections use numbered ports, not audio pins.
+    * The span between blocks must actually be painted. */
+   const rr_gtk_graph_port_t source_ports[]={
+      {.name="FREQ OUT",.signal=RR_GTK_GRAPH_SIGNAL_NUMBER,
+       .output=TRUE,.x=RR_GTK_GRAPH_NODE_W,.y=60.}
+   };
+   const rr_gtk_graph_port_t dest_ports[]={
+      {.name="FREQ IN",.signal=RR_GTK_GRAPH_SIGNAL_NUMBER,
+       .output=FALSE,.x=0.,.y=60.}
+   };
+   rr_gtk_graph_node_t nodes[2]={
+      {.x=10.,.y=20.,.title="rig0.backend",
+       .shape=RR_GTK_GRAPH_SHAPE_RECT,.ports=source_ports,.port_count=1},
+      {.x=280.,.y=20.,.title="rig1.backend",
+       .shape=RR_GTK_GRAPH_SHAPE_RECT,.ports=dest_ports,.port_count=1}
+   };
+   rr_gtk_graph_edge_t edge={
+      .from=0,.to=1,.kind=RR_GTK_GRAPH_CONTROL,
+      .exact_ports=TRUE,.from_port=0,.to_port=0
+   };
+   cairo_surface_t *surface=cairo_image_surface_create(
+      CAIRO_FORMAT_ARGB32,470,170);
+   cairo_t *cr=cairo_create(surface);
+   rr_gtk_graph_draw(cr,nodes,2,NULL,0);
+   assert(cable_gap_pixels(surface)==0);
+   rr_gtk_graph_draw(cr,nodes,2,&edge,1);
+   assert(cairo_status(cr)==CAIRO_STATUS_SUCCESS);
+   assert(cable_gap_pixels(surface)>0);
+   cairo_destroy(cr);
+   cairo_surface_destroy(surface);
+}
 int main(void) {
+   check_explicit_control_wires();
    check_hidden_nodes();
    for(unsigned shape=RR_GTK_GRAPH_SHAPE_RECT;
        shape<=RR_GTK_GRAPH_SHAPE_UTILITY;shape++)
