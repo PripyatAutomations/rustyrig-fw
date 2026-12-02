@@ -2,7 +2,8 @@
 /* Receive-only HF WEFAX: 16 kHz signed little-endian PCM on worker FD 4.
  * Decode 1500..2300 Hz FM luminance at 1900 Hz center. IOC 576 or 288,
  * at 60/90/120/240 LPM. Output grayscale PGM pages to XDG data and
- * WEFAX_LINE /absolute/path row width per scan line, plus WEFAX_IMAGE on close. No TX/PTT capability.
+ * WEFAX_BEGIN/LINE/END self-contained events on stdout; optional local
+ * PGM archive is unrelated to rendering or network delivery. No TX/PTT capability.
  *
  * This is a continuous-scanning decoder: tune the USB receiver so the
  * 1900 Hz center is in the audio passband. Phasing/IOC/LPM can be selected
@@ -80,24 +81,43 @@ static int chart_open(chart_t *chart,const char *directory,unsigned width,
       left-=n;
    }
    chart->id=id;
+   printf("WEFAX_BEGIN %lu %u %u %u %u\n",id,width,MAX_LINES,ioc,lpm);
+   fflush(stdout);
    return 0;
 fail:
    fclose(chart->fp);chart->fp=NULL;unlink(chart->path);
    return -1;
 }
+/* The image transport is self-contained: the worker sends each decoded
+ * scanline in bounded 384-byte HEX fragments on its existing stdout event
+ * channel. No consumer reads a local image file, so these same events can
+ * later be forwarded through rrserver's modem event transport. */
 static void chart_line(chart_t *chart,const uint8_t *pixels,unsigned width,
                        unsigned line) {
-   if(!chart->fp || line>=MAX_LINES)return;
-   if(fseek(chart->fp,chart->offset+(long)width*line,SEEK_SET)<0 ||
-      fwrite(pixels,1,width,chart->fp)!=width || fflush(chart->fp)<0)return;
-   printf("WEFAX_LINE %s %u %u\n",chart->path,line,width);
+   static const char digits[]="0123456789abcdef";
+   if(line>=MAX_LINES)return;
+   if(chart->fp && fseek(chart->fp,chart->offset+(long)width*line,SEEK_SET)==0)
+      if(fwrite(pixels,1,width,chart->fp)==width)fflush(chart->fp);
+   for(unsigned offset=0;offset<width;offset+=384) {
+      unsigned n=width-offset<384?width-offset:384;
+      char encoded[384*2+1];
+      for(unsigned i=0;i<n;i++){
+         unsigned char value=pixels[offset+i];
+         encoded[2*i]=digits[value>>4];
+         encoded[2*i+1]=digits[value&15];
+      }
+      encoded[2*n]=0;
+      printf("WEFAX_LINE %lu %u %u %u %u %s\n",
+             chart->id,line,width,offset,n,encoded);
+   }
    fflush(stdout);
 }
 static void chart_close(chart_t *chart) {
    if(!chart->fp)return;
    fclose(chart->fp);
    chart->fp=NULL;
-   printf("WEFAX_IMAGE %s\n",chart->path);
+   printf("WEFAX_END %lu\n",chart->id);
+   /* Archive remains optional to the viewer; never transmit a local path. */
    fflush(stdout);
 }
 int main(int argc,char **argv) {
