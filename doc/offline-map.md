@@ -8,6 +8,17 @@ toggles (all three default on). You can install one, both, or neither data
 package. Without data packages, the mathematical grid and decoded spots are
 still displayed. Mouse wheel zooms; left-drag pans.
 
+On first GTK startup, RustyRig asks for a **station callsign** (enter
+`N0CALL` if none) and an optional **Maidenhead grid square**. Both persist
+across restarts as `station.callsign` and `station.gridsquare` in
+`client.db`. The first-run dialog does not repeat after the information is
+saved; the map's **Station…** button can edit it later.
+
+The map initially centers on the station grid's approximate center. Leaving
+the grid empty enables mobile mode, which follows the selected active rig's
+reported Maidenhead locator when available. Manual panning stops automatic
+re-centering until the station settings are reapplied.
+
 ## Separate stores
 
 The client does **not** add map tables to `client.db`.
@@ -71,6 +82,17 @@ The **Log all decodes** checkbox is **off by default**. It controls the
 `spots.sqlite3`; spots identified from explicit locators are stored
 regardless of this setting.
 
+The **CQ only** toggle filters the displayed station spots to decoded messages
+containing a separate `CQ` token. Unchecking it shows all heard transmitting
+stations for which a grid square was explicitly decoded. It does not enable
+raw-decode logging. Existing spot databases gain an indexed `is_cq` field
+without losing history.
+
+Spot and callsign marker sizes remain fixed. Older observations gradually
+fade in opacity (12-hour exponential time constant, minimum 13% opacity);
+fading refreshes each minute while the map is open. Stored spot timestamps
+are never rewritten to implement fading.
+
 ### Retention TODO (required before encouraging all-decode logging)
 
 - **TODO(map-GC):** configurable age-based pruning and database size quota for
@@ -91,7 +113,7 @@ regardless of this setting.
 - Internet fallback must be opt-in and use a provider that explicitly permits
   the intended caching/offline use. The existing view works entirely offline.
 - Geo-index spot queries, viewport clipping/caching for large 50m layers,
-  click/hover details, live event marker aging, frequency/mode filtering,
+  click/hover details, frequency/mode filtering,
   geographic label decluttering and exact-grid rectangles.
 - Test the GTK map against both real packaged basemaps, and run end-to-end
   decoder-to-map tests. No CI or GUI run has yet verified this feature.
