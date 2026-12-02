@@ -448,7 +448,7 @@ void rrclient_print_callsign_line(const char *line) {
       dict_add(result,"text",line);
       if(!strncmp(line,"200 OK ",7) || !strncmp(line,"404 NOT FOUND ",14)) {
          const char *call=!strncmp(line,"200 OK ",7)?line+7:line+14;
-         size_t length=strcspn(call," \\t\\r\\n");
+         size_t length=strcspn(call," \t\r\n");
          if(length && length<=32) {
             char name[33];
             memcpy(name,call,length);name[length]=0;
