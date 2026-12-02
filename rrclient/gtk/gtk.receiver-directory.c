@@ -1597,9 +1597,14 @@ static void directory_request_cluster_slice(void) {
    gtk_combo_box_set_active(GTK_COMBO_BOX(mode),0);
    GtkWidget *server_label=gtk_label_new(profile);
    GtkWidget *serial_label=gtk_label_new(serial);
-   const char *labels[]={"Server","USB serial","Connection","Frequency (MHz)","Mode"};
-   GtkWidget *fields[]={server_label,serial_label,kind,freq,mode};
-   for(int i=0;i<5;i++) {
+   GtkWidget *slice_entry=gtk_entry_new();
+   gtk_entry_set_placeholder_text(GTK_ENTRY(slice_entry),"sdr0.slice0");
+   gtk_widget_set_tooltip_text(slice_entry,
+      "Exact slice name shown in the server SDR routing graph");
+   const char *labels[]={"Server","USB serial","Connection",
+      "Existing slice","Frequency (MHz)","Mode"};
+   GtkWidget *fields[]={server_label,serial_label,kind,slice_entry,freq,mode};
+   for(int i=0;i<6;i++) {
       GtkWidget *label=gtk_label_new(labels[i]);
       gtk_widget_set_halign(label,GTK_ALIGN_START);
       gtk_grid_attach(GTK_GRID(grid),label,0,i,1,1);
@@ -1610,19 +1615,28 @@ static void directory_request_cluster_slice(void) {
       "A new slice gets its own RX mixer, codec and network transport. "
       "An existing slice shares its current frequency.");
    gtk_label_set_line_wrap(GTK_LABEL(hint),TRUE);
-   gtk_grid_attach(GTK_GRID(grid),hint,0,5,2,1);
+   gtk_grid_attach(GTK_GRID(grid),hint,0,6,2,1);
    gtk_box_pack_start(GTK_BOX(box),grid,TRUE,TRUE,0);
    gtk_widget_show_all(dialog);
    if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
+      gboolean reuse=!g_strcmp0(
+         gtk_combo_box_get_active_id(GTK_COMBO_BOX(kind)),"reuse");
+      const char *requested=gtk_entry_get_text(GTK_ENTRY(slice_entry));
+      if(reuse && (!requested || !*requested)) {
+         gtk_label_set_text(GTK_LABEL(directory_status),
+            "Enter an existing slice name from the server routing graph.");
+         gtk_widget_destroy(dialog);
+         goto done;
+      }
       GKeyFile *file=g_key_file_new();
       g_key_file_set_string(file,"sdr","serial",serial);
+      if(reuse)g_key_file_set_string(file,"sdr","slice",requested);
       gchar *hz=g_strdup_printf("%.0f",gtk_spin_button_get_value(
          GTK_SPIN_BUTTON(freq))*1000000.0);
       g_key_file_set_string(file,"sdr","frequency",hz);
       g_key_file_set_string(file,"sdr","mode",
          gtk_combo_box_get_active_id(GTK_COMBO_BOX(mode)));
-      g_key_file_set_boolean(file,"sdr","reuse",
-         !g_strcmp0(gtk_combo_box_get_active_id(GTK_COMBO_BOX(kind)),"reuse"));
+      g_key_file_set_boolean(file,"sdr","reuse",reuse);
       gchar *payload=g_key_file_to_data(file,NULL,NULL);
       if(!gtk_admin_command_event(directory_status,profile,
            "sdr-request-slice",payload,NULL,NULL))
