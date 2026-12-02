@@ -1495,6 +1495,15 @@ static void admin_sdr_configure(rrconn_t *client,dict *request) {
          dict *reply=dict_new();
          if(reply) {
             dict_add(reply,"name",c.name);
+            /* Send the authoritative room only to the client which
+             * configured this slice. JOIN remains a normal, authorized
+             * client request; nobody else gets auto-subscribed. */
+            char slice_name[64],room[32];
+            g_snprintf(slice_name,sizeof(slice_name),
+               strstr(c.name,".slice")?"%s":"%s.slice0",c.name);
+            if(rrserver_media_sdr_room(slice_name,room,sizeof(room))) {
+               dict_add(reply,"room",room);
+            }
             dict_add(reply,"worker","starting");
             dict_add(reply,"persistent",
                cfg_get_bool("core.dynamic-config",true)?"true":"false");
