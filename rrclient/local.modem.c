@@ -1113,7 +1113,7 @@ bool cmd_local_modem(int argc, char **argv) {
 
       return !start_one(&req);
    }
-   ui_print(NULL, "Usage: /modem [gui] | list | status | stop <slot> | start <psk|olivia|ft8|sstv> <stream> [mode|tones] [carrier|bandwidth] [slot]");
+   ui_print(NULL, "Usage: /modem [gui] | list | status | stop <slot> | start <psk|olivia|ft8|sstv|wefax> <stream> [mode|tones] [carrier|bandwidth] [slot]");
 
    return true;
 }
