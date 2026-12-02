@@ -331,6 +331,33 @@ static bool admin_actor_has_priv(rrconn_t *client, const char *privilege) {
 #endif
 }
 
+/* RX slice admission is independent of remote-admin. A linked user's
+ * privileges are resolved by the owning server using user@origin-site. */
+static bool admin_actor_has_sdr_priv(rrconn_t *client,const char *privilege) {
+   if(!client || !client->user || !privilege)return false;
+   if(!rr_relay_remote_for(client))
+      return has_priv(client->user->uid,privilege);
+#ifdef USE_SQLITE
+   const char *host=rrserver_relay_client_server(client);
+   const char *local=cfg_get("station.name");
+   if(!host || !*host || !local || !strcmp(host,local))return false;
+   char *copy=g_strdup(privilege),*save=NULL;
+   bool granted=false;
+   if(!copy)return false;
+   for(char *token=strtok_r(copy,"|",&save);token;
+       token=strtok_r(NULL,"|",&save)) {
+      if(db_resource_access_named(masterdb,client->user->name,host,
+            "site","*",token,time(NULL),NULL)==RR_RESOURCE_ALLOW) {
+         granted=true;break;
+      }
+   }
+   g_free(copy);
+   return granted;
+#else
+   return false;
+#endif
+}
+
 #ifdef USE_SQLITE
 /* Send one structured administration result without credential fields. */
 bool rrserver_admin_send(rrconn_t *client, const char *table, const char *action, dict *row) {
@@ -1420,10 +1447,10 @@ static void admin_sdr_tune(rrconn_t *client,dict *request) {
    /* Administrators can tune configured slices from Srv Routing.
     * An ordinary RX operator may tune only the slice room they joined,
     * never an unrelated rig or another receiver's control endpoint. */
-   gboolean authorized=admin_actor_has_priv(
+   gboolean authorized=admin_actor_has_sdr_priv(
       client,"owner|superadmin|elmer");
    if(valid && !authorized && client->user &&
-      has_priv(client->user->uid,"rx|websdr.connect|websdr.admin")) {
+      admin_actor_has_sdr_priv(client,"rx|websdr.connect|websdr.admin")) {
       char room[32];
       g_snprintf(room,sizeof(room),"#sdr-%08x",
                  g_str_hash(name));
@@ -1528,7 +1555,7 @@ static bool admin_sdr_visible_slice(const struct rr_server_sdr_config *c,
    return false;
 }
 static void admin_sdr_list_slices(rrconn_t *client,dict *request) {
-   if(!admin_actor_has_priv(client,
+   if(!admin_actor_has_sdr_priv(client,
       "owner|admin|superadmin|websdr.connect|websdr.admin")) {
       ws_send_error(client,"websdr.connect privilege required");
       return;
@@ -1564,7 +1591,7 @@ static bool admin_sdr_find_slice(const struct rr_server_sdr_config *c,
  * operation: this allocates a fresh slot on an enumerated physical dongle,
  * sharing its existing center and leaving all other listeners untouched. */
 static void admin_sdr_request_slice(rrconn_t *client,dict *request) {
-   if(!admin_actor_has_priv(client,
+   if(!admin_actor_has_sdr_priv(client,
       "owner|admin|superadmin|websdr.connect|websdr.admin")) {
       dict *denied=dict_new();
       if(denied) {
