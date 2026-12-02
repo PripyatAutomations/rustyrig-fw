@@ -3480,6 +3480,7 @@ static void routing_new_modem(GtkButton *button, gpointer unused) {
    GtkWidget *engine = gtk_combo_box_text_new();
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(engine), "ft8", "FT8");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(engine), "sstv", "SSTV (images)");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(engine), "wefax", "WEFAX (weather fax)");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(engine), "psk", "PSK31 / PSK");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(engine), "olivia", "Olivia");
    gtk_combo_box_set_active(GTK_COMBO_BOX(engine), 0);
