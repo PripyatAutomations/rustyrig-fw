@@ -45,6 +45,12 @@ through its connected server, without a local directory cache or import dialog.
 Only Kiwi HTTP endpoints are currently supported; endpoint parsing belongs to
 the driver provider, while privileges and lifecycle use generic WebSDR names.
 
+In the GTK directory tree, receivers with neither a known continent nor a
+known country appear directly under one **Unknown** heading, rather than
+**Unknown → Unknown**. The **Connected SDRs** heading remembers its last
+expanded/collapsed state in the client database, including across directory
+refreshes and application restarts.
+
 ## Fetching and caching
 
 The temporary default is AetherSDR’s JSON mirror. Replace it with our own
