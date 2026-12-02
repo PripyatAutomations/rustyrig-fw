@@ -890,7 +890,8 @@ static void request_received(const rr_event_message_t *message, void *unused) {
          g_mutex_lock(&decoder_lock);
 
          if (d->active) {
-            d->tx_enabled = req->tx_enabled && strcmp(d->engine, "ft8") != 0 && strcmp(d->engine, "sstv") != 0;
+            d->tx_enabled = req->tx_enabled && strcmp(d->engine, "ft8") != 0 && strcmp(d->engine, "sstv") != 0 &&
+                strcmp(d->engine,"wefax") != 0;
             d->tx_was_allowed = false;
 
             if (!d->tx_enabled) {
