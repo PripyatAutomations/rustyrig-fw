@@ -509,7 +509,8 @@ static void decode_received(const rr_event_message_t *message, void *unused) {
       return;
    }
    const rr_local_modem_decode_t *d = message->payload;
-   if (!g_ascii_strcasecmp(d->engine,"psk")) return;
+   /* Local PSK uses the modem terminal; remote text has no local PTY. */
+   if (!g_ascii_strcasecmp(d->engine,"psk") && d->slot<=RR_LOCAL_MODEM_MAX) return;
    decode_tab_t *tab = decode_tab_for(d);
 
    if (!tab) {
