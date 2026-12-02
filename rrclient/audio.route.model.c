@@ -1051,9 +1051,21 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
                "name","edge0","edge1","edge2",
                "x0","y0","x1","y1","x2","y2","x3","y3"
             };
-            if(ok && !document_group_keys(kf,group,allowed,
-                                          G_N_ELEMENTS(allowed))) {
-               ok=false;
+            if(ok) {
+               gsize key_count=0;
+               gchar **keys=g_key_file_get_keys(kf,group,&key_count,&e);
+               if(e || key_count<4 || key_count>G_N_ELEMENTS(allowed)) {
+                  ok=false;
+               }
+               for(gsize j=0;ok && j<key_count;j++) {
+                  bool found=false;
+                  for(guint k=0;k<G_N_ELEMENTS(allowed);k++) {
+                     if(!strcmp(keys[j],allowed[k])) { found=true;break; }
+                  }
+                  if(!found) { ok=false; }
+               }
+               g_strfreev(keys);
+               g_clear_error(&e);
             }
             for(unsigned edge=0;ok && edge<3;edge++) {
                char key[16];
