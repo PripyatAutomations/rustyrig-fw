@@ -9,6 +9,34 @@ on the host. The diagram includes planned spectrum and rig integration.
 
 ![Independent digital tuning](images/rrsdr-slices.svg)
 
+## Cluster SDRs: client-requested slices
+
+The GTK SDR Directory projects discovered `sdr-device` rows from the already
+cached resource catalog. Select a directly connected owning rrserver's RTL-SDR
+and choose **Request Slice…** to allocate a separate `sdrN.sliceN` with its own
+16 kHz mix/codec/transport path, or **Listen to an existing slice** to share
+the first configured slice on that USB receiver. This is a privileged
+`msg.type=sdr`, `sdr.cmd=request-slice` operation: the server checks
+`websdr.connect` / `websdr.admin` or owner/admin, verifies the USB serial,
+and cannot move a shared receiver's hardware center or change an active slice.
+
+The successful response includes the canonical slice and its
+`#sdr-XXXXXXXX` room, which the client joins through its normal RX media
+transport. The directory offers **Disconnect** (server PART) and
+**Tune Slice…** (the existing `sdr-tune` control), with tuning limited to
+the owner's ±1 MHz baseband and first-listener room authority. Transient
+client-created slices are released when no listener remains, while shared
+preconfigured slices are preserved. When a physical USB worker is serving
+multiple slices, removing an unused owner is deferred instead of killing the
+remaining streams. A hard server crash can still leave a requested slice's
+persisted configuration behind; recovery of those orphaned entries remains
+to be addressed.
+
+A relay's resource catalog can advertise linked-node USB devices, but the
+initial request protocol only allocates on a directly connected owner node.
+No public SDR directory HTTP fetch is involved in browsing Cluster SDRs.
+
+
 ## Initial worker
 
 Build with the default USE_RTLSDR=true. For a manual test:
