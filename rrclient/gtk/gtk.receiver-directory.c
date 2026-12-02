@@ -764,61 +764,64 @@ static void filter_changed(GtkWidget *widget, gpointer unused) {
    gtk_tree_model_filter_refilter(directory_filter);
 }
 
-/* Changes to favorites/marks do not change the tree's identity or its
- * cursor. Update only changed cells; do not clear the store, collapse groups,
- * reset selection, scroll the view, or re-emit selection-changed. */
-static gboolean directory_update_rows_in_place(gboolean refilter, gboolean selected_changed) {
-   if (!directory_store || !directory_connection_layout ||
-       directory_connection_layout_count != snapshot_count) return FALSE;
-   GtkTreeModel *model=GTK_TREE_MODEL(directory_store);
-   GtkTreeIter group;
-   guint seen=0;
-   for (gboolean g=gtk_tree_model_get_iter_first(model,&group);g;
-        g=gtk_tree_model_iter_next(model,&group)) {
-      GtkTreeIter iter;
-      for (gboolean valid=gtk_tree_model_iter_children(model,&iter,&group);valid;
-           valid=gtk_tree_model_iter_next(model,&iter)) {
-         guint index=G_MAXUINT;
-         gtk_tree_model_get(model,&iter,COL_INDEX,&index,-1);
-         if (index >= snapshot_count) return FALSE;
-         seen++;
-         const receiver_directory_entry_t *r=snapshot_receiver(index);
-         if (!r) return FALSE;
-         gboolean local=directory_connected_local(r->url);
-         gboolean remote=directory_connected_remote(r->url);
-         const char *state=local?"Local":remote?"Connected (server)":receiver_state(r);
-         char *name=g_strdup_printf("[%s] %s",rr_sdr_platform_label(r->driver),
-            *r->name?r->name:r->url);
-         const char *type=rr_sdr_platform_label(r->driver);
-         const char *color=r->favorite&&r->missing_upstream?"missing":
-            local||remote?"connected":NULL;
-         char users[32];
-         g_snprintf(users,sizeof(users),"%d / %d",r->users,r->users_max);
-         const char *values[] = {name,r->location,r->country,users,api_policy(r),
-                                  state,r->url,type,color};
-         const gint cols[] = {COL_NAME,COL_LOCATION,COL_COUNTRY,COL_USERS,COL_API,
-                              COL_STATE,COL_URL,COL_TYPE,COL_CONNECTED_COLOR};
-         for (guint j=0;j<G_N_ELEMENTS(cols);++j) {
-            char *old=NULL;
-            gtk_tree_model_get(model,&iter,cols[j],&old,-1);
-            if (g_strcmp0(old,values[j]))
-               gtk_tree_store_set(directory_store,&iter,cols[j],values[j],-1);
-            g_free(old);
-         }
-         g_free(name);
-      }
+/* In-place metadata updates must traverse all levels of the tree. A
+ * favorite or connected copy lives directly under its special group while
+ * normal receivers live under Continent / Country. */
+typedef struct {
+   guint seen;
+   gboolean valid;
+} DirectoryUpdateWalk;
+static gboolean directory_update_row(GtkTreeModel *model,GtkTreePath *path,
+   GtkTreeIter *iter,gpointer data) {
+   (void)path;
+   DirectoryUpdateWalk *walk=data;
+   guint index=G_MAXUINT;
+   gtk_tree_model_get(model,iter,COL_INDEX,&index,-1);
+   if(index==G_MAXUINT)return FALSE;
+   if(index>=snapshot_count) {
+      walk->valid=FALSE;
+      return TRUE;
    }
+   const receiver_directory_entry_t *r=snapshot_receiver(index);
+   if(!r){walk->valid=FALSE;return TRUE;}
+   walk->seen++;
+   gboolean local=directory_connected_local(r->url);
+   gboolean remote=directory_connected_remote(r->url);
+   char *name=g_strdup_printf("[%s] %s",rr_sdr_platform_label(r->driver),
+      *r->name?r->name:r->url);
+   char users[32];
+   g_snprintf(users,sizeof(users),"%d / %d",r->users,r->users_max);
+   const char *values[] = {
+      name,r->location,r->country,directory_continent(r->country),users,
+      api_policy(r),local?"Local":remote?"Connected (server)":receiver_state(r),
+      r->url,rr_sdr_platform_label(r->driver),
+      r->favorite&&r->missing_upstream?"missing":local||remote?"connected":NULL
+   };
+   const gint columns[] = {COL_NAME,COL_LOCATION,COL_COUNTRY,COL_CONTINENT,
+      COL_USERS,COL_API,COL_STATE,COL_URL,COL_TYPE,COL_CONNECTED_COLOR};
+   for(guint j=0;j<G_N_ELEMENTS(columns);++j) {
+      char *previous=NULL;
+      gtk_tree_model_get(model,iter,columns[j],&previous,-1);
+      if(g_strcmp0(previous,values[j]))
+         gtk_tree_store_set(directory_store,iter,columns[j],values[j],-1);
+      g_free(previous);
+   }
+   g_free(name);
+   return FALSE;
+}
+/* Changes to favorites/marks update cells in place without collapsing
+ * continents/countries or disrupting the current cursor. */
+static gboolean directory_update_rows_in_place(gboolean refilter,gboolean selected_changed) {
+   if(!directory_store || !directory_connection_layout ||
+      directory_connection_layout_count!=snapshot_count)return FALSE;
+   DirectoryUpdateWalk walk={.valid=TRUE};
+   gtk_tree_model_foreach(GTK_TREE_MODEL(directory_store),directory_update_row,&walk);
    guint expected=0;
-   for (size_t i=0;i<snapshot_count;++i)
-      expected += (directory_connection_layout[i] ? 2 : 1) + 1;
-   if (seen != expected) return FALSE;
-
-   /* A filter dependent on updated metadata must be re-evaluated. Otherwise
-    * even filtering would disturb the current selection unnecessarily. */
-   if (refilter)
-      gtk_tree_model_filter_refilter(directory_filter);
-   if (selected_changed || refilter)
-      selection_changed(NULL,NULL); /* Only the affected details/selection change. */
+   for(size_t i=0;i<snapshot_count;++i)
+      expected+=(directory_connection_layout[i]?2:1)+1;
+   if(!walk.valid || walk.seen!=expected)return FALSE;
+   if(refilter)gtk_tree_model_filter_refilter(directory_filter);
+   if(selected_changed || refilter)selection_changed(NULL,NULL);
    return TRUE;
 }
 static void populate(void) {
