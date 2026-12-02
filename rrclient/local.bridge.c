@@ -1947,7 +1947,8 @@ static gboolean uri_tune_tick(gpointer unused) {
       if(b && !strcmp(b->driver,"kiwi") && b->url && uri_tune.url &&
          !strcmp(b->url,uri_tune.url)) {target=b;break;}
    }
-   if(target && target->online && target->frequency_hz) {
+   if(target && target->online && target->frequency_hz &&
+      (target->caps.flags & RRP_BRIDGE_RX)) {
       bool ok=rrclient_local_bridge_tune_vfo((char)('A'+target->slot),
          uri_tune.hz,uri_tune.mode);
       ui_print("&local-sdr",ok?"rrr:// tuning KiwiSDR to %" G_GUINT64_FORMAT
