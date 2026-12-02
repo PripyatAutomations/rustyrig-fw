@@ -18,8 +18,11 @@ Unknown or duplicate parameters, invalid frequencies, and other URI
 actions/types are rejected. These URLs **never initiate transmission**.
 
 When opened, the handler sends the URL through a user-private Unix-domain
-socket to an existing running rrclient when possible. If none is running, it
-starts the client normally and processes the link after initialization.
+socket to an existing running rrclient. A per-user startup lock is acquired
+before GUI initialization, so simultaneous links cannot launch duplicate
+clients: the second launcher waits briefly for the first client's socket,
+forwards the request, and exits. If no client is running, the first invocation
+starts rrclient normally and processes its link after initialization.
 A selected, online local KiwiSDR is preferred, followed by another connected
 Kiwi. Otherwise the client selects a random accessible, disconnected Kiwi
 from its **cached receiver directory** (reservoir sampling, as in Random SDR),
