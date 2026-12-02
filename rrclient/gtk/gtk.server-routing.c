@@ -1652,7 +1652,9 @@ static void server_audio_view_build(server_audio_view_t *v) {
                         RR_GTK_GRAPH_SIGNAL_AUDIO:RR_GTK_GRAPH_SIGNAL_NUMBER,
                   .output=desc.output,
                   .x=desc.output?RR_GTK_GRAPH_NODE_W:0.,
-                  .y=desc.output?68.+ordinal*24.:55.+ordinal*22.
+                  /* Three pins per side must all fit inside the
+                   * 112px backend block and share aligned rows. */
+                  .y=55.+ordinal*22.
                };
             }
          } else if(slot==SB_TX_HQ) {
