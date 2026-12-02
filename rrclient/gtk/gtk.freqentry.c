@@ -14,6 +14,7 @@
 #include <rrclient/gtk/gtk.core.h>
 #include <rrclient/gtk/gtk.chat.h>
 #include <rrclient/vfo.h>
+#include <rrclient/media.h>
 #include <rrclient/local.bridge.h>
 #include <rrclient/rooms.h>
 #include <rrclient/ui.h>
@@ -407,6 +408,9 @@ static void freqentry_finalize(GtkFreqEntry *fe) {
 
       if (fe->tune_callback) {
          sent=fe->tune_callback(freq,fe->tune_user);
+      } else if (rrclient_media_sdr_vfo(room,NULL,0,NULL,NULL,NULL)) {
+         sent= freq<=UINT32_MAX ?
+            rrclient_media_sdr_tune(room,(uint32_t)freq,NULL):false;
       } else if (local_only) {
          sent = rrclient_local_bridge_request_tune(RR_LOCAL_TUNE_FREQUENCY, 0, freq, NULL);
       } else {
