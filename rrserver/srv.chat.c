@@ -27,6 +27,7 @@
 #include <rrserver/srv.send.h>
 #include <librrprotocol/server.events.h>
 #include <rrserver/srv.chat.internal.h>
+#include <rrserver/relay.internal.h>
 
 // minimum reason length for kick/ban/etc
 #define CHAT_MIN_REASON_LEN 10
@@ -690,6 +691,12 @@ bool ws_room_sdr_tuning_owner(rrconn_t *client, const char *room) {
             break;
          }
       }
+      /* Mesh sessions are authenticated virtual clients, absent from
+       * http_client_list. Verify their address is still in the relay
+       * session registry before dereferencing it. */
+      if(!live && rr_relay_remote_for(member->client))
+         live=member->client->authenticated &&
+              ws_client_in_room(member->client,member->room);
 
       if (!live) {
          *slot = member->next;
