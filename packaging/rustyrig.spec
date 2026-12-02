@@ -28,7 +28,7 @@ Standalone SDR bridge executable and KiwiSDR driver for clients and servers.
 %package -n rustyrig-modems
 Summary: External software modem workers for RustyRig
 %description -n rustyrig-modems
-Receive-only PSK, Olivia and FT8 modem subprocesses for the RustyRig
+Receive-only PSK, Olivia, FT8 and WEFAX modem subprocesses for the RustyRig
 server and client, installed outside the user executable PATH.
 
 %package server
