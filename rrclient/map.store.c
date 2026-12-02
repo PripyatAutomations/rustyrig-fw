@@ -63,7 +63,15 @@ bool rr_map_store_open(rr_map_store_t *store,const char *directory) {
       "grid TEXT NOT NULL,lat REAL NOT NULL,lon REAL NOT NULL,"
       "frequency_hz INTEGER NOT NULL DEFAULT 0,message TEXT NOT NULL DEFAULT '');"
       "CREATE INDEX IF NOT EXISTS spots_time ON spots(received_at);"
-      "CREATE INDEX IF NOT EXISTS spots_call_time ON spots(callsign,received_at);"))goto failed;
+      "CREATE INDEX IF NOT EXISTS spots_call_time ON spots(callsign,received_at);"
+      /* TODO(map-GC): implement age-based pruning, configurable size quota,
+       * WAL checkpoint/VACUUM, and optional scheduled compaction. Unbounded
+       * full decode retention must never become the default. */
+      "CREATE TABLE IF NOT EXISTS raw_decodes("
+      "id INTEGER PRIMARY KEY,received_at INTEGER NOT NULL,"
+      "source TEXT NOT NULL,engine TEXT NOT NULL,frequency_hz INTEGER NOT NULL,"
+      "message TEXT NOT NULL);"
+      "CREATE INDEX IF NOT EXISTS decode_time ON raw_decodes(received_at);"))goto failed;
    return true;
 failed:
    rr_map_store_close(store);
@@ -138,4 +146,33 @@ bool rr_map_log_all_decodes(rr_map_store_t *store) {
       enabled=!strcmp((const char *)sqlite3_column_text(q,0),"1");
    sqlite3_finalize(q);
    return enabled;
+}
+
+bool rr_map_set_log_all_decodes(rr_map_store_t *store,bool enabled) {
+   if(!store || !store->spots)return false;
+   sqlite3_stmt *q=NULL;
+   if(sqlite3_prepare_v2(store->spots,
+      "INSERT INTO settings(key,value) VALUES('log_all_decodes',?1)"
+      " ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+      -1,&q,NULL)!=SQLITE_OK)return false;
+   sqlite3_bind_text(q,1,enabled?"1":"0",-1,SQLITE_STATIC);
+   bool ok=sqlite3_step(q)==SQLITE_DONE;
+   sqlite3_finalize(q);return ok;
+}
+bool rr_map_decode_add(rr_map_store_t *store,const char *source,
+   const char *engine,uint64_t frequency_hz,const char *message,int64_t timestamp) {
+   if(!store || !store->spots || !source || !engine || !message ||
+      !rr_map_log_all_decodes(store) || strlen(source)>128 ||
+      strlen(engine)>32 || strlen(message)>2048)return false;
+   sqlite3_stmt *q=NULL;
+   if(sqlite3_prepare_v2(store->spots,
+      "INSERT INTO raw_decodes(received_at,source,engine,frequency_hz,message)"
+      " VALUES(?1,?2,?3,?4,?5)",-1,&q,NULL)!=SQLITE_OK)return false;
+   sqlite3_bind_int64(q,1,timestamp);
+   sqlite3_bind_text(q,2,source,-1,SQLITE_TRANSIENT);
+   sqlite3_bind_text(q,3,engine,-1,SQLITE_TRANSIENT);
+   sqlite3_bind_int64(q,4,(sqlite3_int64)frequency_hz);
+   sqlite3_bind_text(q,5,message,-1,SQLITE_TRANSIENT);
+   bool ok=sqlite3_step(q)==SQLITE_DONE;
+   sqlite3_finalize(q);return ok;
 }
