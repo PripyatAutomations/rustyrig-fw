@@ -20,6 +20,7 @@
 #include <rrclient/gtk/gtk.core.h>
 #include <rrclient/gtk/gtk.chat.h>
 #include <rrclient/vfo.h>
+#include <rrclient/media.h>
 #include <rrclient/ui.h>
 
 extern time_t now;
@@ -77,7 +78,11 @@ static void on_mode_changed(GtkComboBoxText *combo, gpointer user_data) {
       const char *room = gtk_chat_controls_room();
       bool sent = false;
 
-      if (room && !g_ascii_strcasecmp(room, "&local-sdr")) {
+      if (rrclient_media_sdr_vfo(room,NULL,0,NULL,NULL,NULL)) {
+         uint32_t frequency=0;
+         rrclient_media_sdr_vfo(room,NULL,0,&frequency,NULL,NULL);
+         sent=rrclient_media_sdr_tune(room,frequency,text);
+      } else if (room && !g_ascii_strcasecmp(room, "&local-sdr")) {
          sent = rrclient_local_bridge_request_tune(RR_LOCAL_TUNE_MODE, 0, 0, text);
       } else {
          char vfo[2] = {
