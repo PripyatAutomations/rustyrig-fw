@@ -24,9 +24,19 @@
 #define SPECTRUM_AXIS_HEIGHT 30
 #define SPECTRUM_HOVER_FONT 20
 
-/* Cairo uses GTK logical coordinates; GTK already applies the monitor scale. */
+/* Cairo coordinates are GTK logical pixels. Unlike native GTK fonts,
+ * Cairo text is not scaled by gtk-xft-dpi, so use the shared UI geometry
+ * multiplier for axes, hover labels and their hit-test margins. */
+extern double gtk_ui_geometry_scale(void);
+static double spectrum_ui_scale(void) {
+   return CLAMP(gtk_ui_geometry_scale(), .75, 3.);
+}
+static int spectrum_axis_height(void) {
+   return (int)round(SPECTRUM_AXIS_HEIGHT*spectrum_ui_scale());
+}
 static int spectrum_tick_intervals(int width) {
-   return width < 340 ? 1 : width < 640 ? 2 : 4;
+   double logical=width/spectrum_ui_scale();
+   return logical < 340 ? 1 : logical < 640 ? 2 : 4;
 }
 static gboolean spectrum_fullscreen_key(GtkWidget *window, GdkEventKey *event, gpointer unused) {
    (void)unused;
@@ -636,7 +646,7 @@ static gboolean draw_spectrum(GtkWidget *widget, cairo_t *cr, gpointer data) {
    bool trace = mode == 0 || mode == 1 || bars;
    bool waterfall = mode == 0 || mode == 2 || mode == 4;
 
-   int plot_height = MAX(1, height - SPECTRUM_AXIS_HEIGHT);
+   int plot_height = MAX(1, height - spectrum_axis_height());
    int trace_height = trace ? (waterfall ? MIN(plot_height, MAX(34, plot_height / 4)) : plot_height) : 0;
 
    if (trace && p->count) {
@@ -728,7 +738,7 @@ static gboolean draw_spectrum(GtkWidget *widget, cairo_t *cr, gpointer data) {
    cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
 
    if (!p->count) {
-      cairo_set_font_size(cr, 12);
+      cairo_set_font_size(cr, 12*spectrum_ui_scale());
       cairo_move_to(cr, 12, height / 2.);
       cairo_show_text(cr, "Waiting for audio on selected source...");
    }
@@ -738,7 +748,7 @@ static gboolean draw_spectrum(GtkWidget *widget, cairo_t *cr, gpointer data) {
    cairo_fill(cr);
    cairo_set_source_rgb(cr, .95, .96, .98);
    cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-   cairo_set_font_size(cr, SPECTRUM_AXIS_FONT);
+   cairo_set_font_size(cr, SPECTRUM_AXIS_FONT*spectrum_ui_scale());
 
    /* Reduce tick density on narrow panels; never truncate the frequency span. */
    unsigned tick_intervals = spectrum_tick_intervals(width);
@@ -780,7 +790,7 @@ static gboolean draw_spectrum(GtkWidget *widget, cairo_t *cr, gpointer data) {
    }
 
    if (p->stereo) {
-      cairo_set_font_size(cr, 12);
+      cairo_set_font_size(cr, 12*spectrum_ui_scale());
       cairo_set_source_rgb(cr, .35, .92, 1);
       cairo_move_to(cr, 8, 13);
       cairo_show_text(cr, "L");
@@ -1595,7 +1605,7 @@ static gboolean rf_draw(GtkWidget *widget, cairo_t *cr, gpointer data) {
    if (!p->rf_enabled || !p->count || g_get_monotonic_time() - p->received_at > 3000000) {
       if (p->rf_enabled) {
          cairo_set_source_rgb(cr, .72, .77, .82);
-         cairo_set_font_size(cr, 12);
+         cairo_set_font_size(cr, 12*spectrum_ui_scale());
          cairo_move_to(cr, 12, 24);
          cairo_show_text(cr, "Waiting for RF spectrum data...");
       }
@@ -1603,7 +1613,7 @@ static gboolean rf_draw(GtkWidget *widget, cairo_t *cr, gpointer data) {
       return FALSE;
    }
    int depth = MIN((int)p->count, 32);
-   int plot_h = MAX(1, h - SPECTRUM_AXIS_HEIGHT);
+   int plot_h = MAX(1, h - spectrum_axis_height());
    const rr_bridge_spectrum_row *latest = &p->rows[(p->head + G_N_ELEMENTS(p->rows) - 1) % G_N_ELEMENTS(p->rows)];
    double view_low, view_high;
    rf_view_bounds(p, latest, &view_low, &view_high);
@@ -1677,7 +1687,7 @@ static gboolean rf_draw(GtkWidget *widget, cairo_t *cr, gpointer data) {
    cairo_fill(cr);
    cairo_set_source_rgb(cr, .95, .96, .98);
    cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-   cairo_set_font_size(cr, SPECTRUM_AXIS_FONT);
+   cairo_set_font_size(cr, SPECTRUM_AXIS_FONT*spectrum_ui_scale());
 
    /* Narrow RF panels show fewer labels, but still cover the full RF span. */
    int tick_intervals = spectrum_tick_intervals(w);
@@ -1706,7 +1716,7 @@ static gboolean rf_draw(GtkWidget *widget, cairo_t *cr, gpointer data) {
       cairo_move_to(cr, x + .5, 0);
       cairo_line_to(cr, x + .5, plot_h);
       cairo_stroke(cr);
-      cairo_set_font_size(cr, SPECTRUM_HOVER_FONT);
+      cairo_set_font_size(cr, SPECTRUM_HOVER_FONT*spectrum_ui_scale());
       cairo_text_extents_t ext;
       cairo_text_extents(cr, label, &ext);
       double tx = CLAMP(x - ext.width / 2, 5., MAX(5., w - ext.width - 9.));
@@ -1986,7 +1996,7 @@ static gboolean rf_release(GtkWidget *widget, GdkEventButton *event, gpointer us
    int width=gtk_widget_get_allocated_width(widget);
    int height=gtk_widget_get_allocated_height(widget);
    if (width < 2 || event->x < 0 || event->x >= width ||
-      event->y < 0 || event->y >= height-SPECTRUM_AXIS_HEIGHT) return TRUE;
+      event->y < 0 || event->y >= height-spectrum_axis_height()) return TRUE;
    const rr_bridge_spectrum_row *row =
       &p->rows[(p->head + G_N_ELEMENTS(p->rows) - 1) % G_N_ELEMENTS(p->rows)];
    double low,high;
@@ -2090,7 +2100,7 @@ static gboolean rf_click(GtkWidget *widget, GdkEventButton *event, gpointer user
       int width=gtk_widget_get_allocated_width(widget);
       int height=gtk_widget_get_allocated_height(widget);
       if (width < 2 || event->x < 0 || event->x >= width ||
-         event->y < 0 || event->y >= height-SPECTRUM_AXIS_HEIGHT) return TRUE;
+         event->y < 0 || event->y >= height-spectrum_axis_height()) return TRUE;
       const rr_bridge_spectrum_row *row =
          &p->rows[(p->head + G_N_ELEMENTS(p->rows) - 1) % G_N_ELEMENTS(p->rows)];
       double low,high;
