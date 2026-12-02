@@ -578,9 +578,12 @@ static void selection_changed(GtkTreeSelection *selection, gpointer unused) {
    }
    gtk_widget_set_sensitive(url_button, r != NULL);
    bool pending = r && directory_disconnecting(r->url);
+   bool connecting = r && !pending && rrclient_local_bridge_ui_connecting(r->url);
    bool connected = r && !pending && (directory_connected_local(r->url) || directory_connected_remote(r->url));
-   gtk_button_set_label(GTK_BUTTON(connect_button), pending ? "Disconnecting…" : connected ? "Disconnect" : "Connect");
-   gtk_widget_set_sensitive(connect_button, r && !pending && (connected || receiver_directory_entry_accessible(r)));
+   gtk_button_set_label(GTK_BUTTON(connect_button), pending ? "Disconnecting…" :
+      connected ? "Disconnect" : connecting ? "Cancel Connection" : "Connect");
+   gtk_widget_set_sensitive(connect_button, r && !pending &&
+      (connected || connecting || receiver_directory_entry_accessible(r)));
 
    GDateTime *date = r && r->state_updated > 0 ? g_date_time_new_from_unix_local(r->state_updated) : NULL;
    char *stamp = date ? g_date_time_format(date, "%Y-%m-%d %H:%M:%S %Z") : g_strdup("No local report");
@@ -806,7 +809,8 @@ static gboolean directory_update_row(GtkTreeModel *model,GtkTreePath *path,
    g_snprintf(users,sizeof(users),"%d / %d",r->users,r->users_max);
    const char *values[] = {
       name,r->location,r->country,directory_continent(r->country),users,
-      api_policy(r),local?"Local":remote?"Connected (server)":receiver_state(r),
+      api_policy(r),local?"Local":remote?"Connected (server)":
+      rrclient_local_bridge_ui_connecting(r->url)?"Connecting…":receiver_state(r),
       r->url,rr_sdr_platform_label(r->driver),
       r->favorite&&r->missing_upstream?"missing":local||remote?"connected":NULL
    };
@@ -934,7 +938,8 @@ static void populate(void) {
             (local || remote) && copy == 1 ? &connected_group : parent;
          gtk_tree_store_append(directory_store, &iter, group);
          gtk_tree_store_set(directory_store, &iter, COL_INDEX, (guint) i, COL_NAME, display_name, COL_LOCATION, r->location, COL_COUNTRY, r->
-            country, COL_USERS, users, COL_API, api_policy(r), COL_STATE, local ? "Local" : remote ? "Connected (server)" : receiver_state(r),
+            country, COL_USERS, users, COL_API, api_policy(r), COL_STATE, local ? "Local" : remote ? "Connected (server)" :
+               rrclient_local_bridge_ui_connecting(r->url) ? "Connecting…" : receiver_state(r),
             COL_CONNECTED_COLOR, r->favorite && r->missing_upstream ?
                "missing" : (local || remote ? "connected" : NULL), COL_URL, r->url,
             COL_CONTINENT, continent, COL_TYPE, rr_sdr_platform_label(r->driver),
@@ -1247,7 +1252,9 @@ static gboolean directory_context_menu(GtkWidget *widget, GdkEventButton *event,
    }
    GtkWidget *menu = gtk_menu_new();
    const char *labels[] = {
-      rrclient_receiver_is_connected(r->url) || rrclient_local_bridge_ui_connected(r->url) ? "Disconnect" : "Connect",
+      rrclient_receiver_is_connected(r->url) || rrclient_local_bridge_ui_connected(r->url) ?
+         "Disconnect" : rrclient_local_bridge_ui_connecting(r->url) ?
+         "Cancel Connection" : "Connect",
       r->favorite ? "Remove from favorites" : "Add to favorites", "Copy URL", "Refresh list"
    };
    const char *actions[] = {
@@ -1370,7 +1377,9 @@ static void connect_clicked(GtkButton *button, gpointer save) {
       return;
    }
 
-   if (!GPOINTER_TO_INT(save) && rrclient_local_bridge_ui_connected(r->url)) {
+   if (!GPOINTER_TO_INT(save) &&
+       (rrclient_local_bridge_ui_connected(r->url) ||
+        rrclient_local_bridge_ui_connecting(r->url))) {
       receiver_local_lifecycle(r->url, NULL, TRUE);
       directory_disconnect_pending(r->url);
       DirectoryDisconnectWatch *watch = g_new0(DirectoryDisconnectWatch, 1);
