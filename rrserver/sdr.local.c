@@ -36,7 +36,7 @@ typedef struct {
    uint32_t pending_hz, queued_hz;
    char pending_mode[8],queued_mode[8];
    gint64 retry_at;
-   bool hardware_missing;
+   bool hardware_missing, ephemeral;
    char socket_path[108];
    char source_name[64];
 } sdr_worker_t;
@@ -825,8 +825,32 @@ bool rrserver_sdr_local_request_slice(const char *serial,uint32_t frequency,
    g_strlcpy(config.mode,mode,sizeof(config.mode));
    config.tune_hz=frequency;
    if(!rrserver_sdr_local_configure(&config,error,error_length))return false;
-   /* The persistent configuration for slot zero uses the bare name.
-    * Every public media/room identity, including slice0, is canonical. */
+   /* Client-created receivers are process-scoped. Remove their persistent
+    * row after provisioning so a hard crash cannot resurrect orphan slices. */
+   sqlite3 *db=rr_server_config_db();
+   sqlite3_stmt *stmt=NULL;
+   bool ephemeral_ok=db && sqlite3_prepare_v2(db,
+      "DELETE FROM server_sdr_receivers WHERE name=?1",
+      -1,&stmt,NULL)==SQLITE_OK;
+   if(ephemeral_ok) {
+      sqlite3_bind_text(stmt,1,config.name,-1,SQLITE_TRANSIENT);
+      ephemeral_ok=sqlite3_step(stmt)==SQLITE_DONE &&
+         sqlite3_changes(db)==1;
+   }
+   sqlite3_finalize(stmt);
+   if(!ephemeral_ok) {
+      rrserver_sdr_local_remove(config.name);
+      if(error && error_length)
+         g_strlcpy(error,"Unable to allocate transient SDR slice",
+            error_length);
+      return false;
+   }
+   for(unsigned i=0;i<worker_count;i++) {
+      if(!strcmp(workers[i].config.name,config.name)) {
+         workers[i].ephemeral=true;
+         break;
+      }
+   }
    sdr_slice_name(slice,slice_size,config.name);
    return true;
 }
@@ -923,19 +947,21 @@ bool rrserver_sdr_local_remove(const char *name) {
             return false;
       }
    }
-   sqlite3 *db=rr_server_config_db();
-   sqlite3_stmt *stmt=NULL;
-   if(!db || sqlite3_prepare_v2(db,
-      "DELETE FROM server_sdr_receivers WHERE name=?1",
-      -1,&stmt,NULL)!=SQLITE_OK) {
+   if(!workers[index].ephemeral) {
+      sqlite3 *db=rr_server_config_db();
+      sqlite3_stmt *stmt=NULL;
+      if(!db || sqlite3_prepare_v2(db,
+         "DELETE FROM server_sdr_receivers WHERE name=?1",
+         -1,&stmt,NULL)!=SQLITE_OK) {
+         sqlite3_finalize(stmt);
+         return false;
+      }
+      sqlite3_bind_text(stmt,1,workers[index].config.name,-1,SQLITE_TRANSIENT);
+      bool removed=sqlite3_step(stmt)==SQLITE_DONE &&
+                   sqlite3_changes(db)==1;
       sqlite3_finalize(stmt);
-      return false;
+      if(!removed) { return false; }
    }
-   sqlite3_bind_text(stmt,1,workers[index].config.name,-1,SQLITE_TRANSIENT);
-   bool removed=sqlite3_step(stmt)==SQLITE_DONE &&
-                sqlite3_changes(db)==1;
-   sqlite3_finalize(stmt);
-   if(!removed) { return false; }
    stop_worker(&workers[index]);
    rrserver_media_sdr_remove(workers[index].source_name);
    if(index+1<worker_count) {
