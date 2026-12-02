@@ -9,7 +9,8 @@
 #include <rrclient/connman.h>
 #include <rrclient/vfo.h>
 #include <librrprotocol/rrprotocol.h>
-#include <json-c/json.h>
+#include <librustyaxe/json.h>
+#include <librustyaxe/dict.h>
 #include <glib.h>
 #include <stdio.h>
 #include <string.h>
@@ -20,39 +21,50 @@ extern bool ws_send_mode_cmd_in_room(rrconn_t *,const char *,const char *,const 
 extern bool ws_send_width_cmd_in_room(rrconn_t *,const char *,const char *,const char *);
 extern rrconn_t *rrclient_active_connection(void);
 
-static gboolean json_uint64(struct json_object *object,const char *key,
-                            uint64_t *value) {
-   struct json_object *field=NULL;
-   if(!json_object_object_get_ex(object,key,&field))return FALSE;
-   enum json_type type=json_object_get_type(field);
-   const char *text=type==json_type_string?json_object_get_string(field):NULL;
-   if(type==json_type_int) {
-      int64_t n=json_object_get_int64(field);
-      if(n<0)return FALSE;
-      *value=(uint64_t)n;return TRUE;
-   }
-   if(!text || !*text)return FALSE;
-   char *end=NULL;
-   guint64 n=g_ascii_strtoull(text,&end,10);
-   if(end==text || !end || *end)return FALSE;
-   *value=n;return TRUE;
-}
-static gboolean preset_string(struct json_object *object,const char *key,
-                              char *dst,size_t capacity,gboolean required) {
-   struct json_object *field=NULL;
-   if(!json_object_object_get_ex(object,key,&field))return !required;
-   if(json_object_get_type(field)!=json_type_string)return FALSE;
-   const char *s=json_object_get_string(field);
-   if(!s || strlen(s)>=capacity || !g_utf8_validate(s,-1,NULL))return FALSE;
-   g_strlcpy(dst,s,capacity);
-   return TRUE;
-}
+
 static void set_error(char **error,const char *message) {
    if(error)*error=g_strdup(message);
 }
+/* Parser flattening uses "." separators. A channel name can contain dots,
+ * but the group name cannot: it is also a JSON path component. */
+static gboolean valid_group(const char *name) {
+   return name && *name && strlen(name)<64 && !strchr(name,'.') &&
+      g_utf8_validate(name,-1,NULL);
+}
+static gboolean numeric_field(dict *d,const char *key,uint64_t *out) {
+   val_type_t type=dict_get_type(d,key);
+   if(type==VAL_END || type==VAL_NULL)return FALSE;
+   if(type==VAL_STR) {
+      const char *text=dict_get(d,key,NULL);
+      if(!text || !*text || !g_ascii_isdigit(*text))return FALSE;
+      char *end=NULL;guint64 num=g_ascii_strtoull(text,&end,10);
+      if(!end || *end)return FALSE;
+      *out=num;return TRUE;
+   }
+   if(type==VAL_INT || type==VAL_LONG || type==VAL_LLONG) {
+      long long val=dict_get_llong(d,key,-1);
+      if(val<0)return FALSE;
+      *out=(uint64_t)val;return TRUE;
+   }
+   if(type==VAL_UINT || type==VAL_ULONG || type==VAL_ULLONG) {
+      *out=dict_get_ullong(d,key,UINT64_MAX);
+      return TRUE;
+   }
+   return FALSE;
+}
+typedef struct {
+   rr_channel_preset_t preset;
+   unsigned seen;
+} ImportRecord;
+static gboolean import_text(ImportRecord *rec,unsigned flag,
+                            const char *value,char *dst,size_t size) {
+   if(!value || strlen(value)>=size || !g_utf8_validate(value,-1,NULL))
+      return FALSE;
+   g_strlcpy(dst,value,size);rec->seen|=flag;return TRUE;
+}
 bool rr_channel_preset_import(const char *filename,bool replace,char **error) {
    if(error)*error=NULL;
-   if(!filename || !*filename) {set_error(error,"Missing filename");return false;}
+   if(!filename || !*filename){set_error(error,"Missing filename");return false;}
    gchar *data=NULL;gsize len=0;GError *read_error=NULL;
    if(!g_file_get_contents(filename,&data,&len,&read_error)) {
       if(error)*error=g_strdup(read_error?read_error->message:"Unable to read file");
@@ -62,97 +74,112 @@ bool rr_channel_preset_import(const char *filename,bool replace,char **error) {
       !g_utf8_validate(data,(gssize)len,NULL)) {
       set_error(error,"Invalid or oversized channel JSON");g_free(data);return false;
    }
-   struct json_tokener *parser=json_tokener_new();
-   struct json_object *root=json_tokener_parse_ex(parser,data,(int)len);
-   enum json_tokener_error parse_error=json_tokener_get_error(parser);
-   size_t consumed=json_tokener_get_parse_end(parser);
-   bool trailing=false;
-   for(size_t i=consumed;i<len;i++)
-      if(!g_ascii_isspace(data[i])) {trailing=true;break;}
-   json_tokener_free(parser);g_free(data);
-   if(parse_error!=json_tokener_success || !root || trailing) {
-      if(root)json_object_put(root);
-      set_error(error,"Malformed channel JSON");return false;
-   }
-   struct json_object *groups=NULL;
-   if(json_object_get_type(root)!=json_type_object ||
-      !json_object_object_get_ex(root,"groups",&groups) ||
-      json_object_get_type(groups)!=json_type_object ||
-      consumed>len) {
-      json_object_put(root);set_error(error,"Expected groups object");return false;
-   }
-   GArray *items=g_array_new(FALSE,FALSE,sizeof(rr_channel_preset_t));
+   dict *d=json2dict(data);g_free(data);
+   if(!d){set_error(error,"Malformed channel JSON");return false;}
+   GPtrArray *records=g_ptr_array_new_with_free_func(g_free);
+   GHashTable *indices=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
    gboolean ok=TRUE;
-   json_object_object_foreach(groups,group,slots) {
-      if(!ok)break;
-      if(!*group || strlen(group)>=sizeof(((rr_channel_preset_t *)0)->group) ||
-         json_object_get_type(slots)!=json_type_object) {ok=FALSE;break;}
-      json_object_object_foreach(slots,number,fields) {
-         if(!ok)break;
-         char *end=NULL;
-         guint64 slot=g_ascii_strtoull(number,&end,10);
-         if(!*number || !end || *end || slot>99999 ||
-            json_object_get_type(fields)!=json_type_object) {ok=FALSE;break;}
-         rr_channel_preset_t p={0};
-         g_strlcpy(p.group,group,sizeof(p.group));p.slot=(unsigned)slot;
-         uint64_t freq=0,width=0,power=0;
-         ok=preset_string(fields,"name",p.name,sizeof(p.name),TRUE) &&
-            preset_string(fields,"mode",p.mode,sizeof(p.mode),TRUE) &&
-            preset_string(fields,"notes",p.notes,sizeof(p.notes),FALSE) &&
-            json_uint64(fields,"freq",&freq);
-         if(!ok)break;
-         struct json_object *optional=NULL;
-         if(json_object_object_get_ex(fields,"bandwidth",&optional) &&
-            !json_uint64(fields,"bandwidth",&width)) {ok=FALSE;break;}
-         if(json_object_object_get_ex(fields,"tx_power",&optional) &&
-            !json_uint64(fields,"tx_power",&power)) {ok=FALSE;break;}
-         if(width>UINT_MAX || power>UINT_MAX) {ok=FALSE;break;}
-         p.frequency_hz=freq;p.bandwidth_hz=(unsigned)width;p.tx_power=(unsigned)power;
-         if(!rr_channel_preset_valid(&p) || items->len>=10000) {ok=FALSE;break;}
-         g_array_append_val(items,p);
+   const char *key;dict_value_t value;val_type_t type;
+   int rank=0;
+   while(ok && (rank=dict_enumerate_typed(d,rank,&key,&value,&type))>=0) {
+      if(strncmp(key,"groups.",7)) {ok=FALSE;break;}
+      const char *start=key+7,*dot=strchr(start,'.');
+      if(!dot || dot==start) {ok=FALSE;break;}
+      char *group=g_strndup(start,(gsize)(dot-start));
+      if(!valid_group(group)){g_free(group);ok=FALSE;break;}
+      const char *number=dot+1,*field=strchr(number,'.');
+      if(!field || number==field) {g_free(group);ok=FALSE;break;}
+      char *slot_text=g_strndup(number,(gsize)(field-number));
+      char *end=NULL;guint64 slot=g_ascii_strtoull(slot_text,&end,10);
+      if(!*slot_text || !g_ascii_isdigit(*slot_text) || !end ||
+         *end || slot>99999) {
+         g_free(group);g_free(slot_text);ok=FALSE;break;
       }
+      char *identity=g_strdup_printf("%s/%u",group,(unsigned)slot);
+      gpointer index_ptr=g_hash_table_lookup(indices,identity);
+      ImportRecord *rec=NULL;
+      if(index_ptr) {
+         rec=g_ptr_array_index(records,GPOINTER_TO_UINT(index_ptr)-1);
+      } else if(records->len<10000) {
+         rec=g_new0(ImportRecord,1);
+         g_strlcpy(rec->preset.group,group,sizeof(rec->preset.group));
+         rec->preset.slot=(unsigned)slot;
+         g_ptr_array_add(records,rec);
+         g_hash_table_insert(indices,g_strdup(identity),GUINT_TO_POINTER(records->len));
+      } else ok=FALSE;
+      if(ok) {
+         const char *name=field+1;
+         if(!strcmp(name,"name") && type==VAL_STR)
+            ok=import_text(rec,1,value.s,rec->preset.name,sizeof(rec->preset.name));
+         else if(!strcmp(name,"mode") && type==VAL_STR)
+            ok=import_text(rec,2,value.s,rec->preset.mode,sizeof(rec->preset.mode));
+         else if(!strcmp(name,"notes") && type==VAL_STR)
+            ok=import_text(rec,8,value.s,rec->preset.notes,sizeof(rec->preset.notes));
+         else if(!strcmp(name,"freq") || !strcmp(name,"bandwidth") ||
+                 !strcmp(name,"tx_power")) {
+            uint64_t n;
+            ok=numeric_field(d,key,&n);
+            if(ok && !strcmp(name,"freq")) {
+               rec->preset.frequency_hz=n;rec->seen|=4;
+            } else if(ok && !strcmp(name,"bandwidth")) {
+               ok=n<=UINT_MAX;
+               if(ok)rec->preset.bandwidth_hz=(unsigned)n;
+            } else if(ok) {
+               ok=n<=UINT_MAX;
+               if(ok)rec->preset.tx_power=(unsigned)n;
+            }
+         } else ok=FALSE;
+      }
+      g_free(identity);g_free(slot_text);g_free(group);
+   }
+   GArray *items=g_array_sized_new(FALSE,FALSE,sizeof(rr_channel_preset_t),
+                                    records->len);
+   for(guint i=0;ok && i<records->len;i++) {
+      ImportRecord *rec=g_ptr_array_index(records,i);
+      if((rec->seen&7)!=7 || !rr_channel_preset_valid(&rec->preset)) {
+         ok=FALSE;break;
+      }
+      g_array_append_val(items,rec->preset);
    }
    if(ok)ok=rr_channel_preset_replace_many(
       (const rr_channel_preset_t *)items->data,items->len,replace);
    if(!ok)set_error(error,"Invalid channel record or database write failed; no records imported");
-   g_array_unref(items);json_object_put(root);
-   return ok;
+   g_array_unref(items);g_hash_table_destroy(indices);g_ptr_array_unref(records);
+   dict_free(d);return ok;
 }
-typedef struct {struct json_object *groups;gboolean ok;} Export;
+typedef struct {dict *d;gboolean ok;} Export;
 static void export_one(const rr_channel_preset_t *p,void *user) {
-   Export *export=user;
-   struct json_object *slots=NULL;
-   if(!json_object_object_get_ex(export->groups,p->group,&slots)) {
-      slots=json_object_new_object();
-      json_object_object_add(export->groups,p->group,slots);
-   }
-   struct json_object *channel=json_object_new_object();
-   json_object_object_add(channel,"name",json_object_new_string(p->name));
-   json_object_object_add(channel,"freq",json_object_new_int64((int64_t)p->frequency_hz));
-   /* Server format uses a string for bandwidth; preserve it on export. */
+   Export *state=user;
+   if(!state->ok)return;
+   if(!valid_group(p->group)){state->ok=FALSE;return;}
+   char *prefix=g_strdup_printf("groups.%s.%u.",p->group,p->slot);
+   char *key=NULL;
+#define PUT_STR(field,val) do {key=g_strconcat(prefix,field,NULL);if(dict_add(state->d,key,val))state->ok=FALSE;g_free(key);}while(0)
+   PUT_STR("name",p->name);
+   PUT_STR("mode",p->mode);
    char width[32];g_snprintf(width,sizeof(width),"%u",p->bandwidth_hz);
-   json_object_object_add(channel,"bandwidth",json_object_new_string(width));
-   json_object_object_add(channel,"mode",json_object_new_string(p->mode));
-   json_object_object_add(channel,"tx_power",json_object_new_int((int)p->tx_power));
-   if(p->notes[0])
-      json_object_object_add(channel,"notes",json_object_new_string(p->notes));
-   char slot[32];g_snprintf(slot,sizeof(slot),"%u",p->slot);
-   json_object_object_add(slots,slot,channel);
+   PUT_STR("bandwidth",width);
+   if(p->notes[0])PUT_STR("notes",p->notes);
+#undef PUT_STR
+   key=g_strconcat(prefix,"freq",NULL);
+   if(dict_add_ullong(state->d,key,p->frequency_hz))state->ok=FALSE;
+   g_free(key);
+   key=g_strconcat(prefix,"tx_power",NULL);
+   if(dict_add_uint(state->d,key,p->tx_power))state->ok=FALSE;
+   g_free(key);g_free(prefix);
 }
 bool rr_channel_preset_export(const char *filename,char **error) {
    if(error)*error=NULL;
    if(!filename || !*filename){set_error(error,"Missing filename");return false;}
-   struct json_object *root=json_object_new_object();
-   struct json_object *groups=json_object_new_object();
-   json_object_object_add(root,"groups",groups);
-   Export state={.groups=groups,.ok=TRUE};
+   dict *d=dict_new();
+   if(!d){set_error(error,"Unable to allocate channel library");return false;}
+   Export state={.d=d,.ok=TRUE};
    rr_channel_preset_foreach(export_one,&state);
-   const char *json=json_object_to_json_string_ext(root,
-      JSON_C_TO_STRING_PRETTY|JSON_C_TO_STRING_NOSLASHESCAPE);
+   char *json=state.ok?dict2json(d):NULL;
    GError *write_error=NULL;
    gboolean ok=json && g_file_set_contents(filename,json,-1,&write_error);
    if(!ok && error)*error=g_strdup(write_error?write_error->message:"Unable to export presets");
-   g_clear_error(&write_error);json_object_put(root);
+   g_clear_error(&write_error);free(json);dict_free(d);
    return ok;
 }
 typedef struct {
