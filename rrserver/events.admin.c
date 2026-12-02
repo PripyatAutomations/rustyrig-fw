@@ -1504,14 +1504,17 @@ static void requested_sdr_poll(const char *event,const char *data,
    (void)event;(void)data;(void)client;(void)user;
    requested_sdr_sweep(NULL,NULL,TRUE);
 }
-typedef struct {const char *serial;char slice[64];} SdrReuseRequest;
+typedef struct {const char *serial,*requested;char slice[64];} SdrReuseRequest;
 static bool admin_sdr_find_slice(const struct rr_server_sdr_config *c,
    bool online,bool connected,void *user) {
    (void)online;(void)connected;
    SdrReuseRequest *request=user;
    if(strcmp(c->serial,request->serial))return false;
-   g_snprintf(request->slice,sizeof(request->slice),
+   char canonical[64];
+   g_snprintf(canonical,sizeof(canonical),
       strstr(c->name,".slice")?"%s":"%s.slice0",c->name);
+   if(strcmp(canonical,request->requested))return false;
+   g_strlcpy(request->slice,canonical,sizeof(request->slice));
    return true;
 }
 /* Client-requested RX slice. Never expose the owner-only configure
@@ -1535,6 +1538,7 @@ static void admin_sdr_request_slice(rrconn_t *client,dict *request) {
    gchar *serial=parsed?g_key_file_get_string(file,"sdr","serial",NULL):NULL;
    gchar *frequency=parsed?g_key_file_get_string(file,"sdr","frequency",NULL):NULL;
    gchar *mode=parsed?g_key_file_get_string(file,"sdr","mode",NULL):NULL;
+   gchar *requested=parsed?g_key_file_get_string(file,"sdr","slice",NULL):NULL;
    gboolean reuse=parsed && g_key_file_get_boolean(file,"sdr","reuse",NULL);
    long long hz=0;
    gboolean valid=serial && *serial && frequency &&
@@ -1543,12 +1547,14 @@ static void admin_sdr_request_slice(rrconn_t *client,dict *request) {
    char slice[64]={0},error[256]={0};
    gboolean allocated=false;
    if(valid && reuse) {
-      SdrReuseRequest request={.serial=serial};
-      rrserver_sdr_local_foreach(admin_sdr_find_slice,&request);
+      SdrReuseRequest request={.serial=serial,.requested=requested};
+      if(requested && *requested && strlen(requested)<sizeof(request.slice))
+         rrserver_sdr_local_foreach(admin_sdr_find_slice,&request);
       if(*request.slice) {
          g_strlcpy(slice,request.slice,sizeof(slice));
          allocated=true;
-      } else g_strlcpy(error,"No existing slice on this SDR",sizeof(error));
+      } else g_strlcpy(error,
+         "Select an existing slice belonging to this USB receiver",sizeof(error));
    } else if(valid) {
       allocated=rrserver_sdr_local_request_slice(serial,(uint32_t)hz,mode,
          slice,sizeof(slice),error,sizeof(error));
@@ -1600,7 +1606,7 @@ static void admin_sdr_request_slice(rrconn_t *client,dict *request) {
          dict_free(reply);
       }
    }
-   g_free(serial);g_free(frequency);g_free(mode);
+   g_free(serial);g_free(frequency);g_free(mode);g_free(requested);
    g_key_file_unref(file);
 }
 static void admin_sdr_configure(rrconn_t *client,dict *request) {
