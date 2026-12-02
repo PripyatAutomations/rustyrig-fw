@@ -94,6 +94,22 @@ static bool local_vfo_context(void){
    return room&&!strcasecmp(room,"&local-sdr");
 }
 const char *vfo_state_get(const char *vfo, const char *key, const char *def) {
+   /* A subscribed RTL-SDR media stream is a first-class RX VFO. It is
+    * intentionally not a rig UUID and cannot inherit another rig's CAT. */
+   if(key && (!strcmp(key,"cat.state.freq") ||
+              !strcmp(key,"cat.state.mode"))) {
+      uint32_t frequency=0;
+      const char *mode=NULL;
+      const char *room=rrclient_media_active_room();
+      if(rrclient_media_sdr_vfo(room,NULL,0,&frequency,NULL,&mode)) {
+         if(!strcmp(key,"cat.state.mode")) {
+            return mode && !strcmp(mode,"NFM")?"FM":mode?mode:def;
+         }
+         static char sdr_frequency[32];
+         snprintf(sdr_frequency,sizeof(sdr_frequency),"%u",frequency);
+         return sdr_frequency;
+      }
+   }
    if(local_vfo_context()){
       if(!key)return def;
       uint64_t hz=0;const char *mode=NULL;
@@ -126,6 +142,13 @@ const char *vfo_state_get(const char *vfo, const char *key, const char *def) {
 }
 
 long vfo_state_get_long(const char *vfo, const char *key, long def) {
+   if(key && !strcmp(key,"cat.state.freq")) {
+      uint32_t frequency=0;
+      if(rrclient_media_sdr_vfo(rrclient_media_active_room(),
+                                 NULL,0,&frequency,NULL,NULL)) {
+         return frequency?(long)frequency:def;
+      }
+   }
    if(local_vfo_context()){
       uint64_t hz=0;
       return key&&!strcmp(key,"cat.state.freq")&&rrclient_local_bridge_state_vfo(vfo_state_check_id(vfo),&hz,NULL)&&hz<=LONG_MAX?(long)hz:def;
