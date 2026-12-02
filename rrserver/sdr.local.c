@@ -551,6 +551,79 @@ bool rrserver_sdr_local_configure(const struct rr_server_sdr_config *config,
    }
    return true;
 }
+bool rrserver_sdr_local_tune(const char *name,uint32_t frequency,
+                              const char *mode,char *error,
+                              unsigned error_length) {
+   if(!initialized || !name || !*name) {
+      if(error && error_length) {
+         g_strlcpy(error,"SDR slice is unavailable",error_length);
+      }
+      return false;
+   }
+   sdr_worker_t *w=NULL;
+   for(unsigned i=0;i<worker_count;i++) {
+      if(!strcmp(workers[i].source_name,name) ||
+         !strcmp(workers[i].config.name,name)) {
+         w=&workers[i];break;
+      }
+   }
+   if(!w) {
+      if(error && error_length) {
+         g_strlcpy(error,"Unknown SDR slice",error_length);
+      }
+      return false;
+   }
+   const char *next_mode=(mode && *mode)?mode:w->config.mode;
+   if(strcmp(next_mode,"AM") && strcmp(next_mode,"NFM")) {
+      if(error && error_length) {
+         g_strlcpy(error,"Only AM and NFM are supported",error_length);
+      }
+      return false;
+   }
+   int64_t offset=(int64_t)frequency-(int64_t)w->config.center_hz;
+   if(frequency<1000000u || offset < -1000000 ||
+      offset > 1000000) {
+      if(error && error_length) {
+         g_snprintf(error,error_length,
+            "Frequency outside shared RTL-SDR center +/- 1 MHz");
+      }
+      return false;
+   }
+   if(w->config.tune_hz==frequency &&
+      !strcmp(w->config.mode,next_mode)) { return true; }
+   /* Store the requested state so a reconnect replays the most recent
+    * choice. Keep the old state if a live command cannot be queued. */
+   char request[64];
+   g_snprintf(request,sizeof(request),"TUNE %u %s",frequency,next_mode);
+   if(w->fd<0 || !w->ready ||
+      send(w->fd,request,strlen(request),MSG_DONTWAIT|MSG_NOSIGNAL)<0) {
+      if(error && error_length) {
+         g_strlcpy(error,"SDR slice is not connected; retry after READY",
+                    error_length);
+      }
+      return false;
+   }
+   w->config.tune_hz=frequency;
+   g_strlcpy(w->config.mode,next_mode,sizeof(w->config.mode));
+   w->tuned=false; /* wait for the slice's R OK before streaming PCM */
+   sqlite3 *db=rr_server_config_db();
+   sqlite3_stmt *stmt=NULL;
+   if(db && sqlite3_prepare_v2(db,
+      "UPDATE server_sdr_receivers SET tune_hz=?1, mode=?2 WHERE name=?3",
+      -1,&stmt,NULL)==SQLITE_OK) {
+      sqlite3_bind_int64(stmt,1,frequency);
+      sqlite3_bind_text(stmt,2,next_mode,-1,SQLITE_TRANSIENT);
+      sqlite3_bind_text(stmt,3,w->config.name,-1,SQLITE_TRANSIENT);
+      if(sqlite3_step(stmt)!=SQLITE_DONE) {
+         Log(LOG_WARN,"sdr.local","Could not persist live tune %s",
+             w->source_name);
+      }
+   }
+   sqlite3_finalize(stmt);
+   Log(LOG_INFO,"sdr.local","Slice %s tuned request frequency=%u mode=%s",
+       w->source_name,frequency,next_mode);
+   return true;
+}
 bool rrserver_sdr_local_remove(const char *name) {
    if(!initialized || !valid_token(name,31)) { return false; }
    unsigned index=0;
