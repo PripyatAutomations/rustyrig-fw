@@ -913,6 +913,13 @@ char *rr_audio_route_document_format(const rr_audio_route_document_t *doc) {
          g_key_file_set_string(kf,group,"frequency_source_rig",
                                slice->frequency_source_rig);
       }
+      if(slice->mode_source_rig[0]) {
+         if(!document_uuid_valid(slice->mode_source_rig)) {
+            valid=false;break;
+         }
+         g_key_file_set_string(kf,group,"mode_source_rig",
+                               slice->mode_source_rig);
+      }
       for(unsigned edge=0;edge<3;edge++) {
          char key[16];
          g_snprintf(key,sizeof(key),"edge%u",edge);
@@ -1057,7 +1064,7 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
             static const char *const allowed[]={
                "name","edge0","edge1","edge2",
                "x0","y0","x1","y1","x2","y2","x3","y3",
-               "frequency_source_rig"
+               "frequency_source_rig","mode_source_rig"
             };
             if(ok) {
                gsize key_count=0;
@@ -1083,6 +1090,18 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
                else {
                   g_strlcpy(slice->frequency_source_rig,uuid,
                             sizeof(slice->frequency_source_rig));
+               }
+               g_free(uuid);
+               g_clear_error(&e);
+            }
+            if(ok && g_key_file_has_key(kf,group,
+                                           "mode_source_rig",NULL)) {
+               gchar *uuid=g_key_file_get_string(
+                  kf,group,"mode_source_rig",&e);
+               if(e || !document_uuid_valid(uuid)) { ok=false; }
+               else {
+                  g_strlcpy(slice->mode_source_rig,uuid,
+                            sizeof(slice->mode_source_rig));
                }
                g_free(uuid);
                g_clear_error(&e);
