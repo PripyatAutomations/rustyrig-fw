@@ -594,7 +594,8 @@ static void audio_modem_update(dict *row) {
    const char *id=dict_get(row,"id","");
    const char *name=dict_get(row,"name","");
    const char *rig_uuid=dict_get(row,"rig_uuid","");
-   if(!*id || !*name || !*rig_uuid ||
+   const gboolean is_sdr=!strcmp(dict_get(row,"kind",""),"sdr-source");
+   if(!*id || !*name || (!is_sdr && !*rig_uuid) ||
       strlen(id)>=128 || strlen(name)>=96 || strlen(rig_uuid)>=64) {
       return;
    }
@@ -2751,7 +2752,7 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
       gtk_widget_grab_focus(widget);
       return TRUE;
    }
-   if(!audio_loaded || !audio_rigs || !audio_rigs->len) {
+   if(!audio_loaded) {
       if(event->button==GDK_BUTTON_SECONDARY &&
          event->type==GDK_BUTTON_PRESS) {
          audio_add_canvas_menu(event);
@@ -2843,6 +2844,24 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
       (audio_modems?audio_modems->len:0);
    if(hit.node>=device_base) {
       const guint index=(guint)hit.node-device_base;
+      const guint sink_count=audio_document?audio_document->sink_count:0;
+      if(index>=sink_count) {
+         /* Independent SDR mixer/codec/transport internals are currently
+          * shown read-only. Never treat them as a physical sound card. */
+         if(event->button==GDK_BUTTON_PRIMARY && !hit.on_port) {
+            (void)rrui_patch_selection_index(audio_selected_nodes,
+               MIN(v.count,G_N_ELEMENTS(audio_selected_nodes)),hit.node,
+               (event->state&GDK_SHIFT_MASK)!=0,
+               (event->state&GDK_CONTROL_MASK)!=0);
+            gtk_widget_queue_draw(audio_canvas);
+         }
+         if(event->button==GDK_BUTTON_SECONDARY && audio_status) {
+            gtk_label_set_text(GTK_LABEL(audio_status),
+               "Independent SDR RX chain; codec/transport are per slice.");
+         }
+         server_audio_view_clear(&v);
+         return TRUE;
+      }
       if(event->button==GDK_BUTTON_PRIMARY && !hit.on_port &&
          event->type==GDK_BUTTON_PRESS) {
          const gboolean multi=(event->state&
@@ -2887,7 +2906,9 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
             (event->state&GDK_CONTROL_MASK)!=0);
          gtk_widget_queue_draw(audio_canvas);
          if(!(event->state&(GDK_CONTROL_MASK|GDK_SHIFT_MASK)) &&
-            audio_editable) {
+            audio_editable &&
+            !((const rr_server_audio_modem_view_t *)g_ptr_array_index(
+               audio_modems,hit.node-audio_rigs->len*SB_COUNT))->is_sdr) {
             audio_drag_node=(gint)hit.node;
             audio_drag_offset_x=x-v.nodes[hit.node].x;
             audio_drag_offset_y=y-v.nodes[hit.node].y;
@@ -2896,7 +2917,17 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
          return TRUE;
       }
       if(event->button==GDK_BUTTON_SECONDARY) {
-         audio_modem_block_menu(event,hit.node-audio_rigs->len*SB_COUNT);
+         const rr_server_audio_modem_view_t *worker=
+            g_ptr_array_index(audio_modems,
+               hit.node-audio_rigs->len*SB_COUNT);
+         if(!worker->is_sdr) {
+            audio_modem_block_menu(event,
+               hit.node-audio_rigs->len*SB_COUNT);
+         } else if(audio_status) {
+            gtk_label_set_text(GTK_LABEL(audio_status),
+               "SDR stream is independent of every rig; remove/configure "
+               "it from Managed RTL-SDR receivers.");
+         }
       } else if(event->type==GDK_BUTTON_PRESS &&
          event->button==GDK_BUTTON_PRIMARY && hit.on_port &&
          v.nodes[hit.node].ports[hit.port].output && audio_editable) {
