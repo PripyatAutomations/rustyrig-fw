@@ -28,7 +28,7 @@ static void set_error(char **error,const char *message) {
 /* Parser flattening uses "." separators. A channel name can contain dots,
  * but the group name cannot: it is also a JSON path component. */
 static gboolean valid_group(const char *name) {
-   return name && *name && strlen(name)<64 && !strchr(name,'.') &&
+   return name && *name && strlen(name)<64 &&
       g_utf8_validate(name,-1,NULL);
 }
 static gboolean numeric_field(dict *d,const char *key,uint64_t *out) {
@@ -74,7 +74,7 @@ bool rr_channel_preset_import(const char *filename,bool replace,char **error) {
       !g_utf8_validate(data,(gssize)len,NULL)) {
       set_error(error,"Invalid or oversized channel JSON");g_free(data);return false;
    }
-   dict *d=json2dict(data);g_free(data);
+   dict *d=json2dict_escaped(data);g_free(data);
    if(!d){set_error(error,"Malformed channel JSON");return false;}
    GPtrArray *records=g_ptr_array_new_with_free_func(g_free);
    GHashTable *indices=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
@@ -83,16 +83,29 @@ bool rr_channel_preset_import(const char *filename,bool replace,char **error) {
    int rank=0;
    while(ok && (rank=dict_enumerate_typed(d,rank,&key,&value,&type))>=0) {
       if(strncmp(key,"groups.",7)) {ok=FALSE;break;}
-      const char *start=key+7,*dot=strchr(start,'.');
-      if(!dot || dot==start) {ok=FALSE;break;}
-      char *group=g_strndup(start,(gsize)(dot-start));
+      const char *start=key+7,*dot=start;
+      /* Escaped dots are part of the group, not path separators. */
+      while(*dot) {
+         if(*dot=='\\' && dot[1]) {dot+=2;continue;}
+         if(*dot=='.')break;
+         dot++;
+      }
+      if(!*dot || dot==start){ok=FALSE;break;}
+      char *group_escaped=g_strndup(start,(gsize)(dot-start));
+      GString *unescaped=g_string_new(NULL);
+      for(const char *p=group_escaped;*p;p++) {
+         if(*p=='\\' && p[1])p++;
+         g_string_append_c(unescaped,*p);
+      }
+      char *group=g_string_free(unescaped,FALSE);
+      g_free(group_escaped);
       if(!valid_group(group)){g_free(group);ok=FALSE;break;}
       const char *number=dot+1,*field=strchr(number,'.');
-      if(!field || number==field) {g_free(group);ok=FALSE;break;}
+      if(!field || number==field){g_free(group);ok=FALSE;break;}
       char *slot_text=g_strndup(number,(gsize)(field-number));
       char *end=NULL;guint64 slot=g_ascii_strtoull(slot_text,&end,10);
       if(!*slot_text || !g_ascii_isdigit(*slot_text) || !end ||
-         *end || slot>99999) {
+         *end || slot>99999){
          g_free(group);g_free(slot_text);ok=FALSE;break;
       }
       char *identity=g_strdup_printf("%s/%u",group,(unsigned)slot);
@@ -152,7 +165,13 @@ static void export_one(const rr_channel_preset_t *p,void *user) {
    Export *state=user;
    if(!state->ok)return;
    if(!valid_group(p->group)){state->ok=FALSE;return;}
-   char *prefix=g_strdup_printf("groups.%s.%u.",p->group,p->slot);
+   GString *encoded=g_string_new("groups.");
+   for(const char *part=p->group;*part;part++) {
+      if(*part=='.'||*part=='\\')g_string_append_c(encoded,'\\');
+      g_string_append_c(encoded,*part);
+   }
+   g_string_append_printf(encoded,".%u.",p->slot);
+   char *prefix=g_string_free(encoded,FALSE);
    char *key=NULL;
 #define PUT_STR(field,val) do {key=g_strconcat(prefix,field,NULL);if(dict_add(state->d,key,val))state->ok=FALSE;g_free(key);}while(0)
    PUT_STR("name",p->name);
@@ -175,7 +194,7 @@ bool rr_channel_preset_export(const char *filename,char **error) {
    if(!d){set_error(error,"Unable to allocate channel library");return false;}
    Export state={.d=d,.ok=TRUE};
    rr_channel_preset_foreach(export_one,&state);
-   char *json=state.ok?dict2json(d):NULL;
+   char *json=state.ok?dict2json_escaped(d):NULL;
    GError *write_error=NULL;
    gboolean ok=json && g_file_set_contents(filename,json,-1,&write_error);
    if(!ok && error)*error=g_strdup(write_error?write_error->message:"Unable to export presets");
