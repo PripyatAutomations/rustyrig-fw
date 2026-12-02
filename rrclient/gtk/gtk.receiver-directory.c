@@ -856,6 +856,7 @@ static void populate(void) {
    directory_connection_layout = g_new0(guint8,count);
    directory_connection_layout_count=count;
    GHashTable *groups = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+   GHashTable *continents = g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
    GtkTreeIter connected_group, favorite_group;
    gtk_tree_store_append(directory_store, &connected_group, NULL);
    gtk_tree_store_set(directory_store, &connected_group, COL_INDEX, G_MAXUINT, COL_LOCATION, "Connected SDRs", COL_GROUP, "0", -1);
@@ -868,15 +869,25 @@ static void populate(void) {
          continue;
       }
       const char *country = r->country && *r->country ? r->country : "Unknown";
-      GtkTreeIter *parent = g_hash_table_lookup(groups, country);
-
-      if (!parent) {
-         parent = g_new0(GtkTreeIter, 1);
-         gtk_tree_store_append(directory_store, parent, NULL);
-         gtk_tree_store_set(directory_store, parent, COL_INDEX, G_MAXUINT,
-            COL_LOCATION, country, COL_COUNTRY, country, COL_GROUP, "2", -1);
-         g_hash_table_insert(groups, g_strdup(country), parent);
+      const char *continent = directory_continent(country);
+      GtkTreeIter *continent_iter=g_hash_table_lookup(continents,continent);
+      if(!continent_iter) {
+         continent_iter=g_new0(GtkTreeIter,1);
+         gtk_tree_store_append(directory_store,continent_iter,NULL);
+         gtk_tree_store_set(directory_store,continent_iter,COL_INDEX,G_MAXUINT,
+            COL_LOCATION,continent,COL_CONTINENT,continent,COL_GROUP,"2",-1);
+         g_hash_table_insert(continents,g_strdup(continent),continent_iter);
       }
+      char *group_key=g_strdup_printf("%s\x1f%s",continent,country);
+      GtkTreeIter *parent=g_hash_table_lookup(groups,group_key);
+      if(!parent) {
+         parent=g_new0(GtkTreeIter,1);
+         gtk_tree_store_append(directory_store,parent,continent_iter);
+         gtk_tree_store_set(directory_store,parent,COL_INDEX,G_MAXUINT,
+            COL_LOCATION,country,COL_COUNTRY,country,COL_CONTINENT,continent,
+            COL_GROUP,"3",-1);
+         g_hash_table_insert(groups,group_key,parent);
+      } else g_free(group_key);
       bool local = directory_connected_local(r->url);
       bool remote = directory_connected_remote(r->url);
       directory_connection_layout[i] = (local ? 1 : 0) | (remote ? 2 : 0);
@@ -895,12 +906,15 @@ static void populate(void) {
          gtk_tree_store_set(directory_store, &iter, COL_INDEX, (guint) i, COL_NAME, display_name, COL_LOCATION, r->location, COL_COUNTRY, r->
             country, COL_USERS, users, COL_API, api_policy(r), COL_STATE, local ? "Local" : remote ? "Connected (server)" : receiver_state(r),
             COL_CONNECTED_COLOR, r->favorite && r->missing_upstream ?
-               "missing" : (local || remote ? "connected" : NULL), COL_URL, r->url, COL_TYPE, rr_sdr_platform_label(r->driver), COL_GROUP, "3", -1);
+               "missing" : (local || remote ? "connected" : NULL), COL_URL, r->url,
+            COL_CONTINENT, continent, COL_TYPE, rr_sdr_platform_label(r->driver),
+            COL_GROUP, "4", -1);
       }
       g_free(display_name);
    }
 
    g_hash_table_destroy(groups);
+   g_hash_table_destroy(continents);
    /* Expand only named special groups by their paths in the sorted view.
     * No country is expanded implicitly, even when it sorts to row zero. */
    GtkTreeModel *view=gtk_tree_view_get_model(GTK_TREE_VIEW(directory_tree));
@@ -1663,7 +1677,7 @@ static gboolean directory_finish_show(gpointer unused) {
    proxy_refresh();
    g_timeout_add_seconds(1, proxy_refresh_timer, NULL);
    directory_store =
-      gtk_tree_store_new(COL_COUNT, G_TYPE_UINT, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING,
+      gtk_tree_store_new(COL_COUNT, G_TYPE_UINT, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING,
       G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING);
    directory_filter = GTK_TREE_MODEL_FILTER(gtk_tree_model_filter_new(GTK_TREE_MODEL(directory_store), NULL));
    gtk_tree_model_filter_set_visible_func(directory_filter, visible_receiver, NULL, NULL);
