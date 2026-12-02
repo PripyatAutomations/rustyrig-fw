@@ -2504,7 +2504,7 @@ static void window_editor_append(const char *id,
    gtk_list_store_set(ui->store,&iter,
       WC_DELETE,g_hash_table_contains(ui->delete_ids,id),
       WC_ID,id,WC_NAME,name?name:id,WC_X,s->x,WC_Y,s->y,
-      WC_W,s->width,WC_H,s->height,WC_ZOOM,s->zoom,
+      WC_W,s->width,WC_H,s->height,WC_ZOOM,100+s->zoom,
       WC_OPACITY,s->opacity,WC_ROLLED,s->rolled,
       WC_MINIMIZED,s->minimized,WC_PINNED,s->pinned,-1);
 }
@@ -2542,11 +2542,14 @@ static rrclient_window_state_t *window_editor_edit(WindowStateEditor *ui,
    rrclient_window_state_t *s=g_hash_table_lookup(ui->staged,id);
    if(!s) {
       s=g_new0(rrclient_window_state_t,1);
+      gboolean rolled=FALSE,minimized=FALSE,pinned=FALSE;
       gtk_tree_model_get(GTK_TREE_MODEL(ui->store),iter,
          WC_X,&s->x,WC_Y,&s->y,WC_W,&s->width,WC_H,&s->height,
          WC_ZOOM,&s->zoom,WC_OPACITY,&s->opacity,
-         WC_ROLLED,&s->rolled,WC_MINIMIZED,&s->minimized,
-         WC_PINNED,&s->pinned,-1);
+         WC_ROLLED,&rolled,WC_MINIMIZED,&minimized,
+         WC_PINNED,&pinned,-1);
+      s->zoom-=100; /* Model is human-readable percent, DB uses offset. */
+      s->rolled=rolled;s->minimized=minimized;s->pinned=pinned;
       g_hash_table_insert(ui->staged,g_strdup(id),s);
    }
    return s;
@@ -2581,9 +2584,9 @@ static void window_editor_number(GtkCellRendererText *cell,char *path,
    int col=GPOINTER_TO_INT(g_object_get_data(G_OBJECT(cell),"rr-col"));
    char *end=NULL;
    gint64 v=g_ascii_strtoll(value,&end,10);
-   int low=col==WC_ZOOM?-100:col==WC_OPACITY?30:
+   int low=col==WC_ZOOM?0:col==WC_OPACITY?30:
       col==WC_W || col==WC_H?0:-32768;
-   int high=col==WC_ZOOM?200:col==WC_OPACITY?100:
+   int high=col==WC_ZOOM?300:col==WC_OPACITY?100:
       col==WC_W || col==WC_H?32768:32768;
    if(!*value || !end || *end || v<low || v>high) {
       gchar *msg=g_strdup_printf("Invalid value: expected %d to %d",low,high);
@@ -2596,7 +2599,7 @@ static void window_editor_number(GtkCellRendererText *cell,char *path,
       case WC_Y:s->y=(int)v;break;
       case WC_W:s->width=(int)v;break;
       case WC_H:s->height=(int)v;break;
-      case WC_ZOOM:s->zoom=(int)v;break;
+      case WC_ZOOM:s->zoom=(int)v-100;break;
       case WC_OPACITY:s->opacity=(int)v;break;
       default:break;
    }
@@ -2641,7 +2644,7 @@ static void on_clear_window_state_button(GtkButton *button,gpointer unused) {
    GtkWidget *box=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    GtkWidget *note=gtk_label_new(
       "Edit saved window geometry and flags directly (double-click a number). "
-      "Zoom is stored as an offset from 100%, so 0 means 100%. "
+      "Zoom and opacity are displayed as percentages. "
       "Check rows to delete, or use Select All Matches. Changes take effect on next startup.");
    gtk_label_set_line_wrap(GTK_LABEL(note),TRUE);
    gtk_label_set_xalign(GTK_LABEL(note),0);
@@ -2669,7 +2672,7 @@ static void on_clear_window_state_button(GtkButton *button,gpointer unused) {
    gtk_tree_view_set_headers_visible(GTK_TREE_VIEW(tree),TRUE);
    for(int col=0;col<WC_COUNT;col++) {
       const char *labels[]={"Delete","Window ID","Name","X","Y",
-         "W","H","Zoom ±%","Opacity %","Rolled","Minimized","Pinned"};
+         "W","H","Zoom %","Opacity %","Rolled","Minimized","Pinned"};
       GtkCellRenderer *renderer;
       if(col==WC_DELETE || col>=WC_ROLLED) {
          renderer=gtk_cell_renderer_toggle_new();
