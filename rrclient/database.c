@@ -633,6 +633,9 @@ bool rrclient_database_restore_sql(const char *sql, size_t length) {
 
 /* GUI-owned deferred geometry snapshots; copied by ID, never retain widgets. */
 static GHashTable *window_pending,*geometry_pending;
+/* Prevent still-open GTK panels from recreating deleted states on exit.
+ * Cleared on process restart, when new default layouts can be saved. */
+static GHashTable *window_reset_ids;
 static guint window_save_timer;
 static bool database_window_write(const char *id,const rrclient_window_state_t *state);
 static gboolean database_window_flush(gpointer unused) {
@@ -1338,12 +1341,78 @@ bool rrclient_database_window_load(const char *id, rrclient_window_state_t *out)
 
 bool rrclient_database_window_save(const char *id,const rrclient_window_state_t *state) {
    if(!client_db || !id || !*id || !state)return false;
+   if(window_reset_ids && g_hash_table_contains(window_reset_ids,id))return true;
    if(!window_pending)window_pending=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
    rrclient_window_state_t *copy=g_new(rrclient_window_state_t,1);
    *copy=*state;
    g_hash_table_replace(window_pending,g_strdup(id),copy);
    if(window_save_timer)g_source_remove(window_save_timer);
    window_save_timer=g_timeout_add(750,database_window_flush,NULL);
+   return true;
+}
+
+/* List includes deferred geometry: flush before enumerating. */
+void rrclient_database_window_foreach(void (*callback)(const char *,
+   const rrclient_window_state_t *,void *),void *user) {
+   if(!client_db || !callback)return;
+   if(window_save_timer){g_source_remove(window_save_timer);window_save_timer=0;}
+   database_window_flush(NULL);
+   sqlite3_stmt *q=NULL;
+   if(sqlite3_prepare_v2(client_db,
+      "SELECT id,x,y,width,height,zoom,opacity,rolled,minimized,pinned "
+      "FROM window_states ORDER BY id COLLATE NOCASE",-1,&q,NULL)!=SQLITE_OK)return;
+   while(sqlite3_step(q)==SQLITE_ROW) {
+      const char *id=(const char *)sqlite3_column_text(q,0);
+      rrclient_window_state_t state={
+         .x=sqlite3_column_int(q,1),.y=sqlite3_column_int(q,2),
+         .width=sqlite3_column_int(q,3),.height=sqlite3_column_int(q,4),
+         .zoom=sqlite3_column_int(q,5),.opacity=sqlite3_column_int(q,6),
+         .rolled=sqlite3_column_int(q,7)!=0,
+         .minimized=sqlite3_column_int(q,8)!=0,
+         .pinned=sqlite3_column_int(q,9)!=0
+      };
+      if(id)callback(id,&state,user);
+   }
+   sqlite3_finalize(q);
+}
+
+bool rrclient_database_window_delete_selected(const char *const *ids,
+   size_t count,char **error) {
+   if(error)*error=NULL;
+   if(!client_db || backup_imported || (!ids && count)) {
+      if(error)*error=g_strdup("Client database unavailable or awaiting restart");
+      return false;
+   }
+   if(!count)return true;
+   if(window_save_timer){g_source_remove(window_save_timer);window_save_timer=0;}
+   database_window_flush(NULL);
+   if(sqlite3_exec(client_db,"BEGIN IMMEDIATE",NULL,NULL,NULL)!=SQLITE_OK) {
+      if(error)*error=g_strdup(sqlite3_errmsg(client_db));
+      return false;
+   }
+   sqlite3_stmt *q=NULL;
+   bool ok=sqlite3_prepare_v2(client_db,
+      "DELETE FROM window_states WHERE id=?1",-1,&q,NULL)==SQLITE_OK;
+   for(size_t i=0;ok && i<count;i++) {
+      if(!ids[i] || !*ids[i]){ok=false;break;}
+      sqlite3_reset(q);
+      sqlite3_clear_bindings(q);
+      sqlite3_bind_text(q,1,ids[i],-1,SQLITE_TRANSIENT);
+      ok=sqlite3_step(q)==SQLITE_DONE;
+   }
+   sqlite3_finalize(q);
+   if(ok)ok=sqlite3_exec(client_db,"COMMIT",NULL,NULL,NULL)==SQLITE_OK;
+   if(!ok) {
+      if(error)*error=g_strdup(sqlite3_errmsg(client_db));
+      sqlite3_exec(client_db,"ROLLBACK",NULL,NULL,NULL);
+      return false;
+   }
+   if(!window_reset_ids)
+      window_reset_ids=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+   for(size_t i=0;i<count;i++) {
+      g_hash_table_add(window_reset_ids,g_strdup(ids[i]));
+      if(window_pending)g_hash_table_remove(window_pending,ids[i]);
+   }
    return true;
 }
 
