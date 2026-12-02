@@ -1311,14 +1311,16 @@ static void rrclient_handle_admin_command_request(const char *event, const char 
             !strcmp(command,"sdr-devices-rescan") ||
             !strcmp(command,"sdr-config-list") ||
             !strcmp(command,"sdr-configure") || !strcmp(command,"sdr-tune") ||
-            !strcmp(command,"sdr-remove");
+            !strcmp(command,"sdr-remove") ||
+            !strcmp(command,"sdr-request-slice");
          if(sdr_command) {
             dict_add(message,"msg.type","sdr");
             dict_add(message,"sdr.cmd",!strcmp(command,"sdr-devices-list")?
                "devices-list":!strcmp(command,"sdr-devices-rescan")?
                "devices-rescan":!strcmp(command,"sdr-config-list")?
                "config-list":!strcmp(command,"sdr-configure")?
-               "configure":!strcmp(command,"sdr-tune")?"tune":"remove");
+               "configure":!strcmp(command,"sdr-tune")?"tune":
+               !strcmp(command,"sdr-request-slice")?"request-slice":"remove");
             dict_add(message,"sdr.data",dict_get(request,"tail",""));
             accepted=ws_send_dict(NULL,connection,message,WEBSOCKET_OP_TEXT);
             result=accepted?"":"Unable to send SDR request";
