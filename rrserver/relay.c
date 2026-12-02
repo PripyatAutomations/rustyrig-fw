@@ -454,8 +454,13 @@ static void route_request(const char *event, const void *data, size_t length, rr
 
    /* Cluster SDR commands target the node owning the signed USB service,
     * not whichever relay happens to display the hardware in its inventory. */
-   if (!strcmp(family,"sdr") && *dict_get(io->message,"sdr.owner","")) {
+   if (!strcmp(family,"sdr")) {
       const char *dest=dict_get(io->message,"sdr.owner","");
+      const char *sdr_room=dict_get(io->message,"sdr.room","");
+      struct catalog *sdr_catalog=*sdr_room?
+         rr_relay_room_catalog(sdr_room):NULL;
+      if(!*dest && sdr_catalog)dest=sdr_catalog->owner;
+      if(!*dest)return;
       if(rr_relay_local_owner(dest))return;
       io->handled=true;
       struct catalog *node=rr_relay_find_catalog(dest);
@@ -494,6 +499,10 @@ static void route_request(const char *event, const void *data, size_t length, rr
       }
       if(!strcmp(op,"slices-list") || !strcmp(op,"request-slice"))
          allowed=allowed && serial && *serial;
+      if(!strcmp(op,"tune") && *sdr_room)
+         allowed=allowed && sdr_catalog &&
+            !strcmp(sdr_catalog->owner,dest) &&
+            ws_client_in_room(client,sdr_room);
       if(kf) {
          if(serial && !strcmp(op,"request-slice"))g_free((void *)serial);
          g_key_file_unref(kf);
@@ -505,7 +514,10 @@ static void route_request(const char *event, const void *data, size_t length, rr
       }
       struct relay_client *origin=rr_relay_client_for(client,true);
       dict *request=origin?dict_clone(io->message):NULL;
-      if(request)dict_add_ulong(request,"relay.deadline",time(NULL)+30);
+      if(request) {
+         dict_add(request,"sdr.owner",dest);
+         dict_add_ulong(request,"relay.deadline",time(NULL)+30);
+      }
       io->result=request && rr_relay_packet(dest,"request",origin->id,
                                              client->user->name,request);
       dict_free(request);
