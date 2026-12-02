@@ -634,6 +634,42 @@ int main(void) {
    assert(!strcmp(rrclient_media_current_codec(false), "opus"));
    registered_ops = NULL;
    selected_context = true;
+   known_chans[1]=(struct rr_client_media_chan){
+      .uuid="sdr-stream-0",.name="sdr0.slice0.transport.rx",
+      .subsystem=RR_BINFRAME_SUBSYS_AUDIO,
+      .direction=RR_BINFRAME_DIR_RX,.rig=RR_BINFRAME_RIG_NA,
+      .vfo=0,.sdr_name="sdr0.slice0",.sdr_mode="NFM",
+      .sdr_center_hz=145700000,.sdr_frequency_hz=145800000,
+      .control_room="#sdr-aabbccdd",.room="#sdr-aabbccdd",
+      .joined=true
+   };
+   known_chans[2]=(struct rr_client_media_chan){
+      .uuid="sdr-stream-1",.name="sdr0.slice1.transport.rx",
+      .subsystem=RR_BINFRAME_SUBSYS_AUDIO,
+      .direction=RR_BINFRAME_DIR_RX,.rig=RR_BINFRAME_RIG_NA,
+      .vfo=1,.sdr_name="sdr0.slice1",.sdr_mode="AM",
+      .sdr_center_hz=145700000,.sdr_frequency_hz=145900000,
+      .control_room="#sdr-bbccddee",.room="#sdr-bbccddee",
+      .joined=true
+   };
+   char slice[64];
+   uint32_t frequency=0,center=0;
+   const char *mode=NULL;
+   assert(rrclient_media_sdr_vfo("#sdr-aabbccdd",slice,sizeof(slice),
+                                 &frequency,&center,&mode));
+   assert(!strcmp(slice,"sdr0.slice0") &&
+          frequency==145800000 && center==145700000 &&
+          !strcmp(mode,"NFM"));
+   assert(rrclient_media_sdr_vfo("#sdr-bbccddee",slice,sizeof(slice),
+                                 &frequency,&center,&mode));
+   assert(!strcmp(slice,"sdr0.slice1") &&
+          frequency==145900000 && !strcmp(mode,"AM"));
+   assert(!rrclient_media_sdr_vfo("#rplywv00-rig0",
+                                  slice,sizeof(slice),NULL,NULL,NULL));
+   known_chans[1].joined=false;
+   assert(!rrclient_media_sdr_vfo("#sdr-aabbccdd",
+                                  slice,sizeof(slice),NULL,NULL,NULL));
+   puts("PASS: SDR per-room VFO readback isolation and joined-room scoping");
    puts("PASS: background codec observations update their cache without repainting selected VFO codecs");
    puts("PASS: codec commands, UUID targeting, NONE, room subscriptions and active/pinned rig GPS");
 
