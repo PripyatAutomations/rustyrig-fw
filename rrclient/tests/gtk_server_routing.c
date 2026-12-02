@@ -1041,8 +1041,10 @@ int main(void) {
    const guint transport=SB_COUNT+4;
    assert(!strcmp(view.nodes[source].title,"sdr0.slice0"));
    assert(!strcmp(view.nodes[source].subtitle,"Remote RTL-SDR RX"));
-   assert(view.nodes[source].port_count==1 &&
-          view.nodes[source].ports[0].output);
+   assert(view.nodes[source].port_count==3 &&
+          view.nodes[source].ports[0].output &&
+          !view.nodes[source].ports[1].output &&
+          !view.nodes[source].ports[2].output);
    assert(!strcmp(view.nodes[mix].title,"sdr0.slice0.rx.mix"));
    assert(!strcmp(view.nodes[codec].title,"sdr0.slice0.rx.codec"));
    assert(!strcmp(view.nodes[transport].title,
