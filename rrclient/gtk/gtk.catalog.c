@@ -1831,6 +1831,33 @@ static void resource_changed(const char *event, const char *text, rrconn_t *conn
    g_free(owned_profile);
 }
 
+/* Read only already-delivered inventory. Never issue a network request while
+ * opening or rebuilding the SDR directory; use the same signed catalog
+ * projection that Explorer already owns. */
+void gtk_resources_foreach_sdr_device(GtkCatalogSdrVisit visit,void *user) {
+   if(!visit || !browser || !browser->branches)return;
+   GHashTableIter iter;
+   gpointer value;
+   g_hash_table_iter_init(&iter,browser->branches);
+   while(g_hash_table_iter_next(&iter,NULL,&value)) {
+      resource_branch *branch=value;
+      if(!branch || !branch->loaded || !branch->inventory)continue;
+      for(guint i=0;i<branch->inventory->len;i++) {
+         const char *wire=g_ptr_array_index(branch->inventory,i);
+         dict *row=wire?json2dict(wire):NULL;
+         if(!row)continue;
+         if(!strcmp(dict_get(row,"inventory.kind",""),"sdr-device")) {
+            const char *serial=dict_get(row,"inventory.serial","");
+            const char *name=dict_get(row,"inventory.name","");
+            const char *model=dict_get(row,"inventory.model","");
+            const char *uuid=dict_get(row,"inventory.uuid","");
+            if(*serial)visit(branch->profile,name,serial,model,uuid,user);
+         }
+         dict_free(row);
+      }
+   }
+}
+
 void gtk_resources_init(void) {
    resource_create();
    show_token = event_on_binary_domain_token(RRCLIENT_RESOURCE_VIEW_EVENT, resource_show, NULL, "gtk");
