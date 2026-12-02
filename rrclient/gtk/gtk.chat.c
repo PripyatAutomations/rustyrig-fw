@@ -1482,7 +1482,10 @@ static gboolean room_vfo_tab_has_controls(const GtkRoomTab *tab) {
    gboolean ephemeral = !g_ascii_strncasecmp(tab->room, "#sdr-", 5) && strlen(tab->room) == 13;
    const char *vfos = rrclient_room_vfos(tab->room);
 
-   return rrclient_room_tx_control(tab->room) || (((vfos && *vfos) || rrclient_room_vfo_mask(tab->room)) && (rrclient_room_rx_tunable(tab->room) || ephemeral));
+   return rrclient_media_sdr_vfo(tab->room,NULL,0,NULL,NULL,NULL) ||
+      rrclient_room_tx_control(tab->room) ||
+      (((vfos && *vfos) || rrclient_room_vfo_mask(tab->room)) &&
+       (rrclient_room_rx_tunable(tab->room) || ephemeral));
 }
 
 static uint32_t room_vfo_available_mask(const char *room) {
