@@ -41,6 +41,7 @@ typedef struct {
    size_t line_len;
 } decoder_t;
 static decoder_t decoders[RR_LOCAL_MODEM_MAX];
+static rr_event_token_t decode_watch_token;
 /* TX audio is routed to the 16 kHz encoder mix bus. The direct rig
  * endpoint is a logical route to that same gated transport, not a bypass
  * around PTT authorization or codec negotiation. */
@@ -342,6 +343,17 @@ static void notify_decode_callsigns(const rr_local_modem_decode_t *d) {
    g_free(plain);
 }
 
+/* Both locally spawned workers and subscribed remote workers publish this
+ * event. Callsign/script watches must use the same core-owned path. */
+static void decoded_watch_received(const rr_event_message_t *message,void *unused) {
+   (void)unused;
+   if(!message || !message->payload ||
+      message->length!=sizeof(rr_local_modem_decode_t)) return;
+   const rr_local_modem_decode_t *item=message->payload;
+   if(!strcmp(item->engine,"sstv") || !strcmp(item->engine,"wefax")) return;
+   notify_decode_callsigns(item);
+}
+
 /* Preserve each complete worker line as a discrete event. The JSON line is carried verbatim so the presentation layer can interpret mode-specific data. */
 static void decode_bytes(decoder_t *d, unsigned slot, const char *bytes, size_t n) {
    for (size_t j = 0 ; j < n ; j++) {
@@ -366,10 +378,6 @@ static void decode_bytes(decoder_t *d, unsigned slot, const char *bytes, size_t 
                .name = RR_LOCAL_MODEM_DECODE, .payload = &item, .length = sizeof(item)
             };
             event_emit_message(&msg);
-            /* SSTV_IMAGE is a local picture path, not callsign text. */
-            if (strcmp(d->engine,"sstv") && strcmp(d->engine,"wefax")) {
-               notify_decode_callsigns(&item);
-            }
             d->line_len = 0;
          }
       } else if (ch >= 32 || ch == '\t') {
@@ -1001,6 +1009,7 @@ void rr_local_modem_init(void) {
 
    request_token = event_on_message_domain_token(RR_LOCAL_MODEM_REQUEST, request_received, NULL, "core");
    serial_input_token = event_on_message_domain_token(RR_SERCOM_SERIAL_MODEM_INPUT, serial_modem_input_received, NULL, "core");
+   decode_watch_token = event_on_message_domain_token(RR_LOCAL_MODEM_DECODE, decoded_watch_received, NULL, "core");
    GSource *timer = g_timeout_source_new(20);
    g_source_set_callback(timer, poll_decoders, NULL, NULL);
    poll_id = g_source_attach(timer, rrclient_core_context());
@@ -1035,6 +1044,8 @@ void rr_local_modem_shutdown(void) {
       event_off_token(request_token);
    }
    request_token = 0;
+   if (decode_watch_token) event_off_token(decode_watch_token);
+   decode_watch_token = NULL;
    if (serial_input_token) {
       event_off_token(serial_input_token);
       serial_input_token = NULL;
