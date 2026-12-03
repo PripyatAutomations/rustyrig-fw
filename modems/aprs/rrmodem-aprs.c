@@ -151,7 +151,7 @@ int main(int argc,char **argv) {
    int child_status=0;
    while(running) {
       struct pollfd fds[3]={
-         {4,input_eof?0:POLLIN,0},{text_fd,POLLIN,0},
+         {input_eof?-1:4,input_eof?0:POLLIN,0},{text_fd,POLLIN,0},
          {pcm_fd,used?POLLOUT:0,0}
       };
       int rc=poll(fds,3,100);
