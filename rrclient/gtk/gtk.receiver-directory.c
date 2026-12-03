@@ -2730,6 +2730,7 @@ static void add_sdr_clicked(GtkButton *button,gpointer unused) {
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver),"kiwi","KiwiSDR");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver),"openwebrx","OpenWebRX / OpenWebRX+");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver),"rtl_tcp","rtl_tcp (network I/Q)");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver),"spyserver","SpyServer (network I/Q, experimental)");
    gtk_combo_box_set_active(GTK_COMBO_BOX(driver),0);
    gtk_entry_set_placeholder_text(GTK_ENTRY(profile_entry),"Optional SDR ID|profile ID");
    GtkWidget *proxy=gtk_combo_box_text_new();
@@ -2772,7 +2773,8 @@ static void add_sdr_clicked(GtkButton *button,gpointer unused) {
    GtkWidget *notice=gtk_label_new(
       "OpenWebRX uses the selected SDR profile; tuning stays inside its bandwidth.\n"
       "Kiwi credentials require a local bridge and are session-only.\n"
-      "rtl_tcp uses a native rtl_tcp://host:1234 URL and shared IQ decoding.");
+      "rtl_tcp://host:1234 and spyserver://host:5555 use shared IQ decoding.\n"
+      "Public SpyServer listing is metadata-only; add a receiver manually to connect.");
    gtk_label_set_xalign(GTK_LABEL(notice),0.);
    gtk_grid_attach(GTK_GRID(grid),notice,0,9,2,1);
    gtk_widget_show_all(dialog);
@@ -2784,11 +2786,13 @@ static void add_sdr_clicked(GtkButton *button,gpointer unused) {
       const char *selected=gtk_combo_box_get_active_id(GTK_COMBO_BOX(proxy));
       GUri *parsed=g_uri_parse(entered,G_URI_FLAGS_NONE,NULL);
       gboolean native=driver_id && !strcmp(driver_id,"rtl_tcp");
+      gboolean spy=driver_id && !strcmp(driver_id,"spyserver");
       gboolean valid=parsed && g_uri_get_host(parsed) &&
          *g_uri_get_host(parsed) && !g_uri_get_userinfo(parsed) &&
          (native ? !g_ascii_strcasecmp(g_uri_get_scheme(parsed),"rtl_tcp") :
+         spy ? !g_ascii_strcasecmp(g_uri_get_scheme(parsed),"spyserver") :
          (!g_ascii_strcasecmp(g_uri_get_scheme(parsed),"http") ||
-          !g_ascii_strcasecmp(g_uri_get_scheme(parsed),"https")));
+          !g_ascii_strcasecmp(g_uri_get_scheme(parsed),"https"))));
       if(parsed) { g_uri_unref(parsed); }
       if(!valid || strlen(entered)>=sizeof(req.url) ||
          strlen(gtk_entry_get_text(GTK_ENTRY(name)))>=sizeof(req.name) ||
@@ -2800,7 +2804,8 @@ static void add_sdr_clicked(GtkButton *button,gpointer unused) {
       }
       g_strlcpy(req.driver,driver_id?driver_id:"kiwi",sizeof(req.driver));
       g_strlcpy(req.profile,requested_profile,sizeof(req.profile));
-      if((!strcmp(req.driver,"openwebrx") || !strcmp(req.driver,"rtl_tcp")) &&
+      if((!strcmp(req.driver,"openwebrx") || !strcmp(req.driver,"rtl_tcp") ||
+          !strcmp(req.driver,"spyserver")) &&
          (*gtk_entry_get_text(GTK_ENTRY(username)) ||
           *gtk_entry_get_text(GTK_ENTRY(password)))) {
          gtk_label_set_text(GTK_LABEL(notice),
