@@ -250,11 +250,14 @@ static bool rtl_set(void *instance,uint64_t request,uint64_t hz,
    if(r->host.complete)r->host.complete(r->host.user,request,true);
    return true;
 }
+static bool rtl_receive(void *instance,const void *data,size_t len) {
+   return receive_stream(instance,data,len);
+}
 static const rrp_sdr_driver_t rtl_driver={
    .abi_version=RRP_SDR_ABI_VERSION,.name="rtl_tcp",
    .create=rtl_create,.destroy=rtl_destroy,.capabilities=rtl_caps,
    .start=rtl_start,.poll=rtl_poll,.set_receiver=rtl_set,
-   .tune=rtl_tune,.receive=receive_stream
+   .tune=rtl_tune,.receive=rtl_receive
 };
 rr_module_event_t modexports[]={{0}};
 bool rr_module_init(void) {return rrp_sdr_register(&rtl_driver);}
