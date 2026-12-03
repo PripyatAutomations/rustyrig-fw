@@ -460,6 +460,18 @@ static GUri *http_uri(const char *url) {
    return uri;
 }
 
+/* rtl_tcp is the conventional endpoint spelling, but RFC3986/GUri
+ * disallows underscores in schemes. Translate only for URI parsing;
+ * persist and display the original rtl_tcp:// identity unchanged. */
+static GUri *receiver_native_uri(const char *url) {
+   if(url && g_str_has_prefix(url,"rtl_tcp://")) {
+      char *valid=g_strconcat("rtl-tcp://",url+10,NULL);
+      GUri *uri=g_uri_parse(valid,G_URI_FLAGS_NONE,NULL);
+      g_free(valid);
+      return uri;
+   }
+   return url?g_uri_parse(url,G_URI_FLAGS_NONE,NULL):NULL;
+}
 static bool spyserver_url_valid(const char *url);
 static bool rtl_tcp_url_valid(const char *url);
 static char *canonical_url(const char *url) {
@@ -564,7 +576,7 @@ static bool spyserver_url_valid(const char *url) {
 static bool rtl_tcp_url_valid(const char *url) {
    if(!url || strlen(url)>512 || !g_str_has_prefix(url,"rtl_tcp://"))
       return false;
-   GUri *uri=g_uri_parse(url,G_URI_FLAGS_NONE,NULL);
+   GUri *uri=receiver_native_uri(url);
    if(!uri)return false;
    const char *host=g_uri_get_host(uri);
    const char *path=g_uri_get_path(uri);
@@ -741,7 +753,7 @@ char *receiver_directory_bridge_config(const receiver_directory_entry_t *r) {
    bool spy=!strcmp(r->driver,"spyserver");
    GUri *uri=((rtl && rtl_tcp_url_valid(r->url)) ||
       (spy && spyserver_url_valid(r->url))) ?
-      g_uri_parse(r->url,G_URI_FLAGS_NONE,NULL) : http_uri(r->url);
+      receiver_native_uri(r->url) : http_uri(r->url);
    if (!uri) {
       return NULL;
    }
@@ -1406,7 +1418,7 @@ bool receiver_directory_learn(const char *endpoint, dict *fields) {
       return false;
    }                            // Only registered receiver adapters are accepted.
    GUri *uri=(rtl_tcp_url_valid(url) || spyserver_url_valid(url)) ?
-      g_uri_parse(url,G_URI_FLAGS_NONE,NULL) : http_uri(url);
+      receiver_native_uri(url) : http_uri(url);
 
    if (!cache_db || !uri || !fields) {
       if (uri) {
