@@ -289,7 +289,8 @@ PTT lease. An actual flat discriminator/data audio feed is needed for
 9600 G3RUH reception, rather than a voice-optimized speaker output.
 
 The worker generates a private temporary Dire Wolf configuration with
-`AGWPORT 0` and `KISSPORT 0`. In this receive-only mode, it does not
+`ADEVICE stdin null`, `AGWPORT 0` and `KISSPORT 0`. In this
+receive-only mode, it does not
 silently start the normally enabled TCP TNC listeners, digipeater or
 APRS-IS services. It removes the temporary configuration on shutdown.
 
