@@ -863,13 +863,23 @@ static void recording_playback_pcm(const int16_t *pcm, size_t frames) {
    }
    int16_t left[1024], right[1024];
 
+   int16_t mono[1024];
    for (size_t i = 0 ; i < frames ; i++) {
       left[i] = pcm[i * 2];
       right[i] = pcm[i * 2 + 1];
+      /* Sum in 32-bit before division to avoid stereo overflow. This tap
+       * is pre-speaker-fader and independent of the listening route. */
+      mono[i] = (int16_t)(((int32_t)left[i] + (int32_t)right[i]) / 2);
    }
 
-   rr_audio_engine_push(rx_engine, "recording.playback.L", left, frames);
-   rr_audio_engine_push(rx_engine, "recording.playback.R", right, frames);
+   /* The graph exposes one recording.playback source with two output
+    * channels. Feed both explicit ear taps and its canonical mono modem
+    * source; no decoded sample is gated by output mute or gain. */
+   rr_local_modem_feed(RECORDING_PLAYBACK_ID, mono, frames);
+   rr_local_modem_feed(RECORDING_PLAYBACK_L, left, frames);
+   rr_local_modem_feed(RECORDING_PLAYBACK_R, right, frames);
+   rr_audio_engine_push(rx_engine, RECORDING_PLAYBACK_L, left, frames);
+   rr_audio_engine_push(rx_engine, RECORDING_PLAYBACK_R, right, frames);
 }
 
 bool audio_recording_play_at(const char *path, double seconds, bool reverse) {
