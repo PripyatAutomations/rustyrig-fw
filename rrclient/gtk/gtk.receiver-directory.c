@@ -11,6 +11,8 @@
 #include <sqlite3.h>
 #include <rrclient/receiver.sources.h>
 #include <rrclient/receiver.connect.h>
+#include <rrclient/receiver.failover.h>
+#include <rrclient/directory.sources.edit.h>
 #include <rrclient/local.bridge.h>
 #include <rrclient/connman.h>
 #include <rrclient/cmd.h>
@@ -893,20 +895,19 @@ static const char *receiver_state(const receiver_directory_entry_t *r) {
 }
 
 static const receiver_directory_entry_t *selected_receiver(void) {
+   if(!directory_tree)return NULL;
+   GtkTreeModel *model=NULL;
+   GtkTreeSelection *selection=gtk_tree_view_get_selection(
+      GTK_TREE_VIEW(directory_tree));
+   GList *paths=gtk_tree_selection_get_selected_rows(selection,&model);
+   if(!paths)return NULL;
    GtkTreeIter iter;
-   GtkTreeModel *model;
-
-   if (!gtk_tree_selection_get_selected(gtk_tree_view_get_selection(GTK_TREE_VIEW(directory_tree)), &model, &iter)) {
-      return NULL;
-   }
-   guint index;
-   gtk_tree_model_get(model, &iter, COL_INDEX, &index, -1);
-
-   if (index == G_MAXUINT) {
-      return NULL;
-   }
-
-   return snapshot_receiver(index);
+   gboolean valid=model && gtk_tree_model_get_iter(model,&iter,paths->data);
+   g_list_free_full(paths,(GDestroyNotify)gtk_tree_path_free);
+   if(!valid)return NULL;
+   guint index=G_MAXUINT;
+   gtk_tree_model_get(model,&iter,COL_INDEX,&index,-1);
+   return index<snapshot_count?snapshot_receiver(index):NULL;
 }
 
 static char *observation_time(long long stamp) {
@@ -2592,6 +2593,9 @@ static gboolean directory_finish_show(gpointer unused) {
    gtk_tree_model_filter_set_visible_func(directory_filter, visible_receiver, NULL, NULL);
    GtkTreeModel *sorted = gtk_tree_model_sort_new_with_model(GTK_TREE_MODEL(directory_filter));
    directory_tree = gtk_tree_view_new_with_model(sorted);
+   gtk_tree_selection_set_mode(
+      gtk_tree_view_get_selection(GTK_TREE_VIEW(directory_tree)),
+      GTK_SELECTION_MULTIPLE);
    rr_gtk_tree_style(directory_tree);
    gtk_tree_sortable_set_sort_func(GTK_TREE_SORTABLE(sorted), COL_GROUP, group_compare, NULL, NULL);
    gtk_tree_sortable_set_sort_column_id(GTK_TREE_SORTABLE(sorted), COL_GROUP, GTK_SORT_ASCENDING);
