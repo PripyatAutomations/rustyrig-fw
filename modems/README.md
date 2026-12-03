@@ -283,8 +283,35 @@ Maidenhead grid centers. The map handles ordinary and base-91 compressed
 station position packets; unsupported APRS objects, Mic-E and ambiguous
 positions are not guessed.
 
-The current worker emits Dire Wolf's human-readable receive messages,
-**not binary KISS** and does not support packet transmit. It must not
+By default the APRS worker emits human-readable Dire Wolf RX decode lines,
+including APRS positions for the offline map. To expose **binary KISS RX**
+through RustyRig's existing MODEM serial tunnel, append `kiss` to the
+worker command:
+
+```ini
+[serial]
+ttyMODEM6=modem:/usr/libexec/rustyrig/modems/rrmodem-aprs 1200 kiss
+[serial:ttyMODEM6]
+rig=rig0
+```
+
+For 9600 KISS RX, use `rrmodem-aprs 9600 48000 kiss` with a true
+48 kHz HQ RX input, or specify `44100` for a 44.1 kHz capture.
+
+In KISS mode Dire Wolf writes to an **isolated per-worker pseudo-terminal**.
+RustyRig incrementally validates its binary KISS frames and forwards only
+KISS data frames over the existing binary MODEM channel. No public TCP
+listener, fabricated decoded text or unsafe byte-to-line conversion is
+needed. Inbound client KISS writes are drained and **not sent to Dire Wolf**:
+this is an RX-only packet endpoint until a rig-authorized TX audio/PTT
+supervisor is implemented. Use the normal text decoder mode when you want
+local/remote APRS positions automatically added to the map.
+
+The `test-aprs` target tests the binary-safe KISS codec independently,
+and CI also checks the isolated PTY against generated 1200-baud AX.25 audio
+using real Dire Wolf. Neither test keys a radio.
+
+APRS packet transmit, outbound KISS commands and PTT remain disabled. It must not
 be advertised as a KISS TNC yet. The next stage is a separate binary-safe
 KISS/AX.25 packet interface on the existing ttyMODEM tunnel, with outbound
 packet framing tied to an authorized TX PCM path and watchdog-enforced PTT
