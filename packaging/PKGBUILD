@@ -35,7 +35,9 @@ _install_libs() {
 package_rustyrig-libs() {
    pkgdesc='RustyRig shared libraries'
    depends=('librustyaxe' 'librustyirc' 'librrprotocol' 'glib2' 'sqlite' 'libbsd' 'libev' 'libsrtp')
+   backup=('etc/rustyrig/callsign-lookup.cfg')
    _install_libs
+   install -Dm644 config/callsign-lookup.cfg "$pkgdir/etc/rustyrig/callsign-lookup.cfg"
 }
 
 package_rustyrig-server() {
@@ -79,7 +81,6 @@ package_rustyrig-client() {
    cd "$srcdir/rustyrig-fw"
    install -Dm755 bin/rrclient "$pkgdir/usr/bin/rrclient"
    install -Dm644 config/rrclient.cfg "$pkgdir/etc/rustyrig/rrclient.cfg"
-   install -Dm644 config/callsign-lookup.cli.cfg "$pkgdir/etc/rustyrig/callsign-lookup.cli.cfg"
    install -d "$pkgdir/var/lib/rustyrig"/{db,help,recordings/client} "$pkgdir/var/log/rustyrig"
    find help -mindepth 1 -maxdepth 1 ! -name .git -exec cp -a {} "$pkgdir/var/lib/rustyrig/help/" \;
 }
