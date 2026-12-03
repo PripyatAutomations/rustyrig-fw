@@ -5,7 +5,7 @@ Choices: 110m overview (~0.45 MB), 50m detail (~2.7 MB)
 Default:
 Description: Download offline map data for RustyRig?
  Choose either or both Natural Earth map datasets. The 110m overview
- provides the world map; 50m adds finer detail and place names.
+ provides a world overview; 50m adds finer coastlines and place detail.
  .
  Leave both unchecked to skip downloading. You can install them later with
  dpkg-reconfigure rustyrig-common.
