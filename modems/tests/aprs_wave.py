@@ -57,6 +57,6 @@ with tempfile.TemporaryDirectory() as temp:
         except subprocess.TimeoutExpired:
             proc.kill();out,err=proc.communicate()
             raise AssertionError((baud,"timeout",out[-500:],err[-500:]))
-        if proc.returncode!=0 or b"N0CALL" not in out:
+        if proc.returncode!=0 or b"RustyRig test" not in out:
             raise AssertionError((baud,proc.returncode,out[-1500:],err[-1500:]))
         print("PASS:",baud,"baud actual Dire Wolf decoded APRS packet")
