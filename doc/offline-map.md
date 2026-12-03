@@ -32,6 +32,12 @@ right-clicking a wrapped spot still opens its details.
 The map derives its background, land, coastline, grid, and marker contrast
 from the GTK light/dark theme, and redraws when the theme changes. Dark GTK
 themes use muted nighttime colors rather than a bright blue water background.
+The **Config → Theme** tab also has **Map Colors — Light** and
+**Map Colors — Dark** sections. The ocean, land, borders, place names,
+grid lines, grid names, APRS and decoded station markers can each be set
+to a custom `#RRGGBB` color, or returned to **Auto** for a GTK-derived
+color. Changes preview immediately, and **Save Config** persists them;
+named themes include map overrides when saved or selected.
 
 The map's **Grid lookup…** button accepts a 4/6/8-character Maidenhead
 locator and uses the shared offline datasets to report the **nearest mapped
