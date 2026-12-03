@@ -5,6 +5,7 @@
 #include "rtl.h"
 #include "slice.h"
 #include "waterfall.h"
+#include <rrbridge/spectrum.row.h>
 #include <rtl-sdr.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -25,7 +26,8 @@
 struct worker {
    rrsdr_owner *owner;
    rrsdr_waterfall *waterfall;
-   bool waterfall_on[RRSDR_MAX_SLICES];
+   int waterfall_slot;
+   uint32_t waterfall_sequence;
    pthread_mutex_t lock;
    int fd[RRSDR_MAX_SLICES];
    bool active[RRSDR_MAX_SLICES];
@@ -75,18 +77,32 @@ static void output(void *user,unsigned slot,const int16_t *pcm,size_t n) {
    }
    pthread_mutex_unlock(&w->lock);
 }
-/* The single physical IQ owner produces one hardware-wide spectrum.
- * Slice consumers subscribe independently; no per-slice FFT or retune. */
+/* Dedicated hardware spectrum resource, not a waterfall for each slice.
+ * Normalize into the existing rrbridge spectrum-row IPC contract. */
 static void waterfall_output(struct worker *w,const uint8_t *iq,size_t n) {
-   uint8_t packet[RRSDR_WF_RECORD_SIZE];
-   if(!w->waterfall ||
-      !rrsdr_waterfall_feed(w->waterfall,iq,n,packet,sizeof(packet))) { return; }
+   uint8_t bins[RRSDR_WF_RECORD_SIZE];
+   if(!w->waterfall || w->waterfall_slot<0 ||
+      !rrsdr_waterfall_feed(w->waterfall,iq,n,bins,sizeof(bins))) { return; }
+   rr_bridge_spectrum_row row={0};
+   uint32_t center=(uint32_t)bins[1] | (uint32_t)bins[2]<<8 |
+                   (uint32_t)bins[3]<<16 | (uint32_t)bins[4]<<24;
+   uint32_t rate=(uint32_t)bins[5] | (uint32_t)bins[6]<<8 |
+                 (uint32_t)bins[7]<<16 | (uint32_t)bins[8]<<24;
+   row.magic=RR_BRIDGE_SPECTRUM_MAGIC;
+   row.version=1;
+   row.bins=RR_BRIDGE_SPECTRUM_BINS;
+   row.low_hz=(uint64_t)center-rate/2;
+   row.high_hz=(uint64_t)center+rate/2;
+   row.sequence=++w->waterfall_sequence;
+   memcpy(row.power,bins+11,RR_BRIDGE_SPECTRUM_BINS);
+   uint8_t record[1+sizeof(row)];
+   record[0]='W';
+   memcpy(record+1,&row,sizeof(row));
    pthread_mutex_lock(&w->lock);
-   for(unsigned i=0;i<RRSDR_MAX_SLICES;i++) {
-      if(!w->active[i] || !w->waterfall_on[i]) { continue; }
-      if(send(w->fd[i],packet,sizeof(packet),
-              MSG_DONTWAIT|MSG_NOSIGNAL)<0) { w->drops[i]++; }
-   }
+   int slot=w->waterfall_slot;
+   if(slot>=0 && w->fd[slot]>=0 &&
+      send(w->fd[slot],record,sizeof(record),
+           MSG_DONTWAIT|MSG_NOSIGNAL)<0) { w->drops[slot]++; }
    pthread_mutex_unlock(&w->lock);
 }
 static void reply(int fd,const char *s) {
@@ -98,7 +114,7 @@ static void disconnect(struct worker *w,unsigned slot) {
    if(w->fd[slot]>=0) { close(w->fd[slot]); }
    w->fd[slot]=-1;
    w->active[slot]=false;
-   w->waterfall_on[slot]=false;
+   if(w->waterfall_slot==(int)slot) { w->waterfall_slot=-1; }
    w->drops[slot]=0;
    pthread_mutex_unlock(&w->lock);
 }
@@ -115,11 +131,15 @@ static void command(struct worker *w,unsigned slot) {
       if(ok) { w->active[slot]=true; }
       reply(w->fd[slot],ok?"R OK":"R INVALID");
       pthread_mutex_unlock(&w->lock);
-   } else if(!strcmp(buf,"WATERFALL ON") ||
-             !strcmp(buf,"WATERFALL OFF")) {
+   } else if(!strcmp(buf,"WATERFALL ON") || !strcmp(buf,"WATERFALL OFF")) {
       pthread_mutex_lock(&w->lock);
-      w->waterfall_on[slot]=!strcmp(buf,"WATERFALL ON");
-      reply(w->fd[slot],"R OK");
+      bool on=!strcmp(buf,"WATERFALL ON");
+      bool allowed=!on || w->waterfall_slot<0 || w->waterfall_slot==(int)slot;
+      if(allowed) {
+         if(on) { w->waterfall_slot=(int)slot; }
+         else if(w->waterfall_slot==(int)slot) { w->waterfall_slot=-1; }
+      }
+      reply(w->fd[slot],allowed?"R OK":"R BUSY");
       pthread_mutex_unlock(&w->lock);
    } else if(!strcmp(buf,"STATS")) {
       char response[128];
@@ -191,6 +211,7 @@ int main(int argc,char **argv) {
    if(argv[1][0]!='/' || strlen(argv[1])>=sizeof(addr.sun_path)) { return 2; }
    strcpy(addr.sun_path,argv[1]);
    struct worker w={0};
+   w.waterfall_slot=-1;
    for(unsigned i=0;i<RRSDR_MAX_SLICES;i++) { w.fd[i]=-1; }
    pthread_mutex_init(&w.lock,NULL);
    pthread_mutex_init(&w.iq_lock,NULL);
