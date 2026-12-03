@@ -72,8 +72,10 @@ published location. A grid cell must be entirely contained within exactly
 one matching subdivision polygon; otherwise no subdivision is inferred.
 Existing published subdivision codes take precedence, and the original
 catalog records are not rewritten. The more detailed 50m dataset is preferred;
-110m is a fallback. Map packages built without the optional sixth argument
-remain supported but cannot provide admin-1 geographic classification.
+110m is a fallback. At map zoom 2× and above, installed admin-1
+polygons are also drawn as state/province borders. Map packages built without
+the optional sixth argument remain supported but cannot provide admin-1
+geographic classification or borders.
 
 
 Note: these scripts are manual package builders; they are not yet wired into
