@@ -237,6 +237,42 @@ int main(int argc, char **argv) {
    assert(provider_next_request("openwebrx",
       "https://other.example.invalid/openwebrx.json")==0);
    puts("PASS: OpenWebRX disjoint profiles and separate daily provider cache");
+   /* Airspy status.json is a metadata feed, not a ready-to-use audio API.
+    * Verify normalization, malformed-host rejection, offline hints, pinned
+    * favorites and coexistence with both existing provider caches. */
+   const char *spy_fixture=
+      "{\"servers\":["
+      "{\"streamingHost\":\"spy.example.invalid\",\"streamingPort\":5555,"
+      "\"generalDescription\":\"Remote Spy\",\"deviceType\":\"Airspy HF+\","
+      "\"antennaType\":\"Loop\",\"currentClientCount\":2,\"maxClients\":8,"
+      "\"minimumFrequency\":100000,\"maximumFrequency\":31000000,"
+      "\"online\":true,\"fullControlAllowed\":true},"
+      "{\"streamingHost\":\"evil.invalid/path\",\"streamingPort\":5555,"
+      "\"online\":true}]}";
+   GString *spy_json=spyserver_normalize(spy_fixture);
+   assert(spy_json && strstr(spy_json->str,"spyserver://spy.example.invalid:5555"));
+   assert(!strstr(spy_json->str,"evil.invalid/path"));
+   assert(receiver_directory_import_snapshot(spy_json->str,spy_json->len,
+      "rrserver.spyserver"));
+   const char *spy_url="spyserver://spy.example.invalid:5555";
+   const receiver_directory_entry_t *spy=receiver_directory_find_url(spy_url);
+   assert(spy && !strcmp(spy->driver,"spyserver"));
+   assert(spy->users==2 && spy->users_max==8);
+   assert(spy->low_hz==100000 && spy->high_hz==31000000);
+   assert(receiver_directory_entry_listed_available(spy));
+   assert(!receiver_directory_entry_accessible(spy));
+   assert(receiver_directory_bridge_config(spy)==NULL);
+   assert(receiver_directory_set_favorite(spy_url,true));
+   assert(receiver_directory_find_url("https://owrx.example.invalid/"));
+   assert(receiver_directory_find_url("http://allowed.invalid:8073"));
+   receiver_directory_shutdown();
+   spy=receiver_directory_find_url(spy_url);
+   assert(spy && spy->favorite && !receiver_directory_entry_accessible(spy));
+   g_string_free(spy_json,TRUE);
+   assert(!spyserver_normalize("{\"servers\":[{\"streamingHost\":\"x\",\"streamingPort\":0}]}"));
+   assert(!spyserver_normalize("{\"servers\":[{\"streamingHost\":\"a@b\",\"streamingPort\":5555}]}"));
+   puts("PASS: SpyServer JSON normalization, metadata-only policy, cache and favorites");
+
    const char *live = g_getenv("RRCLIENT_KIWI_TEST_LIVE_JSON");
 
    if (live) {
