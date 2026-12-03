@@ -393,12 +393,12 @@ against a receiver owned by the operator or permitting third-party clients.
 
 ## Native complex-IQ connectors (experimental)
 
-The existing \`rrbridge\` host also loads
-\`rrbridge-rtl_tcp.so\` and \`rrbridge-spyserver.so\`. Rebuild **both**
-\`librrprotocol\` and the bridge/modules at the same revision: the SDR driver
-ABI is now 8 and inherits a separate **FD 6** \`SOCK_SEQPACKET\` channel
+The existing `rrbridge` host also loads
+`rrbridge-rtl_tcp.so` and `rrbridge-spyserver.so`. Rebuild **both**
+`librrprotocol` and the bridge/modules at the same revision: the SDR driver
+ABI is now 8 and inherits a separate **FD 6** `SOCK_SEQPACKET` channel
 for complex IQ, alongside FD 3 control, FD 4 PCM and FD 5 RF waterfall.
-Its versioned \`RRIQ\` wire framing supports interleaved CU8, CS16LE and
+Its versioned `RRIQ` wire framing supports interleaved CU8, CS16LE and
 CF32LE with an explicit sample clock, RF center and sequence number.
 A full socket drops whole IQ records rather than blocking control/PCM.
 
@@ -410,7 +410,7 @@ multi-slice, high-quality DDC graph. It does not enable TX or PTT.
 
 Example persistent rtl_tcp connection (the same driver can run locally):
 
-\`\`\`ini
+```ini
 [bridge]
 instances = vhf
 modules = auto
@@ -422,13 +422,13 @@ port = 1234
 sample-rate = 240000
 frequency = 100000000
 mode = NFM
-\`\`\`
+```
 
 SpyServer negotiates the v2 device-info/client-sync handshake and
 decimation (preferring <=192 kS/s), and accepts CU8, CS16 or CF32 IQ.
 FFT rows use the existing independent RF media channel:
 
-\`\`\`ini
+```ini
 [bridge]
 instances = spy-hf
 modules = auto
@@ -440,15 +440,15 @@ port = 5555
 frequency = 7100000
 mode = USB
 iq-format = u8
-\`\`\`
+```
 
-An upstream \`CanControl = false\` means the SpyServer remote
+An upstream `CanControl = false` means the SpyServer remote
 center must not be retuned; software-only VFO changes within the received
 IQ passband remain possible. Commands sent to upstream native servers
 are not equivalent to independent hardware tuning confirmation.
 
 The Directory's **Add SDR** dialog accepts explicit
-\`rtl_tcp://host:1234\` and \`spyserver://host:5555\` URLs.
+`rtl_tcp://host:1234` and `spyserver://host:5555` URLs.
 A public SpyServer listing is still informational until an operator
 explicitly adds/authorizes the endpoint. Live receiver tests are
 still required before enabling general public-catalog Connect.
