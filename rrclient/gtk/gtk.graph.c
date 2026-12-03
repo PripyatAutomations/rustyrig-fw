@@ -96,13 +96,13 @@ gboolean rr_gtk_graph_shape_contains(rr_gtk_graph_shape_t shape,
 
 const rr_gtk_graph_port_t *rr_gtk_graph_threshold_ports(guint *count) {
    static const rr_gtk_graph_port_t ports[] = {
-      {"VALUE",  RR_GTK_GRAPH_SIGNAL_NUMBER,  FALSE, 0,  20},
-      {"MIN",    RR_GTK_GRAPH_SIGNAL_NUMBER,  FALSE, 0,  38},
-      {"MAX",    RR_GTK_GRAPH_SIGNAL_NUMBER,  FALSE, 0,  56},
-      {"SIGNAL", RR_GTK_GRAPH_SIGNAL_BOOLEAN, FALSE, 0,  74},
-      {"INVERT", RR_GTK_GRAPH_SIGNAL_BOOLEAN, FALSE, 0,  92},
-      {"OUT",    RR_GTK_GRAPH_SIGNAL_BOOLEAN, TRUE,  RR_GTK_GRAPH_NODE_W, 42},
-      {"TRUE",   RR_GTK_GRAPH_SIGNAL_BOOLEAN, TRUE,  RR_GTK_GRAPH_NODE_W, 80}
+      {"VALUE",  RR_GTK_GRAPH_SIGNAL_NUMBER,  FALSE, 0,  20,FALSE},
+      {"MIN",    RR_GTK_GRAPH_SIGNAL_NUMBER,  FALSE, 0,  38,FALSE},
+      {"MAX",    RR_GTK_GRAPH_SIGNAL_NUMBER,  FALSE, 0,  56,FALSE},
+      {"SIGNAL", RR_GTK_GRAPH_SIGNAL_BOOLEAN, FALSE, 0,  74,FALSE},
+      {"INVERT", RR_GTK_GRAPH_SIGNAL_BOOLEAN, FALSE, 0,  92,FALSE},
+      {"OUT",    RR_GTK_GRAPH_SIGNAL_BOOLEAN, TRUE,  RR_GTK_GRAPH_NODE_W, 42,FALSE},
+      {"TRUE",   RR_GTK_GRAPH_SIGNAL_BOOLEAN, TRUE,  RR_GTK_GRAPH_NODE_W, 80,FALSE}
    };
    if (count) *count=G_N_ELEMENTS(ports);
    return ports;
@@ -113,10 +113,10 @@ const rr_gtk_graph_port_t *rr_gtk_graph_soundboard_ports(guint *count) {
     * between 23%..77% of height. Match sockets to that real wall,
     * not the outer rectangular bounds (which made pins float). */
    static const rr_gtk_graph_port_t ports[]={
-      {"SELECT",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,14.4,54.},
-      {"TRIGGER",RR_GTK_GRAPH_SIGNAL_BOOLEAN,FALSE,14.4,77.},
-      {"L",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,54.},
-      {"R",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,77.}
+      {"SELECT",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,14.4,54.,FALSE},
+      {"TRIGGER",RR_GTK_GRAPH_SIGNAL_BOOLEAN,FALSE,14.4,77.,FALSE},
+      {"L",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,54.,FALSE},
+      {"R",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,77.,FALSE}
    };
    if(count) { *count=G_N_ELEMENTS(ports); }
    return ports;
@@ -126,35 +126,35 @@ const rr_gtk_graph_port_t *rr_gtk_graph_soundboard_ports(guint *count) {
  * Utility silhouettes have their vertical walls inset by 9 percent. */
 const rr_gtk_graph_port_t *rr_gtk_graph_utility_ports(char kind,guint *count) {
    static const rr_gtk_graph_port_t basic[]={
-      {"IN",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,50},
-      {"CTRL",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,14.4,83},
-      {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,65}
+      {"IN",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,50,FALSE},
+      {"CTRL",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,14.4,83,FALSE},
+      {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,65,FALSE}
    }, speech[]={
-      {"IN",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,37},
-      {"THRESHOLD",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,14.4,84},
-      {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,40},
-      {"COS",RR_GTK_GRAPH_SIGNAL_BOOLEAN,TRUE,145.6,86}
+      {"IN",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,37,FALSE},
+      {"THRESHOLD",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,14.4,84,FALSE},
+      {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,40,FALSE},
+      {"COS",RR_GTK_GRAPH_SIGNAL_BOOLEAN,TRUE,145.6,86,FALSE}
    }, simple[]={
-      {"IN",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,50},
-      {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,65}
+      {"IN",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,50,FALSE},
+      {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,65,FALSE}
    }, noise[]={
-      {"ENABLE",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,14.4,83},
-      {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,65}
+      {"ENABLE",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,14.4,83,FALSE},
+      {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,65,FALSE}
    }, mux[]={
-      {"A",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,40},
-      {"B",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,65},
-      {"SELECT",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,14.4,86},
-      {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,65}
+      {"A",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,40,FALSE},
+      {"B",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,65,FALSE},
+      {"SELECT",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,14.4,86,FALSE},
+      {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,65,FALSE}
    }, mixer[]={
-      {"L",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,40},
-      {"R",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,79},
-      {"L",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,40},
-      {"R",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,79}
+      {"L",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,40,FALSE},
+      {"R",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,79,FALSE},
+      {"L",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,40,FALSE},
+      {"R",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,79,FALSE}
    }, demux[]={
-      {"IN",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,50},
-      {"SELECT",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,14.4,83},
-      {"A",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,40},
-      {"B",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,79}
+      {"IN",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,50,FALSE},
+      {"SELECT",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,14.4,83,FALSE},
+      {"A",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,40,FALSE},
+      {"B",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,79,FALSE}
    };
    const rr_gtk_graph_port_t *p=basic;
    guint n=G_N_ELEMENTS(basic);
