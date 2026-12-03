@@ -453,3 +453,28 @@ A public SpyServer listing is still informational until an operator
 explicitly adds/authorizes the endpoint. Live receiver tests are
 still required before enabling general public-catalog Connect.
 
+### Listen through the existing audio routing
+
+Build the current `librrprotocol` first (bridge ABI 8), then rebuild
+`rrbridge`, `rrbridge-rtl_tcp.so`, `rrbridge-spyserver.so` and the client/server.
+After installing the modules, select **Add SDR** from the Receiver Directory,
+choose `rtl_tcp` or **SpyServer**, enter the native URL and connect using a
+local bridge or an authenticated rrserver proxy. Set the VFO to a covered
+frequency and one of `AM`, `NFM`, `USB`, `LSB` or `CW`.
+
+In local mode the decoded 16 kHz audio source is `local.sdr.A`
+(or `.B` for the next receiver). With auto-plumb enabled, that stream
+enters the ordinary `rx.mix` -> HQ mixer -> selected speaker path. If
+you previously muted its input in the patchbay, unmute/route it: a
+receiver connection must not override your intentional graph edits.
+On rrserver, the same decoded PCM enters that rig's own RX mixer and
+normal subscriber-aware codec transport; it never borrows another rig's
+stream or requires a local sound card on the server.
+
+Run `make test-rrbridge-iq-audio` for actual modulated-IQ, pitch and
+stereo-mixer fixtures without SDR hardware. Diagnostic categories
+`local.bridge.audio` (client) and `bridge.iq` (server) report decoded
+PCM counts and warn if a VFO is outside the incoming IQ passband.
+`audio.playback` logs speaker-device failures. These synthetic tests
+cannot substitute for listening to a real remote server.
+
