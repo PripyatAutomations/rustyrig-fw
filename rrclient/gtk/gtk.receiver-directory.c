@@ -1039,44 +1039,11 @@ static void selection_changed(GtkTreeSelection *selection, gpointer unused) {
 
 static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointer unused);
 static void connect_clicked(GtkButton *button,gpointer save);
-typedef struct {GtkTreeIter selected;guint count;} DirectoryRandom;
-static gboolean directory_random_visit(GtkTreeModel *model,GtkTreePath *path,
-   GtkTreeIter *iter,gpointer user) {
-   (void)path;
-   DirectoryRandom *choice=user;
-   guint index=G_MAXUINT;
-   gtk_tree_model_get(model,iter,COL_INDEX,&index,-1);
-   if(index>=snapshot_count)return FALSE;
-   /* Draw from the country copy only, not Favorites/Connected duplicates. */
-   GtkTreeIter parent;
-   char *group=NULL;
-   if(gtk_tree_model_iter_parent(model,&parent,iter))
-      gtk_tree_model_get(model,&parent,COL_GROUP,&group,-1);
-   gboolean country_copy=group && !strcmp(group,"4");
-   g_free(group);
-   const receiver_directory_entry_t *r=country_copy?snapshot_receiver(index):NULL;
-   if(!r || !r->url || !receiver_directory_entry_accessible(r) ||
-      directory_connected_local(r->url) || directory_connected_remote(r->url) ||
-      directory_disconnecting(r->url))return FALSE;
-   if(g_random_int_range(0,++choice->count)==0)choice->selected=*iter;
-   return FALSE;
-}
+static void directory_failover_start(gboolean random_order,gboolean all_visible);
+static void directory_failover_cancel(void);
 static void random_receiver_clicked(GtkButton *button,gpointer unused) {
    (void)button;(void)unused;
-   GtkTreeModel *model=gtk_tree_view_get_model(GTK_TREE_VIEW(directory_tree));
-   DirectoryRandom choice={0};
-   gtk_tree_model_foreach(model,directory_random_visit,&choice);
-   if(!choice.count) {
-      gtk_label_set_text(GTK_LABEL(directory_status),
-         "No accessible, disconnected SDR matches the filters.");
-      return;
-   }
-   GtkTreePath *path=gtk_tree_model_get_path(model,&choice.selected);
-   gtk_tree_view_expand_to_path(GTK_TREE_VIEW(directory_tree),path);
-   gtk_tree_view_set_cursor(GTK_TREE_VIEW(directory_tree),path,NULL,FALSE);
-   gtk_tree_view_scroll_to_cell(GTK_TREE_VIEW(directory_tree),path,NULL,TRUE,0.5,0);
-   gtk_tree_path_free(path);
-   connect_clicked(NULL,NULL);
+   directory_failover_start(TRUE,TRUE);
 }
 static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointer unused) {
    (void)unused;
@@ -1836,6 +1803,164 @@ static void receiver_local_lifecycle(const char *url, const char *driver, gboole
       .payload = &req, .length = sizeof(req)
    };
    event_emit_message(&event);
+}
+
+/* Group/selection failover uses the *existing* receiver connection path.
+ * Only room JOIN confirmation or a live local bridge counts as success.
+ * Timeouts/cancellation are bounded; no speculative parallel connections. */
+static rr_failover_plan_t *directory_attempt_plan;
+static char *directory_attempt_current;
+static gint64 directory_attempt_started;
+static gboolean directory_attempt_proxy,directory_attempt_rejected;
+static guint directory_attempt_timer;
+static void directory_failover_cancel(void) {
+   if(directory_attempt_timer) {
+      g_source_remove(directory_attempt_timer);
+      directory_attempt_timer=0;
+   }
+   if(directory_attempt_current && !directory_attempt_proxy &&
+      rrclient_local_bridge_ui_connecting(directory_attempt_current))
+      receiver_local_lifecycle(directory_attempt_current,NULL,TRUE);
+   g_clear_pointer(&directory_attempt_current,g_free);
+   rr_failover_plan_free(directory_attempt_plan);
+   directory_attempt_plan=NULL;
+   directory_attempt_rejected=FALSE;
+}
+static gboolean directory_failover_step(gpointer unused) {
+   (void)unused;
+   if(!directory_attempt_plan) {
+      directory_attempt_timer=0;return G_SOURCE_REMOVE;
+   }
+   if(directory_attempt_current) {
+      gboolean online=directory_attempt_proxy?
+         rrclient_receiver_is_connected(directory_attempt_current):
+         rrclient_local_bridge_ui_connected(directory_attempt_current);
+      if(online) {
+         char *notice=g_strdup_printf(
+            "Connected to %s; remaining candidates cancelled.",
+            directory_attempt_current);
+         if(directory_status)gtk_label_set_text(
+            GTK_LABEL(directory_status),notice);
+         g_free(notice);
+         g_clear_pointer(&directory_attempt_current,g_free);
+         rr_failover_plan_free(directory_attempt_plan);
+         directory_attempt_plan=NULL;
+         directory_attempt_timer=0;
+         return G_SOURCE_REMOVE;
+      }
+      gint64 elapsed=g_get_monotonic_time()-directory_attempt_started;
+      gboolean pending_local=!directory_attempt_proxy &&
+         rrclient_local_bridge_ui_connecting(directory_attempt_current);
+      if(!directory_attempt_rejected && elapsed<20000000 &&
+         (directory_attempt_proxy || pending_local || elapsed<3000000))
+         return G_SOURCE_CONTINUE;
+      if(pending_local)
+         receiver_local_lifecycle(directory_attempt_current,NULL,TRUE);
+      g_clear_pointer(&directory_attempt_current,g_free);
+      directory_attempt_rejected=FALSE;
+   }
+   const char *url=NULL;
+   while((url=rr_failover_plan_next(directory_attempt_plan))) {
+      const receiver_directory_entry_t *r=NULL;
+      for(size_t i=0;i<snapshot_count;i++) {
+         const receiver_directory_entry_t *entry=snapshot_receiver(i);
+         if(entry && entry->url && !strcmp(entry->url,url)) {
+            r=entry;break;
+         }
+      }
+      if(!r || !receiver_directory_entry_accessible(r))continue;
+      if(directory_attempt_proxy?
+         rrclient_receiver_is_connected(url):
+         rrclient_local_bridge_ui_connected(url)) {
+         if(directory_status)gtk_label_set_text(GTK_LABEL(directory_status),
+            "One of the selected SDRs is already connected.");
+         rr_failover_plan_free(directory_attempt_plan);
+         directory_attempt_plan=NULL;
+         directory_attempt_timer=0;
+         return G_SOURCE_REMOVE;
+      }
+      directory_attempt_current=g_strdup(url);
+      directory_attempt_started=g_get_monotonic_time();
+      char *msg=g_strdup_printf("Trying SDR %s…",url);
+      if(directory_status)gtk_label_set_text(GTK_LABEL(directory_status),msg);
+      g_free(msg);
+      if(directory_attempt_proxy) {
+         receiver_connect_request(url,FALSE,NULL,TRUE);
+      } else {
+         gtk_chat_room_add("&local-sdr");
+         receiver_local_lifecycle(url,r->driver,FALSE);
+      }
+      return G_SOURCE_CONTINUE;
+   }
+   if(directory_status)gtk_label_set_text(GTK_LABEL(directory_status),
+      "No candidate connected. All eligible SDRs have been tried.");
+   g_clear_pointer(&directory_attempt_current,g_free);
+   rr_failover_plan_free(directory_attempt_plan);
+   directory_attempt_plan=NULL;
+   directory_attempt_timer=0;
+   return G_SOURCE_REMOVE;
+}
+static void directory_failover_collect(GtkTreeModel *model,GtkTreeIter *iter,
+   GPtrArray *sources,unsigned depth) {
+   if(depth>12 || !directory_attempt_plan)return;
+   guint index=G_MAXUINT;
+   gtk_tree_model_get(model,iter,COL_INDEX,&index,-1);
+   if(index<snapshot_count) {
+      const receiver_directory_entry_t *r=snapshot_receiver(index);
+      if(!r || !r->url || !receiver_directory_entry_accessible(r))return;
+      int priority=0;
+      for(guint i=0;i<sources->len;i++) {
+         rr_directory_source_t *entry=g_ptr_array_index(sources,i);
+         if(entry->enabled &&
+            !g_strcmp0(rr_directory_source_provider(entry),r->driver) &&
+            entry->priority>priority)priority=entry->priority;
+      }
+      rr_failover_plan_add(directory_attempt_plan,r->url,priority);
+   } else if(index==G_MAXUINT) {
+      GtkTreeIter child;
+      for(gboolean valid=gtk_tree_model_iter_children(model,&child,iter);
+          valid;valid=gtk_tree_model_iter_next(model,&child))
+         directory_failover_collect(model,&child,sources,depth+1);
+   }
+}
+static void directory_failover_start(gboolean random_order,
+                                     gboolean all_visible) {
+   if(!directory_tree)return;
+   directory_failover_cancel();
+   directory_attempt_proxy=proxy_bridge &&
+      gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(proxy_bridge));
+   if(directory_attempt_proxy && !proxy_server_online()) {
+      if(directory_status)gtk_label_set_text(GTK_LABEL(directory_status),
+         "A connected rrserver is required for proxy SDR group connections.");
+      return;
+   }
+   directory_attempt_plan=rr_failover_plan_new();
+   GPtrArray *sources=rr_directory_sources_load();
+   GtkTreeModel *model=gtk_tree_view_get_model(GTK_TREE_VIEW(directory_tree));
+   GList *paths=all_visible?NULL:gtk_tree_selection_get_selected_rows(
+      gtk_tree_view_get_selection(GTK_TREE_VIEW(directory_tree)),&model);
+   if(paths) {
+      for(GList *p=paths;p;p=p->next) {
+         GtkTreeIter iter;
+         if(gtk_tree_model_get_iter(model,&iter,p->data))
+            directory_failover_collect(model,&iter,sources,0);
+      }
+      g_list_free_full(paths,(GDestroyNotify)gtk_tree_path_free);
+   } else {
+      GtkTreeIter iter;
+      for(gboolean valid=gtk_tree_model_get_iter_first(model,&iter);
+          valid;valid=gtk_tree_model_iter_next(model,&iter))
+         directory_failover_collect(model,&iter,sources,0);
+   }
+   g_ptr_array_unref(sources);
+   if(!rr_failover_plan_count(directory_attempt_plan)) {
+      if(directory_status)gtk_label_set_text(GTK_LABEL(directory_status),
+         "No accessible SDR candidates match this group or selection.");
+      directory_failover_cancel();return;
+   }
+   rr_failover_plan_start(directory_attempt_plan,random_order);
+   directory_attempt_timer=g_timeout_add(400,directory_failover_step,NULL);
+   directory_failover_step(NULL);
 }
 
 /* A hardware row is not a public URL. Allocate a new server-side
