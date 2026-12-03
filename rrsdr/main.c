@@ -91,7 +91,7 @@ static void waterfall_output(struct worker *w,const uint8_t *iq,size_t n) {
    row.magic=RR_BRIDGE_SPECTRUM_MAGIC;
    row.version=1;
    row.bins=RR_BRIDGE_SPECTRUM_BINS;
-   row.low_hz=(uint64_t)center-rate/2;
+   row.low_hz=center>rate/2?(uint64_t)center-rate/2:1;
    row.high_hz=(uint64_t)center+rate/2;
    row.sequence=++w->waterfall_sequence;
    memcpy(row.power,bins+11,RR_BRIDGE_SPECTRUM_BINS);
