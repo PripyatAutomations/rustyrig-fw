@@ -2,7 +2,7 @@ Template: rustyrig-common/map-scales
 Type: multiselect
 Choices-C: 110, 50
 Choices: 110m overview (~0.45 MB), 50m detail (~2.7 MB)
-Default:
+Default: 110, 50
 Description: Download offline map data for RustyRig?
  Choose either or both Natural Earth map datasets. The 110m overview
  provides a world overview; 50m adds finer coastlines and place detail.
