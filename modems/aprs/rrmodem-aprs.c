@@ -138,7 +138,7 @@ int main(int argc,char **argv) {
       perror("rrmodem-aprs: secure config");
       return 1;
    }
-   const char config[]="AGWPORT 0\nKISSPORT 0\n";
+   const char config[]="ADEVICE stdin null\nAGWPORT 0\nKISSPORT 0\n";
    size_t written=0;
    while(written<sizeof(config)-1) {
       ssize_t n=write(config_fd,config+written,
@@ -248,14 +248,16 @@ int main(int argc,char **argv) {
    if(pcm_fd>=0)close(pcm_fd);
    close(text_fd);
    if(child>0) {
+      /* A dead child can be observed as POLLHUP before waitpid(). Reap
+       * and inspect its actual status instead of masking startup failure. */
       kill(child,SIGTERM);
-      (void)waitpid(child,NULL,0);
-   } else if(WIFEXITED(child_status) && WEXITSTATUS(child_status)!=0) {
-      fprintf(stderr,"rrmodem-aprs: Dire Wolf exited with status %d\n",
-              WEXITSTATUS(child_status));
-      unlink(config_path);
-      return 1;
+      if(waitpid(child,&child_status,0)<0)child_status=0;
    }
    unlink(config_path);
+   if(WIFEXITED(child_status) && WEXITSTATUS(child_status)!=0) {
+      fprintf(stderr,"rrmodem-aprs: Dire Wolf exited with status %d\n",
+              WEXITSTATUS(child_status));
+      return 1;
+   }
    return 0;
 }
