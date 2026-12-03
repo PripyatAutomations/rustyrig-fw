@@ -27,6 +27,7 @@ extern void rrserver_serial_rx_pcm_hq(struct rr_server_rig *radio,
 typedef bool (*rrserver_modem_pcm_visitor_t)(const char *name,
    const char *rig_alias,bool online,bool has_pcm_output,void *userdata);
 unsigned rrserver_serial_modem_hq_rate(const char *name);
+bool rrserver_serial_modem_is_aprs(const char *name);
 void rrserver_serial_modem_pcm_foreach(rrserver_modem_pcm_visitor_t visit,
                                        void *userdata);
 bool rrserver_serial_modem_pcm_input(const char *name,
