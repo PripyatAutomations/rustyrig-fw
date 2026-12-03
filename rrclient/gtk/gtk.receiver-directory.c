@@ -976,6 +976,10 @@ static void selection_changed(GtkTreeSelection *selection, gpointer unused) {
       connected ? "Disconnect" : connecting ? "Cancel Connection" : "Connect");
    gtk_widget_set_sensitive(connect_button,cluster || (r && !pending &&
       (connected || connecting || receiver_directory_entry_accessible(r))));
+   gtk_widget_set_tooltip_text(connect_button,
+      r && !g_strcmp0(r->driver,"spyserver") ?
+      "SpyServer is listed for discovery; native IQ/FFT reception is not implemented yet." :
+      "Connect to an available supported SDR");
    if(cluster_tune_button)
       gtk_widget_set_visible(cluster_tune_button,cluster_joined);
 
@@ -1013,17 +1017,19 @@ static void selection_changed(GtkTreeSelection *selection, gpointer unused) {
    char *allowance = r && r->ext_api >= 0 ? g_strdup_printf("%d channels", r->ext_api) : g_strdup("not published");
    char *seen = observation_time(r ? r->last_seen : 0), *learned = observation_time(r ? r->learned_at : 0);
    char *last_connected = r && r->last_connected ? observation_time(r->last_connected) : g_strdup("Never");
+   const char *backend_note=r && !g_strcmp0(r->driver,"spyserver") ?
+      "Connection support: metadata only; native SpyServer IQ bridge not installed." : "";
    char *text = r ? g_strdup_printf("%s\nURL: %s\nLocation: %s  Country: %s  Grid: %s\nContact: %s\n"
       "Antenna: %s\nHardware / limits: %s\nUsers (published): %d / %d\nExternal API: %s (%s)\n"
       "Coverage hint: %s\nProfiles (%d independent hardware passbands):\n%s\n"
       "Selected profile: %s\nStatus: %s\nLocal report: %s — %s\nLast seen: %s\n"
-      "Last connected: %s\nLive metadata learned: %s\n\nPublished properties:\n%s", r->name
+      "Last connected: %s\nLive metadata learned: %s\n%s\n\nPublished properties:\n%s", r->name
       , r->url, r->location, *r->country ? r->country : "Not published", r->grid, *r->contact ? r->contact : "Not published", r->antenna, r->hardware, r->users,
       r->users_max, api_policy(r), allowance, coverage,r->profile_count,
       r->profile_summary?r->profile_summary:"Not published",
       r->profile && *r->profile?r->profile:"Default",
-      receiver_state(r), r->local_reason ? r->local_reason : "None", stamp, seen, last_connected, learned, r->
-      properties) : g_strdup("Select a receiver to view its published details.\nBrowsing does not contact receivers.");
+      receiver_state(r), r->local_reason ? r->local_reason : "None", stamp, seen, last_connected, learned,
+      backend_note, r->properties) : g_strdup("Select a receiver to view its published details.\nBrowsing does not contact receivers.");
 
    if (date) {
       g_date_time_unref(date);
