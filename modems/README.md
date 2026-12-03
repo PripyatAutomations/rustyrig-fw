@@ -271,23 +271,6 @@ the last argument to `44100`. In server routing the modem advertises
 PTT lease. An actual flat discriminator/data audio feed is needed for
 9600 G3RUH reception, rather than a voice-optimized speaker output.
 
-For a 9600-baud server-owned decoder, configure:
-```ini
-[serial]
-ttyMODEM5=modem:/usr/libexec/rustyrig/modems/rrmodem-aprs 9600 48000
-[serial:ttyMODEM5]
-rig=rig0
-```
-
-The server's existing native RX HQ capture branch supplies this worker
-only when the rig is configured for the matching 48 kHz sample rate and
-its receive/modem graph path is enabled. With a 44.1 kHz device, change
-the last argument to `44100`. In server routing the modem advertises
-`PCM_9600_IN` and a reserved `PCM_9600_OUT` pin. The latter does
-**not** presently synthesize or transmit 9600-baud packets; it has no
-PTT lease. An actual flat discriminator/data audio feed is needed for
-9600 G3RUH reception, rather than a voice-optimized speaker output.
-
 The worker generates a private temporary Dire Wolf configuration with
 `ADEVICE stdin null`, `AGWPORT 0` and `KISSPORT 0`. In this
 receive-only mode, it does not
