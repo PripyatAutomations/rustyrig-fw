@@ -35,8 +35,79 @@ typedef struct {
    gboolean dragging;
    gdouble drag_x,drag_y;
    rr_event_token_t token;
+   struct {
+      GdkRGBA water,land,border,text,grid,grid_text,trail,aprs,spot,aprs_text,spot_text;
+   } palette;
 } MapView;
 static MapView map_view;
+
+/* Keep map colors coherent with GTK (including user-customized themes).
+ * GtkSettings alone is insufficient: XFCE themes may be dark even when
+ * gtk-application-prefer-dark-theme is false. Use the actual text color and
+ * theme background; the theme preference is a useful fallback. */
+static GdkRGBA map_mix(GdkRGBA a,GdkRGBA b,double t) {
+   GdkRGBA c={
+      a.red*(1.-t)+b.red*t,a.green*(1.-t)+b.green*t,
+      a.blue*(1.-t)+b.blue*t,1.
+   };
+   return c;
+}
+static GdkRGBA map_rgb(double r,double g,double b) {
+   GdkRGBA c={r,g,b,1.};
+   return c;
+}
+static double map_luma(GdkRGBA c) {
+   return .2126*c.red+.7152*c.green+.0722*c.blue;
+}
+static void map_palette_refresh(GtkWidget *canvas) {
+   MapView *v=&map_view;
+   GtkStyleContext *style=gtk_widget_get_style_context(canvas);
+   GdkRGBA bg={0},fg={0};
+   gtk_style_context_get_background_color(style,GTK_STATE_FLAG_NORMAL,&bg);
+   gtk_style_context_get_color(style,GTK_STATE_FLAG_NORMAL,&fg);
+   GtkSettings *settings=gtk_widget_get_settings(canvas);
+   gboolean prefer_dark=FALSE;
+   if(settings)
+      g_object_get(settings,"gtk-application-prefer-dark-theme",
+         &prefer_dark,NULL);
+   /* A dark GTK foreground reliably identifies dark themes when the
+    * widget itself supplies no opaque background. */
+   gboolean dark=prefer_dark ||
+      (map_luma(fg)>.55 && (bg.alpha<.1 || map_luma(bg)<.55));
+   GdkRGBA base=(bg.alpha>.1)?bg:
+      (dark?map_rgb(.13,.15,.18):map_rgb(.94,.95,.96));
+   GdkRGBA ink=(fg.alpha>.1)?fg:
+      (dark?map_rgb(.85,.87,.89):map_rgb(.14,.18,.22));
+   if(dark && map_luma(base)>.45)base=map_rgb(.13,.15,.18);
+   if(!dark && map_luma(base)<.55)base=map_rgb(.94,.95,.96);
+   v->palette.water=map_mix(base,dark?map_rgb(.07,.16,.23):
+      map_rgb(.70,.83,.92),dark?.50:.72);
+   v->palette.land=map_mix(base,dark?map_rgb(.28,.34,.32):
+      map_rgb(.77,.79,.70),dark?.72:.82);
+   v->palette.border=map_mix(v->palette.land,ink,dark?.36:.50);
+   v->palette.text=map_mix(ink,v->palette.land,dark?.10:.20);
+   v->palette.grid=map_mix(v->palette.water,ink,dark?.30:.28);
+   v->palette.grid_text=map_mix(ink,v->palette.water,dark?.15:.35);
+   v->palette.trail=dark?map_rgb(.43,.70,.89):map_rgb(.09,.37,.61);
+   v->palette.aprs=dark?map_rgb(.47,.77,.96):map_rgb(.05,.42,.72);
+   v->palette.spot=dark?map_rgb(.99,.62,.41):map_rgb(.86,.20,.13);
+   v->palette.aprs_text=map_mix(v->palette.aprs,ink,.45);
+   v->palette.spot_text=map_mix(v->palette.spot,ink,.55);
+}
+static void map_source(cairo_t *cr,GdkRGBA color,double alpha) {
+   cairo_set_source_rgba(cr,color.red,color.green,color.blue,
+      color.alpha*alpha);
+}
+static void map_theme_changed(GtkWidget *widget,gpointer unused) {
+   (void)unused;
+   map_palette_refresh(widget);
+   gtk_widget_queue_draw(widget);
+}
+static void map_settings_changed(GtkSettings *settings,GParamSpec *pspec,
+                                 gpointer canvas) {
+   (void)settings;(void)pspec;
+   if(GTK_IS_WIDGET(canvas))map_theme_changed(GTK_WIDGET(canvas),NULL);
+}
 
 typedef struct {const uint8_t *p;size_t len,pos;} Reader;
 static gboolean read_u32(Reader *r,gboolean little,uint32_t *out) {
@@ -115,9 +186,9 @@ static void draw_layer(MapView *v,cairo_t *cr,int w,int h,
       cairo_new_path(cr);
       if(!geometry(&reader,cr,v,w,h,0))continue;
       if(!strcmp(kind,"land")) {
-         cairo_set_source_rgb(cr,.78,.80,.76);cairo_fill(cr);
+         map_source(cr,v->palette.land,1.);cairo_fill(cr);
       } else {
-         cairo_set_source_rgba(cr,.24,.30,.29,index?.70:.35);
+         map_source(cr,v->palette.border,index?.72:.40);
          cairo_set_line_width(cr,index?.6:.45);
          cairo_stroke(cr);
       }
@@ -136,7 +207,7 @@ static void draw_places(MapView *v,cairo_t *cr,int w,int h,int index) {
    const guint max_labels=MIN(budget,(guint)MAX(4,(w*h)/22000));
    MapLabelRect occupied[65];
    guint count=0;
-   cairo_set_source_rgba(cr,.16,.20,.19,.83);
+   map_source(cr,v->palette.text,.95);
    cairo_set_font_size(cr,10);
    for(unsigned pass=0;pass<(v->zoom>=8.?2u:1u) && count<max_labels;pass++) {
       char sql[512];
@@ -200,7 +271,7 @@ static void draw_countries(MapView *v,cairo_t *cr,int w,int h,int index) {
       index?50:110,v->zoom>=2.?4u:2u);
    sqlite3_stmt *q=NULL;
    if(sqlite3_prepare_v2(v->data[index],sql,-1,&q,NULL)!=SQLITE_OK)return;
-   cairo_set_source_rgba(cr,.15,.20,.21,.73);
+   map_source(cr,v->palette.text,.90);
    cairo_set_font_size(cr,v->zoom>=2.?11.:10.);
    guint count=0;
    guint limit=MIN(v->zoom>=2.?35u:18u,(guint)MAX(4,(w*h)/35000));
@@ -238,7 +309,7 @@ static void draw_world(MapView *v,cairo_t *cr,int w,int h) {
    draw_layer(v,cr,w,h,1,"land");
    if(v->grid) {
       double step=v->zoom>=4?2.:20.;
-      cairo_set_source_rgba(cr,.18,.3,.48,.28);cairo_set_line_width(cr,.5);
+      map_source(cr,v->palette.grid,.34);cairo_set_line_width(cr,.5);
       for(double lon=-180.;lon<=180.;lon+=step) {
          double x,y0,y1;project(v,lon,-90.,w,h,&x,&y0);
          project(v,lon,90.,w,h,&x,&y1);
@@ -255,7 +326,7 @@ static void draw_world(MapView *v,cairo_t *cr,int w,int h) {
       double lon_step=step,lat_step=step/2.;
       if(w*v->zoom*lon_step/360.>=42. &&
          h*v->zoom*lat_step/180.>=18.) {
-         cairo_set_source_rgba(cr,.12,.25,.37,.43);
+         map_source(cr,v->palette.grid_text,.66);
          cairo_set_font_size(cr,9.);
          unsigned labels=0;
          for(unsigned row=0;row<(unsigned)(180./lat_step) && labels<180;row++)
@@ -309,7 +380,7 @@ static void draw_world(MapView *v,cairo_t *cr,int w,int h) {
          char previous[40]="";
          double old_lon=0,old_lat=0;
          int64_t old_when=0;
-         cairo_set_source_rgba(cr,.09,.37,.61,.42);
+         map_source(cr,v->palette.trail,.48);
          cairo_set_line_width(cr,1.5);
          while(sqlite3_step(track)==SQLITE_ROW) {
             const char *call=(const char *)sqlite3_column_text(track,0);
@@ -374,7 +445,7 @@ static void draw_world(MapView *v,cairo_t *cr,int w,int h) {
                const char *packet=(const char *)sqlite3_column_text(q,6);
                char symbol=rr_map_aprs_position_parse(packet,&position)?
                   position.symbol:0;
-               cairo_set_source_rgba(cr,.05,.42,.72,opacity);
+               map_source(cr,v->palette.aprs,opacity);
                if(symbol=='>') {
                   cairo_move_to(cr,x+5,y);
                   cairo_line_to(cr,x-4,y-4);
@@ -399,14 +470,13 @@ static void draw_world(MapView *v,cairo_t *cr,int w,int h) {
                   cairo_fill(cr);
                }
             } else {
-               cairo_set_source_rgba(cr,.86,.20,.13,opacity);
+               map_source(cr,v->palette.spot,opacity);
                cairo_arc(cr,x,y,2.8,0,2*M_PI);cairo_fill(cr);
             }
             if(v->zoom>=4.0) {
                const char *call=(const char *)sqlite3_column_text(q,2);
                if(call) {
-                  cairo_set_source_rgba(cr,aprs?.08:.35,
-                    aprs?.25:.10,aprs?.52:.08,opacity);
+                  map_source(cr,aprs?v->palette.aprs_text:v->palette.spot_text,opacity);
                   cairo_move_to(cr,x+4,y-4);
                   cairo_set_font_size(cr,10);cairo_show_text(cr,call);
                }
@@ -426,6 +496,9 @@ static gboolean draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
    int w=gtk_widget_get_allocated_width(widget);
    int h=gtk_widget_get_allocated_height(widget);
    if(w<=0 || h<=0)return FALSE;
+   /* Read the current GTK style at draw time as well; changing themes while
+    * the map tab is hidden must still update on the next exposure. */
+   map_palette_refresh(widget);
    const double period=w*v->zoom;
    if(v->center_pending) {
       v->pan_x=-v->center_lon/360.*period;
@@ -433,7 +506,7 @@ static gboolean draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
       v->center_pending=FALSE;
    }
    if(period>0.)v->pan_x=remainder(v->pan_x,period);
-   cairo_set_source_rgb(cr,.85,.91,.96);
+   map_source(cr,v->palette.water,1.);
    cairo_paint(cr);
    cairo_save(cr);
    cairo_rectangle(cr,0,0,w,h);
@@ -1290,6 +1363,13 @@ void rr_gtk_map_show(void) {
    gtk_widget_add_events(v->canvas,GDK_SCROLL_MASK|GDK_BUTTON_PRESS_MASK|
       GDK_BUTTON_RELEASE_MASK|GDK_POINTER_MOTION_MASK);
    g_signal_connect(v->canvas,"draw",G_CALLBACK(draw),NULL);
+   g_signal_connect(v->canvas,"style-updated",
+      G_CALLBACK(map_theme_changed),NULL);
+   GtkSettings *map_settings=gtk_widget_get_settings(v->canvas);
+   if(map_settings)
+      g_signal_connect_object(map_settings,
+         "notify::gtk-application-prefer-dark-theme",
+         G_CALLBACK(map_settings_changed),v->canvas,0);
    g_signal_connect(v->canvas,"scroll-event",G_CALLBACK(scroll_event),NULL);
    g_signal_connect(v->canvas,"button-press-event",G_CALLBACK(press),NULL);
    g_signal_connect(v->canvas,"button-press-event",
