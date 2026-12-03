@@ -152,6 +152,48 @@ static gboolean picker_attempt_tick(gpointer unused) {
    picker_attempt_timer=0;
    return G_SOURCE_REMOVE;
 }
+static int picker_profile_priority(const char *name) {
+   if(!name || !*name)return 0;
+   char *key=g_strdup_printf("server-priority:%s",name);
+   char *value=rrclient_database_setting_get(key);
+   int priority=value?CLAMP(atoi(value),-1000,1000):0;
+   g_free(value);g_free(key);
+   return priority;
+}
+static void picker_profile_priority_edit(GtkMenuItem *item,gpointer data) {
+   (void)item;
+   GtkWidget *tree=data;
+   GtkTreeModel *model=NULL;GtkTreeIter iter;
+   if(!gtk_tree_selection_get_selected(
+       gtk_tree_view_get_selection(GTK_TREE_VIEW(tree)),&model,&iter) ||
+      picker_is_network(model,&iter))return;
+   char *name=NULL;
+   gtk_tree_model_get(model,&iter,0,&name,-1);
+   if(!name || !*name){g_free(name);return;}
+   GtkWidget *dialog=gtk_dialog_new_with_buttons("Server priority",
+      GTK_WINDOW(gtk_widget_get_toplevel(tree)),
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Cancel",GTK_RESPONSE_CANCEL,"_Save",GTK_RESPONSE_ACCEPT,NULL);
+   GtkWidget *area=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   GtkWidget *hint=gtk_label_new(
+      "Higher priority servers are tried first by Connect Sequential.");
+   GtkWidget *spin=gtk_spin_button_new_with_range(-1000,1000,1);
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(spin),
+      picker_profile_priority(name));
+   gtk_container_set_border_width(GTK_CONTAINER(area),12);
+   gtk_box_pack_start(GTK_BOX(area),hint,FALSE,FALSE,4);
+   gtk_box_pack_start(GTK_BOX(area),spin,FALSE,FALSE,4);
+   gtk_widget_show_all(dialog);
+   if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
+      char *key=g_strdup_printf("server-priority:%s",name);
+      char text[32];
+      g_snprintf(text,sizeof(text),"%d",
+         gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(spin)));
+      rrclient_database_setting_set(key,text);
+      g_free(key);
+   }
+   gtk_widget_destroy(dialog);g_free(name);
+}
 static void picker_connect_group_try(GtkMenuItem *item,gpointer data) {
    GtkWidget *tree=data;
    GtkTreeModel *model=NULL;GtkTreeIter group,child;
@@ -165,11 +207,8 @@ static void picker_connect_group_try(GtkMenuItem *item,gpointer data) {
       char *name=NULL;
       gtk_tree_model_get(model,&child,0,&name,-1);
       if(name && *name) {
-         char *key=g_strdup_printf("server:%s.priority",name);
-         const char *priority=cfg_get(key);
          rr_failover_plan_add(picker_attempts,name,
-            priority && *priority?CLAMP(atoi(priority),-1000,1000):0);
-         g_free(key);
+            picker_profile_priority(name));
       }
       g_free(name);
    }
@@ -637,6 +676,7 @@ static gboolean picker_menu(GtkWidget *tree, GdkEventButton *event, gpointer dat
    GtkWidget *edit = gtk_menu_item_new_with_label("Edit");
    GtkWidget *move = gtk_menu_item_new_with_label("Move to...");
    GtkWidget *remove = gtk_menu_item_new_with_label("Delete");
+   GtkWidget *priority=gtk_menu_item_new_with_label("Set Priority…");
    GtkWidget *remove_group = gtk_menu_item_new_with_label("Delete Group…");
    GtkTreeModel *selected_model = NULL;
    GtkTreeIter selected_iter;
@@ -649,6 +689,7 @@ static gboolean picker_menu(GtkWidget *tree, GdkEventButton *event, gpointer dat
    }
    gtk_widget_set_sensitive(edit, !is_group);
    gtk_widget_set_sensitive(move, !is_group);
+   gtk_widget_set_sensitive(priority,!is_group);
    gtk_widget_set_sensitive(remove, !is_group);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), connect);
    if(is_group) {
@@ -665,6 +706,7 @@ static gboolean picker_menu(GtkWidget *tree, GdkEventButton *event, gpointer dat
    }
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), edit);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), move);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),priority);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), remove);
 
    if (is_group && !ungrouped) {
@@ -673,6 +715,7 @@ static gboolean picker_menu(GtkWidget *tree, GdkEventButton *event, gpointer dat
    g_signal_connect_object(connect, "activate", G_CALLBACK(on_connect_clicked), tree, 0);
    g_signal_connect_object(edit, "activate", G_CALLBACK(on_edit_clicked), tree, 0);
    g_signal_connect_object(move, "activate", G_CALLBACK(picker_move_selected), tree, 0);
+   g_signal_connect_object(priority,"activate",G_CALLBACK(picker_profile_priority_edit),tree,0);
    g_signal_connect_object(remove, "activate", G_CALLBACK(picker_delete_selected), tree, 0);
    g_signal_connect_object(remove_group, "activate", G_CALLBACK(picker_delete_group), tree, 0);
    g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
