@@ -1671,7 +1671,7 @@ static gboolean directory_tree_key_press(GtkWidget *widget, GdkEventKey *event, 
    GtkTreeModel *model = NULL;
    GtkTreeIter iter;
 
-   if (!gtk_tree_selection_get_selected(gtk_tree_view_get_selection(tree), &model, &iter)) {
+   if (!directory_primary_iter(&model,&iter)) {
       return FALSE;
    }
    GtkTreePath *path = gtk_tree_model_get_path(model, &iter);
