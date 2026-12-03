@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 ui.add(dict {kind="panel";id="modems";label="Modems";});
 ui.add(dict {kind="list";id="slots";parent="modems";label="Modem slots";height_rows=8;action="select";});
-ui.add(dict {kind="entry";id="engine";parent="modems";label="Engine (psk / olivia / ft8)";max_length=15;});
+ui.add(dict {kind="list";id="engine";parent="modems";label="Installed decoder";height_rows=6;});
 ui.add(dict {kind="entry";id="source";parent="modems";label="Audio source (routing ID)";max_length=63;});
 ui.add(dict {kind="entry";id="option";parent="modems";label="Mode / tones";max_length=23;});
 ui.add(dict {kind="entry";id="value";parent="modems";label="Carrier / bandwidth Hz";max_length=8;});
