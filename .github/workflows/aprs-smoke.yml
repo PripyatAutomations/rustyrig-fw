@@ -31,4 +31,4 @@ jobs:
       - name: Exercise actual Dire Wolf input without hardware or TX
         run: python3 modems/tests/aprs_real.py ./modems/rrmodem-aprs
       - name: Demodulate generated AX.25 APRS audio at all three baud rates
-        run: python3 modems/tests/aprs_wave.py ./modems/rrmodem-aprs
+        run: APRS_REQUIRE_WAVE_TOOLS=1 python3 modems/tests/aprs_wave.py ./modems/rrmodem-aprs
