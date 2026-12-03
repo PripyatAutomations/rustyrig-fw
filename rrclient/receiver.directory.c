@@ -460,7 +460,9 @@ static GUri *http_uri(const char *url) {
    return uri;
 }
 
+static bool spyserver_url_valid(const char *url);
 static char *canonical_url(const char *url) {
+   if(spyserver_url_valid(url))return g_strdup(url);
    GUri *uri = http_uri(url);
 
    if (!uri) {
@@ -1924,10 +1926,10 @@ static GString *spyserver_normalize(const char *input) {
          long long high=dict_get_llong(src,key,0);
          entry_key(key,prefix,"online");
          bool online=dict_get_type(src,key)==VAL_BOOL ?
-            dict_get_llong(src,key,0)!=0 : false;
+            dict_get_bool(src,key,false) : false;
          entry_key(key,prefix,"fullControlAllowed");
          bool control=dict_get_type(src,key)==VAL_BOOL ?
-            dict_get_llong(src,key,0)!=0 : false;
+            dict_get_bool(src,key,false) : false;
          char *safe_name=json_escape(*name?name:host);
          char *safe_hw=json_escape(hw);
          char *safe_ant=json_escape(antenna);
@@ -2070,6 +2072,7 @@ static gboolean finish(gpointer unused) {
          g_ptr_array_free(receivers,TRUE);
          receivers=incoming;
          merge_records(job->provider);
+         reload_records();
          restore_states();
          provider_record_success(job->provider,job->url,
                                  job->body->str,job->body->len);
@@ -2338,24 +2341,27 @@ bool receiver_directory_import_snapshot(const char *data, size_t length, const c
    }
    dict *meta=json2dict(data);
    const char *provider=meta?dict_get(meta,"provider","kiwi"):"kiwi";
-   bool openwebrx=!strcmp(provider,"openwebrx");
-   if(openwebrx) {
+   bool secondary=!strcmp(provider,"openwebrx") ||
+      !strcmp(provider,"spyserver");
+   if(secondary) {
       /* Independent provider import: preserve Kiwi cache validators/deadline
        * and any unrelated manual/cluster receivers. */
       g_ptr_array_free(receivers,TRUE);
       receivers=list;
-      merge_records("openwebrx");
+      merge_records(provider);
+      reload_records();
       restore_states();
       /* An imported catalog counts as fresh for the same provider; don't
        * immediately contact its upstream after a local import/restart. */
-      g_autofree char *feed=openwebrx_directory_url();
+      g_autofree char *feed=!strcmp(provider,"spyserver") ?
+         spyserver_directory_url():openwebrx_directory_url();
       if(feed && *feed && directory_url_allowed(feed)) {
-         provider_record_attempt("openwebrx",feed,
+         provider_record_attempt(provider,feed,
                                  time(NULL)+DIRECTORY_INTERVAL);
-         provider_record_success("openwebrx",feed,data,length);
+         provider_record_success(provider,feed,data,length);
       }
       g_snprintf(status_text,sizeof(status_text),
-         "Imported OpenWebRX provider: %u receivers cached.",receivers->len);
+         "Imported %s provider: %u receivers cached.",provider,receivers->len);
       dict_free(meta);
       changed();
       return true;
