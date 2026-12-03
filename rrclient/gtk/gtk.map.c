@@ -553,7 +553,7 @@ static void map_lookup_grid_clicked(GtkButton *button,gpointer unused) {
    GtkWidget *dlg=gtk_dialog_new_with_buttons("Look up Maidenhead grid",
       GTK_IS_WINDOW(main_window)?GTK_WINDOW(main_window):NULL,
       GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
-      "_Close",GTK_RESPONSE_CLOSE,NULL);
+      "_Close",GTK_RESPONSE_CLOSE,"_Look up",GTK_RESPONSE_ACCEPT,NULL);
    GtkWidget *box=gtk_dialog_get_content_area(GTK_DIALOG(dlg));
    GtkWidget *entry=gtk_entry_new();
    gtk_entry_set_max_length(GTK_ENTRY(entry),8);
@@ -565,31 +565,26 @@ static void map_lookup_grid_clicked(GtkButton *button,gpointer unused) {
       "Enter a 4, 6 or 8-character grid square, then press Look up.");
    gtk_label_set_xalign(GTK_LABEL(result),0);
    gtk_label_set_line_wrap(GTK_LABEL(result),TRUE);
-   GtkWidget *lookup=gtk_button_new_with_label("Look up");
    gtk_box_pack_start(GTK_BOX(box),entry,FALSE,FALSE,8);
-   gtk_box_pack_start(GTK_BOX(box),lookup,FALSE,FALSE,4);
    gtk_box_pack_start(GTK_BOX(box),result,FALSE,FALSE,8);
-   g_signal_connect_swapped(lookup,"clicked",
-      G_CALLBACK(gtk_widget_activate),entry);
-   gtk_entry_set_activates_default(GTK_ENTRY(entry),FALSE);
+   gtk_entry_set_activates_default(GTK_ENTRY(entry),TRUE);
+   gtk_dialog_set_default_response(GTK_DIALOG(dlg),GTK_RESPONSE_ACCEPT);
    gtk_widget_show_all(dlg);
-   for(;;) {
-      gtk_dialog_add_button(GTK_DIALOG(dlg),"_Find",GTK_RESPONSE_ACCEPT);
-      gint response=gtk_dialog_run(GTK_DIALOG(dlg));
-      if(response!=GTK_RESPONSE_ACCEPT)break;
-      const char *input=gtk_entry_get_text(GTK_ENTRY(entry));
+   while(gtk_dialog_run(GTK_DIALOG(dlg))==GTK_RESPONSE_ACCEPT) {
       rr_map_grid_place_t place;
-      if(!rr_map_grid_place_lookup(input,&place)) {
+      if(!rr_map_grid_place_lookup(gtk_entry_get_text(GTK_ENTRY(entry)),&place)) {
          gtk_label_set_text(GTK_LABEL(result),
             "No reliable local place data found. Check the grid and install "
             "a map dataset using dpkg-reconfigure rustyrig-common.");
          continue;
       }
+      char distance[48]="";
+      if(place.place[0])
+         g_snprintf(distance,sizeof(distance)," (%.0f km)",place.place_distance_km);
       char *details=g_strdup_printf(
-         "Near: %s%s\\nState/province: %s\\nCountry: %s\\n"
-         "(Approximate locator area; city distance is from its center.)",
-         place.place[0]?place.place:"Unavailable",
-         place.place[0]?g_strdup_printf(" (%.0f km)",place.place_distance_km):"",
+         "Nearest mapped place: %s%s\nState/province: %s\nCountry: %s\n"
+         "(Grid location and place distance are approximate.)",
+         place.place[0]?place.place:"Unavailable",distance,
          place.region[0]?place.region:"Uncertain",
          place.country[0]?place.country:"Uncertain");
       gtk_label_set_text(GTK_LABEL(result),details);
@@ -630,6 +625,11 @@ void rr_gtk_map_show(void) {
       "Show only stations heard calling CQ; unchecked shows all located transmissions");
    g_signal_connect(cq,"toggled",G_CALLBACK(cq_toggled),NULL);
    gtk_box_pack_start(GTK_BOX(options),cq,FALSE,FALSE,2);
+   GtkWidget *lookup=gtk_button_new_with_label("Grid lookup…");
+   gtk_widget_set_tooltip_text(lookup,
+      "Find an approximate nearby place and enclosing state/country using offline maps");
+   g_signal_connect(lookup,"clicked",G_CALLBACK(map_lookup_grid_clicked),NULL);
+   gtk_box_pack_end(GTK_BOX(options),lookup,FALSE,FALSE,2);
    GtkWidget *station=gtk_button_new_with_label("Station…");
    gtk_widget_set_tooltip_text(station,
       "Edit the saved callsign and grid square; blank grid follows the active rig");
