@@ -4,6 +4,7 @@ gen_packets produces a valid AX.25 test waveform; no soundcard/PTT required."""
 import array
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -11,11 +12,26 @@ import time
 import wave
 
 worker=os.path.abspath(sys.argv[1])
+generator=os.environ.get("GEN_PACKETS") or shutil.which("gen_packets")
+direwolf=shutil.which("direwolf")
+missing=([name for name,found in (("gen_packets",generator),
+                                  ("direwolf",direwolf)) if not found])
+if missing:
+    reason=", ".join(missing)
+    detail=("APRS waveform test requires Dire Wolf's test utility "
+            "'gen_packets' as well as 'direwolf'. Install the direwolf "
+            "package or set GEN_PACKETS=/path/to/gen_packets.")
+    if os.environ.get("APRS_REQUIRE_WAVE_TOOLS")=="1":
+        sys.exit("FAIL: missing " + reason + ". " + detail)
+    print("SKIP: missing " + reason + ". " + detail)
+    sys.exit(0)
+if not os.path.isfile(worker) or not os.access(worker,os.X_OK):
+    sys.exit("FAIL: APRS worker not found/executable: " + worker)
 message=b"N0CALL>APRS:!4903.50N/07201.75W-RustyRig test\n"
 with tempfile.TemporaryDirectory() as temp:
     for baud in ("300","1200","9600"):
         path=pathlib.Path(temp)/(baud+".wav")
-        subprocess.run(["gen_packets","-B",baud,"-r","48000",
+        subprocess.run([generator,"-B",baud,"-r","48000",
                         "-o",str(path),"-"],input=message,
                        check=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
         with wave.open(str(path),"rb") as wav:
