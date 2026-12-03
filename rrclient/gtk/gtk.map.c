@@ -2,7 +2,6 @@
 /* Offline plate-carree world map. Geometry comes from optional Natural Earth
  * SpatiaLite packages; the geographic graticule works without map data. */
 #include "gtk.map.h"
-#include "gtk.floating-panel.h"
 #include <rrclient/map.store.h>
 #include <rrclient/local.modem.h>
 #include <rrclient/database.h>
@@ -19,7 +18,6 @@
 
 typedef struct {
    GtkWidget *page,*canvas;
-   RRFloatPanel *panel;
    gboolean initialized;
    rr_map_store_t store;
    sqlite3 *data[2];
@@ -799,9 +797,8 @@ void rr_gtk_map_init(void) {
    v->aging_tick=g_timeout_add_seconds(60,age_redraw,NULL);
    map_station_reload(v);
 }
-static void map_panel_destroyed(GtkWidget *widget,gpointer unused) {
+static void map_page_destroyed(GtkWidget *widget,gpointer unused) {
    (void)widget;(void)unused;
-   map_view.panel=NULL;
    map_view.page=NULL;
    map_view.canvas=NULL;
    map_view.dragging=FALSE;
@@ -856,22 +853,22 @@ static void map_lookup_grid_clicked(GtkButton *button,gpointer unused) {
 void rr_gtk_map_show(void) {
    MapView *v=&map_view;
    rr_gtk_map_init();
-   if(v->panel) {
-      rr_floating_panel_present(v->panel);
-      return;
+   extern GtkWidget *main_notebook;
+   if(!GTK_IS_NOTEBOOK(main_notebook))return;
+   if(v->page) {
+      int index=gtk_notebook_page_num(GTK_NOTEBOOK(main_notebook),v->page);
+      if(index>=0) {
+         gtk_notebook_set_current_page(GTK_NOTEBOOK(main_notebook),index);
+         return;
+      }
+      /* The main notebook was recreated; never reuse a page belonging to it. */
+      v->page=NULL;
+      v->canvas=NULL;
    }
-   extern GtkWidget *main_window,*main_notebook;
-   GtkWidget *root=main_window && GTK_IS_BIN(main_window)?
-      gtk_bin_get_child(GTK_BIN(main_window)):NULL;
-   if(!GTK_IS_OVERLAY(root)||!GTK_IS_NOTEBOOK(main_notebook))return;
-   v->panel=rr_floating_panel_new(GTK_OVERLAY(root),
-      GTK_NOTEBOOK(main_notebook),"offline-map","Map / Decoder Spots");
-   if(!v->panel)return;
-   g_signal_connect(rr_floating_panel_widget(v->panel),"destroy",
-      G_CALLBACK(map_panel_destroyed),NULL);
-   rr_floating_panel_set_default_dimensions(v->panel,900,560);
-   rr_floating_panel_cap_restored_size(v->panel,85);
    v->page=gtk_box_new(GTK_ORIENTATION_VERTICAL,2);
+   g_object_set_data(G_OBJECT(v->page),"rr-tab-hidden",GINT_TO_POINTER(1));
+   g_object_set_data(G_OBJECT(v->page),"rr-main-zoom",GINT_TO_POINTER(1));
+   g_signal_connect(v->page,"destroy",G_CALLBACK(map_page_destroyed),NULL);
    GtkWidget *options=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
    const char *labels[]={"110m basemap","50m detail","Maidenhead grid"};
    for(unsigned i=0;i<3;i++) {
@@ -920,9 +917,18 @@ void rr_gtk_map_show(void) {
       "Set local APRS/decoder spot retention age and maximum row counts");
    g_signal_connect(history,"clicked",G_CALLBACK(map_history_clicked),NULL);
    gtk_box_pack_end(GTK_BOX(options),history,FALSE,FALSE,2);
-   gtk_box_pack_start(GTK_BOX(v->page),options,FALSE,FALSE,0);
+   /* Options can exceed a narrow window: scroll the controls, not the map. */
+   GtkWidget *options_scroll=gtk_scrolled_window_new(NULL,NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(options_scroll),
+      GTK_POLICY_AUTOMATIC,GTK_POLICY_NEVER);
+   gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(options_scroll),1);
+   gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(options_scroll),FALSE);
+   gtk_container_add(GTK_CONTAINER(options_scroll),options);
+   gtk_box_pack_start(GTK_BOX(v->page),options_scroll,FALSE,FALSE,0);
    v->canvas=gtk_drawing_area_new();
-   gtk_widget_set_size_request(v->canvas,300,220);
+   gtk_widget_set_hexpand(v->canvas,TRUE);
+   gtk_widget_set_vexpand(v->canvas,TRUE);
+   gtk_widget_set_size_request(v->canvas,1,1);
    gtk_widget_add_events(v->canvas,GDK_SCROLL_MASK|GDK_BUTTON_PRESS_MASK|
       GDK_BUTTON_RELEASE_MASK|GDK_POINTER_MOTION_MASK);
    g_signal_connect(v->canvas,"draw",G_CALLBACK(draw),NULL);
@@ -933,8 +939,14 @@ void rr_gtk_map_show(void) {
    g_signal_connect(v->canvas,"button-release-event",G_CALLBACK(release),NULL);
    g_signal_connect(v->canvas,"motion-notify-event",G_CALLBACK(motion),NULL);
    gtk_box_pack_start(GTK_BOX(v->page),v->canvas,TRUE,TRUE,0);
-   gtk_box_pack_start(GTK_BOX(rr_floating_panel_body(v->panel)),v->page,TRUE,TRUE,0);
-   rr_floating_panel_present(v->panel);
+   GtkWidget *label=gtk_label_new("Map");
+   gtk_notebook_append_page(GTK_NOTEBOOK(main_notebook),v->page,label);
+   gtk_widget_set_no_show_all(label,TRUE);
+   gtk_widget_hide(label);
+   gtk_widget_show_all(v->page);
+   gtk_widget_hide(label);
+   gtk_notebook_set_current_page(GTK_NOTEBOOK(main_notebook),
+      gtk_notebook_page_num(GTK_NOTEBOOK(main_notebook),v->page));
 }
 void rr_gtk_map_shutdown(void) {
    MapView *v=&map_view;
@@ -943,7 +955,7 @@ void rr_gtk_map_shutdown(void) {
    if(v->retention_tick)g_source_remove(v->retention_tick);
    if(v->locator_tick)g_source_remove(v->locator_tick);
    if(v->locator_token)event_off_token(v->locator_token);
-   if(v->panel)rr_floating_panel_destroy(v->panel);
+   if(v->page)gtk_widget_destroy(v->page);
    for(unsigned i=0;i<2;i++)if(v->data[i])sqlite3_close(v->data[i]);
    rr_map_store_close(&v->store);
    memset(v,0,sizeof(*v));
