@@ -133,8 +133,8 @@ rrmodem-ft8:
 rrmodem-wefax: wefax/rrmodem-wefax.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
 
-rrmodem-aprs: aprs/rrmodem-aprs.c
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
+rrmodem-aprs: aprs/rrmodem-aprs.c aprs/kiss.c aprs/kiss.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" aprs/rrmodem-aprs.c aprs/kiss.c -lm $(LDLIBS)
 
 test-aprs-kiss:
 	@mkdir -p "$(BUILD_DIR)/tests"
