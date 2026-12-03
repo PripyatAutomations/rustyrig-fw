@@ -121,31 +121,65 @@ static void draw_layer(MapView *v,cairo_t *cr,int w,int h,
    }
    sqlite3_finalize(q);
 }
+/* Display the globally important cities first. At high zoom admit a few
+ * smaller local cities, but never permit label rectangles to overlap. */
+typedef struct {double x0,y0,x1,y1;} MapLabelRect;
 static void draw_places(MapView *v,cairo_t *cr,int w,int h,int index) {
    if(!v->enabled[index] || !v->data[index])return;
-   char sql[180];
-   g_snprintf(sql,sizeof(sql),
-      "SELECT name,AsBinary(geometry) FROM ne%d_places "
-      "ORDER BY scalerank LIMIT 1500",index?50:110);
-   sqlite3_stmt *q=NULL;
-   if(sqlite3_prepare_v2(v->data[index],sql,-1,&q,NULL)!=SQLITE_OK)return;
+   const guint max_labels=v->zoom>=8.?90:v->zoom>=4.?55:35;
+   MapLabelRect occupied[90];
+   guint count=0;
    cairo_set_source_rgba(cr,.16,.20,.19,.83);
    cairo_set_font_size(cr,10);
-   unsigned count=0;
-   while(sqlite3_step(q)==SQLITE_ROW && count<75) {
-      const char *name=(const char *)sqlite3_column_text(q,0);
-      const uint8_t *p=sqlite3_column_blob(q,1);
-      int n=sqlite3_column_bytes(q,1);
-      if(!name || !p || n<21 || p[0]>1)continue;
-      Reader r={p,(size_t)n,1};uint32_t type;
-      if(!read_u32(&r,p[0]==1,&type)||type!=1)continue;
-      double lon,lat,x,y;
-      if(!read_double(&r,p[0]==1,&lon)||!read_double(&r,p[0]==1,&lat))continue;
-      project(v,lon,lat,w,h,&x,&y);
-      if(x<0||y<0||x>w-60||y>h-8)continue;
-      cairo_move_to(cr,x+3,y);cairo_show_text(cr,name);count++;
+   for(unsigned pass=0;pass<(v->zoom>=8.?2u:1u) && count<max_labels;pass++) {
+      char sql[512];
+      if(pass==0) {
+         /* Population (not scalerank) determines the global top 50.
+          * National capitals are always eligible as well. */
+         g_snprintf(sql,sizeof(sql),
+            "SELECT name,AsBinary(geometry) FROM ne%d_places "
+            "WHERE rowid IN (SELECT rowid FROM ne%d_places "
+            "ORDER BY pop_max DESC LIMIT 50) "
+            "OR featurecla='Admin-0 capital' "
+            "ORDER BY pop_max DESC LIMIT 400",index?50:110,index?50:110);
+      } else {
+         /* Local detail is useful only when zoomed far in. */
+         g_snprintf(sql,sizeof(sql),
+            "SELECT name,AsBinary(geometry) FROM ne%d_places "
+            "WHERE scalerank<=7 ORDER BY pop_max DESC LIMIT 1800",index?50:110);
+      }
+      sqlite3_stmt *q=NULL;
+      if(sqlite3_prepare_v2(v->data[index],sql,-1,&q,NULL)!=SQLITE_OK)continue;
+      while(sqlite3_step(q)==SQLITE_ROW && count<max_labels) {
+         const char *name=(const char *)sqlite3_column_text(q,0);
+         const uint8_t *p=sqlite3_column_blob(q,1);
+         int n=sqlite3_column_bytes(q,1);
+         if(!name || !*name || !p || n<21 || p[0]>1)continue;
+         Reader r={p,(size_t)n,1};uint32_t type;
+         if(!read_u32(&r,p[0]==1,&type)||type!=1)continue;
+         double lon,lat,x,y;
+         if(!read_double(&r,p[0]==1,&lon) ||
+            !read_double(&r,p[0]==1,&lat))continue;
+         project(v,lon,lat,w,h,&x,&y);
+         cairo_text_extents_t ext;
+         cairo_text_extents(cr,name,&ext);
+         MapLabelRect box={x+3.,y-ext.height-3.,x+7.+ext.width,y+3.};
+         if(box.x0<1 || box.y0<1 || box.x1>=w-1 || box.y1>=h-1)continue;
+         gboolean overlap=FALSE;
+         for(guint j=0;j<count;j++) {
+            MapLabelRect *prev=&occupied[j];
+            if(box.x0<prev->x1+5 && box.x1+5>prev->x0 &&
+               box.y0<prev->y1+3 && box.y1+3>prev->y0) {
+               overlap=TRUE;break;
+            }
+         }
+         if(overlap)continue;
+         occupied[count++]=box;
+         cairo_move_to(cr,x+3,y);
+         cairo_show_text(cr,name);
+      }
+      sqlite3_finalize(q);
    }
-   sqlite3_finalize(q);
 }
 static void draw_countries(MapView *v,cairo_t *cr,int w,int h,int index) {
    if(!v->enabled[index] || !v->data[index])return;
