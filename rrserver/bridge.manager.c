@@ -18,6 +18,8 @@
 #include <glib.h>
 #include <librrprotocol/bridge.ipc.h>
 #include <librrprotocol/bridge.media.h>
+#include <librrprotocol/bridge.iq.h>
+#include <rrbridge/iq.dsp.h>
 #include <rrbridge/spectrum.row.h>
 #include <rrbridge/spectrum.wire.h>
 #include <librrprotocol/rrprotocol.h>
@@ -56,7 +58,10 @@ struct bridge_child {
    bool rx_requested;
    rr_backend_t *backend;
    subproc_t process;
-   int fd, media_fd, spectrum_fd;
+   int fd, media_fd, spectrum_fd, iq_fd;
+   rr_bridge_iq_dsp_t iq_dsp;
+   uint64_t actual_hz, iq_frames, iq_rejected;
+   char actual_mode[16];
    uint64_t spectrum_rows, spectrum_invalid, spectrum_last_sent;
    bool waterfall_requested;
    unsigned sample_rate;
@@ -368,6 +373,9 @@ static void disconnect(struct bridge_child *b) {
       close(b->media_fd);
    }
    b->media_fd = -1;
+   if(b->iq_fd>=0)close(b->iq_fd);
+   b->iq_fd=-1;
+   memset(&b->iq_dsp,0,sizeof(b->iq_dsp));
    b->hello = b->ready = false;
 
    if (b->process.pid > 0) {
@@ -480,7 +488,7 @@ static bool create(rr_backend_t *backend) {
    }
    b->backend = backend;
    b->process = (subproc_t) SUBPROC_INIT;
-   b->fd = b->media_fd = b->spectrum_fd = -1;
+   b->fd = b->media_fd = b->spectrum_fd = b->iq_fd = -1;
    static unsigned identity;
    snprintf(b->resampler, sizeof(b->resampler), "proc.bridge-%u", ++identity);
    boolean(backend->owner, "online", false);
@@ -735,10 +743,14 @@ static bool spawn_child(struct bridge_child *b) {
       -1, -1
    }, spectrum[2] = {
       -1, -1
+   }, iq[2] = {
+      -1, -1
    };
 
    if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) ||
-      socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, media) || socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, spectrum)) {
+      socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, media) ||
+      socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, spectrum) ||
+      socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, iq)) {
       for (unsigned i = 0 ; i < 2 ; i++) {
          if (sv[i] >= 0) {
             close(sv[i]);
@@ -751,6 +763,7 @@ static bool spawn_child(struct bridge_child *b) {
          if (spectrum[i] >= 0) {
             close(spectrum[i]);
          }
+         if(iq[i]>=0)close(iq[i]);
       }
 
       g_free(path);
@@ -761,6 +774,8 @@ static bool spawn_child(struct bridge_child *b) {
    setsockopt(media[1], SOL_SOCKET, SO_SNDBUF, &capacity, sizeof(capacity));
    /* Waterfall is lossy and completely independent of PCM/control. */
    setsockopt(spectrum[1], SOL_SOCKET, SO_SNDBUF, &capacity, sizeof(capacity));
+   int iq_capacity=262144;
+   setsockopt(iq[1],SOL_SOCKET,SO_SNDBUF,&iq_capacity,sizeof(iq_capacity));
    subproc_fd_t map[] = {
       {
          sv[1], RRP_BRIDGE_IPC_FD
@@ -770,26 +785,30 @@ static bool spawn_child(struct bridge_child *b) {
       },
       {
          spectrum[1], RR_BRIDGE_SPECTRUM_FD
-      }
+      },
+      {iq[1], RRP_BRIDGE_IQ_FD}
    };
    int closes[] = {
-      sv[0], sv[1], media[0], media[1], spectrum[0], spectrum[1]
+      sv[0], sv[1], media[0], media[1], spectrum[0], spectrum[1],
+      iq[0],iq[1]
    };
    const char *profile = cfg_get("scheduler.rrbridge.profile");
 
    if (!profile || !*profile) {
       profile = "normal";
    }
-   bool ok = subproc_spawn_fds_profile(&b->process, path, argv, map, 3, closes, 6, profile);
+   bool ok = subproc_spawn_fds_profile(&b->process, path, argv, map, 4, closes, 8, profile);
    close(sv[1]);
    close(media[1]);
    close(spectrum[1]);
+   close(iq[1]);
    g_free(path);
 
    if (!ok) {
       close(sv[0]);
       close(media[0]);
       close(spectrum[0]);
+      close(iq[0]);
 
       return false;
    }
@@ -797,6 +816,8 @@ static bool spawn_child(struct bridge_child *b) {
    b->fd = sv[0];
    b->media_fd = media[0];
    b->spectrum_fd = spectrum[0];
+   b->iq_fd=iq[0];
+   fcntl(b->iq_fd,F_SETFL,fcntl(b->iq_fd,F_GETFL)|O_NONBLOCK);
    b->spectrum_rows = b->spectrum_invalid = b->spectrum_last_sent = 0;
    b->waterfall_requested = false;
    memset(&b->stats, 0, sizeof(b->stats));
@@ -1033,6 +1054,8 @@ static bool handle(struct bridge_child *b, const rrp_bridge_ipc_message_t *m) {
       }
       bool was_online = b->online;
       b->online = true;
+      b->actual_hz=m->frequency_hz;
+      snprintf(b->actual_mode,sizeof(b->actual_mode),"%s",m->mode);
 
       if (!was_online) {
          char stamp[32];
@@ -1165,6 +1188,38 @@ static void read_media(struct bridge_child *b) {
       if (!fwdsp_processor_write(b->resampler, pcm, frame.count * 2)) {
          b->sample_rate = 0;
       }
+   }
+}
+
+/* Host-side IQ slice is shared by all IQ protocols; the driver supplies
+ * only complex samples and RF clock metadata. A separate bounded FD6 queue
+ * prevents IQ backpressure from stalling PCM/control or another receiver. */
+static void read_iq(struct bridge_child *b) {
+   for(unsigned i=0;i<64 && b->iq_fd>=0;i++) {
+      rrp_bridge_iq_frame_t frame;
+      int got=rrp_bridge_iq_recv(b->iq_fd,&frame);
+      if(!got)break;
+      if(got<0) {
+         Log(LOG_WARN,"bridge.iq","[%s] malformed/closed IQ channel",
+            bridge_public_name(b));
+         disconnect(b);break;
+      }
+      if(!b->online || !(b->caps.flags & RRP_BRIDGE_RX_IQ))continue;
+      uint64_t tune=b->actual_hz?b->actual_hz:b->desired_hz;
+      const char *mode=*b->actual_mode?b->actual_mode:b->desired_mode;
+      if(!rr_bridge_iq_dsp_configure(&b->iq_dsp,frame.rate,
+         frame.center_hz,tune,mode)) {
+         b->iq_rejected++;
+         continue;
+      }
+      int16_t pcm[RRP_BRIDGE_IQ_SAMPLES];
+      size_t count=rr_bridge_iq_dsp_process(&b->iq_dsp,
+         &frame,pcm,RRP_BRIDGE_IQ_SAMPLES);
+      if(count) {
+         b->sample_rate=16000;
+         rrserver_media_rx_pcm(b->backend->owner,pcm,count*sizeof(*pcm));
+      }
+      b->iq_frames++;
    }
 }
 
@@ -1347,6 +1402,7 @@ void rrserver_bridges_poll(void) {
       if (b->ready && b->spectrum_fd >= 0) {
          read_spectrum(b);
       }
+      if(b->ready && b->iq_fd>=0)read_iq(b);
 
       // Reset backoff only after a stable session, never on a crash loop.
       if (b->ready && current - b->started >= 30000000) {
