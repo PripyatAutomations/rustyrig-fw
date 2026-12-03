@@ -44,22 +44,34 @@ Natural Earth supplies public-domain geographic data at both scales:
 https://www.naturalearthdata.com/downloads/
 
 Install `gdal-bin` and `libsqlite3-mod-spatialite`, then obtain **land**,
-**admin_0_countries** and **populated_places** Natural Earth shapefiles
+**admin_0_countries**, **admin_1_states_provinces** and
+**populated_places** Natural Earth shapefiles
 or ZIPs for each desired scale. Import and build an optional independent Debian
 package:
 
 ```sh
 bash tools/mapdata-package.sh 110 dist \
-  ne_110m_land.zip ne_110m_admin_0_countries.zip ne_110m_populated_places.zip
-bash tools/mapdata-package.sh 50 dist \
-  ne_50m_land.zip ne_50m_admin_0_countries.zip ne_50m_populated_places.zip
-sudo dpkg -i dist/rustyrig-mapdata-{110m,50m}_1.0.0_all.deb
+  ne_110m_land.zip ne_110m_admin_0_countries.zip ne_110m_populated_places.zip \\\n  ne_110m_admin_1_states_provinces.zip
+bash tools/mapdata-package.sh 50 dist \\\n  ne_50m_land.zip ne_50m_admin_0_countries.zip ne_50m_populated_places.zip \\\n  ne_50m_admin_1_states_provinces.zip
+sudo dpkg -i dist/rustyrig-mapdata-{110m,50m}_1.1.0_all.deb
 ```
 
 These files are **not bundled or downloaded at application runtime**.
 Installing both provides the coarse global basemap and higher-detail geometry
 simultaneously. The 110m and 50m layer switches are independent, and disabled
 layers do not query their databases.
+
+The optional **admin-1** polygons are imported as `ne50_admin1` and
+`ne110_admin1` (state/province names, postal codes and parent country).
+They are used for **Receiver Directory** subdivision grouping when a receiver
+has a valid Maidenhead grid but no recognizable state/province in its
+published location. A grid cell must be entirely contained within exactly
+one matching subdivision polygon; otherwise no subdivision is inferred.
+Existing published subdivision codes take precedence, and the original
+catalog records are not rewritten. The more detailed 50m dataset is preferred;
+110m is a fallback. Map packages built without the optional sixth argument
+remain supported but cannot provide admin-1 geographic classification.
+
 
 Note: these scripts are manual package builders; they are not yet wired into
 `rrpk`'s automatic build/publish pipeline.
