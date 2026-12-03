@@ -2611,6 +2611,10 @@ static void window_editor_refresh(GtkEditable *unused,gpointer user) {
    gtk_label_set_text(GTK_LABEL(ui->status),msg);
    g_free(msg);
 }
+static void window_editor_refresh_clicked(GtkButton *button,gpointer user) {
+   (void)button;
+   window_editor_refresh(NULL,user);
+}
 static gboolean window_editor_row(WindowStateEditor *ui,const char *path,
    GtkTreeIter *iter,char **id) {
    if(!gtk_tree_model_get_iter_from_string(GTK_TREE_MODEL(ui->store),iter,path))
@@ -2846,6 +2850,12 @@ static GtkWidget *window_state_editor_page(void) {
    gtk_entry_set_placeholder_text(GTK_ENTRY(ui->regex_entry),
       "All windows (empty), or e.g. ^sdr|spectrum");
    gtk_box_pack_start(GTK_BOX(filter),ui->regex_entry,TRUE,TRUE,0);
+   GtkWidget *refresh=gtk_button_new_with_label("Refresh");
+   gtk_widget_set_tooltip_text(refresh,
+      "Update the Open indicators and include newly created panels");
+   g_signal_connect(refresh,"clicked",
+      G_CALLBACK(window_editor_refresh_clicked),ui);
+   gtk_box_pack_start(GTK_BOX(filter),refresh,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(box),filter,FALSE,FALSE,4);
    GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
    gtk_widget_set_vexpand(scroll,TRUE);
@@ -2861,7 +2871,9 @@ static GtkWidget *window_state_editor_page(void) {
       if(col==WC_DELETE || col>=WC_ROLLED) {
          renderer=gtk_cell_renderer_toggle_new();
          g_object_set_data(G_OBJECT(renderer),"rr-col",GINT_TO_POINTER(col));
-         if(col!=WC_OPEN)
+         if(col==WC_OPEN)
+            g_object_set(renderer,"activatable",FALSE,NULL);
+         else
             g_signal_connect(renderer,"toggled",G_CALLBACK(window_editor_toggle),ui);
       } else {
          renderer=gtk_cell_renderer_text_new();
