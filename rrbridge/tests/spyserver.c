@@ -34,7 +34,7 @@ enum rr_transport_state rr_transport_state(const rr_transport_t *t) {
    (void)t;return RR_TRANSPORT_OPEN;
 }
 int rr_transport_send_message(rr_transport_t *t,const void *body,size_t len) {
-   (void)t;
+   (void)t;(void)body;
    assert(len==16 || len>8);calls++;return RR_TRANSPORT_OK;
 }
 int rr_transport_poll(rr_transport_t *t,int timeout) {
