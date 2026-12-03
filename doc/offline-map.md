@@ -224,8 +224,13 @@ This is a coordinate transmitted by a station, not an independently verified
 GPS location. The map never guesses a location from a callsign or network
 address.
 
-Blue square markers represent APRS packet positions; red circular markers
-remain approximate Maidenhead centers from other modem decodes. An
+Map marker **color represents the RF band** (using the recorded dial
+frequency), while **shape represents the decoder mode**: circles for FT8/FT4,
+squares for PSK31/PSK, stars for APRS, triangles for Olivia, diamonds for
+WEFAX/SSTV, and hexagons for other decoders. The **Legend…** button lists the
+band colors and shapes. An unavailable or unrecognized RF frequency uses
+the theme's default spot color rather than guessing a band. Age fading is
+applied uniformly without changing either dimension. An
 **APRS positions** checkbox independently shows/hides packets; **CQ only**
 filters both APRS and grid spots, so non-CQ APRS markers disappear while
 CQ filtering is enabled. Only the newest
