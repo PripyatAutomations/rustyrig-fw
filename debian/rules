@@ -105,6 +105,8 @@ ifeq ($(RR_BUILD_CLIENT),yes)
 endif
 override_dh_auto_install: $(OPTIONAL_INSTALL_TARGETS)
 	install -Dm755 packaging/admin-permissions.sh debian/rustyrig-common/usr/lib/rustyrig/admin-permissions
+	install -Dm755 packaging/mapdata-fetch.sh debian/rustyrig-common/usr/lib/rustyrig/mapdata-fetch
+	install -Dm644 tools/mapdata-import.py debian/rustyrig-common/usr/lib/rustyrig/mapdata-import
 ifeq ($(RR_BUILD_SERVER),yes)
 	install -Dm755 packaging/seed-remote-admin.py debian/rustyrig-server/usr/lib/rustyrig/seed-remote-admin
 	install -Dm755 packaging/configure-site.py debian/rustyrig-server/usr/lib/rustyrig/configure-site
