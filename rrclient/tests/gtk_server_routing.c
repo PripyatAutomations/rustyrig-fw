@@ -29,6 +29,7 @@ gboolean rr_gtk_graph_hit(const rr_gtk_graph_node_t *nodes,guint count,
       const rr_gtk_graph_node_t *node=&nodes[n-1];
       for(guint p=0;p<node->port_count;p++) {
          const rr_gtk_graph_port_t *port=&node->ports[p];
+         if(port->disabled) { continue; }
          if(hypot(node->x+port->x-x,node->y+port->y-y)<=radius) {
             *hit=(rr_gtk_graph_hit_t){.node=n-1,.port=p,.on_port=TRUE};
             return TRUE;
