@@ -11,6 +11,7 @@
 #include <rrserver/http.bans.h>
 #include <rrserver/receiver.directory.h>
 #include <rrserver/receiver.openwebrx.h>
+#include <rrserver/receiver.spyserver.h>
 #include <rrserver/link.h>
 #include <librustyaxe/reactor.glib.h>
 #include <rrserver/mesh.native.listener.h>
@@ -1004,6 +1005,11 @@ int main(int argc, char **argv) {
       Log(LOG_WARN, "receiver.directory", "Server receiver directory unavailable; local SDR control continues");
    }
 
+   if (!rrserver_receiver_spyserver_init()) {
+      Log(LOG_WARN,"receiver.spyserver",
+         "SpyServer directory cache unavailable; other SDRs continue");
+   }
+
    if (!rrserver_receiver_openwebrx_init()) {
       Log(LOG_WARN,"receiver.openwebrx",
           "Server OpenWebRX catalog unavailable; Kiwi and radio operation continue");
@@ -1192,6 +1198,7 @@ int main(int argc, char **argv) {
    }
    host_cleanup();
 
+   rrserver_receiver_spyserver_shutdown();
    rrserver_receiver_openwebrx_shutdown();
    rrserver_receiver_directory_shutdown();
 #ifdef USE_MONGOOSE
