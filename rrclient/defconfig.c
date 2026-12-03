@@ -383,6 +383,54 @@ defconfig_t defcfg[] = {
       "theme", "Stock", "Selected named theme (Stock uses built-in defaults)"
    },
    {
+      "theme.map.light.water", "", "Map light palette: Ocean / background (#RRGGBB; blank uses GTK theme)"
+   },
+   {
+      "theme.map.light.land", "", "Map light palette: Land (#RRGGBB; blank uses GTK theme)"
+   },
+   {
+      "theme.map.light.border", "", "Map light palette: Coastlines and borders (#RRGGBB; blank uses GTK theme)"
+   },
+   {
+      "theme.map.light.text", "", "Map light palette: Country and place labels (#RRGGBB; blank uses GTK theme)"
+   },
+   {
+      "theme.map.light.grid", "", "Map light palette: Grid lines (#RRGGBB; blank uses GTK theme)"
+   },
+   {
+      "theme.map.light.grid_text", "", "Map light palette: Maidenhead labels (#RRGGBB; blank uses GTK theme)"
+   },
+   {
+      "theme.map.light.aprs", "", "Map light palette: APRS markers (#RRGGBB; blank uses GTK theme)"
+   },
+   {
+      "theme.map.light.spot", "", "Map light palette: Decoded station markers (#RRGGBB; blank uses GTK theme)"
+   },
+   {
+      "theme.map.dark.water", "", "Map dark palette: Ocean / background (#RRGGBB; blank uses GTK theme)"
+   },
+   {
+      "theme.map.dark.land", "", "Map dark palette: Land (#RRGGBB; blank uses GTK theme)"
+   },
+   {
+      "theme.map.dark.border", "", "Map dark palette: Coastlines and borders (#RRGGBB; blank uses GTK theme)"
+   },
+   {
+      "theme.map.dark.text", "", "Map dark palette: Country and place labels (#RRGGBB; blank uses GTK theme)"
+   },
+   {
+      "theme.map.dark.grid", "", "Map dark palette: Grid lines (#RRGGBB; blank uses GTK theme)"
+   },
+   {
+      "theme.map.dark.grid_text", "", "Map dark palette: Maidenhead labels (#RRGGBB; blank uses GTK theme)"
+   },
+   {
+      "theme.map.dark.aprs", "", "Map dark palette: APRS markers (#RRGGBB; blank uses GTK theme)"
+   },
+   {
+      "theme.map.dark.spot", "", "Map dark palette: Decoded station markers (#RRGGBB; blank uses GTK theme)"
+   },
+   {
       "theme.completion", "\00310", "mIRC color prefix for tab-completion candidates"
    },
    {
