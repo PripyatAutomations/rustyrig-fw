@@ -874,21 +874,20 @@ static void publish_snapshot(void) {
       0
    };
    size_t n = audio_rx_streams(streams, G_N_ELEMENTS(streams));
-   snapshot->sources = MIN(n, G_N_ELEMENTS(streams));
-
-   for (unsigned i = 0 ; i < snapshot->sources ; i++) {
-      g_strlcpy(snapshot->source_id[i], streams[i].id, sizeof(snapshot->source_id[i]));
-   }
-   /* File playback is a stable core source, distinct from all network RX
-    * inventories. Include both stereo downmix and individual channels so
-    * a single-channel WAV or phase-inverted recording can be tested. */
+   /* Stable file playback sources must not be pushed out of a full
+    * network receiver inventory: they exist even before Play is pressed. */
+   snapshot->sources=0;
    const char *playback_sources[]={
       "recording.playback","recording.playback.L","recording.playback.R"
    };
-   for(size_t i=0;i<G_N_ELEMENTS(playback_sources) &&
-       snapshot->sources<G_N_ELEMENTS(snapshot->source_id);i++) {
+   for(size_t i=0;i<G_N_ELEMENTS(playback_sources);i++) {
       g_strlcpy(snapshot->source_id[snapshot->sources++],
          playback_sources[i],sizeof(snapshot->source_id[0]));
+   }
+   for(size_t i=0;i<MIN(n,G_N_ELEMENTS(streams)) &&
+       snapshot->sources<G_N_ELEMENTS(snapshot->source_id);i++) {
+      g_strlcpy(snapshot->source_id[snapshot->sources++],
+         streams[i].id,sizeof(snapshot->source_id[0]));
    }
    /* Standalone USB-slicer PCM sources are not network media streams.
     * Offer them in the same modem source chooser as the receiver streams. */
