@@ -142,8 +142,8 @@ Note: these scripts are manual package builders; they are not yet wired into
 
 ## Decoder spots and grid precision
 
-The map listens to the existing `RR_LOCAL_MODEM_DECODE` event, including
-subscribed remote decoders. It records a spot **only when** a Maidenhead locator
+The map listens to `RR_LOCAL_MODEM_DECODE`, including subscribed remote
+decoders. Non-APRS decodes record a spot **only when** a Maidenhead locator
 is explicitly present alongside a plausible callsign in the decoded message.
 It uses the *center of that locator's bounding box*, not a purported precise
 operator location; callsign registration alone never guesses a position.
@@ -169,16 +169,41 @@ fade in opacity (12-hour exponential time constant, minimum 13% opacity);
 fading refreshes each minute while the map is open. Stored spot timestamps
 are never rewritten to implement fading.
 
-### Retention TODO (required before encouraging all-decode logging)
+### APRS packet fixes and decoder layers
 
-- **TODO(map-GC):** configurable age-based pruning and database size quota for
-  `spots` and `raw_decodes`, with safer defaults for full-decode logging
-- Periodic SQLite WAL checkpoint, incremental vacuum, and background pruning
-  without stalling audio/GUI threads
-- Operator controls to delete spot history, delete raw history, inspect sizes,
-  and disable/clear full-decode logging
+The existing APRS/Dire Wolf modem decode events now feed this same offline
+map. AX.25 lines containing supported APRS position reports are decoded into
+**reported coordinates** (plain `DDMM.hhN/DDDMM.hhW` or compressed base-91)
+and stored in `spots.sqlite3` with `mode=aprs` and an empty `grid`.
+Non-position traffic and malformed/ambiguous coordinates are not plotted.
+This is a coordinate transmitted by a station, not an independently verified
+GPS location. The map never guesses a location from a callsign or network
+address.
 
-**Do not enable long-running full-decode logging without a quota yet.**
+Blue square markers represent APRS packet positions; red circular markers
+remain approximate Maidenhead centers from other modem decodes. An
+**APRS positions** checkbox independently shows/hides packets; **CQ only**
+filters the usual grid spots but never hides APRS positions. Only the newest
+visible position per APRS callsign is rendered, while the database retains
+bounded location history. Right-click a marker to inspect its reported
+location or grid precision, original message, mode, timestamp and frequency.
+Callsign labels remain hidden until 2× zoom to avoid global clutter.
+
+### Map history retention
+
+Both `spots` and opt-in `raw_decodes` are bounded by **age and row count**,
+rather than running unbounded. Initial defaults are 90 days / 50,000 rows for
+located spots, and 14 days / 25,000 rows for raw decodes. The map's
+**History…** dialog can adjust these limits (1–3650 days, 100–500,000
+rows). `Log all decodes` stays disabled until the operator opts in.
+
+Maintenance runs at startup and once per hour using an independent SQLite
+connection on a background thread. It removes stale and oldest-over-quota
+rows and requests a passive WAL checkpoint without blocking the GTK main
+loop. The preferences live in `spots.sqlite3` and persist across restarts.
+A row-count bound is not a strict on-disk byte quota: SQLite may retain
+freed pages for reuse. Manual history clearing, a hard database byte budget
+and offline compaction remain possible future improvements.
 
 ### Further integration TODO
 
@@ -189,10 +214,12 @@ are never rewritten to implement fading.
 - Internet fallback must be opt-in and use a provider that explicitly permits
   the intended caching/offline use. The existing view works entirely offline.
 - Geo-index spot queries, viewport clipping/caching for large 50m layers,
-  click/hover details, frequency/mode filtering,
-  geographic label decluttering and exact-grid rectangles.
-- Test the GTK map against both real packaged basemaps, and run end-to-end
-  decoder-to-map tests. No CI or GUI run has yet verified this feature.
+  frequency/mode filters, hover details, exact-grid rectangles,
+  and fully decoded APRS object/item and ambiguity reporting.
+- Test the GTK map against both real packaged basemaps and run end-to-end
+  live-radio decoder-to-map tests. The isolated SQLite/position parsing test
+  and GTK syntax build now run in CI, but no display/server/hardware test is
+  implied by these checks.
 
 ## Tests
 
