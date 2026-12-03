@@ -6,7 +6,7 @@
 void rr_gtk_map_init(void);
 /* One-time station setup; saves callsign/grid locally, including mobile empty grid. */
 void rr_gtk_map_station_setup_prompt(void);
-/* Open the offline map in a dockable floating panel, never a Terminal tab. */
+/* Present the full-size map in the main notebook, not in a floating window. */
 void rr_gtk_map_show(void);
 void rr_gtk_map_shutdown(void);
 #endif
