@@ -207,16 +207,10 @@ static void draw_countries(MapView *v,cairo_t *cr,int w,int h,int index) {
    }
    sqlite3_finalize(q);
 }
-static gboolean draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
-   (void)unused;
-   MapView *v=&map_view;
-   int w=gtk_widget_get_allocated_width(widget),h=gtk_widget_get_allocated_height(widget);
-   if(v->center_pending && w>1 && h>1) {
-      v->pan_x=-v->center_lon/360.*w*v->zoom;
-      v->pan_y=v->center_lat/180.*h*v->zoom;
-      v->center_pending=FALSE;
-   }
-   cairo_set_source_rgb(cr,.85,.91,.96);cairo_paint(cr);
+/* All geometry is rendered in the same continuous longitude coordinate.
+ * The caller paints adjacent 360-degree copies when the viewport straddles
+ * the antimeridian; data and marker coordinates remain canonical. */
+static void draw_world(MapView *v,cairo_t *cr,int w,int h) {
    draw_layer(v,cr,w,h,0,"land");
    draw_layer(v,cr,w,h,1,"land");
    if(v->grid) {
@@ -398,6 +392,38 @@ static gboolean draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
       sqlite3_finalize(q);
       g_hash_table_destroy(aprs_seen);
    }
+}
+/* Normalize translation instead of allowing indefinite horizontal drift.
+ * At zoom >= 1 a single world is at least one viewport wide; at most
+ * two adjacent copies can be visible at any instant. */
+static gboolean draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
+   (void)unused;
+   MapView *v=&map_view;
+   int w=gtk_widget_get_allocated_width(widget);
+   int h=gtk_widget_get_allocated_height(widget);
+   if(w<=0 || h<=0)return FALSE;
+   const double period=w*v->zoom;
+   if(v->center_pending) {
+      v->pan_x=-v->center_lon/360.*period;
+      v->pan_y=v->center_lat/180.*h*v->zoom;
+      v->center_pending=FALSE;
+   }
+   if(period>0.)v->pan_x=remainder(v->pan_x,period);
+   cairo_set_source_rgb(cr,.85,.91,.96);
+   cairo_paint(cr);
+   cairo_save(cr);
+   cairo_rectangle(cr,0,0,w,h);
+   cairo_clip(cr);
+   /* Do not render the many offscreen tiles at large zoom levels. */
+   for(int offset=-1;offset<=1;offset++) {
+      double origin=(1.-v->zoom)*w/2.+v->pan_x+offset*period;
+      if(origin>=w || origin+period<=0)continue;
+      cairo_save(cr);
+      cairo_translate(cr,offset*period,0.);
+      draw_world(v,cr,w,h);
+      cairo_restore(cr);
+   }
+   cairo_restore(cr);
    return FALSE;
 }
 /* Garbage-collection uses its own SQLite connection. Decoder inserts and
@@ -469,6 +495,9 @@ static gboolean motion(GtkWidget *widget,GdkEventMotion *event,gpointer unused) 
    (void)unused;
    if(!map_view.dragging)return FALSE;
    map_view.pan_x+=event->x-map_view.drag_x;
+   int width=gtk_widget_get_allocated_width(widget);
+   if(width>0 && map_view.zoom>0.)
+      map_view.pan_x=remainder(map_view.pan_x,width*map_view.zoom);
    map_view.pan_y+=event->y-map_view.drag_y;
    map_view.drag_x=event->x;map_view.drag_y=event->y;
    gtk_widget_queue_draw(widget);return TRUE;
@@ -511,7 +540,10 @@ static gboolean map_spot_details(GtkWidget *widget,GdkEventButton *event,
       double lon=sqlite3_column_double(q,3);
       double x,y;
       project(&map_view,lon,lat,w,h,&x,&y);
+      /* Choose the nearest periodic copy, matching the rendered map. */
+      double period=w*map_view.zoom;
       double dx=x-event->x,dy=y-event->y;
+      if(period>0.)dx=remainder(dx,period);
       double dist=dx*dx+dy*dy;
       if(dist>=nearest)continue;
       nearest=dist;
