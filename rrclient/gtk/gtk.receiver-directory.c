@@ -1243,7 +1243,9 @@ static void populate(void) {
          continue;
       }
       const char *country=r->country && *r->country?r->country:"Unknown";
-      if(!*r->country || !g_ascii_strcasecmp(r->country,"Unknown")) {
+      if(!r->country || !*r->country ||
+         !g_ascii_strcasecmp(r->country,"Unknown") ||
+         !g_ascii_strcasecmp(r->country,"Not published")) {
          const char *geo=directory_geo_country(r->grid);
          if(geo && *geo)country=geo;
       }
