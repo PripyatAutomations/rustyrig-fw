@@ -20,6 +20,7 @@ typedef struct {
    GtkWidget *page,*canvas;
    gboolean initialized;
    rr_map_store_t store;
+   char dataset_issue[2][256];
    sqlite3 *data[2];
    gboolean enabled[2],grid,cq_only,aprs_positions,aprs_trails;
    guint aging_tick,locator_tick,retention_tick;
@@ -764,6 +765,8 @@ static void open_dataset(MapView *v,unsigned i) {
    if(!dir || !*dir)dir="/usr/share/rustyrig/maps";
    gchar *path=g_strdup_printf("%s/%um.sqlite3",dir,i?50u:110u);
    if(sqlite3_open_v2(path,&v->data[i],SQLITE_OPEN_READONLY,NULL)!=SQLITE_OK) {
+      g_snprintf(v->dataset_issue[i],sizeof(v->dataset_issue[i]),
+         "%um Natural Earth map data not installed: %s",i?50u:110u,path);
       if(v->data[i])sqlite3_close(v->data[i]);
       v->data[i]=NULL;
    } else {
@@ -771,9 +774,16 @@ static void open_dataset(MapView *v,unsigned i) {
       char *error=NULL;
       int rc=sqlite3_load_extension(v->data[i],"mod_spatialite",NULL,&error);
       sqlite3_enable_load_extension(v->data[i],0);
+      if(rc!=SQLITE_OK) {
+         g_snprintf(v->dataset_issue[i],sizeof(v->dataset_issue[i]),
+            "%um map data exists but SpatiaLite could not load (%s)",
+            i?50u:110u,error?error:sqlite3_errmsg(v->data[i]));
+         sqlite3_close(v->data[i]);v->data[i]=NULL;
+      }
       sqlite3_free(error);
-      if(rc!=SQLITE_OK) {sqlite3_close(v->data[i]);v->data[i]=NULL;}
    }
+   if(v->dataset_issue[i][0])
+      g_message("map: %s",v->dataset_issue[i]);
    g_free(path);
 }
 void rr_gtk_map_init(void) {
@@ -866,6 +876,21 @@ void rr_gtk_map_show(void) {
       v->canvas=NULL;
    }
    v->page=gtk_box_new(GTK_ORIENTATION_VERTICAL,2);
+   /* Geometry is deliberately optional, but a silent graticule-only view
+    * looks broken. Explain how to install the missing offline basemap. */
+   if(!v->data[0] && !v->data[1]) {
+      GtkWidget *notice=gtk_label_new(
+         "No offline map dataset is available; only the Maidenhead grid and "
+         "decoded spots can be drawn. Install Natural Earth maps with "
+         "'sudo dpkg-reconfigure rustyrig-common' or "
+         "'sudo /usr/lib/rustyrig/mapdata-fetch 110 50', then restart rrclient.");
+      gtk_label_set_line_wrap(GTK_LABEL(notice),TRUE);
+      gtk_label_set_xalign(GTK_LABEL(notice),0);
+      gtk_widget_set_tooltip_text(notice,
+         v->dataset_issue[0][0]?v->dataset_issue[0]:
+         "Install one or both optional Natural Earth map datasets.");
+      gtk_box_pack_start(GTK_BOX(v->page),notice,FALSE,FALSE,4);
+   }
    g_object_set_data(G_OBJECT(v->page),"rr-tab-hidden",GINT_TO_POINTER(1));
    g_object_set_data(G_OBJECT(v->page),"rr-main-zoom",GINT_TO_POINTER(1));
    g_signal_connect(v->page,"destroy",G_CALLBACK(map_page_destroyed),NULL);
