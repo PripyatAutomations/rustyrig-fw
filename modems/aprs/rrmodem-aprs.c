@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* APRS/AX.25 receive-only bridge to the external Dire Wolf TNC.
- * FD 4: RustyRig mono 16 kHz S16LE RX PCM (never TX).
+ * FD 4: mono S16LE RX PCM: 16 kHz at 300/1200 baud, native
+ *       44.1/48 kHz at 9600 baud. Never a transmit endpoint.
  * FD 1: bounded decoded text events from Dire Wolf stdout.
  * The modem remains a separate process and never owns a rig PTT lease.
  * 9600 requires a genuine high-rate PCM tap, not invented upsampled data. */
