@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // See doc/LICENSE for the full GNU General Public License version 2 text.
 #include <rrclient/connection.state.h>
+#include "gtk.toolbar-icons.h"
 #include "gtk.tree-style.h"
 // Resource manager presentation. State and actions belong to the common client.
 // Part of rustyrig-fw; MIT license without mongoose, GPL when built with it.
@@ -1315,7 +1316,7 @@ static void resource_create(void) {
    GtkWidget *types = gtk_menu_button_new();
    gtk_button_set_label(GTK_BUTTON(types), "Types");
    gtk_menu_button_set_direction(GTK_MENU_BUTTON(types), GTK_ARROW_DOWN);
-   GtkWidget *arrow = gtk_image_new_from_icon_name("pan-down-symbolic", GTK_ICON_SIZE_BUTTON);
+   GtkWidget *arrow = rr_icon_new("chevron-down");
    gtk_button_set_image(GTK_BUTTON(types), arrow);
    gtk_button_set_image_position(GTK_BUTTON(types), GTK_POS_RIGHT);
    gtk_button_set_always_show_image(GTK_BUTTON(types), TRUE);
