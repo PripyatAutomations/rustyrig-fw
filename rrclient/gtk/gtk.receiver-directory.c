@@ -1175,6 +1175,7 @@ static GtkWidget *directory_source_menu(void) {
    const struct { const char *label; guint flag; } sources[]={
       {"KiwiSDR",RR_SDR_SOURCE_KIWI},
       {"OpenWebRX / OpenWebRX+",RR_SDR_SOURCE_OPENWEBRX},
+      {"SpyServer",RR_SDR_SOURCE_SPYSERVER},
       {"Manual / Local",RR_SDR_SOURCE_MANUAL},
       {"Cluster",RR_SDR_SOURCE_CLUSTER},
       {"Other providers",RR_SDR_SOURCE_OTHER}
