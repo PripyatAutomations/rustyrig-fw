@@ -23,6 +23,7 @@
 #include <librrprotocol/ws.serial.h>
 #include <librrprotocol/objects.h>
 #include <rrserver/serial.h>
+#include "audio.routing.h"
 #include <rrserver/connection.state.h>
 #include <rrserver/discovery.h>
 #include <rrserver/gps.h>
@@ -186,11 +187,13 @@ void rrserver_serial_rx_pcm_hq(struct rr_server_rig *radio,
    if(!radio || !samples || !len || (len&1u) || !rig.rigs ||
       (sample_rate_hz!=44100 && sample_rate_hz!=48000)) { return; }
    const char *alias=rr_rig_registry_alias(rig.rigs,radio);
-   if(!alias) { return; }
+   const char *rig_id=rr_server_rig_id(radio);
+   if(!alias || !rig_id) { return; }
    for(unsigned i=0;i<count;i++) {
       struct serial_export *p=&exports[i];
       if(strcmp(p->modem_rig,alias) ||
          modem_aprs_hq_rate(p)!=sample_rate_hz ||
+         !rrserver_audio_routing_modem_hq_input(rig_id,p->name) ||
          p->fd<0 || p->worker.rx_pcm_fd<0) { continue; }
       ssize_t n=write(p->worker.rx_pcm_fd,samples,len);
       if(n!=(ssize_t)len) { p->pcm_dropped++; }
