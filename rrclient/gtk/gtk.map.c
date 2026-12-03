@@ -99,6 +99,26 @@ static void map_palette_refresh(GtkWidget *canvas) {
    v->palette.spot=dark?map_rgb(.99,.62,.41):map_rgb(.86,.20,.13);
    v->palette.aprs_text=map_mix(v->palette.aprs,ink,.45);
    v->palette.spot_text=map_mix(v->palette.spot,ink,.55);
+   /* Blank means automatic GTK-derived color. Invalid values are ignored,
+    * without changing the stored preference. Named themes use these same
+    * theme.* config keys, so selecting a theme switches palettes too. */
+   const char *mode=dark?"dark":"light";
+   const struct {const char *name;GdkRGBA *color;} overrides[]={
+      {"water",&v->palette.water},{"land",&v->palette.land},
+      {"border",&v->palette.border},{"text",&v->palette.text},
+      {"grid",&v->palette.grid},{"grid_text",&v->palette.grid_text},
+      {"aprs",&v->palette.aprs},{"spot",&v->palette.spot}
+   };
+   for(unsigned i=0;i<G_N_ELEMENTS(overrides);i++) {
+      char key[64];
+      g_snprintf(key,sizeof(key),"theme.map.%s.%s",mode,overrides[i].name);
+      const char *value=cfg_get(key);
+      GdkRGBA chosen;
+      if(value && *value && gdk_rgba_parse(&chosen,value))
+         *overrides[i].color=chosen;
+   }
+   v->palette.aprs_text=map_mix(v->palette.aprs,ink,.45);
+   v->palette.spot_text=map_mix(v->palette.spot,ink,.55);
 }
 static void map_source(cairo_t *cr,GdkRGBA color,double alpha) {
    cairo_set_source_rgba(cr,color.red,color.green,color.blue,
@@ -108,6 +128,10 @@ static void map_theme_changed(GtkWidget *widget,gpointer unused) {
    (void)unused;
    map_palette_refresh(widget);
    gtk_widget_queue_draw(widget);
+}
+void rr_gtk_map_theme_refresh(void) {
+   if(map_view.canvas && GTK_IS_WIDGET(map_view.canvas))
+      map_theme_changed(map_view.canvas,NULL);
 }
 static void map_settings_changed(GtkSettings *settings,GParamSpec *pspec,
                                  gpointer canvas) {
