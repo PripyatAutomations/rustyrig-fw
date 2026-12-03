@@ -8,6 +8,7 @@
 #include <rrclient/database.h>
 #include <rrclient/vfo.snapshot.h>
 #include <librustyaxe/core.h>
+#include <librustyaxe/json.h>
 #include <librrprotocol/rrprotocol.h>
 #include <librustyaxe/event-bus.h>
 #include <cairo.h>
@@ -18,7 +19,7 @@
 #include <time.h>
 
 typedef struct {
-   GtkWidget *page,*canvas;
+   GtkWidget *page,*canvas,*decodes_view;
    gboolean initialized;
    rr_map_store_t store;
    char dataset_issue[2][256];
@@ -721,34 +722,102 @@ static gboolean valid_call(const char *call) {
    }
    return letter && digit;
 }
+/* All successful text decodes appear in the map's compact recent feed.
+ * Only explicitly located spots get geographical markers. Neither callsign
+ * prefixes nor the receiving rig's grid are a transmitter's position. */
+static void map_decodes_refresh(MapView *v) {
+   if(!v->decodes_view || !v->store.spots)return;
+   sqlite3_stmt *q=NULL;
+   const char *sql=v->cq_only?
+      "SELECT message,engine,received_at,located,snr FROM observations "
+      "WHERE is_cq=1 ORDER BY received_at DESC,id DESC LIMIT 80":
+      "SELECT message,engine,received_at,located,snr FROM observations "
+      "ORDER BY received_at DESC,id DESC LIMIT 80";
+   if(sqlite3_prepare_v2(v->store.spots,sql,-1,&q,NULL)!=SQLITE_OK)return;
+   GString *lines=g_string_new("");
+   int64_t now=(int64_t)time(NULL);
+   unsigned count=0;
+   while(sqlite3_step(q)==SQLITE_ROW) {
+      const char *message=(const char *)sqlite3_column_text(q,0);
+      const char *engine=(const char *)sqlite3_column_text(q,1);
+      int64_t age=MAX((int64_t)0,now-sqlite3_column_int64(q,2))/60;
+      gboolean located=sqlite3_column_int(q,3)!=0;
+      if(sqlite3_column_type(q,4)!=SQLITE_NULL)
+         g_string_append_printf(lines,"%3" G_GINT64_FORMAT "m %+3.0f dB %s%s  %s\\n",
+            age,sqlite3_column_double(q,4),located?"● ":"○ ",
+            engine?engine:"",message?message:"");
+      else
+         g_string_append_printf(lines,"%3" G_GINT64_FORMAT "m   -- dB %s%s  %s\\n",
+            age,located?"● ":"○ ",engine?engine:"",message?message:"");
+      count++;
+   }
+   if(!count)g_string_append(lines,"No matching decodes yet.");
+   GtkTextBuffer *buffer=gtk_text_view_get_buffer(GTK_TEXT_VIEW(v->decodes_view));
+   gtk_text_buffer_set_text(buffer,lines->str,-1);
+   g_string_free(lines,TRUE);
+   sqlite3_finalize(q);
+}
 static void decoded(const rr_event_message_t *event,void *unused) {
    (void)unused;
    if(!event || !event->payload || event->length!=sizeof(rr_local_modem_decode_t))return;
    const rr_local_modem_decode_t *d=event->payload;
-   if(!g_ascii_strcasecmp(d->engine,"sstv")||!g_ascii_strcasecmp(d->engine,"wefax"))return;
-   /* Only explicit grids from the decoded message: never geolocate by
-    * prefix or invent a station's exact location from a callsign. */
+   if(!g_ascii_strcasecmp(d->engine,"sstv") ||
+      !g_ascii_strcasecmp(d->engine,"wefax"))return;
+   int64_t timestamp=(int64_t)time(NULL);
+   char *plain=NULL;
+   double snr=0.;
+   gboolean has_snr=FALSE;
+   if(d->line[0]=='{') {
+      dict *record=json2dict(d->line);
+      if(!record)return;
+      const char *type=dict_get(record,"type","");
+      const char *text=dict_get(record,"text",NULL);
+      if(text && *text && (g_ascii_strcasecmp(d->engine,"ft8") ||
+          !strcmp(type,"ft8.decode")))plain=g_strdup(text);
+      if(dict_get_type(record,"snr")!=VAL_END &&
+         dict_get_type(record,"snr")!=VAL_NULL) {
+         if(dict_get_type(record,"snr")==VAL_STR) {
+            const char *raw=dict_get(record,"snr","");
+            char *tail=NULL;
+            snr=g_ascii_strtod(raw,&tail);
+            has_snr=tail && tail!=raw && !*tail && isfinite(snr);
+         } else {
+            snr=dict_get_double(record,"snr",0.);
+            has_snr=isfinite(snr);
+         }
+      }
+      dict_free(record);
+   } else if(*d->line)plain=g_strdup(d->line);
+   if(!plain || !*plain) {g_free(plain);return;}
+   /* Full worker envelopes remain opt-in; the map feed stores only text. */
    rr_map_decode_add(&map_view.store,d->source,d->engine,d->frequency_hz,
-      d->line,(int64_t)time(NULL));
+      d->line,timestamp);
+   gboolean located=FALSE;
    if(!g_ascii_strcasecmp(d->engine,"aprs")) {
-      if(rr_map_aprs_position_add(&map_view.store,d->source,
-         d->frequency_hz,d->line,(int64_t)time(NULL)) && map_view.canvas)
-         gtk_widget_queue_draw(map_view.canvas);
-      return; /* APRS position parsing is distinct from grid exchanges. */
+      located=rr_map_aprs_position_add(&map_view.store,d->source,
+         d->frequency_hz,plain,timestamp);
+      if(located && has_snr)
+         rr_map_spot_set_latest_snr(&map_view.store,snr);
+   } else {
+      gchar **tokens=g_strsplit_set(plain," \\t\\r\\n",0);
+      for(int i=1;tokens[i];i++) {
+         rr_map_bounds_t bounds;
+         if(strlen(tokens[i])<4 ||
+            !rr_map_grid_bounds(tokens[i],&bounds) ||
+            !valid_call(tokens[i-1]))continue;
+         located=rr_map_spot_add(&map_view.store,d->source,d->engine,
+            tokens[i-1],tokens[i],d->frequency_hz,plain,timestamp);
+         if(located && has_snr)
+            rr_map_spot_set_latest_snr(&map_view.store,snr);
+         break;
+      }
+      g_strfreev(tokens);
    }
-   gchar **tokens=g_strsplit_set(d->line," \t\r\n",0);
-   for(int i=1;tokens[i];i++) {
-      rr_map_bounds_t bounds;
-      /* Two-letter fields are too coarse and often resemble ordinary words. */
-      if(strlen(tokens[i])<4 ||
-         !rr_map_grid_bounds(tokens[i],&bounds) ||
-         !valid_call(tokens[i-1]))continue;
-      if(rr_map_spot_add(&map_view.store,d->source,d->engine,
-           tokens[i-1],tokens[i],d->frequency_hz,d->line,(int64_t)time(NULL)) &&
-         map_view.canvas)gtk_widget_queue_draw(map_view.canvas);
-      break;
-   }
-   g_strfreev(tokens);
+   rr_map_observation_add(&map_view.store,d->source,d->engine,
+      d->frequency_hz,plain,timestamp,located,has_snr?&snr:NULL);
+   g_free(plain);
+   map_decodes_refresh(&map_view);
+   if(map_view.canvas)gtk_widget_queue_draw(map_view.canvas);
 }
 
 /* The Maidenhead center is an approximate station location, not an exact fix.
