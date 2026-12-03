@@ -19,4 +19,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check packaging rules against actual make recipe
-        run: bash packaging/tests/test_callsign_config_ownership.sh
+        run: bash -x packaging/tests/test_callsign_config_ownership.sh
