@@ -92,6 +92,14 @@ int main(int argc, char **argv) {
    assert(list && list->len == 6);
    receiver_directory_entry_t *first = g_ptr_array_index(list, 0);
    assert(receiver_directory_entry_accessible(first));
+   assert(receiver_directory_entry_can_retry(first));
+   /* Explicit operator retries must not be blocked by stale availability,
+    * while published API opt-outs and flagged listings remain protected. */
+   assert(receiver_directory_entry_can_retry(g_ptr_array_index(list,3)));
+   assert(!receiver_directory_entry_can_retry(g_ptr_array_index(list,1)));
+   assert(!receiver_directory_entry_can_retry(g_ptr_array_index(list,2)));
+   assert(!receiver_directory_entry_can_retry(g_ptr_array_index(list,4)));
+   assert(!receiver_directory_entry_can_retry(g_ptr_array_index(list,5)));
    assert(first->low_hz == 10000 && first->high_hz == 30000000);
    assert(!strcmp(first->contact, "sysop@example.invalid"));
    char *config = receiver_directory_bridge_config(first);
@@ -131,6 +139,7 @@ int main(int argc, char **argv) {
    assert(receiver_directory_find_url("http://allowed.invalid:8073/") != NULL);
    assert(receiver_directory_set_state("http://allowed.invalid:8073/", "unreachable", "Connection failed (user report)"));
    assert(!receiver_directory_entry_accessible(receiver_directory_receiver(0)));
+   assert(receiver_directory_entry_can_retry(receiver_directory_receiver(0)));
    assert(!receiver_directory_set_state("http://allowed.invalid:8073/", "bogus", ""));
    assert(receiver_directory_set_favorite("http://allowed.invalid:8073/", true));
    assert(receiver_directory_find_url("http://allowed.invalid:8073/")->favorite);
@@ -142,6 +151,7 @@ int main(int argc, char **argv) {
    /* Local receiver-state timestamps use wall-clock time, not the synthetic\n    * catalog scheduler clock used by this fixture. */\n   assert(labs((long)(receiver_directory_receiver(0)->state_updated - time(NULL))) <= 5);
    assert(receiver_directory_set_state("http://allowed.invalid:8073/", "restricted", "Operator restriction"));
    assert(!receiver_directory_entry_accessible(receiver_directory_receiver(0)));
+   assert(!receiver_directory_entry_can_retry(receiver_directory_receiver(0)));
    assert(receiver_directory_set_state("http://allowed.invalid:8073/", "unknown", "Cleared"));
    assert(receiver_directory_entry_accessible(receiver_directory_receiver(0)));
    assert(!receiver_directory_import("/nonexistent/receiver-directory.json"));
