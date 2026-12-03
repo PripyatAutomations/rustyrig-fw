@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory() as tmp:
                    PCM_FILE=str(path / ("audio-" + baud + "-" + rate)),
                    PATH=str(path) + os.pathsep + os.environ.get("PATH", ""))
         proc = subprocess.Popen([worker, baud, rate] if baud=="9600" else [worker, baud], env=env,
-                                pass_fds=(read_fd,), preexec_fn=bind_fd4,
+                                close_fds=False, preexec_fn=bind_fd4,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         os.close(read_fd)
         try:
