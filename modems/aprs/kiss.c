@@ -75,7 +75,8 @@ static bool ax25_address(const uint8_t *p,char *dst,size_t cap) {
    if(!count)return false;
    call[count]=0;
    unsigned ssid=(unsigned)(p[6]>>1)&0x0fu;
-   int n=snprintf(dst,cap,ssid?"%s-%u":"%s",call,ssid);
+   int n=ssid?snprintf(dst,cap,"%s-%u",call,ssid):
+              snprintf(dst,cap,"%s",call);
    return n>0 && (size_t)n<cap;
 }
 bool rr_aprs_ax25_ui_text(const uint8_t *frame,size_t len,
