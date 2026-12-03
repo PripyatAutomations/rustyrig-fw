@@ -1361,7 +1361,6 @@ static gboolean audio_modem_hq_link_edit(guint modem_index,
    const rr_server_audio_modem_view_t *worker=
       g_ptr_array_index(audio_modems,modem_index);
    if(worker->is_sdr || !worker->modem_hq_rate) { return FALSE; }
-   const unsigned count_before=audio_document->modem_count;
    rr_audio_route_modem_t *row=rr_audio_route_document_modem(
       audio_document,worker->rig_uuid,worker->name,true);
    if(!row) { return FALSE; }
@@ -1372,7 +1371,6 @@ static gboolean audio_modem_hq_link_edit(guint modem_index,
       gtk_label_set_text(GTK_LABEL(audio_status),
          "APRS9600 HQ input cable staged; Apply Routing to activate.");
    }
-   (void)count_before;
    return TRUE;
 }
 static gboolean audio_link_on(const rr_audio_route_state_t *r,
@@ -2819,6 +2817,7 @@ static void audio_modem_menu_inherit(GtkMenuItem *item,gpointer unused) {
          if(entry->placed) {
             /* Reset PCM links without discarding a saved block position. */
             entry->inherit_routing=true;
+            entry->hq_input=true;
          } else {
             const unsigned remaining=audio_document->modem_count-i-1;
             if(remaining) {
