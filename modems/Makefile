@@ -38,7 +38,7 @@ SSTV_SOURCES := $(addprefix $(SSTV_SRC)/src/,$(addsuffix .c,$(SSTV_COMMON)))
 PSK_TESTS := $(addprefix $(BUILD_DIR)/tests/psk-,$(strip varicode tx loopback snr modes))
 
 .PHONY: all test test-snr ft8-snr test-ft8 test-sstv test-wefax install clean fetch
-all: fetch rrmodem-psk rrmodem-olivia rrmodem-ft8 rrmodem-wefax $(SSTV_TARGET)
+all: fetch rrmodem-psk rrmodem-olivia rrmodem-ft8 rrmodem-wefax rrmodem-aprs $(SSTV_TARGET)
 # Fetch once, before any parallel compile. CMake is not used by this build.
 # Preserve existing files and user modifications; restore only *missing*
 # files when the checkout's own HEAD tracks them.
@@ -133,6 +133,12 @@ rrmodem-ft8:
 rrmodem-wefax: wefax/rrmodem-wefax.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
 
+rrmodem-aprs: aprs/rrmodem-aprs.c
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
+
+test-aprs: rrmodem-aprs
+	@python3 tests/aprs_worker.py ./rrmodem-aprs
+
 test-wefax: rrmodem-wefax
 	@python3 tests/wefax_lines.py ./rrmodem-wefax
 
@@ -164,6 +170,7 @@ test: all $(PSK_TESTS)
 	@./rrmodem-psk BPSK31 1500 4</dev/null >/dev/null
 	@./rrmodem-olivia 8 500 4</dev/null >/dev/null
 	@python3 tests/wefax_lines.py ./rrmodem-wefax
+	@python3 tests/aprs_worker.py ./rrmodem-aprs
 ifneq ($(SSTV_TARGET),)
 	@./rrmodem-sstv 4</dev/null >/dev/null
 endif
@@ -192,11 +199,11 @@ ft8-snr:
 install: all
 	install -d "$(DESTDIR)$(MODEMDIR)"
 	install -m 0755 rrmodem-psk rrmodem-olivia ft8/rrmodem-ft8 "$(DESTDIR)$(MODEMDIR)/"
-	install -m 0755 rrmodem-wefax "$(DESTDIR)$(MODEMDIR)/"
+	install -m 0755 rrmodem-wefax rrmodem-aprs "$(DESTDIR)$(MODEMDIR)/"
 ifneq ($(SSTV_TARGET),)
 	install -m 0755 rrmodem-sstv "$(DESTDIR)$(MODEMDIR)/"
 endif
 
 clean:
-	rm -rf "$(BUILD_DIR)" rrmodem-psk rrmodem-olivia rrmodem-sstv rrmodem-wefax
+	rm -rf "$(BUILD_DIR)" rrmodem-psk rrmodem-olivia rrmodem-sstv rrmodem-wefax rrmodem-aprs
 	$(MAKE) -C ft8 clean
