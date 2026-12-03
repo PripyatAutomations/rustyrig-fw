@@ -11,7 +11,8 @@ import sqlite3
 import subprocess
 import sys
 
-LAYERS = {"land": "land", "countries": "admin_0_countries", "places": "populated_places"}
+LAYERS = {"land": "land", "countries": "admin_0_countries",
+          "places": "populated_places", "admin1": "admin_1_states_provinces"}
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
@@ -20,8 +21,9 @@ def main():
     p.add_argument("--land", type=Path)
     p.add_argument("--countries", type=Path)
     p.add_argument("--places", type=Path)
+    p.add_argument("--admin1", type=Path, help="Natural Earth admin-1 state/province polygons")
     args = p.parse_args()
-    if not any((args.land, args.countries, args.places)):
+    if not any((args.land, args.countries, args.places, args.admin1)):
         p.error("provide at least one local Natural Earth file")
     args.output.parent.mkdir(parents=True, exist_ok=True)
     if args.output.exists():
