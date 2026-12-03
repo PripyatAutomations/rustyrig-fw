@@ -56,13 +56,14 @@ typedef struct bridge_instance {
    char driver[32];
    char stream[64], resampler[64];
    unsigned slot;
-   bool online, pcm_started, ever_online;
+   bool online, pcm_started, ever_online, audio_ready;
    bool approximate_location;
    int32_t latitude_e7, longitude_e7;
    char location_grid[11];
    gint64 gps_last_emit;
    unsigned rate;
-   gint64 resampler_retry_at;
+   gint64 resampler_retry_at, audio_retry_at, iq_report_at;
+   uint64_t iq_pcm_frames, iq_audio_failures;
    uint64_t pending, serial, frequency_hz, pending_hz;
    uint64_t traffic_rx, traffic_tx;
    uint64_t rf_rows_received, rf_rows_published;
@@ -1283,6 +1284,7 @@ static void bridge_stop(bridge_instance *b) {
       b->pcm_started = false;
    }
    audio_local_rx_stop(b->stream);
+   b->audio_ready=false;
 
    if (b->config) {
       g_unlink(b->config);
@@ -1434,6 +1436,18 @@ static gboolean poll_local(gpointer unused) {
       return G_SOURCE_REMOVE;
    }
    bridge_diagnostic_drain(b);
+   /* Standalone receivers may connect before audio_init has started the
+    * speaker bus. Retry registration on the core thread without reopening
+    * the SDR, rather than silently discarding every subsequent IQ block. */
+   if(!b->audio_ready && g_get_monotonic_time()>=b->audio_retry_at) {
+      b->audio_ready=audio_local_rx_start(b->stream);
+      b->audio_retry_at=g_get_monotonic_time()+G_USEC_PER_SEC;
+      if(b->audio_ready) {
+         Log(LOG_INFO,"local.bridge.audio",
+            "%s: RX source registered on the 16 kHz playback bus",
+            b->stream);
+      }
+   }
 
    for (unsigned n = 0 ; n < 16 ; n++) {
       rrp_bridge_ipc_message_t m;
@@ -1641,11 +1655,27 @@ static gboolean poll_local(gpointer unused) {
          &frame,pcm,RRP_BRIDGE_IQ_SAMPLES);
       if(frames) {
          b->rate=16000;
-         audio_local_rx_push(b->stream,pcm,frames);
+         if(b->audio_ready && audio_local_rx_push(b->stream,pcm,frames)) {
+            b->iq_pcm_frames+=frames;
+         } else {
+            b->iq_audio_failures++;
+         }
       }
       b->iq_frames++;
    }
 
+   if(b->iq_frames &&
+      (!b->iq_report_at || g_get_monotonic_time()-b->iq_report_at>=
+         10*G_USEC_PER_SEC)) {
+      b->iq_report_at=g_get_monotonic_time();
+      Log(LOG_INFO,"local.bridge.audio",
+         "%s: IQ packets=%" G_GUINT64_FORMAT
+         " decoded PCM=%" G_GUINT64_FORMAT
+         " frames rejected=%" G_GUINT64_FORMAT
+         " speaker-queue failures=%" G_GUINT64_FORMAT,
+         b->stream,b->iq_frames,b->iq_pcm_frames,b->iq_bad,
+         b->iq_audio_failures);
+   }
    local_bridge_gps_tick(b);
 
    /* Consume a bounded number of RF rows per tick; old rows are discarded by the seqpacket sender when the UI falls behind. */
@@ -1965,7 +1995,12 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    }
    bridge_publish_ui();
    b->config = config;
-   audio_local_rx_start(b->stream);
+   b->audio_ready=audio_local_rx_start(b->stream);
+   if(!b->audio_ready) {
+      Log(LOG_WARN,"local.bridge.audio",
+         "%s: 16 kHz RX mixer not ready; retrying registration as audio starts",
+         b->stream);
+   }
    GSource *watch = g_child_watch_source_new(pid);
    g_source_set_callback(watch, (GSourceFunc) local_child_exited, b, NULL);
    g_source_attach(watch, rrclient_core_context());
