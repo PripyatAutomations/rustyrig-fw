@@ -19,6 +19,7 @@
 #include <librustyaxe/core.h>
 #include <librrprotocol/rrprotocol.h>
 #include <rrclient/connman.h>
+#include <rrclient/receiver.failover.h>
 #include <rrclient/database.h>
 #include <rrclient/gtk/gtk.core.h>
 #include <rrclient/ui.h>
@@ -95,6 +96,92 @@ static gboolean picker_is_network(GtkTreeModel *model, GtkTreeIter *iter) {
    return group;
 }
 
+/* Group connection attempts are sequential and never open several
+ * unauthenticated sockets at once. A good connection is state=1, not an
+ * initiated TCP handshake; failed attempts are cancelled before retry. */
+static rr_failover_plan_t *picker_attempts;
+static char *picker_attempt_name;
+static gint64 picker_attempt_since;
+static guint picker_attempt_timer;
+static void picker_attempt_reset(void) {
+   if(picker_attempt_timer) {
+      g_source_remove(picker_attempt_timer);
+      picker_attempt_timer=0;
+   }
+   rr_failover_plan_free(picker_attempts);picker_attempts=NULL;
+   g_clear_pointer(&picker_attempt_name,g_free);
+   picker_attempt_since=0;
+}
+static gboolean picker_attempt_tick(gpointer unused) {
+   (void)unused;
+   if(!picker_attempts) {
+      picker_attempt_timer=0;return G_SOURCE_REMOVE;
+   }
+   if(picker_attempt_name) {
+      int state=rrclient_connection_state(picker_attempt_name);
+      if(state==1) {
+         Log(LOG_INFO,"server-picker",
+            "Group failover selected connected/authenticated server %s",
+            picker_attempt_name);
+         rr_failover_plan_free(picker_attempts);picker_attempts=NULL;
+         g_clear_pointer(&picker_attempt_name,g_free);
+         picker_attempt_timer=0;
+         return G_SOURCE_REMOVE;
+      }
+      gint64 elapsed=g_get_monotonic_time()-picker_attempt_since;
+      if(elapsed<18000000 && (state<0 || elapsed<2000000))
+         return G_SOURCE_CONTINUE;
+      if(state<0)disconnect_server(picker_attempt_name);
+      g_clear_pointer(&picker_attempt_name,g_free);
+   }
+   const char *candidate=NULL;
+   while((candidate=rr_failover_plan_next(picker_attempts))) {
+      if(rrclient_connection_state(candidate)==1) {
+         rr_failover_plan_free(picker_attempts);picker_attempts=NULL;
+         picker_attempt_timer=0;
+         return G_SOURCE_REMOVE;
+      }
+      if(rrclient_connection_state(candidate)!=0)continue;
+      picker_attempt_name=g_strdup(candidate);
+      picker_attempt_since=g_get_monotonic_time();
+      connect_server(candidate);
+      return G_SOURCE_CONTINUE;
+   }
+   Log(LOG_WARN,"server-picker","Group connection failed: no server authenticated");
+   rr_failover_plan_free(picker_attempts);picker_attempts=NULL;
+   picker_attempt_timer=0;
+   return G_SOURCE_REMOVE;
+}
+static void picker_connect_group_try(GtkMenuItem *item,gpointer data) {
+   GtkWidget *tree=data;
+   GtkTreeModel *model=NULL;GtkTreeIter group,child;
+   if(!gtk_tree_selection_get_selected(
+       gtk_tree_view_get_selection(GTK_TREE_VIEW(tree)),&model,&group) ||
+      !picker_is_network(model,&group))return;
+   picker_attempt_reset();
+   picker_attempts=rr_failover_plan_new();
+   gboolean has_child=gtk_tree_model_iter_children(model,&child,&group);
+   for(;has_child;has_child=gtk_tree_model_iter_next(model,&child)) {
+      char *name=NULL;
+      gtk_tree_model_get(model,&child,0,&name,-1);
+      if(name && *name) {
+         char *key=g_strdup_printf("server:%s.priority",name);
+         const char *priority=cfg_get(key);
+         rr_failover_plan_add(picker_attempts,name,
+            priority && *priority?CLAMP(atoi(priority),-1000,1000):0);
+         g_free(key);
+      }
+      g_free(name);
+   }
+   if(!rr_failover_plan_count(picker_attempts)) {
+      picker_attempt_reset();return;
+   }
+   gboolean random_order=GPOINTER_TO_INT(
+      g_object_get_data(G_OBJECT(item),"random"));
+   rr_failover_plan_start(picker_attempts,random_order);
+   picker_attempt_timer=g_timeout_add(300,picker_attempt_tick,NULL);
+   picker_attempt_tick(NULL);
+}
 static void picker_connect_member(const char *name, void *unused) {
    (void)unused;
 
@@ -346,6 +433,7 @@ static gboolean picker_refresh(gpointer data) {
 
 static void picker_destroy(GtkWidget *tree, gpointer data) {
    (void)data;
+   picker_attempt_reset();
    guint source = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(tree), "rr-refresh-source"));
 
    if (source) {
@@ -563,6 +651,18 @@ static gboolean picker_menu(GtkWidget *tree, GdkEventButton *event, gpointer dat
    gtk_widget_set_sensitive(move, !is_group);
    gtk_widget_set_sensitive(remove, !is_group);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), connect);
+   if(is_group) {
+      GtkWidget *sequential=gtk_menu_item_new_with_label("Connect Sequential");
+      GtkWidget *random=gtk_menu_item_new_with_label("Connect Random");
+      g_object_set_data(G_OBJECT(sequential),"random",GINT_TO_POINTER(0));
+      g_object_set_data(G_OBJECT(random),"random",GINT_TO_POINTER(1));
+      g_signal_connect(sequential,"activate",
+         G_CALLBACK(picker_connect_group_try),tree);
+      g_signal_connect(random,"activate",
+         G_CALLBACK(picker_connect_group_try),tree);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),sequential);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),random);
+   }
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), edit);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), move);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), remove);
