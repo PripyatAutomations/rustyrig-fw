@@ -340,6 +340,7 @@ static void respond(rrconn_t *client, const char *cmd, const char *nonce) {
    }
    dict_add(d, "msg.type", "receiver-directory");
    dict_add(d, "directory.cmd", cmd);
+   dict_add(d, "directory.provider", "kiwi");
 
    if (nonce && *nonce) {
       dict_add(d, "directory.request", nonce);
@@ -368,7 +369,8 @@ static void request_handler(const char *event, const void *data, size_t length, 
    }
    rr_server_io_t *io = (rr_server_io_t *) data;
 
-   if (strcmp(dict_get(io->message, "msg.type", ""), "receiver-directory")) {
+   if (strcmp(dict_get(io->message, "msg.type", ""), "receiver-directory") ||
+       strcmp(dict_get(io->message, "directory.provider", "kiwi"), "kiwi")) {
       return;
    }
    io->handled = true;
@@ -417,6 +419,7 @@ static void request_handler(const char *event, const void *data, size_t length, 
          }
          dict_add(row, "msg.type", "receiver-directory");
          dict_add(row, "directory.cmd", "chunk");
+         dict_add(row, "directory.provider", "kiwi");
          dict_add(row, "directory.request", nonce);
          dict_add(row, "directory.digest", digest);
          dict_add_ullong(row, "directory.generation", generation);
@@ -439,6 +442,7 @@ static void request_handler(const char *event, const void *data, size_t length, 
          if (denied) {
             dict_add(denied,"msg.type","receiver-directory");
             dict_add(denied,"directory.cmd","denied");
+            dict_add(denied,"directory.provider","kiwi");
             dict_add(denied,"directory.request",nonce);
             dict_add(denied,"directory.error",
                      "Owner, admin or kiwi.dir.refresh privilege required");
