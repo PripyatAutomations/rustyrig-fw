@@ -32,6 +32,19 @@ static bool spot_schema_upgrade(sqlite3 *db) {
       if(name && !strcmp(name,"is_cq"))column=true;
    }
    sqlite3_finalize(q);
+   /* Old databases do not carry numeric signal reports. Preserve the
+    * difference between unknown SNR and a measured 0 dB value. */
+   sqlite3_stmt *snr_columns=NULL;
+   bool has_snr=false;
+   if(sqlite3_prepare_v2(db,"PRAGMA table_info(spots)",-1,&snr_columns,NULL)
+      !=SQLITE_OK)return false;
+   while(sqlite3_step(snr_columns)==SQLITE_ROW) {
+      const char *name=(const char *)sqlite3_column_text(snr_columns,1);
+      if(name && !strcmp(name,"snr"))has_snr=true;
+   }
+   sqlite3_finalize(snr_columns);
+   if(!has_snr && !run(db,"ALTER TABLE spots ADD COLUMN snr REAL"))
+      return false;
    if(!column) {
       if(!run(db,"ALTER TABLE spots ADD COLUMN is_cq INTEGER NOT NULL DEFAULT 0"))
          return false;
@@ -635,6 +648,20 @@ bool rr_map_observation_add(rr_map_store_t *store,const char *source,
    sqlite3_bind_int(q,7,located?1:0);
    if(snr && isfinite(*snr))sqlite3_bind_double(q,8,*snr);
    else sqlite3_bind_null(q,8);
+   bool ok=sqlite3_step(q)==SQLITE_DONE;
+   sqlite3_finalize(q);
+   return ok;
+}
+
+/* Called only immediately after a successful located-spot insertion, on
+ * the same GTK-owned connection. NULL means no actual decoder SNR value. */
+bool rr_map_spot_set_latest_snr(rr_map_store_t *store,double snr) {
+   if(!store || !store->spots || !isfinite(snr))return false;
+   sqlite3_stmt *q=NULL;
+   if(sqlite3_prepare_v2(store->spots,
+      "UPDATE spots SET snr=?1 WHERE id=?2",-1,&q,NULL)!=SQLITE_OK)return false;
+   sqlite3_bind_double(q,1,snr);
+   sqlite3_bind_int64(q,2,sqlite3_last_insert_rowid(store->spots));
    bool ok=sqlite3_step(q)==SQLITE_DONE;
    sqlite3_finalize(q);
    return ok;
