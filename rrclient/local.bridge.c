@@ -1375,7 +1375,22 @@ static void local_child_exited(GPid pid, gint status, gpointer user) {
       }
       Log(LOG_WARN, "local.bridge", "Local SDR process %ld terminated: %s", (long)pid, detail);
       ui_print("&local-sdr", "%s: rrbridge terminated (%s)", b->stream, detail);
+      /* A worker that never reached STATE=online generally died before the
+       * first outbound connect (module, ABI, config or exec problem).
+       * Preserve the child diagnostics and notify the directory UI. */
+      bool never_online=!b->ever_online;
+      bridge_diagnostic_drain(b);
+      bridge_diagnostic_emit(b);
       bridge_stop(b);
+      if(never_online) {
+         char notice[384];
+         g_snprintf(notice,sizeof(notice),
+            "SDR worker exited before reaching online state (%s). "
+            "Check Client Log: local.bridge.stdio for module/config/ABI errors.",
+            detail);
+         Log(LOG_WARN,"local.bridge","%s",notice);
+         event_emit("client.receiver-directory.failed",NULL,notice);
+      }
    }
 
    if (b) {
