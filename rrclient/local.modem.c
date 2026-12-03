@@ -14,6 +14,7 @@
 #include <rrclient/objects.h>
 #include <rrclient/local.bridge.h>
 #include <rrclient/local.modem.h>
+#include "../modems/aprs/kiss.h"
 #include <rrclient/sercom.h>
 #include <rrclient/modem.callsign.h>
 #include <rrclient/watch.h>
@@ -39,6 +40,7 @@ typedef struct {
    size_t text_len;
    char line[RR_LOCAL_MODEM_TEXT];
    size_t line_len;
+   rr_aprs_kiss_decoder_t kiss;
 } decoder_t;
 static decoder_t decoders[RR_LOCAL_MODEM_MAX];
 static rr_event_token_t decode_watch_token;
@@ -389,6 +391,30 @@ static void decode_bytes(decoder_t *d, unsigned slot, const char *bytes, size_t 
    }
 }
 
+/* Native KISS data frames also produce text-mode APRS decode
+ * events for the existing map/watchlist. Binary MODEM output is emitted
+ * unchanged below; these conversions do not feed RF transmit paths. */
+typedef struct {decoder_t *decoder;unsigned slot;} aprs_kiss_context_t;
+static void local_aprs_kiss_frame(void *user,uint8_t command,
+                                   const uint8_t *frame,size_t len) {
+   if(command!=0)return;
+   aprs_kiss_context_t *context=user;
+   decoder_t *d=context->decoder;
+   char line[RR_LOCAL_MODEM_TEXT];
+   if(!rr_aprs_ax25_ui_text(frame,len,line,sizeof(line)))return;
+   rr_local_modem_decode_t item={.slot=context->slot};
+   g_strlcpy(item.source,d->source,sizeof(item.source));
+   g_strlcpy(item.engine,"aprs",sizeof(item.engine));
+   g_strlcpy(item.mode,d->option,sizeof(item.mode));
+   item.frequency_hz=decoder_source_frequency(d->source);
+   g_strlcpy(item.line,line,sizeof(item.line));
+   rr_event_message_t event={
+      .name=RR_LOCAL_MODEM_DECODE,.payload=&item,.length=sizeof(item)
+   };
+   event_emit_message(&event);
+   append_text(d,line,strlen(line));
+   append_text(d,"\n",1);
+}
 /* Worker stdin is SOCK_SEQPACKET. DATAHEX stays below the worker's
  * 512-byte command buffer and preserves typed control characters. */
 static bool modem_stream_send(decoder_t *d,const char *cmd,size_t bytes) {
@@ -436,6 +462,11 @@ static gboolean poll_decoders(gpointer unused) {
             d->received += (unsigned)n;
             g_mutex_unlock(&decoder_lock);
             if(!binary_kiss)decode_bytes(d,i+1,bytes,(size_t)n);
+            else {
+               aprs_kiss_context_t context={.decoder=d,.slot=i+1};
+               rr_aprs_kiss_feed(&d->kiss,(const uint8_t *)bytes,(size_t)n,
+                                  local_aprs_kiss_frame,&context);
+            }
             if (!strcmp(d->engine,"psk") || binary_kiss) {
                rr_local_modem_stream_rx_t rx={.slot=i+1,.length=(unsigned)n};
                memcpy(rx.bytes,bytes,(size_t)n);
@@ -753,6 +784,7 @@ static bool start_one(const rr_local_modem_request_t *req) {
    d->value = req->value;
    d->text_len = 0;
    d->text[0] = 0;
+   rr_aprs_kiss_reset(&d->kiss);
    d->tx_target[0] = d->ptt_target[0] = 0;
    d->tx_enabled = req->tx_enabled && strcmp(engine, "ft8") != 0 && strcmp(engine, "sstv") != 0 &&
       strcmp(engine,"wefax") != 0 && strcmp(engine,"aprs") != 0;
