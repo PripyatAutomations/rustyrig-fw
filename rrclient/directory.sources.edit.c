@@ -55,8 +55,11 @@ bool rr_directory_source_validate(const rr_directory_source_t *r) {
    GUri *uri=g_uri_parse(r->url,G_URI_FLAGS_NONE,NULL);
    if(!uri)return false;
    const char *scheme=g_uri_get_scheme(uri),*host=g_uri_get_host(uri);
+   bool loopback=host && (!g_strcmp0(host,"localhost") ||
+      !g_strcmp0(host,"127.0.0.1") || !g_strcmp0(host,"::1"));
    bool valid=scheme && host && *host && !g_uri_get_userinfo(uri) &&
-      !g_uri_get_fragment(uri) && !g_strcmp0(scheme,"https");
+      !g_uri_get_fragment(uri) && (!g_strcmp0(scheme,"https") ||
+      (loopback && !g_strcmp0(scheme,"http")));
    if(valid) {
       for(const char *p=r->url;*p;p++)
          if((unsigned char)*p<=32 || (unsigned char)*p==127)valid=false;
@@ -78,7 +81,8 @@ GPtrArray *rr_directory_sources_load(void) {
    char *path=profile_path();
    GKeyFile *key=g_key_file_new();
    if(!g_key_file_load_from_file(key,path,G_KEY_FILE_NONE,NULL)) {
-      g_ptr_array_add(items,preset("kiwi","KiwiSDR","kiwi","",false,100));
+      g_ptr_array_add(items,preset("kiwi","KiwiSDR","kiwi",
+         "https://cdn.aethersdr.com/kiwi.json",true,100));
       g_ptr_array_add(items,preset("openwebrx","OpenWebRX","openwebrx",
                                    "",false,90));
       g_ptr_array_add(items,preset("spyserver","Airspy SpyServer","spyserver",
