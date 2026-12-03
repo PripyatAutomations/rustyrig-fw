@@ -118,7 +118,7 @@ static void kiss_relay_frame(void *ctx,uint8_t command,
    }
    relay->passed++;
 }
-static int launch(char *const argv[],int *pcm_fd,int *text_fd,pid_t *pid) {
+static int launch(const char *const argv[],int *pcm_fd,int *text_fd,pid_t *pid) {
    int to_child[2],from_child[2];
    if(pipe(to_child))return -1;
    if(pipe(from_child)) { close(to_child[0]);close(to_child[1]);return -1; }
@@ -134,7 +134,10 @@ static int launch(char *const argv[],int *pcm_fd,int *text_fd,pid_t *pid) {
       close(to_child[0]);close(to_child[1]);
       close(from_child[0]);close(from_child[1]);
       close(4); /* never leak the parent's raw radio PCM into Dire Wolf */
-      execvp(argv[0],argv);
+      /* POSIX execvp declares a writable argv vector but does not modify
+       * its strings. Keep our command definition const-correct; cast only
+       * at this required API boundary. */
+      execvp(argv[0],(char *const *)argv);
       _exit(127);
    }
    close(to_child[0]);
@@ -225,9 +228,9 @@ int main(int argc,char **argv) {
       unlink(config_path);
       return 1;
    }
-   char *child_argv[]={"direwolf","-c",config_path,
-                       "-t","0","-n","1","-r",(char *)rate,
-                       "-b","16","-B",argv[1],"-",NULL};
+   const char *child_argv[]={"direwolf","-c",config_path,
+                             "-t","0","-n","1","-r",rate,
+                             "-b","16","-B",argv[1],"-",NULL};
    signal(SIGTERM,handle_signal);
    signal(SIGINT,handle_signal);
    signal(SIGPIPE,SIG_IGN);
