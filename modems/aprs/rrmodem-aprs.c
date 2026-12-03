@@ -82,6 +82,9 @@ static int kiss_pty_open(char *name,size_t capacity) {
    const char *slave=ptsname(master);
    if(!slave || strlen(slave)>=capacity) {close(master);return -1;}
    snprintf(name,capacity,"%s",slave);
+   /* grantpt generally allows group tty access. Restrict this worker's
+    * private KISS endpoint to its own uid before Dire Wolf opens it. */
+   if(chmod(name,S_IRUSR|S_IWUSR)) {close(master);return -1;}
    int fd=open(name,O_RDWR|O_NOCTTY|O_CLOEXEC);
    if(fd<0) {close(master);return -1;}
    struct termios tio;
@@ -202,7 +205,7 @@ int main(int argc,char **argv) {
    if(kiss_mode) {
       config_size=snprintf(config,sizeof(config),
          "ADEVICE stdin null\nAGWPORT 0\nKISSPORT 0\n"
-         "SERIALKISS %s 9600\n",slave_path);
+         "SERIALKISS %s 115200\n",slave_path);
    }
    if(config_size<0 || (size_t)config_size>=sizeof(config)) {
       if(kiss_fd>=0)close(kiss_fd);
