@@ -21,6 +21,7 @@ typedef struct {
    gboolean initialized;
    rr_map_store_t store;
    char dataset_issue[2][256];
+   GtkWidget *dataset_notice,*dataset_label;
    sqlite3 *data[2];
    gboolean enabled[2],grid,cq_only,aprs_positions,aprs_trails;
    guint aging_tick,locator_tick,retention_tick;
@@ -761,6 +762,7 @@ static void station_edit_clicked(GtkButton *button,gpointer unused) {
    station_setup_dialog(FALSE);
 }
 static void open_dataset(MapView *v,unsigned i) {
+   v->dataset_issue[i][0]=0;
    const char *dir=g_getenv("RR_MAPDATA_DIR");
    if(!dir || !*dir)dir="/usr/share/rustyrig/maps";
    gchar *path=g_strdup_printf("%s/%um.sqlite3",dir,i?50u:110u);
@@ -781,10 +783,96 @@ static void open_dataset(MapView *v,unsigned i) {
          sqlite3_close(v->data[i]);v->data[i]=NULL;
       }
       sqlite3_free(error);
+      if(v->data[i]) {
+         /* Catch partial/stale imports: opening the database and loading the
+          * extension do not prove that there is any drawable geography. */
+         const char *layers[]={"land","countries","places"};
+         for(unsigned j=0;j<G_N_ELEMENTS(layers);j++) {
+            char sql[160];
+            g_snprintf(sql,sizeof(sql),
+               "SELECT AsBinary(geometry) FROM ne%u_%s LIMIT 1",
+               i?50u:110u,layers[j]);
+            sqlite3_stmt *q=NULL;
+            int rc=sqlite3_prepare_v2(v->data[i],sql,-1,&q,NULL);
+            if(rc==SQLITE_OK)rc=sqlite3_step(q);
+            if(rc!=SQLITE_ROW || sqlite3_column_bytes(q,0)<=0) {
+               g_snprintf(v->dataset_issue[i],sizeof(v->dataset_issue[i]),
+                  "%um map import missing/unreadable layer %s: %s",
+                  i?50u:110u,layers[j],
+                  rc==SQLITE_ROW?"empty or invalid geometry":
+                  sqlite3_errmsg(v->data[i]));
+               sqlite3_finalize(q);
+               sqlite3_close(v->data[i]);v->data[i]=NULL;
+               break;
+            }
+            sqlite3_finalize(q);
+         }
+      }
    }
    if(v->dataset_issue[i][0])
       g_message("map: %s",v->dataset_issue[i]);
    g_free(path);
+}
+static void map_dataset_status_refresh(MapView *v) {
+   if(!v->dataset_notice || !v->dataset_label)return;
+   if(v->data[0] && v->data[1]) {
+      gtk_widget_hide(v->dataset_notice);
+      return;
+   }
+   char *message=g_strdup_printf(
+      "%s\\n%s\\n%s",
+      !v->data[0]&&!v->data[1]?
+         "No offline basemap: only the Maidenhead grid and decoder spots are available.":
+         "Partial offline map: one optional Natural Earth scale is unavailable.",
+      v->data[0]?"110m basemap: ready":v->dataset_issue[0],
+      v->data[1]?"50m detail: ready":v->dataset_issue[1]);
+   gtk_label_set_text(GTK_LABEL(v->dataset_label),message);
+   gtk_widget_show_all(v->dataset_notice);
+   g_free(message);
+}
+static void map_dataset_recheck(GtkButton *button,gpointer unused) {
+   (void)button;(void)unused;
+   MapView *v=&map_view;
+   for(unsigned i=0;i<2;i++) {
+      if(v->data[i]) { sqlite3_close(v->data[i]);v->data[i]=NULL; }
+      open_dataset(v,i);
+   }
+   map_dataset_status_refresh(v);
+   if(v->canvas)gtk_widget_queue_draw(v->canvas);
+}
+static void map_dataset_help(GtkButton *button,gpointer unused) {
+   (void)button;(void)unused;
+   extern GtkWidget *main_window;
+   GtkWidget *dialog=gtk_dialog_new_with_buttons("Install or repair offline maps",
+      GTK_IS_WINDOW(main_window)?GTK_WINDOW(main_window):NULL,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Close",GTK_RESPONSE_CLOSE,"_Copy commands",GTK_RESPONSE_ACCEPT,NULL);
+   GtkWidget *body=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   GtkWidget *instructions=gtk_label_new(
+      "Natural Earth map data is optional and downloaded by the administrator, "
+      "not by rrclient. Run ONE of these in a terminal:\\n\\n"
+      "sudo dpkg-reconfigure rustyrig-common\\n\\n"
+      "Or install both scales directly:\\n"
+      "sudo /usr/lib/rustyrig/mapdata-fetch 110 50\\n\\n"
+      "If a dataset is incomplete, repair it with:\\n"
+      "sudo /usr/lib/rustyrig/mapdata-fetch --force 110 50\\n\\n"
+      "If SpatiaLite is missing, install libsqlite3-mod-spatialite. "
+      "Then click Recheck map data here; restarting RustyRig is unnecessary.");
+   gtk_label_set_line_wrap(GTK_LABEL(instructions),TRUE);
+   gtk_label_set_xalign(GTK_LABEL(instructions),0);
+   gtk_widget_set_margin_start(instructions,12);
+   gtk_widget_set_margin_end(instructions,12);
+   gtk_widget_set_margin_top(instructions,10);
+   gtk_widget_set_margin_bottom(instructions,10);
+   gtk_box_pack_start(GTK_BOX(body),instructions,TRUE,TRUE,0);
+   gtk_widget_show_all(dialog);
+   if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
+      GtkClipboard *clipboard=gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
+      gtk_clipboard_set_text(clipboard,
+         "sudo /usr/lib/rustyrig/mapdata-fetch 110 50", -1);
+      gtk_clipboard_store(clipboard);
+   }
+   gtk_widget_destroy(dialog);
 }
 void rr_gtk_map_init(void) {
    MapView *v=&map_view;
@@ -811,6 +899,8 @@ static void map_page_destroyed(GtkWidget *widget,gpointer unused) {
    (void)widget;(void)unused;
    map_view.page=NULL;
    map_view.canvas=NULL;
+   map_view.dataset_notice=NULL;
+   map_view.dataset_label=NULL;
    map_view.dragging=FALSE;
 }
 /* A locator is an area. Show a nearby populated place and only confirmed
@@ -876,21 +966,20 @@ void rr_gtk_map_show(void) {
       v->canvas=NULL;
    }
    v->page=gtk_box_new(GTK_ORIENTATION_VERTICAL,2);
-   /* Geometry is deliberately optional, but a silent graticule-only view
-    * looks broken. Explain how to install the missing offline basemap. */
-   if(!v->data[0] && !v->data[1]) {
-      GtkWidget *notice=gtk_label_new(
-         "No offline map dataset is available; only the Maidenhead grid and "
-         "decoded spots can be drawn. Install Natural Earth maps with "
-         "'sudo dpkg-reconfigure rustyrig-common' or "
-         "'sudo /usr/lib/rustyrig/mapdata-fetch 110 50', then restart rrclient.");
-      gtk_label_set_line_wrap(GTK_LABEL(notice),TRUE);
-      gtk_label_set_xalign(GTK_LABEL(notice),0);
-      gtk_widget_set_tooltip_text(notice,
-         v->dataset_issue[0][0]?v->dataset_issue[0]:
-         "Install one or both optional Natural Earth map datasets.");
-      gtk_box_pack_start(GTK_BOX(v->page),notice,FALSE,FALSE,4);
-   }
+   v->dataset_notice=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
+   v->dataset_label=gtk_label_new(NULL);
+   gtk_label_set_xalign(GTK_LABEL(v->dataset_label),0);
+   gtk_label_set_line_wrap(GTK_LABEL(v->dataset_label),TRUE);
+   gtk_widget_set_hexpand(v->dataset_label,TRUE);
+   gtk_box_pack_start(GTK_BOX(v->dataset_notice),
+      v->dataset_label,TRUE,TRUE,4);
+   GtkWidget *help=gtk_button_new_with_label("How to fix…");
+   g_signal_connect(help,"clicked",G_CALLBACK(map_dataset_help),NULL);
+   gtk_box_pack_end(GTK_BOX(v->dataset_notice),help,FALSE,FALSE,2);
+   GtkWidget *retry=gtk_button_new_with_label("Recheck map data");
+   g_signal_connect(retry,"clicked",G_CALLBACK(map_dataset_recheck),NULL);
+   gtk_box_pack_end(GTK_BOX(v->dataset_notice),retry,FALSE,FALSE,2);
+   gtk_box_pack_start(GTK_BOX(v->page),v->dataset_notice,FALSE,FALSE,2);
    g_object_set_data(G_OBJECT(v->page),"rr-tab-hidden",GINT_TO_POINTER(1));
    g_object_set_data(G_OBJECT(v->page),"rr-main-zoom",GINT_TO_POINTER(1));
    g_signal_connect(v->page,"destroy",G_CALLBACK(map_page_destroyed),NULL);
@@ -969,6 +1058,7 @@ void rr_gtk_map_show(void) {
    gtk_widget_set_no_show_all(label,TRUE);
    gtk_widget_hide(label);
    gtk_widget_show_all(v->page);
+   map_dataset_status_refresh(v);
    gtk_widget_hide(label);
    gtk_notebook_set_current_page(GTK_NOTEBOOK(main_notebook),
       gtk_notebook_page_num(GTK_NOTEBOOK(main_notebook),v->page));
