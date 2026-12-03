@@ -145,6 +145,7 @@ static const char *kiwi_valid_mode(const char *mode){
    return NULL;
 }
 static const char *bridge_plugin_initial_mode(const char *driver){
+   if(!strcmp(driver,"rtl_tcp"))return "NFM";
    if(strcmp(driver,"kiwi"))return "USB";
    char *saved=rrclient_database_setting_get(KIWI_LAST_MODE_KEY);
    const char *mode=kiwi_valid_mode(saved);
@@ -152,6 +153,7 @@ static const char *bridge_plugin_initial_mode(const char *driver){
 }
 #define KIWI_FIRST_FREQUENCY_HZ UINT64_C(7100000)
 static uint64_t bridge_plugin_initial_frequency(const char *driver) {
+   if(!g_strcmp0(driver,"rtl_tcp"))return UINT64_C(100000000);
    if (g_strcmp0(driver,"kiwi")) return KIWI_FIRST_FREQUENCY_HZ;
    char *saved=rrclient_database_setting_get(KIWI_LAST_FREQUENCY_KEY);
    uint64_t hz=KIWI_FIRST_FREQUENCY_HZ;
@@ -1715,8 +1717,13 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    const char *scheme = g_uri_get_scheme(uri), *host = g_uri_get_host(uri);
    int port = g_uri_get_port(uri);
    bool tls = scheme && !g_ascii_strcasecmp(scheme, "https");
-   bool valid = scheme && (!g_ascii_strcasecmp(scheme, "http") || !g_ascii_strcasecmp(scheme, "https")) &&
-      host && *host && strspn(host, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-") == strlen(host);
+   bool rtl=!strcmp(driver,"rtl_tcp");
+   bool valid = scheme && (rtl ? !g_ascii_strcasecmp(scheme,"rtl_tcp") :
+      (!g_ascii_strcasecmp(scheme, "http") || !g_ascii_strcasecmp(scheme, "https"))) &&
+      host && *host && strspn(host, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-") == strlen(host) &&
+      !g_uri_get_userinfo(uri) && !g_uri_get_query(uri) &&
+      !g_uri_get_fragment(uri) && (!g_uri_get_path(uri) ||
+      !*g_uri_get_path(uri) || !strcmp(g_uri_get_path(uri),"/"));
 
    if (!valid) {
       g_uri_unref(uri);
@@ -1725,7 +1732,7 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    }
 
    if (port <= 0) {
-      port = tls ? 443 : 80;
+      port = rtl ? 1234 : tls ? 443 : 80;
    }
    char *program = g_build_filename(RR_LIBEXECDIR, "rrbridge", NULL);
 
