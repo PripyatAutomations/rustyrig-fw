@@ -60,7 +60,8 @@ struct bridge_child {
    subproc_t process;
    int fd, media_fd, spectrum_fd, iq_fd;
    rr_bridge_iq_dsp_t iq_dsp;
-   uint64_t actual_hz, iq_frames, iq_rejected;
+   uint64_t actual_hz, iq_frames, iq_rejected, iq_pcm_samples;
+   uint64_t iq_notice_at, iq_report_at;
    char actual_mode[16];
    uint64_t spectrum_rows, spectrum_invalid, spectrum_last_sent;
    bool waterfall_requested;
@@ -1210,6 +1211,15 @@ static void read_iq(struct bridge_child *b) {
       if(!rr_bridge_iq_dsp_configure(&b->iq_dsp,frame.rate,
          frame.center_hz,tune,mode)) {
          b->iq_rejected++;
+         uint64_t current=mono_us();
+         if(!b->iq_notice_at || current-b->iq_notice_at>=10000000u) {
+            b->iq_notice_at=current;
+            Log(LOG_WARN,"bridge.iq",
+               "[%s] VFO=%llu Hz mode=%s outside available IQ span:"
+               " center=%llu Hz rate=%u (no audio until retuned)",
+               bridge_public_name(b),(unsigned long long)tune,mode,
+               (unsigned long long)frame.center_hz,frame.rate);
+         }
          continue;
       }
       int16_t pcm[RRP_BRIDGE_IQ_SAMPLES];
@@ -1223,8 +1233,18 @@ static void read_iq(struct bridge_child *b) {
             media_send_available_all(NULL);
          }
          rrserver_media_rx_pcm(b->backend->owner,pcm,count*sizeof(*pcm));
+         b->iq_pcm_samples+=count;
       }
       b->iq_frames++;
+      uint64_t current=mono_us();
+      if(!b->iq_report_at || current-b->iq_report_at>=10000000u) {
+         b->iq_report_at=current;
+         Log(LOG_INFO,"bridge.iq",
+            "[%s] IQ blocks=%llu 16k PCM frames=%llu rejected=%llu",
+            bridge_public_name(b),(unsigned long long)b->iq_frames,
+            (unsigned long long)b->iq_pcm_samples,
+            (unsigned long long)b->iq_rejected);
+      }
    }
 }
 
