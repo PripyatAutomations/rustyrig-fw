@@ -2,6 +2,7 @@
 /* Configurable, persistent colored soundboard pads. GTK never decodes audio:
  * one core-domain request plays a file into the board's PCM source. */
 #include "gtk.soundboard.h"
+#include "gtk.toolbar-icons.h"
 #include "gtk.floating-panel.h"
 #include "gtk.core.h"
 #include <rrclient/soundboard.h>
@@ -644,8 +645,7 @@ GtkWidget *gtk_soundboard_widget_new(unsigned slot) {
    gtk_label_set_xalign(GTK_LABEL(panel->selected_label),0.);
    gtk_box_pack_start(GTK_BOX(footer),panel->selected_label,TRUE,TRUE,0);
    GtkWidget *gear=gtk_menu_button_new();
-   GtkWidget *image=gtk_image_new_from_icon_name(
-      "emblem-system-symbolic",GTK_ICON_SIZE_BUTTON);
+   GtkWidget *image=rr_icon_new("settings");
    gtk_container_add(GTK_CONTAINER(gear),image);
    gtk_widget_set_tooltip_text(gear,"Soundboard settings");
    gtk_box_pack_end(GTK_BOX(footer),gear,FALSE,FALSE,0);
