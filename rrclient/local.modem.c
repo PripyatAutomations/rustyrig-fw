@@ -429,12 +429,14 @@ static gboolean poll_decoders(gpointer unused) {
          ssize_t n = recv(d->worker.serial_fd, bytes, sizeof(bytes), MSG_DONTWAIT);
 
          if (n > 0) {
+            const bool binary_kiss=!strcmp(d->engine,"aprs") &&
+               g_str_has_suffix(d->option,"-kiss");
             g_mutex_lock(&decoder_lock);
-            append_text(d, bytes, (size_t)n);
+            if(!binary_kiss)append_text(d,bytes,(size_t)n);
             d->received += (unsigned)n;
             g_mutex_unlock(&decoder_lock);
-            decode_bytes(d, i + 1, bytes, (size_t)n);
-            if (!strcmp(d->engine,"psk")) {
+            if(!binary_kiss)decode_bytes(d,i+1,bytes,(size_t)n);
+            if (!strcmp(d->engine,"psk") || binary_kiss) {
                rr_local_modem_stream_rx_t rx={.slot=i+1,.length=(unsigned)n};
                memcpy(rx.bytes,bytes,(size_t)n);
                rr_event_message_t msg={
@@ -701,7 +703,10 @@ static bool start_one(const rr_local_modem_request_t *req) {
       }
       g_snprintf(command, sizeof(command), "%s %u %u", exe, tones, req->value);
    } else if (!strcmp(engine,"aprs")) {
-      const char *baud=req->option[0]?req->option:"1200";
+      const bool kiss=g_str_has_suffix(req->option,"-kiss");
+      char baud[16];
+      g_strlcpy(baud,req->option[0]?req->option:"1200",sizeof(baud));
+      if(kiss)baud[strlen(baud)-strlen("-kiss")]=0;
       if(strcmp(baud,"300") && strcmp(baud,"1200") && strcmp(baud,"9600")) {
          g_strlcpy(last_status,"APRS baud must be 300, 1200 or 9600",
                    sizeof(last_status));
@@ -713,7 +718,8 @@ static bool start_one(const rr_local_modem_request_t *req) {
             sizeof(last_status));
          return false;
       }
-      g_snprintf(command,sizeof(command),"%s %s",exe,baud);
+      g_snprintf(command,sizeof(command),"%s %s%s",exe,baud,
+                 kiss?" kiss":"");
    } else if (!strcmp(engine,"wefax")) {
       unsigned ioc=strcmp(req->option,"288")==0?288:576;
       if(req->option[0] && strcmp(req->option,"288") &&
