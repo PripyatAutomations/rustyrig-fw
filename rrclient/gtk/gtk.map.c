@@ -620,23 +620,13 @@ static gboolean draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
    cairo_restore(cr);
    return FALSE;
 }
-/* Garbage-collection uses its own SQLite connection. Decoder inserts and
- * rendering are never delayed by a delete/vacuum on the GTK main loop. */
+/* Session-only decoded spots are pruned on the GTK-owned connection:
+ * there is no persistent spots file and no separate writer connection. */
 static void map_decodes_refresh(MapView *v);
-static gint retention_running;
-static gpointer retention_worker(gpointer unused) {
-   (void)unused;
-   if(!rr_map_store_maintain_at(NULL,(int64_t)time(NULL)))
-      g_warning("map: background spots retention failed");
-   g_atomic_int_set(&retention_running,0);
-   return NULL;
-}
 static gboolean retention_schedule(gpointer unused) {
    (void)unused;
-   if(!g_atomic_int_compare_and_exchange(&retention_running,0,1))
-      return G_SOURCE_CONTINUE;
-   GThread *t=g_thread_new("map-spots-retention",retention_worker,NULL);
-   g_thread_unref(t);
+   if(map_view.store.spots)
+      rr_map_store_prune(&map_view.store,(int64_t)time(NULL));
    return G_SOURCE_CONTINUE;
 }
 static gboolean age_redraw(gpointer unused) {
@@ -1008,8 +998,7 @@ static void station_setup_dialog(gboolean first_run) {
 void rr_gtk_map_station_setup_prompt(void) {
    station_setup_dialog(TRUE);
 }
-/* Editable retention limits live in spots.sqlite3, not client.db. The
- * background worker applies changes without blocking the decoder UI. */
+/* Retention limits apply to the in-memory session history only. */
 static void map_history_clicked(GtkButton *button,gpointer unused) {
    (void)button;(void)unused;
    if(!map_view.store.spots)return;
@@ -1568,12 +1557,12 @@ void rr_gtk_map_show(void) {
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(log),
       rr_map_log_all_decodes(&v->store));
    gtk_widget_set_tooltip_text(log,
-      "Off by default. WARNING: full logging grows spots.sqlite3; retention and quota controls are TODO.");
+      "Optional full decode log for this session only (never written to disk)");
    g_signal_connect(log,"toggled",G_CALLBACK(log_toggled),NULL);
    gtk_box_pack_end(GTK_BOX(options),log,FALSE,FALSE,2);
    GtkWidget *history=gtk_button_new_with_label("History…");
    gtk_widget_set_tooltip_text(history,
-      "Set local APRS/decoder spot retention age and maximum row counts");
+      "Limit session-only APRS/decoder spots and recent-decode history");
    g_signal_connect(history,"clicked",G_CALLBACK(map_history_clicked),NULL);
    gtk_box_pack_end(GTK_BOX(options),history,FALSE,FALSE,2);
    /* Options can exceed a narrow window: scroll the controls, not the map. */
@@ -1622,7 +1611,7 @@ void rr_gtk_map_show(void) {
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(hide),v->hide_unlocated);
    gtk_widget_set_tooltip_text(hide,
       "Hide decodes without an explicit Maidenhead grid or APRS position; "
-      "other decodes are still retained");
+      "other decodes remain in session memory");
    g_signal_connect(hide,"toggled",G_CALLBACK(hide_unlocated_toggled),NULL);
    gtk_box_pack_start(GTK_BOX(filters),hide,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(feed),filters,FALSE,FALSE,0);
