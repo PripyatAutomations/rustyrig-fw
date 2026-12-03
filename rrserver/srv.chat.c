@@ -1286,7 +1286,9 @@ bool ws_handle_chat_msg(rrconn_t *cptr, dict *d) {
             }
          }
          char *lookup_program = cfg_get_path("callsign-lookup:path");
-         bool lookup_configured = lookup_program && *lookup_program && config_file && *config_file;
+         bool lookup_configured = lookup_program && *lookup_program &&
+            (access("/etc/rustyrig/callsign-lookup.cfg",R_OK)==0 ||
+             access("config/callsign-lookup.cfg",R_OK)==0);
          free(lookup_program);
 
          if (!lookup_configured) {
