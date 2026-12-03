@@ -48,7 +48,7 @@ jobs:
           cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0) rrbridge/module.spyserver.c
       - name: Host IQ supervisor integration
         run: |
-          cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-sign-compare -Wno-implicit-function-declaration -Wno-unused-variable -fsyntax-only -include inc/rrserver/config.h -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl libpulse alsa libudev) rrserver/bridge.manager.c
+          cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-sign-compare -Wno-implicit-function-declaration -Wno-unused-variable -fsyntax-only -DUSE_SQLITE -include build/build_config.h -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl libpulse alsa libudev) rrserver/bridge.manager.c
           cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl libpulse alsa libudev) rrclient/local.bridge.c
       - name: Directory receiver syntax
         run: |
