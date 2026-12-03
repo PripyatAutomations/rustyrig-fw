@@ -99,6 +99,7 @@ char *rr_audio_route_card_profile_key(const char *card_name);
 typedef struct {
    char rig_uuid[64],name[96];
    bool network,playback;
+   bool hq_input; /* Explicit native-rate RX cable for APRS9600; no TX. */
    /* Position-only entries continue inheriting the rig's live PCM policy. */
    bool inherit_routing;
    double x,y;
@@ -159,6 +160,9 @@ rr_audio_route_modem_t *rr_audio_route_document_modem(
 void rr_audio_route_document_modem_state(
    const rr_audio_route_document_t *doc,const char *rig_uuid,
    const char *name,bool *network,bool *playback);
+bool rr_audio_route_document_modem_hq_input(
+   const rr_audio_route_document_t *doc,const char *rig_uuid,
+   const char *name);
 void rr_audio_route_document_init(rr_audio_route_document_t *doc);
 rr_audio_route_rig_t *rr_audio_route_document_ensure(rr_audio_route_document_t *doc,
                                                      const char *rig_uuid);
