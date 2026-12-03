@@ -31,6 +31,18 @@ An empty local device list means that `rrsdr` cannot enumerate a usable
 device: check installation, `rtl_test -t`, permissions, and driver binding.
 Local hardware capture does not require an rrserver.
 
+**Server-first USB ownership:** If the client is authenticated to an rrserver
+running on the same host (loopback, machine hostname, or a local interface
+address), the **Local RTL-SDR** button opens the Remote SDR directory instead
+of launching a second USB owner. Choose **Cluster SDRs → Request Slice…**
+to receive the server's independent stream. The same guard rejects direct
+`/sdr start` and `/sdr open` attempts, and a client-owned USB worker
+releases the dongle if such a local rrserver connection becomes available.
+No server connection means the original client-only path remains available.
+This precedence check requires an authenticated local server connection;
+a server process that has not been connected in the client is not detected
+by this mechanism.
+
 ## Cluster SDRs: client-requested slices
 
 The GTK SDR Directory projects discovered `sdr-device` rows from the already
