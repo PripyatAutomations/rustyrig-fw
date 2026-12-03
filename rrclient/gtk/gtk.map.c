@@ -225,6 +225,13 @@ static gboolean draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
    }
    draw_layer(v,cr,w,h,0,"countries");
    draw_layer(v,cr,w,h,1,"countries");
+   /* Admin-1 polygons are optional map-package content. At useful zoom
+    * levels they add familiar state/province borders without network I/O. */
+   if(v->zoom>=2.) {
+      if(v->enabled[1] && v->data[1])
+         draw_layer(v,cr,w,h,1,"admin1");
+      else draw_layer(v,cr,w,h,0,"admin1");
+   }
    /* Prefer detailed names at larger zoom, without stacking both
     * editions' identical labels over each other. */
    unsigned label_scale=v->zoom>=2. && v->enabled[1] && v->data[1]?1:
