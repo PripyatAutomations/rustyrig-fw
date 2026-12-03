@@ -204,7 +204,8 @@ static void graph_typed_port_label(cairo_t *cr,const rr_gtk_graph_port_t *port,
    cairo_save(cr);
    cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_NORMAL);
    cairo_set_font_size(cr,8.);
-   cairo_set_source_rgb(cr,.86,.92,.94);
+   if(port->disabled) cairo_set_source_rgb(cr,.48,.50,.53);
+   else cairo_set_source_rgb(cr,.86,.92,.94);
    cairo_text_extents_t ext;
    cairo_text_extents(cr,port->name,&ext);
    double px=node_x+port->x;
@@ -365,7 +366,12 @@ void rr_gtk_graph_draw_vertical(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             if (port->x < 0 || port->x > RR_GTK_GRAPH_NODE_W ||
                 port->y < 0 || port->y > RR_GTK_GRAPH_NODE_H)
                continue;
-            if(port->signal==RR_GTK_GRAPH_SIGNAL_AUDIO && !g_strcmp0(port->name,"R")) {
+            if(port->disabled) {
+               cairo_save(cr);
+               cairo_set_source_rgb(cr,.43,.45,.48);
+               pin(cr,n->x+port->x,n->y+port->y,FALSE,!port->output);
+               cairo_restore(cr);
+            } else if(port->signal==RR_GTK_GRAPH_SIGNAL_AUDIO && !g_strcmp0(port->name,"R")) {
                cairo_save(cr);
                cairo_set_source_rgb(cr,.73,.48,1.);
                pin(cr,n->x+port->x,n->y+port->y,FALSE,!port->output);
@@ -423,6 +429,7 @@ gboolean rr_gtk_graph_hit(const rr_gtk_graph_node_t *nodes,guint count,
       if(node->hidden || !node->ports) { continue; }
       for(guint p=0;p<node->port_count;p++) {
          const rr_gtk_graph_port_t *port=&node->ports[p];
+         if(port->disabled) continue;
          if(hypot(node->x+port->x-x,node->y+port->y-y)<=radius) {
             *hit=(rr_gtk_graph_hit_t){.node=i,.port=p,.on_port=TRUE};
             return TRUE;
@@ -513,6 +520,7 @@ static void graph_draw_edges(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
          }
          ap=&a->ports[e->from_port];
          bp=&b->ports[e->to_port];
+         if(ap->disabled || bp->disabled) continue;
          /* Explicit socket indices are used for PCM AND typed control
           * connections (CAT frequency/mode, PTT, COS, IQ). Do not silently
           * hide non-audio cables merely because their endpoints are typed. */
@@ -740,7 +748,12 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
             if (port->x < 0 || port->x > RR_GTK_GRAPH_NODE_W ||
                 port->y < 0 || port->y > RR_GTK_GRAPH_NODE_H)
                continue;
-            if(port->signal==RR_GTK_GRAPH_SIGNAL_AUDIO && !g_strcmp0(port->name,"R")) {
+            if(port->disabled) {
+               cairo_save(cr);
+               cairo_set_source_rgb(cr,.43,.45,.48);
+               pin(cr,n->x+port->x,n->y+port->y,FALSE,!port->output);
+               cairo_restore(cr);
+            } else if(port->signal==RR_GTK_GRAPH_SIGNAL_AUDIO && !g_strcmp0(port->name,"R")) {
                cairo_save(cr);
                cairo_set_source_rgb(cr,.73,.48,1.);
                pin(cr,n->x+port->x,n->y+port->y,FALSE,!port->output);
