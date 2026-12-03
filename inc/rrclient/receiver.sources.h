@@ -59,8 +59,19 @@ static inline const char *rr_sdr_platform_label(const char *driver) {
    if(!strcmp(driver,"cluster") || !strcmp(driver,"rtl_cluster")) {
       return "Cluster";
    }
-   if(!strcmp(driver,"rtl_tcp")) { return "RTL-SDR"; }
-   if(!strcmp(driver,"spyserver")) { return "SpyServer"; }
+   if(!strcmp(driver,"rtl_tcp")) { return "rtl_tcp"; }
+   if(!strcmp(driver,"spyserver") || !strcmp(driver,"airspy")) {
+      return "Airspy / SpyServer";
+   }
+   if(!strcmp(driver,"sdrpp") || !strcmp(driver,"sdrpp_server")) {
+      return "SDR++ Server";
+   }
+   if(!strcmp(driver,"soapyremote") || !strcmp(driver,"soapy_remote")) {
+      return "SoapyRemote";
+   }
+   if(!strcmp(driver,"ka9q") || !strcmp(driver,"ka9q-radio")) {
+      return "KA9Q-radio";
+   }
    return driver;
 }
 static inline guint rr_sdr_source_for(const char *driver,gboolean manual) {
