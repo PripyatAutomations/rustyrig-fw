@@ -1820,12 +1820,16 @@ static void patch_editor_open(bool add){
       rrui_form_list_append(patch_editor,"gate_kind",gates[i],gates[i]);
    }
    const char *engines[]={"psk","olivia","ft8","sstv","wefax","aprs"};
+   const char *first_engine=NULL;
    for(unsigned i=0;i<G_N_ELEMENTS(engines);i++) {
+      if(!rr_local_modem_worker_available(engines[i]))continue;
       rrui_form_list_append(patch_editor,"modem_engine",engines[i],engines[i]);
+      if(!first_engine)first_engine=engines[i];
    }
    rrui_form_set_value(patch_editor,"kind","oscillator");
    rrui_form_set_value(patch_editor,"gate_kind","AND");
-   rrui_form_set_value(patch_editor,"modem_engine","psk");
+   if(first_engine)
+      rrui_form_set_value(patch_editor,"modem_engine",first_engine);
    rrui_form_set_checked(patch_editor,"sign_border",true);
    rrui_form_set_value(patch_editor,"value","1200");
    rrui_form_set_value(patch_editor,"level","-18");
@@ -2826,6 +2830,17 @@ static void modem_init(void) {
    const rrclient_ui_required_t required[]={{"slots",RRUI_LIST,false},{"decoded",RRUI_LIST,false},{"text",RRUI_ENTRY,false},{"tx",RRUI_CHECKBOX,false}};
    modem_view=rrclient_ui_layout_load("modems.rrs",RRUI_PANEL,required,G_N_ELEMENTS(required),modem_action);
    if (!modem_view) { return; }
+   /* Show only runnable engines. The manager uses a list rather than a free
+    * text field so uninstalled optional workers cannot be selected. */
+   const char *engines[]={"psk","olivia","ft8","sstv","wefax","aprs"};
+   const char *first_engine=NULL;
+   rrui_form_list_clear(modem_view,"engine");
+   for(unsigned i=0;i<G_N_ELEMENTS(engines);i++) {
+      if(!rr_local_modem_worker_available(engines[i]))continue;
+      rrui_form_list_append(modem_view,"engine",engines[i],engines[i]);
+      if(!first_engine)first_engine=engines[i];
+   }
+   if(first_engine)rrui_form_set_value(modem_view,"engine",first_engine);
    modem_tab=tui_window_create("Terminal");
    if (!modem_tab || !rrui_tui_tab_attach(modem_tab,modem_view)) {
       rrui_form_free(modem_view);modem_view=NULL;modem_tab=NULL;return;
