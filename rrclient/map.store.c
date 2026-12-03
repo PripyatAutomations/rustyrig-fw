@@ -106,6 +106,10 @@ bool rr_map_store_open(rr_map_store_t *store,const char *directory) {
       "CREATE TABLE IF NOT EXISTS settings("
       "key TEXT PRIMARY KEY,value TEXT NOT NULL);"
       "INSERT OR IGNORE INTO settings VALUES('log_all_decodes','0');"
+      "INSERT OR IGNORE INTO settings VALUES('spots_days','90');"
+      "INSERT OR IGNORE INTO settings VALUES('raw_days','14');"
+      "INSERT OR IGNORE INTO settings VALUES('spots_max_rows','50000');"
+      "INSERT OR IGNORE INTO settings VALUES('raw_max_rows','25000');"
       "CREATE TABLE IF NOT EXISTS spots("
       "id INTEGER PRIMARY KEY,received_at INTEGER NOT NULL,"
       "source TEXT NOT NULL,mode TEXT NOT NULL,callsign TEXT NOT NULL,"
@@ -421,6 +425,130 @@ bool rr_map_aprs_position_add(rr_map_store_t *store,const char *source,
    sqlite3_bind_text(q,7,message,-1,SQLITE_TRANSIENT);
    bool ok=sqlite3_step(q)==SQLITE_DONE;
    sqlite3_finalize(q);
+   return ok;
+}
+/* Defaults remain conservative even for an upgraded or damaged settings
+ * table. Row count caps are independent of SQLite page allocation. */
+static rr_map_retention_t retention_defaults(void) {
+   return (rr_map_retention_t){90u,14u,50000u,25000u};
+}
+static bool retention_valid(const rr_map_retention_t *v) {
+   return v && v->spots_days>=1 && v->spots_days<=3650 &&
+      v->raw_days>=1 && v->raw_days<=3650 &&
+      v->spots_max_rows>=100 && v->spots_max_rows<=500000 &&
+      v->raw_max_rows>=100 && v->raw_max_rows<=500000;
+}
+bool rr_map_retention_get(rr_map_store_t *store,rr_map_retention_t *out) {
+   if(!store || !store->spots || !out)return false;
+   *out=retention_defaults();
+   const char *const names[]={"spots_days","raw_days",
+                              "spots_max_rows","raw_max_rows"};
+   unsigned *const slots[]={&out->spots_days,&out->raw_days,
+                             &out->spots_max_rows,&out->raw_max_rows};
+   sqlite3_stmt *q=NULL;
+   if(sqlite3_prepare_v2(store->spots,
+      "SELECT value FROM settings WHERE key=?1",-1,&q,NULL)!=SQLITE_OK)
+      return false;
+   for(unsigned i=0;i<4;i++) {
+      sqlite3_reset(q);sqlite3_clear_bindings(q);
+      sqlite3_bind_text(q,1,names[i],-1,SQLITE_STATIC);
+      if(sqlite3_step(q)!=SQLITE_ROW)continue;
+      const char *value=(const char *)sqlite3_column_text(q,0);
+      if(!value || !*value)continue;
+      char *end=NULL;
+      guint64 parsed=g_ascii_strtoull(value,&end,10);
+      if(end && !*end && parsed<=500000) *slots[i]=(unsigned)parsed;
+   }
+   sqlite3_finalize(q);
+   if(!retention_valid(out)) {
+      *out=retention_defaults();
+      return false;
+   }
+   return true;
+}
+bool rr_map_retention_set(rr_map_store_t *store,const rr_map_retention_t *v) {
+   if(!store || !store->spots || !retention_valid(v))return false;
+   if(!run(store->spots,"BEGIN IMMEDIATE"))return false;
+   sqlite3_stmt *q=NULL;
+   bool good=sqlite3_prepare_v2(store->spots,
+      "INSERT INTO settings(key,value) VALUES(?1,?2) "
+      "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+      -1,&q,NULL)==SQLITE_OK;
+   const char *names[]={"spots_days","raw_days",
+                         "spots_max_rows","raw_max_rows"};
+   unsigned values[]={v->spots_days,v->raw_days,
+                      v->spots_max_rows,v->raw_max_rows};
+   for(unsigned i=0;good && i<4;i++) {
+      char number[24];
+      snprintf(number,sizeof(number),"%u",values[i]);
+      sqlite3_reset(q);sqlite3_clear_bindings(q);
+      sqlite3_bind_text(q,1,names[i],-1,SQLITE_STATIC);
+      sqlite3_bind_text(q,2,number,-1,SQLITE_TRANSIENT);
+      good=sqlite3_step(q)==SQLITE_DONE;
+   }
+   sqlite3_finalize(q);
+   if(!good) {run(store->spots,"ROLLBACK");return false;}
+   return run(store->spots,"COMMIT");
+}
+static bool retention_delete_before(sqlite3 *db,const char *table,
+                                    int64_t before) {
+   char sql[140];
+   snprintf(sql,sizeof(sql),"DELETE FROM %s WHERE received_at < ?1",table);
+   sqlite3_stmt *q=NULL;
+   if(sqlite3_prepare_v2(db,sql,-1,&q,NULL)!=SQLITE_OK)return false;
+   sqlite3_bind_int64(q,1,before);
+   bool ok=sqlite3_step(q)==SQLITE_DONE;
+   sqlite3_finalize(q);return ok;
+}
+static bool retention_cap_rows(sqlite3 *db,const char *table,unsigned max) {
+   char sql[250];
+   /* Keep most recent N observations, not necessarily highest IDs after
+    * a historical import. Tables are fixed literals, never user input. */
+   snprintf(sql,sizeof(sql),
+      "DELETE FROM %s WHERE id IN "
+      "(SELECT id FROM %s ORDER BY received_at DESC,id DESC LIMIT -1 OFFSET ?1)",
+      table,table);
+   sqlite3_stmt *q=NULL;
+   if(sqlite3_prepare_v2(db,sql,-1,&q,NULL)!=SQLITE_OK)return false;
+   sqlite3_bind_int(q,1,(int)max);
+   bool ok=sqlite3_step(q)==SQLITE_DONE;
+   sqlite3_finalize(q);return ok;
+}
+bool rr_map_store_prune(rr_map_store_t *store,int64_t now) {
+   if(!store || !store->spots || now<86400)return false;
+   rr_map_retention_t v;
+   if(!rr_map_retention_get(store,&v))return false;
+   sqlite3 *db=store->spots;
+   if(!run(db,"BEGIN IMMEDIATE"))return false;
+   bool ok=retention_delete_before(db,"spots",
+         now-(int64_t)v.spots_days*86400) &&
+      retention_delete_before(db,"raw_decodes",
+         now-(int64_t)v.raw_days*86400) &&
+      retention_cap_rows(db,"spots",v.spots_max_rows) &&
+      retention_cap_rows(db,"raw_decodes",v.raw_max_rows);
+   if(!ok) {run(db,"ROLLBACK");return false;}
+   if(!run(db,"COMMIT"))return false;
+   /* PASSIVE checkpoint does not stall the map renderer or decoder writer. */
+   sqlite3_wal_checkpoint_v2(db,NULL,SQLITE_CHECKPOINT_PASSIVE,NULL,NULL);
+   return true;
+}
+bool rr_map_store_maintain_at(const char *directory,int64_t now) {
+   gchar *default_dir=NULL;
+   if(!directory) {
+      default_dir=g_build_filename(g_get_user_state_dir(),"rustyrig",NULL);
+      directory=default_dir;
+   }
+   char *path=g_build_filename(directory,"spots.sqlite3",NULL);
+   sqlite3 *db=NULL;
+   bool ok=sqlite3_open_v2(path,&db,SQLITE_OPEN_READWRITE|
+                            SQLITE_OPEN_FULLMUTEX,NULL)==SQLITE_OK;
+   g_free(path);g_free(default_dir);
+   if(ok) {
+      sqlite3_busy_timeout(db,1500);
+      rr_map_store_t local={.spots=db};
+      ok=rr_map_store_prune(&local,now);
+   }
+   if(db)sqlite3_close(db);
    return ok;
 }
 bool rr_map_log_all_decodes(rr_map_store_t *store) {
