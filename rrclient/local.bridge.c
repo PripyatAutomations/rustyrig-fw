@@ -62,7 +62,7 @@ typedef struct bridge_instance {
    char location_grid[11];
    gint64 gps_last_emit;
    unsigned rate;
-   gint64 resampler_retry_at, audio_retry_at, iq_report_at;
+   gint64 resampler_retry_at, audio_retry_at, iq_report_at, iq_notice_at;
    uint64_t iq_pcm_frames, iq_audio_failures;
    uint64_t pending, serial, frequency_hz, pending_hz;
    uint64_t traffic_rx, traffic_tx;
@@ -1648,7 +1648,18 @@ static gboolean poll_local(gpointer unused) {
       if(!b->online || !(b->caps.flags & RRP_BRIDGE_RX_IQ))continue;
       if(!rr_bridge_iq_dsp_configure(&b->iq_dsp,frame.rate,
          frame.center_hz,b->frequency_hz,b->mode)) {
-         b->iq_bad++;continue;
+         b->iq_bad++;
+         gint64 current=g_get_monotonic_time();
+         if(!b->iq_notice_at || current-b->iq_notice_at>=
+            10*G_USEC_PER_SEC) {
+            b->iq_notice_at=current;
+            Log(LOG_WARN,"local.bridge.audio",
+               "%s: VFO=%" G_GUINT64_FORMAT " mode=%s cannot demodulate"
+               " IQ center=%" G_GUINT64_FORMAT " rate=%u: adjust VFO",
+               b->stream,b->frequency_hz,b->mode,
+               frame.center_hz,frame.rate);
+         }
+         continue;
       }
       int16_t pcm[RRP_BRIDGE_IQ_SAMPLES];
       size_t frames=rr_bridge_iq_dsp_process(&b->iq_dsp,
