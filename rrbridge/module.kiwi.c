@@ -78,7 +78,7 @@ static bool kiwi_set_user_agent(struct kiwi_instance *k) {
    const char *ua=setting(k,"user-agent");
    if(!ua || !*ua)ua=KIWI_DEFAULT_USER_AGENT;
    size_t n=strlen(ua);
-   if(!n || n>384 || strpbrk(ua,"\\r\\n"))return false;
+   if(!n || n>384 || strpbrk(ua,"\r\n"))return false;
    memcpy(k->user_agent,ua,n+1);
    return true;
 }
