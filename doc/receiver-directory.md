@@ -5,8 +5,9 @@ visibility filters. This configures the directory *feeds*, not individual
 receiver endpoints. Each source has a name, operator group, HTTPS URL,
 priority (-1000 to 1000), enabled flag and a type: **Auto-detect**, KiwiSDR,
 OpenWebRX, SpyServer, SDR++ Server, SoapyRemote, rtl_tcp or KA9Q.
-Auto-detection recognizes known Kiwi/OpenWebRX URL patterns and the schema-1
-JSON provider envelope. An unknown page cannot be treated as an arbitrary
+Auto-detection recognizes known Kiwi/OpenWebRX URL patterns, distinguishes
+Receiverbook query types, identifies the Airspy public SpyServer listing,
+and recognizes the schema-1 JSON provider envelope. An unknown page cannot be treated as an arbitrary
 JSON feed just because it uses HTTPS. The Airspy public HTML directory
 can be saved as a reference, but is not fetched as a SpyServer directory
 until a verified structured-data adapter is available. Explicitly selected
