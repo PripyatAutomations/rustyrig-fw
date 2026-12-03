@@ -13,7 +13,8 @@ enum {
    RR_SDR_SOURCE_MANUAL = 4u,
    RR_SDR_SOURCE_OTHER = 8u,
    RR_SDR_SOURCE_CLUSTER = 16u,
-   RR_SDR_SOURCE_ALL = 31u
+   RR_SDR_SOURCE_SPYSERVER = 32u,
+   RR_SDR_SOURCE_ALL = 63u
 };
 
 static inline char *rr_sdr_source_prefs_path(void) {
@@ -28,7 +29,8 @@ static inline guint rr_sdr_sources_load(void) {
       GError *error=NULL;
       gint value=g_key_file_get_integer(file,"directory","visible_sources",&error);
       if(!error && value>=0 && value<=RR_SDR_SOURCE_ALL) {
-         mask=(guint)value;
+         /* A saved pre-SpyServer "all" setting should still mean all. */
+         mask=(guint)(value==31 ? RR_SDR_SOURCE_ALL : value);
       }
       g_clear_error(&error);
    }
@@ -81,6 +83,7 @@ static inline guint rr_sdr_source_for(const char *driver,gboolean manual) {
    if(manual) { return RR_SDR_SOURCE_MANUAL; }
    if(driver && !strcmp(driver,"kiwi")) { return RR_SDR_SOURCE_KIWI; }
    if(driver && !strcmp(driver,"openwebrx")) { return RR_SDR_SOURCE_OPENWEBRX; }
+   if(driver && !strcmp(driver,"spyserver")) { return RR_SDR_SOURCE_SPYSERVER; }
    return RR_SDR_SOURCE_OTHER;
 }
 static inline gboolean rr_sdr_source_visible(const char *driver,
