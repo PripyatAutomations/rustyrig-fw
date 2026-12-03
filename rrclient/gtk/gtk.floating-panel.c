@@ -3,6 +3,7 @@
 // See doc/LICENSE for the full GNU General Public License version 2 text.
 /* Shared in-client floating panel chrome; no radio-specific dependencies. */
 #include <math.h>
+#include "gtk.toolbar-icons.h"
 #include <stdio.h>
 #include "gtk.floating-panel.h"
 #include "gtk.tabs.h"
@@ -2497,9 +2498,7 @@ static void panel_chrome(RRFloatPanel *p) {
    }
    GtkWidget *roll_icon = gtk_button_get_image(GTK_BUTTON(p->roll));
 
-   if (GTK_IS_IMAGE(roll_icon)) {
-      gtk_image_set_from_icon_name(GTK_IMAGE(roll_icon), p->rolled ? "go-down" : "go-up", GTK_ICON_SIZE_MENU);
-   }
+   if(roll_icon)rr_icon_set(roll_icon,p->rolled?"rolldown":"rollup");
    gtk_widget_set_tooltip_text(p->roll, p->rolled ? "Roll down panel" : "Roll up panel");
    gtk_widget_set_tooltip_text(p->minimize, "Minimize to tab strip");
 }
@@ -3379,10 +3378,10 @@ RRFloatPanel *rr_floating_panel_new(GtkOverlay *overlay, GtkNotebook *tabs, cons
    g_signal_connect(handle, "motion-notify-event", G_CALLBACK(drag_move), p);
    g_signal_connect(handle, "button-release-event", G_CALLBACK(drag_release), p);
    gtk_widget_set_tooltip_text(handle, "Drag to move panel; hold Shift to disable snapping");
-   p->minimize = gtk_button_new_from_icon_name("window-minimize", GTK_ICON_SIZE_MENU);
-   p->roll = gtk_button_new_from_icon_name("go-up", GTK_ICON_SIZE_MENU);
+   p->minimize = rr_icon_button("minimize");
+   p->roll = rr_icon_button("rollup");
    /* Keep all chrome together at the far right, including Close. */
-   p->close_button = gtk_button_new_from_icon_name("window-close", GTK_ICON_SIZE_MENU);
+   p->close_button = rr_icon_button("close");
    g_signal_connect(p->close_button, "clicked", G_CALLBACK(panel_close), p);
    g_signal_connect(p->minimize, "clicked", G_CALLBACK(panel_minimize), p);
    g_signal_connect(p->roll, "clicked", G_CALLBACK(panel_roll), p);
@@ -3396,7 +3395,7 @@ RRFloatPanel *rr_floating_panel_new(GtkOverlay *overlay, GtkNotebook *tabs, cons
    GtkWidget *menu_button = gtk_menu_button_new();
    p->menu_button = menu_button;
    gtk_button_set_image(GTK_BUTTON(menu_button),
-                        gtk_image_new_from_icon_name("open-menu-symbolic", GTK_ICON_SIZE_MENU));
+                        rr_icon_new("menu"));
    gtk_button_set_relief(GTK_BUTTON(menu_button), GTK_RELIEF_NONE);
    /* Compact chrome: 12px glyphs and minimal button padding keep the floating header close to the title's natural text height. */
    GtkCssProvider *chrome_css = gtk_css_provider_new();
