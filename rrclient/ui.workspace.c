@@ -1751,7 +1751,7 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
          g_strlcpy(req.source,source?source:"",sizeof(req.source));
          g_strlcpy(req.option,option&&*option?option:psk?"BPSK31":
             !strcmp(engine,"wefax")?"576":!strcmp(engine,"aprs")?"1200":rx_only?"":"8",sizeof(req.option));
-         if(!strcmp(engine,"wefax")&&strcmp(engine,"aprs"))req.value=120;
+         if(!strcmp(engine,"wefax"))req.value=120;
          rr_local_modem_request(&req);
       }else{
          view_notice(f,"Choose a supported block type; existing LV2/modem blocks can be removed here.");
@@ -2763,7 +2763,7 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
          view_notice(f,"Engine: psk, olivia, ft8, sstv, wefax or aprs. Check source and mode.");return;
       }
       char *end=NULL;unsigned long hz=value?strtoul(value,&end,10):0;
-      if (!strcmp(engine,"wefax")&&strcmp(engine,"aprs")) {
+      if (!strcmp(engine,"wefax")) {
          if(strcmp(option,"288") && strcmp(option,"576") &&
             strcmp(option,"auto")) {
             view_notice(f,"WEFAX IOC must be 288 or 576.");return;
