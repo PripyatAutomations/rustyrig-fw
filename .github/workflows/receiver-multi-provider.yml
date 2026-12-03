@@ -21,6 +21,10 @@ on:
       - 'rrclient/gtk/gtk.serverpick.c'
       - 'rrclient/tests/directory_sources.c'
       - 'rrclient/tests/receiver_directory.c'
+      - 'rrclient/tests/receiver_retry.c'
+      - 'rrclient/receiver.directory.c'
+      - 'rrclient/receiver.connect.c'
+      - 'inc/rrclient/receiver.directory.h'
       - 'rrclient/receiver.failover.c'
       - 'rrclient/receiver.favorite-groups.c'
       - 'rrclient/tests/receiver_favorite_groups.c'
@@ -49,6 +53,10 @@ on:
       - 'rrclient/gtk/gtk.serverpick.c'
       - 'rrclient/tests/directory_sources.c'
       - 'rrclient/tests/receiver_directory.c'
+      - 'rrclient/tests/receiver_retry.c'
+      - 'rrclient/receiver.directory.c'
+      - 'rrclient/receiver.connect.c'
+      - 'inc/rrclient/receiver.directory.h'
       - 'rrclient/receiver.failover.c'
       - 'rrclient/receiver.favorite-groups.c'
       - 'rrclient/tests/receiver_favorite_groups.c'
@@ -100,6 +108,10 @@ jobs:
       - name: Check server chooser group failover menus
         run: |
           cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-deprecated-declarations -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags gtk+-3.0 glib-2.0 gio-2.0 sqlite3) -DUSE_GTK rrclient/gtk/gtk.serverpick.c
+      - name: Run real explicit-SDR-retry policy
+        run: |
+          cc -std=gnu11 -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Wl,--gc-sections -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild -D'VERSION="CI"' $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl) rrclient/receiver.directory.c rrclient/tests/receiver_retry.c -o /tmp/rr-receiver-retry $(pkg-config --libs glib-2.0 gio-2.0 sqlite3 libcurl)
+          /tmp/rr-receiver-retry
       - name: Check GTK directory selection and failover integration
         run: |
           cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-deprecated-declarations -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags gtk+-3.0 glib-2.0 gio-2.0 sqlite3 libcurl) -DUSE_GTK rrclient/gtk/gtk.receiver-directory.c
