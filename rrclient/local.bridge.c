@@ -340,7 +340,7 @@ bool rrclient_local_bridge_ui_state_vfo(char vfo, rr_local_bridge_ui_state_t *ou
 
 bool rrclient_local_bridge_ui_connected(const char *url) {
    if (!url || !*url) {
-      return local_bridge_start_failed(driver,"Missing SDR URL");
+      return false;
    }
    bool found = false;
    g_mutex_lock(&bridge_ui_lock);
@@ -1778,8 +1778,8 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
       return local_bridge_start_failed(driver,"Invalid SDR driver identifier");
    }
 
-   if (!url) {
-      return false;
+   if (!url || !*url) {
+      return local_bridge_start_failed(driver,"Missing SDR URL");
    }
 
    if (rrclient_local_bridge_connected(url)) {
