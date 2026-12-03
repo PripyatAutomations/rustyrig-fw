@@ -2772,11 +2772,19 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
             (hz!=60 && hz!=90 && hz!=120 && hz!=240)) {
             view_notice(f,"WEFAX LPM must be 60, 90, 120 or 240.");return;
          }
+      } else if (!strcmp(engine,"aprs")) {
+         if(strcmp(option,"300") && strcmp(option,"1200") &&
+            strcmp(option,"9600")) {
+            view_notice(f,"APRS baud: 300, 1200 or 9600.");return;
+         }
+         if(!strcmp(option,"9600")) {
+            view_notice(f,"9600 baud requires a genuine 48 kHz modem PCM source.");return;
+         }
       } else if (strcmp(engine,"ft8") && strcmp(engine,"sstv") &&
                  (!value || !*value || *end || hz<100 || hz>3500)) {
          view_notice(f,"Carrier or bandwidth must be 100..3500 Hz.");return;
       }
-      req.action=RR_LOCAL_MODEM_START;req.value=(!strcmp(engine,"ft8") || !strcmp(engine,"sstv"))?0:(unsigned)hz;
+      req.action=RR_LOCAL_MODEM_START;req.value=(!strcmp(engine,"ft8") || !strcmp(engine,"sstv") || !strcmp(engine,"aprs"))?0:(unsigned)hz;
       g_strlcpy(req.engine,engine,sizeof(req.engine));g_strlcpy(req.source,source,sizeof(req.source));
       g_strlcpy(req.option,option,sizeof(req.option));
       req.tx_enabled=false;
@@ -2788,7 +2796,7 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
       req.action=RR_LOCAL_MODEM_ROUTE;g_strlcpy(req.source,source,sizeof(req.source));
    } else if (!strcmp(action,"tx")) {
       if (!e->running || !strcmp(e->engine,"ft8") ||
-          !strcmp(e->engine,"sstv") || !strcmp(e->engine,"wefax")) { rrui_form_set_checked(f,"tx",false);view_notice(f,"This modem has no TX encoder.");return; }
+          !strcmp(e->engine,"sstv") || !strcmp(e->engine,"wefax") || !strcmp(e->engine,"aprs")) { rrui_form_set_checked(f,"tx",false);view_notice(f,"This modem has no TX encoder.");return; }
       req.action=RR_LOCAL_MODEM_SET_TX_ENABLED;req.tx_enabled=rrui_form_checked(f,"tx");
    } else if (!strcmp(action,"send")) {
       const char *text=rrui_form_value(f,"text");
