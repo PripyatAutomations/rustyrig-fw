@@ -191,6 +191,16 @@ Set `RR_SSTV_ARCHIVE=1` to *optionally* save PPM under
 The current decoder computes a full frame before emitting its rows, so the
 transport updates progressively but the decode DSP is not yet scanline-live.
 
+If SSTV appears in Routing but produces no decoder tab or image, verify that
+`modems/rrmodem-sstv` (or `/usr/libexec/rustyrig/modems/rrmodem-sstv`)
+exists and is executable. Normal builds use `WITH_SSTV=no`, whereas
+WEFAX is built by default. The Routing and Modem Manager dialogs now
+reject a missing worker with an explicit explanation, and the client log
+records start failures. A running SSTV decoder opens a Terminal subtab
+with a listening status before the first successful picture; it needs
+actual 16 kHz RX PCM from the patched source and a complete SSTV frame
+before an image appears.
+
 The upstream currently **does not state a redistribution license**.
 Consequently RustyRig does not bundle the code, download it automatically,
 or include an SSTV worker in official DEB builds. The following opt-in
