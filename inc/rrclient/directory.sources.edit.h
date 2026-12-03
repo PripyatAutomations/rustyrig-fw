@@ -17,4 +17,5 @@ bool rr_directory_source_validate(const rr_directory_source_t *source);
 /* auto is resolved conservatively; unknown websites are never fetched as feeds. */
 const char *rr_directory_source_detect(const char *url,const char *body);
 const char *rr_directory_source_provider(const rr_directory_source_t *source);
+int rr_directory_source_priority(const char *provider);
 #endif
