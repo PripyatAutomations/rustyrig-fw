@@ -641,7 +641,7 @@ static void directory_admin1_init(void) {
    directory_admin1_attempted=TRUE;
    const char *override=g_getenv("RR_MAPDATA_DIR");
    char *user_dir=g_build_filename(g_get_user_data_dir(),"rustyrig","maps",NULL);
-   const char *directories[]={override,user_dir,"/usr/share/rustyrig/maps"};
+   const char *directories[]={override,"/usr/share/rustyrig/maps",user_dir};
    for(unsigned i=0;i<2;i++) {
       unsigned scale=i?110:50;
       for(unsigned j=0;j<G_N_ELEMENTS(directories);j++) {
@@ -733,7 +733,7 @@ static void directory_geo_init(void) {
    directory_geo_attempted=TRUE;
    const char *override=g_getenv("RR_MAPDATA_DIR");
    char *user_dir=g_build_filename(g_get_user_data_dir(),"rustyrig","maps",NULL);
-   const char *directories[]={override,user_dir,"/usr/share/rustyrig/maps"};
+   const char *directories[]={override,"/usr/share/rustyrig/maps",user_dir};
    for(unsigned i=0;i<2;i++) {
       unsigned scale=i?110:50;
       for(unsigned j=0;j<G_N_ELEMENTS(directories);j++) {
