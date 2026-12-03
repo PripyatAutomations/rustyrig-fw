@@ -24,7 +24,7 @@ typedef struct {
    rr_transport_t *tcp;
    char hostname[254],mode[16];
    unsigned port,rate,attempts;
-   uint64_t frequency,minimum,maximum;
+   uint64_t frequency,center_hz,minimum,maximum;
    uint64_t reconnect_at,last_sample;
    uint8_t header[12],iq[RTL_IQ_BYTES];
    size_t header_used,iq_used;
@@ -56,6 +56,15 @@ static uint32_t be32(const uint8_t *p) {
    return (uint32_t)p[0]<<24 | (uint32_t)p[1]<<16 |
       (uint32_t)p[2]<<8 | p[3];
 }
+/* Keep a narrowband receiver off the RTL-SDR's zero-IF DC spike.
+ * The rig VFO remains at frequency; the IQ source metadata describes
+ * the actual hardware center. Both must be distinct for host DSP. */
+static uint64_t rf_center(const rtl_tcp_receiver *r,uint64_t hz) {
+   const uint64_t offset=12500;
+   if(hz+offset<=r->maximum)return hz+offset;
+   if(hz>=r->minimum+offset)return hz-offset;
+   return hz;
+}
 static bool command(rtl_tcp_receiver *r,uint8_t op,uint32_t arg) {
    if(!r->tcp || rr_transport_state(r->tcp)!=RR_TRANSPORT_OPEN)return false;
    uint8_t bytes[5]={op,(uint8_t)(arg>>24),(uint8_t)(arg>>16),
@@ -73,8 +82,10 @@ static void offline(rtl_tcp_receiver *r) {
    r->header_used=r->iq_used=0;
 }
 static bool configure(rtl_tcp_receiver *r) {
-   if(!command(r,0x02,r->rate) || !command(r,0x01,(uint32_t)r->frequency))
+   uint64_t center=rf_center(r,r->frequency);
+   if(!command(r,0x02,r->rate) || !command(r,0x01,(uint32_t)center))
       return false;
+   r->center_hz=center;
    r->ready=true;
    r->offline=false;
    r->last_sample=mono_us();
@@ -115,7 +126,7 @@ static bool receive_stream(rtl_tcp_receiver *r,const void *data,size_t len) {
       if(r->iq_used==RTL_IQ_BYTES) {
          if(r->ready && r->host.iq)
             r->host.iq(r->host.user,r->iq,RRP_BRIDGE_IQ_SAMPLES,
-               r->rate,r->frequency,RRP_BRIDGE_IQ_CU8);
+               r->rate,r->center_hz,RRP_BRIDGE_IQ_CU8);
          r->iq_used=0;
          r->last_sample=mono_us();
          if(r->ready && !r->online) {
@@ -238,7 +249,7 @@ static bool rtl_tune(void *instance,uint64_t hz,const char *mode,
    rtl_tcp_receiver *r=instance;
    if(!r || !output || !capacity || !supported(mode) ||
       hz<r->minimum || hz>r->maximum)return false;
-   int n=snprintf(output,capacity,"rtl_tcp center=%llu mode=%s",
+   int n=snprintf(output,capacity,"rtl_tcp VFO=%llu mode=%s",
       (unsigned long long)hz,mode);
    return n>0 && (size_t)n<capacity;
 }
@@ -247,7 +258,9 @@ static bool rtl_set(void *instance,uint64_t request,uint64_t hz,
    rtl_tcp_receiver *r=instance;
    if(!r || !r->online || !request || !supported(mode) ||
       hz<r->minimum || hz>r->maximum)return false;
-   if(!command(r,0x01,(uint32_t)hz))return false;
+   uint64_t center=rf_center(r,hz);
+   if(!command(r,0x01,(uint32_t)center))return false;
+   r->center_hz=center;
    r->frequency=hz;
    snprintf(r->mode,sizeof(r->mode),"%s",mode);
    state(r,true);
