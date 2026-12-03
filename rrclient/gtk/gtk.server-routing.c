@@ -492,6 +492,7 @@ typedef struct {
    gboolean online,pcm_output,is_sdr;
    guint32 center_hz,tune_hz;
    unsigned modem_hq_rate;
+   gboolean modem_aprs;
    char mode[8];
 } rr_server_audio_modem_view_t;
 #define RR_SERVER_AUDIO_MODEMS_MAX 64u
@@ -632,6 +633,7 @@ static void audio_modem_update(dict *row) {
             dict_get(row,"pcm_output_available","false"),"true");
          item->modem_hq_rate=(unsigned)g_ascii_strtoull(
             dict_get(row,"modem_hq_rate_hz","0"),NULL,10);
+         item->modem_aprs=!strcmp(dict_get(row,"modem_aprs","false"),"true");
          return;
       }
    }
@@ -653,6 +655,7 @@ static void audio_modem_update(dict *row) {
       dict_get(row,"pcm_output_available","false"),"true");
    item->modem_hq_rate=(unsigned)g_ascii_strtoull(
       dict_get(row,"modem_hq_rate_hz","0"),NULL,10);
+   item->modem_aprs=!strcmp(dict_get(row,"modem_aprs","false"),"true");
    g_ptr_array_add(audio_modems,item);
    audio_size_canvas();
 }
@@ -1866,14 +1869,19 @@ static void server_audio_view_build(server_audio_view_t *v) {
             .name="PCM_OUT",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
             .output=TRUE,.x=145.6,.y=56.
          };
-         if(modem->modem_hq_rate) {
+         if(modem->modem_aprs) {
+            /* Always show the HQ pins. RX requires a working matching
+             * sample-rate capture; TX remains reserved until KISS/PTT. */
+            const gboolean ready=modem->online && modem->modem_hq_rate &&
+               owner && owner->has_rx &&
+               owner->hq_rate==modem->modem_hq_rate;
             pins[2]=(rr_gtk_graph_port_t){
                .name="PCM_9600_IN",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-               .output=FALSE,.x=0.,.y=85.
+               .output=FALSE,.disabled=!ready,.x=0.,.y=85.
             };
             pins[3]=(rr_gtk_graph_port_t){
                .name="PCM_9600_OUT",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-               .output=TRUE,.x=160.,.y=85.
+               .output=TRUE,.disabled=TRUE,.x=160.,.y=85.
             };
          }
       }
@@ -1885,7 +1893,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
          .io=modem->is_sdr?RR_GTK_GRAPH_IO_SOURCE:RR_GTK_GRAPH_IO_BOTH,
          .fwdsp=!modem->is_sdr,
          .hidden=!known,.stale=!modem->online,
-          .ports=pins,.port_count=modem->is_sdr?3u:modem->modem_hq_rate?4u:2u
+          .ports=pins,.port_count=modem->is_sdr?3u:modem->modem_aprs?4u:2u
       };
       if(!known || (!modem->online && !modem->is_sdr)) { continue; }
       /* The per-slice network path has no connection to a rig's RX or TX
@@ -1925,8 +1933,9 @@ static void server_audio_view_build(server_audio_view_t *v) {
          modem->name,&modem_network,&modem_playback);
       if(!modem->is_sdr && state.modem_input_enabled &&
          (!modem->modem_hq_rate ||
-          rr_audio_route_document_modem_hq_input(
-             audio_document,rig->id,modem->name))) {
+          (!pins[2].disabled &&
+           rr_audio_route_document_modem_hq_input(
+              audio_document,rig->id,modem->name)))) {
          v->edges[v->edge_count++]=(rr_gtk_graph_edge_t){
             .from=rig_index*SB_COUNT+
                (modem->modem_hq_rate?SB_RX_HQ:SB_GAIN_SERIAL),
