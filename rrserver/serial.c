@@ -126,6 +126,15 @@ static unsigned modem_aprs_hq_rate(const struct serial_export *p) {
    if(!strcmp(cmd,"48000")) { return 48000; }
    return 0;
 }
+unsigned rrserver_serial_modem_hq_rate(const char *name) {
+   if(!name || !*name) { return 0; }
+   for(unsigned i=0;i<count;i++) {
+      if(!strcmp(exports[i].name,name)) {
+         return modem_aprs_hq_rate(&exports[i]);
+      }
+   }
+   return 0;
+}
 /* The PCM endpoint is a named worker, not a serial tunnel. It has the
  * same typed input behavior as any other 16k PCM graph consumer. */
 bool rrserver_serial_modem_pcm_input(const char *name,
