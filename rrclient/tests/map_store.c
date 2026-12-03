@@ -43,6 +43,12 @@ int main(int argc,char **argv) {
       "K1ABC>APRS,WIDE2-1:@092345z3745.12N/12225.34W>Test",&pos));
    assert(fabs(pos.lat-(37.+45.12/60.))<1e-8);
    assert(fabs(pos.lon-(-122.-25.34/60.))<1e-8);
+   /* Native compressed APRS position: four base91 digits per axis. */
+   assert(rr_map_aprs_position_parse(
+      "K1ABC>APRS:!/:m(S;#2?>Test",&pos));
+   assert(fabs(pos.lat-38.8895)<0.00001);
+   assert(fabs(pos.lon-(-77.0352))<0.00001);
+   assert(pos.symbol=='>');
    assert(!rr_map_aprs_position_parse(
       "K1ABC>APRS:!9960.00N/07201.75W-Test",&pos));
    assert(!rr_map_aprs_position_parse(
