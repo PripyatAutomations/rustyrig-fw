@@ -25,7 +25,8 @@ requires root or sudo privileges.
 **Recheck map data** also reloads installed datasets without restarting
 the client. It detects missing files, missing SpatiaLite modules and
 incomplete land/country/place imports and logs the corresponding error.
-Mouse wheel zooms; left-drag pans. The map repeats horizontally across
+Mouse wheel or touchpad scrolling zooms around the pointer, panning to keep
+the same geographical point beneath the cursor. Left-drag pans. The map repeats horizontally across
 the ±180° longitude seam, so panning east or west never reaches a blank edge.
 Countries, grid lines, APRS spots and decoder markers repeat together;
 right-clicking a wrapped spot still opens its details.
