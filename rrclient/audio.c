@@ -48,6 +48,7 @@
 #include <rrclient/sercom.h>
 #include <rrclient/connection.state.h>
 #include <rrclient/local.bridge.h>
+#include <rrclient/sdr.local.h>
 #include <rrclient/spectrum.af.h>
 #include <rrclient/local.modem.h>
 #include <rrclient/media.h>
@@ -612,6 +613,19 @@ bool audio_graph_auto_plumb(void) {
    g_free(value);
    return enabled;
 }
+/* Standalone USB SDR slices have independent persisted listening routes,
+ * just like streamed receiver sources. Never affect the hardware RF center. */
+static char audio_local_sdr_route(const char *id) {
+   if(!id || !g_str_has_prefix(id,"local.sdr."))
+      return 'M';
+   char *key=g_strdup_printf("audio.graph.local-sdr.%s.route",id);
+   char *saved=rrclient_database_setting_get(key);
+   g_free(key);
+   char route=saved && strlen(saved)==1 && strchr("LRSM",saved[0])?
+      saved[0]:(audio_graph_auto_plumb()?'S':'M');
+   g_free(saved);
+   return route;
+}
 bool audio_local_rx_start_format(const char *id, const rr_pcm_stream_format_t *format) {
    /* 16 kHz and lower sources share one narrowband mixer; wider sources feed the HQ bus directly, retaining their original bandwidth. */
    if (!id || !format || !rr_pcm_stream_format_valid(format)) {
@@ -623,7 +637,11 @@ bool audio_local_rx_start_format(const char *id, const rr_pcm_stream_format_t *f
    if (!target || (existing && existing != target) || !rr_audio_engine_add_stream_format(target, id, format)) {
       return false;
    }
-   if(!existing && !audio_graph_auto_plumb()) { rr_audio_engine_route(target,id,'M'); }
+   if(!existing && g_str_has_prefix(id,"local.sdr.")) {
+      rr_audio_engine_route(target,id,audio_local_sdr_route(id));
+   } else if(!existing && !audio_graph_auto_plumb()) {
+      rr_audio_engine_route(target,id,'M');
+   }
    audio_input_gain_load(target, id);
 
    return true;
@@ -2070,6 +2088,18 @@ bool audio_set_rx_stream_route(const char *id, char output) {
       return true;
    }
 
+   if(g_str_has_prefix(id,"local.sdr.") &&
+      !(id[10]>='A' && id[10]<='Z' && !id[11])) {
+      rr_audio_engine_t *owner=audio_stream_engine(id);
+      if(!owner || !rr_audio_engine_route(owner,id,output))return false;
+      char *key=g_strdup_printf("audio.graph.local-sdr.%s.route",id);
+      const char value[2]={output,0};
+      rrclient_database_setting_set(key,value);
+      g_free(key);
+      audio_lv2_route_source(id,output);
+      event_emit("client.audio.route.changed",NULL,NULL);
+      return true;
+   }
    if (!strncmp(id, "local.sdr.", 10) && id[10] >= 'A' && id[10] <= 'Z' && !id[11]) {
       unsigned slot = (unsigned)(id[10] - 'A');
 
@@ -4049,6 +4079,28 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
       }
    }
 
+   /* Locally attached RTL-SDR slices are physical RX sources, not network
+    * media channels: show independent blocks and real PCM mixer links. */
+   char local_sdr_sources[8][64]={0};
+   size_t local_sdr_count=rrclient_sdr_local_slices(local_sdr_sources,
+      G_N_ELEMENTS(local_sdr_sources));
+   for(size_t i=0;i<MIN(local_sdr_count,G_N_ELEMENTS(local_sdr_sources));i++) {
+      const char *id=local_sdr_sources[i];
+      rr_audio_engine_t *owner=audio_stream_engine(id);
+      if(!owner || !rr_audio_graph_add_node(graph,id,RR_AG_SOURCE))continue;
+      rr_audio_graph_set_health(graph,id,RR_AG_HEALTHY);
+      rr_audio_graph_set_pcm_rates(graph,id,0,
+         rr_audio_engine_sample_rate(owner));
+      char route=audio_local_sdr_route(id);
+      rr_audio_graph_set_route(graph,id,route);
+      unsigned channels=route=='L'?RR_AG_CHANNEL_LEFT:
+         route=='R'?RR_AG_CHANNEL_RIGHT:
+         route=='S'?RR_AG_CHANNEL_STEREO:0;
+      if(channels)
+         rr_audio_graph_add_channel_link(graph,id,
+            owner==hq_engine?"hq.mix":"rx.mix",RR_AG_NORMAL,channels);
+   }
+
    for(unsigned b=1;b<=RR_SOUNDBOARD_MAX;b++) {
       rr_soundboard_info_t board;
       if(!rr_soundboard_get(b,&board)) { continue; }
@@ -4625,6 +4677,10 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
             node->input_gain_db[0] = rr_audio_engine_input_gain_get(rx_engine, RECORDING_PLAYBACK_L, 0);
             node->input_gain_db[1] = rr_audio_engine_input_gain_get(rx_engine, RECORDING_PLAYBACK_R, 1);
             continue;
+         }
+         if(g_str_has_prefix(node->id,"local.sdr.")) {
+            g_snprintf(node->rig,sizeof(node->rig),
+               "Local RTL-SDR slice: %.72s",node->id+10);
          }
          rr_audio_stream_status_t status = {
             0
