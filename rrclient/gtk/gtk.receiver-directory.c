@@ -201,7 +201,7 @@ static void directory_accordion(GtkTreeView *tree,GtkTreeIter *iter,
 /* Expansion keys include the full path of labels, rather than GTK's
  * transient row indices; this also handles nested state/province groups. */
 static char *directory_expansion_key(const char *prefix,const char *name) {
-   return prefix?g_strdup_printf("%s\\x1f%s",prefix,name?name:""):
+   return prefix?g_strdup_printf("%s\x1f%s",prefix,name?name:""):
       g_strdup(name?name:"");
 }
 static void directory_expansion_walk(GtkTreeModel *model,GtkTreeIter *parent,
