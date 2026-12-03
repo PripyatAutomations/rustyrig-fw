@@ -117,6 +117,23 @@ int main(int argc, char **argv) {
    }
    GtkWidget *box = create_mode_box();
    g_object_ref_sink(box);
+   /* The VFO selector keeps modulation families together, without headers. */
+   static const char *const grouped_modes[]={
+      "AM","AMN","AMW","QAM","SAL","SAM","SAS","SAU",
+      "CW","CWN","D-L","D-U","DFM","FM","MFM","NBFM","NNFM",
+      "IQ","LSB","LSN","M-L","M-U","USB","USN"
+   };
+   GtkTreeModel *mode_model=gtk_combo_box_get_model(GTK_COMBO_BOX(mode_combo));
+   assert(gtk_tree_model_iter_n_children(mode_model,NULL)==
+      (int)G_N_ELEMENTS(grouped_modes));
+   for(guint i=0;i<G_N_ELEMENTS(grouped_modes);i++) {
+      GtkTreeIter iter;
+      char *label=NULL;
+      assert(gtk_tree_model_iter_nth_child(mode_model,&iter,NULL,(int)i));
+      gtk_tree_model_get(mode_model,&iter,0,&label,-1);
+      assert(label && !strcmp(label,grouped_modes[i]));
+      g_free(label);
+   }
    modebox_update_state("LSB", 2700);
    selected(mode_combo, "LSB");
    selected(width_combo, "2700 Hz");
@@ -160,7 +177,8 @@ int main(int argc, char **argv) {
    gboolean handled = FALSE;
    g_signal_emit_by_name(popup, "event", &popup_key, &handled);
    assert(handled);
-   selected(mode_combo, "D-L");
+   /* Appended modes are included in cycling, even after grouped defaults. */
+   selected(mode_combo, "DSB");
    assert(key(mode_combo, GDK_KEY_l, 0));
    unsigned before = mode_sends;
    assert(!key(mode_combo, GDK_KEY_u, GDK_CONTROL_MASK));
