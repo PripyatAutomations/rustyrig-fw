@@ -127,6 +127,14 @@ static unsigned modem_aprs_hq_rate(const struct serial_export *p) {
    if(!strcmp(cmd,"48000")) { return 48000; }
    return 0;
 }
+bool rrserver_serial_modem_is_aprs(const char *name) {
+   if(!name || !*name) return false;
+   for(unsigned i=0;i<count;i++) {
+      if(!strcmp(exports[i].name,name) && exports[i].virtual_modem)
+         return strstr(exports[i].command,"rrmodem-aprs")!=NULL;
+   }
+   return false;
+}
 unsigned rrserver_serial_modem_hq_rate(const char *name) {
    if(!name || !*name) { return 0; }
    for(unsigned i=0;i<count;i++) {
