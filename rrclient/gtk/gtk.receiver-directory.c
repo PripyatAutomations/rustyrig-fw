@@ -1944,14 +1944,15 @@ static void directory_failover_collect(GtkTreeModel *model,GtkTreeIter *iter,
    if(index<snapshot_count) {
       const receiver_directory_entry_t *r=snapshot_receiver(index);
       if(!r || !r->url || !receiver_directory_entry_accessible(r))return;
-      int priority=0;
+      int priority=-1001;
       for(guint i=0;i<sources->len;i++) {
          rr_directory_source_t *entry=g_ptr_array_index(sources,i);
          if(entry->enabled &&
             !g_strcmp0(rr_directory_source_provider(entry),r->driver) &&
             entry->priority>priority)priority=entry->priority;
       }
-      rr_failover_plan_add(directory_attempt_plan,r->url,priority);
+      rr_failover_plan_add(directory_attempt_plan,r->url,
+         priority==-1001?0:priority);
    } else if(index==G_MAXUINT) {
       GtkTreeIter child;
       for(gboolean valid=gtk_tree_model_iter_children(model,&child,iter);
@@ -2342,6 +2343,14 @@ static void receiver_failed(const char *event, const char *data, rrconn_t *conne
    (void)unused;
    g_free(receiver_failure);
    receiver_failure = g_strdup(data && *data ? data : "SDR receiver connection failed.");
+   if(directory_attempt_plan && directory_attempt_current) {
+      /* During explicit group failover, a rejected candidate is an
+       * expected step, not a modal dialog interrupting the workflow. */
+      directory_attempt_rejected=TRUE;
+      if(directory_status)
+         gtk_label_set_text(GTK_LABEL(directory_status),receiver_failure);
+      return;
+   }
 
    if (directory_status) {
       gtk_label_set_text(GTK_LABEL(directory_status), receiver_failure);
