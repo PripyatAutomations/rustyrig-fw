@@ -383,6 +383,77 @@ static gboolean release(GtkWidget *widget,GdkEventButton *event,gpointer unused)
    if(event->button!=1)return FALSE;
    map_view.dragging=FALSE;return TRUE;
 }
+/* Right-click a decoded marker for its provenance and precision.
+ * Grid positions remain approximate; packet coordinates are reported fixes.
+ * No external geolocation or callsign database is consulted. */
+static gboolean map_spot_details(GtkWidget *widget,GdkEventButton *event,
+                                 gpointer unused) {
+   (void)unused;
+   if(event->button!=3 || !map_view.store.spots)return FALSE;
+   sqlite3_stmt *q=NULL;
+   if(sqlite3_prepare_v2(map_view.store.spots,
+      "SELECT callsign,grid,lat,lon,mode,message,received_at,frequency_hz "
+      "FROM spots ORDER BY received_at DESC LIMIT 700",
+      -1,&q,NULL)!=SQLITE_OK)return FALSE;
+   int w=gtk_widget_get_allocated_width(widget);
+   int h=gtk_widget_get_allocated_height(widget);
+   double nearest=14.*14.;
+   char *details=NULL;
+   while(sqlite3_step(q)==SQLITE_ROW) {
+      const char *call=(const char *)sqlite3_column_text(q,0);
+      const char *grid=(const char *)sqlite3_column_text(q,1);
+      const char *mode=(const char *)sqlite3_column_text(q,4);
+      if(!call || !mode)continue;
+      gboolean aprs=!g_ascii_strcasecmp(mode,"aprs") &&
+                     (!grid || !*grid);
+      if(aprs && !map_view.aprs_positions)continue;
+      if(map_view.cq_only && !aprs) {
+         /* The drawn non-APRS layer is CQ-only when this filter is set. */
+         const char *msg=(const char *)sqlite3_column_text(q,5);
+         if(!rr_map_message_is_cq(msg))continue;
+      }
+      double lat=sqlite3_column_double(q,2);
+      double lon=sqlite3_column_double(q,3);
+      double x,y;
+      project(&map_view,lon,lat,w,h,&x,&y);
+      double dx=x-event->x,dy=y-event->y;
+      double dist=dx*dx+dy*dy;
+      if(dist>=nearest)continue;
+      nearest=dist;
+      int64_t received=sqlite3_column_int64(q,6);
+      GDateTime *dt=g_date_time_new_from_unix_utc(received);
+      char *when=dt?g_date_time_format(dt,"%Y-%m-%d %H:%M UTC"):
+                        g_strdup("Unknown time");
+      const char *msg=(const char *)sqlite3_column_text(q,5);
+      char *excerpt=g_strndup(msg?msg:"",300);
+      gint64 frequency=sqlite3_column_int64(q,7);
+      g_free(details);
+      details=g_strdup_printf(
+         "%s (%s)\n%s\n"
+         "Latitude %.5f, longitude %.5f\n"
+         "%s\nFrequency: %.6f MHz\nHeard: %s\n\n%s",
+         call,mode,aprs?"APRS reported packet coordinates":
+           "Approximate Maidenhead grid center",
+         lat,lon,aprs?"Packet position (not independently verified)":
+           grid&&*grid?grid:"Grid unavailable",
+         (double)frequency/1000000.,when,excerpt);
+      g_free(excerpt);
+      g_free(when);
+      if(dt)g_date_time_unref(dt);
+   }
+   sqlite3_finalize(q);
+   if(!details)return FALSE;
+   extern GtkWidget *main_window;
+   GtkWidget *dlg=gtk_message_dialog_new(
+      GTK_IS_WINDOW(main_window)?GTK_WINDOW(main_window):NULL,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      GTK_MESSAGE_INFO,GTK_BUTTONS_CLOSE,"%s",details);
+   gtk_window_set_title(GTK_WINDOW(dlg),"Decoded station position");
+   gtk_dialog_run(GTK_DIALOG(dlg));
+   gtk_widget_destroy(dlg);
+   g_free(details);
+   return TRUE;
+}
 static gboolean valid_call(const char *call) {
    if(!call || strlen(call)<3 || strlen(call)>24)return FALSE;
    gboolean letter=FALSE,digit=FALSE;
@@ -690,6 +761,8 @@ void rr_gtk_map_show(void) {
    g_signal_connect(v->canvas,"draw",G_CALLBACK(draw),NULL);
    g_signal_connect(v->canvas,"scroll-event",G_CALLBACK(scroll_event),NULL);
    g_signal_connect(v->canvas,"button-press-event",G_CALLBACK(press),NULL);
+   g_signal_connect(v->canvas,"button-press-event",
+      G_CALLBACK(map_spot_details),NULL);
    g_signal_connect(v->canvas,"button-release-event",G_CALLBACK(release),NULL);
    g_signal_connect(v->canvas,"motion-notify-event",G_CALLBACK(motion),NULL);
    gtk_box_pack_start(GTK_BOX(v->page),v->canvas,TRUE,TRUE,0);
