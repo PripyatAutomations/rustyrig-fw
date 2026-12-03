@@ -6,6 +6,7 @@ on:
       - 'modems/aprs/**'
       - 'modems/tests/aprs_worker.py'
       - 'modems/tests/aprs_real.py'
+      - 'modems/tests/aprs_wave.py'
       - 'modems/Makefile'
       - '.github/workflows/aprs-smoke.yml'
   pull_request:
@@ -13,6 +14,7 @@ on:
       - 'modems/aprs/**'
       - 'modems/tests/aprs_worker.py'
       - 'modems/tests/aprs_real.py'
+      - 'modems/tests/aprs_wave.py'
       - 'modems/Makefile'
       - '.github/workflows/aprs-smoke.yml'
 jobs:
@@ -28,3 +30,5 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y direwolf
       - name: Exercise actual Dire Wolf input without hardware or TX
         run: python3 modems/tests/aprs_real.py ./modems/rrmodem-aprs
+      - name: Demodulate generated AX.25 APRS audio at all three baud rates
+        run: python3 modems/tests/aprs_wave.py ./modems/rrmodem-aprs
