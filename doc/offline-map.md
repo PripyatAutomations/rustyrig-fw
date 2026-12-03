@@ -51,8 +51,8 @@ package:
 
 ```sh
 bash tools/mapdata-package.sh 110 dist \
-  ne_110m_land.zip ne_110m_admin_0_countries.zip ne_110m_populated_places.zip \\\n  ne_110m_admin_1_states_provinces.zip
-bash tools/mapdata-package.sh 50 dist \\\n  ne_50m_land.zip ne_50m_admin_0_countries.zip ne_50m_populated_places.zip \\\n  ne_50m_admin_1_states_provinces.zip
+  ne_110m_land.zip ne_110m_admin_0_countries.zip ne_110m_populated_places.zip \n  ne_110m_admin_1_states_provinces.zip
+bash tools/mapdata-package.sh 50 dist \n  ne_50m_land.zip ne_50m_admin_0_countries.zip ne_50m_populated_places.zip \n  ne_50m_admin_1_states_provinces.zip
 sudo dpkg -i dist/rustyrig-mapdata-{110m,50m}_1.1.0_all.deb
 ```
 
