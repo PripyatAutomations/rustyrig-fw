@@ -339,8 +339,8 @@ bool rrclient_local_bridge_ui_state_vfo(char vfo, rr_local_bridge_ui_state_t *ou
 }
 
 bool rrclient_local_bridge_ui_connected(const char *url) {
-   if (!url) {
-      return false;
+   if (!url || !*url) {
+      return local_bridge_start_failed(driver,"Missing SDR URL");
    }
    bool found = false;
    g_mutex_lock(&bridge_ui_lock);
@@ -652,6 +652,19 @@ static void local_bridge_tune_request(const rr_event_message_t *message, void *u
    }
 }
 
+/* Surface failures that occur before any network socket is opened. The
+ * GTK directory listens for this event; TUI users also see &local-sdr. */
+static bool local_bridge_start_failed(const char *driver,const char *reason) {
+   char text[384];
+   g_snprintf(text,sizeof(text),
+      "Local SDR [%s]: %s (see Client Log: local.bridge and local.bridge.stdio)",
+      driver && *driver ? driver : "unknown",reason);
+   Log(LOG_WARN,"local.bridge","%s",text);
+   ui_print("&local-sdr","%s",text);
+   event_emit("client.receiver-directory.failed",NULL,text);
+   return false;
+}
+
 static void local_bridge_lifecycle_request(const rr_event_message_t *message, void *unused) {
    (void)unused;
 
@@ -666,8 +679,8 @@ static void local_bridge_lifecycle_request(const rr_event_message_t *message, vo
 
    if (req->disconnect) {
       rrclient_local_bridge_disconnect_url(req->url);
-   } else if (!rrclient_local_bridge_connect_driver(req->url, req->driver)) {
-      ui_print("&local-sdr", "Unable to start local SDR bridge for %s", req->url);
+   } else {
+      rrclient_local_bridge_connect_driver(req->url, req->driver);
    }
 }
 
@@ -1745,8 +1758,9 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
       driver = "kiwi";
    }
 
-   if (strlen(driver) > 32 || strspn(driver, "abcdefghijklmnopqrstuvwxyz0123456789_-") != strlen(driver)) {
-      return false;
+   if (strlen(driver) >= sizeof(((bridge_instance *)0)->driver) ||
+       strspn(driver,"abcdefghijklmnopqrstuvwxyz0123456789_-") != strlen(driver)) {
+      return local_bridge_start_failed(driver,"Invalid SDR driver identifier");
    }
 
    if (!url) {
@@ -1764,7 +1778,7 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    g_free(parsed_url);
 
    if (!uri) {
-      return false;
+      return local_bridge_start_failed(driver,"Malformed SDR URL (expected scheme://host[:port])");
    }
    const char *scheme = g_uri_get_scheme(uri), *host = g_uri_get_host(uri);
    int port = g_uri_get_port(uri);
@@ -1781,8 +1795,8 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
 
    if (!valid) {
       g_uri_unref(uri);
-
-      return false;
+      return local_bridge_start_failed(driver,
+         "SDR URL/driver mismatch or unsupported URL authority, query or path");
    }
 
    if (port <= 0) {
@@ -1802,11 +1816,9 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    }
 
    if (!program) {
-      Log(LOG_WARN, "local.bridge",
-         "rrbridge unavailable (checked libexec, ./bin and PATH)");
       g_uri_unref(uri);
-
-      return false;
+      return local_bridge_start_failed(driver,
+         "rrbridge executable is missing; install rustyrig-rrbridge");
    }
    unsigned slot = 0;
    while (slot < G_N_ELEMENTS(bridges) && bridges[slot]) {
@@ -1816,8 +1828,7 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    if (slot == G_N_ELEMENTS(bridges)) {
       g_free(program);
       g_uri_unref(uri);
-
-      return false;
+      return local_bridge_start_failed(driver,"All 26 local SDR slots are occupied");
    }
    bridge_instance *b = g_new0(bridge_instance, 1);
    b->slot = slot;
@@ -1981,6 +1992,7 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    g_free(program);
 
    if (!spawned) {
+      int saved_errno=errno;
       close(b->diagnostic_fd);b->diagnostic_fd=-1;
       close(control[0]);
       close(media[0]);
@@ -1988,11 +2000,12 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
       close(iq[0]);
       g_unlink(config);
       g_free(config);
-      Log(LOG_WARN, "local.bridge", "Unable to spawn rrbridge");
       bridge_stop(b);
       g_free(b);
-
-      return false;
+      char reason[256];
+      g_snprintf(reason,sizeof(reason),"Could not spawn rrbridge: %s",
+         saved_errno ? g_strerror(saved_errno) : "subprocess creation failed");
+      return local_bridge_start_failed(driver,reason);
    }
    pid_t pid = b->process.pid;
    fcntl(control[0], F_SETFL, fcntl(control[0], F_GETFL) | O_NONBLOCK);
