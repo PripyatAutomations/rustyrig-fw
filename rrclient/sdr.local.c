@@ -68,6 +68,7 @@ bool rrclient_sdr_local_slice_remove(const char *name) {
       audio_local_rx_stop(slice->source);
       memset(slice,0,sizeof(*slice));
       slice->fd=-1;
+      event_emit("client.audio.route.changed",NULL,NULL);
       return true;
    }
    return false;
@@ -120,11 +121,24 @@ void rrclient_sdr_local_stop(void) {
    }
    local.serial[0]=0;
    local.center=0;
+   event_emit("client.audio.route.changed",NULL,NULL);
    event_emit(RRCLIENT_LOCAL_SDR_RF_CHANGED,NULL,NULL);
 }
 bool rrclient_sdr_local_running(void) { return local.pid>0; }
 const char *rrclient_sdr_local_serial(void) { return local.serial; }
 const char *rrclient_sdr_local_source(void) { return "local.sdr.0"; }
+size_t rrclient_sdr_local_slices(char (*sources)[64],size_t capacity) {
+   size_t count=0;
+   for(unsigned i=0;i<LOCAL_MAX_SLICES;i++) {
+      const client_slice_t *slice=&local.slices[i];
+      if(!slice->in_use)continue;
+      if(sources && count<capacity)
+         g_strlcpy(sources[count],slice->source,sizeof(sources[count]));
+      count++;
+   }
+   return count;
+}
+
 
 static void slice_connect(client_slice_t *slice) {
    if(!local.path || slice->fd>=0 || !slice->in_use) { return; }
@@ -332,6 +346,7 @@ bool rrclient_sdr_local_slice_add(const char *name,uint32_t frequency,
       slice->frequency=frequency;
       g_strlcpy(slice->name,name,sizeof(slice->name));
       g_strlcpy(slice->mode,mode,sizeof(slice->mode));
+      event_emit("client.audio.route.changed",NULL,NULL);
       return true;
    }
    return false;
