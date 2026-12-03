@@ -13,6 +13,7 @@
 #include <rrclient/receiver.connect.h>
 #include <rrclient/receiver.failover.h>
 #include <rrclient/directory.sources.edit.h>
+#include <rrclient/receiver.favorite-groups.h>
 #include <rrclient/local.bridge.h>
 #include <rrclient/connman.h>
 #include <rrclient/cmd.h>
@@ -1068,7 +1069,7 @@ static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointe
        * Everything else must have a visible descendant after filtering. */
       char *kind=NULL;
       gtk_tree_model_get(model,iter,COL_GROUP,&kind,-1);
-      gboolean pinned=kind && (!strcmp(kind,"0") || !strcmp(kind,"1"));
+      gboolean pinned=kind && (!strcmp(kind,"0") || !strcmp(kind,"1") || !strcmp(kind,"1.5"));
       g_free(kind);
       if(pinned)return TRUE;
       GtkTreeIter child;
@@ -1098,6 +1099,10 @@ static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointe
       gtk_tree_model_get(model, &parent, COL_LOCATION, &group, -1);
       gboolean connected_group = g_strcmp0(group, "Connected SDRs") == 0;
       gboolean favorite_group = g_strcmp0(group, "Favorites") == 0;
+      char *kind=NULL;
+      gtk_tree_model_get(model,&parent,COL_GROUP,&kind,-1);
+      favorite_group |= !g_strcmp0(kind,"1.5");
+      g_free(kind);
       g_free(group);
       if (connected_group) {
          return directory_connected_local(r->url) ||
@@ -1330,6 +1335,17 @@ static void populate(void) {
    gtk_tree_store_set(directory_store, &connected_group, COL_INDEX, G_MAXUINT, COL_LOCATION, "Connected SDRs", COL_GROUP, "0", -1);
    gtk_tree_store_append(directory_store, &favorite_group, NULL);
    gtk_tree_store_set(directory_store, &favorite_group, COL_INDEX, G_MAXUINT, COL_LOCATION, "Favorites", COL_GROUP, "1", -1);
+   GPtrArray *custom_favorite_groups=rr_receiver_favorite_groups();
+   GHashTable *favorite_group_nodes=g_hash_table_new_full(
+      g_str_hash,g_str_equal,g_free,g_free);
+   for(guint g=0;g<custom_favorite_groups->len;g++) {
+      const char *name=g_ptr_array_index(custom_favorite_groups,g);
+      GtkTreeIter *node=g_new0(GtkTreeIter,1);
+      gtk_tree_store_append(directory_store,node,&favorite_group);
+      gtk_tree_store_set(directory_store,node,
+         COL_INDEX,G_MAXUINT,COL_LOCATION,name,COL_GROUP,"1.5",-1);
+      g_hash_table_insert(favorite_group_nodes,g_strdup(name),node);
+   }
    /* Cluster hardware is a read-only projection of already received,
     * authenticated inventory. Do not fetch here. An empty cluster root is
     * removed automatically by the visibility filter. */
@@ -1408,11 +1424,19 @@ static void populate(void) {
       char *display_name=g_strdup_printf("[%s] %s",
          rr_sdr_platform_label(r->driver),*r->name?r->name:r->url);
 
-      /* Every receiver has a stable favorite copy. The filter hides it
-       * until favorited, so starring an SDR never tears down selected rows. */
+      /* The same favorite may be filed into a user-created folder.
+       * Public catalog updates never modify this local membership. */
+      GtkTreeIter *favorite_parent=&favorite_group;
+      if(r->favorite) {
+         char *folder=rr_receiver_favorite_group_of(r->url);
+         GtkTreeIter *custom=folder?
+            g_hash_table_lookup(favorite_group_nodes,folder):NULL;
+         if(custom)favorite_parent=custom;
+         g_free(folder);
+      }
       for (unsigned copy = 0 ; copy < ((local || remote || pending) ? 3u : 2u) ; copy++) {
          GtkTreeIter iter;
-         GtkTreeIter *group = copy == 0 ? &favorite_group :
+         GtkTreeIter *group = copy == 0 ? favorite_parent :
             (local || remote || pending) && copy == 1 ? &connected_group : parent;
          gtk_tree_store_append(directory_store, &iter, group);
          gtk_tree_store_set(directory_store, &iter, COL_INDEX, (guint) i, COL_NAME, display_name, COL_LOCATION, r->location, COL_COUNTRY, country, COL_USERS, users, COL_API, api_policy(r), COL_STATE, local ? "Local" : remote ? "Connected (server)" :
@@ -1430,6 +1454,8 @@ static void populate(void) {
    g_hash_table_destroy(groups);
    g_hash_table_destroy(subdivisions);
    g_hash_table_destroy(continents);
+   g_hash_table_destroy(favorite_group_nodes);
+   g_ptr_array_unref(custom_favorite_groups);
    /* Restore special groups and any explicitly expanded continents/countries.
     * Opening the directory does not expand geographic groups automatically. */
    GtkTreeModel *view=gtk_tree_view_get_model(GTK_TREE_VIEW(directory_tree));
