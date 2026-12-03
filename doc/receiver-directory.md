@@ -54,9 +54,13 @@ country boundaries. It assigns the country only when the **entire grid cell**
 falls within a single country polygon; border and coastal ambiguity remains
 Unknown. The lookup is offline and cached, and the original catalog's country
 is not overwritten. Without installed map-data packages, it simply keeps the
-published category. State/province subgroups still require verified location
-codes, since the currently packaged Natural Earth layers do not contain
-administrative-level-1 boundaries.
+published category. State/province subgroups prefer verified region codes in published
+locations. When these are absent, the optional Natural Earth **admin-1**
+state/province polygons in the upgraded 50m/110m map packages may classify a
+receiver from its Maidenhead grid, but only if the **whole grid rectangle**
+is contained in one subdivision of the matching country. Border ambiguity
+remains unclassified, and the catalog record is never changed. Map packages
+without admin-1 polygons retain the published-region-only behavior.
 
 The **Connected SDRs** heading remembers its last
 expanded/collapsed state in the client database, including across directory
