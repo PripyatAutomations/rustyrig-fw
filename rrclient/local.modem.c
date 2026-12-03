@@ -13,6 +13,7 @@
 #include <rrclient/audio.h>
 #include <rrclient/objects.h>
 #include <rrclient/local.bridge.h>
+#include <rrclient/sdr.local.h>
 #include <rrclient/local.modem.h>
 #include "../modems/aprs/kiss.h"
 #include <rrclient/sercom.h>
@@ -697,6 +698,10 @@ void rr_local_modem_feed(const char *source, const int16_t *pcm, size_t frames) 
 
 static bool source_present(const char *source) {
    if(audio_oscillator_source_present(source) || audio_soundboard_source_present(source)) { return true; }
+   char local_slices[8][64]={0};
+   size_t local_count=rrclient_sdr_local_slices(local_slices,G_N_ELEMENTS(local_slices));
+   for(size_t i=0;i<MIN(local_count,G_N_ELEMENTS(local_slices));i++)
+      if(!strcmp(source,local_slices[i]))return true;
    struct rrclient_rx_stream streams[RR_LOCAL_MODEM_STREAMS] = {
       0
    };
@@ -867,6 +872,19 @@ static void publish_snapshot(void) {
 
    for (unsigned i = 0 ; i < snapshot->sources ; i++) {
       g_strlcpy(snapshot->source_id[i], streams[i].id, sizeof(snapshot->source_id[i]));
+   }
+   /* Standalone USB-slicer PCM sources are not network media streams.
+    * Offer them in the same modem source chooser as the receiver streams. */
+   char local_slices[8][64]={0};
+   size_t local_count=rrclient_sdr_local_slices(local_slices,G_N_ELEMENTS(local_slices));
+   for(size_t i=0;i<MIN(local_count,G_N_ELEMENTS(local_slices)) &&
+       snapshot->sources<G_N_ELEMENTS(snapshot->source_id);i++) {
+      bool duplicate=false;
+      for(unsigned j=0;j<snapshot->sources;j++)
+         if(!strcmp(snapshot->source_id[j],local_slices[i]))duplicate=true;
+      if(!duplicate)
+         g_strlcpy(snapshot->source_id[snapshot->sources++],local_slices[i],
+            sizeof(snapshot->source_id[0]));
    }
 
    g_mutex_lock(&decoder_lock);
