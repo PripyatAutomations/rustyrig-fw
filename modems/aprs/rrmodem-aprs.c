@@ -245,7 +245,7 @@ int main(int argc,char **argv) {
    /* 20ms at 48kHz is 1920 bytes: never truncate a seqpacket FD4
     * frame or discard an audio segment during high-rate capture. */
    uint8_t input[4096],odd_byte=0;bool have_odd=false;
-   bool input_eof=false;
+   bool input_eof=false,serial_eof=false;
    unsigned drain_ticks=0;
    int child_status=0;
    while(running) {
@@ -253,7 +253,8 @@ int main(int argc,char **argv) {
          {input_eof?-1:4,input_eof?0:POLLIN,0},{text_fd,POLLIN,0},
          {pcm_fd,used?POLLOUT:0,0},
          {kiss_mode?kiss_fd:-1,kiss_mode?POLLIN:0,0},
-         {kiss_mode?STDIN_FILENO:-1,kiss_mode?POLLIN:0,0}
+         {kiss_mode && !serial_eof?STDIN_FILENO:-1,
+          kiss_mode && !serial_eof?POLLIN:0,0}
       };
       int rc=poll(fds,5,100);
       if(rc<0) { if(errno==EINTR)continue;break; }
@@ -268,7 +269,7 @@ int main(int argc,char **argv) {
           * Dire Wolf or keys a transmitter. Drain to avoid backpressure. */
          uint8_t rejected[1024];
          ssize_t rejected_bytes=read(STDIN_FILENO,rejected,sizeof(rejected));
-         if(rejected_bytes==0)fds[4].fd=-1;
+         if(rejected_bytes==0)serial_eof=true;
       }
       if(fds[0].revents&(POLLERR|POLLNVAL))break;
       if(fds[1].revents&(POLLERR|POLLNVAL))break;
