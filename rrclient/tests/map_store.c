@@ -137,35 +137,31 @@ int main(int argc,char **argv) {
    assert(count(map.spots,"SELECT count(*) FROM observations")==2);
    assert(count(map.map,"SELECT count(*) FROM rr_map_layers")==0);
    rr_map_store_close(&map);
-   assert(rr_map_store_maintain_at(argv[1],1733000100));
+   /* Neither located spots nor unlocated observations survive reopening. */
+   char file[1100];
+   snprintf(file,sizeof(file),"%s/spots.sqlite3",argv[1]);
+   struct stat disk;
+   assert(stat(file,&disk)!=0);
    assert(rr_map_store_open(&map,argv[1]));
-   assert(count(map.spots,"SELECT count(*) FROM spots")==3);
+   assert(count(map.spots,"SELECT count(*) FROM spots")==0);
+   assert(count(map.spots,"SELECT count(*) FROM observations")==0);
+   assert(count(map.spots,"SELECT count(*) FROM raw_decodes")==0);
+   assert(!rr_map_log_all_decodes(&map));
    rr_map_store_close(&map);
-   /* Existing installations must retain old rows while adding CQ metadata. */
-   char folder[1024],file[1100];
-   snprintf(folder,sizeof(folder),"%s/legacy",argv[1]);
-   assert(mkdir(folder,0700)==0);
-   snprintf(file,sizeof(file),"%s/spots.sqlite3",folder);
+   /* Ignore old persistent spot data rather than resurrecting old spots. */
    sqlite3 *legacy=NULL;
    assert(sqlite3_open(file,&legacy)==SQLITE_OK);
-   assert(sqlite3_exec(legacy,
-      "CREATE TABLE spots(id INTEGER PRIMARY KEY,received_at INTEGER NOT NULL,"
-      "source TEXT NOT NULL,mode TEXT NOT NULL,callsign TEXT NOT NULL,"
-      "grid TEXT NOT NULL,lat REAL NOT NULL,lon REAL NOT NULL,"
-      "frequency_hz INTEGER NOT NULL DEFAULT 0,message TEXT NOT NULL DEFAULT '');"
-      "INSERT INTO spots(received_at,source,mode,callsign,grid,lat,lon,"
-      "frequency_hz,message) VALUES(1733000000,'test','ft8','K1ABC',"
-      "'FN31',41.5,-73.0,14074000,'CQ K1ABC FN31');"
-      "INSERT INTO spots(received_at,source,mode,callsign,grid,lat,lon,"
-      "frequency_hz,message) VALUES(1733000001,'test','ft8','W1XYZ',"
-      "'FN31',41.5,-73.0,14074000,'K1ABC W1XYZ FN31');",
+   assert(sqlite3_exec(legacy,"CREATE TABLE legacy_spots(note TEXT);"
+      "INSERT INTO legacy_spots VALUES('old session');",
       NULL,NULL,NULL)==SQLITE_OK);
    sqlite3_close(legacy);
-   assert(rr_map_store_open(&map,folder));
-   assert(count(map.spots,"SELECT count(*) FROM spots")==2);
-   assert(count(map.spots,"SELECT count(*) FROM spots WHERE is_cq=1")==1);
-   assert(count(map.spots,"SELECT count(*) FROM spots WHERE is_cq=0")==1);
-   assert(count(map.spots,"SELECT count(*) FROM spots WHERE snr IS NULL")==2);
+   assert(rr_map_store_open(&map,argv[1]));
+   assert(count(map.spots,"SELECT count(*) FROM spots")==0);
+   assert(count(map.spots,"SELECT count(*) FROM observations")==0);
+   assert(count(map.spots,"SELECT count(*) FROM raw_decodes")==0);
+   rr_map_store_close(&map);
+   /* Retention caps still bound each session. */
+   assert(rr_map_store_open(&map,argv[1]));
    /* Count cap keeps the most recent rows, not the first inserted ones. */
    assert(sqlite3_exec(map.spots,
       "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x<125) "
@@ -178,6 +174,6 @@ int main(int argc,char **argv) {
    assert(rr_map_store_prune(&map,1733000300));
    assert(count(map.spots,"SELECT count(*) FROM raw_decodes")==100);
    rr_map_store_close(&map);
-   puts("PASS: offline Maidenhead/APRS coordinates, retention age and row caps");
+   puts("PASS: offline Maidenhead/APRS coordinates, session isolation and row caps");
    return 0;
 }
