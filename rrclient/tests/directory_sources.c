@@ -20,7 +20,12 @@ int main(void) {
       "https://other.invalid/data",
       "{\"schema\":1,\"provider\":\"kiwi\",\"receivers\":[]}"),"kiwi"));
    assert(!strcmp(rr_directory_source_detect(
-      "https://airspy.com/directory/",NULL),"spyserver"));
+      "https://airspy.com/directory/status.json",NULL),"spyserver"));
+   /* The browser map is HTML, not the machine-readable SpyServer feed. */
+   assert(rr_directory_source_detect(
+      "https://airspy.com/directory/",NULL)==NULL);
+   assert(rr_directory_source_detect(
+      "https://fakeairspy.com/directory/status.json",NULL)==NULL);
    assert(!strcmp(rr_directory_source_detect(
       "https://www.receiverbook.de/map?type=openwebrx",NULL),"openwebrx"));
    assert(!strcmp(rr_directory_source_detect(
