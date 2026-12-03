@@ -7,7 +7,7 @@ bins += ${rrbridge_modules}
 extra_clean += ${BUILD_DIR}/rrbridge/module.kiwi.o ${rrbridge_modules}
 ${BUILD_DIR}/rrbridge/module.kiwi.o: rrbridge/module.kiwi.c ${BUILD_HEADERS} ${OBJECT_ORDER_ONLY}
 	@mkdir -p $(dir $@)
-	@${CC} ${MEDIA_CFLAGS} -DRRBRIDGE_VERSION=\\\"$(VERSION)\\\" -fPIC -c -o $@ $<
+	@${CC} ${MEDIA_CFLAGS} -DRRBRIDGE_VERSION=\"$(VERSION)\" -fPIC -c -o $@ $<
 bin/rrbridge-kiwi.so: ${BUILD_DIR}/rrbridge/module.kiwi.o ${librrprotocol} ${librustyaxe}
 	@mkdir -p bin
 	@${CC} ${LIB_LDFLAGS} -o $@ $< -lrrprotocol -lrustyaxe ${MEDIA_LDFLAGS}
@@ -41,7 +41,7 @@ endif
 .PHONY: test-rrbridge-kiwi
 test-rrbridge-kiwi:
 	@mkdir -p ${BUILD_DIR}/rrbridge
-	@${CC} ${MEDIA_CFLAGS} -Wno-unknown-warning-option -Wall -Wextra $(RR_WARNING_FLAGS) -I. -DRRBRIDGE_VERSION=\\\"$(VERSION)\\\" -o ${BUILD_DIR}/rrbridge/test.kiwi rrbridge/module.kiwi.c rrbridge/tests/kiwi.c -L. -Wl,-rpath,"${CURDIR}" -lrrprotocol -lrustyaxe ${MEDIA_LDFLAGS}
+	@${CC} ${MEDIA_CFLAGS} -Wno-unknown-warning-option -Wall -Wextra $(RR_WARNING_FLAGS) -I. -DRRBRIDGE_VERSION=\"$(VERSION)\" -o ${BUILD_DIR}/rrbridge/test.kiwi rrbridge/module.kiwi.c rrbridge/tests/kiwi.c -L. -Wl,-rpath,"${CURDIR}" -lrrprotocol -lrustyaxe ${MEDIA_LDFLAGS}
 	@${BUILD_DIR}/rrbridge/test.kiwi
 
 .PHONY: test-rrbridge-openwebrx
