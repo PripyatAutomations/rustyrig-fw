@@ -1,0 +1,17 @@
+Template: rustyrig-common/fetch-maps
+Type: boolean
+Default: false
+Description: Download shared offline Natural Earth map data?
+ RustyRig can download public-domain map data and build shared SpatiaLite
+ databases under /usr/share/rustyrig/maps for both rrclient and rrserver.
+ This includes country/state boundaries and populated places. The download
+ requires internet access and optional GDAL and SpatiaLite utilities.
+ .
+ Choosing No skips all network access. You can download later with
+ dpkg-reconfigure rustyrig-common or run rustyrig-mapdata-fetch manually.
+
+Template: rustyrig-common/maps-pending
+Type: boolean
+Default: false
+Description: Pending explicitly requested map download (internal)
+ This flag is consumed during rustyrig-common configuration.
