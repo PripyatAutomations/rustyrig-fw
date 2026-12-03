@@ -37,7 +37,7 @@ static void test_kiwi_user_agent(const rrp_sdr_driver_t *driver) {
    rrp_sdr_host_t host={.setting=bridge_setting};
    test_user_agent=NULL;
    void *rx=driver->create(&host);
-   assert(rx && driver->start(rx)); /* Default browser User-Agent */
+   assert(rx && driver->start(rx)); /* Default RustyRig User-Agent */
    driver->destroy(rx);
    test_user_agent="RustyRig/1.0 (Linux; SDR)";
    rx=driver->create(&host);
