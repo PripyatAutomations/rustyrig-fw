@@ -36,7 +36,6 @@ int main(void) {
    url=rr_directory_source_url("kiwi","https://fallback.invalid/");
    assert(!strcmp(url,other->url));
    g_free(url);
-   other->provider="auto"; /* Ownership of saved record remains unchanged. */
    /* Validating an unsafe source must reject credential and non-TLS URLs. */
    rr_directory_source_t bad=*other;
    bad.url="http://remote.invalid/list.json";
