@@ -58,6 +58,14 @@ defconfig_t defcfg[] = {
       "Optional SQLite location for server-side SDR directory cache; defaults to XDG cache directory"
    },
    {
+      "receiver-directory.openwebrx-url", "",
+      "Optional HTTPS schema-1 OpenWebRX directory source; fetched once daily on this server"
+   },
+   {
+      "receiver-directory.openwebrx-cache", "",
+      "Optional independent SQLite location for server OpenWebRX catalog cache"
+   },
+   {
       "station.description", "A misconfigured server", "Public server description for links, WHOIS and Explorer"
    },
    {
