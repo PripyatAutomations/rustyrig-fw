@@ -76,8 +76,10 @@ The client does **not** add map tables to `client.db`.
   future per-user map cache. It opportunistically loads the local SpatiaLite
   module (`libsqlite3-mod-spatialite`); map-data packages below are already
   SpatiaLite databases.
-- `$XDG_STATE_HOME/rustyrig/spots.sqlite3` — decoded station spots,
-  indexed by time and callsign, plus explicit opt-in raw decoder history.
+- Decoded station spots, recent observations, and optional raw decode logs
+  use **session-only in-memory SQLite**. They are never saved to disk or
+  restored after restarting the client. Existing legacy `spots.sqlite3`
+  files are ignored (not automatically deleted).
 - `/usr/share/rustyrig/maps/110m.sqlite3` — optional installed 1:110m
   Natural Earth SpatiaLite layers (read-only).
 - `/usr/share/rustyrig/maps/50m.sqlite3` — optional installed 1:50m
@@ -185,13 +187,14 @@ map (● located, ○ unlocated), with age in minutes and measured SNR if presen
 The feed defaults to **Hide unlocated** (checked), so only decodes with an
 explicit map position appear in the sidebar. Uncheck it to see unlocated
 messages without losing any decodes.
-The feed is always active regardless of the optional full raw logging switch;
-its observations are retained for 24 hours, capped at 5000 rows.
+The feed is always active regardless of optional full raw logging;
+its observations are kept in session memory (up to 24 hours / 5000 rows).
+Both filters affect the presentation, not the decoder event stream.
 
 A geographical marker is drawn **only when** the decoded text supplies a valid
 Maidenhead locator beside a plausible callsign, or an APRS position report.
-Without a locator the decode remains visible in the feed, not at a guessed
-coordinate. The marker uses the *center of the grid's bounding box*, not an
+Without a locator the decode is shown only if **Hide unlocated** is
+unchecked, never at a guessed coordinate. The marker uses the *center of the grid's bounding box*, not an
 exact transmitter location. Callsign registration alone never supplies a
 location. There is no external callsign lookup for map placement.
 
@@ -199,17 +202,14 @@ The 2-, 4-, 6- and 8-character Maidenhead conversion is standalone C and
 does not need any GIS data. The visible coarse grid is 20° longitude × 10°
 latitude; when zoomed in, the 4-character 2° × 1° grid is overlaid.
 
-The **Log all decodes** checkbox is **off by default**. It controls the
-`settings.log_all_decodes` opt-in for the `raw_decodes` table inside
-`spots.sqlite3`; spots identified from explicit locators are stored
-regardless of this setting.
+The **Log all decodes** checkbox is **off by default**. It enables a
+more detailed, bounded raw-decode log **in memory for this session only**.
+Located spots are collected independently of this setting.
 
 The **CQ Only** checkbox above the recent-decodes feed filters both
 geographically placed markers and the feed to messages containing a standalone
 `CQ` token, including APRS observations. Unchecking it shows non-CQ
-decodes too, subject to the separate **Hide unlocated** feed-only filter. It does not enable raw-decode logging. Existing
-spot databases gain indexed `is_cq` and nullable `snr` columns without
-losing history.
+decodes too, subject to the separate **Hide unlocated** feed-only filter. It does not enable raw-decode logging. The session store includes indexed CQ metadata and nullable SNR values.
 
 Spot and callsign marker sizes remain fixed. Older observations gradually
 fade in opacity (12-hour exponential time constant, minimum 13% opacity);
@@ -221,7 +221,7 @@ are never rewritten to implement fading.
 The existing APRS/Dire Wolf modem decode events now feed this same offline
 map. AX.25 lines containing supported APRS position reports are decoded into
 **reported coordinates** (plain `DDMM.hhN/DDDMM.hhW` or compressed base-91)
-and stored in `spots.sqlite3` with `mode=aprs` and an empty `grid`.
+and held in session memory with `mode=aprs` and an empty `grid`.
 Non-position traffic and malformed/ambiguous coordinates are not plotted.
 This is a coordinate transmitted by a station, not an independently verified
 GPS location. The map never guesses a location from a callsign or network
@@ -237,7 +237,7 @@ applied uniformly without changing either dimension. An
 **APRS positions** checkbox independently shows/hides packets; **CQ only**
 filters both APRS and grid spots, so non-CQ APRS markers disappear while
 CQ filtering is enabled. Only the newest
-visible position per APRS callsign is rendered, while the database retains
+visible position per APRS callsign is rendered, while the session retains
 bounded location history. Right-click a marker to inspect its reported
 location or grid precision, original message, mode, timestamp and frequency.
 Small non-overlapping labels show callsign, age in minutes and decoder-measured
@@ -253,13 +253,11 @@ located spots, and 14 days / 25,000 rows for raw decodes. The map's
 **History…** dialog can adjust these limits (1–3650 days, 100–500,000
 rows). `Log all decodes` stays disabled until the operator opts in.
 
-Maintenance runs at startup and once per hour using an independent SQLite
-connection on a background thread. It removes stale and oldest-over-quota
-rows and requests a passive WAL checkpoint without blocking the GTK main
-loop. The preferences live in `spots.sqlite3` and persist across restarts.
-A row-count bound is not a strict on-disk byte quota: SQLite may retain
-freed pages for reuse. Manual history clearing, a hard database byte budget
-and offline compaction remain possible future improvements.
+Maintenance runs on the GTK-owned in-memory store at startup and hourly,
+and immediately after changing the retention limits. The limits themselves
+are session-only and reset at restart. No map spots or decoder histories are
+written to a persistent database. Existing legacy `spots.sqlite3` files are
+left untouched and never loaded.
 
 ### Further integration TODO
 
