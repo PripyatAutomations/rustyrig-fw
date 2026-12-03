@@ -138,6 +138,7 @@ ifneq ($(SSTV_TARGET),)
 			echo "Incomplete SSTV checkout: $(SSTV_SRC)" >&2; exit 1; \
 		fi; \
 		echo "Fetching external SSTV decoder source (redistribution rights not granted)"; \
+		mkdir -p "$(dir $(SSTV_SRC))"; \
 		$(GIT) clone https://github.com/brainwagon/sstv-ref.git "$(SSTV_SRC)"; \
 	fi
 endif
