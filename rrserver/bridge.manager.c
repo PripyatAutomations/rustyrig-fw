@@ -1502,7 +1502,8 @@ rr_server_rig_t *rrserver_bridge_for_sdr_room(const char *room) {
 /* Only explicitly supported receive-only drivers may create upstream endpoints. */
 static bool websdr_endpoint(const char *driver, const char *url,
                             char **host, unsigned *port, bool *secure) {
-   if (!driver || (strcmp(driver,"kiwi") && strcmp(driver,"openwebrx") && strcmp(driver,"rtl_tcp")) ||
+   if (!driver || (strcmp(driver,"kiwi") && strcmp(driver,"openwebrx") && strcmp(driver,"rtl_tcp") &&
+      strcmp(driver,"spyserver")) ||
        !url || strlen(url) > 512) {
       return false;
    }
@@ -1513,8 +1514,10 @@ static bool websdr_endpoint(const char *driver, const char *url,
    }
    const char *name = g_uri_get_host(uri), *scheme = g_uri_get_scheme(uri), *path = g_uri_get_path(uri);
    bool rtl=!strcmp(driver,"rtl_tcp");
+   bool spy=!strcmp(driver,"spyserver");
    bool tls=scheme && !strcmp(scheme,"https");
    bool ok = scheme && (rtl ? !strcmp(scheme,"rtl_tcp") :
+      spy ? !strcmp(scheme,"spyserver") :
       (!strcmp(scheme, "http") ||
       (!strcmp(driver,"openwebrx") && tls))) &&
       name && *name && strlen(name) <= 253 &&
@@ -1527,7 +1530,7 @@ static bool websdr_endpoint(const char *driver, const char *url,
    int number = g_uri_get_port(uri);
 
    if (number == -1) {
-      number = rtl ? 1234 : tls ? 443 : 80;
+      number = rtl ? 1234 : spy ? 5555 : tls ? 443 : 80;
    }
    ok = ok && number > 0 && number <= 65535;
 
@@ -1901,7 +1904,8 @@ static void websdr_request(const char *event, const void *data, size_t length, r
       error="Invalid OpenWebRX profile identifier";
    } else if (initial && (!auto_room || initial_hz == 0 ||
        initial_hz > (!strcmp(driver,"openwebrx") ? UINT64_C(10000000000) :
-          !strcmp(driver,"rtl_tcp") ? UINT64_C(1766000000) : UINT64_C(30000000)) ||
+          !strcmp(driver,"rtl_tcp") ? UINT64_C(1766000000) :
+          !strcmp(driver,"spyserver") ? UINT64_C(4294967295) : UINT64_C(30000000)) ||
        !*initial_mode || strlen(initial_mode) >= 16)) {
       error = "Invalid initial SDR tuning";
    } else if (auto_room && !*generated_room) {
