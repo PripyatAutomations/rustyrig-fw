@@ -410,7 +410,7 @@ static gboolean map_spot_details(GtkWidget *widget,GdkEventButton *event,
    if(event->button!=3 || !map_view.store.spots)return FALSE;
    sqlite3_stmt *q=NULL;
    if(sqlite3_prepare_v2(map_view.store.spots,
-      "SELECT callsign,grid,lat,lon,mode,message,received_at,frequency_hz "
+      "SELECT callsign,grid,lat,lon,mode,message,received_at,frequency_hz,source "
       "FROM spots ORDER BY received_at DESC LIMIT 700",
       -1,&q,NULL)!=SQLITE_OK)return FALSE;
    int w=gtk_widget_get_allocated_width(widget);
@@ -449,12 +449,14 @@ static gboolean map_spot_details(GtkWidget *widget,GdkEventButton *event,
       details=g_strdup_printf(
          "%s (%s)\n%s\n"
          "Latitude %.5f, longitude %.5f\n"
-         "%s\nFrequency: %.6f MHz\nHeard: %s\n\n%s",
+         "%s\nFrequency: %.6f MHz\nHeard: %s\nSource: %s\n\n%s",
          call,mode,aprs?"APRS reported packet coordinates":
            "Approximate Maidenhead grid center",
          lat,lon,aprs?"Packet position (not independently verified)":
            grid&&*grid?grid:"Grid unavailable",
-         (double)frequency/1000000.,when,excerpt);
+         (double)frequency/1000000.,when,
+         sqlite3_column_text(q,8)?
+           (const char *)sqlite3_column_text(q,8):"Unknown",excerpt);
       g_free(excerpt);
       g_free(when);
       if(dt)g_date_time_unref(dt);
