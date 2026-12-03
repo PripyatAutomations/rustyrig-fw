@@ -87,8 +87,12 @@ bool rr_map_store_open(rr_map_store_t *store,const char *directory) {
    if(g_mkdir_with_parents(directory,0700)!=0) {
       g_free(default_dir);return false;
    }
+   /* Geography stays cached on disk; decoded spots and the recent feed
+    * exist only for this client session. Do not reopen old spots.sqlite3. */
    bool ok=connect_db(&store->map,directory,"map.sqlite3") &&
-      connect_db(&store->spots,directory,"spots.sqlite3");
+      sqlite3_open_v2(":memory:",&store->spots,
+         SQLITE_OPEN_READWRITE|SQLITE_OPEN_CREATE|SQLITE_OPEN_FULLMUTEX,
+         NULL)==SQLITE_OK;
    g_free(default_dir);
    if(!ok) {rr_map_store_close(store);return false;}
    /* SpatiaLite is optional. Load only the locally installed module, never
@@ -130,9 +134,7 @@ bool rr_map_store_open(rr_map_store_t *store,const char *directory) {
       "frequency_hz INTEGER NOT NULL DEFAULT 0,message TEXT NOT NULL DEFAULT '',is_cq INTEGER NOT NULL DEFAULT 0);"
       "CREATE INDEX IF NOT EXISTS spots_time ON spots(received_at);"
       "CREATE INDEX IF NOT EXISTS spots_call_time ON spots(callsign,received_at);"
-      /* TODO(map-GC): implement age-based pruning, configurable size quota,
-       * WAL checkpoint/VACUUM, and optional scheduled compaction. Unbounded
-       * full decode retention must never become the default. */
+      /* Session storage is bounded by the retention settings below. */
       "CREATE TABLE IF NOT EXISTS raw_decodes("
       "id INTEGER PRIMARY KEY,received_at INTEGER NOT NULL,"
       "source TEXT NOT NULL,engine TEXT NOT NULL,frequency_hz INTEGER NOT NULL,"
@@ -627,8 +629,7 @@ bool rr_map_decode_add(rr_map_store_t *store,const char *source,
    sqlite3_finalize(q);return ok;
 }
 
-/* The last 24 hours / 5000 rows are also pruned by normal background map
- * maintenance. Avoid storing worker JSON envelopes or large raw payloads. */
+/* Keep only compact observations in the session database. */
 bool rr_map_observation_add(rr_map_store_t *store,const char *source,
    const char *engine,uint64_t frequency_hz,const char *message,
    int64_t timestamp,bool located,const double *snr) {
