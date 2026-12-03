@@ -628,10 +628,10 @@ static void local_sdr_dialog(void) {
          gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog),
             GTK_RESPONSE_REJECT,FALSE);
       } else if(response==GTK_RESPONSE_ACCEPT) {
-         char *serial=gtk_combo_box_get_active_id(GTK_COMBO_BOX(devices));
+         const char *serial=gtk_combo_box_get_active_id(GTK_COMBO_BOX(devices));
          guint64 chz=(guint64)(gtk_spin_button_get_value(GTK_SPIN_BUTTON(center))*1000000.+.5);
          guint64 hz=(guint64)(gtk_spin_button_get_value(GTK_SPIN_BUTTON(frequency))*1000000.+.5);
-         char *selected_mode=gtk_combo_box_get_active_id(GTK_COMBO_BOX(mode));
+         const char *selected_mode=gtk_combo_box_get_active_id(GTK_COMBO_BOX(mode));
          if(chz>=1000000 && chz<=UINT32_MAX && hz>=1000000 &&
             hz<=UINT32_MAX && llabs((long long)hz-(long long)chz)<=1000000 &&
             serial && selected_mode &&
