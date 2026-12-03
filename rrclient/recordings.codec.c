@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <fcntl.h>
+#include <limits.h>
 #ifdef _WIN32
 #include <io.h>
 #define rr_fdopen _fdopen
