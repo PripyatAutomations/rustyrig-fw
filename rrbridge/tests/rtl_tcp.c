@@ -60,9 +60,10 @@ int main(void) {
    assert(!iq_frames);
    assert(receive_stream(r,iq+111,sizeof(iq)-111));
    assert(iq_frames==1 && observed_rate==240000 &&
-      center==100000000 && online==1 && r->online);
+      center==100012500 && online==1 && r->online);
    assert(rtl_set(r,4,101000000,"AM"));
-   assert(commands==3 && ack==1 && r->frequency==101000000);
+   assert(commands==3 && ack==1 && r->frequency==101000000 &&
+      r->center_hz==101012500);
    r->tcp=NULL;rtl_destroy(r);
    r=rtl_create(&host);
    assert(r);
