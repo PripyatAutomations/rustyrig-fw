@@ -834,7 +834,7 @@ static void decoded(const rr_event_message_t *event,void *unused) {
       if(located && has_snr)
          rr_map_spot_set_latest_snr(&map_view.store,snr);
    } else {
-      gchar **tokens=g_strsplit_set(plain," \\t\\r\\n",0);
+      gchar **tokens=g_strsplit_set(plain," \t\r\n",0);
       for(int i=1;tokens[i];i++) {
          rr_map_bounds_t bounds;
          if(strlen(tokens[i])<4 ||
