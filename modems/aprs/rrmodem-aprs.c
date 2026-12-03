@@ -90,6 +90,12 @@ static int launch(char *const argv[],int *pcm_fd,int *text_fd,pid_t *pid) {
    close(from_child[1]);
    *pcm_fd=to_child[1];*text_fd=from_child[0];*pid=child;
    if(nonblock(*pcm_fd)||nonblock(*text_fd)||nonblock(4))return -1;
+   if(child<0 && WIFEXITED(child_status) &&
+      WEXITSTATUS(child_status)!=0) {
+      fprintf(stderr,"rrmodem-aprs: Dire Wolf exited with status %d\n",
+              WEXITSTATUS(child_status));
+      return 1;
+   }
    return 0;
 }
 static void publish_line(const char *s,size_t n) {
@@ -134,18 +140,21 @@ int main(int argc,char **argv) {
    size_t used=0;
    char text[512];size_t text_used=0;
    uint8_t input[1024],odd_byte=0;bool have_odd=false;
+   bool input_eof=false;
+   unsigned drain_ticks=0;
+   int child_status=0;
    while(running) {
       struct pollfd fds[3]={
-         {4,POLLIN,0},{text_fd,POLLIN,0},
+         {4,input_eof?0:POLLIN,0},{text_fd,POLLIN,0},
          {pcm_fd,used?POLLOUT:0,0}
       };
       int rc=poll(fds,3,100);
       if(rc<0) { if(errno==EINTR)continue;break; }
-      if(fds[0].revents&(POLLERR|POLLHUP|POLLNVAL))break;
-      if(fds[1].revents&(POLLERR|POLLHUP|POLLNVAL))break;
+      if(fds[0].revents&(POLLERR|POLLNVAL))break;
+      if(fds[1].revents&(POLLERR|POLLNVAL))break;
       if(fds[0].revents&POLLIN) {
          ssize_t n=read(4,input,sizeof(input));
-         if(n==0)break;
+         if(n==0)input_eof=true;
          if(n>0) {
             for(ssize_t k=0;k<n;k++) {
                if(!have_odd) { odd_byte=input[k];have_odd=true;continue; }
@@ -161,12 +170,19 @@ int main(int argc,char **argv) {
             }
          }
       }
+      if((fds[0].revents&POLLHUP) && !(fds[0].revents&POLLIN)) {
+         input_eof=true;
+      }
       if((fds[2].revents&POLLOUT) && used) {
          ssize_t n=write(pcm_fd,pending,used);
          if(n>0) {
             memmove(pending,pending+n,used-(size_t)n);
             used-=(size_t)n;
          } else if(n<0 && errno!=EAGAIN && errno!=EINTR)break;
+      }
+      if(input_eof && !used && pcm_fd>=0) {
+         close(pcm_fd);
+         pcm_fd=-1;
       }
       if(fds[1].revents&POLLIN) {
          char raw[1024];
@@ -181,12 +197,18 @@ int main(int argc,char **argv) {
             }
          }
       }
-      int status=0;
-      pid_t done=waitpid(child,&status,WNOHANG);
+      if((fds[1].revents&POLLHUP) && !(fds[1].revents&POLLIN)) {
+         break;
+      }
+      pid_t done=waitpid(child,&child_status,WNOHANG);
       if(done==child) { child=-1;break; }
+      /* Allow Dire Wolf to flush decoded output after the last audio
+       * samples, but never hang on shutdown or a wedged child. */
+      if(input_eof && ++drain_ticks>40)break;
    }
    if(text_used)publish_line(text,text_used);
-   close(pcm_fd);close(text_fd);
+   if(pcm_fd>=0)close(pcm_fd);
+   close(text_fd);
    if(child>0) {
       kill(child,SIGTERM);
       (void)waitpid(child,NULL,0);
