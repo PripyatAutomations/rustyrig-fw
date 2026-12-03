@@ -1,4 +1,5 @@
 #include <sys/stat.h>
+#include "gtk.toolbar-icons.h"
 #include <rrclient/config.layers.h>
 #include <rrclient/database.h>
 #include <rrclient/identity.store.h>
@@ -621,7 +622,7 @@ GtkWidget *gtk_show_server_editor(const char *profile) {
    GtkWidget *certificate_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
    gtk_box_pack_start(GTK_BOX(certificate_row), editor->certificate, TRUE, TRUE, 0);
    GtkWidget *manage_keys = gtk_button_new_with_label("Manage Keys");
-   gtk_button_set_image(GTK_BUTTON(manage_keys), gtk_image_new_from_icon_name("dialog-password-symbolic", GTK_ICON_SIZE_BUTTON));
+   gtk_button_set_image(GTK_BUTTON(manage_keys), rr_icon_new("key"));
    gtk_button_set_always_show_image(GTK_BUTTON(manage_keys), TRUE);
    g_signal_connect(manage_keys, "clicked", G_CALLBACK(server_editor_manage_keys), editor);
    gtk_box_pack_start(GTK_BOX(certificate_row), manage_keys, FALSE, FALSE, 0);
@@ -637,7 +638,7 @@ GtkWidget *gtk_show_server_editor(const char *profile) {
    GtkWidget *network_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
    gtk_box_pack_start(GTK_BOX(network_row), editor->network, TRUE, TRUE, 0);
    GtkWidget *networks = gtk_button_new_with_label("Networks");
-   gtk_button_set_image(GTK_BUTTON(networks), gtk_image_new_from_icon_name("emblem-system-symbolic", GTK_ICON_SIZE_BUTTON));
+   gtk_button_set_image(GTK_BUTTON(networks), rr_icon_new("network"));
    gtk_button_set_always_show_image(GTK_BUTTON(networks), TRUE);
    g_signal_connect(networks, "clicked", G_CALLBACK(gtk_server_picker_edit_network), NULL);
    gtk_box_pack_start(GTK_BOX(network_row), networks, FALSE, FALSE, 0);
