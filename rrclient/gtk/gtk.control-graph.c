@@ -354,10 +354,10 @@ skip_preview:;
          g_strlcpy(names[j],port+3,sizeof(names[j]));
          for(char *p=names[j];*p;p++) *p=g_ascii_toupper(*p);
          ports[j]=(rr_gtk_graph_port_t){names[j],RR_GTK_GRAPH_SIGNAL_BOOLEAN,FALSE,input_x(b,j)-b->x,
-                     pin_y(b,j)-b->y};
+                     pin_y(b,j)-b->y,FALSE};
       }
       ports[b->inputs]=(rr_gtk_graph_port_t){"OUT",RR_GTK_GRAPH_SIGNAL_BOOLEAN,TRUE,
-                                      output_x(b)-b->x,56.};
+                                      output_x(b)-b->x,56.,FALSE};
       rr_gtk_graph_node_t view={.x=b->x,.y=b->y,
          .title=b->sign?b->label:b->timer ?
             (b->timer_mode==0?"Timer: Duration":
