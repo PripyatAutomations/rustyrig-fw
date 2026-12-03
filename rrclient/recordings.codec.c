@@ -496,6 +496,12 @@ static gboolean wav_open(rr_recording_decoder *d,const char *path) {
    if(!fmt || !data || format!=1 || (channels!=1 && channels!=2) ||
       bits!=16 || rate<8000 || rate>192000 || d->wav_offset<0 ||
       d->wav_bytes%((guint64)channels*2u))return FALSE;
+   /* A seek beyond EOF is allowed by stdio, so check the actual payload
+    * length before advertising a decodable file. */
+   if(fseek(d->wav_file,0,SEEK_END))return FALSE;
+   long end=ftell(d->wav_file);
+   if(end<0 || d->wav_bytes>(guint64)(end-d->wav_offset))
+      return FALSE;
    d->sample_rate=rate;
    d->channels=channels;
    d->total=d->wav_bytes/((guint64)channels*2u);
