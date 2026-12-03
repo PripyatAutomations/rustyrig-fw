@@ -1711,7 +1711,12 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    if (rrclient_local_bridge_connected(url)) {
       return true;
    }
-   GUri *uri = g_uri_parse(url, G_URI_FLAGS_NONE, NULL);
+   /* GUri rejects underscores in URI schemes; retain rtl_tcp:// in the
+    * directory but parse through an RFC-compliant temporary alias. */
+   char *parsed_url=g_str_has_prefix(url,"rtl_tcp://") ?
+      g_strconcat("rtl-tcp://",url+10,NULL):NULL;
+   GUri *uri=g_uri_parse(parsed_url?parsed_url:url,G_URI_FLAGS_NONE,NULL);
+   g_free(parsed_url);
 
    if (!uri) {
       return false;
@@ -1721,7 +1726,7 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    bool tls = scheme && !g_ascii_strcasecmp(scheme, "https");
    bool rtl=!strcmp(driver,"rtl_tcp");
    bool spy=!strcmp(driver,"spyserver");
-   bool valid = scheme && (rtl ? !g_ascii_strcasecmp(scheme,"rtl_tcp") :
+   bool valid = scheme && (rtl ? !g_ascii_strcasecmp(scheme,"rtl-tcp") :
       spy ? !g_ascii_strcasecmp(scheme,"spyserver") :
       (!g_ascii_strcasecmp(scheme, "http") || !g_ascii_strcasecmp(scheme, "https"))) &&
       host && *host && strspn(host, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-") == strlen(host) &&
