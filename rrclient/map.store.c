@@ -229,41 +229,52 @@ bool rr_map_grid_place_lookup(const char *grid,rr_map_grid_place_t *out) {
    if(!out)return false;
    memset(out,0,sizeof(*out));
    if(!rr_map_grid_bounds(grid,&box) || strlen(grid)<4)return false;
-   const char *directory=g_getenv("RR_MAPDATA_DIR");
-   if(!directory||!*directory)directory="/usr/share/rustyrig/maps";
+   const char *override=g_getenv("RR_MAPDATA_DIR");
+   char *user_dir=g_build_filename(g_get_user_data_dir(),"rustyrig","maps",NULL);
+   const char *directories[]={override,user_dir,"/usr/share/rustyrig/maps"};
    for(int scale=50;scale<=110;scale+=60) {
-      char *path=g_strdup_printf("%s/%dm.sqlite3",directory,scale);
-      sqlite3 *db=NULL;
-      int rc=sqlite3_open_v2(path,&db,SQLITE_OPEN_READONLY,NULL);
-      g_free(path);
-      if(rc!=SQLITE_OK) {
-         if(db)sqlite3_close(db);
-         continue;
-      }
-      sqlite3_enable_load_extension(db,1);
-      rc=sqlite3_load_extension(db,"mod_spatialite",NULL,NULL);
-      sqlite3_enable_load_extension(db,0);
-      if(rc!=SQLITE_OK) {
+      for(unsigned i=0;i<G_N_ELEMENTS(directories);i++) {
+         if(!directories[i] || !*directories[i])continue;
+         char *path=g_strdup_printf("%s/%dm.sqlite3",directories[i],scale);
+         if(!g_file_test(path,G_FILE_TEST_IS_REGULAR)) {
+            g_free(path);
+            continue;
+         }
+         sqlite3 *db=NULL;
+         int rc=sqlite3_open_v2(path,&db,SQLITE_OPEN_READONLY,NULL);
+         g_free(path);
+         if(rc!=SQLITE_OK) {
+            if(db)sqlite3_close(db);
+            continue;
+         }
+         sqlite3_enable_load_extension(db,1);
+         rc=sqlite3_load_extension(db,"mod_spatialite",NULL,NULL);
+         sqlite3_enable_load_extension(db,0);
+         if(rc!=SQLITE_OK) {
+            sqlite3_close(db);
+            continue;
+         }
+         char table[48];
+         if(!out->country[0]) {
+            snprintf(table,sizeof(table),"ne%d_countries",scale);
+            map_geography_containment(db,table,&box,out->country,
+               sizeof(out->country));
+         }
+         if(!out->region[0]) {
+            snprintf(table,sizeof(table),"ne%d_admin1",scale);
+            map_geography_containment(db,table,&box,out->region,
+               sizeof(out->region));
+         }
+         if(!out->place[0]) {
+            snprintf(table,sizeof(table),"ne%d_places",scale);
+            map_nearest_place(db,table,&box,out);
+         }
          sqlite3_close(db);
-         continue;
+         /* One valid local/source database per scale is enough. */
+         break;
       }
-      char table[48];
-      if(!out->country[0]) {
-         snprintf(table,sizeof(table),"ne%d_countries",scale);
-         map_geography_containment(db,table,&box,out->country,
-            sizeof(out->country));
-      }
-      if(!out->region[0]) {
-         snprintf(table,sizeof(table),"ne%d_admin1",scale);
-         map_geography_containment(db,table,&box,out->region,
-            sizeof(out->region));
-      }
-      if(!out->place[0]) {
-         snprintf(table,sizeof(table),"ne%d_places",scale);
-         map_nearest_place(db,table,&box,out);
-      }
-      sqlite3_close(db);
    }
+   g_free(user_dir);
    return out->country[0] || out->region[0] || out->place[0];
 }
 bool rr_map_spot_add(rr_map_store_t *store,const char *source,
