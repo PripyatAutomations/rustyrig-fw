@@ -290,23 +290,19 @@ GtkWidget *create_mode_box(void) {
    ///////
    mode_combo = gtk_combo_box_text_new();
    gtk_widget_set_tooltip_text(mode_combo, "Modulation Mode (type a first letter to cycle matching modes)");
-   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode_combo), "CW");
-   const char *kiwi_modes[]={
-      "CWN","USN","LSN","AMN","AMW","SAM","SAL","SAU","SAS",
-      "QAM","NBFM","NNFM","IQ"
+   /* Keep related demodulators adjacent, alphabetized within each family.
+    * The selected string is still the exact wire/CAT mode identifier. */
+   static const char *const modes[]={
+      "AM","AMN","AMW","QAM","SAL","SAM","SAS","SAU",
+      "CW","CWN",
+      "D-L","D-U",
+      "DFM","FM","MFM","NBFM","NNFM",
+      "IQ",
+      "LSB","LSN","M-L",
+      "M-U","USB","USN"
    };
-   for(guint i=0;i<G_N_ELEMENTS(kiwi_modes);i++)
-      gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode_combo),kiwi_modes[i]);
-   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode_combo), "AM");
-   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode_combo), "LSB");
-   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode_combo), "USB");
-   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode_combo), "D-L");
-   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode_combo), "D-U");
-   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode_combo), "FM");
-   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode_combo), "DFM");
-   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode_combo), "M-L");
-   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode_combo), "M-U");
-   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode_combo), "MFM");
+   for(guint i=0;i<G_N_ELEMENTS(modes);i++)
+      gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode_combo),modes[i]);
    gtk_combo_box_set_active(GTK_COMBO_BOX(mode_combo), 0);
 
    gtk_widget_set_can_focus(mode_combo_wrapper, TRUE);
