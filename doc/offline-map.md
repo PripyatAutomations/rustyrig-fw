@@ -178,11 +178,19 @@ Note: these scripts are manual package builders; they are not yet wired into
 ## Decoder spots and grid precision
 
 The map listens to `RR_LOCAL_MODEM_DECODE`, including subscribed remote
-decoders. Non-APRS decodes record a spot **only when** a Maidenhead locator
-is explicitly present alongside a plausible callsign in the decoded message.
-It uses the *center of that locator's bounding box*, not a purported precise
-operator location; callsign registration alone never guesses a position.
-There is no external callsign lookup for map placement.
+decoders. It extracts the **decoded text** from FT8 worker JSON rather than
+trying to parse the JSON envelope as a callsign exchange. Every successfully
+decoded text line is shown in the compact **Recent decodes** feed next to the
+map (● located, ○ unlocated), with age in minutes and measured SNR if present.
+The feed is always active regardless of the optional full raw logging switch;
+its observations are retained for 24 hours, capped at 5000 rows.
+
+A geographical marker is drawn **only when** the decoded text supplies a valid
+Maidenhead locator beside a plausible callsign, or an APRS position report.
+Without a locator the decode remains visible in the feed, not at a guessed
+coordinate. The marker uses the *center of the grid's bounding box*, not an
+exact transmitter location. Callsign registration alone never supplies a
+location. There is no external callsign lookup for map placement.
 
 The 2-, 4-, 6- and 8-character Maidenhead conversion is standalone C and
 does not need any GIS data. The visible coarse grid is 20° longitude × 10°
@@ -193,11 +201,12 @@ The **Log all decodes** checkbox is **off by default**. It controls the
 `spots.sqlite3`; spots identified from explicit locators are stored
 regardless of this setting.
 
-The **CQ only** toggle filters the displayed station spots to decoded messages
-containing a separate `CQ` token. Unchecking it shows all heard transmitting
-stations for which a grid square was explicitly decoded. It does not enable
-raw-decode logging. Existing spot databases gain an indexed `is_cq` field
-without losing history.
+The **CQ only** toggle filters both geographically placed markers and the
+recent-decode feed to messages containing a standalone `CQ` token, including
+APRS observations. Unchecking it shows all successful decodes (including
+unlocated transmissions). It does not enable raw-decode logging. Existing
+spot databases gain indexed `is_cq` and nullable `snr` columns without
+losing history.
 
 Spot and callsign marker sizes remain fixed. Older observations gradually
 fade in opacity (12-hour exponential time constant, minimum 13% opacity);
@@ -218,11 +227,15 @@ address.
 Blue square markers represent APRS packet positions; red circular markers
 remain approximate Maidenhead centers from other modem decodes. An
 **APRS positions** checkbox independently shows/hides packets; **CQ only**
-filters the usual grid spots but never hides APRS positions. Only the newest
+filters both APRS and grid spots, so non-CQ APRS markers disappear while
+CQ filtering is enabled. Only the newest
 visible position per APRS callsign is rendered, while the database retains
 bounded location history. Right-click a marker to inspect its reported
 location or grid precision, original message, mode, timestamp and frequency.
-Callsign labels remain hidden until 2× zoom to avoid global clutter.
+Small non-overlapping labels show callsign, age in minutes and decoder-measured
+SNR (when available) from 2× zoom. The FT8 worker currently emits
+`sync_score` rather than actual SNR; the UI does not mislabel that score
+as dB or invent an SNR value.
 
 ### Map history retention
 
