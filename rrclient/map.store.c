@@ -231,7 +231,7 @@ bool rr_map_grid_place_lookup(const char *grid,rr_map_grid_place_t *out) {
    if(!rr_map_grid_bounds(grid,&box) || strlen(grid)<4)return false;
    const char *override=g_getenv("RR_MAPDATA_DIR");
    char *user_dir=g_build_filename(g_get_user_data_dir(),"rustyrig","maps",NULL);
-   const char *directories[]={override,user_dir,"/usr/share/rustyrig/maps"};
+   const char *directories[]={override,"/usr/share/rustyrig/maps",user_dir};
    for(int scale=50;scale<=110;scale+=60) {
       for(unsigned i=0;i<G_N_ELEMENTS(directories);i++) {
          if(!directories[i] || !*directories[i])continue;
