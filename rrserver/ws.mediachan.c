@@ -144,6 +144,15 @@ static const char *media_client_channel_room(const rrconn_t *client, const struc
    if (!channel->room[0]) {
       return channel->room;
    }
+   /* The physical RTL-SDR waterfall can be viewed from any of its slice
+    * rooms, but remains one media channel/UUID per hardware IQ source. */
+   if(channel->subsystem==RR_BINFRAME_SUBSYS_WATERFALL &&
+      strstr(channel->name,".waterfall")) {
+      selected[0]=0;
+      return rrserver_sdr_local_waterfall_room(channel->name,client->rooms,
+                                                selected,sizeof(selected))?
+                                                selected:NULL;
+   }
 
    if (channel->direction != RR_BINFRAME_DIR_RX || (channel->subsystem != RR_BINFRAME_SUBSYS_AUDIO &&
       !(channel->subsystem == RR_BINFRAME_SUBSYS_MODEM && (!strcmp(channel->codec, "nmea") || !strcmp(channel->codec, "gpsp"))))) {
