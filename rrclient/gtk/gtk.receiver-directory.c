@@ -975,7 +975,7 @@ static void selection_changed(GtkTreeSelection *selection, gpointer unused) {
       pending ? "Disconnecting…" :
       connected ? "Disconnect" : connecting ? "Cancel Connection" : "Connect");
    gtk_widget_set_sensitive(connect_button,cluster || (r && !pending &&
-      (connected || connecting || receiver_directory_entry_accessible(r))));
+      (connected || connecting || receiver_directory_entry_can_retry(r))));
    gtk_widget_set_tooltip_text(connect_button,
       r && !g_strcmp0(r->driver,"spyserver") ?
       (r->manual ?
