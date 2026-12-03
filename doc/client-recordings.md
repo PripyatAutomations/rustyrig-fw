@@ -111,3 +111,49 @@ decoded PCM fed to the standalone RX waterfall or local modem decoders.
 The routed stereo mix/monitor recording captures the *pre-input-trim,
 pre-master-gain* signal. Changes to any listening gain slider never
 change the recorded samples.
+
+
+## Decode SSTV and WEFAX from recorded WAV files
+
+The Recordings browser and waveform player accept PCM16 mono/stereo WAV
+(including 11.025, 16, 44.1 and 48 kHz), in addition to OGG and FLAC.
+The client decoder converts playback to 16 kHz stereo. The **Recording
+Playback** source feeds local modems from its original decoded PCM, not its
+speaker mixer, listening gain or selected output route:
+
+- `recording.playback`: half-sum of left and right channels (mono decoder input)
+- `recording.playback.L`: original decoded left channel
+- `recording.playback.R`: original decoded right channel
+
+The selectable modem sources exist even when the player is stopped, so
+first add an SSTV or WEFAX modem in Routing and select the source above,
+then start the recording. Set the source to `recording.playback.L` or `.R`
+if the two recording channels are out of phase or one is silent. **Muting
+the playback speakers must not mute the decoder.**
+
+For manual reference captures (provided by their original sites; not
+vendored into RustyRig):
+
+- **SSTV Martin M1:** `https://raw.githubusercontent.com/brainwagon/sstv-ref/main/martin_m1_test.wav`
+  (the external sstv-ref checkout also includes an M1 encoder for
+  reproducible self-generated WAVs)
+- **Real NOAA marine WEFAX:** `https://www.2bsailing.ca/info/wefax/48HrWindWave_Valid201302011200.wav`
+  (alternate chart: `48HrSurface_Valid201302011200.wav`)
+- **Synthetic WEFAX 120 LPM calibration:** `https://sstv.org.uk/samples/protocols/weather-fax-120/sample.wav`
+  (32-line strip without start/phasing tones)
+
+Download the selected WAV to `~/.local/share/rustyrig/recordings/`,
+refresh Recordings, and open the waveform player. Start the modem
+*before* pressing Play so SSTV gets the complete VIS header, and set
+WEFAX to the recording's known IOC/LPM. During playback SSTV should
+report PCM levels, detect VIS and display image progress; WEFAX should
+emit `WEFAX_BEGIN` and `WEFAX_LINE` events. The WEFAX worker currently
+uses an operator-configured line rate/IOC and does not synchronize itself
+to a real NOAA chart's APT/phasing preamble.
+
+The existing codec regression test now creates and decodes both 16-kHz
+stereo and 48-kHz mono PCM16 WAV files, validating resampling and seek.
+`make -C modems test-wefax test-sstv` exercises the standalone modem
+workers, **not the GTK playback-to-modem connection**. An interactive
+Recordings → Routing → Terminal check is still required to verify the
+complete UI path.
