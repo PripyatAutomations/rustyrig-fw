@@ -11,6 +11,16 @@ int main(void) {
    g_setenv("RR_SDR_SOURCE_CONFIG_PATH",path,TRUE);
    GPtrArray *sources=rr_directory_sources_load();
    assert(sources && sources->len==3);
+   const rr_directory_source_t *spy=NULL,*owrx=NULL;
+   for(guint i=0;i<sources->len;i++) {
+      const rr_directory_source_t *src=g_ptr_array_index(sources,i);
+      if(!g_strcmp0(src->id,"spyserver"))spy=src;
+      if(!g_strcmp0(src->id,"openwebrx"))owrx=src;
+   }
+   assert(spy && spy->enabled &&
+      !strcmp(spy->url,"https://airspy.com/directory/status.json"));
+   assert(owrx && !owrx->enabled && !*owrx->url);
+   assert(!strcmp(rr_directory_source_provider(spy),"spyserver"));
    char *url=rr_directory_source_url("kiwi","https://fallback.invalid/kiwi.json");
    assert(!strcmp(url,"https://fallback.invalid/kiwi.json"));
    g_free(url);
