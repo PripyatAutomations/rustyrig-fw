@@ -77,7 +77,8 @@ static void interpolate(interpolator *i,int16_t sample,uint8_t output[6]) {
 static int kiss_pty_open(char *name,size_t capacity) {
    int master=posix_openpt(O_RDWR|O_NOCTTY|O_NONBLOCK);
    if(master<0)return -1;
-   if(grantpt(master) || unlockpt(master)) {close(master);return -1;}
+   if(grantpt(master) || unlockpt(master) ||
+      fcntl(master,F_SETFD,FD_CLOEXEC)<0) {close(master);return -1;}
    const char *slave=ptsname(master);
    if(!slave || strlen(slave)>=capacity) {close(master);return -1;}
    snprintf(name,capacity,"%s",slave);
@@ -197,12 +198,11 @@ int main(int argc,char **argv) {
    }
    char config[512];
    int config_size=snprintf(config,sizeof(config),
-      "ADEVICE stdin null\\nAGWPORT 0\\nKISSPORT 0\\n%s",
-      kiss_mode?"":"");
+      "ADEVICE stdin null\nAGWPORT 0\nKISSPORT 0\n");
    if(kiss_mode) {
       config_size=snprintf(config,sizeof(config),
-         "ADEVICE stdin null\\nAGWPORT 0\\nKISSPORT 0\\n"
-         "SERIALKISS %s 9600\\n",slave_path);
+         "ADEVICE stdin null\nAGWPORT 0\nKISSPORT 0\n"
+         "SERIALKISS %s 9600\n",slave_path);
    }
    if(config_size<0 || (size_t)config_size>=sizeof(config)) {
       if(kiss_fd>=0)close(kiss_fd);
