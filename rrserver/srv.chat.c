@@ -228,10 +228,13 @@ static bool callsign_lookup_start(void) {
    }
 
    char *program = cfg_get_path("callsign-lookup:path");
+   const char *lookup_config="/etc/rustyrig/callsign-lookup.cfg";
+   if(access(lookup_config,R_OK)!=0 && access("config/callsign-lookup.cfg",R_OK)==0)
+      lookup_config="config/callsign-lookup.cfg";
 
-   if (!program || !*program || !config_file || !*config_file) {
+   if (!program || !*program || !lookup_config || !*lookup_config) {
       Log(LOG_WARN, "callsign", "Cannot start lookup: callsign-lookup:path or server config is missing (program=%s, config=%s)", (program && *program) ? program
-         : "(unset)", (config_file && *config_file) ? config_file : "(unset)");
+         : "(unset)", (lookup_config && *lookup_config) ? lookup_config : "(unset)");
       free(program);
 
       return false;
@@ -244,8 +247,8 @@ static bool callsign_lookup_start(void) {
       return false;
    }
 
-   if (access(config_file, R_OK) != 0) {
-      Log(LOG_WARN, "callsign", "Cannot start lookup: config %s is not readable: %s", config_file, strerror(errno));
+   if (access(lookup_config, R_OK) != 0) {
+      Log(LOG_WARN, "callsign", "Cannot start lookup: config %s is not readable: %s", lookup_config, strerror(errno));
       free(program);
 
       return false;
@@ -257,7 +260,7 @@ static bool callsign_lookup_start(void) {
    }
 
    const char *argv[] = {
-      program, "-q", "-f", config_file, NULL
+      program, "-q", "-f", lookup_config, NULL
    };
 
    if (!subproc_spawn(&callsign_lookup_process, program, argv, true)) {
