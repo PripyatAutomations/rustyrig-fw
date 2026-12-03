@@ -29,7 +29,7 @@ static gboolean allowed_recording(const char *path) {
       return FALSE;
    }
 
-   if (!g_str_has_suffix(path, ".ogg") && !g_str_has_suffix(path, ".flac")) {
+   if (!g_str_has_suffix(path, ".ogg") && !g_str_has_suffix(path, ".flac") && !g_str_has_suffix(path, ".wav") && !g_str_has_suffix(path, ".WAV")) {
       return FALSE;
    }
    char *root = rr_recordings_directory();
