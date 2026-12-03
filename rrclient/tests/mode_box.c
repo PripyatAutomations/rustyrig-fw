@@ -10,6 +10,19 @@ rrconn_t *ws_conn;
 int cfg_ui_edit_delay;
 
 /* No connected server or local SDR in this widget-only fixture. */
+bool rrclient_media_sdr_vfo(const char *room,char *slice,size_t capacity,
+   uint32_t *frequency,uint32_t *center,const char **mode) {
+   (void)room;(void)slice;(void)capacity;(void)frequency;(void)center;
+   (void)mode;
+   return false;
+}
+bool rrclient_media_sdr_tune(const char *room,uint32_t frequency,
+   const char *mode) {
+   (void)room;(void)frequency;(void)mode;
+   assert(!"unexpected SDR tuning in mode widget test");
+   return false;
+}
+
 rrconn_t *rrclient_active_connection(void) { return ws_conn; }
 const char *gtk_chat_controls_room(void) { return gtk_chat_current_room(); }
 bool rrclient_local_bridge_request_tune(rr_local_tune_kind_t kind, char vfo, uint64_t hz, const char *value) {
