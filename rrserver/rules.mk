@@ -131,6 +131,7 @@ rrserver_objs += platform.controls.o
 rrserver_objs += ptt.o			# Push To Talk controls (GPIO, CAT, etc)
 rrserver_objs += receiver.directory.o
 rrserver_objs += receiver.openwebrx.o
+rrserver_objs += directory.sources.edit.o # Same persisted provider config as standalone clients
 rrserver_objs += relay.o
 rrserver_objs += relay.catalog.o
 rrserver_objs += relay.media.o
