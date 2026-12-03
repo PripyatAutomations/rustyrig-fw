@@ -318,10 +318,10 @@ static gboolean draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
       /* APRS carries real lat/lon with no grid; select the latest per
        * station and retain the distinct Maidenhead grid spots. */
       const char *sql=v->cq_only?
-         "SELECT lon,lat,callsign,grid,received_at,mode FROM spots "
+         "SELECT lon,lat,callsign,grid,received_at,mode,message FROM spots "
          "WHERE is_cq=1 OR (mode='aprs' AND grid='') "
          "ORDER BY received_at DESC LIMIT 700":
-         "SELECT lon,lat,callsign,grid,received_at,mode FROM spots "
+         "SELECT lon,lat,callsign,grid,received_at,mode,message FROM spots "
          "ORDER BY received_at DESC LIMIT 700";
       GHashTable *aprs_seen=g_hash_table_new_full(g_str_hash,g_str_equal,
                                                    g_free,NULL);
@@ -346,9 +346,37 @@ static gboolean draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
              * 12-hour e-fold; old history stays faintly visible. */
             double opacity=.13+.87*exp(-age/(12.*3600.));
             if(aprs) {
-               /* APRS packet coordinate, not an estimated grid center. */
+               /* Basic APRS symbols, not generic locator rectangles:
+                * vehicles point right, houses show a roof, weather is
+                * circular; unknown symbols retain the blue square. */
+               rr_map_aprs_position_t position={0};
+               const char *packet=(const char *)sqlite3_column_text(q,6);
+               char symbol=rr_map_aprs_position_parse(packet,&position)?
+                  position.symbol:0;
                cairo_set_source_rgba(cr,.05,.42,.72,opacity);
-               cairo_rectangle(cr,x-3.2,y-3.2,6.4,6.4);cairo_fill(cr);
+               if(symbol=='>') {
+                  cairo_move_to(cr,x+5,y);
+                  cairo_line_to(cr,x-4,y-4);
+                  cairo_line_to(cr,x-4,y+4);
+                  cairo_close_path(cr);cairo_fill(cr);
+               } else if(symbol=='-') {
+                  cairo_move_to(cr,x-4,y);
+                  cairo_line_to(cr,x,y-4.5);
+                  cairo_line_to(cr,x+4,y);
+                  cairo_close_path(cr);cairo_fill(cr);
+                  cairo_rectangle(cr,x-3,y,6,4);cairo_fill(cr);
+               } else if(symbol=='_') {
+                  cairo_arc(cr,x,y,3.4,0,2*M_PI);
+                  cairo_stroke(cr);
+                  cairo_move_to(cr,x-5,y);
+                  cairo_line_to(cr,x+5,y);
+                  cairo_move_to(cr,x,y-5);
+                  cairo_line_to(cr,x,y+5);
+                  cairo_stroke(cr);
+               } else {
+                  cairo_rectangle(cr,x-3.2,y-3.2,6.4,6.4);
+                  cairo_fill(cr);
+               }
             } else {
                cairo_set_source_rgba(cr,.86,.20,.13,opacity);
                cairo_arc(cr,x,y,2.8,0,2*M_PI);cairo_fill(cr);
