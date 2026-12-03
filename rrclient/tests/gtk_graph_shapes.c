@@ -93,6 +93,28 @@ int main(void) {
    assert(rr_gtk_graph_shape_contains(RR_GTK_GRAPH_SHAPE_RECT,2,2));
    assert(!rr_gtk_graph_shape_contains(RR_GTK_GRAPH_SHAPE_THRESHOLD,2,2));
    assert(!rr_gtk_graph_shape_contains(RR_GTK_GRAPH_SHAPE_AND,2,2));
+   /* Disabled sockets are visible, grey, and not connectable.
+    * The same port catalog is shared by local and server routing views. */
+   rr_gtk_graph_port_t grey[2]={
+      {.name="PCM_9600_IN",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+       .output=FALSE,.x=0,.y=85,.disabled=TRUE},
+      {.name="PCM_9600_OUT",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+       .output=TRUE,.x=160,.y=85,.disabled=TRUE}
+   };
+   rr_gtk_graph_node_t grey_node={.x=10,.y=10,.title="APRS",
+      .ports=grey,.port_count=2};
+   rr_gtk_graph_hit_t hit={0};
+   assert(!rr_gtk_graph_find_port(grey,2,FALSE,
+                                  RR_GTK_GRAPH_SIGNAL_AUDIO,0));
+   assert(!rr_gtk_graph_find_port(grey,2,TRUE,
+                                  RR_GTK_GRAPH_SIGNAL_AUDIO,0));
+   assert(rr_gtk_graph_hit(&grey_node,1,10,95,4,&hit));
+   assert(!hit.on_port);
+   grey[0].disabled=FALSE;
+   assert(rr_gtk_graph_find_port(grey,2,FALSE,
+                                 RR_GTK_GRAPH_SIGNAL_AUDIO,0)==&grey[0]);
+   assert(rr_gtk_graph_hit(&grey_node,1,10,95,4,&hit));
+   assert(hit.on_port && hit.port==0);
    guint ports_count=0;
    const rr_gtk_graph_port_t *ports=rr_gtk_graph_threshold_ports(&ports_count);
    assert(ports && ports_count==7);
