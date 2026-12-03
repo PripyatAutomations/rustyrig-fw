@@ -179,6 +179,18 @@ bool rr_directory_sources_save(const GPtrArray *items) {
    g_free(dir);g_free(path);g_key_file_unref(key);
    return valid;
 }
+int rr_directory_source_priority(const char *provider) {
+   if(!provider)return 0;
+   GPtrArray *items=rr_directory_sources_load();
+   int best=-1001;
+   for(guint i=0;i<items->len;i++) {
+      rr_directory_source_t *r=g_ptr_array_index(items,i);
+      if(r->enabled && !g_strcmp0(rr_directory_source_provider(r),provider)
+         && r->priority>best)best=r->priority;
+   }
+   g_ptr_array_unref(items);
+   return best==-1001?0:best;
+}
 char *rr_directory_source_url(const char *provider,const char *fallback) {
    /* An untouched installation preserves its existing cfg_get fallback. */
    char *path=profile_path();
