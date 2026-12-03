@@ -80,6 +80,7 @@ install -Dpm0755 modems/rrmodem-aprs %{buildroot}%{_prefix}/libexec/rustyrig/mod
 install -Dpm0755 bin/rrbridge %{buildroot}%{_bindir}/rrbridge
 install -Dpm0755 bin/rrbridge-kiwi.so %{buildroot}/usr/lib/rustyrig/modules/rrbridge/rrbridge-kiwi.so
 install -Dpm0755 bin/rrbridge-openwebrx.so %{buildroot}/usr/lib/rustyrig/modules/rrbridge/rrbridge-openwebrx.so
+install -Dpm0755 bin/rrbridge-rtl_tcp.so %{buildroot}/usr/lib/rustyrig/modules/rrbridge/rrbridge-rtl_tcp.so
 install -Dpm0755 bin/rrserver %{buildroot}%{_bindir}/rrserver
 install -Dpm0755 bin/rrhashpass %{buildroot}/usr/lib/rustyrig/rrhashpass
 for module in bin/rrserver-gps*.so; do install -Dpm0755 "$module" "%{buildroot}/usr/lib/rustyrig/modules/rrserver/${module##*/}"; done
@@ -134,6 +135,7 @@ getent passwd rustyrig-modems >/dev/null || useradd -r -g rustyrig-modems -d /va
 %{_bindir}/rrbridge
 /usr/lib/rustyrig/modules/rrbridge/rrbridge-kiwi.so
 /usr/lib/rustyrig/modules/rrbridge/rrbridge-openwebrx.so
+/usr/lib/rustyrig/modules/rrbridge/rrbridge-rtl_tcp.so
 %files libs
 %{_libdir}/libfwdspmgr.so.0
 %files server
