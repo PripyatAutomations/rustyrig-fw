@@ -41,6 +41,21 @@ bool rr_map_message_is_cq(const char *message);
 bool rr_map_spot_add(rr_map_store_t *store, const char *source,
    const char *mode, const char *callsign, const char *grid,
    uint64_t frequency_hz, const char *message, int64_t timestamp);
+/* Parse an uncompressed APRS AX.25 position report from a Dire Wolf
+ * text line (CALL>APRS,...:!DDMM.hhN/DDDMM.hhWsymbol). This is an actual
+ * reported coordinate, unlike an approximate Maidenhead cell center.
+ * Rejects malformed fields, ambiguous positions and non-position packets. */
+typedef struct {
+   char callsign[33];
+   double lat,lon;
+   char symbol_table,symbol;
+} rr_map_aprs_position_t;
+bool rr_map_aprs_position_parse(const char *line,rr_map_aprs_position_t *out);
+/* Location is stored with an empty grid, keeping existing grid-based spots
+ * intact and retaining source/frequency/decoded packet provenance. */
+bool rr_map_aprs_position_add(rr_map_store_t *store,const char *source,
+   uint64_t frequency_hz,const char *message,int64_t timestamp);
+
 bool rr_map_log_all_decodes(rr_map_store_t *store);
 bool rr_map_set_log_all_decodes(rr_map_store_t *store, bool enabled);
 bool rr_map_decode_add(rr_map_store_t *store,const char *source,
