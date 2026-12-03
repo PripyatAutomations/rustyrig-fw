@@ -4,6 +4,7 @@
 #include "owner.h"
 #include "rtl.h"
 #include "slice.h"
+#include "waterfall.h"
 #include <rtl-sdr.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -23,6 +24,8 @@
 #define IQ_DEPTH 16u
 struct worker {
    rrsdr_owner *owner;
+   rrsdr_waterfall *waterfall;
+   bool waterfall_on[RRSDR_MAX_SLICES];
    pthread_mutex_t lock;
    int fd[RRSDR_MAX_SLICES];
    bool active[RRSDR_MAX_SLICES];
@@ -54,7 +57,7 @@ static void capture(void *user,const uint8_t *iq,size_t n) {
       n-=take;
    }
 }
-/* Local protocol: P followed by little-endian PCM; R followed by text.
+/* Local protocol: P followed by little-endian PCM, W followed by\n * hardware-center/rate/bins and FFT magnitudes; R followed by text.
  * Send is bounded; slow clients lose whole records, never block capture. */
 static void output(void *user,unsigned slot,const int16_t *pcm,size_t n) {
    struct worker *w=user;
@@ -72,6 +75,20 @@ static void output(void *user,unsigned slot,const int16_t *pcm,size_t n) {
    }
    pthread_mutex_unlock(&w->lock);
 }
+/* The single physical IQ owner produces one hardware-wide spectrum.
+ * Slice consumers subscribe independently; no per-slice FFT or retune. */
+static void waterfall_output(struct worker *w,const uint8_t *iq,size_t n) {
+   uint8_t packet[RRSDR_WF_RECORD_SIZE];
+   if(!w->waterfall ||
+      !rrsdr_waterfall_feed(w->waterfall,iq,n,packet,sizeof(packet))) { return; }
+   pthread_mutex_lock(&w->lock);
+   for(unsigned i=0;i<RRSDR_MAX_SLICES;i++) {
+      if(!w->active[i] || !w->waterfall_on[i]) { continue; }
+      if(send(w->fd[i],packet,sizeof(packet),
+              MSG_DONTWAIT|MSG_NOSIGNAL)<0) { w->drops[i]++; }
+   }
+   pthread_mutex_unlock(&w->lock);
+}
 static void reply(int fd,const char *s) {
    (void)send(fd,s,strlen(s),MSG_DONTWAIT|MSG_NOSIGNAL);
 }
@@ -81,6 +98,7 @@ static void disconnect(struct worker *w,unsigned slot) {
    if(w->fd[slot]>=0) { close(w->fd[slot]); }
    w->fd[slot]=-1;
    w->active[slot]=false;
+   w->waterfall_on[slot]=false;
    w->drops[slot]=0;
    pthread_mutex_unlock(&w->lock);
 }
@@ -96,6 +114,12 @@ static void command(struct worker *w,unsigned slot) {
       pthread_mutex_lock(&w->lock);
       if(ok) { w->active[slot]=true; }
       reply(w->fd[slot],ok?"R OK":"R INVALID");
+      pthread_mutex_unlock(&w->lock);
+   } else if(!strcmp(buf,"WATERFALL ON") ||
+             !strcmp(buf,"WATERFALL OFF")) {
+      pthread_mutex_lock(&w->lock);
+      w->waterfall_on[slot]=!strcmp(buf,"WATERFALL ON");
+      reply(w->fd[slot],"R OK");
       pthread_mutex_unlock(&w->lock);
    } else if(!strcmp(buf,"STATS")) {
       char response[128];
@@ -173,6 +197,12 @@ int main(int argc,char **argv) {
    atomic_init(&w.iq_drops,0);
    w.owner=rrsdr_owner_create((uint32_t)center,output,&w);
    if(!w.owner) { return 1; }
+   w.waterfall=rrsdr_waterfall_new((uint32_t)center,RRSDR_INPUT_RATE);
+   if(!w.waterfall) {
+      rrsdr_waterfall_free(w.waterfall);
+      rrsdr_owner_destroy(w.owner);
+      return 1;
+   }
    int listener=socket(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC|SOCK_NONBLOCK,0);
    umask(0077);
    if(listener<0 || bind(listener,(struct sockaddr *)&addr,sizeof(addr))<0) {
@@ -183,7 +213,8 @@ int main(int argc,char **argv) {
    }
    if(listen(listener,RRSDR_MAX_SLICES)<0) {
       perror("rrsdr listen");
-      close(listener); unlink(addr.sun_path); rrsdr_owner_destroy(w.owner);
+      close(listener); unlink(addr.sun_path);
+      rrsdr_waterfall_free(w.waterfall); rrsdr_owner_destroy(w.owner);
       return 1;
    }
    struct sigaction sa={.sa_handler=stop};
@@ -224,6 +255,7 @@ int main(int argc,char **argv) {
          w.count--;
          pthread_mutex_unlock(&w.iq_lock);
          rrsdr_owner_feed(w.owner,iq,n);
+         waterfall_output(&w,iq,n);
       }
    }
    bool opened=rtl!=NULL;
@@ -232,6 +264,7 @@ int main(int argc,char **argv) {
    close(listener);
    unlink(addr.sun_path);
    rrsdr_owner_destroy(w.owner);
+   rrsdr_waterfall_free(w.waterfall);
    pthread_mutex_destroy(&w.lock);
    pthread_mutex_destroy(&w.iq_lock);
    return opened && stopping?0:1;
