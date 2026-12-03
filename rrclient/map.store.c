@@ -630,7 +630,7 @@ bool rr_map_observation_add(rr_map_store_t *store,const char *source,
    sqlite3_bind_text(q,2,source,-1,SQLITE_TRANSIENT);
    sqlite3_bind_text(q,3,engine,-1,SQLITE_TRANSIENT);
    sqlite3_bind_int64(q,4,(sqlite3_int64)frequency_hz);
-   sqlite3_bind_text(q,5,message,256,SQLITE_TRANSIENT);
+   sqlite3_bind_text(q,5,message,(int)MIN(strlen(message),256u),SQLITE_TRANSIENT);
    sqlite3_bind_int(q,6,rr_map_message_is_cq(message));
    sqlite3_bind_int(q,7,located?1:0);
    if(snr && isfinite(*snr))sqlite3_bind_double(q,8,*snr);
