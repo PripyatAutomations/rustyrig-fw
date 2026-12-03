@@ -22,6 +22,7 @@ with tempfile.TemporaryDirectory() as tmp:
         "assert sys.argv[1]=='-c' and os.path.isfile(sys.argv[2])\n"
         "cfg=open(sys.argv[2]).read()\n"
         "assert 'AGWPORT 0' in cfg and 'KISSPORT 0' in cfg\n"
+        "assert 'ADEVICE stdin null' in cfg\n"
         "assert sys.argv[3:] == ['-t','0','-n','1','-r',os.environ['EXPECT_RATE'],"
         "'-b','16','-B',os.environ['EXPECT_BAUD'],'-']\n"
         "data=os.read(0,65536)\n"
