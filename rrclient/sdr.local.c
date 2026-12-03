@@ -5,6 +5,8 @@
  * rrbridge is intentionally never involved.
  */
 #include <rrclient/sdr.local.h>
+#include <rrclient/connman.h>
+#include <librustyaxe/transport.h>
 #include <rrclient/audio.h>
 #include <rrclient/ui.h>
 #include <rrclient/audio.engine.h>
@@ -273,9 +275,34 @@ static gboolean local_poll(gpointer unused) {
    local_waterfall_poll();
    return G_SOURCE_CONTINUE;
 }
+/* When the client is authenticated to a local rrserver, requests for USB
+ * receivers belong on its cluster-slice path. Do not spawn a competing
+ * rrsdr worker. This check also covers direct /sdr commands (not just GTK). */
+const char *rrclient_sdr_local_server_profile(void) {
+   for(unsigned i=0;;i++) {
+      const char *profile=rrclient_connection_iter(i);
+      if(!profile)break;
+      rrconn_t *conn=rrclient_connection_find(profile);
+      if(!conn || !conn->is_ws || !conn->authenticated ||
+         rrclient_connection_state(profile)!=1)continue;
+      const char *url=rrclient_connection_url(profile);
+      rr_server_url_t endpoint;
+      if(!url || !rr_server_url_parse(url,&endpoint) || endpoint.irc)continue;
+      if(!g_ascii_strcasecmp(endpoint.host,"localhost") ||
+         !strcmp(endpoint.host,"127.0.0.1") ||
+         !strcmp(endpoint.host,"::1"))return profile;
+   }
+   return NULL;
+}
 bool rrclient_sdr_local_start(const char *serial,uint32_t center_hz) {
    if(!valid_name(serial,sizeof(local.serial)) ||
       center_hz<1000000u || center_hz>UINT32_MAX-1000000u) {
+      return false;
+   }
+   const char *server=rrclient_sdr_local_server_profile();
+   if(server) {
+      Log(LOG_WARN,"sdr.local",
+         "Local rrserver profile %s owns RTL-SDR access; request a cluster slice instead of starting client rrsdr",server);
       return false;
    }
    rrclient_sdr_local_stop();
