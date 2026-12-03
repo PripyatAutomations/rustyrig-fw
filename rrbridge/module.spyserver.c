@@ -43,10 +43,11 @@ typedef struct {
    char hostname[254],mode[16];
    unsigned port,attempts;
    bool started,configured,device_info,sync_info,online,waterfall,stopped;
+   bool can_control;
    uint32_t device_type,maximum_rate,stages,minimum_stage,forced_format;
    uint32_t min_hz,max_hz,min_iq_hz,max_iq_hz;
    uint32_t sample_rate,format,decimation,fft_sequence;
-   uint64_t frequency,fft_center,last_iq,reconnect_at,started_at;
+   uint64_t frequency,iq_center,fft_center,last_iq,reconnect_at,started_at;
    uint8_t header[20],*body;
    size_t header_used,body_size,body_used;
    uint32_t msg_type,msg_flags,msg_stream,msg_sequence;
@@ -86,6 +87,7 @@ static void offline(spy_receiver *r) {
    if(r->online)state(r,false);
    r->online=false;r->configured=false;
    r->device_info=r->sync_info=false;
+   r->can_control=false;r->iq_center=0;
    r->header_used=r->body_used=r->body_size=0;
    r->sample_rate=0;
 }
@@ -138,6 +140,11 @@ static bool configure(spy_receiver *r) {
       note(r,"SpyServer requires an unsupported IQ sample format");
       return false;
    }
+   if(!r->can_control && r->iq_center) {
+      /* An upstream receiver marked read-only still permits software
+       * demodulation of its existing IQ span. Do not retune its device. */
+      r->frequency=r->iq_center;
+   }
    if(r->frequency<r->min_hz || r->frequency>r->max_hz ||
       (r->min_iq_hz && r->frequency<r->min_iq_hz) ||
       (r->max_iq_hz && r->frequency>r->max_iq_hz)) {
@@ -149,9 +156,11 @@ static bool configure(spy_receiver *r) {
    }
    if(!send_setting(r,SPY_SETTING_IQ_FORMAT,format) ||
       !send_setting(r,SPY_SETTING_IQ_DECIMATION,chosen) ||
-      !send_setting(r,SPY_SETTING_IQ_FREQUENCY,(uint32_t)r->frequency) ||
+      (r->can_control && !send_setting(r,SPY_SETTING_IQ_FREQUENCY,
+         (uint32_t)r->frequency)) ||
       !send_setting(r,SPY_SETTING_STREAM_MODE,r->waterfall?5u:1u) ||
       !send_setting(r,SPY_SETTING_STREAM_ENABLED,1u))return false;
+   if(r->can_control)r->iq_center=r->frequency;
    r->format=format;r->decimation=chosen;r->sample_rate=rate;
    r->configured=true;
    if(r->host.metadata) {
@@ -173,7 +182,7 @@ static bool send_iq(spy_receiver *r,const uint8_t *bytes,
       if(take>RRP_BRIDGE_IQ_SAMPLES)take=RRP_BRIDGE_IQ_SAMPLES;
       if(r->host.iq)
          r->host.iq(r->host.user,bytes+i*stride,take,
-            r->sample_rate,r->frequency,format);
+            r->sample_rate,r->iq_center?r->iq_center:r->frequency,format);
       i+=take;
    }
    r->last_iq=mono_us();
@@ -218,6 +227,8 @@ static bool message(spy_receiver *r) {
       return configure(r);
    case SPY_MSG_CLIENT_SYNC:
       if(n<36)return false;
+      r->can_control=le32(d)!=0;
+      r->iq_center=le32(d+12);
       r->fft_center=le32(d+16);
       r->min_iq_hz=le32(d+20);
       r->max_iq_hz=le32(d+24);
@@ -399,11 +410,20 @@ static bool spy_set(void *instance,uint64_t request,uint64_t hz,
    if(!r || !r->online || !request || !spy_mode(mode) ||
       hz<r->min_hz || hz>r->max_hz ||
       (r->min_iq_hz && hz<r->min_iq_hz) ||
-      (r->max_iq_hz && hz>r->max_iq_hz) ||
-      !send_setting(r,SPY_SETTING_IQ_FREQUENCY,(uint32_t)hz))return false;
+      (r->max_iq_hz && hz>r->max_iq_hz))return false;
+   if(!r->can_control) {
+      /* A read-only server can still be digitally tuned inside the
+       * decimated passband. The owner's RF center is never changed. */
+      int64_t delta=(int64_t)hz-(int64_t)r->iq_center;
+      int64_t edge=(int64_t)r->sample_rate/2-12000;
+      if(edge<=0 || delta < -edge || delta>edge)return false;
+   } else if(!send_setting(r,SPY_SETTING_IQ_FREQUENCY,(uint32_t)hz)) {
+      return false;
+   } else r->iq_center=hz;
    r->frequency=hz;
    snprintf(r->mode,sizeof(r->mode),"%s",mode);
-   if(r->waterfall)send_setting(r,SPY_SETTING_FFT_FREQUENCY,(uint32_t)hz);
+   if(r->waterfall && r->can_control)
+      send_setting(r,SPY_SETTING_FFT_FREQUENCY,(uint32_t)hz);
    state(r,true);
    if(r->host.complete)r->host.complete(r->host.user,request,true);
    return true;
