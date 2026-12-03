@@ -8,7 +8,6 @@ struct rrsdr_waterfall {
    uint32_t center,rate;
    size_t filled;
    uint64_t skipped,interval;
-   double *in_i,*in_q;
    fftw_complex *in,*out;
    fftw_plan plan;
 };
