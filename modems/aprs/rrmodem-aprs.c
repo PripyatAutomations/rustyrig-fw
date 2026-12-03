@@ -139,7 +139,9 @@ int main(int argc,char **argv) {
    uint8_t pending[BUFFER_SIZE];
    size_t used=0;
    char text[512];size_t text_used=0;
-   uint8_t input[1024],odd_byte=0;bool have_odd=false;
+   /* 20ms at 48kHz is 1920 bytes: never truncate a seqpacket FD4
+    * frame or discard an audio segment during high-rate capture. */
+   uint8_t input[4096],odd_byte=0;bool have_odd=false;
    bool input_eof=false;
    unsigned drain_ticks=0;
    int child_status=0;
