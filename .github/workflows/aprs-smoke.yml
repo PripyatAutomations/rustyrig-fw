@@ -1,0 +1,24 @@
+name: APRS modem smoke
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'modems/aprs/**'
+      - 'modems/tests/aprs_worker.py'
+      - 'modems/Makefile'
+      - '.github/workflows/aprs-smoke.yml'
+  pull_request:
+    paths:
+      - 'modems/aprs/**'
+      - 'modems/tests/aprs_worker.py'
+      - 'modems/Makefile'
+      - '.github/workflows/aprs-smoke.yml'
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build APRS standalone modem worker with strict warnings
+        run: make -C modems CC=cc CFLAGS='-O2 -std=gnu11 -Wall -Wextra -Werror' rrmodem-aprs
+      - name: Exercise 300/1200 and native 9600 PCM routing
+        run: make -C modems test-aprs
