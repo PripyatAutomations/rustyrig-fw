@@ -525,6 +525,13 @@ static void main_panels_page_switched(GtkNotebook *book, GtkWidget *page, guint 
 
 /* Standalone client USB SDRs use rrsdr directly, not rrbridge or a server.
  * Keep this entry point next to the remote SDR directory in the main toolbar. */
+static void local_sdr_gain_changed(GtkRange *range,gpointer unused) {
+   (void)unused;
+   /* Identical trim on each output leg of the mono SDR source. */
+   double db=gtk_range_get_value(range);
+   audio_request_rx_input_gain("local.sdr.0",0,db);
+   audio_request_rx_input_gain("local.sdr.0",1,db);
+}
 static void local_sdr_dialog(void) {
    GtkWidget *dialog=gtk_dialog_new_with_buttons("Local RTL-SDR",
       GTK_IS_WINDOW(main_window)?GTK_WINDOW(main_window):NULL,
@@ -581,10 +588,19 @@ static void local_sdr_dialog(void) {
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode),"NFM","NFM");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode),"AM","AM");
    gtk_combo_box_set_active(GTK_COMBO_BOX(mode),0);
+   GtkWidget *gain=gtk_scale_new_with_range(
+      GTK_ORIENTATION_HORIZONTAL,-60.,12.,1.);
+   gtk_scale_set_digits(GTK_SCALE(gain),0);
+   gtk_range_set_value(GTK_RANGE(gain),0.);
+   gtk_widget_set_tooltip_text(gain,
+      "Per-slice RX input gain in dB; also adjustable on the Routing block");
+   g_signal_connect(gain,"value-changed",
+      G_CALLBACK(local_sdr_gain_changed),NULL);
+   gtk_widget_set_sensitive(gain,rrclient_sdr_local_running());
    const char *labels[]={"USB receiver","Hardware center (MHz)",
-      "Slice frequency (MHz)","Demodulation"};
-   GtkWidget *fields[]={devices,center,frequency,mode};
-   for(int i=0;i<4;i++) {
+      "Slice frequency (MHz)","Demodulation","RX gain (dB)"};
+   GtkWidget *fields[]={devices,center,frequency,mode,gain};
+   for(int i=0;i<5;i++) {
       GtkWidget *label=gtk_label_new(labels[i]);
       gtk_widget_set_halign(label,GTK_ALIGN_START);
       gtk_widget_set_hexpand(fields[i],TRUE);
@@ -605,15 +621,15 @@ static void local_sdr_dialog(void) {
    GtkWidget *status=gtk_label_new(status_text);
    gtk_label_set_xalign(GTK_LABEL(status),0.);
    gtk_label_set_line_wrap(GTK_LABEL(status),TRUE);
-   gtk_grid_attach(GTK_GRID(grid),status,0,4,2,1);
+   gtk_grid_attach(GTK_GRID(grid),status,0,5,2,1);
    g_free(status_text);
    GtkWidget *hint=gtk_label_new(
       "Connect creates local.sdr.0 in the client Routing graph. "
-      "Connect its RX audio to your playback mixer. "
+      "It is a full RX source block with independent volume gain in Routing. "
       "For SDRs owned by another RustyRig server, use Remote SDRs → Cluster SDRs.");
    gtk_label_set_xalign(GTK_LABEL(hint),0.);
    gtk_label_set_line_wrap(GTK_LABEL(hint),TRUE);
-   gtk_grid_attach(GTK_GRID(grid),hint,0,5,2,1);
+   gtk_grid_attach(GTK_GRID(grid),hint,0,6,2,1);
    gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog),GTK_RESPONSE_ACCEPT,
       count>0);
    gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog),GTK_RESPONSE_REJECT,
@@ -624,6 +640,7 @@ static void local_sdr_dialog(void) {
          response!=GTK_RESPONSE_DELETE_EVENT) {
       if(response==GTK_RESPONSE_REJECT) {
          rrclient_sdr_local_stop();
+         gtk_widget_set_sensitive(gain,FALSE);
          gtk_label_set_text(GTK_LABEL(status),"Disconnected local RTL-SDR.");
          gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog),
             GTK_RESPONSE_REJECT,FALSE);
@@ -638,7 +655,9 @@ static void local_sdr_dialog(void) {
             rrclient_sdr_local_open(serial,(uint32_t)chz,(uint32_t)hz,
                selected_mode)) {
             gtk_label_set_text(GTK_LABEL(status),
-               "Connected. Local RX: local.sdr.0 (route to playback in Routing).");
+               "Connected. Local RX: local.sdr.0 (gain and output route in Routing).");
+            gtk_widget_set_sensitive(gain,TRUE);
+            local_sdr_gain_changed(GTK_RANGE(gain),NULL);
             gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog),
                GTK_RESPONSE_REJECT,TRUE);
          } else gtk_label_set_text(GTK_LABEL(status),
