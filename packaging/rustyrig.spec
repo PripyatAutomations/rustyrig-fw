@@ -96,7 +96,8 @@ install -Dpm0644 packaging/rustyrig-client.desktop %{buildroot}%{_datadir}/appli
 install -Dpm0644 res/rustyrig.png %{buildroot}%{_datadir}/icons/hicolor/48x48/apps/rustyrig.png
 for f in config/*.cfg config/*.md; do
   [ -f "$f" ] || continue
-  [ "${f##*/}" != callsign-lookup.cfg ] || continue
+  [ "${f##*/}" != rrclient.callsign-lookup.cfg ] || continue
+  [ "${f##*/}" != rrserver.callsign-lookup.cfg ] || continue
   install -Dpm0644 "$f" "%{buildroot}%{_sysconfdir}/rustyrig/${f##*/}"
 done
 install -Dpm0644 sql/sqlite.master.sql %{buildroot}%{_sharedstatedir}/rustyrig/sql/sqlite.master.sql
