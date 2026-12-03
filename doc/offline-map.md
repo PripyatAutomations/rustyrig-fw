@@ -17,9 +17,10 @@ client rechecks the installed data when it finishes.
 
 Personal map databases live under `$XDG_DATA_HOME/rustyrig/maps` (normally
 `~/.local/share/rustyrig/maps`); the map, Maidenhead place lookup and
-SDR-directory geography prefer per-user data, then fall back to shared
-`/usr/share/rustyrig/maps` data. The optional `RR_MAPDATA_DIR` override has
-highest priority.
+SDR-directory geography prefer shared `/usr/share/rustyrig/maps`
+data, then fall back to the user's private map directory. An explicitly set
+`RR_MAPDATA_DIR` override has highest priority. No radio client process
+requires root or sudo privileges.
 
 **Recheck map data** also reloads installed datasets without restarting
 the client. It detects missing files, missing SpatiaLite modules and
