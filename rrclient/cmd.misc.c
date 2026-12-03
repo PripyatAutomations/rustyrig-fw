@@ -415,22 +415,15 @@ bool cmd_grid(int argc, char **args) {
    /* Coordinate/grid conversion is a librustyaxe utility, not a QRZ
     * request. It must work offline even with no helper installed. */
    rr_location_t location;
-   bool coordinates=strchr(args[1],',')!=NULL;
-   if(rr_location_resolve(coordinates?args[1]:NULL,
-      coordinates?NULL:args[1],&location)) {
-      if(coordinates)
-         ui_print(ui_active_window_name(),
-            "Grid square: %s (%.6f, %.6f)",
-            location.locator,location.latitude,location.longitude);
-      else
-         ui_print(ui_active_window_name(),
-            "Grid %s: approximate center %.6f, %.6f",
-            args[1],location.latitude,location.longitude);
+   if(strchr(args[1],',')) {
+      if(!rr_location_resolve(args[1],NULL,&location)) {
+         ui_print(ui_active_window_name(),"Invalid latitude,longitude: %s",args[1]);
+         return true;
+      }
+      ui_print(ui_active_window_name(),
+         "Grid square: %s (%.6f, %.6f)",
+         location.locator,location.latitude,location.longitude);
       return false;
-   }
-   if(coordinates) {
-      ui_print(ui_active_window_name(),"Invalid latitude,longitude: %s",args[1]);
-      return true;
    }
 
    char *program = cfg_get_path("callsign-lookup:path");
