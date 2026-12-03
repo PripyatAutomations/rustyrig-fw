@@ -2097,6 +2097,13 @@ static gboolean finish(gpointer unused) {
       job_free();
       completion_source=0;
       changed();
+      /* A forced refresh of multiple providers must not stop after the
+       * first secondary feed, even if its upstream is unavailable. */
+      if(force_spyserver_after_kiwi) {
+         force_spyserver_after_kiwi=false;
+         force_spyserver_next=true;
+         receiver_directory_refresh_force(true);
+      }
       return G_SOURCE_REMOVE;
    }
    GPtrArray *list = job->parsed;
