@@ -23,6 +23,38 @@ static void metadata(void *user, const char *key, const char *value) {
    }
 }
 
+/* Verify a well-formed User-Agent is accepted without opening a socket.
+ * A malformed value must fail at start, not spam every poll tick. */
+static const char *test_user_agent;
+static const char *bridge_setting(void *user,const char *key) {
+   (void)user;
+   if(!strcmp(key,"host"))return "kiwi.example.invalid";
+   if(!strcmp(key,"port"))return "8073";
+   if(!strcmp(key,"user-agent"))return test_user_agent;
+   return NULL;
+}
+static void test_kiwi_user_agent(const rrp_sdr_driver_t *driver) {
+   rrp_sdr_host_t host={.setting=bridge_setting};
+   test_user_agent=NULL;
+   void *rx=driver->create(&host);
+   assert(rx && driver->start(rx)); /* Default browser User-Agent */
+   driver->destroy(rx);
+   test_user_agent="RustyRig/1.0 (Linux; SDR)";
+   rx=driver->create(&host);
+   assert(rx && driver->start(rx));
+   driver->destroy(rx);
+   test_user_agent="RustyRig\r\nInjected: yes";
+   rx=driver->create(&host);
+   assert(rx && !driver->start(rx));
+   driver->poll(rx);
+   driver->destroy(rx);
+   test_user_agent="RustyRig\\r\\nLiteral";
+   rx=driver->create(&host);
+   assert(rx && driver->start(rx)); /* Literal slash+r is not CR/LF. */
+   driver->destroy(rx);
+   test_user_agent=NULL;
+}
+
 static void status(void *user, const char *msg) {
    int *calls = user;
    snprintf(last_status, sizeof(last_status), "%s", msg);
@@ -35,6 +67,7 @@ int main(void) {
    assert(rr_module_init());
    const rrp_sdr_driver_t *driver = rrp_sdr_find("kiwi");
    assert(driver);
+   test_kiwi_user_agent(driver);
    rrp_sdr_host_t host = {
       .status = status, .metadata = metadata, .user = &calls
    };
