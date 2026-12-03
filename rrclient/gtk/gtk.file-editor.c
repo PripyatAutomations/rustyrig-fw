@@ -1,4 +1,5 @@
 #include <rrclient/config.layers.h>
+#include "gtk.toolbar-icons.h"
 //
 // rrclient/gtk/gtk.editcfg.h
 //    This is part of rustyrig-fw.
@@ -1003,7 +1004,13 @@ static void on_fullscreen_button(GtkButton *button, gpointer user_data) {
 
 static GtkWidget *config_action_button(const gchar *label, const gchar *icon, const gchar *tooltip) {
    GtkWidget *button = gtk_button_new_with_label(label);
-   gtk_button_set_image(GTK_BUTTON(button), gtk_image_new_from_icon_name(icon, GTK_ICON_SIZE_BUTTON));
+   gtk_button_set_image(GTK_BUTTON(button), rr_icon_new(!strcmp(icon,"document-save-symbolic")?"save":
+      !strcmp(icon,"view-refresh-symbolic")?"refresh":
+      !strcmp(icon,"document-properties-symbolic")?"database":
+      !strcmp(icon,"document-save-as-symbolic")?"backup":
+      !strcmp(icon,"document-open-symbolic")?"open":
+      !strcmp(icon,"view-list-symbolic")?"list":
+      !strcmp(icon,"view-fullscreen-symbolic")?"fullscreen":"settings"));
    gtk_button_set_always_show_image(GTK_BUTTON(button), TRUE);
    gtk_widget_set_tooltip_text(button, tooltip);
 
