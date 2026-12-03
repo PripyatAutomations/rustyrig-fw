@@ -23,6 +23,16 @@ typedef struct {
 } rr_map_bounds_t;
 bool rr_map_grid_bounds(const char *grid, rr_map_bounds_t *out);
 
+/* Optional offline geographical names for an approximate Maidenhead area.
+ * Country/region require full-grid polygon containment; locality is the
+ * nearest populated place to the grid center, with approximate distance. */
+typedef struct {
+   char place[128],region[128],country[128];
+   double place_distance_km;
+} rr_map_grid_place_t;
+bool rr_map_grid_place_lookup(const char *grid,rr_map_grid_place_t *out);
+
+
 /* Only spots explicitly located by a decoder's Maidenhead exchange are
  * persisted by default. Raw decode logging is opt-in, not an implicit side
  * effect of opening the map. */
