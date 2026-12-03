@@ -378,10 +378,12 @@ bool rr_map_aprs_position_parse(const char *line,rr_map_aprs_position_t *out) {
       }
       double lat=0,lon=0;
       char table=0,symbol=0;
-      bool plain=strlen(payload)>=19 &&
-         aprs_coordinate(payload,true,&lat) &&
-         aprs_coordinate(payload+9,false,&lon);
-      if(plain) {
+      /* An uncompressed-looking packet with invalid coordinates must
+       * never be reinterpreted as base91. That could invent a location. */
+      bool plain_form=strlen(payload)>=19 && payload[4]=='.';
+      if(plain_form) {
+         if(!aprs_coordinate(payload,true,&lat) ||
+            !aprs_coordinate(payload+9,false,&lon))continue;
          table=payload[8];symbol=payload[18];
          if((table!='/' && table!='\\') ||
             (unsigned char)symbol<33 || (unsigned char)symbol>126)
