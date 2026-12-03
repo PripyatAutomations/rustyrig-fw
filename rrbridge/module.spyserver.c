@@ -176,7 +176,7 @@ static bool send_iq(spy_receiver *r,const uint8_t *bytes,
    size_t stride=rrp_bridge_iq_sample_size(format);
    if(!stride || length%stride)return false;
    size_t samples=length/stride;
-   if(samples>262144u)return false;
+   if(!samples || samples>262144u)return false;
    for(size_t i=0;i<samples;) {
       size_t take=samples-i;
       if(take>RRP_BRIDGE_IQ_SAMPLES)take=RRP_BRIDGE_IQ_SAMPLES;
