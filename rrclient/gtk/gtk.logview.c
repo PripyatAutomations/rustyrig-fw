@@ -62,6 +62,20 @@ static gboolean logview_wheel(GtkWidget *widget, GdkEventScroll *event,
    return FALSE;
 }
 
+/* Range change-value is emitted by real scrollbar interactions, unlike
+ * adjustment notifications caused by GTK adding/measuring rows. */
+static gboolean logview_range_change(GtkRange *range,GtkScrollType type,
+   gdouble value,gpointer data) {
+   (void)range;(void)type;
+   GtkLogView *v=data;
+   if(v->scroll_idle) {
+      g_source_remove(v->scroll_idle);
+      v->scroll_idle=0;
+   }
+   v->follow_end=value >= gtk_adjustment_get_upper(v->vadj) -
+      gtk_adjustment_get_page_size(v->vadj) - 2.;
+   return FALSE;
+}
 static gboolean logview_scroll_end(gpointer data) {
    GtkLogView *v = data;
    v->scroll_idle = 0;
@@ -546,6 +560,8 @@ GtkLogView *gtk_logview_new(unsigned limit) {
    v->vadj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroll));
    g_signal_connect(v->vadj, "value-changed", G_CALLBACK(logview_scrolled), v);
    g_signal_connect(scroll, "scroll-event", G_CALLBACK(logview_wheel), v);
+   GtkWidget *bar=gtk_scrolled_window_get_vscrollbar(GTK_SCROLLED_WINDOW(scroll));
+   g_signal_connect(bar,"change-value",G_CALLBACK(logview_range_change),v);
    gtk_box_pack_start(GTK_BOX(v->page), scroll, TRUE, TRUE, 0);
    g_signal_connect(v->client, "toggled", G_CALLBACK(log_source_toggled), v);
    g_signal_connect(v->host, "toggled", G_CALLBACK(log_source_toggled), v);
