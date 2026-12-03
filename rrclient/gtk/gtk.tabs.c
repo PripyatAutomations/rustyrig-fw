@@ -3,6 +3,7 @@
 // See doc/LICENSE for the full GNU General Public License version 2 text.
 /* GTK-only tab presentation; the notebook remains the page/shortcut owner. */
 #include <rrclient/gtk/gtk.tabs.h>
+#include "gtk.toolbar-icons.h"
 /* GtkNotebook takes the maximum minimum-width of every page, including Explorer/Admin/etc when the user is looking at a narrow chat. That requisition can
  * prevent the XFCE window manager from half-screen tiling. Constrain the notebook's own minimum only; keep natural sizing and allow each page's scrollable
  * contents to negotiate their allocation. */
@@ -868,7 +869,7 @@ GtkWidget *gtk_tabs_panel_restore_add(GtkNotebook *notebook, const char *title, 
    GtkWidget *tab = gtk_button_new();
    GtkWidget *contents = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
    GtkWidget *label = gtk_label_new(title);
-   GtkWidget *icon = gtk_image_new_from_icon_name("view-fullscreen", GTK_ICON_SIZE_MENU);
+   GtkWidget *icon = rr_icon_new("fullscreen");
    gtk_button_set_relief(GTK_BUTTON(tab), GTK_RELIEF_NONE);
    gtk_style_context_add_class(gtk_widget_get_style_context(tab), "tab");
    gtk_widget_set_tooltip_text(tab, "Restore floating panel");
