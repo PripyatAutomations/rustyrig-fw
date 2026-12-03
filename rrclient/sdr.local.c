@@ -42,6 +42,7 @@ typedef struct {
    client_slice_t slices[LOCAL_MAX_SLICES];
 } client_sdr_t;
 static client_sdr_t local={.waterfall_fd=-1};
+const char *rrclient_sdr_local_server_profile(void);
 
 static bool valid_name(const char *name,size_t max) {
    return name && *name && strlen(name)<max &&
@@ -258,6 +259,15 @@ static void local_waterfall_poll(void) {
 static gboolean local_poll(gpointer unused) {
    (void)unused;
    if(local.pid<=0) { local.timer=0;return G_SOURCE_REMOVE; }
+   /* The server can connect after a standalone client has already started
+    * USB capture. Release it before the server allocates its first slice. */
+   if(rrclient_sdr_local_server_profile()) {
+      Log(LOG_INFO,"sdr.local",
+         "Authenticated local rrserver available: releasing client USB ownership; reconnect through Cluster SDRs");
+      local.timer=0;
+      rrclient_sdr_local_stop();
+      return G_SOURCE_REMOVE;
+   }
    int status=0;
    pid_t rc=waitpid(local.pid,&status,WNOHANG);
    if(rc==local.pid || (rc<0 && errno==ECHILD)) {
