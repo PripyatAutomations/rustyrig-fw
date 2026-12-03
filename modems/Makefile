@@ -27,9 +27,10 @@ OLIVIA_OBJECT := $(BUILD_DIR)/olivia/oliviamodem.o
 PSK_LIBRARY := $(BUILD_DIR)/libpsk.a
 OLIVIA_LIBRARY := $(BUILD_DIR)/liboliviamodem.a
 FT8_LIB ?= ../ext/ft8_lib
-# sstv-ref is C11 but does not currently declare a redistribution license.
-# Keep it external and explicitly opt-in; no fetch/bundle on normal builds.
-WITH_SSTV ?= no
+# sstv-ref is built by default as a separate, unmodified upstream checkout.
+# It has no declared redistribution license: do NOT vendor its sources.
+# Packagers must review their redistribution rights independently.
+WITH_SSTV ?= yes
 SSTV_SRC ?= $(EXT)/sstv-ref
 SSTV_TARGET := $(if $(filter yes true 1,$(WITH_SSTV)),rrmodem-sstv,)
 SSTV_COMMON := waveform ppm wav vis color utils dsp sstv_decode
@@ -37,7 +38,7 @@ SSTV_SOURCES := $(addprefix $(SSTV_SRC)/src/,$(addsuffix .c,$(SSTV_COMMON)))
 
 PSK_TESTS := $(addprefix $(BUILD_DIR)/tests/psk-,$(strip varicode tx loopback snr modes))
 
-.PHONY: all test test-snr ft8-snr test-ft8 test-sstv test-wefax test-aprs test-aprs-kiss test-aprs-real install clean fetch
+.PHONY: all test test-snr ft8-snr test-ft8 test-sstv test-wefax test-aprs test-aprs-kiss test-aprs-real install clean fetch fetch-sstv
 all: fetch rrmodem-psk rrmodem-olivia rrmodem-ft8 rrmodem-wefax rrmodem-aprs $(SSTV_TARGET)
 # Fetch once, before any parallel compile. CMake is not used by this build.
 # Preserve existing files and user modifications; restore only *missing*
@@ -128,8 +129,19 @@ rrmodem-ft8:
 	fi
 	$(MAKE) -C ft8 FT8_LIB="$(abspath $(FT8_LIB))"
 
-# Does not install, embed, or modify third-party SSTV sources.
-# The operator must obtain the checkout and verify its redistribution terms.
+# Fetch the external SSTV decoder only when enabled. Preserve an existing
+# checkout (including local changes) rather than replacing/updating it.
+fetch-sstv:
+ifneq ($(SSTV_TARGET),)
+	@if test ! -f "$(SSTV_SRC)/src/sstv_decode.h"; then \
+		if test -e "$(SSTV_SRC)"; then \
+			echo "Incomplete SSTV checkout: $(SSTV_SRC)" >&2; exit 1; \
+		fi; \
+		echo "Fetching external SSTV decoder source (redistribution rights not granted)"; \
+		$(GIT) clone https://github.com/brainwagon/sstv-ref.git "$(SSTV_SRC)"; \
+	fi
+endif
+
 rrmodem-wefax: wefax/rrmodem-wefax.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
 
@@ -153,7 +165,7 @@ test-aprs-real: rrmodem-aprs
 test-wefax: rrmodem-wefax
 	@python3 tests/wefax_lines.py ./rrmodem-wefax
 
-rrmodem-sstv: sstv/rrmodem-sstv.c
+rrmodem-sstv: sstv/rrmodem-sstv.c fetch-sstv
 	@test -f "$(SSTV_SRC)/src/sstv_decode.h" || { \
 		echo "Missing sstv-ref source at $(SSTV_SRC); clone https://github.com/brainwagon/sstv-ref.git there" >&2; exit 1; \
 	}
