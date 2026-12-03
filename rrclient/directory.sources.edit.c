@@ -39,8 +39,9 @@ static bool valid_provider(const char *s) {
       if(!g_strcmp0(s,allowed[i]))return true;
    return false;
 }
-/* Only accept a confidently recognized directory. A SpyServer web map
- * contains human-readable HTML and is NOT a JSON directory API. */
+/* Only accept a confidently recognized directory. Airspy publishes
+ * a machine-readable SpyServer listing at /directory/status.json;
+ * the HTML map itself is not a JSON feed. */
 const char *rr_directory_source_detect(const char *url,const char *body) {
    if(body && *body && strlen(body)<=8u*1024u*1024u) {
       /* Provider appears in verified envelope; the normal import parser
@@ -61,18 +62,22 @@ const char *rr_directory_source_detect(const char *url,const char *body) {
    if(!uri)return NULL;
    const char *host=g_uri_get_host(uri),*path=g_uri_get_path(uri);
    const char *found=NULL;
-   if(host && (g_str_has_suffix(host,"kiwisdr.com") ||
-      g_str_has_suffix(host,"aethersdr.com")))found="kiwi";
+   if(host && (!g_ascii_strcasecmp(host,"kiwisdr.com") ||
+      g_str_has_suffix(host,".kiwisdr.com") ||
+      !g_ascii_strcasecmp(host,"aethersdr.com") ||
+      g_str_has_suffix(host,".aethersdr.com")))found="kiwi";
    else if(host && (!g_ascii_strcasecmp(host,"airspy.com") ||
       !g_ascii_strcasecmp(host,"www.airspy.com")) &&
-      path && g_str_has_prefix(path,"/directory"))
-      found="spyserver"; /* Classification only, not an HTML feed parser. */
-   else if(host && g_str_has_suffix(host,"receiverbook.de")) {
+      path && !strcmp(path,"/directory/status.json"))
+      found="spyserver"; /* Classified only until catalog adapter exists. */
+   else if(host && (!g_ascii_strcasecmp(host,"receiverbook.de") ||
+      g_str_has_suffix(host,".receiverbook.de"))) {
       const char *query=g_uri_get_query(uri);
       if(query && strstr(query,"type=openwebrx"))found="openwebrx";
       else if(query && strstr(query,"type=kiwi"))found="kiwi";
    }
-   else if(host && g_str_has_suffix(host,"openwebrx.de"))
+   else if(host && (!g_ascii_strcasecmp(host,"openwebrx.de") ||
+      g_str_has_suffix(host,".openwebrx.de")))
       found="openwebrx";
    else if(path && g_strrstr(path,"openwebrx") &&
       g_str_has_suffix(path,".json"))found="openwebrx";
@@ -96,9 +101,8 @@ bool rr_directory_source_validate(const rr_directory_source_t *r) {
       r->priority < -1000 || r->priority>1000)return false;
    if(strspn(r->id,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
                     "0123456789_-")!=strlen(r->id))return false;
-   /* Only explicitly allowed feeds are eligible for automatic HTTP.
-    * SpyServer's web map is not a machine-readable source; it remains an
-    * editable manual entry until an authorized adapter exists. */
+   /* A valid HTTPS source profile is not necessarily a supported feed.
+    * SpyServer needs its own JSON normalization adapter before fetch. */
    if(!*r->url)return !r->enabled;
    GUri *uri=g_uri_parse(r->url,G_URI_FLAGS_NONE,NULL);
    if(!uri)return false;
@@ -134,7 +138,7 @@ GPtrArray *rr_directory_sources_load(void) {
       g_ptr_array_add(items,preset("openwebrx","OpenWebRX","openwebrx",
                                    "",false,90));
       g_ptr_array_add(items,preset("spyserver","Airspy SpyServer","auto",
-                                   "https://airspy.com/directory/",false,80));
+                                   "https://airspy.com/directory/status.json",false,80));
    } else {
       gsize count=0;
       char **groups=g_key_file_get_groups(key,&count);
