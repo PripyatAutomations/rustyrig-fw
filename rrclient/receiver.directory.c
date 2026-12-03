@@ -461,8 +461,9 @@ static GUri *http_uri(const char *url) {
 }
 
 static bool spyserver_url_valid(const char *url);
+static bool rtl_tcp_url_valid(const char *url);
 static char *canonical_url(const char *url) {
-   if(spyserver_url_valid(url))return g_strdup(url);
+   if(spyserver_url_valid(url) || rtl_tcp_url_valid(url))return g_strdup(url);
    GUri *uri = http_uri(url);
 
    if (!uri) {
@@ -560,6 +561,23 @@ static bool spyserver_url_valid(const char *url) {
    return ok;
 }
 
+static bool rtl_tcp_url_valid(const char *url) {
+   if(!url || strlen(url)>512 || !g_str_has_prefix(url,"rtl_tcp://"))
+      return false;
+   GUri *uri=g_uri_parse(url,G_URI_FLAGS_NONE,NULL);
+   if(!uri)return false;
+   const char *host=g_uri_get_host(uri);
+   const char *path=g_uri_get_path(uri);
+   int port=g_uri_get_port(uri);
+   bool ok=host && *host && strlen(host)<=253 &&
+      strspn(host,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-")==strlen(host) &&
+      (port==-1 || (port>0 && port<=65535)) &&
+      !g_uri_get_userinfo(uri) && !g_uri_get_query(uri) &&
+      !g_uri_get_fragment(uri) && (!path || !*path || !strcmp(path,"/"));
+   g_uri_unref(uri);
+   return ok;
+}
+
 static GPtrArray *parse_kiwi(const char *data, size_t length) {
    if (!data || !length || length > DIRECTORY_MAX_BODY || memchr(data, 0, length)) {
       return NULL;
@@ -603,15 +621,18 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
       entry_key(driver_key,prefix,"driver");
       const char *driver=dict_get(json,driver_key,provider);
       if(strcmp(driver,"kiwi") && strcmp(driver,"openwebrx") &&
-         strcmp(driver,"spyserver")) {
+         strcmp(driver,"spyserver") && strcmp(driver,"rtl_tcp")) {
          g_free(r);
          continue;
       }
       r->driver=!strcmp(driver,"openwebrx")?"openwebrx":
-         !strcmp(driver,"spyserver")?"spyserver":"kiwi";
+         !strcmp(driver,"spyserver")?"spyserver":
+         !strcmp(driver,"rtl_tcp")?"rtl_tcp":"kiwi";
       r->url = entry_field(json, prefix, "url");
-      if(!strcmp(r->driver,"spyserver")) {
-         if(!spyserver_url_valid(r->url)) {
+      if(!strcmp(r->driver,"spyserver") ||
+         !strcmp(r->driver,"rtl_tcp")) {
+         if((!strcmp(r->driver,"spyserver") && !spyserver_url_valid(r->url)) ||
+            (!strcmp(r->driver,"rtl_tcp") && !rtl_tcp_url_valid(r->url))) {
             g_free(r->url);g_free(r);continue;
          }
       } else {
@@ -705,7 +726,8 @@ bool receiver_directory_entry_listed_available(const receiver_directory_entry_t 
 }
 
 bool receiver_directory_entry_accessible(const receiver_directory_entry_t *r) {
-   return r && r->driver && (!strcmp(r->driver,"kiwi") || !strcmp(r->driver,"openwebrx")) && r->ext_api > 0 && !r->flagged && !r->offline && !r->deleted &&
+   return r && r->driver && (!strcmp(r->driver,"kiwi") || !strcmp(r->driver,"openwebrx") ||
+           (!strcmp(r->driver,"rtl_tcp") && r->manual)) && r->ext_api > 0 && !r->flagged && !r->offline && !r->deleted &&
           (!r->local_state || !strcmp(r->local_state, "unknown") || !strcmp(r->local_state, "good"));
 }
 
@@ -713,7 +735,9 @@ char *receiver_directory_bridge_config(const receiver_directory_entry_t *r) {
    if (!receiver_directory_entry_accessible(r)) {
       return NULL;
    }
-   GUri *uri = http_uri(r->url);
+   bool rtl=!strcmp(r->driver,"rtl_tcp");
+   GUri *uri=rtl && rtl_tcp_url_valid(r->url) ?
+      g_uri_parse(r->url,G_URI_FLAGS_NONE,NULL) : http_uri(r->url);
    if (!uri) {
       return NULL;
    }
@@ -741,7 +765,7 @@ char *receiver_directory_bridge_config(const receiver_directory_entry_t *r) {
       return NULL;
    }
    int port = g_uri_get_port(uri);
-   if(port<0) { port=secure?443:80; }
+   if(port<0) { port=rtl?1234:secure?443:80; }
    char *coverage =
       r->high_hz ? g_strdup_printf("rx-min-hz = %" G_GUINT64_FORMAT
          "\nrx-max-hz = %" G_GUINT64_FORMAT "\n", r->low_hz, r->high_hz)
@@ -753,7 +777,8 @@ char *receiver_directory_bridge_config(const receiver_directory_entry_t *r) {
       "profile = %s\nrig = receiver-selected\n"
       "%srx-modes = %s\nrx-audio = true\ntx-supported = false\n",
       r->driver,host,port,secure?"true":"false",profile,coverage,
-      kiwi?"USB USN LSB LSN AM AMN AMW SAM SAL SAU SAS QAM CW CWN NBFM NNFM IQ":"USB LSB AM NFM WFM CW");
+      kiwi?"USB USN LSB LSN AM AMN AMW SAM SAL SAU SAS QAM CW CWN NBFM NNFM IQ":
+      rtl?"AM NFM FM USB LSB CW":"USB LSB AM NFM WFM CW");
    g_free(coverage);
    g_uri_unref(uri);
    return config;
@@ -1370,12 +1395,14 @@ bool receiver_directory_learn(const char *endpoint, dict *fields) {
    char *url = canonical_url(endpoint);
    const char *driver = fields ? dict_get(fields, "driver", "kiwi") : "kiwi";
 
-   if (strcmp(driver, "kiwi") && strcmp(driver,"openwebrx")) {
+   if (strcmp(driver, "kiwi") && strcmp(driver,"openwebrx") &&
+      strcmp(driver,"rtl_tcp")) {
       g_free(url);
 
       return false;
    }                            // Only registered receiver adapters are accepted.
-   GUri *uri = http_uri(url);
+   GUri *uri=rtl_tcp_url_valid(url) ?
+      g_uri_parse(url,G_URI_FLAGS_NONE,NULL) : http_uri(url);
 
    if (!cache_db || !uri || !fields) {
       if (uri) {
@@ -1462,10 +1489,11 @@ bool receiver_directory_add_manual(const rr_receiver_manual_add_t *request) {
       !memchr(request->proxy_profile,0,sizeof(request->proxy_profile))) { return false; }
    const char *driver=request->driver[0]?request->driver:"kiwi";
    bool owrx=!strcmp(driver,"openwebrx");
+   bool rtl=!strcmp(driver,"rtl_tcp");
    char *url=canonical_url(request->url);
-   if((strcmp(driver,"kiwi") && !owrx) ||
+   if((strcmp(driver,"kiwi") && !owrx && !rtl) ||
       !url || strlen(url)>511 || !*request->url ||
-      (owrx && (request->username[0] || request->password[0])) ||
+      ((owrx || rtl) && (request->username[0] || request->password[0])) ||
       (request->profile[0] &&
        (!owrx || strspn(request->profile,
           "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-|.")!=strlen(request->profile))) ||
