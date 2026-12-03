@@ -261,13 +261,12 @@ bool rrserver_sdr_local_waterfall_room(const char *waterfall_name,
    gchar **joined=g_strsplit(joined_rooms,",",-1);
    bool found=false;
    for(unsigned i=0;i<worker_count && !found;i++) {
-      char device[32],candidate[32];
+      char device[32];
       sdr_device_base(workers[i].config.name,device);
       if(strcmp(device,base)) { continue; }
-      g_snprintf(candidate,sizeof(candidate),"%s",workers[i].source_name);
       char slice_room[128];
       g_snprintf(slice_room,sizeof(slice_room),"#sdr-%08x",
-                 g_str_hash(candidate));
+                 g_str_hash(workers[i].source_name));
       for(unsigned j=0;joined && joined[j];j++) {
          if(!g_ascii_strcasecmp(g_strstrip(joined[j]),slice_room)) {
             g_strlcpy(room,slice_room,capacity);
@@ -737,6 +736,24 @@ bool rrserver_sdr_local_init(void) {
       config.ppm=sqlite3_column_int(stmt,6);
       config.gain_tenths=sqlite3_column_int(stmt,7);
       if(!valid_config(&config)) { continue; }
+      bool duplicate_owner=false;
+      char new_base[32];
+      sdr_device_base(config.name,new_base);
+      for(unsigned j=0;j<worker_count;j++) {
+         char old_base[32];
+         sdr_device_base(workers[j].config.name,old_base);
+         if((!strcmp(workers[j].config.serial,config.serial) &&
+             strcmp(new_base,old_base)) ||
+            (strcmp(workers[j].config.serial,config.serial) &&
+             !strcmp(new_base,old_base))) {
+            duplicate_owner=true;
+            break;
+         }
+      }
+      if(duplicate_owner) {
+         Log(LOG_WARN,"sdr.local","Skipping %s: conflicting physical SDR waterfall owner",config.name);
+         continue;
+      }
       sdr_worker_t *w=&workers[worker_count++];
       w->config=config;
       w->fd=-1;
@@ -778,7 +795,20 @@ bool rrserver_sdr_local_configure(const struct rr_server_sdr_config *config,
    }
    for(unsigned i=0;i<worker_count;i++) {
       const struct rr_server_sdr_config *existing=&workers[i].config;
-      if(i==index || strcmp(existing->serial,config->serial)) { continue; }
+      if(i==index) { continue; }
+      char old_base[32],new_base[32];
+      sdr_device_base(existing->name,old_base);
+      sdr_device_base(config->name,new_base);
+      if((!strcmp(existing->serial,config->serial) &&
+          strcmp(old_base,new_base)) ||
+         (strcmp(existing->serial,config->serial) &&
+          !strcmp(old_base,new_base))) {
+         g_strlcpy(error,
+            "One physical SDR must use one base name (sdrN) and its .sliceN children",
+            error_length);
+         return false;
+      }
+      if(strcmp(existing->serial,config->serial)) { continue; }
       if(existing->center_hz!=config->center_hz ||
          existing->ppm!=config->ppm ||
          existing->gain_tenths!=config->gain_tenths) {
