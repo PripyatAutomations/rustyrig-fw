@@ -15,6 +15,13 @@ static void recv_frame(void *ctx,uint8_t command,
    s->command=command;s->len=n;s->called++;
    memcpy(s->bytes,frame,n);
 }
+static void address(uint8_t *dst,const char *call,bool last) {
+   for(unsigned i=0;i<6;i++) {
+      unsigned char c=i<strlen(call)?(unsigned char)call[i]:' ';
+      dst[i]=(uint8_t)(c<<1);
+   }
+   dst[6]=(uint8_t)(0x60u|(last?1u:0u));
+}
 int main(void) {
    const uint8_t packet[]={0x82,0xa0,0x00,0xc0,0xdb,0x00,0xff};
    uint8_t wire[80];
@@ -46,6 +53,23 @@ int main(void) {
    const uint8_t partial[]={0xc0,0,0x01};
    rr_aprs_kiss_feed(&d,partial,sizeof(partial),recv_frame,&sink);
    assert(sink.called==2);
+   uint8_t ax25[96]={0};
+   address(ax25,"APRS",false);
+   address(ax25+7,"N0CALL",true);
+   ax25[14]=0x03;ax25[15]=0xf0;
+   const char *info="!4903.50N/07201.75W-Test";
+   memcpy(ax25+16,info,strlen(info));
+   char decoded[160];
+   assert(rr_aprs_ax25_ui_text(ax25,16+strlen(info),
+                                decoded,sizeof(decoded)));
+   assert(!strcmp(decoded,"N0CALL>APRS:!4903.50N/07201.75W-Test"));
+   ax25[15]=0xcf;
+   assert(!rr_aprs_ax25_ui_text(ax25,16+strlen(info),
+                                 decoded,sizeof(decoded)));
+   ax25[15]=0xf0;
+   ax25[17]=0x00;
+   assert(!rr_aprs_ax25_ui_text(ax25,16+strlen(info),
+                                 decoded,sizeof(decoded)));
    puts("PASS: APRS binary KISS framing, escapes, incremental input and rejection");
    return 0;
 }
