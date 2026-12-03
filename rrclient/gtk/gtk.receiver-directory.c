@@ -227,6 +227,31 @@ static void directory_expansion_walk(GtkTreeModel *model,GtkTreeIter *parent,
       g_free(kind);g_free(name);
    }
 }
+/* Find a selected receiver at any depth without forcibly opening a closed
+ * geographic branch. Subdivision grouping adds a fourth tree level. */
+static gboolean directory_restore_selection(GtkTreeModel *model,
+   GtkTreeIter *parent,const char *url) {
+   GtkTreeIter iter;
+   for(gboolean valid=gtk_tree_model_iter_children(model,&iter,parent);
+       valid;valid=gtk_tree_model_iter_next(model,&iter)) {
+      char *candidate=NULL;
+      gtk_tree_model_get(model,&iter,COL_URL,&candidate,-1);
+      gboolean match=candidate && !strcmp(candidate,url);
+      g_free(candidate);
+      if(match) {
+         GtkTreePath *path=gtk_tree_model_get_path(model,&iter);
+         gtk_tree_selection_select_path(
+            gtk_tree_view_get_selection(GTK_TREE_VIEW(directory_tree)),path);
+         gtk_tree_path_free(path);
+         return TRUE;
+      }
+      GtkTreePath *path=gtk_tree_model_get_path(model,&iter);
+      gboolean open=gtk_tree_view_row_expanded(GTK_TREE_VIEW(directory_tree),path);
+      gtk_tree_path_free(path);
+      if(open && directory_restore_selection(model,&iter,url))return TRUE;
+   }
+   return FALSE;
+}
 static void populate(void);
 /* Connected is an operator-controlled navigation section, not a view
  * whose expansion should reset whenever connection state changes. */
@@ -1360,61 +1385,8 @@ static void populate(void) {
    gtk_label_set_text(GTK_LABEL(directory_status), receiver_failure ? receiver_failure : summary);
    g_free(summary);
    gtk_widget_set_sensitive(refresh_button, !snapshot_busy);
-   /* Selection restore searches all depths without expanding collapsed
-    * continents or countries just to reveal a former selection. */
-   GtkTreeModel *tree_model=gtk_tree_view_get_model(GTK_TREE_VIEW(directory_tree));
-   if(url) {
-      GtkTreeIter root;
-      for(gboolean root_ok=gtk_tree_model_get_iter_first(tree_model,&root);root_ok;
-          root_ok=gtk_tree_model_iter_next(tree_model,&root)) {
-         GtkTreeIter country;
-         GtkTreeIter candidate;
-         gboolean root_expanded=FALSE;
-         GtkTreePath *root_path=gtk_tree_model_get_path(tree_model,&root);
-         root_expanded=gtk_tree_view_row_expanded(GTK_TREE_VIEW(directory_tree),root_path);
-         gtk_tree_path_free(root_path);
-         if(!root_expanded)continue;
-         for(gboolean child_ok=gtk_tree_model_iter_children(tree_model,&country,&root);
-             child_ok;child_ok=gtk_tree_model_iter_next(tree_model,&country)) {
-            guint index=G_MAXUINT;
-            gtk_tree_model_get(tree_model,&country,COL_INDEX,&index,-1);
-            if(index!=G_MAXUINT)candidate=country;
-            else {
-               GtkTreePath *country_path=gtk_tree_model_get_path(tree_model,&country);
-               gboolean country_expanded=gtk_tree_view_row_expanded(
-                  GTK_TREE_VIEW(directory_tree),country_path);
-               gtk_tree_path_free(country_path);
-               if(!country_expanded)continue;
-               GtkTreeIter leaf;
-               for(gboolean leaf_ok=gtk_tree_model_iter_children(tree_model,&leaf,&country);
-                   leaf_ok;leaf_ok=gtk_tree_model_iter_next(tree_model,&leaf)) {
-                  char *candidate_url=NULL;
-                  gtk_tree_model_get(tree_model,&leaf,COL_URL,&candidate_url,-1);
-                  gboolean match=!g_strcmp0(candidate_url,url);
-                  g_free(candidate_url);
-                  if(match) {
-                     GtkTreePath *path=gtk_tree_model_get_path(tree_model,&leaf);
-                     gtk_tree_selection_select_path(
-                        gtk_tree_view_get_selection(GTK_TREE_VIEW(directory_tree)),path);
-                     gtk_tree_path_free(path);
-                     break;
-                  }
-               }
-               continue;
-            }
-            char *candidate_url=NULL;
-            gtk_tree_model_get(tree_model,&candidate,COL_URL,&candidate_url,-1);
-            gboolean match=!g_strcmp0(candidate_url,url);
-            g_free(candidate_url);
-            if(match) {
-               GtkTreePath *path=gtk_tree_model_get_path(tree_model,&candidate);
-               gtk_tree_selection_select_path(
-                  gtk_tree_view_get_selection(GTK_TREE_VIEW(directory_tree)),path);
-               gtk_tree_path_free(path);
-            }
-         }
-      }
-   }
+   /* Restore selected SDR through country/state/province descendants. */
+   if(url)directory_restore_selection(view,NULL,url);
 
    g_free(url);
    selection_changed(NULL, NULL);
