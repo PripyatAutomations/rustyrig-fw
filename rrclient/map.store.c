@@ -124,7 +124,16 @@ bool rr_map_store_open(rr_map_store_t *store,const char *directory) {
       "id INTEGER PRIMARY KEY,received_at INTEGER NOT NULL,"
       "source TEXT NOT NULL,engine TEXT NOT NULL,frequency_hz INTEGER NOT NULL,"
       "message TEXT NOT NULL);"
-      "CREATE INDEX IF NOT EXISTS decode_time ON raw_decodes(received_at);"))goto failed;
+      "CREATE INDEX IF NOT EXISTS decode_time ON raw_decodes(received_at);"
+      /* The compact map feed is always-on but independently bounded. Unlike
+       * optional raw logs, it retains only short decoder messages. */
+      "CREATE TABLE IF NOT EXISTS observations("
+      "id INTEGER PRIMARY KEY,received_at INTEGER NOT NULL,"
+      "source TEXT NOT NULL,engine TEXT NOT NULL,frequency_hz INTEGER NOT NULL,"
+      "message TEXT NOT NULL,is_cq INTEGER NOT NULL,located INTEGER NOT NULL,"
+      "snr REAL);"
+      "CREATE INDEX IF NOT EXISTS observations_time "
+      "ON observations(received_at DESC);"))goto failed;
    if(!spot_schema_upgrade(store->spots))goto failed;
    return true;
 failed:
@@ -535,8 +544,10 @@ bool rr_map_store_prune(rr_map_store_t *store,int64_t now) {
          now-(int64_t)v.spots_days*86400) &&
       retention_delete_before(db,"raw_decodes",
          now-(int64_t)v.raw_days*86400) &&
+      retention_delete_before(db,"observations",now-86400) &&
       retention_cap_rows(db,"spots",v.spots_max_rows) &&
-      retention_cap_rows(db,"raw_decodes",v.raw_max_rows);
+      retention_cap_rows(db,"raw_decodes",v.raw_max_rows) &&
+      retention_cap_rows(db,"observations",5000);
    if(!ok) {run(db,"ROLLBACK");return false;}
    if(!run(db,"COMMIT"))return false;
    /* PASSIVE checkpoint does not stall the map renderer or decoder writer. */
@@ -601,4 +612,30 @@ bool rr_map_decode_add(rr_map_store_t *store,const char *source,
    sqlite3_bind_text(q,5,message,-1,SQLITE_TRANSIENT);
    bool ok=sqlite3_step(q)==SQLITE_DONE;
    sqlite3_finalize(q);return ok;
+}
+
+/* The last 24 hours / 5000 rows are also pruned by normal background map
+ * maintenance. Avoid storing worker JSON envelopes or large raw payloads. */
+bool rr_map_observation_add(rr_map_store_t *store,const char *source,
+   const char *engine,uint64_t frequency_hz,const char *message,
+   int64_t timestamp,bool located,const double *snr) {
+   if(!store || !store->spots || !source || !engine || !message ||
+      !*message || strlen(source)>128 || strlen(engine)>32)return false;
+   sqlite3_stmt *q=NULL;
+   if(sqlite3_prepare_v2(store->spots,
+      "INSERT INTO observations(received_at,source,engine,frequency_hz,"
+      "message,is_cq,located,snr) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",
+      -1,&q,NULL)!=SQLITE_OK)return false;
+   sqlite3_bind_int64(q,1,timestamp);
+   sqlite3_bind_text(q,2,source,-1,SQLITE_TRANSIENT);
+   sqlite3_bind_text(q,3,engine,-1,SQLITE_TRANSIENT);
+   sqlite3_bind_int64(q,4,(sqlite3_int64)frequency_hz);
+   sqlite3_bind_text(q,5,message,256,SQLITE_TRANSIENT);
+   sqlite3_bind_int(q,6,rr_map_message_is_cq(message));
+   sqlite3_bind_int(q,7,located?1:0);
+   if(snr && isfinite(*snr))sqlite3_bind_double(q,8,*snr);
+   else sqlite3_bind_null(q,8);
+   bool ok=sqlite3_step(q)==SQLITE_DONE;
+   sqlite3_finalize(q);
+   return ok;
 }
