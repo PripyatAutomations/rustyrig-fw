@@ -105,6 +105,7 @@ ifeq ($(RR_BUILD_CLIENT),yes)
 endif
 override_dh_auto_install: $(OPTIONAL_INSTALL_TARGETS)
 	install -Dm755 packaging/admin-permissions.sh debian/rustyrig-common/usr/lib/rustyrig/admin-permissions
+	install -Dm644 config/callsign-lookup.cfg debian/rustyrig-common/etc/rustyrig/callsign-lookup.cfg
 	install -Dm755 packaging/mapdata-fetch.sh debian/rustyrig-common/usr/lib/rustyrig/mapdata-fetch
 	install -Dm644 tools/mapdata-import.py debian/rustyrig-common/usr/lib/rustyrig/mapdata-import
 ifeq ($(RR_BUILD_SERVER),yes)
@@ -195,7 +196,7 @@ endif
 	# Package .cfg and .md plus the selected profile's channels.json above.
 	for cfg in config/*.cfg config/*.md; do \
 		[ -f "$$cfg" ] || continue; \
-		case "$${cfg##*/}" in callsign-lookup.cfg) continue ;; rrclient*) pkg=rustyrig-client ;; *) pkg=rustyrig-server ;; esac; \
+		case "${cfg##*/}" in callsign-lookup.cfg|rrclient.callsign-lookup.cfg|rrserver.callsign-lookup.cfg) continue ;; rrclient*) pkg=rustyrig-client ;; *) pkg=rustyrig-server ;; esac; \
 		if [ "$$pkg" = rustyrig-server ] && [ "$(RR_BUILD_SERVER)" != yes ]; then continue; fi; \
 		if [ "$$pkg" = rustyrig-client ] && [ "$(RR_BUILD_CLIENT)" != yes ]; then continue; fi; \
 		install -Dm644 "$$cfg" "debian/$$pkg$(CONF_DIR)/$${cfg##*/}"; \
