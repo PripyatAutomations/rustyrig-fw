@@ -6,6 +6,7 @@
 #include "build_config.h"
 #include "sdr.local.h"
 #include "audio.routing.h"
+#include <rrbridge/spectrum.row.h>
 #include <rrserver/cfg.rig.h>
 #include <rrserver/media.h>
 #include <librrprotocol/ws.mediachan.h>
@@ -32,6 +33,8 @@ typedef struct {
    struct rr_server_sdr_config config;
    GPid pid;
    int fd;
+   int waterfall_fd;
+   bool waterfall_ready,waterfall_enabled;
    bool ready, tuned, tune_pending, tune_queued, tuned_before_pending;
    uint32_t pending_hz, queued_hz;
    char pending_mode[8],queued_mode[8];
@@ -235,6 +238,47 @@ static bool valid_slice_name(const char *name) {
 static void sdr_slice_name(char *out,size_t capacity,const char *name) {
    g_snprintf(out,capacity,strstr(name,".slice")?"%s":"%s.slice0",name);
 }
+/* Device identity strips .sliceN: all software DDC slices share the
+ * physical capture's RF span, regardless of audio subscription. */
+static void sdr_device_base(const char *name,char base[32]) {
+   const char *suffix=name?strstr(name,".slice"):NULL;
+   size_t n=name?(suffix?(size_t)(suffix-name):strlen(name)):0;
+   if(n>=32)n=31;
+   if(n)memcpy(base,name,n);
+   base[n]=0;
+}
+bool rrserver_sdr_local_waterfall_room(const char *waterfall_name,
+    const char *joined_rooms,char *room,size_t capacity) {
+   if(!waterfall_name || !joined_rooms || !room || capacity<14) { return false; }
+   size_t len=strlen(waterfall_name);
+   const char *suffix=".waterfall";
+   size_t suffix_len=strlen(suffix);
+   if(len<=suffix_len || strcmp(waterfall_name+len-suffix_len,suffix)) { return false; }
+   char base[32];
+   if(len-suffix_len>=sizeof(base)) { return false; }
+   memcpy(base,waterfall_name,len-suffix_len);
+   base[len-suffix_len]=0;
+   gchar **joined=g_strsplit(joined_rooms,",",-1);
+   bool found=false;
+   for(unsigned i=0;i<worker_count && !found;i++) {
+      char device[32],candidate[32];
+      sdr_device_base(workers[i].config.name,device);
+      if(strcmp(device,base)) { continue; }
+      g_snprintf(candidate,sizeof(candidate),"%s",workers[i].source_name);
+      char slice_room[128];
+      g_snprintf(slice_room,sizeof(slice_room),"#sdr-%08x",
+                 g_str_hash(candidate));
+      for(unsigned j=0;joined && joined[j];j++) {
+         if(!g_ascii_strcasecmp(g_strstrip(joined[j]),slice_room)) {
+            g_strlcpy(room,slice_room,capacity);
+            found=true;
+            break;
+         }
+      }
+   }
+   g_strfreev(joined);
+   return found;
+}
 static bool valid_serial(const char *v) {
    if(!v || !*v || strlen(v)>127) { return false; }
    for(const unsigned char *p=(const unsigned char *)v;*p;p++) {
@@ -269,6 +313,8 @@ static sdr_worker_t *sdr_owner(const sdr_worker_t *slice) {
    return NULL;
 }
 static void stop_worker(sdr_worker_t *w) {
+   if(w->waterfall_fd>=0) { close(w->waterfall_fd);w->waterfall_fd=-1; }
+   w->waterfall_ready=w->waterfall_enabled=false;
    if(w->fd>=0) { close(w->fd);w->fd=-1; }
    w->ready=w->tuned=w->tune_pending=w->tune_queued=false;
    if(w->pid>0) {
@@ -358,6 +404,8 @@ static bool start_worker(sdr_worker_t *w) {
       return false;
    }
    w->ready=w->tuned=w->tune_pending=w->tune_queued=false;
+   w->waterfall_fd=-1;
+   w->waterfall_ready=w->waterfall_enabled=false;
    w->retry_at=g_get_monotonic_time()+SDR_RETRY_US;
    Log(LOG_INFO,"sdr.local","Started rrsdr %s serial=%s center=%u pid=%ld",
        w->config.name,w->config.serial,w->config.center_hz,(long)w->pid);
@@ -460,6 +508,72 @@ static void consume_worker(sdr_worker_t *w) {
       }
    }
 }
+/* Subscriber-driven extra socket to the same physical rrsdr worker.
+ * Never open one waterfall socket per virtual audio slice. */
+static void sdr_waterfall_disconnect(sdr_worker_t *w) {
+   if(w->waterfall_fd>=0) { close(w->waterfall_fd); }
+   w->waterfall_fd=-1;
+   w->waterfall_ready=w->waterfall_enabled=false;
+}
+static void sdr_waterfall_poll(sdr_worker_t *w) {
+   if(w->pid<=0 || !w->socket_path[0]) {
+      sdr_waterfall_disconnect(w);
+      return;
+   }
+   char base[32];
+   sdr_device_base(w->config.name,base);
+   bool wanted=rrserver_media_sdr_waterfall_requested(base);
+   if(!wanted) {
+      sdr_waterfall_disconnect(w);
+      return;
+   }
+   if(w->waterfall_fd<0) {
+      struct sockaddr_un addr={.sun_family=AF_UNIX};
+      g_strlcpy(addr.sun_path,w->socket_path,sizeof(addr.sun_path));
+      int fd=socket(AF_UNIX,SOCK_SEQPACKET|SOCK_NONBLOCK|SOCK_CLOEXEC,0);
+      if(fd<0) { return; }
+      if(connect(fd,(struct sockaddr *)&addr,sizeof(addr))<0) {
+         close(fd);
+         return;
+      }
+      w->waterfall_fd=fd;
+   }
+   for(unsigned i=0;i<16;i++) {
+      uint8_t packet[1+sizeof(rr_bridge_spectrum_row)];
+      ssize_t n=recv(w->waterfall_fd,packet,sizeof(packet),MSG_DONTWAIT|MSG_TRUNC);
+      if(n<0 && (errno==EAGAIN || errno==EWOULDBLOCK || errno==EINTR))break;
+      if(n<=0 || (size_t)n>sizeof(packet)) {
+         sdr_waterfall_disconnect(w);
+         break;
+      }
+      if(packet[0]=='R') {
+         if(n>=7 && !memcmp(packet,"R READY",7)) {
+            w->waterfall_ready=true;
+            const char *cmd="WATERFALL ON";
+            if(send(w->waterfall_fd,cmd,strlen(cmd),MSG_DONTWAIT|MSG_NOSIGNAL)
+               !=(ssize_t)strlen(cmd)) {
+               sdr_waterfall_disconnect(w);
+               break;
+            }
+         } else if(n>=4 && !memcmp(packet,"R OK",4)) {
+            w->waterfall_enabled=true;
+         } else {
+            sdr_waterfall_disconnect(w);
+            break;
+         }
+      } else if(packet[0]=='W' && w->waterfall_enabled &&
+                n==(ssize_t)(1+sizeof(rr_bridge_spectrum_row))) {
+         rr_bridge_spectrum_row row;
+         memcpy(&row,packet+1,sizeof(row));
+         if(rr_bridge_spectrum_valid(&row)) {
+            rrserver_media_sdr_waterfall_push(base,&row);
+         }
+      } else {
+         sdr_waterfall_disconnect(w);
+         break;
+      }
+   }
+}
 /* Control graph: a saved VFO_OUT -> slice FREQ_IN wire follows an
  * observed rig VFO frequency. The receiver remains RX-only, and no CAT
  * write or PTT command is ever sent to the source rig. */
@@ -531,6 +645,7 @@ void rrserver_sdr_local_poll(void) {
          pid_t rc=waitpid(w->pid,&status,WNOHANG);
          if(rc==w->pid || (rc<0 && errno==ECHILD)) {
             if(w->fd>=0) { close(w->fd);w->fd=-1; }
+            sdr_waterfall_disconnect(w);
             g_spawn_close_pid(w->pid);
             w->pid=0;
             w->ready=w->tuned=false;
@@ -570,6 +685,10 @@ void rrserver_sdr_local_poll(void) {
          consume_worker(w);
          (void)sdr_send_queued_tune(w);
       }
+   }
+   /* Exactly one stream per physical capture. Secondary slices have pid=0. */
+   for(unsigned i=0;i<worker_count;i++) {
+      if(workers[i].pid>0) { sdr_waterfall_poll(&workers[i]); }
    }
 }
 static bool ensure_schema(sqlite3 *db) {
@@ -621,6 +740,7 @@ bool rrserver_sdr_local_init(void) {
       sdr_worker_t *w=&workers[worker_count++];
       w->config=config;
       w->fd=-1;
+      w->waterfall_fd=-1;
       sdr_slice_name(w->source_name,sizeof(w->source_name),config.name);
       if(!rrserver_media_sdr_register(w->source_name)) {
          Log(LOG_WARN,"sdr.local",
@@ -628,6 +748,12 @@ bool rrserver_sdr_local_init(void) {
          worker_count--;
          memset(w,0,sizeof(*w));
          continue;
+      }
+      char base[32],room[128];
+      sdr_device_base(config.name,base);
+      g_snprintf(room,sizeof(room),"#sdr-%08x",g_str_hash(w->source_name));
+      if(!rrserver_media_sdr_waterfall_register(base,room)) {
+         Log(LOG_WARN,"sdr.local","Cannot provision RF waterfall for %s",base);
       }
       start_worker(w);
    }
@@ -701,10 +827,20 @@ bool rrserver_sdr_local_configure(const struct rr_server_sdr_config *config,
       return false;
    }
    sdr_worker_t *w=&workers[index];
-   if(index==worker_count) { worker_count++;w->fd=-1; }
+   if(index==worker_count) {
+      worker_count++;
+      w->fd=-1;
+      w->waterfall_fd=-1;
+   }
    else { stop_worker(w); }
    w->config=*config;
    sdr_slice_name(w->source_name,sizeof(w->source_name),config->name);
+   char base[32],room[128];
+   sdr_device_base(config->name,base);
+   g_snprintf(room,sizeof(room),"#sdr-%08x",g_str_hash(w->source_name));
+   if(!rrserver_media_sdr_waterfall_register(base,room)) {
+      Log(LOG_WARN,"sdr.local","Unable to provision RF waterfall for %s",base);
+   }
    w->retry_at=0;
    w->hardware_missing=false;
    rr_relay_catalog_dirty=true;
@@ -964,6 +1100,8 @@ bool rrserver_sdr_local_remove(const char *name) {
       sqlite3_finalize(stmt);
       if(!removed) { return false; }
    }
+   char removed_base[32];
+   sdr_device_base(workers[index].config.name,removed_base);
    stop_worker(&workers[index]);
    rrserver_media_sdr_remove(workers[index].source_name);
    rr_relay_catalog_dirty=true;
@@ -973,6 +1111,13 @@ bool rrserver_sdr_local_remove(const char *name) {
    }
    worker_count--;
    memset(&workers[worker_count],0,sizeof(workers[0]));
+   bool remaining=false;
+   for(unsigned i=0;i<worker_count;i++) {
+      char base[32];
+      sdr_device_base(workers[i].config.name,base);
+      if(!strcmp(base,removed_base)) { remaining=true;break; }
+   }
+   if(!remaining) { rrserver_media_sdr_waterfall_remove(removed_base); }
    return true;
 }
 void rrserver_sdr_local_foreach(rrserver_sdr_visit_fn visit,void *user) {
@@ -990,8 +1135,11 @@ void rrserver_sdr_local_fini(void) {
    sdr_inventory_error[0]=0;
    if(!initialized) { return; }
    for(unsigned i=0;i<worker_count;i++) {
+      char base[32];
+      sdr_device_base(workers[i].config.name,base);
       stop_worker(&workers[i]);
       rrserver_media_sdr_remove(workers[i].source_name);
+      rrserver_media_sdr_waterfall_remove(base);
    }
    worker_count=0;
    initialized=false;
