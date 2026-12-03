@@ -629,6 +629,7 @@ rr_audio_route_modem_t *rr_audio_route_document_modem(
       doc,rig_uuid);
    modem->network=inherited.aux_to_transport;
    modem->playback=inherited.aux_to_playback;
+   modem->hq_input=true;
    return modem;
 }
 void rr_audio_route_document_modem_state(
@@ -652,6 +653,18 @@ void rr_audio_route_document_modem_state(
    }
    if(network) { *network=to_network; }
    if(playback) { *playback=to_playback; }
+}
+bool rr_audio_route_document_modem_hq_input(
+   const rr_audio_route_document_t *doc,const char *rig_uuid,
+   const char *name) {
+   if(doc && rig_uuid && name) {
+      for(unsigned i=0;i<doc->modem_count;i++) {
+         const rr_audio_route_modem_t *m=&doc->modems[i];
+         if(!g_ascii_strcasecmp(m->rig_uuid,rig_uuid) &&
+            !strcmp(m->name,name)) { return m->hq_input; }
+      }
+   }
+   return true; /* existing routing documents retain their live default */
 }
 static bool document_state_valid(const rr_audio_route_state_t *state) {
    return state && state->remote_gain_percent<=200 &&
@@ -1049,6 +1062,9 @@ char *rr_audio_route_document_format(const rr_audio_route_document_t *doc) {
       g_key_file_set_string(kf,group,"name",modem->name);
       g_key_file_set_boolean(kf,group,"network",modem->network);
       g_key_file_set_boolean(kf,group,"playback",modem->playback);
+      if(!modem->hq_input) {
+         g_key_file_set_boolean(kf,group,"hq_input",FALSE);
+      }
       if(modem->inherit_routing) {
          g_key_file_set_boolean(kf,group,"inherit_routing",TRUE);
       }
@@ -1269,11 +1285,14 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
             const gboolean has_y=g_key_file_has_key(kf,group,"y",NULL);
             const gboolean has_inherit=g_key_file_has_key(
                kf,group,"inherit_routing",NULL);
+            const gboolean has_hq=g_key_file_has_key(
+               kf,group,"hq_input",NULL);
             bool fields_valid=!e && has_x==has_y &&
-               key_count==(has_x?6u:4u)+(has_inherit?1u:0u);
+               key_count==(has_x?6u:4u)+(has_inherit?1u:0u)+
+                  (has_hq?1u:0u);
             const char *allowed[]={
                "rig_uuid","name","network","playback",
-               "inherit_routing","x","y"
+               "inherit_routing","hq_input","x","y"
             };
             for(gsize j=0;fields_valid && j<key_count;j++) {
                bool known=false;
@@ -1289,7 +1308,7 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
             }
             gchar *uuid=g_key_file_get_string(kf,group,"rig_uuid",&e);
             gchar *name=NULL;
-            gboolean network=FALSE,playback=FALSE,inherit=FALSE;
+            gboolean network=FALSE,playback=FALSE,inherit=FALSE,hq=TRUE;
             double x=0.,y=0.;
             if(!e) { name=g_key_file_get_string(kf,group,"name",&e); }
             if(!e) {
@@ -1300,6 +1319,9 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
             }
             if(!e && has_inherit) {
                inherit=g_key_file_get_boolean(kf,group,"inherit_routing",&e);
+            }
+            if(!e && has_hq) {
+               hq=g_key_file_get_boolean(kf,group,"hq_input",&e);
             }
             if(!e && has_x) { x=g_key_file_get_double(kf,group,"x",&e); }
             if(!e && has_y) { y=g_key_file_get_double(kf,group,"y",&e); }
@@ -1314,6 +1336,7 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
             if(modem) {
                modem->network=network;
                modem->playback=playback;
+               modem->hq_input=hq;
                modem->inherit_routing=inherit;
                modem->placed=has_x;
                modem->x=x;
