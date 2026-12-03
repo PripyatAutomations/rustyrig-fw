@@ -263,6 +263,15 @@ rrserver_audio_route_t rrserver_audio_routing_current_rig(const char *uuid) {
    g_mutex_unlock(&route_lock);
    return current;
 }
+bool rrserver_audio_routing_modem_hq_input(const char *rig_uuid,
+                                           const char *worker_name) {
+   if(!rig_uuid || !worker_name) { return false; }
+   g_mutex_lock(&route_lock);
+   bool enabled=rr_audio_route_document_modem_hq_input(
+      route_doc,rig_uuid,worker_name);
+   g_mutex_unlock(&route_lock);
+   return enabled;
+}
 /* A graph cannot assert PTT. It may only inhibit a request which already
  * passed through the server's authorized talker, quota and interlock path. */
 bool rrserver_audio_routing_ptt_allowed(const char *uuid) {
