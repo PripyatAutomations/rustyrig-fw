@@ -174,6 +174,7 @@ static void live_per_rig_routes(void) {
    assert(worker);
    worker->network=false;
    worker->playback=true;
+   worker->hq_input=false; /* native APRS9600 graph cable disabled */
    worker->placed=true;
    worker->x=1500.25;
    worker->y=492.75;
@@ -265,6 +266,10 @@ static void live_per_rig_routes(void) {
    rr_audio_route_document_modem_state(position_parsed,first,"test-fwdsp",
                                         &network,&playback);
    assert(!network && playback);
+   assert(!rr_audio_route_document_modem_hq_input(
+      position_parsed,first,"test-fwdsp"));
+   assert(rr_audio_route_document_modem_hq_input(
+      position_parsed,first,"nonexistent-worker"));
    roundtrip->x=100001.;
    assert(rr_audio_route_document_format(position_parsed)==NULL);
    roundtrip->x=1730.5;
