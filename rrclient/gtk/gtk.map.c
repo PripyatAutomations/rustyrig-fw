@@ -23,7 +23,7 @@ typedef struct {
    gboolean initialized;
    rr_map_store_t store;
    sqlite3 *data[2];
-   gboolean enabled[2],grid,cq_only;
+   gboolean enabled[2],grid,cq_only,aprs_positions;
    guint aging_tick,locator_tick;
    rr_event_token_t locator_token;
    gboolean center_pending,manual_pan,follow_rig;
@@ -274,28 +274,49 @@ static gboolean draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
    draw_places(v,cr,w,h,label_scale);
    if(v->store.spots) {
       sqlite3_stmt *q=NULL;
+      /* APRS carries real lat/lon with no grid; select the latest per
+       * station and retain the distinct Maidenhead grid spots. */
       const char *sql=v->cq_only?
-         "SELECT lon,lat,callsign,grid,received_at FROM spots "
-         "WHERE is_cq=1 ORDER BY received_at DESC LIMIT 300":
-         "SELECT lon,lat,callsign,grid,received_at FROM spots "
-         "ORDER BY received_at DESC LIMIT 300";
+         "SELECT lon,lat,callsign,grid,received_at,mode FROM spots "
+         "WHERE is_cq=1 OR (mode='aprs' AND grid='') "
+         "ORDER BY received_at DESC LIMIT 700":
+         "SELECT lon,lat,callsign,grid,received_at,mode FROM spots "
+         "ORDER BY received_at DESC LIMIT 700";
+      GHashTable *aprs_seen=g_hash_table_new_full(g_str_hash,g_str_equal,
+                                                   g_free,NULL);
+      unsigned plotted=0;
       const int64_t now=(int64_t)time(NULL);
       if(sqlite3_prepare_v2(v->store.spots,sql,-1,&q,NULL)==SQLITE_OK) {
-         while(sqlite3_step(q)==SQLITE_ROW) {
+         while(sqlite3_step(q)==SQLITE_ROW && plotted<300) {
+            const char *mode=(const char *)sqlite3_column_text(q,5);
+            const char *call=(const char *)sqlite3_column_text(q,2);
+            const gboolean aprs=mode && !g_ascii_strcasecmp(mode,"aprs") &&
+               sqlite3_column_bytes(q,3)==0;
+            if(aprs && (!v->aprs_positions || !call ||
+               g_hash_table_contains(aprs_seen,call)))continue;
+            if(aprs)g_hash_table_add(aprs_seen,g_strdup(call));
             double lon=sqlite3_column_double(q,0),lat=sqlite3_column_double(q,1),x,y;
             project(v,lon,lat,w,h,&x,&y);
             if(x<0||x>w||y<0||y>h)continue;
+            plotted++;
             int64_t received=sqlite3_column_int64(q,4);
             double age=(double)MAX((int64_t)0,now-received);
             /* Keep marker/label sizes constant: aging changes opacity only.
              * 12-hour e-fold; old history stays faintly visible. */
             double opacity=.13+.87*exp(-age/(12.*3600.));
-            cairo_set_source_rgba(cr,.86,.20,.13,opacity);
-            cairo_arc(cr,x,y,2.8,0,2*M_PI);cairo_fill(cr);
+            if(aprs) {
+               /* APRS packet coordinate, not an estimated grid center. */
+               cairo_set_source_rgba(cr,.05,.42,.72,opacity);
+               cairo_rectangle(cr,x-3.2,y-3.2,6.4,6.4);cairo_fill(cr);
+            } else {
+               cairo_set_source_rgba(cr,.86,.20,.13,opacity);
+               cairo_arc(cr,x,y,2.8,0,2*M_PI);cairo_fill(cr);
+            }
             if(v->zoom>=2.0) {
                const char *call=(const char *)sqlite3_column_text(q,2);
                if(call) {
-                  cairo_set_source_rgba(cr,.35,.10,.08,opacity);
+                  cairo_set_source_rgba(cr,aprs?.08:.35,
+                    aprs?.25:.10,aprs?.52:.08,opacity);
                   cairo_move_to(cr,x+4,y-4);
                   cairo_set_font_size(cr,10);cairo_show_text(cr,call);
                }
@@ -303,6 +324,7 @@ static gboolean draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
          }
       }
       sqlite3_finalize(q);
+      g_hash_table_destroy(aprs_seen);
    }
    return FALSE;
 }
@@ -311,6 +333,11 @@ static gboolean age_redraw(gpointer unused) {
    if(map_view.canvas && gtk_widget_get_mapped(map_view.canvas))
       gtk_widget_queue_draw(map_view.canvas);
    return G_SOURCE_CONTINUE;
+}
+static void aprs_toggled(GtkToggleButton *button,gpointer unused) {
+   (void)unused;
+   map_view.aprs_positions=gtk_toggle_button_get_active(button);
+   if(map_view.canvas)gtk_widget_queue_draw(map_view.canvas);
 }
 static void cq_toggled(GtkToggleButton *button,gpointer unused) {
    (void)unused;
@@ -375,6 +402,12 @@ static void decoded(const rr_event_message_t *event,void *unused) {
     * prefix or invent a station's exact location from a callsign. */
    rr_map_decode_add(&map_view.store,d->source,d->engine,d->frequency_hz,
       d->line,(int64_t)time(NULL));
+   if(!g_ascii_strcasecmp(d->engine,"aprs")) {
+      if(rr_map_aprs_position_add(&map_view.store,d->source,
+         d->frequency_hz,d->line,(int64_t)time(NULL)) && map_view.canvas)
+         gtk_widget_queue_draw(map_view.canvas);
+      return; /* APRS position parsing is distinct from grid exchanges. */
+   }
    gchar **tokens=g_strsplit_set(d->line," \t\r\n",0);
    for(int i=1;tokens[i];i++) {
       rr_map_bounds_t bounds;
@@ -528,6 +561,7 @@ void rr_gtk_map_init(void) {
    if(v->initialized)return;
    v->initialized=TRUE;
    v->enabled[0]=v->enabled[1]=v->grid=TRUE;
+   v->aprs_positions=TRUE;
    v->zoom=1.;
    rr_map_store_open(&v->store,NULL);
    open_dataset(v,0);open_dataset(v,1);
@@ -625,6 +659,12 @@ void rr_gtk_map_show(void) {
       "Show only stations heard calling CQ; unchecked shows all located transmissions");
    g_signal_connect(cq,"toggled",G_CALLBACK(cq_toggled),NULL);
    gtk_box_pack_start(GTK_BOX(options),cq,FALSE,FALSE,2);
+   GtkWidget *aprs=gtk_check_button_new_with_label("APRS positions");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(aprs),v->aprs_positions);
+   gtk_widget_set_tooltip_text(aprs,
+      "Plot APRS packet coordinates as blue squares; grid spots remain circles");
+   g_signal_connect(aprs,"toggled",G_CALLBACK(aprs_toggled),NULL);
+   gtk_box_pack_start(GTK_BOX(options),aprs,FALSE,FALSE,2);
    GtkWidget *lookup=gtk_button_new_with_label("Grid lookup…");
    gtk_widget_set_tooltip_text(lookup,
       "Find an approximate nearby place and enclosing state/country using offline maps");
