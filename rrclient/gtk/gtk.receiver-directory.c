@@ -978,7 +978,9 @@ static void selection_changed(GtkTreeSelection *selection, gpointer unused) {
       (connected || connecting || receiver_directory_entry_accessible(r))));
    gtk_widget_set_tooltip_text(connect_button,
       r && !g_strcmp0(r->driver,"spyserver") ?
-      "SpyServer is listed for discovery; native IQ/FFT reception is not implemented yet." :
+      (r->manual ?
+         "Connect using the experimental native SpyServer IQ bridge." :
+         "Public listing only. Add this endpoint manually to authorize an experimental connection.") :
       "Connect to an available supported SDR");
    if(cluster_tune_button)
       gtk_widget_set_visible(cluster_tune_button,cluster_joined);
@@ -1018,7 +1020,9 @@ static void selection_changed(GtkTreeSelection *selection, gpointer unused) {
    char *seen = observation_time(r ? r->last_seen : 0), *learned = observation_time(r ? r->learned_at : 0);
    char *last_connected = r && r->last_connected ? observation_time(r->last_connected) : g_strdup("Never");
    const char *backend_note=r && !g_strcmp0(r->driver,"spyserver") ?
-      "Connection support: metadata only; native SpyServer IQ bridge not installed." : "";
+      (r->manual ?
+         "Connection support: experimental native SpyServer IQ/FFT bridge (not live-verified)." :
+         "Connection support: public metadata only. Explicitly add the endpoint to connect.") : "";
    char *text = r ? g_strdup_printf("%s\nURL: %s\nLocation: %s  Country: %s  Grid: %s\nContact: %s\n"
       "Antenna: %s\nHardware / limits: %s\nUsers (published): %d / %d\nExternal API: %s (%s)\n"
       "Coverage hint: %s\nProfiles (%d independent hardware passbands):\n%s\n"
