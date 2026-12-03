@@ -32,11 +32,16 @@ db.enable_load_extension(True)
 db.load_extension("mod_spatialite")
 db.close()
 PY
-if [ "$(id -u)" -ne 0 ] && [ ! -w "$dest" ]; then
-    echo "Run as root to install maps in $dest" >&2
+# A new XDG user data directory will not exist yet; create it first.
+# System installs are still root-owned, and ordinary users cannot create it.
+mkdir -p "$dest" || {
+    echo "Cannot create map directory $dest" >&2
+    exit 1
+}
+if [ ! -w "$dest" ]; then
+    echo "Map directory is not writable: $dest" >&2
     exit 1
 fi
-mkdir -p "$dest"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 for scale in $scales; do
