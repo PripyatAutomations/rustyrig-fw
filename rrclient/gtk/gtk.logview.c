@@ -39,7 +39,27 @@ static gboolean logview_at_end(GtkLogView *v) {
 static void logview_scrolled(GtkAdjustment *adj, gpointer data) {
    (void)adj;
    GtkLogView *v = data;
-   v->follow_end = logview_at_end(v);
+   /* GTK can update the adjustment while appended rows are still being
+    * measured. That isn't a user scroll and must not disable follow. */
+   if (!v->scroll_idle)
+      v->follow_end = logview_at_end(v);
+}
+static gboolean logview_wheel(GtkWidget *widget, GdkEventScroll *event,
+   gpointer data) {
+   (void)widget;
+   GtkLogView *v = data;
+   /* An explicit upward gesture must cancel even a pending auto-scroll. */
+   double dx=0.,dy=0.;
+   if(event->direction==GDK_SCROLL_UP ||
+      (event->direction==GDK_SCROLL_SMOOTH &&
+       gdk_event_get_scroll_deltas((GdkEvent *)event,&dx,&dy) && dy<0.)) {
+      v->follow_end=FALSE;
+      if(v->scroll_idle) {
+         g_source_remove(v->scroll_idle);
+         v->scroll_idle=0;
+      }
+   }
+   return FALSE;
 }
 
 static gboolean logview_scroll_end(gpointer data) {
@@ -525,6 +545,7 @@ GtkLogView *gtk_logview_new(unsigned limit) {
    gtk_container_add(GTK_CONTAINER(scroll), v->tree);
    v->vadj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroll));
    g_signal_connect(v->vadj, "value-changed", G_CALLBACK(logview_scrolled), v);
+   g_signal_connect(scroll, "scroll-event", G_CALLBACK(logview_wheel), v);
    gtk_box_pack_start(GTK_BOX(v->page), scroll, TRUE, TRUE, 0);
    g_signal_connect(v->client, "toggled", G_CALLBACK(log_source_toggled), v);
    g_signal_connect(v->host, "toggled", G_CALLBACK(log_source_toggled), v);
