@@ -82,6 +82,13 @@ int main(int argc,char **argv) {
    assert(count(map.spots,"SELECT count(*) FROM observations WHERE is_cq=0")==1);
    assert(count(map.spots,"SELECT count(*) FROM observations WHERE snr IS NULL")==1);
    assert(count(map.spots,"SELECT count(*) FROM observations WHERE snr=-12.5")==1);
+   /* These are independent view filters, not destructive log options. */
+   assert(count(map.spots,"SELECT count(*) FROM observations "
+      "WHERE is_cq=1 AND located=1")==1);
+   assert(count(map.spots,"SELECT count(*) FROM observations "
+      "WHERE is_cq=0 AND located=1")==0);
+   assert(count(map.spots,"SELECT count(*) FROM observations "
+      "WHERE is_cq=0 AND located=0")==1);
    assert(rr_map_set_log_all_decodes(&map,true));
    assert(rr_map_log_all_decodes(&map));
    assert(rr_map_decode_add(&map,"test","ft8",14074000,"CQ K1ABC FN31",1733000000));
