@@ -1670,6 +1670,10 @@ static gboolean poll_local(gpointer unused) {
             b->iq_pcm_frames+=frames;
          } else {
             b->iq_audio_failures++;
+            /* A playback-engine restart removes its old streams.
+             * Re-register the SDR on the next core tick, without ever
+             * restarting its RF connection or changing saved routing. */
+            b->audio_ready=false;
          }
       }
       b->iq_frames++;
