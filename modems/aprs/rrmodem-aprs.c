@@ -267,7 +267,8 @@ int main(int argc,char **argv) {
          /* This RX-only worker never forwards incoming KISS frames to
           * Dire Wolf or keys a transmitter. Drain to avoid backpressure. */
          uint8_t rejected[1024];
-         (void)read(STDIN_FILENO,rejected,sizeof(rejected));
+         ssize_t rejected_bytes=read(STDIN_FILENO,rejected,sizeof(rejected));
+         if(rejected_bytes==0)fds[4].fd=-1;
       }
       if(fds[0].revents&(POLLERR|POLLNVAL))break;
       if(fds[1].revents&(POLLERR|POLLNVAL))break;
