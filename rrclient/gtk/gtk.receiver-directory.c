@@ -1632,6 +1632,70 @@ static void import_clicked(GtkButton *button, gpointer unused) {
 static void copy_clicked(GtkButton *button, gpointer config);
 static void connect_clicked(GtkButton *button, gpointer save);
 static void favorite_clicked(GtkButton *button, gpointer unused);
+static void directory_favorite_group_create(GtkMenuItem *item,gpointer unused) {
+   (void)item;(void)unused;
+   GtkWidget *dialog=gtk_dialog_new_with_buttons("New Favorites group",
+      GTK_WINDOW(main_window),GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Cancel",GTK_RESPONSE_CANCEL,"_Create",GTK_RESPONSE_ACCEPT,NULL);
+   GtkWidget *entry=gtk_entry_new();
+   gtk_entry_set_placeholder_text(GTK_ENTRY(entry),"Group name");
+   gtk_container_set_border_width(
+      GTK_CONTAINER(gtk_dialog_get_content_area(GTK_DIALOG(dialog))),12);
+   gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dialog))),
+      entry,TRUE,TRUE,4);
+   gtk_widget_show_all(dialog);
+   if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
+      const char *name=gtk_entry_get_text(GTK_ENTRY(entry));
+      if(rr_receiver_favorite_group_create(name))populate();
+      else if(directory_status)gtk_label_set_text(GTK_LABEL(directory_status),
+         "Unable to create Favorites group; check its name or duplicates.");
+   }
+   gtk_widget_destroy(dialog);
+}
+static void directory_favorite_group_delete(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   const char *name=g_object_get_data(G_OBJECT(item),"favorite-group");
+   if(!name || !*name)return;
+   GtkWidget *dlg=gtk_message_dialog_new(GTK_WINDOW(main_window),
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      GTK_MESSAGE_QUESTION,GTK_BUTTONS_NONE,
+      "Delete Favorites group '%s'?",name);
+   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dlg),
+      "Receivers remain favorited; only their folder membership is cleared.");
+   gtk_dialog_add_buttons(GTK_DIALOG(dlg),"_Cancel",GTK_RESPONSE_CANCEL,
+      "_Delete Group",GTK_RESPONSE_ACCEPT,NULL);
+   gboolean confirmed=gtk_dialog_run(GTK_DIALOG(dlg))==GTK_RESPONSE_ACCEPT;
+   gtk_widget_destroy(dlg);
+   if(confirmed && rr_receiver_favorite_group_delete(name))populate();
+}
+static void directory_favorite_group_move(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   const char *group=g_object_get_data(G_OBJECT(item),"favorite-group");
+   if(!directory_tree)return;
+   GtkTreeModel *model=NULL;
+   GList *rows=gtk_tree_selection_get_selected_rows(
+      gtk_tree_view_get_selection(GTK_TREE_VIEW(directory_tree)),&model);
+   gboolean changed=FALSE;
+   GHashTable *seen=g_hash_table_new(g_str_hash,g_str_equal);
+   for(GList *r=rows;r;r=r->next) {
+      GtkTreeIter iter;
+      if(!gtk_tree_model_get_iter(model,&iter,r->data))continue;
+      guint index=G_MAXUINT;
+      gtk_tree_model_get(model,&iter,COL_INDEX,&index,-1);
+      const receiver_directory_entry_t *receiver=snapshot_receiver(index);
+      if(!receiver || !receiver->url ||
+         g_hash_table_contains(seen,receiver->url))continue;
+      g_hash_table_add(seen,(gpointer)receiver->url);
+      if(rr_receiver_favorite_group_assign(receiver->url,group)) {
+         changed=TRUE;
+         if(!receiver->favorite)
+            directory_mutate('F',receiver->url,"",true);
+      }
+   }
+   g_hash_table_unref(seen);
+   g_list_free_full(rows,(GDestroyNotify)gtk_tree_path_free);
+   if(changed)populate();
+}
 static void directory_menu_command(GtkMenuItem *item, gpointer user) {
    (void)item;
    const char *command = user;
@@ -1721,6 +1785,28 @@ static gboolean directory_context_menu(GtkWidget *widget, GdkEventButton *event,
 
    if (!r) {
       GtkWidget *menu=gtk_menu_new();
+      GtkTreeModel *model=NULL;GtkTreeIter selected;
+      if(directory_primary_iter(&model,&selected)) {
+         char *kind=NULL,*name=NULL;
+         gtk_tree_model_get(model,&selected,COL_GROUP,&kind,
+            COL_LOCATION,&name,-1);
+         if(!g_strcmp0(kind,"1")) {
+            GtkWidget *create=gtk_menu_item_new_with_label(
+               "New Favorites Group…");
+            g_signal_connect(create,"activate",
+               G_CALLBACK(directory_favorite_group_create),NULL);
+            gtk_menu_shell_append(GTK_MENU_SHELL(menu),create);
+         } else if(!g_strcmp0(kind,"1.5")) {
+            GtkWidget *remove=gtk_menu_item_new_with_label(
+               "Delete Favorites Group…");
+            g_object_set_data_full(G_OBJECT(remove),"favorite-group",
+               g_strdup(name),g_free);
+            g_signal_connect(remove,"activate",
+               G_CALLBACK(directory_favorite_group_delete),NULL);
+            gtk_menu_shell_append(GTK_MENU_SHELL(menu),remove);
+         }
+         g_free(kind);g_free(name);
+      }
       const char *labels[]={"Connect Sequential","Connect Random",
                             "Cancel Connection Attempts"};
       const char *actions[]={"sequential","random","cancel-attempts"};
@@ -1772,6 +1858,25 @@ static gboolean directory_context_menu(GtkWidget *widget, GdkEventButton *event,
 
    gtk_menu_item_set_submenu(GTK_MENU_ITEM(mark), submenu);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), mark);
+   GtkWidget *move=gtk_menu_item_new_with_label("Move to Favorites Group");
+   GtkWidget *folders=gtk_menu_new();
+   GPtrArray *names=rr_receiver_favorite_groups();
+   GtkWidget *ungrouped=gtk_menu_item_new_with_label("Ungrouped Favorites");
+   g_signal_connect(ungrouped,"activate",
+      G_CALLBACK(directory_favorite_group_move),NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(folders),ungrouped);
+   for(guint i=0;i<names->len;i++) {
+      const char *name=g_ptr_array_index(names,i);
+      GtkWidget *one=gtk_menu_item_new_with_label(name);
+      g_object_set_data_full(G_OBJECT(one),"favorite-group",
+         g_strdup(name),g_free);
+      g_signal_connect(one,"activate",
+         G_CALLBACK(directory_favorite_group_move),NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(folders),one);
+   }
+   g_ptr_array_unref(names);
+   gtk_menu_item_set_submenu(GTK_MENU_ITEM(move),folders);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),move);
    GtkWidget *sequential=gtk_menu_item_new_with_label("Connect Sequential");
    GtkWidget *random=gtk_menu_item_new_with_label("Connect Random");
    GtkWidget *cancel=gtk_menu_item_new_with_label("Cancel Connection Attempts");
