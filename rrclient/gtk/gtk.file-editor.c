@@ -31,6 +31,7 @@
 #include <librrprotocol/rrprotocol.h>
 #include <rrclient/gtk/gtk.core.h>
 #include "gtk.floating-panel.h"
+#include "gtk.map.h"
 #include "gtk.channel-presets.h"
 #include "gtk.audio-routing.h"
 extern GtkWidget *main_window;
@@ -1120,6 +1121,8 @@ static void theme_field_changed(GtkEditable *editable, gpointer data) {
    if (!cfg_set_value(field->definition->key, value)) {
       return;
    }
+   if (g_str_has_prefix(field->definition->key,"theme.map."))
+      rr_gtk_map_theme_refresh();
    const char *selected = cfg_get("theme");
 
    if (selected && *selected && strcmp(selected, "Stock")) {
@@ -1133,7 +1136,9 @@ static void theme_field_changed(GtkEditable *editable, gpointer data) {
 static void theme_field_reset(GtkButton *button, gpointer data) {
    (void)button;
    theme_field_t *field = data;
-   gtk_entry_set_text(GTK_ENTRY(field->value), field->definition->val ? field->definition->val : "");
+   gtk_entry_set_text(GTK_ENTRY(field->value),
+      g_str_has_prefix(field->definition->key,"theme.map.") ? "" :
+      (field->definition->val ? field->definition->val : ""));
 }
 
 static void theme_field_pick(GtkButton *button, gpointer data) {
@@ -1141,13 +1146,22 @@ static void theme_field_pick(GtkButton *button, gpointer data) {
    GtkWidget *top = gtk_widget_get_toplevel(GTK_WIDGET(button));
    GtkWidget *dialog = gtk_color_chooser_dialog_new("Theme color", GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL);
 
-   /* IRC hexadecimal color syntax is also accepted by the chat renderer. */
+   gboolean map_color=g_str_has_prefix(field->definition->key,"theme.map.");
+   if(map_color) {
+      GdkRGBA current;
+      if(gdk_rgba_parse(&current,
+         gtk_entry_get_text(GTK_ENTRY(field->value))))
+         gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(dialog),&current);
+   }
+   /* Map controls use normal CSS hex; IRC fields retain their control prefix. */
    if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_OK) {
       GdkRGBA chosen;
       gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(dialog), &chosen);
       char encoded[12];
-      snprintf(encoded, sizeof(encoded), "\004%02X%02X%02X", (unsigned)(chosen.red * 255.0 + .5), (unsigned)(chosen.green * 255.0 + .5), (unsigned)(chosen.blue
-         * 255.0 + .5));
+      snprintf(encoded,sizeof(encoded),map_color?"#%02X%02X%02X":"\\004%02X%02X%02X",
+         (unsigned)(chosen.red*255.0+.5),
+         (unsigned)(chosen.green*255.0+.5),
+         (unsigned)(chosen.blue*255.0+.5));
       gtk_entry_set_text(GTK_ENTRY(field->value), encoded);
    }
    gtk_widget_destroy(dialog);
@@ -1161,6 +1175,7 @@ static void theme_selected(GtkComboBox *combo, gpointer data) {
       return;
    }
    rrclient_theme_apply();
+   rr_gtk_map_theme_refresh();
    rrclient_config_mark_dirty();
    GList *rows = gtk_container_get_children(GTK_CONTAINER(list));
 
@@ -1296,8 +1311,19 @@ static GtkWidget *cfg_theme_panel(void) {
       theme_field_t *field = g_new0(theme_field_t, 1);
       field->definition = def;
       GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+      if(!strcmp(def->key,"theme.map.light.water") ||
+         !strcmp(def->key,"theme.map.dark.water")) {
+         gboolean is_dark=strstr(def->key,".dark.")!=NULL;
+         GtkWidget *heading=gtk_label_new(
+            is_dark?"Map Colors — Dark":"Map Colors — Light");
+         gtk_label_set_xalign(GTK_LABEL(heading),0);
+         gtk_widget_set_margin_top(heading,12);
+         gtk_box_pack_start(GTK_BOX(list),heading,FALSE,FALSE,0);
+      }
       gtk_box_pack_start(GTK_BOX(list), row, FALSE, FALSE, 0);
-      GtkWidget *label = gtk_label_new(def->key);
+      GtkWidget *label = gtk_label_new(
+         g_str_has_prefix(def->key,"theme.map.")?
+            def->help:def->key);
       gtk_widget_set_size_request(label, 200, -1);
       gtk_label_set_xalign(GTK_LABEL(label), 0);
       gtk_widget_set_tooltip_text(label, def->help);
@@ -1307,10 +1333,12 @@ static GtkWidget *cfg_theme_panel(void) {
       gtk_widget_set_hexpand(field->value, TRUE);
       gtk_box_pack_start(GTK_BOX(row), field->value, TRUE, TRUE, 0);
       g_object_set_data_full(G_OBJECT(row), "theme-field", field, theme_field_free);
-      GtkWidget *pick = gtk_button_new_with_label("Palette…");
+      GtkWidget *pick = gtk_button_new_with_label(
+         g_str_has_prefix(def->key,"theme.map.")?"Choose…":"Palette…");
       g_signal_connect(pick, "clicked", G_CALLBACK(theme_field_pick), field);
       gtk_box_pack_start(GTK_BOX(row), pick, FALSE, FALSE, 0);
-      GtkWidget *reset = gtk_button_new_with_label("Reset");
+      GtkWidget *reset = gtk_button_new_with_label(
+         g_str_has_prefix(def->key,"theme.map.")?"Auto":"Reset");
       g_signal_connect(reset, "clicked", G_CALLBACK(theme_field_reset), field);
       gtk_box_pack_start(GTK_BOX(row), reset, FALSE, FALSE, 0);
       g_signal_connect(field->value, "changed", G_CALLBACK(theme_field_changed), field);
