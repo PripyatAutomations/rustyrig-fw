@@ -6,8 +6,8 @@
 #include <stdint.h>
 #include <sqlite3.h>
 
-/* Separate, optional map geometry and station-spot stores. No writes to
- * the user's client.db; callers own the returned connections. */
+/* Separate map geography cache and session-only in-memory spot store.
+ * Decoder history never writes to client.db or persistent spots.sqlite3. */
 typedef struct {
    sqlite3 *map;
    sqlite3 *spots;
@@ -33,9 +33,8 @@ typedef struct {
 bool rr_map_grid_place_lookup(const char *grid,rr_map_grid_place_t *out);
 
 
-/* Only spots explicitly located by a decoder's Maidenhead exchange are
- * persisted by default. Raw decode logging is opt-in, not an implicit side
- * effect of opening the map. */
+/* Only explicitly located decodes become markers. Spots live in memory for
+ * this session; optional raw-decode logging is also memory-only. */
 /* Returns true only for a standalone CQ token, not substrings of callsigns. */
 bool rr_map_message_is_cq(const char *message);
 bool rr_map_spot_add(rr_map_store_t *store, const char *source,
@@ -56,8 +55,8 @@ bool rr_map_aprs_position_parse(const char *line,rr_map_aprs_position_t *out);
 bool rr_map_aprs_position_add(rr_map_store_t *store,const char *source,
    uint64_t frequency_hz,const char *message,int64_t timestamp);
 
-/* Retention bounds are intentionally separate from raw logging opt-in.
- * Maintenance uses a dedicated SQLite connection when run by GTK. */
+/* Session retention bounds are separate from raw logging opt-in.
+ * GTK prunes the session store on its owning connection. */
 typedef struct {
    unsigned spots_days,raw_days,spots_max_rows,raw_max_rows;
 } rr_map_retention_t;
@@ -69,9 +68,8 @@ bool rr_map_log_all_decodes(rr_map_store_t *store);
 bool rr_map_set_log_all_decodes(rr_map_store_t *store, bool enabled);
 bool rr_map_decode_add(rr_map_store_t *store,const char *source,
    const char *engine,uint64_t frequency_hz,const char *message,int64_t timestamp);
-/* Small, bounded recent-decode feed; always records successful decoded text,
- * whether geographically located or not. Independent of raw logging opt-in.
- * snr is NULL when the decoder has not measured actual SNR. */
+/* Bounded session-only decode feed, independent of map visibility and
+ * raw logging. snr is NULL when not measured by the decoder. */
 bool rr_map_spot_set_latest_snr(rr_map_store_t *store,double snr);
 bool rr_map_observation_add(rr_map_store_t *store,const char *source,
    const char *engine,uint64_t frequency_hz,const char *message,
