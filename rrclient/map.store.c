@@ -314,6 +314,32 @@ static bool aprs_coordinate(const char *s,bool latitude,double *out) {
    if(hemisphere=='S' || hemisphere=='W')*out=-*out;
    return true;
 }
+/* APRS compressed position: symbol table, four base-91 latitude chars,
+ * four base-91 longitude chars, and symbol. No altitude/course guessing. */
+static bool aprs_base91(const char *s,unsigned *out) {
+   unsigned value=0;
+   for(unsigned i=0;i<4;i++) {
+      if((unsigned char)s[i]<33 || (unsigned char)s[i]>123)return false;
+      value=value*91u+(unsigned)((unsigned char)s[i]-33);
+   }
+   *out=value;return true;
+}
+static bool aprs_compressed(const char *s,double *lat,double *lon,
+                            char *table,char *symbol) {
+   if(strlen(s)<10)return false;
+   char t=s[0];
+   if(t!='/' && t!='\\' && !g_ascii_isalnum(t))return false;
+   unsigned encoded_lat=0,encoded_lon=0;
+   if(!aprs_base91(s+1,&encoded_lat) ||
+      !aprs_base91(s+5,&encoded_lon))return false;
+   double la=90.-(double)encoded_lat/380926.;
+   double lo=-180.+(double)encoded_lon/190463.;
+   if(!isfinite(la) || !isfinite(lo) || fabs(la)>90. ||
+      fabs(lo)>180. || (unsigned char)s[9]<33 ||
+      (unsigned char)s[9]>126)return false;
+   *lat=la;*lon=lo;*table=t;*symbol=s[9];
+   return true;
+}
 bool rr_map_aprs_position_parse(const char *line,rr_map_aprs_position_t *out) {
    if(!line || !out || strlen(line)>2048)return false;
    memset(out,0,sizeof(*out));
@@ -350,13 +376,19 @@ bool rr_map_aprs_position_parse(const char *line,rr_map_aprs_position_t *out) {
             !strchr("zh/",payload[6]))continue;
          payload+=7;
       }
-      if(strlen(payload)<19)continue;
-      double lat,lon;
-      if(!aprs_coordinate(payload,true,&lat) ||
-         !aprs_coordinate(payload+9,false,&lon))continue;
-      char table=payload[8],symbol=payload[18];
-      if((table!='/' && table!='\\') ||
-         (unsigned char)symbol<33 || (unsigned char)symbol>126)continue;
+      double lat=0,lon=0;
+      char table=0,symbol=0;
+      bool plain=strlen(payload)>=19 &&
+         aprs_coordinate(payload,true,&lat) &&
+         aprs_coordinate(payload+9,false,&lon);
+      if(plain) {
+         table=payload[8];symbol=payload[18];
+         if((table!='/' && table!='\\') ||
+            (unsigned char)symbol<33 || (unsigned char)symbol>126)
+            continue;
+      } else if(!aprs_compressed(payload,&lat,&lon,&table,&symbol)) {
+         continue;
+      }
       if(size>=sizeof(out->callsign))continue;
       for(unsigned i=0;i<size;i++)
          out->callsign[i]=g_ascii_toupper(candidate[i]);
