@@ -1788,10 +1788,18 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
 
    if (!g_file_test(program, G_FILE_TEST_IS_EXECUTABLE)) {
       g_clear_pointer(&program, g_free);
+      /* Running from the source tree should work without installing the
+       * server package first. Do not silently spawn a shell here. */
+      program=g_build_filename(".","bin","rrbridge",NULL);
+      if(!g_file_test(program,G_FILE_TEST_IS_EXECUTABLE)) {
+         g_clear_pointer(&program,g_free);
+         program=g_find_program_in_path("rrbridge");
+      }
    }
 
    if (!program) {
-      Log(LOG_WARN, "local.bridge", "rrbridge executable unavailable");
+      Log(LOG_WARN, "local.bridge",
+         "rrbridge unavailable (checked libexec, ./bin and PATH)");
       g_uri_unref(uri);
 
       return false;
