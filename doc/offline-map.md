@@ -29,6 +29,9 @@ Mouse wheel zooms; left-drag pans. The map repeats horizontally across
 the ±180° longitude seam, so panning east or west never reaches a blank edge.
 Countries, grid lines, APRS spots and decoder markers repeat together;
 right-clicking a wrapped spot still opens its details.
+The map derives its background, land, coastline, grid, and marker contrast
+from the GTK light/dark theme, and redraws when the theme changes. Dark GTK
+themes use muted nighttime colors rather than a bright blue water background.
 
 The map's **Grid lookup…** button accepts a 4/6/8-character Maidenhead
 locator and uses the shared offline datasets to report the **nearest mapped
