@@ -142,7 +142,8 @@ ${BUILD_DIR}/.stamp:
 # Modem workers are selected by config/$(PROFILE).config.json, just like
 # the other components. A command-line WITH_MODEMS=yes/no overrides the profile.
 WITH_MODEMS ?= auto
-WITH_SSTV ?= no
+# Build the external SSTV worker alongside other modems unless disabled.
+WITH_SSTV ?= yes
 ifneq ($(filter auto yes true 1 no false 0,$(WITH_MODEMS)),$(WITH_MODEMS))
 $(error WITH_MODEMS must be auto, yes or no)
 endif
