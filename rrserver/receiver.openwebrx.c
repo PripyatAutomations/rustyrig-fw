@@ -225,6 +225,71 @@ static gpointer downloader(gpointer unused) {
    return NULL;
 }
 
+/* Legacy Receiverbook opt-in import. This is a single 24-hour server-side
+ * fetch, never a client scraper or per-receiver probe. No JavaScript runs. */
+#define RECEIVERBOOK_URL "https://www.receiverbook.de/map?type=openwebrx"
+static char *receiverbook_normalize(const char *html) {
+   GRegex *regex=g_regex_new("\\bvar\\s+receivers\\s*=\\s*(\\[.*?\\])\\s*;",
+      G_REGEX_DOTALL,0,NULL);
+   GMatchInfo *match=NULL;
+   char *array=NULL;
+   if(regex && g_regex_match(regex,html,0,&match))
+      array=g_match_info_fetch(match,1);
+   if(match)g_match_info_free(match);
+   if(regex)g_regex_unref(regex);
+   if(!array)return NULL;
+   char *wrapped=g_strdup_printf("{\"sites\":%s}",array);
+   g_free(array);
+   dict *site=json2dict(wrapped);
+   g_free(wrapped);
+   if(!site)return NULL;
+   GString *out=g_string_new("{\"schema\":1,\"provider\":\"openwebrx\",\"receivers\":[");
+   unsigned count=0;
+   for(unsigned i=0;i<10000 && count<10000;i++) {
+      char prefix[48],key[144];
+      g_snprintf(prefix,sizeof(prefix),"sites[%u]",i);
+      g_snprintf(key,sizeof(key),"%s.label",prefix);
+      if(dict_get_type(site,key)==VAL_END)break;
+      char *loc=g_strdup(dict_get(site,key,""));
+      for(unsigned j=0;j<10000 && count<10000;j++) {
+         char rx[80];
+         g_snprintf(rx,sizeof(rx),"%s.receivers[%u]",prefix,j);
+         g_snprintf(key,sizeof(key),"%s.url",rx);
+         if(dict_get_type(site,key)==VAL_END)break;
+         const char *url=dict_get(site,key,"");
+         GUri *uri=g_uri_parse(url,G_URI_FLAGS_NONE,NULL);
+         const char *scheme=uri?g_uri_get_scheme(uri):NULL;
+         bool allowed=uri && scheme &&
+            (!strcmp(scheme,"https") || !strcmp(scheme,"http")) &&
+            g_uri_get_host(uri) && !g_uri_get_userinfo(uri) &&
+            strlen(url)<=1024;
+         if(allowed) {
+            g_snprintf(key,sizeof(key),"%s.label",rx);
+            const char *name=dict_get(site,key,loc);
+            g_snprintf(key,sizeof(key),"%s.version",rx);
+            const char *version=dict_get(site,key,"");
+            char *u=json_escape(url),*n=json_escape(name),*l=json_escape(loc),
+                 *v=json_escape(version);
+            if(u && n && l && v) {
+               g_string_append_printf(out,
+                 "%s{\"url\":\"%s\",\"name\":\"%s\",\"loc\":\"%s\","
+                 "\"driver\":\"openwebrx\",\"description\":\"Receiverbook: %s\"}",
+                 count?",":"",u,n,l,v);
+               count++;
+            }
+            free(u);free(n);free(l);free(v);
+         }
+         if(uri)g_uri_unref(uri);
+      }
+      g_free(loc);
+   }
+   dict_free(site);
+   g_string_append(out,"]}");
+   if(count==0 || out->len>DIR_MAX_BODY) {
+      g_string_free(out,TRUE);return NULL;
+   }
+   return g_string_free(out,FALSE);
+}
 static void complete_download(void) {
    if (!request.thread || !g_atomic_int_get(&request.done)) {
       return;
@@ -236,6 +301,15 @@ static void complete_download(void) {
    last_http_status = request.http_status;
    last_curl_result = request.result;
 
+   if(request.result==CURLE_OK && request.http_status==200 &&
+      request.url && !strcmp(request.url,RECEIVERBOOK_URL) && request.data) {
+      char *normalized=receiverbook_normalize(request.data);
+      if(normalized) {
+         g_free(request.data);
+         request.data=normalized;
+         request.length=strlen(normalized);
+      }
+   }
    bool accepted = request.result == CURLE_OK && request.http_status == 200 && body_valid(request.data, request.length);
 
    if (accepted) {
@@ -266,9 +340,7 @@ static void complete_download(void) {
          publication_age(current) / 60), source_url ? source_url : "(unknown)", request.http_status);
    }
 
-   if (false && verified && !published_at) {
-      Log(LOG_WARN, "receiver.openwebrx", "Directory JSON has no parseable fetched_at timestamp; unable to verify upstream freshness");
-   }
+
    next_fetch = current + (verified && !stale ? DIR_TTL : DIR_RETRY);
    save_snapshot();
    g_clear_pointer(&request.url, g_free);
