@@ -22,6 +22,8 @@
 #include <librustyaxe/maidenhead.h>
 #include <librrprotocol/bridge.ipc.h>
 #include <librrprotocol/bridge.media.h>
+#include <librrprotocol/bridge.iq.h>
+#include <rrbridge/iq.dsp.h>
 #include <rrbridge/spectrum.row.h>
 #include <libfwdspmgr/fwdsp-mgr.h>
 #include <librustyaxe/core.h>
@@ -42,7 +44,9 @@
 
 
 typedef struct bridge_instance {
-   int control, media, spectrum, diagnostic_fd;
+   int control, media, spectrum, iq_fd, diagnostic_fd;
+   rr_bridge_iq_dsp_t iq_dsp;
+   uint64_t iq_frames,iq_bad;
    size_t diagnostic_len;
    char diagnostic[1024];
    pid_t pid;
@@ -1267,6 +1271,8 @@ static void bridge_stop(bridge_instance *b) {
       close(b->spectrum);
       b->spectrum = -1;
    }
+   if(b->iq_fd>=0) {close(b->iq_fd);b->iq_fd=-1;}
+   memset(&b->iq_dsp,0,sizeof(b->iq_dsp));
 
    if (b->pcm_started) {
       fwdsp_processor_stop(b->resampler);
@@ -1611,6 +1617,31 @@ static gboolean poll_local(gpointer unused) {
       }
    }
 
+   /* The same per-receiver host-side IQ slice used by rrserver. IQ
+    * transport never blocks PCM, spectrum or control. */
+   for(unsigned n=0;n<64 && b->iq_fd>=0;n++) {
+      rrp_bridge_iq_frame_t frame;
+      int got=rrp_bridge_iq_recv(b->iq_fd,&frame);
+      if(!got)break;
+      if(got<0) {
+         ui_print("&local-sdr","%s: IQ media channel closed or malformed",b->stream);
+         b->timer=0;bridge_stop(b);return G_SOURCE_REMOVE;
+      }
+      if(!b->online || !(b->caps.flags & RRP_BRIDGE_RX_IQ))continue;
+      if(!rr_bridge_iq_dsp_configure(&b->iq_dsp,frame.rate,
+         frame.center_hz,b->frequency_hz,b->mode)) {
+         b->iq_bad++;continue;
+      }
+      int16_t pcm[RRP_BRIDGE_IQ_SAMPLES];
+      size_t frames=rr_bridge_iq_dsp_process(&b->iq_dsp,
+         &frame,pcm,RRP_BRIDGE_IQ_SAMPLES);
+      if(frames) {
+         b->rate=16000;
+         audio_local_rx_push(b->stream,pcm,frames);
+      }
+      b->iq_frames++;
+   }
+
    local_bridge_gps_tick(b);
 
    /* Consume a bounded number of RF rows per tick; old rows are discarded by the seqpacket sender when the UI falls behind. */
@@ -1722,7 +1753,7 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    bridge_instance *b = g_new0(bridge_instance, 1);
    b->slot = slot;
    g_strlcpy(b->driver, driver, sizeof(b->driver));
-   b->control = b->media = b->spectrum = b->diagnostic_fd = -1;
+   b->control = b->media = b->spectrum = b->iq_fd = b->diagnostic_fd = -1;
    b->process = (subproc_t) SUBPROC_INIT;
    g_snprintf(b->stream, sizeof(b->stream), "local.sdr.%c", 'A' + slot);
    g_snprintf(b->resampler, sizeof(b->resampler), "proc.local.sdr.%c", 'A' + slot);
@@ -1788,7 +1819,7 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
 
       return false;
    }
-   int control[2], media[2], spectrum[2];
+   int control[2], media[2], spectrum[2], iq[2];
 
    if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, control)) {
       g_unlink(config);
@@ -1825,10 +1856,18 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
 
       return false;
    }
+   if(socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,iq)) {
+      close(control[0]);close(control[1]);close(media[0]);close(media[1]);
+      close(spectrum[0]);close(spectrum[1]);close(iq[0]);close(iq[1]);
+      g_unlink(config);g_free(config);g_free(program);
+      bridge_stop(b);g_free(b);return false;
+   }
+   int iq_buffer=262144;
+   setsockopt(iq[1],SOL_SOCKET,SO_SNDBUF,&iq_buffer,sizeof(iq_buffer));
    int diagnostic[2];
    if(socketpair(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC,0,diagnostic)<0){
       close(control[0]);close(control[1]);close(media[0]);close(media[1]);
-      close(spectrum[0]);close(spectrum[1]);
+      close(spectrum[0]);close(spectrum[1]);close(iq[0]);close(iq[1]);
       g_unlink(config);g_free(config);g_free(program);
       bridge_stop(b);g_free(b);return false;
    }
@@ -1853,10 +1892,11 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
       },
       {
          spectrum[1], RR_BRIDGE_SPECTRUM_FD
-      }, {diagnostic[1],STDOUT_FILENO}, {diagnostic[1],STDERR_FILENO}
+      }, {iq[1],RRP_BRIDGE_IQ_FD},
+      {diagnostic[1],STDOUT_FILENO}, {diagnostic[1],STDERR_FILENO}
    };
    int closes[] = {
-      control[0], media[0], spectrum[0], control[1], media[1], spectrum[1], diagnostic[0], diagnostic[1]
+      control[0], media[0], spectrum[0], iq[0], control[1], media[1], spectrum[1], iq[1], diagnostic[0], diagnostic[1]
    };
    const char *profile = cfg_get("scheduler.rrbridge.profile");
 
@@ -1867,6 +1907,7 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    close(control[1]);
    close(media[1]);
    close(spectrum[1]);
+   close(iq[1]);
    close(diagnostic[1]);
    g_free(program);
 
@@ -1875,6 +1916,7 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
       close(control[0]);
       close(media[0]);
       close(spectrum[0]);
+      close(iq[0]);
       g_unlink(config);
       g_free(config);
       Log(LOG_WARN, "local.bridge", "Unable to spawn rrbridge");
@@ -1887,9 +1929,11 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    fcntl(control[0], F_SETFL, fcntl(control[0], F_GETFL) | O_NONBLOCK);
    fcntl(media[0], F_SETFL, fcntl(media[0], F_GETFL) | O_NONBLOCK);
    fcntl(spectrum[0], F_SETFL, fcntl(spectrum[0], F_GETFL) | O_NONBLOCK);
+   fcntl(iq[0],F_SETFL,fcntl(iq[0],F_GETFL)|O_NONBLOCK);
    b->control = control[0];
    b->media = media[0];
    b->spectrum = spectrum[0];
+   b->iq_fd=iq[0];
    b->pid = pid;
    b->url = g_strdup(url);
    /* Resolve only valid directory locators. No fabricated position for a receiver whose directory entry has no grid square. */
