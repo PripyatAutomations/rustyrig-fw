@@ -19,7 +19,7 @@
 static GtkWidget *decode_notebook;
 /* Decoded messages are not serial bytes. Keep this event-driven view separate from VTE so a noisy worker cannot overwrite or reflow an interactive PTY. */
 typedef struct {
-   GtkWidget *page, *list, *scroll, *compose, *send, *tx_status, *tx_box;
+   GtkWidget *page, *list, *scroll, *compose, *send, *tx_status, *tx_box, *sstv_status;
    unsigned rows;
    gboolean follow;
    guint follow_idle;
@@ -138,6 +138,14 @@ static decode_tab_t *decode_tab_for(const rr_local_modem_decode_t *d) {
    gtk_list_box_set_selection_mode(GTK_LIST_BOX(tab->list), GTK_SELECTION_NONE);
    gtk_container_add(GTK_CONTAINER(tab->scroll), tab->list);
    gtk_box_pack_start(GTK_BOX(tab->page), tab->scroll, TRUE, TRUE, 0);
+   if(!g_ascii_strcasecmp(d->engine,"sstv")) {
+      /* The current worker emits pixels only once the full image decodes. */
+      tab->sstv_status=gtk_label_new(
+         "Listening for SSTV VIS header. Images appear after the full frame is received.");
+      gtk_label_set_xalign(GTK_LABEL(tab->sstv_status),0.);
+      gtk_label_set_line_wrap(GTK_LABEL(tab->sstv_status),TRUE);
+      gtk_box_pack_start(GTK_BOX(tab->page),tab->sstv_status,FALSE,FALSE,4);
+   }
    /* A modem's advertised TX-enabled state controls the composer, not
     * the decoder engine name. This leaves room for other text-capable TX
     * workers without adding engine-name conditions to GTK. */
@@ -516,6 +524,9 @@ static void decode_sstv_begin(decode_tab_t *tab,const char *payload) {
    tab->sstv_id=id;
    tab->sstv_width=width;
    tab->sstv_height=height;
+   if(tab->sstv_status)
+      gtk_label_set_text(GTK_LABEL(tab->sstv_status),
+         "SSTV image received; rendering RGB scanlines.");
 }
 static void decode_sstv_line(decode_tab_t *tab,const char *payload) {
    if(!tab || !tab->sstv_pix || !tab->sstv_image)return;
@@ -597,6 +608,9 @@ static void decode_received(const rr_event_message_t *message, void *unused) {
       if(g_str_has_prefix(d->line,"SSTV_END ")) {
          tab->sstv_image=NULL;
          g_clear_object(&tab->sstv_pix);
+         if(tab->sstv_status)
+            gtk_label_set_text(GTK_LABEL(tab->sstv_status),
+               "SSTV image complete. Listening for the next VIS header.");
          return;
       }
       /* Never interpret a server-controlled filename as a local image. */
