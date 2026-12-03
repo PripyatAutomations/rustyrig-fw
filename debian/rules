@@ -125,6 +125,7 @@ ifneq ($(MODEMS_ENABLED),)
 	install -Dm755 modems/rrmodem-olivia debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-olivia
 	install -Dm755 modems/ft8/rrmodem-ft8 debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-ft8
 	install -Dm755 modems/rrmodem-wefax debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-wefax
+	install -Dm755 modems/rrmodem-aprs debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-aprs
 endif
 ifeq ($(RR_BUILD_SERVER),yes)
 	install -Dm755 bin/rrserver debian/rustyrig-server$(BINDIR)/rrserver
