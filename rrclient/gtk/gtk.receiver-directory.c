@@ -477,8 +477,8 @@ static void snapshot_received(const rr_event_message_t *message, void *unused) {
          if ((favorites_only && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(favorites_only)) &&
               snapshot_entries[i].favorite != entries[i].favorite) ||
              (accessible_only && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(accessible_only)) &&
-              receiver_directory_entry_accessible(&snapshot_entries[i]) !=
-                 receiver_directory_entry_accessible(&entries[i])))
+              receiver_directory_entry_listed_available(&snapshot_entries[i]) !=
+                 receiver_directory_entry_listed_available(&entries[i])))
             needs_refilter = TRUE;
          guint8 connected = (directory_connected_local(rows[i].url) ? 1 : 0) |
             (directory_connected_remote(rows[i].url) ? 2 : 0) |
@@ -1113,7 +1113,7 @@ static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointe
    }
 
 
-   if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(accessible_only)) && !receiver_directory_entry_accessible(r)) {
+   if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(accessible_only)) && !receiver_directory_entry_listed_available(r)) {
       return FALSE;
    }
 
@@ -2875,7 +2875,7 @@ static gboolean directory_finish_show(gpointer unused) {
       G_CALLBACK(directory_source_editor_clicked),NULL);
    accessible_only = gtk_check_button_new_with_label("Availability");
    gtk_widget_set_tooltip_text(accessible_only,
-      "Show only receivers whose directory API policy permits access and which have no known restriction or reported connection failure. This does not guarantee that a receiver is currently online.");
+      "Show receivers reported online and not locally restricted. Listing availability does not imply that RustyRig has a working connector for that protocol.");
    connected_only = gtk_check_button_new_with_label("Connected?");
    gtk_widget_set_tooltip_text(connected_only, "Show only receivers currently connected locally or through an online rrserver.");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(accessible_only), TRUE);
