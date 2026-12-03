@@ -1321,9 +1321,18 @@ static GtkWidget *cfg_theme_panel(void) {
          gtk_box_pack_start(GTK_BOX(list),heading,FALSE,FALSE,0);
       }
       gtk_box_pack_start(GTK_BOX(list), row, FALSE, FALSE, 0);
-      GtkWidget *label = gtk_label_new(
-         g_str_has_prefix(def->key,"theme.map.")?
-            def->help:def->key);
+      gboolean is_map=g_str_has_prefix(def->key,"theme.map.");
+      const char *caption=def->key;
+      char *map_caption=NULL;
+      if(is_map) {
+         const char *colon=strstr(def->help,": ");
+         map_caption=g_strdup(colon?colon+2:def->key);
+         char *suffix=strstr(map_caption," (#RRGGBB");
+         if(suffix)*suffix=0;
+         caption=map_caption;
+      }
+      GtkWidget *label=gtk_label_new(caption);
+      g_free(map_caption);
       gtk_widget_set_size_request(label, 200, -1);
       gtk_label_set_xalign(GTK_LABEL(label), 0);
       gtk_widget_set_tooltip_text(label, def->help);
