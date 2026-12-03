@@ -166,6 +166,15 @@ static const char *worker_path(const char *engine) {
    return NULL;
 }
 
+/* Query worker availability before attempting to create a routing block.
+ * SSTV is intentionally not bundled by default (external decoder license). */
+bool rr_local_modem_worker_available(const char *engine) {
+   if(!engine || (strcmp(engine,"psk") && strcmp(engine,"olivia") &&
+      strcmp(engine,"ft8") && strcmp(engine,"sstv") &&
+      strcmp(engine,"wefax") && strcmp(engine,"aprs")))return false;
+   return worker_path(engine)!=NULL;
+}
+
 /* Resolve RF tuning in the core event domain, never from GTK. Stream UUIDs refer to remote VFO resources; local SDRs use the VFO letter. */
 static uint64_t decoder_source_frequency(const char *source) {
    if (!source || !*source) {
@@ -739,8 +748,14 @@ static bool start_one(const rr_local_modem_request_t *req) {
    const char *exe = worker_path(engine);
 
    if (!exe) {
-      g_strlcpy(last_status, "Worker executable missing; build/install the modems", sizeof(last_status));
-
+      if(!strcmp(engine,"sstv"))
+         g_strlcpy(last_status,
+            "SSTV decoder unavailable: build WITH_SSTV=yes using a local sstv-ref checkout (not bundled by default)",
+            sizeof(last_status));
+      else
+         g_snprintf(last_status,sizeof(last_status),
+            "%s decoder unavailable: build/install its modem worker",engine);
+      Log(LOG_WARN,"modem","%s",last_status);
       return false;
    }
    char command[512];
@@ -813,7 +828,7 @@ static bool start_one(const rr_local_modem_request_t *req) {
 
    if (!rr_dsp_worker_spawn(&d->worker, command)) {
       g_snprintf(last_status, sizeof(last_status), "Failed to launch %s", command);
-
+      Log(LOG_WARN,"modem","%s",last_status);
       return false;
    }
    g_mutex_lock(&decoder_lock);
