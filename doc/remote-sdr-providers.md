@@ -21,6 +21,11 @@ directory. Linked rrserver authority election remains to be implemented.
 ## Next protocols (not yet advertised as operational bridges)
 
 1. **Airspy SpyServer (`spyserver://` or `sdr://`)**, first priority:
+   The public machine-readable listing is
+   `https://airspy.com/directory/status.json` (independently referenced by
+   SDRangel). The editable source preset recognizes it, but the provider
+   still needs a validated JSON adapter, server-owned snapshot protocol, and
+   native bridge before entries may be advertised as connectable.
    Airspy R2/Mini and HF+/Discovery, plus other hardware hosted by SpyServer.
    Default TCP 5555. The server delivers independently retunable, decimated
    **complex I/Q** and a separately subscribed spectrum. It is not an
