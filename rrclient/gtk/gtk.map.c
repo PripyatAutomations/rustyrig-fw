@@ -652,7 +652,7 @@ static void station_setup_dialog(gboolean first_run) {
    gtk_entry_set_max_length(GTK_ENTRY(call),32);
    gtk_entry_set_max_length(GTK_ENTRY(grid),8);
    gtk_entry_set_placeholder_text(GTK_ENTRY(call),"N0CALL");
-   gtk_entry_set_placeholder_text(GTK_ENTRY(grid),"e.g. EM98 (optional)");
+   gtk_entry_set_placeholder_text(GTK_ENTRY(grid),"e.g. EN31eo (optional)");
    char *saved_call=rrclient_database_setting_get("station.callsign");
    char *prior_call=rrclient_database_setting_get("modem.my_callsign");
    char *saved_grid=rrclient_database_setting_get("station.gridsquare");
