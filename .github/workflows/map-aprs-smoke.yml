@@ -45,7 +45,7 @@ jobs:
           mkdir -p build
           python3 tools/gen-build-config.py radio --mongoose false \
             --output build/build_config.h
-          cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -Iinc -Ideps -Ibuild \
+          cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -I. -Iinc -Ideps -Ibuild \
             $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3) \
             rrclient/local.modem.c
       - name: Check GTK map compilation and event hookup
