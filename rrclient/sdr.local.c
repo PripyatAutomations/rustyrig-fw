@@ -15,6 +15,8 @@
 #include <librustyaxe/core.h>
 #include <glib.h>
 #include <errno.h>
+#include <ifaddrs.h>
+#include <arpa/inet.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -285,6 +287,42 @@ static gboolean local_poll(gpointer unused) {
    local_waterfall_poll();
    return G_SOURCE_CONTINUE;
 }
+/* Compare an endpoint against this host without DNS/network operations:
+ * loopback, machine hostname (possibly FQDN), or a bound interface IP. */
+static bool local_server_host(const char *host) {
+   if(!host || !*host)return false;
+   if(!g_ascii_strcasecmp(host,"localhost") ||
+      !strcmp(host,"127.0.0.1") || !strcmp(host,"::1"))return true;
+   char hostname[256]={0};
+   if(gethostname(hostname,sizeof(hostname)-1)==0 && *hostname) {
+      if(!g_ascii_strcasecmp(host,hostname))return true;
+      size_t len=strlen(hostname);
+      if(!g_ascii_strncasecmp(host,hostname,len) && host[len]=='.')
+         return true;
+   }
+   struct in_addr a4;
+   struct in6_addr a6;
+   int family=inet_pton(AF_INET,host,&a4)==1?AF_INET:
+      inet_pton(AF_INET6,host,&a6)==1?AF_INET6:0;
+   if(!family)return false;
+   struct ifaddrs *interfaces=NULL;
+   if(getifaddrs(&interfaces)!=0)return false;
+   bool found=false;
+   for(struct ifaddrs *it=interfaces;it;it=it->ifa_next) {
+      if(!it->ifa_addr || it->ifa_addr->sa_family!=family)continue;
+      if(family==AF_INET) {
+         const struct sockaddr_in *addr=(const struct sockaddr_in *)it->ifa_addr;
+         found=memcmp(&addr->sin_addr,&a4,sizeof(a4))==0;
+      } else {
+         const struct sockaddr_in6 *addr=(const struct sockaddr_in6 *)it->ifa_addr;
+         found=memcmp(&addr->sin6_addr,&a6,sizeof(a6))==0;
+      }
+      if(found)break;
+   }
+   freeifaddrs(interfaces);
+   return found;
+}
+
 /* When the client is authenticated to a local rrserver, requests for USB
  * receivers belong on its cluster-slice path. Do not spawn a competing
  * rrsdr worker. This check also covers direct /sdr commands (not just GTK). */
@@ -298,9 +336,7 @@ const char *rrclient_sdr_local_server_profile(void) {
       const char *url=rrclient_connection_url(profile);
       rr_server_url_t endpoint;
       if(!url || !rr_server_url_parse(url,&endpoint) || endpoint.irc)continue;
-      if(!g_ascii_strcasecmp(endpoint.host,"localhost") ||
-         !strcmp(endpoint.host,"127.0.0.1") ||
-         !strcmp(endpoint.host,"::1"))return profile;
+      if(local_server_host(endpoint.host))return profile;
    }
    return NULL;
 }
