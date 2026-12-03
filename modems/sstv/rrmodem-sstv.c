@@ -28,7 +28,7 @@
 #define READ_SAMPLES 2048
 #define SEARCH_PERIOD RATE
 #define SEARCH_KEEP (RATE*3)
-#define PREVIEW_ROWS 16u
+#define PREVIEW_ROWS 64u
 #define LEVEL_WINDOW (RATE/2)
 #define MAX_SECONDS 300
 #define MAX_SAMPLES (RATE*MAX_SECONDS)
@@ -183,7 +183,7 @@ static unsigned rows_complete(const sstv_mode_t *mode,size_t samples) {
    return rows;
 }
 /* Decode a *completed prefix* with the upstream decoder's regular methods.
- * A fixed 16-row cadence bounds CPU work, and every pixel is sent once.
+ * A fixed 64-row cadence bounds CPU work, and every pixel is sent once.
  * No third-party source modifications or unsafe partial line reads. */
 static unsigned publish_preview(const sstv_mode_t *mode,float *samples,
    size_t length,unsigned char *image,unsigned long serial,unsigned published,
