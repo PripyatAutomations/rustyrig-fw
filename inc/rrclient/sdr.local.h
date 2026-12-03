@@ -2,6 +2,7 @@
 #ifndef RRCLIENT_SDR_LOCAL_H
 #define RRCLIENT_SDR_LOCAL_H
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 /* Local RX never connects to rrbridge or rrserver. One USB owner; each
  * connected slicer is an independent named client PCM graph source. */
@@ -23,5 +24,7 @@ bool rrclient_sdr_local_running(void);
 void rrclient_sdr_local_waterfall_enable(bool enable);
 const char *rrclient_sdr_local_serial(void);
 const char *rrclient_sdr_local_source(void);
+/* Enumerate active standalone USB slice PCM sources for the patchbay. */
+size_t rrclient_sdr_local_slices(char (*sources)[64],size_t capacity);
 bool rrclient_sdr_local_cli(int argc,char **args);
 #endif
