@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* APRS/AX.25 receive-only bridge to the external Dire Wolf TNC.
+ * FD 4: RustyRig mono 16 kHz S16LE RX PCM (never TX).
+ * FD 1: bounded decoded text events from Dire Wolf stdout.
+ * The modem remains a separate process and never owns a rig PTT lease.
+ * 9600 requires a genuine high-rate PCM tap, not invented upsampled data. */
+#define _POSIX_C_SOURCE 200809L
+#include <errno.h>
+#include <fcntl.h>
+#include <math.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#define RATE_IN 16000u
+#define RATE_OUT 48000u
+#define TAPS 33u
+#define BUFFER_SIZE 65536u
+static volatile sig_atomic_t running=1;
+static void handle_signal(int sig) { (void)sig;running=0; }
+static int nonblock(int fd) {
+   int flags=fcntl(fd,F_GETFL);
+   return flags<0?-1:fcntl(fd,F_SETFL,flags|O_NONBLOCK);
+}
+static double sinc(double x) {
+   if(fabs(x)<1e-12)return 1.;
+   const double pi=3.14159265358979323846;
+   return sin(pi*x)/(pi*x);
+}
+typedef struct {
+   double coeff[3][TAPS],history[TAPS];
+   unsigned head;
+} interpolator;
+static void interpolation_init(interpolator *i) {
+   const double pi=3.14159265358979323846;
+   for(unsigned phase=0;phase<3;phase++) {
+      double total=0;
+      for(unsigned k=0;k<TAPS;k++) {
+         const double x=(double)k-16.+(double)phase/3.;
+         const double window=.42-.5*cos(2*pi*k/(TAPS-1))+
+                             .08*cos(4*pi*k/(TAPS-1));
+         i->coeff[phase][k]=sinc(x)*window;
+         total+=i->coeff[phase][k];
+      }
+      for(unsigned k=0;k<TAPS;k++)i->coeff[phase][k]/=total;
+   }
+}
+static void interpolate(interpolator *i,int16_t sample,uint8_t output[6]) {
+   i->head=(i->head+1)%TAPS;
+   i->history[i->head]=(double)sample;
+   for(unsigned phase=0;phase<3;phase++) {
+      double value=0;
+      for(unsigned k=0;k<TAPS;k++) {
+         value+=i->history[(i->head+TAPS-k)%TAPS]*i->coeff[phase][k];
+      }
+      if(value>32767)value=32767;
+      if(value< -32768)value=-32768;
+      int16_t pcm=(int16_t)lrint(value);
+      output[phase*2]=(uint8_t)pcm;
+      output[phase*2+1]=(uint8_t)((uint16_t)pcm>>8);
+   }
+}
+static int launch(char *const argv[],int *pcm_fd,int *text_fd,pid_t *pid) {
+   int to_child[2],from_child[2];
+   if(pipe(to_child))return -1;
+   if(pipe(from_child)) { close(to_child[0]);close(to_child[1]);return -1; }
+   pid_t child=fork();
+   if(child<0) {
+      close(to_child[0]);close(to_child[1]);
+      close(from_child[0]);close(from_child[1]);
+      return -1;
+   }
+   if(child==0) {
+      dup2(to_child[0],STDIN_FILENO);
+      dup2(from_child[1],STDOUT_FILENO);
+      close(to_child[0]);close(to_child[1]);
+      close(from_child[0]);close(from_child[1]);
+      close(4); /* never leak the parent's raw radio PCM into Dire Wolf */
+      execvp(argv[0],argv);
+      _exit(127);
+   }
+   close(to_child[0]);
+   close(from_child[1]);
+   *pcm_fd=to_child[1];*text_fd=from_child[0];*pid=child;
+   if(nonblock(*pcm_fd)||nonblock(*text_fd)||nonblock(4))return -1;
+   return 0;
+}
+static void publish_line(const char *s,size_t n) {
+   if(!n)return;
+   char line[512];size_t j=0;
+   for(size_t i=0;i<n && j<sizeof(line)-2;i++) {
+      unsigned char c=(unsigned char)s[i];
+      if(c=='\r' || c==27)continue;
+      if(c>=32 || c=='\t')line[j++]=(char)c;
+   }
+   if(j) {
+      line[j++]='\n';
+      (void)write(STDOUT_FILENO,line,j);
+   }
+}
+int main(int argc,char **argv) {
+   if(argc!=2 || (strcmp(argv[1],"300") && strcmp(argv[1],"1200") &&
+                  strcmp(argv[1],"9600"))) {
+      fprintf(stderr,"Usage: rrmodem-aprs 300|1200|9600\n");
+      return 2;
+   }
+   if(!strcmp(argv[1],"9600")) {
+      fprintf(stderr,"APRS 9600 needs an actual >=48kHz RX PCM graph tap; "
+                     "the current modem FD4 contract is 16kHz\n");
+      return 2;
+   }
+   /* Dire Wolf can accept raw 48kHz S16LE stdin; KISS TX is deliberately
+    * not exposed until authorized PCM/PTT routing has been implemented. */
+   char *child_argv[]={"direwolf","-t","0","-n","1","-r","48000",
+                       "-b","16","-B",argv[1],"-",NULL};
+   signal(SIGTERM,handle_signal);
+   signal(SIGINT,handle_signal);
+   signal(SIGPIPE,SIG_IGN);
+   int pcm_fd=-1,text_fd=-1;pid_t child=-1;
+   if(launch(child_argv,&pcm_fd,&text_fd,&child)) {
+      perror("rrmodem-aprs: Dire Wolf launch");
+      return 1;
+   }
+   interpolator interp={0};
+   interpolation_init(&interp);
+   uint8_t pending[BUFFER_SIZE];
+   size_t used=0;
+   char text[512];size_t text_used=0;
+   uint8_t input[1024],odd_byte=0;bool have_odd=false;
+   while(running) {
+      struct pollfd fds[3]={
+         {4,POLLIN,0},{text_fd,POLLIN,0},
+         {pcm_fd,used?POLLOUT:0,0}
+      };
+      int rc=poll(fds,3,100);
+      if(rc<0) { if(errno==EINTR)continue;break; }
+      if(fds[0].revents&(POLLERR|POLLHUP|POLLNVAL))break;
+      if(fds[1].revents&(POLLERR|POLLHUP|POLLNVAL))break;
+      if(fds[0].revents&POLLIN) {
+         ssize_t n=read(4,input,sizeof(input));
+         if(n==0)break;
+         if(n>0) {
+            for(ssize_t k=0;k<n;k++) {
+               if(!have_odd) { odd_byte=input[k];have_odd=true;continue; }
+               int16_t sample=(int16_t)((uint16_t)odd_byte|
+                                         (uint16_t)input[k]<<8);
+               have_odd=false;
+               if(used+6>sizeof(pending)) {
+                  /* Explicitly drop overload rather than blocking capture. */
+                  continue;
+               }
+               interpolate(&interp,sample,pending+used);
+               used+=6;
+            }
+         }
+      }
+      if((fds[2].revents&POLLOUT) && used) {
+         ssize_t n=write(pcm_fd,pending,used);
+         if(n>0) {
+            memmove(pending,pending+n,used-(size_t)n);
+            used-=(size_t)n;
+         } else if(n<0 && errno!=EAGAIN && errno!=EINTR)break;
+      }
+      if(fds[1].revents&POLLIN) {
+         char raw[1024];
+         ssize_t n=read(text_fd,raw,sizeof(raw));
+         if(n<=0)break;
+         for(ssize_t k=0;k<n;k++) {
+            if(raw[k]=='\n') {
+               publish_line(text,text_used);
+               text_used=0;
+            } else if(text_used<sizeof(text)-1) {
+               text[text_used++]=raw[k];
+            }
+         }
+      }
+      int status=0;
+      pid_t done=waitpid(child,&status,WNOHANG);
+      if(done==child) { child=-1;break; }
+   }
+   if(text_used)publish_line(text,text_used);
+   close(pcm_fd);close(text_fd);
+   if(child>0) {
+      kill(child,SIGTERM);
+      (void)waitpid(child,NULL,0);
+   }
+   return 0;
+}
