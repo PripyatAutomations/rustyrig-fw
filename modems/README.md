@@ -288,6 +288,17 @@ the last argument to `44100`. In server routing the modem advertises
 PTT lease. An actual flat discriminator/data audio feed is needed for
 9600 G3RUH reception, rather than a voice-optimized speaker output.
 
+The worker generates a private temporary Dire Wolf configuration with
+`AGWPORT 0` and `KISSPORT 0`. In this receive-only mode, it does not
+silently start the normally enabled TCP TNC listeners, digipeater or
+APRS-IS services. It removes the temporary configuration on shutdown.
+
+Decoded APRS station positions now feed the existing offline Map / Decoder
+Spots view as blue squares with actual packet coordinates, distinct from
+Maidenhead grid centers. The map handles ordinary and base-91 compressed
+station position packets; unsupported APRS objects, Mic-E and ambiguous
+positions are not guessed.
+
 The current worker emits Dire Wolf's human-readable receive messages,
 **not binary KISS** and does not support packet transmit. It must not
 be advertised as a KISS TNC yet. The next stage is a separate binary-safe
