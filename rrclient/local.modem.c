@@ -346,6 +346,45 @@ static void notify_decode_callsigns(const rr_local_modem_decode_t *d) {
    g_free(plain);
 }
 
+/* Every successfully decoded message gets a script-visible event, not just
+ * callsigns on a watchlist. A worker's status/control JSON is not a decode.
+ * Keep this on the client core domain, regardless of any GTK map/view. */
+static void publish_decode_event(const rr_local_modem_decode_t *d) {
+   char *plain=decode_plain(d);
+   if(!plain || !*plain) {g_free(plain);return;}
+   dict *fields=dict_new();
+   if(!fields) {g_free(plain);return;}
+   dict_add(fields,"text",plain);
+   dict_add(fields,"raw",d->line);
+   dict_add(fields,"engine",d->engine);
+   dict_add(fields,"mode",rr_modem_callsign_mode(d->engine,d->mode));
+   dict_add(fields,"source",d->source);
+   dict_add(fields,"origin","modem");
+   dict_add_bool(fields,"cq",rr_modem_callsign_in_text(plain,"CQ"));
+   dict_add_int(fields,"slot",(int)d->slot);
+   dict_add_long(fields,"frequency_hz",(long)d->frequency_hz);
+   dict_add_long(fields,"time_ms",(long)(g_get_real_time()/1000));
+   if(d->line[0]=='{') {
+      dict *raw=json2dict(d->line);
+      if(raw) {
+         const char *keys[]={"audio_hz","dt","sync_score","snr"};
+         for(unsigned i=0;i<G_N_ELEMENTS(keys);i++) {
+            val_type_t type=dict_get_type(raw,keys[i]);
+            if(type==VAL_STR) {
+               const char *value=dict_get(raw,keys[i],NULL);
+               if(value && *value)dict_add(fields,keys[i],value);
+            } else if(type!=VAL_END && type!=VAL_NULL)
+               dict_add_double(fields,keys[i],dict_get_double(raw,keys[i],0));
+         }
+         dict_free(raw);
+      }
+   }
+   char *json=dict2json(fields);
+   if(json)event_emit("modem.decode",NULL,json);
+   free(json);
+   dict_free(fields);
+   g_free(plain);
+}
 /* Both locally spawned workers and subscribed remote workers publish this
  * event. Callsign/script watches must use the same core-owned path. */
 static void decoded_watch_received(const rr_event_message_t *message,void *unused) {
@@ -354,6 +393,7 @@ static void decoded_watch_received(const rr_event_message_t *message,void *unuse
       message->length!=sizeof(rr_local_modem_decode_t)) return;
    const rr_local_modem_decode_t *item=message->payload;
    if(!strcmp(item->engine,"sstv") || !strcmp(item->engine,"wefax")) return;
+   publish_decode_event(item);
    notify_decode_callsigns(item);
 }
 
