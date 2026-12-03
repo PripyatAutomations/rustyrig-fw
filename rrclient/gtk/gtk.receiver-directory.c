@@ -1332,8 +1332,7 @@ static void populate(void) {
          GtkTreeIter *group = copy == 0 ? &favorite_group :
             (local || remote || pending) && copy == 1 ? &connected_group : parent;
          gtk_tree_store_append(directory_store, &iter, group);
-         gtk_tree_store_set(directory_store, &iter, COL_INDEX, (guint) i, COL_NAME, display_name, COL_LOCATION, r->location, COL_COUNTRY, r->
-            country, COL_USERS, users, COL_API, api_policy(r), COL_STATE, local ? "Local" : remote ? "Connected (server)" :
+         gtk_tree_store_set(directory_store, &iter, COL_INDEX, (guint) i, COL_NAME, display_name, COL_LOCATION, r->location, COL_COUNTRY, country, COL_USERS, users, COL_API, api_policy(r), COL_STATE, local ? "Local" : remote ? "Connected (server)" :
                rrclient_local_bridge_ui_reconnecting(r->url) ? "Pending reconnect…" :
                rrclient_local_bridge_ui_connecting(r->url) ? "Pending connection…" : receiver_state(r),
             COL_CONNECTED_COLOR, r->favorite && r->missing_upstream ?
