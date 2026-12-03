@@ -357,7 +357,12 @@ int main(int argc, char **argv) {
          struct pollfd fd = {
             .fd = RRP_BRIDGE_IPC_FD, .events = POLLIN
          };
-         int rc = poll(&fd, 1, 10);
+         /* Complex IQ is a high-rate source: ten milliseconds between
+          * one 8 KiB TCP read per driver poll caps throughput below 1 MB/s.
+          * Short polling keeps a 2.4 MS/s CU8 receiver drainable without
+          * busy-spinning pure PCM-only/idle receivers. */
+         int rc = poll(&fd, 1,
+            (host.caps.flags & RRP_BRIDGE_RX_IQ) ? 1 : 10);
 
          if (rc < 0 && errno != EINTR) {
             ok = false;
