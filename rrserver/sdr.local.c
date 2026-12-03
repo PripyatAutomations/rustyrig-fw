@@ -411,7 +411,7 @@ static bool sdr_send_queued_tune(sdr_worker_t *w) {
 static void consume_worker(sdr_worker_t *w) {
    if(w->fd<0) { return; }
    for(unsigned i=0;i<32;i++) {
-      uint8_t record[512];
+      uint8_t record[2048];
       ssize_t n=recv(w->fd,record,sizeof(record),MSG_DONTWAIT);
       if(n<=0) {
          if(n<0 && (errno==EAGAIN || errno==EINTR)) { break; }
