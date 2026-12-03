@@ -1426,6 +1426,58 @@ static void map_lookup_grid_clicked(GtkButton *button,gpointer unused) {
    }
    gtk_widget_destroy(dlg);
 }
+static void map_legend_clicked(GtkButton *button,gpointer unused) {
+   (void)button;(void)unused;
+   extern GtkWidget *main_window;
+   GtkWidget *dialog=gtk_dialog_new_with_buttons("Map symbols",
+      GTK_IS_WINDOW(main_window)?GTK_WINDOW(main_window):NULL,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Close",GTK_RESPONSE_CLOSE,NULL);
+   GtkWidget *grid=gtk_grid_new();
+   gtk_grid_set_row_spacing(GTK_GRID(grid),5);
+   gtk_grid_set_column_spacing(GTK_GRID(grid),22);
+   gtk_widget_set_margin_start(grid,14);
+   gtk_widget_set_margin_end(grid,14);
+   gtk_widget_set_margin_top(grid,12);
+   gtk_widget_set_margin_bottom(grid,12);
+   GtkWidget *title=gtk_label_new("Color = RF band     Shape = decoder mode");
+   gtk_label_set_xalign(GTK_LABEL(title),0);
+   gtk_grid_attach(GTK_GRID(grid),title,0,0,3,1);
+   for(guint i=0;i<G_N_ELEMENTS(map_band_colors);i++) {
+      const MapBandColor *entry=&map_band_colors[i];
+      char *markup=g_strdup_printf(
+         "<span foreground='%s'>●</span>  %s",
+         entry->hex,entry->band);
+      GtkWidget *label=gtk_label_new(NULL);
+      gtk_label_set_markup(GTK_LABEL(label),markup);
+      gtk_label_set_xalign(GTK_LABEL(label),0);
+      gtk_grid_attach(GTK_GRID(grid),label,i/9,i%9+1,1,1);
+      g_free(markup);
+   }
+   static const struct {const char *symbol,*label;} shapes[]={
+      {"●","FT8 / FT4"},{"■","PSK31 / PSK"},
+      {"★","APRS"},{"▲","Olivia"},
+      {"◆","WEFAX / SSTV"},{"⬢","Other modes"}
+   };
+   for(guint i=0;i<G_N_ELEMENTS(shapes);i++) {
+      char *name=g_strdup_printf("%s  %s",shapes[i].symbol,shapes[i].label);
+      GtkWidget *label=gtk_label_new(name);
+      gtk_label_set_xalign(GTK_LABEL(label),0);
+      gtk_grid_attach(GTK_GRID(grid),label,2,i+1,1,1);
+      g_free(name);
+   }
+   GtkWidget *note=gtk_label_new(
+      "Unknown RF frequency uses the theme's default spot color. "
+      "Older spots fade, but retain their band color and mode shape.");
+   gtk_label_set_line_wrap(GTK_LABEL(note),TRUE);
+   gtk_label_set_xalign(GTK_LABEL(note),0);
+   gtk_grid_attach(GTK_GRID(grid),note,0,11,3,1);
+   gtk_box_pack_start(GTK_BOX(
+      gtk_dialog_get_content_area(GTK_DIALOG(dialog))),grid,TRUE,TRUE,0);
+   gtk_widget_show_all(dialog);
+   gtk_dialog_run(GTK_DIALOG(dialog));
+   gtk_widget_destroy(dialog);
+}
 void rr_gtk_map_show(void) {
    MapView *v=&map_view;
    rr_gtk_map_init();
@@ -1481,7 +1533,7 @@ void rr_gtk_map_show(void) {
    GtkWidget *aprs=gtk_check_button_new_with_label("APRS positions");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(aprs),v->aprs_positions);
    gtk_widget_set_tooltip_text(aprs,
-      "Plot APRS packet coordinates as blue squares; grid spots remain circles");
+      "Plot APRS packet coordinates as stars colored by RF band");
    g_signal_connect(aprs,"toggled",G_CALLBACK(aprs_toggled),NULL);
    gtk_box_pack_start(GTK_BOX(options),aprs,FALSE,FALSE,2);
    GtkWidget *trails=gtk_check_button_new_with_label("APRS trails");
@@ -1490,6 +1542,11 @@ void rr_gtk_map_show(void) {
       "Connect recent APRS packet positions from the same station (last 24 hours)");
    g_signal_connect(trails,"toggled",G_CALLBACK(aprs_trails_toggled),NULL);
    gtk_box_pack_start(GTK_BOX(options),trails,FALSE,FALSE,2);
+   GtkWidget *legend=gtk_button_new_with_label("Legend…");
+   gtk_widget_set_tooltip_text(legend,
+      "Show receiver band colors and decoder mode marker shapes");
+   g_signal_connect(legend,"clicked",G_CALLBACK(map_legend_clicked),NULL);
+   gtk_box_pack_end(GTK_BOX(options),legend,FALSE,FALSE,2);
    GtkWidget *install_options=gtk_button_new_with_label("Map data…");
    g_signal_connect(install_options,"clicked",
       G_CALLBACK(map_dataset_install_clicked),NULL);
