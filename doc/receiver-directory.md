@@ -11,9 +11,16 @@ and recognizes the schema-1 JSON provider envelope. An unknown page cannot be tr
 JSON feed just because it uses HTTPS. The Airspy public listing has a structured endpoint at
 `https://airspy.com/directory/status.json` (as used by SDRangel). The
 source editor now recognizes that exact path and offers it as the disabled
-SpyServer preset. The HTML map is not a feed. **Classification is not
-import:** a bounded, validated JSON-to-catalog adapter and native SpyServer
-bridge are still required before automatic fetching or Connect is enabled. Explicitly selected
+SpyServer preset. The HTML map is not a feed. The native JSON listing is now normalized
+into a **metadata-only SpyServer catalog**. Local clients and rrserver keep
+independent SQLite snapshots; a connected client can receive the server's
+verified, paginated SpyServer snapshot. The preset remains disabled by default:
+enable it explicitly in **Edit Directories…** on the machine responsible for
+fetching (the server's service account has its own source-profile file).
+SpyServer entries can appear when the Availability filter is active, but are
+**not Connect-capable** until a native SpyServer IQ/FFT bridge has passed
+protocol and end-to-end tests. Neither the public directory nor the
+`fullControlAllowed` field grants permission to retune shared hardware. Explicitly selected
 unsupported protocol types are similarly configuration placeholders, not
 an excuse to attempt unsupported network/receiver protocols.
 
@@ -55,9 +62,9 @@ places them back under the ordinary Favorites root. Provider refreshes,
 server changes and missing-upstream warnings cannot delete these folders.
 
 Current limitations: linked-server authority election/replication, remote
-administration of source profiles, machine-readable SpyServer directory
-normalization, and native SpyServer/SDR++/SoapyRemote IQ bridges are
-separate work. Unrecognized feeds are not advertised as working receivers.
+administration of source profiles, and native SpyServer/SDR++/SoapyRemote IQ
+bridges are separate work. The SpyServer catalog normalizer is wired but has
+not been validated against a live current Airspy listing in this environment. Unrecognized feeds are not advertised as working receivers.
 Connection retry logic has strict compile and selection/metadata tests;
 real-radio end-to-end behavior and remote server permission handling still
 require integration testing.
