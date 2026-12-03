@@ -738,11 +738,18 @@ bool receiver_directory_entry_listed_available(const receiver_directory_entry_t 
    return receiver_directory_entry_accessible(r);
 }
 
+bool receiver_directory_entry_can_retry(const receiver_directory_entry_t *r) {
+   return r && r->driver && (!strcmp(r->driver,"kiwi") ||
+          !strcmp(r->driver,"openwebrx") ||
+          ((!strcmp(r->driver,"rtl_tcp") || !strcmp(r->driver,"spyserver")) &&
+           r->manual)) && r->ext_api>0 && !r->flagged && !r->deleted &&
+          (!r->local_state || strcmp(r->local_state,"restricted"));
+}
+
 bool receiver_directory_entry_accessible(const receiver_directory_entry_t *r) {
-   return r && r->driver && (!strcmp(r->driver,"kiwi") || !strcmp(r->driver,"openwebrx") ||
-           ((!strcmp(r->driver,"rtl_tcp") || !strcmp(r->driver,"spyserver")) &&
-             r->manual)) && r->ext_api > 0 && !r->flagged && !r->offline && !r->deleted &&
-          (!r->local_state || !strcmp(r->local_state, "unknown") || !strcmp(r->local_state, "good"));
+   return receiver_directory_entry_can_retry(r) && !r->offline &&
+          (!r->local_state || !strcmp(r->local_state,"unknown") ||
+           !strcmp(r->local_state,"good"));
 }
 
 char *receiver_directory_bridge_config(const receiver_directory_entry_t *r) {
