@@ -1616,6 +1616,12 @@ static void directory_menu_command(GtkMenuItem *item, gpointer user) {
       favorite_clicked(NULL, NULL);
    } else if (!strcmp(command, "copy-url")) {
       copy_clicked(NULL, NULL);
+   } else if (!strcmp(command, "sequential")) {
+      directory_failover_start(FALSE,FALSE);
+   } else if (!strcmp(command, "random")) {
+      directory_failover_start(TRUE,FALSE);
+   } else if (!strcmp(command, "cancel-attempts")) {
+      directory_failover_cancel();
    } else if (!strcmp(command, "refresh")) {
       snapshot_request();  /* Never fetch on a context-menu view refresh. */
    } else if (g_str_has_prefix(command, "mark:")) {
@@ -1679,12 +1685,30 @@ static gboolean directory_context_menu(GtkWidget *widget, GdkEventButton *event,
    if (!gtk_tree_view_get_path_at_pos(GTK_TREE_VIEW(widget), (gint) event->x, (gint) event->y, &path, NULL, NULL, NULL)) {
       return FALSE;
    }
-   gtk_tree_selection_select_path(gtk_tree_view_get_selection(GTK_TREE_VIEW(widget)), path);
+   GtkTreeSelection *selection=gtk_tree_view_get_selection(GTK_TREE_VIEW(widget));
+   if(!gtk_tree_selection_path_is_selected(selection,path)) {
+      gtk_tree_selection_unselect_all(selection);
+      gtk_tree_selection_select_path(selection,path);
+   }
    gtk_tree_path_free(path);
    const receiver_directory_entry_t *r = selected_receiver();
 
    if (!r) {
-      return FALSE;
+      GtkWidget *menu=gtk_menu_new();
+      const char *labels[]={"Connect Sequential","Connect Random",
+                            "Cancel Connection Attempts"};
+      const char *actions[]={"sequential","random","cancel-attempts"};
+      for(unsigned i=0;i<G_N_ELEMENTS(labels);i++) {
+         GtkWidget *item=gtk_menu_item_new_with_label(labels[i]);
+         g_signal_connect(item,"activate",
+            G_CALLBACK(directory_menu_command),(gpointer)actions[i]);
+         gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
+      }
+      gtk_widget_show_all(menu);
+      g_signal_connect_swapped(menu,"selection-done",
+         G_CALLBACK(gtk_widget_destroy),menu);
+      gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
+      return TRUE;
    }
    GtkWidget *menu = gtk_menu_new();
    const char *labels[] = {
@@ -1722,6 +1746,18 @@ static gboolean directory_context_menu(GtkWidget *widget, GdkEventButton *event,
 
    gtk_menu_item_set_submenu(GTK_MENU_ITEM(mark), submenu);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), mark);
+   GtkWidget *sequential=gtk_menu_item_new_with_label("Connect Sequential");
+   GtkWidget *random=gtk_menu_item_new_with_label("Connect Random");
+   GtkWidget *cancel=gtk_menu_item_new_with_label("Cancel Connection Attempts");
+   g_signal_connect(sequential,"activate",
+      G_CALLBACK(directory_menu_command),(gpointer)"sequential");
+   g_signal_connect(random,"activate",
+      G_CALLBACK(directory_menu_command),(gpointer)"random");
+   g_signal_connect(cancel,"activate",
+      G_CALLBACK(directory_menu_command),(gpointer)"cancel-attempts");
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),sequential);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),random);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),cancel);
    gtk_widget_show_all(menu);
    g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
    gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *) event);
@@ -2995,6 +3031,7 @@ void gtk_receiver_directory_init(void) {
 }
 
 void gtk_receiver_directory_shutdown(void) {
+   directory_failover_cancel();
    if (snapshot_timeout_source) {
       g_source_remove(snapshot_timeout_source);
       snapshot_timeout_source = 0;
