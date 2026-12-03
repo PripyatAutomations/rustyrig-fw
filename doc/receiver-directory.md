@@ -1,3 +1,62 @@
+## Editable directory source profiles and connection groups
+
+The GTK SDR Directory has **Edit Directories…** next to its source
+visibility filters. This configures the directory *feeds*, not individual
+receiver endpoints. Each source has a name, operator group, HTTPS URL,
+priority (-1000 to 1000), enabled flag and a type: **Auto-detect**, KiwiSDR,
+OpenWebRX, SpyServer, SDR++ Server, SoapyRemote, rtl_tcp or KA9Q.
+Auto-detection recognizes known Kiwi/OpenWebRX URL patterns and the schema-1
+JSON provider envelope. An unknown page cannot be treated as an arbitrary
+JSON feed just because it uses HTTPS. The Airspy public HTML directory
+can be saved as a reference, but is not fetched as a SpyServer directory
+until a verified structured-data adapter is available. Explicitly selected
+unsupported protocol types are similarly configuration placeholders, not
+an excuse to attempt unsupported network/receiver protocols.
+
+Sources are saved in the operator's
+`$XDG_CONFIG_HOME/rustyrig/sdr-source-profiles.ini`, with separate
+per-account settings for standalone rrclient and headless rrserver
+(the latter typically runs as the `rustyrig` user). The highest-priority
+enabled, recognized source is used for each implemented feed type; ties
+follow list order. Opening the dialog does not fetch anything.
+A standalone client can still use the old configured or cached feed when
+no source profile file has been saved. A connected client receives verified
+Kiwi/OpenWebRX catalog snapshots from its chosen rrserver instead of
+independently pulling the same upstream URLs. Both retain local SQLite
+caches, so temporary server disconnection does not erase known receivers.
+The server fetches, validates and publishes its own catalog; editing the
+client's local source profiles does **not** silently alter a remote server.
+
+The SDR Directory also supports **Ctrl/Shift multiselection**, and right-click
+**Connect Sequential** / **Connect Random** on selected receivers or any
+group. Sequential tries eligible URLs in descending provider-source
+priority, with stable ties. Random uses an unbiased shuffle without
+repeating an endpoint. Only one attempt runs at a time; it advances on
+rejection or timeout and stops when a local bridge reports connected or
+the server confirms receiver room attachment. **Random SDR** now tries
+subsequent eligible receivers if the first fails. Choose **Cancel Connection
+Attempts** to stop a series. Server-profile groups have the same
+sequential/random menu, stopping when the connection state reports
+authentication/connection success. These are best-effort automatic
+fallbacks; they do not probe or validate every receiver in advance.
+
+Under **Favorites**, right-click the root to create an operator group, or
+right-click a group to delete it. Right-click one or more receiver entries
+to **Move to Favorites Group**. Membership is stored separately in
+`$XDG_CONFIG_HOME/rustyrig/sdr-favorite-groups.ini`, not in the public
+receiver database. Deleting a folder leaves its entries favorited and
+places them back under the ordinary Favorites root. Provider refreshes,
+server changes and missing-upstream warnings cannot delete these folders.
+
+Current limitations: linked-server authority election/replication, remote
+administration of source profiles, machine-readable SpyServer directory
+normalization, and native SpyServer/SDR++/SoapyRemote IQ bridges are
+separate work. Unrecognized feeds are not advertised as working receivers.
+Connection retry logic has strict compile and selection/metadata tests;
+real-radio end-to-end behavior and remote server permission handling still
+require integration testing.
+
+
 # Receiver Directory
 
 Press **Alt-Z** in GTK to open the Receiver Directory, or use
