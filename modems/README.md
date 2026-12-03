@@ -233,10 +233,12 @@ The resampler is an FIR interpolator, not sample repetition.
 Supported **RX-only** options currently:
 - `300`: HF AFSK packet
 - `1200` (default): VHF AFSK AX.25/APRS
-- `9600`: recognized but deliberately **rejected** until graph audio
-  can supply a genuinely captured, adequately filtered >=48 kHz
-  modem receive source. Upsampling 16 kHz PCM cannot recover removed
-  RF/audio bandwidth; Dire Wolf's 9600-baud option alone is insufficient.
+- `9600`: server-side RX from the **native 44.1/48 kHz HQ capture**,
+  before the existing 16 kHz decimator, with an explicit sample-rate
+  argument matching the hardware device. The client-local 9600 route
+  still needs an independently exposed native-rate capture source and
+  remains disabled there. A low-rate RX source cannot be upsampled into
+  functional 9600-baud data.
 
 Try a client-local modem in the existing Routing graph or:
 ```text
@@ -251,6 +253,23 @@ ttyMODEM3=modem:/usr/libexec/rustyrig/modems/rrmodem-aprs 1200
 [serial:ttyMODEM3]
 rig=rig0
 ```
+
+For a 9600-baud server-owned decoder, configure:
+```ini
+[serial]
+ttyMODEM5=modem:/usr/libexec/rustyrig/modems/rrmodem-aprs 9600 48000
+[serial:ttyMODEM5]
+rig=rig0
+```
+
+The server's existing native RX HQ capture branch supplies this worker
+only when the rig is configured for the matching 48 kHz sample rate and
+its receive/modem graph path is enabled. With a 44.1 kHz device, change
+the last argument to `44100`. In server routing the modem advertises
+`PCM_9600_IN` and a reserved `PCM_9600_OUT` pin. The latter does
+**not** presently synthesize or transmit 9600-baud packets; it has no
+PTT lease. An actual flat discriminator/data audio feed is needed for
+9600 G3RUH reception, rather than a voice-optimized speaker output.
 
 The current worker emits Dire Wolf's human-readable receive messages,
 **not binary KISS** and does not support packet transmit. It must not
