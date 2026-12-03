@@ -7,6 +7,12 @@ Its plate-carrée world map has independent **110m basemap**, **50m detail**, an
 toggles (all three default on). You can install one, both, or neither data
 package. Without data packages, the mathematical grid and decoded spots are
 still displayed. Mouse wheel zooms; left-drag pans.
+City labels are intentionally sparse: the **50 most populous cities worldwide**
+and **national capitals** are eligible at normal zoom. Smaller cities are
+considered only from **8× zoom**, and overlapping labels are suppressed.
+The rendering cap scales from 35 to 90 visible city labels; this does not
+affect decoded station spots or state/province borders.
+
 
 On first GTK startup, RustyRig asks for a **station callsign** (enter
 `N0CALL` if none) and an optional **Maidenhead grid square**. Both persist
@@ -37,6 +43,32 @@ The client does **not** add map tables to `client.db`.
 When `XDG_STATE_HOME` is unset, GLib's normal user state directory is used.
 For testing without installing a package, set `RR_MAPDATA_DIR` to the
 directory containing `110m.sqlite3` and/or `50m.sqlite3`.
+
+## Shared install-time map download
+
+The `rustyrig-common` package asks whether to **download offline map data**
+(default **No**) using Debian debconf. Choosing No makes **no network request**.
+Choosing Yes runs `/usr/lib/rustyrig/mapdata-fetch`, which fetches Natural
+Earth 110m and 50m ZIP archives over HTTPS, imports land, country, admin-1
+state/province and populated-place layers to SpatiaLite and atomically installs
+both databases in `/usr/share/rustyrig/maps`. This is a single machine-wide
+copy for rrclient and rrserver. Existing databases are not overwritten on
+routine package upgrades.
+
+The optional fetch needs `curl`, `gdal-bin`, `python3` and
+`libsqlite3-mod-spatialite`; a failed fetch does not block package
+configuration. For a later download or retry run:
+
+```sh
+sudo dpkg-reconfigure rustyrig-common
+# Or, without debconf:
+sudo /usr/lib/rustyrig/mapdata-fetch
+```
+
+To intentionally replace existing map databases, pass `--force` to the
+helper. An administrator can also install the independently built map-data
+Debian packages below. Nothing fetches imagery or maps at application runtime.
+
 
 ## Build optional datasets
 
