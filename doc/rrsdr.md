@@ -268,3 +268,32 @@ management and cluster resource publishing still need further integration.
 
 The diagrams are architectural illustrations, not screenshots or measured RF
 data. Compilation and hardware tests are required before production use.
+
+
+## Hardware-wide waterfall (in progress)
+
+The physical `rrsdr` owner generates a single FFT over the **entire 2.4 MS/s
+hardware capture**, not over a virtual DDC slice. Every connected slice can
+opt into the same FFT by sending `WATERFALL ON` on its seqpacket socket, or
+stop receiving rows with `WATERFALL OFF`. This does not change hardware
+tuning, audio demodulation, or another slice's VFO.
+
+A waterfall record is `W` followed by the little-endian 32-bit **hardware
+center frequency**, little-endian 32-bit **sample rate**, little-endian
+16-bit **number of bins**, then that many 8-bit log-power bins in ascending
+frequency order after FFT shift. Initial format: 1,024 bins at up to 10 Hz;
+0–255 covers approximately -120 to 0 dBFS. The client must treat the center
+as the *hardware* center, never as the subscribed virtual slice's tuning.
+
+**Pan design:** viewport pan and zoom change only the display's frequency
+window. They must not retune the receiver. When panning reaches the physical
+capture edge, show the limit. A separate **Move hardware center** action
+requires hardware-level permission and coordination with all active slices:
+never silently move the shared tuner because one listener dragged a
+waterfall. The slice's VFO may tune independently within the valid IQ band.
+
+The worker-side FFT and opt-in local IPC record are implemented. rrprotocol
+transport, room subscription gating, and RF spectrum rendering remain TODO;
+a local `W` record must not be advertised as a working remote waterfall.
+Run `sh rrsdr/tests/test_waterfall.sh` for the synthetic FFT/bin test when
+FFTW3 development files are installed.
