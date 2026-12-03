@@ -10,9 +10,12 @@ Description: Which shared offline map detail levels should RustyRig download?
  especially useful when zooming in.
  .
  Estimated compressed downloads for the four layers RustyRig uses:
- 110m about 0.45 MB (of which places ~0.12 MB); 50m about 2.7 MB\n (of which places ~0.54 MB); both about 3.1 MB.
+ 110m about 0.45 MB (of which places ~0.12 MB); 50m about 2.7 MB
+ (of which places ~0.54 MB); both about 3.1 MB.
  These figures come from published Natural Earth ZIP sizes, and may change.
- Populated-place names are INCLUDED with each selected detail level, not a\n separate selection. They supply major cities, capitals and nearest-place\n hints for Maidenhead locator lookups.\n The installed SpatiaLite databases are larger than the downloads; allow
+ Populated-place names are INCLUDED with each selected detail level, not a
+ separate selection. They supply major cities, capitals and nearest-place
+ hints for Maidenhead locator lookups. The installed SpatiaLite databases are larger than the downloads; allow
  approximately 10 MB for 110m or 50 MB for 50m, plus temporary build space.
  These are conservative planning allowances, not measured installed sizes.
  .
