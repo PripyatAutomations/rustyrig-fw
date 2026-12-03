@@ -63,7 +63,13 @@ static void map_palette_refresh(GtkWidget *canvas) {
    MapView *v=&map_view;
    GtkStyleContext *style=gtk_widget_get_style_context(canvas);
    GdkRGBA bg={0},fg={0};
-   gtk_style_context_get_background_color(style,GTK_STATE_FLAG_NORMAL,&bg);
+   GdkRGBA *theme_bg=NULL;
+   gtk_style_context_get(style,GTK_STATE_FLAG_NORMAL,
+      "background-color",&theme_bg,NULL);
+   if(theme_bg) {
+      bg=*theme_bg;
+      gdk_rgba_free(theme_bg);
+   }
    gtk_style_context_get_color(style,GTK_STATE_FLAG_NORMAL,&fg);
    GtkSettings *settings=gtk_widget_get_settings(canvas);
    gboolean prefer_dark=FALSE;
