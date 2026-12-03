@@ -4,18 +4,23 @@ on:
     branches: [main]
     paths:
       - 'rrserver/receiver.openwebrx.c'
+      - 'rrserver/receiver.spyserver.c'
+      - 'inc/rrserver/receiver.spyserver.h'
       - 'rrserver/directory.sources.edit.c'
       - 'rrserver/receiver.directory.c'
       - 'rrserver/defconfig.c'
       - 'rrserver/main.c'
       - 'rrserver/rules.mk'
       - 'rrclient/receiver.catalog.openwebrx.c'
+      - 'rrclient/receiver.catalog.spyserver.c'
+      - 'inc/rrclient/receiver.catalog.spyserver.h'
       - 'rrclient/receiver.catalog.c'
       - 'rrclient/directory.sources.edit.c'
       - 'rrclient/gtk/gtk.directory-sources.c'
       - 'rrclient/gtk/gtk.receiver-directory.c'
       - 'rrclient/gtk/gtk.serverpick.c'
       - 'rrclient/tests/directory_sources.c'
+      - 'rrclient/tests/receiver_directory.c'
       - 'rrclient/receiver.failover.c'
       - 'rrclient/receiver.favorite-groups.c'
       - 'rrclient/tests/receiver_favorite_groups.c'
@@ -30,15 +35,20 @@ on:
   pull_request:
     paths:
       - 'rrserver/receiver.openwebrx.c'
+      - 'rrserver/receiver.spyserver.c'
+      - 'inc/rrserver/receiver.spyserver.h'
       - 'rrserver/directory.sources.edit.c'
       - 'rrserver/receiver.directory.c'
       - 'rrclient/receiver.catalog.openwebrx.c'
+      - 'rrclient/receiver.catalog.spyserver.c'
+      - 'inc/rrclient/receiver.catalog.spyserver.h'
       - 'rrclient/receiver.catalog.c'
       - 'rrclient/directory.sources.edit.c'
       - 'rrclient/gtk/gtk.directory-sources.c'
       - 'rrclient/gtk/gtk.receiver-directory.c'
       - 'rrclient/gtk/gtk.serverpick.c'
       - 'rrclient/tests/directory_sources.c'
+      - 'rrclient/tests/receiver_directory.c'
       - 'rrclient/receiver.failover.c'
       - 'rrclient/receiver.favorite-groups.c'
       - 'rrclient/tests/receiver_favorite_groups.c'
@@ -67,10 +77,12 @@ jobs:
           mkdir -p build
           python3 tools/gen-build-config.py radio --mongoose false --output build/build_config.h
           cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl) rrserver/receiver.openwebrx.c
+          cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl) rrserver/receiver.spyserver.c
           cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl) rrserver/receiver.directory.c
       - name: Check client provider catalog sources
         run: |
           cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl) rrclient/receiver.catalog.openwebrx.c
+          cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl) rrclient/receiver.catalog.spyserver.c
           cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl) rrclient/receiver.catalog.c
       - name: Strict shared source model and GTK dialog compilation
         run: |
