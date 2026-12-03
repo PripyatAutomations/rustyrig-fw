@@ -19,6 +19,10 @@ bool rrserver_audio_routing_parse(const char *text,rrserver_audio_route_t *out,
 bool rrserver_audio_routing_apply(const char *text);
 rrserver_audio_route_t rrserver_audio_routing_current(void);
 rrserver_audio_route_t rrserver_audio_routing_current_rig(const char *rig_uuid);
+/* A per-modem native HQ input cable. False immediately gates APRS9600 RX
+ * without changing rig PCM routing or another modem's input. */
+bool rrserver_audio_routing_modem_hq_input(const char *rig_uuid,
+                                           const char *worker_name);
 /* PTT authorization is external; this graph wire only inhibits key-down. */
 bool rrserver_audio_routing_ptt_allowed(const char *rig_uuid);
 /* Reject editing an active rig's PTT control path during transmission. */
