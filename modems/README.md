@@ -304,8 +304,17 @@ KISS data frames over the existing binary MODEM channel. No public TCP
 listener, fabricated decoded text or unsafe byte-to-line conversion is
 needed. Inbound client KISS writes are drained and **not sent to Dire Wolf**:
 this is an RX-only packet endpoint until a rig-authorized TX audio/PTT
-supervisor is implemented. Use the normal text decoder mode when you want
-local/remote APRS positions automatically added to the map.
+supervisor is implemented. For a **local** APRS decoder, use the `1200-kiss` or `300-kiss` mode
+option in the existing modem-routing dialog (or `/modem start aprs`).
+The client preserves the binary KISS stream in
+`RR_SERCOM_SERIAL_MODEM_OUTPUT` and the modem RX event while translating
+valid AX.25 UI payloads into ordinary APRS decode/map events. Other KISS
+commands are not treated as APRS traffic. Default `1200` and `300`
+continue to use Dire Wolf's human-readable output; server exports can
+likewise use the explicit `kiss` command suffix.
+
+Local 9600 KISS and transmit remain disabled until native-rate HQ capture
+and a separately authorized PTT/TX source are wired.
 
 The `test-aprs` target tests the binary-safe KISS codec independently,
 and CI also checks the isolated PTY against generated 1200-baud AX.25 audio
