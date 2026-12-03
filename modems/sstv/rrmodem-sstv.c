@@ -28,6 +28,8 @@
 #define READ_SAMPLES 2048
 #define SEARCH_PERIOD RATE
 #define SEARCH_KEEP (RATE*3)
+#define PREVIEW_ROWS 16u
+#define LEVEL_WINDOW (RATE/2)
 #define MAX_SECONDS 300
 #define MAX_SAMPLES (RATE*MAX_SECONDS)
 
@@ -139,13 +141,10 @@ static int make_dir(char *out,size_t capacity) {
 }
 /* Limit each record below the existing 256-byte SOCK_SEQPACKET worker IPC
  * receive size. 32 RGB pixels = 192 hex chars plus a bounded header. */
-static void publish_rgb(const sstv_mode_t *mode,const unsigned char *image,
-                        unsigned long id) {
+static void publish_rows(const sstv_mode_t *mode,const unsigned char *image,
+                         unsigned long id,unsigned first,unsigned end) {
    static const char digits[]="0123456789abcdef";
-   printf("SSTV_BEGIN %lu %d %d %d %s\n",
-          id,mode->width,mode->height,mode->vis,mode->name);
-   fflush(stdout);
-   for(unsigned row=0;row<(unsigned)mode->height;row++) {
+   for(unsigned row=first;row<end;row++) {
       const unsigned char *src=image+(size_t)row*(size_t)mode->width*3;
       for(unsigned offset=0;offset<(unsigned)mode->width;offset+=32) {
          unsigned count=(unsigned)mode->width-offset;
@@ -162,27 +161,54 @@ static void publish_rgb(const sstv_mode_t *mode,const unsigned char *image,
          fflush(stdout); /* one IPC packet per bounded fragment */
       }
    }
-   printf("SSTV_END %lu\n",id);
-   fflush(stdout);
 }
-static void publish_image(const sstv_mode_t *mode,float *samples,size_t count,
+/* Estimate rows with complete source samples. The preview intentionally lags
+ * one row and never emits pixels based on an incomplete audio segment. */
+static unsigned rows_complete(const sstv_mode_t *mode,size_t samples) {
+   double ms=0.;
+   if(mode->system==0)
+      ms=MARTIN_SYNC_MS+4*MARTIN_GAP_MS+3*mode->component_ms;
+   else if(mode->system==1)
+      ms=SCOTTIE_SYNC_MS+4*SCOTTIE_GAP_MS+3*mode->component_ms;
+   else if(mode->system==4)
+      ms=(PD_SYNC_MS+5*PD_GAP_MS+4*mode->component_ms)/2.;
+   else ms=mode->line_ms;
+   if(ms<=0.)return 0;
+   double elapsed=(double)samples*1000./RATE;
+   /* A trailing 150 ms guard covers VIS and first sync alignment. */
+   if(elapsed<=150.)return 0;
+   unsigned rows=(unsigned)((elapsed-150.)/ms);
+   if(mode->system==4)rows&=~1u; /* PD encodes two rows per pass. */
+   if(rows>(unsigned)mode->height)rows=(unsigned)mode->height;
+   return rows;
+}
+/* Decode a *completed prefix* with the upstream decoder's regular methods.
+ * A fixed 16-row cadence bounds CPU work, and every pixel is sent once.
+ * No third-party source modifications or unsafe partial line reads. */
+static unsigned publish_preview(const sstv_mode_t *mode,float *samples,
+   size_t length,unsigned char *image,unsigned long serial,unsigned published,
+   bool final) {
+   unsigned ready=final?(unsigned)mode->height:rows_complete(mode,length);
+   if(ready<=published || (!final && ready-published<PREVIEW_ROWS))
+      return published;
+   if(!final)ready=(ready/PREVIEW_ROWS)*PREVIEW_ROWS;
+   sstv_mode_t prefix=*mode;
+   prefix.height=(int)ready;
+   if(decode_image(&prefix,samples,length,image)!=0)
+      return published;
+   publish_rows(mode,image,serial,published,ready);
+   printf("SSTV_PROGRESS %lu %u %u\n",serial,ready,(unsigned)mode->height);
+   fflush(stdout);
+   return ready;
+}
+static void archive_image(const sstv_mode_t *mode,const unsigned char *image,
                           const char *directory,unsigned long serial) {
-   size_t bytes=(size_t)mode->width*(size_t)mode->height*3;
-   unsigned char *image=calloc(1,bytes);
-   if(!image)return;
-   if(decode_image(mode,samples,count,image)==0) {
-      publish_rgb(mode,image,serial);
-      if(directory) {
-         char path[PATH_MAX];
-         if(snprintf(path,sizeof(path),"%s/sstv-%s-%ld-%lu.ppm",
-                     directory,mode->name,(long)time(NULL),serial)<(int)sizeof(path) &&
-            write_ppm(path,mode->width,mode->height,image)!=0)
-            fprintf(stderr,"rrmodem-sstv: optional archive failed\n");
-      }
-   } else {
-      fprintf(stderr,"rrmodem-sstv: decode failed for %s\n",mode->name);
-   }
-   free(image);
+   if(!directory)return;
+   char path[PATH_MAX];
+   if(snprintf(path,sizeof(path),"%s/sstv-%s-%ld-%lu.ppm",
+               directory,mode->name,(long)time(NULL),serial)<(int)sizeof(path) &&
+      write_ppm(path,mode->width,mode->height,image)!=0)
+      fprintf(stderr,"rrmodem-sstv: optional archive failed\n");
 }
 int main(void) {
    char directory[PATH_MAX];
@@ -200,6 +226,10 @@ int main(void) {
    size_t length=0, last_probe=0, expected=0;
    const sstv_mode_t *active=NULL;
    unsigned long serial=0;
+   unsigned emitted=0;
+   unsigned char *image=NULL;
+   double level_sum=0.,level_peak=0.;
+   unsigned level_count=0,level_clipped=0;
    unsigned char raw[READ_SAMPLES*2+1];
    unsigned char left=0;
    int pending=0;
@@ -226,6 +256,20 @@ int main(void) {
             active=NULL;
          }
          buffer[length++]=(float)pcm/32768.f;
+         double amplitude=fabs((double)pcm/32768.);
+         level_sum+=amplitude*amplitude;
+         if(amplitude>level_peak)level_peak=amplitude;
+         if(amplitude>=.995)level_clipped++;
+         if(++level_count>=LEVEL_WINDOW) {
+            double rms=sqrt(level_sum/level_count);
+            printf("SSTV_LEVEL %.1f %.1f %.2f\n",
+               20.*log10(fmax(rms,1.e-6)),
+               20.*log10(fmax(level_peak,1.e-6)),
+               100.*level_clipped/level_count);
+            fflush(stdout);
+            level_sum=level_peak=0.;
+            level_count=level_clipped=0;
+         }
       }
       if (!active && length>=SEARCH_KEEP &&
           (last_probe==0 || length-last_probe>=SEARCH_PERIOD)) {
@@ -239,8 +283,21 @@ int main(void) {
                length-=offset;
                active=detected;
                expected=image_samples(active);
-               fprintf(stderr,"rrmodem-sstv: detected %s (VIS %d)\n",
-                       active->name,vis.mode_id);
+               image=calloc((size_t)active->width*(size_t)active->height,3);
+               if(!image) {
+                  active=NULL;
+                  expected=0;
+                  fprintf(stderr,"rrmodem-sstv: image allocation failed\n");
+               } else {
+                  serial++;
+                  emitted=0;
+                  printf("SSTV_BEGIN %lu %d %d %d %s\n",
+                     serial,active->width,active->height,
+                     active->vis,active->name);
+                  fflush(stdout);
+                  fprintf(stderr,"rrmodem-sstv: detected %s (VIS %d)\n",
+                     active->name,vis.mode_id);
+               }
             }
          }
          if (!active && length>SEARCH_KEEP*2) {
@@ -249,17 +306,37 @@ int main(void) {
             last_probe=0;
          }
       }
-      if (active && length>=expected) {
-         publish_image(active,buffer,length,output_directory,++serial);
-         /* Keep the tail for another VIS, without decoding the same image. */
-         size_t keep=length>RATE?RATE:length;
-         memmove(buffer,buffer+length-keep,keep*sizeof(*buffer));
-         length=keep;
-         active=NULL;
-         expected=0;
-         last_probe=0;
+      if(active && image) {
+         emitted=publish_preview(active,buffer,length,image,serial,emitted,
+            length>=expected);
+         if(length>=expected) {
+            if(emitted==(unsigned)active->height)
+               archive_image(active,image,output_directory,serial);
+            else {
+               printf("SSTV_ERROR %lu Decoder could not synchronize %s\n",
+                  serial,active->name);
+               fflush(stdout);
+            }
+            printf("SSTV_END %lu\n",serial);
+            fflush(stdout);
+            free(image);
+            image=NULL;
+            /* Keep the tail for another VIS, without decoding the same image. */
+            size_t keep=length>RATE?RATE:length;
+            memmove(buffer,buffer+length-keep,keep*sizeof(*buffer));
+            length=keep;
+            active=NULL;
+            expected=0;
+            last_probe=0;
+         }
       }
    }
+   if(active && image) {
+      printf("SSTV_ERROR %lu Input stopped before picture completed\n",serial);
+      printf("SSTV_END %lu\n",serial);
+      fflush(stdout);
+   }
+   free(image);
    free(buffer);
    return 0;
 }
