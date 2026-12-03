@@ -639,11 +639,14 @@ static gboolean directory_admin1_attempted;
 static void directory_admin1_init(void) {
    if(directory_admin1_attempted)return;
    directory_admin1_attempted=TRUE;
-   const char *dir=g_getenv("RR_MAPDATA_DIR");
-   if(!dir || !*dir)dir="/usr/share/rustyrig/maps";
+   const char *override=g_getenv("RR_MAPDATA_DIR");
+   char *user_dir=g_build_filename(g_get_user_data_dir(),"rustyrig","maps",NULL);
+   const char *directories[]={override,user_dir,"/usr/share/rustyrig/maps"};
    for(unsigned i=0;i<2;i++) {
       unsigned scale=i?110:50;
-      char *path=g_strdup_printf("%s/%um.sqlite3",dir,scale);
+      for(unsigned j=0;j<G_N_ELEMENTS(directories);j++) {
+      if(!directories[j] || !*directories[j])continue;
+      char *path=g_strdup_printf("%s/%um.sqlite3",directories[j],scale);
       sqlite3 *db=NULL;
       int rc=sqlite3_open_v2(path,&db,SQLITE_OPEN_READONLY,NULL);
       g_free(path);
@@ -664,10 +667,13 @@ static void directory_admin1_init(void) {
          directory_admin1_db=db;directory_admin1_query=q;
          directory_admin1_cache=g_hash_table_new_full(g_str_hash,g_str_equal,
             g_free,g_free);
+         g_free(user_dir);
          return;
       }
       sqlite3_finalize(q);sqlite3_close(db);
+      }
    }
+   g_free(user_dir);
 }
 static gboolean directory_admin1_country_matches(const char *catalog,
    const char *polygon) {
@@ -725,11 +731,14 @@ static gboolean directory_geo_attempted;
 static void directory_geo_init(void) {
    if(directory_geo_attempted)return;
    directory_geo_attempted=TRUE;
-   const char *dir=g_getenv("RR_MAPDATA_DIR");
-   if(!dir || !*dir)dir="/usr/share/rustyrig/maps";
+   const char *override=g_getenv("RR_MAPDATA_DIR");
+   char *user_dir=g_build_filename(g_get_user_data_dir(),"rustyrig","maps",NULL);
+   const char *directories[]={override,user_dir,"/usr/share/rustyrig/maps"};
    for(unsigned i=0;i<2;i++) {
       unsigned scale=i?110:50;
-      char *path=g_strdup_printf("%s/%um.sqlite3",dir,scale);
+      for(unsigned j=0;j<G_N_ELEMENTS(directories);j++) {
+      if(!directories[j] || !*directories[j])continue;
+      char *path=g_strdup_printf("%s/%um.sqlite3",directories[j],scale);
       sqlite3 *db=NULL;
       int rc=sqlite3_open_v2(path,&db,SQLITE_OPEN_READONLY,NULL);
       g_free(path);
@@ -753,11 +762,14 @@ static void directory_geo_init(void) {
          directory_geo_db=db;directory_geo_query=q;
          directory_geo_cache=g_hash_table_new_full(g_str_hash,g_str_equal,
             g_free,g_free);
+         g_free(user_dir);
          return;
       }
       sqlite3_finalize(q);
       sqlite3_close(db);
+      }
    }
+   g_free(user_dir);
 }
 static const char *directory_geo_country(const char *grid) {
    if(!grid || strlen(grid)<4)return NULL;
