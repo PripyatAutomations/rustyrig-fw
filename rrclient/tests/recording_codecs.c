@@ -14,6 +14,63 @@
 #include <FLAC/metadata.h>
 #include <rrclient/recordings.codec.h>
 
+/* A one-second WAV, native and resampled, exercises the same recording
+ * decoder used by the playback-to-modem pipeline. */
+static void put_u16(FILE *fp,unsigned v) {
+   fputc(v&255,fp);fputc((v>>8)&255,fp);
+}
+static void put_u32(FILE *fp,unsigned v) {
+   put_u16(fp,v&65535);put_u16(fp,v>>16);
+}
+static void wav_fixture(const char *path,unsigned rate,unsigned channels) {
+   FILE *fp=fopen(path,"wb");
+   assert(fp);
+   unsigned frames=rate,bytes=frames*channels*2u;
+   assert(fwrite("RIFF",1,4,fp)==4);
+   put_u32(fp,36u+bytes);
+   assert(fwrite("WAVEfmt ",1,8,fp)==8);
+   put_u32(fp,16);
+   put_u16(fp,1);
+   put_u16(fp,channels);
+   put_u32(fp,rate);
+   put_u32(fp,rate*channels*2u);
+   put_u16(fp,channels*2u);
+   put_u16(fp,16);
+   assert(fwrite("data",1,4,fp)==4);
+   put_u32(fp,bytes);
+   for(unsigned i=0;i<frames;i++) {
+      int16_t v=(int16_t)lrint(12000.*sin(2*G_PI*1900.*i/rate));
+      put_u16(fp,(uint16_t)v);
+      if(channels==2)put_u16(fp,(uint16_t)v);
+   }
+   assert(!fclose(fp));
+}
+static void wav_decode_test(const char *directory) {
+   for(unsigned kind=0;kind<2;kind++) {
+      char *path=g_build_filename(directory,kind?"test-48000-mono.wav":
+         "test-16000-stereo.wav",NULL);
+      wav_fixture(path,kind?48000:16000,kind?1:2);
+      rr_recording_decoder *d=rr_recording_decoder_open(path);
+      assert(d);
+      assert(fabs(rr_recording_decoder_duration(d)-1.0)<.0001);
+      int16_t pcm[320*2];
+      unsigned frames=0;
+      gssize n;
+      while((n=rr_recording_decoder_read(d,pcm,320))>0) {
+         for(gssize i=0;i<n;i++) {
+            assert(pcm[i*2]==pcm[i*2+1]); /* mono -> dual output */
+         }
+         frames+=(unsigned)n;
+      }
+      assert(n==0);
+      assert(frames>=15998 && frames<=16001);
+      assert(rr_recording_decoder_seek(d,.5));
+      assert(rr_recording_decoder_read(d,pcm,320)>0);
+      rr_recording_decoder_close(d);
+      assert(g_unlink(path)==0);
+      g_free(path);
+   }
+}
 static void roundtrip(const char *directory) {
    char *ogg = g_build_filename(directory, "recording.ogg", NULL);
    char *flac = g_build_filename(directory, "recording.flac", NULL);
@@ -111,7 +168,8 @@ static void roundtrip(const char *directory) {
 int main(int argc, char **argv) {
    assert(argc == 2);
    roundtrip(argv[1]);
-   puts("PASS: native Ogg/Vorbis and FLAC stereo encode, decode, seek, metadata");
+   wav_decode_test(argv[1]);
+   puts("PASS: Ogg/Vorbis and FLAC roundtrip; PCM16 WAV 16/48k playback decoding and seek");
 
    return 0;
 }
