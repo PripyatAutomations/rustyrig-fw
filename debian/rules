@@ -105,7 +105,10 @@ ifeq ($(RR_BUILD_CLIENT),yes)
 endif
 override_dh_auto_install: $(OPTIONAL_INSTALL_TARGETS)
 	install -Dm755 packaging/admin-permissions.sh debian/rustyrig-common/usr/lib/rustyrig/admin-permissions
-	install -Dm644 config/callsign-lookup.cfg debian/rustyrig-common/etc/rustyrig/callsign-lookup.cfg
+	# This conffile belongs exclusively to rustyrig-callsign-lookup.
+	# Clear leftovers from older build trees, including prior misplaced copies.
+	rm -f debian/rustyrig-common/etc/rustyrig/callsign-lookup.cfg \
+		debian/rustyrig-server/etc/rustyrig/callsign-lookup.cfg
 	install -Dm755 packaging/mapdata-fetch.sh debian/rustyrig-common/usr/lib/rustyrig/mapdata-fetch
 	install -Dm644 tools/mapdata-import.py debian/rustyrig-common/usr/lib/rustyrig/mapdata-import
 ifeq ($(RR_BUILD_SERVER),yes)
