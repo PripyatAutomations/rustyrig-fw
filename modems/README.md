@@ -139,9 +139,10 @@ production-grade.
 
 ## SSTV verification
 
-The SSTV worker remains an **optional** external dependency; its
-upstream source and distribution license must be reviewed by the
-operator. There is already a synthesized Martin M1 roundtrip test:
+The SSTV worker is **enabled by default** and fetched into an external
+checkout when missing. To disable the worker and its package contents, set
+`WITH_SSTV=no`. Upstream redistribution rights still require review before
+publishing packages. There is a synthesized Martin M1 roundtrip test:
 
 \`\`\`sh
 make -C modems WITH_SSTV=yes test-sstv
@@ -193,8 +194,8 @@ transport updates progressively but the decode DSP is not yet scanline-live.
 
 If SSTV appears in Routing but produces no decoder tab or image, verify that
 `modems/rrmodem-sstv` (or `/usr/libexec/rustyrig/modems/rrmodem-sstv`)
-exists and is executable. Normal builds use `WITH_SSTV=no`, whereas
-WEFAX is built by default. The Routing and Modem Manager dialogs now
+exists and is executable. Normal builds use `WITH_SSTV=yes` and obtain
+an external upstream checkout, while `WITH_SSTV=no` excludes the worker. The Routing and Modem Manager dialogs now
 reject a missing worker with an explicit explanation, and the client log
 records start failures. A running SSTV decoder opens a Terminal subtab
 with a listening status before the first successful picture; it needs
@@ -202,15 +203,17 @@ actual 16 kHz RX PCM from the patched source and a complete SSTV frame
 before an image appears.
 
 The upstream currently **does not state a redistribution license**.
-Consequently RustyRig does not bundle the code, download it automatically,
-or include an SSTV worker in official DEB builds. The following opt-in
-workflow is for evaluating a locally obtained checkout, subject to upstream
-permissions:
+RustyRig keeps the third-party source in a separate checkout instead of
+vendoring it. Local builds now fetch that checkout automatically and include
+the resulting worker in the modem package by default. **This does not grant
+redistribution permission**; verify upstream permission before distributing
+those binary packages. To build or test manually:
 
 ```sh
-git clone https://github.com/brainwagon/sstv-ref.git ext/sstv-ref
-make -C modems WITH_SSTV=yes rrmodem-sstv
+make -C modems rrmodem-sstv      # fetch missing external checkout
 make -C modems test-sstv
+# Or omit SSTV while building all other modems:
+make -C modems WITH_SSTV=no all
 # Start rrclient from the rustyrig-fw root to find modems/rrmodem-sstv.
 /modem start sstv <stream-id>
 ```
@@ -224,7 +227,10 @@ buffered until a complete image is received. No TX/PTT path is available.
 
 ## Packaging
 
-Debian, RPM and Arch package all three external workers as `rustyrig-modems`.
+Debian packaging includes SSTV alongside the other modem workers by default
+when `WITH_SSTV=yes`. Pass `WITH_SSTV=no` to exclude it. Confirm
+redistribution permission before publishing SSTV-containing packages.
+Debian, RPM and Arch package modem workers as `rustyrig-modems`.
 Workers install to `/usr/libexec/rustyrig/modems/` rather than `/usr/bin`
 or writable runtime state. Normal builds use `WITH_MODEMS=yes`; set
 `WITH_MODEMS=no` to build RustyRig without these workers.
