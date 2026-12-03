@@ -594,9 +594,6 @@ static const char *directory_subdivision_name(const char *country,
    }
    return NULL;
 }
-static bool region_code(const char *country,const char *piece) {
-   return directory_subdivision_name(country,piece)!=NULL;
-}
 /* Only explicit comma-delimited subdivision fields are trusted, never
  * arbitrary city words or approximate station-grid coordinates. */
 static char *directory_region(const char *country,const char *location) {
