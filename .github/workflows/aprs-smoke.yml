@@ -6,6 +6,7 @@ on:
       - 'modems/aprs/**'
       - 'modems/tests/aprs_worker.py'
       - 'modems/tests/aprs_kiss.c'
+      - 'modems/tests/aprs_kiss_wave.py'
       - 'modems/tests/aprs_real.py'
       - 'modems/tests/aprs_wave.py'
       - 'modems/Makefile'
@@ -15,6 +16,7 @@ on:
       - 'modems/aprs/**'
       - 'modems/tests/aprs_worker.py'
       - 'modems/tests/aprs_kiss.c'
+      - 'modems/tests/aprs_kiss_wave.py'
       - 'modems/tests/aprs_real.py'
       - 'modems/tests/aprs_wave.py'
       - 'modems/Makefile'
@@ -34,3 +36,5 @@ jobs:
         run: python3 modems/tests/aprs_real.py ./modems/rrmodem-aprs
       - name: Demodulate generated AX.25 APRS audio at all three baud rates
         run: APRS_REQUIRE_WAVE_TOOLS=1 python3 modems/tests/aprs_wave.py ./modems/rrmodem-aprs
+      - name: Demodulate binary KISS frame from isolated Dire Wolf PTY
+        run: python3 modems/tests/aprs_kiss_wave.py ./modems/rrmodem-aprs
