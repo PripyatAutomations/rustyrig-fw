@@ -5,6 +5,7 @@
 #include <librrprotocol/bridge.sdr.h>
 #include <librrprotocol/bridge.ipc.h>
 #include <librrprotocol/bridge.media.h>
+#include <librrprotocol/bridge.iq.h>
 #include <time.h>
 #include <librrprotocol/bridge.config.h>
 #include <librustyaxe/core.h>
@@ -29,6 +30,7 @@ struct bridge_host {
    void *instance;
    rrp_bridge_ipc_message_t caps;
    uint64_t stats_ipc_in, stats_ipc_out, stats_pcm_bytes, stats_pcm_frames, stats_errors;
+   uint64_t iq_frames, iq_samples, iq_drops, iq_sequence;
 };
 static void message(struct bridge_host *host, rrp_bridge_ipc_message_t *m, uint32_t type) {
    rrp_bridge_ipc_init(m, type);
@@ -96,6 +98,18 @@ static void audio(void *user, const int16_t *samples, size_t count, unsigned rat
       host->stats_pcm_frames++;
       host->stats_pcm_bytes += count * sizeof(*samples);
    }
+}
+
+/* FD6 is lossy RF data only. Never stall control or audio for a slow
+ * consumer; a failed/closed channel is a worker lifecycle failure. */
+static void iq(void *user,const void *samples,size_t complex_count,
+   uint32_t rate,uint64_t center_hz,unsigned format) {
+   struct bridge_host *host=user;
+   int rc=rrp_bridge_iq_send(RRP_BRIDGE_IQ_FD,samples,complex_count,
+      rate,center_hz,format,(uint32_t)++host->iq_sequence);
+   if(rc<0) {host->stats_errors++;host->failed=true;}
+   else if(rc==0) host->iq_drops++;
+   else {host->iq_frames++;host->iq_samples+=complex_count;}
 }
 
 static void metadata(void *user, const char *key, const char *value) {
@@ -298,7 +312,7 @@ int main(int argc, char **argv) {
       .name = name, .driver = driver_name
    };
    rrp_sdr_host_t callbacks = {
-      .audio_pcm16 = audio, .metadata = metadata, .status = status, .state = state, .complete = complete, .setting = setting, .user = &host
+      .audio_pcm16 = audio, .iq = iq, .metadata = metadata, .status = status, .state = state, .complete = complete, .setting = setting, .user = &host
    };
    const rrp_sdr_driver_t *driver = rrp_sdr_find(driver_name);
    void *instance = driver ? driver->create(&callbacks) : NULL;
