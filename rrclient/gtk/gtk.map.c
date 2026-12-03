@@ -398,7 +398,7 @@ static void draw_world(MapView *v,cairo_t *cr,int w,int h) {
    /* Draw reported APRS station trails underneath current markers.
     * A bounded recent history prevents pathological map queries and
     * never connects different callsigns or wraps across the globe. */
-   if(v->store.spots && v->aprs_positions && v->aprs_trails) {
+   if(v->store.spots && v->aprs_positions && v->aprs_trails && !v->cq_only) {
       sqlite3_stmt *track=NULL;
       const char *sql=
          "SELECT callsign,lat,lon,received_at FROM ("
@@ -441,14 +441,15 @@ static void draw_world(MapView *v,cairo_t *cr,int w,int h) {
       /* APRS carries real lat/lon with no grid; select the latest per
        * station and retain the distinct Maidenhead grid spots. */
       const char *sql=v->cq_only?
-         "SELECT lon,lat,callsign,grid,received_at,mode,message FROM spots "
-         "WHERE is_cq=1 OR (mode='aprs' AND grid='') "
+         "SELECT lon,lat,callsign,grid,received_at,mode,message,snr FROM spots "
+         "WHERE is_cq=1 "
          "ORDER BY received_at DESC LIMIT 700":
-         "SELECT lon,lat,callsign,grid,received_at,mode,message FROM spots "
+         "SELECT lon,lat,callsign,grid,received_at,mode,message,snr FROM spots "
          "ORDER BY received_at DESC LIMIT 700";
       GHashTable *aprs_seen=g_hash_table_new_full(g_str_hash,g_str_equal,
                                                    g_free,NULL);
-      unsigned plotted=0;
+      unsigned plotted=0,shown_labels=0;
+      MapLabelRect labels[45];
       const int64_t now=(int64_t)time(NULL);
       if(sqlite3_prepare_v2(v->store.spots,sql,-1,&q,NULL)==SQLITE_OK) {
          while(sqlite3_step(q)==SQLITE_ROW && plotted<300) {
@@ -504,12 +505,42 @@ static void draw_world(MapView *v,cairo_t *cr,int w,int h) {
                map_source(cr,v->palette.spot,opacity);
                cairo_arc(cr,x,y,2.8,0,2*M_PI);cairo_fill(cr);
             }
-            if(v->zoom>=4.0) {
-               const char *call=(const char *)sqlite3_column_text(q,2);
-               if(call) {
-                  map_source(cr,aprs?v->palette.aprs_text:v->palette.spot_text,opacity);
-                  cairo_move_to(cr,x+4,y-4);
-                  cairo_set_font_size(cr,10);cairo_show_text(cr,call);
+            /* Small PSKReporter-style badges only at useful zoom, bounded
+             * by both viewport area and collision checks. Decoder sync_score
+             * is deliberately NOT used as SNR. */
+            if(v->zoom>=2. && call && *call && shown_labels<45u) {
+               int64_t minutes=(int64_t)(age/60.);
+               char text[100];
+               if(sqlite3_column_type(q,7)!=SQLITE_NULL)
+                  g_snprintf(text,sizeof(text),"%s %+.0fdB %" G_GINT64_FORMAT "m",
+                     call,sqlite3_column_double(q,7),minutes);
+               else
+                  g_snprintf(text,sizeof(text),"%s %" G_GINT64_FORMAT "m",
+                     call,minutes);
+               cairo_set_font_size(cr,9.);
+               cairo_text_extents_t ext;
+               cairo_text_extents(cr,text,&ext);
+               double left=x+5.,top=y-16.,width=ext.x_advance+8.,height=15.;
+               MapLabelRect bounds={left+v->render_offset_x,top,
+                  left+v->render_offset_x+width,top+height};
+               if(bounds.x0>=2 && bounds.x1<w-2 &&
+                  bounds.y0>=2 && bounds.y1<h-2) {
+                  gboolean clash=FALSE;
+                  for(unsigned j=0;j<shown_labels;j++)
+                     if(bounds.x0<labels[j].x1+4 &&
+                        bounds.x1+4>labels[j].x0 &&
+                        bounds.y0<labels[j].y1+3 &&
+                        bounds.y1+3>labels[j].y0) {clash=TRUE;break;}
+                  if(!clash) {
+                     labels[shown_labels++]=bounds;
+                     map_source(cr,v->palette.land,.86*opacity);
+                     cairo_rectangle(cr,left,top,width,height);
+                     cairo_fill(cr);
+                     map_source(cr,aprs?v->palette.aprs_text:
+                        v->palette.spot_text,opacity);
+                     cairo_move_to(cr,left+4,top+11.);
+                     cairo_show_text(cr,text);
+                  }
                }
             }
          }
