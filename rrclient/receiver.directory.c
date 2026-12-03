@@ -66,6 +66,7 @@ struct directory_job {
 };
 static struct directory_job *job;
 static bool force_openwebrx_next,force_openwebrx_after_kiwi;
+static bool force_spyserver_next,force_spyserver_after_kiwi;
 
 static void changed(void) {
    event_emit("client.receiver-directory.changed", NULL, NULL);
@@ -540,6 +541,23 @@ static char *profile_summary(dict *json,const char *prefix,int *total) {
    return g_string_free(summary,FALSE);
 }
 
+/* SpyServer endpoints are not HTTP streams. Keep their native scheme
+ * intact; only verified listings can populate these unconnectable rows. */
+static bool spyserver_url_valid(const char *url) {
+   if (!url || strlen(url)>512 || !g_str_has_prefix(url,"spyserver://"))
+      return false;
+   GUri *uri=g_uri_parse(url,G_URI_FLAGS_NONE,NULL);
+   if(!uri)return false;
+   const char *host=g_uri_get_host(uri);
+   int port=g_uri_get_port(uri);
+   const char *path=g_uri_get_path(uri);
+   bool ok=host && *host && port>0 && port<=65535 &&
+      !g_uri_get_userinfo(uri) && !g_uri_get_query(uri) &&
+      !g_uri_get_fragment(uri) && (!path || !*path || !strcmp(path,"/"));
+   g_uri_unref(uri);
+   return ok;
+}
+
 static GPtrArray *parse_kiwi(const char *data, size_t length) {
    if (!data || !length || length > DIRECTORY_MAX_BODY || memchr(data, 0, length)) {
       return NULL;
@@ -560,7 +578,8 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
 
    const char *provider=dict_get(json,"provider","kiwi");
    if (integer(json, "schema", -1) != 1 ||
-      (strcmp(provider,"kiwi") && strcmp(provider,"openwebrx")) ||
+      (strcmp(provider,"kiwi") && strcmp(provider,"openwebrx") &&
+       strcmp(provider,"spyserver")) ||
       !strstr(data, "\"receivers\"")) {
       dict_free(json);
 
@@ -581,23 +600,26 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
       char driver_key[128];
       entry_key(driver_key,prefix,"driver");
       const char *driver=dict_get(json,driver_key,provider);
-      if(strcmp(driver,"kiwi") && strcmp(driver,"openwebrx")) {
+      if(strcmp(driver,"kiwi") && strcmp(driver,"openwebrx") &&
+         strcmp(driver,"spyserver")) {
          g_free(r);
          continue;
       }
-      r->driver=!strcmp(driver,"openwebrx")?"openwebrx":"kiwi";
+      r->driver=!strcmp(driver,"openwebrx")?"openwebrx":
+         !strcmp(driver,"spyserver")?"spyserver":"kiwi";
       r->url = entry_field(json, prefix, "url");
-      GUri *uri = http_uri(r->url);
-
-      if (!uri) {
+      if(!strcmp(r->driver,"spyserver")) {
+         if(!spyserver_url_valid(r->url)) {
+            g_free(r->url);g_free(r);continue;
+         }
+      } else {
+         GUri *uri=http_uri(r->url);
+         if(!uri) {g_free(r->url);g_free(r);continue;}
+         g_uri_unref(uri);
+         char *normalized=canonical_url(r->url);
          g_free(r->url);
-         g_free(r);
-         continue;
+         r->url=normalized;
       }
-      g_uri_unref(uri);
-      char *normalized = canonical_url(r->url);
-      g_free(r->url);
-      r->url = normalized;
       r->name = entry_field(json, prefix, "name");
       r->location = entry_field(json, prefix, "loc");
       r->country = entry_field(json, prefix, "country");
@@ -622,6 +644,7 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
          api_type == VAL_LONG || api_type == VAL_ULONG ||
          api_type == VAL_LLONG || api_type == VAL_ULLONG;
       r->ext_api = numeric_api ? CLAMP(entry_integer(json, prefix, "ext_api", -1), -1, INT_MAX) : -1;
+      if(!strcmp(r->driver,"spyserver"))r->ext_api=0; /* No bridge yet. */
       r->offline = entry_flag(json, prefix, "offline");
       r->flagged = entry_flag(json, prefix, "flagged");
       long long low = entry_integer(json, prefix, "bands[0]", -1), high = entry_integer(json, prefix, "bands[1]", -1);
