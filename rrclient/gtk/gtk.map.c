@@ -671,11 +671,43 @@ static void toggled(GtkToggleButton *button,gpointer data) {
 }
 static gboolean scroll_event(GtkWidget *widget,GdkEventScroll *event,gpointer unused) {
    (void)unused;
-   map_view.manual_pan=TRUE;
-   if(event->direction==GDK_SCROLL_UP)map_view.zoom=MIN(16.,map_view.zoom*1.25);
-   else if(event->direction==GDK_SCROLL_DOWN)map_view.zoom=MAX(1.,map_view.zoom/1.25);
-   else return FALSE;
-   gtk_widget_queue_draw(widget);return TRUE;
+   double factor;
+   switch(event->direction) {
+      case GDK_SCROLL_UP:factor=1.25;break;
+      case GDK_SCROLL_DOWN:factor=1./1.25;break;
+      case GDK_SCROLL_SMOOTH: {
+         double dx=0.,dy=0.;
+         if(!gdk_event_get_scroll_deltas((GdkEvent *)event,&dx,&dy) ||
+            !isfinite(dy) || dy==0.)return FALSE;
+         factor=pow(1.25,-dy);
+         break;
+      }
+      default:return FALSE;
+   }
+   MapView *v=&map_view;
+   int w=gtk_widget_get_allocated_width(widget);
+   int h=gtk_widget_get_allocated_height(widget);
+   if(w<=0 || h<=0 || !isfinite(event->x) || !isfinite(event->y))
+      return FALSE;
+   /* Match the deferred station-center transform used in draw(). */
+   if(v->center_pending) {
+      v->pan_x=-v->center_lon/360.*w*v->zoom;
+      v->pan_y=v->center_lat/180.*h*v->zoom;
+      v->center_pending=FALSE;
+   }
+   double old_zoom=v->zoom;
+   double new_zoom=CLAMP(old_zoom*factor,1.,16.);
+   v->manual_pan=TRUE;
+   if(new_zoom==old_zoom)return TRUE;
+   double ratio=new_zoom/old_zoom;
+   /* The geographical coordinate beneath the pointer must project to
+    * exactly the same pixel after scaling, including across the seam. */
+   v->pan_x=event->x-w/2.-(event->x-w/2.-v->pan_x)*ratio;
+   v->pan_y=event->y-h/2.-(event->y-h/2.-v->pan_y)*ratio;
+   v->zoom=new_zoom;
+   v->pan_x=remainder(v->pan_x,w*v->zoom);
+   gtk_widget_queue_draw(widget);
+   return TRUE;
 }
 static gboolean press(GtkWidget *widget,GdkEventButton *event,gpointer unused) {
    (void)widget;(void)unused;
