@@ -8,6 +8,8 @@
 #include <rrclient/audio.h>
 #include <rrclient/ui.h>
 #include <rrclient/audio.engine.h>
+#include <rrbridge/spectrum.row.h>
+#include <librustyaxe/event-bus.h>
 #include <librustyaxe/core.h>
 #include <glib.h>
 #include <errno.h>
@@ -30,12 +32,14 @@ typedef struct {
 typedef struct {
    GPid pid;
    guint timer;
+   int waterfall_fd;
+   gboolean waterfall_ready,waterfall_enabled,waterfall_wanted;
    gchar *directory,*path;
    char serial[128];
    uint32_t center;
    client_slice_t slices[LOCAL_MAX_SLICES];
 } client_sdr_t;
-static client_sdr_t local;
+static client_sdr_t local={.waterfall_fd=-1};
 
 static bool valid_name(const char *name,size_t max) {
    return name && *name && strlen(name)<max &&
@@ -88,7 +92,17 @@ static void stop_worker(void) {
    g_spawn_close_pid(local.pid);
    local.pid=0;
 }
+static void local_waterfall_disconnect(void) {
+   if(local.waterfall_fd>=0) { close(local.waterfall_fd); }
+   local.waterfall_fd=-1;
+   local.waterfall_ready=local.waterfall_enabled=FALSE;
+}
+void rrclient_sdr_local_waterfall_enable(bool enable) {
+   local.waterfall_wanted=enable;
+   if(!enable) { local_waterfall_disconnect(); }
+}
 void rrclient_sdr_local_stop(void) {
+   local_waterfall_disconnect();
    if(local.timer) { g_source_remove(local.timer);local.timer=0; }
    /* Detach every PCM producer before closing the source process. */
    for(unsigned i=0;i<LOCAL_MAX_SLICES;i++) {
@@ -106,6 +120,7 @@ void rrclient_sdr_local_stop(void) {
    }
    local.serial[0]=0;
    local.center=0;
+   event_emit(RRCLIENT_LOCAL_SDR_RF_CHANGED,NULL,NULL);
 }
 bool rrclient_sdr_local_running(void) { return local.pid>0; }
 const char *rrclient_sdr_local_serial(void) { return local.serial; }
@@ -165,6 +180,65 @@ static void slice_poll(client_slice_t *slice) {
       }
    }
 }
+/* Shared hardware-wide waterfall, one extra seqpacket socket per
+ * physical USB owner, never one FFT/socket per independent demodulator. */
+static void local_waterfall_poll(void) {
+   if(local.pid<=0 || !local.waterfall_wanted || !local.path) {
+      local_waterfall_disconnect();
+      return;
+   }
+   if(local.waterfall_fd<0) {
+      struct sockaddr_un addr={.sun_family=AF_UNIX};
+      if(strlen(local.path)>=sizeof(addr.sun_path)) { return; }
+      g_strlcpy(addr.sun_path,local.path,sizeof(addr.sun_path));
+      int fd=socket(AF_UNIX,SOCK_SEQPACKET|SOCK_NONBLOCK|SOCK_CLOEXEC,0);
+      if(fd<0) { return; }
+      if(connect(fd,(struct sockaddr *)&addr,sizeof(addr))<0) {
+         close(fd);
+         return;
+      }
+      local.waterfall_fd=fd;
+   }
+   for(unsigned i=0;i<16;i++) {
+      uint8_t record[1+sizeof(rr_bridge_spectrum_row)];
+      ssize_t n=recv(local.waterfall_fd,record,sizeof(record),MSG_DONTWAIT|MSG_TRUNC);
+      if(n<0 && (errno==EINTR || errno==EAGAIN || errno==EWOULDBLOCK)) { break; }
+      if(n<=0 || (size_t)n>sizeof(record)) {
+         local_waterfall_disconnect();
+         break;
+      }
+      if(record[0]=='R') {
+         if(n>=7 && !memcmp(record,"R READY",7)) {
+            local.waterfall_ready=TRUE;
+            const char *cmd="WATERFALL ON";
+            if(send(local.waterfall_fd,cmd,strlen(cmd),MSG_DONTWAIT|MSG_NOSIGNAL)
+               !=(ssize_t)strlen(cmd)) {
+               local_waterfall_disconnect();
+               break;
+            }
+         } else if(n>=4 && !memcmp(record,"R OK",4)) {
+            local.waterfall_enabled=TRUE;
+         } else {
+            local_waterfall_disconnect();
+            break;
+         }
+      } else if(record[0]=='W' && local.waterfall_enabled &&
+                n==(ssize_t)sizeof(record)) {
+         rr_bridge_spectrum_row row;
+         memcpy(&row,record+1,sizeof(row));
+         if(rr_bridge_spectrum_valid(&row)) {
+            rr_event_message_t event={
+               .name=RRCLIENT_LOCAL_SDR_RF_ROW,
+               .payload=&row,.length=sizeof(row)
+            };
+            event_emit_message(&event);
+         }
+      } else {
+         local_waterfall_disconnect();
+         break;
+      }
+   }
+}
 static gboolean local_poll(gpointer unused) {
    (void)unused;
    if(local.pid<=0) { local.timer=0;return G_SOURCE_REMOVE; }
@@ -182,6 +256,7 @@ static gboolean local_poll(gpointer unused) {
       if(slice->fd<0) { slice_connect(slice); }
       slice_poll(slice);
    }
+   local_waterfall_poll();
    return G_SOURCE_CONTINUE;
 }
 bool rrclient_sdr_local_start(const char *serial,uint32_t center_hz) {
@@ -223,7 +298,9 @@ bool rrclient_sdr_local_start(const char *serial,uint32_t center_hz) {
    }
    g_strlcpy(local.serial,serial,sizeof(local.serial));
    local.center=center_hz;
+   local.waterfall_fd=-1;
    local.timer=g_timeout_add(10,local_poll,NULL);
+   event_emit(RRCLIENT_LOCAL_SDR_RF_CHANGED,NULL,NULL);
    Log(LOG_INFO,"sdr.local","Local rrsdr pid=%ld opened serial %s center %u Hz",
        (long)local.pid,local.serial,local.center);
    return true;
