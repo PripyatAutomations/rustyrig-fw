@@ -22,6 +22,9 @@ int main(int argc,char **argv) {
    assert(!rr_map_grid_bounds("ZZ99",&a));
    assert(!rr_map_grid_bounds("FN3",&a));
    assert(!rr_map_grid_bounds("FN31p!",&a));
+   rr_map_grid_place_t named={0};
+   assert(!rr_map_grid_place_lookup("INVALID",&named));
+   assert(!named.country[0] && !named.region[0] && !named.place[0]);
    assert(rr_map_message_is_cq("CQ K1ABC FN31"));
    assert(rr_map_message_is_cq("cq dx K1ABC FN31"));
    assert(!rr_map_message_is_cq("K1ABC W1XYZ FN31"));
