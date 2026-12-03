@@ -368,7 +368,10 @@ gboolean rr_recording_encoder_close(rr_recording_encoder *e) {
 }
 
 struct rr_recording_decoder {
-   gboolean flac;
+   gboolean flac, wav;
+   FILE *wav_file;
+   long wav_offset;
+   guint64 wav_bytes;
    OggVorbis_File ogg;
    gboolean ogg_ok;
    FLAC__StreamDecoder *fd;
@@ -441,13 +444,76 @@ static void flac_error_cb(const FLAC__StreamDecoder *fd, FLAC__StreamDecoderErro
    ((rr_recording_decoder *) userdata)->error = TRUE;
 }
 
+/* RIFF PCM16 reader for 16/48 kHz test WAVs, without new dependencies. */
+static guint16 wav_u16(const unsigned char *p) {
+   return (guint16)((unsigned)p[0]|((unsigned)p[1]<<8));
+}
+static guint32 wav_u32(const unsigned char *p) {
+   return (guint32)p[0]|((guint32)p[1]<<8)|
+      ((guint32)p[2]<<16)|((guint32)p[3]<<24);
+}
+static gboolean wav_open(rr_recording_decoder *d,const char *path) {
+   d->wav_file=g_fopen(path,"rb");
+   if(!d->wav_file)return FALSE;
+   unsigned char header[12];
+   if(fread(header,1,12,d->wav_file)!=12 ||
+      memcmp(header,"RIFF",4) || memcmp(header+8,"WAVE",4))
+      return FALSE;
+   gboolean fmt=FALSE,data=FALSE;
+   guint16 format=0,channels=0,bits=0;
+   guint32 rate=0;
+   guint64 remaining=wav_u32(header+4);
+   if(remaining<4)return FALSE;
+   remaining-=4;
+   while(remaining>=8) {
+      unsigned char chunk[8];
+      if(fread(chunk,1,8,d->wav_file)!=8)return FALSE;
+      remaining-=8;
+      guint32 size=wav_u32(chunk+4);
+      guint64 padded=(guint64)size+(size&1u);
+      if(padded>remaining || padded>LONG_MAX)return FALSE;
+      if(!memcmp(chunk,"fmt ",4)) {
+         if(size<16 || size>4096)return FALSE;
+         unsigned char bytes[16];
+         if(fread(bytes,1,16,d->wav_file)!=16)return FALSE;
+         format=wav_u16(bytes);
+         channels=wav_u16(bytes+2);
+         rate=wav_u32(bytes+4);
+         bits=wav_u16(bytes+14);
+         if(fseek(d->wav_file,(long)(padded-16),SEEK_CUR))return FALSE;
+         fmt=TRUE;
+      } else {
+         if(!memcmp(chunk,"data",4) && !data) {
+            d->wav_offset=ftell(d->wav_file);
+            d->wav_bytes=size;
+            data=TRUE;
+         }
+         if(fseek(d->wav_file,(long)padded,SEEK_CUR))return FALSE;
+      }
+      remaining-=padded;
+   }
+   if(!fmt || !data || format!=1 || (channels!=1 && channels!=2) ||
+      bits!=16 || rate<8000 || rate>192000 || d->wav_offset<0 ||
+      d->wav_bytes%((guint64)channels*2u))return FALSE;
+   d->sample_rate=rate;
+   d->channels=channels;
+   d->total=d->wav_bytes/((guint64)channels*2u);
+   d->wav=TRUE;
+   return fseek(d->wav_file,d->wav_offset,SEEK_SET)==0;
+}
+
 rr_recording_decoder *rr_recording_decoder_open(const char *path) {
    if (!path) {
       return NULL;
    }
    rr_recording_decoder *d = g_new0(rr_recording_decoder, 1);
 
-   if (g_str_has_suffix(path, ".flac")) {
+   if(g_str_has_suffix(path,".wav") || g_str_has_suffix(path,".WAV")) {
+      if(!wav_open(d,path)) {
+         rr_recording_decoder_close(d);
+         return NULL;
+      }
+   } else if (g_str_has_suffix(path, ".flac")) {
       d->flac = TRUE;
       d->fd = FLAC__stream_decoder_new();
 
@@ -502,7 +568,27 @@ static gboolean decoder_next(rr_recording_decoder *d, gint16 stereo[2]) {
    if (d->chunk_pos == d->chunk_len) {
       d->chunk_pos = d->chunk_len = 0;
 
-      if (d->flac) {
+      if(d->wav) {
+         guint64 left=d->total-d->source_pos;
+         size_t wanted=(size_t)MIN(left,(guint64)READ_BLOCK);
+         if(wanted) {
+            unsigned char bytes[READ_BLOCK*4];
+            size_t actual=fread(bytes,d->channels*2u,wanted,d->wav_file);
+            if(actual<wanted && ferror(d->wav_file))d->error=TRUE;
+            if(actual>d->chunk_capacity) {
+               d->chunk=g_realloc_n(d->chunk,actual,sizeof(gint16)*2);
+               d->chunk_capacity=actual;
+            }
+            for(size_t i=0;i<actual;i++) {
+               gint16 l=(gint16)wav_u16(bytes+i*d->channels*2u);
+               gint16 r=d->channels==2?
+                  (gint16)wav_u16(bytes+i*4+2):l;
+               d->chunk[i*2]=l;
+               d->chunk[i*2+1]=r;
+            }
+            d->chunk_len=actual;
+         }
+      } else if (d->flac) {
          while (!d->chunk_len && !d->error && FLAC__stream_decoder_get_state(d->fd) != FLAC__STREAM_DECODER_END_OF_STREAM) {
             if (!FLAC__stream_decoder_process_single(d->fd)) {
                d->error = TRUE;
@@ -557,6 +643,13 @@ gboolean rr_recording_decoder_seek(rr_recording_decoder *d, double seconds) {
    d->fractional = sample - floor(sample);
    d->source_pos = frame;
 
+   if(d->wav) {
+      if(frame>LONG_MAX/(d->channels*2u) ||
+         d->wav_offset>LONG_MAX-(long)(frame*d->channels*2u))
+         return FALSE;
+      return fseek(d->wav_file,
+         d->wav_offset+(long)(frame*d->channels*2u),SEEK_SET)==0;
+   }
    if (d->flac) {
       if (frame >= d->total && d->total) {
          return TRUE;
@@ -642,6 +735,7 @@ void rr_recording_decoder_close(rr_recording_decoder *d) {
    if (d->ogg_ok) {
       ov_clear(&d->ogg);
    }
+   if(d->wav_file)fclose(d->wav_file);
    g_free(d->chunk);
    g_free(d);
 }
