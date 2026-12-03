@@ -270,30 +270,38 @@ The diagrams are architectural illustrations, not screenshots or measured RF
 data. Compilation and hardware tests are required before production use.
 
 
-## Hardware-wide waterfall (in progress)
+## Physical-device waterfall (in progress)
 
-The physical `rrsdr` owner generates a single FFT over the **entire 2.4 MS/s
-hardware capture**, not over a virtual DDC slice. Every connected slice can
-opt into the same FFT by sending `WATERFALL ON` on its seqpacket socket, or
-stop receiving rows with `WATERFALL OFF`. This does not change hardware
-tuning, audio demodulation, or another slice's VFO.
+A physical receiver exposes one `sdr#.waterfall` source, **not** a separate
+spectrum stream for every `sdr#.sliceN`. The existing Kiwi/rrbridge generic
+spectrum row and `rf01` network codec are authoritative; RTL-SDR is a
+different provider for the same waterfall transport, subscription system, and
+RF spectrum widget.
 
-A waterfall record is `W` followed by the little-endian 32-bit **hardware
-center frequency**, little-endian 32-bit **sample rate**, little-endian
-16-bit **number of bins**, then that many 8-bit log-power bins in ascending
-frequency order after FFT shift. Initial format: 1,024 bins at up to 10 Hz;
-0–255 covers approximately -120 to 0 dBFS. The client must treat the center
-as the *hardware* center, never as the subscribed virtual slice's tuning.
+The `rrsdr` owner computes one 1024-bin FFT over the full hardware 2.4MS/s
+capture and normalizes it to `rr_bridge_spectrum_row`, with actual physical
+RF low/high bounds. Its local `W` seqpacket record contains that established
+host-local row structure. `WATERFALL ON` assigns a single dedicated waterfall
+subscriber socket slot for the hardware owner; a second request returns
+`R BUSY` instead of duplicating rows across virtual slice sockets.
+`WATERFALL OFF` releases that subscription. PCM and tuning continue on each
+slice's independent socket.
 
-**Pan design:** viewport pan and zoom change only the display's frequency
-window. They must not retune the receiver. When panning reaches the physical
-capture edge, show the limit. A separate **Move hardware center** action
-requires hardware-level permission and coordination with all active slices:
-never silently move the shared tuner because one listener dragged a
-waterfall. The slice's VFO may tune independently within the valid IQ band.
+Server-side integration must hold **one** waterfall subscription per physical
+USB owner, and publish that once through its room-authorized WATERFALL media
+channel. Multiple client views of that physical SDR share the same upstream
+source. The server should use existing `rr_rf_wire_pack()` and
+`ws_media_broadcast_subscribed()` and the client should reuse the generic
+remote RF decoder/renderer, not introduce an RTL-specific rendering protocol.
+Use a single device-oriented subscription even when the same user holds two
+or more virtual audio slices.
 
-The worker-side FFT and opt-in local IPC record are implemented. rrprotocol
-transport, room subscription gating, and RF spectrum rendering remain TODO;
-a local `W` record must not be advertised as a working remote waterfall.
-Run `sh rrsdr/tests/test_waterfall.sh` for the synthetic FFT/bin test when
-FFTW3 development files are installed.
+Viewport pan/zoom crops the received hardware spectrum and never retunes the
+physical receiver. A separate privileged **Move hardware center** operation
+may be added later with coordination among all active slices. Virtual
+slice tuning remains independent within captured hardware bandwidth.
+
+**Status:** worker FFT and one-subscriber IPC are committed. Server-side
+waterfall media provisioning/fanout, subscription demand, client/GUI integration,
+and live hardware validation are unfinished. Run
+`sh rrsdr/tests/test_waterfall.sh` for the synthetic bin-alignment test.
