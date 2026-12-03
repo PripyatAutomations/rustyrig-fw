@@ -1,0 +1,26 @@
+name: Offline map / APRS positions
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'rrclient/map.store.c'
+      - 'inc/rrclient/map.store.h'
+      - 'rrclient/tests/map_store.c'
+      - 'rrclient/tests/test_map_store.sh'
+      - '.github/workflows/map-aprs-smoke.yml'
+  pull_request:
+    paths:
+      - 'rrclient/map.store.c'
+      - 'inc/rrclient/map.store.h'
+      - 'rrclient/tests/map_store.c'
+      - 'rrclient/tests/test_map_store.sh'
+      - '.github/workflows/map-aprs-smoke.yml'
+jobs:
+  map-store:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install map store test dependencies
+        run: sudo apt-get update && sudo apt-get install -y libglib2.0-dev libsqlite3-dev
+      - name: Test precise APRS and approximate Maidenhead positioning
+        run: CFLAGS='-O2 -Wall -Wextra -Werror' bash rrclient/tests/test_map_store.sh
