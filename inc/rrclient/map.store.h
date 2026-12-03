@@ -69,4 +69,10 @@ bool rr_map_log_all_decodes(rr_map_store_t *store);
 bool rr_map_set_log_all_decodes(rr_map_store_t *store, bool enabled);
 bool rr_map_decode_add(rr_map_store_t *store,const char *source,
    const char *engine,uint64_t frequency_hz,const char *message,int64_t timestamp);
+/* Small, bounded recent-decode feed; always records successful decoded text,
+ * whether geographically located or not. Independent of raw logging opt-in.
+ * snr is NULL when the decoder has not measured actual SNR. */
+bool rr_map_observation_add(rr_map_store_t *store,const char *source,
+   const char *engine,uint64_t frequency_hz,const char *message,
+   int64_t timestamp,bool located,const double *snr);
 #endif
