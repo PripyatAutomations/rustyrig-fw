@@ -2,6 +2,7 @@
 /* Offline plate-carree world map. Geometry comes from optional Natural Earth
  * SpatiaLite packages; the geographic graticule works without map data. */
 #include "gtk.map.h"
+#include <gio/gio.h>
 #include <rrclient/map.store.h>
 #include <rrclient/local.modem.h>
 #include <rrclient/database.h>
@@ -761,57 +762,81 @@ static void station_edit_clicked(GtkButton *button,gpointer unused) {
    (void)button;(void)unused;
    station_setup_dialog(FALSE);
 }
+/* Resolution order: explicit test/operator override, per-user install,
+ * machine-wide install. A broken higher-priority file must not mask a valid
+ * shared dataset. Each SQLite handle owns its path independently. */
+static gboolean open_dataset_file(MapView *v,unsigned i,const char *path) {
+   if(!g_file_test(path,G_FILE_TEST_IS_REGULAR))return FALSE;
+   sqlite3 *db=NULL;
+   if(sqlite3_open_v2(path,&db,SQLITE_OPEN_READONLY,NULL)!=SQLITE_OK) {
+      g_snprintf(v->dataset_issue[i],sizeof(v->dataset_issue[i]),
+         "%um map cannot be opened: %s",i?50u:110u,path);
+      if(db)sqlite3_close(db);
+      return FALSE;
+   }
+   sqlite3_enable_load_extension(db,1);
+   char *error=NULL;
+   int rc=sqlite3_load_extension(db,"mod_spatialite",NULL,&error);
+   sqlite3_enable_load_extension(db,0);
+   if(rc!=SQLITE_OK) {
+      g_snprintf(v->dataset_issue[i],sizeof(v->dataset_issue[i]),
+         "%um map exists, but SpatiaLite could not load: %.140s",
+         i?50u:110u,error?error:sqlite3_errmsg(db));
+      sqlite3_free(error);
+      sqlite3_close(db);
+      return FALSE;
+   }
+   sqlite3_free(error);
+   const char *layers[]={"land","countries","places"};
+   for(unsigned j=0;j<G_N_ELEMENTS(layers);j++) {
+      char sql[160];
+      g_snprintf(sql,sizeof(sql),"SELECT AsBinary(geometry) FROM ne%u_%s LIMIT 1",
+         i?50u:110u,layers[j]);
+      sqlite3_stmt *q=NULL;
+      rc=sqlite3_prepare_v2(db,sql,-1,&q,NULL);
+      if(rc==SQLITE_OK)rc=sqlite3_step(q);
+      if(rc!=SQLITE_ROW || !q || sqlite3_column_bytes(q,0)<=0) {
+         g_snprintf(v->dataset_issue[i],sizeof(v->dataset_issue[i]),
+            "%um map has a missing/empty %s layer: %.130s",
+            i?50u:110u,layers[j],rc==SQLITE_ROW?
+            "invalid geometry":sqlite3_errmsg(db));
+         sqlite3_finalize(q);
+         sqlite3_close(db);
+         return FALSE;
+      }
+      sqlite3_finalize(q);
+   }
+   v->data[i]=db;
+   v->dataset_issue[i][0]=0;
+   return TRUE;
+}
 static void open_dataset(MapView *v,unsigned i) {
    v->dataset_issue[i][0]=0;
-   const char *dir=g_getenv("RR_MAPDATA_DIR");
-   if(!dir || !*dir)dir="/usr/share/rustyrig/maps";
-   gchar *path=g_strdup_printf("%s/%um.sqlite3",dir,i?50u:110u);
-   if(sqlite3_open_v2(path,&v->data[i],SQLITE_OPEN_READONLY,NULL)!=SQLITE_OK) {
-      g_snprintf(v->dataset_issue[i],sizeof(v->dataset_issue[i]),
-         "%um Natural Earth map data not installed: %s",i?50u:110u,path);
-      if(v->data[i])sqlite3_close(v->data[i]);
-      v->data[i]=NULL;
-   } else {
-      sqlite3_enable_load_extension(v->data[i],1);
-      char *error=NULL;
-      int rc=sqlite3_load_extension(v->data[i],"mod_spatialite",NULL,&error);
-      sqlite3_enable_load_extension(v->data[i],0);
-      if(rc!=SQLITE_OK) {
-         g_snprintf(v->dataset_issue[i],sizeof(v->dataset_issue[i]),
-            "%um map data exists but SpatiaLite could not load (%s)",
-            i?50u:110u,error?error:sqlite3_errmsg(v->data[i]));
-         sqlite3_close(v->data[i]);v->data[i]=NULL;
+   if(v->data[i]){sqlite3_close(v->data[i]);v->data[i]=NULL;}
+   const char *override=g_getenv("RR_MAPDATA_DIR");
+   char *user_dir=g_build_filename(g_get_user_data_dir(),"rustyrig","maps",NULL);
+   const char *locations[]={override,user_dir,"/usr/share/rustyrig/maps"};
+   gboolean found=FALSE;
+   for(unsigned j=0;j<G_N_ELEMENTS(locations);j++) {
+      if(!locations[j] || !*locations[j])continue;
+      char *path=g_strdup_printf("%s/%um.sqlite3",locations[j],i?50u:110u);
+      if(g_file_test(path,G_FILE_TEST_IS_REGULAR))found=TRUE;
+      if(open_dataset_file(v,i,path)) {
+         g_message("map: using %um Natural Earth database: %s",i?50u:110u,path);
+         g_free(path);
+         break;
       }
-      sqlite3_free(error);
-      if(v->data[i]) {
-         /* Catch partial/stale imports: opening the database and loading the
-          * extension do not prove that there is any drawable geography. */
-         const char *layers[]={"land","countries","places"};
-         for(unsigned j=0;j<G_N_ELEMENTS(layers);j++) {
-            char sql[160];
-            g_snprintf(sql,sizeof(sql),
-               "SELECT AsBinary(geometry) FROM ne%u_%s LIMIT 1",
-               i?50u:110u,layers[j]);
-            sqlite3_stmt *q=NULL;
-            int rc=sqlite3_prepare_v2(v->data[i],sql,-1,&q,NULL);
-            if(rc==SQLITE_OK)rc=sqlite3_step(q);
-            if(rc!=SQLITE_ROW || (q && sqlite3_column_bytes(q,0)<=0)) {
-               g_snprintf(v->dataset_issue[i],sizeof(v->dataset_issue[i]),
-                  "%um map import missing/unreadable layer %s: %s",
-                  i?50u:110u,layers[j],
-                  rc==SQLITE_ROW?"empty or invalid geometry":
-                  sqlite3_errmsg(v->data[i]));
-               sqlite3_finalize(q);
-               sqlite3_close(v->data[i]);v->data[i]=NULL;
-               break;
-            }
-            sqlite3_finalize(q);
-         }
-      }
+      g_free(path);
    }
-   if(v->dataset_issue[i][0])
-      g_message("map: %s",v->dataset_issue[i]);
-   g_free(path);
+   if(!v->data[i]) {
+      if(!v->dataset_issue[i][0])
+         g_snprintf(v->dataset_issue[i],sizeof(v->dataset_issue[i]),
+            "%um Natural Earth map not installed (checked user and system maps)",
+            i?50u:110u);
+      g_message("map: %s%s",v->dataset_issue[i],found?
+         "; try Repair maps":"; use Install maps");
+   }
+   g_free(user_dir);
 }
 static void map_dataset_status_refresh(MapView *v) {
    if(!v->dataset_notice || !v->dataset_label)return;
