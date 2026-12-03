@@ -20,6 +20,8 @@ static GtkWidget *decode_notebook;
 /* Decoded messages are not serial bytes. Keep this event-driven view separate from VTE so a noisy worker cannot overwrite or reflow an interactive PTY. */
 typedef struct {
    GtkWidget *page, *list, *scroll, *compose, *send, *tx_status, *tx_box, *sstv_status;
+   GtkWidget *sstv_level,*sstv_level_text,*sstv_progress;
+   gboolean sstv_failed;
    unsigned rows;
    gboolean follow;
    guint follow_idle;
@@ -139,12 +141,29 @@ static decode_tab_t *decode_tab_for(const rr_local_modem_decode_t *d) {
    gtk_container_add(GTK_CONTAINER(tab->scroll), tab->list);
    gtk_box_pack_start(GTK_BOX(tab->page), tab->scroll, TRUE, TRUE, 0);
    if(!g_ascii_strcasecmp(d->engine,"sstv")) {
-      /* The current worker emits pixels only once the full image decodes. */
-      tab->sstv_status=gtk_label_new(
-         "Listening for SSTV VIS header. Images appear after the full frame is received.");
+      GtkWidget *meters=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
+      GtkWidget *level_label=gtk_label_new("RX level");
+      tab->sstv_level=gtk_level_bar_new_for_interval(-60.,0.);
+      gtk_widget_set_size_request(tab->sstv_level,115,12);
+      gtk_level_bar_set_value(GTK_LEVEL_BAR(tab->sstv_level),-60.);
+      tab->sstv_level_text=gtk_label_new("Waiting for 16 kHz PCM");
+      gtk_label_set_xalign(GTK_LABEL(tab->sstv_level_text),0.);
+      gtk_widget_set_tooltip_text(tab->sstv_level,
+         "Input RMS in dBFS. Aim for a clean signal below clipping; "
+         "SSTV decoding also needs correctly tuned audio and VIS sync.");
+      gtk_box_pack_start(GTK_BOX(meters),level_label,FALSE,FALSE,0);
+      gtk_box_pack_start(GTK_BOX(meters),tab->sstv_level,FALSE,FALSE,0);
+      gtk_box_pack_start(GTK_BOX(meters),tab->sstv_level_text,TRUE,TRUE,0);
+      gtk_box_pack_start(GTK_BOX(tab->page),meters,FALSE,FALSE,3);
+      tab->sstv_status=gtk_label_new("Searching for SSTV VIS header…");
       gtk_label_set_xalign(GTK_LABEL(tab->sstv_status),0.);
       gtk_label_set_line_wrap(GTK_LABEL(tab->sstv_status),TRUE);
-      gtk_box_pack_start(GTK_BOX(tab->page),tab->sstv_status,FALSE,FALSE,4);
+      gtk_box_pack_start(GTK_BOX(tab->page),tab->sstv_status,FALSE,FALSE,2);
+      tab->sstv_progress=gtk_progress_bar_new();
+      gtk_progress_bar_set_show_text(GTK_PROGRESS_BAR(tab->sstv_progress),TRUE);
+      gtk_progress_bar_set_text(GTK_PROGRESS_BAR(tab->sstv_progress),
+         "Waiting for VIS sync");
+      gtk_box_pack_start(GTK_BOX(tab->page),tab->sstv_progress,FALSE,FALSE,3);
    }
    /* A modem's advertised TX-enabled state controls the composer, not
     * the decoder engine name. This leaves room for other text-capable TX
@@ -524,9 +543,18 @@ static void decode_sstv_begin(decode_tab_t *tab,const char *payload) {
    tab->sstv_id=id;
    tab->sstv_width=width;
    tab->sstv_height=height;
-   if(tab->sstv_status)
-      gtk_label_set_text(GTK_LABEL(tab->sstv_status),
-         "SSTV image received; rendering RGB scanlines.");
+   tab->sstv_failed=FALSE;
+   if(tab->sstv_status) {
+      char message[96];
+      g_snprintf(message,sizeof(message),
+         "Receiving SSTV %s (VIS %u), %u × %u",mode,vis,width,height);
+      gtk_label_set_text(GTK_LABEL(tab->sstv_status),message);
+   }
+   if(tab->sstv_progress) {
+      gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(tab->sstv_progress),0.);
+      gtk_progress_bar_set_text(GTK_PROGRESS_BAR(tab->sstv_progress),
+         "VIS synchronized — 0%");
+   }
 }
 static void decode_sstv_line(decode_tab_t *tab,const char *payload) {
    if(!tab || !tab->sstv_pix || !tab->sstv_image)return;
@@ -597,6 +625,53 @@ static void decode_received(const rr_event_message_t *message, void *unused) {
       }
    }
    if (!g_ascii_strcasecmp(d->engine,"sstv")) {
+      if(g_str_has_prefix(d->line,"SSTV_LEVEL ")) {
+         double rms=-120.,peak=-120.,clips=0.;
+         int used=0;
+         if(sscanf(d->line+11,"%lf %lf %lf %n",
+            &rms,&peak,&clips,&used)==3 &&
+            !d->line[11+used] && isfinite(rms) && isfinite(peak) &&
+            isfinite(clips)) {
+            if(tab->sstv_level)
+               gtk_level_bar_set_value(GTK_LEVEL_BAR(tab->sstv_level),
+                  CLAMP(rms,-60.,0.));
+            if(tab->sstv_level_text) {
+               const char *quality=clips>=.1?"CLIPPING":
+                  peak>-3.?"Hot":rms<-42.?"Very quiet":
+                  rms<-32.?"Quiet":"Signal present";
+               char label[128];
+               g_snprintf(label,sizeof(label),
+                  "RMS %.0f dBFS / peak %.0f dBFS — %s",
+                  rms,peak,quality);
+               gtk_label_set_text(GTK_LABEL(tab->sstv_level_text),label);
+            }
+         }
+         return;
+      }
+      if(g_str_has_prefix(d->line,"SSTV_PROGRESS ")) {
+         unsigned long id=0;
+         unsigned rows=0,height=0;
+         int used=0;
+         if(sscanf(d->line+14,"%lu %u %u %n",&id,&rows,&height,
+            &used)==3 && !d->line[14+used] &&
+            id==tab->sstv_id && height==tab->sstv_height && height>0 &&
+            rows<=height && tab->sstv_progress) {
+            unsigned percent=(unsigned)((uint64_t)rows*100/height);
+            char label[96];
+            g_snprintf(label,sizeof(label),"%u / %u lines (%u%%)",
+               rows,height,percent);
+            gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(tab->sstv_progress),
+               (double)rows/height);
+            gtk_progress_bar_set_text(GTK_PROGRESS_BAR(tab->sstv_progress),label);
+         }
+         return;
+      }
+      if(g_str_has_prefix(d->line,"SSTV_ERROR ")) {
+         tab->sstv_failed=TRUE;
+         if(tab->sstv_status)
+            gtk_label_set_text(GTK_LABEL(tab->sstv_status),d->line+11);
+         return;
+      }
       if(g_str_has_prefix(d->line,"SSTV_BEGIN ")) {
          decode_sstv_begin(tab,d->line+11);
          return;
@@ -608,7 +683,7 @@ static void decode_received(const rr_event_message_t *message, void *unused) {
       if(g_str_has_prefix(d->line,"SSTV_END ")) {
          tab->sstv_image=NULL;
          g_clear_object(&tab->sstv_pix);
-         if(tab->sstv_status)
+         if(tab->sstv_status && !tab->sstv_failed)
             gtk_label_set_text(GTK_LABEL(tab->sstv_status),
                "SSTV image complete. Listening for the next VIS header.");
          return;
