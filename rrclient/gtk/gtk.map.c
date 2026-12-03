@@ -820,7 +820,7 @@ static void map_dataset_status_refresh(MapView *v) {
       return;
    }
    char *message=g_strdup_printf(
-      "%s\\n%s\\n%s",
+      "%s\n%s\n%s",
       !v->data[0]&&!v->data[1]?
          "No offline basemap: only the Maidenhead grid and decoder spots are available.":
          "Partial offline map: one optional Natural Earth scale is unavailable.",
@@ -850,12 +850,12 @@ static void map_dataset_help(GtkButton *button,gpointer unused) {
    GtkWidget *body=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    GtkWidget *instructions=gtk_label_new(
       "Natural Earth map data is optional and downloaded by the administrator, "
-      "not by rrclient. Run ONE of these in a terminal:\\n\\n"
-      "sudo dpkg-reconfigure rustyrig-common\\n\\n"
-      "Or install both scales directly:\\n"
-      "sudo /usr/lib/rustyrig/mapdata-fetch 110 50\\n\\n"
-      "If a dataset is incomplete, repair it with:\\n"
-      "sudo /usr/lib/rustyrig/mapdata-fetch --force 110 50\\n\\n"
+      "not by rrclient. Run ONE of these in a terminal:\n\n"
+      "sudo dpkg-reconfigure rustyrig-common\n\n"
+      "Or install both scales directly:\n"
+      "sudo /usr/lib/rustyrig/mapdata-fetch 110 50\n\n"
+      "If a dataset is incomplete, repair it with:\n"
+      "sudo /usr/lib/rustyrig/mapdata-fetch --force 110 50\n\n"
       "If SpatiaLite is missing, install libsqlite3-mod-spatialite. "
       "Then click Recheck map data here; restarting RustyRig is unnecessary.");
    gtk_label_set_line_wrap(GTK_LABEL(instructions),TRUE);
