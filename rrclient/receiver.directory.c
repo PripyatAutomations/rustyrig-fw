@@ -854,6 +854,9 @@ static void open_preferences(void) {
 /* Per-provider refresh state. Keeping this separate from directory_cache
  * prevents an OpenWebRX check from resetting the independent Kiwi deadline.
  * Persist the attempt BEFORE starting HTTP, including on failures/restarts. */
+static char *spyserver_directory_url(void) {
+   return rr_directory_source_url("spyserver","");
+}
 static char *openwebrx_directory_url(void) {
    const char *url=g_getenv("RRCLIENT_OPENWEBRX_DIRECTORY_URL");
    return url && *url ? g_strdup(url) :
@@ -2007,6 +2010,13 @@ static gpointer fetch(gpointer user) {
    }
 
    if (j->result == CURLE_OK && j->status == 200) {
+      if(!strcmp(j->provider,"spyserver")) {
+         GString *normalized=spyserver_normalize(j->body->str);
+         if(normalized) {
+            g_string_free(j->body,TRUE);
+            j->body=normalized;
+         }
+      }
       if(receiverbook_test_url(j->url) && !strcmp(j->provider,"openwebrx")) {
          GString *normalized=receiverbook_normalize(j->body->str);
          if(normalized) {
@@ -2052,25 +2062,26 @@ static gboolean finish(gpointer unused) {
    }
    /* The OpenWebRX provider has a wholly separate cache and deadline. A
     * malformed/failed response cannot modify Kiwi rows or mark stale SDRs. */
-   if(job->provider && !strcmp(job->provider,"openwebrx")) {
+   if(job->provider && (!strcmp(job->provider,"openwebrx") ||
+      !strcmp(job->provider,"spyserver"))) {
       GPtrArray *incoming=job->parsed;
       job->parsed=NULL;
       if(incoming) {
          g_ptr_array_free(receivers,TRUE);
          receivers=incoming;
-         merge_records("openwebrx");
+         merge_records(job->provider);
          restore_states();
-         provider_record_success("openwebrx",job->url,
+         provider_record_success(job->provider,job->url,
                                  job->body->str,job->body->len);
          last_fetch_error[0]=0;
          g_snprintf(status_text,sizeof(status_text),
-            "OpenWebRX directory updated; %u cached receivers across providers.",
-            receivers->len);
+            "%s directory updated; %u cached receivers across providers.",
+            job->provider,receivers->len);
       } else {
          g_snprintf(last_fetch_error,sizeof(last_fetch_error),
-            "OpenWebRX directory fetch/validation failed (HTTP %ld)",job->status);
+            "%s directory fetch/validation failed (HTTP %ld)",job->provider,job->status);
          g_snprintf(status_text,sizeof(status_text),
-            "OpenWebRX refresh failed; retaining %u cached SDRs.",receivers->len);
+            "%s refresh failed; retaining %u cached SDRs.",job->provider,receivers->len);
       }
       job_free();
       completion_source=0;
@@ -2133,6 +2144,10 @@ static gboolean finish(gpointer unused) {
       force_openwebrx_after_kiwi=false;
       force_openwebrx_next=true;
       receiver_directory_refresh_force(true);
+   } else if(force_spyserver_after_kiwi) {
+      force_spyserver_after_kiwi=false;
+      force_spyserver_next=true;
+      receiver_directory_refresh_force(true);
    }
    return G_SOURCE_REMOVE;
 }
@@ -2147,12 +2162,17 @@ bool receiver_directory_refresh_force(bool force) {
 
    g_autofree char *kiwi_url=kiwi_directory_url();
    g_autofree char *open_url=openwebrx_directory_url();
+   g_autofree char *spy_url=spyserver_directory_url();
    bool kiwi_enabled=kiwi_url && *kiwi_url && directory_url_allowed(kiwi_url);
    bool open_enabled=open_url && *open_url && directory_url_allowed(open_url);
+   bool spy_enabled=spy_url && *spy_url && directory_url_allowed(spy_url) &&
+      !g_strcmp0(rr_directory_source_detect(spy_url,NULL),"spyserver");
    time_t current=time(NULL);
    bool kiwi_due=kiwi_enabled && current>=next_request;
    bool open_due=open_enabled &&
       current>=provider_next_request("openwebrx",open_url);
+   bool spy_due=spy_enabled &&
+      current>=provider_next_request("spyserver",spy_url);
    /* A Receiverbook test must never exceed one request per 24 hours,
     * including repeated Force Refresh clicks. */
    if(receiverbook_test_url(open_url) && !open_due) {
@@ -2162,22 +2182,29 @@ bool receiver_directory_refresh_force(bool force) {
       (!kiwi_due && open_due && !force);
    force_openwebrx_next=false;
    bool open_provider=open_enabled && (open_requested || !kiwi_enabled);
-   const char *url=open_provider?open_url:kiwi_url;
-   if(!kiwi_enabled && !open_enabled) {
+   bool spy_requested=force_spyserver_next ||
+      (!kiwi_due && !open_due && spy_due && !force);
+   force_spyserver_next=false;
+   bool spy_provider=spy_enabled && (spy_requested ||
+      (!kiwi_enabled && !open_enabled));
+   if(spy_provider)open_provider=false;
+   const char *url=spy_provider?spy_url:open_provider?open_url:kiwi_url;
+   if(!kiwi_enabled && !open_enabled && !spy_enabled) {
       g_snprintf(status_text,sizeof(status_text),
          "Showing %u cached SDRs. Configure independent HTTPS directory feeds.",
          receivers?receivers->len:0);
       changed();
       return false;
    }
-   if(!force && !kiwi_due && !open_due) {
+   if(!force && !kiwi_due && !open_due && !spy_due) {
       /* No HTTP requests at startup: the SQLite listing is authoritative
        * until its provider-specific 24-hour attempt deadline expires. */
       return false;
    }
-   if(force && kiwi_enabled && open_enabled && !open_provider) {
+   if(force && kiwi_enabled && open_enabled && !open_provider)
       force_openwebrx_after_kiwi=true;
-   }
+   if(force && spy_enabled && !spy_provider)
+      force_spyserver_after_kiwi=true;
    if(!directory_url_allowed(url)) {
       g_strlcpy(status_text,"Invalid directory HTTPS URL; no request sent.",
                 sizeof(status_text));
@@ -2198,7 +2225,8 @@ bool receiver_directory_refresh_force(bool force) {
    job = g_new0(struct directory_job, 1);
    job->started = current;
    job->url = g_strdup(url);
-   job->provider=g_strdup(open_provider?"openwebrx":"kiwi");
+   job->provider=g_strdup(spy_provider?"spyserver":
+      open_provider?"openwebrx":"kiwi");
    /* Host-scoped HTTP download proxy. No effect on WebSocket server links, RTP/media, or a different HTTP origin. */
    GUri *uri = g_uri_parse(url, G_URI_FLAGS_NONE, NULL);
    const char *host = uri ? g_uri_get_host(uri) : NULL;
@@ -2238,8 +2266,8 @@ bool receiver_directory_refresh_force(bool force) {
       job->modified = g_strdup(modified);
    }
 
-   if(open_provider) {
-      if(!provider_record_attempt("openwebrx",url,current+DIRECTORY_INTERVAL)) {
+   if(open_provider || spy_provider) {
+      if(!provider_record_attempt(job->provider,url,current+DIRECTORY_INTERVAL)) {
          g_free(job->url);
          g_free(job->provider);
          g_free(job->proxy);
