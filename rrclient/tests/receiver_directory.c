@@ -359,6 +359,38 @@ int main(int argc, char **argv) {
    assert(!strcmp(added->name,"Manual test Kiwi"));
    assert(!added->missing_upstream);
    assert(!receiver_directory_manual_password(added->url));
+   /* The traditional rtl_tcp:// spelling is deliberately non-RFC and
+    * GUri needs the internal rtl-tcp:// parsing alias. Preserve the
+    * original URL as the catalog/favorite identity. */
+   rr_receiver_manual_add_t native_rtl={0};
+   g_strlcpy(native_rtl.driver,"rtl_tcp",sizeof(native_rtl.driver));
+   g_strlcpy(native_rtl.url,"rtl_tcp://radio.example.invalid:1234",
+      sizeof(native_rtl.url));
+   g_strlcpy(native_rtl.name,"Remote rtl_tcp",sizeof(native_rtl.name));
+   assert(receiver_directory_add_manual(&native_rtl));
+   const receiver_directory_entry_t *iq_manual=
+      receiver_directory_find_url(native_rtl.url);
+   assert(iq_manual && iq_manual->favorite &&
+      receiver_directory_entry_accessible(iq_manual));
+   g_autofree char *rtl_config=receiver_directory_bridge_config(iq_manual);
+   assert(rtl_config && strstr(rtl_config,"driver = rtl_tcp") &&
+      strstr(rtl_config,"port = 1234"));
+   rr_receiver_manual_add_t native_spy={0};
+   g_strlcpy(native_spy.driver,"spyserver",sizeof(native_spy.driver));
+   g_strlcpy(native_spy.url,"spyserver://spy.example.invalid:5555",
+      sizeof(native_spy.url));
+   g_strlcpy(native_spy.name,"My SpyServer",sizeof(native_spy.name));
+   assert(receiver_directory_add_manual(&native_spy));
+   iq_manual=receiver_directory_find_url(native_spy.url);
+   assert(iq_manual && iq_manual->favorite &&
+      receiver_directory_entry_accessible(iq_manual));
+   g_autofree char *spy_config=receiver_directory_bridge_config(iq_manual);
+   assert(spy_config && strstr(spy_config,"driver = spyserver") &&
+      strstr(spy_config,"port = 5555"));
+   receiver_directory_shutdown();
+   assert(receiver_directory_find_url(native_rtl.url)->favorite);
+   assert(receiver_directory_find_url(native_spy.url)->favorite);
+   puts("PASS: native rtl_tcp/SpyServer manual receiver identities and bridge configuration");
    rr_receiver_manual_add_t openwebrx={0};
    g_strlcpy(openwebrx.url,"https://openwebrx.example.invalid/",sizeof(openwebrx.url));
    g_strlcpy(openwebrx.name,"My OpenWebRX",sizeof(openwebrx.name));
