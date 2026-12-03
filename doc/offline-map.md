@@ -7,6 +7,15 @@ Its plate-carrée world map has independent **110m basemap**, **50m detail**, an
 toggles (all three default on). You can install one, both, or neither data
 package. Without data packages, the mathematical grid and decoded spots are
 still displayed. Mouse wheel zooms; left-drag pans.
+The map's **Grid lookup…** button accepts a 4/6/8-character Maidenhead
+locator and uses the shared offline datasets to report the **nearest mapped
+populated place**, its approximate distance from the grid center, and the
+**state/province and country** when the complete grid cell lies inside
+those polygons. For example, the format is `Nearest mapped place (NN km),
+State, Country`, not an exact address. The place can be some distance away;
+no place is reported if none is within 200 km. Grid lookup works offline
+with the installed map-data package; without it the result is unavailable.
+
 City labels are intentionally sparse: the **50 most populous cities worldwide**
 and **national capitals** are eligible at normal zoom. Smaller cities are
 considered only from **8× zoom**, and overlapping labels are suppressed.
@@ -57,7 +66,10 @@ does not access the network unless the administrator explicitly opts in.
 | Both | 3.1 MB | 60 MB |
 
 Download estimates sum the four relevant ZIPs published by Natural Earth
-(land, countries, admin-1 subdivisions and populated places). Actual download
+(land, countries, admin-1 subdivisions and populated places). Populated
+places are **included** with each selected scale: approximately **0.12 MB**
+of the 110m download or **0.54 MB** of the 50m download; there is no
+separate checkbox for place names. Actual download
 sizes may change, and the disk figures are **planning allowances**, not
 measured SpatiaLite outputs. Additional temporary space is required during
 conversion. Selecting just one scale downloads **only that scale**.
