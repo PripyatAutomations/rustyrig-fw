@@ -63,6 +63,19 @@ int main(void) {
    assert(rr_aprs_ax25_ui_text(ax25,16+strlen(info),
                                 decoded,sizeof(decoded)));
    assert(!strcmp(decoded,"N0CALL>APRS:!4903.50N/07201.75W-Test"));
+   /* Digipeater addresses and SSIDs must survive KISS -> TNC2. */
+   uint8_t via[112]={0};
+   address(via,"APRS",false);
+   address(via+7,"N0CALL",false);
+   via[13]|=(9u<<1);
+   address(via+14,"WIDE1",true);
+   via[20]|=(1u<<1);
+   via[21]=0x03;via[22]=0xf0;
+   memcpy(via+23,info,strlen(info));
+   assert(rr_aprs_ax25_ui_text(via,23+strlen(info),
+                                decoded,sizeof(decoded)));
+   assert(!strcmp(decoded,
+      "N0CALL-9>APRS,WIDE1-1:!4903.50N/07201.75W-Test"));
    ax25[15]=0xcf;
    assert(!rr_aprs_ax25_ui_text(ax25,16+strlen(info),
                                  decoded,sizeof(decoded)));
