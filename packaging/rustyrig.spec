@@ -76,7 +76,6 @@ install -Dpm0755 modems/rrmodem-psk %{buildroot}%{_prefix}/libexec/rustyrig/mode
 install -Dpm0755 modems/rrmodem-olivia %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-olivia
 install -Dpm0755 modems/ft8/rrmodem-ft8 %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-ft8
 install -Dpm0755 modems/rrmodem-wefax %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-wefax
-%{_prefix}/libexec/rustyrig/modems/rrmodem-aprs
 install -Dpm0755 modems/rrmodem-aprs %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-aprs
 install -Dpm0755 bin/rrbridge %{buildroot}%{_bindir}/rrbridge
 install -Dpm0755 bin/rrbridge-kiwi.so %{buildroot}/usr/lib/rustyrig/modules/rrbridge/rrbridge-kiwi.so
@@ -129,6 +128,7 @@ getent passwd rustyrig-modems >/dev/null || useradd -r -g rustyrig-modems -d /va
 %{_prefix}/libexec/rustyrig/modems/rrmodem-olivia
 %{_prefix}/libexec/rustyrig/modems/rrmodem-ft8
 %{_prefix}/libexec/rustyrig/modems/rrmodem-wefax
+%{_prefix}/libexec/rustyrig/modems/rrmodem-aprs
 
 %files -n rustyrig-rrbridge
 %{_bindir}/rrbridge
