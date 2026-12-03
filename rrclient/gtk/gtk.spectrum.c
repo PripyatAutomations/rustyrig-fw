@@ -9,6 +9,7 @@
 #include <rrclient/audio.h>
 #include <rrclient/database.h>
 #include <rrclient/local.bridge.h>
+#include <rrclient/sdr.local.h>
 #include <rrclient/rooms.h>
 #include <rrclient/sercom.h>
 #include <rrclient/spectrum.af.h>
@@ -1259,6 +1260,7 @@ typedef struct {
    char selected_vfo;           /* 0 = Follow Active */
    char remote_id[256];         /* nonempty = remote server RF source */
    rr_event_token_t remote_row_token, remote_catalog_token;
+   rr_event_token_t local_sdr_row_token, local_sdr_catalog_token;
    bool selector_refreshing;
    double hover_x, hover_y;
    double display_gain_db;
@@ -1347,6 +1349,8 @@ static void rf_vfo_changed(GtkComboBox *combo, gpointer data) {
 
    if (id && g_str_has_prefix(id, "remote:")) {
       g_strlcpy(remote, id + 7, sizeof(remote));
+   } else if(id && !strcmp(id,"rtl")) {
+      g_strlcpy(remote,"local:rrsdr",sizeof(remote));
    }
 
    if (requested == p->selected_vfo && !strcmp(remote, p->remote_id)) {
@@ -1354,6 +1358,8 @@ static void rf_vfo_changed(GtkComboBox *combo, gpointer data) {
    }
    p->selected_vfo = requested;
    g_strlcpy(p->remote_id, remote, sizeof(p->remote_id));
+   rrclient_sdr_local_waterfall_enable(!strcmp(remote,"local:rrsdr") &&
+                                       p->rf_enabled);
    rf_clear_history(p);
 
    if (p->remote_id[0]) {
@@ -1404,6 +1410,14 @@ static void rf_refresh_selector(rf_strip_t *p) {
       }
    }
 
+   /* The directly attached RTL-SDR has one shared hardware RF source;
+    * it is not a Kiwi virtual VFO or a separate source for each DDC slice. */
+   if(rrclient_sdr_local_running()) {
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(p->vfo_select),
+                                "rtl","Local RTL-SDR (hardware RF)");
+      if(!strcmp(was_remote,"local:rrsdr")) { kept_remote=true; }
+   }
+
    rr_remote_rf_source_t sources[RR_REMOTE_RF_SOURCES_MAX] = {
       0
    };
@@ -1442,6 +1456,11 @@ static void rf_refresh_selector(rf_strip_t *p) {
       rf_clear_history(p);
    }
 
+   if (!p->remote_id[0] && !any_local && rrclient_sdr_local_running()) {
+      g_strlcpy(p->remote_id,"local:rrsdr",sizeof(p->remote_id));
+      p->selected_vfo=0;
+      rf_clear_history(p);
+   }
    if (!p->remote_id[0] && !any_local && first_remote[0]) {
       g_strlcpy(p->remote_id, first_remote, sizeof(p->remote_id));
       p->selected_vfo = 0;
@@ -1450,7 +1469,11 @@ static void rf_refresh_selector(rf_strip_t *p) {
 
    if (p->remote_id[0]) {
       char id[sizeof(p->remote_id) + 8];
-      g_snprintf(id, sizeof(id), "remote:%s", p->remote_id);
+      if(!strcmp(p->remote_id,"local:rrsdr")) {
+         g_strlcpy(id,"rtl",sizeof(id));
+      } else {
+         g_snprintf(id, sizeof(id), "remote:%s", p->remote_id);
+      }
       gtk_combo_box_set_active_id(GTK_COMBO_BOX(p->vfo_select), id);
    } else {
       char id[2] = {
@@ -1569,6 +1592,21 @@ static void rf_remote_row(const char *event, const void *data, size_t len, rrcon
    }
 }
 
+static void rf_local_sdr_row_message(const rr_event_message_t *message,
+                                      void *user) {
+   rf_strip_t *p=user;
+   if(!p->rf_enabled || strcmp(p->remote_id,"local:rrsdr") ||
+      !message || !message->payload ||
+      message->length!=sizeof(rr_bridge_spectrum_row)) { return; }
+   const rr_bridge_spectrum_row *row=message->payload;
+   if(!rr_bridge_spectrum_valid(row)) { return; }
+   p->vfo_boundary[p->head]=false;
+   p->rows[p->head]=*row;
+   p->head=(p->head+1)%G_N_ELEMENTS(p->rows);
+   p->count=MIN(p->count+1,G_N_ELEMENTS(p->rows));
+   p->received_at=g_get_monotonic_time();
+   if(!p->draw_timer) { p->draw_timer=g_timeout_add(100,rf_draw_later,p); }
+}
 static void rf_caps_changed(const char *event, const void *data, size_t len, rrconn_t *connection, void *user);
 static void rf_remote_catalog(const char *event, const char *data, rrconn_t *connection, void *user) {
    (void)event;
@@ -1846,14 +1884,15 @@ static void rf_caps_changed(const char *event, const void *data, size_t len, rrc
    rf_strip_t *p = user;
    char before = p->last_vfo;
    rf_refresh_selector(p);
-
+   rrclient_sdr_local_waterfall_enable(
+      !strcmp(p->remote_id,"local:rrsdr") && p->rf_enabled);
    if (before && before != rf_selected_vfo(p)) {
       rf_clear_history(p);
    }
    unsigned min_zoom, max_zoom;
    bool available = rf_ui_caps(p, &min_zoom, &max_zoom);
-   gtk_widget_set_visible(p->enabled, available);
-   gtk_widget_set_visible(p->gain, available);
+   gtk_widget_set_visible(p->enabled, available || p->remote_id[0]);
+   gtk_widget_set_visible(p->gain, available || p->remote_id[0]);
 
    if (p->remote_id[0]) {
       p->zoom_initialized = true;
@@ -1881,6 +1920,8 @@ static void rf_caps_changed(const char *event, const void *data, size_t len, rrc
 static void rf_toggle(GtkToggleButton *button, gpointer data) {
    rf_strip_t *p = data;
    p->rf_enabled = gtk_toggle_button_get_active(button);
+   rrclient_sdr_local_waterfall_enable(p->rf_enabled &&
+                                       !strcmp(p->remote_id,"local:rrsdr"));
 
    /* This checkbox controls the viewer, not the receiver's lifetime.
     * Disabling upstream W/F closes Kiwi's independent WebSocket and can
@@ -2213,6 +2254,9 @@ static void rf_destroy(gpointer data) {
    if (p->remote_catalog_token) {
       event_off_token(p->remote_catalog_token);
    }
+   if(p->local_sdr_row_token) { event_off_token(p->local_sdr_row_token); }
+   if(p->local_sdr_catalog_token) { event_off_token(p->local_sdr_catalog_token); }
+   rrclient_sdr_local_waterfall_enable(false);
    g_free(p);
 }
 
@@ -2292,6 +2336,10 @@ GtkWidget *rr_gtk_rf_spectrum_new(void) {
    p->caps_token = event_on_binary_domain_token("client.local-bridge.capabilities", rf_caps_changed, p, "gtk");
    p->vfo_token = event_on_binary_domain_token("client.local-bridge.vfo", rf_caps_changed, p, "gtk");
    p->remote_row_token = event_on_binary_domain_token(RR_REMOTE_RF_ROW_EVENT, rf_remote_row, p, "gtk");
+   p->local_sdr_row_token = event_on_message_domain_token(
+      RRCLIENT_LOCAL_SDR_RF_ROW,rf_local_sdr_row_message,p,"gtk");
+   p->local_sdr_catalog_token = event_on_domain_token(
+      RRCLIENT_LOCAL_SDR_RF_CHANGED,rf_remote_catalog,p,"gtk");
    p->remote_catalog_token = event_on_domain_token(RR_REMOTE_RF_SOURCE_CHANGED, rf_remote_catalog, p, "gtk");
    rf_caps_changed(NULL, NULL, 0, NULL, p);
 
