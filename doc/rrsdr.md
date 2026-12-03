@@ -16,8 +16,12 @@ The main GTK toolbar now has two distinct SDR entry points:
 - **Local RTL-SDR** discovers USB receivers attached to the client's computer
   using `rrsdr --list`. Choose the serial, hardware center MHz, tune MHz and
   AM/NFM mode, then **Connect**. The client starts its own independent slice
-  `local.sdr.0`. In **Routing**, connect that RX source to the playback
-  mixer. **Disconnect** stops the local hardware worker.
+  `local.sdr.0`. It appears immediately as its own source block in
+  **Routing**, with an editable stereo route and per-channel input gain
+  controls. When auto-plumb is enabled it connects to the RX mixer by
+  default; otherwise connect it manually. The local connection dialog also
+  offers a linked -60 to +12 dB RX gain slider. Source gain/route settings
+  persist across restarts. **Disconnect** stops the local hardware worker.
 - **Remote SDRs** opens the Receiver Directory. Expand **Cluster SDRs**,
   select an RTL-SDR advertised by a connected rrserver, then use
   **Request Slice…**. This path is server-owned and requires permission;
