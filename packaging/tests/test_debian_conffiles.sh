@@ -41,7 +41,7 @@ stage_config() {
    printf 'packaged-default-v1\n' > "$work/source/debian/$package/etc/rustyrig/$name"
 }
 stage_config rustyrig-client rrclient.cfg
-stage_config rustyrig-common callsign-lookup.cfg
+# Callsign-lookup owns this path, not rustyrig-common or rustyrig-server.
 stage_config rustyrig-server rrserver.cfg
 # Every required server include is a separate managed conffile.
 for config in config/rrserver.*.cfg; do
