@@ -12,6 +12,7 @@ on:
       - 'rrbridge/rules.mk'
       - 'rrbridge/tests/iq.c'
       - 'rrbridge/tests/iq_audio.c'
+      - 'rrbridge/tests/iq_speaker.c'
       - 'rrbridge/tests/spyserver.c'
       - 'rrbridge/tests/rtl_tcp.c'
       - 'rrserver/bridge.manager.c'
@@ -46,6 +47,8 @@ jobs:
           /tmp/rrbridge-iq-test
           cc -std=gnu11 -O2 -Wall -Wextra -Werror -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild rrbridge/tests/iq_audio.c deps/librrprotocol/bridge.iq.c -lm -o /tmp/rrbridge-iq-audio-test
           /tmp/rrbridge-iq-audio-test
+          cc -std=gnu11 -O2 -Wall -Wextra -Werror -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags --libs glib-2.0 gthread-2.0) rrbridge/tests/iq_speaker.c deps/librrprotocol/bridge.iq.c -lm $(pkg-config --libs glib-2.0 gthread-2.0) -o /tmp/rrbridge-iq-speaker-test
+          /tmp/rrbridge-iq-speaker-test
           cc -std=gnu11 -O2 -Wall -Wextra -Werror -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0) rrbridge/tests/spyserver.c deps/librrprotocol/bridge.iq.c -lm -o /tmp/rrbridge-spy-test
           /tmp/rrbridge-spy-test
           cc -std=gnu11 -O2 -Wall -Wextra -Werror -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0) rrbridge/tests/rtl_tcp.c deps/librrprotocol/bridge.iq.c -lm -o /tmp/rrbridge-rtl-tcp-test
