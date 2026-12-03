@@ -120,7 +120,8 @@ GPtrArray *rr_directory_sources_load(void) {
    char *path=profile_path();
    GKeyFile *key=g_key_file_new();
    if(!g_key_file_load_from_file(key,path,G_KEY_FILE_NONE,NULL)) {
-      g_ptr_array_add(items,preset("kiwi","KiwiSDR","kiwi","",false,100));
+      g_ptr_array_add(items,preset("kiwi","KiwiSDR","kiwi",
+         "https://cdn.aethersdr.com/kiwi.json",true,100));
       g_ptr_array_add(items,preset("openwebrx","OpenWebRX","openwebrx",
                                    "",false,90));
       g_ptr_array_add(items,preset("spyserver","Airspy SpyServer","auto",
