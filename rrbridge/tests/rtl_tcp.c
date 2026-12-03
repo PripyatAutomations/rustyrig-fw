@@ -53,14 +53,14 @@ int main(void) {
    uint8_t handshake[12]={'R','T','L','0',0,0,0,1,0,0,0,8};
    assert(receive_stream(r,handshake,3));
    assert(receive_stream(r,handshake+3,9));
-   assert(r->ready && commands==2 && online==1);
+   assert(r->ready && !r->online && commands==2 && online==0);
    uint8_t iq[2*RRP_BRIDGE_IQ_SAMPLES];
    memset(iq,128,sizeof(iq));
    assert(receive_stream(r,iq,111));
    assert(!iq_frames);
    assert(receive_stream(r,iq+111,sizeof(iq)-111));
    assert(iq_frames==1 && observed_rate==240000 &&
-      center==100000000);
+      center==100000000 && online==1 && r->online);
    assert(rtl_set(r,4,101000000,"AM"));
    assert(commands==3 && ack==1 && r->frequency==101000000);
    r->tcp=NULL;rtl_destroy(r);
