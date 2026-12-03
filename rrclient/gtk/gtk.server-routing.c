@@ -1863,11 +1863,14 @@ static void server_audio_view_build(server_audio_view_t *v) {
       } else {
          pins[0]=(rr_gtk_graph_port_t){
             .name="PCM_IN",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-            .output=FALSE,.x=14.4,.y=56.
+            .output=FALSE,
+            .disabled=modem->modem_aprs && modem->modem_hq_rate!=0,
+            .x=14.4,.y=56.
          };
          pins[1]=(rr_gtk_graph_port_t){
             .name="PCM_OUT",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-            .output=TRUE,.x=145.6,.y=56.
+            .output=TRUE,.disabled=modem->modem_aprs,
+            .x=145.6,.y=56.
          };
          if(modem->modem_aprs) {
             /* Always show the HQ pins. RX requires a working matching
