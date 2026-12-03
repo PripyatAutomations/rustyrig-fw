@@ -1,12 +1,15 @@
 # Offline world map and decoded station spots
 
-Use the **globe icon (Map)** on the main top toolbar to open the dockable,
-resizable **Map / Decoder Spots** panel. The map is not a Terminal or decoder
-subtab. Decoded spots continue to be collected while the map panel is hidden.
+Use the **globe icon (Map)** on the main top toolbar to select the
+full-size **Map** tab in the main workspace. The map is not a floating window
+or a Terminal/decoder subtab. Selecting another tab preserves the map's pan
+and zoom, and decoded spots continue to be collected while the map is hidden.
 Its plate-carrée world map has independent **110m basemap**, **50m detail**, and **Maidenhead**
 toggles (all three default on). You can install one, both, or neither data
 package. Without data packages, the mathematical grid and decoded spots are
-still displayed. Mouse wheel zooms; left-drag pans.
+still displayed, with a visible explanation and install commands rather than
+a silent blank world map. Errors loading an existing database or SpatiaLite
+are reported in the client log. Mouse wheel zooms; left-drag pans.
 The map's **Grid lookup…** button accepts a 4/6/8-character Maidenhead
 locator and uses the shared offline datasets to report the **nearest mapped
 populated place**, its approximate distance from the grid center, and the
