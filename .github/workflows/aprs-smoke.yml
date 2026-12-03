@@ -5,12 +5,14 @@ on:
     paths:
       - 'modems/aprs/**'
       - 'modems/tests/aprs_worker.py'
+      - 'modems/tests/aprs_real.py'
       - 'modems/Makefile'
       - '.github/workflows/aprs-smoke.yml'
   pull_request:
     paths:
       - 'modems/aprs/**'
       - 'modems/tests/aprs_worker.py'
+      - 'modems/tests/aprs_real.py'
       - 'modems/Makefile'
       - '.github/workflows/aprs-smoke.yml'
 jobs:
@@ -22,3 +24,7 @@ jobs:
         run: make -C modems CC=cc CFLAGS='-O2 -std=gnu11 -Wall -Wextra -Werror' rrmodem-aprs
       - name: Exercise 300/1200 and native 9600 PCM routing
         run: make -C modems test-aprs
+      - name: Install real Dire Wolf for CLI compatibility check
+        run: sudo apt-get update && sudo apt-get install -y direwolf
+      - name: Exercise actual Dire Wolf input without hardware or TX
+        run: python3 modems/tests/aprs_real.py ./modems/rrmodem-aprs
