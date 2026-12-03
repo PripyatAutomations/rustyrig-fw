@@ -11,6 +11,7 @@ on:
       - 'rrbridge/main.c'
       - 'rrbridge/rules.mk'
       - 'rrbridge/tests/iq.c'
+      - 'rrbridge/tests/spyserver.c'
       - 'rrserver/bridge.manager.c'
       - 'rrclient/local.bridge.c'
       - '.github/workflows/rrbridge-iq.yml'
@@ -41,6 +42,8 @@ jobs:
           cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only deps/librrprotocol/bridge.iq.c
           cc -std=gnu11 -O2 -Wall -Wextra -Werror -I. -Iinc -Ideps -Ideps/librustyaxe rrbridge/tests/iq.c deps/librrprotocol/bridge.iq.c -lm -o /tmp/rrbridge-iq-test
           /tmp/rrbridge-iq-test
+          cc -std=gnu11 -O2 -Wall -Wextra -Werror -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0) rrbridge/tests/spyserver.c -lm -o /tmp/rrbridge-spy-test
+          /tmp/rrbridge-spy-test
       - name: Bridge host and rtl_tcp driver
         run: |
           cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl) rrbridge/main.c
