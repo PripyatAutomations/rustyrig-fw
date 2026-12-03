@@ -46,12 +46,13 @@ Vcs-Browser: https://github.com/PripyatAutomations/rustyrig-fw
 
 Package: rustyrig-common
 Architecture: all
-Depends: adduser, acl, ${misc:Depends}
+Depends: adduser, acl, debconf, ${misc:Depends}
+Recommends: curl, gdal-bin, python3, libsqlite3-mod-spatialite
 # The helper used to ship inside librustyaxe, before this package split.
 Replaces: librustyaxe (<< 1.0.3~)
-Description: Common RustyRig administration helpers
- Shared local account, file-permission and administrative helper scripts
- used by the RustyRig server and terminal client.
+Description: Common RustyRig administration helpers and shared map-data installer
+ Shared account, file-permission, and administration helpers for rrclient and
+ rrserver, plus an opt-in installer for machine-wide offline Natural Earth maps.
 
 Package: rustyrig-rrbridge
 Architecture: any
