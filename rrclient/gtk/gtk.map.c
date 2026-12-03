@@ -624,6 +624,63 @@ static void station_setup_dialog(gboolean first_run) {
 void rr_gtk_map_station_setup_prompt(void) {
    station_setup_dialog(TRUE);
 }
+/* Editable retention limits live in spots.sqlite3, not client.db. The
+ * background worker applies changes without blocking the decoder UI. */
+static void map_history_clicked(GtkButton *button,gpointer unused) {
+   (void)button;(void)unused;
+   if(!map_view.store.spots)return;
+   rr_map_retention_t policy;
+   if(!rr_map_retention_get(&map_view.store,&policy))return;
+   extern GtkWidget *main_window;
+   GtkWidget *dlg=gtk_dialog_new_with_buttons("Map history retention",
+      GTK_IS_WINDOW(main_window)?GTK_WINDOW(main_window):NULL,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Cancel",GTK_RESPONSE_CANCEL,"_Save",GTK_RESPONSE_ACCEPT,NULL);
+   GtkWidget *grid=gtk_grid_new();
+   gtk_container_set_border_width(GTK_CONTAINER(grid),12);
+   gtk_grid_set_row_spacing(GTK_GRID(grid),9);
+   gtk_grid_set_column_spacing(GTK_GRID(grid),12);
+   const char *labels[]={
+      "Located spots kept (days)","Raw decodes kept (days)",
+      "Maximum located spots","Maximum raw decodes"
+   };
+   unsigned values[]={policy.spots_days,policy.raw_days,
+                      policy.spots_max_rows,policy.raw_max_rows};
+   GtkWidget *spins[4];
+   for(unsigned i=0;i<4;i++) {
+      GtkWidget *label=gtk_label_new(labels[i]);
+      gtk_label_set_xalign(GTK_LABEL(label),0);
+      spins[i]=gtk_spin_button_new_with_range(i<2?1:100,
+                                             i<2?3650:500000,
+                                             i<2?1:100);
+      gtk_spin_button_set_value(GTK_SPIN_BUTTON(spins[i]),values[i]);
+      gtk_grid_attach(GTK_GRID(grid),label,0,i,1,1);
+      gtk_grid_attach(GTK_GRID(grid),spins[i],1,i,1,1);
+   }
+   GtkWidget *note=gtk_label_new(
+      "Raw logging stays opt-in. Retention runs periodically in the "
+      "background; this does not transmit or upload station data.");
+   gtk_label_set_line_wrap(GTK_LABEL(note),TRUE);
+   gtk_label_set_xalign(GTK_LABEL(note),0);
+   gtk_grid_attach(GTK_GRID(grid),note,0,4,2,1);
+   gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dlg))),
+                      grid,TRUE,TRUE,0);
+   gtk_widget_show_all(dlg);
+   if(gtk_dialog_run(GTK_DIALOG(dlg))==GTK_RESPONSE_ACCEPT) {
+      rr_map_retention_t changed={0};
+      changed.spots_days=(unsigned)gtk_spin_button_get_value_as_int(
+         GTK_SPIN_BUTTON(spins[0]));
+      changed.raw_days=(unsigned)gtk_spin_button_get_value_as_int(
+         GTK_SPIN_BUTTON(spins[1]));
+      changed.spots_max_rows=(unsigned)gtk_spin_button_get_value_as_int(
+         GTK_SPIN_BUTTON(spins[2]));
+      changed.raw_max_rows=(unsigned)gtk_spin_button_get_value_as_int(
+         GTK_SPIN_BUTTON(spins[3]));
+      if(rr_map_retention_set(&map_view.store,&changed))
+         retention_schedule(NULL);
+   }
+   gtk_widget_destroy(dlg);
+}
 static void station_edit_clicked(GtkButton *button,gpointer unused) {
    (void)button;(void)unused;
    station_setup_dialog(FALSE);
@@ -775,6 +832,11 @@ void rr_gtk_map_show(void) {
       "Off by default. WARNING: full logging grows spots.sqlite3; retention and quota controls are TODO.");
    g_signal_connect(log,"toggled",G_CALLBACK(log_toggled),NULL);
    gtk_box_pack_end(GTK_BOX(options),log,FALSE,FALSE,2);
+   GtkWidget *history=gtk_button_new_with_label("History…");
+   gtk_widget_set_tooltip_text(history,
+      "Set local APRS/decoder spot retention age and maximum row counts");
+   g_signal_connect(history,"clicked",G_CALLBACK(map_history_clicked),NULL);
+   gtk_box_pack_end(GTK_BOX(options),history,FALSE,FALSE,2);
    gtk_box_pack_start(GTK_BOX(v->page),options,FALSE,FALSE,0);
    v->canvas=gtk_drawing_area_new();
    gtk_widget_set_size_request(v->canvas,300,220);
