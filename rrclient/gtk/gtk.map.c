@@ -944,7 +944,14 @@ static void map_dataset_install_launch(gboolean system) {
       return;
    }
    gchar *user_dir=NULL;
-   if(system && !g_find_program_in_path("pkexec"))system=FALSE;
+   if(system && !g_find_program_in_path("pkexec")) {
+      g_strlcpy(v->dataset_progress,
+         "Graphical system authorization (pkexec) is unavailable. "
+         "Choose Personal install or install system maps from a terminal.",
+         sizeof(v->dataset_progress));
+      map_dataset_status_refresh(v);
+      return;
+   }
    GSubprocessLauncher *launcher=g_subprocess_launcher_new(
       G_SUBPROCESS_FLAGS_STDOUT_PIPE|G_SUBPROCESS_FLAGS_STDERR_PIPE);
    if(!system) {
@@ -995,6 +1002,19 @@ static void map_dataset_install_clicked(GtkButton *button,gpointer unused) {
    gtk_dialog_set_default_response(GTK_DIALOG(dialog),GTK_RESPONSE_YES);
    gint answer=gtk_dialog_run(GTK_DIALOG(dialog));
    gtk_widget_destroy(dialog);
+   if(answer==GTK_RESPONSE_YES && !g_find_program_in_path("pkexec")) {
+      GtkWidget *fallback=gtk_message_dialog_new(
+         GTK_IS_WINDOW(main_window)?GTK_WINDOW(main_window):NULL,
+         GTK_DIALOG_MODAL,GTK_MESSAGE_QUESTION,GTK_BUTTONS_YES_NO,
+         "Graphical administrator authorization is unavailable. "
+         "Install maps under your user account instead?");
+      gtk_message_dialog_format_secondary_text(
+         GTK_MESSAGE_DIALOG(fallback),
+         "This requires no root access, sudo membership or system configuration.");
+      answer=gtk_dialog_run(GTK_DIALOG(fallback))==GTK_RESPONSE_YES?
+         GTK_RESPONSE_NO:GTK_RESPONSE_CANCEL;
+      gtk_widget_destroy(fallback);
+   }
    if(answer==GTK_RESPONSE_YES || answer==GTK_RESPONSE_NO)
       map_dataset_install_launch(answer==GTK_RESPONSE_YES);
 }
