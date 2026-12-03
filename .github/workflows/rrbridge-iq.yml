@@ -11,6 +11,7 @@ on:
       - 'rrbridge/main.c'
       - 'rrbridge/rules.mk'
       - 'rrbridge/tests/iq.c'
+      - 'rrbridge/tests/iq_audio.c'
       - 'rrbridge/tests/spyserver.c'
       - 'rrbridge/tests/rtl_tcp.c'
       - 'rrserver/bridge.manager.c'
@@ -43,6 +44,8 @@ jobs:
           cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only deps/librrprotocol/bridge.iq.c
           cc -std=gnu11 -O2 -Wall -Wextra -Werror -I. -Iinc -Ideps -Ideps/librustyaxe rrbridge/tests/iq.c deps/librrprotocol/bridge.iq.c -lm -o /tmp/rrbridge-iq-test
           /tmp/rrbridge-iq-test
+          cc -std=gnu11 -O2 -Wall -Wextra -Werror -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild rrbridge/tests/iq_audio.c deps/librrprotocol/bridge.iq.c -lm -o /tmp/rrbridge-iq-audio-test
+          /tmp/rrbridge-iq-audio-test
           cc -std=gnu11 -O2 -Wall -Wextra -Werror -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0) rrbridge/tests/spyserver.c deps/librrprotocol/bridge.iq.c -lm -o /tmp/rrbridge-spy-test
           /tmp/rrbridge-spy-test
           cc -std=gnu11 -O2 -Wall -Wextra -Werror -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0) rrbridge/tests/rtl_tcp.c deps/librrprotocol/bridge.iq.c -lm -o /tmp/rrbridge-rtl-tcp-test
