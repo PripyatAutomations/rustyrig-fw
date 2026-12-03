@@ -1,7 +1,7 @@
 Template: rustyrig-common/map-scales
 Type: multiselect
 Choices-C: 110, 50
-Choices: 110m overview (~0.45 MB download), 50m detail (~2.7 MB download)
+Choices: 110m overview (~0.45 MB incl. ~0.12 MB places), 50m detail (~2.7 MB incl. ~0.54 MB places)
 Default:
 Description: Which shared offline map detail levels should RustyRig download?
  Select zero, one, or both Natural Earth datasets. The 110m overview is
@@ -10,9 +10,9 @@ Description: Which shared offline map detail levels should RustyRig download?
  especially useful when zooming in.
  .
  Estimated compressed downloads for the four layers RustyRig uses:
- 110m about 0.45 MB; 50m about 2.7 MB; both about 3.1 MB.
+ 110m about 0.45 MB (of which places ~0.12 MB); 50m about 2.7 MB\n (of which places ~0.54 MB); both about 3.1 MB.
  These figures come from published Natural Earth ZIP sizes, and may change.
- The installed SpatiaLite databases are larger than the downloads; allow
+ Populated-place names are INCLUDED with each selected detail level, not a\n separate selection. They supply major cities, capitals and nearest-place\n hints for Maidenhead locator lookups.\n The installed SpatiaLite databases are larger than the downloads; allow
  approximately 10 MB for 110m or 50 MB for 50m, plus temporary build space.
  These are conservative planning allowances, not measured installed sizes.
  .
