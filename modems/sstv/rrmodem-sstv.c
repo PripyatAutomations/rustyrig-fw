@@ -201,7 +201,7 @@ static unsigned publish_preview(const sstv_mode_t *mode,float *samples,
    fflush(stdout);
    return ready;
 }
-static void archive_image(const sstv_mode_t *mode,const unsigned char *image,
+static void archive_image(const sstv_mode_t *mode,unsigned char *image,
                           const char *directory,unsigned long serial) {
    if(!directory)return;
    char path[PATH_MAX];
