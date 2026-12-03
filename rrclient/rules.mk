@@ -80,6 +80,7 @@ rrclient_objs += cmd.tabs.o		# tab/window switching
 rrclient_objs += database.o
 rrclient_objs += channel.presets.o # Shared channel library JSON and receiver-independent RX apply
 rrclient_objs += map.store.o # Separate local map/spot databases and Maidenhead positions
+rrclient_objs += aprs.kiss.o # Shared binary KISS/AX25 decoder for local APRS map events
 rrclient_objs += backup.o
 rrclient_objs += config.layers.o
 rrclient_objs += identity.store.o
@@ -344,6 +345,11 @@ ${gtk_module}: ${BUILD_HEADERS} ${gtk_module_real_objs}
 	@${CC} ${LIB_LDFLAGS} -o $@ ${gtk_module_real_objs} ${GTK_LDFLAGS} ${notify_ldflags} || exit 2
 	@ls -a1ls $@
 	@file $@
+
+${BUILD_DIR}/rrclient/aprs.kiss.o: modems/aprs/kiss.c modems/aprs/kiss.h ${BUILD_HEADERS} GNUmakefile rrclient/rules.mk ${BUILD_DIR}/build_config.h ${OBJECT_ORDER_ONLY}
+	@mkdir -p $(shell dirname $@)
+	@echo "[compile] $< => $@"
+	@${CC} ${CFLAGS_RRCLI} ${CFLAGS} ${CFLAGS_WARN} ${extra_cflags} -o $@ -c $< || exit 2
 
 ${BUILD_DIR}/rrclient/%.o: rrclient/%.c ${BUILD_HEADERS} GNUmakefile rrclient/rules.mk ${BUILD_DIR}/build_config.h $(wildcard rrclient/*.h) ${OBJECT_ORDER_ONLY}
 	@${RM} -f $@
