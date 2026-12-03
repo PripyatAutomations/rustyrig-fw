@@ -28,4 +28,8 @@ void rr_aprs_kiss_feed(rr_aprs_kiss_decoder_t *decoder,
  * returns zero for insufficient output space or oversized frames. */
 size_t rr_aprs_kiss_encode(uint8_t command,const uint8_t *frame,size_t len,
                            uint8_t *out,size_t capacity);
+/* Convert a received AX.25 UI/APRS payload to a bounded TNC2 text line.
+ * Reject non-UI/control or nonprintable frames; never invent a callsign. */
+bool rr_aprs_ax25_ui_text(const uint8_t *frame,size_t len,
+                          char *out,size_t capacity);
 #endif
