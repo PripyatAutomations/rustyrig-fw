@@ -7,6 +7,7 @@
 #define RRBRIDGE_IQ_DSP_H
 #include <librrprotocol/bridge.iq.h>
 #include <math.h>
+#include <stdio.h>
 #include <stdint.h>
 #include <stdbool.h>
 #include <string.h>
