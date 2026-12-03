@@ -2784,12 +2784,16 @@ static void add_sdr_clicked(GtkButton *button,gpointer unused) {
       const char *driver_id=gtk_combo_box_get_active_id(GTK_COMBO_BOX(driver));
       const char *requested_profile=gtk_entry_get_text(GTK_ENTRY(profile_entry));
       const char *selected=gtk_combo_box_get_active_id(GTK_COMBO_BOX(proxy));
-      GUri *parsed=g_uri_parse(entered,G_URI_FLAGS_NONE,NULL);
+      char *parse_url=g_str_has_prefix(entered,"rtl_tcp://") ?
+         g_strconcat("rtl-tcp://",entered+10,NULL):NULL;
+      GUri *parsed=g_uri_parse(parse_url?parse_url:entered,
+         G_URI_FLAGS_NONE,NULL);
+      g_free(parse_url);
       gboolean native=driver_id && !strcmp(driver_id,"rtl_tcp");
       gboolean spy=driver_id && !strcmp(driver_id,"spyserver");
       gboolean valid=parsed && g_uri_get_host(parsed) &&
          *g_uri_get_host(parsed) && !g_uri_get_userinfo(parsed) &&
-         (native ? !g_ascii_strcasecmp(g_uri_get_scheme(parsed),"rtl_tcp") :
+         (native ? !g_ascii_strcasecmp(g_uri_get_scheme(parsed),"rtl-tcp") :
          spy ? !g_ascii_strcasecmp(g_uri_get_scheme(parsed),"spyserver") :
          (!g_ascii_strcasecmp(g_uri_get_scheme(parsed),"http") ||
           !g_ascii_strcasecmp(g_uri_get_scheme(parsed),"https")));
