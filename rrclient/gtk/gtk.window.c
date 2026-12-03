@@ -347,6 +347,7 @@ static gint main_panel_compare(gconstpointer a,gconstpointer b) {
 }
 static unsigned main_panel_category(const char *id) {
    if(g_str_has_prefix(id,"soundboard") || g_str_has_prefix(id,"audio") ||
+       !g_strcmp0(id,"volume") || g_str_has_prefix(id,"volume-") ||
       g_str_has_prefix(id,"af-") || g_str_has_prefix(id,"rf-") ||
       g_str_has_prefix(id,"rig-") || g_str_has_prefix(id,"fm-") ||
       g_str_has_prefix(id,"kiwi")) { return 0; }
