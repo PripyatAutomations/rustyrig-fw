@@ -722,6 +722,14 @@ static void server_audio_rx_hq_output(const int16_t *stereo,size_t frames,
       mono[i]=(int16_t)(((int32_t)stereo[2*i]+stereo[2*i+1])/2);
    }
    rr_audio_engine_push_pcm(host->engine,"rig.rx.hq",mono,frames);
+   /* APRS 9600 consumes genuine hardware-rate samples, before the 16k
+    * decimator. It is independent of the listen/transport SRC path. */
+   const rrserver_audio_route_t modem_route=rrserver_audio_routing_current_rig(
+      rr_server_rig_id(host->radio));
+   if(modem_route.capture_to_rx && modem_route.modem_input_enabled) {
+      rrserver_serial_rx_pcm_hq(host->radio,mono,frames*sizeof(mono[0]),
+                                host->hq_rate);
+   }
    /* Native monitor stays entirely on the HQ device clock. Routing it
     * through the 16k bus and back would violate the single-SRC rule. */
    rrserver_audio_route_t route=rrserver_audio_routing_current_rig(
