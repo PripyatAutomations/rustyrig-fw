@@ -28,6 +28,7 @@
 #include <rrclient/ui.h>
 #include <rrclient/gtk/gtk.connect-button.h>
 #include <rrclient/sdr.local.h>
+#include <rrclient/audio.h>
 #include <librustyaxe/core.h>
 #include <librrprotocol/rrprotocol.h>
 #include <gtk/gtk.h>
@@ -569,7 +570,7 @@ static void local_sdr_dialog(void) {
    GError *error=NULL;
    gboolean available=g_file_test(binary,G_FILE_TEST_IS_EXECUTABLE);
    if(available) {
-      gchar *argv[]={(gchar *)binary,"--list",NULL};
+      gchar *argv[]={(gchar *)binary,(gchar *)"--list",NULL};
       gboolean spawned=g_spawn_sync(NULL,argv,NULL,G_SPAWN_SEARCH_PATH,
          NULL,NULL,&stdout_text,&stderr_text,&exit_status,&error);
       available=spawned && g_spawn_check_wait_status(exit_status,NULL);
