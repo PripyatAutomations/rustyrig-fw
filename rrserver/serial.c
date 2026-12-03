@@ -698,7 +698,8 @@ static void modem_reply(rrconn_t *client,const char *cmd,
    if(p) {
       dict_add(d,"modem.port",p->name);
       dict_add(d,"modem.rig",p->modem_rig);
-      dict_add(d,"modem.engine",strstr(p->command,"rrmodem-wefax") ? "wefax" :
+      dict_add(d,"modem.engine",strstr(p->command,"rrmodem-aprs") ? "aprs" :
+               strstr(p->command,"rrmodem-wefax") ? "wefax" :
                strstr(p->command,"rrmodem-sstv") ? "sstv" :
                strstr(p->command,"rrmodem-ft8") ? "ft8" :
                strstr(p->command,"rrmodem-psk") ? "psk" :
@@ -778,7 +779,8 @@ static void modem_publish_line(struct serial_export *p) {
       dict_add(d,"modem.cmd","event");
       dict_add(d,"modem.port",p->name);
       dict_add(d,"modem.rig",p->modem_rig);
-      dict_add(d,"modem.engine",strstr(p->command,"rrmodem-wefax") ? "wefax" :
+      dict_add(d,"modem.engine",strstr(p->command,"rrmodem-aprs") ? "aprs" :
+               strstr(p->command,"rrmodem-wefax") ? "wefax" :
                strstr(p->command,"rrmodem-sstv") ? "sstv" :
                strstr(p->command,"rrmodem-ft8") ? "ft8" :
                strstr(p->command,"rrmodem-psk") ? "psk" :
