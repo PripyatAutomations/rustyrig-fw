@@ -72,7 +72,16 @@ static const char *setting(struct kiwi_instance *k, const char *key) {
 }
 
 /* SND and W/F must share the same redirect policy. Never send a configured Kiwi password to a different origin via HTTP 307. */
-#define KIWI_DEFAULT_USER_AGENT "RustyRig Remote rrclient v" VERSION
+/* The build rule supplies RRBRIDGE_VERSION from the canonical .version file.
+ * The fallback only covers external syntax checks not using our build rules. */
+#ifndef RRBRIDGE_VERSION
+# ifdef VERSION
+#  define RRBRIDGE_VERSION VERSION
+# else
+#  define RRBRIDGE_VERSION "unknown"
+# endif
+#endif
+#define KIWI_DEFAULT_USER_AGENT "RustyRig Remote rrclient v" RRBRIDGE_VERSION
 /* [bridge:<name>] user-agent overrides [bridge] user-agent, whose config
  * key is bridge.user-agent. Snapshot once per SND connection attempt. */
 static bool kiwi_set_user_agent(struct kiwi_instance *k) {
