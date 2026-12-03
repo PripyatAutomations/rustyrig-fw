@@ -1932,6 +1932,21 @@ static GString *spyserver_normalize(const char *input) {
          long long low=dict_get_llong(src,key,0);
          entry_key(key,prefix,"maximumFrequency");
          long long high=dict_get_llong(src,key,0);
+         /* Airspy publishes approximate antenna coordinates. Preserve them
+          * as searchable location text, without reverse-geocoding guesses. */
+         entry_key(key,prefix,"antennaLocation.lat");
+         bool have_lat=dict_get_type(src,key)!=VAL_END;
+         double lat=dict_get_double(src,key,0);
+         entry_key(key,prefix,"antennaLocation.long");
+         bool have_lon=dict_get_type(src,key)!=VAL_END;
+         double lon=dict_get_double(src,key,0);
+         char lat_text[G_ASCII_DTOSTR_BUF_SIZE],lon_text[G_ASCII_DTOSTR_BUF_SIZE];
+         bool coords=have_lat && have_lon && lat>=-90 && lat<=90 &&
+            lon>=-180 && lon<=180;
+         if(coords) {
+            g_ascii_dtostr(lat_text,sizeof(lat_text),lat);
+            g_ascii_dtostr(lon_text,sizeof(lon_text),lon);
+         }
          entry_key(key,prefix,"online");
          bool online=dict_get_type(src,key)==VAL_BOOL ?
             dict_get_bool(src,key,false) : false;
@@ -1949,6 +1964,10 @@ static GString *spyserver_normalize(const char *input) {
             added?",":"",host,port,safe_name,safe_hw,safe_ant,
             CLAMP(users,0,INT_MAX),CLAMP(capacity,0,INT_MAX),
             online?"false":"true",control?"true":"false");
+         if(coords)
+            g_string_append_printf(out,
+               ",\"loc\":\"%s, %s\",\"latitude\":%s,\"longitude\":%s",
+               lat_text,lon_text,lat_text,lon_text);
          if(low>=0 && high>low && high<=1000000000000LL)
             g_string_append_printf(out,",\"bands\":[%lld,%lld]",low,high);
          g_string_append_c(out,'}');
