@@ -27,7 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build APRS standalone modem worker with strict warnings
-        run: make -C modems CC=cc CFLAGS='-O2 -std=gnu11 -Wall -Wextra -Werror' rrmodem-aprs
+        run: make -C modems CC=cc CFLAGS='-O2 -std=gnu11 -Wall -Wextra -Wwrite-strings -Werror' rrmodem-aprs
       - name: Exercise 300/1200 and native 9600 PCM routing
         run: make -C modems test-aprs
       - name: Install real Dire Wolf for CLI compatibility check
