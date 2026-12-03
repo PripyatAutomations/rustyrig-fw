@@ -1,0 +1,48 @@
+name: Multi-provider SDR catalog
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'rrserver/receiver.openwebrx.c'
+      - 'rrserver/receiver.directory.c'
+      - 'rrserver/defconfig.c'
+      - 'rrserver/main.c'
+      - 'rrserver/rules.mk'
+      - 'rrclient/receiver.catalog.openwebrx.c'
+      - 'rrclient/receiver.catalog.c'
+      - 'rrclient/rules.mk'
+      - 'inc/rrclient/receiver.catalog.openwebrx.h'
+      - 'inc/rrserver/receiver.openwebrx.h'
+      - '.github/workflows/receiver-multi-provider.yml'
+  pull_request:
+    paths:
+      - 'rrserver/receiver.openwebrx.c'
+      - 'rrserver/receiver.directory.c'
+      - 'rrclient/receiver.catalog.openwebrx.c'
+      - 'rrclient/receiver.catalog.c'
+      - '.github/workflows/receiver-multi-provider.yml'
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: PripyatAutomations/librustyaxe
+          path: deps/librustyaxe
+      - uses: actions/checkout@v4
+        with:
+          repository: PripyatAutomations/librrprotocol
+          path: deps/librrprotocol
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y libglib2.0-dev libsqlite3-dev libcurl4-openssl-dev libbsd-dev libssl-dev libncurses-dev
+      - name: Check server provider catalog sources
+        run: |
+          mkdir -p build
+          python3 tools/gen-build-config.py radio --mongoose false --output build/build_config.h
+          cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl) rrserver/receiver.openwebrx.c
+          cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl) rrserver/receiver.directory.c
+      - name: Check client provider catalog sources
+        run: |
+          cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl) rrclient/receiver.catalog.openwebrx.c
+          cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl) rrclient/receiver.catalog.c
