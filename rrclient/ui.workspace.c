@@ -1740,6 +1740,12 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
             view_notice(f,"Modem engine: psk, olivia, ft8, sstv, wefax or aprs.");
             return;
          }
+         if(!rr_local_modem_worker_available(engine)) {
+            view_notice(f,!strcmp(engine,"sstv")?
+               "SSTV worker unavailable. Build modems WITH_SSTV=yes with a local ext/sstv-ref checkout, then retry.":
+               "Decoder worker is not installed. Build/install its modem executable before adding the block.");
+            return;
+         }
          bool psk=!strcmp(engine,"psk"),rx_only=!strcmp(engine,"ft8")||
             !strcmp(engine,"sstv")||!strcmp(engine,"wefax")||!strcmp(engine,"aprs");
          if(!rx_only&&(!patch_number(f,"value",100,3500,&value)||value!=(unsigned)value)){
@@ -2784,6 +2790,12 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
       } else if (strcmp(engine,"ft8") && strcmp(engine,"sstv") &&
                  (!value || !*value || *end || hz<100 || hz>3500)) {
          view_notice(f,"Carrier or bandwidth must be 100..3500 Hz.");return;
+      }
+      if(!rr_local_modem_worker_available(engine)) {
+         view_notice(f,!strcmp(engine,"sstv")?
+            "SSTV worker unavailable; build WITH_SSTV=yes with ext/sstv-ref first.":
+            "Decoder worker unavailable; build/install the selected modem first.");
+         return;
       }
       req.action=RR_LOCAL_MODEM_START;req.value=(!strcmp(engine,"ft8") || !strcmp(engine,"sstv") || !strcmp(engine,"aprs"))?0:(unsigned)hz;
       g_strlcpy(req.engine,engine,sizeof(req.engine));g_strlcpy(req.source,source,sizeof(req.source));
