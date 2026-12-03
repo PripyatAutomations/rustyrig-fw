@@ -817,7 +817,7 @@ static void open_dataset(MapView *v,unsigned i) {
    if(v->data[i]){sqlite3_close(v->data[i]);v->data[i]=NULL;}
    const char *override=g_getenv("RR_MAPDATA_DIR");
    char *user_dir=g_build_filename(g_get_user_data_dir(),"rustyrig","maps",NULL);
-   const char *locations[]={override,user_dir,"/usr/share/rustyrig/maps"};
+   const char *locations[]={override,"/usr/share/rustyrig/maps",user_dir};
    gboolean found=FALSE;
    for(unsigned j=0;j<G_N_ELEMENTS(locations);j++) {
       if(!locations[j] || !*locations[j])continue;
