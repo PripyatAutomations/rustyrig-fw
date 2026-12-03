@@ -8,9 +8,12 @@ OpenWebRX, SpyServer, SDR++ Server, SoapyRemote, rtl_tcp or KA9Q.
 Auto-detection recognizes known Kiwi/OpenWebRX URL patterns, distinguishes
 Receiverbook query types, identifies the Airspy public SpyServer listing,
 and recognizes the schema-1 JSON provider envelope. An unknown page cannot be treated as an arbitrary
-JSON feed just because it uses HTTPS. The Airspy public HTML directory
-can be saved as a reference, but is not fetched as a SpyServer directory
-until a verified structured-data adapter is available. Explicitly selected
+JSON feed just because it uses HTTPS. The Airspy public listing has a structured endpoint at
+`https://airspy.com/directory/status.json` (as used by SDRangel). The
+source editor now recognizes that exact path and offers it as the disabled
+SpyServer preset. The HTML map is not a feed. **Classification is not
+import:** a bounded, validated JSON-to-catalog adapter and native SpyServer
+bridge are still required before automatic fetching or Connect is enabled. Explicitly selected
 unsupported protocol types are similarly configuration placeholders, not
 an excuse to attempt unsupported network/receiver protocols.
 
