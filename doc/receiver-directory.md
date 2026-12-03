@@ -17,9 +17,11 @@ independent SQLite snapshots; a connected client can receive the server's
 verified, paginated SpyServer snapshot. The preset remains disabled by default:
 enable it explicitly in **Edit Directories…** on the machine responsible for
 fetching (the server's service account has its own source-profile file).
-SpyServer entries can appear when the Availability filter is active, but are
-**not Connect-capable** until a native SpyServer IQ/FFT bridge has passed
-protocol and end-to-end tests. Neither the public directory nor the
+SpyServer entries can appear when the Availability filter is active, but
+public listings are **metadata-only**, not automatically Connect-capable.
+An operator can instead add an explicit `spyserver://host:5555` URL and
+try the new experimental native SpyServer IQ/FFT module. It has synthetic
+protocol coverage but still requires live receiver testing. Neither the public directory nor the
 `fullControlAllowed` field grants permission to retune shared hardware. Explicitly selected
 unsupported protocol types are similarly configuration placeholders, not
 an excuse to attempt unsupported network/receiver protocols.
@@ -62,8 +64,9 @@ places them back under the ordinary Favorites root. Provider refreshes,
 server changes and missing-upstream warnings cannot delete these folders.
 
 Current limitations: linked-server authority election/replication, remote
-administration of source profiles, and native SpyServer/SDR++/SoapyRemote IQ
-bridges are separate work. The SpyServer catalog normalizer is wired but has
+administration of source profiles, production-ready multi-slice IQ routing,
+and SDR++/SoapyRemote connectors are separate work. The rtl_tcp and
+SpyServer single-slice IQ modules are experimental and not live-tested. The SpyServer catalog normalizer is wired but has
 not been validated against a live current Airspy listing in this environment. Unrecognized feeds are not advertised as working receivers.
 Connection retry logic has strict compile and selection/metadata tests;
 real-radio end-to-end behavior and remote server permission handling still
