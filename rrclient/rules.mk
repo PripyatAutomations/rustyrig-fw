@@ -189,6 +189,7 @@ gtk_module_objs += gtk/gtk.logview.o
 gtk_module_objs += gtk/gtk.mode-box.o	# Modulation Mode / width box
 gtk_module_objs += gtk/gtk.privileges.o
 gtk_module_objs += gtk/gtk.receiver-directory.o # Cached public receiver browser
+gtk_module_objs += gtk/gtk.directory-sources.o # Editable SDR source list
 gtk_module_objs += gtk/gtk.catalog.o # Catalog presentation and inventory state
 gtk_module_objs += gtk/gtk.catalog.local.o # Local serial and WSJT-X inventory
 gtk_module_objs += gtk/gtk.catalog.health.o # Cluster health and history
