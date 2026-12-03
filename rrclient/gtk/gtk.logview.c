@@ -112,7 +112,21 @@ static gboolean logview_scroll_end(gpointer data) {
    v->scroll_idle = 0;
 
    if (v->follow_end && v->vadj) {
-      gtk_adjustment_set_value(v->vadj, MAX(gtk_adjustment_get_lower(v->vadj), gtk_adjustment_get_upper(v->vadj) - gtk_adjustment_get_page_size(v->vadj)));
+      /* GtkTreeView may retain a selected/cursor row when the model changes.
+       * Explicitly expose the last *visible* row, without changing selection
+       * or the keyboard cursor, then clamp the adjustment to the bottom. */
+      GtkTreeModel *model=gtk_tree_view_get_model(GTK_TREE_VIEW(v->tree));
+      gint count=gtk_tree_model_iter_n_children(model,NULL);
+      if(count>0) {
+         GtkTreePath *last=gtk_tree_path_new_from_indices(count-1,-1);
+         gtk_tree_view_scroll_to_cell(GTK_TREE_VIEW(v->tree),last,NULL,
+            TRUE,1.0,0.0);
+         gtk_tree_path_free(last);
+      }
+      gtk_adjustment_set_value(v->vadj,
+         MAX(gtk_adjustment_get_lower(v->vadj),
+            gtk_adjustment_get_upper(v->vadj) -
+            gtk_adjustment_get_page_size(v->vadj)));
    }
 
    return G_SOURCE_REMOVE;
@@ -599,7 +613,6 @@ GtkLogView *gtk_logview_new(unsigned limit) {
    g_signal_connect(v->host, "toggled", G_CALLBACK(log_source_toggled), v);
    g_signal_connect(v->filter, "changed", G_CALLBACK(refresh), v);
    g_signal_connect(v->tree, "button-press-event", G_CALLBACK(context), v);
-   g_signal_connect(v->tree, "key-press-event", G_CALLBACK(logview_key), v);
    g_signal_connect(v->page, "destroy", G_CALLBACK(logview_destroy), v);
    v->level_token = event_on_message_domain_token(RRCLIENT_LOG_LEVEL_APPLIED, log_levels_applied, v, "gtk");
    g_object_unref(v->filtered);
