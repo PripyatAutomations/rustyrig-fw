@@ -12,53 +12,54 @@ permission to retune another operator's hardware.
 | KiwiSDR | KiwiSDR public receivers | Native `rrbridge-kiwi` |
 | OpenWebRX / OpenWebRX+ | OpenWebRX hardware profiles | Native `rrbridge-openwebrx`; server-cached provider directory |
 | RustyRig Cluster SDR | RTL-SDR on rrserver / rrsdr | Server-owned slices; independent codec/transport |
+| rtl_tcp | rtl_tcp network receiver | Experimental `rrbridge-rtl_tcp` module; CU8 IQ, shared 16k slice |
+| SpyServer v2 | Airspy-compatible receivers | Experimental `rrbridge-spyserver` module; decimated IQ and FFT, live validation outstanding |
 
 Server-owned OpenWebRX snapshots now use independent 24-hour caches and
 the same authenticated, paged, verified catalog protocol as Kiwi.
 Clients use the server copy instead of separately downloading the upstream
 directory. Linked rrserver authority election remains to be implemented.
 
-## Next protocols (not yet advertised as operational bridges)
+## Experimental IQ bridges (new, live verification pending)
 
-1. **Airspy SpyServer (`spyserver://` or `sdr://`)**, first priority:
-   The public machine-readable listing is
-   `https://airspy.com/directory/status.json` (independently referenced by
-   SDRangel). The editable source preset and bounded metadata JSON adapter recognize
-   it. rrserver maintains an independent SQLite snapshot, distributes paged
-   digest-verified catalog chunks, and clients preserve their own cache.
-   The **native IQ/FFT bridge is not implemented**, so this data is visible
-   only as metadata and cannot yet start a receiver.
-   Airspy R2/Mini and HF+/Discovery, plus other hardware hosted by SpyServer.
-   Default TCP 5555. The server delivers independently retunable, decimated
-   **complex I/Q** and a separately subscribed spectrum. It is not an
-   OpenWebRX audio/WebSocket session. Implement protocol/version/capability
-   negotiation, narrowest permitted IQ subscription, gain/center tuning
-   restrictions, IQ sample-format conversion, actual sample-rate metadata,
-   timeouts, and waterfall without unnecessarily requesting full RF IQ.
-   A tuner moves only when the upstream permits it; show its supported
-   tuning range and whether control is locked by other listeners.
+`rtl_tcp://host:1234` and `spyserver://host:5555` are native,
+receive-only endpoints handled by separate `rrbridge` modules. The same
+versioned IQ FD6 IPC and host-side 16 kHz mono decoder support both a local
+client and an rrserver. There is no second `rrbridge-iq` executable.
+
+The first decoder is a **single channel per worker**, not the final
+multi-slice resource graph. No protocol module demodulates IQ. Upstream
+tuning is command-only because neither protocol provides an unambiguous
+hardware readback; SpyServer's `CanControl` flag is respected, and when
+upstream tuning is forbidden the client can digitally tune within the
+already-received IQ passband.
+
+The SpyServer directory is metadata-only by default. An operator may add
+an explicitly authorized SpyServer URL to Favorites and attempt a native
+connection, but this must not imply all public listing entries are
+automatically connectable. Neither protocol has been confirmed against a
+live peer in this development environment. RF fidelity, reconnect behavior,
+IQ/FFT compatibility, permissions and true multi-slice fanout still need
+end-to-end validation.
+
+## Additional protocols (not yet implemented)
 
 2. **SDR++ Server (`sdrpp://`)**, TCP 5259: a general remote SDR
    source for hardware supported by SDR++. IQ stream, selectable format,
    separate demod/slicer in RustyRig. This differs from SpyServer; do
    not equate their wire formats.
 
-3. **SoapyRemote (`soapyremote://`)**, typically port 55132: flexible
+2. **SoapyRemote (`soapyremote://`)**, typically port 55132: flexible
    for SDRplay, LimeSDR, HackRF, USRP, Airspy and other SoapySDR modules.
    Requires an optional SoapySDR dependency or a separate worker, not a
    silent hard dependency of every RustyRig install. Enumerate sample
    rates, channels, antennas, gains and RX/TX capabilities before connecting.
 
-4. **rtl_tcp (`rtl_tcp://`)**, normally TCP 1234, and explicitly
-   compatible gateways such as `hfp_tcp` for Airspy HF+. Wideband raw IQ
-   only; expensive over the public internet. Prefer SpyServer's
-   server-side decimation for limited-bandwidth or public receivers.
-
-5. **KA9Q-radio (`ka9q://`)**: RTP multicast/subchannel controls and
+3. **KA9Q-radio (`ka9q://`)**: RTP multicast/subchannel controls and
    explicit local multicast configuration, not a publicly discoverable
    HTTP receiver. Require source/channel ownership and correct RTP timing.
 
-6. **WebSDR.org**: separate proprietary browser-oriented protocol.
+4. **WebSDR.org**: separate proprietary browser-oriented protocol.
    No generic bridge without an explicitly supported site/protocol and
    permission; never scrape third-party WebSDR servers indiscriminately.
 
