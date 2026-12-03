@@ -47,9 +47,21 @@ the driver provider, while privileges and lifecycle use generic WebSDR names.
 
 In the GTK directory tree, receivers with neither a known continent nor a
 known country appear directly under one **Unknown** heading, rather than
-**Unknown → Unknown**. The **Connected SDRs** heading remembers its last
+**Unknown → Unknown**. If a receiver has no published country but provides
+a valid 4/6/8-character Maidenhead grid, the GTK directory can optionally
+recover its country from the installed Natural Earth 50m/110m SpatiaLite
+country boundaries. It assigns the country only when the **entire grid cell**
+falls within a single country polygon; border and coastal ambiguity remains
+Unknown. The lookup is offline and cached, and the original catalog's country
+is not overwritten. Without installed map-data packages, it simply keeps the
+published category. State/province subgroups still require verified location
+codes, since the currently packaged Natural Earth layers do not contain
+administrative-level-1 boundaries.
+
+The **Connected SDRs** heading remembers its last
 expanded/collapsed state in the client database, including across directory
-refreshes and application restarts.
+refreshes and application restarts. Geographic countries and states use
+accordion behavior, closing their expanded siblings when a new sibling opens.
 
 ## Fetching and caching
 
