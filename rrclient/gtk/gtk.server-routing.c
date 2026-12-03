@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <librustyui/patchbay.h>
+#include "gtk.toolbar-icons.h"
 /* Server-owned graph configuration editor. Uses the same validated neutral
  * graph snapshot as the client and the existing admin request transport.
  * Deliberately does not expose a GTK-thread path to physical PTT. */
@@ -4744,8 +4745,7 @@ GtkWidget *gtk_server_routing_page(void) {
       "Restore the default block layout; Apply to persist.");
    GtkWidget *settings=gtk_menu_button_new();
    gtk_button_set_image(GTK_BUTTON(settings),
-      gtk_image_new_from_icon_name("preferences-system-symbolic",
-                                   GTK_ICON_SIZE_BUTTON));
+      rr_icon_new("settings"));
    gtk_widget_set_tooltip_text(settings,"Patchbay movement and appearance settings");
    GtkWidget *settings_popover=gtk_popover_new(settings);
    GtkWidget *settings_body=gtk_box_new(GTK_ORIENTATION_VERTICAL,4);
@@ -4893,12 +4893,10 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_widget_show(colors);
    gtk_menu_button_set_popover(GTK_MENU_BUTTON(pin_colors),colors_popover);
    gtk_box_pack_start(GTK_BOX(footer),pin_colors,FALSE,FALSE,0);
-   GtkWidget *zoom_out=gtk_button_new_from_icon_name("zoom-out-symbolic",
-                                                      GTK_ICON_SIZE_BUTTON);
+   GtkWidget *zoom_out=rr_icon_button("zoom-out");
    GtkWidget *zoom_popup=gtk_menu_button_new();
    gtk_button_set_label(GTK_BUTTON(zoom_popup),"Zoom");
-   GtkWidget *zoom_in=gtk_button_new_from_icon_name("zoom-in-symbolic",
-                                                     GTK_ICON_SIZE_BUTTON);
+   GtkWidget *zoom_in=rr_icon_button("zoom-in");
    GtkWidget *zoom_reset=gtk_button_new_with_label("100%");
    GtkWidget *zoom_popover=gtk_popover_new(zoom_popup);
    audio_zoom_slider=gtk_scale_new_with_range(
