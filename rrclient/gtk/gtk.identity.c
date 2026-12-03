@@ -4,6 +4,7 @@
 // Client certificate management and first-run local Ed25519 identity setup.
 // Part of rustyrig-fw; GPL-2.0-only.
 #include "gtk.identity.h"
+#include "gtk.toolbar-icons.h"
 #include "gtk.core.h"
 #include <rrclient/identity.store.h>
 #include <rrclient/database.h>
@@ -22,7 +23,7 @@
 static void gtk_manage_certificates(GtkWidget *unused, gpointer unused_data);
 GtkWidget *gtk_certificates_button_new(void) {
    GtkWidget *button = gtk_button_new_with_label("Certificates");
-   GtkWidget *icon = gtk_image_new_from_icon_name("dialog-password-symbolic", GTK_ICON_SIZE_BUTTON);
+   GtkWidget *icon = rr_icon_new("key");
    gtk_button_set_image(GTK_BUTTON(button), icon);
    gtk_button_set_always_show_image(GTK_BUTTON(button), TRUE);
    gtk_widget_set_tooltip_text(button, "Manage local Ed25519 client keys");
