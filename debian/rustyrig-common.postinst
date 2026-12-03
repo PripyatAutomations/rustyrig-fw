@@ -1,0 +1,15 @@
+#!/bin/sh
+set -e
+if [ "${1:-}" = configure ] && [ -r /usr/share/debconf/confmodule ]; then
+    . /usr/share/debconf/confmodule
+    if db_get rustyrig-common/maps-pending && [ "${RET:-false}" = true ]; then
+        # Do not hold up a package upgrade/configure on a network failure.
+        # Failed requests can be retried explicitly with the helper.
+        if ! /usr/lib/rustyrig/mapdata-fetch; then
+            echo "rustyrig-common: optional map download failed; retry with /usr/lib/rustyrig/mapdata-fetch" >&2
+        fi
+        db_set rustyrig-common/maps-pending false || true
+    fi
+fi
+#DEBHELPER#
+exit 0
