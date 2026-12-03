@@ -7,9 +7,11 @@ and zoom, and decoded spots continue to be collected while the map is hidden.
 Its plate-carrée world map has independent **110m basemap**, **50m detail**, and **Maidenhead**
 toggles (all three default on). You can install one, both, or neither data
 package. Without data packages, the mathematical grid and decoded spots are
-still displayed, with a visible explanation and install commands rather than
-a silent blank world map. Errors loading an existing database or SpatiaLite
-are reported in the client log. Mouse wheel zooms; left-drag pans.
+still displayed, with an in-tab diagnosis and **How to fix…** instructions
+rather than a silent blank world map. **Recheck map data** reloads installed
+datasets without restarting the client. It detects missing files, missing
+SpatiaLite modules and incomplete land/country/place imports, and logs the
+corresponding error. Mouse wheel zooms; left-drag pans.
 The map's **Grid lookup…** button accepts a 4/6/8-character Maidenhead
 locator and uses the shared offline datasets to report the **nearest mapped
 populated place**, its approximate distance from the grid center, and the
