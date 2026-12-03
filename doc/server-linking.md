@@ -11,8 +11,13 @@ future discovery/multipath work; current forwarding still uses the existing tree
 The packaged configuration is `/etc/rustyrig/rrserver.cfg`, with included
 `/etc/rustyrig/rrserver.*.cfg` files (source: `config/`). The deprecated
 `doc/*.cfg.example` files have been removed. Client settings live in
-`/etc/rustyrig/rrclient.cfg`, and standalone callsign lookup settings in
-`/etc/rustyrig/callsign-lookup.cfg`.
+`/etc/rustyrig/rrclient.cfg`, and **one shared QRZ/callsign lookup** file at
+`/etc/rustyrig/callsign-lookup.cfg` (installed by `rustyrig-common`). Both
+client and server include it, and pass it directly to the standalone helper.
+The former `rrclient.callsign-lookup.cfg` and `rrserver.callsign-lookup.cfg`
+are no longer used. When upgrading, transfer any edited QRZ credentials to
+the shared file before removing old local copies; package configuration does
+not silently overwrite or merge private credentials.
 
 A server belongs to **exactly one** configured `domain`. Enrolled issuer records automatically bootstrap initial links; explicit
 `[peer]` / `[peer:name]` entries remain available for manually pinned peers.
