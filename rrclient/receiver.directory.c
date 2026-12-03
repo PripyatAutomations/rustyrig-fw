@@ -15,6 +15,7 @@
 #include <librrprotocol/rrprotocol.h>
 #include <rrclient/receiver.directory.h>
 #include <rrclient/receiver.sources.h>
+#include <rrclient/directory.sources.edit.h>
 #include <rrclient/receiver.catalog.h>
 #include <rrclient/receiver.connect.h>
 #include <rrclient/local.bridge.h>
@@ -830,9 +831,16 @@ static void open_preferences(void) {
 /* Per-provider refresh state. Keeping this separate from directory_cache
  * prevents an OpenWebRX check from resetting the independent Kiwi deadline.
  * Persist the attempt BEFORE starting HTTP, including on failures/restarts. */
-static const char *openwebrx_directory_url(void) {
+static char *openwebrx_directory_url(void) {
    const char *url=g_getenv("RRCLIENT_OPENWEBRX_DIRECTORY_URL");
-   return url && *url ? url : cfg_get("receiver-directory.openwebrx-url");
+   return url && *url ? g_strdup(url) :
+      rr_directory_source_url("openwebrx",
+         cfg_get("receiver-directory.openwebrx-url"));
+}
+static char *kiwi_directory_url(void) {
+   const char *url=g_getenv("RRCLIENT_RECEIVER_DIRECTORY_URL");
+   return url && *url ? g_strdup(url) :
+      rr_directory_source_url("kiwi",cfg_get("receiver-directory.url"));
 }
 static time_t provider_next_request(const char *provider,const char *url) {
    (void)url;
@@ -2041,11 +2049,8 @@ bool receiver_directory_refresh_force(bool force) {
    }
    rrclient_receiver_catalog_init();
 
-   const char *kiwi_url=g_getenv("RRCLIENT_RECEIVER_DIRECTORY_URL");
-   if(!kiwi_url || !*kiwi_url) {
-      kiwi_url=cfg_get("receiver-directory.url");
-   }
-   const char *open_url=openwebrx_directory_url();
+   g_autofree char *kiwi_url=kiwi_directory_url();
+   g_autofree char *open_url=openwebrx_directory_url();
    bool kiwi_enabled=kiwi_url && *kiwi_url && directory_url_allowed(kiwi_url);
    bool open_enabled=open_url && *open_url && directory_url_allowed(open_url);
    time_t current=time(NULL);
@@ -2173,11 +2178,8 @@ bool receiver_directory_refresh_force(bool force) {
 bool receiver_directory_refresh_due(void) {
    ensure();
    if(job) { return false; }
-   const char *kiwi_url=g_getenv("RRCLIENT_RECEIVER_DIRECTORY_URL");
-   if(!kiwi_url || !*kiwi_url) {
-      kiwi_url=cfg_get("receiver-directory.url");
-   }
-   const char *open_url=openwebrx_directory_url();
+   g_autofree char *kiwi_url=kiwi_directory_url();
+   g_autofree char *open_url=openwebrx_directory_url();
    time_t current=time(NULL);
    return (kiwi_url && *kiwi_url && directory_url_allowed(kiwi_url) &&
            current>=next_request) ||
@@ -2222,7 +2224,7 @@ bool receiver_directory_import_snapshot(const char *data, size_t length, const c
       restore_states();
       /* An imported catalog counts as fresh for the same provider; don't
        * immediately contact its upstream after a local import/restart. */
-      const char *feed=openwebrx_directory_url();
+      g_autofree char *feed=openwebrx_directory_url();
       if(feed && *feed && directory_url_allowed(feed)) {
          provider_record_attempt("openwebrx",feed,
                                  time(NULL)+DIRECTORY_INTERVAL);
