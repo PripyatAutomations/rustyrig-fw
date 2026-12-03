@@ -2774,11 +2774,12 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
          }
       } else if (!strcmp(engine,"aprs")) {
          if(strcmp(option,"300") && strcmp(option,"1200") &&
-            strcmp(option,"9600")) {
-            view_notice(f,"APRS baud: 300, 1200 or 9600.");return;
+            strcmp(option,"9600") && strcmp(option,"300-kiss") &&
+            strcmp(option,"1200-kiss") && strcmp(option,"9600-kiss")) {
+            view_notice(f,"APRS: 300, 1200, 300-kiss or 1200-kiss; 9600 requires HQ.");return;
          }
-         if(!strcmp(option,"9600")) {
-            view_notice(f,"9600 baud requires a genuine 48 kHz modem PCM source.");return;
+         if(!strncmp(option,"9600",4)) {
+            view_notice(f,"9600 baud requires a genuine 44.1/48 kHz modem RX source.");return;
          }
       } else if (strcmp(engine,"ft8") && strcmp(engine,"sstv") &&
                  (!value || !*value || *end || hz<100 || hz>3500)) {
