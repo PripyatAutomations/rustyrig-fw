@@ -176,7 +176,7 @@ const rr_gtk_graph_port_t *rr_gtk_graph_find_port(const rr_gtk_graph_port_t *por
    guint count,gboolean output,rr_gtk_graph_signal_t signal,unsigned ordinal) {
    if(!ports) { return NULL; }
    for(guint i=0;i<count;i++) {
-      if(ports[i].output==output && ports[i].signal==signal) {
+      if(!ports[i].disabled && ports[i].output==output && ports[i].signal==signal) {
          if(!ordinal) { return &ports[i]; }
          ordinal--;
       }
