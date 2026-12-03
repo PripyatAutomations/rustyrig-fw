@@ -31,7 +31,7 @@ typedef struct {
    rr_event_token_t locator_token;
    gboolean center_pending,manual_pan,follow_rig;
    double center_lat,center_lon;
-   gdouble zoom,pan_x,pan_y;
+   gdouble zoom,pan_x,pan_y,render_offset_x;
    gboolean dragging;
    gdouble drag_x,drag_y;
    rr_event_token_t token;
@@ -173,7 +173,8 @@ static void draw_places(MapView *v,cairo_t *cr,int w,int h,int index) {
          cairo_text_extents_t ext;
          cairo_text_extents(cr,name,&ext);
          MapLabelRect box={x+3.,y-ext.height-3.,x+7.+ext.width,y+3.};
-         if(box.x0<1 || box.y0<1 || box.x1>=w-1 || box.y1>=h-1)continue;
+         if(box.x0+v->render_offset_x<1 || box.y0<1 ||
+            box.x1+v->render_offset_x>=w-1 || box.y1>=h-1)continue;
          gboolean overlap=FALSE;
          for(guint j=0;j<count;j++) {
             MapLabelRect *prev=&occupied[j];
@@ -214,7 +215,8 @@ static void draw_countries(MapView *v,cairo_t *cr,int w,int h,int index) {
       cairo_text_extents_t ext;
       cairo_text_extents(cr,name,&ext);
       MapLabelRect box={x,y-ext.height-3.,x+ext.width+4.,y+4.};
-      if(box.x0<2 || box.y0<2 || box.x1>=w-2 || box.y1>=h-2)continue;
+      if(box.x0+v->render_offset_x<2 || box.y0<2 ||
+         box.x1+v->render_offset_x>=w-2 || box.y1>=h-2)continue;
       gboolean overlap=FALSE;
       for(guint j=0;j<count;j++)
          if(box.x0<occupied[j].x1+12 && box.x1+12>occupied[j].x0 &&
@@ -261,7 +263,8 @@ static void draw_world(MapView *v,cairo_t *cr,int w,int h) {
                double lon=-180.+(col+.5)*lon_step;
                double lat=-90.+(row+.5)*lat_step,x,y;
                project(v,lon,lat,w,h,&x,&y);
-               if(x<8||x>w-42||y<12||y>h-4)continue;
+               if(x+v->render_offset_x<8||x+v->render_offset_x>w-42||
+                  y<12||y>h-4)continue;
                unsigned f_lon=(unsigned)(col*lon_step/20.);
                unsigned f_lat=(unsigned)(row*lat_step/10.);
                char grid_name[5]={(char)('A'+f_lon),(char)('A'+f_lat),0,0,0};
@@ -356,7 +359,7 @@ static void draw_world(MapView *v,cairo_t *cr,int w,int h) {
             if(aprs)g_hash_table_add(aprs_seen,g_strdup(call));
             double lon=sqlite3_column_double(q,0),lat=sqlite3_column_double(q,1),x,y;
             project(v,lon,lat,w,h,&x,&y);
-            if(x<0||x>w||y<0||y>h)continue;
+            if(x+v->render_offset_x<0||x+v->render_offset_x>w||y<0||y>h)continue;
             plotted++;
             int64_t received=sqlite3_column_int64(q,4);
             double age=(double)MAX((int64_t)0,now-received);
@@ -441,6 +444,7 @@ static gboolean draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
       if(origin>=w || origin+period<=0)continue;
       cairo_save(cr);
       cairo_translate(cr,offset*period,0.);
+      v->render_offset_x=offset*period;
       draw_world(v,cr,w,h);
       cairo_restore(cr);
    }
