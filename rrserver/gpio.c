@@ -11,82 +11,38 @@
 #include <rrserver/gpio.private.h>
 #ifdef USE_GPIO
 #include <gpiod.h>
+#include <rrgpio/line.h>
 
 typedef struct {
    char *path;
    unsigned offset;
    bool output, active_low, safe;
-   struct gpiod_line_request *request;
+   rrgpio_line *request;
 } gpio_line_t;
 
 static bool line_release(void *data) {
-   gpio_line_t *line = data;
-
-   if (!line->request) {
-      return true;
-   }
-
-   if (line->output && gpiod_line_request_set_value(line->request, line->offset, line->safe ? GPIOD_LINE_VALUE_ACTIVE : GPIOD_LINE_VALUE_INACTIVE) < 0) {
-      return false;
-   }
-   gpiod_line_request_release(line->request);
-   line->request = NULL;
-
+   gpio_line_t *line=data;
+   if(!line->request) { return true; }
+   if(!rrgpio_line_release(line->request)) { return false; }
+   rrgpio_line_destroy(line->request);
+   line->request=NULL;
    return true;
 }
-
 static void line_destroy(void *data) {
-   gpio_line_t *line = data;
-
-   if (!line_release(line)) {
-      Log(LOG_CRIT, "hardware.gpio", "Cannot restore safe value on %s:%u: %s", line->path, line->offset, strerror(errno));
-      gpiod_line_request_release(line->request);
+   gpio_line_t *line=data;
+   if(!line_release(line)) {
+      Log(LOG_CRIT,"hardware.gpio","Cannot restore safe value on %s:%u: %s",
+          line->path,line->offset,strerror(errno));
+      rrgpio_line_destroy(line->request);
    }
    g_free(line->path);
    g_free(line);
 }
-
-static bool line_claim(void *data, const char *owner) {
-   gpio_line_t *line = data;
-   struct gpiod_chip *chip = gpiod_chip_open(line->path);
-
-   if (!chip) {
-      return false;
-   }
-   struct gpiod_line_settings *settings = gpiod_line_settings_new();
-   struct gpiod_line_config *config = gpiod_line_config_new();
-   struct gpiod_request_config *request = gpiod_request_config_new();
-   bool ok = settings && config && request;
-
-   if (ok) {
-      gpiod_request_config_set_consumer(request, owner);
-      gpiod_line_settings_set_active_low(settings, line->active_low);
-      ok = gpiod_line_settings_set_direction(settings, line->output ? GPIOD_LINE_DIRECTION_OUTPUT : GPIOD_LINE_DIRECTION_INPUT) == 0 &&
-         gpiod_line_settings_set_output_value(settings, line->safe ? GPIOD_LINE_VALUE_ACTIVE : GPIOD_LINE_VALUE_INACTIVE) == 0 &&
-         gpiod_line_config_add_line_settings(config, &line->offset, 1, settings) == 0;
-
-      if (ok) {
-         line->request = gpiod_chip_request_lines(chip, request, config);
-      }
-      ok = ok && line->request;
-   }
-   int saved = errno;
-
-   if (request) {
-      gpiod_request_config_free(request);
-   }
-
-   if (config) {
-      gpiod_line_config_free(config);
-   }
-
-   if (settings) {
-      gpiod_line_settings_free(settings);
-   }
-   gpiod_chip_close(chip);
-   errno = saved;
-
-   return ok;
+static bool line_claim(void *data,const char *owner) {
+   gpio_line_t *line=data;
+   line->request=rrgpio_line_claim(line->path,line->offset,line->output,
+                                   line->active_low,line->safe,owner);
+   return line->request!=NULL;
 }
 
 static const rr_hardware_driver_t gpio_api = {
@@ -219,7 +175,7 @@ static gpio_line_t *claimed_line(const rr_hardware_device_t *device) {
 int rr_gpio_read(const rr_hardware_device_t *device) {
    gpio_line_t *line = claimed_line(device);
 
-   return line ? gpiod_line_request_get_value(line->request, line->offset) : -1;
+   return line ? rrgpio_line_read(line->request) : -1;
 }
 
 bool rr_gpio_write(const rr_hardware_device_t *device, bool active) {
@@ -235,7 +191,7 @@ bool rr_gpio_write(const rr_hardware_device_t *device, bool active) {
       return false;
    }
 
-   return gpiod_line_request_set_value(line->request, line->offset, active ? GPIOD_LINE_VALUE_ACTIVE : GPIOD_LINE_VALUE_INACTIVE) == 0;
+   return rrgpio_line_write(line->request, active);
 }
 
 #else
