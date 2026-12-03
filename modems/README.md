@@ -192,12 +192,13 @@ Set `RR_SSTV_ARCHIVE=1` to *optionally* save PPM under
 The worker now measures its live 16 kHz PCM level every half second,
 publishing `SSTV_LEVEL` RMS/peak dBFS and clipping percentages. The GTK
 Terminal tab shows an input meter, a VIS synchronization state and image
-progress. After VIS detection, the wrapper repeatedly invokes the upstream
-decoder on **complete 16-row prefixes**, emits bounded `SSTV_LINE` fragments
-as each block becomes available, and updates `SSTV_PROGRESS`. The existing
+progress. After VIS detection, the wrapper invokes the upstream decoder on
+**complete 64-row prefixes** (to bound the expensive frequency-estimation
+work), emits bounded `SSTV_LINE` fragments as each block becomes available,
+and updates `SSTV_PROGRESS`. The existing
 `SSTV_BEGIN/LINE/END` stream and optional PPM archive stay compatible.
 This is block-progressive preview, not a continuous line-accurate streaming
-DSP decoder: it re-decodes a bounded prefix approximately every 16 rows,
+DSP decoder: it re-decodes a bounded prefix approximately every 64 rows,
 which adds work and depends on successful VIS/scanline synchronization.
 
 If SSTV appears in Routing but produces no decoder tab or image, verify that
