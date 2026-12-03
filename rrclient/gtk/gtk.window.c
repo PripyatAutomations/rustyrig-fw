@@ -27,6 +27,7 @@
 #include <rrclient/gtk/gtk.receiver-directory.h>
 #include <rrclient/ui.h>
 #include <rrclient/gtk/gtk.connect-button.h>
+#include <rrclient/sdr.local.h>
 #include <librustyaxe/core.h>
 #include <librrprotocol/rrprotocol.h>
 #include <gtk/gtk.h>
@@ -44,7 +45,7 @@ extern bool chat_init(void);
 extern bool cfg_fullscreen;
 
 /* Labels are separate widgets so the icon and hit target remain intact when the toolbar is compacted. The scroll viewport provides the usable width. */
-#define RR_TOOLBAR_ACTIONS 10
+#define RR_TOOLBAR_ACTIONS 12
 static GtkWidget *toolbar_action_labels[RR_TOOLBAR_ACTIONS];
 static unsigned toolbar_action_count;
 static bool toolbar_titles_visible;
@@ -522,12 +523,143 @@ static void main_panels_page_switched(GtkNotebook *book, GtkWidget *page, guint 
    rr_floating_panels_view_changed(page);
 }
 
+/* Standalone client USB SDRs use rrsdr directly, not rrbridge or a server.
+ * Keep this entry point next to the remote SDR directory in the main toolbar. */
+static void local_sdr_dialog(void) {
+   GtkWidget *dialog=gtk_dialog_new_with_buttons("Local RTL-SDR",
+      GTK_IS_WINDOW(main_window)?GTK_WINDOW(main_window):NULL,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Close",GTK_RESPONSE_CANCEL,"_Disconnect",GTK_RESPONSE_REJECT,
+      "_Connect",GTK_RESPONSE_ACCEPT,NULL);
+   gtk_window_set_default_size(GTK_WINDOW(dialog),480,-1);
+   GtkWidget *area=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   GtkWidget *grid=gtk_grid_new();
+   gtk_grid_set_row_spacing(GTK_GRID(grid),8);
+   gtk_grid_set_column_spacing(GTK_GRID(grid),12);
+   gtk_container_set_border_width(GTK_CONTAINER(grid),12);
+   gtk_box_pack_start(GTK_BOX(area),grid,TRUE,TRUE,0);
+   GtkWidget *devices=gtk_combo_box_text_new();
+   const char *binary=g_file_test("bin/rrsdr",G_FILE_TEST_IS_EXECUTABLE)?
+      "bin/rrsdr":"/usr/libexec/rustyrig/rrsdr";
+   gchar *stdout_text=NULL,*stderr_text=NULL;
+   gint exit_status=0;
+   GError *error=NULL;
+   gboolean available=g_file_test(binary,G_FILE_TEST_IS_EXECUTABLE);
+   if(available) {
+      gchar *argv[]={(gchar *)binary,"--list",NULL};
+      gboolean spawned=g_spawn_sync(NULL,argv,NULL,G_SPAWN_SEARCH_PATH,
+         NULL,NULL,&stdout_text,&stderr_text,&exit_status,&error);
+      available=spawned && g_spawn_check_wait_status(exit_status,NULL);
+   }
+   guint count=0;
+   if(stdout_text) {
+      gchar **lines=g_strsplit(stdout_text,"\n",-1);
+      for(guint i=0;lines[i];i++) {
+         gchar **fields=g_strsplit(lines[i],"\t",4);
+         if(fields[0] && fields[1] && fields[2] && fields[3] &&
+            *fields[1] && strspn(fields[1],
+               "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
+                  ==strlen(fields[1]) && strlen(fields[1])<128) {
+            char *label=g_strdup_printf("%s — %s %s",
+               fields[1],fields[2],fields[3]);
+            gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(devices),fields[1],label);
+            g_free(label);
+            count++;
+         }
+         g_strfreev(fields);
+      }
+      g_strfreev(lines);
+   }
+   if(count)gtk_combo_box_set_active(GTK_COMBO_BOX(devices),0);
+   GtkWidget *center=gtk_spin_button_new_with_range(24.,1700.,0.1);
+   GtkWidget *frequency=gtk_spin_button_new_with_range(24.,1700.,0.1);
+   gtk_spin_button_set_digits(GTK_SPIN_BUTTON(center),3);
+   gtk_spin_button_set_digits(GTK_SPIN_BUTTON(frequency),3);
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(center),100.);
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(frequency),100.);
+   GtkWidget *mode=gtk_combo_box_text_new();
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode),"NFM","NFM");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode),"AM","AM");
+   gtk_combo_box_set_active(GTK_COMBO_BOX(mode),0);
+   const char *labels[]={"USB receiver","Hardware center (MHz)",
+      "Slice frequency (MHz)","Demodulation"};
+   GtkWidget *fields[]={devices,center,frequency,mode};
+   for(int i=0;i<4;i++) {
+      GtkWidget *label=gtk_label_new(labels[i]);
+      gtk_widget_set_halign(label,GTK_ALIGN_START);
+      gtk_widget_set_hexpand(fields[i],TRUE);
+      gtk_grid_attach(GTK_GRID(grid),label,0,i,1,1);
+      gtk_grid_attach(GTK_GRID(grid),fields[i],1,i,1,1);
+   }
+   char *status_text=NULL;
+   if(rrclient_sdr_local_running())
+      status_text=g_strdup_printf("Connected: %s",
+         rrclient_sdr_local_serial());
+   else if(!g_file_test(binary,G_FILE_TEST_IS_EXECUTABLE))
+      status_text=g_strdup("rrsdr is not installed. Build with USE_RTLSDR=true.");
+   else if(!count)
+      status_text=g_strdup_printf("No usable RTL-SDR receivers. %s",
+         error?error->message:stderr_text&&*stderr_text?stderr_text:
+         "Check USB permissions or rtl_test -t.");
+   else status_text=g_strdup("Ready. RX audio source: local.sdr.0");
+   GtkWidget *status=gtk_label_new(status_text);
+   gtk_label_set_xalign(GTK_LABEL(status),0.);
+   gtk_label_set_line_wrap(GTK_LABEL(status),TRUE);
+   gtk_grid_attach(GTK_GRID(grid),status,0,4,2,1);
+   g_free(status_text);
+   GtkWidget *hint=gtk_label_new(
+      "Connect creates local.sdr.0 in the client Routing graph. "
+      "Connect its RX audio to your playback mixer. "
+      "For SDRs owned by another RustyRig server, use Remote SDRs → Cluster SDRs.");
+   gtk_label_set_xalign(GTK_LABEL(hint),0.);
+   gtk_label_set_line_wrap(GTK_LABEL(hint),TRUE);
+   gtk_grid_attach(GTK_GRID(grid),hint,0,5,2,1);
+   gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog),GTK_RESPONSE_ACCEPT,
+      count>0);
+   gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog),GTK_RESPONSE_REJECT,
+      rrclient_sdr_local_running());
+   gtk_widget_show_all(dialog);
+   gint response;
+   while((response=gtk_dialog_run(GTK_DIALOG(dialog)))!=GTK_RESPONSE_CANCEL &&
+         response!=GTK_RESPONSE_DELETE_EVENT) {
+      if(response==GTK_RESPONSE_REJECT) {
+         rrclient_sdr_local_stop();
+         gtk_label_set_text(GTK_LABEL(status),"Disconnected local RTL-SDR.");
+         gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog),
+            GTK_RESPONSE_REJECT,FALSE);
+      } else if(response==GTK_RESPONSE_ACCEPT) {
+         char *serial=gtk_combo_box_get_active_id(GTK_COMBO_BOX(devices));
+         guint64 chz=(guint64)(gtk_spin_button_get_value(GTK_SPIN_BUTTON(center))*1000000.+.5);
+         guint64 hz=(guint64)(gtk_spin_button_get_value(GTK_SPIN_BUTTON(frequency))*1000000.+.5);
+         char *selected_mode=gtk_combo_box_get_active_id(GTK_COMBO_BOX(mode));
+         if(chz>=1000000 && chz<=UINT32_MAX && hz>=1000000 &&
+            hz<=UINT32_MAX && llabs((long long)hz-(long long)chz)<=1000000 &&
+            serial && selected_mode &&
+            rrclient_sdr_local_open(serial,(uint32_t)chz,(uint32_t)hz,
+               selected_mode)) {
+            gtk_label_set_text(GTK_LABEL(status),
+               "Connected. Local RX: local.sdr.0 (route to playback in Routing).");
+            gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog),
+               GTK_RESPONSE_REJECT,TRUE);
+         } else gtk_label_set_text(GTK_LABEL(status),
+            "Unable to connect: check USB access, center ±1 MHz tuning range, "
+            "and whether another process owns the receiver.");
+      }
+   }
+   gtk_widget_destroy(dialog);
+   g_free(stdout_text);
+   g_free(stderr_text);
+   g_clear_error(&error);
+}
+
 static void main_toolbar_tool_clicked(GtkButton *button, gpointer data) {
    (void)button;
    const char *tool = data;
 
    if (!strcmp(tool, "explorer")) {
       event_emit("client.resources.open", NULL, NULL);
+   } else if (!strcmp(tool, "local-sdr")) {
+      local_sdr_dialog();
    } else if (!strcmp(tool, "sdr-directory")) {
       /* Same GTK event-domain action as Alt-Z. */
       event_emit("client.receiver-directory.show", NULL, NULL);
@@ -919,7 +1051,8 @@ bool gui_init(void) {
 
    /* Tool pages are selected from the toolbar, not the tab strip. */
    main_toolbar_tool(rr_main_toolbar, "Explorer", "explorer", "explorer", "Explorer: Explore available resources in the cluster");
-   main_toolbar_tool(rr_main_toolbar, "Remote SDRs", "directory", "sdr-directory", "Remote SDRs: Access remote SDRs such as KiwiSDR");
+   main_toolbar_tool(rr_main_toolbar, "Remote SDRs", "directory", "sdr-directory", "Remote SDRs: KiwiSDR, OpenWebRX, and Cluster RTL-SDR slice requests");
+   main_toolbar_tool(rr_main_toolbar, "Local RTL-SDR", "radio", "local-sdr", "Local RTL-SDR: Discover USB devices and connect a local RX slice");
    main_toolbar_tool(rr_main_toolbar, "Map", "globe", "map", "Open the world map, Maidenhead grids and decoded station spots");
    main_toolbar_tool(rr_main_toolbar, "Recordings", "recordings", "recordings", "Record and manage client audio recordings");
    main_toolbar_tool(rr_main_toolbar, "Scripts", "scripts", "scripts", "Manage RustyScript files, loading and editing");
