@@ -66,33 +66,6 @@ static gboolean logview_wheel(GtkWidget *widget, GdkEventScroll *event,
 }
 
 static gboolean logview_scroll_end(gpointer data);
-/* Keyboard navigation in the tree is a manual scroll as well. */
-static gboolean logview_key(GtkWidget *widget,GdkEventKey *event,gpointer data) {
-   (void)widget;
-   GtkLogView *v=data;
-   switch(event->keyval) {
-      case GDK_KEY_Up:
-      case GDK_KEY_KP_Up:
-      case GDK_KEY_Page_Up:
-      case GDK_KEY_KP_Page_Up:
-      case GDK_KEY_Home:
-      case GDK_KEY_KP_Home:
-         v->follow_end=FALSE;
-         if(v->scroll_idle) {
-            g_source_remove(v->scroll_idle);
-            v->scroll_idle=0;
-         }
-         break;
-      case GDK_KEY_End:
-      case GDK_KEY_KP_End:
-         v->follow_end=TRUE;
-         if(!v->scroll_idle)
-            v->scroll_idle=g_idle_add(logview_scroll_end,v);
-         break;
-      default:break;
-   }
-   return FALSE;
-}
 /* Range change-value is emitted by real scrollbar interactions, unlike
  * adjustment notifications caused by GTK adding/measuring rows. */
 static gboolean logview_range_change(GtkRange *range,GtkScrollType type,
@@ -325,6 +298,7 @@ static void logview_message_width(GObject *column, GParamSpec *property, gpointe
 
 static gboolean logview_key(GtkWidget *widget, GdkEventKey *event, gpointer data) {
    (void)widget;
+   GtkLogView *v=data;
 
    if ((event->state & GDK_CONTROL_MASK) && (event->keyval == GDK_KEY_c || event->keyval == GDK_KEY_C)) {
       /* Ctrl+C copies columns as TSV; Ctrl+Shift+C exports valid CSV. */
@@ -339,6 +313,28 @@ static gboolean logview_key(GtkWidget *widget, GdkEventKey *event, gpointer data
       return TRUE;
    }
 
+   /* Keep copying selected rows and manual tail navigation in one handler. */
+   switch(event->keyval) {
+      case GDK_KEY_Up:
+      case GDK_KEY_KP_Up:
+      case GDK_KEY_Page_Up:
+      case GDK_KEY_KP_Page_Up:
+      case GDK_KEY_Home:
+      case GDK_KEY_KP_Home:
+         v->follow_end=FALSE;
+         if(v->scroll_idle) {
+            g_source_remove(v->scroll_idle);
+            v->scroll_idle=0;
+         }
+         break;
+      case GDK_KEY_End:
+      case GDK_KEY_KP_End:
+         v->follow_end=TRUE;
+         if(!v->scroll_idle)
+            v->scroll_idle=g_idle_add(logview_scroll_end,v);
+         break;
+      default:break;
+   }
    return FALSE;
 }
 
