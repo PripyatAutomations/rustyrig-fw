@@ -41,8 +41,11 @@ static void logview_scrolled(GtkAdjustment *adj, gpointer data) {
    GtkLogView *v = data;
    /* GTK can update the adjustment while appended rows are still being
     * measured. That isn't a user scroll and must not disable follow. */
-   if (!v->scroll_idle)
-      v->follow_end = logview_at_end(v);
+   /* Only a user gesture may turn following off. Adjustment changes also
+    * happen during insertion, filtering and delayed row measurement. When
+    * already paused, returning to the bottom resumes following. */
+   if (!v->scroll_idle && !v->follow_end && logview_at_end(v))
+      v->follow_end = TRUE;
 }
 static gboolean logview_wheel(GtkWidget *widget, GdkEventScroll *event,
    gpointer data) {
@@ -62,6 +65,34 @@ static gboolean logview_wheel(GtkWidget *widget, GdkEventScroll *event,
    return FALSE;
 }
 
+static gboolean logview_scroll_end(gpointer data);
+/* Keyboard navigation in the tree is a manual scroll as well. */
+static gboolean logview_key(GtkWidget *widget,GdkEventKey *event,gpointer data) {
+   (void)widget;
+   GtkLogView *v=data;
+   switch(event->keyval) {
+      case GDK_KEY_Up:
+      case GDK_KEY_KP_Up:
+      case GDK_KEY_Page_Up:
+      case GDK_KEY_KP_Page_Up:
+      case GDK_KEY_Home:
+      case GDK_KEY_KP_Home:
+         v->follow_end=FALSE;
+         if(v->scroll_idle) {
+            g_source_remove(v->scroll_idle);
+            v->scroll_idle=0;
+         }
+         break;
+      case GDK_KEY_End:
+      case GDK_KEY_KP_End:
+         v->follow_end=TRUE;
+         if(!v->scroll_idle)
+            v->scroll_idle=g_idle_add(logview_scroll_end,v);
+         break;
+      default:break;
+   }
+   return FALSE;
+}
 /* Range change-value is emitted by real scrollbar interactions, unlike
  * adjustment notifications caused by GTK adding/measuring rows. */
 static gboolean logview_range_change(GtkRange *range,GtkScrollType type,
@@ -560,6 +591,7 @@ GtkLogView *gtk_logview_new(unsigned limit) {
    v->vadj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroll));
    g_signal_connect(v->vadj, "value-changed", G_CALLBACK(logview_scrolled), v);
    g_signal_connect(scroll, "scroll-event", G_CALLBACK(logview_wheel), v);
+   g_signal_connect(v->tree, "key-press-event", G_CALLBACK(logview_key), v);
    GtkWidget *bar=gtk_scrolled_window_get_vscrollbar(GTK_SCROLLED_WINDOW(scroll));
    g_signal_connect(bar,"change-value",G_CALLBACK(logview_range_change),v);
    gtk_box_pack_start(GTK_BOX(v->page), scroll, TRUE, TRUE, 0);
@@ -600,6 +632,10 @@ void gtk_logview_append(GtkLogView *v, gboolean host, const char *source, logpri
    }
    GtkTreeIter row;
    gboolean follow = v->follow_end;
+   /* Register the follow operation before changing model height: GTK may
+    * emit adjustment value-changed synchronously while inserting rows. */
+   if(follow && !v->scroll_idle)
+      v->scroll_idle=g_idle_add(logview_scroll_end,v);
    gtk_list_store_append(v->store, &row);
    gchar *safe = g_utf8_make_valid(message ? message : "", -1);
    gtk_list_store_set(v->store, &row, COL_TIME, timestamp, COL_SOURCE, source ? source : (host ? "host" : "client"), COL_LEVEL, log_priority_to_str(level),
@@ -613,9 +649,5 @@ void gtk_logview_append(GtkLogView *v, gboolean host, const char *source, logpri
          gtk_list_store_remove(v->store, &first);
       }
    }
-   v->follow_end = follow;
-
-   if (follow && !v->scroll_idle) {
-      v->scroll_idle = g_idle_add(logview_scroll_end, v);
-   }
+   if(follow)v->follow_end=TRUE;
 }
