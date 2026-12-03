@@ -50,6 +50,15 @@ test-rrbridge-openwebrx:
 	@${CC} ${MEDIA_CFLAGS} -Wno-unknown-warning-option -Wall -Wextra $(RR_WARNING_FLAGS) -I. -o ${BUILD_DIR}/rrbridge/test.openwebrx rrbridge/module.openwebrx.c rrbridge/tests/openwebrx.c -L. -Wl,-rpath,"${CURDIR}" -lrrprotocol -lrustyaxe ${MEDIA_LDFLAGS}
 	@${BUILD_DIR}/rrbridge/test.openwebrx
 
+# Real-tone IQ decoding and speaker-mixer integration, no SDR hardware needed.
+.PHONY: test-rrbridge-iq-audio
+test-rrbridge-iq-audio: ${librrprotocol}
+	@mkdir -p ${BUILD_DIR}/rrbridge
+	@${CC} ${MEDIA_CFLAGS} -Wall -Wextra -I. -o ${BUILD_DIR}/rrbridge/test.iq_audio rrbridge/tests/iq_audio.c -L. -Wl,-rpath,"${CURDIR}" -lrrprotocol -lm ${MEDIA_LDFLAGS}
+	@${BUILD_DIR}/rrbridge/test.iq_audio
+	@${CC} ${MEDIA_CFLAGS} -Wall -Wextra -I. -o ${BUILD_DIR}/rrbridge/test.iq_speaker rrbridge/tests/iq_speaker.c -L. -Wl,-rpath,"${CURDIR}" -lrrprotocol -lm ${MEDIA_LDFLAGS}
+	@${BUILD_DIR}/rrbridge/test.iq_speaker
+
 # Bridge host uses the same named-section parser as rrserver (one source of truth).
 ifneq ($(OS),DARWIN)
 ifeq (${PLATFORM},posix)
