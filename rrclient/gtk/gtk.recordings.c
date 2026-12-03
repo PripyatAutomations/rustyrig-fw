@@ -240,7 +240,7 @@ static void append_directory(GtkTreeIter *parent, const char *directory, unsigne
          NULL);
       gboolean folder = info && g_file_info_get_file_type(info) == G_FILE_TYPE_DIRECTORY;
       gboolean symlink = !info || g_file_info_get_is_symlink(info);
-      gboolean audio = g_str_has_suffix(name, ".ogg") || g_str_has_suffix(name, ".flac");
+      gboolean audio = g_str_has_suffix(name, ".ogg") || g_str_has_suffix(name, ".flac") || g_str_has_suffix(name, ".wav") || g_str_has_suffix(name, ".WAV");
 
       if (!symlink && (folder || audio)) {
          char *size = folder ? g_strdup("<DIR>") : g_format_size(g_file_info_get_size(info));
