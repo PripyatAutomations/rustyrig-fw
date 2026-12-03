@@ -28,7 +28,7 @@ typedef struct {
    gboolean dataset_installing;
    char dataset_progress[256];
    sqlite3 *data[2];
-   gboolean enabled[2],grid,cq_only,aprs_positions,aprs_trails;
+   gboolean enabled[2],grid,cq_only,hide_unlocated,aprs_positions,aprs_trails;
    guint aging_tick,locator_tick,retention_tick;
    rr_event_token_t locator_token;
    gboolean center_pending,manual_pan,follow_rig;
@@ -663,6 +663,11 @@ static void cq_toggled(GtkToggleButton *button,gpointer unused) {
    map_decodes_refresh(&map_view);
    if(map_view.canvas)gtk_widget_queue_draw(map_view.canvas);
 }
+static void hide_unlocated_toggled(GtkToggleButton *button,gpointer unused) {
+   (void)unused;
+   map_view.hide_unlocated=gtk_toggle_button_get_active(button);
+   map_decodes_refresh(&map_view);
+}
 static void log_toggled(GtkToggleButton *button,gpointer unused) {
    (void)unused;
    rr_map_set_log_all_decodes(&map_view.store,
@@ -796,12 +801,13 @@ static gboolean valid_call(const char *call) {
 static void map_decodes_refresh(MapView *v) {
    if(!v->decodes_view || !v->store.spots)return;
    sqlite3_stmt *q=NULL;
-   const char *sql=v->cq_only?
+   const char *sql=
       "SELECT message,engine,received_at,located,snr FROM observations "
-      "WHERE is_cq=1 ORDER BY received_at DESC,id DESC LIMIT 80":
-      "SELECT message,engine,received_at,located,snr FROM observations "
+      "WHERE (?1=0 OR is_cq=1) AND (?2=0 OR located=1) "
       "ORDER BY received_at DESC,id DESC LIMIT 80";
    if(sqlite3_prepare_v2(v->store.spots,sql,-1,&q,NULL)!=SQLITE_OK)return;
+   sqlite3_bind_int(q,1,v->cq_only?1:0);
+   sqlite3_bind_int(q,2,v->hide_unlocated?1:0);
    GString *lines=g_string_new("");
    int64_t now=(int64_t)time(NULL);
    unsigned count=0;
@@ -819,7 +825,9 @@ static void map_decodes_refresh(MapView *v) {
             age,located?"● ":"○ ",engine?engine:"",message?message:"");
       count++;
    }
-   if(!count)g_string_append(lines,"No matching decodes yet.");
+   if(!count)g_string_append(lines,
+      v->hide_unlocated?"No located decodes match these filters.":
+                         "No decodes match these filters.");
    GtkTextBuffer *buffer=gtk_text_view_get_buffer(GTK_TEXT_VIEW(v->decodes_view));
    gtk_text_buffer_set_text(buffer,lines->str,-1);
    g_string_free(lines,TRUE);
@@ -1356,6 +1364,7 @@ void rr_gtk_map_init(void) {
    v->enabled[0]=v->enabled[1]=v->grid=TRUE;
    v->aprs_positions=TRUE;
    v->aprs_trails=TRUE;
+   v->hide_unlocated=TRUE;
    v->zoom=1.;
    rr_map_store_open(&v->store,NULL);
    if(v->store.spots) {
@@ -1524,12 +1533,6 @@ void rr_gtk_map_show(void) {
       g_signal_connect(cb,"toggled",G_CALLBACK(toggled),GUINT_TO_POINTER(i));
       gtk_box_pack_start(GTK_BOX(options),cb,FALSE,FALSE,2);
    }
-   GtkWidget *cq=gtk_check_button_new_with_label("CQ only");
-   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(cq),v->cq_only);
-   gtk_widget_set_tooltip_text(cq,
-      "Show only stations heard calling CQ; unchecked shows all located transmissions");
-   g_signal_connect(cq,"toggled",G_CALLBACK(cq_toggled),NULL);
-   gtk_box_pack_start(GTK_BOX(options),cq,FALSE,FALSE,2);
    GtkWidget *aprs=gtk_check_button_new_with_label("APRS positions");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(aprs),v->aprs_positions);
    gtk_widget_set_tooltip_text(aprs,
@@ -1608,6 +1611,21 @@ void rr_gtk_map_show(void) {
    GtkWidget *feed_title=gtk_label_new("Recent decodes · ● located  ○ unlocated");
    gtk_label_set_xalign(GTK_LABEL(feed_title),0.);
    gtk_box_pack_start(GTK_BOX(feed),feed_title,FALSE,FALSE,2);
+   GtkWidget *filters=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
+   GtkWidget *cq=gtk_check_button_new_with_label("CQ Only");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(cq),v->cq_only);
+   gtk_widget_set_tooltip_text(cq,
+      "Filter both map markers and the recent-decodes list to CQ calls");
+   g_signal_connect(cq,"toggled",G_CALLBACK(cq_toggled),NULL);
+   gtk_box_pack_start(GTK_BOX(filters),cq,FALSE,FALSE,0);
+   GtkWidget *hide=gtk_check_button_new_with_label("Hide unlocated");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(hide),v->hide_unlocated);
+   gtk_widget_set_tooltip_text(hide,
+      "Hide decodes without an explicit Maidenhead grid or APRS position; "
+      "other decodes are still retained");
+   g_signal_connect(hide,"toggled",G_CALLBACK(hide_unlocated_toggled),NULL);
+   gtk_box_pack_start(GTK_BOX(filters),hide,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(feed),filters,FALSE,FALSE,0);
    GtkWidget *feed_scroll=gtk_scrolled_window_new(NULL,NULL);
    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(feed_scroll),
       GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
@@ -1617,7 +1635,7 @@ void rr_gtk_map_show(void) {
    gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(v->decodes_view),GTK_WRAP_WORD_CHAR);
    gtk_text_view_set_monospace(GTK_TEXT_VIEW(v->decodes_view),TRUE);
    gtk_widget_set_tooltip_text(v->decodes_view,
-      "Last 80 decodes, including those without any reported transmitter location. "
+      "Last 80 decodes matching the selected CQ and location filters. "
       "Age is in minutes; SNR is only shown when measured by the decoder.");
    gtk_container_add(GTK_CONTAINER(feed_scroll),v->decodes_view);
    gtk_box_pack_start(GTK_BOX(feed),feed_scroll,TRUE,TRUE,0);
