@@ -218,3 +218,51 @@ Debian, RPM and Arch package all three external workers as `rustyrig-modems`.
 Workers install to `/usr/libexec/rustyrig/modems/` rather than `/usr/bin`
 or writable runtime state. Normal builds use `WITH_MODEMS=yes`; set
 `WITH_MODEMS=no` to build RustyRig without these workers.
+
+
+## APRS / AX.25 via Dire Wolf (initial RX integration)
+
+\`rrmodem-aprs\` is a separate C worker using the system's **Dire Wolf**
+executable. It inherits the regular RustyRig external-modem lifecycle:
+mono 16 kHz S16LE receive audio comes from the patchbay on FD 4, and
+decoded Dire Wolf text lines are relayed through the existing modem
+decode events (local or remote). It never opens a sound card itself;
+stdin of the Dire Wolf child is a resampled 48 kHz S16LE stream.
+The resampler is an FIR interpolator, not sample repetition.
+
+Supported **RX-only** options currently:
+- \`300\`: HF AFSK packet
+- \`1200\` (default): VHF AFSK AX.25/APRS
+- \`9600\`: recognized but deliberately **rejected** until graph audio
+  can supply a genuinely captured, adequately filtered >=48 kHz
+  modem receive source. Upsampling 16 kHz PCM cannot recover removed
+  RF/audio bandwidth; Dire Wolf's 9600-baud option alone is insufficient.
+
+Try a client-local modem in the existing Routing graph or:
+\`\`\`text
+/modem start aprs <rx-source> 1200
+/modem start aprs <rx-source> 300
+\`\`\`
+
+Optional rrserver [serial] export (requires the worker and Dire Wolf):
+\`\`\`ini
+[serial]
+ttyMODEM3=modem:/usr/libexec/rustyrig/modems/rrmodem-aprs 1200
+[serial:ttyMODEM3]
+rig=rig0
+\`\`\`
+
+The current worker emits Dire Wolf's human-readable receive messages,
+**not binary KISS** and does not support packet transmit. It must not
+be advertised as a KISS TNC yet. The next stage is a separate binary-safe
+KISS/AX.25 packet interface on the existing ttyMODEM tunnel, with outbound
+packet framing tied to an authorized TX PCM path and watchdog-enforced PTT
+lease. Dire Wolf's optional digipeater / APRS-IS features are **not**
+implicitly enabled by RustyRig. No automatic beaconing or transmission.
+
+Build/install:
+\`\`\`sh
+make -C modems rrmodem-aprs
+make -C modems test-aprs
+sudo apt install direwolf  # optional runtime dependency on Debian/Devuan
+\`\`\`
