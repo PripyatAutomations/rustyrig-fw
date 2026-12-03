@@ -673,7 +673,7 @@ static const char *directory_admin1_region(const char *grid,
       !rr_map_grid_bounds(grid,&bounds))return NULL;
    directory_admin1_init();
    if(!directory_admin1_query)return NULL;
-   char *key=g_strdup_printf("%s\\x1f%s",grid,country);
+   char *key=g_strdup_printf("%s\x1f%s",grid,country);
    const char *cached=g_hash_table_lookup(directory_admin1_cache,key);
    if(cached) {g_free(key);return *cached?cached:NULL;}
    sqlite3_stmt *q=directory_admin1_query;
