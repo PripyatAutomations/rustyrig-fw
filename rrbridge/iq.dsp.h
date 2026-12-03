@@ -41,11 +41,11 @@ static inline bool rr_bridge_iq_dsp_configure(rr_bridge_iq_dsp_t *d,
    memset(d,0,sizeof(*d));
    d->rate=rate;d->center_hz=center;d->tuned_hz=tuned;
    snprintf(d->mode,sizeof(d->mode),"%s",mode);
-   /* Shift the carrier of USB/LSB away from DC to select one sideband,
-    * then use the common 8kHz lowpass prior to decimation. */
+   /* NCO translates the selected VFO to baseband. Do NOT offset USB
+    * or LSB by a voice-band frequency: doing so shifts every received
+    * voice by that amount, making ordinary SSB unintelligible.
+    * CW deliberately injects a 700 Hz beat note at the VFO. */
    double offset=(double)delta;
-   if(!strcasecmp(mode,"USB"))offset+=2100.0;
-   if(!strcasecmp(mode,"LSB"))offset-=2100.0;
    if(!strcasecmp(mode,"CW"))offset+=700.0;
    double radians=-6.2831853071795864769*offset/rate;
    d->osc_re=1.0f;
