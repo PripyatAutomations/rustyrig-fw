@@ -112,19 +112,25 @@ static void publish_line(const char *s,size_t n) {
    }
 }
 int main(int argc,char **argv) {
-   if(argc!=2 || (strcmp(argv[1],"300") && strcmp(argv[1],"1200") &&
-                  strcmp(argv[1],"9600"))) {
-      fprintf(stderr,"Usage: rrmodem-aprs 300|1200|9600\n");
+   if((argc!=2 && argc!=3) ||
+      (strcmp(argv[1],"300") && strcmp(argv[1],"1200") &&
+       strcmp(argv[1],"9600"))) {
+      fprintf(stderr,"Usage: rrmodem-aprs 300|1200|9600 [44100|48000]\n");
       return 2;
    }
-   if(!strcmp(argv[1],"9600")) {
-      fprintf(stderr,"APRS 9600 needs an actual >=48kHz RX PCM graph tap; "
-                     "the current modem FD4 contract is 16kHz\n");
+   const bool hq=!strcmp(argv[1],"9600");
+   if((hq && (argc!=3 ||
+       (strcmp(argv[2],"44100") && strcmp(argv[2],"48000")))) ||
+      (!hq && argc!=2)) {
+      fprintf(stderr,"9600 requires an explicit native HQ PCM rate (44100 or 48000)\n");
       return 2;
    }
+   /* The explicit source rate is a protocol contract: high-rate samples
+    * arrive directly at FD4, without passing through the 16k hub. */
+   const char *rate=hq?argv[2]:"48000";
    /* Dire Wolf can accept raw 48kHz S16LE stdin; KISS TX is deliberately
     * not exposed until authorized PCM/PTT routing has been implemented. */
-   char *child_argv[]={"direwolf","-t","0","-n","1","-r","48000",
+   char *child_argv[]={"direwolf","-t","0","-n","1","-r",(char *)rate,
                        "-b","16","-B",argv[1],"-",NULL};
    signal(SIGTERM,handle_signal);
    signal(SIGINT,handle_signal);
@@ -161,12 +167,18 @@ int main(int argc,char **argv) {
                int16_t sample=(int16_t)((uint16_t)odd_byte|
                                          (uint16_t)input[k]<<8);
                have_odd=false;
-               if(used+6>sizeof(pending)) {
+               const size_t need=hq?2u:6u;
+               if(used+need>sizeof(pending)) {
                   /* Explicitly drop overload rather than blocking capture. */
                   continue;
                }
-               interpolate(&interp,sample,pending+used);
-               used+=6;
+               if(hq) {
+                  pending[used++]=odd_byte;
+                  pending[used++]=input[k];
+               } else {
+                  interpolate(&interp,sample,pending+used);
+                  used+=6;
+               }
             }
          }
       }
