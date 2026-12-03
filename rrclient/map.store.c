@@ -288,6 +288,107 @@ bool rr_map_spot_add(rr_map_store_t *store,const char *source,
    sqlite3_finalize(q);
    return ok;
 }
+/* Strict uncompressed APRS latitude/longitude decoder. We deliberately
+ * do not guess coordinates from a callsign or the human-readable Dire Wolf
+ * annotations; only a full AX.25 position field counts as a location. */
+static bool aprs_digits(const char *s,size_t n) {
+   for(size_t i=0;i<n;i++)if(!g_ascii_isdigit(s[i]))return false;
+   return true;
+}
+static bool aprs_coordinate(const char *s,bool latitude,double *out) {
+   unsigned degrees=latitude?2u:3u;
+   size_t len=degrees+6u;
+   if(!aprs_digits(s,degrees+2) || s[degrees+2]!='.' ||
+      !aprs_digits(s+degrees+3,2))return false;
+   char hemisphere=s[len-1];
+   if(latitude?(hemisphere!='N' && hemisphere!='S'):
+      (hemisphere!='E' && hemisphere!='W'))return false;
+   unsigned deg=0;
+   for(unsigned i=0;i<degrees;i++)deg=deg*10u+(unsigned)(s[i]-'0');
+   unsigned min=(unsigned)(s[degrees]-'0')*10u+(unsigned)(s[degrees+1]-'0');
+   unsigned centi=(unsigned)(s[degrees+3]-'0')*10u+
+                  (unsigned)(s[degrees+4]-'0');
+   if(min>=60u || deg>(latitude?90u:180u) ||
+      (deg==(latitude?90u:180u) && (min || centi)))return false;
+   *out=(double)deg+((double)min+(double)centi/100.)/60.;
+   if(hemisphere=='S' || hemisphere=='W')*out=-*out;
+   return true;
+}
+bool rr_map_aprs_position_parse(const char *line,rr_map_aprs_position_t *out) {
+   if(!line || !out || strlen(line)>2048)return false;
+   memset(out,0,sizeof(*out));
+   /* Dire Wolf may prepend a channel indicator or timestamp. Look for an
+    * AX.25 source token, then stop at the first ':' after its '>'. */
+   const char *candidate=line;
+   for(;*candidate;candidate++) {
+      if(candidate!=line && !g_ascii_isspace(candidate[-1]))continue;
+      const char *p=candidate;
+      unsigned size=0;
+      bool alpha=false,digit=false;
+      while((g_ascii_isalnum(*p) || *p=='-') && size<15) {
+         alpha|=g_ascii_isalpha(*p)!=0;
+         digit|=g_ascii_isdigit(*p)!=0;
+         p++;size++;
+      }
+      if(!size || !alpha || !digit || *p!='>')continue;
+      const char *colon=strchr(p+1,':');
+      if(!colon || colon-p>100)continue;
+      /* No embedded line breaks or malformed destination/path. */
+      bool path_ok=true;
+      for(const char *q=p+1;q<colon;q++) {
+         if(!(g_ascii_isalnum(*q)||*q=='-'||*q==','||*q=='*')) {
+            path_ok=false;break;
+         }
+      }
+      if(!path_ok || colon==p+1)continue;
+      const char *payload=colon+1;
+      if(!*payload || !strchr("!=/@",*payload))continue;
+      bool timestamped=(*payload=='/' || *payload=='@');
+      payload++;
+      if(timestamped) {
+         if(strlen(payload)<7u || !aprs_digits(payload,6) ||
+            !strchr("zh/",payload[6]))continue;
+         payload+=7;
+      }
+      if(strlen(payload)<19)continue;
+      double lat,lon;
+      if(!aprs_coordinate(payload,true,&lat) ||
+         !aprs_coordinate(payload+9,false,&lon))continue;
+      char table=payload[8],symbol=payload[18];
+      if((table!='/' && table!='\\') ||
+         (unsigned char)symbol<33 || (unsigned char)symbol>126)continue;
+      if(size>=sizeof(out->callsign))continue;
+      for(unsigned i=0;i<size;i++)
+         out->callsign[i]=g_ascii_toupper(candidate[i]);
+      out->callsign[size]=0;
+      out->lat=lat;out->lon=lon;
+      out->symbol_table=table;out->symbol=symbol;
+      return true;
+   }
+   return false;
+}
+bool rr_map_aprs_position_add(rr_map_store_t *store,const char *source,
+   uint64_t frequency_hz,const char *message,int64_t timestamp) {
+   if(!store || !store->spots || !source || !message ||
+      strlen(source)>128 || strlen(message)>2048)return false;
+   rr_map_aprs_position_t position;
+   if(!rr_map_aprs_position_parse(message,&position))return false;
+   sqlite3_stmt *q=NULL;
+   const char *sql="INSERT INTO spots(received_at,source,mode,callsign,"
+      "grid,lat,lon,frequency_hz,message,is_cq) "
+      "VALUES(?1,?2,'aprs',?3,'',?4,?5,?6,?7,0)";
+   if(sqlite3_prepare_v2(store->spots,sql,-1,&q,NULL)!=SQLITE_OK)return false;
+   sqlite3_bind_int64(q,1,timestamp);
+   sqlite3_bind_text(q,2,source,-1,SQLITE_TRANSIENT);
+   sqlite3_bind_text(q,3,position.callsign,-1,SQLITE_TRANSIENT);
+   sqlite3_bind_double(q,4,position.lat);
+   sqlite3_bind_double(q,5,position.lon);
+   sqlite3_bind_int64(q,6,(sqlite3_int64)frequency_hz);
+   sqlite3_bind_text(q,7,message,-1,SQLITE_TRANSIENT);
+   bool ok=sqlite3_step(q)==SQLITE_DONE;
+   sqlite3_finalize(q);
+   return ok;
+}
 bool rr_map_log_all_decodes(rr_map_store_t *store) {
    if(!store || !store->spots)return false;
    sqlite3_stmt *q=NULL;
