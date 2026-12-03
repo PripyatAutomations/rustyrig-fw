@@ -129,8 +129,12 @@ static void draw_layer(MapView *v,cairo_t *cr,int w,int h,
 typedef struct {double x0,y0,x1,y1;} MapLabelRect;
 static void draw_places(MapView *v,cairo_t *cr,int w,int h,int index) {
    if(!v->enabled[index] || !v->data[index])return;
-   const guint max_labels=v->zoom>=8.?90:v->zoom>=4.?55:35;
-   MapLabelRect occupied[90];
+   /* No city text at world scale. Reveal population centers gradually;
+    * viewport area limits labels on small panels. */
+   if(v->zoom<2.)return;
+   const guint budget=v->zoom>=8.?65u:v->zoom>=4.?35u:14u;
+   const guint max_labels=MIN(budget,(guint)MAX(4,(w*h)/22000));
+   MapLabelRect occupied[65];
    guint count=0;
    cairo_set_source_rgba(cr,.16,.20,.19,.83);
    cairo_set_font_size(cr,10);
@@ -142,14 +146,16 @@ static void draw_places(MapView *v,cairo_t *cr,int w,int h,int index) {
          g_snprintf(sql,sizeof(sql),
             "SELECT name,AsBinary(geometry) FROM ne%d_places "
             "WHERE rowid IN (SELECT rowid FROM ne%d_places "
-            "ORDER BY pop_max DESC LIMIT 50) "
-            "OR featurecla='Admin-0 capital' "
-            "ORDER BY pop_max DESC LIMIT 400",index?50:110,index?50:110);
+            "ORDER BY pop_max DESC LIMIT %u) "
+            "OR (featurecla='Admin-0 capital' AND pop_max>=500000) "
+            "ORDER BY pop_max DESC LIMIT 350",index?50:110,index?50:110,
+            v->zoom>=4.?100u:25u);
       } else {
          /* Local detail is useful only when zoomed far in. */
          g_snprintf(sql,sizeof(sql),
             "SELECT name,AsBinary(geometry) FROM ne%d_places "
-            "WHERE scalerank<=7 ORDER BY pop_max DESC LIMIT 1800",index?50:110);
+            "WHERE scalerank<=%u ORDER BY pop_max DESC LIMIT 1800",
+            index?50:110,v->zoom>=12.?7u:5u);
       }
       sqlite3_stmt *q=NULL;
       if(sqlite3_prepare_v2(v->data[index],sql,-1,&q,NULL)!=SQLITE_OK)continue;
@@ -185,23 +191,38 @@ static void draw_places(MapView *v,cairo_t *cr,int w,int h,int index) {
    }
 }
 static void draw_countries(MapView *v,cairo_t *cr,int w,int h,int index) {
-   if(!v->enabled[index] || !v->data[index])return;
+   if(!v->enabled[index] || !v->data[index] || v->zoom>=4.)return;
    char sql[256];
    g_snprintf(sql,sizeof(sql),
       "SELECT name, X(ST_PointOnSurface(geometry)), Y(ST_PointOnSurface(geometry)) "
-      "FROM ne%d_countries ORDER BY labelrank LIMIT 300",index?50:110);
+      "FROM ne%d_countries WHERE labelrank<=%u ORDER BY labelrank LIMIT 150",
+      index?50:110,v->zoom>=2.?4u:2u);
    sqlite3_stmt *q=NULL;
    if(sqlite3_prepare_v2(v->data[index],sql,-1,&q,NULL)!=SQLITE_OK)return;
    cairo_set_source_rgba(cr,.15,.20,.21,.73);
-   cairo_set_font_size(cr,10.);
-   while(sqlite3_step(q)==SQLITE_ROW) {
+   cairo_set_font_size(cr,v->zoom>=2.?11.:10.);
+   guint count=0;
+   guint limit=MIN(v->zoom>=2.?35u:18u,(guint)MAX(4,(w*h)/35000));
+   MapLabelRect occupied[35];
+   while(sqlite3_step(q)==SQLITE_ROW && count<limit) {
       const char *name=(const char *)sqlite3_column_text(q,0);
       if(!name || sqlite3_column_type(q,1)==SQLITE_NULL ||
          sqlite3_column_type(q,2)==SQLITE_NULL)continue;
       double x,y;
       project(v,sqlite3_column_double(q,1),sqlite3_column_double(q,2),
               w,h,&x,&y);
-      if(x<2||y<12||x>w-60||y>h-8)continue;
+      cairo_text_extents_t ext;
+      cairo_text_extents(cr,name,&ext);
+      MapLabelRect box={x,y-ext.height-3.,x+ext.width+4.,y+4.};
+      if(box.x0<2 || box.y0<2 || box.x1>=w-2 || box.y1>=h-2)continue;
+      gboolean overlap=FALSE;
+      for(guint j=0;j<count;j++)
+         if(box.x0<occupied[j].x1+12 && box.x1+12>occupied[j].x0 &&
+            box.y0<occupied[j].y1+6 && box.y1+6>occupied[j].y0) {
+            overlap=TRUE;break;
+         }
+      if(overlap)continue;
+      occupied[count++]=box;
       cairo_move_to(cr,x,y);
       cairo_show_text(cr,name);
    }
@@ -378,7 +399,7 @@ static void draw_world(MapView *v,cairo_t *cr,int w,int h) {
                cairo_set_source_rgba(cr,.86,.20,.13,opacity);
                cairo_arc(cr,x,y,2.8,0,2*M_PI);cairo_fill(cr);
             }
-            if(v->zoom>=2.0) {
+            if(v->zoom>=4.0) {
                const char *call=(const char *)sqlite3_column_text(q,2);
                if(call) {
                   cairo_set_source_rgba(cr,aprs?.08:.35,
