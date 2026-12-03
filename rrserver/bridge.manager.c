@@ -1216,7 +1216,12 @@ static void read_iq(struct bridge_child *b) {
       size_t count=rr_bridge_iq_dsp_process(&b->iq_dsp,
          &frame,pcm,RRP_BRIDGE_IQ_SAMPLES);
       if(count) {
-         b->sample_rate=16000;
+         if(b->sample_rate!=16000) {
+            b->sample_rate=16000;
+            /* Publish the newly negotiated IQ-derived RX audio channel
+             * without reconnecting existing listeners. */
+            media_send_available_all(NULL);
+         }
          rrserver_media_rx_pcm(b->backend->owner,pcm,count*sizeof(*pcm));
       }
       b->iq_frames++;
