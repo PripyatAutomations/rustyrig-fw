@@ -3,6 +3,7 @@
 #define RRSERVER_SDR_LOCAL_H
 #include <stdbool.h>
 #include <stdint.h>
+#include <stddef.h>
 struct rr_server_sdr_config {
    char name[32], serial[128], rig_alias[64], mode[8];
    uint32_t center_hz, tune_hz;
@@ -41,6 +42,11 @@ bool rrserver_sdr_local_slice_state(const char *name,
 bool rrserver_sdr_local_tune(const char *name,uint32_t frequency,
    const char *mode,char *error,unsigned error_length);
 void rrserver_sdr_local_foreach(rrserver_sdr_visit_fn visit,void *user);
+/* Return one joined slice room authorized to view the physical SDR's
+ * shared waterfall; same hardware resource across all virtual slices. */
+bool rrserver_sdr_local_waterfall_room(const char *waterfall_name,
+   const char *joined_rooms,char *room,size_t capacity);
+
 /* Permanently (or for this process in RAM mode) remove the worker config. */
 bool rrserver_sdr_local_remove(const char *name);
 #endif
