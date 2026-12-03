@@ -21,6 +21,7 @@
 #include <libfwdspmgr/fwdsp-ctl.h>
 #include <rrserver/backend.h>
 #include <rrserver/media.h>
+#include <rrbridge/spectrum.wire.h>
 #include "audio.routing.h"
 #include <rrclient/audio.engine.h>
 #include <rrclient/audio.pulse-profiles.h>
@@ -1692,6 +1693,72 @@ typedef struct {
    rr_audio_engine_t *mix;
 } rr_server_sdr_media_t;
 static rr_server_sdr_media_t sdr_media[RR_SERVER_SDR_MEDIA_MAX];
+
+/* A hardware IQ capture has exactly one waterfall endpoint, independently
+ * of however many virtual audio/DDC slices it exposes. */
+typedef struct {
+   char base[32],uuid[64];
+} rr_server_sdr_rf_t;
+static rr_server_sdr_rf_t sdr_rf[RR_SERVER_SDR_MEDIA_MAX];
+
+static rr_server_sdr_rf_t *sdr_rf_find(const char *base) {
+   if(!base || !*base) { return NULL; }
+   for(unsigned i=0;i<RR_SERVER_SDR_MEDIA_MAX;i++) {
+      if(!strcmp(sdr_rf[i].base,base)) { return &sdr_rf[i]; }
+   }
+   return NULL;
+}
+bool rrserver_media_sdr_waterfall_register(const char *base,const char *room) {
+   if(!base || !*base || strlen(base)>=sizeof(sdr_rf[0].base) ||
+      !room || !*room) { return false; }
+   if(sdr_rf_find(base)) { return true; }
+   unsigned slot=0;
+   while(slot<RR_SERVER_SDR_MEDIA_MAX && sdr_rf[slot].base[0]) { slot++; }
+   if(slot==RR_SERVER_SDR_MEDIA_MAX) { return false; }
+   struct rr_mediachan *channel=media_chan_add(
+      RR_BINFRAME_SUBSYS_WATERFALL,RR_BINFRAME_DIR_RX,(uint8_t)slot,
+      RR_BINFRAME_RIG_NA,RR_RF_WIRE_CODEC,"Full physical SDR RF passband");
+   if(!channel) { return false; }
+   char role[80];
+   g_snprintf(role,sizeof(role),"sdr.%s.waterfall",base);
+   if(!rrserver_media_uuid_assign_node(channel,role)) {
+      media_chan_remove(channel->uuid);
+      return false;
+   }
+   g_snprintf(channel->name,sizeof(channel->name),"%s.waterfall",base);
+   g_strlcpy(channel->room,room,sizeof(channel->room));
+   g_strlcpy(sdr_rf[slot].uuid,channel->uuid,sizeof(sdr_rf[slot].uuid));
+   g_strlcpy(sdr_rf[slot].base,base,sizeof(sdr_rf[slot].base));
+   media_send_available_all(NULL);
+   return true;
+}
+void rrserver_media_sdr_waterfall_remove(const char *base) {
+   rr_server_sdr_rf_t *rf=sdr_rf_find(base);
+   if(!rf) { return; }
+   struct rr_mediachan *channel=media_chan_find_uuid(rf->uuid);
+   if(channel) {
+      media_send_chan_removed_all(channel);
+      media_chan_remove(rf->uuid);
+   }
+   memset(rf,0,sizeof(*rf));
+}
+bool rrserver_media_sdr_waterfall_requested(const char *base) {
+   rr_server_sdr_rf_t *rf=sdr_rf_find(base);
+   struct rr_mediachan *channel=rf?media_chan_find_uuid(rf->uuid):NULL;
+   return channel && ws_media_channel_has_subscribers(channel);
+}
+bool rrserver_media_sdr_waterfall_push(const char *base,
+                                       const rr_bridge_spectrum_row *row) {
+   rr_server_sdr_rf_t *rf=sdr_rf_find(base);
+   struct rr_mediachan *channel=rf?media_chan_find_uuid(rf->uuid):NULL;
+   uint8_t packet[RR_RF_WIRE_LEN];
+   if(!channel || !rr_bridge_spectrum_valid(row) ||
+      !ws_media_channel_has_subscribers(channel) ||
+      !rr_rf_wire_pack(packet,row)) { return false; }
+   return ws_media_broadcast_subscribed(channel,packet,sizeof(packet),
+                                         RR_RF_WIRE_CODEC);
+}
+
 
 static void sdr_media_output(const int16_t *stereo,size_t frames,void *userdata) {
    rr_server_sdr_media_t *slot=userdata;
