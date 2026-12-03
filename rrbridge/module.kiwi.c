@@ -830,6 +830,13 @@ static bool kiwi_start(void *instance) {
    if (!kiwi_tune(k, k->wanted_hz, k->wanted_mode, tune, sizeof(tune))) {
       return false;
    }
+   /* Validate the effective User-Agent exactly once, before marking this
+    * bridge started. Invalid settings must not generate an endless stream
+    * of failures from the fast polling loop, or suppress every TCP SYN. */
+   if(!kiwi_set_user_agent(k)) {
+      note(k,"Invalid Kiwi User-Agent: expected at most 384 characters, without CR/LF");
+      return false;
+   }
    // A secure receiver uses the same Kiwi protocol over TLS.
    const char *secure = setting(k, "secure");
    bool tls = secure && (!strcasecmp(secure, "true") || !strcmp(secure, "1") || !strcasecmp(secure, "yes"));
@@ -876,10 +883,6 @@ static void kiwi_poll(void *instance) {
    if (!k->connection && current >= k->retry) {
       k->authenticated = k->configured = k->online = k->have_sequence = k->failed = false;
       k->rate = 0;
-      if(!kiwi_set_user_agent(k)) {
-         fail(k,"Invalid Kiwi User-Agent configuration");
-         return;
-      }
       rr_wss_client_options_t options = {
          .user_agent = k->user_agent,
          .allow_cross_origin_redirect = kiwi_allow_cross_origin(k)
