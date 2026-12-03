@@ -199,8 +199,8 @@ static bool receiver_connect_tuned(const char *url, bool save, const char *room,
       return false;
    }
 
-   if (receiver && !receiver_directory_entry_accessible(receiver)) {
-      report("SDR preflight rejected: directory reports this receiver as restricted, unavailable, or without published API permission.", connection);
+   if (receiver && !receiver_directory_entry_can_retry(receiver)) {
+      report("SDR preflight rejected: unsupported receiver, API opt-out, flagged listing, or explicit local restriction.", connection);
 
       return false;
    }
