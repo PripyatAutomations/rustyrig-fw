@@ -19,8 +19,12 @@ int main(void) {
    assert(!strcmp(rr_directory_source_detect(
       "https://other.invalid/data",
       "{\"schema\":1,\"provider\":\"kiwi\",\"receivers\":[]}"),"kiwi"));
-   assert(rr_directory_source_detect(
-      "https://airspy.com/directory/",NULL)==NULL);
+   assert(!strcmp(rr_directory_source_detect(
+      "https://airspy.com/directory/",NULL),"spyserver"));
+   assert(!strcmp(rr_directory_source_detect(
+      "https://www.receiverbook.de/map?type=openwebrx",NULL),"openwebrx"));
+   assert(!strcmp(rr_directory_source_detect(
+      "https://www.receiverbook.de/map?type=kiwi",NULL),"kiwi"));
    rr_directory_source_t *other=g_new0(rr_directory_source_t,1);
    other->id=g_strdup("second");
    other->name=g_strdup("Operator mirror");
