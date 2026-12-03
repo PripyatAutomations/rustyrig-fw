@@ -129,9 +129,31 @@ int main(int argc,char **argv) {
    /* The explicit source rate is a protocol contract: high-rate samples
     * arrive directly at FD4, without passing through the 16k hub. */
    const char *rate=hq?argv[2]:"48000";
-   /* Dire Wolf can accept raw 48kHz S16LE stdin; KISS TX is deliberately
-    * not exposed until authorized PCM/PTT routing has been implemented. */
-   char *child_argv[]={"direwolf","-t","0","-n","1","-r",(char *)rate,
+   /* Default Dire Wolf launches TCP AGW/KISS listeners. A decoder-only
+    * RustyRig worker must never silently expose a network TNC, digipeater,
+    * or beacon service. Use a private restrictive config each run. */
+   char config_path[]="/tmp/rrmodem-aprs-XXXXXX";
+   int config_fd=mkstemp(config_path);
+   if(config_fd<0) {
+      perror("rrmodem-aprs: secure config");
+      return 1;
+   }
+   const char config[]="AGWPORT 0\nKISSPORT 0\n";
+   size_t written=0;
+   while(written<sizeof(config)-1) {
+      ssize_t n=write(config_fd,config+written,
+                      sizeof(config)-1-written);
+      if(n>0)written+=(size_t)n;
+      else if(n<0 && errno==EINTR)continue;
+      else break;
+   }
+   close(config_fd);
+   if(written!=sizeof(config)-1) {
+      unlink(config_path);
+      return 1;
+   }
+   char *child_argv[]={"direwolf","-c",config_path,
+                       "-t","0","-n","1","-r",(char *)rate,
                        "-b","16","-B",argv[1],"-",NULL};
    signal(SIGTERM,handle_signal);
    signal(SIGINT,handle_signal);
@@ -139,6 +161,7 @@ int main(int argc,char **argv) {
    int pcm_fd=-1,text_fd=-1;pid_t child=-1;
    if(launch(child_argv,&pcm_fd,&text_fd,&child)) {
       perror("rrmodem-aprs: Dire Wolf launch");
+      unlink(config_path);
       return 1;
    }
    interpolator interp={0};
@@ -230,7 +253,9 @@ int main(int argc,char **argv) {
    } else if(WIFEXITED(child_status) && WEXITSTATUS(child_status)!=0) {
       fprintf(stderr,"rrmodem-aprs: Dire Wolf exited with status %d\n",
               WEXITSTATUS(child_status));
+      unlink(config_path);
       return 1;
    }
+   unlink(config_path);
    return 0;
 }
