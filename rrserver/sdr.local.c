@@ -540,7 +540,7 @@ static void sdr_waterfall_poll(sdr_worker_t *w) {
    for(unsigned i=0;i<16;i++) {
       uint8_t packet[1+sizeof(rr_bridge_spectrum_row)];
       ssize_t n=recv(w->waterfall_fd,packet,sizeof(packet),MSG_DONTWAIT|MSG_TRUNC);
-      if(n<0 && (errno==EAGAIN || errno==EWOULDBLOCK || errno==EINTR))break;
+      if(n<0 && (errno==EAGAIN || errno==EINTR))break;
       if(n<=0 || (size_t)n>sizeof(packet)) {
          sdr_waterfall_disconnect(w);
          break;
