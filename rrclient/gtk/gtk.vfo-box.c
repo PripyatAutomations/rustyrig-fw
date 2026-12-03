@@ -1,4 +1,5 @@
 #include <rrclient/rooms.h>
+#include "gtk.toolbar-icons.h"
 //
 // rrclient/gtk/gtk.vfo-box.c: VFO control widget
 //    This is part of rustyrig-fw.
@@ -665,7 +666,7 @@ GtkWidget *create_vfo_box(void) {
    /* SDR settings belong beside Mode/Width, not in their own wide VFO group.
     * The frequency entry and its widget tree remain entirely untouched. */
    vfo_sdr_button = gtk_button_new();
-   GtkWidget *sdr_icon = gtk_image_new_from_icon_name("emblem-system-symbolic", GTK_ICON_SIZE_MENU);
+   GtkWidget *sdr_icon = rr_icon_new("settings");
    gtk_button_set_image(GTK_BUTTON(vfo_sdr_button), sdr_icon);
    gtk_button_set_always_show_image(GTK_BUTTON(vfo_sdr_button), TRUE);
    gtk_widget_set_no_show_all(vfo_sdr_button, TRUE);
