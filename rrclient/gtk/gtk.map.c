@@ -545,6 +545,58 @@ static void map_panel_destroyed(GtkWidget *widget,gpointer unused) {
    map_view.canvas=NULL;
    map_view.dragging=FALSE;
 }
+/* A locator is an area. Show a nearby populated place and only confirmed
+ * enclosing administrative divisions, never claim a precise city fix. */
+static void map_lookup_grid_clicked(GtkButton *button,gpointer unused) {
+   (void)button;(void)unused;
+   extern GtkWidget *main_window;
+   GtkWidget *dlg=gtk_dialog_new_with_buttons("Look up Maidenhead grid",
+      GTK_IS_WINDOW(main_window)?GTK_WINDOW(main_window):NULL,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Close",GTK_RESPONSE_CLOSE,NULL);
+   GtkWidget *box=gtk_dialog_get_content_area(GTK_DIALOG(dlg));
+   GtkWidget *entry=gtk_entry_new();
+   gtk_entry_set_max_length(GTK_ENTRY(entry),8);
+   gtk_entry_set_placeholder_text(GTK_ENTRY(entry),"e.g. FN31pr");
+   char *grid=rrclient_database_setting_get("station.gridsquare");
+   if(grid)gtk_entry_set_text(GTK_ENTRY(entry),grid);
+   g_free(grid);
+   GtkWidget *result=gtk_label_new(
+      "Enter a 4, 6 or 8-character grid square, then press Look up.");
+   gtk_label_set_xalign(GTK_LABEL(result),0);
+   gtk_label_set_line_wrap(GTK_LABEL(result),TRUE);
+   GtkWidget *lookup=gtk_button_new_with_label("Look up");
+   gtk_box_pack_start(GTK_BOX(box),entry,FALSE,FALSE,8);
+   gtk_box_pack_start(GTK_BOX(box),lookup,FALSE,FALSE,4);
+   gtk_box_pack_start(GTK_BOX(box),result,FALSE,FALSE,8);
+   g_signal_connect_swapped(lookup,"clicked",
+      G_CALLBACK(gtk_widget_activate),entry);
+   gtk_entry_set_activates_default(GTK_ENTRY(entry),FALSE);
+   gtk_widget_show_all(dlg);
+   for(;;) {
+      gtk_dialog_add_button(GTK_DIALOG(dlg),"_Find",GTK_RESPONSE_ACCEPT);
+      gint response=gtk_dialog_run(GTK_DIALOG(dlg));
+      if(response!=GTK_RESPONSE_ACCEPT)break;
+      const char *input=gtk_entry_get_text(GTK_ENTRY(entry));
+      rr_map_grid_place_t place;
+      if(!rr_map_grid_place_lookup(input,&place)) {
+         gtk_label_set_text(GTK_LABEL(result),
+            "No reliable local place data found. Check the grid and install "
+            "a map dataset using dpkg-reconfigure rustyrig-common.");
+         continue;
+      }
+      char *details=g_strdup_printf(
+         "Near: %s%s\\nState/province: %s\\nCountry: %s\\n"
+         "(Approximate locator area; city distance is from its center.)",
+         place.place[0]?place.place:"Unavailable",
+         place.place[0]?g_strdup_printf(" (%.0f km)",place.place_distance_km):"",
+         place.region[0]?place.region:"Uncertain",
+         place.country[0]?place.country:"Uncertain");
+      gtk_label_set_text(GTK_LABEL(result),details);
+      g_free(details);
+   }
+   gtk_widget_destroy(dlg);
+}
 void rr_gtk_map_show(void) {
    MapView *v=&map_view;
    rr_gtk_map_init();
