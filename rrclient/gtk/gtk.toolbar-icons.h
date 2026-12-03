@@ -7,6 +7,7 @@ typedef struct { const char *name,*svg; } rr_icon_asset;
 static const rr_icon_asset rr_icon_assets[]={
    {"connect", "<path d=\"M9 15l6-6M8 17l-1 1a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0M12 17a4 4 0 0 0 6 0l5-5a4 4 0 0 0-6-6l-1 1\" transform=\"translate(1 1) scale(.91)\"/>"},
    {"globe", "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M3 12h18M12 3c-3 3-4.5 6-4.5 9s1.5 6 4.5 9M12 3c3 3 4.5 6 4.5 9s-1.5 6-4.5 9M5 7h14M5 17h14\"/>"},
+   {"radio", "<path d=\"M3 13v-1a9 9 0 0 1 18 0v1M3 13h2a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-3a2 2 0 0 1 1-2M21 13h-2a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-1-2\"/><rect x=\"10\" y=\"15\" width=\"4\" height=\"7\" rx=\"1\"/><path d=\"M12 15V7M9 10l3-3 3 3M9 5a5 5 0 0 1 6 0\"/>"},
    {"directory", "<circle cx=\"8\" cy=\"14\" r=\"5\"/><path d=\"m12 18 4 4M12 6a8 8 0 0 1 7 7M13 2a12 12 0 0 1 10 10\"/>"},
    {"panels", "<rect x=\"3\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"14\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/>"},
    {"settings", "<path d=\"M3 5h3m5 0h10M3 12h11m5 0h2M3 19h5m5 0h8\"/><circle cx=\"8.5\" cy=\"5\" r=\"2.5\"/><circle cx=\"16.5\" cy=\"12\" r=\"2.5\"/><circle cx=\"10.5\" cy=\"19\" r=\"2.5\"/>"},
@@ -36,7 +37,8 @@ static gboolean rr_icon_draw(GtkWidget *w,cairo_t *cr,gpointer data) {
    for(guint i=0;i<G_N_ELEMENTS(rr_icon_assets);i++) {
       if(!strcmp(name,rr_icon_assets[i].name)) { body=rr_icon_assets[i].svg; break; }
    }
-   if(!body) { return FALSE; }
+   /* Use a bundled generic glyph if a caller supplies an unknown asset. */
+   if(!body) { body="<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v6M12 17v.5\"/>"; }
    int width=gtk_widget_get_allocated_width(w),height=gtk_widget_get_allocated_height(w);
    int size=MIN(width,height),scale=MAX(1,gtk_widget_get_scale_factor(w));
    if(size<1) { return FALSE; }
