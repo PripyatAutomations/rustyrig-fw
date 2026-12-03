@@ -9,6 +9,24 @@ on the host. The diagram includes planned spectrum and rig integration.
 
 ![Independent digital tuning](images/rrsdr-slices.svg)
 
+## Client access to RTL-SDRs
+
+The main GTK toolbar now has two distinct SDR entry points:
+
+- **Local RTL-SDR** discovers USB receivers attached to the client's computer
+  using `rrsdr --list`. Choose the serial, hardware center MHz, tune MHz and
+  AM/NFM mode, then **Connect**. The client starts its own independent slice
+  `local.sdr.0`. In **Routing**, connect that RX source to the playback
+  mixer. **Disconnect** stops the local hardware worker.
+- **Remote SDRs** opens the Receiver Directory. Expand **Cluster SDRs**,
+  select an RTL-SDR advertised by a connected rrserver, then use
+  **Request Slice…**. This path is server-owned and requires permission;
+  do not expect a remote USB device to appear in the local USB selector.
+
+An empty local device list means that `rrsdr` cannot enumerate a usable
+device: check installation, `rtl_test -t`, permissions, and driver binding.
+Local hardware capture does not require an rrserver.
+
 ## Cluster SDRs: client-requested slices
 
 The GTK SDR Directory projects discovered `sdr-device` rows from the already
