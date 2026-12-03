@@ -538,66 +538,90 @@ static void snapshot_received(const rr_event_message_t *message, void *unused) {
    }
 }
 
-/* Sort Country by region then city where region abbreviations are reliable. */
-static bool region_code(const char *country, const char *piece) {
-   static const char *us =
-      " AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY PR GU VI ";
-   static const char *ca = " AB BC MB NB NL NS NT NU ON PE QC SK YT ";
-   static const char *au = " ACT NSW NT QLD SA TAS VIC WA ";
-   const char *codes = (!g_ascii_strcasecmp(country, "United States") ||
-        !g_ascii_strcasecmp(country, "United States of America") ||
-        !g_ascii_strcasecmp(country, "USA")) ? us :
-      !g_ascii_strcasecmp(country, "Canada") ? ca : !g_ascii_strcasecmp(country, "Australia") ? au : NULL;
-
-   if (!codes) {
-      return false;
+/* Normalize published subdivision abbreviations and Natural Earth names
+ * to one consistent tree label. Keep the raw catalog location untouched.
+ * Known aliases are matched only against explicit comma-separated fields. */
+typedef struct { const char *code,*name; } DirectorySubdivision;
+static const DirectorySubdivision us_subdivisions[]={
+   {"AL","Alabama"},{"AK","Alaska"},{"AZ","Arizona"},{"AR","Arkansas"},
+   {"CA","California"},{"CO","Colorado"},{"CT","Connecticut"},{"DE","Delaware"},
+   {"DC","District of Columbia"},{"FL","Florida"},{"GA","Georgia"},
+   {"HI","Hawaii"},{"ID","Idaho"},{"IL","Illinois"},{"IN","Indiana"},
+   {"IA","Iowa"},{"KS","Kansas"},{"KY","Kentucky"},{"LA","Louisiana"},
+   {"ME","Maine"},{"MD","Maryland"},{"MA","Massachusetts"},{"MI","Michigan"},
+   {"MN","Minnesota"},{"MS","Mississippi"},{"MO","Missouri"},{"MT","Montana"},
+   {"NE","Nebraska"},{"NV","Nevada"},{"NH","New Hampshire"},{"NJ","New Jersey"},
+   {"NM","New Mexico"},{"NY","New York"},{"NC","North Carolina"},
+   {"ND","North Dakota"},{"OH","Ohio"},{"OK","Oklahoma"},{"OR","Oregon"},
+   {"PA","Pennsylvania"},{"RI","Rhode Island"},{"SC","South Carolina"},
+   {"SD","South Dakota"},{"TN","Tennessee"},{"TX","Texas"},{"UT","Utah"},
+   {"VT","Vermont"},{"VA","Virginia"},{"WA","Washington"},
+   {"WV","West Virginia"},{"WI","Wisconsin"},{"WY","Wyoming"},
+   {"PR","Puerto Rico"},{"GU","Guam"},{"VI","U.S. Virgin Islands"}
+};
+static const DirectorySubdivision ca_subdivisions[]={
+   {"AB","Alberta"},{"BC","British Columbia"},{"MB","Manitoba"},
+   {"NB","New Brunswick"},{"NL","Newfoundland and Labrador"},
+   {"NS","Nova Scotia"},{"NT","Northwest Territories"},{"NU","Nunavut"},
+   {"ON","Ontario"},{"PE","Prince Edward Island"},{"QC","Quebec"},
+   {"SK","Saskatchewan"},{"YT","Yukon"}
+};
+static const DirectorySubdivision au_subdivisions[]={
+   {"ACT","Australian Capital Territory"},{"NSW","New South Wales"},
+   {"NT","Northern Territory"},{"QLD","Queensland"},{"SA","South Australia"},
+   {"TAS","Tasmania"},{"VIC","Victoria"},{"WA","Western Australia"}
+};
+static const char *directory_subdivision_name(const char *country,
+                                             const char *piece) {
+   if(!country || !piece)return NULL;
+   const DirectorySubdivision *items=NULL;
+   guint count=0;
+   if(!g_ascii_strcasecmp(country,"United States") ||
+      !g_ascii_strcasecmp(country,"United States of America") ||
+      !g_ascii_strcasecmp(country,"USA") ||
+      !g_ascii_strcasecmp(country,"US")) {
+      items=us_subdivisions;count=G_N_ELEMENTS(us_subdivisions);
+   } else if(!g_ascii_strcasecmp(country,"Canada")) {
+      items=ca_subdivisions;count=G_N_ELEMENTS(ca_subdivisions);
+   } else if(!g_ascii_strcasecmp(country,"Australia")) {
+      items=au_subdivisions;count=G_N_ELEMENTS(au_subdivisions);
    }
-   char *token = g_ascii_strup(piece, -1);
-   char *needle = g_strdup_printf(" %s ", token);
-   bool known = strstr(codes, needle) != NULL;
-   g_free(needle);
-   g_free(token);
-
-   return known;
+   if(!items)return NULL;
+   for(guint i=0;i<count;i++) {
+      if(!g_ascii_strcasecmp(piece,items[i].code) ||
+         !g_ascii_strcasecmp(piece,items[i].name))
+         return items[i].name;
+   }
+   return NULL;
 }
-
-/* Region grouping is deliberately conservative: only verified subdivision
- * codes in comma-delimited catalog locations are trusted. The basemap's
- * populated places are not an authoritative point-to-state resolver. */
+static bool region_code(const char *country,const char *piece) {
+   return directory_subdivision_name(country,piece)!=NULL;
+}
+/* Only explicit comma-delimited subdivision fields are trusted, never
+ * arbitrary city words or approximate station-grid coordinates. */
 static char *directory_region(const char *country,const char *location) {
    if(!location || !*location)return NULL;
    char **parts=g_strsplit(location,",",-1);
    char *region=NULL;
    for(guint i=1;parts[i];i++) {
-      char *token=g_strstrip(parts[i]);
-      if(region_code(country,token)) {
-         region=g_ascii_strup(token,-1);
-         break;
-      }
+      const char *name=directory_subdivision_name(country,g_strstrip(parts[i]));
+      if(name) {region=g_strdup(name);break;}
    }
    g_strfreev(parts);
    return region;
 }
-static char *regional_sort_key(const char *country, const char *location) {
-   char **parts = g_strsplit(location ? location : "", ",", -1);
-   guint n = g_strv_length(parts);
-   char *region = NULL;
-
-   for (guint i = 1 ; i < n ; i++) {
-      char *part = g_strstrip(parts[i]);
-
-      if (region_code(country, part)) {
-         region = g_ascii_strup(part, -1);
-         break;
-      }
+static char *regional_sort_key(const char *country,const char *location) {
+   char **parts=g_strsplit(location?location:"",",",-1);
+   guint n=g_strv_length(parts);
+   const char *region=NULL;
+   for(guint i=1;i<n;i++) {
+      region=directory_subdivision_name(country,g_strstrip(parts[i]));
+      if(region)break;
    }
-
-   char *city = n ? g_utf8_casefold(g_strstrip(parts[0]), -1) : g_strdup("");
-   char *key = g_strdup_printf("%s|%s", region ? region : "~~", city);
+   char *city=n?g_utf8_casefold(g_strstrip(parts[0]),-1):g_strdup("");
+   char *key=g_strdup_printf("%s|%s",region?region:"~~",city);
    g_free(city);
-   g_free(region);
    g_strfreev(parts);
-
    return key;
 }
 
@@ -713,8 +737,10 @@ static const char *directory_admin1_region(const char *grid,
       if(directory_admin1_country_matches(country,admin)) {
          /* Keep familiar province/state abbreviations for the existing
           * US/CA/AU tree, but spell out subdivisions elsewhere. */
-         if(postal && region_code(country,postal))
-            region=g_ascii_strup(postal,-1);
+         const char *normalized=directory_subdivision_name(country,
+            postal?postal:"");
+         if(!normalized && name)normalized=directory_subdivision_name(country,name);
+         if(normalized)region=g_strdup(normalized);
          else if(name && *name)region=g_strdup(name);
       }
       /* More than one containing polygon is not a reliable classification. */
