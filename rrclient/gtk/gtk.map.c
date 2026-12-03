@@ -557,6 +557,7 @@ static gboolean draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
 }
 /* Garbage-collection uses its own SQLite connection. Decoder inserts and
  * rendering are never delayed by a delete/vacuum on the GTK main loop. */
+static void map_decodes_refresh(MapView *v);
 static gint retention_running;
 static gpointer retention_worker(gpointer unused) {
    (void)unused;
@@ -577,6 +578,8 @@ static gboolean age_redraw(gpointer unused) {
    (void)unused;
    if(map_view.canvas && gtk_widget_get_mapped(map_view.canvas))
       gtk_widget_queue_draw(map_view.canvas);
+   if(map_view.decodes_view && gtk_widget_get_mapped(map_view.decodes_view))
+      map_decodes_refresh(&map_view);
    return G_SOURCE_CONTINUE;
 }
 static void aprs_trails_toggled(GtkToggleButton *button,gpointer unused) {
@@ -592,6 +595,7 @@ static void aprs_toggled(GtkToggleButton *button,gpointer unused) {
 static void cq_toggled(GtkToggleButton *button,gpointer unused) {
    (void)unused;
    map_view.cq_only=gtk_toggle_button_get_active(button);
+   map_decodes_refresh(&map_view);
    if(map_view.canvas)gtk_widget_queue_draw(map_view.canvas);
 }
 static void log_toggled(GtkToggleButton *button,gpointer unused) {
@@ -743,11 +747,11 @@ static void map_decodes_refresh(MapView *v) {
       int64_t age=MAX((int64_t)0,now-sqlite3_column_int64(q,2))/60;
       gboolean located=sqlite3_column_int(q,3)!=0;
       if(sqlite3_column_type(q,4)!=SQLITE_NULL)
-         g_string_append_printf(lines,"%3" G_GINT64_FORMAT "m %+3.0f dB %s%s  %s\\n",
+         g_string_append_printf(lines,"%3" G_GINT64_FORMAT "m %+3.0f dB %s%s  %s\n",
             age,sqlite3_column_double(q,4),located?"● ":"○ ",
             engine?engine:"",message?message:"");
       else
-         g_string_append_printf(lines,"%3" G_GINT64_FORMAT "m   -- dB %s%s  %s\\n",
+         g_string_append_printf(lines,"%3" G_GINT64_FORMAT "m   -- dB %s%s  %s\n",
             age,located?"● ":"○ ",engine?engine:"",message?message:"");
       count++;
    }
@@ -1306,6 +1310,7 @@ static void map_page_destroyed(GtkWidget *widget,gpointer unused) {
    (void)widget;(void)unused;
    map_view.page=NULL;
    map_view.canvas=NULL;
+   map_view.decodes_view=NULL;
    map_view.dataset_notice=NULL;
    map_view.dataset_label=NULL;
    map_view.dragging=FALSE;
@@ -1475,7 +1480,29 @@ void rr_gtk_map_show(void) {
       G_CALLBACK(map_spot_details),NULL);
    g_signal_connect(v->canvas,"button-release-event",G_CALLBACK(release),NULL);
    g_signal_connect(v->canvas,"motion-notify-event",G_CALLBACK(motion),NULL);
-   gtk_box_pack_start(GTK_BOX(v->page),v->canvas,TRUE,TRUE,0);
+   GtkWidget *map_content=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,2);
+   gtk_box_pack_start(GTK_BOX(map_content),v->canvas,TRUE,TRUE,0);
+   GtkWidget *feed=gtk_box_new(GTK_ORIENTATION_VERTICAL,3);
+   gtk_widget_set_size_request(feed,295,-1);
+   GtkWidget *feed_title=gtk_label_new("Recent decodes · ● located  ○ unlocated");
+   gtk_label_set_xalign(GTK_LABEL(feed_title),0.);
+   gtk_box_pack_start(GTK_BOX(feed),feed_title,FALSE,FALSE,2);
+   GtkWidget *feed_scroll=gtk_scrolled_window_new(NULL,NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(feed_scroll),
+      GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
+   v->decodes_view=gtk_text_view_new();
+   gtk_text_view_set_editable(GTK_TEXT_VIEW(v->decodes_view),FALSE);
+   gtk_text_view_set_cursor_visible(GTK_TEXT_VIEW(v->decodes_view),FALSE);
+   gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(v->decodes_view),GTK_WRAP_WORD_CHAR);
+   gtk_text_view_set_monospace(GTK_TEXT_VIEW(v->decodes_view),TRUE);
+   gtk_widget_set_tooltip_text(v->decodes_view,
+      "Last 80 decodes, including those without any reported transmitter location. "
+      "Age is in minutes; SNR is only shown when measured by the decoder.");
+   gtk_container_add(GTK_CONTAINER(feed_scroll),v->decodes_view);
+   gtk_box_pack_start(GTK_BOX(feed),feed_scroll,TRUE,TRUE,0);
+   gtk_box_pack_start(GTK_BOX(map_content),feed,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(v->page),map_content,TRUE,TRUE,0);
+   map_decodes_refresh(v);
    GtkWidget *label=gtk_label_new("Map");
    gtk_notebook_append_page(GTK_NOTEBOOK(main_notebook),v->page,label);
    gtk_widget_set_no_show_all(label,TRUE);
