@@ -13,7 +13,7 @@
 #define AF_RATE 16000u
 #define CARRIER_OFFSET (-12500.0)
 #define PI 3.14159265358979323846
-enum rf_mode { RF_AM, RF_NFM, RF_USB };
+enum rf_mode { RF_AM, RF_NFM, RF_USB, RF_LSB, RF_CW };
 static void put16(uint8_t *p,int16_t s) {
    uint16_t u=(uint16_t)s;
    p[0]=(uint8_t)u;p[1]=(uint8_t)(u>>8);
@@ -24,6 +24,7 @@ static void verify_audio(enum rf_mode kind,const char *mode) {
    assert(rr_bridge_iq_dsp_configure(&dsp,IQ_RATE,center,tune,mode));
    const unsigned blocks=IQ_RATE/RRP_BRIDGE_IQ_SAMPLES+1;
    size_t total=0,checked=0;
+   const double af_hz=kind==RF_CW?700.0:1000.0;
    double phase=0, ss=0, cc=0, energy=0;
    for(unsigned block=0;block<blocks;block++) {
       rrp_bridge_iq_frame_t frame={0};
@@ -36,6 +37,7 @@ static void verify_audio(enum rf_mode kind,const char *mode) {
          double tone=sin(2*PI*1000*time);
          double envelope=kind==RF_AM ? 0.55+0.3*tone : 0.75;
          double freq=CARRIER_OFFSET+(kind==RF_USB?1000.:
+            kind==RF_LSB?-1000.:
             kind==RF_NFM?2500.*tone:0.);
          phase+=2*PI*freq/IQ_RATE;
          if(phase>2*PI || phase< -2*PI)phase=remainder(phase,2*PI);
@@ -53,16 +55,16 @@ static void verify_audio(enum rf_mode kind,const char *mode) {
          if(total<AF_RATE/5)continue;
          double t=(double)total/AF_RATE;
          double x=(double)pcm[j]/32768.;
-         ss+=x*sin(2*PI*1000*t);
-         cc+=x*cos(2*PI*1000*t);
+         ss+=x*sin(2*PI*af_hz*t);
+         cc+=x*cos(2*PI*af_hz*t);
          energy+=x*x;checked++;
       }
    }
    assert(total>AF_RATE && checked>AF_RATE/2);
    double rms=sqrt(energy/checked);
    double fundamental=2*hypot(ss,cc)/checked;
-   printf("%s: output=%zu rms=%.4f 1kHz=%.4f\n",
-          mode,total,rms,fundamental);
+   printf("%s: output=%zu rms=%.4f fundamental=%.4f at %.0f Hz\n",
+          mode,total,rms,fundamental,af_hz);
    assert(rms>0.015 && rms<0.95);
    assert(fundamental>0.016);
    /* 1 kHz must dominate. USB previously got shifted by +2.1 kHz. */
@@ -72,6 +74,8 @@ int main(void) {
    verify_audio(RF_AM,"AM");
    verify_audio(RF_NFM,"NFM");
    verify_audio(RF_USB,"USB");
-   puts("PASS: synthetic AM/NFM/USB IQ produces correctly pitched audible PCM");
+   verify_audio(RF_LSB,"LSB");
+   verify_audio(RF_CW,"CW");
+   puts("PASS: synthetic AM/NFM/USB/LSB/CW IQ produces correctly pitched audible PCM");
    return 0;
 }
