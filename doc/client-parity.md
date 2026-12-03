@@ -1080,8 +1080,14 @@ floating windows/panels. The top-right four-square menu also offers
 without discarding staged edits. This is an embedded editor, not a separate
 modal window. A regular expression filters stable window IDs and
 the titles of currently instantiated panels; an empty expression shows all
-persisted rows. Each row displays ID/name, X/Y, W/H, zoom and opacity
-percentages, and editable rolled/minimized/pinned flags. Double-click numeric
+persisted window states **and** instantiated panels without a saved record.
+Closed windows with previously saved state remain in the list. The read-only
+**Open** checkbox indicates whether the panel is currently instantiated;
+it is distinct from the editable **Hidden** and **Minimized** flags.
+**Refresh** updates that live status and discovers newly instantiated panels
+without discarding staged edits. Each row displays ID/name, X/Y, W/H, zoom
+and opacity percentages, and editable rolled/minimized/pinned flags for saved
+records. Double-click numeric
 cells to edit them; **Save Changes** commits staged edits transactionally.
 **Select All Matches for Deletion** and individual Delete checkboxes select
 records for an independently confirmed deletion. Filtering does not discard
