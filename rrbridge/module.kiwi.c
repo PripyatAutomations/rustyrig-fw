@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-only
 // Kiwi-specific networking and wire protocol; no client/UI state belongs here.
+#include "build_config.h"
 #include <librrprotocol/bridge.sdr.h>
 #include <rrbridge/spectrum.row.h>
 #include <librustyaxe/core.h>
@@ -71,7 +72,7 @@ static const char *setting(struct kiwi_instance *k, const char *key) {
 }
 
 /* SND and W/F must share the same redirect policy. Never send a configured Kiwi password to a different origin via HTTP 307. */
-#define KIWI_DEFAULT_USER_AGENT "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+#define KIWI_DEFAULT_USER_AGENT "RustyRig Remote rrclient v" VERSION
 /* [bridge:<name>] user-agent overrides [bridge] user-agent, whose config
  * key is bridge.user-agent. Snapshot once per SND connection attempt. */
 static bool kiwi_set_user_agent(struct kiwi_instance *k) {
