@@ -8,10 +8,23 @@ Its plate-carrée world map has independent **110m basemap**, **50m detail**, an
 toggles (all three default on). You can install one, both, or neither data
 package. Without data packages, the mathematical grid and decoded spots are
 still displayed, with an in-tab diagnosis and **How to fix…** instructions
-rather than a silent blank world map. **Recheck map data** reloads installed
-datasets without restarting the client. It detects missing files, missing
-SpatiaLite modules and incomplete land/country/place imports, and logs the
-corresponding error. Mouse wheel zooms; left-drag pans.
+rather than a silent blank world map. **Map data…** in the map toolbar
+downloads/repairs both scales with an explicit choice between a system-wide
+installation (PolicyKit's `pkexec` authentication) and a personal install
+without administrative privileges. If elevation fails or is declined, the
+client offers the personal fallback. The download runs asynchronously and the
+client rechecks the installed data when it finishes.
+
+Personal map databases live under `$XDG_DATA_HOME/rustyrig/maps` (normally
+`~/.local/share/rustyrig/maps`); the map, Maidenhead place lookup and
+SDR-directory geography prefer per-user data, then fall back to shared
+`/usr/share/rustyrig/maps` data. The optional `RR_MAPDATA_DIR` override has
+highest priority.
+
+**Recheck map data** also reloads installed datasets without restarting
+the client. It detects missing files, missing SpatiaLite modules and
+incomplete land/country/place imports and logs the corresponding error.
+Mouse wheel zooms; left-drag pans.
 The map's **Grid lookup…** button accepts a 4/6/8-character Maidenhead
 locator and uses the shared offline datasets to report the **nearest mapped
 populated place**, its approximate distance from the grid center, and the
@@ -61,8 +74,9 @@ directory containing `110m.sqlite3` and/or `50m.sqlite3`.
 ## Shared install-time map download
 
 The `rustyrig-common` Debian installer offers a **multi-select** for the
-shared Natural Earth datasets. Neither is selected by default, so installation
-does not access the network unless the administrator explicitly opts in.
+shared Natural Earth datasets. **Both are preselected**, but the installer still
+prompts on fresh installations, and unchecking them skips all network access.
+Ordinary package upgrades never trigger an automatic download.
 
 | Detail | Compressed download (approx.) | Allow for installed database |
 | --- | ---: | ---: |
