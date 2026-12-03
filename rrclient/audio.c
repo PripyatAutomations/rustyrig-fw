@@ -4247,10 +4247,19 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
                g_snprintf(parent,sizeof(parent),"soundboard.%u",bs);
                source=parent;
             }
+            unsigned playback_channel=RR_AG_CHANNEL_LEFT;
+            if(!strcmp(source,RECORDING_PLAYBACK_L) ||
+               !strcmp(source,RECORDING_PLAYBACK_R)) {
+               playback_channel=!strcmp(source,RECORDING_PLAYBACK_R)?
+                  RR_AG_CHANNEL_RIGHT:RR_AG_CHANNEL_LEFT;
+               source=RECORDING_PLAYBACK_ID;
+            }
             rr_audio_graph_add_port_link(graph,
                source,
                rx_id,RR_AG_NORMAL,
-               (board_source?bp:(os && op))?RR_AG_CHANNEL_RIGHT:RR_AG_CHANNEL_LEFT,RR_AG_CHANNEL_LEFT);
+               board_source? (bp?RR_AG_CHANNEL_RIGHT:RR_AG_CHANNEL_LEFT):
+               (os && op)?RR_AG_CHANNEL_RIGHT:playback_channel,
+               RR_AG_CHANNEL_LEFT);
          }
       }
 
