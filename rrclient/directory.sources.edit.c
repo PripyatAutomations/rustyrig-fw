@@ -63,8 +63,17 @@ const char *rr_directory_source_detect(const char *url,const char *body) {
    const char *found=NULL;
    if(host && (g_str_has_suffix(host,"kiwisdr.com") ||
       g_str_has_suffix(host,"aethersdr.com")))found="kiwi";
-   else if(host && (g_str_has_suffix(host,"receiverbook.de") ||
-      g_str_has_suffix(host,"openwebrx.de")))found="openwebrx";
+   else if(host && (!g_ascii_strcasecmp(host,"airspy.com") ||
+      !g_ascii_strcasecmp(host,"www.airspy.com")) &&
+      path && g_str_has_prefix(path,"/directory"))
+      found="spyserver"; /* Classification only, not an HTML feed parser. */
+   else if(host && g_str_has_suffix(host,"receiverbook.de")) {
+      const char *query=g_uri_get_query(uri);
+      if(query && strstr(query,"type=openwebrx"))found="openwebrx";
+      else if(query && strstr(query,"type=kiwi"))found="kiwi";
+   }
+   else if(host && g_str_has_suffix(host,"openwebrx.de"))
+      found="openwebrx";
    else if(path && g_strrstr(path,"openwebrx") &&
       g_str_has_suffix(path,".json"))found="openwebrx";
    else if(path && g_strrstr(path,"kiwi") &&
