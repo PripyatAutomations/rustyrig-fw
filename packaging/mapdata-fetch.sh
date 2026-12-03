@@ -2,6 +2,20 @@
 # Opt-in downloader for the machine-wide RustyRig map dataset.
 # No network access occurs unless explicitly invoked or approved in debconf.
 set -eu
+# Without arguments, install both. Debconf explicitly passes only the
+# selected scale(s); --force is optional for replacing existing files.
+force=false
+scales=
+for arg in "$@"; do
+    case "$arg" in
+        --force) force=true ;;
+        110|50)
+            case " $scales " in *" $arg "*) ;; *) scales="$scales $arg" ;; esac
+            ;;
+        *) echo "Usage: $0 [--force] [110] [50]" >&2; exit 2 ;;
+    esac
+done
+[ -n "$scales" ] || scales="110 50"
 dest=${RR_MAPDATA_DIR:-/usr/share/rustyrig/maps}
 case "$dest" in /*) ;; *) echo "Map destination must be absolute" >&2; exit 2;; esac
 for cmd in curl ogr2ogr python3; do
@@ -25,8 +39,8 @@ fi
 mkdir -p "$dest"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT HUP INT TERM
-for scale in 110 50; do
-    if [ -s "$dest/${scale}m.sqlite3" ] && [ "${1:-}" != --force ]; then
+for scale in $scales; do
+    if [ -s "$dest/${scale}m.sqlite3" ] && [ "$force" != true ]; then
         echo "Already installed: $dest/${scale}m.sqlite3 (use --force to replace)"
         continue
     fi
