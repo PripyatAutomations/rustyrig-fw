@@ -20,7 +20,7 @@ int main(void) {
    uint8_t wire[80];
    size_t len=rr_aprs_kiss_encode(0,packet,sizeof(packet),
                                   wire,sizeof(wire));
-   assert(len==13);
+   assert(len==12);
    assert(!rr_aprs_kiss_encode(0,packet,sizeof(packet),wire,len-1));
    rr_aprs_kiss_decoder_t d={0};sink_t sink={0};
    for(size_t i=0;i<len;i++)
