@@ -25,7 +25,11 @@ requires root or sudo privileges.
 **Recheck map data** also reloads installed datasets without restarting
 the client. It detects missing files, missing SpatiaLite modules and
 incomplete land/country/place imports and logs the corresponding error.
-Mouse wheel zooms; left-drag pans.
+Mouse wheel zooms; left-drag pans. The map repeats horizontally across
+the ±180° longitude seam, so panning east or west never reaches a blank edge.
+Countries, grid lines, APRS spots and decoder markers repeat together;
+right-clicking a wrapped spot still opens its details.
+
 The map's **Grid lookup…** button accepts a 4/6/8-character Maidenhead
 locator and uses the shared offline datasets to report the **nearest mapped
 populated place**, its approximate distance from the grid center, and the
@@ -35,11 +39,13 @@ State, Country`, not an exact address. The place can be some distance away;
 no place is reported if none is within 200 km. Grid lookup works offline
 with the installed map-data package; without it the result is unavailable.
 
-City labels are intentionally sparse: the **50 most populous cities worldwide**
-and **national capitals** are eligible at normal zoom. Smaller cities are
-considered only from **8× zoom**, and overlapping labels are suppressed.
-The rendering cap scales from 35 to 90 visible city labels; this does not
-affect decoded station spots or state/province borders.
+Map labels scale with zoom and window size. At world scale (under 2×),
+only major country names are shown. Between 2× and 4×, selected country names
+and a few major cities appear; from 4× the labels focus on cities, with
+progressively smaller places eligible at 8× and 12×. The label budget also
+depends on viewport area, and collision checks suppress overlapping names.
+Station callsign text starts at 4×; decoded station markers themselves are
+always eligible to appear.
 
 
 On first GTK startup, RustyRig asks for a **station callsign** (enter
