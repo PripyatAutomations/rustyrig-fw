@@ -1,17 +1,28 @@
-Template: rustyrig-common/fetch-maps
-Type: boolean
-Default: false
-Description: Download shared offline Natural Earth map data?
- RustyRig can download public-domain map data and build shared SpatiaLite
- databases under /usr/share/rustyrig/maps for both rrclient and rrserver.
- This includes country/state boundaries and populated places. The download
- requires internet access and optional GDAL and SpatiaLite utilities.
+Template: rustyrig-common/map-scales
+Type: multiselect
+Choices-C: 110, 50
+Choices: 110m overview (~0.45 MB download), 50m detail (~2.7 MB download)
+Default:
+Description: Which shared offline map detail levels should RustyRig download?
+ Select zero, one, or both Natural Earth datasets. The 110m overview is
+ suitable for the world map and country outlines. The 50m dataset offers
+ finer coastlines, state/province outlines and more populated places,
+ especially useful when zooming in.
  .
- Choosing No skips all network access. You can download later with
- dpkg-reconfigure rustyrig-common or run rustyrig-mapdata-fetch manually.
+ Estimated compressed downloads for the four layers RustyRig uses:
+ 110m about 0.45 MB; 50m about 2.7 MB; both about 3.1 MB.
+ These figures come from published Natural Earth ZIP sizes, and may change.
+ The installed SpatiaLite databases are larger than the downloads; allow
+ approximately 10 MB for 110m or 50 MB for 50m, plus temporary build space.
+ These are conservative planning allowances, not measured installed sizes.
+ .
+ Both client and server share the files in /usr/share/rustyrig/maps.
+ Leaving all choices unselected means no download or network access.
+ The download requires curl, GDAL and SpatiaLite; it can be requested later
+ with dpkg-reconfigure rustyrig-common.
 
 Template: rustyrig-common/maps-pending
-Type: boolean
-Default: false
-Description: Pending explicitly requested map download (internal)
- This flag is consumed during rustyrig-common configuration.
+Type: string
+Default:
+Description: Pending selected map scales (internal)
+ This setting is consumed once during rustyrig-common configuration.
