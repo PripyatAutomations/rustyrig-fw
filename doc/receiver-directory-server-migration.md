@@ -50,6 +50,44 @@ protocol, and add end-to-end integration tests for mixed-version peers and
 malformed/partial transfers. The direct HTTP client fallback remains in the
 source during the transition; it is not a long-term authority.
 
+## OpenWebRX provider (server owned)
+
+OpenWebRX now has an **independent** server-side catalog service
+(`rrserver/receiver.openwebrx.c`), using the same authenticated
+`msg.type=receiver-directory` / `status|list|refresh` protocol as Kiwi.
+Each request/reply includes `directory.provider=openwebrx`; older Kiwi
+messages omit that key and default to `kiwi`. Provider-specific client
+downloads use separate correlation IDs, SHA-256 verification and pagination.
+OpenWebRX imports update only OpenWebRX records and retain cached Kiwi,
+manual, cluster, and favorited receivers.
+
+Server settings (both default to **empty**, so no upstream is scraped
+without an operator choosing a permitted feed):
+
+```ini
+receiver-directory.openwebrx-url = https://your-authorized-mirror.example/openwebrx.json
+receiver-directory.openwebrx-cache =
+```
+
+The URL should return `{"schema":1,"provider":"openwebrx","receivers":[...]}`.
+The explicit legacy Receiverbook URL
+`https://www.receiverbook.de/map?type=openwebrx` is also accepted as an
+operator-selected transitional source: only rrserver fetches its page and
+normalizes the embedded directory metadata; the JavaScript is never executed.
+Neither source triggers receiver probing. A successful update is checked
+at most every 24 hours; failures retry after one hour. The server retains
+the last validated SQLite snapshot across restarts and failures. Refresh
+bypasses the interval only for owner/admin/`kiwi.dir.refresh` and is
+coalesced/rate-limited; ordinary authenticated clients request cached
+snapshots, not the public directory.
+
+Clients request both catalogs over their selected authenticated rrserver;
+when connected they do not automatically download OpenWebRX/Receiverbook
+from upstream. Without a server, the older local cached/standalone behavior
+remains. **One configured rrserver is the source for its connected clients**.
+Election/relay of one authority *across multiple distinct rrservers* remains
+separate future mesh work and is not claimed by this stage.
+
 ## Authority and storage
 
 - `rrserver` owns HTTPS mirror fetches, validation, four-hour caching, and
