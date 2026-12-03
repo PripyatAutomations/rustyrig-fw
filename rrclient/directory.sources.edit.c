@@ -138,7 +138,7 @@ GPtrArray *rr_directory_sources_load(void) {
       g_ptr_array_add(items,preset("openwebrx","OpenWebRX","openwebrx",
                                    "",false,90));
       g_ptr_array_add(items,preset("spyserver","Airspy SpyServer","auto",
-                                   "https://airspy.com/directory/status.json",false,80));
+                                   "https://airspy.com/directory/status.json",true,80));
    } else {
       gsize count=0;
       char **groups=g_key_file_get_groups(key,&count);
