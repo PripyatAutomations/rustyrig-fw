@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* Local operator's directory *sources*, not downloaded receiver metadata.
+ * Provider feeds use separate server-owned caches once connected. */
+#include <rrclient/directory.sources.edit.h>
+#include <glib/gstdio.h>
+#include <string.h>
+#include <stdlib.h>
+
+#define SOURCE_MAX 64u
+static char *profile_path(void) {
+   const char *override=g_getenv("RR_SDR_SOURCE_CONFIG_PATH");
+   if(override && g_path_is_absolute(override))return g_strdup(override);
+   return g_build_filename(g_get_user_config_dir(),"rustyrig",
+                           "sdr-source-profiles.ini",NULL);
+}
+void rr_directory_source_free(gpointer data) {
+   rr_directory_source_t *r=data;
+   if(!r)return;
+   g_free(r->id);g_free(r->name);g_free(r->provider);
+   g_free(r->url);g_free(r->group);g_free(r);
+}
+rr_directory_source_t *rr_directory_source_clone(const rr_directory_source_t *r) {
+   if(!r)return NULL;
+   rr_directory_source_t *copy=g_new0(rr_directory_source_t,1);
+   copy->id=g_strdup(r->id);
+   copy->name=g_strdup(r->name);
+   copy->provider=g_strdup(r->provider);
+   copy->url=g_strdup(r->url);
+   copy->group=g_strdup(r->group);
+   copy->priority=r->priority;copy->enabled=r->enabled;
+   return copy;
+}
+static bool valid_provider(const char *s) {
+   const char *const allowed[]={
+      "kiwi","openwebrx","spyserver","sdrpp",
+      "soapyremote","rtl_tcp","ka9q"
+   };
+   for(unsigned i=0;i<G_N_ELEMENTS(allowed);i++)
+      if(!g_strcmp0(s,allowed[i]))return true;
+   return false;
+}
+bool rr_directory_source_validate(const rr_directory_source_t *r) {
+   if(!r || !r->id || !*r->id || strlen(r->id)>64 ||
+      !r->name || !*r->name || strlen(r->name)>128 ||
+      !r->group || strlen(r->group)>128 ||
+      !valid_provider(r->provider) ||
+      !r->url || strlen(r->url)>2048 ||
+      r->priority < -1000 || r->priority>1000)return false;
+   if(strspn(r->id,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+                    "0123456789_-")!=strlen(r->id))return false;
+   /* Only explicitly allowed feeds are eligible for automatic HTTP.
+    * SpyServer's web map is not a machine-readable source; it remains an
+    * editable manual entry until an authorized adapter exists. */
+   if(!*r->url)return !r->enabled;
+   GUri *uri=g_uri_parse(r->url,G_URI_FLAGS_NONE,NULL);
+   if(!uri)return false;
+   const char *scheme=g_uri_get_scheme(uri),*host=g_uri_get_host(uri);
+   bool valid=scheme && host && *host && !g_uri_get_userinfo(uri) &&
+      !g_uri_get_fragment(uri) && !g_strcmp0(scheme,"https");
+   if(valid) {
+      for(const char *p=r->url;*p;p++)
+         if((unsigned char)*p<=32 || (unsigned char)*p==127)valid=false;
+   }
+   g_uri_unref(uri);
+   return valid;
+}
+static rr_directory_source_t *preset(const char *id,const char *name,
+   const char *provider,const char *url,bool enabled,int priority) {
+   rr_directory_source_t *r=g_new0(rr_directory_source_t,1);
+   r->id=g_strdup(id);r->name=g_strdup(name);
+   r->provider=g_strdup(provider);r->url=g_strdup(url);
+   r->group=g_strdup("Public directories");
+   r->enabled=enabled;r->priority=priority;
+   return r;
+}
+GPtrArray *rr_directory_sources_load(void) {
+   GPtrArray *items=g_ptr_array_new_with_free_func(rr_directory_source_free);
+   char *path=profile_path();
+   GKeyFile *key=g_key_file_new();
+   if(!g_key_file_load_from_file(key,path,G_KEY_FILE_NONE,NULL)) {
+      g_ptr_array_add(items,preset("kiwi","KiwiSDR","kiwi","",false,100));
+      g_ptr_array_add(items,preset("openwebrx","OpenWebRX","openwebrx",
+                                   "",false,90));
+      g_ptr_array_add(items,preset("spyserver","Airspy SpyServer","spyserver",
+                                   "https://airspy.com/directory/",false,80));
+   } else {
+      gsize count=0;
+      char **groups=g_key_file_get_groups(key,&count);
+      for(gsize i=0;i<count && items->len<SOURCE_MAX;i++) {
+         if(!g_str_has_prefix(groups[i],"source:"))continue;
+         rr_directory_source_t *r=g_new0(rr_directory_source_t,1);
+         r->id=g_strdup(groups[i]+7);
+         r->name=g_key_file_get_string(key,groups[i],"name",NULL);
+         r->provider=g_key_file_get_string(key,groups[i],"provider",NULL);
+         r->url=g_key_file_get_string(key,groups[i],"url",NULL);
+         r->group=g_key_file_get_string(key,groups[i],"group",NULL);
+         if(!r->group)r->group=g_strdup("");
+         r->priority=g_key_file_get_integer(key,groups[i],"priority",NULL);
+         r->enabled=g_key_file_get_boolean(key,groups[i],"enabled",NULL);
+         if(rr_directory_source_validate(r))g_ptr_array_add(items,r);
+         else rr_directory_source_free(r);
+      }
+      g_strfreev(groups);
+   }
+   g_key_file_unref(key);g_free(path);
+   return items;
+}
+bool rr_directory_sources_save(const GPtrArray *items) {
+   if(!items || items->len>SOURCE_MAX)return false;
+   GKeyFile *key=g_key_file_new();
+   GHashTable *ids=g_hash_table_new(g_str_hash,g_str_equal);
+   bool valid=true;
+   for(guint i=0;i<items->len;i++) {
+      const rr_directory_source_t *r=g_ptr_array_index((GPtrArray *)items,i);
+      if(!rr_directory_source_validate(r) ||
+         g_hash_table_contains(ids,r->id)) {valid=false;break;}
+      g_hash_table_add(ids,r->id);
+      char *section=g_strdup_printf("source:%s",r->id);
+      g_key_file_set_string(key,section,"name",r->name);
+      g_key_file_set_string(key,section,"provider",r->provider);
+      g_key_file_set_string(key,section,"url",r->url);
+      g_key_file_set_string(key,section,"group",r->group);
+      g_key_file_set_integer(key,section,"priority",r->priority);
+      g_key_file_set_boolean(key,section,"enabled",r->enabled);
+      g_free(section);
+   }
+   g_hash_table_unref(ids);
+   char *path=profile_path(),*dir=g_path_get_dirname(path);
+   if(valid && !g_mkdir_with_parents(dir,0700)) {
+      gsize length=0;
+      char *text=g_key_file_to_data(key,&length,NULL);
+      valid=g_file_set_contents(path,text,(gssize)length,NULL);
+      if(valid)g_chmod(path,0600);
+      g_free(text);
+   } else valid=false;
+   g_free(dir);g_free(path);g_key_file_unref(key);
+   return valid;
+}
+char *rr_directory_source_url(const char *provider,const char *fallback) {
+   /* An untouched installation preserves its existing cfg_get fallback. */
+   char *path=profile_path();
+   bool configured=g_file_test(path,G_FILE_TEST_EXISTS);
+   g_free(path);
+   if(!configured)return g_strdup(fallback?fallback:"");
+   GPtrArray *items=rr_directory_sources_load();
+   const rr_directory_source_t *best=NULL;
+   bool explicitly_listed=false;
+   for(guint i=0;i<items->len;i++) {
+      const rr_directory_source_t *r=g_ptr_array_index(items,i);
+      if(g_strcmp0(r->provider,provider))continue;
+      explicitly_listed=true;
+      if(!r->enabled || !*r->url)continue;
+      if(!best || r->priority>best->priority)best=r;
+   }
+   char *value=best?g_strdup(best->url):
+      g_strdup(explicitly_listed?"":fallback?fallback:"");
+   g_ptr_array_unref(items);
+   return value;
+}
