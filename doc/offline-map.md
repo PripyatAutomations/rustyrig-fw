@@ -180,8 +180,11 @@ Note: these scripts are manual package builders; they are not yet wired into
 The map listens to `RR_LOCAL_MODEM_DECODE`, including subscribed remote
 decoders. It extracts the **decoded text** from FT8 worker JSON rather than
 trying to parse the JSON envelope as a callsign exchange. Every successfully
-decoded text line is shown in the compact **Recent decodes** feed next to the
+decoded text line is retained in the compact **Recent decodes** feed next to the
 map (● located, ○ unlocated), with age in minutes and measured SNR if present.
+The feed defaults to **Hide unlocated** (checked), so only decodes with an
+explicit map position appear in the sidebar. Uncheck it to see unlocated
+messages without losing any decodes.
 The feed is always active regardless of the optional full raw logging switch;
 its observations are retained for 24 hours, capped at 5000 rows.
 
@@ -201,10 +204,10 @@ The **Log all decodes** checkbox is **off by default**. It controls the
 `spots.sqlite3`; spots identified from explicit locators are stored
 regardless of this setting.
 
-The **CQ only** toggle filters both geographically placed markers and the
-recent-decode feed to messages containing a standalone `CQ` token, including
-APRS observations. Unchecking it shows all successful decodes (including
-unlocated transmissions). It does not enable raw-decode logging. Existing
+The **CQ Only** checkbox above the recent-decodes feed filters both
+geographically placed markers and the feed to messages containing a standalone
+`CQ` token, including APRS observations. Unchecking it shows non-CQ
+decodes too, subject to the separate **Hide unlocated** feed-only filter. It does not enable raw-decode logging. Existing
 spot databases gain indexed `is_cq` and nullable `snr` columns without
 losing history.
 
