@@ -38,6 +38,9 @@ jobs:
         run: CFLAGS='-O2 -Wall -Wextra -Werror' bash rrclient/tests/test_map_store.sh
       - name: Check GTK map compilation and event hookup
         run: |
-          cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -Iinc -Ideps \
+          mkdir -p build
+          python3 tools/gen-build-config.py radio --mongoose false \
+            --output build/build_config.h
+          cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -Iinc -Ideps -Ibuild \
             $(pkg-config --cflags gtk+-3.0 glib-2.0 sqlite3) \
             rrclient/gtk/gtk.map.c
