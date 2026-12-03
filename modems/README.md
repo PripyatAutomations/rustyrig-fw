@@ -189,8 +189,16 @@ images are emitted as bounded RGB pixel packets (`SSTV_BEGIN`, `SSTV_LINE`,
 locally or over the remote modem subscription without opening a shared file.
 Set `RR_SSTV_ARCHIVE=1` to *optionally* save PPM under
 `$XDG_DATA_HOME/rustyrig/sstv` (or `~/.local/share/rustyrig/sstv`).
-The current decoder computes a full frame before emitting its rows, so the
-transport updates progressively but the decode DSP is not yet scanline-live.
+The worker now measures its live 16 kHz PCM level every half second,
+publishing `SSTV_LEVEL` RMS/peak dBFS and clipping percentages. The GTK
+Terminal tab shows an input meter, a VIS synchronization state and image
+progress. After VIS detection, the wrapper repeatedly invokes the upstream
+decoder on **complete 16-row prefixes**, emits bounded `SSTV_LINE` fragments
+as each block becomes available, and updates `SSTV_PROGRESS`. The existing
+`SSTV_BEGIN/LINE/END` stream and optional PPM archive stay compatible.
+This is block-progressive preview, not a continuous line-accurate streaming
+DSP decoder: it re-decodes a bounded prefix approximately every 16 rows,
+which adds work and depends on successful VIS/scanline synchronization.
 
 If SSTV appears in Routing but produces no decoder tab or image, verify that
 `modems/rrmodem-sstv` (or `/usr/libexec/rustyrig/modems/rrmodem-sstv`)
@@ -199,8 +207,12 @@ an external upstream checkout, while `WITH_SSTV=no` excludes the worker. The Rou
 reject a missing worker with an explicit explanation, and the client log
 records start failures. A running SSTV decoder opens a Terminal subtab
 with a listening status before the first successful picture; it needs
-actual 16 kHz RX PCM from the patched source and a complete SSTV frame
-before an image appears.
+actual 16 kHz mono RX PCM from the patched source. Direct `local.sdr.N`
+streams now feed the modem from the same PCM path as other receivers.
+An idle meter indicates missing source PCM; a moving meter with no image
+indicates the worker has not recognized a supported VIS header.
+Poor gain, clipping or mis-tuning can prevent synchronization even when
+the PCM meter is moving.
 
 The upstream currently **does not state a redistribution license**.
 RustyRig keeps the third-party source in a separate checkout instead of
