@@ -24,7 +24,7 @@ typedef struct {
    rr_map_store_t store;
    sqlite3 *data[2];
    gboolean enabled[2],grid,cq_only,aprs_positions;
-   guint aging_tick,locator_tick;
+   guint aging_tick,locator_tick,retention_tick;
    rr_event_token_t locator_token;
    gboolean center_pending,manual_pan,follow_rig;
    double center_lat,center_lon;
@@ -327,6 +327,24 @@ static gboolean draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
       g_hash_table_destroy(aprs_seen);
    }
    return FALSE;
+}
+/* Garbage-collection uses its own SQLite connection. Decoder inserts and
+ * rendering are never delayed by a delete/vacuum on the GTK main loop. */
+static gint retention_running;
+static gpointer retention_worker(gpointer unused) {
+   (void)unused;
+   if(!rr_map_store_maintain_at(NULL,(int64_t)time(NULL)))
+      g_warning("map: background spots retention failed");
+   g_atomic_int_set(&retention_running,0);
+   return NULL;
+}
+static gboolean retention_schedule(gpointer unused) {
+   (void)unused;
+   if(!g_atomic_int_compare_and_exchange(&retention_running,0,1))
+      return G_SOURCE_CONTINUE;
+   GThread *t=g_thread_new("map-spots-retention",retention_worker,NULL);
+   g_thread_unref(t);
+   return G_SOURCE_CONTINUE;
 }
 static gboolean age_redraw(gpointer unused) {
    (void)unused;
@@ -635,6 +653,10 @@ void rr_gtk_map_init(void) {
    v->aprs_positions=TRUE;
    v->zoom=1.;
    rr_map_store_open(&v->store,NULL);
+   if(v->store.spots) {
+      retention_schedule(NULL);
+      v->retention_tick=g_timeout_add_seconds(3600,retention_schedule,NULL);
+   }
    open_dataset(v,0);open_dataset(v,1);
    v->token=event_on_message_domain_token(RR_LOCAL_MODEM_DECODE,decoded,NULL,"gtk");
    v->locator_token=event_on_binary_domain_token(RRCLIENT_LOCATOR_SNAPSHOT_EVENT,
@@ -773,6 +795,7 @@ void rr_gtk_map_shutdown(void) {
    MapView *v=&map_view;
    if(v->token)event_off_token(v->token);
    if(v->aging_tick)g_source_remove(v->aging_tick);
+   if(v->retention_tick)g_source_remove(v->retention_tick);
    if(v->locator_tick)g_source_remove(v->locator_tick);
    if(v->locator_token)event_off_token(v->locator_token);
    if(v->panel)rr_floating_panel_destroy(v->panel);
