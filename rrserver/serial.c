@@ -115,6 +115,17 @@ void rrserver_serial_modem_pcm_foreach(rrserver_modem_pcm_visitor_t visit,
                p->worker.tx_pcm_fd>=0,userdata)) { break; }
    }
 }
+/* No 16k-to-48k fake high-rate path: APRS 9600 requires the physical
+ * 44.1/48 kHz capture. The worker's third arg pins that native clock. */
+static unsigned modem_aprs_hq_rate(const struct serial_export *p) {
+   if(!p || !p->virtual_modem) { return 0; }
+   const char *cmd=strstr(p->command,"rrmodem-aprs 9600 ");
+   if(!cmd) { return 0; }
+   cmd+=strlen("rrmodem-aprs 9600 ");
+   if(!strcmp(cmd,"44100")) { return 44100; }
+   if(!strcmp(cmd,"48000")) { return 48000; }
+   return 0;
+}
 /* The PCM endpoint is a named worker, not a serial tunnel. It has the
  * same typed input behavior as any other 16k PCM graph consumer. */
 bool rrserver_serial_modem_pcm_input(const char *name,
@@ -123,6 +134,7 @@ bool rrserver_serial_modem_pcm_input(const char *name,
    for(unsigned i=0;i<count;i++) {
       struct serial_export *p=&exports[i];
       if(!p->virtual_modem || strcmp(p->name,name)) { continue; }
+      if(modem_aprs_hq_rate(p)) { return false; }
       if(p->fd<0 || p->worker.rx_pcm_fd<0) { return false; }
       ssize_t n=write(p->worker.rx_pcm_fd,samples,len);
       if(n!=(ssize_t)len) {
@@ -156,6 +168,25 @@ void rrserver_serial_rx_pcm(struct rr_server_rig *radio, const void *samples, si
    }
 }
 
+/* Native capture → APRS9600 only. This never mixes a 16k bus into
+ * the high-rate modem or grants permission to transmit. A worker's
+ * declared sample rate must agree with the capture's actual clock. */
+void rrserver_serial_rx_pcm_hq(struct rr_server_rig *radio,
+                               const void *samples,size_t len,
+                               unsigned sample_rate_hz) {
+   if(!radio || !samples || !len || (len&1u) || !rig.rigs ||
+      (sample_rate_hz!=44100 && sample_rate_hz!=48000)) { return; }
+   const char *alias=rr_rig_registry_alias(rig.rigs,radio);
+   if(!alias) { return; }
+   for(unsigned i=0;i<count;i++) {
+      struct serial_export *p=&exports[i];
+      if(strcmp(p->modem_rig,alias) ||
+         modem_aprs_hq_rate(p)!=sample_rate_hz ||
+         p->fd<0 || p->worker.rx_pcm_fd<0) { continue; }
+      ssize_t n=write(p->worker.rx_pcm_fd,samples,len);
+      if(n!=(ssize_t)len) { p->pcm_dropped++; }
+   }
+}
 /* Reversible hex lines retain NULs and arbitrary modem payloads. */
 static void modem_log(struct serial_export *p, const char *direction, const void *bytes, size_t length) {
    if (!p->traffic_log || !bytes || !length) {
