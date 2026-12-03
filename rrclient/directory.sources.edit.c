@@ -32,12 +32,51 @@ rr_directory_source_t *rr_directory_source_clone(const rr_directory_source_t *r)
 }
 static bool valid_provider(const char *s) {
    const char *const allowed[]={
-      "kiwi","openwebrx","spyserver","sdrpp",
+      "auto","kiwi","openwebrx","spyserver","sdrpp",
       "soapyremote","rtl_tcp","ka9q"
    };
    for(unsigned i=0;i<G_N_ELEMENTS(allowed);i++)
       if(!g_strcmp0(s,allowed[i]))return true;
    return false;
+}
+/* Only accept a confidently recognized directory. A SpyServer web map
+ * contains human-readable HTML and is NOT a JSON directory API. */
+const char *rr_directory_source_detect(const char *url,const char *body) {
+   if(body && *body && strlen(body)<=8u*1024u*1024u) {
+      /* Provider appears in verified envelope; the normal import parser
+       * still validates schema, lengths, URL policy, and every row. */
+      const char *p=strstr(body,"\"provider\"");
+      if(p) {
+         const char *colon=strchr(p,':');
+         if(colon && colon-p<32) {
+            const char *start=colon+1;
+            while(g_ascii_isspace(*start))start++;
+            if(!strncmp(start,"\"kiwi\"",6))return "kiwi";
+            if(!strncmp(start,"\"openwebrx\"",11))return "openwebrx";
+         }
+      }
+   }
+   if(!url || !*url)return NULL;
+   GUri *uri=g_uri_parse(url,G_URI_FLAGS_NONE,NULL);
+   if(!uri)return NULL;
+   const char *host=g_uri_get_host(uri),*path=g_uri_get_path(uri);
+   const char *found=NULL;
+   if(host && (g_str_has_suffix(host,"kiwisdr.com") ||
+      g_str_has_suffix(host,"aethersdr.com")))found="kiwi";
+   else if(host && (g_str_has_suffix(host,"receiverbook.de") ||
+      g_str_has_suffix(host,"openwebrx.de")))found="openwebrx";
+   else if(path && g_strrstr(path,"openwebrx") &&
+      g_str_has_suffix(path,".json"))found="openwebrx";
+   else if(path && g_strrstr(path,"kiwi") &&
+      g_str_has_suffix(path,".json"))found="kiwi";
+   /* Known public listings with no supported feed parser stay unknown. */
+   g_uri_unref(uri);
+   return found;
+}
+const char *rr_directory_source_provider(const rr_directory_source_t *r) {
+   if(!r || !r->provider)return NULL;
+   return strcmp(r->provider,"auto")?
+      r->provider:rr_directory_source_detect(r->url,NULL);
 }
 bool rr_directory_source_validate(const rr_directory_source_t *r) {
    if(!r || !r->id || !*r->id || strlen(r->id)>64 ||
@@ -81,11 +120,10 @@ GPtrArray *rr_directory_sources_load(void) {
    char *path=profile_path();
    GKeyFile *key=g_key_file_new();
    if(!g_key_file_load_from_file(key,path,G_KEY_FILE_NONE,NULL)) {
-      g_ptr_array_add(items,preset("kiwi","KiwiSDR","kiwi",
-         "https://cdn.aethersdr.com/kiwi.json",true,100));
+      g_ptr_array_add(items,preset("kiwi","KiwiSDR","kiwi","",false,100));
       g_ptr_array_add(items,preset("openwebrx","OpenWebRX","openwebrx",
                                    "",false,90));
-      g_ptr_array_add(items,preset("spyserver","Airspy SpyServer","spyserver",
+      g_ptr_array_add(items,preset("spyserver","Airspy SpyServer","auto",
                                    "https://airspy.com/directory/",false,80));
    } else {
       gsize count=0;
@@ -151,7 +189,7 @@ char *rr_directory_source_url(const char *provider,const char *fallback) {
    bool explicitly_listed=false;
    for(guint i=0;i<items->len;i++) {
       const rr_directory_source_t *r=g_ptr_array_index(items,i);
-      if(g_strcmp0(r->provider,provider))continue;
+      if(g_strcmp0(rr_directory_source_provider(r),provider))continue;
       explicitly_listed=true;
       if(!r->enabled || !*r->url)continue;
       if(!best || r->priority>best->priority)best=r;
