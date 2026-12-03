@@ -61,6 +61,13 @@ int main(int argc,char **argv) {
    assert(rr_map_store_open(&map,argv[1]));
    assert(map.map && map.spots && map.map!=map.spots);
    assert(!rr_map_log_all_decodes(&map));
+   rr_map_retention_t policy={0};
+   assert(rr_map_retention_get(&map,&policy));
+   assert(policy.spots_days==90 && policy.raw_days==14);
+   assert(policy.spots_max_rows==50000 && policy.raw_max_rows==25000);
+   rr_map_retention_t invalid=policy;
+   invalid.spots_days=0;
+   assert(!rr_map_retention_set(&map,&invalid));
    assert(!rr_map_decode_add(&map,"test","ft8",14074000,"CQ K1ABC FN31",1733000000));
    assert(count(map.spots,"SELECT count(*) FROM raw_decodes")==0);
    assert(rr_map_set_log_all_decodes(&map,true));
@@ -92,8 +99,23 @@ int main(int argc,char **argv) {
    assert(count(map.spots,"SELECT count(*) FROM spots")==3);
    assert(count(map.spots,"SELECT count(*) FROM spots WHERE is_cq=1")==1);
    assert(count(map.spots,"SELECT count(*) FROM spots WHERE is_cq=0")==2);
+   /* Age pruning is independent of the raw logging checkbox and
+    * preserves recent grids + APRS fixes. */
+   assert(rr_map_spot_add(&map,"old","ft8","N1OLD","FN31",
+      7074000,"CQ N1OLD FN31",1700000000));
+   assert(sqlite3_exec(map.spots,
+      "INSERT INTO raw_decodes(received_at,source,engine,frequency_hz,message)"
+      " VALUES(1700000000,'old','ft8',7074000,'old decode')",
+      NULL,NULL,NULL)==SQLITE_OK);
+   policy.spots_days=policy.raw_days=1;
+   policy.spots_max_rows=policy.raw_max_rows=100;
+   assert(rr_map_retention_set(&map,&policy));
+   assert(rr_map_store_prune(&map,1733000100));
+   assert(count(map.spots,"SELECT count(*) FROM spots")==3);
+   assert(count(map.spots,"SELECT count(*) FROM raw_decodes")==1);
    assert(count(map.map,"SELECT count(*) FROM rr_map_layers")==0);
    rr_map_store_close(&map);
+   assert(rr_map_store_maintain_at(argv[1],1733000100));
    assert(rr_map_store_open(&map,argv[1]));
    assert(count(map.spots,"SELECT count(*) FROM spots")==3);
    rr_map_store_close(&map);
@@ -121,7 +143,18 @@ int main(int argc,char **argv) {
    assert(count(map.spots,"SELECT count(*) FROM spots")==2);
    assert(count(map.spots,"SELECT count(*) FROM spots WHERE is_cq=1")==1);
    assert(count(map.spots,"SELECT count(*) FROM spots WHERE is_cq=0")==1);
+   /* Count cap keeps the most recent rows, not the first inserted ones. */
+   assert(sqlite3_exec(map.spots,
+      "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x<125) "
+      "INSERT INTO raw_decodes(received_at,source,engine,frequency_hz,message)"
+      " SELECT 1733000000+x,'test','aprs',144390000,'packet' FROM n",
+      NULL,NULL,NULL)==SQLITE_OK);
+   policy.spots_days=policy.raw_days=1;
+   policy.spots_max_rows=policy.raw_max_rows=100;
+   assert(rr_map_retention_set(&map,&policy));
+   assert(rr_map_store_prune(&map,1733000300));
+   assert(count(map.spots,"SELECT count(*) FROM raw_decodes")==100);
    rr_map_store_close(&map);
-   puts("PASS: separate offline map and spot databases, CQ migration, Maidenhead bounds");
+   puts("PASS: offline Maidenhead/APRS coordinates, retention age and row caps");
    return 0;
 }
