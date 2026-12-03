@@ -23,6 +23,8 @@ typedef struct {
    rr_map_store_t store;
    char dataset_issue[2][256];
    GtkWidget *dataset_notice,*dataset_label;
+   gboolean dataset_installing;
+   char dataset_progress[256];
    sqlite3 *data[2];
    gboolean enabled[2],grid,cq_only,aprs_positions,aprs_trails;
    guint aging_tick,locator_tick,retention_tick;
@@ -840,6 +842,11 @@ static void open_dataset(MapView *v,unsigned i) {
 }
 static void map_dataset_status_refresh(MapView *v) {
    if(!v->dataset_notice || !v->dataset_label)return;
+   if(v->dataset_progress[0]) {
+      gtk_label_set_text(GTK_LABEL(v->dataset_label),v->dataset_progress);
+      gtk_widget_show_all(v->dataset_notice);
+      return;
+   }
    if(v->data[0] && v->data[1]) {
       gtk_widget_hide(v->dataset_notice);
       return;
@@ -858,12 +865,138 @@ static void map_dataset_status_refresh(MapView *v) {
 static void map_dataset_recheck(GtkButton *button,gpointer unused) {
    (void)button;(void)unused;
    MapView *v=&map_view;
+   v->dataset_progress[0]=0;
    for(unsigned i=0;i<2;i++) {
       if(v->data[i]) { sqlite3_close(v->data[i]);v->data[i]=NULL; }
       open_dataset(v,i);
    }
    map_dataset_status_refresh(v);
    if(v->canvas)gtk_widget_queue_draw(v->canvas);
+}
+/* Never run a privileged helper as the unprivileged client process.
+ * pkexec invokes only the fixed, packaged mapdata-fetch path, not a shell.
+ * Per-user installs use XDG_DATA_HOME and need no credentials. */
+static void map_dataset_install_launch(gboolean system);
+static void map_dataset_install_complete(GObject *object,GAsyncResult *result,
+                                         gpointer user_data) {
+   gboolean system=GPOINTER_TO_INT(user_data);
+   GSubprocess *process=G_SUBPROCESS(object);
+   char *output=NULL,*errors=NULL;
+   GError *error=NULL;
+   gboolean communicated=g_subprocess_communicate_utf8_finish(process,result,
+      &output,&errors,&error);
+   gboolean ok=communicated && g_subprocess_get_successful(process);
+   MapView *v=&map_view;
+   v->dataset_installing=FALSE;
+   if(ok) {
+      g_strlcpy(v->dataset_progress,
+         system?"System map download complete; rechecking datasets…":
+                "User map download complete; rechecking datasets…",
+         sizeof(v->dataset_progress));
+      for(unsigned i=0;i<2;i++)open_dataset(v,i);
+      if(v->data[0] && v->data[1])
+         g_strlcpy(v->dataset_progress,
+            system?"System maps installed successfully.":
+                   "Personal maps installed successfully.",
+            sizeof(v->dataset_progress));
+      else
+         g_strlcpy(v->dataset_progress,
+            "Download finished, but some map layers failed validation. Check the client log.",
+            sizeof(v->dataset_progress));
+      map_dataset_status_refresh(v);
+      if(v->canvas)gtk_widget_queue_draw(v->canvas);
+   } else {
+      g_warning("map: %s install failed: %s%s%s",system?"system":"user",
+         error?error->message:"helper exited unsuccessfully",
+         errors?" — ":"",errors?errors:"");
+      g_snprintf(v->dataset_progress,sizeof(v->dataset_progress),
+         "%s map install failed: %.175s",system?"System":"Personal",
+         error?error->message:errors&&*errors?errors:"download or import failed");
+      map_dataset_status_refresh(v);
+      if(system && v->page) {
+         extern GtkWidget *main_window;
+         GtkWidget *prompt=gtk_message_dialog_new(
+            GTK_IS_WINDOW(main_window)?GTK_WINDOW(main_window):NULL,
+            GTK_DIALOG_MODAL,GTK_MESSAGE_QUESTION,GTK_BUTTONS_YES_NO,
+            "System map installation was not completed. Install a personal copy "
+            "in your home directory instead? (No administrator privileges required.)");
+         gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(prompt),
+            "%s",errors&&*errors?errors:
+            error?error->message:"Authorization was declined or unavailable.");
+         gboolean fallback=gtk_dialog_run(GTK_DIALOG(prompt))==GTK_RESPONSE_YES;
+         gtk_widget_destroy(prompt);
+         if(fallback)map_dataset_install_launch(FALSE);
+      }
+   }
+   g_clear_error(&error);
+   g_free(output);
+   g_free(errors);
+}
+static void map_dataset_install_launch(gboolean system) {
+   MapView *v=&map_view;
+   if(v->dataset_installing)return;
+   const char *helper="/usr/lib/rustyrig/mapdata-fetch";
+   if(!g_file_test(helper,G_FILE_TEST_IS_EXECUTABLE)) {
+      g_strlcpy(v->dataset_progress,
+         "The map downloader is not installed. Install/reinstall rustyrig-common.",
+         sizeof(v->dataset_progress));
+      map_dataset_status_refresh(v);
+      return;
+   }
+   gchar *user_dir=NULL;
+   if(system && !g_find_program_in_path("pkexec"))system=FALSE;
+   GSubprocessLauncher *launcher=g_subprocess_launcher_new(
+      G_SUBPROCESS_FLAGS_STDOUT_PIPE|G_SUBPROCESS_FLAGS_STDERR_PIPE);
+   if(!system) {
+      user_dir=g_build_filename(g_get_user_data_dir(),"rustyrig","maps",NULL);
+      g_subprocess_launcher_setenv(launcher,"RR_MAPDATA_DIR",user_dir,TRUE);
+   }
+   const char *system_argv[]={"pkexec",helper,"--force","110","50",NULL};
+   const char *user_argv[]={helper,"--force","110","50",NULL};
+   GError *error=NULL;
+   GSubprocess *process=g_subprocess_launcher_spawnv(launcher,
+      system?system_argv:user_argv,&error);
+   g_object_unref(launcher);
+   g_free(user_dir);
+   if(!process) {
+      g_snprintf(v->dataset_progress,sizeof(v->dataset_progress),
+         "Could not start %s map installer: %.170s",
+         system?"system":"personal",error?error->message:"unknown error");
+      g_warning("map: %s",v->dataset_progress);
+      map_dataset_status_refresh(v);
+      g_clear_error(&error);
+      return;
+   }
+   v->dataset_installing=TRUE;
+   g_strlcpy(v->dataset_progress,
+      system?"Installing shared Natural Earth maps (authorization may be requested)…":
+             "Installing Natural Earth maps into your home directory…",
+      sizeof(v->dataset_progress));
+   map_dataset_status_refresh(v);
+   g_subprocess_communicate_utf8_async(process,NULL,NULL,
+      map_dataset_install_complete,GINT_TO_POINTER(system));
+   g_object_unref(process);
+}
+static void map_dataset_install_clicked(GtkButton *button,gpointer unused) {
+   (void)button;(void)unused;
+   MapView *v=&map_view;
+   if(v->dataset_installing)return;
+   extern GtkWidget *main_window;
+   GtkWidget *dialog=gtk_message_dialog_new(
+      GTK_IS_WINDOW(main_window)?GTK_WINDOW(main_window):NULL,
+      GTK_DIALOG_MODAL,GTK_MESSAGE_QUESTION,GTK_BUTTONS_NONE,
+      "Download Natural Earth map data?");
+   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
+      "Install both offline map scales (110m and 50m). A system install "
+      "uses PolicyKit authorization; a personal install writes to your home directory.");
+   gtk_dialog_add_button(GTK_DIALOG(dialog),"_Cancel",GTK_RESPONSE_CANCEL);
+   gtk_dialog_add_button(GTK_DIALOG(dialog),"_Personal install",GTK_RESPONSE_NO);
+   gtk_dialog_add_button(GTK_DIALOG(dialog),"_System install",GTK_RESPONSE_YES);
+   gtk_dialog_set_default_response(GTK_DIALOG(dialog),GTK_RESPONSE_YES);
+   gint answer=gtk_dialog_run(GTK_DIALOG(dialog));
+   gtk_widget_destroy(dialog);
+   if(answer==GTK_RESPONSE_YES || answer==GTK_RESPONSE_NO)
+      map_dataset_install_launch(answer==GTK_RESPONSE_YES);
 }
 static void map_dataset_help(GtkButton *button,gpointer unused) {
    (void)button;(void)unused;
@@ -998,6 +1131,11 @@ void rr_gtk_map_show(void) {
    gtk_widget_set_hexpand(v->dataset_label,TRUE);
    gtk_box_pack_start(GTK_BOX(v->dataset_notice),
       v->dataset_label,TRUE,TRUE,4);
+   GtkWidget *install=gtk_button_new_with_label("Install/Repair maps…");
+   gtk_widget_set_tooltip_text(install,
+      "Download both Natural Earth scales system-wide or to your home directory");
+   g_signal_connect(install,"clicked",G_CALLBACK(map_dataset_install_clicked),NULL);
+   gtk_box_pack_end(GTK_BOX(v->dataset_notice),install,FALSE,FALSE,2);
    GtkWidget *help=gtk_button_new_with_label("How to fix…");
    g_signal_connect(help,"clicked",G_CALLBACK(map_dataset_help),NULL);
    gtk_box_pack_end(GTK_BOX(v->dataset_notice),help,FALSE,FALSE,2);
@@ -1034,6 +1172,10 @@ void rr_gtk_map_show(void) {
       "Connect recent APRS packet positions from the same station (last 24 hours)");
    g_signal_connect(trails,"toggled",G_CALLBACK(aprs_trails_toggled),NULL);
    gtk_box_pack_start(GTK_BOX(options),trails,FALSE,FALSE,2);
+   GtkWidget *install_options=gtk_button_new_with_label("Map data…");
+   g_signal_connect(install_options,"clicked",
+      G_CALLBACK(map_dataset_install_clicked),NULL);
+   gtk_box_pack_end(GTK_BOX(options),install_options,FALSE,FALSE,2);
    GtkWidget *lookup=gtk_button_new_with_label("Grid lookup…");
    gtk_widget_set_tooltip_text(lookup,
       "Find an approximate nearby place and enclosing state/country using offline maps");
