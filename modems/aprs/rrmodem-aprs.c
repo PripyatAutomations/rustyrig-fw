@@ -102,7 +102,13 @@ static void publish_line(const char *s,size_t n) {
    }
    if(j) {
       line[j++]='\n';
-      (void)write(STDOUT_FILENO,line,j);
+      size_t written=0;
+      while(written<j) {
+         ssize_t n=write(STDOUT_FILENO,line+written,j-written);
+         if(n>0) { written+=(size_t)n;continue; }
+         if(n<0 && errno==EINTR) { continue; }
+         break; /* closed decoder pipe; never spin on a dead reader */
+      }
    }
 }
 int main(int argc,char **argv) {
