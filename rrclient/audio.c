@@ -784,6 +784,10 @@ bool audio_local_rx_push_pcm(const char *id, const void *interleaved, size_t fra
       audio_stream_engine(id) &&
       rr_audio_engine_stream_format(audio_stream_engine(id), id, &fmt) &&
       fmt.sample_rate_hz == 16000 && fmt.channels == 1 && fmt.format == RR_PCM_S16LE) {
+      /* Feed the modem from the common source-native PCM path. Local rrsdr
+       * slices and other direct producers bypass audio_local_rx_push(). */
+      rr_af_spectrum_push(id, interleaved, frames);
+      rr_local_modem_feed(id, interleaved, frames);
       audio_lv2_feed(id, interleaved, frames * sizeof(int16_t));
    }
    rr_audio_engine_t *engine = id ? audio_stream_engine(id) : NULL;
@@ -795,10 +799,8 @@ bool audio_local_rx_push(const char *id, const int16_t *pcm, size_t frames) {
    if (!id || !pcm || !frames) {
       return false;
    }
-   /* Only the old 16 kHz mono API may enter legacy FFT/modem analysis. */
-   rr_af_spectrum_push(id, pcm, frames);
-   rr_local_modem_feed(id, pcm, frames);
-
+   /* The common PCM path handles 16 kHz mono FFT/modem taps once.
+    * Never feed the decoder twice for legacy callers. */
    /* Effects are explicit additional consumers, not an automatic
     * replacement for an independently configured direct mixer route. */
    return audio_local_rx_push_pcm(id,pcm,frames);
