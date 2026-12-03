@@ -136,7 +136,13 @@ rrmodem-wefax: wefax/rrmodem-wefax.c
 rrmodem-aprs: aprs/rrmodem-aprs.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
 
-test-aprs: rrmodem-aprs
+test-aprs-kiss:
+	@mkdir -p "$(BUILD_DIR)/tests"
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Wall -Wextra -Werror \
+		-o "$(BUILD_DIR)/tests/aprs-kiss" tests/aprs_kiss.c aprs/kiss.c
+	@"$(BUILD_DIR)/tests/aprs-kiss"
+
+test-aprs: rrmodem-aprs test-aprs-kiss
 	@python3 tests/aprs_worker.py ./rrmodem-aprs
 
 test-wefax: rrmodem-wefax
@@ -171,6 +177,7 @@ test: all $(PSK_TESTS)
 	@./rrmodem-olivia 8 500 4</dev/null >/dev/null
 	@python3 tests/wefax_lines.py ./rrmodem-wefax
 	@python3 tests/aprs_worker.py ./rrmodem-aprs
+	@$(MAKE) test-aprs-kiss
 ifneq ($(SSTV_TARGET),)
 	@./rrmodem-sstv 4</dev/null >/dev/null
 endif
