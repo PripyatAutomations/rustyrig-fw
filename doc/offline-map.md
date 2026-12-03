@@ -46,14 +46,27 @@ directory containing `110m.sqlite3` and/or `50m.sqlite3`.
 
 ## Shared install-time map download
 
-The `rustyrig-common` package asks whether to **download offline map data**
-(default **No**) using Debian debconf. Choosing No makes **no network request**.
-Choosing Yes runs `/usr/lib/rustyrig/mapdata-fetch`, which fetches Natural
-Earth 110m and 50m ZIP archives over HTTPS, imports land, country, admin-1
-state/province and populated-place layers to SpatiaLite and atomically installs
-both databases in `/usr/share/rustyrig/maps`. This is a single machine-wide
-copy for rrclient and rrserver. Existing databases are not overwritten on
-routine package upgrades.
+The `rustyrig-common` Debian installer offers a **multi-select** for the
+shared Natural Earth datasets. Neither is selected by default, so installation
+does not access the network unless the administrator explicitly opts in.
+
+| Detail | Compressed download (approx.) | Allow for installed database |
+| --- | ---: | ---: |
+| 110m overview — world map and country outlines | 0.45 MB | 10 MB |
+| 50m detail — finer coastlines, states and cities | 2.7 MB | 50 MB |
+| Both | 3.1 MB | 60 MB |
+
+Download estimates sum the four relevant ZIPs published by Natural Earth
+(land, countries, admin-1 subdivisions and populated places). Actual download
+sizes may change, and the disk figures are **planning allowances**, not
+measured SpatiaLite outputs. Additional temporary space is required during
+conversion. Selecting just one scale downloads **only that scale**.
+
+The installer runs `/usr/lib/rustyrig/mapdata-fetch` with the selected scales,
+downloads the ZIP archives over HTTPS, imports them as SpatiaLite and
+atomically installs each database in `/usr/share/rustyrig/maps`. Both rrclient
+and rrserver use this single machine-wide copy. Existing databases are not
+overwritten during routine upgrades.
 
 The optional fetch needs `curl`, `gdal-bin`, `python3` and
 `libsqlite3-mod-spatialite`; a failed fetch does not block package
@@ -62,11 +75,13 @@ configuration. For a later download or retry run:
 ```sh
 sudo dpkg-reconfigure rustyrig-common
 # Or, without debconf:
-sudo /usr/lib/rustyrig/mapdata-fetch
+sudo /usr/lib/rustyrig/mapdata-fetch 110      # overview only
+sudo /usr/lib/rustyrig/mapdata-fetch 50       # detailed only
+sudo /usr/lib/rustyrig/mapdata-fetch 110 50   # both
 ```
 
 To intentionally replace existing map databases, pass `--force` to the
-helper. An administrator can also install the independently built map-data
+helper alongside the desired scales. An administrator can also install the independently built map-data
 Debian packages below. Nothing fetches imagery or maps at application runtime.
 
 
