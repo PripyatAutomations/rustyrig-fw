@@ -41,7 +41,7 @@ stage_config() {
    printf 'packaged-default-v1\n' > "$work/source/debian/$package/etc/rustyrig/$name"
 }
 stage_config rustyrig-client rrclient.cfg
-stage_config rustyrig-client rrclient.callsign-lookup.cfg
+stage_config rustyrig-common callsign-lookup.cfg
 stage_config rustyrig-server rrserver.cfg
 # Every required server include is a separate managed conffile.
 for config in config/rrserver.*.cfg; do
@@ -54,7 +54,9 @@ stage_config rustyrig-server ua-bans.txt
    fakeroot make -f debian/rules override_dh_installdeb > "$work/installdeb.log" 2>&1
 )
 test ! -e "$work/source/debian/rustyrig-server/etc/rustyrig/callsign-lookup.srv.cfg"
-for package in rustyrig-client rustyrig-server; do
+test ! -e "$work/source/debian/rustyrig-client/etc/rustyrig/rrclient.callsign-lookup.cfg"
+test ! -e "$work/source/debian/rustyrig-server/etc/rustyrig/rrserver.callsign-lookup.cfg"
+for package in rustyrig-common rustyrig-client rustyrig-server; do
    for config in "$work/source/debian/$package/etc/rustyrig/"*; do
       if ! grep -Fxq "/etc/rustyrig/$(basename "$config")" \
          "$work/source/debian/$package/DEBIAN/conffiles"; then
