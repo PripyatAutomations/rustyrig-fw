@@ -40,6 +40,20 @@ with tempfile.TemporaryDirectory(prefix="rustyrig-sstv-test-") as tmp:
     ends = [line.split() for line in events if line.startswith("SSTV_END ")]
     assert ends and len(ends) == len(begins), "incomplete SSTV image sequence"
     assert not any(line.startswith("SSTV_IMAGE ") for line in events)
+    levels = [line.split() for line in events if line.startswith("SSTV_LEVEL ")]
+    assert levels, "missing live SSTV PCM level telemetry"
+    assert all(len(row) == 4 for row in levels), "malformed SSTV_LEVEL packet"
+    progress = [line.split() for line in events if line.startswith("SSTV_PROGRESS ")]
+    assert progress, "missing SSTV_PROGRESS packets"
+    for start in begins:
+        picture_id, height = start[1], int(start[3])
+        rows = [int(evt[2]) for evt in progress if evt[1] == picture_id]
+        assert rows and rows[-1] == height, "SSTV did not finish image progress"
+        assert rows == sorted(set(rows)), "SSTV progress not increasing"
+        assert any(0 < row < height for row in rows), "SSTV did not preview before completion"
+    assert not any(line.startswith("SSTV_ERROR ") for line in events), (
+        "SSTV worker reported a decode failure"
+    )
     archive = sorted((Path(tmp) / "rustyrig" / "sstv").glob("*.ppm"))
     assert len(archive) == len(begins), "optional PPM archive mismatch"
     for start, image_file in zip(begins, archive):
