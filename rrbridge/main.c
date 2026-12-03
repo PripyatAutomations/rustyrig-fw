@@ -78,6 +78,16 @@ static bool bridge_log_cb(logpriority_t priority, const char *subsys, const char
    return true;
 }
 
+/* A failed config/module/ABI check happens before HELLO; the normal IPC
+ * logger cannot send those buffered messages yet. Write them to the
+ * supervised stderr pipe so the client explains a zero-SYN failure. */
+static void bridge_startup_error(const char *reason) {
+   fprintf(stderr,"rrbridge: startup failed: %s\n",reason);
+   for(unsigned i=0;i<early_count;i++)
+      fprintf(stderr,"rrbridge: %s\n",early_logs[i]);
+   fflush(stderr);
+}
+
 static void bridge_flush_logs(void) {
    log_ready = true;
 
@@ -277,12 +287,14 @@ int main(int argc, char **argv) {
    }
 
    if (!rrp_bridge_config_init() || !(cfg = cfg_load(file))) {
+      bridge_startup_error("cannot load bridge configuration (check [bridge] and [bridge:local])");
       return EXIT_FAILURE;
    }
    const char *driver_name = rrp_bridge_config_get(name, "driver");
 
    if (!driver_name || !*driver_name || strlen(driver_name) >= 64 ||
       strspn(driver_name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != strlen(driver_name)) {
+      bridge_startup_error("missing or invalid driver in named bridge configuration");
       return EXIT_FAILURE;
    }
    const char *directory = cfg_get("bridge.modules");
@@ -295,17 +307,19 @@ int main(int argc, char **argv) {
 
    if (directory[0] != '/' || stat(directory, &module_stat) != 0 || !S_ISDIR(module_stat.st_mode)) {
       Log(LOG_CRIT, "bridge", "Invalid installed bridge module directory '%s'. Install rrbridge modules before starting.", directory);
-
+      bridge_startup_error("bridge module directory missing or inaccessible (install rustyrig-rrbridge)");
       return EXIT_FAILURE;
    }
 
    if (dict_add(cfg, "path.modules", directory)) {
+      bridge_startup_error("could not configure bridge module directory");
       return EXIT_FAILURE;
    }
    char module[128];
    snprintf(module, sizeof(module), "rrbridge-%s", driver_name);
 
    if (!rr_load_module(module)) {
+      bridge_startup_error("could not load SDR driver module (check module package and librrprotocol ABI)");
       return EXIT_FAILURE;
    }
    struct bridge_host host = {
@@ -333,6 +347,9 @@ int main(int argc, char **argv) {
 
    if (ok) {
       ok = driver->capabilities(instance, &caps);
+   }
+   if(!ok) {
+      bridge_startup_error("SDR driver registration, instance creation or capabilities failed");
    }
 
    if (ok && probe) {
