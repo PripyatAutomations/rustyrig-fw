@@ -426,37 +426,18 @@ bool cmd_grid(int argc, char **args) {
       return false;
    }
 
-   char *program = cfg_get_path("callsign-lookup:path");
-
-   const char *lookup_config=lookup_config_path();
-   if (!program || !*program || !lookup_config) {
-      if (!rrclient_connection_context()) {
-         ui_print(ui_active_window_name(), "Callsign lookup is not configured locally and the server is disconnected");
-         free(program);
-
-         return true;
-      }
-      dict *request = dict_new();
-      dict_add(request, "msg.type", "talk");
-      dict_add(request, "talk.cmd", "grid");
-      dict_add(request, "talk.data", args[1]);
-      ws_send_dict(NULL, rrclient_connection_context(), request, WEBSOCKET_OP_TEXT);
-      dict_free(request);
-      ui_print(ui_active_window_name(), "Asking the server for grid information for %s", args[1]);
-      free(program);
-
-      return false;
-   }
-
-   bool lookup_ok = run_local_lookup(program, lookup_config, args[1], true, false);
-   free(program);
-
-   if (!lookup_ok) {
-      ui_print(ui_active_window_name(), "Grid lookup failed for %s", args[1]);
-
+   /* Maidenhead locators represent an area, so the WGS-84 decimal
+    * coordinates refer to its approximate center, not a GPS fix.
+    * Do the conversion offline using librustyaxe; no QRZ helper needed. */
+   if (!rr_location_resolve(NULL,args[1],&location)) {
+      ui_print(ui_active_window_name(),
+         "Invalid Maidenhead grid square: %s (expected 4, 6, 8 or 10 characters)",
+         args[1]);
       return true;
    }
-
+   ui_print(ui_active_window_name(),
+      "Grid %s: approximate WGS-84 center latitude %.6f, longitude %.6f",
+      args[1],location.latitude,location.longitude);
    return false;
 }
 
