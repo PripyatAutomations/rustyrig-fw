@@ -31,6 +31,7 @@ rrclient_objs += receiver.directory.o
 rrclient_objs += receiver.connect.o
 rrclient_objs += receiver.catalog.o
 rrclient_objs += receiver.catalog.openwebrx.o
+rrclient_objs += directory.sources.edit.o # Editable prioritized SDR directory feeds
 rrclient_objs += local.bridge.o
 rrclient_objs += rrr.uri.o # Safe receive-only desktop protocol dispatcher
 rrclient_objs += sdr.local.o # Client-owned RTL-SDR via rrsdr; no rrbridge/rrserver
