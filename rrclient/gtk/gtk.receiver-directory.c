@@ -2792,7 +2792,7 @@ static void add_sdr_clicked(GtkButton *button,gpointer unused) {
          (native ? !g_ascii_strcasecmp(g_uri_get_scheme(parsed),"rtl_tcp") :
          spy ? !g_ascii_strcasecmp(g_uri_get_scheme(parsed),"spyserver") :
          (!g_ascii_strcasecmp(g_uri_get_scheme(parsed),"http") ||
-          !g_ascii_strcasecmp(g_uri_get_scheme(parsed),"https"))));
+          !g_ascii_strcasecmp(g_uri_get_scheme(parsed),"https")));
       if(parsed) { g_uri_unref(parsed); }
       if(!valid || strlen(entered)>=sizeof(req.url) ||
          strlen(gtk_entry_get_text(GTK_ENTRY(name)))>=sizeof(req.name) ||
