@@ -90,12 +90,6 @@ static int launch(char *const argv[],int *pcm_fd,int *text_fd,pid_t *pid) {
    close(from_child[1]);
    *pcm_fd=to_child[1];*text_fd=from_child[0];*pid=child;
    if(nonblock(*pcm_fd)||nonblock(*text_fd)||nonblock(4))return -1;
-   if(child<0 && WIFEXITED(child_status) &&
-      WEXITSTATUS(child_status)!=0) {
-      fprintf(stderr,"rrmodem-aprs: Dire Wolf exited with status %d\n",
-              WEXITSTATUS(child_status));
-      return 1;
-   }
    return 0;
 }
 static void publish_line(const char *s,size_t n) {
@@ -224,6 +218,10 @@ int main(int argc,char **argv) {
    if(child>0) {
       kill(child,SIGTERM);
       (void)waitpid(child,NULL,0);
+   } else if(WIFEXITED(child_status) && WEXITSTATUS(child_status)!=0) {
+      fprintf(stderr,"rrmodem-aprs: Dire Wolf exited with status %d\n",
+              WEXITSTATUS(child_status));
+      return 1;
    }
    return 0;
 }
