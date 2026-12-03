@@ -5,6 +5,7 @@
 #define __rrserver_media_h
 
 #include <librrprotocol/rrprotocol.h>
+#include <rrbridge/spectrum.row.h>
 
 extern void rrserver_media_record_ptt(rr_vfo_t vfo, bool ptt, rrconn_t *talker, const char *recording_id);
 extern bool rrserver_media_activate_ptt(rr_vfo_t vfo, rrconn_t *talker);
@@ -33,9 +34,8 @@ extern bool rrserver_media_sdr_waterfall_register(const char *base,
                                                    const char *room);
 extern void rrserver_media_sdr_waterfall_remove(const char *base);
 extern bool rrserver_media_sdr_waterfall_requested(const char *base);
-struct rr_bridge_spectrum_row;
 extern bool rrserver_media_sdr_waterfall_push(const char *base,
-                                              const struct rr_bridge_spectrum_row *row);
+                                              const rr_bridge_spectrum_row *row);
 
 /* Resolve the canonical RX room for an already provisioned slice. */
 extern bool rrserver_media_sdr_room(const char *slice_name,char *room,size_t capacity);
