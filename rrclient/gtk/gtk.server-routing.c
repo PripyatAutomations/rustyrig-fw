@@ -1354,6 +1354,27 @@ static gboolean audio_modem_link_edit(guint modem_index,guint destination,
    }
    return TRUE;
 }
+static gboolean audio_modem_hq_link_edit(guint modem_index,
+                                               gboolean enable) {
+   if(!audio_loaded || !audio_editable || !audio_document ||
+      !audio_modems || modem_index>=audio_modems->len) { return FALSE; }
+   const rr_server_audio_modem_view_t *worker=
+      g_ptr_array_index(audio_modems,modem_index);
+   if(worker->is_sdr || !worker->modem_hq_rate) { return FALSE; }
+   const unsigned count_before=audio_document->modem_count;
+   rr_audio_route_modem_t *row=rr_audio_route_document_modem(
+      audio_document,worker->rig_uuid,worker->name,true);
+   if(!row) { return FALSE; }
+   row->hq_input=enable;
+   audio_dirty=TRUE;
+   gtk_widget_queue_draw(audio_canvas);
+   if(audio_status) {
+      gtk_label_set_text(GTK_LABEL(audio_status),
+         "APRS9600 HQ input cable staged; Apply Routing to activate.");
+   }
+   (void)count_before;
+   return TRUE;
+}
 static gboolean audio_link_on(const rr_audio_route_state_t *r,
                               guint src,guint dst) {
    if(src==SB_CAPTURE && dst==SB_RX_HQ) { return r->capture_to_rx; }
@@ -1904,7 +1925,10 @@ static void server_audio_view_build(server_audio_view_t *v) {
       bool modem_network=false,modem_playback=false;
       rr_audio_route_document_modem_state(audio_document,rig->id,
          modem->name,&modem_network,&modem_playback);
-      if(!modem->is_sdr && state.modem_input_enabled) {
+      if(!modem->is_sdr && state.modem_input_enabled &&
+         (!modem->modem_hq_rate ||
+          rr_audio_route_document_modem_hq_input(
+             audio_document,rig->id,modem->name))) {
          v->edges[v->edge_count++]=(rr_gtk_graph_edge_t){
             .from=rig_index*SB_COUNT+
                (modem->modem_hq_rate?SB_RX_HQ:SB_GAIN_SERIAL),
@@ -2981,6 +3005,10 @@ static gboolean audio_wire_disconnect(const server_audio_view_t *v,
                                   edge->to%SB_COUNT,FALSE);
    }
    if(edge->from<fixed && edge->to>=fixed && edge->to<sink_base &&
+      edge->from%SB_COUNT==SB_RX_HQ && edge->to_port==2) {
+      return audio_modem_hq_link_edit(edge->to-fixed,FALSE);
+   }
+   if(edge->from<fixed && edge->to>=fixed && edge->to<sink_base &&
       edge->from%SB_COUNT==SB_GAIN_SERIAL) {
       guint owner=0;
       double mx,my;
@@ -3719,6 +3747,16 @@ static gboolean audio_canvas_release(GtkWidget *widget,GdkEventButton *event,
                      RR_GTK_GRAPH_SIGNAL_AUDIO) {
                   accepted=audio_link_edit(owner,SB_GAIN_SERIAL,
                                            SB_SERIAL,enable);
+               }
+            } else if((guint)from<fixed &&
+               (guint)from%SB_COUNT==SB_RX_HQ &&
+               (guint)to>=fixed && (guint)to<sink_base) {
+               guint mi=(guint)to-fixed, owner=0;
+               double mx,my;
+               if(audio_modem_position(mi,&mx,&my,&owner) &&
+                  owner==(guint)from/SB_COUNT &&
+                  source_pin==1 && target_pin==2) {
+                  accepted=audio_modem_hq_link_edit(mi,enable);
                }
             } else if((guint)from<fixed &&
                (guint)from%SB_COUNT==SB_TX_HQ &&
