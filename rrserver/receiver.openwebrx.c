@@ -16,6 +16,7 @@
 #include <librrprotocol/rrprotocol.h>
 #include <librrprotocol/server.events.h>
 #include <rrserver/receiver.openwebrx.h>
+#include <rrclient/directory.sources.edit.h>
 
 #define DIR_MAX_BODY (8u * 1024u * 1024u)
 #define DIR_CHUNK 12000u
@@ -355,7 +356,8 @@ static void start_fetch(bool forced) {
       return;
    }
 
-   if (!source_allowed(cfg_get("receiver-directory.openwebrx-url"))) {
+   g_autofree char *directory_url=rr_directory_source_url("openwebrx",cfg_get("receiver-directory.openwebrx-url"));
+   if (!source_allowed(directory_url)) {
       /* Don't spin in server.poll when the operator disables the URL or supplies an invalid origin; keep existing cached data. */
       if (next_fetch <= time(NULL)) {
          Log(LOG_WARN, "receiver.openwebrx", "SDR directory upstream URL disabled/invalid; keeping cached snapshot");
@@ -380,7 +382,7 @@ static void start_fetch(bool forced) {
    if (!forced && !snapshot && next_fetch > time(NULL)) {
       return;
    }
-   const char *url = cfg_get("receiver-directory.openwebrx-url");
+   const char *url = directory_url;
 
    if (snapshot && source_url && strcmp(source_url, url)) {
       /* Keep the old snapshot as fallback, but never serve it as the new source's current generation. */
@@ -594,7 +596,7 @@ bool rrserver_receiver_openwebrx_init(void) {
       }
       make_digest();
       published_at = publication_time(snapshot);
-      const char *configured_url = cfg_get("receiver-directory.openwebrx-url");
+      g_autofree char *configured_url=rr_directory_source_url("openwebrx",cfg_get("receiver-directory.openwebrx-url"));
 
       if (snapshot && next_fetch > time(NULL) &&
          ((!source_url || g_strcmp0(configured_url, source_url)) || (published_at && publication_age(time(NULL)) > DIR_STALE))) {
