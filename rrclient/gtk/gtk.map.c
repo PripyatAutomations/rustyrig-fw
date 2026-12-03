@@ -795,7 +795,7 @@ static void open_dataset(MapView *v,unsigned i) {
             sqlite3_stmt *q=NULL;
             int rc=sqlite3_prepare_v2(v->data[i],sql,-1,&q,NULL);
             if(rc==SQLITE_OK)rc=sqlite3_step(q);
-            if(rc!=SQLITE_ROW || sqlite3_column_bytes(q,0)<=0) {
+            if(rc!=SQLITE_ROW || (q && sqlite3_column_bytes(q,0)<=0)) {
                g_snprintf(v->dataset_issue[i],sizeof(v->dataset_issue[i]),
                   "%um map import missing/unreadable layer %s: %s",
                   i?50u:110u,layers[j],
