@@ -696,6 +696,14 @@ static GPtrArray *parse(const char *data, size_t length) {
    return parse_kiwi(data, length);
 }
 
+bool receiver_directory_entry_listed_available(const receiver_directory_entry_t *r) {
+   if(!r || !r->driver || r->flagged || r->offline || r->deleted ||
+      (r->local_state && strcmp(r->local_state,"unknown") &&
+       strcmp(r->local_state,"good")))return false;
+   if(!strcmp(r->driver,"spyserver"))return true; /* Metadata only. */
+   return receiver_directory_entry_accessible(r);
+}
+
 bool receiver_directory_entry_accessible(const receiver_directory_entry_t *r) {
    return r && r->driver && (!strcmp(r->driver,"kiwi") || !strcmp(r->driver,"openwebrx")) && r->ext_api > 0 && !r->flagged && !r->offline && !r->deleted &&
           (!r->local_state || !strcmp(r->local_state, "unknown") || !strcmp(r->local_state, "good"));
