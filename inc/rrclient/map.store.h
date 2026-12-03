@@ -56,6 +56,15 @@ bool rr_map_aprs_position_parse(const char *line,rr_map_aprs_position_t *out);
 bool rr_map_aprs_position_add(rr_map_store_t *store,const char *source,
    uint64_t frequency_hz,const char *message,int64_t timestamp);
 
+/* Retention bounds are intentionally separate from raw logging opt-in.
+ * Maintenance uses a dedicated SQLite connection when run by GTK. */
+typedef struct {
+   unsigned spots_days,raw_days,spots_max_rows,raw_max_rows;
+} rr_map_retention_t;
+bool rr_map_retention_get(rr_map_store_t *store,rr_map_retention_t *out);
+bool rr_map_retention_set(rr_map_store_t *store,const rr_map_retention_t *value);
+bool rr_map_store_prune(rr_map_store_t *store,int64_t now);
+bool rr_map_store_maintain_at(const char *directory,int64_t now);
 bool rr_map_log_all_decodes(rr_map_store_t *store);
 bool rr_map_set_log_all_decodes(rr_map_store_t *store, bool enabled);
 bool rr_map_decode_add(rr_map_store_t *store,const char *source,
