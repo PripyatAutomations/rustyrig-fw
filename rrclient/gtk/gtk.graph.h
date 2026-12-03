@@ -49,6 +49,7 @@ typedef struct {
    const char *name;
    rr_gtk_graph_signal_t signal;
    gboolean output;
+   gboolean disabled; /* Visible grey socket; never eligible for wire hits. */
    double x, y; /* offsets from node's top-left, within 160x112 cell */
 } rr_gtk_graph_port_t;
 
