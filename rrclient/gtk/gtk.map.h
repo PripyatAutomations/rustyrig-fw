@@ -8,5 +8,7 @@ void rr_gtk_map_init(void);
 void rr_gtk_map_station_setup_prompt(void);
 /* Present the full-size map in the main notebook, not in a floating window. */
 void rr_gtk_map_show(void);
+/* Apply live Theme-tab palette changes to the existing map. */
+void rr_gtk_map_theme_refresh(void);
 void rr_gtk_map_shutdown(void);
 #endif
