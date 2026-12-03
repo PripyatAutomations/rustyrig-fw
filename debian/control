@@ -139,9 +139,10 @@ Description: Isolated Hamlib worker and legacy backend for RustyRig
 Package: rustyrig-modems
 Architecture: any
 Depends: ${shlibs:Depends}, ${misc:Depends}
+Suggests: direwolf
 Breaks: rustyrig-modem-ft8
 Replaces: rustyrig-modem-ft8
 Description: External receive-only software modem workers for RustyRig
- Isolated PSK, Olivia and FT8 modem executables, usable by rrserver and rrclient.
+ Isolated PSK, Olivia, FT8, WEFAX and APRS modem executables, usable by rrserver and rrclient.
  Installed under /usr/libexec/rustyrig/modems, not in the user's PATH.
- Includes PSK, Olivia and FT8 when enabled by the selected build profile.
+ APRS 300/1200 baud RX uses the external Dire Wolf program if installed.
