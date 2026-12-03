@@ -6,6 +6,7 @@
 #define RRSERVER_SERIAL_H
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 struct rr_server_rig;
 struct rrconn;
 extern void rrserver_serial_init(void);
@@ -25,6 +26,7 @@ extern void rrserver_serial_rx_pcm_hq(struct rr_server_rig *radio,
  * The visitor is called on the server event thread. */
 typedef bool (*rrserver_modem_pcm_visitor_t)(const char *name,
    const char *rig_alias,bool online,bool has_pcm_output,void *userdata);
+unsigned rrserver_serial_modem_hq_rate(const char *name);
 void rrserver_serial_modem_pcm_foreach(rrserver_modem_pcm_visitor_t visit,
                                        void *userdata);
 bool rrserver_serial_modem_pcm_input(const char *name,
