@@ -161,6 +161,107 @@ bool rr_map_grid_bounds(const char *grid,rr_map_bounds_t *out) {
       .north=lat+dy,.lon=lon+dx/2.,.lat=lat+dy/2.};
    return true;
 }
+/* This lookup is deliberately separate from decoder spot storage. It reads
+ * optional shared map packages but never writes them, and it does not
+ * imply that the operator is located at a point within the locator. */
+static bool map_geography_containment(sqlite3 *db,const char *table,
+   const rr_map_bounds_t *box,char *value,size_t capacity) {
+   char sql[512];
+   snprintf(sql,sizeof(sql),
+      "SELECT name FROM %s WHERE "
+      "MbrContains(geometry,BuildMbr(?1,?2,?3,?4,4326)) "
+      "AND ST_Contains(geometry,BuildMbr(?1,?2,?3,?4,4326)) LIMIT 2",table);
+   sqlite3_stmt *q=NULL;
+   if(sqlite3_prepare_v2(db,sql,-1,&q,NULL)!=SQLITE_OK)return false;
+   sqlite3_bind_double(q,1,box->west);
+   sqlite3_bind_double(q,2,box->south);
+   sqlite3_bind_double(q,3,box->east);
+   sqlite3_bind_double(q,4,box->north);
+   bool valid=false;
+   if(sqlite3_step(q)==SQLITE_ROW) {
+      const char *name=(const char *)sqlite3_column_text(q,0);
+      if(name && *name) {
+         g_strlcpy(value,name,capacity);
+         valid=sqlite3_step(q)!=SQLITE_ROW;
+      }
+   }
+   sqlite3_finalize(q);
+   if(!valid)value[0]=0;
+   return valid;
+}
+static void map_nearest_place(sqlite3 *db,const char *table,
+   const rr_map_bounds_t *box,rr_map_grid_place_t *out) {
+   char sql[512];
+   /* A 4-degree bounding search limits work to nearby places. The final
+    * 200 km cutoff avoids calling a far-away capital a local city. */
+   snprintf(sql,sizeof(sql),
+      "SELECT name,ST_X(geometry),ST_Y(geometry) FROM %s WHERE "
+      "MbrIntersects(geometry,BuildMbr(?1,?2,?3,?4,4326))",table);
+   sqlite3_stmt *q=NULL;
+   if(sqlite3_prepare_v2(db,sql,-1,&q,NULL)!=SQLITE_OK)return;
+   sqlite3_bind_double(q,1,box->lon-4.);
+   sqlite3_bind_double(q,2,box->lat-4.);
+   sqlite3_bind_double(q,3,box->lon+4.);
+   sqlite3_bind_double(q,4,box->lat+4.);
+   double best=200.;
+   while(sqlite3_step(q)==SQLITE_ROW) {
+      const char *name=(const char *)sqlite3_column_text(q,0);
+      if(!name||!*name)continue;
+      double lon=sqlite3_column_double(q,1),lat=sqlite3_column_double(q,2);
+      double dlat=(lat-box->lat)*(M_PI/180.);
+      double dlon=(lon-box->lon)*(M_PI/180.);
+      double x=sin(dlat/2.),y=sin(dlon/2.);
+      double h=x*x+cos(lat*M_PI/180.)*cos(box->lat*M_PI/180.)*y*y;
+      double distance=12742.*asin(sqrt(fmin(1.,fmax(0.,h))));
+      if(distance>=best)continue;
+      best=distance;
+      g_strlcpy(out->place,name,sizeof(out->place));
+      out->place_distance_km=distance;
+   }
+   sqlite3_finalize(q);
+}
+bool rr_map_grid_place_lookup(const char *grid,rr_map_grid_place_t *out) {
+   rr_map_bounds_t box;
+   if(!out)return false;
+   memset(out,0,sizeof(*out));
+   if(!rr_map_grid_bounds(grid,&box) || strlen(grid)<4)return false;
+   const char *directory=g_getenv("RR_MAPDATA_DIR");
+   if(!directory||!*directory)directory="/usr/share/rustyrig/maps";
+   for(int scale=50;scale<=110;scale+=60) {
+      char *path=g_strdup_printf("%s/%dm.sqlite3",directory,scale);
+      sqlite3 *db=NULL;
+      int rc=sqlite3_open_v2(path,&db,SQLITE_OPEN_READONLY,NULL);
+      g_free(path);
+      if(rc!=SQLITE_OK) {
+         if(db)sqlite3_close(db);
+         continue;
+      }
+      sqlite3_enable_load_extension(db,1);
+      rc=sqlite3_load_extension(db,"mod_spatialite",NULL,NULL);
+      sqlite3_enable_load_extension(db,0);
+      if(rc!=SQLITE_OK) {
+         sqlite3_close(db);
+         continue;
+      }
+      char table[48];
+      if(!out->country[0]) {
+         snprintf(table,sizeof(table),"ne%d_countries",scale);
+         map_geography_containment(db,table,&box,out->country,
+            sizeof(out->country));
+      }
+      if(!out->region[0]) {
+         snprintf(table,sizeof(table),"ne%d_admin1",scale);
+         map_geography_containment(db,table,&box,out->region,
+            sizeof(out->region));
+      }
+      if(!out->place[0]) {
+         snprintf(table,sizeof(table),"ne%d_places",scale);
+         map_nearest_place(db,table,&box,out);
+      }
+      sqlite3_close(db);
+   }
+   return out->country[0] || out->region[0] || out->place[0];
+}
 bool rr_map_spot_add(rr_map_store_t *store,const char *source,
    const char *mode,const char *callsign,const char *grid,
    uint64_t frequency_hz,const char *message,int64_t timestamp) {
