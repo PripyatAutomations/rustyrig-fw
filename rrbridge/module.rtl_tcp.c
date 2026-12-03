@@ -28,7 +28,7 @@ typedef struct {
    uint64_t reconnect_at,last_sample;
    uint8_t header[12],iq[RTL_IQ_BYTES];
    size_t header_used,iq_used;
-   bool started,ready,offline,stopped;
+   bool started,ready,online,offline,stopped;
    uint64_t rx_bytes;
 } rtl_tcp_receiver;
 
@@ -67,8 +67,8 @@ static void state(rtl_tcp_receiver *r,bool available) {
       r->host.state(r->host.user,available,r->frequency,r->mode);
 }
 static void offline(rtl_tcp_receiver *r) {
-   if(r->ready)state(r,false);
-   r->ready=false;
+   if(r->online)state(r,false);
+   r->ready=r->online=false;
    r->offline=true;
    r->header_used=r->iq_used=0;
 }
@@ -83,8 +83,7 @@ static bool configure(rtl_tcp_receiver *r) {
     * only, never claim independent hardware measurement. */
    if(r->host.metadata)
       r->host.metadata(r->host.user,"tuning.confirmation","command-only");
-   state(r,true);
-   note(r,"rtl_tcp connected; rate and tuning commands queued (no hardware ACK)");
+   note(r,"rtl_tcp handshake accepted; waiting for the first actual IQ samples");
    return true;
 }
 static bool receive_stream(rtl_tcp_receiver *r,const void *data,size_t len) {
@@ -119,6 +118,11 @@ static bool receive_stream(rtl_tcp_receiver *r,const void *data,size_t len) {
                r->rate,r->frequency,RRP_BRIDGE_IQ_CU8);
          r->iq_used=0;
          r->last_sample=mono_us();
+         if(r->ready && !r->online) {
+            r->online=true;
+            state(r,true);
+            note(r,"rtl_tcp receiving IQ; upstream tuning is command-only");
+         }
       }
    }
    return true;
@@ -241,7 +245,7 @@ static bool rtl_tune(void *instance,uint64_t hz,const char *mode,
 static bool rtl_set(void *instance,uint64_t request,uint64_t hz,
    const char *mode) {
    rtl_tcp_receiver *r=instance;
-   if(!r || !r->ready || !request || !supported(mode) ||
+   if(!r || !r->online || !request || !supported(mode) ||
       hz<r->minimum || hz>r->maximum)return false;
    if(!command(r,0x01,(uint32_t)hz))return false;
    r->frequency=hz;
