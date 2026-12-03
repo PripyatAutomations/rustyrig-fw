@@ -23,7 +23,7 @@ typedef struct {
    gboolean initialized;
    rr_map_store_t store;
    sqlite3 *data[2];
-   gboolean enabled[2],grid,cq_only,aprs_positions;
+   gboolean enabled[2],grid,cq_only,aprs_positions,aprs_trails;
    guint aging_tick,locator_tick,retention_tick;
    rr_event_token_t locator_token;
    gboolean center_pending,manual_pan,follow_rig;
@@ -272,6 +272,47 @@ static gboolean draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
       (v->enabled[0] && v->data[0]?0:1);
    draw_countries(v,cr,w,h,label_scale);
    draw_places(v,cr,w,h,label_scale);
+   /* Draw reported APRS station trails underneath current markers.
+    * A bounded recent history prevents pathological map queries and
+    * never connects different callsigns or wraps across the globe. */
+   if(v->store.spots && v->aprs_positions && v->aprs_trails) {
+      sqlite3_stmt *track=NULL;
+      const char *sql=
+         "SELECT callsign,lat,lon,received_at FROM ("
+         " SELECT callsign,lat,lon,received_at,"
+         " ROW_NUMBER() OVER (PARTITION BY callsign ORDER BY received_at DESC,id DESC) AS seq"
+         " FROM spots WHERE mode='aprs' AND grid='' AND received_at>=?1"
+         ") WHERE seq<=80 ORDER BY callsign,received_at ASC";
+      if(sqlite3_prepare_v2(v->store.spots,sql,-1,&track,NULL)==SQLITE_OK) {
+         sqlite3_bind_int64(track,1,(sqlite3_int64)time(NULL)-86400);
+         char previous[40]="";
+         double old_lon=0,old_lat=0;
+         int64_t old_when=0;
+         cairo_set_source_rgba(cr,.09,.37,.61,.42);
+         cairo_set_line_width(cr,1.5);
+         while(sqlite3_step(track)==SQLITE_ROW) {
+            const char *call=(const char *)sqlite3_column_text(track,0);
+            if(!call || strlen(call)>=sizeof(previous))continue;
+            double lat=sqlite3_column_double(track,1);
+            double lon=sqlite3_column_double(track,2);
+            int64_t when=sqlite3_column_int64(track,3);
+            if(!isfinite(lat)||!isfinite(lon))continue;
+            if(!strcmp(previous,call) && when>=old_when &&
+               when-old_when<=7200 &&
+               fabs(lon-old_lon)<180. && fabs(lat-old_lat)<20.) {
+               double x0,y0,x1,y1;
+               project(v,old_lon,old_lat,w,h,&x0,&y0);
+               project(v,lon,lat,w,h,&x1,&y1);
+               cairo_move_to(cr,x0,y0);
+               cairo_line_to(cr,x1,y1);
+            }
+            g_strlcpy(previous,call,sizeof(previous));
+            old_lon=lon;old_lat=lat;old_when=when;
+         }
+         cairo_stroke(cr);
+      }
+      sqlite3_finalize(track);
+   }
    if(v->store.spots) {
       sqlite3_stmt *q=NULL;
       /* APRS carries real lat/lon with no grid; select the latest per
@@ -351,6 +392,11 @@ static gboolean age_redraw(gpointer unused) {
    if(map_view.canvas && gtk_widget_get_mapped(map_view.canvas))
       gtk_widget_queue_draw(map_view.canvas);
    return G_SOURCE_CONTINUE;
+}
+static void aprs_trails_toggled(GtkToggleButton *button,gpointer unused) {
+   (void)unused;
+   map_view.aprs_trails=gtk_toggle_button_get_active(button);
+   if(map_view.canvas)gtk_widget_queue_draw(map_view.canvas);
 }
 static void aprs_toggled(GtkToggleButton *button,gpointer unused) {
    (void)unused;
@@ -710,6 +756,7 @@ void rr_gtk_map_init(void) {
    v->initialized=TRUE;
    v->enabled[0]=v->enabled[1]=v->grid=TRUE;
    v->aprs_positions=TRUE;
+   v->aprs_trails=TRUE;
    v->zoom=1.;
    rr_map_store_open(&v->store,NULL);
    if(v->store.spots) {
@@ -817,6 +864,12 @@ void rr_gtk_map_show(void) {
       "Plot APRS packet coordinates as blue squares; grid spots remain circles");
    g_signal_connect(aprs,"toggled",G_CALLBACK(aprs_toggled),NULL);
    gtk_box_pack_start(GTK_BOX(options),aprs,FALSE,FALSE,2);
+   GtkWidget *trails=gtk_check_button_new_with_label("APRS trails");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(trails),v->aprs_trails);
+   gtk_widget_set_tooltip_text(trails,
+      "Connect recent APRS packet positions from the same station (last 24 hours)");
+   g_signal_connect(trails,"toggled",G_CALLBACK(aprs_trails_toggled),NULL);
+   gtk_box_pack_start(GTK_BOX(options),trails,FALSE,FALSE,2);
    GtkWidget *lookup=gtk_button_new_with_label("Grid lookup…");
    gtk_widget_set_tooltip_text(lookup,
       "Find an approximate nearby place and enclosing state/country using offline maps");
