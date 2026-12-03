@@ -135,7 +135,7 @@ static void metadata(void *user, const char *key, const char *value) {
 }
 
 static void status(void *user, const char *text) {
-   struct bridge_host *host = user;
+   (void)user;
    now = time(NULL);
 
    if (!text || !*text) {
