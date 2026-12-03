@@ -19,6 +19,7 @@
 #include <librrprotocol/rrprotocol.h>
 #include <librustyaxe/core.h>
 #include "gtk.receiver-directory.h"
+#include "gtk.directory-sources.h"
 #include "gtk.chat.h"
 #include "gtk.catalog.h"
 #include "gtk.admin.command.h"
@@ -1161,6 +1162,15 @@ static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointe
    return visible;
 }
 
+static void directory_source_editor_clicked(GtkButton *button,gpointer unused) {
+   (void)button;(void)unused;
+   rr_gtk_directory_sources_edit(GTK_WINDOW(main_window));
+   /* Source configuration changes never force network refresh. A later
+    * explicit update uses newly configured URLs; current rows remain. */
+   if(directory_status)gtk_label_set_text(GTK_LABEL(directory_status),
+      "Directory sources saved locally. Use Update Directory to fetch "
+      "new feeds, or configure the selected rrserver's source authority.");
+}
 static void directory_source_toggled(GtkToggleButton *toggle,gpointer unused) {
    (void)unused;
    guint flag=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(toggle),"source-flag"));
@@ -2550,6 +2560,12 @@ static gboolean directory_finish_show(gpointer unused) {
    gtk_box_pack_start(GTK_BOX(box), filters, FALSE, FALSE, 0);
    directory_sources_mask=rr_sdr_sources_load();
    gtk_box_pack_start(GTK_BOX(filters),directory_source_menu(),FALSE,FALSE,0);
+   GtkWidget *source_edit=gtk_button_new_with_label("Edit Directories…");
+   gtk_widget_set_tooltip_text(source_edit,
+      "Configure source URLs, automatic or explicit type, grouping and priority");
+   gtk_box_pack_start(GTK_BOX(filters),source_edit,FALSE,FALSE,0);
+   g_signal_connect(source_edit,"clicked",
+      G_CALLBACK(directory_source_editor_clicked),NULL);
    accessible_only = gtk_check_button_new_with_label("Availability");
    gtk_widget_set_tooltip_text(accessible_only,
       "Show only receivers whose directory API policy permits access and which have no known restriction or reported connection failure. This does not guarantee that a receiver is currently online.");
