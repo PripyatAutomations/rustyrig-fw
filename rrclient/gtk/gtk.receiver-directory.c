@@ -103,6 +103,21 @@ extern GtkWidget *main_window, *main_notebook;
 static GtkWidget *directory_page, *search_entry, *accessible_only, *connected_only, *favorites_only, *proxy_bridge, *directory_tree;
 static GtkWidget *directory_status, *directory_details, *refresh_button, *url_button;
 static guint directory_sources_mask=RR_SDR_SOURCE_ALL;
+/* GTK_SELECTION_MULTIPLE does not support get_selected(); use the
+ * first selected row for legacy single-target actions and preserve all
+ * selected paths for explicit group/failover commands. */
+static gboolean directory_primary_iter(GtkTreeModel **model,GtkTreeIter *iter) {
+   if(!directory_tree)return FALSE;
+   GtkTreeSelection *selection=gtk_tree_view_get_selection(
+      GTK_TREE_VIEW(directory_tree));
+   GList *rows=gtk_tree_selection_get_selected_rows(selection,model);
+   if(!rows)return FALSE;
+   gboolean ok=*model &&
+      gtk_tree_model_get_iter(*model,iter,(GtkTreePath *)rows->data);
+   g_list_free_full(rows,(GDestroyNotify)gtk_tree_path_free);
+   return ok;
+}
+
 typedef struct {
    char *profile,*serial,*slice,*room;
 } ClusterSdrSession;
@@ -475,9 +490,7 @@ static void snapshot_received(const rr_event_message_t *message, void *unused) {
    if (same_layout) {
       GtkTreeModel *selected_model=NULL;
       GtkTreeIter selected_iter;
-      if (gtk_tree_selection_get_selected(
-            gtk_tree_view_get_selection(GTK_TREE_VIEW(directory_tree)),
-            &selected_model,&selected_iter)) {
+      if (directory_primary_iter(&selected_model,&selected_iter)) {
          guint selected_index=G_MAXUINT;
          gtk_tree_model_get(selected_model,&selected_iter,COL_INDEX,&selected_index,-1);
          if (selected_index < header.count)
@@ -935,9 +948,7 @@ static void selection_changed(GtkTreeSelection *selection, gpointer unused) {
    if(!r && directory_tree) {
       GtkTreeIter selected;
       GtkTreeModel *selected_model=NULL;
-      if(gtk_tree_selection_get_selected(
-         gtk_tree_view_get_selection(GTK_TREE_VIEW(directory_tree)),
-         &selected_model,&selected)) {
+      if(directory_primary_iter(&selected_model,&selected)) {
          guint kind_index=G_MAXUINT;
          gtk_tree_model_get(selected_model,&selected,COL_INDEX,&kind_index,-1);
          cluster=kind_index==G_MAXUINT-1;
@@ -947,9 +958,7 @@ static void selection_changed(GtkTreeSelection *selection, gpointer unused) {
    if(cluster) {
       GtkTreeIter iter;
       GtkTreeModel *model=NULL;
-      if(gtk_tree_selection_get_selected(
-         gtk_tree_view_get_selection(GTK_TREE_VIEW(directory_tree)),
-         &model,&iter)) {
+      if(directory_primary_iter(&model,&iter)) {
          char *profile=NULL,*serial=NULL;
          gtk_tree_model_get(model,&iter,COL_PROFILE,&profile,
             COL_URL,&serial,-1);
@@ -975,9 +984,7 @@ static void selection_changed(GtkTreeSelection *selection, gpointer unused) {
    if(!r) {
       GtkTreeModel *model=NULL;
       GtkTreeIter item;
-      if(gtk_tree_selection_get_selected(
-            gtk_tree_view_get_selection(GTK_TREE_VIEW(directory_tree)),
-            &model,&item)) {
+      if(directory_primary_iter(&model,&item)) {
          guint index=G_MAXUINT;
          gtk_tree_model_get(model,&item,COL_INDEX,&index,-1);
          if(index==G_MAXUINT-1) {
@@ -1333,7 +1340,7 @@ static void populate(void) {
    GtkTreeIter old_iter;
    char *url = NULL;
 
-   if (gtk_tree_selection_get_selected(gtk_tree_view_get_selection(GTK_TREE_VIEW(directory_tree)), &old_model, &old_iter)) {
+   if (directory_primary_iter(&old_model,&old_iter)) {
       gtk_tree_model_get(old_model, &old_iter, COL_URL, &url, -1);
    }
    GtkTreeModel *previous_model=gtk_tree_view_get_model(GTK_TREE_VIEW(directory_tree));
@@ -1838,9 +1845,7 @@ static gboolean directory_selected_cluster(char **profile,char **serial) {
    *profile=NULL;*serial=NULL;
    GtkTreeIter iter;
    GtkTreeModel *model=NULL;
-   if(!gtk_tree_selection_get_selected(
-         gtk_tree_view_get_selection(GTK_TREE_VIEW(directory_tree)),
-         &model,&iter))return FALSE;
+   if(!directory_primary_iter(&model,&iter))return FALSE;
    guint index=G_MAXUINT;
    gtk_tree_model_get(model,&iter,COL_INDEX,&index,-1);
    if(index!=G_MAXUINT-1)return FALSE;
