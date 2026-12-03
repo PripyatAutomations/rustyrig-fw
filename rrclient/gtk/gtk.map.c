@@ -5,6 +5,7 @@
 #include <gio/gio.h>
 #include <rrclient/map.store.h>
 #include <rrclient/local.modem.h>
+#include <rrclient/modem.callsign.h>
 #include <rrclient/database.h>
 #include <rrclient/vfo.snapshot.h>
 #include <librustyaxe/core.h>
@@ -124,6 +125,68 @@ static void map_palette_refresh(GtkWidget *canvas) {
 static void map_source(cairo_t *cr,GdkRGBA color,double alpha) {
    cairo_set_source_rgba(cr,color.red,color.green,color.blue,
       color.alpha*alpha);
+}
+/* The band determines color; decoder mode determines geometry. Keep them
+ * orthogonal so FT8/APRS/PSK on the same band use the same color. Use the
+ * exact RF dial when available; a missing frequency is genuinely unknown. */
+typedef enum {
+   MAP_SHAPE_CIRCLE,MAP_SHAPE_SQUARE,MAP_SHAPE_STAR,MAP_SHAPE_TRIANGLE,
+   MAP_SHAPE_DIAMOND,MAP_SHAPE_HEXAGON
+} MapShape;
+typedef struct {const char *band,*hex;} MapBandColor;
+static const MapBandColor map_band_colors[]={
+   {"2200m","#8D7FB0"},{"630m","#A17B48"},
+   {"160m","#B15F70"},{"80m","#C67A35"},
+   {"60m","#B8A13B"},{"40m","#48A653"},
+   {"30m","#39A899"},{"20m","#248DCD"},
+   {"17m","#626DCC"},{"15m","#9A64C8"},
+   {"12m","#C15FAF"},{"10m","#D65B6A"},
+   {"6m","#27A7AF"},{"2m","#69A53B"},
+   {"1.25m","#BC9040"},{"70cm","#BB6B35"},
+   {"33cm","#8C89C9"},{"23cm","#7E9A55"}
+};
+static GdkRGBA map_band_color(const MapView *v,guint64 frequency) {
+   const char *band=rr_modem_callsign_band(frequency);
+   if(band)for(guint i=0;i<G_N_ELEMENTS(map_band_colors);i++)
+      if(!strcmp(band,map_band_colors[i].band)) {
+         GdkRGBA color;
+         if(gdk_rgba_parse(&color,map_band_colors[i].hex))return color;
+      }
+   return v->palette.spot; /* Unknown bands use the configured spot color. */
+}
+static MapShape map_mode_shape(const char *mode) {
+   if(!mode)return MAP_SHAPE_HEXAGON;
+   if(!g_ascii_strcasecmp(mode,"ft8") ||
+      !g_ascii_strcasecmp(mode,"ft4"))return MAP_SHAPE_CIRCLE;
+   if(!g_ascii_strcasecmp(mode,"aprs"))return MAP_SHAPE_STAR;
+   if(g_str_has_prefix(mode,"PSK") || g_str_has_prefix(mode,"psk") ||
+      !g_ascii_strcasecmp(mode,"bpsk31") ||
+      !g_ascii_strcasecmp(mode,"qpsk31"))return MAP_SHAPE_SQUARE;
+   if(!g_ascii_strcasecmp(mode,"olivia"))return MAP_SHAPE_TRIANGLE;
+   if(!g_ascii_strcasecmp(mode,"wefax") ||
+      !g_ascii_strcasecmp(mode,"sstv"))return MAP_SHAPE_DIAMOND;
+   return MAP_SHAPE_HEXAGON;
+}
+static void map_marker(cairo_t *cr,MapShape shape,double x,double y,
+                       double radius) {
+   if(shape==MAP_SHAPE_CIRCLE) {
+      cairo_arc(cr,x,y,radius,0,2*M_PI);
+   } else if(shape==MAP_SHAPE_SQUARE) {
+      cairo_rectangle(cr,x-radius,y-radius,2*radius,2*radius);
+   } else {
+      int points=shape==MAP_SHAPE_STAR?10:
+         shape==MAP_SHAPE_TRIANGLE?3:shape==MAP_SHAPE_DIAMOND?4:6;
+      for(int n=0;n<points;n++) {
+         double angle=-M_PI/2+2*M_PI*n/points;
+         double r=shape==MAP_SHAPE_STAR && n%2?radius*.48:radius;
+         /* A diamond starts at top; square remains axis aligned. */
+         double px=x+r*cos(angle),py=y+r*sin(angle);
+         if(!n)cairo_move_to(cr,px,py);
+         else cairo_line_to(cr,px,py);
+      }
+      cairo_close_path(cr);
+   }
+   cairo_fill(cr);
 }
 static void map_theme_changed(GtkWidget *widget,gpointer unused) {
    (void)unused;
@@ -441,10 +504,10 @@ static void draw_world(MapView *v,cairo_t *cr,int w,int h) {
       /* APRS carries real lat/lon with no grid; select the latest per
        * station and retain the distinct Maidenhead grid spots. */
       const char *sql=v->cq_only?
-         "SELECT lon,lat,callsign,grid,received_at,mode,message,snr FROM spots "
+         "SELECT lon,lat,callsign,grid,received_at,mode,message,snr,frequency_hz FROM spots "
          "WHERE is_cq=1 "
          "ORDER BY received_at DESC LIMIT 700":
-         "SELECT lon,lat,callsign,grid,received_at,mode,message,snr FROM spots "
+         "SELECT lon,lat,callsign,grid,received_at,mode,message,snr,frequency_hz FROM spots "
          "ORDER BY received_at DESC LIMIT 700";
       GHashTable *aprs_seen=g_hash_table_new_full(g_str_hash,g_str_equal,
                                                    g_free,NULL);
@@ -469,42 +532,13 @@ static void draw_world(MapView *v,cairo_t *cr,int w,int h) {
             /* Keep marker/label sizes constant: aging changes opacity only.
              * 12-hour e-fold; old history stays faintly visible. */
             double opacity=.13+.87*exp(-age/(12.*3600.));
-            if(aprs) {
-               /* Basic APRS symbols, not generic locator rectangles:
-                * vehicles point right, houses show a roof, weather is
-                * circular; unknown symbols retain the blue square. */
-               rr_map_aprs_position_t position={0};
-               const char *packet=(const char *)sqlite3_column_text(q,6);
-               char symbol=rr_map_aprs_position_parse(packet,&position)?
-                  position.symbol:0;
-               map_source(cr,v->palette.aprs,opacity);
-               if(symbol=='>') {
-                  cairo_move_to(cr,x+5,y);
-                  cairo_line_to(cr,x-4,y-4);
-                  cairo_line_to(cr,x-4,y+4);
-                  cairo_close_path(cr);cairo_fill(cr);
-               } else if(symbol=='-') {
-                  cairo_move_to(cr,x-4,y);
-                  cairo_line_to(cr,x,y-4.5);
-                  cairo_line_to(cr,x+4,y);
-                  cairo_close_path(cr);cairo_fill(cr);
-                  cairo_rectangle(cr,x-3,y,6,4);cairo_fill(cr);
-               } else if(symbol=='_') {
-                  cairo_arc(cr,x,y,3.4,0,2*M_PI);
-                  cairo_stroke(cr);
-                  cairo_move_to(cr,x-5,y);
-                  cairo_line_to(cr,x+5,y);
-                  cairo_move_to(cr,x,y-5);
-                  cairo_line_to(cr,x,y+5);
-                  cairo_stroke(cr);
-               } else {
-                  cairo_rectangle(cr,x-3.2,y-3.2,6.4,6.4);
-                  cairo_fill(cr);
-               }
-            } else {
-               map_source(cr,v->palette.spot,opacity);
-               cairo_arc(cr,x,y,2.8,0,2*M_PI);cairo_fill(cr);
-            }
+            guint64 frequency=(guint64)sqlite3_column_int64(q,8);
+            GdkRGBA marker_color=map_band_color(v,frequency);
+            MapShape marker_shape=map_mode_shape(mode);
+            map_source(cr,marker_color,opacity);
+            /* Keep the star visibly distinct at normal map scale. */
+            map_marker(cr,marker_shape,x,y,
+               marker_shape==MAP_SHAPE_STAR?5.5:4.0);
             /* Small PSKReporter-style badges only at useful zoom, bounded
              * by both viewport area and collision checks. Decoder sync_score
              * is deliberately NOT used as SNR. */
@@ -695,8 +729,7 @@ static gboolean map_spot_details(GtkWidget *widget,GdkEventButton *event,
       gboolean aprs=!g_ascii_strcasecmp(mode,"aprs") &&
                      (!grid || !*grid);
       if(aprs && !map_view.aprs_positions)continue;
-      if(map_view.cq_only && !aprs) {
-         /* The drawn non-APRS layer is CQ-only when this filter is set. */
+      if(map_view.cq_only) {
          const char *msg=(const char *)sqlite3_column_text(q,5);
          if(!rr_map_message_is_cq(msg))continue;
       }
