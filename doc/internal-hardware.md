@@ -114,3 +114,19 @@ failed claim/release behavior, teardown and unavailable GPIO devices with both
 adapter variants when libgpiod v2 is installed. The root test runner discovers
 this component wrapper automatically. These checks do not drive physical pins.
 Pi hardware testing is still required before connecting a transmitting board.
+
+
+## Reusable libgpiod line leases
+
+The low-level GPIO lease/read/write implementation now lives in
+`rrgpio/line.c` with the public, GTK-free `inc/rrgpio/line.h` API.
+The server registry adapter invokes this shared code; client-side routing
+can use the exact same source instead of opening `/dev/gpiochip*` through
+server-specific hardware APIs. Output leases restore their configured
+logical safe state before release. The server hardware registry still owns
+the higher-level exclusive device lease and access policy.
+
+**Still to implement:** exposed input/output/edge-event routing blocks,
+client build integration, server graph persistence and execution, and
+permission-gated remote control. A GPIO input must not become a remotely
+writable line merely because it is visible in an administrator's patchbay.
