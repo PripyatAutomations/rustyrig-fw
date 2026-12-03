@@ -1735,13 +1735,13 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
          audio_request_effect_block(&req);
       }else if(!strcmp(kind,"modem")&&!*patch_edit_id){
          const char *engine=rrui_form_value(f,"modem_engine");
-         if(!engine||(strcmp(engine,"psk")&&strcmp(engine,"olivia")&&strcmp(engine,"ft8")&&strcmp(engine,"sstv")&&strcmp(engine,"wefax"))||
+         if(!engine||(strcmp(engine,"psk")&&strcmp(engine,"olivia")&&strcmp(engine,"ft8")&&strcmp(engine,"sstv")&&strcmp(engine,"wefax")&&strcmp(engine,"aprs"))||
             (source&&strlen(source)>=64)||(option&&strlen(option)>=24)){
-            view_notice(f,"Modem engine: psk, olivia, ft8, sstv or wefax.");
+            view_notice(f,"Modem engine: psk, olivia, ft8, sstv, wefax or aprs.");
             return;
          }
          bool psk=!strcmp(engine,"psk"),rx_only=!strcmp(engine,"ft8")||
-            !strcmp(engine,"sstv")||!strcmp(engine,"wefax");
+            !strcmp(engine,"sstv")||!strcmp(engine,"wefax")||!strcmp(engine,"aprs");
          if(!rx_only&&(!patch_number(f,"value",100,3500,&value)||value!=(unsigned)value)){
             view_notice(f,"Enter carrier Hz (PSK) or bandwidth (Olivia).");
             return;
@@ -1750,8 +1750,8 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
          g_strlcpy(req.engine,engine,sizeof(req.engine));
          g_strlcpy(req.source,source?source:"",sizeof(req.source));
          g_strlcpy(req.option,option&&*option?option:psk?"BPSK31":
-            !strcmp(engine,"wefax")?"576":rx_only?"":"8",sizeof(req.option));
-         if(!strcmp(engine,"wefax"))req.value=120;
+            !strcmp(engine,"wefax")?"576":!strcmp(engine,"aprs")?"1200":rx_only?"":"8",sizeof(req.option));
+         if(!strcmp(engine,"wefax")&&strcmp(engine,"aprs"))req.value=120;
          rr_local_modem_request(&req);
       }else{
          view_notice(f,"Choose a supported block type; existing LV2/modem blocks can be removed here.");
@@ -1813,7 +1813,7 @@ static void patch_editor_open(bool add){
    for(unsigned i=0;i<G_N_ELEMENTS(gates);i++) {
       rrui_form_list_append(patch_editor,"gate_kind",gates[i],gates[i]);
    }
-   const char *engines[]={"psk","olivia","ft8","sstv","wefax"};
+   const char *engines[]={"psk","olivia","ft8","sstv","wefax","aprs"};
    for(unsigned i=0;i<G_N_ELEMENTS(engines);i++) {
       rrui_form_list_append(patch_editor,"modem_engine",engines[i],engines[i]);
    }
@@ -2758,12 +2758,12 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
       if (e->running) { view_notice(f,"Stop the existing modem before replacing it.");return; }
       const char *engine=rrui_form_value(f,"engine"),*source=rrui_form_value(f,"source");
       const char *option=rrui_form_value(f,"option"),*value=rrui_form_value(f,"value");
-      if (!engine || (strcmp(engine,"psk") && strcmp(engine,"olivia") && strcmp(engine,"ft8") && strcmp(engine,"sstv") && strcmp(engine,"wefax")) ||
+      if (!engine || (strcmp(engine,"psk") && strcmp(engine,"olivia") && strcmp(engine,"ft8") && strcmp(engine,"sstv") && strcmp(engine,"wefax")&&strcmp(engine,"aprs")) ||
           !source || strlen(source)>=sizeof(req.source) || !option || strlen(option)>=sizeof(req.option)) {
-         view_notice(f,"Engine: psk, olivia, ft8, sstv or wefax. Check source and mode.");return;
+         view_notice(f,"Engine: psk, olivia, ft8, sstv, wefax or aprs. Check source and mode.");return;
       }
       char *end=NULL;unsigned long hz=value?strtoul(value,&end,10):0;
-      if (!strcmp(engine,"wefax")) {
+      if (!strcmp(engine,"wefax")&&strcmp(engine,"aprs")) {
          if(strcmp(option,"288") && strcmp(option,"576") &&
             strcmp(option,"auto")) {
             view_notice(f,"WEFAX IOC must be 288 or 576.");return;
