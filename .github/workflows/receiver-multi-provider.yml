@@ -15,6 +15,9 @@ on:
       - 'rrclient/gtk/gtk.directory-sources.c'
       - 'rrclient/gtk/gtk.receiver-directory.c'
       - 'rrclient/tests/directory_sources.c'
+      - 'rrclient/receiver.failover.c'
+      - 'rrclient/tests/receiver_failover.c'
+      - 'inc/rrclient/receiver.failover.h'
       - 'inc/rrclient/directory.sources.edit.h'
       - 'rrclient/rules.mk'
       - 'inc/rrclient/receiver.catalog.openwebrx.h'
@@ -31,6 +34,9 @@ on:
       - 'rrclient/gtk/gtk.directory-sources.c'
       - 'rrclient/gtk/gtk.receiver-directory.c'
       - 'rrclient/tests/directory_sources.c'
+      - 'rrclient/receiver.failover.c'
+      - 'rrclient/tests/receiver_failover.c'
+      - 'inc/rrclient/receiver.failover.h'
       - 'inc/rrclient/directory.sources.edit.h'
       - '.github/workflows/receiver-multi-provider.yml'
 jobs:
@@ -67,3 +73,7 @@ jobs:
         run: |
           cc -std=gnu11 -O2 -Wall -Wextra -Werror -Iinc $(pkg-config --cflags glib-2.0 gio-2.0) rrclient/directory.sources.edit.c rrclient/tests/directory_sources.c -o /tmp/rr-source-test $(pkg-config --libs glib-2.0 gio-2.0)
           /tmp/rr-source-test
+      - name: Verify priority-sequential and random-without-replacement chooser
+        run: |
+          cc -std=gnu11 -Wall -Wextra -Werror -Iinc $(pkg-config --cflags glib-2.0) rrclient/receiver.failover.c rrclient/tests/receiver_failover.c -o /tmp/rr-failover-test $(pkg-config --libs glib-2.0)
+          /tmp/rr-failover-test
