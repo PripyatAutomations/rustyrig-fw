@@ -15,6 +15,7 @@ LDFLAGS_RRSERVER += $(shell pkg-config --libs libpulse alsa libudev)
 ${BUILD_DIR}/rrserver/receiver.directory.o: CFLAGS_RRSERVER += $(shell pkg-config --cflags libcurl sqlite3)
 CFLAGS_RRSERVER += -DRRSERVER
 rrserver := bin/rrserver
+rrserver_objs += gpio.shared.o
 rrserver_objs += cfg.files.o files.o objects.o serial.o gps.o hardware.o hardware.dummy.o cfg.radio.o backend.internal-parts.o cfg.gpio.o si5351.o hardware.si5351.o cfg.si5351.o
 ifeq ($(USE_GPIO),true)
 ifneq ($(OPTIONAL_SKIP_PREFLIGHT),true)
@@ -27,7 +28,7 @@ endif
 # symbols so libgpiod remains an ELF DT_NEEDED dependency.
 GPIO_CFLAGS := $(shell $(PKG_CONFIG) --cflags libgpiod)
 GPIO_LIBS := $(shell $(PKG_CONFIG) --libs libgpiod)
-${BUILD_DIR}/rrserver/gpio.o: CFLAGS_RRSERVER += -DUSE_GPIO $(GPIO_CFLAGS)
+${BUILD_DIR}/rrserver/gpio.o ${BUILD_DIR}/rrserver/gpio.shared.o: CFLAGS_RRSERVER += -DUSE_GPIO $(GPIO_CFLAGS)
 LDFLAGS_RRSERVER += $(GPIO_LIBS)
 endif
 # Rebuild the adapter and relink when switching the feature without cleaning.
@@ -37,12 +38,12 @@ ${BUILD_DIR}/rrserver/gpio.config: rrserver-gpio-config-check
 	@printf '%s\n' '$(USE_GPIO)' > $@.tmp
 	@cmp -s $@.tmp $@ || mv $@.tmp $@
 	@rm -f $@.tmp
-${BUILD_DIR}/rrserver/gpio.o bin/rrserver: ${BUILD_DIR}/rrserver/gpio.config
+${BUILD_DIR}/rrserver/gpio.o ${BUILD_DIR}/rrserver/gpio.shared.o bin/rrserver: ${BUILD_DIR}/rrserver/gpio.config
 extra_clean += ${BUILD_DIR}/rrserver/gpio.config
 bins += ${rrserver}
 
 rrserver_headers += $(wildcard rrserver/*.h)
-rrserver_src = $(addprefix rrserver/,$(patsubst %.o,%.c,$(filter-out rrscript/host.o graph.logic.o graph.control.o graph.codec.o graph.audio-model.o graph.audio-core.o graph.audio-engine.o graph.audio-pulse-profiles.o,$(rrserver_objs))))
+rrserver_src = $(addprefix rrserver/,$(patsubst %.o,%.c,$(filter-out rrscript/host.o graph.logic.o graph.control.o graph.codec.o graph.audio-model.o graph.audio-core.o graph.audio-engine.o graph.audio-pulse-profiles.o gpio.shared.o,$(rrserver_objs))))
 
 rrserver_objs += acl.o
 # Compile the very same graph evaluator/codec sources for the server;
@@ -203,6 +204,10 @@ $(error Installed librustyscript development package required for shared control
 endif
 
 # Build shared, GTK-free routing sources into rrserver with its own flags.
+${BUILD_DIR}/rrserver/gpio.shared.o: rrgpio/line.c inc/rrgpio/line.h
+	@mkdir -p $(dir $@)
+	@$(CC) $(CFLAGS_RRSERVER) $(CFLAGS) $(CFLAGS_WARN) -o $@ -c $<
+
 ${BUILD_DIR}/rrserver/graph.audio-pulse-profiles.o: rrclient/audio.pulse-profiles.c inc/rrclient/audio.pulse-profiles.h inc/rrclient/audio.route.model.h
 	@mkdir -p $(dir $@)
 	@$(CC) $(CFLAGS_RRSERVER) $(CFLAGS) $(CFLAGS_WARN) $(shell pkg-config --cflags libpulse) -o $@ -c $<
