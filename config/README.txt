@@ -1,12 +1,10 @@
     radio.channels.json			Reference channel memories; packaged as channels.json by default
     <profile>.channels.json			Optional build-profile channel memories
-    callsign-lookup.cfg				Stand-alone callsign-lookup config
+    callsign-lookup.cfg				Shared client/server QRZ, grid and callsign-lookup config
     radio.config.json				Config for the build
     rrclient.cfg				RustyRig GTK/TUI client
-    rrclient.callsign-lookup.cfg		Callsign lookup support for client (QRZ/FCC db)
     rrserver.cfg				Main rrserver config file- includes the others below:
     rrserver.acl.cfg				Access Control Lists
-    rrserver.callsign-lookup.cfg		Callsign lookup subproc (QRZ / local FCC db)
     rrserver.fwdsp.cfg				FirmWare Digital Signal Processor
     rrserver.gps.cfg				GPS support
     rrserver.media.cfg				Media transport config
