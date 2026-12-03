@@ -85,7 +85,7 @@ int main(int argc,char **argv) {
    sqlite3_finalize(aprs_q);
    assert(count(map.spots,"SELECT count(*) FROM spots")==3);
    assert(count(map.spots,"SELECT count(*) FROM spots WHERE is_cq=1")==1);
-   assert(count(map.spots,"SELECT count(*) FROM spots WHERE is_cq=0")==1);
+   assert(count(map.spots,"SELECT count(*) FROM spots WHERE is_cq=0")==2);
    assert(count(map.map,"SELECT count(*) FROM rr_map_layers")==0);
    rr_map_store_close(&map);
    assert(rr_map_store_open(&map,argv[1]));
