@@ -1,29 +1,14 @@
 Template: rustyrig-common/map-scales
 Type: multiselect
 Choices-C: 110, 50
-Choices: 110m overview (~0.45 MB incl. ~0.12 MB places), 50m detail (~2.7 MB incl. ~0.54 MB places)
+Choices: 110m overview (~0.45 MB), 50m detail (~2.7 MB)
 Default:
-Description: Which shared offline map detail levels should RustyRig download?
- Select zero, one, or both Natural Earth datasets. The 110m overview is
- suitable for the world map and country outlines. The 50m dataset offers
- finer coastlines, state/province outlines and more populated places,
- especially useful when zooming in.
+Description: Download offline map data for RustyRig?
+ Choose either or both Natural Earth map datasets. The 110m overview
+ provides the world map; 50m adds finer detail and place names.
  .
- Estimated compressed downloads for the four layers RustyRig uses:
- 110m about 0.45 MB (of which places ~0.12 MB); 50m about 2.7 MB
- (of which places ~0.54 MB); both about 3.1 MB.
- These figures come from published Natural Earth ZIP sizes, and may change.
- Populated-place names are INCLUDED with each selected detail level, not a
- separate selection. They supply major cities, capitals and nearest-place
- hints for Maidenhead locator lookups.
- The installed SpatiaLite databases are larger than the downloads; allow
- approximately 10 MB for 110m or 50 MB for 50m, plus temporary build space.
- These are conservative planning allowances, not measured installed sizes.
- .
- Both client and server share the files in /usr/share/rustyrig/maps.
- Leaving all choices unselected means no download or network access.
- The download requires curl, GDAL and SpatiaLite; it can be requested later
- with dpkg-reconfigure rustyrig-common.
+ Leave both unchecked to skip downloading. You can install them later with
+ dpkg-reconfigure rustyrig-common.
 
 Template: rustyrig-common/maps-pending
 Type: string
