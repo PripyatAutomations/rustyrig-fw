@@ -5,6 +5,7 @@
  * FD 1: bounded decoded text events from Dire Wolf stdout.
  * The modem remains a separate process and never owns a rig PTT lease.
  * 9600 requires a genuine high-rate PCM tap, not invented upsampled data. */
+#define _XOPEN_SOURCE 600
 #define _POSIX_C_SOURCE 200809L
 #include <errno.h>
 #include <fcntl.h>
@@ -19,6 +20,9 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <termios.h>
+#include <sys/stat.h>
+#include "kiss.h"
 
 #define RATE_IN 16000u
 #define RATE_OUT 48000u
@@ -68,6 +72,48 @@ static void interpolate(interpolator *i,int16_t sample,uint8_t output[6]) {
       output[phase*2+1]=(uint8_t)((uint16_t)pcm>>8);
    }
 }
+/* A per-worker PTY is private to Dire Wolf and its controlling
+ * RustyRig worker. No externally listening TCP KISS/AGW ports exist. */
+static int kiss_pty_open(char *name,size_t capacity) {
+   int master=posix_openpt(O_RDWR|O_NOCTTY|O_NONBLOCK);
+   if(master<0)return -1;
+   if(grantpt(master) || unlockpt(master)) {close(master);return -1;}
+   const char *slave=ptsname(master);
+   if(!slave || strlen(slave)>=capacity) {close(master);return -1;}
+   snprintf(name,capacity,"%s",slave);
+   int fd=open(name,O_RDWR|O_NOCTTY|O_CLOEXEC);
+   if(fd<0) {close(master);return -1;}
+   struct termios tio;
+   int ok=tcgetattr(fd,&tio);
+   if(!ok) {
+      tio.c_iflag=0;tio.c_oflag=0;tio.c_lflag=0;
+      tio.c_cflag=(tio.c_cflag&~CSIZE)|CS8|CREAD|CLOCAL;
+      tio.c_cc[VMIN]=1;tio.c_cc[VTIME]=0;
+      ok=tcsetattr(fd,TCSANOW,&tio);
+   }
+   close(fd);
+   if(ok) {close(master);return -1;}
+   return master;
+}
+typedef struct {unsigned passed;} kiss_relay_t;
+static void kiss_relay_frame(void *ctx,uint8_t command,
+                              const uint8_t *frame,size_t len) {
+   kiss_relay_t *relay=ctx;
+   /* RX-only. The port is not allowed to pass KISS parameter commands
+    * or transmitter controls to remote serial/packet clients. */
+   if(command!=0 || !len)return;
+   uint8_t wire[2*RR_APRS_KISS_MAX_FRAME+4];
+   size_t n=rr_aprs_kiss_encode(0,frame,len,wire,sizeof(wire));
+   if(!n)return;
+   size_t offset=0;
+   while(offset<n) {
+      ssize_t sent=write(STDOUT_FILENO,wire+offset,n-offset);
+      if(sent>0) {offset+=(size_t)sent;continue;}
+      if(sent<0 && errno==EINTR)continue;
+      return;
+   }
+   relay->passed++;
+}
 static int launch(char *const argv[],int *pcm_fd,int *text_fd,pid_t *pid) {
    int to_child[2],from_child[2];
    if(pipe(to_child))return -1;
@@ -113,16 +159,18 @@ static void publish_line(const char *s,size_t n) {
    }
 }
 int main(int argc,char **argv) {
-   if((argc!=2 && argc!=3) ||
+   bool kiss_mode=argc>=3 && !strcmp(argv[argc-1],"kiss");
+   const int effective_argc=argc-(kiss_mode?1:0);
+   if((effective_argc!=2 && effective_argc!=3) ||
       (strcmp(argv[1],"300") && strcmp(argv[1],"1200") &&
        strcmp(argv[1],"9600"))) {
-      fprintf(stderr,"Usage: rrmodem-aprs 300|1200|9600 [44100|48000]\n");
+      fprintf(stderr,"Usage: rrmodem-aprs 300|1200|9600 [44100|48000] [kiss]\n");
       return 2;
    }
    const bool hq=!strcmp(argv[1],"9600");
-   if((hq && (argc!=3 ||
+   if((hq && (effective_argc!=3 ||
        (strcmp(argv[2],"44100") && strcmp(argv[2],"48000")))) ||
-      (!hq && argc!=2)) {
+      (!hq && effective_argc!=2)) {
       fprintf(stderr,"9600 requires an explicit native HQ PCM rate (44100 or 48000)\n");
       return 2;
    }
@@ -138,17 +186,39 @@ int main(int argc,char **argv) {
       perror("rrmodem-aprs: secure config");
       return 1;
    }
-   const char config[]="ADEVICE stdin null\nAGWPORT 0\nKISSPORT 0\n";
+   char slave_path[128]="";
+   int kiss_fd=-1;
+   if(kiss_mode) {
+      kiss_fd=kiss_pty_open(slave_path,sizeof(slave_path));
+      if(kiss_fd<0) {
+         perror("rrmodem-aprs: private KISS PTY");
+         close(config_fd);unlink(config_path);return 1;
+      }
+   }
+   char config[512];
+   int config_size=snprintf(config,sizeof(config),
+      "ADEVICE stdin null\\nAGWPORT 0\\nKISSPORT 0\\n%s",
+      kiss_mode?"":"");
+   if(kiss_mode) {
+      config_size=snprintf(config,sizeof(config),
+         "ADEVICE stdin null\\nAGWPORT 0\\nKISSPORT 0\\n"
+         "SERIALKISS %s 9600\\n",slave_path);
+   }
+   if(config_size<0 || (size_t)config_size>=sizeof(config)) {
+      if(kiss_fd>=0)close(kiss_fd);
+      close(config_fd);unlink(config_path);return 1;
+   }
    size_t written=0;
-   while(written<sizeof(config)-1) {
+   while(written<(size_t)config_size) {
       ssize_t n=write(config_fd,config+written,
-                      sizeof(config)-1-written);
+                      (size_t)config_size-written);
       if(n>0)written+=(size_t)n;
       else if(n<0 && errno==EINTR)continue;
       else break;
    }
    close(config_fd);
-   if(written!=sizeof(config)-1) {
+   if(written!=(size_t)config_size) {
+      if(kiss_fd>=0)close(kiss_fd);
       unlink(config_path);
       return 1;
    }
@@ -161,9 +231,12 @@ int main(int argc,char **argv) {
    int pcm_fd=-1,text_fd=-1;pid_t child=-1;
    if(launch(child_argv,&pcm_fd,&text_fd,&child)) {
       perror("rrmodem-aprs: Dire Wolf launch");
+      if(kiss_fd>=0)close(kiss_fd);
       unlink(config_path);
       return 1;
    }
+   rr_aprs_kiss_decoder_t kiss_decoder={0};
+   kiss_relay_t kiss_relay={0};
    interpolator interp={0};
    interpolation_init(&interp);
    uint8_t pending[BUFFER_SIZE];
@@ -176,12 +249,26 @@ int main(int argc,char **argv) {
    unsigned drain_ticks=0;
    int child_status=0;
    while(running) {
-      struct pollfd fds[3]={
+      struct pollfd fds[5]={
          {input_eof?-1:4,input_eof?0:POLLIN,0},{text_fd,POLLIN,0},
-         {pcm_fd,used?POLLOUT:0,0}
+         {pcm_fd,used?POLLOUT:0,0},
+         {kiss_mode?kiss_fd:-1,kiss_mode?POLLIN:0,0},
+         {kiss_mode?STDIN_FILENO:-1,kiss_mode?POLLIN:0,0}
       };
-      int rc=poll(fds,3,100);
+      int rc=poll(fds,5,100);
       if(rc<0) { if(errno==EINTR)continue;break; }
+      if(kiss_mode && (fds[3].revents&POLLIN)) {
+         uint8_t data[2048];
+         ssize_t n=read(kiss_fd,data,sizeof(data));
+         if(n>0)rr_aprs_kiss_feed(&kiss_decoder,data,(size_t)n,
+                                   kiss_relay_frame,&kiss_relay);
+      }
+      if(kiss_mode && (fds[4].revents&POLLIN)) {
+         /* This RX-only worker never forwards incoming KISS frames to
+          * Dire Wolf or keys a transmitter. Drain to avoid backpressure. */
+         uint8_t rejected[1024];
+         (void)read(STDIN_FILENO,rejected,sizeof(rejected));
+      }
       if(fds[0].revents&(POLLERR|POLLNVAL))break;
       if(fds[1].revents&(POLLERR|POLLNVAL))break;
       if(fds[0].revents&POLLIN) {
@@ -228,7 +315,7 @@ int main(int argc,char **argv) {
          if(n<=0)break;
          for(ssize_t k=0;k<n;k++) {
             if(raw[k]=='\n') {
-               publish_line(text,text_used);
+               if(!kiss_mode)publish_line(text,text_used);
                text_used=0;
             } else if(text_used<sizeof(text)-1) {
                text[text_used++]=raw[k];
@@ -244,9 +331,10 @@ int main(int argc,char **argv) {
        * samples, but never hang on shutdown or a wedged child. */
       if(input_eof && ++drain_ticks>40)break;
    }
-   if(text_used)publish_line(text,text_used);
+   if(text_used && !kiss_mode)publish_line(text,text_used);
    if(pcm_fd>=0)close(pcm_fd);
    close(text_fd);
+   if(kiss_fd>=0)close(kiss_fd);
    if(child>0) {
       /* A dead child can be observed as POLLHUP before waitpid(). Reap
        * and inspect its actual status instead of masking startup failure. */
