@@ -29,6 +29,28 @@ int main(int argc,char **argv) {
    assert(rr_map_message_is_cq("cq dx K1ABC FN31"));
    assert(!rr_map_message_is_cq("K1ABC W1XYZ FN31"));
    assert(!rr_map_message_is_cq("KCQ1ABC FN31"));
+   rr_map_aprs_position_t pos={0};
+   /* APRS position fixes are coordinates, not Maidenhead estimates. */
+   assert(rr_map_aprs_position_parse(
+      "N0CALL-9>APRS,WIDE1-1:!4903.50N/07201.75W-Test",&pos));
+   assert(!strcmp(pos.callsign,"N0CALL-9"));
+   assert(fabs(pos.lat-(49.+3.5/60.))<1e-8);
+   assert(fabs(pos.lon-(-72.-1.75/60.))<1e-8);
+   assert(pos.symbol=='-' && pos.symbol_table=='/');
+   assert(rr_map_aprs_position_parse(
+      "ch 0 K1ABC>APRS: =bad",&pos)==false);
+   assert(rr_map_aprs_position_parse(
+      "K1ABC>APRS,WIDE2-1:@092345z3745.12N/12225.34W>Test",&pos));
+   assert(fabs(pos.lat-(37.+45.12/60.))<1e-8);
+   assert(fabs(pos.lon-(-122.-25.34/60.))<1e-8);
+   assert(!rr_map_aprs_position_parse(
+      "K1ABC>APRS:!9960.00N/07201.75W-Test",&pos));
+   assert(!rr_map_aprs_position_parse(
+      "K1ABC>APRS:!4903.50N/18100.00W-Test",&pos));
+   assert(!rr_map_aprs_position_parse(
+      "K1ABC>APRS:>Status report, no position",&pos));
+   assert(!rr_map_aprs_position_parse(
+      "K1ABC>APRS:!4903.50X/07201.75W-Test",&pos));
    rr_map_store_t map={0};
    assert(rr_map_store_open(&map,argv[1]));
    assert(map.map && map.spots && map.map!=map.spots);
@@ -46,13 +68,28 @@ int main(int argc,char **argv) {
       0,"",1733000000));
    assert(rr_map_spot_add(&map,"server/ttyMODEM0","ft8","W1XYZ","FN31",
       14074000,"K1ABC W1XYZ FN31",1733000030));
-   assert(count(map.spots,"SELECT count(*) FROM spots")==2);
+   assert(rr_map_aprs_position_add(&map,"rtl0",144390000,
+      "N0CALL-9>APRS,WIDE1-1:!4903.50N/07201.75W-Test",1733000040));
+   assert(!rr_map_aprs_position_add(&map,"rtl0",144390000,
+      "N0CALL-9>APRS:>Status-only",1733000040));
+   assert(count(map.spots,
+      "SELECT count(*) FROM spots WHERE mode='aprs' AND grid=''")==1);
+   sqlite3_stmt *aprs_q=NULL;
+   assert(sqlite3_prepare_v2(map.spots,
+      "SELECT lat,lon,callsign FROM spots WHERE mode='aprs'",-1,&aprs_q,NULL)
+      ==SQLITE_OK);
+   assert(sqlite3_step(aprs_q)==SQLITE_ROW);
+   assert(fabs(sqlite3_column_double(aprs_q,0)-(49.+3.5/60.))<1e-8);
+   assert(fabs(sqlite3_column_double(aprs_q,1)-(-72.-1.75/60.))<1e-8);
+   assert(!strcmp((const char *)sqlite3_column_text(aprs_q,2),"N0CALL-9"));
+   sqlite3_finalize(aprs_q);
+   assert(count(map.spots,"SELECT count(*) FROM spots")==3);
    assert(count(map.spots,"SELECT count(*) FROM spots WHERE is_cq=1")==1);
    assert(count(map.spots,"SELECT count(*) FROM spots WHERE is_cq=0")==1);
    assert(count(map.map,"SELECT count(*) FROM rr_map_layers")==0);
    rr_map_store_close(&map);
    assert(rr_map_store_open(&map,argv[1]));
-   assert(count(map.spots,"SELECT count(*) FROM spots")==2);
+   assert(count(map.spots,"SELECT count(*) FROM spots")==3);
    rr_map_store_close(&map);
    /* Existing installations must retain old rows while adding CQ metadata. */
    char folder[1024],file[1100];
