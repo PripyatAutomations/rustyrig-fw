@@ -70,6 +70,18 @@ int main(int argc,char **argv) {
    assert(!rr_map_retention_set(&map,&invalid));
    assert(!rr_map_decode_add(&map,"test","ft8",14074000,"CQ K1ABC FN31",1733000000));
    assert(count(map.spots,"SELECT count(*) FROM raw_decodes")==0);
+   /* All decoded text appears in a bounded recent map feed by default,
+    * without enabling optional full worker-output retention. */
+   assert(rr_map_observation_add(&map,"rx0","ft8",14074000,
+      "CQ K1ABC FN31",1733000000,true,NULL));
+   double measured_snr=-12.5;
+   assert(rr_map_observation_add(&map,"rx0","ft8",14074000,
+      "K1ABC W1XYZ -12",1733000001,false,&measured_snr));
+   assert(count(map.spots,"SELECT count(*) FROM observations")==2);
+   assert(count(map.spots,"SELECT count(*) FROM observations WHERE is_cq=1")==1);
+   assert(count(map.spots,"SELECT count(*) FROM observations WHERE is_cq=0")==1);
+   assert(count(map.spots,"SELECT count(*) FROM observations WHERE snr IS NULL")==1);
+   assert(count(map.spots,"SELECT count(*) FROM observations WHERE snr=-12.5")==1);
    assert(rr_map_set_log_all_decodes(&map,true));
    assert(rr_map_log_all_decodes(&map));
    assert(rr_map_decode_add(&map,"test","ft8",14074000,"CQ K1ABC FN31",1733000000));
@@ -77,6 +89,8 @@ int main(int argc,char **argv) {
    assert(rr_map_set_log_all_decodes(&map,false));
    assert(rr_map_spot_add(&map,"server/ttyMODEM0","ft8","K1ABC","FN31",
       14074000,"CQ K1ABC FN31",1733000000));
+   assert(rr_map_spot_set_latest_snr(&map,-12.5));
+   assert(count(map.spots,"SELECT count(*) FROM spots WHERE snr=-12.5")==1);
    assert(!rr_map_spot_add(&map,"server","ft8","K1ABC","NOT-A-GRID",
       0,"",1733000000));
    assert(rr_map_spot_add(&map,"server/ttyMODEM0","ft8","W1XYZ","FN31",
@@ -113,6 +127,7 @@ int main(int argc,char **argv) {
    assert(rr_map_store_prune(&map,1733000100));
    assert(count(map.spots,"SELECT count(*) FROM spots")==3);
    assert(count(map.spots,"SELECT count(*) FROM raw_decodes")==1);
+   assert(count(map.spots,"SELECT count(*) FROM observations")==2);
    assert(count(map.map,"SELECT count(*) FROM rr_map_layers")==0);
    rr_map_store_close(&map);
    assert(rr_map_store_maintain_at(argv[1],1733000100));
@@ -143,6 +158,7 @@ int main(int argc,char **argv) {
    assert(count(map.spots,"SELECT count(*) FROM spots")==2);
    assert(count(map.spots,"SELECT count(*) FROM spots WHERE is_cq=1")==1);
    assert(count(map.spots,"SELECT count(*) FROM spots WHERE is_cq=0")==1);
+   assert(count(map.spots,"SELECT count(*) FROM spots WHERE snr IS NULL")==2);
    /* Count cap keeps the most recent rows, not the first inserted ones. */
    assert(sqlite3_exec(map.spots,
       "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x<125) "
