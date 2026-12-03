@@ -1512,7 +1512,13 @@ static bool websdr_endpoint(const char *driver, const char *url,
        !url || strlen(url) > 512) {
       return false;
    }
-   GUri *uri = g_uri_parse(url, G_URI_FLAGS_NONE, NULL);
+   /* The conventional rtl_tcp:// spelling is not an RFC3986 scheme:
+    * GLib rejects '_'. Use a temporary parser alias, not a changed
+    * directory identity. */
+   char *parse_url=g_str_has_prefix(url,"rtl_tcp://") ?
+      g_strconcat("rtl-tcp://",url+10,NULL):NULL;
+   GUri *uri=g_uri_parse(parse_url?parse_url:url,G_URI_FLAGS_NONE,NULL);
+   g_free(parse_url);
 
    if (!uri) {
       return false;
@@ -1521,7 +1527,7 @@ static bool websdr_endpoint(const char *driver, const char *url,
    bool rtl=!strcmp(driver,"rtl_tcp");
    bool spy=!strcmp(driver,"spyserver");
    bool tls=scheme && !strcmp(scheme,"https");
-   bool ok = scheme && (rtl ? !strcmp(scheme,"rtl_tcp") :
+   bool ok = scheme && (rtl ? !strcmp(scheme,"rtl-tcp") :
       spy ? !strcmp(scheme,"spyserver") :
       (!strcmp(scheme, "http") ||
       (!strcmp(driver,"openwebrx") && tls))) &&
