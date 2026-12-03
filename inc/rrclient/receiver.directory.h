@@ -71,6 +71,10 @@ bool receiver_directory_set_state(const char *url, const char *state, const char
  * be visible before its IQ connector is implemented. */
 bool receiver_directory_entry_listed_available(const receiver_directory_entry_t *receiver);
 bool receiver_directory_entry_accessible(const receiver_directory_entry_t *receiver);
+/* Explicit Connect can retry an upstream-offline or locally unreachable
+ * receiver. It never overrides published API opt-out, a local restriction,
+ * a flagged entry, or an unsupported driver. */
+bool receiver_directory_entry_can_retry(const receiver_directory_entry_t *receiver);
 char *receiver_directory_bridge_config(const receiver_directory_entry_t *receiver);
 void receiver_directory_shutdown(void);
 #endif
