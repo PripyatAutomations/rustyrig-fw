@@ -2376,6 +2376,8 @@ static bool rr_server_audio_modem_describe(const char *name,
    char rate_text[16];
    g_snprintf(rate_text,sizeof(rate_text),"%u",hq_rate);
    dict_add(row,"modem_hq_rate_hz",rate_text);
+   bool aprs=rrserver_serial_modem_is_aprs(name);
+   dict_add(row,"modem_aprs",aprs?"true":"false");
    rr_audio_route_matrix_t plan;
    const bool planned=rrserver_audio_routing_plan_modem(
       ctx->rig_id,name,&plan);
@@ -2397,10 +2399,11 @@ static bool rr_server_audio_modem_describe(const char *name,
          rr_server_audio_send_port(ctx->client,&port);
       }
    }
-   if(hq_rate) {
+   if(aprs) {
       for(unsigned output=0;output<2;output++) {
          rr_audio_route_port_descriptor_t port;
-         if(rr_audio_route_pcm_endpoint_port(block_id,hq_rate,output!=0,&port)) {
+         if(rr_audio_route_pcm_endpoint_port(block_id,
+              hq_rate?hq_rate:48000,output!=0,&port)) {
             port.pin_id=output?"PCM_9600_OUT":"PCM_9600_IN";
             rr_server_audio_send_port(ctx->client,&port);
          }
