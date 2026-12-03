@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory() as tmp:
     fake.write_text(
         "#!/usr/bin/env python3\n"
         "import os,sys,time\n"
-        "assert sys.argv[1:] == ['-t','0','-n','1','-r','48000',"
+        "assert sys.argv[1:] == ['-t','0','-n','1','-r',os.environ['EXPECT_RATE'],"
         "'-b','16','-B',os.environ['EXPECT_BAUD'],'-']\n"
         "data=os.read(0,65536)\n"
         "open(os.environ['PCM_FILE'],'wb').write(data)\n"
@@ -27,29 +27,32 @@ with tempfile.TemporaryDirectory() as tmp:
         "time.sleep(.2)\n"
     )
     fake.chmod(0o755)
-    for baud in ("300", "1200"):
+    for baud, rate in (("300", "48000"), ("1200", "48000"),
+                       ("9600", "44100"), ("9600", "48000")):
         read_fd, write_fd = os.pipe()
         def bind_fd4():
             if read_fd != 4:
                 os.dup2(read_fd, 4)
-        env = dict(os.environ, EXPECT_BAUD=baud,
-                   PCM_FILE=str(path / ("audio-" + baud)),
+        env = dict(os.environ, EXPECT_BAUD=baud, EXPECT_RATE=rate,
+                   PCM_FILE=str(path / ("audio-" + baud + "-" + rate)),
                    PATH=str(path) + os.pathsep + os.environ.get("PATH", ""))
-        proc = subprocess.Popen([worker, baud], env=env,
+        proc = subprocess.Popen([worker, baud, rate] if baud=="9600" else [worker, baud], env=env,
                                 pass_fds=(read_fd,), preexec_fn=bind_fd4,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         os.close(read_fd)
         try:
-            # 320 samples of constant mono PCM at 16kHz.
-            os.write(write_fd, b"\x00\x20" * 320)
+            # 300/1200: 320 x 16k samples; 9600: native HQ samples.
+            samples = 320 if baud!="9600" else (882 if rate=="44100" else 960)
+            os.write(write_fd, b"\x00\x20" * samples)
             time.sleep(.15)
             os.close(write_fd)
             write_fd = -1
             stdout, stderr = proc.communicate(timeout=4)
             if b"synthetic decoded packet" not in stdout:
                 raise AssertionError((baud, stdout, stderr))
-            data = (path / ("audio-" + baud)).read_bytes()
-            if len(data) < 320 * 3 * 2:
+            data = (path / ("audio-" + baud + "-" + rate)).read_bytes()
+            expected = samples * (1 if baud=="9600" else 3) * 2
+            if len(data) != expected:
                 raise AssertionError((baud, len(data)))
         finally:
             if write_fd >= 0:
@@ -57,4 +60,4 @@ with tempfile.TemporaryDirectory() as tmp:
             if proc.poll() is None:
                 proc.kill()
                 proc.wait()
-print("PASS: APRS 300/1200 bridge forwards 16k PCM at 48k and decoded text")
+print("PASS: APRS 300/1200 interpolated and 9600 native 44.1/48k PCM")
