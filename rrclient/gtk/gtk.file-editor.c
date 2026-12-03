@@ -2528,19 +2528,22 @@ static void compact_db_category(GtkWidget *parent,const char *name,
  * staged edits survive regex filtering until Save/Cancel. */
 enum {
    WC_DELETE,WC_ID,WC_NAME,WC_X,WC_Y,WC_W,WC_H,WC_ZOOM,
-   WC_OPACITY,WC_ROLLED,WC_MINIMIZED,WC_HIDDEN,WC_PINNED,WC_COUNT
+   WC_OPACITY,WC_ROLLED,WC_MINIMIZED,WC_HIDDEN,WC_PINNED,WC_OPEN,WC_COUNT
 };
 typedef struct {
    GtkListStore *store;
    GtkWidget *regex_entry,*status;
-   GHashTable *titles,*staged,*delete_ids,*visibility_edits;
+   GHashTable *titles,*open_ids,*listed_ids,*staged,*delete_ids,*visibility_edits;
 } WindowStateEditor;
 static void window_editor_title(const char *id,const char *title,
    gboolean visible,const char *location,gpointer user) {
    (void)visible;(void)location;
    WindowStateEditor *ui=user;
-   if(id && title && *title)
-      g_hash_table_replace(ui->titles,g_strdup(id),g_strdup(title));
+   if(id && *id) {
+      g_hash_table_add(ui->open_ids,g_strdup(id));
+      if(title && *title)
+         g_hash_table_replace(ui->titles,g_strdup(id),g_strdup(title));
+   }
 }
 static void window_editor_append(const char *id,
    const rrclient_window_state_t *saved,void *user) {
@@ -2554,13 +2557,33 @@ static void window_editor_append(const char *id,
    rrclient_window_state_t *edit=g_hash_table_lookup(ui->staged,id);
    const rrclient_window_state_t *s=edit?edit:saved;
    GtkTreeIter iter;
+   g_hash_table_add(ui->listed_ids,g_strdup(id));
    gtk_list_store_append(ui->store,&iter);
    gtk_list_store_set(ui->store,&iter,
       WC_DELETE,g_hash_table_contains(ui->delete_ids,id),
       WC_ID,id,WC_NAME,name?name:id,WC_X,s->x,WC_Y,s->y,
       WC_W,s->width,WC_H,s->height,WC_ZOOM,100+s->zoom,
       WC_OPACITY,s->opacity,WC_ROLLED,s->rolled,
-      WC_MINIMIZED,s->minimized,WC_HIDDEN,s->hidden,WC_PINNED,s->pinned,-1);
+      WC_MINIMIZED,s->minimized,WC_HIDDEN,s->hidden,WC_PINNED,s->pinned,
+      WC_OPEN,g_hash_table_contains(ui->open_ids,id),-1);
+}
+/* Show instantiated panels even before their first geometry save. They
+ * have no persistent record yet, so only their identity/open status is shown. */
+static void window_editor_live(const char *id,const char *title,
+   gboolean visible,const char *location,gpointer user) {
+   (void)visible;(void)location;
+   WindowStateEditor *ui=user;
+   if(!id || g_hash_table_contains(ui->listed_ids,id))return;
+   const char *pattern=gtk_entry_get_text(GTK_ENTRY(ui->regex_entry));
+   GRegex *regex=g_object_get_data(G_OBJECT(ui->regex_entry),"rr-window-regex");
+   if(*pattern && (!regex ||
+       (!g_regex_match(regex,id,0,NULL) &&
+        (!title || !g_regex_match(regex,title,0,NULL)))))return;
+   GtkTreeIter row;
+   gtk_list_store_append(ui->store,&row);
+   gtk_list_store_set(ui->store,&row,WC_ID,id,
+      WC_NAME,title&&*title?title:id,WC_OPEN,TRUE,
+      WC_ZOOM,100,WC_OPACITY,100,-1);
 }
 static void window_editor_refresh(GtkEditable *unused,gpointer user) {
    (void)unused;
@@ -2578,7 +2601,11 @@ static void window_editor_refresh(GtkEditable *unused,gpointer user) {
       "rr-window-regex",regex,(GDestroyNotify)g_regex_unref);
    else g_object_set_data(G_OBJECT(ui->regex_entry),"rr-window-regex",NULL);
    gtk_list_store_clear(ui->store);
+   g_hash_table_remove_all(ui->open_ids);
+   g_hash_table_remove_all(ui->listed_ids);
+   rr_floating_panel_foreach(window_editor_title,ui);
    rrclient_database_window_foreach(window_editor_append,ui);
+   rr_floating_panel_foreach(window_editor_live,ui);
    gint count=gtk_tree_model_iter_n_children(GTK_TREE_MODEL(ui->store),NULL);
    char *msg=g_strdup_printf("%d visible records. Click Save Changes to apply.",count);
    gtk_label_set_text(GTK_LABEL(ui->status),msg);
@@ -2619,6 +2646,7 @@ static void window_editor_toggle(GtkCellRendererToggle *cell,char *path,
    gtk_tree_model_get(GTK_TREE_MODEL(ui->store),&iter,col,&checked,-1);
    /* Snapshot original values before repainting the row: first-time
     * flag edits otherwise initialize staged state with the toggled value. */
+   if(col==WC_OPEN) { g_free(id);return; } /* Informational only. */
    rrclient_window_state_t *state=col==WC_DELETE?NULL:
       window_editor_edit(ui,id,&iter);
    gtk_list_store_set(ui->store,&iter,col,!checked,-1);
@@ -2708,6 +2736,8 @@ static void window_editor_free(GtkWidget *widget,gpointer data) {
    WindowStateEditor *ui=data;
    g_object_unref(ui->store);
    g_hash_table_destroy(ui->titles);
+   g_hash_table_destroy(ui->open_ids);
+   g_hash_table_destroy(ui->listed_ids);
    g_hash_table_destroy(ui->staged);
    g_hash_table_destroy(ui->delete_ids);
    g_hash_table_destroy(ui->visibility_edits);
@@ -2793,6 +2823,7 @@ static GtkWidget *window_state_editor_page(void) {
    GtkWidget *box=gtk_box_new(GTK_ORIENTATION_VERTICAL,6);
    gtk_container_set_border_width(GTK_CONTAINER(box),6);
    GtkWidget *note=gtk_label_new(
+      "All saved windows and currently instantiated panels are listed, including closed windows with saved state. Open is read-only. "
       "Edit saved window geometry and flags directly (double-click a number). "
       "Zoom and opacity are percentages. Hidden changes apply on Save; geometry changes take effect after restarting rrclient.");
    gtk_label_set_line_wrap(GTK_LABEL(note),TRUE);
@@ -2803,10 +2834,12 @@ static GtkWidget *window_state_editor_page(void) {
    ui->staged=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
    ui->delete_ids=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
    ui->visibility_edits=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
-   rr_floating_panel_foreach(window_editor_title,ui);
+   ui->open_ids=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+   ui->listed_ids=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
    ui->store=gtk_list_store_new(WC_COUNT,G_TYPE_BOOLEAN,G_TYPE_STRING,
       G_TYPE_STRING,G_TYPE_INT,G_TYPE_INT,G_TYPE_INT,G_TYPE_INT,G_TYPE_INT,
-      G_TYPE_INT,G_TYPE_BOOLEAN,G_TYPE_BOOLEAN,G_TYPE_BOOLEAN,G_TYPE_BOOLEAN);
+      G_TYPE_INT,G_TYPE_BOOLEAN,G_TYPE_BOOLEAN,G_TYPE_BOOLEAN,G_TYPE_BOOLEAN,
+      G_TYPE_BOOLEAN);
    GtkWidget *filter=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
    gtk_box_pack_start(GTK_BOX(filter),gtk_label_new("Regex (ID/name):"),FALSE,FALSE,0);
    ui->regex_entry=gtk_search_entry_new();
@@ -2822,12 +2855,14 @@ static GtkWidget *window_state_editor_page(void) {
    gtk_tree_view_set_headers_visible(GTK_TREE_VIEW(tree),TRUE);
    for(int col=0;col<WC_COUNT;col++) {
       const char *labels[]={"Delete","Window ID","Name","X","Y",
-         "W","H","Zoom %","Opacity %","Rolled","Minimized","Hidden","Pinned"};
+         "W","H","Zoom %","Opacity %","Rolled","Minimized","Hidden","Pinned",
+         "Open"};
       GtkCellRenderer *renderer;
       if(col==WC_DELETE || col>=WC_ROLLED) {
          renderer=gtk_cell_renderer_toggle_new();
          g_object_set_data(G_OBJECT(renderer),"rr-col",GINT_TO_POINTER(col));
-         g_signal_connect(renderer,"toggled",G_CALLBACK(window_editor_toggle),ui);
+         if(col!=WC_OPEN)
+            g_signal_connect(renderer,"toggled",G_CALLBACK(window_editor_toggle),ui);
       } else {
          renderer=gtk_cell_renderer_text_new();
          if(col>=WC_X) {
