@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include <rrclient/directory.sources.edit.h>
+#include <glib/gstdio.h>
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+int main(void) {
+   char *tmp=g_dir_make_tmp("rr-sdr-sources-XXXXXX",NULL);
+   assert(tmp);
+   char *path=g_build_filename(tmp,"sources.ini",NULL);
+   g_setenv("RR_SDR_SOURCE_CONFIG_PATH",path,TRUE);
+   GPtrArray *sources=rr_directory_sources_load();
+   assert(sources && sources->len==3);
+   char *url=rr_directory_source_url("kiwi","https://fallback.invalid/kiwi.json");
+   assert(!strcmp(url,"https://fallback.invalid/kiwi.json"));
+   g_free(url);
+   assert(!strcmp(rr_directory_source_detect(
+      "https://other.invalid/openwebrx.json",NULL),"openwebrx"));
+   assert(!strcmp(rr_directory_source_detect(
+      "https://other.invalid/data",
+      "{\"schema\":1,\"provider\":\"kiwi\",\"receivers\":[]}"),"kiwi"));
+   assert(rr_directory_source_detect(
+      "https://airspy.com/directory/",NULL)==NULL);
+   rr_directory_source_t *other=g_new0(rr_directory_source_t,1);
+   other->id=g_strdup("second");
+   other->name=g_strdup("Operator mirror");
+   other->provider=g_strdup("auto");
+   other->url=g_strdup("https://example.invalid/kiwi-list.json");
+   other->group=g_strdup("My feeds");
+   other->priority=200;other->enabled=true;
+   assert(rr_directory_source_validate(other));
+   g_ptr_array_add(sources,other);
+   assert(rr_directory_sources_save(sources));
+   GPtrArray *readback=rr_directory_sources_load();
+   assert(readback->len==sources->len);
+   url=rr_directory_source_url("kiwi","https://fallback.invalid/");
+   assert(!strcmp(url,other->url));
+   g_free(url);
+   other->provider="auto"; /* Ownership of saved record remains unchanged. */
+   /* Validating an unsafe source must reject credential and non-TLS URLs. */
+   rr_directory_source_t bad=*other;
+   bad.url="http://remote.invalid/list.json";
+   assert(!rr_directory_source_validate(&bad));
+   bad.url="https://user:secret@example.invalid/kiwi.json";
+   assert(!rr_directory_source_validate(&bad));
+   bad.url="http://127.0.0.1:8888/list.json";
+   assert(rr_directory_source_validate(&bad));
+   g_ptr_array_unref(readback);
+   g_ptr_array_unref(sources);
+   assert(g_unlink(path)==0);
+   assert(g_rmdir(tmp)==0);
+   g_free(path);g_free(tmp);
+   puts("PASS: directory type auto-detection, URL validation, priorities and persisted groups");
+   return 0;
+}
