@@ -229,6 +229,17 @@ bool cmd_set(int argc, char **args) {
    return false;
 }
 
+/* Both the server and the local client use one canonical lookup config.
+ * Do not feed the helper an unrelated rrclient.cfg or rrserver.cfg: it
+ * contains sections that the standalone helper cannot parse. */
+static const char *lookup_config_path(void) {
+   const char *shared="/etc/rustyrig/callsign-lookup.cfg";
+   if(access(shared,R_OK)==0)return shared;
+   /* Developer builds run straight from the source tree. */
+   const char *source="config/callsign-lookup.cfg";
+   return access(source,R_OK)==0?source:NULL;
+}
+
 /* Run the local callsign helper without invoking a shell.  Callsign and grid input is user supplied, so constructing a command string for popen() would turn an
  * otherwise harmless lookup into command injection. */
 static bool run_local_lookup(const char *program, const char *config, const char *query, bool grid, bool no_cache) {
@@ -365,14 +376,15 @@ bool cmd_qrz(int argc, char **args) {
       return false;
    }
 
-   if (!program || !*program || !config_file || !*config_file) {
+   const char *lookup_config=lookup_config_path();
+   if (!program || !*program || !lookup_config) {
       ui_print(ui_active_window_name(), "Callsign lookup is not configured locally");
       free(program);
 
       return true;
    }
 
-   bool lookup_ok = run_local_lookup(program, config_file, args[1], false, no_cache);
+   bool lookup_ok = run_local_lookup(program, lookup_config, args[1], false, no_cache);
    free(program);
 
    if (!lookup_ok) {
@@ -401,7 +413,8 @@ bool cmd_grid(int argc, char **args) {
 
    char *program = cfg_get_path("callsign-lookup:path");
 
-   if (!program || !*program || !config_file || !*config_file) {
+   const char *lookup_config=lookup_config_path();
+   if (!program || !*program || !lookup_config) {
       if (!rrclient_connection_context()) {
          ui_print(ui_active_window_name(), "Callsign lookup is not configured locally and the server is disconnected");
          free(program);
@@ -420,7 +433,7 @@ bool cmd_grid(int argc, char **args) {
       return false;
    }
 
-   bool lookup_ok = run_local_lookup(program, config_file, args[1], true, false);
+   bool lookup_ok = run_local_lookup(program, lookup_config, args[1], true, false);
    free(program);
 
    if (!lookup_ok) {
