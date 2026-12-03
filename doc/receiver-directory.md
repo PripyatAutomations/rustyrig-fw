@@ -37,7 +37,9 @@ the server confirms receiver room attachment. **Random SDR** now tries
 subsequent eligible receivers if the first fails. Choose **Cancel Connection
 Attempts** to stop a series. Server-profile groups have the same
 sequential/random menu, stopping when the connection state reports
-authentication/connection success. These are best-effort automatic
+authentication/connection success. A server row's right-click **Set Priority…**
+sets a per-profile integer stored in the local client DB and used for
+sequential group ordering; it does not change credentials or group membership. These are best-effort automatic
 fallbacks; they do not probe or validate every receiver in advance.
 
 Under **Favorites**, right-click the root to create an operator group, or
