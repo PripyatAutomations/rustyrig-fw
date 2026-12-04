@@ -126,6 +126,7 @@ static GMutex server_audio_lock;
 static GHashTable *server_audio_hosts;
 static GHashTable *server_audio_detached;
 static gint server_audio_stopping;
+static GHashTable *server_script_sources;
 static void rrserver_rig_rx_pcm(const char *name, const void *samples, size_t len, void *user_data) {
    (void)name;
    rr_server_rig_t *radio=user_data;
@@ -2215,7 +2216,6 @@ static void rrserver_media_quality_hint(const char *event, const char *data, rrc
 
 /* Only server-admin-defined graph cables can expose script PCM to rigs.
  * A script declaration or audio frame is never itself an authorization. */
-static GHashTable *server_script_sources;
 typedef struct {
    const rrscript_audio_pcm_message_t *packet;
 } server_script_pcm_delivery_t;
