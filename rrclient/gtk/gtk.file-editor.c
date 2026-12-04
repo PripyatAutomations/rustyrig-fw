@@ -2535,8 +2535,23 @@ static void compact_db_category(GtkWidget *parent,const char *name,
  * staged edits survive regex filtering until Save/Cancel. */
 enum {
    WC_DELETE,WC_ID,WC_NAME,WC_X,WC_Y,WC_W,WC_H,WC_ZOOM,
-   WC_OPACITY,WC_ROLLED,WC_MINIMIZED,WC_HIDDEN,WC_PINNED,WC_OPEN,WC_COUNT
+   WC_OPACITY,WC_ROLLED,WC_MINIMIZED,WC_HIDDEN,WC_PINNED,
+   WC_RESIZABLE,WC_CLOSABLE,WC_MINIMIZABLE,WC_FLOATING,
+   WC_SHRINKWRAP,WC_SCROLLBARS,WC_OPEN,WC_COUNT
 };
+/* Capability columns are editable operator overrides. Existing windows
+ * without an override inherit their current program-defined defaults. */
+static unsigned window_editor_flag(int col) {
+   switch(col) {
+      case WC_RESIZABLE:return RR_WINDOW_FLAG_RESIZABLE;
+      case WC_CLOSABLE:return RR_WINDOW_FLAG_CLOSABLE;
+      case WC_MINIMIZABLE:return RR_WINDOW_FLAG_MINIMIZABLE;
+      case WC_FLOATING:return RR_WINDOW_FLAG_FLOATING;
+      case WC_SHRINKWRAP:return RR_WINDOW_FLAG_SHRINKWRAP;
+      case WC_SCROLLBARS:return RR_WINDOW_FLAG_SCROLLBARS;
+      default:return 0;
+   }
+}
 typedef struct {
    GtkListStore *store;
    GtkWidget *regex_entry,*status;
@@ -2572,6 +2587,12 @@ static void window_editor_append(const char *id,
       WC_W,s->width,WC_H,s->height,WC_ZOOM,100+s->zoom,
       WC_OPACITY,s->opacity,WC_ROLLED,s->rolled,
       WC_MINIMIZED,s->minimized,WC_HIDDEN,s->hidden,WC_PINNED,s->pinned,
+      WC_RESIZABLE,(s->flag_values&RR_WINDOW_FLAG_RESIZABLE)!=0,
+      WC_CLOSABLE,(s->flag_values&RR_WINDOW_FLAG_CLOSABLE)!=0,
+      WC_MINIMIZABLE,(s->flag_values&RR_WINDOW_FLAG_MINIMIZABLE)!=0,
+      WC_FLOATING,(s->flag_values&RR_WINDOW_FLAG_FLOATING)!=0,
+      WC_SHRINKWRAP,(s->flag_values&RR_WINDOW_FLAG_SHRINKWRAP)!=0,
+      WC_SCROLLBARS,(s->flag_values&RR_WINDOW_FLAG_SCROLLBARS)!=0,
       WC_OPEN,g_hash_table_contains(ui->open_ids,id),-1);
 }
 /* Show instantiated panels even before their first geometry save. They
@@ -2640,6 +2661,11 @@ static rrclient_window_state_t *window_editor_edit(WindowStateEditor *ui,
          WC_ZOOM,&s->zoom,WC_OPACITY,&s->opacity,
          WC_ROLLED,&rolled,WC_MINIMIZED,&minimized,
          WC_HIDDEN,&hidden,WC_PINNED,&pinned,-1);
+      rrclient_window_state_t saved={0};
+      if(rrclient_database_window_load(id,&saved)) {
+         s->flag_mask=saved.flag_mask;
+         s->flag_values=saved.flag_values;
+      }
       s->zoom-=100; /* Model is human-readable percent, DB uses offset. */
       s->rolled=rolled;s->minimized=minimized;s->hidden=hidden;s->pinned=pinned;
       g_hash_table_insert(ui->staged,g_strdup(id),s);
@@ -2672,6 +2698,12 @@ static void window_editor_toggle(GtkCellRendererToggle *cell,char *path,
          g_hash_table_add(ui->visibility_edits,g_strdup(id));
       }
       if(col==WC_PINNED)state->pinned=!checked;
+      unsigned flag=window_editor_flag(col);
+      if(flag) {
+         state->flag_mask|=flag;
+         if(!checked)state->flag_values|=flag;
+         else state->flag_values&=~flag;
+      }
    }
    g_free(id);
 }
@@ -2781,7 +2813,7 @@ static void window_editor_save(GtkButton *button,gpointer data) {
       g_hash_table_remove_all(ui->staged);
       window_editor_refresh(NULL,ui);
       gtk_label_set_text(GTK_LABEL(ui->status),
-         "Saved. Visibility changes applied; restart rrclient for geometry changes.");
+         "Saved. Visibility changes applied now; geometry and flags apply when panels reopen.");
    } else {
       GtkWidget *top=gtk_widget_get_toplevel(GTK_WIDGET(button));
       window_editor_message(GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,
@@ -2835,8 +2867,9 @@ static GtkWidget *window_state_editor_page(void) {
    gtk_container_set_border_width(GTK_CONTAINER(box),6);
    GtkWidget *note=gtk_label_new(
       "All saved windows and currently instantiated panels are listed, including closed windows with saved state. Open is read-only. "
-      "Edit saved window geometry and flags directly (double-click a number). "
-      "Zoom and opacity are percentages. Hidden changes apply on Save; geometry changes take effect after restarting rrclient.");
+      "Edit saved geometry and window properties (double-click numbers or toggle checkboxes). "
+      "Capability flags override each panel's defaults after Save Changes; modal grabs and temporary visibility remain system-managed. "
+      "Zoom and opacity are percentages. Visibility changes apply on Save; geometry and capabilities take effect when the panel is reopened.");
    gtk_label_set_line_wrap(GTK_LABEL(note),TRUE);
    gtk_label_set_xalign(GTK_LABEL(note),0);
    gtk_box_pack_start(GTK_BOX(box),note,FALSE,FALSE,6);
@@ -2850,7 +2883,8 @@ static GtkWidget *window_state_editor_page(void) {
    ui->store=gtk_list_store_new(WC_COUNT,G_TYPE_BOOLEAN,G_TYPE_STRING,
       G_TYPE_STRING,G_TYPE_INT,G_TYPE_INT,G_TYPE_INT,G_TYPE_INT,G_TYPE_INT,
       G_TYPE_INT,G_TYPE_BOOLEAN,G_TYPE_BOOLEAN,G_TYPE_BOOLEAN,G_TYPE_BOOLEAN,
-      G_TYPE_BOOLEAN);
+      G_TYPE_BOOLEAN,G_TYPE_BOOLEAN,G_TYPE_BOOLEAN,G_TYPE_BOOLEAN,
+      G_TYPE_BOOLEAN,G_TYPE_BOOLEAN,G_TYPE_BOOLEAN);
    GtkWidget *filter=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
    gtk_box_pack_start(GTK_BOX(filter),gtk_label_new("Regex (ID/name):"),FALSE,FALSE,0);
    ui->regex_entry=gtk_search_entry_new();
@@ -2873,7 +2907,8 @@ static GtkWidget *window_state_editor_page(void) {
    for(int col=0;col<WC_COUNT;col++) {
       const char *labels[]={"Delete","Window ID","Name","X","Y",
          "W","H","Zoom %","Opacity %","Rolled","Minimized","Hidden","Pinned",
-         "Open"};
+         "Resizable","Closable","Minimizable","Floating only",
+         "Shrinkwrap","Scrollbars","Open"};
       GtkCellRenderer *renderer;
       if(col==WC_DELETE || col>=WC_ROLLED) {
          renderer=gtk_cell_renderer_toggle_new();
