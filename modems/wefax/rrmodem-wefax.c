@@ -65,11 +65,12 @@ static int image_directory(char *path,size_t size) {
  * output is prefilled white so its PGM header stays valid while receiving. */
 typedef struct {
    FILE *fp; char path[PATH_MAX]; long offset; unsigned long id;
-   unsigned rows,informative_rows; /* evidence, not APT/phasing lock */
+   unsigned rows,informative_rows,width; /* evidence, not APT/phasing lock */
 } chart_t;
 static void chart_open(chart_t *chart,const char *directory,unsigned width,
                        unsigned ioc,unsigned lpm,unsigned long id) {
    chart->id=id;
+   chart->width=width;
    /* Saving a full PGM archive is optional. The raster event stream works
     * identically on an unprivileged local client and a remote server. */
    if(!directory || snprintf(chart->path,sizeof(chart->path),
@@ -78,7 +79,7 @@ static void chart_open(chart_t *chart,const char *directory,unsigned width,
       goto announce;
    chart->fp=fopen(chart->path,"wx+");
    if(!chart->fp)goto announce;
-   if(fprintf(chart->fp,"P5\n%u %u\n255\n",width,MAX_LINES)<=0 ||
+   if(fprintf(chart->fp,"P5\n%u %04u\n255\n",width,MAX_LINES)<=0 ||
       (chart->offset=ftell(chart->fp))<0)goto fail;
    uint8_t blank[2048];
    memset(blank,255,sizeof(blank));
@@ -137,19 +138,30 @@ static void chart_line(chart_t *chart,const uint8_t *pixels,unsigned width,
 }
 static void chart_close(chart_t *chart) {
    if(!chart->id)return;
+   /* This is candidate raster activity, NOT verified APT/phasing lock. */
+   int candidate=chart->rows>=20 && chart->informative_rows>=6;
    if(chart->fp) {
-      fclose(chart->fp);
+      if(!candidate || !chart->rows) {
+         /* Silence/noise must not leave a phantom image on disk. */
+         fclose(chart->fp);
+         unlink(chart->path);
+      } else {
+         /* Archive only the received rows; rewrite fixed-width PGM height. */
+         if(fseek(chart->fp,0,SEEK_SET)==0)
+            fprintf(chart->fp,"P5\n%u %04u\n255\n",
+               chart->width,chart->rows);
+         fflush(chart->fp);
+         if(ftruncate(fileno(chart->fp),chart->offset+
+            (long)chart->width*chart->rows)!=0)
+            fprintf(stderr,"WEFAX: could not trim PGM archive\n");
+         fclose(chart->fp);
+      }
       chart->fp=NULL;
    }
-   /* Distinguish a speculative raster from a likely received image.
-    * Actual image confirmation requires APT start/stop + phasing lock. */
    printf("WEFAX_END %lu %u %u %s\n",chart->id,chart->rows,
-      chart->informative_rows,
-      chart->rows>=20 && chart->informative_rows>=6 ?
-         "candidate" : "unverified");
+      chart->informative_rows,candidate?"candidate":"unverified");
    chart->id=0;
    chart->rows=chart->informative_rows=0;
-   /* Archive remains optional to the viewer; never transmit a local path. */
    fflush(stdout);
 }
 int main(int argc,char **argv) {
