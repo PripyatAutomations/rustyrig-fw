@@ -3811,7 +3811,7 @@ static const routing_modem_preset_t routing_modem_presets[]={
    {"domino","DOMINOEX5|DOMINOEX11|DOMINOEX16|DOMINOEX22",1500},
    {"thor","THOR4|THOR5|THOR8|THOR11|THOR16|THOR22",1500},
    {"cw","20|10|15|25|30|40",700},
-   {"time","WWV|CHU",0},
+   {"time","WWV|WWVH",0},
    {"throb","THROB1|THROB2|THROB4|THROBX1|THROBX2|THROBX4",1500},
    {"ifkp","IFKP05|IFKP1|IFKP2",1500},
    {"fsq","FSQ15|FSQ2|FSQ3|FSQ45|FSQ6",1500},
@@ -3893,7 +3893,12 @@ static void routing_new_modem(GtkButton *button, gpointer unused) {
    for(size_t i=0;i<rr_local_modem_registry_count();i++) {
       rr_local_modem_worker_t item;
       if(!rr_local_modem_registry_at(i,&item))continue;
-      gchar *label=g_strdup_printf("%s — %s%s",item.engine,
+      /* Keep the stable engine identifier "time" internally, but show
+       * the actual station names in the Add Modem UI. CHU requires a
+       * different decoder and must not be advertised by this worker. */
+      const char *display=!strcmp(item.engine,"time")?
+         "WWV / WWVH (Radio time)":item.engine;
+      gchar *label=g_strdup_printf("%s — %s%s",display,
          (item.capabilities&RR_MODEM_CAP_TX_AUDIO)?"RX/TX":"RX only",
          item.available?"":" [not installed]");
       gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(engine),item.engine,label);
