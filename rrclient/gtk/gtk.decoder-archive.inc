@@ -77,17 +77,17 @@ static void decoder_archive_sidecar(const char *image,
       g_key_file_unref(key);
    }
    gchar *meta=g_strdup_printf(
-      "RustyRig decoded image metadata\\n"
-      "mode=%s\\n"
-      "submode=%s\\n"
-      "utc=recorded in matching PNG filename\\n"
-      "frequency_hz=%" G_GUINT64_FORMAT "\\n"
-      "pcm_source=%s\\n"
-      "receiver_grid=%s\\n"
-      "rrprotocol_site_id=%s\\n"
-      "flows_direct_membership=%s\\n"
-      "flows_upstream_trace=not-yet-verified\\n"
-      "provenance_status=only directly known fields; never infer SDR location from client location\\n",
+      "RustyRig decoded image metadata\n"
+      "mode=%s\n"
+      "submode=%s\n"
+      "utc=recorded in matching PNG filename\n"
+      "frequency_hz=%" G_GUINT64_FORMAT "\n"
+      "pcm_source=%s\n"
+      "receiver_grid=%s\n"
+      "rrprotocol_site_id=%s\n"
+      "flows_direct_membership=%s\n"
+      "flows_upstream_trace=not-yet-verified\n"
+      "provenance_status=only directly known fields; never infer SDR location from client location\n",
       family,origin->mode,origin->frequency_hz,
       *origin->source?origin->source:"unknown",
       *origin->grid?origin->grid:"unknown",
