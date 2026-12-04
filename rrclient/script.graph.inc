@@ -64,6 +64,12 @@ static rrs_value_t *script_graph_link(
       edge->kind==RR_AG_BYPASS?"bypass":
       edge->kind==RR_AG_CONTROL?"control":
       edge->kind==RR_AG_NUMBER?"number":"unknown"));
+   script_graph_put(item,"signal_family",rrs_string(
+      edge->kind==RR_AG_NORMAL || edge->kind==RR_AG_BYPASS?"pcm":
+      edge->kind==RR_AG_CONTROL?"control":
+      edge->kind==RR_AG_NUMBER?"number":"unknown"));
+   script_graph_put(item,"link_role",rrs_string(
+      edge->kind==RR_AG_BYPASS?"bypass":"normal"));
    script_graph_put(item,"source_channels",rrs_integer(edge->src_channels));
    script_graph_put(item,"destination_channels",rrs_integer(edge->dst_channels));
    script_graph_put(item,"control_pin",rrs_integer(edge->control_pin));
