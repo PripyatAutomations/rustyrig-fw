@@ -63,10 +63,20 @@ remote subscriptions without shared image files.
 
 MFSK16 text events use bounded JSON records (`mfsk.decode`) with
 `mode=MFSK16`, selected audio `center_hz`, `reverse`, and recovered
-MFSK Varicode `text`. Unlike raster modes, validated text enters the
-existing Terminal and `modem.decode` script/watch pipeline; it does not
-grant TX or PTT privileges. Current MFSK16 text RX is a correctly tuned
-symbol-aligned baseline, not an over-the-air performance claim.
+MFSK Varicode `text`. The worker also reports the actual tracking
+state in `locked` (boolean), `afc_hz` (signed correction in Hz),
+`tuned_center_hz`, and `timing_adjust_samples` (the previous
+early/late symbol-boundary adjustment, in input-clock samples).
+These keys are copied into local/remote `modem.decode` and watched
+callsign events without altering worker JSON. GTK displays AFC and
+timing correction alongside decoded text; the TUI shows decoded text
+without dumping raw JSON. Neither output grants TX or PTT privileges.
+
+The worker now acquires known MFSK16 preambles within ±60 Hz and
+tracks modest clock and frequency drift; this is verified by synthetic
+audio and burst reacquisition tests at 16/44.1/48 kHz. It is **not**
+yet validated on live RF or on fldigi-captured external signals,
+and cannot acquire arbitrary message text without a preamble.
 
 multimon-ng output uses bounded JSON records (`multimon.decode`) with a
 `mode` field naming the demodulator and a sanitized `text` field. The
