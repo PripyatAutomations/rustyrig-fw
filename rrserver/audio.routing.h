@@ -41,6 +41,12 @@ char *rrserver_audio_routing_snapshot(void);
 /* Copy the complete authoritative physical graph under its revision lock.
  * Caller supplies heap storage; no GTK or fwdsp dependency. */
 bool rrserver_audio_routing_sink_snapshot(rr_audio_route_document_t *out);
+/* Explicit, administrator-saved auxiliary source connections only. A script
+ * does not inherit generic modem/rig defaults or obtain PTT privileges. */
+typedef void (*rrserver_script_pcm_route_visit_fn)(const char *rig_uuid,void *user);
+void rrserver_audio_routing_script_routes(const char *source,
+                                          rrserver_script_pcm_route_visit_fn visit,
+                                          void *user);
 /* Missing slice rows default to a complete RX chain. */
 bool rrserver_audio_routing_sdr_edge(const char *slice,unsigned edge);
 /* Returns the explicitly wired rig UUID, or false if unconnected. */
