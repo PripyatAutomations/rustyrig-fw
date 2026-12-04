@@ -1,8 +1,12 @@
-# Optional WWV/WWVH time decoder: deferred plan
+# WWV/WWVH radio-time decoder: original plan and remaining work
 
-This is a feasible future DSP subprocess, not a small FFTW addition. No decoder,
-automatic tuning, time-setting privilege or clock-control implementation is
-included in this release. Protocol round-trip latency does not depend on it.
+The receive-only `rrmodem-time` decoder is now implemented and registered
+as the `time` engine (shown as **WWV / WWVH (Radio time)** in Add Modem).
+It decodes WWV/WWVH second markers and 100-Hz BCD minute frames into
+read-only events. See [current implementation and tests](time-station-decoders.md).
+**Automatic tuning, verified time synchronization, OS clock-setting
+privileges, and capture-to-RF latency calibration remain deferred.**
+Protocol round-trip latency does not depend on any radio-time decoder.
 
 ## Keep clocks separate
 
@@ -66,4 +70,4 @@ partial PCM chunks, backlog rejection and hostile output. Compare decoded time
 against independently known recordings and a disciplined clock. Do not claim
 one-way network latency precision beyond the measured clock uncertainty.
 
-Revisit after the beta's transport, state and media recovery paths are stable.
+Continue with capture timestamping, RF latency calibration and multiple-frame confidence once the transport, state and media recovery paths are stable.
