@@ -133,7 +133,7 @@ the playback speakers must not mute the decoder.**
 
 ### Installed, reproducible decoder fixtures
 
-Install optional `rustyrig-testdata` to get six locally generated PCM16 WAV
+Install optional `rustyrig-testdata` to get seven locally generated PCM16 WAV
 recordings under `/usr/share/rustyrig/testdata/recordings/`:
 
 - `sstv-martin-m1-bars.wav`: SSTV Martin M1 VIS 44, full 320x256
@@ -156,6 +156,12 @@ recordings under `/usr/share/rustyrig/testdata/recordings/`:
   with 980 Hz center and route `recording.playback` to `modemN.rx`;
   the text appears as raster columns in the GTK decoder tab, **not OCR**.
 
+- `mfsk16-cq-test-599.wav`: interoperable MFSK16 CQ TEST 599 text
+  encoded with Gray-mapped 16 tones, NASA K7 FEC, depth-10 interleaving,
+  and standard MFSK Varicode. Select **MFSK16 / Normal RX**,
+  1500 Hz center, and route `recording.playback` to the modem input.
+  The initial receiver expects symbol alignment and accurate tuning.
+
 The files are created during Debian package staging by
 `python3 tools/generate-modem-testdata.py OUTPUT_DIRECTORY`. The script is
 self-contained and uses no third-party recordings, network downloads or
@@ -174,6 +180,8 @@ modem first, then play the corresponding fixture. The codec input is
 WEFAX's line decoder uses configured IOC/LPM and does not require the
 broadcast synchronization preamble for this synthetic fixture. SSTV includes
 a full VIS leader and is intended to exercise automatic mode detection.
+The MFSK16 fixture is decoded by `make -C modems test-mfsk`
+at three source rates, including reversed polarity.
 The RTTY fixture is also decoded by the isolated `make -C modems test-rtty`
 CI suite, along with separately generated 16/44.1/48 kHz noise and offset
 samples. FeldHell is verified by `make -C modems test-hell` using the
