@@ -3,6 +3,10 @@
 #include <gtk/gtk.h>
 #include <librustyaxe/core.h>
 #include <math.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <glib/gstdio.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -19,6 +23,10 @@
 static GtkWidget *decode_notebook;
 /* Decoded messages are not serial bytes. Keep this event-driven view separate from VTE so a noisy worker cannot overwrite or reflow an interactive PTY. */
 typedef struct {
+   char source[64],mode[32],grid[16],site[64];
+   guint64 frequency_hz;
+} decode_image_origin_t;
+typedef struct {
    GtkWidget *page, *list, *scroll, *compose, *send, *tx_status, *tx_box, *sstv_status;
    GtkWidget *sstv_level,*sstv_level_text,*sstv_progress;
    gboolean sstv_failed;
@@ -30,7 +38,9 @@ typedef struct {
    GtkWidget *wefax_image;
    unsigned long wefax_id;
    unsigned wefax_width, wefax_height;
-   GdkPixbuf *wefax_pix;
+   GdkPixbuf *wefax_pix,*wefax_full;
+   guint wefax_rows;
+   decode_image_origin_t wefax_origin;
    GtkWidget *sstv_image;
    GtkWidget *time_clock, *time_station, *time_status, *time_detail;
    GtkWidget *time_progress, *time_sync;
@@ -39,15 +49,19 @@ typedef struct {
    int time_year,time_day,time_hour,time_minute;
    gboolean time_have_utc;
    double time_frame_anchor_seconds;
-   GdkPixbuf *sstv_pix;
+   GdkPixbuf *sstv_pix,*sstv_full;
+   guint sstv_rows;
+   decode_image_origin_t sstv_origin;
    unsigned long sstv_id;
    unsigned sstv_width, sstv_height;
    /* FeldHell is a column-scanned facsimile ticker, not OCR text. */
    GtkWidget *hell_image;
    GdkPixbuf *hell_pix;
    unsigned long hell_id;
-   unsigned hell_width,hell_height;
+   unsigned hell_width,hell_height,hell_columns;
+   decode_image_origin_t hell_origin;
 } decode_tab_t;
+#include "gtk.decoder-archive.inc"
 #define RR_DECODER_TABS (RR_LOCAL_MODEM_MAX + RR_REMOTE_MODEM_SLOTS)
 static decode_tab_t decode_tabs[RR_DECODER_TABS];
 static rr_event_token_t decode_token, decode_snapshot_token, decode_reset_token;
@@ -83,7 +97,9 @@ static void decode_tab_closed(GtkWidget *page, gpointer user) {
       g_source_remove(tab->follow_idle);
    }
    g_clear_object(&tab->wefax_pix);
+   g_clear_object(&tab->wefax_full);
    g_clear_object(&tab->sstv_pix);
+   g_clear_object(&tab->sstv_full);
    g_clear_object(&tab->hell_pix);
    memset(tab, 0, sizeof(*tab));
 }
@@ -541,7 +557,9 @@ static void decode_wefax_begin(decode_tab_t *tab,const char *payload) {
       (ioc!=288 && ioc!=576) ||
       (lpm!=60 && lpm!=90 && lpm!=120 && lpm!=240))return;
    g_clear_object(&tab->wefax_pix);
+   g_clear_object(&tab->wefax_full);
    tab->wefax_image=NULL;
+   tab->wefax_rows=0;
    GdkPixbuf *pix=gdk_pixbuf_new(GDK_COLORSPACE_RGB,FALSE,8,
                                 MIN(width,640u),MIN(height,512u));
    if(!pix)return;
@@ -551,6 +569,10 @@ static void decode_wefax_begin(decode_tab_t *tab,const char *payload) {
    g_free(label);
    if(!tab->wefax_image){g_object_unref(pix);return;}
    tab->wefax_pix=pix;
+   tab->wefax_full=gdk_pixbuf_new(GDK_COLORSPACE_RGB,FALSE,8,width,height);
+   if(tab->wefax_full)gdk_pixbuf_fill(tab->wefax_full,0xffffffff);
+   g_snprintf(tab->wefax_origin.mode,sizeof(tab->wefax_origin.mode),
+      "IOC%u-%uLPM",ioc,lpm);
    tab->wefax_id=id;
    tab->wefax_width=width;
    tab->wefax_height=height;
@@ -597,8 +619,18 @@ static void decode_wefax_line(decode_tab_t *tab,const char *payload) {
          dst[0]=dst[1]=dst[2]=samples[source-offset];
       }
    }
-   if(offset+count==width)
+   if(tab->wefax_full) {
+      guchar *full=gdk_pixbuf_get_pixels(tab->wefax_full);
+      int full_stride=gdk_pixbuf_get_rowstride(tab->wefax_full);
+      for(unsigned i=0;i<count;i++) {
+         guchar *dst=full+(size_t)row*full_stride+(offset+i)*3;
+         dst[0]=dst[1]=dst[2]=samples[i];
+      }
+   }
+   if(offset+count==width) {
+      tab->wefax_rows=MAX(tab->wefax_rows,row+1);
       gtk_widget_queue_draw(tab->wefax_image);
+   }
 }
 /* FeldHell writes a scrolling facsimile ticker, one 14-pixel column
  * per bounded event. This is the same image scrollback used by WEFAX/SSTV,
@@ -613,6 +645,7 @@ static void decode_hell_begin(decode_tab_t *tab,const char *payload) {
       center<300 || center>5000)return;
    g_clear_object(&tab->hell_pix);
    tab->hell_image=NULL;
+   tab->hell_columns=0;
    GdkPixbuf *pix=gdk_pixbuf_new(GDK_COLORSPACE_RGB,FALSE,8,
                                 (int)width,(int)(height*4));
    if(!pix)return;
@@ -652,6 +685,7 @@ static void decode_hell_column(decode_tab_t *tab,const char *payload) {
          dst[0]=dst[1]=dst[2]=pixels[row];
       }
    }
+   tab->hell_columns=MAX(tab->hell_columns,column+1);
    gtk_widget_queue_draw(tab->hell_image);
 }
 
@@ -668,7 +702,9 @@ static void decode_sstv_begin(decode_tab_t *tab,const char *payload) {
       width>2048 || height>2048 || (uint64_t)width*height>4194304)
       return;
    g_clear_object(&tab->sstv_pix);
+   g_clear_object(&tab->sstv_full);
    tab->sstv_image=NULL;
+   tab->sstv_rows=0;
    GdkPixbuf *pix=gdk_pixbuf_new(GDK_COLORSPACE_RGB,FALSE,8,
                                 MIN(width,640u),MIN(height,512u));
    if(!pix)return;
@@ -678,6 +714,9 @@ static void decode_sstv_begin(decode_tab_t *tab,const char *payload) {
    g_free(label);
    if(!tab->sstv_image) {g_object_unref(pix);return;}
    tab->sstv_pix=pix;
+   tab->sstv_full=gdk_pixbuf_new(GDK_COLORSPACE_RGB,FALSE,8,width,height);
+   if(tab->sstv_full)gdk_pixbuf_fill(tab->sstv_full,0x000000ff);
+   g_strlcpy(tab->sstv_origin.mode,mode,sizeof(tab->sstv_origin.mode));
    tab->sstv_id=id;
    tab->sstv_width=width;
    tab->sstv_height=height;
@@ -730,8 +769,15 @@ static void decode_sstv_line(decode_tab_t *tab,const char *payload) {
          memcpy(pixels+(size_t)yy*stride+x*3,
                 rgb+(source-offset)*3,3);
       }
-   if(offset+count==width)
+   if(tab->sstv_full) {
+      guchar *full=gdk_pixbuf_get_pixels(tab->sstv_full);
+      int full_stride=gdk_pixbuf_get_rowstride(tab->sstv_full);
+      memcpy(full+(size_t)row*full_stride+offset*3,rgb,(size_t)count*3);
+   }
+   if(offset+count==width) {
+      tab->sstv_rows=MAX(tab->sstv_rows,row+1);
       gtk_widget_queue_draw(tab->sstv_image);
+   }
 }
 
 /* Display radio time at the latest *received sample*, never free-run
