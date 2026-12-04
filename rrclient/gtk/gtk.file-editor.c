@@ -24,7 +24,7 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <gtk/gtk.h>
-#include <pulse/pulseaudio.h>
+#include <librustyaxe/audio.host.h>
 #include <gio/gio.h>
 #include <librustyaxe/core.h>
 #include <librustyaxe/config.h>
@@ -2001,11 +2001,8 @@ static void client_audio_profile_free(gpointer value) {
    g_free(profile);
 }
 typedef struct {
-   pa_mainloop *loop;
-   pa_context *context;
    GtkWidget *capture,*playback;
-   GHashTable *cards; /* card index + 1 -> physical card metadata */
-   unsigned pending;
+   GHashTable *cards; /* stable physical card name -> profile metadata */
    char *default_source,*default_sink;
 } client_audio_scan_t;
 static void client_audio_setup_free(gpointer data) {
@@ -2139,44 +2136,37 @@ static gchar *client_audio_collect(GtkWidget *list) {
    g_list_free(rows);
    return g_string_free(selection,FALSE);
 }
-static void client_audio_card_info(pa_context *ctx,const pa_card_info *info,
-                                    int eol,void *userdata) {
-   (void)ctx;
+static void client_audio_profile_info(const rr_audio_host_profile_t *info,
+                                      void *userdata) {
    client_audio_scan_t *scan=userdata;
-   if(eol) {
-      if(scan->pending) { scan->pending--; }
-      return;
+   if(!info || !info->card[0] || !info->name[0])return;
+   client_audio_card_t *card=g_hash_table_lookup(scan->cards,info->card);
+   if(!card) {
+      card=g_new0(client_audio_card_t,1);
+      card->name=g_strdup(info->card);
+      card->active=g_strdup("");
+      card->profiles=g_ptr_array_new_with_free_func(client_audio_profile_free);
+      g_hash_table_insert(scan->cards,g_strdup(info->card),card);
    }
-   if(!info || info->index==PA_INVALID_INDEX) { return; }
-   client_audio_card_t *card=g_new0(client_audio_card_t,1);
-   card->name=g_strdup(info->name?info->name:"");
-   card->active=g_strdup(info->active_profile?
-                         info->active_profile->name:"");
-   card->profiles=g_ptr_array_new_with_free_func(
-      client_audio_profile_free);
-   for(uint32_t i=0;i<info->n_profiles;i++) {
-      const pa_card_profile_info *profile=&info->profiles[i];
-      if(!profile->name || !strcmp(profile->name,"off")) { continue; }
-      client_audio_profile_t *choice=g_new0(
-         client_audio_profile_t,1);
-      choice->name=g_strdup(profile->name);
-      choice->label=g_strdup_printf("%s (%u in / %u out)",
-         profile->description?profile->description:profile->name,
-         profile->n_sources,profile->n_sinks);
-      g_ptr_array_add(card->profiles,choice);
+   if(info->active) {
+      g_free(card->active);
+      card->active=g_strdup(info->name);
    }
-   g_hash_table_replace(scan->cards,
-      GUINT_TO_POINTER(info->index+1u),card);
+   if(!strcmp(info->name,"off"))return;
+   client_audio_profile_t *choice=g_new0(client_audio_profile_t,1);
+   choice->name=g_strdup(info->name);
+   choice->label=g_strdup(info->description[0]?info->description:info->name);
+   g_ptr_array_add(card->profiles,choice);
 }
-static void client_audio_set_card(GtkWidget *list,const char *name,
-                                  uint32_t card_index) {
-   if(card_index==PA_INVALID_INDEX) { return; }
+static void client_audio_set_card(GtkWidget *list,const char *device,
+                                  const char *card_name) {
+   if(!card_name || !*card_name)return;
    GList *rows=gtk_container_get_children(GTK_CONTAINER(list));
    for(GList *it=rows;it;it=it->next) {
       GtkWidget *check=client_audio_row_check(GTK_WIDGET(it->data));
-      if(!g_strcmp0(g_object_get_data(G_OBJECT(check),"pa-name"),name)) {
-         g_object_set_data(G_OBJECT(it->data),"pa-card-index",
-                           GUINT_TO_POINTER(card_index+1u));
+      if(!g_strcmp0(g_object_get_data(G_OBJECT(check),"pa-name"),device)) {
+         g_object_set_data_full(G_OBJECT(it->data),"pa-card-name",
+                                g_strdup(card_name),g_free);
          break;
       }
    }
@@ -2212,10 +2202,9 @@ static void client_audio_install_modes(GtkWidget *list,
    for(GList *it=rows;it;it=it->next) {
       GtkWidget *row=GTK_WIDGET(it->data);
       GtkWidget *check=client_audio_row_check(row);
-      guint index=GPOINTER_TO_UINT(g_object_get_data(
-         G_OBJECT(row),"pa-card-index"));
-      client_audio_card_t *card=index?g_hash_table_lookup(
-         scan->cards,GUINT_TO_POINTER(index)):NULL;
+      const char *card_name=g_object_get_data(G_OBJECT(row),"pa-card-name");
+      client_audio_card_t *card=card_name?
+         g_hash_table_lookup(scan->cards,card_name):NULL;
       if(!card || !card->name || !card->profiles->len) { continue; }
       GtkWidget *combo=gtk_combo_box_text_new();
       for(guint i=0;i<card->profiles->len;i++) {
@@ -2248,40 +2237,29 @@ static void client_audio_install_modes(GtkWidget *list,
    }
    g_list_free(rows);
 }
-static void client_audio_source_info(pa_context *ctx,const pa_source_info *info,
-                                      int eol,void *userdata) {
-   (void)ctx;
+static void client_audio_device_info(const rr_audio_host_device_t *device,
+                                     void *userdata) {
    client_audio_scan_t *scan=userdata;
-   if(eol) { if(scan->pending) { scan->pending--; }return; }
-   if(!info||info->monitor_of_sink!=PA_INVALID_INDEX) { return; }
-   const char *saved=cfg_get("audio.capture-devices");
-   char *label=g_strdup_printf("%s (%s)",info->description?info->description:info->name,info->name);
-   client_audio_add(scan->capture,info->name,label,saved,
-                    !g_strcmp0(info->name,cfg_get("audio.capture-device")));
-   client_audio_set_card(scan->capture,info->name,info->card);
-   g_free(label);
-}
-static void client_audio_sink_info(pa_context *ctx,const pa_sink_info *info,
-                                    int eol,void *userdata) {
-   (void)ctx;
-   client_audio_scan_t *scan=userdata;
-   if(eol) { if(scan->pending) { scan->pending--; }return; }
-   if(!info) { return; }
-   const char *saved=cfg_get("audio.playback-devices");
-   char *label=g_strdup_printf("%s (%s)",info->description?info->description:info->name,info->name);
-   client_audio_add(scan->playback,info->name,label,saved,
-                    !g_strcmp0(info->name,cfg_get("audio.playback-device")));
-   client_audio_set_card(scan->playback,info->name,info->card);
-   g_free(label);
-}
-static void client_audio_server_info(pa_context *ctx,const pa_server_info *info,void *userdata) {
-   (void)ctx;
-   client_audio_scan_t *scan=userdata;
-   if(info) {
-      scan->default_source=g_strdup(info->default_source_name);
-      scan->default_sink=g_strdup(info->default_sink_name);
-   }
-   if(scan->pending) { scan->pending--; }
+   if(!device || !device->name[0] || !device->direction[0])return;
+   bool capture=!strcmp(device->direction,"capture");
+   bool playback=!strcmp(device->direction,"playback");
+   if(!capture && !playback)return;
+   /* Existing Pulse names remain unchanged in saved profiles. ALSA devices
+    * carry a prefix to prevent clashing with Pulse device names. */
+   char *id=!strcmp(device->backend,"alsa")?
+      g_strdup_printf("alsa:%s",device->name):g_strdup(device->name);
+   GtkWidget *list=capture?scan->capture:scan->playback;
+   const char *saved=cfg_get(capture?"audio.capture-devices":"audio.playback-devices");
+   const char *selected=cfg_get(capture?"audio.capture-device":"audio.playback-device");
+   char *label=g_strdup_printf("%s [%s: %s]",
+      device->description[0]?device->description:device->name,
+      device->backend,device->name);
+   client_audio_add(list,id,label,saved,!g_strcmp0(id,selected));
+   if(device->card[0] && !strcmp(device->backend,"pulse"))
+      client_audio_set_card(list,id,device->card);
+   if(capture && !scan->default_source)scan->default_source=g_strdup(id);
+   if(playback && !scan->default_sink)scan->default_sink=g_strdup(id);
+   g_free(label);g_free(id);
 }
 static void client_audio_keep_missing(GtkWidget *list,const char *saved) {
    if(!saved||!*saved) { return; }
@@ -2308,38 +2286,13 @@ static void client_audio_setup_refresh(GtkButton *button,gpointer userdata) {
    client_audio_add(ui->capture,"src.tone","600 Hz tone (src.tone)",saved_cap,FALSE);
    client_audio_add(ui->playback,"none","None (no speaker opened)",saved_play,FALSE);
    client_audio_scan_t scan={.capture=ui->capture,.playback=ui->playback};
-   scan.cards=g_hash_table_new_full(g_direct_hash,g_direct_equal,
-                                    NULL,client_audio_card_free);
-   scan.loop=pa_mainloop_new();
-   if(scan.loop) { scan.context=pa_context_new(pa_mainloop_get_api(scan.loop),"RustyRig device enumeration"); }
-   gboolean ready=FALSE;
-   if(scan.context&&pa_context_connect(scan.context,NULL,PA_CONTEXT_NOAUTOSPAWN,NULL)>=0) {
-      gint64 deadline=g_get_monotonic_time()+1200000;
-      while(g_get_monotonic_time()<deadline) {
-         pa_mainloop_iterate(scan.loop,0,NULL);
-         pa_context_state_t state=pa_context_get_state(scan.context);
-         if(state==PA_CONTEXT_READY) { ready=TRUE;break; }
-         if(state==PA_CONTEXT_FAILED||state==PA_CONTEXT_TERMINATED) { break; }
-         g_usleep(10000);
-      }
-      if(ready) {
-         pa_operation *sources=pa_context_get_source_info_list(scan.context,client_audio_source_info,&scan);
-         pa_operation *sinks=pa_context_get_sink_info_list(scan.context,client_audio_sink_info,&scan);
-         pa_operation *server=pa_context_get_server_info(scan.context,client_audio_server_info,&scan);
-         pa_operation *cards=pa_context_get_card_info_list(scan.context,client_audio_card_info,&scan);
-         if(sources) { scan.pending++;pa_operation_unref(sources); }
-         if(sinks) { scan.pending++;pa_operation_unref(sinks); }
-         if(server) { scan.pending++;pa_operation_unref(server); }
-         if(cards) { scan.pending++;pa_operation_unref(cards); }
-         deadline=g_get_monotonic_time()+1200000;
-         while(scan.pending&&g_get_monotonic_time()<deadline) {
-            pa_mainloop_iterate(scan.loop,0,NULL);
-            g_usleep(10000);
-         }
-      }
-   }
-   if(scan.context) { pa_context_disconnect(scan.context);pa_context_unref(scan.context); }
-   if(scan.loop) { pa_mainloop_free(scan.loop); }
+   scan.cards=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,
+                                    client_audio_card_free);
+   bool ready=rr_audio_host_available("pulse") ||
+              rr_audio_host_available("alsa");
+   if(rr_audio_host_available("pulse"))
+      rr_audio_host_profiles("pulse",NULL,client_audio_profile_info,&scan);
+   rr_audio_host_enumerate(client_audio_device_info,&scan);
    client_audio_keep_missing(ui->capture,saved_cap);
    client_audio_keep_missing(ui->playback,saved_play);
    client_audio_install_modes(ui->capture,&scan,ui);
@@ -2363,8 +2316,8 @@ static void client_audio_setup_refresh(GtkButton *button,gpointer userdata) {
    g_free(scan.default_source);
    g_free(scan.default_sink);
    gtk_label_set_text(GTK_LABEL(ui->status),ready?
-      "PulseAudio/PipeWire devices refreshed. Apply selections to update fwdsp and Routing without restarting.":
-      "PulseAudio/PipeWire unavailable; synthetic/None options and saved devices are shown.");
+      "Installed audio backends refreshed. Apply selections to update fwdsp and Routing.":
+      "No optional audio backend loaded; synthetic/None and saved devices are shown.");
    g_free(prior_capture);g_free(prior_playback);
 }
 static void client_audio_store_modes(GtkWidget *list) {
@@ -2385,6 +2338,8 @@ static void client_audio_store_modes(GtkWidget *list) {
       char *key=rr_audio_route_card_profile_key(card);
       if(key) {
          cfg_set_value(key,profile);
+         if(rr_audio_host_available("pulse"))
+            rr_audio_host_set_profile("pulse",card,profile);
          g_free(key);
       }
    }
