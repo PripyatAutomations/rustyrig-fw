@@ -13,6 +13,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <rrclient/local.modem.h>
+#include <rrclient/time.radio.h>
 #include <rrclient/audio.graph.h>
 #include <rrclient/modem.callsign.h>
 #include <rrclient/database.h>
@@ -23,6 +24,8 @@
 #include "gtk.map.h"
 
 static GtkWidget *decode_notebook;
+static GtkWidget *decoder_offset_spin;
+static void decoder_time_sync_clicked(GtkButton *button,gpointer data);
 /* Decoded messages are not serial bytes. Keep this event-driven view separate from VTE so a noisy worker cannot overwrite or reflow an interactive PTY. */
 typedef struct {
    char source[64],mode[32],grid[16],site[64],receiver_url[512];
@@ -52,6 +55,11 @@ typedef struct {
    guint time_sample_rate;
    int time_year,time_day,time_hour,time_minute;
    gboolean time_have_utc;
+   gint64 time_utc_anchor_us,time_last_decode_utc_us;
+   guint64 time_last_decode_sample,time_last_marker_sample;
+   gint64 time_last_marker_mono_us;
+   unsigned time_consecutive_frames;
+   char time_station_id[16];
    double time_frame_anchor_seconds;
    GdkPixbuf *sstv_pix,*sstv_full;
    guint sstv_rows;
@@ -210,11 +218,15 @@ static decode_tab_t *decode_tab_for(const rr_local_modem_decode_t *d) {
       gtk_progress_bar_set_text(GTK_PROGRESS_BAR(tab->time_progress),
           "Waiting for minute reference marker");
       gtk_box_pack_start(GTK_BOX(body),tab->time_progress,FALSE,FALSE,0);
-      tab->time_sync=gtk_button_new_with_label("Sync Digimode Time Offset");
+      tab->time_sync=gtk_button_new_with_label("Sync Digimode Time Offset (approx.)");
       gtk_widget_set_sensitive(tab->time_sync,FALSE);
       gtk_widget_set_tooltip_text(tab->time_sync,
-          "Unavailable until consecutive UTC frames agree and RX PCM capture/"
-          "transport latency has been measured; never changes the OS clock.");
+          "After two consistent WWV/WWVH minute frames, apply a manual, "
+          "approximate client UTC correction based on the tracked PCM sample "
+          "clock and latest second marker. SDR buffering/network delay is "
+          "uncalibrated; never changes OS time. Limited to +/-30 seconds.");
+      g_signal_connect(tab->time_sync,"clicked",
+          G_CALLBACK(decoder_time_sync_clicked),tab);
       gtk_box_pack_start(GTK_BOX(body),tab->time_sync,FALSE,FALSE,0);
       gtk_box_pack_start(GTK_BOX(tab->page),frame,FALSE,FALSE,4);
    }
@@ -850,9 +862,30 @@ static gboolean decode_time_event(decode_tab_t *tab,const rr_local_modem_decode_
       int doy=(int)dict_get_double(event,"day_of_year",-1);
       guint64 anchor=(guint64)dict_get_double(event,"utc_at_stream_sample",-1);
       unsigned rate=(unsigned)dict_get_double(event,"sample_rate",0);
+      double anchor_number=dict_get_double(event,"utc_at_stream_sample",-1);
       if(hour>=0&&hour<=23&&minute>=0&&minute<=59&&
          year>=2000&&year<=2099&&doy>=1&&doy<=366&&
-         (rate==16000||rate==44100||rate==48000)) {
+         (rate==16000||rate==44100||rate==48000) &&
+         isfinite(anchor_number)&&anchor_number>=0 &&
+         anchor_number<=9007199254740991.0) {
+         GDateTime *jan1=g_date_time_new_utc(year,1,1,hour,minute,0.);
+         GDateTime *start=jan1?g_date_time_add_days(jan1,doy-1):NULL;
+         if(jan1)g_date_time_unref(jan1);
+         if(!start || g_date_time_get_year(start)!=year) {
+            if(start)g_date_time_unref(start);
+            goto radio_decode_finished;
+         }
+         gint64 utc_anchor_us=g_date_time_to_unix(start)*G_USEC_PER_SEC;
+         g_date_time_unref(start);
+         if(rr_radio_time_frames_consecutive(tab->time_last_decode_utc_us,
+               tab->time_last_decode_sample,utc_anchor_us,anchor,rate) &&
+            !g_strcmp0(tab->time_station_id,station))
+            tab->time_consecutive_frames=MIN(3u,tab->time_consecutive_frames+1);
+         else tab->time_consecutive_frames=1;
+         tab->time_last_decode_utc_us=utc_anchor_us;
+         tab->time_last_decode_sample=anchor;
+         tab->time_utc_anchor_us=utc_anchor_us;
+         g_strlcpy(tab->time_station_id,station,sizeof(tab->time_station_id));
          tab->time_year=year;tab->time_day=doy;
          tab->time_hour=hour;tab->time_minute=minute;
          tab->time_anchor_sample=anchor;tab->time_sample_rate=rate;
@@ -869,13 +902,23 @@ static gboolean decode_time_event(decode_tab_t *tab,const rr_local_modem_decode_
             year,doy);
          gtk_label_set_text(GTK_LABEL(tab->time_detail),detail);
          gtk_label_set_text(GTK_LABEL(tab->time_status),
-            "Decoded UTC from 100 Hz radio time code · correction uncalibrated");
+            tab->time_consecutive_frames>=2 ?
+            "Two consistent UTC frames · manual approximate sync available" :
+            "Decoded UTC · waiting for a second consistent minute before sync");
          gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(tab->time_progress),1.0);
          gtk_progress_bar_set_text(GTK_PROGRESS_BAR(tab->time_progress),
             "60-second BCD frame decoded");
       }
+radio_decode_finished:
+      gtk_widget_set_sensitive(tab->time_sync,
+         tab->time_have_utc && tab->time_consecutive_frames>=2);
    } else if(!strcmp(type,"time.minute_marker")) {
       tab->time_frame_anchor_seconds=dict_get_double(event,"stream_seconds",0);
+      double sample_at=dict_get_double(event,"sample_index",-1);
+      if(isfinite(sample_at) && sample_at>=0 && sample_at<=9007199254740991.0) {
+         tab->time_last_marker_sample=(guint64)sample_at;
+         tab->time_last_marker_mono_us=g_get_monotonic_time();
+      }
       if(tab->time_have_utc)
          decode_time_update_clock(tab,(guint64)dict_get_double(event,"sample_index",0));
       gtk_label_set_text(GTK_LABEL(tab->time_status),
@@ -884,8 +927,13 @@ static gboolean decode_time_event(decode_tab_t *tab,const rr_local_modem_decode_
       gtk_progress_bar_set_text(GTK_PROGRESS_BAR(tab->time_progress),
          "Collecting 60-second frame…");
    } else if(!strcmp(type,"time.marker")) {
+      double sample_at=dict_get_double(event,"sample_index",-1);
+      if(isfinite(sample_at) && sample_at>=0 && sample_at<=9007199254740991.0) {
+         tab->time_last_marker_sample=(guint64)sample_at;
+         tab->time_last_marker_mono_us=g_get_monotonic_time();
+      }
       if(tab->time_have_utc)
-         decode_time_update_clock(tab,(guint64)dict_get_double(event,"sample_index",0));
+         decode_time_update_clock(tab,tab->time_last_marker_sample);
       double at=dict_get_double(event,"stream_seconds",0)-tab->time_frame_anchor_seconds;
       if(at>0 && at<60 && tab->time_progress) {
          gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(tab->time_progress),at/60.);
@@ -894,14 +942,15 @@ static gboolean decode_time_event(decode_tab_t *tab,const rr_local_modem_decode_
          gtk_progress_bar_set_text(GTK_PROGRESS_BAR(tab->time_progress),progress);
       }
    } else if(!strcmp(type,"time.frame_rejected")) {
+      tab->time_consecutive_frames=0;
+      gtk_widget_set_sensitive(tab->time_sync,FALSE);
       gtk_label_set_text(GTK_LABEL(tab->time_status),
-         "Time code incomplete or inconsistent — awaiting next minute frame");
+         "Time code incomplete or inconsistent — awaiting two valid frames");
       gtk_progress_bar_set_text(GTK_PROGRESS_BAR(tab->time_progress),
          "No valid BCD lock");
    }
-   // The worker intentionally never supplies trusted capture-to-UTC latency.
-   // Do not enable a control that would apply uncalibrated corrections.
-   gtk_widget_set_sensitive(tab->time_sync,FALSE);
+   /* A new minute marker must not clear an already validated radio clock.
+    * Manual sync remains usable while the latest PCM marker stays fresh. */
    dict_free(event);
    return TRUE;
 }
@@ -1199,6 +1248,43 @@ static void decoder_time_offset_apply(GtkButton *button,gpointer user) {
    rr_local_modem_request(&request);
 }
 
+/* Manual client-only sync. This deliberately does not claim a calibrated
+ * capture-to-UTC delay or request privileged changes to the OS clock. */
+static void decoder_time_sync_clicked(GtkButton *button,gpointer data) {
+   (void)button;
+   decode_tab_t *tab=data;
+   if(!tab || !tab->time_have_utc || tab->time_consecutive_frames<2 ||
+      !decoder_offset_spin)return;
+   gint64 offset_us=0;
+   if(!rr_radio_time_estimate_offset_us(
+         tab->time_utc_anchor_us,tab->time_anchor_sample,
+         tab->time_last_marker_sample,tab->time_sample_rate,
+         tab->time_last_marker_mono_us,g_get_monotonic_time(),
+         g_get_real_time(),&offset_us)) {
+      gtk_label_set_text(GTK_LABEL(tab->time_status),
+         "Radio timing observation is stale; wait for fresh second markers");
+      return;
+   }
+   gint64 offset_ms=offset_us>=0?(offset_us+500)/1000:
+      -((-offset_us+500)/1000);
+   if(offset_ms < -30000 || offset_ms > 30000) {
+      char message[224];
+      g_snprintf(message,sizeof(message),
+         "Estimated difference %+.1f s exceeds +/-30 s client limit; "
+         "correct the OS clock separately.",offset_us/1e6);
+      gtk_label_set_text(GTK_LABEL(tab->time_status),message);
+      return;
+   }
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(decoder_offset_spin),
+      (double)offset_ms);
+   decoder_time_offset_apply(NULL,decoder_offset_spin);
+   char message[224];
+   g_snprintf(message,sizeof(message),
+      "Applied approximate client offset %+" G_GINT64_FORMAT
+      " ms (uncalibrated SDR delay; OS clock unchanged)",offset_ms);
+   gtk_label_set_text(GTK_LABEL(tab->time_status),message);
+}
+
 static void decoder_time_offset_reset(GtkButton *button,gpointer user) {
    (void)button;
    GtkSpinButton *spin=GTK_SPIN_BUTTON(user);
@@ -1239,6 +1325,7 @@ void gtk_decoder_view_init(GtkWidget *notebook,GtkWidget *toolbar) {
       g_free(saved_offset);
    }
    gtk_box_pack_start(GTK_BOX(toolbar),offset_spin,FALSE,FALSE,0);
+   decoder_offset_spin=offset_spin;
    GtkWidget *apply=gtk_button_new_with_label("Apply offset");
    gtk_widget_set_tooltip_text(apply,
       "Apply and save UTC correction for client clock, all decoder timestamps, spots and FT8 slots. "
@@ -1298,6 +1385,7 @@ void gtk_decoder_view_shutdown(void) {
    }
    memset(decode_tabs, 0, sizeof(decode_tabs));
    decode_notebook = NULL;
+   decoder_offset_spin = NULL;
 
 }
 
