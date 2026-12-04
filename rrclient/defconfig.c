@@ -296,6 +296,9 @@ defconfig_t defcfg[] = {
       "path.modules", "/usr/lib/rustyrig/modules/rrclient", "Where to find loadable modules"
    },
    {
+      "path.audio-modules", "/usr/lib/rustyrig/modules/audio", "Shared optional Pulse/ALSA module directory"
+   },
+   {
       "ui.edit-delay", "3", "Seconds to suppress freq echoes after a local freq edit", DEFCONFIG_UINT, NULL
    },
    {
