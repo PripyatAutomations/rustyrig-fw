@@ -818,17 +818,30 @@ The reserved default scope is `global`.
 
 ## Script Debugger
 
-Use `/script debug` to open the floating **Script Console**, modeled on a
-browser's JavaScript console. It records script load/runtime errors and
+Use `/script debug` to open the dockable **Script Console**, modeled on a
+browser's JavaScript console. It defaults to the bottom dock, expanding across
+the available workspace width; saved user docking preferences take precedence. It records script load/runtime errors and
 `log.info`/`log.warn` messages. Entries include timestamp, severity,
 script filename, handler name, line/column, and diagnostic text. Repeated
 identical messages are grouped by an occurrence count; the console retains
 up to 1,000 entries, even while its panel is closed.
 
 Filter by all messages, warnings/errors, or errors only. Select a row to
-**Copy** the diagnostic or **Open Script** at its source location; double-click
-a row to open it directly. **Clear** empties the current console history.
+**Copy** the diagnostic or **Open Script** at its source location; click a
+Script or Line:Col cell to open the file immediately, position the caret at
+the diagnostic, and shade the affected line. Double-clicking any row also
+opens its source. **Clear** empties the current console history.
 The ordinary client log remains available independently.
+
+The editor highlights `.rrs`/`.cfg` syntax and basic lexical errors.
+Diagnostic line shading is driven by actual errors emitted by the runtime;
+the lexical highlighter itself is not a complete RustyScript syntax check.
+
+The console does not yet offer VM breakpoints, stepping, stack frames, or
+instruction tracing. These require a VM debug API in `librustyscript`, with
+statement-level hooks, per-VM pause/continue state, trace buffering, and
+careful handling of event callbacks to avoid freezing the GTK main loop.
+The UI should only enable breakpoint/step controls once that backend exists.
 
 The console also includes a **multiline RustyScript input**. Paste expressions
 or snippets and click **Evaluate** (or Ctrl+Enter). Console variables persist
