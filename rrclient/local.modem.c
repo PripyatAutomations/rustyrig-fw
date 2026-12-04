@@ -385,7 +385,7 @@ static void publish_decode_event(const rr_local_modem_decode_t *d) {
    if((!strcmp(d->engine,"multimon") || !strcmp(d->engine,"rtty") ||
        !strcmp(d->engine,"mfsk") ||
        !strcmp(d->engine,"contestia") ||
-       !strcmp(d->engine,"navtex") ||
+       !strcmp(d->engine,"navtex") || !strcmp(d->engine,"amtor") ||
        !strcmp(d->engine,"domino")) && d->line[0]=='{') {
       multimon=json2dict(d->line);
       if(multimon)actual_mode=dict_get(multimon,"mode",actual_mode);
@@ -1039,6 +1039,7 @@ static bool start_one(const rr_local_modem_request_t *req) {
       "DTMF":!req->option[0] && !strcmp(engine,"rtty")?"45":
       !req->option[0] && !strcmp(engine,"mfsk")?"MFSK16":
       !req->option[0] && !strcmp(engine,"navtex")?"SITOR-B":
+      !req->option[0] && !strcmp(engine,"amtor")?"AMTOR-B":
       !req->option[0] && !strcmp(engine,"contestia")?"8":
       !req->option[0] && !strcmp(engine,"domino")?"DOMINOEX16":req->option,
       sizeof(d->option));
@@ -1046,6 +1047,7 @@ static bool start_one(const rr_local_modem_request_t *req) {
       !req->value && !strcmp(engine,"hell")?980:
       !req->value && !strcmp(engine,"mfsk")?1500:
       !req->value && !strcmp(engine,"navtex")?1615:
+      !req->value && !strcmp(engine,"amtor")?1615:
       !req->value && !strcmp(engine,"contestia")?250:
       !req->value && !strcmp(engine,"domino")?1500:req->value;
    d->input_rate_hz=rr_modem_has_cap(engine,RR_MODEM_CAP_NATIVE_PCM) &&
@@ -1492,15 +1494,16 @@ bool cmd_local_modem(int argc, char **argv) {
       const bool hell = !strcmp(req.engine,"hell");
       const bool mfsk = !strcmp(req.engine,"mfsk");
       const bool navtex = !strcmp(req.engine,"navtex");
+      const bool amtor = !strcmp(req.engine,"amtor");
       const bool domino = !strcmp(req.engine,"domino");
       const bool aprs = !strcmp(req.engine,"aprs");
       const bool rtty=!strcmp(req.engine,"rtty");
-      g_strlcpy(req.option, argc >= 5 ? argv[4] : (psk ? "BPSK31" : (ft8 || sstv) ? "" : wefax ? "576" : aprs ? "1200" : rtty ? "45" : hell ? "" : mfsk ? "MFSK16" : navtex ? "SITOR-B" : domino ? "DOMINOEX16" : "8"), sizeof(req.option));
-      req.value = argc >= 6 ? (unsigned)atoi(argv[5]) : (psk ? 1500u : (ft8 || sstv || aprs) ? 0u : wefax ? 120u : rtty ? 2125u : hell ? 980u : mfsk ? 1500u : navtex ? 1615u : domino ? 1500u : contestia ? 250u : 500u);
+      g_strlcpy(req.option, argc >= 5 ? argv[4] : (psk ? "BPSK31" : (ft8 || sstv) ? "" : wefax ? "576" : aprs ? "1200" : rtty ? "45" : hell ? "" : mfsk ? "MFSK16" : navtex ? "SITOR-B" : amtor ? "AMTOR-B" : domino ? "DOMINOEX16" : "8"), sizeof(req.option));
+      req.value = argc >= 6 ? (unsigned)atoi(argv[5]) : (psk ? 1500u : (ft8 || sstv || aprs) ? 0u : wefax ? 120u : rtty ? 2125u : hell ? 980u : mfsk ? 1500u : navtex ? 1615u : amtor ? 1615u : domino ? 1500u : contestia ? 250u : 500u);
 
       return !start_one(&req);
    }
-   ui_print(NULL, "Usage: /modem [gui] | list | status | stop <slot> | start <psk|olivia|ft8|sstv|wefax|hell|mfsk|navtex|domino|contestia|aprs|multimon|rtty> <stream> [mode|tones] [carrier|bandwidth] [slot]");
+   ui_print(NULL, "Usage: /modem [gui] | list | status | stop <slot> | start <psk|olivia|ft8|sstv|wefax|hell|mfsk|navtex|amtor|domino|contestia|aprs|multimon|rtty> <stream> [mode|tones] [carrier|bandwidth] [slot]");
 
    return true;
 }
