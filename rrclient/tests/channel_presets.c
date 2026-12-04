@@ -12,6 +12,7 @@
 
 static rr_channel_preset_t library[256];
 static size_t library_count;
+static bool seeded_initial=true,seeded_oz7igy=false;
 static rrconn_t connection;
 static int sent_freq,sent_mode,sent_width;
 static const char *last_room,*last_vfo;
@@ -37,12 +38,34 @@ bool rr_channel_preset_replace_many(const rr_channel_preset_t *items,size_t coun
    }
    return true;
 }
+bool rr_channel_preset_load(const char *group,unsigned slot,
+                            rr_channel_preset_t *out) {
+   for(size_t i=0;i<library_count;i++)
+      if(!strcmp(library[i].group,group) && library[i].slot==slot) {
+         if(out)*out=library[i];
+         return true;
+      }
+   return false;
+}
+bool rr_channel_preset_save(const rr_channel_preset_t *preset) {
+   return rr_channel_preset_replace_many(preset,1,false);
+}
 void rr_channel_preset_foreach(rr_channel_preset_visitor cb,void *user) {
    for(size_t i=0;i<library_count;i++)cb(&library[i],user);
 }
-char *rrclient_database_setting_get(const char *key) {(void)key;return NULL;}
+char *rrclient_database_setting_get(const char *key) {
+   if(!strcmp(key,"channel.presets.seeded"))
+      return g_strdup(seeded_initial?"true":"false");
+   if(!strcmp(key,"channel.presets.oz7igy.2026"))
+      return g_strdup(seeded_oz7igy?"true":"false");
+   return NULL;
+}
 bool rrclient_database_setting_set(const char *key,const char *value) {
-   (void)key;(void)value;return true;
+   if(!strcmp(key,"channel.presets.seeded"))
+      seeded_initial=!strcmp(value,"true");
+   if(!strcmp(key,"channel.presets.oz7igy.2026"))
+      seeded_oz7igy=!strcmp(value,"true");
+   return true;
 }
 rrconn_t *rrclient_connection_find(const char *name) {
    return !strcmp(name,"test")?&connection:NULL;
@@ -107,6 +130,26 @@ int main(int argc,char **argv) {
    assert(!find("OZ7IGY",12));
    const rr_channel_preset_t *wasteland=find("WASTELAND",0);
    assert(wasteland && wasteland->tx_power==1000);
+   /* Simulate an established client.db built before OZ7IGY existed:
+    * keep custom WWV and custom OZ7IGY slots, add only missing slots. */
+   rr_channel_preset_t manual=*find("OZ7IGY",0);
+   g_strlcpy(manual.name,"My custom OZ7IGY memory",sizeof(manual.name));
+   g_strlcpy((char *)wwv->name,"WWV user edit",sizeof(wwv->name));
+   size_t w=0;
+   for(size_t i=0;i<library_count;i++)
+      if(strcmp(library[i].group,"OZ7IGY"))
+         library[w++]=library[i];
+   library_count=w;
+   assert(rr_channel_preset_save(&manual));
+   assert(!find("OZ7IGY",1));
+   assert(rr_channel_preset_seed_defaults());
+   assert(seeded_oz7igy);
+   assert(find("OZ7IGY",11)->frequency_hz==24048929200ULL);
+   assert(!strcmp(find("OZ7IGY",0)->name,"My custom OZ7IGY memory"));
+   assert(!strcmp(find("BEACON",0)->name,"WWV user edit"));
+   size_t after_seed=library_count;
+   assert(rr_channel_preset_seed_defaults());
+   assert(library_count==after_seed);
    size_t original_count=library_count;
    assert(rr_channel_preset_export(argv[1],&error));
    assert(!error);
