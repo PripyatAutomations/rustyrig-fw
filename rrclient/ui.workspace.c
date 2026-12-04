@@ -1751,7 +1751,7 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
          const char *engine=mm_mode?"multimon":rtty_mode?"rtty":
             mfsk_mode?"mfsk":navtex_mode?"navtex":amtor_mode?"amtor":
             contestia_mode?"contestia":domino_mode?"domino":thor_mode?"thor":cw_mode?"cw":throb_mode?"throb":ifkp_mode?"ifkp":fsq_mode?"fsq":choice;
-         if(!engine||(strcmp(engine,"psk")&&strcmp(engine,"olivia")&&strcmp(engine,"ft8")&&strcmp(engine,"sstv")&&strcmp(engine,"wefax")&&strcmp(engine,"aprs")&&strcmp(engine,"multimon")&&strcmp(engine,"rtty")&&strcmp(engine,"hell")&&strcmp(engine,"mfsk")&&strcmp(engine,"navtex")&&strcmp(engine,"contestia")&&strcmp(engine,"domino")&&strcmp(engine,"amtor")&&strcmp(engine,"thor")&&strcmp(engine,"cw")&&strcmp(engine,"throb")&&strcmp(engine,"ifkp")&&strcmp(engine,"fsq"))||
+         if(!engine||(strcmp(engine,"psk")&&strcmp(engine,"olivia")&&strcmp(engine,"ft8")&&strcmp(engine,"sstv")&&strcmp(engine,"wefax")&&strcmp(engine,"aprs")&&strcmp(engine,"multimon")&&strcmp(engine,"rtty")&&strcmp(engine,"hell")&&strcmp(engine,"mfsk")&&strcmp(engine,"navtex")&&strcmp(engine,"contestia")&&strcmp(engine,"domino")&&strcmp(engine,"amtor")&&strcmp(engine,"thor")&&strcmp(engine,"cw")&&strcmp(engine,"throb")&&strcmp(engine,"ifkp")&&strcmp(engine,"fsq")&&strcmp(engine,"rsid"))||
             (source&&strlen(source)>=64)||(option&&strlen(option)>=24)){
             view_notice(f,"Unsupported decoder or source. GPLv3 modes require rustyrig-modems-gpl3.");
             return;
@@ -1767,7 +1767,7 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
             !strcmp(engine,"multimon")||!strcmp(engine,"rtty")||!strcmp(engine,"hell")||
             !strcmp(engine,"mfsk")||!strcmp(engine,"navtex")||
             !strcmp(engine,"contestia")||!strcmp(engine,"domino")||
-            !strcmp(engine,"amtor")||!strcmp(engine,"thor")||!strcmp(engine,"cw")||!strcmp(engine,"throb")||!strcmp(engine,"ifkp")||!strcmp(engine,"fsq");
+            !strcmp(engine,"amtor")||!strcmp(engine,"thor")||!strcmp(engine,"cw")||!strcmp(engine,"throb")||!strcmp(engine,"ifkp")||!strcmp(engine,"fsq")||!strcmp(engine,"rsid");
          if(!strcmp(engine,"contestia")) {
             if(!contestia_mode && (!patch_number(f,"value",125,2000,&value) ||
                                    value!=(unsigned)value)) {
@@ -1778,6 +1778,10 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
          }
          if(!strcmp(engine,"domino")) {
             if(!patch_number(f,"value",700,5000,&value) || value!=(unsigned)value)
+               value=1500;
+         }
+         if(!strcmp(engine,"rsid")) {
+            if(!patch_number(f,"value",300,3700,&value) || value!=(unsigned)value)
                value=1500;
          }
          if(!strcmp(engine,"ifkp") || !strcmp(engine,"fsq")) {
@@ -1835,6 +1839,7 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
              !strcmp(engine,"throb")?"THROB2":
              !strcmp(engine,"ifkp")?"IFKP1":
              !strcmp(engine,"fsq")?"FSQ3":
+             !strcmp(engine,"rsid")?"":
             rx_only?"":"8",sizeof(req.option));
          if(!strcmp(engine,"wefax"))req.value=120;
          rr_local_modem_request(&req);
@@ -1902,6 +1907,8 @@ static const char *modem_populate_engines(rrui_form_t *f,const char *field) {
       rrui_form_list_append(f,field,"cw:20","CW Morse / 20 WPM RX");
       rrui_form_list_append(f,field,"cw:30","CW Morse / 30 WPM RX");
    }
+   if(rr_local_modem_worker_available("rsid"))
+      rrui_form_list_append(f,field,"rsid","RSID / identify digital mode RX");
    if(rr_local_modem_worker_available("ifkp")) {
       static const char *const modes[]={"IFKP05","IFKP1","IFKP2"};
       for(unsigned i=0;i<G_N_ELEMENTS(modes);i++){
@@ -2931,6 +2938,9 @@ static void modem_selection(rrui_form_t *f,const char *id,const char *action,voi
                           g_str_has_prefix(choice,"navtex:"))) {
          rrui_form_set_value(f,"value","1615");
          rrui_form_set_value(f,"option","SITOR-B");
+      } else if(choice && !strcmp(choice,"rsid")) {
+         rrui_form_set_value(f,"value","1500");
+         rrui_form_set_value(f,"option","");
       } else if(choice && (!strcmp(choice,"ifkp") ||
                            g_str_has_prefix(choice,"ifkp:"))) {
          rrui_form_set_value(f,"value","1500");
@@ -3060,7 +3070,7 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
          contestia_mode?"contestia":domino_mode?"domino":thor_mode?"thor":cw_mode?"cw":throb_mode?"throb":ifkp_mode?"ifkp":fsq_mode?"fsq":choice;
       const char *source=rrui_form_value(f,"source");
       const char *option=rrui_form_value(f,"option"),*value=rrui_form_value(f,"value");
-      if (!engine || (strcmp(engine,"psk") && strcmp(engine,"olivia") && strcmp(engine,"ft8") && strcmp(engine,"sstv") && strcmp(engine,"wefax")&&strcmp(engine,"aprs")&&strcmp(engine,"multimon")&&strcmp(engine,"rtty")&&strcmp(engine,"hell")&&strcmp(engine,"mfsk")&&strcmp(engine,"navtex")&&strcmp(engine,"contestia")&&strcmp(engine,"domino")&&strcmp(engine,"amtor")&&strcmp(engine,"thor")&&strcmp(engine,"cw")&&strcmp(engine,"throb")&&strcmp(engine,"ifkp")&&strcmp(engine,"fsq")) ||
+      if (!engine || (strcmp(engine,"psk") && strcmp(engine,"olivia") && strcmp(engine,"ft8") && strcmp(engine,"sstv") && strcmp(engine,"wefax")&&strcmp(engine,"aprs")&&strcmp(engine,"multimon")&&strcmp(engine,"rtty")&&strcmp(engine,"hell")&&strcmp(engine,"mfsk")&&strcmp(engine,"navtex")&&strcmp(engine,"contestia")&&strcmp(engine,"domino")&&strcmp(engine,"amtor")&&strcmp(engine,"thor")&&strcmp(engine,"cw")&&strcmp(engine,"throb")&&strcmp(engine,"ifkp")&&strcmp(engine,"fsq")&&strcmp(engine,"rsid")) ||
           !source || strlen(source)>=sizeof(req.source) ||
           (!mm_mode && !rtty_mode && !mfsk_mode && !navtex_mode &&
            !contestia_mode && !domino_mode && !amtor_mode && !thor_mode && !cw_mode && !throb_mode && !ifkp_mode && !fsq_mode && !option) || (option && strlen(option)>=sizeof(req.option))) {
@@ -3114,6 +3124,10 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
                    strcmp(m,"MFSK64") && strcmp(m,"MFSK64R")) ||
             !value || !*value || *end || hz<min_center || hz>5000) {
             view_notice(f,"MFSK16 >=350 Hz, 32 >=450 Hz, 64 >=700 Hz; max 5000 Hz.");return;
+         }
+      } else if (!strcmp(engine,"rsid")) {
+         if(!value || !*value || *end || hz<300 || hz>3700) {
+            view_notice(f,"RSID audio center must be 300..3700 Hz.");return;
          }
       } else if (!strcmp(engine,"ifkp") || !strcmp(engine,"fsq")) {
          const bool fsq=!strcmp(engine,"fsq");
@@ -3188,7 +3202,7 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
       } else if (strcmp(engine,"ft8") && strcmp(engine,"sstv") &&
                  strcmp(engine,"multimon") && strcmp(engine,"hell") &&
                  strcmp(engine,"mfsk") && strcmp(engine,"navtex") &&
-                 strcmp(engine,"amtor") && strcmp(engine,"contestia") && strcmp(engine,"domino") && strcmp(engine,"thor") && strcmp(engine,"cw") && strcmp(engine,"throb") && strcmp(engine,"ifkp") && strcmp(engine,"fsq") &&
+                 strcmp(engine,"amtor") && strcmp(engine,"contestia") && strcmp(engine,"domino") && strcmp(engine,"thor") && strcmp(engine,"cw") && strcmp(engine,"throb") && strcmp(engine,"ifkp") && strcmp(engine,"fsq") && strcmp(engine,"rsid") &&
                  (!value || !*value || *end || hz<100 || hz>3500)) {
          view_notice(f,"Carrier or bandwidth must be 100..3500 Hz.");return;
       }
