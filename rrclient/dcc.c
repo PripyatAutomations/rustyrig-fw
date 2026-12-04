@@ -33,11 +33,18 @@ typedef struct {
    bool accepted,incoming;
 } voice_call_t;
 static voice_call_t voice_calls[VOICE_CLIENT_MAX];
+static volatile gint voice_capture_armed;
+#define RR_VOICE_PCM_EVENT "client.voice.pcm"
+typedef struct {
+   size_t length;
+   uint8_t samples[640];
+} rr_voice_pcm_t;
 static void voice_capture_reconcile(void) {
    bool active=false;
    for(unsigned i=0;i<VOICE_CLIENT_MAX;i++)
       if(voice_calls[i].control && voice_calls[i].accepted &&
          voice_calls[i].tx_stream) {active=true;break;}
+   g_atomic_int_set(&voice_capture_armed,active?1:0);
    event_emit("client.audio.voice.changed",NULL,active?"on":"off");
 }
 static voice_call_t *voice_find(rrconn_t *c,const char *id,bool create) {
@@ -153,24 +160,41 @@ static void voice_disconnected(const char *event,const char *data,
    for(unsigned i=0;i<VOICE_CLIENT_MAX;i++)
       if(voice_calls[i].control==control)voice_release(&voice_calls[i]);
 }
-void rrclient_voice_capture(const void *pcm,size_t len) {
-   if(!pcm || !len || (len&1u))return;
+/* Core-only sender: packet framing and connection writes must not run in
+ * the fwdsp microphone callback thread. */
+static void voice_pcm_core(const rr_event_message_t *message,void *unused) {
+   (void)unused;
+   if(!message || !message->payload ||
+      message->length!=sizeof(rr_voice_pcm_t))return;
+   const rr_voice_pcm_t *pcm=message->payload;
+   if(!pcm->length || pcm->length>sizeof(pcm->samples) ||
+      (pcm->length&1u))return;
    for(unsigned i=0;i<VOICE_CLIENT_MAX;i++) {
       voice_call_t *call=&voice_calls[i];
       if(!call->accepted || !call->control ||
          !call->control->authenticated || !call->tx_stream)continue;
-      for(size_t off=0;off<len;off+=640) {
-         size_t n=MIN(len-off,640u);
-         uint8_t *packet=NULL;
-         int size=rr_binframe_frame(&packet,RR_BINFRAME_SUBSYS_AUDIO,
-            "s16l",RR_BINFRAME_DIR_TX,RR_BINFRAME_VFO_NA,
-            RR_BINFRAME_RIG_NA,(uint8_t)call->tx_stream,
-            call->sequence++,mono_us(),(const uint8_t *)pcm+off,n);
-         if(size>0 && packet)
-            rrclient_send_tx_audio_frame(call->control,packet,
-                                         (size_t)size,false);
-         free(packet);
-      }
+      uint8_t *packet=NULL;
+      int size=rr_binframe_frame(&packet,RR_BINFRAME_SUBSYS_AUDIO,
+         "s16l",RR_BINFRAME_DIR_TX,RR_BINFRAME_VFO_NA,
+         RR_BINFRAME_RIG_NA,(uint8_t)call->tx_stream,
+         call->sequence++,mono_us(),pcm->samples,pcm->length);
+      if(size>0 && packet)
+         rrclient_send_tx_audio_frame(call->control,packet,
+                                      (size_t)size,false);
+      free(packet);
+   }
+}
+void rrclient_voice_capture(const void *pcm,size_t len) {
+   if(!pcm || !len || (len&1u) ||
+      !g_atomic_int_get(&voice_capture_armed))return;
+   const uint8_t *p=pcm;
+   for(size_t off=0;off<len;off+=640) {
+      rr_voice_pcm_t chunk={0};
+      chunk.length=MIN(len-off,sizeof(chunk.samples));
+      memcpy(chunk.samples,p+off,chunk.length);
+      event_emit_message(&(rr_event_message_t){
+         .name=RR_VOICE_PCM_EVENT,.sender="capture",
+         .payload=&chunk,.length=sizeof(chunk)});
    }
 }
 bool cmd_voice(int argc,char **args) {
@@ -772,6 +796,8 @@ void rrclient_dcc_register_events(void) {
    event_on(IRC_DCC_CHAT_EVENT, dcc_output_event, NULL);
    event_on(IRC_AUDIO_OFFER_EVENT, dcc_output_event, NULL);
    event_on("ws.msg.voice",voice_message,NULL);
+   event_on_message_domain_token(RR_VOICE_PCM_EVENT,voice_pcm_core,
+      NULL,"core");
    event_on_binary("voice.frame",voice_frame,NULL);
    event_on("disconnected",voice_disconnected,NULL);
 }
