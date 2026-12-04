@@ -2007,6 +2007,8 @@ static bool register_window_api(rrs_vm_t *vm) {
       rrs_vm_register_native(vm,"routing.graph.links",native_routing_graph,GINT_TO_POINTER(3)) &&
       rrs_vm_register_native(vm,"routing.graph.upstream",native_routing_graph,GINT_TO_POINTER(4)) &&
       rrs_vm_register_native(vm,"routing.graph.downstream",native_routing_graph,GINT_TO_POINTER(5)) &&
+      rrs_vm_register_native(vm,"routing.graph.incoming",native_routing_graph,GINT_TO_POINTER(6)) &&
+      rrs_vm_register_native(vm,"routing.graph.outgoing",native_routing_graph,GINT_TO_POINTER(7)) &&
       rrs_vm_register_native(vm,"routing.trace",native_routing_trace,NULL) &&
    rrs_vm_register_native(vm,"channel.list",native_channels,GINT_TO_POINTER(1)) &&
       rrs_vm_register_native(vm,"channel.get",native_channels,GINT_TO_POINTER(2)) &&
