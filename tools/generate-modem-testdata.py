@@ -203,6 +203,51 @@ def feldhell(path):
     writer.close()
 
 
+def mfsk16(path):
+    """Generate original, protocol-correct MFSK16 CQ TEST 599 waveform.
+
+    This independently generates MFSK Varicode, NASA K=7 FEC,
+    4x4x10 convolutional interleaving, Gray tone mapping and
+    16-tone phase-continuous audio. No TX device, fd5 or PTT.
+    """
+    text = "CQ TEST 599"
+    codes = {
+        " ": "100", "C": "11010100", "Q": "110110000",
+        "T": "10110000", "E": "10111000", "S": "10110100",
+        "5": "101100000", "9": "110101100",
+    }
+    bits = [0] * 360
+    for ch in text:
+        bits.extend(int(x) for x in codes[ch])
+    bits.extend([1] + [0]*360)  # flush final Varicode symbol + FEC
+    coded = []
+    shift = 0
+    for bit in bits:
+        shift = ((shift << 1) | bit) & 127
+        coded.extend(((shift & 0x6d).bit_count() & 1,
+                      (shift & 0x4f).bit_count() & 1))
+    while len(coded) % 4:
+        coded.append(0)
+    state = [[[0]*4 for _ in range(4)] for _ in range(10)]
+    w = ToneWriter(path)
+    clock = 0.
+    for pos in range(0, len(coded), 4):
+        sym = coded[pos:pos+4]
+        for depth in range(10):
+            for row in range(4):
+                state[depth][row] = state[depth][row][1:] + [sym[row]]
+            sym = [state[depth][row][3-row] for row in range(4)]
+        word = 0
+        for bit in sym:
+            word = (word << 1) | bit
+        gray = word ^ (word >> 1)
+        freq = 1500 + (gray - 7.5) * 15.625
+        end = clock + RATE / 15.625
+        w.emit_samples(round(end) - round(clock), freq)
+        clock = end
+    w.close()
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit("usage: generate-modem-testdata.py OUTPUT_DIRECTORY")
@@ -214,6 +259,7 @@ def main():
     rtty(output / "rtty-45-baudot-cq.wav")
     rtty(output / "rtty-45-baudot-cq-detuned+55hz.wav", offset_hz=55)
     feldhell(output / "feldhell-cq-test.wav")
+    mfsk16(output / "mfsk16-cq-test-599.wav")
     for item in sorted(output.glob("*.wav")):
         with wave.open(str(item), "rb") as f:
             assert f.getframerate() == RATE and f.getnchannels() == 1
