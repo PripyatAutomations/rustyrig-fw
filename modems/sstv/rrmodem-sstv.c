@@ -269,12 +269,35 @@ int main(void) {
    unsigned char left=0;
    int pending=0;
    for (;;) {
+      struct pollfd input={.fd=4,.events=POLLIN};
+      int ready=poll(&input,1,500);
+      if(ready<0) {
+         if(errno==EINTR)continue;
+         break;
+      }
+      if(!ready) {
+         uint64_t now=monotonic_milliseconds();
+         if(active && image && now && last_pcm_ms &&
+            now>=last_pcm_ms+NO_PCM_SECONDS*1000u) {
+            abort_picture(&active,&image,&expected,&emitted,serial,
+                          "No PCM for 8 seconds; picture aborted");
+            keep_search_tail(buffer,&length);
+            last_probe=0;
+            quiet_samples=0;
+         }
+         continue;
+      }
+      if(!(input.revents&POLLIN)) {
+         if(input.revents&(POLLHUP|POLLERR|POLLNVAL))break;
+         continue;
+      }
       ssize_t bytes=read(4,raw,sizeof(raw));
       if (bytes==0) { break; }
       if (bytes<0) {
-         if (errno==EINTR) { continue; }
+         if (errno==EINTR || errno==EAGAIN) { continue; }
          break;
       }
+      last_pcm_ms=monotonic_milliseconds();
       for (ssize_t i=0;i<bytes;i++) {
          if (!pending) {
             left=raw[i];
