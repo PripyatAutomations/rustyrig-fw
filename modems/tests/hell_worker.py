@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Self-contained synthetic Feld-Hell RX test: no external fonts or codecs."""
+import importlib.util
 import math
 import os
+import pathlib
+import tempfile
+import wave
 import random
 import struct
 import subprocess
@@ -99,4 +103,21 @@ for rate in (16000,44100,48000):
             score=sum(symbols[i]==expected[shift+i] for i in range(n))/n
             best=max(best,score)
         assert best>0.77,(rate,noise,best,len(cols))
+# Also feed the exact freely generated rustyrig-testdata WAV used by the
+# Recording Playback browser; this catches accidental fixture-format drift.
+script=pathlib.Path(__file__).resolve().parents[2] / "tools/generate-modem-testdata.py"
+spec=importlib.util.spec_from_file_location("rr_feld_fixture",script)
+generator=importlib.util.module_from_spec(spec)
+spec.loader.exec_module(generator)
+with tempfile.TemporaryDirectory() as folder:
+    path=pathlib.Path(folder) / "feldhell-cq-test.wav"
+    generator.feldhell(path)
+    with wave.open(str(path),"rb") as wav:
+        assert (wav.getframerate(),wav.getnchannels(),wav.getsampwidth())==(16000,1,2)
+        samples=wav.readframes(wav.getnframes())
+    events=run(samples,["980","16000"])
+    assert sum(line.startswith("HELL_BEGIN ") for line in events)==1
+    assert sum(line.startswith("HELL_END ") for line in events)==1
+    assert sum(line.startswith("HELL_COLUMN ") for line in events)>45
+
 print("PASS: Feld Hell 122.5 baud / 17.5 columns/s, 16/44.1/48k PCM, bitmap events, noise, silence, invalid args")
