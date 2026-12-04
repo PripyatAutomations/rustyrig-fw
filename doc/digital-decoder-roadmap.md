@@ -32,7 +32,16 @@ See also [modem workers](../modems/README.md), [DSP worker contract](dsp-workers
 
 Client core supports eight local decoder slots and currently explicitly enumerates nine engine names. Remote subscribed events and `modem.decode` already exist; map markers are keyed by band and mode. `ttyMODEM` is a virtual serial/application interface, **not an audio pin**. The existing worker ABI uses fd0 application input, fd1 decoded output, fd2 diagnostics, fd3 control, fd4 RX PCM, fd5 TX PCM. Do not confuse an existing descriptor with a fully implemented server-side PTT lease (see dsp-workers.md).
 
-Known integration constraints: `rrclient/local.modem.c` uses a hard-coded engine-to-executable lookup; server exports similarly classify worker processes by command name, and UI engine choices are enumerated. Add an extensible mode/worker descriptor registry rather than another long chain of string comparisons. Existing `rrmodem-aprs` already embeds an external-process adapter pattern worth reusing.
+The client now uses a common, compile-time-safe inventory in
+`inc/rrclient/modem.capabilities.h` for worker executable lookup, TUI
+engine choices, native PCM support, raster/text handling and TX policy.
+Its default-deny TX bit is tested in standalone CI; **only existing
+PSK/Olivia** keep the previously available experimental TX capability.
+Remaining hard-coded per-engine configuration remains in the option
+validator; server exports still classify workers by command name.
+Versioned mode presets, licensing metadata and server-side authorization
+should be added to the registry as follow-up work. Existing
+`rrmodem-aprs` has a reusable adapter model.
 
 ## Mode-family backlog (do not duplicate existing workers)
 
@@ -121,6 +130,7 @@ future shared tee after native capture would improve hardware efficiency.
 - [ ] P0: graph UX: local patchbay/manager offers multimon choices and existing modem RX source routing; verify server editor add/persistence, grouped worker sharing and automatic plumbing.
 - [ ] P1: selectively add other supported multimon demods and protocol-specific event parsers.
 - [x] P1: implement native, open RTTY/Baudot RX with 45.45/50/75/100 baud, 170/425/850 shift, reverse, high-rate soundcard PCM, independent synthesized noise/offset/FIGS tests and a rustyrig-testdata WAV.
+- [x] P0: centralize nine modem executable names, TX permit bits, image output and native PCM flags in a shared capability registry, backed by standalone TX default-deny tests.
 - [x] P1: add native FeldHell OOK receive worker; transport bounded progressive raster columns through normal local/remote decode events, render in GTK, and bundle freely generated playback test WAV; share 122.5-baud pixel ordering with future encoder in `modems/hell/hell-protocol.h`.
 - [ ] P1: improve existing worker validation, extend packet/weak-signal decoders with no duplicate managers.
 - [ ] P2: IQ/discriminator-source capability discovery and digital voice / aviation blocks.
@@ -164,11 +174,14 @@ For every new open RX modem, keep these contracts independent:
 2. **Pure DSP:** the receive demodulator consumes declared-rate FD4 audio;
    an eventual encoder separately emits declared-rate FD5 mono PCM. Neither
    implementation opens a sound card, controls CAT, or asserts PTT.
-3. **Capability metadata:** replace the growing hardcoded engine name
-   lists with a validated mode registry declaring RX/TX capability
-   independently, source sample rates, output type (text, packet, raster),
-   available presets, licensing and required privileges. TX is **default
-   denied** until a real encoder and RF-tested permissions are added.
+3. **Capability metadata:** `inc/rrclient/modem.capabilities.h` now
+   supplies the nine RX workers' executable names, native-rate/raster
+   flags and a default-deny TX encoder bit. The client core and TUI use
+   this same inventory, with `modems/tests/modem_capabilities.c`
+   exercising the allowlist without third-party dependencies. Expand
+   it later with validated mode presets, licensing metadata, declared
+   output content types, rate ranges and server privileges. **No new
+   decoder automatically receives TX authority.**
 4. **Route and safety:** reuse current modem-owned TX PCM, confirmed rig
    PTT state, TX watchdog, and duplex/audio graph permission checks;
    a decode event alone never authorizes a TX route. Server-owned TX
