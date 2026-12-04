@@ -1,6 +1,7 @@
 /* RustyScript core host adapter. No GTK or server database access.
  * SPDX-License-Identifier: GPL-2.0-only */
 #include <rrscript/host.h>
+#include <rrscript/sequence.h>
 #include <rrclient/script.gui.h>
 #include <librustyscript/runtime.h>
 #include <librustyaxe/core.h>
@@ -32,6 +33,7 @@ struct script_file {
    GRecMutex mutex; /* Nested synchronous event emissions must not deadlock. */
    event_subscription_t *subscriptions;
    GHashTable *vars, *timers, *http_jobs;
+   rrscript_sequence_t *sequence;
    char *state_namespace;
    struct rrscript_host *host;
 };
@@ -1039,6 +1041,8 @@ static void release_script(gpointer data) {
          g_source_remove(GPOINTER_TO_UINT(value));
       g_clear_pointer(&script->timers,g_hash_table_destroy);
    }
+   rrscript_sequence_free(script->sequence);
+   script->sequence=NULL;
    g_clear_pointer(&script->http_jobs,g_hash_table_destroy);
    g_clear_pointer(&script->vars,g_hash_table_destroy);
    g_free(script->state_namespace);
@@ -1250,7 +1254,10 @@ static bool activate_script(rrscript_host_t *host,const char *name,bool replacin
    g_snprintf(script->gui_owner,sizeof(script->gui_owner),"s%016llx",(unsigned long long)++next_gui_owner);
    g_hash_table_insert(script_vm_owners,script->vm,script);
    g_mutex_unlock(&script_vm_owners_mutex);
-   if(!rrs_vm_register_native(script->vm,"log.info",native_log,script_log_info) ||
+   script->sequence=rrscript_sequence_new();
+   if(!script->sequence ||
+      !rrscript_sequence_register(script->sequence,script->vm) ||
+      !rrs_vm_register_native(script->vm,"log.info",native_log,script_log_info) ||
       !rrs_vm_register_native(script->vm,"log.warn",native_log,script_log_warn) ||
       !rrs_vm_register_native(script->vm,"file.read",native_file,file_op_read) ||
       !rrs_vm_register_native(script->vm,"file.write",native_file,file_op_write) ||
