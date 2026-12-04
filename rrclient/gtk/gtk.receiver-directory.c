@@ -2969,6 +2969,13 @@ static void directory_drag_received(GtkWidget *widget,GdkDragContext *context,
       if(rr_receiver_favorite_group_assign(url,group)) {
          if(!receiver->favorite)directory_mutate('F',url,NULL,true);
          populate();
+         if(directory_status) {
+            char *notice=group?
+               g_strdup_printf("Moved SDR into Favorites / %s",group):
+               g_strdup("Added SDR to Favorites");
+            gtk_label_set_text(GTK_LABEL(directory_status),notice);
+            g_free(notice);
+         }
          success=TRUE;
       }
    } else if(receiver && connect) {
