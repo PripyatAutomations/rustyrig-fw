@@ -67,6 +67,10 @@ struct rr_floating_panel {
    gboolean snapped_x, snapped_y;
 };
 
+/* Window State repair helpers are defined below the public panel API. */
+static unsigned panel_property_bits(const RRFloatPanel *p);
+static void panel_property_overrides(RRFloatPanel *p);
+
 typedef struct panel_position {
    int x, y;
 } panel_position_t;
