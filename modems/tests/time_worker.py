@@ -21,17 +21,10 @@ for frequency in (1000, 1200):
         samples.extend(struct.pack("<h", int(amp * 32767)))
     rfd, wfd = os.pipe()
     try:
-        def run():
-            return subprocess.Popen([worker, "16000", str(frequency)],
-                                    pass_fds=(rfd,), stdin=subprocess.DEVNULL,
-                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                    preexec_fn=lambda: os.dup2(rfd, 4))
-        # FD4 is always the worker's PCM input. preexec needs FD4 to survive
-        # exec; mapping the parent read-end onto FD4 avoids descriptor guessing.
-        os.dup2(rfd, 4, inheritable=True)
         proc = subprocess.Popen([worker, "16000", str(frequency)],
-                                pass_fds=(4,), stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE)
+                                pass_fds=(rfd,), stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                preexec_fn=lambda: os.dup2(rfd, 4))
         os.close(rfd)
         with os.fdopen(wfd, "wb") as stream:
             stream.write(samples)
@@ -44,5 +37,4 @@ for frequency in (1000, 1200):
         assert all(3 <= m["width_ms"] <= 30 for m in markers)
         print(f"PASS: {frequency} Hz WWV/WWVH candidate markers ({len(markers)})")
     finally:
-        if os.path.exists("/proc/self/fd/4"):
-            os.close(4)
+        pass
