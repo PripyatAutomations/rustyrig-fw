@@ -32,6 +32,8 @@ typedef struct {
    unsigned wefax_width, wefax_height;
    GdkPixbuf *wefax_pix;
    GtkWidget *sstv_image;
+   GtkWidget *time_clock, *time_station, *time_status, *time_detail;
+   GtkWidget *time_progress, *time_sync;
    GdkPixbuf *sstv_pix;
    unsigned long sstv_id;
    unsigned sstv_width, sstv_height;
@@ -139,6 +141,41 @@ static decode_tab_t *decode_tab_for(const rr_local_modem_decode_t *d) {
       gtk_label_set_attributes(GTK_LABEL(header), attrs);
       pango_attr_list_unref(attrs);
       gtk_box_pack_start(GTK_BOX(tab->page), header, FALSE, FALSE, 0);
+   }
+   if (!g_ascii_strcasecmp(d->engine,"time")) {
+      GtkWidget *frame=gtk_frame_new("WWV / WWVH — radio time");
+      GtkWidget *body=gtk_box_new(GTK_ORIENTATION_VERTICAL,6);
+      gtk_container_set_border_width(GTK_CONTAINER(body),10);
+      gtk_container_add(GTK_CONTAINER(frame),body);
+      tab->time_clock=gtk_label_new(NULL);
+      gtk_label_set_markup(GTK_LABEL(tab->time_clock),
+          "<span size='xx-large' weight='bold'>--:--:-- UTC</span>");
+      gtk_widget_set_halign(tab->time_clock,GTK_ALIGN_START);
+      gtk_box_pack_start(GTK_BOX(body),tab->time_clock,FALSE,FALSE,0);
+      tab->time_station=gtk_label_new("Station: waiting for PCM / time markers");
+      gtk_label_set_xalign(GTK_LABEL(tab->time_station),0.);
+      gtk_box_pack_start(GTK_BOX(body),tab->time_station,FALSE,FALSE,0);
+      tab->time_status=gtk_label_new("Awaiting 100 Hz WWV time-code frame (60 seconds)");
+      gtk_label_set_xalign(GTK_LABEL(tab->time_status),0.);
+      gtk_label_set_line_wrap(GTK_LABEL(tab->time_status),TRUE);
+      gtk_box_pack_start(GTK_BOX(body),tab->time_status,FALSE,FALSE,0);
+      tab->time_detail=gtk_label_new(
+          "The displayed time is the received frame's UTC minute, not your system clock.");
+      gtk_label_set_xalign(GTK_LABEL(tab->time_detail),0.);
+      gtk_label_set_line_wrap(GTK_LABEL(tab->time_detail),TRUE);
+      gtk_box_pack_start(GTK_BOX(body),tab->time_detail,FALSE,FALSE,0);
+      tab->time_progress=gtk_progress_bar_new();
+      gtk_progress_bar_set_show_text(GTK_PROGRESS_BAR(tab->time_progress),TRUE);
+      gtk_progress_bar_set_text(GTK_PROGRESS_BAR(tab->time_progress),
+          "Waiting for minute reference marker");
+      gtk_box_pack_start(GTK_BOX(body),tab->time_progress,FALSE,FALSE,0);
+      tab->time_sync=gtk_button_new_with_label("Sync Digimode Time Offset");
+      gtk_widget_set_sensitive(tab->time_sync,FALSE);
+      gtk_widget_set_tooltip_text(tab->time_sync,
+          "Unavailable until consecutive UTC frames agree and RX PCM capture/"
+          "transport latency has been measured; never changes the OS clock.");
+      gtk_box_pack_start(GTK_BOX(body),tab->time_sync,FALSE,FALSE,0);
+      gtk_box_pack_start(GTK_BOX(tab->page),frame,FALSE,FALSE,4);
    }
    tab->scroll = gtk_scrolled_window_new(NULL, NULL);
    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(tab->scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
@@ -683,6 +720,61 @@ static void decode_sstv_line(decode_tab_t *tab,const char *payload) {
    if(offset+count==width)
       gtk_widget_queue_draw(tab->sstv_image);
 }
+
+static gboolean decode_time_event(decode_tab_t *tab,const rr_local_modem_decode_t *d) {
+   if(!tab || !tab->time_clock || d->line[0]!='{')return TRUE;
+   dict *event=json2dict(d->line);
+   if(!event)return TRUE;
+   const char *type=dict_get(event,"type","");
+   const char *station=dict_get(event,"station","WWV/WWVH");
+   char station_text[160];
+   if(d->frequency_hz)
+      g_snprintf(station_text,sizeof(station_text),"%s — %.6f MHz",
+          station,(double)d->frequency_hz/1e6);
+   else g_snprintf(station_text,sizeof(station_text),"%s — audio receiver",station);
+   gtk_label_set_text(GTK_LABEL(tab->time_station),station_text);
+   if(!strcmp(type,"time.decode")) {
+      int hour=(int)dict_get_double(event,"hour",-1);
+      int minute=(int)dict_get_double(event,"minute",-1);
+      int year=(int)dict_get_double(event,"year",-1);
+      int doy=(int)dict_get_double(event,"day_of_year",-1);
+      if(hour>=0&&hour<=23&&minute>=0&&minute<=59&&
+         year>=2000&&year<=2099&&doy>=1&&doy<=366) {
+         char markup[160];
+         g_snprintf(markup,sizeof(markup),
+            "<span size='xx-large' weight='bold'>%02d:%02d:00 UTC</span>",
+            hour,minute);
+         gtk_label_set_markup(GTK_LABEL(tab->time_clock),markup);
+         char detail[200];
+         g_snprintf(detail,sizeof(detail),
+            "%d · day %03d · received minute start (decoded after 60 seconds)",
+            year,doy);
+         gtk_label_set_text(GTK_LABEL(tab->time_detail),detail);
+         gtk_label_set_text(GTK_LABEL(tab->time_status),
+            "Time code decoded · synchronization withheld (capture latency unknown)");
+         gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(tab->time_progress),1.0);
+         gtk_progress_bar_set_text(GTK_PROGRESS_BAR(tab->time_progress),
+            "60-second BCD frame decoded");
+      }
+   } else if(!strcmp(type,"time.minute_marker")) {
+      gtk_label_set_text(GTK_LABEL(tab->time_status),
+         "Minute reference detected — receiving 100 Hz UTC BCD data");
+      gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(tab->time_progress),0.0);
+      gtk_progress_bar_set_text(GTK_PROGRESS_BAR(tab->time_progress),
+         "Collecting 60-second frame…");
+   } else if(!strcmp(type,"time.frame_rejected")) {
+      gtk_label_set_text(GTK_LABEL(tab->time_status),
+         "Time code incomplete or inconsistent — awaiting next minute frame");
+      gtk_progress_bar_set_text(GTK_PROGRESS_BAR(tab->time_progress),
+         "No valid BCD lock");
+   }
+   // The worker intentionally never supplies trusted capture-to-UTC latency.
+   // Do not enable a control that would apply uncalibrated corrections.
+   gtk_widget_set_sensitive(tab->time_sync,FALSE);
+   dict_free(event);
+   return TRUE;
+}
+
 static void decode_received(const rr_event_message_t *message, void *unused) {
    (void)unused;
 
@@ -695,6 +787,10 @@ static void decode_received(const rr_event_message_t *message, void *unused) {
    decode_tab_t *tab = decode_tab_for(d);
 
    if (!tab) {
+      return;
+   }
+   if (!g_ascii_strcasecmp(d->engine,"time")) {
+      decode_time_event(tab,d);
       return;
    }
    if (!g_ascii_strcasecmp(d->engine,"hell")) {
