@@ -1621,6 +1621,9 @@ static bool frontend_gtk_init(int *argc, char ***argv) {
 /* An orphaned GTK grab can leave the window painting while swallowing all keyboard/mouse input. Never remove live grabs (modal dialogs need them). */
 static gboolean frontend_gtk_grab_watchdog(gpointer unused) {
    (void)unused;
+   /* Repair lost modal frames and their full-window scrims before checking
+    * GTK's global grab, which may already have been removed automatically. */
+   rr_floating_panels_repair_modal_input();
    GtkWidget *grab = gtk_grab_get_current();
 
    if (!grab) {
