@@ -131,6 +131,34 @@ then start the recording. Set the source to `recording.playback.L` or `.R`
 if the two recording channels are out of phase or one is silent. **Muting
 the playback speakers must not mute the decoder.**
 
+### Installed, reproducible decoder fixtures
+
+Install optional `rustyrig-testdata` to get two locally generated PCM16 WAV
+recordings under `/usr/share/rustyrig/testdata/recordings/`:
+
+- `sstv-martin-m1-bars.wav`: SSTV Martin M1 VIS 44, full 320x256
+  G/B/R color bars (~115 seconds, 16 kHz mono).
+- `wefax-ioc576-120lpm-bars.wav`: WEFAX IOC 576 / 120 LPM,
+  64 grayscale/diagonal scanlines (32 seconds, 16 kHz mono).
+
+The files are created during Debian package staging by
+`python3 tools/generate-modem-testdata.py OUTPUT_DIRECTORY`. The script is
+self-contained and uses no third-party recordings, network downloads or
+runtime dependencies. Run it manually when developing from a source tree.
+
+In **Recordings**, click **Test WAVs** to browse the installed fixtures and
+**Home** to return to `~/.local/share/rustyrig/recordings/`. The test-data
+library is read-only in the browser and player (no rename, delete or folder
+creation), but playback and Save Copy work normally.
+
+Route Recording Playback AUDIO OUT to the desired modem AUDIO IN, start the
+modem first, then play the corresponding fixture. The codec input is
+`recording.playback` (mono) or its individual `.L` and `.R` taps.
+WEFAX's line decoder uses configured IOC/LPM and does not require the
+broadcast synchronization preamble for this synthetic fixture. SSTV includes
+a full VIS leader and is intended to exercise automatic mode detection.
+Neither file is a substitute for over-the-air noise/jitter tests.
+
 For manual reference captures (provided by their original sites; not
 vendored into RustyRig):
 
