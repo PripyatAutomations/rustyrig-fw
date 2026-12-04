@@ -298,6 +298,53 @@ to call `irc_audio_accept()`. The native client owns microphone/speaker devices
 and its configuration. Classic DCC file transfers and chat are documented in [irc-dcc.md](irc-dcc.md).
 The IRC implementation remains in librrprotocol.
 
+## Peer calling across rrprotocol: transport requirements (implementation pending)
+
+The existing `/dcc audio` command is **IRC-only direct UDP**. The GTK
+roster now offers Call / Hang Up and presents explicit Answer / Decline.
+Neither this existing DCC transport nor the GTK controls currently provide
+rrprotocol WebSocket call signaling or a media relay. Do not advertise a
+proxy fallback until the following session-scoped path is implemented.
+
+A RustyRig-native call must work with either an IRC or rrprotocol control
+connection and negotiate these paths **per direction**, as rig audio does:
+
+1. **direct-rtp** — authenticated SRTP between the two clients, where UDP
+   connectivity allows it; sender credentials and attachment keys stay in
+   private authenticated call signaling.
+2. **proxy-rtp** — client RTP to an eligible rrserver media relay, with the
+   peer on its own authenticated server-side attachment; peers can be on
+   different server links but must resolve to one authorized call.
+3. **proxy-media** — authenticated WebSocket binary media through the server
+   relay for clients without usable UDP, including NAT/firewall cases.
+
+Automatic calls should attempt those routes in order and fail over within
+the call after a bounded handshake/liveness timeout, not redial, restart a
+microphone, or require a user to forward ports. Explicit route selection may
+restrict fallback for diagnostics. Preserve the accepted call identifier,
+per-peer mute, gain, independent RX/TX stream identities, and device routing
+while moving media. Neither direction may acquire rig TX/PTT or reuse a rig
+grant. Prefer the existing codec negotiation, media scheduler, connection
+selection and worker queues; do not create a parallel media transport stack.
+
+**Security and lifecycle:** require both participants to be authenticated,
+one explicit accept by the callee before any microphone audio, and
+unforgeable per-call IDs bound to participant sessions and the server that
+relays them. Never send private attachments to a room or trust a client-
+supplied peer identifier alone. Reject unsolicited binary voice frames,
+unauthorized endpoints, and expired grants; enforce rate/frame limits and
+leave no attachment alive after hangup, disconnect or account revocation.
+Proxy audio needs a separately authorized peer-call channel, not the
+room/rig TX media handler. Multiple offers for RX/TX must be presented as
+one call, not two modal prompts.
+
+**End-to-end acceptance test:** two native clients on the same server and
+on linked servers, in all three transport modes; NAT-blocked direct RTP,
+server RTP disabled (forced WebSocket fallback), media-path loss during a
+call, explicit declined incoming call, server disconnect, multiple active
+calls, RX/TX isolation, and zero radio PTT changes. Do not mark fallback
+complete until real PCM is delivered and heard through each path.
+
 ## v1.1 TODO: dual-stack candidate referrals
 
 Extend RTP socket creation, parsing, and per-client candidate selection to IPv6,
