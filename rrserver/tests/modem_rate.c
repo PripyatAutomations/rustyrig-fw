@@ -15,6 +15,15 @@ int main(void) {
    assert(rr_modem_hq_rate_from_command("rrmodem-multimon DTMF 48000 extra")==0);
    assert(rr_modem_hq_rate_from_command("rrmodem-multimon 48000")==0);
    assert(rr_modem_hq_rate_from_command("badrrmodem-multimon DTMF 48000")==0);
+   assert(rr_modem_hq_rate_from_command(
+      "/usr/libexec/rustyrig/modems/rrmodem-rtty 45 2125 44100")==44100);
+   assert(rr_modem_hq_rate_from_command(
+      "rrmodem-rtty 75-850R 1500 48000")==48000);
+   assert(rr_modem_hq_rate_from_command("rrmodem-rtty 45 2125 16000")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-rtty 45 2125")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-rtty 45 NaN 48000")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-rtty 45 2125 48000 extra")==0);
+   assert(rr_modem_hq_rate_from_command("badrrmodem-rtty 45 2125 48000")==0);
    assert(rr_modem_hq_rate_from_command(NULL)==0);
    return 0;
 }
