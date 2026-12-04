@@ -3075,7 +3075,7 @@ static gboolean voice_prompt_idle(gpointer user) {
          GTK_DIALOG_MODAL,GTK_MESSAGE_QUESTION,GTK_BUTTONS_NONE,
          "%s wants to start a voice call",o->nick);
       gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
-         "Server: %s\\nAccepting enables microphone audio. "
+         "Server: %s\nAccepting enables microphone audio. "
          "You can hang up from the user's context menu.",o->profile);
       gtk_dialog_add_buttons(GTK_DIALOG(dialog),"_Decline",
          GTK_RESPONSE_REJECT,"_Accept",GTK_RESPONSE_ACCEPT,NULL);
