@@ -3,6 +3,17 @@
  * rrserver. Card names, not transient card indices, key saved selections.
  * Only the host with an audio account and a saved choice applies profiles. */
 #include <rrclient/audio.pulse-profiles.h>
+#ifdef RRSERVER_NO_HOST_AUDIO
+bool rr_audio_pulse_restore_profiles(
+   const char *(*get_setting)(const char *key),
+   unsigned *changed,unsigned *failed) {
+   (void)get_setting;
+   if(changed)*changed=0;
+   if(failed)*failed=0;
+   return true; /* No host card profiles in headless mode. */
+}
+#else
+
 #include <rrclient/audio.route.model.h>
 #include <pulse/pulseaudio.h>
 #include <glib.h>
@@ -112,3 +123,5 @@ bool rr_audio_pulse_restore_profiles(
    if(failed) { *failed=scan.failed; }
    return ready && !scan.failed;
 }
+
+#endif /* RRSERVER_NO_HOST_AUDIO */
