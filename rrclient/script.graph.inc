@@ -126,11 +126,13 @@ static rrs_value_t *native_routing_graph(rrs_vm_t *vm,int argc,
          if(op==6) {
             if(strcmp(snap->nodes[edge->dst].id,id))continue;
             found=TRUE;
-            if((edge->dst_channels&channel_mask)==0)continue;
+            unsigned mask=edge->dst_channels?edge->dst_channels:edge->channels;
+            if((mask&channel_mask)==0)continue;
          } else if(op==7) {
             if(strcmp(snap->nodes[edge->src].id,id))continue;
             found=TRUE;
-            if((edge->src_channels&channel_mask)==0)continue;
+            unsigned mask=edge->src_channels?edge->src_channels:edge->channels;
+            if((mask&channel_mask)==0)continue;
          }
          rrs_value_t *item=script_graph_link(snap,edge);
          if(!item || !rrs_array_append(list,item)) {
