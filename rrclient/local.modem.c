@@ -403,7 +403,8 @@ static void publish_decode_event(const rr_local_modem_decode_t *d) {
       if(raw) {
          const char *keys[]={"audio_hz","dt","sync_score","snr",
             "center_hz","tuned_center_hz","afc_hz",
-            "timing_adjust_samples"};
+            "timing_adjust_samples","frequency_offset_hz",
+            "tones","bandwidth_hz","serial","repaired"};
          for(unsigned i=0;i<G_N_ELEMENTS(keys);i++) {
             val_type_t type=dict_get_type(raw,keys[i]);
             if(type==VAL_STR) {
@@ -414,6 +415,14 @@ static void publish_decode_event(const rr_local_modem_decode_t *d) {
          }
          if(dict_get_type(raw,"locked")==VAL_BOOL)
             dict_add_bool(fields,"locked",dict_get_bool(raw,"locked",false));
+         if(dict_get_type(raw,"complete")==VAL_BOOL)
+            dict_add_bool(fields,"complete",dict_get_bool(raw,"complete",false));
+         if(!strcmp(d->engine,"navtex")) {
+            const char *station=dict_get(raw,"station",NULL);
+            const char *subject=dict_get(raw,"subject",NULL);
+            if(station && *station)dict_add(fields,"station",station);
+            if(subject && *subject)dict_add(fields,"subject",subject);
+         }
          dict_free(raw);
       }
    }
@@ -1454,10 +1463,9 @@ bool cmd_local_modem(int argc, char **argv) {
       const bool hell = !strcmp(req.engine,"hell");
       const bool mfsk = !strcmp(req.engine,"mfsk");
       const bool navtex = !strcmp(req.engine,"navtex");
-      const bool contestia = !strcmp(req.engine,"contestia");
       const bool aprs = !strcmp(req.engine,"aprs");
       const bool rtty=!strcmp(req.engine,"rtty");
-      g_strlcpy(req.option, argc >= 5 ? argv[4] : (psk ? "BPSK31" : (ft8 || sstv) ? "" : wefax ? "576" : aprs ? "1200" : rtty ? "45" : hell ? "" : mfsk ? "MFSK16" : navtex ? "SITOR-B" : contestia ? "8" : "8"), sizeof(req.option));
+      g_strlcpy(req.option, argc >= 5 ? argv[4] : (psk ? "BPSK31" : (ft8 || sstv) ? "" : wefax ? "576" : aprs ? "1200" : rtty ? "45" : hell ? "" : mfsk ? "MFSK16" : navtex ? "SITOR-B" : "8"), sizeof(req.option));
       req.value = argc >= 6 ? (unsigned)atoi(argv[5]) : (psk ? 1500u : (ft8 || sstv || aprs) ? 0u : wefax ? 120u : rtty ? 2125u : hell ? 980u : mfsk ? 1500u : navtex ? 1615u : contestia ? 250u : 500u);
 
       return !start_one(&req);
