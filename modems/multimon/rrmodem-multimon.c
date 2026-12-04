@@ -148,7 +148,7 @@ static void emit_record(const char *raw,size_t len,const char *fallback) {
    int n=snprintf(json,sizeof(json),"{\"type\":\"multimon.decode\",\"mode\":\"%s\",\"text\":\"%s\"}\n",mode,escaped);
    if(n>0 && (size_t)n<sizeof(json)) {
       /* One small nonblocking write per line. Drop if the subscriber is slow. */
-      (void)write(STDOUT_FILENO,json,(size_t)n);
+      if(write(STDOUT_FILENO,json,(size_t)n)!=(ssize_t)n)return;
    }
 }
 int main(int argc,char **argv) {
