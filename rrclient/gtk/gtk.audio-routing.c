@@ -3566,7 +3566,7 @@ static void routing_modem_engine_changed(GtkComboBox *engine,gpointer unused) {
       gtk_spin_button_set_value(GTK_SPIN_BUTTON(value),preset->value);
       gtk_widget_set_sensitive(value,preset->value!=0);
       gtk_widget_set_sensitive(mode,strchr(preset->modes,'|')!=NULL);
-   else if(selected) {
+   } else if(selected) {
       /* Newly installed RX-only workers use a no-argument default. */
       gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode),"auto","Auto");
       gtk_combo_box_set_active(GTK_COMBO_BOX(mode),0);
