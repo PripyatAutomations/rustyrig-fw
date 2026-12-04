@@ -60,6 +60,13 @@ int main(void) {
       "/usr/libexec/rustyrig/modems/rrmodem-domino DOMINOEX5 1500 44100")==44100);
    assert(rr_modem_hq_rate_from_command("rrmodem-domino DOMINOEX11 1500 48000")==48000);
    assert(rr_modem_hq_rate_from_command("rrmodem-thor THOR16 1500 48000")==48000);
+   assert(rr_modem_hq_rate_from_command("rrmodem-throb THROB2 1500 44100")==44100);
+   assert(rr_modem_hq_rate_from_command(
+      "/usr/libexec/rustyrig/modems/rrmodem-throb THROBX4R 1500 48000")==48000);
+   assert(rr_modem_hq_rate_from_command("rrmodem-throb THROB1 1500 16000")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-throb THROBX5 1500 48000")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-throb THROB2X 1500 48000")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-throb THROB2 1500 48000 extra")==0);
    assert(rr_modem_hq_rate_from_command("rrmodem-cw 20 700 48000")==48000);
    assert(rr_modem_hq_rate_from_command(
       "/usr/libexec/rustyrig/modems/rrmodem-cw 15 650 44100")==44100);
