@@ -113,7 +113,7 @@ pre-master-gain* signal. Changes to any listening gain slider never
 change the recorded samples.
 
 
-## Decode SSTV and WEFAX from recorded WAV files
+## Decode SSTV, WEFAX and signaling modes from recorded WAV files
 
 The Recordings browser and waveform player accept PCM16 mono/stereo WAV
 (including 11.025, 16, 44.1 and 48 kHz), in addition to OGG and FLAC.
@@ -133,13 +133,15 @@ the playback speakers must not mute the decoder.**
 
 ### Installed, reproducible decoder fixtures
 
-Install optional `rustyrig-testdata` to get two locally generated PCM16 WAV
+Install optional `rustyrig-testdata` to get three locally generated PCM16 WAV
 recordings under `/usr/share/rustyrig/testdata/recordings/`:
 
 - `sstv-martin-m1-bars.wav`: SSTV Martin M1 VIS 44, full 320x256
   G/B/R color bars (~115 seconds, 16 kHz mono).
 - `wefax-ioc576-120lpm-bars.wav`: WEFAX IOC 576 / 120 LPM,
   64 grayscale/diagonal scanlines (32 seconds, 16 kHz mono).
+- `multimon-dtmf-123hash.wav`: DTMF digits 1, 2, 3 and # with guard silence
+  (16 kHz mono); select the `multimon / DTMF` decoder block.
 
 The files are created during Debian package staging by
 `python3 tools/generate-modem-testdata.py OUTPUT_DIRECTORY`. The script is
@@ -159,7 +161,9 @@ modem first, then play the corresponding fixture. The codec input is
 WEFAX's line decoder uses configured IOC/LPM and does not require the
 broadcast synchronization preamble for this synthetic fixture. SSTV includes
 a full VIS leader and is intended to exercise automatic mode detection.
-Neither file is a substitute for over-the-air noise/jitter tests.
+None of these fixtures substitute for over-the-air noise/jitter tests.
+The DTMF fixture can exercise multimon-ng via the normal Recording Playback
+source; the decoder is strictly receive-only.
 
 For manual reference captures (provided by their original sites; not
 vendored into RustyRig):
