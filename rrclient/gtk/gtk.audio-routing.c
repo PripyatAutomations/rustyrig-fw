@@ -50,6 +50,7 @@ static GtkWidget *volume_popover, *volume_grid;
 static GtkWidget *graph_page;
 static GtkWidget *graph_canvas;
 static gboolean routing_rackbay_view;
+static GtkWidget *routing_rackbay_toolbar_toggle,*routing_rackbay_settings_toggle;
 typedef struct {
    gchar *selector,*title;
    guint8 finish;
@@ -898,7 +899,16 @@ static void routing_rackbay_apply(gboolean enabled,gboolean persist) {
 }
 static void routing_rackbay_changed(GtkToggleButton *button,gpointer unused) {
    (void)unused;
-   routing_rackbay_apply(gtk_toggle_button_get_active(button),TRUE);
+   gboolean enabled=gtk_toggle_button_get_active(button);
+   routing_rackbay_apply(enabled,TRUE);
+   GtkWidget *other=GTK_WIDGET(button)==routing_rackbay_toolbar_toggle?
+      routing_rackbay_settings_toggle:routing_rackbay_toolbar_toggle;
+   if(GTK_IS_TOGGLE_BUTTON(other) &&
+      gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(other))!=enabled) {
+      g_signal_handlers_block_by_func(other,routing_rackbay_changed,NULL);
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(other),enabled);
+      g_signal_handlers_unblock_by_func(other,routing_rackbay_changed,NULL);
+   }
 }
 static double routing_node_x(const rr_ag_view_node_t *node) {
    routing_position_t *pos = routing_position(node->id);
@@ -11646,7 +11656,10 @@ void gtk_audio_graph_present(void) {
       gboolean saved_rackbay=rack_saved && !strcmp(rack_saved,"1");
       g_free(rack_saved);
       routing_rackbay_apply(saved_rackbay,FALSE);
-      GtkWidget *rack_toggle=gtk_check_button_new_with_label("Rackbay faceplates");
+      GtkWidget *rack_toggle=gtk_check_button_new_with_label("Rackbay alternate view");
+      routing_rackbay_settings_toggle=rack_toggle;
+      g_object_add_weak_pointer(G_OBJECT(rack_toggle),
+         (gpointer *)&routing_rackbay_settings_toggle);
       gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(rack_toggle),
          routing_rackbay_view);
       gtk_widget_set_tooltip_text(rack_toggle,
@@ -11693,6 +11706,19 @@ void gtk_audio_graph_present(void) {
       gtk_widget_show_all(settings_box);
       gtk_menu_button_set_popover(GTK_MENU_BUTTON(gear),settings);
       gtk_flow_box_insert(GTK_FLOW_BOX(tools),gear,-1);
+      /* One-click Patchbay/Rackbay switch. Each has independent positions,
+       * but neither view mutates the shared live routing graph. */
+      GtkWidget *rack_view=gtk_toggle_button_new_with_label("Rackbay");
+      routing_rackbay_toolbar_toggle=rack_view;
+      g_object_add_weak_pointer(G_OBJECT(rack_view),
+         (gpointer *)&routing_rackbay_toolbar_toggle);
+      gtk_widget_set_tooltip_text(rack_view,
+         "Switch between Patchbay and VCV-inspired Rackbay; the same wires and blocks persist");
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(rack_view),
+         routing_rackbay_view);
+      g_signal_connect(rack_view,"toggled",
+         G_CALLBACK(routing_rackbay_changed),NULL);
+      gtk_flow_box_insert(GTK_FLOW_BOX(tools),rack_view,-1);
       GtkWidget *add_button=gtk_button_new_with_label("Add");
       gtk_widget_set_tooltip_text(add_button,
          "Add controls, effects, modems and gates (same menu as right-click on empty patchbay space)");
