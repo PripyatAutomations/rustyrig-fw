@@ -48,6 +48,12 @@ static rr_event_token_t decode_watch_token;
 /* TX audio is routed to the 16 kHz encoder mix bus. The direct rig
  * endpoint is a logical route to that same gated transport, not a bypass
  * around PTT authorization or codec negotiation. */
+/* TX defaults to forbidden for every future decoder. Open, tested encoders
+ * must be deliberately approved here; unknown or proprietary modes never
+ * acquire a PTT route just because an engine name was registered. */
+static bool modem_tx_engine_allowed(const char *engine) {
+   return engine && (!strcmp(engine,"psk") || !strcmp(engine,"olivia"));
+}
 static bool modem_tx_audio_target(const char *target) {
    return target && (!strcmp(target,"tx.mix") || !strcmp(target,"rig.sink"));
 }
@@ -896,9 +902,7 @@ static bool start_one(const rr_local_modem_request_t *req) {
    d->text[0] = 0;
    rr_aprs_kiss_reset(&d->kiss);
    d->tx_target[0] = d->ptt_target[0] = 0;
-   d->tx_enabled = req->tx_enabled && strcmp(engine, "ft8") != 0 && strcmp(engine, "sstv") != 0 &&
-      strcmp(engine,"wefax") != 0 && strcmp(engine,"aprs") != 0 &&
-      strcmp(engine,"multimon") != 0;
+   d->tx_enabled = req->tx_enabled && modem_tx_engine_allowed(engine);
    d->ptt_owned = d->tx_running = d->tx_was_allowed = false;
    d->stream_active = d->stream_worker_started = d->stream_ending = false;
    d->stream_len = 0;
@@ -907,7 +911,7 @@ static bool start_one(const rr_local_modem_request_t *req) {
    d->ptt_deadline_us = d->release_at_us = d->tx_started_us = 0;
    d->drops = d->received = 0;
    g_mutex_unlock(&decoder_lock);
-   g_snprintf(last_status, sizeof(last_status), "Decoder %u started: %s / %s (%s)", index + 1, engine, req->source, req->tx_enabled ?
+   g_snprintf(last_status, sizeof(last_status), "Decoder %u started: %s / %s (%s)", index + 1, engine, req->source, d->tx_enabled ?
       "TX routing enabled, PTT still gated" : "RX-only");
 
    return true;
@@ -1086,9 +1090,7 @@ static void request_received(const rr_event_message_t *message, void *unused) {
          g_mutex_lock(&decoder_lock);
 
          if (d->active) {
-            d->tx_enabled = req->tx_enabled && strcmp(d->engine, "ft8") != 0 && strcmp(d->engine, "sstv") != 0 &&
-                strcmp(d->engine,"wefax") != 0 && strcmp(d->engine,"aprs") != 0 &&
-                 strcmp(d->engine,"multimon") != 0;
+            d->tx_enabled = req->tx_enabled && modem_tx_engine_allowed(d->engine);
             d->tx_was_allowed = false;
 
             if (!d->tx_enabled) {
