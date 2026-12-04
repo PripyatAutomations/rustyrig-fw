@@ -307,11 +307,12 @@ int main(void) {
          int16_t pcm=(int16_t)((unsigned)left|((unsigned)raw[i]<<8));
          pending=0;
          if (length==MAX_SAMPLES) {
-            /* Never grow without bound on malformed or endless input. */
-            memmove(buffer,buffer+RATE,(MAX_SAMPLES-RATE)*sizeof(*buffer));
-            length-=RATE;
+            /* Malformed VIS must not leak an image or leave GTK waiting. */
+            abort_picture(&active,&image,&expected,&emitted,serial,
+                          "Maximum receive buffer reached; picture aborted");
+            keep_search_tail(buffer,&length);
             last_probe=0;
-            active=NULL;
+            quiet_samples=0;
          }
          buffer[length++]=(float)pcm/32768.f;
          double amplitude=fabs((double)pcm/32768.);
@@ -320,6 +321,10 @@ int main(void) {
          if(amplitude>=.995)level_clipped++;
          if(++level_count>=LEVEL_WINDOW) {
             double rms=sqrt(level_sum/level_count);
+            if(active && image) {
+               quiet_samples=rms<QUIET_RMS?
+                  quiet_samples+level_count:0;
+            } else quiet_samples=0;
             printf("SSTV_LEVEL %.1f %.1f %.2f\n",
                20.*log10(fmax(rms,1.e-6)),
                20.*log10(fmax(level_peak,1.e-6)),
@@ -327,6 +332,13 @@ int main(void) {
             fflush(stdout);
             level_sum=level_peak=0.;
             level_count=level_clipped=0;
+            if(active && image && quiet_samples>=QUIET_SECONDS*RATE) {
+               abort_picture(&active,&image,&expected,&emitted,serial,
+                             "Audio silent for 6 seconds; picture aborted");
+               keep_search_tail(buffer,&length);
+               last_probe=0;
+               quiet_samples=0;
+            }
          }
       }
       if (!active && length>=SEARCH_KEEP &&
@@ -349,6 +361,8 @@ int main(void) {
                } else {
                   serial++;
                   emitted=0;
+                  quiet_samples=0;
+                  last_pcm_ms=monotonic_milliseconds();
                   printf("SSTV_BEGIN %lu %d %d %d %s\n",
                      serial,active->width,active->height,
                      active->vis,active->name);
@@ -385,15 +399,14 @@ int main(void) {
             length=keep;
             active=NULL;
             expected=0;
+            quiet_samples=0;
             last_probe=0;
          }
       }
    }
-   if(active && image) {
-      printf("SSTV_ERROR %lu Input stopped before picture completed\n",serial);
-      printf("SSTV_END %lu\n",serial);
-      fflush(stdout);
-   }
+   if(active && image)
+      abort_picture(&active,&image,&expected,&emitted,serial,
+                    "Input stopped before picture completed");
    free(image);
    free(buffer);
    return 0;
