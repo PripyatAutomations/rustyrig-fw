@@ -749,6 +749,7 @@ static void modem_reply(rrconn_t *client,const char *cmd,
       dict_add(d,"modem.engine",strstr(p->command,"rrmodem-aprs") ? "aprs" :
                strstr(p->command,"rrmodem-wefax") ? "wefax" :
                strstr(p->command,"rrmodem-hell") ? "hell" :
+               strstr(p->command,"rrmodem-mfsk") ? "mfsk" :
                strstr(p->command,"rrmodem-sstv") ? "sstv" :
                strstr(p->command,"rrmodem-rtty") ? "rtty" :
                strstr(p->command,"rrmodem-multimon") ? "multimon" :
@@ -833,6 +834,7 @@ static void modem_publish_line(struct serial_export *p) {
       dict_add(d,"modem.engine",strstr(p->command,"rrmodem-aprs") ? "aprs" :
                strstr(p->command,"rrmodem-wefax") ? "wefax" :
                strstr(p->command,"rrmodem-hell") ? "hell" :
+               strstr(p->command,"rrmodem-mfsk") ? "mfsk" :
                strstr(p->command,"rrmodem-sstv") ? "sstv" :
                strstr(p->command,"rrmodem-rtty") ? "rtty" :
                strstr(p->command,"rrmodem-multimon") ? "multimon" :
