@@ -85,6 +85,8 @@ install-assets:
 	install -m644 doc/examples/scripts/soundboard.rrs doc/examples/scripts/callsign-az.rrs doc/examples/scripts/wire-sag.rrs doc/examples/scripts/listener-routing.rrs "$(DESTDIR)$(PREFIX)/share/rustyrig/scripts/client/autoload/"
 	install -d "$(DESTDIR)$(UI_SCRIPT_DIR)"
 	install -m644 doc/examples/scripts/ui/*.rrs doc/examples/scripts/ui/default.theme "$(DESTDIR)$(UI_SCRIPT_DIR)/"
+	install -d "$(DESTDIR)$(PREFIX)/share/rustyrig/scripts/client/rackbay"
+	install -m644 doc/examples/scripts/rackbay/*.rrs "$(DESTDIR)$(PREFIX)/share/rustyrig/scripts/client/rackbay/"
 	install -d "$(DESTDIR)$(CONF_DIR)/scripts/client/ui"
 	@test -e "$(DESTDIR)$(CONF_DIR)/scripts/README.md" || install -m644 doc/examples/scripts/ui/README.md "$(DESTDIR)$(CONF_DIR)/scripts/README.md"
 	# Generated from the built-in stylesheet. Reference only; never loaded by GTK.
