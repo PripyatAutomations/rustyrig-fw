@@ -419,6 +419,20 @@ bool rr_audio_graph_snapshot_origins(const rr_audio_graph_snapshot_t *snap,
          out->unresolved_boundary=TRUE;
          continue;
       }
+      /* Some sources are numeric-only control blocks. A control socket
+       * is never an audio origin, even though both share a graph node. */
+      bool has_pcm_output=false,has_control_output=false;
+      for(unsigned e=0;e<snap->link_count;e++) {
+         const rr_ag_view_link_t *link=&snap->links[e];
+         if(link->src!=i)continue;
+         if(link->kind==RR_AG_NORMAL || link->kind==RR_AG_BYPASS)
+            has_pcm_output=true;
+         else has_control_output=true;
+      }
+      if(has_control_output && !has_pcm_output) {
+         out->unresolved_boundary=TRUE;
+         continue;
+      }
       out->nodes[out->candidate_count++]=i;
    }
    out->status=out->unresolved_boundary?RR_AG_ORIGIN_UNKNOWN:
