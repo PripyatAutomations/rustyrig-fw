@@ -254,7 +254,7 @@ static bool patch_pin_valid(const rr_ag_view_node_t *n,int pin){
    if (!n || pin<0 || pin>=PIN_COUNT) { return false; }
    /* The main graph may retain a stopped placeholder for a disabled
     * primary device, but None cannot expose a patchable hardware socket. */
-   if (!strcmp(n->id,"src.client.dsp0") &&
+   if (!strcmp(n->id,"local.src.dsp0") &&
        (!g_strcmp0(cfg_get("audio.capture-device"),"none") ||
         (!g_strcmp0(cfg_get("audio.capture-device"),"default") &&
          (!cfg_get("audio.capture-devices") ||
@@ -1234,7 +1234,7 @@ static bool patch_connect(const char *source,const char *target,int out,int in){
       if(osc)g_snprintf(req.source,sizeof(req.source),"%s.%c",actual,out?'Q':'I');
       else g_strlcpy(req.source,actual,sizeof(req.source));
       rr_local_modem_request(&req);
-   }else if(tx&&!strcmp(source,"src.client.dsp0")){
+   }else if(tx&&!strcmp(source,"local.src.dsp0")){
       audio_request_mic_tx_channel((unsigned)in,true);
    }else if(tx&&txmod){
       rr_local_modem_request_t req={.action=RR_LOCAL_MODEM_TX_ROUTE,.slot=txmod};
@@ -1328,7 +1328,7 @@ static bool patch_disconnect(const char *source,const char *target,unsigned out,
    }else if(txmod&&(!strcmp(target,"tx.mix")||!strcmp(target,"rig.sink"))){
       rr_local_modem_request_t req={.action=RR_LOCAL_MODEM_TX_ROUTE,.slot=txmod};
       rr_local_modem_request(&req);
-   }else if(!strcmp(source,"src.client.dsp0")&&!strcmp(target,"tx.mix")){
+   }else if(!strcmp(source,"local.src.dsp0")&&!strcmp(target,"tx.mix")){
       audio_request_mic_tx_channel(in,false);
    }else if(dstfx){
       rr_audio_effect_request_t req={.action='R',.slot=dstfx,.channel=in};
