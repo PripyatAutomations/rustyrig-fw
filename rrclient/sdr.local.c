@@ -47,6 +47,12 @@ typedef struct {
 } client_sdr_t;
 static client_sdr_t local={.waterfall_fd=-1};
 const char *rrclient_sdr_local_server_profile(void);
+static gboolean local_poll_dispatch(gpointer unused);
+static void local_poll_wake_fast(void) {
+   if(local.pid<=0)return;
+   if(local.timer)g_source_remove(local.timer);
+   local.timer=g_timeout_add(10,local_poll_dispatch,NULL);
+}
 
 static bool valid_name(const char *name,size_t max) {
    return name && *name && strlen(name)<max &&
@@ -106,8 +112,10 @@ static void local_waterfall_disconnect(void) {
    local.waterfall_ready=local.waterfall_enabled=FALSE;
 }
 void rrclient_sdr_local_waterfall_enable(bool enable) {
+   if(local.waterfall_wanted==enable)return;
    local.waterfall_wanted=enable;
    if(!enable) { local_waterfall_disconnect(); }
+   else local_poll_wake_fast();
 }
 void rrclient_sdr_local_stop(void) {
    local_waterfall_disconnect();
@@ -299,6 +307,20 @@ static gboolean local_poll(gpointer unused) {
    local_waterfall_poll();
    return G_SOURCE_CONTINUE;
 }
+static gboolean local_poll_dispatch(gpointer unused) {
+   local.timer=0; /* One-shot timer: adapt the next interval to demand. */
+   gboolean result=local_poll(unused);
+   if(result==G_SOURCE_CONTINUE && local.pid>0 && !local.timer) {
+      bool has_consumers=local.waterfall_wanted;
+      for(unsigned i=0;i<LOCAL_MAX_SLICES && !has_consumers;i++)
+         has_consumers=local.slices[i].in_use;
+      /* An idle USB owner needs only a periodic health/ownership check.
+       * Live 16k PCM remains on the original 10ms poll cadence. */
+      local.timer=g_timeout_add(has_consumers?10:250,
+         local_poll_dispatch,NULL);
+   }
+   return G_SOURCE_REMOVE;
+}
 /* Compare an endpoint against this host without DNS/network operations:
  * loopback, machine hostname (possibly FQDN), or a bound interface IP. */
 static bool local_server_host(const char *host) {
@@ -400,7 +422,7 @@ bool rrclient_sdr_local_start(const char *serial,uint32_t center_hz) {
    local.waterfall_fd=-1;
    local.waterfall_retry_at_us=0;
    local.server_check_at_us=0;
-   local.timer=g_timeout_add(10,local_poll,NULL);
+   local.timer=g_timeout_add(10,local_poll_dispatch,NULL);
    event_emit(RRCLIENT_LOCAL_SDR_RF_CHANGED,NULL,NULL);
    Log(LOG_INFO,"sdr.local","Local rrsdr pid=%ld opened serial %s center %u Hz",
        (long)local.pid,local.serial,local.center);
@@ -433,6 +455,7 @@ bool rrclient_sdr_local_slice_add(const char *name,uint32_t frequency,
       slice->frequency=frequency;
       g_strlcpy(slice->name,name,sizeof(slice->name));
       g_strlcpy(slice->mode,mode,sizeof(slice->mode));
+      local_poll_wake_fast();
       event_emit("client.audio.route.changed",NULL,NULL);
       return true;
    }
