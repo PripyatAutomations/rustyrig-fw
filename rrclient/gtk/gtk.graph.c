@@ -377,7 +377,7 @@ void rr_gtk_graph_draw_vertical(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                cairo_set_source_rgb(cr,.43,.45,.48);
                pin(cr,n->x+port->x,n->y+port->y,FALSE,!port->output);
                cairo_restore(cr);
-            } else if(port->signal==RR_GTK_GRAPH_SIGNAL_AUDIO && !g_strcmp0(port->name,"R")) {
+            } else if(port->signal==RR_GTK_GRAPH_SIGNAL_AUDIO && (port->name && port->name[0]=='R')) {
                cairo_save(cr);
                cairo_set_source_rgb(cr,.73,.48,1.);
                pin(cr,n->x+port->x,n->y+port->y,FALSE,!port->output);
@@ -592,7 +592,7 @@ static void graph_redraw_sockets(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
                cairo_set_source_rgb(cr,1.,.87,.13);
                pin(cr,n->x+p->x,n->y+p->y,FALSE,!p->output);
             } else if(p->signal==RR_GTK_GRAPH_SIGNAL_AUDIO &&
-                      !g_strcmp0(p->name,"R")) {
+                      (p->name && p->name[0]=='R')) {
                cairo_set_source_rgb(cr,.73,.48,1.);
                pin(cr,n->x+p->x,n->y+p->y,FALSE,!p->output);
             } else {
@@ -759,7 +759,7 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
                cairo_set_source_rgb(cr,.43,.45,.48);
                pin(cr,n->x+port->x,n->y+port->y,FALSE,!port->output);
                cairo_restore(cr);
-            } else if(port->signal==RR_GTK_GRAPH_SIGNAL_AUDIO && !g_strcmp0(port->name,"R")) {
+            } else if(port->signal==RR_GTK_GRAPH_SIGNAL_AUDIO && (port->name && port->name[0]=='R')) {
                cairo_save(cr);
                cairo_set_source_rgb(cr,.73,.48,1.);
                pin(cr,n->x+port->x,n->y+port->y,FALSE,!port->output);
