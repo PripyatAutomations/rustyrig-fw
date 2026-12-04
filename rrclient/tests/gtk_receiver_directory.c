@@ -48,8 +48,11 @@ void rrclient_receiver_catalog_shutdown(void) {}
 bool rrclient_local_bridge_ui_connected(const char *url) { (void)url; return false; }
 bool rrclient_local_bridge_ui_connecting(const char *url) { (void)url; return false; }
 bool rrclient_local_bridge_ui_reconnecting(const char *url) { (void)url; return false; }
+static gboolean test_cluster_sdr;
 void gtk_resources_foreach_sdr_device(GtkCatalogSdrVisit visit,void *user) {
-   (void)visit;(void)user;
+   if(test_cluster_sdr && visit)
+      visit("localhost","rtl0","0000TEST","RTL2832",
+         "11111111-1111-4111-8111-111111111111","N0CALL Radio Server",user);
 }
 void gtk_resources_ensure_sdr_inventory(void) {}
 void gtk_local_sdr_dialog_show(void) {}
@@ -372,6 +375,39 @@ int main(int argc, char **argv) {
    filter_changed(NULL, NULL);
    assert(visible_count() == 5);
    assert_country_matches(5);
+   // Local and cluster USB devices occupy fixed slots above continents.
+   // The server's advertised name, not its localhost connection profile,
+   // must be displayed while requests still route through localhost.
+   test_cluster_sdr=TRUE;
+   if(!local_sdr_devices)
+      local_sdr_devices=g_ptr_array_new_with_free_func(local_sdr_device_free);
+   LocalSdrDevice *usb=g_new0(LocalSdrDevice,1);
+   usb->serial=g_strdup("0000TEST");
+   usb->model=g_strdup("RTL2832");
+   g_ptr_array_add(local_sdr_devices,usb);
+   directory_connection_layout_count=0;
+   populate();
+   GtkTreeModel *ordered=gtk_tree_view_get_model(GTK_TREE_VIEW(directory_tree));
+   GtkTreeIter top;
+   assert(gtk_tree_model_get_iter_first(ordered,&top));
+   assert(gtk_tree_model_iter_next(ordered,&top)); /* Favorites */
+   assert(gtk_tree_model_iter_next(ordered,&top)); /* Local SDRs */
+   char *title=NULL;
+   gtk_tree_model_get(ordered,&top,COL_LOCATION,&title,-1);
+   assert(!g_strcmp0(title,"Local SDRs"));
+   g_free(title);
+   assert(gtk_tree_model_iter_next(ordered,&top)); /* Cluster SDRs */
+   gtk_tree_model_get(ordered,&top,COL_LOCATION,&title,-1);
+   assert(!g_strcmp0(title,"Cluster SDRs"));
+   g_free(title);
+   GtkTreeIter hardware;
+   assert(gtk_tree_model_iter_children(ordered,&hardware,&top));
+   char *label=NULL,*route=NULL;
+   gtk_tree_model_get(ordered,&hardware,COL_NAME,&label,COL_PROFILE,&route,-1);
+   assert(strstr(label,"N0CALL Radio Server"));
+   assert(!g_strcmp0(route,"localhost"));
+   g_free(label);g_free(route);
+   test_cluster_sdr=FALSE;
    // No URL configured: repeated opening/filtering causes zero fetches.
    event_emit("client.receiver-directory.show", NULL, NULL);
    assert(!receiver_directory_busy());
