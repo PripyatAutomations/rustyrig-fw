@@ -2315,12 +2315,40 @@ static void panel_raise(RRFloatPanel *p) {
    }
 }
 
+/* Presses are observed in capture phase before the target control gets
+ * the event. Reordering GtkOverlay children synchronously here can move
+ * the event's GdkWindow/gesture target while GTK is still dispatching it.
+ * Defer the raise to idle and coalesce repeated press notifications. Hold
+ * the frame, not RRFloatPanel, so a destroyed panel cannot be dereferenced. */
+static gboolean panel_raise_after_event(gpointer data) {
+   GtkWidget *frame=GTK_WIDGET(data);
+   g_object_set_data(G_OBJECT(frame),"rr-panel-raise-pending",NULL);
+   if(!gtk_widget_in_destruction(frame) && gtk_widget_get_mapped(frame)) {
+      for(GList *it=floating_panels;it;it=it->next) {
+         RRFloatPanel *p=it->data;
+         if(p && p->frame==frame) {
+            panel_raise(p);
+            break;
+         }
+      }
+   }
+   return G_SOURCE_REMOVE;
+}
+static void panel_raise_later(RRFloatPanel *p) {
+   if(!p || !p->frame || gtk_widget_in_destruction(p->frame) ||
+      g_object_get_data(G_OBJECT(p->frame),"rr-panel-raise-pending"))
+      return;
+   g_object_set_data(G_OBJECT(p->frame),"rr-panel-raise-pending",
+      GINT_TO_POINTER(1));
+   g_idle_add_full(G_PRIORITY_DEFAULT_IDLE,panel_raise_after_event,
+      g_object_ref(p->frame),(GDestroyNotify)g_object_unref);
+}
 static void panel_raise_gesture(GtkGestureMultiPress *gesture, gint n_press, gdouble x, gdouble y, gpointer data) {
    (void)gesture;
    (void)n_press;
    (void)x;
    (void)y;
-   panel_raise(data);
+   panel_raise_later(data);
 }
 
 static void panel_modal_release(RRFloatPanel *p) {
@@ -2766,7 +2794,7 @@ static gboolean drag_press(GtkWidget *widget, GdkEventButton *event, gpointer da
       p->dragging = FALSE;
       panel_drag_cancel_tick(p);
       panel_roll(NULL, p);
-      panel_raise(p);
+      panel_raise_later(p);
 
       return TRUE;
    }
@@ -2775,7 +2803,7 @@ static gboolean drag_press(GtkWidget *widget, GdkEventButton *event, gpointer da
       return TRUE;
    }
    /* A press on a docked title starts an in-dock move. We undock only on release outside every eligible dock. */
-   panel_raise(p);
+   panel_raise_later(p);
 
    if (active_chat_docks && !p->modal && !p->floating_only) {
       gtk_style_context_add_class(gtk_widget_get_style_context(p->frame), "rr-dock-drag");
@@ -3027,7 +3055,7 @@ static gboolean panel_resize_press(GtkWidget *widget, GdkEventButton *event, gpo
          p->resize_region_extent = horizontal ? gtk_widget_get_allocated_width(d->region[edge]) : gtk_widget_get_allocated_height(d->region[edge]);
       }
    }
-   panel_raise(p);
+   panel_raise_later(p);
    return TRUE;
 }
 
