@@ -67,7 +67,9 @@ typedef struct {
    bool active;
    char kind,route,route_b;
    char source_a[64],source_b[64],control[64];
-   char selected_source[64]; /* E: stable source ID, not changing slot index */
+   char selected_source[64]; /* E: effective stable source ID */
+   char manual_source[64]; /* E: remembered manual selection */
+   bool auto_follow; /* E: follow core active_rx, never PTT */
    unsigned rate_hz;
    bool rate_auto; /* Resampler follows active HQ clock across restarts. */
    bool muted_pcm; /* Mutes PCM only; Boolean/COS controls remain active. */
