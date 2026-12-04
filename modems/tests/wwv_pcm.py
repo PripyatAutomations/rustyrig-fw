@@ -52,7 +52,7 @@ def make_second(second, tone):
         struct.pack_into("<h", buf, i * 2, round((sub + tick) * 32767))
     return bytes(buf)
 
-def run(tone):
+def run(tone, invalid=False):
     rfd, wfd = os.pipe()
     if wfd == 4:
         replacement = os.dup(wfd)
@@ -71,7 +71,11 @@ def run(tone):
         try:
             with os.fdopen(wfd, "wb") as pipe:
                 for second in range(60):
+                    if invalid and second == 19:
+                        symbols[second] = 1  # corrupt required P2 marker
                     pipe.write(make_second(second, tone))
+                    if invalid and second == 19:
+                        symbols[second] = 2
                 pipe.write(bytes(rate // 4))
         except Exception as exc:
             writer_errors.append(exc)
@@ -86,6 +90,11 @@ def run(tone):
         assert proc.returncode == 0, stderr.decode()
         events = [json.loads(line) for line in stdout.splitlines()]
         decoded = [v for v in events if v["type"] == "time.decode"]
+        if invalid:
+            rejected = [v for v in events if v["type"] == "time.frame_rejected"]
+            assert not decoded and len(rejected) == 1, events
+            print(f"PASS: {tone} Hz rejects malformed minute code")
+            return
         assert len(decoded) == 1, (
             tone, [v for v in events if v["type"] in ("time.decode", "time.frame_rejected")])
         code = decoded[0]
@@ -100,3 +109,4 @@ def run(tone):
 
 for frequency in (1000, 1200):
     run(frequency)
+run(1000, invalid=True)
