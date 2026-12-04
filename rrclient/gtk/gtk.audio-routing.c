@@ -2381,6 +2381,7 @@ static void routing_zoom_popup(GtkButton *button, gpointer unused) {
 static guint routing_watchdog_source;
 static gint64 snapshot_sent_at;
 static rr_event_token_t show_token, snapshot_token, graph_token, routes_token;
+static rr_event_token_t listener_open_token;
 static bool snapshot_waiting;
 
 /* Initial integrated audio graph view. It renders GTK-owned inventory snapshots only; fwdsp, mixer and supervisor never run in this window. */
@@ -4183,6 +4184,14 @@ static gboolean routing_listener_dialog(unsigned slot) {
    gtk_dialog_run(GTK_DIALOG(dialog));
    gtk_widget_destroy(dialog);
    return TRUE;
+}
+static void routing_listener_open_event(const rr_event_message_t *event,
+                                        void *user) {
+   (void)user;
+   if(event && event->payload && event->length==sizeof(unsigned)) {
+      unsigned slot=*(const unsigned *)event->payload;
+      routing_listener_dialog(slot);
+   }
 }
 static gboolean routing_utility_dialog(char kind,unsigned existing);
 static void routing_utility_menu(GtkMenuItem *item,gpointer data) {
@@ -11898,6 +11907,8 @@ void gtk_audio_routing_init(void) {
    snapshot_token = event_on_message_domain_token(RRCLIENT_AUDIO_SNAPSHOT_RESULT, routing_snapshot_event, NULL, "gtk");
    graph_token = event_on_message_domain_token(RRCLIENT_AUDIO_GRAPH_RESULT, routing_graph_snapshot_event, NULL, "gtk");
    routes_token = event_on_domain_token("client.audio.route.changed", routing_live_changed, NULL, "gtk");
+   listener_open_token=event_on_message_domain_token("client.audio.utility.open",
+      routing_listener_open_event,NULL,"gtk");
    routing_watchdog_source = g_timeout_add(250, routing_watchdog, NULL);
    routing_queue();
    routing_compact_restore();
@@ -11918,6 +11929,10 @@ void gtk_audio_routing_shutdown(void) {
    if (routes_token) {
       event_off_token(routes_token);
       routes_token = 0;
+   }
+   if(listener_open_token) {
+      event_off_token(listener_open_token);
+      listener_open_token=0;
    }
    g_clear_pointer(&graph_snapshot, g_free);
    routing_control_drag_index = -1;
