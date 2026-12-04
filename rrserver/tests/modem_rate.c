@@ -59,6 +59,13 @@ int main(void) {
    assert(rr_modem_hq_rate_from_command(
       "/usr/libexec/rustyrig/modems/rrmodem-domino DOMINOEX5 1500 44100")==44100);
    assert(rr_modem_hq_rate_from_command("rrmodem-domino DOMINOEX11 1500 48000")==48000);
+   assert(rr_modem_hq_rate_from_command("rrmodem-thor THOR16 1500 48000")==48000);
+   assert(rr_modem_hq_rate_from_command(
+      "/usr/libexec/rustyrig/modems/rrmodem-thor THOR11R 1500 44100")==44100);
+   assert(rr_modem_hq_rate_from_command("rrmodem-thor THOR4 1500 16000")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-thor THOR32 1500 48000")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-thor THOR16X 1500 48000")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-thor THOR16 1500 48000 extra")==0);
    assert(rr_modem_hq_rate_from_command("rrmodem-domino DOMINOEX16R 1500 44100")==44100);
    assert(rr_modem_hq_rate_from_command("rrmodem-domino DOMINOEX22R 1500 48000")==48000);
    assert(rr_modem_hq_rate_from_command("rrmodem-domino DOMINOEX8 1500 48000")==0);
