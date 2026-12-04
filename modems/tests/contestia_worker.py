@@ -8,6 +8,8 @@ import json
 import os
 import subprocess
 import sys
+import struct
+import math
 
 WORKER=os.path.abspath(sys.argv[1])
 GENERATOR=os.path.abspath(sys.argv[2])
@@ -21,6 +23,10 @@ for tones,bandwidth in ((8,250),(16,500),(32,1000)):
     sample=subprocess.run([GENERATOR,str(tones),str(bandwidth)],
         capture_output=True,timeout=40,check=True).stdout
     assert len(sample)>32000,(tones,bandwidth,len(sample))
+    waveform_samples=struct.unpack_from("<"+str(min(len(sample)//2,100000))+"h",sample)
+    peak=max(abs(v) for v in waveform_samples)
+    rms=math.sqrt(sum(v*v for v in waveform_samples)/len(waveform_samples))
+    assert peak>500 and rms>100,(tones,bandwidth,peak,rms)
     rd,wr=os.pipe()
     def fd4():
         if rd!=4:os.dup2(rd,4)
@@ -40,7 +46,7 @@ for tones,bandwidth in ((8,250),(16,500),(32,1000)):
                    for r in rows),rows
         msg=" ".join(row["text"] for row in rows)
         assert "CQ" in msg and "TEST" in msg,(
-            tones,bandwidth,len(sample),repr(msg[:400]),stderr.decode()[-900:])
+            tones,bandwidth,len(sample),peak,round(rms,1),repr(msg[:400]),stderr.decode()[-900:])
         assert all(abs(row["frequency_offset_hz"])<bandwidth for row in rows),rows
     finally:
         if wr>=0:os.close(wr)
