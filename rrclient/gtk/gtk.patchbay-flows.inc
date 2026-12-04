@@ -70,12 +70,6 @@ static routing_flow_t *routing_flow_find(const char *id) {
    }
    return NULL;
 }
-static gboolean routing_flow_contains(const routing_flow_t *f,const char *node) {
-   if(!f||!node)return FALSE;
-   for(guint i=0;i<f->members->len;i++)
-      if(!strcmp(g_ptr_array_index(f->members,i),node))return TRUE;
-   return FALSE;
-}
 static void routing_flows_draw(cairo_t *cr,const rr_audio_graph_snapshot_t *graph) {
    routing_flows_load();
    for(guint fidx=0;fidx<routing_flows->len;fidx++) {
