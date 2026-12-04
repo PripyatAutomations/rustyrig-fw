@@ -138,6 +138,18 @@ static void routing_flows_draw(cairo_t *cr,const rr_audio_graph_snapshot_t *grap
       const double dash[]={8.,5.};cairo_set_dash(cr,dash,2,0);
       cairo_stroke(cr);
       cairo_set_dash(cr,NULL,0,0);
+      cairo_restore(cr);
+   }
+}
+/* Header is painted after cables and blocks, so crossing wires never
+ * obscure the group name. Its backdrop itself remains behind the graph. */
+static void routing_flows_draw_labels(cairo_t *cr) {
+   routing_flows_load();
+   for(guint i=0;i<routing_flows->len;i++) {
+      routing_flow_t *f=g_ptr_array_index(routing_flows,i);
+      double x,y,w,h;
+      if(!routing_flow_bounds(f,graph_snapshot,&x,&y,&w,&h))continue;
+      cairo_save(cr);
       /* Distinct header margin, independent of block body and sockets. */
       cairo_rectangle(cr,x+2.,y+2.,w-4.,28.);
       cairo_set_source_rgba(cr,.16,.32,.45,.23);cairo_fill(cr);
