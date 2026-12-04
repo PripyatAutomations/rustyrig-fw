@@ -15,7 +15,9 @@
 #include <ctype.h>
 #include <stdio.h>
 #include <glib.h>
+#ifndef RRSERVER_NO_HOST_AUDIO
 #include <pulse/pulseaudio.h>
+#endif
 #include <errno.h>
 
 #include <librustyaxe/core.h>
@@ -70,6 +72,7 @@ extern rrscript_host_t *rrserver_script_host;
 /* Shared admin reply serializer is defined below in this module. */
 bool rrserver_admin_send(rrconn_t *client,const char *table,
                          const char *action,dict *row);
+#ifndef RRSERVER_NO_HOST_AUDIO
 typedef struct {
    rrconn_t *client;
    unsigned pending, count;
@@ -282,7 +285,20 @@ static void admin_audio_devices_list(rrconn_t *client) {
       rrserver_admin_send(client,"audio-devices","end",end);
       dict_free(end);
    }
+} 
+#else
+static void admin_audio_devices_list(rrconn_t *client) {
+   rrserver_admin_send(client,"audio-devices","begin",NULL);
+   dict *end=dict_new();
+   if(end) {
+      dict_add_uint(end,"count",0);
+      dict_add_bool(end,"complete",true);
+      dict_add(end,"message","Host audio discovery is disabled in this server build");
+      rrserver_admin_send(client,"audio-devices","end",end);
+      dict_free(end);
+   }
 }
+#endif /* RRSERVER_NO_HOST_AUDIO */
 #endif
 
 /* PARITY: rrclient/gtk/gtk.admin.c and www/js/webui.admin.js admin results. SQLite and access control stay in the server; no credential fields leave it. */
