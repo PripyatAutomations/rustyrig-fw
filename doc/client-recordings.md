@@ -146,10 +146,12 @@ The files are created during Debian package staging by
 self-contained and uses no third-party recordings, network downloads or
 runtime dependencies. Run it manually when developing from a source tree.
 
-In **Recordings**, click **Test WAVs** to browse the installed fixtures and
-**Home** to return to `~/.local/share/rustyrig/recordings/`. The test-data
-library is read-only in the browser and player (no rename, delete or folder
-creation), but playback and Save Copy work normally.
+Both **Recordings** and the **Recording Playback** waveform player have
+**Home** and **Test WAVs** buttons. Home opens the personal recordings
+browser (`~/.local/share/rustyrig/recordings/`); Test WAVs opens
+the installed fixture directory. The test-data library is read-only
+(no rename, delete or folder creation), but playback and Save Copy
+work normally.
 
 Route Recording Playback AUDIO OUT to the desired modem AUDIO IN, start the
 modem first, then play the corresponding fixture. The codec input is
