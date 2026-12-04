@@ -1188,11 +1188,19 @@ void gtk_show_server_chooser(void) {
       return;
    }
    rr_floating_panel_set_floating_only(picker_panel);
+   /* The picker has seven columns plus its action row; a fixed small body
+    * forced clipping, and the panel previously had no resize grip. Keep
+    * persisted user geometry while giving first-open a useful size. */
+   rr_floating_panel_set_resizable(picker_panel, TRUE);
+   rr_floating_panel_set_default_dimensions(picker_panel, 1050, 550);
+   rr_floating_panel_cap_restored_size(picker_panel, 90);
    rr_floating_panel_set_initial_centered(picker_panel, TRUE);
    rr_floating_panel_set_close_callback(picker_panel, picker_close, NULL);
    GtkWidget *window = rr_floating_panel_widget(picker_panel);
    GtkWidget *box = rr_floating_panel_body(picker_panel);
-   gtk_widget_set_size_request(box, 790, 300);
+   /* Let the panel resize smaller than the default; the tree itself owns
+    * scrolling and the action buttons remain outside its scroll area. */
+   gtk_widget_set_size_request(box, -1, -1);
    GtkTreeStore *store =
       gtk_tree_store_new(PICKER_COLUMNS, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_BOOLEAN, G_TYPE_BOOLEAN, G_TYPE_STRING,
       G_TYPE_BOOLEAN, G_TYPE_BOOLEAN, G_TYPE_STRING, G_TYPE_BOOLEAN);
@@ -1333,7 +1341,9 @@ void gtk_show_server_chooser(void) {
    gtk_tree_view_append_column(GTK_TREE_VIEW(tree), status_col);
    gtk_widget_set_tooltip_text(tree, "Click Online to connect, disconnect, or cancel a pending connection and its retries.");
    GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
-   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
+   gtk_widget_set_hexpand(scroll, TRUE);
+   gtk_widget_set_vexpand(scroll, TRUE);
    gtk_container_add(GTK_CONTAINER(scroll), tree);
    gtk_box_pack_start(GTK_BOX(box), scroll, TRUE, TRUE, 0);
    GtkWidget *actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
