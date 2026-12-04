@@ -51,11 +51,12 @@ static void emit_frame(detector *d) {
            "\"year\":%d,\"century_assumed\":true,"
            "\"day_of_year\":%d,\"hour\":%d,\"minute\":%d,"
            "\"utc_time\":\"%02d:%02d:00\",\"utc_at_stream_sample\":%llu,"
+           "\"sample_rate\":%d,"
            "\"leap_warning\":%s,\"dut1_tenths\":%d,"
            "\"verified_utc\":false,\"clock_eligible\":false}\n",
            d->freq==1200?"WWVH":"WWV",
            2000+utc.year_2digit,utc.day_of_year,utc.hour,utc.minute,
-           utc.hour,utc.minute,(unsigned long long)d->frame_start,
+           utc.hour,utc.minute,(unsigned long long)d->frame_start,d->rate,
            utc.leap_warning?"true":"false",utc.dut1_tenths);
     fflush(stdout);
 }
