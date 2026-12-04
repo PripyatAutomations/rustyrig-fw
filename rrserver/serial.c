@@ -750,6 +750,8 @@ static void modem_reply(rrconn_t *client,const char *cmd,
                strstr(p->command,"rrmodem-wefax") ? "wefax" :
                strstr(p->command,"rrmodem-hell") ? "hell" :
                strstr(p->command,"rrmodem-mfsk") ? "mfsk" :
+               strstr(p->command,"rrmodem-navtex") &&
+               strstr(p->command," AMTOR-B") ? "amtor" :
                strstr(p->command,"rrmodem-navtex") ? "navtex" :
                strstr(p->command,"rrmodem-contestia") ? "contestia" :
                strstr(p->command,"rrmodem-domino") ? "domino" :
@@ -838,6 +840,8 @@ static void modem_publish_line(struct serial_export *p) {
                strstr(p->command,"rrmodem-wefax") ? "wefax" :
                strstr(p->command,"rrmodem-hell") ? "hell" :
                strstr(p->command,"rrmodem-mfsk") ? "mfsk" :
+               strstr(p->command,"rrmodem-navtex") &&
+               strstr(p->command," AMTOR-B") ? "amtor" :
                strstr(p->command,"rrmodem-navtex") ? "navtex" :
                strstr(p->command,"rrmodem-contestia") ? "contestia" :
                strstr(p->command,"rrmodem-domino") ? "domino" :
