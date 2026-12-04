@@ -2002,7 +2002,7 @@ static bool register_window_api(rrs_vm_t *vm) {
    return rrs_vm_register_native(vm,"api.version",native_script_api,GINT_TO_POINTER(1)) &&
       rrs_vm_register_native(vm,"api.capabilities",native_script_api,GINT_TO_POINTER(2)) &&
       rrs_vm_register_native(vm,"api.supports",native_script_api,GINT_TO_POINTER(3)) &&
-   return rrs_vm_register_native(vm,"rackbay.module",native_rackbay,GINT_TO_POINTER(1)) &&
+      rrs_vm_register_native(vm,"rackbay.module",native_rackbay,GINT_TO_POINTER(1)) &&
       rrs_vm_register_native(vm,"rackbay.control",native_rackbay,GINT_TO_POINTER(2)) &&
       rrs_vm_register_native(vm,"rackbay.modules",native_rackbay,GINT_TO_POINTER(3)) &&
       rrs_vm_register_native(vm,"rackbay.get",native_rackbay,GINT_TO_POINTER(4)) &&
