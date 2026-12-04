@@ -5,12 +5,14 @@ on:
     paths:
       - 'modems/navtex/**'
       - 'modems/tests/navtex_worker.py'
+      - 'tools/generate-modem-testdata.py'
       - 'modems/Makefile'
       - '.github/workflows/navtex-smoke.yml'
   pull_request:
     paths:
       - 'modems/navtex/**'
       - 'modems/tests/navtex_worker.py'
+      - 'tools/generate-modem-testdata.py'
       - 'modems/Makefile'
       - '.github/workflows/navtex-smoke.yml'
 jobs:
