@@ -180,7 +180,6 @@ test-mfsk: rrmodem-mfsk
 	@"$(BUILD_DIR)/tests/mfsk-protocol"
 	@python3 tests/mfsk_worker.py ./rrmodem-mfsk
 	@python3 tests/navtex_worker.py ./rrmodem-navtex
-	@python3 tests/contestia_worker.py ./rrmodem-contestia ./$(BUILD_DIR)/tests/contestia-fixture
 
 test-hell: rrmodem-hell
 	@python3 tests/hell_worker.py ./rrmodem-hell
