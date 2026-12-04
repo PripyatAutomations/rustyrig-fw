@@ -1979,8 +1979,13 @@ static rrs_value_t *native_routing_page(rrs_vm_t *vm,int argc,
 }
 #include "script.graph.inc"
 #include "script.trace.inc"
+#include "script.rackbay.inc"
 
 static bool register_window_api(rrs_vm_t *vm) {
+   return rrs_vm_register_native(vm,"rackbay.module",native_rackbay,GINT_TO_POINTER(1)) &&
+      rrs_vm_register_native(vm,"rackbay.control",native_rackbay,GINT_TO_POINTER(2)) &&
+      rrs_vm_register_native(vm,"rackbay.modules",native_rackbay,GINT_TO_POINTER(3)) &&
+      rrs_vm_register_native(vm,"rackbay.get",native_rackbay,GINT_TO_POINTER(4)) &&
    return rrs_vm_register_native(vm,"routing.graph.ready",native_routing_graph,GINT_TO_POINTER(1)) &&
       rrs_vm_register_native(vm,"routing.graph.nodes",native_routing_graph,GINT_TO_POINTER(2)) &&
       rrs_vm_register_native(vm,"routing.graph.links",native_routing_graph,GINT_TO_POINTER(3)) &&
