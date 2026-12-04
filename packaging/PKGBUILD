@@ -137,4 +137,5 @@ package_rustyrig-modems() {
    install -Dm755 modems/rrmodem-hell "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-hell"
    install -Dm755 modems/rrmodem-mfsk "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-mfsk"
    install -Dm755 modems/rrmodem-navtex "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-navtex"
+   install -Dm755 modems/rrmodem-contestia "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-contestia"
 }
