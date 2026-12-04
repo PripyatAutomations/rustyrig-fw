@@ -383,7 +383,9 @@ static void publish_decode_event(const rr_local_modem_decode_t *d) {
    const char *actual_mode=rr_modem_callsign_mode(d->engine,d->mode);
    dict *multimon=NULL;
    if((!strcmp(d->engine,"multimon") || !strcmp(d->engine,"rtty") ||
-       !strcmp(d->engine,"mfsk")) && d->line[0]=='{') {
+       !strcmp(d->engine,"mfsk") ||
+       !strcmp(d->engine,"contestia") ||
+       !strcmp(d->engine,"navtex")) && d->line[0]=='{') {
       multimon=json2dict(d->line);
       if(multimon)actual_mode=dict_get(multimon,"mode",actual_mode);
    }
@@ -876,6 +878,20 @@ static bool start_one(const rr_local_modem_request_t *req) {
          return false;
       }
       g_snprintf(command, sizeof(command), "%s %u %u", exe, tones, req->value);
+   } else if (!strcmp(engine,"contestia")) {
+      const char *mode=req->option[0]?req->option:"8";
+      unsigned tones=(unsigned)g_ascii_strtoull(mode,NULL,10);
+      unsigned bandwidth=req->value?req->value:250;
+      if(strspn(mode,"0123456789")!=strlen(mode) ||
+         (tones!=4 && tones!=8 && tones!=16 && tones!=32 && tones!=64) ||
+         (bandwidth!=125 && bandwidth!=250 && bandwidth!=500 &&
+          bandwidth!=1000 && bandwidth!=2000)) {
+         g_strlcpy(last_status,
+            "Contestia: tones 4/8/16/32/64, bandwidth 125/250/500/1000/2000",
+            sizeof(last_status));
+         return false;
+      }
+      g_snprintf(command,sizeof(command),"%s %u %u",exe,tones,bandwidth);
    } else if (!strcmp(engine,"aprs")) {
       const bool kiss=g_str_has_suffix(req->option,"-kiss");
       char baud[16];
@@ -986,12 +1002,14 @@ static bool start_one(const rr_local_modem_request_t *req) {
    g_strlcpy(d->option, !req->option[0] && !strcmp(engine,"multimon")?
       "DTMF":!req->option[0] && !strcmp(engine,"rtty")?"45":
       !req->option[0] && !strcmp(engine,"mfsk")?"MFSK16":
-      !req->option[0] && !strcmp(engine,"navtex")?"SITOR-B":req->option,
+      !req->option[0] && !strcmp(engine,"navtex")?"SITOR-B":
+      !req->option[0] && !strcmp(engine,"contestia")?"8":req->option,
       sizeof(d->option));
    d->value = !req->value && !strcmp(engine,"rtty")?2125:
       !req->value && !strcmp(engine,"hell")?980:
       !req->value && !strcmp(engine,"mfsk")?1500:
-      !req->value && !strcmp(engine,"navtex")?1615:req->value;
+      !req->value && !strcmp(engine,"navtex")?1615:
+      !req->value && !strcmp(engine,"contestia")?250:req->value;
    d->input_rate_hz=rr_modem_has_cap(engine,RR_MODEM_CAP_NATIVE_PCM) &&
       audio_modem_capture_source_rate(req->source)?
       audio_modem_capture_source_rate(req->source):16000;
@@ -1436,14 +1454,15 @@ bool cmd_local_modem(int argc, char **argv) {
       const bool hell = !strcmp(req.engine,"hell");
       const bool mfsk = !strcmp(req.engine,"mfsk");
       const bool navtex = !strcmp(req.engine,"navtex");
+      const bool contestia = !strcmp(req.engine,"contestia");
       const bool aprs = !strcmp(req.engine,"aprs");
       const bool rtty=!strcmp(req.engine,"rtty");
-      g_strlcpy(req.option, argc >= 5 ? argv[4] : (psk ? "BPSK31" : (ft8 || sstv) ? "" : wefax ? "576" : aprs ? "1200" : rtty ? "45" : hell ? "" : mfsk ? "MFSK16" : navtex ? "SITOR-B" : "8"), sizeof(req.option));
-      req.value = argc >= 6 ? (unsigned)atoi(argv[5]) : (psk ? 1500u : (ft8 || sstv || aprs) ? 0u : wefax ? 120u : rtty ? 2125u : hell ? 980u : mfsk ? 1500u : navtex ? 1615u : 500u);
+      g_strlcpy(req.option, argc >= 5 ? argv[4] : (psk ? "BPSK31" : (ft8 || sstv) ? "" : wefax ? "576" : aprs ? "1200" : rtty ? "45" : hell ? "" : mfsk ? "MFSK16" : navtex ? "SITOR-B" : contestia ? "8" : "8"), sizeof(req.option));
+      req.value = argc >= 6 ? (unsigned)atoi(argv[5]) : (psk ? 1500u : (ft8 || sstv || aprs) ? 0u : wefax ? 120u : rtty ? 2125u : hell ? 980u : mfsk ? 1500u : navtex ? 1615u : contestia ? 250u : 500u);
 
       return !start_one(&req);
    }
-   ui_print(NULL, "Usage: /modem [gui] | list | status | stop <slot> | start <psk|olivia|ft8|sstv|wefax|hell|mfsk|navtex|aprs|multimon|rtty> <stream> [mode|tones] [carrier|bandwidth] [slot]");
+   ui_print(NULL, "Usage: /modem [gui] | list | status | stop <slot> | start <psk|olivia|ft8|sstv|wefax|hell|mfsk|navtex|contestia|aprs|multimon|rtty> <stream> [mode|tones] [carrier|bandwidth] [slot]");
 
    return true;
 }
