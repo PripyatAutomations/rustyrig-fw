@@ -1,5 +1,161 @@
 {
    "groups": {
+      "TIME SIGNALS": {
+         "0": {
+            "name": "WWV 2.5 MHz",
+            "freq": 2500000,
+            "bandwidth": "6000",
+            "mode": "AM",
+            "tx_power": 0
+         },
+         "1": {
+            "name": "WWV 5 MHz",
+            "freq": 5000000,
+            "bandwidth": "6000",
+            "mode": "AM",
+            "tx_power": 0
+         },
+         "2": {
+            "name": "WWV 10 MHz",
+            "freq": 10000000,
+            "bandwidth": "6000",
+            "mode": "AM",
+            "tx_power": 0
+         },
+         "3": {
+            "name": "WWV 15 MHz",
+            "freq": 15000000,
+            "bandwidth": "6000",
+            "mode": "AM",
+            "tx_power": 0
+         },
+         "4": {
+            "name": "WWV 20 MHz",
+            "freq": 20000000,
+            "bandwidth": "6000",
+            "mode": "AM",
+            "tx_power": 0
+         },
+         "5": {
+            "name": "WWV 25 MHz",
+            "freq": 25000000,
+            "bandwidth": "6000",
+            "mode": "AM",
+            "tx_power": 0
+         },
+         "6": {
+            "name": "WWVH 2.5 MHz",
+            "freq": 2500000,
+            "bandwidth": "6000",
+            "mode": "AM",
+            "tx_power": 0
+         },
+         "7": {
+            "name": "WWVH 5 MHz",
+            "freq": 5000000,
+            "bandwidth": "6000",
+            "mode": "AM",
+            "tx_power": 0
+         },
+         "8": {
+            "name": "WWVH 10 MHz",
+            "freq": 10000000,
+            "bandwidth": "6000",
+            "mode": "AM",
+            "tx_power": 0
+         },
+         "9": {
+            "name": "WWVH 15 MHz",
+            "freq": 15000000,
+            "bandwidth": "6000",
+            "mode": "AM",
+            "tx_power": 0
+         },
+         "10": {
+            "name": "CHU 3.330 MHz",
+            "freq": 3330000,
+            "bandwidth": "6000",
+            "mode": "AM",
+            "tx_power": 0
+         },
+         "11": {
+            "name": "CHU 7.850 MHz",
+            "freq": 7850000,
+            "bandwidth": "6000",
+            "mode": "AM",
+            "tx_power": 0
+         },
+         "12": {
+            "name": "CHU 14.670 MHz",
+            "freq": 14670000,
+            "bandwidth": "6000",
+            "mode": "AM",
+            "tx_power": 0
+         },
+         "13": {
+            "name": "RWM 4.996 MHz",
+            "freq": 4996000,
+            "bandwidth": "6000",
+            "mode": "AM",
+            "tx_power": 0
+         },
+         "14": {
+            "name": "RWM 9.996 MHz",
+            "freq": 9996000,
+            "bandwidth": "6000",
+            "mode": "AM",
+            "tx_power": 0
+         },
+         "15": {
+            "name": "RWM 14.996 MHz",
+            "freq": 14996000,
+            "bandwidth": "6000",
+            "mode": "AM",
+            "tx_power": 0
+         },
+         "16": {
+            "name": "WWVB 60 kHz",
+            "freq": 60000,
+            "bandwidth": "500",
+            "mode": "AM",
+            "tx_power": 0
+         },
+         "17": {
+            "name": "DCF77 77.5 kHz",
+            "freq": 77500,
+            "bandwidth": "500",
+            "mode": "AM",
+            "tx_power": 0
+         },
+         "18": {
+            "name": "MSF 60 kHz",
+            "freq": 60000,
+            "bandwidth": "500",
+            "mode": "AM",
+            "tx_power": 0
+         },
+         "19": {
+            "name": "JJY 40 kHz",
+            "freq": 40000,
+            "bandwidth": "500",
+            "mode": "AM",
+            "tx_power": 0
+         },
+         "20": {
+            "name": "JJY 60 kHz",
+            "freq": 60000,
+            "bandwidth": "500",
+            "mode": "AM",
+            "tx_power": 0
+         },
+         "21": {
+            "name": "BPC 68.5 kHz",
+            "freq": 68500,
+            "bandwidth": "500",
+            "mode": "AM",
+            "tx_power": 0
+         }
+      },
       "BEACON": {
          "0": {
             "name": "WWV 2.5Mhz",
