@@ -2414,7 +2414,8 @@ static bool admin_sdr_pcm_describe(const struct rr_server_sdr_config *config,
 static void rr_server_script_audio_catalog(const rrscript_audio_port_message_t *port,
                                             void *userdata) {
    rr_server_audio_modem_catalog_t *ctx=userdata;
-   if(!ctx || !port || port->direction!='O' || port->rate!=16000 ||
+   if(!ctx || !port || port->direction!='O' ||
+      (port->rate!=16000 && port->rate!=44100 && port->rate!=48000) ||
       !g_str_has_prefix(port->id,"rrs."))return;
    dict *row=dict_new();
    if(!row)return;
@@ -2425,6 +2426,8 @@ static void rr_server_script_audio_catalog(const rrscript_audio_port_message_t *
    dict_add(row,"online","true");
    dict_add(row,"pcm_output_available","true");
    dict_add(row,"modem_hq_rate_hz","0");
+   char rate_text[16];g_snprintf(rate_text,sizeof(rate_text),"%u",port->rate);
+   dict_add(row,"script_pcm_rate_hz",rate_text);
    dict_add(row,"modem_aprs","false");
    bool network=false,playback=false;
    rrserver_audio_routing_script_status(ctx->rig_id,port->id,
@@ -2435,7 +2438,7 @@ static void rr_server_script_audio_catalog(const rrscript_audio_port_message_t *
    rrserver_admin_send(ctx->client,"server-audio-routing","modem",row);
    dict_free(row);
    rr_audio_route_port_descriptor_t descriptor;
-   if(rr_audio_route_pcm_endpoint_port(port->id,16000,true,&descriptor))
+   if(rr_audio_route_pcm_endpoint_port(port->id,port->rate,true,&descriptor))
       rr_server_audio_send_port(ctx->client,&descriptor);
 }
 static bool rr_server_audio_modem_describe(const char *name,
