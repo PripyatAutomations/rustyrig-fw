@@ -54,6 +54,16 @@ Description: Common RustyRig administration helpers and shared map-data installe
  Shared account, file-permission, and administration helpers for rrclient and
  rrserver, plus an opt-in installer for machine-wide offline Natural Earth maps.
 
+Package: rustyrig-dev
+Architecture: all
+Section: libdevel
+Depends: ${misc:Depends}
+Description: Public RustyRig modem-worker development headers
+ Versioned public process ABI definitions for independent RustyRig
+ receive workers and adapters. Includes pkg-config metadata.
+ Does not expose the private rrclient/rrserver implementation headers
+ and does not grant TX or PTT permissions.
+
 Package: rustyrig-rrbridge
 Architecture: any
 Depends: ${shlibs:Depends}, ${misc:Depends}
