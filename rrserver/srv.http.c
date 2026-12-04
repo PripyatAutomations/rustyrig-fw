@@ -20,7 +20,8 @@
 #include <arpa/inet.h>
 #include <time.h>
 #ifdef HOST_POSIX
-#include <sys/random.h>
+#include <fcntl.h>
+#include <errno.h>
 #endif
 #include <librustyaxe/core.h>
 #include <librrprotocol/rrprotocol.h>
@@ -417,8 +418,19 @@ static bool voice_signal(rrconn_t *sender,dict *request) {
          if(!voice_invites[i].id[0]) {slot=&voice_invites[i];break;}
       if(!slot)return false;
       unsigned char random[16];
-      if(getrandom(random,sizeof(random),0)!=(ssize_t)sizeof(random))
-         return false;
+      /* /dev/urandom avoids getrandom() feature-test-macro dependencies
+       * while still providing unpredictable, non-reusable call IDs. */
+      int fd=open("/dev/urandom",O_RDONLY|O_CLOEXEC);
+      if(fd<0)return false;
+      size_t got=0;
+      while(got<sizeof(random)) {
+         ssize_t count=read(fd,random+got,sizeof(random)-got);
+         if(count<0 && errno==EINTR)continue;
+         if(count<=0)break;
+         got+=(size_t)count;
+      }
+      close(fd);
+      if(got!=sizeof(random))return false;
       for(unsigned i=0;i<sizeof(random);i++)
          snprintf(slot->id+i*2,3,"%02x",random[i]);
       slot->caller=sender;slot->callee=callee;
