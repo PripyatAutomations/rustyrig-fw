@@ -163,7 +163,6 @@ test-multimon: rrmodem-multimon
 
 test-aprs: rrmodem-aprs test-aprs-kiss
 	@python3 tests/aprs_worker.py ./rrmodem-aprs
-	@python3 tests/multimon_worker.py ./rrmodem-multimon
 
 test-aprs-real: rrmodem-aprs
 	@python3 tests/aprs_real.py ./rrmodem-aprs
@@ -202,6 +201,7 @@ test: all $(PSK_TESTS)
 	@./rrmodem-olivia 8 500 4</dev/null >/dev/null
 	@python3 tests/wefax_lines.py ./rrmodem-wefax
 	@python3 tests/aprs_worker.py ./rrmodem-aprs
+	@python3 tests/multimon_worker.py ./rrmodem-multimon
 	@$(MAKE) test-aprs-kiss
 ifneq ($(SSTV_TARGET),)
 	@./rrmodem-sstv 4</dev/null >/dev/null
