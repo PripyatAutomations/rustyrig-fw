@@ -8,8 +8,8 @@ import subprocess
 import sys
 
 worker = sys.argv[1] if len(sys.argv) > 1 else "./rrmodem-time"
-rate = 16000
-for frequency in (1000, 1200):
+for rate in (16000, 44100, 48000):
+ for frequency in (1000, 1200):
     samples = bytearray()
     # Three short second markers, plus a long continuous tone that must
     # not be misclassified as a 5-ms tick.
@@ -21,7 +21,7 @@ for frequency in (1000, 1200):
         samples.extend(struct.pack("<h", int(amp * 32767)))
     rfd, wfd = os.pipe()
     try:
-        proc = subprocess.Popen([worker, "16000", str(frequency)],
+        proc = subprocess.Popen([worker, str(rate), str(frequency)],
                                 pass_fds=(rfd,), stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 preexec_fn=lambda: os.dup2(rfd, 4))
@@ -39,6 +39,8 @@ for frequency in (1000, 1200):
         assert all(3 <= m["width_ms"] <= 30 for m in ticks)
         assert 720 <= minutes[0]["width_ms"] <= 880
         assert any(m["consecutive_seconds"] >= 1 for m in ticks[1:])
-        print(f"PASS: {frequency} Hz ticks, consistency and minute marker")
+        print(f"PASS: {rate} Hz PCM / {frequency} Hz ticks, consistency and minute marker")
     finally:
-        pass
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
