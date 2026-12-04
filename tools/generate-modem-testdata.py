@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Generate reproducible, redistributable PCM16 modem test recordings.
+
+Usage: python3 tools/generate-modem-testdata.py OUTPUT_DIRECTORY
+No network access, third-party encoders, or Python modules required.
+"""
+import math
+import struct
+import sys
+import wave
+from pathlib import Path
+
+RATE = 16000
+AMPLITUDE = 11000
+CHUNK = 4096
+
+
+class ToneWriter:
+    def __init__(self, filename):
+        self.wav = wave.open(str(filename), "wb")
+        self.wav.setnchannels(1)
+        self.wav.setsampwidth(2)
+        self.wav.setframerate(RATE)
+        self.phase = 0.0
+        self.count = 0
+
+    def close(self):
+        self.wav.close()
+
+    def emit(self, duration_ms, value):
+        """Emit a stable tone, or one frequency per pixel via a function."""
+        end = int(round((self.count / RATE + duration_ms / 1000.0) * RATE))
+        # The fractional duration is only used for fixed timing segments.
+        # Callers use emit_samples() for continuous indexed scan segments.
+        self.emit_samples(end - self.count, value)
+
+    def emit_samples(self, count, values):
+        samples = bytearray()
+        if callable(values):
+            iterator = (values(i, count) for i in range(count))
+        else:
+            iterator = (values for _ in range(count))
+        for freq in iterator:
+            self.phase += 2 * math.pi * freq / RATE
+            samples.extend(struct.pack("<h", round(AMPLITUDE * math.sin(self.phase))))
+            if len(samples) >= CHUNK * 2:
+                self.wav.writeframesraw(samples)
+                samples.clear()
+        if samples:
+            self.wav.writeframesraw(samples)
+        self.count += count
+
+
+def wefax(path):
+    """64 lines, IOC 576 / 120 LPM, FM grayscale bars and diagonal."""
+    w = ToneWriter(path)
+    for row in range(64):
+        def frequency(i, length, row=row):
+            x = i / length
+            brightness = .08 if x < .25 else .5 if x < .5 else .9
+            if abs(x - row / 63) < .012:
+                brightness = 1.0
+            return 1500 + 800 * brightness
+        w.emit_samples(8000, frequency)
+    w.close()
+
+
+def sstv(path):
+    """Full Martin M1 VIS 44 and G/B/R 320x256 color-bar raster."""
+    w = ToneWriter(path)
+    # SSTV calibration leader and VIS header (LSB first, even parity).
+    for ms, hz in [(300, 1900), (10, 1200), (300, 1900), (30, 1200)]:
+        w.emit_samples(round(RATE * ms / 1000), hz)
+    vis = 44
+    for bit in range(7):
+        w.emit_samples(480, 1100 if (vis >> bit) & 1 else 1300)
+    w.emit_samples(480, 1100 if vis.bit_count() & 1 else 1300)
+    w.emit_samples(480, 1200)
+    # 320 columns, 256 rows; G / B / R color channels.
+    for row in range(256):
+        w.emit_samples(round(RATE * .004862), 1200)
+        w.emit_samples(round(RATE * .000572), 1500)
+        for ch in (1, 2, 0):
+            def pixel_frequency(i, length, ch=ch, row=row):
+                x = min(319, 320 * i // length)
+                bar = x // 40
+                rgb = [
+                    (255, 255, 255), (255, 255, 0),
+                    (0, 255, 255), (0, 255, 0),
+                    (255, 0, 255), (255, 0, 0),
+                    (0, 0, 255), (0, 0, 0),
+                ][bar]
+                # Bright horizontal band provides visible row alignment.
+                value = 255 if 112 <= row < 128 else rgb[ch]
+                return 1500 + 800 * value / 255
+            w.emit_samples(round(RATE * .146432), pixel_frequency)
+            w.emit_samples(round(RATE * .000572), 1500)
+    w.close()
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit("usage: generate-modem-testdata.py OUTPUT_DIRECTORY")
+    output = Path(sys.argv[1])
+    output.mkdir(parents=True, exist_ok=True)
+    wefax(output / "wefax-ioc576-120lpm-bars.wav")
+    sstv(output / "sstv-martin-m1-bars.wav")
+    for item in sorted(output.glob("*.wav")):
+        with wave.open(str(item), "rb") as f:
+            assert f.getframerate() == RATE and f.getnchannels() == 1
+            print(f"{item}: {f.getnframes()/RATE:.1f}s")
+
+
+if __name__ == "__main__":
+    main()
