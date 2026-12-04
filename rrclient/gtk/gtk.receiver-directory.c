@@ -1289,6 +1289,7 @@ static void directory_source_toggled(GtkToggleButton *toggle,gpointer unused) {
       directory_sources_mask&=~flag;
    }
    rr_sdr_sources_save(directory_sources_mask);
+   event_emit("client.receiver.sources.changed",NULL,NULL);
    if(directory_filter) {
       gtk_tree_model_filter_refilter(directory_filter);
    }
