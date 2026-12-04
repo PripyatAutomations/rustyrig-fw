@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Minimal native RTTTL script output example. NOT AN AUTOLOAD.
+// Load manually in the script manager; wire rrs.examples.courtesy to an
+// RX/HQ speaker or TX mixer using Routing > "Route output to".
+// Loading or playing never keys PTT and creates no implicit destinations.
+
+event script.init {
+    audio.block("examples")
+    audio.output("courtesy", 16000)
+    audio.output("monitor", 48000)
+}
+
+// Type /courtesy to play an RTTTL melody through the first output.
+// The monitor output can be wired independently and given a different sound.
+script("/courtesy", {
+    sound.play("roger:d=16,o=6,b=180:c,g", "courtesy")
+})
+
+// /tone demonstrates native synthesis and returns an operation ID.
+script("/tone", {
+    int id = sound.beep(880, 180, "monitor")
+    log.info("Started tone " + id)
+})
