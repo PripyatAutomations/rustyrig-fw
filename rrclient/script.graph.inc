@@ -40,6 +40,16 @@ static rrs_value_t *script_graph_node(const rr_ag_view_node_t *n,
    script_graph_put(v,"depth",rrs_integer(depth));
    /* A display identity isn't proof of a specific upstream site or grid. */
    script_graph_put(v,"site_verified",rrs_boolean(FALSE));
+   if(n->stream_profile[0])
+      script_graph_put(v,"server_profile",rrs_string(n->stream_profile));
+   if(n->stream_room[0])
+      script_graph_put(v,"room",rrs_string(n->stream_room));
+   script_graph_put(v,"receiver_room_confirmed",
+      rrs_boolean(n->receiver_room_confirmed));
+   if(n->receiver_room_confirmed && n->receiver_url[0])
+      script_graph_put(v,"receiver_url",rrs_string(n->receiver_url));
+   if(n->receiver_room_confirmed && n->receiver_grid[0])
+      script_graph_put(v,"declared_grid",rrs_string(n->receiver_grid));
    return v;
 }
 static rrs_value_t *script_graph_link(
@@ -194,76 +204,37 @@ static rrs_value_t *native_routing_graph_origins(rrs_vm_t *vm,int argc,
       rrs_vm_raise(vm,"Graph snapshot not received yet; use routing.graph.ready()");
       return NULL;
    }
-   unsigned first=snap->node_count;
-   for(unsigned i=0;i<snap->node_count;i++)
-      if(!strcmp(snap->nodes[i].id,id)) {first=i;break;}
-   if(first==snap->node_count) {g_free(snap);return rrs_null();}
-   /* Exactly one finite graph snapshot, copied under the core mutex.
-    * Ignore numeric and Boolean control arcs for audio provenance. */
-   gboolean seen[RR_AUDIO_GRAPH_MAX_NODES]={0};
-   unsigned queue[RR_AUDIO_GRAPH_MAX_NODES],head=0,tail=0;
-   queue[tail++]=first;seen[first]=TRUE;
-   gboolean truncated=FALSE;
-   while(head<tail) {
-      unsigned at=queue[head++];
-      for(unsigned e=0;e<snap->link_count;e++) {
-         const rr_ag_view_link_t *link=&snap->links[e];
-         if((link->kind!=RR_AG_NORMAL && link->kind!=RR_AG_BYPASS) ||
-            link->dst!=at || link->src>=snap->node_count)continue;
-         /* Restrict only the selected node's input pins. Upstream mixing
-          * and stereo transformations require conservative traversal. */
-         if(at==first) {
-            unsigned dest=link->dst_channels?link->dst_channels:link->channels;
-            if(!(dest&mask))continue;
-         }
-         if(seen[link->src])continue;
-         if(tail>=G_N_ELEMENTS(queue)) {truncated=TRUE;continue;}
-         seen[link->src]=TRUE;queue[tail++]=link->src;
-      }
+   rr_ag_origins_t candidates={0};
+   if(!rr_audio_graph_snapshot_origins(snap,id,mask,&candidates)) {
+      g_free(snap);
+      return rrs_null();
    }
    rrs_value_t *out=rrs_dictionary(),*sources=rrs_array();
    if(!out || !sources) {
       rrs_value_free(out);rrs_value_free(sources);g_free(snap);return NULL;
    }
-   unsigned candidates=0;
-   gboolean unresolved_boundary=FALSE;
-   for(unsigned i=0;i<snap->node_count;i++) {
-      if(!seen[i])continue;
-      gboolean incoming=FALSE;
-      for(unsigned e=0;e<snap->link_count;e++) {
-         const rr_ag_view_link_t *link=&snap->links[e];
-         if(link->dst!=i || link->src>=snap->node_count ||
-            (link->kind!=RR_AG_NORMAL && link->kind!=RR_AG_BYPASS))continue;
-         if(i==first) {
-            unsigned dest=link->dst_channels?link->dst_channels:link->channels;
-            if(!(dest&mask))continue;
-         }
-         incoming=TRUE;break;
-      }
-      if(incoming)continue;
-      /* An unconnected sink/processor is not a radio source. Return its
-       * boundary for diagnostics but never report it as a single source. */
-      if(snap->nodes[i].type!=RR_AG_SOURCE)unresolved_boundary=TRUE;
-      /* Terminal producer means no further PCM arc is in this snapshot;
-       * it need not be a physical radio. */
-      rrs_value_t *node=script_graph_node(&snap->nodes[i],0);
+   for(guint i=0;i<candidates.candidate_count;i++) {
+      rrs_value_t *node=script_graph_node(
+         &snap->nodes[candidates.nodes[i]],0);
       if(!node || !rrs_array_append(sources,node)) {
          rrs_value_free(node);rrs_value_free(sources);
          rrs_value_free(out);g_free(snap);return NULL;
       }
-      rrs_value_free(node);candidates++;
+      rrs_value_free(node);
    }
    script_graph_put(out,"requested",rrs_string(id));
    script_graph_put(out,"channel_mask",rrs_integer(mask));
    script_graph_put(out,"domain",rrs_string("local-pcm-snapshot"));
    script_graph_put(out,"status",rrs_string(
-      truncated || unresolved_boundary?"unknown":
-      candidates>1?"ambiguous_multiple_sources":
-      candidates==1?"single_candidate":"unknown"));
+      candidates.status==RR_AG_ORIGIN_SINGLE_CANDIDATE?
+         "single_candidate":
+      candidates.status==RR_AG_ORIGIN_AMBIGUOUS?
+         "ambiguous_multiple_sources":"unknown"));
    script_graph_put(out,"sources",sources);
-   script_graph_put(out,"candidate_count",rrs_integer(candidates));
-   script_graph_put(out,"visited_nodes",rrs_integer(tail));
-   script_graph_put(out,"truncated",rrs_boolean(truncated));
+   script_graph_put(out,"candidate_count",rrs_integer(candidates.candidate_count));
+   script_graph_put(out,"visited_nodes",rrs_integer(candidates.visited_nodes));
+   script_graph_put(out,"truncated",rrs_boolean(FALSE));
+   script_graph_put(out,"unresolved_boundary",rrs_boolean(candidates.unresolved_boundary));
    script_graph_put(out,"site_verified",rrs_boolean(FALSE));
    script_graph_put(out,"complete",rrs_boolean(FALSE));
    script_graph_put(out,"ptt_authorized",rrs_boolean(FALSE));
