@@ -57,22 +57,31 @@ def symbols(text):
                       (shift&POLY2).bit_count()&1))
     return interleave(coded)
 
-def waveform(seq,rate,reverse=False,noise=0):
+def waveform(seq,rate,reverse=False,noise=0,offset_hz=0,
+             drift_hz_s=0,clock_ppm=0,lead_fraction=0,fade=False):
+    """Independent continuous-phase radio signal, intentionally imperfect:
+    arbitrary burst onset, oscillator ppm, frequency offset and linear drift.
+    These are physical waveform errors, not modified decoded bits."""
     rng=random.Random(17)
-    out=bytearray()
-    phase=clock=0.
+    lead=round(rate/BAUD*lead_fraction)
+    out=bytearray(b"\0"*(lead*2))
+    phase=0.
+    clock=float(lead)
+    symbol_samples=rate/BAUD*(1.+clock_ppm*1e-6)
     for symbol in seq:
         tone=(15-symbol) if reverse else symbol
-        hz=CENTER+(tone-7.5)*BAUD
-        finish=clock+rate/BAUD
-        for _ in range(round(clock),round(finish)):
+        finish=clock+symbol_samples
+        for i in range(round(clock),round(finish)):
+            t=i/rate
+            hz=CENTER+(tone-7.5)*BAUD+offset_hz+drift_hz_s*t
             phase+=2*math.pi*hz/rate
-            x=int(14500*math.sin(phase)+rng.gauss(0,noise))
+            level=14500*(0.75+0.25*math.sin(t*0.41)) if fade else 14500
+            x=int(level*math.sin(phase)+rng.gauss(0,noise))
             out+=struct.pack("<h",min(32767,max(-32768,x)))
         clock=finish
     return out
 
-def decode(wave,mode,rate):
+def decode(wave,mode,rate,with_records=False):
     rd,wr=os.pipe()
     def set_fd():
         if rd!=4:os.dup2(rd,4)
@@ -90,7 +99,7 @@ def decode(wave,mode,rate):
         assert all(row["type"]=="mfsk.decode" for row in rows),rows
         assert all(row["mode"]=="MFSK16" and row["center_hz"]==1500
                    and row["reverse"]==mode.endswith("R") for row in rows),rows
-        return "".join(row["text"] for row in rows)
+        return rows if with_records else "".join(row["text"] for row in rows)
     finally:
         if wr>=0:os.close(wr)
         if proc.poll() is None:
@@ -111,6 +120,26 @@ for rate in (16000,44100,48000):
         audio=waveform(seq,rate,reverse=reverse,noise=200)
         got=decode(audio,mode,rate)
         assert TEXT in got,(rate,mode,repr(got),repr(TEXT))
+# Robust acquisition at offset centers, arbitrary onset and receiver clock
+# mismatch. The synthesized modulation remains independent of decoder DSP.
+# Check full text and actual correction metadata (not tone-only detection).
+for rate,reverse,offset,ppm,lead,drift in (
+    (16000,False,+28,800,0.37,+0.055),
+    (16000,True,-24,-800,0.63,-0.045),
+    (44100,False,-30,700,0.40,+0.055),
+    (48000,True,+32,-700,0.73,-0.055),
+):
+    mode="MFSK16R" if reverse else "MFSK16"
+    wave=waveform(seq,rate,reverse=reverse,noise=240,offset_hz=offset,
+                  drift_hz_s=drift,clock_ppm=ppm,lead_fraction=lead,fade=True)
+    records=decode(wave,mode,rate,with_records=True)
+    output="".join(row["text"] for row in records)
+    assert TEXT in output,("tracking",rate,mode,offset,ppm,repr(output))
+    assert all(row.get("locked") is True for row in records)
+    assert all(abs(row.get("afc_hz",0)) <= 60 for row in records)
+    assert any(abs(row["afc_hz"]-offset) < 9 for row in records), (
+        "AFC",rate,mode,offset,[r.get("afc_hz") for r in records])
+
 # Use the exact synthesized 16 kHz WAV installed by rustyrig-testdata.
 # This independently authored fixture must yield actual decoded TEXT.
 generator_file=pathlib.Path(__file__).resolve().parents[2] / "tools/generate-modem-testdata.py"
@@ -126,4 +155,4 @@ with tempfile.TemporaryDirectory() as folder:
     assert TEXT in decode(audio,"MFSK16",16000)
 
 assert not decode(b"\0"*32000,"MFSK16",16000)
-print("PASS: real MFSK16 Varicode/FEC/10-depth interleave/Gray, 16/44.1/48k, reverse, silence")
+print("PASS: MFSK16 FEC/Varicode, AFC offsets/drift, burst clock alignment, 700-800ppm, 16/44.1/48k")
