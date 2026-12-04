@@ -81,7 +81,7 @@ Architecture: all
 Depends: ${misc:Depends}
 Description: Reproducible modem decoder test recordings for RustyRig
  Optional, read-only PCM16 WAV fixtures for testing SSTV Martin M1,
- WEFAX IOC 576 / 120 LPM, DTMF and RTTY45 through recording.playback.
+ WEFAX IOC 576 / 120 LPM, DTMF, RTTY45 and FeldHell through recording.playback.
  Installed in /usr/share/rustyrig/testdata/recordings.
 
 Package: rustyrig-client
