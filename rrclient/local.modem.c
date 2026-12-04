@@ -143,7 +143,10 @@ static const char *worker_path(const char *engine) {
       !strcmp(engine, "olivia") ? "rrmodem-olivia" :
       !strcmp(engine, "sstv") ? "rrmodem-sstv" :
       !strcmp(engine, "wefax") ? "rrmodem-wefax" :
-      !strcmp(engine, "aprs") ? "rrmodem-aprs" : "rrmodem-ft8";
+      !strcmp(engine, "aprs") ? "rrmodem-aprs" :
+      !strcmp(engine, "multimon") ? "rrmodem-multimon" :
+      !strcmp(engine, "ft8") ? "rrmodem-ft8" : NULL;
+   if(!exe)return NULL;
    static char candidate[256];
    snprintf(candidate, sizeof(candidate), "/usr/libexec/rustyrig/modems/%s", exe);
 
@@ -172,7 +175,13 @@ static const char *worker_path(const char *engine) {
 bool rr_local_modem_worker_available(const char *engine) {
    if(!engine || (strcmp(engine,"psk") && strcmp(engine,"olivia") &&
       strcmp(engine,"ft8") && strcmp(engine,"sstv") &&
-      strcmp(engine,"wefax") && strcmp(engine,"aprs")))return false;
+      strcmp(engine,"wefax") && strcmp(engine,"aprs") &&
+      strcmp(engine,"multimon")))return false;
+   if(!strcmp(engine,"multimon")) {
+      gchar *upstream=g_find_program_in_path("multimon-ng");
+      if(!upstream)return false;
+      g_free(upstream);
+   }
    return worker_path(engine)!=NULL;
 }
 
@@ -367,7 +376,14 @@ static void publish_decode_event(const rr_local_modem_decode_t *d) {
    dict_add(fields,"text",plain);
    dict_add(fields,"raw",d->line);
    dict_add(fields,"engine",d->engine);
-   dict_add(fields,"mode",rr_modem_callsign_mode(d->engine,d->mode));
+   const char *actual_mode=rr_modem_callsign_mode(d->engine,d->mode);
+   dict *multimon=NULL;
+   if(!strcmp(d->engine,"multimon") && d->line[0]=='{') {
+      multimon=json2dict(d->line);
+      if(multimon)actual_mode=dict_get(multimon,"mode",actual_mode);
+   }
+   dict_add(fields,"mode",actual_mode);
+   dict_free(multimon);
    dict_add(fields,"source",d->source);
    dict_add(fields,"origin","modem");
    dict_add_bool(fields,"cq",rr_modem_callsign_in_text(plain,"CQ"));
@@ -404,7 +420,8 @@ static void decoded_watch_received(const rr_event_message_t *message,void *unuse
    const rr_local_modem_decode_t *item=message->payload;
    if(!strcmp(item->engine,"sstv") || !strcmp(item->engine,"wefax")) return;
    publish_decode_event(item);
-   notify_decode_callsigns(item);
+   /* Do not mistake pager/alert/tone payloads for amateur callsign spots. */
+   if(strcmp(item->engine,"multimon"))notify_decode_callsigns(item);
 }
 
 /* Preserve each complete worker line as a discrete event. The JSON line is carried verbatim so the presentation layer can interpret mode-specific data. */
@@ -722,6 +739,23 @@ static bool source_present(const char *source) {
    return false;
 }
 
+
+/* The launcher accepts a command string. Demod names MUST remain an exact
+ * allowlist, never arbitrary user or network-supplied arguments. */
+static bool multimon_mode_supported(const char *mode) {
+   static const char *const modes[]={
+      "DTMF","EAS","POCSAG","POCSAG512","POCSAG1200","POCSAG2400",
+      "FLEX","FLEX_NEXT","GSC","UFSK1200","CLIPFSK","FMSFSK",
+      "AFSK1200","AFSK2400","AFSK2400_2","AFSK2400_3","HAPN4800",
+      "ZVEI1","ZVEI2","ZVEI3","DZVEI","PZVEI","EEA","EIA",
+      "CCIR","MORSE_CW","TONES"
+   };
+   if(!mode)return false;
+   for(size_t i=0;i<G_N_ELEMENTS(modes);i++)
+      if(!strcmp(mode,modes[i]))return true;
+   return false;
+}
+
 static bool start_one(const rr_local_modem_request_t *req) {
    if (!memchr(req->source, 0, sizeof(req->source)) ||
       !memchr(req->engine, 0, sizeof(req->engine)) || !memchr(req->option, 0, sizeof(req->option)) || (req->source[0] && !source_present(req->source))) {
@@ -733,7 +767,8 @@ static bool start_one(const rr_local_modem_request_t *req) {
 
    if (strcmp(engine, "psk") && strcmp(engine, "olivia") &&
        strcmp(engine, "ft8") && strcmp(engine, "sstv") &&
-       strcmp(engine, "wefax") && strcmp(engine, "aprs")) {
+       strcmp(engine, "wefax") && strcmp(engine, "aprs") &&
+        strcmp(engine, "multimon")) {
       g_strlcpy(last_status, "Unknown decoder engine", sizeof(last_status));
 
       return false;
@@ -817,6 +852,13 @@ static bool start_one(const rr_local_modem_request_t *req) {
       }
       g_snprintf(command,sizeof(command),"%s %s%s",exe,baud,
                  kiss?" kiss":"");
+   } else if (!strcmp(engine,"multimon")) {
+      const char *mode=req->option[0]?req->option:"DTMF";
+      if(!multimon_mode_supported(mode)) {
+         g_strlcpy(last_status,"Unsupported multimon-ng demodulator",sizeof(last_status));
+         return false;
+      }
+      g_snprintf(command,sizeof(command),"%s %s",exe,mode);
    } else if (!strcmp(engine,"wefax")) {
       unsigned ioc=strcmp(req->option,"288")==0?288:576;
       if(req->option[0] && strcmp(req->option,"288") &&
@@ -846,14 +888,16 @@ static bool start_one(const rr_local_modem_request_t *req) {
    d->active = true;
    g_strlcpy(d->source, req->source, sizeof(d->source));
    g_strlcpy(d->engine, engine, sizeof(d->engine));
-   g_strlcpy(d->option, req->option, sizeof(d->option));
+   g_strlcpy(d->option, !strcmp(engine,"multimon") && !req->option[0]?
+      "DTMF":req->option, sizeof(d->option));
    d->value = req->value;
    d->text_len = 0;
    d->text[0] = 0;
    rr_aprs_kiss_reset(&d->kiss);
    d->tx_target[0] = d->ptt_target[0] = 0;
    d->tx_enabled = req->tx_enabled && strcmp(engine, "ft8") != 0 && strcmp(engine, "sstv") != 0 &&
-      strcmp(engine,"wefax") != 0 && strcmp(engine,"aprs") != 0;
+      strcmp(engine,"wefax") != 0 && strcmp(engine,"aprs") != 0 &&
+      strcmp(engine,"multimon") != 0;
    d->ptt_owned = d->tx_running = d->tx_was_allowed = false;
    d->stream_active = d->stream_worker_started = d->stream_ending = false;
    d->stream_len = 0;
@@ -1042,7 +1086,8 @@ static void request_received(const rr_event_message_t *message, void *unused) {
 
          if (d->active) {
             d->tx_enabled = req->tx_enabled && strcmp(d->engine, "ft8") != 0 && strcmp(d->engine, "sstv") != 0 &&
-                strcmp(d->engine,"wefax") != 0 && strcmp(d->engine,"aprs") != 0;
+                strcmp(d->engine,"wefax") != 0 && strcmp(d->engine,"aprs") != 0 &&
+                 strcmp(d->engine,"multimon") != 0;
             d->tx_was_allowed = false;
 
             if (!d->tx_enabled) {
