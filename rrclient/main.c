@@ -532,8 +532,8 @@ static bool tui_sdr_contains(const char *text, const char *needle) {
 }
 
 static bool tui_sdr_matches(const receiver_directory_entry_t *r) {
-   /* Match GTK: the unchecked Show unavailable toggle hides API-limited,
-    * reported-offline/flagged, and locally marked inaccessible entries. */
+   /* Favorites remain listed regardless of availability. Other entries
+    * honor the unchecked Show unavailable filter, as in the GTK browser. */
    if (!r) {
       return false;
    }
@@ -541,7 +541,8 @@ static bool tui_sdr_matches(const receiver_directory_entry_t *r) {
       return false;
    }
 
-   if (!tui_sdr_show_unavailable && !receiver_directory_entry_listed_available(r)) {
+   if (!r->favorite && !tui_sdr_show_unavailable &&
+       !receiver_directory_entry_listed_available(r)) {
       return false;
    }
 
