@@ -390,10 +390,16 @@ static bool start_worker(sdr_worker_t *w) {
    g_snprintf(gain,sizeof(gain),"%d",w->config.gain_tenths);
    gchar *argv[]={(gchar *)path,w->socket_path,w->config.serial,
                   center,ppm,gain,NULL};
+   /* The physical worker announces server priority before opening USB.
+    * An already-running client worker yields its serial-specific lock. */
+   gchar **env=g_get_environ();
+   gchar **server_env=g_environ_setenv(env,"RRSDR_OWNER_ROLE","server",TRUE);
+   g_strfreev(env);
    GError *error=NULL;
-   bool ok=g_spawn_async(NULL,argv,NULL,
+   bool ok=g_spawn_async(NULL,argv,server_env,
       G_SPAWN_SEARCH_PATH|G_SPAWN_DO_NOT_REAP_CHILD,
       NULL,NULL,&w->pid,&error);
+   g_strfreev(server_env);
    g_free(path);
    if(!ok) {
       Log(LOG_WARN,"sdr.local","Failed to spawn rrsdr for %s: %s",
