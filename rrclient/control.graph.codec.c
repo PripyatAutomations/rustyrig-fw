@@ -85,10 +85,17 @@ bool rr_control_graph_text_validate(const char *snapshot,char **error) {
          if (sign) {
             char *label=g_key_file_get_string(kf,group,"label",NULL);
             int color=0;
-            ok=inputs==1 && label && *label && strlen(label)<64 && g_utf8_validate(label,-1,NULL) &&
+            /* Notes can contain explanatory multiline text; ordinary
+             * indicator signs keep their short single-line label limit. */
+            gboolean note=g_key_file_get_boolean(kf,group,"note",NULL);
+            size_t label_limit=note?1024:64;
+            ok=inputs==1 && label && *label &&
+               strlen(label)<label_limit && g_utf8_validate(label,-1,NULL) &&
                graph_int(kf,group,"color",0,0xffffff,&color);
             for (const char *p=label;ok && *p;p=g_utf8_next_char(p)) {
-               if (g_unichar_iscntrl(g_utf8_get_char(p))) { ok=FALSE; }
+               gunichar ch=g_utf8_get_char(p);
+               if (g_unichar_iscntrl(ch) &&
+                   !(note && (ch=='\n' || ch=='\t')))ok=FALSE;
             }
             const char *colors[]={"on_fg","off_fg","off_bg"};
             for (unsigned j=0;ok && j<G_N_ELEMENTS(colors);j++) {
