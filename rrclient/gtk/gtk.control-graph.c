@@ -655,19 +655,14 @@ static void properties(gate_view_t *b,GtkWidget *parent) {
       GtkWidget *coordinates=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,5);
       GtkWidget *latitude=gtk_spin_button_new_with_range(-90.,90.,.0001);
       GtkWidget *longitude=gtk_spin_button_new_with_range(-180.,180.,.0001);
-      GtkWidget *offset=gtk_spin_button_new_with_range(-1440.,1440.,1.);
       gtk_spin_button_set_digits(GTK_SPIN_BUTTON(latitude),4);
       gtk_spin_button_set_digits(GTK_SPIN_BUTTON(longitude),4);
       gtk_spin_button_set_value(GTK_SPIN_BUTTON(latitude),b->timer_latitude);
       gtk_spin_button_set_value(GTK_SPIN_BUTTON(longitude),b->timer_longitude);
-      gtk_spin_button_set_value(GTK_SPIN_BUTTON(offset),
-                                b->timer_offset_seconds/60.);
       gtk_box_pack_start(GTK_BOX(coordinates),gtk_label_new("Latitude"),FALSE,FALSE,2);
       gtk_box_pack_start(GTK_BOX(coordinates),latitude,FALSE,FALSE,2);
       gtk_box_pack_start(GTK_BOX(coordinates),gtk_label_new("Longitude"),FALSE,FALSE,2);
       gtk_box_pack_start(GTK_BOX(coordinates),longitude,FALSE,FALSE,2);
-      gtk_box_pack_start(GTK_BOX(coordinates),gtk_label_new("Offset (min)"),FALSE,FALSE,2);
-      gtk_box_pack_start(GTK_BOX(coordinates),offset,FALSE,FALSE,2);
       gtk_box_pack_start(GTK_BOX(box),coordinates,FALSE,FALSE,4);
       gtk_widget_show_all(dialog);
       gint response=gtk_dialog_run(GTK_DIALOG(dialog));
@@ -699,7 +694,7 @@ static void properties(gate_view_t *b,GtkWidget *parent) {
             gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(location)),
             gtk_spin_button_get_value(GTK_SPIN_BUTTON(latitude)),
             gtk_spin_button_get_value(GTK_SPIN_BUTTON(longitude)),
-            gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(offset))*60);
+            0);
          if(total>=100. && total<=1209600000. && solar_ok && pair_ok &&
             rr_logic_timer_configure(b->id,which,(guint)total,seconds)) {
             changed();
