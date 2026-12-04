@@ -189,15 +189,30 @@ bool cmd_voice(int argc,char **args) {
       !strcasecmp(args[1],"decline")?"decline":
       !strcasecmp(args[1],"hangup")?"hangup":NULL;
    if(!cmd)return true;
-   if(strcmp(cmd,"offer") && !voice_find(c,args[2],false)) {
-      ui_print(ui_active_window_name(),"Unknown call ID %s",args[2]);
-      return true;
+   const char *id=args[2];
+   voice_call_t *call=NULL;
+   if(strcmp(cmd,"offer")) {
+      call=voice_find(c,id,false);
+      if(!call) {
+         for(unsigned i=0;i<VOICE_CLIENT_MAX;i++)
+            if(voice_calls[i].control==c &&
+               !strcasecmp(voice_calls[i].peer,id)) {
+               call=&voice_calls[i];break;
+            }
+      }
+      if(!call) {
+         ui_print(ui_active_window_name(),"Unknown call %s",id);
+         return true;
+      }
+      id=call->id;
+      /* A ringing caller cannot accept their own invitation. */
+      if(!strcmp(cmd,"accept") && !call->incoming)return true;
    }
    bool sent=rrclient_voice_send(c,cmd,
       !strcmp(cmd,"offer")?args[2]:NULL,
-      strcmp(cmd,"offer")?args[2]:NULL);
+      strcmp(cmd,"offer")?id:NULL);
    if(sent && !strcmp(cmd,"hangup"))
-      voice_release(voice_find(c,args[2],false));
+      voice_release(call);
    if(!sent)ui_print(ui_active_window_name(),"Unable to send voice %s",cmd);
    return !sent;
 }
