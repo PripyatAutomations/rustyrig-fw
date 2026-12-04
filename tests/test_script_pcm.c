@@ -49,7 +49,13 @@ int main(void) {
    statement(vm,"routing.sequence.set(\"player\",\"melody\",\"test:d=16,o=6,b=180:c,g\")");
    statement(vm,"routing.sequence.set(\"player\",\"output\",\"courtesy\")");
    statement(vm,"routing.sequence.set(\"player\",\"gain\",0.25)");
+   rrs_value_t *stats=eval(vm,"routing.sequence.stats()");
+   assert(!rrs_value_bool(rrs_value_field(stats,"timer_active")));
+   rrs_value_free(stats);
    statement(vm,"routing.sequence.fire(\"player\")");
+   stats=eval(vm,"routing.sequence.stats()");
+   assert(rrs_value_bool(rrs_value_field(stats,"timer_active")));
+   rrs_value_free(stats);
    rrs_value_t *state=eval(vm,"routing.sequence.state(\"player\")");
    assert(rrs_value_bool(rrs_value_field(state,"level")));
    rrs_value_free(state);
@@ -73,6 +79,23 @@ int main(void) {
    state=eval(vm,"routing.sequence.state(\"detector\")");
    assert(rrs_value_int(rrs_value_field(state,"fall"))==1);
    rrs_value_free(state);
+   /* A graph with only idle EDGE/INPUT nodes must leave no 20ms source.
+    * Advance the event loop to retire the final playback timer. */
+   for(unsigned i=0;i<5;i++) {
+      g_usleep(20000);
+      while(g_main_context_pending(NULL))
+         g_main_context_iteration(NULL,FALSE);
+   }
+   stats=eval(vm,"routing.sequence.stats()");
+   assert(!rrs_value_bool(rrs_value_field(stats,"timer_active")));
+   gint64 idle_evaluations=rrs_value_int(rrs_value_field(stats,"evaluations"));
+   rrs_value_free(stats);
+   g_usleep(130000);
+   while(g_main_context_pending(NULL))
+      g_main_context_iteration(NULL,FALSE);
+   stats=eval(vm,"routing.sequence.stats()");
+   assert(rrs_value_int(rrs_value_field(stats,"evaluations"))==idle_evaluations);
+   rrs_value_free(stats);
    rrscript_sequence_free(sequence);
    rrscript_audio_free(audio);
    rrs_vm_free(vm);
