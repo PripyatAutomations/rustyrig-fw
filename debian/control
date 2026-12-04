@@ -81,7 +81,7 @@ Architecture: any
 Pre-Depends: adduser
 Depends: rustyrig-common (= ${binary:Version}), acl, debconf, jq, sqlite3, python3, rustyrig-fwdsp (= ${binary:Version}), ${shlibs:Depends}, ${misc:Depends}
 Recommends: rustyrig-rrbridge (= ${binary:Version}), rustyrig-callsign-lookup (>= 1.0.3), rustyrig-modems (= ${binary:Version})
-Suggests: rustyrig-server-hamlib, librustyaxe-pulse, librustyaxe-alsa
+Suggests: rustyrig-server-hamlib, librustyaxe-pulseaudio, librustyaxe-alsa
 Description: RustyRig server
  Backend server for remote radio operation.
  GPIO support: ${gpiod:Description}.
@@ -92,7 +92,7 @@ Architecture: any
 Pre-Depends: adduser
 Depends: hamradio-files, rustyrig-common (= ${binary:Version}), acl, debconf, rustyrig-fwdsp (= ${binary:Version}), ${shlibs:Depends}, ${misc:Depends}
 Recommends: rustyrig-rrbridge (= ${binary:Version}), rustyrig-callsign-lookup (>= 1.0.3), rustyrig-modems (= ${binary:Version})
-Suggests: rrclient-screensaver, rustyrig-testdata, librustyaxe-pulse, librustyaxe-alsa
+Suggests: rrclient-screensaver, rustyrig-testdata, librustyaxe-pulseaudio, librustyaxe-alsa
 Description: RustyRig client
  RustyRig client with TUI interface; the GTK interface ships separately
  in rustyrig-client-gtk as a loadable module.
