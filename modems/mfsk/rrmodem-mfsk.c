@@ -293,11 +293,9 @@ static void sample_locked(mfsk_t *m,int16_t pcm) {
          symbol[j]=m->samples[(m->sample_number-count+j)&(HISTORY_SIZE-1u)];
       double strongest=0.,second=0.;
       unsigned winning=0;
-      double best_power[16];
       for(unsigned i=0;i<16;i++) {
          double frequency=m->center+m->afc_hz+((double)i-7.5)*RR_MFSK16_SPACING;
          double p=tone_power(symbol,count,m->sample_rate,frequency);
-         best_power[i]=p;
          if(p>strongest) {second=strongest;strongest=p;winning=i;}
          else if(p>second)second=p;
       }
