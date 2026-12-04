@@ -1060,18 +1060,27 @@ static bool start_one(const rr_local_modem_request_t *req) {
       const char *mode=req->option[0]?req->option:"20";
       char *end=NULL;
       unsigned long wpm=strtoul(mode,&end,10);
-      unsigned center=req->value?req->value:700;
+      unsigned shift=0;
+      bool valid_shift=!end || !*end;
+      if(end && !strcmp(end,"-250")) {shift=250;valid_shift=true;}
+      else if(end && !strcmp(end,"-400")) {shift=400;valid_shift=true;}
+      unsigned center=req->value?req->value:(shift?800:700);
       unsigned rate=audio_modem_capture_source_rate(req->source);
       if(!rate)rate=16000;
-      if(!*mode || *end || wpm<5 || wpm>60 || center<300 ||
-         center>5000 || center>=rate/2-200) {
+      if(!*mode || !valid_shift || wpm<5 || wpm>60 || center<300 ||
+         center>5000 || center>=rate/2-200 ||
+         (shift && center<shift+200)) {
          g_strlcpy(last_status,
-            "CW requires WPM 5..60 and audio tone 300..5000 Hz",
+            "CW requires WPM 5..60 [-250|-400 FSK] and tone 300..5000 Hz",
             sizeof(last_status));
          return false;
       }
-      g_snprintf(command,sizeof(command),"%s %lu %u %u",
-         exe,wpm,center,rate);
+      if(shift)
+         g_snprintf(command,sizeof(command),"%s %lu %u %u %u",
+            exe,wpm,center,rate,shift);
+      else
+         g_snprintf(command,sizeof(command),"%s %lu %u %u",
+            exe,wpm,center,rate);
    } else if (!strcmp(engine,"thor")) {
       const char *mode=req->option[0]?req->option:"THOR16";
       static const char *const modes[]={
