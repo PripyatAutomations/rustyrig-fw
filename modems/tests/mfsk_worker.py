@@ -4,8 +4,12 @@
 The transmitter is a TEST DATA generator only; no radio, PTT or fd5 support.
 The small on-air alphabet here is independent of the C decoder table.
 """
+import importlib.util
 import json
 import math
+import pathlib
+import tempfile
+import wave
 import os
 import random
 import struct
@@ -107,5 +111,19 @@ for rate in (16000,44100,48000):
         audio=waveform(seq,rate,reverse=reverse,noise=200)
         got=decode(audio,mode,rate)
         assert TEXT in got,(rate,mode,repr(got),repr(TEXT))
+# Use the exact synthesized 16 kHz WAV installed by rustyrig-testdata.
+# This independently authored fixture must yield actual decoded TEXT.
+generator_file=pathlib.Path(__file__).resolve().parents[2] / "tools/generate-modem-testdata.py"
+spec=importlib.util.spec_from_file_location("rr_modem_fixtures",generator_file)
+generator=importlib.util.module_from_spec(spec)
+spec.loader.exec_module(generator)
+with tempfile.TemporaryDirectory() as folder:
+    path=pathlib.Path(folder)/"mfsk16-cq-test-599.wav"
+    generator.mfsk16(path)
+    with wave.open(str(path),"rb") as wav:
+        assert (wav.getframerate(),wav.getnchannels(),wav.getsampwidth())==(16000,1,2)
+        audio=wav.readframes(wav.getnframes())
+    assert TEXT in decode(audio,"MFSK16",16000)
+
 assert not decode(b"\0"*32000,"MFSK16",16000)
 print("PASS: real MFSK16 Varicode/FEC/10-depth interleave/Gray, 16/44.1/48k, reverse, silence")
