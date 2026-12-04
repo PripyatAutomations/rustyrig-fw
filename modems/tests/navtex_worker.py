@@ -79,7 +79,7 @@ def run(wave,rate,reverse=False):
         if rd!=4:os.dup2(rd,4)
     proc=subprocess.Popen([WORKER,"SITOR-BR" if reverse else "SITOR-B",
                            "1615",str(rate)],stdin=subprocess.DEVNULL,
-                          stdout=subprocess.PIPE,stderr=subprocess.PIPE,
+                          stdout=subprocess.PIPE,stderr=subprocess.PIPE,env={**os.environ,"RR_NAVTEX_DIAG":"1"},
                           preexec_fn=source,close_fds=False)
     os.close(rd)
     try:
@@ -87,6 +87,8 @@ def run(wave,rate,reverse=False):
         os.close(wr);wr=-1
         result,err=proc.communicate(timeout=25)
         assert proc.returncode==0,(rate,reverse,err.decode())
+        global diagnostics
+        diagnostics=err.decode(errors="replace")
         return [json.loads(row) for row in result.splitlines()]
     finally:
         if wr>=0:os.close(wr)
@@ -103,7 +105,7 @@ for rate,reverse in ((16000,False),(16000,True),
     rows=run(waveform(transmission(TEXT),rate,reverse),rate,reverse)
     combined="".join(row["text"] for row in rows)
     assert "ZCZC AB01" in combined and "TEST NAVTEX MESSAGE" in combined, (
-        rate,reverse,repr(combined),rows)
+        rate,reverse,repr(combined),rows,diagnostics[-4000:])
     assert "NNNN" in combined and rows[-1]["complete"] is True,rows
     assert all(row["station"]=="A" and row["subject"]=="B" and
                row["serial"]==1 and row["type"]=="navtex.decode"
