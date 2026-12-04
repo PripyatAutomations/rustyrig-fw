@@ -733,7 +733,7 @@ static void script_gui_command(const rr_event_message_t *message,void *unused) {
          if(!GTK_IS_OVERLAY(overlay))return;
          /* Built-in wire-sag autoload is scoped to the Routing workspace. */
          gboolean wire_knob=!strcmp(cmd.id,"wires") &&
-            !strcmp(cmd.text,"Wire Sag");
+            (!strcmp(cmd.text,"Wire Sag") || !strcmp(cmd.text,"Patchbay Wires"));
          GtkOverlay *patchbay=wire_knob?gtk_audio_graph_patchbay_overlay():NULL;
          if(patchbay)overlay=GTK_WIDGET(patchbay);
          char *unique=widget_key(cmd.owner,cmd.id);
