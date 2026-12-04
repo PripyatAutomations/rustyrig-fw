@@ -641,23 +641,31 @@ static bool save_editor(EditorContext *ctx, const char *filename) {
 typedef enum {
    FILE_DISCARD, FILE_RELOAD, FILE_APPLY
 } FileConfirmAction;
+/* Save actions are also used by the unsaved-changes confirmation. */
+static void on_save_clicked(GtkButton *btn, gpointer user_data);
+static void on_save_other_clicked(GtkButton *btn, gpointer user_data);
 static void file_confirm_response(RRFloatPanel *panel, gint response, gpointer data) {
    EditorContext *ctx = data;
    FileConfirmAction action = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(rr_floating_panel_widget(panel)), "action"));
    ctx->confirmation = NULL;
    rr_floating_panel_destroy(panel);
 
-   if (action == FILE_DISCARD && response != GTK_RESPONSE_YES) {
+   if (action == FILE_DISCARD) {
+      /* Cancel keeps unsaved work intact. Saving uses the same path as the
+       * editor buttons (including remote-save and config reload behavior). */
+      if(response == GTK_RESPONSE_ACCEPT)
+         on_save_clicked(NULL,ctx);
+      else if(response == GTK_RESPONSE_APPLY)
+         on_save_other_clicked(NULL,ctx);
+      else if(response == GTK_RESPONSE_NO)
+         destroy_editor(ctx);
       return;
    }
 
-   if (response == GTK_RESPONSE_YES && action != FILE_DISCARD) {
+   if (response == GTK_RESPONSE_YES)
       apply_config(ctx->filepath);
-   }
-
-   if (action != FILE_APPLY) {
+   if (action != FILE_APPLY)
       destroy_editor(ctx);
-   }
 }
 
 static void file_editor_confirm(EditorContext *ctx, FileConfirmAction action, const char *message) {
@@ -679,15 +687,27 @@ static void file_editor_confirm(EditorContext *ctx, FileConfirmAction action, co
    GtkWidget *body = rr_floating_panel_body(panel);
    GtkWidget *label = gtk_label_new(message);
    gtk_label_set_line_wrap(GTK_LABEL(label), TRUE);
+   gtk_label_set_max_width_chars(GTK_LABEL(label), 56);
    gtk_label_set_xalign(GTK_LABEL(label), 0);
    gtk_container_set_border_width(GTK_CONTAINER(body), 12);
+   gtk_widget_set_size_request(body,440,-1);
    gtk_box_pack_start(GTK_BOX(body), label, FALSE, FALSE, 8);
    GtkWidget *actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
    gtk_box_pack_start(GTK_BOX(body), actions, FALSE, FALSE, 4);
-   rr_floating_panel_add_response(panel, actions, action == FILE_DISCARD ? "Discard" : "Yes", GTK_RESPONSE_YES);
-   rr_floating_panel_add_response(panel, actions, "Cancel", GTK_RESPONSE_CANCEL);
+   /* add_response packs at the end, so build in reverse visual order. */
+   if(action == FILE_DISCARD) {
+      rr_floating_panel_add_response(panel,actions,"Save",GTK_RESPONSE_ACCEPT);
+      rr_floating_panel_add_response(panel,actions,"Save As",GTK_RESPONSE_APPLY);
+      rr_floating_panel_add_response(panel,actions,"Discard",GTK_RESPONSE_NO);
+   } else {
+      rr_floating_panel_add_response(panel,actions,"Yes",GTK_RESPONSE_YES);
+   }
+   rr_floating_panel_add_response(panel,actions,"Cancel",GTK_RESPONSE_CANCEL);
    rr_floating_panel_set_response_callback(panel, file_confirm_response, ctx);
    rr_floating_panel_set_modal(panel, TRUE);
+   rr_floating_panel_set_never_scroll(panel);
+   rr_floating_panel_set_content_sized(panel);
+   rr_floating_panel_fit_content(panel);
    rr_floating_panel_present(panel);
 }
 
