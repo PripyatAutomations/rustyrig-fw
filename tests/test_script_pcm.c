@@ -4,6 +4,7 @@
  */
 #include <rrscript/audio.h>
 #include <rrscript/sequence.h>
+#include <librustyaxe/event-bus.h>
 #include <glib.h>
 #include <assert.h>
 #include <stdbool.h>
@@ -21,6 +22,7 @@ static void statement(rrs_vm_t *vm,const char *source) {
    rrs_value_free(v);
 }
 int main(void) {
+   event_init();
    rrs_vm_t *vm=rrs_vm_new();
    assert(vm);
    rrscript_audio_t *audio=rrscript_audio_new();
@@ -74,6 +76,7 @@ int main(void) {
    rrscript_sequence_free(sequence);
    rrscript_audio_free(audio);
    rrs_vm_free(vm);
+   event_shutdown();
    puts("PASS: script PCM output, RTTTL PLAYBACK DONE and PTT falling-edge sequencing");
    return 0;
 }
