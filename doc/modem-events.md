@@ -30,7 +30,7 @@ An event message includes:
 - `modem.cmd = "event"`
 - `modem.port`: worker export identity on this server
 - `modem.rig`: associated rig alias
-- `modem.engine`: `wefax`, `sstv`, `ft8`, `psk`, `olivia`, `aprs`, `multimon`, `rtty`, or `unknown`
+- `modem.engine`: `wefax`, `sstv`, `hell`, `ft8`, `psk`, `olivia`, `aprs`, `multimon`, `rtty`, or `unknown`
 - `modem.seq`: monotonic per-worker event sequence (uint32)
 - `modem.line`: one complete worker output record, without CR/LF
 
@@ -52,6 +52,14 @@ ignored until a new `WEFAX_BEGIN`. RTTY output uses bounded JSON records (`rtty.
 `mode`, `baud`, `mark_hz`, `shift_hz`, and `reverse`; only RX audio is
 accepted, and RTTY has no PTT or TX audio pins. The client publishes these
 records through its normal `modem.decode` event and local/remote Terminal.
+
+FeldHell emits `HELL_BEGIN id 700 14 center_hz`, then individual
+`HELL_COLUMN id x 28-hex-digits` records containing grayscale top-to-bottom
+pixels. `HELL_END id` closes the ticker page. The GTK decoder renders those
+events in the same image scrollback used by SSTV/WEFAX; it does **not**
+fabricate OCR text, callsigns, or `modem.decode` messages from raw pixels.
+The event stream fits the server's bounded newline transport and works for
+remote subscriptions without shared image files.
 
 multimon-ng output uses bounded JSON records (`multimon.decode`) with a
 `mode` field naming the demodulator and a sanitized `text` field. The
@@ -86,6 +94,7 @@ Test commands (after building the project):
 bash rrserver/tests/test_serial_tunnel.sh
 bash rrclient/tests/test_sercom.sh
 make -C modems test-wefax
+make -C modems test-hell
 make -C modems WITH_SSTV=yes test-sstv
 ```
 
