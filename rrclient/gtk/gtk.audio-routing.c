@@ -807,6 +807,7 @@ static double routing_node_y(const rr_ag_view_node_t *node) {
    return pos ? pos->y : GRAPH_LAYOUT_MARGIN;
 }
 
+#include "gtk.patchbay-flows.inc"
 static double graph_drag_limit_x=100000.,graph_drag_limit_y=100000.;
 static void routing_drag_edge_pan(double cursor_x,double cursor_y) {
    if(!graph_canvas || graph_scale<=0.) { return; }
@@ -3123,6 +3124,8 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
    if (g->node_count > RR_AUDIO_GRAPH_MAX_NODES || g->link_count > RR_AUDIO_GRAPH_MAX_LINKS) {
       return FALSE;
    }
+   /* Flows are background organization, never interactive obstacles. */
+   routing_flows_draw(cr,g);
    rr_gtk_graph_node_t nodes[RR_AUDIO_GRAPH_MAX_NODES] = { {
                                                               0
                                                            } };
@@ -9349,6 +9352,7 @@ static gboolean routing_canvas_add_menu(GdkEventButton *event,double x,double y)
    gtk_menu_item_set_submenu(GTK_MENU_ITEM(add),routing_add_menu_items());
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),add);
    routing_context_append_actions(menu,NULL);
+   routing_flows_append_menu(menu);
    g_signal_connect(menu,"selection-done",
                     G_CALLBACK(routing_canvas_add_menu_done),NULL);
    gtk_widget_show_all(menu);
