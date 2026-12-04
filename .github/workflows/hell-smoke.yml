@@ -5,12 +5,14 @@ on:
     paths:
       - 'modems/hell/**'
       - 'modems/tests/hell_worker.py'
+      - 'tools/generate-modem-testdata.py'
       - 'modems/Makefile'
       - '.github/workflows/hell-smoke.yml'
   pull_request:
     paths:
       - 'modems/hell/**'
       - 'modems/tests/hell_worker.py'
+      - 'tools/generate-modem-testdata.py'
       - 'modems/Makefile'
       - '.github/workflows/hell-smoke.yml'
 jobs:
