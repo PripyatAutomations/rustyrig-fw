@@ -179,7 +179,6 @@ test-mfsk: rrmodem-mfsk
 		-o "$(BUILD_DIR)/tests/mfsk-protocol" tests/mfsk_protocol.c
 	@"$(BUILD_DIR)/tests/mfsk-protocol"
 	@python3 tests/mfsk_worker.py ./rrmodem-mfsk
-	@python3 tests/navtex_worker.py ./rrmodem-navtex
 
 test-hell: rrmodem-hell
 	@python3 tests/hell_worker.py ./rrmodem-hell
