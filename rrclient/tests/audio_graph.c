@@ -381,6 +381,42 @@ int main(void) {
    count=rr_audio_graph_snapshot_walk(utility_view,"missing",true,32,
       (1u<<RR_AG_NORMAL),hops,G_N_ELEMENTS(hops));
    assert(count==0);
+
+   /* One canonical origin collector feeds scripts and decoder image
+    * metadata; it must preserve typed channel masks and report mixes. */
+   rr_ag_origins_t origins={0};
+   assert(rr_audio_graph_snapshot_origins(utility_view,"rx.mix",
+      RR_AG_CHANNEL_STEREO,&origins));
+   assert(origins.status==RR_AG_ORIGIN_AMBIGUOUS);
+   assert(origins.candidate_count==2);
+   assert(origins.visited_nodes==4); /* Numeric control is not PCM. */
+   assert(!origins.unresolved_boundary);
+   assert(rr_audio_graph_snapshot_origins(utility_view,"proc.utility.1",
+      RR_AG_CHANNEL_LEFT,&origins));
+   assert(origins.status==RR_AG_ORIGIN_SINGLE_CANDIDATE);
+   assert(origins.candidate_count==1);
+   assert(!strcmp(utility_view->nodes[origins.nodes[0]].id,"decoder.a"));
+   assert(rr_audio_graph_snapshot_origins(utility_view,"proc.utility.1",
+      RR_AG_CHANNEL_RIGHT,&origins));
+   assert(origins.status==RR_AG_ORIGIN_SINGLE_CANDIDATE);
+   assert(origins.candidate_count==1);
+   assert(!strcmp(utility_view->nodes[origins.nodes[0]].id,"decoder.b"));
+   assert(!rr_audio_graph_snapshot_origins(utility_view,"missing",
+      RR_AG_CHANNEL_STEREO,&origins));
+   assert(!rr_audio_graph_snapshot_origins(utility_view,"rx.mix",0,&origins));
+   /* An orphaned processor is not a genuine PCM source candidate. */
+   rr_audio_graph_snapshot_t *orphan=g_new0(rr_audio_graph_snapshot_t,1);
+   assert(orphan);
+   orphan->node_count=1;
+   g_strlcpy(orphan->nodes[0].id,"processor.orphan",
+      sizeof(orphan->nodes[0].id));
+   orphan->nodes[0].type=RR_AG_PROCESSOR;
+   assert(rr_audio_graph_snapshot_origins(orphan,"processor.orphan",
+      RR_AG_CHANNEL_STEREO,&origins));
+   assert(origins.status==RR_AG_ORIGIN_UNKNOWN);
+   assert(origins.candidate_count==0);
+   assert(origins.unresolved_boundary);
+   g_free(orphan);
    g_free(utility_view);
    rr_audio_graph_free(g);
    puts("audio graph bypass and direct modem TX routing passed");
