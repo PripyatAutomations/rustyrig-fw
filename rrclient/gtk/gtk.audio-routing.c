@@ -11616,6 +11616,7 @@ void gtk_audio_graph_present(void) {
       g_signal_connect(graph_canvas, "button-press-event", G_CALLBACK(routing_graph_clicked), NULL);
       g_signal_connect(graph_canvas, "motion-notify-event", G_CALLBACK(routing_graph_motion), NULL);
       g_signal_connect(graph_canvas, "leave-notify-event",G_CALLBACK(routing_autopan_leave),NULL);
+      g_signal_connect(graph_canvas, "destroy",G_CALLBACK(routing_autopan_canvas_destroy),NULL);
       g_signal_connect(graph_canvas, "button-release-event", G_CALLBACK(routing_graph_released), NULL);
       g_signal_connect(graph_canvas, "draw", G_CALLBACK(routing_graph_draw), NULL);
    }
