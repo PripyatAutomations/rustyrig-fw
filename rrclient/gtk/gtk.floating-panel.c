@@ -1784,7 +1784,7 @@ static gboolean panel_place_initial(RRFloatPanel *p) {
    int min_x, min_y, max_x, max_y;
    panel_bounds(p, panel_width, panel_height, &min_x, &min_y, &max_x, &max_y);
 
-   if (p->initial_centered && (!p->loaded_state || p->modal)) {
+   if (p->initial_centered) {
       int x = CLAMP((overlay_width - panel_width) / 2, min_x, max_x);
       int y = CLAMP((overlay_height - panel_height) / 2, min_y, max_y);
       gtk_widget_set_margin_start(p->frame, x);
@@ -3946,6 +3946,15 @@ void rr_floating_panel_set_initial_centered(RRFloatPanel *p, gboolean centered) 
    p->initial_centered = centered && (!p->loaded_state || p->modal);
    p->initial_positioned = FALSE;
    p->initial_center_pending = p->initial_centered;
+}
+void rr_floating_panel_center_on_next_show(RRFloatPanel *p) {
+   if(!p)return;
+   /* A picker is intentionally centered on each opening. Unlike the usual
+    * initial-placement hint, saved window coordinates do not override it.
+    * Final allocation re-centers after size constraints/reflow. */
+   p->initial_centered=TRUE;
+   p->initial_positioned=FALSE;
+   p->initial_center_pending=TRUE;
 }
 
 /* The baseline is the behavior chosen by the panel implementation
