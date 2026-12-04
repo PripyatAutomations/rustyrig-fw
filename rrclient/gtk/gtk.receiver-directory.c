@@ -97,6 +97,23 @@ static void rr_list_zebra_cell(GtkTreeViewColumn *column, GtkCellRenderer *cell,
       g_free(kind);
       g_free(label_text);
    }
+   /* Direct Favorites leaves have no expander triangle. Reserve its
+    * visual gutter so their type text lines up with folder headings,
+    * rather than looking like a misindented group row. Other trees keep
+    * the default padding; this does not alter parentage or sorting. */
+   if(g_object_get_data(G_OBJECT(column),"rr-favorites-align")) {
+      GtkTreeIter parent;
+      gboolean ungrouped=FALSE;
+      if(gtk_tree_model_iter_parent(model,&parent,iter)) {
+         char *kind=NULL;
+         guint index=G_MAXUINT;
+         gtk_tree_model_get(model,&parent,COL_GROUP,&kind,-1);
+         gtk_tree_model_get(model,iter,COL_INDEX,&index,-1);
+         ungrouped=!g_strcmp0(kind,"1") && index<G_MAXUINT-2;
+         g_free(kind);
+      }
+      g_object_set(cell,"xpad",ungrouped?22:8,NULL);
+   }
    if (path) {
       gtk_tree_path_free(path);
    }
@@ -3361,6 +3378,8 @@ static gboolean directory_finish_show(gpointer unused) {
       /* Text-heavy columns share surplus width as the directory grows. */
       gtk_tree_view_column_set_expand(column, field == COL_LOCATION || field == COL_NAME || field == COL_URL);
       g_object_set_data(G_OBJECT(column), "rr-zebra-view", directory_tree);
+      if(field==COL_TYPE)
+         g_object_set_data(G_OBJECT(column),"rr-favorites-align",GINT_TO_POINTER(1));
       if (field == COL_LOCATION) {
          g_object_set_data(G_OBJECT(column),"rr-country-count",GINT_TO_POINTER(1));
       }
