@@ -9458,6 +9458,29 @@ static group_block_t *group_hit(GPtrArray *list,double x,double y) {
    }
    return NULL;
 }
+/* While editing a Flow, clicks only modify its membership. They never
+ * drag blocks, change routing, or trigger a control/pin gesture. */
+static gboolean routing_flow_member_click(double x,double y) {
+   if(!routing_flow_edit_id[0])return FALSE;
+   routing_flow_t *flow=routing_flow_find(routing_flow_edit_id);
+   if(!flow) {routing_flow_stop_edit(NULL,NULL);return TRUE;}
+   GPtrArray *blocks=group_collect();
+   group_block_t *hit=group_hit(blocks,x,y);
+   if(hit) {
+      gboolean present=FALSE;
+      for(guint i=0;i<flow->members->len;i++) {
+         if(strcmp(g_ptr_array_index(flow->members,i),hit->id))continue;
+         g_ptr_array_remove_index(flow->members,i);
+         present=TRUE;break;
+      }
+      if(!present && flow->members->len<256)
+         g_ptr_array_add(flow->members,g_strdup(hit->id));
+      routing_flows_save();
+      if(graph_canvas)gtk_widget_queue_draw(graph_canvas);
+   }
+   g_ptr_array_unref(blocks);
+   return TRUE; /* absorb empty-space left clicks during editing as well */
+}
 static gboolean group_begin(double x,double y,guint modifiers) {
    GPtrArray *list=group_collect();
    group_block_t *hit=group_hit(list,x,y);
@@ -9637,6 +9660,14 @@ static gboolean group_release(void) {
 static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, gpointer unused) {
    (void)unused;
 
+   if(routing_flow_edit_id[0] && event->button==GDK_BUTTON_PRIMARY) {
+      if(event->type==GDK_BUTTON_PRESS) {
+         double x,y;
+         if(graph_pointer(event->x,event->y,&x,&y))
+            routing_flow_member_click(x,y);
+      }
+      return TRUE; /* disable ordinary dragging/controls until Stop editing */
+   }
    if (routing_marks_press_event(event)) {
       gtk_widget_grab_focus(widget);
 
@@ -9659,7 +9690,8 @@ static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, 
          routing_compact_graph_menu(event,gx,gy) ||
          routing_common_block_menu(event,gx,gy) ||
          routing_wire_context_menu(event,gx,gy) ||
-         routing_serial_wire_menu(event,gx,gy))
+         routing_serial_wire_menu(event,gx,gy) ||
+         routing_flow_context(event,gx,gy))
          return TRUE;
       return routing_canvas_add_menu(event,gx,gy);
    }
