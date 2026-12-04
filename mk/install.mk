@@ -82,7 +82,7 @@ install-dev: install-libs
 install-assets:
 	install -Dm644 config/radio.channels.json "$(DESTDIR)$(PREFIX)/share/rustyrig/channels/radio.channels.json"
 	install -d "$(DESTDIR)$(PREFIX)/share/rustyrig/scripts/client/autoload"
-	install -m644 doc/examples/scripts/soundboard.rrs doc/examples/scripts/callsign-az.rrs doc/examples/scripts/wire-sag.rrs "$(DESTDIR)$(PREFIX)/share/rustyrig/scripts/client/autoload/"
+	install -m644 doc/examples/scripts/soundboard.rrs doc/examples/scripts/callsign-az.rrs doc/examples/scripts/wire-sag.rrs doc/examples/scripts/listener-routing.rrs "$(DESTDIR)$(PREFIX)/share/rustyrig/scripts/client/autoload/"
 	install -d "$(DESTDIR)$(UI_SCRIPT_DIR)"
 	install -m644 doc/examples/scripts/ui/*.rrs doc/examples/scripts/ui/default.theme "$(DESTDIR)$(UI_SCRIPT_DIR)/"
 	install -d "$(DESTDIR)$(CONF_DIR)/scripts/client/ui"
