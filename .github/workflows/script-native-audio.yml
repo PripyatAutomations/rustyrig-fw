@@ -23,6 +23,7 @@ on:
       - 'rrclient/rules.mk'
       - 'rrserver/rules.mk'
       - 'tests/test_script_pcm.c'
+      - 'tests/test_listener_script.c'
       - 'rrserver/audio.routing.c'
       - 'rrserver/audio.routing.h'
       - 'rrserver/media.c'
@@ -113,6 +114,15 @@ jobs:
             -Wl,-rpath,"$PWD/deps/librustyaxe/build/script" \
             $(pkg-config --libs glib-2.0 gio-2.0) -lm -o /tmp/test-script-pcm
           /tmp/test-script-pcm
+          cc -std=gnu2x -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter \
+            -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild \
+            tests/test_listener_script.c \
+            -Ldeps/librustyaxe/build/script -Ldeps/librustyaxe/build \
+            -lrustyscript -lrustyaxe \
+            -Wl,-rpath,"$PWD/deps/librustyaxe/build" \
+            -Wl,-rpath,"$PWD/deps/librustyaxe/build/script" \
+            -lm -o /tmp/test-listener-script
+          /tmp/test-listener-script
       - name: Verify stereo listener autoload script syntax and core utility state
         run: |
           test -f doc/examples/scripts/listener-routing.rrs
