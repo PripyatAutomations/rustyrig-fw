@@ -1,15 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// A Rackbay module definition is cosmetic, never a new audio/PTT route.
-// Edit this via the Scripts Manager; the user's copy overrides the package.
-event script.init {
-    rackbay.module("proc.utility.", "Signal Processor", "silver")
-    rackbay.module("osc.", "Signal Generator", "copper")
-    rackbay.module("modem.", "Radio Modem", "blue")
-    rackbay.module("rx.mix", "RX Mixer", "slate")
-    rackbay.module("hq.mix", "HQ Mixer", "slate")
-}
-
-// A future typed property adapter can use declarations such as:
-// rackbay.control("proc.utility.", "gain", "knob", "Gain", 0, 200)
-// These describe the faceplate only; they do not create a new gain/PPM
-// controller or grant permission to mutate a running audio pipeline.
+// Rackbay definitions now ship one module family per .rrs file.
+// This file remains as a starting point for user-created faceplates.
+// To customize a built-in module, copy its matching .rrs into the
+// user scripts/rackbay directory and change its declarations.
