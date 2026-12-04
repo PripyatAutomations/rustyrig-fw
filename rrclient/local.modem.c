@@ -15,6 +15,7 @@
 #include <rrclient/local.bridge.h>
 #include <rrclient/sdr.local.h>
 #include <rrclient/local.modem.h>
+#include <rrclient/modem.capabilities.h>
 #include "../modems/aprs/kiss.h"
 #include <rrclient/sercom.h>
 #include <rrclient/modem.callsign.h>
@@ -52,7 +53,7 @@ static rr_event_token_t decode_watch_token;
  * must be deliberately approved here; unknown or proprietary modes never
  * acquire a PTT route just because an engine name was registered. */
 static bool modem_tx_engine_allowed(const char *engine) {
-   return engine && (!strcmp(engine,"psk") || !strcmp(engine,"olivia"));
+   return rr_modem_has_cap(engine,RR_MODEM_CAP_TX_AUDIO);
 }
 static bool modem_tx_audio_target(const char *target) {
    return target && (!strcmp(target,"tx.mix") || !strcmp(target,"rig.sink"));
@@ -145,15 +146,8 @@ static void stop_one(unsigned index) {
 }
 
 static const char *worker_path(const char *engine) {
-   const char *exe = !strcmp(engine, "psk") ? "rrmodem-psk" :
-      !strcmp(engine, "olivia") ? "rrmodem-olivia" :
-      !strcmp(engine, "sstv") ? "rrmodem-sstv" :
-      !strcmp(engine, "wefax") ? "rrmodem-wefax" :
-      !strcmp(engine, "hell") ? "rrmodem-hell" :
-      !strcmp(engine, "aprs") ? "rrmodem-aprs" :
-      !strcmp(engine, "multimon") ? "rrmodem-multimon" :
-      !strcmp(engine, "rtty") ? "rrmodem-rtty" :
-      !strcmp(engine, "ft8") ? "rrmodem-ft8" : NULL;
+   const rr_modem_descriptor_t *desc=rr_modem_descriptor_find(engine);
+   const char *exe=desc?desc->executable:NULL;
    if(!exe)return NULL;
    static char candidate[256];
    snprintf(candidate, sizeof(candidate), "/usr/libexec/rustyrig/modems/%s", exe);
@@ -181,10 +175,7 @@ static const char *worker_path(const char *engine) {
 /* Query worker availability before attempting to create a routing block.
  * SSTV is intentionally not bundled by default (external decoder license). */
 bool rr_local_modem_worker_available(const char *engine) {
-   if(!engine || (strcmp(engine,"psk") && strcmp(engine,"olivia") &&
-      strcmp(engine,"ft8") && strcmp(engine,"sstv") &&
-      strcmp(engine,"wefax") && strcmp(engine,"hell") &&
-      strcmp(engine,"aprs") && strcmp(engine,"multimon") && strcmp(engine,"rtty")))return false;
+   if(!rr_modem_has_cap(engine,RR_MODEM_CAP_RX))return false;
    if(!strcmp(engine,"multimon")) {
       gchar *upstream=g_find_program_in_path("multimon-ng");
       if(!upstream)return false;
@@ -429,8 +420,7 @@ static void decoded_watch_received(const rr_event_message_t *message,void *unuse
    if(!message || !message->payload ||
       message->length!=sizeof(rr_local_modem_decode_t)) return;
    const rr_local_modem_decode_t *item=message->payload;
-   if(!strcmp(item->engine,"sstv") || !strcmp(item->engine,"wefax") ||
-      !strcmp(item->engine,"hell")) return;
+   if(rr_modem_has_cap(item->engine,RR_MODEM_CAP_RASTER))return;
    publish_decode_event(item);
    /* Do not mistake pager/alert/tone payloads for amateur callsign spots. */
    if(strcmp(item->engine,"multimon"))notify_decode_callsigns(item);
@@ -811,10 +801,7 @@ static bool start_one(const rr_local_modem_request_t *req) {
    }
    const char *engine = req->engine;
 
-   if (strcmp(engine, "psk") && strcmp(engine, "olivia") &&
-       strcmp(engine, "ft8") && strcmp(engine, "sstv") &&
-       strcmp(engine, "wefax") && strcmp(engine, "hell") &&
-        strcmp(engine, "aprs") && strcmp(engine, "multimon") && strcmp(engine, "rtty")) {
+   if (!rr_modem_has_cap(engine,RR_MODEM_CAP_RX)) {
       g_strlcpy(last_status, "Unknown decoder engine", sizeof(last_status));
 
       return false;
@@ -965,8 +952,7 @@ static bool start_one(const rr_local_modem_request_t *req) {
       sizeof(d->option));
    d->value = !req->value && !strcmp(engine,"rtty")?2125:
       !req->value && !strcmp(engine,"hell")?980:req->value;
-   d->input_rate_hz=(!strcmp(engine,"multimon") || !strcmp(engine,"rtty") ||
-      !strcmp(engine,"hell")) &&
+   d->input_rate_hz=rr_modem_has_cap(engine,RR_MODEM_CAP_NATIVE_PCM) &&
       audio_modem_capture_source_rate(req->source)?
       audio_modem_capture_source_rate(req->source):16000;
    d->text_len = 0;
@@ -1187,8 +1173,8 @@ static void request_received(const rr_event_message_t *message, void *unused) {
          decoder_t *d=&decoders[req->slot-1];
          unsigned rate=audio_modem_capture_source_rate(req->source);
          if(!rate)rate=16000;
-         if(d->active && (!strcmp(d->engine,"multimon") ||
-            !strcmp(d->engine,"rtty") || !strcmp(d->engine,"hell")) &&
+         if(d->active &&
+            rr_modem_has_cap(d->engine,RR_MODEM_CAP_NATIVE_PCM) &&
             d->input_rate_hz!=rate) {
             /* Only an RX-only modem restarts on a true source clock change.
              * Other existing workers retain their established 16k ABI. */
