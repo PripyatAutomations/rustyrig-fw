@@ -715,7 +715,7 @@ void gtk_scripts_debug_open(void) {
    rr_floating_panel_default_dock(debug_panel,3 /* RR_DOCK_BOTTOM */);
    rr_floating_panel_set_resizable(debug_panel,TRUE);
    rr_floating_panel_set_close_callback(debug_panel,debug_close,NULL);
-   rr_floating_panel_set_default_dimensions(debug_panel,900,360);
+   rr_floating_panel_set_default_dimensions(debug_panel,900,260);
    GtkWidget *body=rr_floating_panel_body(debug_panel);
    GtkWidget *toolbar=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,5);
    gtk_box_pack_start(GTK_BOX(body),toolbar,FALSE,FALSE,3);
@@ -758,31 +758,34 @@ void gtk_scripts_debug_open(void) {
    GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
       GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
-   gtk_widget_set_size_request(scroll,480,220);
+   gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(scroll),36);
+   gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(scroll),FALSE);
    gtk_container_add(GTK_CONTAINER(scroll),debug_table);
-   gtk_box_pack_start(GTK_BOX(body),scroll,TRUE,TRUE,2);
-   GtkWidget *caption=gtk_label_new("RustyScript snippet  ·  Ctrl+Enter to evaluate");
-   gtk_label_set_xalign(GTK_LABEL(caption),0);
-   gtk_box_pack_start(GTK_BOX(body),caption,FALSE,FALSE,2);
+   /* Let the dock allocation determine the height, not the contents. */
+   GtkWidget *split=gtk_paned_new(GTK_ORIENTATION_VERTICAL);
+   gtk_box_pack_start(GTK_BOX(body),split,TRUE,TRUE,0);
+   gtk_paned_pack1(GTK_PANED(split),scroll,TRUE,FALSE);
    GtkWidget *editor_scroll=gtk_scrolled_window_new(NULL,NULL);
    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(editor_scroll),
       GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
-   gtk_widget_set_size_request(editor_scroll,-1,105);
+   gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(editor_scroll),24);
+   gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(editor_scroll),FALSE);
    debug_input=gtk_text_view_new();
    gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(debug_input),GTK_WRAP_NONE);
    gtk_text_view_set_monospace(GTK_TEXT_VIEW(debug_input),TRUE);
    gtk_text_buffer_set_text(gtk_text_view_get_buffer(GTK_TEXT_VIEW(debug_input)),
       "debug.scripts()", -1);
    gtk_container_add(GTK_CONTAINER(editor_scroll),debug_input);
-   gtk_box_pack_start(GTK_BOX(body),editor_scroll,FALSE,TRUE,2);
    GtkWidget *controls=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,5);
-   GtkWidget *hint=gtk_label_new("state.use(\"station\") joins shared state; debug.state(\"script.rrs\", \"key\") inspects loaded scripts");
-   gtk_label_set_line_wrap(GTK_LABEL(hint),TRUE);
-   gtk_label_set_xalign(GTK_LABEL(hint),0);
-   gtk_box_pack_start(GTK_BOX(controls),hint,TRUE,TRUE,2);
+   gtk_widget_set_tooltip_text(editor_scroll,
+      "RustyScript snippet · Ctrl+Enter to evaluate\n"
+      "state.use(\"station\") joins shared state; debug.state(\"script.rrs\", \"key\") inspects loaded scripts");
+   gtk_box_pack_start(GTK_BOX(controls),editor_scroll,TRUE,TRUE,0);
    GtkWidget *evaluate=gtk_button_new_with_label("Evaluate");
+   gtk_widget_set_tooltip_text(evaluate,"Evaluate RustyScript snippet (Ctrl+Enter)");
+   gtk_widget_set_valign(evaluate,GTK_ALIGN_END);
    gtk_box_pack_end(GTK_BOX(controls),evaluate,FALSE,FALSE,2);
-   gtk_box_pack_start(GTK_BOX(body),controls,FALSE,FALSE,2);
+   gtk_paned_pack2(GTK_PANED(split),controls,FALSE,FALSE);
    g_signal_connect(evaluate,"clicked",G_CALLBACK(debug_evaluate),NULL);
    g_signal_connect(debug_input,"key-press-event",G_CALLBACK(debug_input_key),NULL);
    g_signal_connect(debug_table,"row-activated",G_CALLBACK(debug_row_activated),NULL);
