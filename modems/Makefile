@@ -166,10 +166,6 @@ test-sstv: rrmodem-sstv
 test-ft8: rrmodem-ft8
 	@echo "FT8 worker built successfully"
 
-$(BUILD_DIR)/tests/psk-%: $(PSK_SRC)/tests/test_%.c $(PSK_LIBRARY)
-	@mkdir -p "$(@D)"
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -I"$(PSK_SRC)/include" $(LDFLAGS) -o "$@" "$<" "$(PSK_LIBRARY)" $(LDLIBS)
-
 test: all
 	@python3 tests/wefax_lines.py ./rrmodem-wefax
 	@python3 tests/aprs_worker.py ./rrmodem-aprs
