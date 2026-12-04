@@ -236,9 +236,11 @@ static void directory_accordion(GtkTreeView *tree,GtkTreeIter *iter,
    if(directory_restoring_expansion)return;
    GtkTreeModel *model=gtk_tree_view_get_model(tree);
    char *kind=NULL;
-   gtk_tree_model_get(model,iter,COL_GROUP,&kind,-1);
-   gboolean geographic=kind && (!strcmp(kind,"3") ||
-      !strcmp(kind,"4") || !strcmp(kind,"6"));
+   guint row_index=G_MAXUINT;
+   gtk_tree_model_get(model,iter,COL_GROUP,&kind,COL_INDEX,&row_index,-1);
+   gboolean geographic=row_index==G_MAXUINT && kind &&
+      (!strcmp(kind,"3") || !strcmp(kind,"4") ||
+       !strcmp(kind,"5") || !strcmp(kind,"6"));
    g_free(kind);
    if(!geographic)return;
    GtkTreePath *parent=gtk_tree_path_copy(path);
@@ -251,10 +253,12 @@ static void directory_accordion(GtkTreeView *tree,GtkTreeIter *iter,
    for(;valid;valid=gtk_tree_model_iter_next(model,&sibling)) {
       GtkTreePath *other=gtk_tree_model_get_path(model,&sibling);
       char *other_kind=NULL;
-      gtk_tree_model_get(model,&sibling,COL_GROUP,&other_kind,-1);
-      gboolean sibling_geographic=other_kind &&
+      guint other_index=G_MAXUINT;
+      gtk_tree_model_get(model,&sibling,COL_GROUP,&other_kind,
+         COL_INDEX,&other_index,-1);
+      gboolean sibling_geographic=other_index==G_MAXUINT && other_kind &&
          (!strcmp(other_kind,"3") || !strcmp(other_kind,"4") ||
-          !strcmp(other_kind,"6"));
+          !strcmp(other_kind,"5") || !strcmp(other_kind,"6"));
       if(sibling_geographic && gtk_tree_path_compare(path,other)!=0 &&
          gtk_tree_view_row_expanded(tree,other))
          gtk_tree_view_collapse_row(tree,other);
@@ -1479,6 +1483,9 @@ static void populate(void) {
    GtkTreeIter previous;
    gboolean had_groups=gtk_tree_model_get_iter_first(previous_model,&previous);
    directory_expansion_walk(previous_model,NULL,NULL,expanded,FALSE);
+   /* Mutating GtkTreeStore implicitly collapses rows. That is not an
+    * operator collapse and must not change Connected expansion prefs. */
+   directory_restoring_expansion=TRUE;
    /* GtkTreeModelSort atop GtkTreeModelFilter cannot safely be switched to UNSORTED during a live rebuild: GTK can assert in fill_sort_data() while
     * selection/filter callbacks are running. Keep sort columns stable. */
    gtk_tree_store_clear(directory_store);
@@ -1650,7 +1657,6 @@ static void populate(void) {
       strcmp(connected_preference,"0")!=0:
       !had_groups;
    g_free(connected_preference);
-   directory_restoring_expansion=TRUE;
    /* Replay every saved geographic depth; Connected is special because its
     * state is persisted independently, including across restarts. */
    directory_expansion_walk(view,NULL,NULL,expanded,TRUE);
