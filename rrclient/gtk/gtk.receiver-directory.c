@@ -718,7 +718,7 @@ static const char *directory_continent(const char *country) {
  * metadata. A Maidenhead locator describes an AREA, not a GPS fix. Only
  * assign a country if its Natural Earth polygon encloses the entire grid
  * rectangle; border/coastal grids remain unclassified. The installed
- * optional map package supplies country polygons, not state boundaries. */
+ * optional map package supplies country polygons and may supply admin1. */
 static sqlite3 *directory_geo_db;
 static sqlite3_stmt *directory_geo_query;
 static sqlite3 *directory_admin1_db;
@@ -764,6 +764,8 @@ static void directory_admin1_init(void) {
    }
    g_free(user_dir);
 }
+/* Maidenhead locator gives an area: the center point is a best-effort
+ * subdivision estimate, unlike exact full-cell containment. */
 static gboolean directory_admin1_country_matches(const char *catalog,
    const char *polygon) {
    if(!catalog || !polygon)return FALSE;
