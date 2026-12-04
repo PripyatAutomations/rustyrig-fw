@@ -3,7 +3,7 @@ ui.add(dict {kind="panel";id="directory";label="SDR Directory";});
 ui.add(dict {kind="entry";id="search";parent="directory";label="Search (Enter to filter)";max_length=127;action="filter";});
 ui.add(dict {kind="row";id="filters";parent="directory";layout="flow";});
 ui.add(dict {kind="button";id="sources";parent="filters";label="Directories...";action="sources";});
-ui.add(dict {kind="checkbox";id="available";parent="filters";label="Available";action="filter";});
+ui.add(dict {kind="checkbox";id="available";parent="filters";label="Show unavailable";action="filter";});
 ui.add(dict {kind="checkbox";id="connected";parent="filters";label="Connected";action="filter";});
 ui.add(dict {kind="checkbox";id="favorites";parent="filters";label="Favorites";action="filter";});
 ui.add(dict {kind="checkbox";id="proxy";parent="filters";label="Proxy bridge";action="filter";});
