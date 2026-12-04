@@ -2,6 +2,7 @@
 #ifndef RR_SERVER_MODEM_RATE_H
 #define RR_SERVER_MODEM_RATE_H
 #include <string.h>
+#include <stdbool.h>
 
 /* The last worker argument declares genuine capture PCM clock, not an
  * upsampled 16k stream. Keep this pure so parser validation can run without
@@ -35,6 +36,31 @@ static inline unsigned rr_modem_hq_rate_from_command(const char *command) {
       if(!rate || rate==mode_end+1)return 0;
       for(const char *p=mode_end+1;p<rate;p++)
          if(*p<'0' || *p>'9')return 0;
+      cmd=rate+1;
+   } else if((cmd=strstr(command,"rrmodem-ifkp ")) ||
+             (cmd=strstr(command,"rrmodem-fsq "))) {
+      if(cmd!=command && cmd[-1]!='/' && cmd[-1]!=' ')return 0;
+      const bool fsq=!strncmp(cmd,"rrmodem-fsq ",12);
+      cmd+=fsq?12:13;
+      const char *end=strchr(cmd,' ');
+      if(!end || end==cmd)return 0;
+      size_t len=(size_t)(end-cmd);
+      static const char *const ifkp[]={"IFKP05","IFKP1","IFKP2"};
+      static const char *const fsq_modes[]={"FSQ15","FSQ2","FSQ3","FSQ45","FSQ6"};
+      bool valid=false;
+      if(fsq) {
+         for(size_t i=0;i<sizeof(fsq_modes)/sizeof(fsq_modes[0]);i++)
+            if(strlen(fsq_modes[i])==len &&
+               !strncmp(cmd,fsq_modes[i],len))valid=true;
+      } else {
+         for(size_t i=0;i<sizeof(ifkp)/sizeof(ifkp[0]);i++)
+            if(strlen(ifkp[i])==len && !strncmp(cmd,ifkp[i],len))valid=true;
+      }
+      if(!valid)return 0;
+      const char *rate=strchr(end+1,' ');
+      if(!rate || rate==end+1)return 0;
+      for(const char *p=end+1;p<rate;p++)
+         if(*p<'0'||*p>'9')return 0;
       cmd=rate+1;
    } else if((cmd=strstr(command,"rrmodem-contestia "))) {
       if(cmd!=command && cmd[-1]!='/' && cmd[-1]!=' ')return 0;
