@@ -41,6 +41,15 @@ char *rrserver_audio_routing_snapshot(void);
 /* Copy the complete authoritative physical graph under its revision lock.
  * Caller supplies heap storage; no GTK or fwdsp dependency. */
 bool rrserver_audio_routing_sink_snapshot(rr_audio_route_document_t *out);
+/* Read-only, bounded PCM topology for one physical rig's current server
+ * routing policy (including inherited defaults). The caller validates the
+ * rig UUID against the registry; this function never grants rig/room access.
+ * Both result and origin query use caller-owned value snapshots. */
+bool rrserver_audio_routing_graph_snapshot_rig(
+   const char *rig_uuid,rr_audio_graph_snapshot_t *out);
+bool rrserver_audio_routing_graph_origins_rig(
+   const char *rig_uuid,const char *endpoint,unsigned channel_mask,
+   rr_ag_origins_t *out);
 /* Explicit, administrator-saved auxiliary source connections only. A script
  * does not inherit generic modem/rig defaults or obtain PTT privileges. */
 typedef void (*rrserver_script_pcm_route_visit_fn)(const char *rig_uuid,void *user);
