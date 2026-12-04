@@ -22,6 +22,6 @@ cc -std=c11 -Wall -Wextra -Werror -pedantic -Iinc -o "$tmp/check" "$tmp/check.c"
 "$tmp/check"
 grep -Fq 'Package: rustyrig-dev' debian/control
 grep -Fq 'debian/rustyrig-dev/usr/include/rustyrig/modem-worker.h' debian/rules
-grep -Fq 'debian/rustyrig-dev$(LIBDIR)/pkgconfig/rustyrig-worker.pc' debian/rules
+grep -Fq 'debian/rustyrig-dev/usr/share/pkgconfig/rustyrig-worker.pc' debian/rules
 grep -Fq 'Version: 1.0.0' packaging/rustyrig-worker.pc
 echo 'PASS: public GPLv2 RustyRig worker header and Debian SDK manifest'
