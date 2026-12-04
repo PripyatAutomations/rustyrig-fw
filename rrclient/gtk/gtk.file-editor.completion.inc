@@ -103,6 +103,8 @@ static void editor_completion_show(EditorContext *ctx,gboolean explicit) {
       ctx->completion_list=gtk_list_box_new();
       gtk_list_box_set_selection_mode(GTK_LIST_BOX(ctx->completion_list),
          GTK_SELECTION_SINGLE);
+      gtk_list_box_set_activate_on_single_click(GTK_LIST_BOX(ctx->completion_list),
+         TRUE);
       gtk_container_add(GTK_CONTAINER(scroll),ctx->completion_list);
       gtk_container_add(GTK_CONTAINER(ctx->completion_popover),scroll);
       g_signal_connect(ctx->completion_list,"row-activated",
