@@ -47,6 +47,7 @@
 #include <rrclient/gtk/gtk.mode-box.h>
 #include <rrclient/userlist.h>
 #include <rrclient/irc.whois.h>
+#include <rrclient/irc.audio.session.h>
 
 extern dict *cfg;               // main.c
 extern time_t now;              // main.c
@@ -3036,10 +3037,88 @@ static void status_volume_clicked(GtkButton *button, gpointer unused) {
    gtk_volume_toggle_at(GTK_WIDGET(button));
 }
 
+/* Coalesce a two-direction DCC voice offer into one incoming-call prompt.
+ * It arrives on the GTK event domain; never handle it in the socket thread. */
+typedef struct {
+   char *nick,*profile;
+} GtkVoiceOffer;
+static GHashTable *voice_pending;
+static void voice_offer_free(gpointer data) {
+   GtkVoiceOffer *o=data;
+   if(!o)return;
+   g_free(o->nick);g_free(o->profile);g_free(o);
+}
+static void voice_accept_core(void *data) {
+   parse_chat_input_real((const char *)data);
+}
+static gboolean voice_prompt_idle(gpointer user) {
+   (void)user;
+   if(!voice_pending)return G_SOURCE_REMOVE;
+   GHashTableIter it;gpointer key,value;
+   GPtrArray *pending=g_ptr_array_new_with_free_func(voice_offer_free);
+   g_hash_table_iter_init(&it,voice_pending);
+   while(g_hash_table_iter_next(&it,&key,&value)) {
+      GtkVoiceOffer *o=value;
+      GtkVoiceOffer *copy=g_new0(GtkVoiceOffer,1);
+      copy->nick=g_strdup(o->nick);copy->profile=g_strdup(o->profile);
+      g_ptr_array_add(pending,copy);
+   }
+   g_hash_table_remove_all(voice_pending);
+   for(guint i=0;i<pending->len;i++) {
+      GtkVoiceOffer *o=g_ptr_array_index(pending,i);
+      GtkWidget *dialog=gtk_message_dialog_new(NULL,
+         GTK_DIALOG_MODAL,GTK_MESSAGE_QUESTION,GTK_BUTTONS_NONE,
+         "%s wants to start a voice call",o->nick);
+      gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
+         "Server: %s\\nAccepting enables two-way microphone audio. "
+         "You can hang up from the user's context menu.",o->profile);
+      gtk_dialog_add_buttons(GTK_DIALOG(dialog),"_Decline",
+         GTK_RESPONSE_REJECT,"_Accept",GTK_RESPONSE_ACCEPT,NULL);
+      gtk_window_set_title(GTK_WINDOW(dialog),"Incoming voice call");
+      gtk_widget_show_all(dialog);
+      gint choice=gtk_dialog_run(GTK_DIALOG(dialog));
+      gtk_widget_destroy(dialog);
+      if(choice==GTK_RESPONSE_ACCEPT) {
+         rrconn_t *conn=rrclient_connection_find(o->profile);
+         if(conn && conn->authenticated && !conn->is_ws) {
+            char *cmd=g_strdup_printf("/dcc audio accept %s",o->nick);
+            rrclient_input_dispatch(conn,NULL,voice_accept_core,cmd);
+            g_free(cmd);
+         }
+      }
+   }
+   g_ptr_array_unref(pending);
+   return G_SOURCE_REMOVE;
+}
+static guint voice_prompt_source;
+static void voice_offer_gtk(const char *event,const char *data,
+                             rrconn_t *conn,void *user) {
+   (void)event;(void)user;
+   dict *message=data?json2dict(data):NULL;
+   if(!message)return;
+   const char *nick=dict_get(message,"dcc.nick","");
+   const char *profile=conn?rrclient_connection_name(conn):NULL;
+   if(*nick && profile && *profile && strlen(nick)<=NICKLEN) {
+      if(!voice_pending)
+         voice_pending=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,
+            voice_offer_free);
+      char *id=g_strdup_printf("%s:%s",profile,nick);
+      if(!g_hash_table_contains(voice_pending,id)) {
+         GtkVoiceOffer *o=g_new0(GtkVoiceOffer,1);
+         o->nick=g_strdup(nick);
+         o->profile=g_strdup(profile);
+         g_hash_table_insert(voice_pending,id,o);
+      } else g_free(id);
+      if(!voice_prompt_source)
+         voice_prompt_source=g_timeout_add(200,voice_prompt_idle,NULL);
+   }
+   dict_free(message);
+}
 bool chat_init(void) {
    typing_shutting_down = FALSE;
    extern bool rr_module_token_add(rr_event_token_t token);
    rr_module_token_add(event_on_domain_token("client.server.selected", gtk_chat_server_selected, NULL, "gtk"));
+   rr_module_token_add(event_on_domain_token(IRC_AUDIO_OFFER_EVENT, voice_offer_gtk, NULL, "gtk"));
    rr_module_token_add(event_on_domain_token("client.vfo.changed", room_vfo_selection_event, NULL, "gtk"));
    rr_module_token_add(event_on_domain_token("client.local-bridge.vfo", room_rf_source_changed, NULL, "gtk"));
    /* Capabilities may arrive after the VFO goes online; do not wait for another room/VFO switch before displaying the RF spectrum panel. */
