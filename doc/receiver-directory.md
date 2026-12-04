@@ -265,10 +265,18 @@ they do not authorize clients to submit unchecked endpoints to rrserver.
 
 ## GTK browser grouping
 
-Receiver Directory uses an expandable hierarchy: **Connected SDRs**
-(when any are actually online), **Favorites** (when any match the filters),
-then **Cluster SDRs** (only when discovered hardware is present), followed
-by alphabetical **Continents → Countries → Receivers**. The special groups
+Receiver Directory uses a fixed top-level hierarchy: **Connected SDRs**,
+**Favorites**, **Local SDRs** (when the host discovers any RTL-SDR devices),
+**Cluster SDRs** (when authenticated server inventory lists SDR hardware),
+then alphabetical **Continents → Countries → Receivers**. Local SDRs uses
+`rrsdr --list` for non-claiming discovery; selecting a device opens the
+existing local SDR dialog, which defers to an authenticated local rrserver.
+Cluster SDRs includes the directly connected rrserver (even if the connection
+profile is called `localhost`) as well as linked nodes. Its visible label
+uses the owning site's advertised name; the profile is retained for routing
+slice requests. Opening the directory requests missing resource inventory
+through the existing asynchronous Explorer resource pipeline, without
+opening Explorer or refreshing public SDR provider feeds. The special groups
 open on first display while geographic groups start collapsed. Unknown or
 unrecognized published country names are grouped under **Unknown**; the
 continent lookup is entirely offline and never contacts a mapping service.
