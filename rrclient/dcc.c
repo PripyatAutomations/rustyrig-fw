@@ -140,7 +140,7 @@ static void voice_frame(const char *event,const void *data,size_t len,
       f.hdr.subsystem!=RR_BINFRAME_SUBSYS_AUDIO ||
       f.hdr.rig!=RR_BINFRAME_RIG_NA ||
       f.hdr.vfo!=RR_BINFRAME_VFO_NA ||
-      memcmp(f.hdr.codec,"s16l",4) ||
+      memcmp(f.hdr.codec,"v0s1",4) ||
       f.len==0 || f.len>640 || (f.len&1u) ||
       len!=RR_BINFRAME_HDR_LEN+f.len)return;
    for(unsigned i=0;i<VOICE_CLIENT_MAX;i++) {
@@ -177,7 +177,7 @@ static void voice_pcm_core(const rr_event_message_t *message,void *unused) {
          !call->control->authenticated || !call->tx_stream)continue;
       uint8_t *packet=NULL;
       int size=rr_binframe_frame(&packet,RR_BINFRAME_SUBSYS_AUDIO,
-         "s16l",RR_BINFRAME_DIR_TX,RR_BINFRAME_VFO_NA,
+         "v0s1",RR_BINFRAME_DIR_TX,RR_BINFRAME_VFO_NA,
          RR_BINFRAME_RIG_NA,(uint8_t)call->tx_stream,
          call->sequence++,mono_us(),pcm->samples,pcm->length);
       if(size>0 && packet)
