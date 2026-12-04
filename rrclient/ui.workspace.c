@@ -1735,9 +1735,9 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
          audio_request_effect_block(&req);
       }else if(!strcmp(kind,"modem")&&!*patch_edit_id){
          const char *engine=rrui_form_value(f,"modem_engine");
-         if(!engine||(strcmp(engine,"psk")&&strcmp(engine,"olivia")&&strcmp(engine,"ft8")&&strcmp(engine,"sstv")&&strcmp(engine,"wefax")&&strcmp(engine,"aprs"))||
+         if(!engine||(strcmp(engine,"psk")&&strcmp(engine,"olivia")&&strcmp(engine,"ft8")&&strcmp(engine,"sstv")&&strcmp(engine,"wefax")&&strcmp(engine,"aprs")&&strcmp(engine,"multimon"))||
             (source&&strlen(source)>=64)||(option&&strlen(option)>=24)){
-            view_notice(f,"Modem engine: psk, olivia, ft8, sstv, wefax or aprs.");
+            view_notice(f,"Modem engine: psk, olivia, ft8, sstv, wefax, aprs or multimon.");
             return;
          }
          if(!rr_local_modem_worker_available(engine)) {
@@ -1747,7 +1747,7 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
             return;
          }
          bool psk=!strcmp(engine,"psk"),rx_only=!strcmp(engine,"ft8")||
-            !strcmp(engine,"sstv")||!strcmp(engine,"wefax")||!strcmp(engine,"aprs");
+            !strcmp(engine,"sstv")||!strcmp(engine,"wefax")||!strcmp(engine,"aprs")||!strcmp(engine,"multimon");
          if(!rx_only&&(!patch_number(f,"value",100,3500,&value)||value!=(unsigned)value)){
             view_notice(f,"Enter carrier Hz (PSK) or bandwidth (Olivia).");
             return;
@@ -1756,7 +1756,8 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
          g_strlcpy(req.engine,engine,sizeof(req.engine));
          g_strlcpy(req.source,source?source:"",sizeof(req.source));
          g_strlcpy(req.option,option&&*option?option:psk?"BPSK31":
-            !strcmp(engine,"wefax")?"576":!strcmp(engine,"aprs")?"1200":rx_only?"":"8",sizeof(req.option));
+            !strcmp(engine,"wefax")?"576":!strcmp(engine,"aprs")?"1200":
+            !strcmp(engine,"multimon")?"DTMF":rx_only?"":"8",sizeof(req.option));
          if(!strcmp(engine,"wefax"))req.value=120;
          rr_local_modem_request(&req);
       }else{
@@ -1819,7 +1820,7 @@ static void patch_editor_open(bool add){
    for(unsigned i=0;i<G_N_ELEMENTS(gates);i++) {
       rrui_form_list_append(patch_editor,"gate_kind",gates[i],gates[i]);
    }
-   const char *engines[]={"psk","olivia","ft8","sstv","wefax","aprs"};
+   const char *engines[]={"psk","olivia","ft8","sstv","wefax","aprs","multimon"};
    const char *first_engine=NULL;
    for(unsigned i=0;i<G_N_ELEMENTS(engines);i++) {
       if(!rr_local_modem_worker_available(engines[i]))continue;
@@ -2768,9 +2769,9 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
       if (e->running) { view_notice(f,"Stop the existing modem before replacing it.");return; }
       const char *engine=rrui_form_value(f,"engine"),*source=rrui_form_value(f,"source");
       const char *option=rrui_form_value(f,"option"),*value=rrui_form_value(f,"value");
-      if (!engine || (strcmp(engine,"psk") && strcmp(engine,"olivia") && strcmp(engine,"ft8") && strcmp(engine,"sstv") && strcmp(engine,"wefax")&&strcmp(engine,"aprs")) ||
+      if (!engine || (strcmp(engine,"psk") && strcmp(engine,"olivia") && strcmp(engine,"ft8") && strcmp(engine,"sstv") && strcmp(engine,"wefax")&&strcmp(engine,"aprs")&&strcmp(engine,"multimon")) ||
           !source || strlen(source)>=sizeof(req.source) || !option || strlen(option)>=sizeof(req.option)) {
-         view_notice(f,"Engine: psk, olivia, ft8, sstv, wefax or aprs. Check source and mode.");return;
+         view_notice(f,"Engine: psk, olivia, ft8, sstv, wefax, aprs or multimon. Check source/mode.");return;
       }
       char *end=NULL;unsigned long hz=value?strtoul(value,&end,10):0;
       if (!strcmp(engine,"wefax")) {
@@ -2792,6 +2793,7 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
             view_notice(f,"9600 baud requires a genuine 44.1/48 kHz modem RX source.");return;
          }
       } else if (strcmp(engine,"ft8") && strcmp(engine,"sstv") &&
+                 strcmp(engine,"multimon") &&
                  (!value || !*value || *end || hz<100 || hz>3500)) {
          view_notice(f,"Carrier or bandwidth must be 100..3500 Hz.");return;
       }
@@ -2801,7 +2803,7 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
             "Decoder worker unavailable; build/install the selected modem first.");
          return;
       }
-      req.action=RR_LOCAL_MODEM_START;req.value=(!strcmp(engine,"ft8") || !strcmp(engine,"sstv") || !strcmp(engine,"aprs"))?0:(unsigned)hz;
+      req.action=RR_LOCAL_MODEM_START;req.value=(!strcmp(engine,"ft8") || !strcmp(engine,"sstv") || !strcmp(engine,"aprs") || !strcmp(engine,"multimon"))?0:(unsigned)hz;
       g_strlcpy(req.engine,engine,sizeof(req.engine));g_strlcpy(req.source,source,sizeof(req.source));
       g_strlcpy(req.option,option,sizeof(req.option));
       req.tx_enabled=false;
@@ -2813,7 +2815,8 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
       req.action=RR_LOCAL_MODEM_ROUTE;g_strlcpy(req.source,source,sizeof(req.source));
    } else if (!strcmp(action,"tx")) {
       if (!e->running || !strcmp(e->engine,"ft8") ||
-          !strcmp(e->engine,"sstv") || !strcmp(e->engine,"wefax") || !strcmp(e->engine,"aprs")) { rrui_form_set_checked(f,"tx",false);view_notice(f,"This modem has no TX encoder.");return; }
+          !strcmp(e->engine,"sstv") || !strcmp(e->engine,"wefax") ||
+          !strcmp(e->engine,"aprs") || !strcmp(e->engine,"multimon")) { rrui_form_set_checked(f,"tx",false);view_notice(f,"This modem has no TX encoder.");return; }
       req.action=RR_LOCAL_MODEM_SET_TX_ENABLED;req.tx_enabled=rrui_form_checked(f,"tx");
    } else if (!strcmp(action,"send")) {
       const char *text=rrui_form_value(f,"text");
