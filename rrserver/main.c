@@ -1153,6 +1153,7 @@ int main(int argc, char **argv) {
          break;
       }
 
+      if(g_str_has_prefix(module,"librustyaxe-"))continue;
       // Backend code remains mapped until its workers and instances are gone.
       if (!strcmp(module, "rrserver-hamlib") || !strcmp(module, "rrserver-hamlib.so")) {
          continue;
@@ -1199,6 +1200,11 @@ int main(int argc, char **argv) {
    if (rr_find_loaded_module("rrserver-hamlib")) {
       rr_unload_module("rrserver-hamlib");
    }
+   /* Audio modules may have been discovered without a config stanza. */
+   if(rr_find_loaded_module("librustyaxe-pulse"))
+      rr_unload_module("librustyaxe-pulse");
+   if(rr_find_loaded_module("librustyaxe-alsa"))
+      rr_unload_module("librustyaxe-alsa");
    host_cleanup();
 
    rrserver_receiver_spyserver_shutdown();
