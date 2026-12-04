@@ -1024,7 +1024,7 @@ static void selection_changed(GtkTreeSelection *selection, gpointer unused) {
       gtk_button_set_label(GTK_BUTTON(favorite_button), r && r->favorite ? "Remove from favorites" : "Add to favorites");
    }
    gtk_widget_set_sensitive(url_button, r != NULL);
-   gboolean cluster=FALSE;
+   gboolean cluster=FALSE, local_device=FALSE;
    if(!r && directory_tree) {
       GtkTreeIter selected;
       GtkTreeModel *selected_model=NULL;
@@ -1032,6 +1032,7 @@ static void selection_changed(GtkTreeSelection *selection, gpointer unused) {
          guint kind_index=G_MAXUINT;
          gtk_tree_model_get(selected_model,&selected,COL_INDEX,&kind_index,-1);
          cluster=kind_index==G_MAXUINT-1;
+         local_device=kind_index==G_MAXUINT-2;
       }
    }
    gboolean cluster_joined=FALSE;
@@ -1049,11 +1050,12 @@ static void selection_changed(GtkTreeSelection *selection, gpointer unused) {
    bool pending = r && directory_disconnecting(r->url);
    bool connecting = r && !pending && rrclient_local_bridge_ui_connecting(r->url);
    bool connected = r && !pending && (directory_connected_local(r->url) || directory_connected_remote(r->url));
-   gtk_button_set_label(GTK_BUTTON(connect_button), cluster ?
+   gtk_button_set_label(GTK_BUTTON(connect_button),
+      local_device?"Configure Local SDR…":cluster ?
       (cluster_joined?"Disconnect":"Request Slice…") :
       pending ? "Disconnecting…" :
       connected ? "Disconnect" : connecting ? "Cancel Connection" : "Connect");
-   gtk_widget_set_sensitive(connect_button,cluster || (r && !pending &&
+   gtk_widget_set_sensitive(connect_button,local_device || cluster || (r && !pending &&
       (connected || connecting || receiver_directory_entry_can_retry(r))));
    gtk_widget_set_tooltip_text(connect_button,
       r && !g_strcmp0(r->driver,"spyserver") ?
@@ -1140,6 +1142,18 @@ static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointe
    guint index;
    gtk_tree_model_get(model, iter, COL_INDEX, &index, -1);
 
+   if (index == G_MAXUINT-2) {
+      const char *query=gtk_entry_get_text(GTK_ENTRY(search_entry));
+      if(!*query)return TRUE;
+      char *name=NULL,*location=NULL;
+      gtk_tree_model_get(model,iter,COL_NAME,&name,COL_LOCATION,&location,-1);
+      char *haystack=g_strdup_printf("%s %s",name?name:"",location?location:"");
+      char *fold=g_utf8_casefold(haystack,-1);
+      char *needle=g_utf8_casefold(query,-1);
+      gboolean match=strstr(fold,needle)!=NULL;
+      g_free(name);g_free(location);g_free(haystack);g_free(fold);g_free(needle);
+      return match;
+   }
    if (index == G_MAXUINT-1) {
       if(!(directory_sources_mask & RR_SDR_SOURCE_CLUSTER))return FALSE;
       const char *query=gtk_entry_get_text(GTK_ENTRY(search_entry));
@@ -2452,7 +2466,12 @@ static void connect_clicked(GtkButton *button, gpointer save) {
    const receiver_directory_entry_t *r = selected_receiver();
 
    if (!r) {
-      directory_request_cluster_slice();
+      GtkTreeModel *model=NULL;GtkTreeIter iter;
+      guint index=G_MAXUINT;
+      if(directory_primary_iter(&model,&iter))
+         gtk_tree_model_get(model,&iter,COL_INDEX,&index,-1);
+      if(index==G_MAXUINT-2)gtk_local_sdr_dialog_show();
+      else if(index==G_MAXUINT-1)directory_request_cluster_slice();
       return;
    }
 
