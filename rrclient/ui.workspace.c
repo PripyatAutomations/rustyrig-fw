@@ -1867,6 +1867,12 @@ static const char *modem_populate_engines(rrui_form_t *f,const char *field) {
       rrui_form_list_append(f,field,"contestia:16","Contestia / 16-500 RX");
       rrui_form_list_append(f,field,"contestia:32","Contestia / 32-1000 RX");
    }
+   if(rr_local_modem_worker_available("amtor")) {
+      rrui_form_list_append(f,field,"amtor:AMTOR-B",
+         "AMTOR-B / broadcast FEC RX");
+      rrui_form_list_append(f,field,"amtor:AMTOR-BR",
+         "AMTOR-B / reverse FEC RX");
+   }
    if(rr_local_modem_worker_available("navtex")) {
       rrui_form_list_append(f,field,"navtex:SITOR-B",
          "NAVTEX / SITOR-B RX");
@@ -2850,6 +2856,11 @@ static void modem_selection(rrui_form_t *f,const char *id,const char *action,voi
          rrui_form_set_value(f,"option",preset);
          rrui_form_set_value(f,"value",
             !strcmp(preset,"16")?"500":!strcmp(preset,"32")?"1000":"250");
+      } else if(choice && (!strcmp(choice,"amtor") ||
+                          g_str_has_prefix(choice,"amtor:"))) {
+         rrui_form_set_value(f,"value","1615");
+         rrui_form_set_value(f,"option",
+            g_str_has_prefix(choice,"amtor:")?choice+6:"AMTOR-B");
       } else if(choice && (!strcmp(choice,"navtex") ||
                           g_str_has_prefix(choice,"navtex:"))) {
          rrui_form_set_value(f,"value","1615");
