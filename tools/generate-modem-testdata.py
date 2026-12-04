@@ -203,7 +203,7 @@ def feldhell(path):
     writer.close()
 
 
-def mfsk16(path):
+def mfsk16(path, baud=15.625):
     """Generate original, protocol-correct MFSK16 CQ TEST 599 waveform.
 
     This independently generates MFSK Varicode, NASA K=7 FEC,
@@ -241,8 +241,8 @@ def mfsk16(path):
         for bit in sym:
             word = (word << 1) | bit
         gray = word ^ (word >> 1)
-        freq = 1500 + (gray - 7.5) * 15.625
-        end = clock + RATE / 15.625
+        freq = 1500 + (gray - 7.5) * baud
+        end = clock + RATE / baud
         w.emit_samples(round(end) - round(clock), freq)
         clock = end
     w.close()
@@ -294,6 +294,8 @@ def main():
     rtty(output / "rtty-45-baudot-cq-detuned+55hz.wav", offset_hz=55)
     feldhell(output / "feldhell-cq-test.wav")
     mfsk16(output / "mfsk16-cq-test-599.wav")
+    mfsk16(output / "mfsk32-cq-test-599.wav", baud=31.25)
+    mfsk16(output / "mfsk64-cq-test-599.wav", baud=62.5)
     navtex(output / "navtex-sitor-b-ab01.wav")
     for item in sorted(output.glob("*.wav")):
         with wave.open(str(item), "rb") as f:
