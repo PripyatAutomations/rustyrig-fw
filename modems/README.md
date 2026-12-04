@@ -242,8 +242,8 @@ buffered until a complete image is received. No TX/PTT path is available.
 ## multimon-ng receive-only signaling adapter
 
 `rrmodem-multimon` is an isolated C worker using the **system** `multimon-ng`
-executable. It accepts RustyRig's 16 kHz S16LE mono RX audio on FD4,
-converts it with a band-limited interpolator to multimon-ng's 22,050 Hz
+executable. It accepts RustyRig's **16, 44.1 or 48 kHz** S16LE mono RX audio on FD4,
+converts it directly with an anti-aliasing FIR to multimon-ng's 22,050 Hz
 raw-input format, and sends bounded `multimon.decode` JSON lines on FD1.
 It does not open a sound card, radio serial port, PTT lease or TX PCM FD.
 
@@ -270,14 +270,32 @@ Current modes accepted by the adapter include `DTMF`, `EAS`,
 `MORSE_CW`. `POCSAG` starts all three POCSAG baud rates in one
 process; `TONES` combines DTMF/ZVEI1/EEA/CCIR. The installed
 multimon-ng version must actually support the selected demodulator.
-`FSK9600` is deliberately **not** exposed: the standard modem input is
-16 kHz and cannot represent a native high-rate 9600-baud signal.
+`FSK9600` remains disabled pending appropriate discriminator-audio
+fixtures and real-frame validation; it must never be fed a fake HQ stream.
 
-Server-side, a configured `ttyMODEM` worker may use the same executable:
+**Client physical soundcard RX:** the patchbay exposes
+`src.client.dsp0` (existing processed 16 kHz primary capture) and
+`src.client.dsp0.hq` (native 44.1/48 kHz). Selected secondary
+capture devices similarly expose `src.client.<device-id>.hq`.
+Wire the **.hq** source to `modemN.rx` to avoid the legacy 16 kHz
+downsample. The client launches a separate native-rate fwdsp capture
+tap *only while that source is connected*, leaving voice/TX and
+other low-rate consumers untouched. The device must actually open at
+the chosen clock; a missing/rejected hardware capture must show an
+unavailable source, never silently pretend the samples are HQ.
+Native-rate soundcard capture and multimon processing remain receive-only.
+
+**Server physical soundcard RX:** a configured `ttyMODEM` worker may use
+the same executable. Supply an explicit rate argument matching the actual
+hardware capture clock and connect the server patchbay's native RX HQ
+output to that worker's HQ input. This is separate from its normal 16 kHz
+modem input; mismatched rates do not get fabricated or mixed.
+
+For example:
 
 ```ini
 [serial]
-;ttyMODEM6=modem:/usr/libexec/rustyrig/modems/rrmodem-multimon DTMF
+;ttyMODEM6=modem:/usr/libexec/rustyrig/modems/rrmodem-multimon DTMF 48000
 ;[serial:ttyMODEM6]
 ;rig=rig0
 ```
@@ -292,7 +310,7 @@ A clean DTMF `123#` fixture is generated into `rustyrig-testdata` by
 `tools/generate-modem-testdata.py` and accessible from the Recordings
 window's **Test WAVs** folder. The CI suite also installs real multimon-ng and verifies that the same
 generated DTMF waveform decodes through FD4 to JSON events. This confirms
-the synthetic decode path, not off-air RF performance. See [digital decoder roadmap](../doc/digital-decoder-roadmap.md).
+the synthetic decode path at **all three** input rates, not off-air RF performance. See [digital decoder roadmap](../doc/digital-decoder-roadmap.md).
 
 ## Packaging
 
