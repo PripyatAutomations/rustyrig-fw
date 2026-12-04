@@ -752,6 +752,7 @@ static void modem_reply(rrconn_t *client,const char *cmd,
                strstr(p->command,"rrmodem-mfsk") ? "mfsk" :
                strstr(p->command,"rrmodem-navtex") ? "navtex" :
                strstr(p->command,"rrmodem-contestia") ? "contestia" :
+               strstr(p->command,"rrmodem-domino") ? "domino" :
                strstr(p->command,"rrmodem-sstv") ? "sstv" :
                strstr(p->command,"rrmodem-rtty") ? "rtty" :
                strstr(p->command,"rrmodem-multimon") ? "multimon" :
@@ -839,6 +840,7 @@ static void modem_publish_line(struct serial_export *p) {
                strstr(p->command,"rrmodem-mfsk") ? "mfsk" :
                strstr(p->command,"rrmodem-navtex") ? "navtex" :
                strstr(p->command,"rrmodem-contestia") ? "contestia" :
+               strstr(p->command,"rrmodem-domino") ? "domino" :
                strstr(p->command,"rrmodem-sstv") ? "sstv" :
                strstr(p->command,"rrmodem-rtty") ? "rtty" :
                strstr(p->command,"rrmodem-multimon") ? "multimon" :
