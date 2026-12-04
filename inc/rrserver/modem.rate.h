@@ -36,6 +36,29 @@ static inline unsigned rr_modem_hq_rate_from_command(const char *command) {
       for(const char *p=mode_end+1;p<rate;p++)
          if(*p<'0' || *p>'9')return 0;
       cmd=rate+1;
+   } else if((cmd=strstr(command,"rrmodem-contestia "))) {
+      if(cmd!=command && cmd[-1]!='/' && cmd[-1]!=' ')return 0;
+      cmd+=strlen("rrmodem-contestia ");
+      const char *first=strchr(cmd,' ');
+      if(!first || first==cmd)return 0;
+      unsigned tones=0;
+      for(const char *p=cmd;p<first;p++){
+         if(*p<'0'||*p>'9')return 0;
+         tones=tones*10u+(unsigned)(*p-'0');
+         if(tones>64)return 0;
+      }
+      if(tones!=4&&tones!=8&&tones!=16&&tones!=32&&tones!=64)return 0;
+      const char *second=strchr(first+1,' ');
+      if(!second||second==first+1)return 0;
+      unsigned bandwidth=0;
+      for(const char *p=first+1;p<second;p++){
+         if(*p<'0'||*p>'9')return 0;
+         bandwidth=bandwidth*10u+(unsigned)(*p-'0');
+         if(bandwidth>2000)return 0;
+      }
+      if(bandwidth!=125&&bandwidth!=250&&bandwidth!=500&&
+         bandwidth!=1000&&bandwidth!=2000)return 0;
+      cmd=second+1;
    } else if((cmd=strstr(command,"rrmodem-domino "))) {
       if(cmd!=command && cmd[-1]!='/' && cmd[-1]!=' ')return 0;
       cmd+=strlen("rrmodem-domino ");
