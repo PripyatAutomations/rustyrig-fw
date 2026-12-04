@@ -750,6 +750,11 @@ static void userlist_context_action(GtkMenuItem *item, gpointer user_data) {
       gtk_widget_destroy(dialog);
       g_free(action);
       g_free(nick);
+   } else if(!strcmp(command,"dcc audio") ||
+             !strcmp(command,"dcc audio close")) {
+      /* Use the same core DCC commands as the console; the UI never opens
+       * audio devices or bypasses the explicit incoming acceptance check. */
+      input=g_strdup_printf("/%s %s",command,target);
    } else {
       input = g_strdup_printf("/%s %s", command, target);
    }
@@ -805,6 +810,9 @@ static bool userlist_context_at(GtkWidget *widget, double x, double y, guint but
    GtkWidget *menu = gtk_menu_new();
    userlist_context_menu_add(menu, "Open private query", "query", target, widget);
    userlist_context_menu_add(menu, "Whois", "whois", target, widget);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+   userlist_context_menu_add(menu, "Call (voice)", "dcc audio", target, widget);
+   userlist_context_menu_add(menu, "Hang up voice call", "dcc audio close", target, widget);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
    userlist_context_menu_add(menu, "Mute", "mute", target, widget);
    userlist_context_menu_add(menu, "Unmute", "unmute", target, widget);
