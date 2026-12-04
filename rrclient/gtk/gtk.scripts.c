@@ -590,6 +590,29 @@ static void debug_row_activated(GtkTreeView *view,GtkTreePath *path,
    (void)view;(void)path;(void)column;(void)unused;
    debug_open_source(NULL,NULL);
 }
+/* Single-clicking the source or position column opens the exact diagnostic.
+ * Preserve ordinary row selection for Copy and multi-column browsing. */
+static gboolean debug_click_location(GtkWidget *widget,GdkEventButton *event,
+                                     gpointer unused) {
+   (void)unused;
+   if(event->type!=GDK_BUTTON_PRESS || event->button!=1)return FALSE;
+   GtkTreePath *path=NULL;
+   GtkTreeViewColumn *column=NULL;
+   if(!gtk_tree_view_get_path_at_pos(GTK_TREE_VIEW(widget),
+        (gint)event->x,(gint)event->y,&path,&column,NULL,NULL))
+      return FALSE;
+   GList *columns=gtk_tree_view_get_columns(GTK_TREE_VIEW(widget));
+   GtkTreeViewColumn *script_col=g_list_nth_data(columns,2);
+   GtkTreeViewColumn *position_col=g_list_nth_data(columns,3);
+   gboolean navigate=(column==script_col || column==position_col);
+   g_list_free(columns);
+   if(navigate) {
+      gtk_tree_view_set_cursor(GTK_TREE_VIEW(widget),path,NULL,FALSE);
+      debug_open_source(NULL,NULL);
+   }
+   gtk_tree_path_free(path);
+   return navigate;
+}
 static void debug_copy(GtkButton *button,gpointer unused) {
    (void)button;(void)unused;
    GtkTreeModel *model=NULL;
@@ -674,9 +697,11 @@ void gtk_scripts_debug_open(void) {
    debug_panel=rr_floating_panel_new(GTK_OVERLAY(overlay),
       GTK_NOTEBOOK(main_notebook),"scripts-debugger","Script Console");
    if(!debug_panel)return;
-   rr_floating_panel_set_floating_only(debug_panel);
+   /* Default bottom browser-console layout, but retain any user dock choice. */
+   rr_floating_panel_default_dock(debug_panel,3 /* RR_DOCK_BOTTOM */);
    rr_floating_panel_set_resizable(debug_panel,TRUE);
    rr_floating_panel_set_close_callback(debug_panel,debug_close,NULL);
+   rr_floating_panel_set_default_dimensions(debug_panel,900,360);
    GtkWidget *body=rr_floating_panel_body(debug_panel);
    GtkWidget *toolbar=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,5);
    gtk_box_pack_start(GTK_BOX(body),toolbar,FALSE,FALSE,3);
@@ -706,6 +731,10 @@ void gtk_scripts_debug_open(void) {
       GtkTreeViewColumn *col=gtk_tree_view_column_new_with_attributes(
          titles[i],renderer,"text",fields[i],NULL);
       gtk_tree_view_column_set_resizable(col,TRUE);
+      if(i==2 || i==3) {
+         g_object_set(renderer,"foreground","#4b91dc",
+            "underline",PANGO_UNDERLINE_SINGLE,NULL);
+      }
       if(i==6) {
          gtk_tree_view_column_set_expand(col,TRUE);
          g_object_set(renderer,"ellipsize",PANGO_ELLIPSIZE_END,NULL);
@@ -743,6 +772,7 @@ void gtk_scripts_debug_open(void) {
    g_signal_connect(evaluate,"clicked",G_CALLBACK(debug_evaluate),NULL);
    g_signal_connect(debug_input,"key-press-event",G_CALLBACK(debug_input_key),NULL);
    g_signal_connect(debug_table,"row-activated",G_CALLBACK(debug_row_activated),NULL);
+   g_signal_connect(debug_table,"button-press-event",G_CALLBACK(debug_click_location),NULL);
    g_signal_connect(open,"clicked",G_CALLBACK(debug_open_source),NULL);
    g_signal_connect(copy,"clicked",G_CALLBACK(debug_copy),NULL);
    g_signal_connect(clear,"clicked",G_CALLBACK(debug_clear),NULL);
