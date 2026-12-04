@@ -404,6 +404,14 @@ static gchar *decode_field(const char *json, const char *key) {
    return end > p ? g_strndup(p, end - p) : NULL;
 }
 
+static GDateTime *decoder_now_utc(void) {
+   gint64 corrected=rr_local_modem_corrected_time_us();
+   GDateTime *origin=g_date_time_new_from_unix_utc(corrected/G_USEC_PER_SEC);
+   if(!origin)return NULL;
+   GDateTime *at=g_date_time_add(origin,(corrected%G_USEC_PER_SEC));
+   g_date_time_unref(origin);
+   return at;
+}
 static gchar *decode_format_line(const rr_local_modem_decode_t *d, char **plain) {
    const char *raw = d->line;
    *plain = NULL;
@@ -470,7 +478,7 @@ static gchar *decode_format_line(const rr_local_modem_decode_t *d, char **plain)
          if(tail && tail!=clock_text && !*tail && isfinite(value))
             g_snprintf(clock_delta,sizeof(clock_delta),"%+.1f smp",value);
       }
-      GDateTime *utc=g_date_time_new_now_utc();
+      GDateTime *utc=decoder_now_utc();
       gchar *now=g_date_time_format(utc,"%H:%M:%S");
       gboolean locked=locked_text && !g_ascii_strcasecmp(locked_text,"true");
       prefix=g_strdup_printf("%s  AFC %s  Clock %s%s  ",now,afc,
@@ -485,7 +493,7 @@ static gchar *decode_format_line(const rr_local_modem_decode_t *d, char **plain)
    g_free(type);
 
    if (!prefix) {
-      GDateTime *utc = g_date_time_new_now_utc();
+      GDateTime *utc = decoder_now_utc();
       gchar *clock = g_date_time_format(utc, "%H:%M:%S");
       prefix = g_strdup_printf("%-8s  ", clock);
       g_free(clock);
@@ -1105,9 +1113,9 @@ void gtk_decoder_view_init(GtkWidget *notebook,GtkWidget *toolbar) {
    gtk_widget_set_tooltip_text(highlight_call, "Highlight this callsign and emit watch.callsign events for scripts; saved across restarts");
    g_signal_connect(highlight_call, "changed", G_CALLBACK(decode_set_call), NULL);
    gtk_box_pack_start(GTK_BOX(toolbar), highlight_call, FALSE, FALSE, 0);
-   GtkWidget *offset_title=gtk_label_new("FT8 UTC offset (ms)");
+   GtkWidget *offset_title=gtk_label_new("UTC correction (ms)");
    gtk_widget_set_tooltip_text(offset_title,
-      "Manual digimode scheduling correction; no system-clock changes.");
+      "Shared client decoder clock and FT8 scheduling correction; does not change OS time.");
    gtk_box_pack_start(GTK_BOX(toolbar),offset_title,FALSE,FALSE,4);
    GtkWidget *offset_spin=gtk_spin_button_new_with_range(-30000.,30000.,1.);
    gtk_spin_button_set_digits(GTK_SPIN_BUTTON(offset_spin),0);
@@ -1126,7 +1134,7 @@ void gtk_decoder_view_init(GtkWidget *notebook,GtkWidget *toolbar) {
    gtk_box_pack_start(GTK_BOX(toolbar),offset_spin,FALSE,FALSE,0);
    GtkWidget *apply=gtk_button_new_with_label("Apply offset");
    gtk_widget_set_tooltip_text(apply,
-      "Apply and save correction for all local FT8 decoders. "
+      "Apply and save UTC correction for client clock, all decoder timestamps, spots and FT8 slots. "
       "Automatic radio sync requires verified UTC and calibrated receive latency.");
    g_signal_connect(apply,"clicked",G_CALLBACK(decoder_time_offset_apply),offset_spin);
    gtk_box_pack_start(GTK_BOX(toolbar),apply,FALSE,FALSE,0);
