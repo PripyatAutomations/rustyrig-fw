@@ -64,6 +64,38 @@ int main(int argc, char **argv) {
    g_assert_cmpint(first_height, >, 0);
    g_assert_cmpint(second_width, >, 0);
    g_assert_cmpint(second_height, >, 0);
+
+   /* A modal may be hidden without destruction (or closed through its
+    * default response path). Neither its input grab nor its full-window
+    * scrim may survive, including after a later parent show_all(). */
+   RRFloatPanel *modal=rr_floating_panel_new(GTK_OVERLAY(overlay),
+      GTK_NOTEBOOK(tabs),"test-modal","Modal prompt");
+   rr_floating_panel_set_modal(modal,TRUE);
+   rr_floating_panel_show(modal);
+   drain_events();
+   g_assert_true(modal->modal_grabbed);
+   g_assert_true(gtk_grab_get_current()==modal->frame);
+   g_assert_true(gtk_widget_get_visible(modal->scrim));
+   g_assert_true(gtk_widget_get_no_show_all(modal->scrim));
+   rr_floating_panel_hide(modal);
+   drain_events();
+   g_assert_false(modal->modal_grabbed);
+   g_assert_null(gtk_grab_get_current());
+   g_assert_false(gtk_widget_get_visible(modal->frame));
+   g_assert_false(gtk_widget_get_visible(modal->scrim));
+   gtk_widget_show_all(overlay);
+   drain_events();
+   g_assert_false(gtk_widget_get_visible(modal->frame));
+   g_assert_false(gtk_widget_get_visible(modal->scrim));
+   g_assert_null(gtk_grab_get_current());
+   rr_floating_panel_show(modal);
+   drain_events();
+   g_assert_true(modal->modal_grabbed);
+   g_assert_true(gtk_grab_get_current()==modal->frame);
+   rr_floating_panel_destroy(modal);
+   drain_events();
+   g_assert_null(gtk_grab_get_current());
+
    int upper_y = 0, upper_height = gtk_widget_get_allocated_height(upper);
    int lower_y = 0;
    g_assert_true(gtk_widget_translate_coordinates(upper, overlay, 0, 0, NULL, &upper_y));
