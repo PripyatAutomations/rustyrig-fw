@@ -177,7 +177,10 @@ static gboolean sequence_tick(gpointer data) {
    bool running=false;
    for(guint i=0;i<g->nodes->len;i++) {
       const seq_node_t *n=g_ptr_array_index(g->nodes,i);
-      if(n->playback_id || n->logic.active || n->logic.pending ||
+      rr_seq_kind_t kind=n->logic.config.kind;
+      bool timed_active=(kind==RR_SEQ_ONESHOT ||
+         kind==RR_SEQ_WATCHDOG || kind==RR_SEQ_PULSE) && n->logic.active;
+      if(n->playback_id || timed_active || n->logic.pending ||
          (n->logic.config.debounce_ms && n->logic.raw_valid &&
           (!n->logic.input_seen || n->logic.raw_level!=n->logic.input_level))) {
          running=true;
