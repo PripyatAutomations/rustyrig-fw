@@ -113,7 +113,7 @@ pre-master-gain* signal. Changes to any listening gain slider never
 change the recorded samples.
 
 
-## Decode SSTV, WEFAX and signaling modes from recorded WAV files
+## Decode SSTV, WEFAX, RTTY and signaling modes from recorded WAV files
 
 The Recordings browser and waveform player accept PCM16 mono/stereo WAV
 (including 11.025, 16, 44.1 and 48 kHz), in addition to OGG and FLAC.
@@ -133,7 +133,7 @@ the playback speakers must not mute the decoder.**
 
 ### Installed, reproducible decoder fixtures
 
-Install optional `rustyrig-testdata` to get three locally generated PCM16 WAV
+Install optional `rustyrig-testdata` to get four locally generated PCM16 WAV
 recordings under `/usr/share/rustyrig/testdata/recordings/`:
 
 - `sstv-martin-m1-bars.wav`: SSTV Martin M1 VIS 44, full 320x256
@@ -142,6 +142,9 @@ recordings under `/usr/share/rustyrig/testdata/recordings/`:
   64 grayscale/diagonal scanlines (32 seconds, 16 kHz mono).
 - `multimon-dtmf-123hash.wav`: DTMF digits 1, 2, 3 and # with guard silence
   (16 kHz mono); select the `multimon / DTMF` decoder block.
+- `rtty-45-baudot-cq.wav`: RTTY 45.45 baud / 170 Hz ITA2 CQ and test
+  exchange with FIGS/LTRS shifts (16 kHz mono). Select `RTTY / 45`
+  with 2125 Hz mark and route `recording.playback` to `modemN.rx`.
 
 The files are created during Debian package staging by
 `python3 tools/generate-modem-testdata.py OUTPUT_DIRECTORY`. The script is
@@ -161,7 +164,9 @@ modem first, then play the corresponding fixture. The codec input is
 WEFAX's line decoder uses configured IOC/LPM and does not require the
 broadcast synchronization preamble for this synthetic fixture. SSTV includes
 a full VIS leader and is intended to exercise automatic mode detection.
-None of these fixtures substitute for over-the-air noise/jitter tests.
+The RTTY fixture is also decoded by the isolated `make -C modems test-rtty`
+CI suite, along with separately generated 16/44.1/48 kHz noise and offset
+samples. None of these fixtures substitute for over-the-air noise/jitter tests.
 The DTMF fixture can exercise multimon-ng via the normal Recording Playback
 source; the decoder is strictly receive-only.
 
