@@ -8,7 +8,7 @@ there is no modulator FD5/PTT/device path.
 import importlib.util
 import pathlib
 import tempfile
-import wave
+import wave as wavlib
 import json
 import math
 import os
@@ -103,7 +103,7 @@ spec.loader.exec_module(generator)
 with tempfile.TemporaryDirectory() as folder:
     fixture=pathlib.Path(folder)/"dominoex16-cq-test.wav"
     generator.dominoex16(fixture)
-    with wave.open(str(fixture),"rb") as source:
+    with wavlib.open(str(fixture),"rb") as source:
         assert (source.getframerate(),source.getnchannels(),
                 source.getsampwidth())==(16000,1,2)
         audio=source.readframes(source.getnframes())
