@@ -26,7 +26,8 @@ for tones,bandwidth in ((8,250),(16,500),(32,1000)):
         if rd!=4:os.dup2(rd,4)
     proc=subprocess.Popen([WORKER,str(tones),str(bandwidth)],
         stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,preexec_fn=fd4,close_fds=False)
+        stderr=subprocess.PIPE,preexec_fn=fd4,close_fds=False,
+        env={**os.environ,"RR_CONTESTIA_DIAG":"1"})
     os.close(rd)
     try:
         for i in range(0,len(sample),4096):os.write(wr,sample[i:i+4096])
@@ -39,7 +40,7 @@ for tones,bandwidth in ((8,250),(16,500),(32,1000)):
                    for r in rows),rows
         msg=" ".join(row["text"] for row in rows)
         assert "CQ" in msg and "TEST" in msg,(
-            tones,bandwidth,repr(msg[:400]),stderr.decode()[-400:])
+            tones,bandwidth,len(sample),repr(msg[:400]),stderr.decode()[-900:])
         assert all(abs(row["frequency_offset_hz"])<bandwidth for row in rows),rows
     finally:
         if wr>=0:os.close(wr)
