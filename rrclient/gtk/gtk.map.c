@@ -6,6 +6,7 @@
 #include <rrclient/map.store.h>
 #include <rrclient/receiver.directory.h>
 #include <rrclient/receiver.sources.h>
+#include <rrclient/receiver.favorite-groups.h>
 #include <rrclient/receiver.connect.h>
 #include <rrclient/local.bridge.h>
 #include <rrclient/local.modem.h>
@@ -858,13 +859,146 @@ typedef struct {
    char value[1024],state[128];
    char favorite;
 } MapReceiverMutation;
+
+static void map_favorite_group_choices(GtkComboBoxText *combo,
+                                       const char *select) {
+   gtk_combo_box_text_remove_all(combo);
+   gtk_combo_box_text_append(combo,"","Favorites (no group)");
+   GPtrArray *groups=rr_receiver_favorite_groups();
+   for(guint i=0;i<groups->len;i++) {
+      const char *name=g_ptr_array_index(groups,i);
+      gtk_combo_box_text_append(combo,name,name);
+   }
+   gtk_combo_box_set_active_id(GTK_COMBO_BOX(combo),select?select:"");
+   if(gtk_combo_box_get_active(GTK_COMBO_BOX(combo))<0)
+      gtk_combo_box_set_active(GTK_COMBO_BOX(combo),0);
+   g_ptr_array_unref(groups);
+}
+static char *map_favorite_group_prompt(GtkWindow *owner,const char *title,
+                                       const char *initial) {
+   GtkWidget *dlg=gtk_dialog_new_with_buttons(title,owner,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Cancel",GTK_RESPONSE_CANCEL,"_OK",GTK_RESPONSE_ACCEPT,NULL);
+   GtkWidget *entry=gtk_entry_new();
+   gtk_entry_set_max_length(GTK_ENTRY(entry),80);
+   if(initial)gtk_entry_set_text(GTK_ENTRY(entry),initial);
+   gtk_entry_set_placeholder_text(GTK_ENTRY(entry),"Favorites group name");
+   GtkWidget *area=gtk_dialog_get_content_area(GTK_DIALOG(dlg));
+   gtk_container_set_border_width(GTK_CONTAINER(area),10);
+   gtk_box_pack_start(GTK_BOX(area),entry,TRUE,TRUE,2);
+   gtk_widget_show_all(dlg);
+   char *name=NULL;
+   if(gtk_dialog_run(GTK_DIALOG(dlg))==GTK_RESPONSE_ACCEPT)
+      name=g_strdup(gtk_entry_get_text(GTK_ENTRY(entry)));
+   if(name)g_strstrip(name);
+   gtk_widget_destroy(dlg);
+   return name;
+}
+static void map_favorite_group_error(GtkWindow *owner,const char *message) {
+   GtkWidget *dlg=gtk_message_dialog_new(owner,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      GTK_MESSAGE_WARNING,GTK_BUTTONS_CLOSE,"%s",message);
+   gtk_dialog_run(GTK_DIALOG(dlg));
+   gtk_widget_destroy(dlg);
+}
 static void map_receiver_favorite(GtkMenuItem *item,gpointer user) {
    (void)user;
    const char *url=g_object_get_data(G_OBJECT(item),"rr-sdr-url");
    if(!url || !*url || strlen(url)>=sizeof(((MapReceiverMutation *)0)->value))
       return;
-   MapReceiverMutation req={.action='F',
-      .favorite=GPOINTER_TO_INT(g_object_get_data(G_OBJECT(item),"rr-favorite"))?1:0};
+   gboolean adding=GPOINTER_TO_INT(g_object_get_data(G_OBJECT(item),"rr-favorite"))!=0;
+   if(adding) {
+      extern GtkWidget *main_window;
+      GtkWindow *owner=GTK_IS_WINDOW(main_window)?GTK_WINDOW(main_window):NULL;
+      GtkWidget *dialog=gtk_dialog_new_with_buttons("Organize SDR Favorite",
+         owner,GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+         "_Cancel",GTK_RESPONSE_CANCEL,"_Add to Favorites",GTK_RESPONSE_ACCEPT,NULL);
+      enum { GROUP_NEW=101,GROUP_RENAME,GROUP_DELETE };
+      gtk_dialog_add_button(GTK_DIALOG(dialog),"_New Group",GROUP_NEW);
+      gtk_dialog_add_button(GTK_DIALOG(dialog),"_Rename Group",GROUP_RENAME);
+      gtk_dialog_add_button(GTK_DIALOG(dialog),"_Delete Group",GROUP_DELETE);
+      GtkWidget *area=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+      gtk_container_set_border_width(GTK_CONTAINER(area),12);
+      GtkWidget *text=gtk_label_new("Choose a Favorites group for this SDR:");
+      gtk_label_set_xalign(GTK_LABEL(text),0.);
+      gtk_box_pack_start(GTK_BOX(area),text,FALSE,FALSE,4);
+      GtkWidget *combo=gtk_combo_box_text_new();
+      char *existing=rr_receiver_favorite_group_of(url);
+      map_favorite_group_choices(GTK_COMBO_BOX_TEXT(combo),existing);
+      g_free(existing);
+      gtk_box_pack_start(GTK_BOX(area),combo,FALSE,FALSE,4);
+      gtk_widget_show_all(dialog);
+      for(;;) {
+         int action=gtk_dialog_run(GTK_DIALOG(dialog));
+         if(action==GTK_RESPONSE_CANCEL || action==GTK_RESPONSE_DELETE_EVENT)
+            break;
+         const char *selected=gtk_combo_box_get_active_id(GTK_COMBO_BOX(combo));
+         if(action==GROUP_NEW) {
+            char *name=map_favorite_group_prompt(owner,"New Favorites Group",NULL);
+            if(name && *name) {
+               if(rr_receiver_favorite_group_create(name))
+                  map_favorite_group_choices(GTK_COMBO_BOX_TEXT(combo),name);
+               else map_favorite_group_error(owner,
+                  "Unable to create group. Check for duplicates or invalid names.");
+            }
+            g_free(name);
+         } else if(action==GROUP_RENAME) {
+            if(!selected || !*selected) {
+               map_favorite_group_error(owner,"Select a custom group to rename.");
+               continue;
+            }
+            char *old=g_strdup(selected);
+            char *name=map_favorite_group_prompt(owner,"Rename Favorites Group",old);
+            if(name && *name) {
+               if(rr_receiver_favorite_group_rename(old,name))
+                  map_favorite_group_choices(GTK_COMBO_BOX_TEXT(combo),name);
+               else map_favorite_group_error(owner,
+                  "Unable to rename group. Check for duplicates or invalid names.");
+            }
+            g_free(old);g_free(name);
+         } else if(action==GROUP_DELETE) {
+            if(!selected || !*selected) {
+               map_favorite_group_error(owner,"Select a custom group to delete.");
+               continue;
+            }
+            char *old=g_strdup(selected);
+            GtkWidget *confirm=gtk_message_dialog_new(owner,
+               GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+               GTK_MESSAGE_QUESTION,GTK_BUTTONS_NONE,
+               "Delete Favorites group '%s'?",old);
+            gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(confirm),
+               "Its receivers remain favorites and move to the default group.");
+            gtk_dialog_add_buttons(GTK_DIALOG(confirm),"_Cancel",GTK_RESPONSE_CANCEL,
+               "_Delete",GTK_RESPONSE_ACCEPT,NULL);
+            gboolean accepted=gtk_dialog_run(GTK_DIALOG(confirm))==GTK_RESPONSE_ACCEPT;
+            gtk_widget_destroy(confirm);
+            if(accepted) {
+               if(rr_receiver_favorite_group_delete(old))
+                  map_favorite_group_choices(GTK_COMBO_BOX_TEXT(combo),NULL);
+               else map_favorite_group_error(owner,"Could not delete group.");
+            }
+            g_free(old);
+         } else if(action==GTK_RESPONSE_ACCEPT) {
+            char *group=g_strdup(selected?selected:"");
+            if(!rr_receiver_favorite_group_assign(url,group)) {
+               map_favorite_group_error(owner,"Unable to save receiver's Favorites group.");
+               g_free(group);
+               continue;
+            }
+            g_free(group);
+            MapReceiverMutation req={.action='F',.favorite=1};
+            g_strlcpy(req.value,url,sizeof(req.value));
+            rr_event_message_t msg={.name="client.receiver.directory.mutate",
+               .payload=&req,.length=sizeof(req)};
+            event_emit_message(&msg);
+            map_receiver_request();
+            break;
+         }
+      }
+      gtk_widget_destroy(dialog);
+      return;
+   }
+   MapReceiverMutation req={.action='F',.favorite=0};
    g_strlcpy(req.value,url,sizeof(req.value));
    rr_event_message_t msg={.name="client.receiver.directory.mutate",
       .payload=&req,.length=sizeof(req)};
