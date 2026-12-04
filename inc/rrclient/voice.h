@@ -1,0 +1,18 @@
+// Part of RustyRig (GPL-2.0-only)
+// Private call signaling and UI notifications. The event payload is copied
+// across core/GTK domains; no rrconn_t pointer crosses the boundary.
+#ifndef RRCLIENT_VOICE_H
+#define RRCLIENT_VOICE_H
+#include <librustyaxe/core.h>
+#define RR_VOICE_OFFER_UI_EVENT "client.ui.voice.offer"
+typedef struct {
+   char profile[512];
+   char peer[128];
+   char id[64];      /* Empty for legacy IRC DCC offers. */
+   bool rrprotocol;  /* rrprotocol call vs IRC DCC AUDIO */
+} rr_voice_offer_ui_t;
+bool rrclient_voice_send(rrconn_t *connection,const char *cmd,
+                         const char *target,const char *id);
+void rrclient_voice_capture(const void *pcm,size_t length);
+bool cmd_voice(int argc,char **argv);
+#endif
