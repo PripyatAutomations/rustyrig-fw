@@ -8,6 +8,8 @@ on:
       - 'rrclient/ui.workspace.c'
       - 'rrclient/local.modem.c'
       - 'inc/rrclient/local.modem.h'
+      - 'inc/rrclient/time.offset.h'
+      - 'rrclient/tests/time_offset.c'
       - 'inc/rrclient/modem.capabilities.h'
       - '.github/workflows/time-terminal.yml'
   pull_request:
@@ -50,3 +52,8 @@ jobs:
             -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild \
             $(pkg-config --cflags gtk+-3.0 glib-2.0 gio-2.0 sqlite3) \
             rrclient/gtk/gtk.clock.c
+      - name: Verify signed UTC correction and midnight rollover
+        run: |
+          cc -std=gnu11 -Wall -Wextra -Werror -Iinc \
+            rrclient/tests/time_offset.c -o /tmp/rr-time-offset
+          /tmp/rr-time-offset
