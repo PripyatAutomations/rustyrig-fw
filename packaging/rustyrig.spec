@@ -79,7 +79,6 @@ install -Dpm0755 modems/rrmodem-wefax %{buildroot}%{_prefix}/libexec/rustyrig/mo
 install -Dpm0755 modems/rrmodem-aprs %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-aprs
 install -Dpm0755 modems/rrmodem-multimon %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-multimon
 install -Dpm0755 modems/rrmodem-rtty %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-rtty
-%{_prefix}/libexec/rustyrig/modems/rrmodem-hell
 install -Dpm0755 modems/rrmodem-hell %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-hell
 install -Dpm0755 bin/rrbridge %{buildroot}%{_bindir}/rrbridge
 install -Dpm0755 bin/rrbridge-kiwi.so %{buildroot}/usr/lib/rustyrig/modules/rrbridge/rrbridge-kiwi.so
@@ -136,6 +135,8 @@ getent passwd rustyrig-modems >/dev/null || useradd -r -g rustyrig-modems -d /va
 %{_prefix}/libexec/rustyrig/modems/rrmodem-ft8
 %{_prefix}/libexec/rustyrig/modems/rrmodem-wefax
 %{_prefix}/libexec/rustyrig/modems/rrmodem-aprs
+%{_prefix}/libexec/rustyrig/modems/rrmodem-rtty
+%{_prefix}/libexec/rustyrig/modems/rrmodem-hell
 
 %files -n rustyrig-rrbridge
 %{_bindir}/rrbridge
