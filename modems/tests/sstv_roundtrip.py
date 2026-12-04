@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory(prefix="rustyrig-sstv-test-") as tmp:
     for start in begins:
         picture_id, height = start[1], int(start[3])
         rows = [int(evt[2]) for evt in progress if evt[1] == picture_id]
-        assert rows and rows[-1] == height, "SSTV did not finish image progress"
+        assert rows and rows[-1] == height, ("SSTV did not finish image progress", start, rows[-8:], [e for e in events if e.startswith(("SSTV_ERROR ", "SSTV_END ", "SSTV_BEGIN "))])
         assert rows == sorted(set(rows)), "SSTV progress not increasing"
         assert any(0 < row < height for row in rows), "SSTV did not preview before completion"
     assert not any(line.startswith("SSTV_ERROR ") for line in events), (
