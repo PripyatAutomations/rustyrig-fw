@@ -17,6 +17,29 @@ TUI, or another native frontend. Event aliases `gui.click`, `gui.change`,
 and `gui.response` remain available; prefer `ui.click`, `ui.change`,
 and `ui.response` for new scripts.
 
+## Editor validation and indentation
+
+The GTK file editor has a **Validate** button for `.rrs` and `.cfg` files.
+Validation checks the in-memory editor buffer without saving or executing it.
+For RustyScript it checks delimiters, strings, comments, and (when
+`RR_HAVE_RUSTYSCRIPT` is enabled) registration structure through
+`rrscript_parse_registrations()`. It reports the first detected error,
+moves the caret to its line/column, and shades the affected line. It is not
+yet a full expression/type checker. CFG validation checks section headers,
+`!include` directives, and `key=value` lines, without resolving includes
+or applying configuration.
+
+The **Indent** button reformats RustyScript block indentation to four
+spaces per brace level without running the script. It attempts to preserve
+quoted text and comment contents. Select multiple lines and press **Tab**
+to indent them one level, or **Shift+Tab** to unindent; the selection remains
+active. **Shift+Tab** also unindents the current line without a selection.
+With completion open, Tab accepts the selected candidate first. An ordinary
+Tab without a selection retains GtkTextView's normal insertion behavior.
+
+Formatting is a text edit; review the changes before saving, particularly
+in scripts with unusual multiline literals or continuation indentation.
+
 ## Editing and completion
 
 The GTK text editor provides syntax colors for `.rrs` and `.cfg` files,
