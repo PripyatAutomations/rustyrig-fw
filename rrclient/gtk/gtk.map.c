@@ -896,7 +896,9 @@ static void decoded(const rr_event_message_t *event,void *unused) {
          d->frequency_hz,plain,timestamp);
       if(located && has_snr)
          rr_map_spot_set_latest_snr(&map_view.store,snr);
-   } else {
+   } else if(g_ascii_strcasecmp(d->engine,"multimon")) {
+      /* Utility/pager text is an unlocated decode, never an amateur
+       * callsign+Maidenhead pair guessed from arbitrary message bodies. */
       gchar **tokens=g_strsplit_set(plain," \t\r\n",0);
       for(int i=1;tokens[i];i++) {
          rr_map_bounds_t bounds;
