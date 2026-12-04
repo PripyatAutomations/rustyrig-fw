@@ -15,8 +15,10 @@ Public protocol descriptions, standards and independently measured on-air
 behavior may guide original implementations, subject to applicable rights.
 A standalone GPLv3 helper is not an automatic exception to this project's
 licensing policy: obtain maintainer approval before proposing one.
-Review the existing DominoEX and Contestia standalone GPL-3+ workers
-separately for compliance with the project's intended distribution policy.
+DominoEX, Contestia, Throb/ThrobX, Olivia and the conservatively
+GPLv3-classified libpsk integration are built by the independent
+rustyrig-modems-gpl3 source package. The GPLv2 core retains only
+launcher policy and mode metadata, and does not link or ship those workers.
 
 ## Default-deny TX contract
 
