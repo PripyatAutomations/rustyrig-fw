@@ -971,7 +971,30 @@ static gboolean routing_rect_overlap(double x,double y,double w,double h,double 
    return x<a+aw && x+w>a && y<b+ah && y+h>b;
 }
 static void routing_layout_auto(gboolean reset) {
-   if (!graph_snapshot || !graph_snapshot->node_count) {
+   if (!graph_snapshot || !graph_snapshot->node_count)return;
+   if(routing_rackbay_view) {
+      /* Rackbay has its own compact row layout. The ordinary Patchbay
+       * topological placement is never applied to Rackbay positions. */
+      if(reset) {
+         guint order=0;
+         for(guint i=0;i<graph_snapshot->node_count;i++) {
+            const rr_ag_view_node_t *node=&graph_snapshot->nodes[i];
+            if(!routing_pcm_node_visible(node))continue;
+            char visual[64];
+            const char *id=routing_visual_id(node->id,visual);
+            gboolean duplicate=FALSE;
+            for(guint j=0;j<i;j++) {
+               char previous[64];
+               if(routing_pcm_node_visible(&graph_snapshot->nodes[j]) &&
+                  !strcmp(id,routing_visual_id(graph_snapshot->nodes[j].id,
+                     previous))) {duplicate=TRUE;break;}
+            }
+            if(duplicate)continue;
+            routing_layout_set(node,30.+(order%5)*(RR_GTK_GRAPH_NODE_W+8.),
+               52.+(order/5)*(RR_GTK_GRAPH_NODE_H+38.),TRUE);
+            order++;
+         }
+      }
       return;
    }
    const guint count = MIN(graph_snapshot->node_count, RR_AUDIO_GRAPH_MAX_NODES);
@@ -3200,6 +3223,35 @@ static gint soundboard_trigger_hit(double x,double y) {
    }
    return -1;
 }
+/* VCV-inspired rails behind compact modules; decoration only. Their
+ * existence doesn't imply ownership of any block, socket or connection. */
+static void routing_rackbay_rails(cairo_t *cr,guint nodes) {
+   const guint rows=MAX(1,(nodes+4)/5);
+   const double width=5.*(RR_GTK_GRAPH_NODE_W+8.)+34.;
+   cairo_save(cr);
+   for(guint row=0;row<rows;row++) {
+      double y=52.+row*(RR_GTK_GRAPH_NODE_H+38.);
+      for(guint bar=0;bar<2;bar++) {
+         double rail=y+(bar?RR_GTK_GRAPH_NODE_H+5.:-16.);
+         cairo_pattern_t *metal=cairo_pattern_create_linear(0,rail,0,rail+12.);
+         cairo_pattern_add_color_stop_rgb(metal,0.,.075,.10,.13);
+         cairo_pattern_add_color_stop_rgb(metal,.35,.23,.28,.33);
+         cairo_pattern_add_color_stop_rgb(metal,1.,.07,.10,.13);
+         cairo_rectangle(cr,12.,rail,width,12.);
+         cairo_set_source(cr,metal);cairo_fill(cr);
+         cairo_pattern_destroy(metal);
+         cairo_set_source_rgba(cr,.75,.81,.84,.22);
+         cairo_rectangle(cr,12.,rail,width,1.);
+         cairo_fill(cr);
+         for(guint screw=0;screw<6;screw++) {
+            double x=22.+screw*(RR_GTK_GRAPH_NODE_W+8.);
+            cairo_arc(cr,x,rail+6.,2.3,0.,G_PI*2.);
+            cairo_set_source_rgba(cr,.86,.89,.9,.5);cairo_fill(cr);
+         }
+      }
+   }
+   cairo_restore(cr);
+}
 static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unused) {
    (void)widget;
    (void)unused;
@@ -3384,6 +3436,8 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
    cairo_save(cr);
    cairo_translate(cr, graph_offset_x, graph_offset_y);
    cairo_scale(cr, graph_scale, graph_scale);
+   if(routing_rackbay_view)
+      routing_rackbay_rails(cr,g->node_count);
    /* Section fills are behind signal paths and blocks. */
    rr_marks_draw(routing_marks, cr);
    if(routing_rackbay_view) {
