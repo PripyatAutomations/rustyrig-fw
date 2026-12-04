@@ -860,7 +860,7 @@ static gboolean decode_time_event(decode_tab_t *tab,const rr_local_modem_decode_
       int minute=(int)dict_get_double(event,"minute",-1);
       int year=(int)dict_get_double(event,"year",-1);
       int doy=(int)dict_get_double(event,"day_of_year",-1);
-      guint64 anchor=(guint64)dict_get_double(event,"utc_at_stream_sample",-1);
+      guint64 anchor=0;
       unsigned rate=(unsigned)dict_get_double(event,"sample_rate",0);
       double anchor_number=dict_get_double(event,"utc_at_stream_sample",-1);
       if(hour>=0&&hour<=23&&minute>=0&&minute<=59&&
@@ -868,6 +868,7 @@ static gboolean decode_time_event(decode_tab_t *tab,const rr_local_modem_decode_
          (rate==16000||rate==44100||rate==48000) &&
          isfinite(anchor_number)&&anchor_number>=0 &&
          anchor_number<=9007199254740991.0) {
+         anchor=(guint64)anchor_number;
          GDateTime *jan1=g_date_time_new_utc(year,1,1,hour,minute,0.);
          GDateTime *start=jan1?g_date_time_add_days(jan1,doy-1):NULL;
          if(jan1)g_date_time_unref(jan1);
