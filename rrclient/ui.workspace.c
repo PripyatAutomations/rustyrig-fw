@@ -23,6 +23,7 @@
 #include <rrclient/logic.model.h>
 #include <rrclient/local.bridge.h>
 #include <rrclient/local.modem.h>
+#include <rrclient/modem.capabilities.h>
 #include <rrclient/sercom.h>
 #include <rrclient/vrig.audio.h>
 #include <rrclient/spectrum.af.h>
@@ -1792,19 +1793,17 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
 /* Preserve one worker implementation while offering individual multimon
  * demodulators as directly selectable modem blocks in both editors. */
 static const char *modem_populate_engines(rrui_form_t *f,const char *field) {
-   static const char *const engines[]={
-      "psk","olivia","ft8","sstv","wefax","aprs","multimon","rtty","hell"
-   };
    static const char *const multimon[]={
       "DTMF","EAS","POCSAG","POCSAG512","POCSAG1200","POCSAG2400",
       "FLEX","FLEX_NEXT","TONES","ZVEI1","CCIR","MORSE_CW",
       "AFSK1200","AFSK2400","FMSFSK","UFSK1200"
    };
    const char *first=NULL;
-   for(size_t i=0;i<G_N_ELEMENTS(engines);i++) {
-      if(!rr_local_modem_worker_available(engines[i]))continue;
-      rrui_form_list_append(f,field,engines[i],engines[i]);
-      if(!first)first=engines[i];
+   for(size_t i=0;i<rr_modem_descriptor_count();i++) {
+      const rr_modem_descriptor_t *desc=rr_modem_descriptor_at(i);
+      if(!desc || !rr_local_modem_worker_available(desc->engine))continue;
+      rrui_form_list_append(f,field,desc->engine,desc->engine);
+      if(!first)first=desc->engine;
    }
    if(rr_local_modem_worker_available("multimon")) {
       for(size_t i=0;i<G_N_ELEMENTS(multimon);i++) {
