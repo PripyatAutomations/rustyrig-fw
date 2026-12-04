@@ -26,7 +26,7 @@ The normal OUT state is re-established immediately from computed solar times.
 Pins are named `timer.N`, `timer.N.dusk`, `timer.N.dawn` in the control
 graph; they are real sources, not purely decorative GTK ports.
 
-The properties editor sets **DUSK offset** and **DAWN offset** independently
+The properties editor opens when a new Solar Timer is added. It sets **DUSK offset** and **DAWN offset** independently
 (positive or negative minutes), and offers a **Civil twilight (-6° sun altitude)**
 or approximate **RF greyline (-3°)** threshold for both events. Coordinates
 must be supplied and enabled. Missing solar events at polar latitudes produce
