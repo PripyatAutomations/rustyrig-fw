@@ -2666,7 +2666,8 @@ static void decoder_message(const rr_local_modem_decode_t *r) {
        !memchr(r->line,0,sizeof(r->line)) || !strcmp(r->engine,"psk") ||
        !strcmp(r->engine,"hell")) { return; }
    decoder_view_t *d=&decoders[r->slot-1];
-   GDateTime *now=g_date_time_new_now_utc();
+   gint64 corrected=rr_local_modem_corrected_time_us();
+   GDateTime *now=g_date_time_new_from_unix_utc(corrected/G_USEC_PER_SEC);
    char *time=g_date_time_format(now,"%H:%M:%S");
    decoder_append(d,time,strlen(time));decoder_append(d,"  ",2);
    /* RTTY, MFSK16, NAVTEX, Contestia and multimon emit JSON; show
