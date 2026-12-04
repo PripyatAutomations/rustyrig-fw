@@ -311,8 +311,12 @@ static rrs_value_t *native(rrs_vm_t *vm,int argc,
            dst->logic.config.kind==RR_SEQ_DELAY_STRETCH)) ||
          (dst->playback && in==IN_KICK))goto invalid;
       for(guint i=0;i<g->edges->len;i++) {
-         seq_edge_t *w=g_ptr_array_index(g->edges,i);
-         if(w->dst==dst && w->in==in)return rrs_boolean(false);
+         const seq_edge_t *w=g_ptr_array_index(g->edges,i);
+         /* Boolean pins accept one driver. Event triggers intentionally
+          * accept fan-in, such as playback DONE and ERROR -> CANCEL. */
+         if(w->dst==dst && w->in==in &&
+            (in==IN_BOOL ||
+             (w->src==n && w->out==out)))return rrs_boolean(false);
       }
       seq_edge_t *wire=g_new0(seq_edge_t,1);
       wire->src=n;wire->dst=dst;wire->out=out;wire->in=in;
