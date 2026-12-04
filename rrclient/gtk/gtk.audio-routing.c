@@ -3430,6 +3430,7 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
    routing_effect_draw(cr);
    routing_serial_draw(cr);
    if(routing_logic_visible)rr_logic_canvas_draw(cr);
+   routing_flows_draw_labels(cr);
    soundboard_trigger_draw(cr);
    onair_draw(cr);
    routing_marquee_draw(cr);
