@@ -184,11 +184,6 @@ static unsigned enqueue_id(rrscript_audio_t *ctx,port_t *port,
    if(!ctx->tick)ctx->tick=g_timeout_add(20,audio_tick,ctx);
    return voice->id;
 }
-static rrs_value_t *enqueue(rrscript_audio_t *ctx,port_t *port,
-                            int16_t *samples,size_t frames) {
-   unsigned id=enqueue_id(ctx,port,samples,frames);
-   return id?rrs_integer(id):rrs_null();
-}
 unsigned rrscript_audio_play_vm(rrs_vm_t *vm,const char *rtttl,
                                 const char *output,float gain) {
    rrscript_audio_t *ctx=audio_vms?g_hash_table_lookup(audio_vms,vm):NULL;
