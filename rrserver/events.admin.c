@@ -21,6 +21,7 @@
 #include <errno.h>
 
 #include <librustyaxe/core.h>
+#include <librustyaxe/audio.host.h>
 #include <librustyaxe/transport.h>
 #include <librrprotocol/rrprotocol.h>
 #include <librrprotocol/server.events.h>
@@ -287,13 +288,51 @@ static void admin_audio_devices_list(rrconn_t *client) {
    }
 } 
 #else
+typedef struct {
+   rrconn_t *client;
+   unsigned count;
+} rr_headless_admin_scan_t;
+static void admin_optional_host_audio_row(const rr_audio_host_device_t *device,
+                                          void *userdata) {
+   rr_headless_admin_scan_t *scan=userdata;
+   if(!scan || !device || scan->count>=512)return;
+   dict *row=dict_new();
+   if(!row)return;
+   dict_add(row,"backend",device->backend);
+   dict_add(row,"direction",device->direction);
+   dict_add(row,"name",device->name);
+   dict_add(row,"description",device->description);
+   dict_add(row,"state",device->state);
+   if(!strcmp(device->direction,"card"))
+      dict_add(row,"kind","card");
+   if(rrserver_admin_send(scan->client,"audio-devices","row",row))
+      scan->count++;
+   dict_free(row);
+}
 static void admin_audio_devices_list(rrconn_t *client) {
+   /* Prevent a local audio catalog request from delaying on-air TX. */
+   if(whos_talking()) {
+      rrserver_admin_send(client,"audio-devices","begin",NULL);
+      dict *end=dict_new();
+      if(end) {
+         dict_add_uint(end,"count",0);
+         dict_add_bool(end,"complete",false);
+         dict_add(end,"message","Device enumeration deferred during radio transmission");
+         rrserver_admin_send(client,"audio-devices","end",end);
+         dict_free(end);
+      }
+      return;
+   }
+   rr_headless_admin_scan_t scan={.client=client};
    rrserver_admin_send(client,"audio-devices","begin",NULL);
+   rr_audio_host_enumerate(admin_optional_host_audio_row,&scan);
    dict *end=dict_new();
    if(end) {
-      dict_add_uint(end,"count",0);
+      dict_add_uint(end,"count",scan.count);
       dict_add_bool(end,"complete",true);
-      dict_add(end,"message","Host audio discovery is disabled in this server build");
+      if(!rr_audio_host_available("pulse") &&
+         !rr_audio_host_available("alsa"))
+         dict_add(end,"message","Install librustyaxe-pulse or librustyaxe-alsa to discover host devices");
       rrserver_admin_send(client,"audio-devices","end",end);
       dict_free(end);
    }
