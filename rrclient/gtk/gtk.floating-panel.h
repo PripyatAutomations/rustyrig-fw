@@ -67,6 +67,8 @@ typedef void (*RRFloatPanelVisitor)(const char *id,const char *title,
 void rr_floating_panel_foreach(RRFloatPanelVisitor visit,gpointer user);
 /* Current capability flags for a live panel; absent ids return false. */
 gboolean rr_floating_panel_capabilities(const char *id,unsigned *enabled);
+/* Apply persisted capability overrides immediately to a currently open panel. */
+gboolean rr_floating_panel_apply_capabilities(const char *id,unsigned mask,unsigned values);
 gboolean rr_floating_panel_visible_named(const char *id);
 gboolean rr_floating_panel_set_visible_named(const char *id,gboolean visible);
 /* Per-notebook-view visibility; independent of global Show/Hide and docking.
