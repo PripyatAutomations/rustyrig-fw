@@ -4139,6 +4139,13 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
    bool no_microphone=!audio_primary_capture_selected();
    rr_audio_graph_set_health(graph, "src.client.dsp0",
       no_microphone?RR_AG_STOPPED:(audio_enabled?RR_AG_HEALTHY:RR_AG_FAILED));
+   if(!no_microphone &&
+      rr_audio_graph_add_node(graph,"src.client.dsp0.hq",RR_AG_SOURCE)) {
+      const unsigned rate=audio_hq_capture_rate();
+      rr_audio_graph_set_pcm_rates(graph,"src.client.dsp0.hq",rate,rate);
+      rr_audio_graph_set_health(graph,"src.client.dsp0.hq",
+         primary_modem_hq_running?RR_AG_HEALTHY:RR_AG_STOPPED);
+   }
    unsigned mic_channels = no_microphone || !strcmp(mic_tx_target, "none") ?
       0u : mic_route_mask(mic_tx_channels);
    rr_audio_graph_set_route(graph, "src.client.dsp0", mic_route_from_mask(mic_channels));
@@ -4155,6 +4162,15 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
       rr_audio_graph_set_health(graph,ep->id,
          ep->started?RR_AG_HEALTHY:
          ep->pipeline?RR_AG_STOPPED:RR_AG_FAILED);
+      if(ep->capture) {
+         char hq[64];g_snprintf(hq,sizeof(hq),"%s.hq",ep->id);
+         if(rr_audio_graph_add_node(graph,hq,RR_AG_SOURCE)) {
+            unsigned rate=audio_hq_capture_rate();
+            rr_audio_graph_set_pcm_rates(graph,hq,rate,rate);
+            rr_audio_graph_set_health(graph,hq,
+               ep->modem_hq_started?RR_AG_HEALTHY:RR_AG_STOPPED);
+         }
+      }
       if (ep->capture) {
          unsigned mask=g_atomic_int_get(&ep->route_mask)&3u;
          rr_audio_graph_set_route(graph,ep->id,mic_route_from_mask(mask));
@@ -4393,6 +4409,9 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
       g_snprintf(tx_id, sizeof(tx_id), "modem%u.tx", modems[i].slot);
 
       if (rr_audio_graph_add_node(graph, rx_id, RR_AG_SINK)) {
+         unsigned rate=!strcmp(modems[i].engine,"multimon")?
+            audio_modem_capture_source_rate(modems[i].source):0;
+         rr_audio_graph_set_pcm_rates(graph,rx_id,rate?rate:16000,0);
          rr_audio_graph_set_health(graph, rx_id, RR_AG_HEALTHY);
 
          if (modems[i].source[0]) {
@@ -4635,7 +4654,9 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
                   }
                   gboolean tx = !strcmp(direction, "tx");
                   g_snprintf(node->rig, sizeof(node->rig), "%s-%u %s", modems[m].engine, slot, tx ? "TX / PTT" : "RX");
-                  node->rate_hz = 16000;
+                  unsigned rate=!strcmp(modems[m].engine,"multimon")?
+                     audio_modem_capture_source_rate(modems[m].source):0;
+                  node->rate_hz=rate?rate:16000;
                   node->channels = 1;
                   node->sample_format = RR_PCM_S16LE;
                   node->read_only = TRUE;
@@ -4769,6 +4790,19 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
 
          for(unsigned device_slot=0;device_slot<extra_audio_count;device_slot++) {
             const rr_client_extra_audio_t *ep=&extra_audio[device_slot];
+            if(ep->capture) {
+               char hq[64];g_snprintf(hq,sizeof(hq),"%s.hq",ep->id);
+               if(!strcmp(node->id,hq)) {
+                  node->read_only=TRUE;
+                  node->rate_hz=audio_hq_capture_rate();
+                  node->downstream_rate_hz=node->rate_hz;
+                  node->channels=1;
+                  node->sample_format=RR_PCM_S16LE;
+                  g_snprintf(node->rig,sizeof(node->rig),
+                     "Native RX soundcard: %.65s",ep->device);
+                  break;
+               }
+            }
             if (ep->capture && !strcmp(node->id,ep->id)) {
                node->read_only=FALSE;
                node->rate_hz=audio_device_rate_request(true);
@@ -4778,6 +4812,17 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
                g_snprintf(node->rig,sizeof(node->rig),"Microphone: %.76s",ep->device);
                break;
             }
+         }
+         if(!strcmp(node->id,"src.client.dsp0.hq")) {
+            node->read_only=TRUE;
+            node->rate_hz=audio_hq_capture_rate();
+            node->downstream_rate_hz=node->rate_hz;
+            node->channels=1;
+            node->sample_format=RR_PCM_S16LE;
+            g_snprintf(node->rig,sizeof(node->rig),
+               "Native-rate RX capture (%.60s)",
+               cfg_get("audio.capture-device")?cfg_get("audio.capture-device"):"");
+            continue;
          }
          if (g_str_has_prefix(node->id,"src.client.") &&
              strcmp(node->id,"src.client.dsp0")) { continue; }
