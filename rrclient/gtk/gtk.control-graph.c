@@ -1176,6 +1176,10 @@ void rr_logic_canvas_add_timer(unsigned mode) {
    placement(b);
    g_strlcpy(last_created,b->id,sizeof(last_created));
    save_model();
+   /* A new Solar Timer needs a location and independent offsets; open its
+    * existing properties editor immediately instead of leaving it inert. */
+   if(mode>=4)properties(b,GTK_IS_WIDGET(callback_user)?
+      GTK_WIDGET(callback_user):NULL);
 }
 void rr_logic_canvas_add_constant(gboolean high) {
    last_created[0]=0;
