@@ -54,12 +54,18 @@ static GtkWidget *routing_rackbay_toolbar_toggle,*routing_rackbay_settings_toggl
 typedef struct {
    gchar *selector,*title;
    guint8 finish;
+   rr_gtk_rack_control_t controls[24];
+   guint control_count;
 } routing_rackbay_template_t;
 static GPtrArray *routing_rackbay_templates;
 static gboolean routing_rackbay_dirty=TRUE;
 static rr_event_token_t routing_rackbay_token;
 static void routing_rackbay_template_free(gpointer p) {
    routing_rackbay_template_t *t=p;
+   for(guint i=0;i<t->control_count;i++) {
+      g_free((gpointer)t->controls[i].label);
+      g_free((gpointer)t->controls[i].property);
+   }
    g_free(t->selector);g_free(t->title);g_free(t);
 }
 static void routing_rackbay_templates_refresh(void) {
@@ -85,6 +91,39 @@ static void routing_rackbay_templates_refresh(void) {
          t->finish=!g_strcmp0(finish,"silver")?1:
                    !g_strcmp0(finish,"copper")?2:
                    !g_strcmp0(finish,"blue")?3:0;
+         gsize control_count=0;
+         gchar **properties=g_key_file_get_string_list(key,groups[i],
+            "controls",&control_count,NULL);
+         for(gsize j=0;properties && j<control_count &&
+             t->control_count<G_N_ELEMENTS(t->controls);j++) {
+            gchar *kind_key=g_strdup_printf("control.%s.kind",properties[j]);
+            gchar *label_key=g_strdup_printf("control.%s.label",properties[j]);
+            gchar *kind=g_key_file_get_string(key,groups[i],kind_key,NULL);
+            gchar *label=g_key_file_get_string(key,groups[i],label_key,NULL);
+            rr_gtk_rack_control_kind_t type=RR_GTK_RACK_TEXT;
+            gboolean valid=TRUE;
+            if(!g_strcmp0(kind,"knob"))type=RR_GTK_RACK_KNOB;
+            else if(!g_strcmp0(kind,"slider"))type=RR_GTK_RACK_SLIDER;
+            else if(!g_strcmp0(kind,"meter"))type=RR_GTK_RACK_METER;
+            else if(!g_strcmp0(kind,"switch"))type=RR_GTK_RACK_SWITCH;
+            else if(!g_strcmp0(kind,"led"))type=RR_GTK_RACK_LED;
+            else if(!g_strcmp0(kind,"text"))type=RR_GTK_RACK_TEXT;
+            else valid=FALSE;
+            if(valid && label && *label) {
+               rr_gtk_rack_control_t *control=&t->controls[t->control_count++];
+               control->kind=type;
+               control->property=g_strdup(properties[j]);
+               control->label=label;
+               label=NULL;
+               gchar *min_key=g_strdup_printf("control.%s.min",properties[j]);
+               gchar *max_key=g_strdup_printf("control.%s.max",properties[j]);
+               control->minimum=g_key_file_get_double(key,groups[i],min_key,NULL);
+               control->maximum=g_key_file_get_double(key,groups[i],max_key,NULL);
+               g_free(min_key);g_free(max_key);
+            }
+            g_free(kind_key);g_free(label_key);g_free(kind);g_free(label);
+         }
+         g_strfreev(properties);
          g_ptr_array_add(routing_rackbay_templates,t);
          g_free(finish);
       }
@@ -3469,7 +3508,10 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          }
          if(chosen) {
             nodes[i].subtitle=chosen->title;
+            nodes[i].detail=NULL; /* Controls occupy the Rackbay face. */
             nodes[i].rack_finish=chosen->finish;
+            nodes[i].rack_controls=chosen->controls;
+            nodes[i].rack_control_count=chosen->control_count;
          }
       }
    }
