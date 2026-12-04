@@ -96,6 +96,9 @@ validation, revision/ownership checking, and authorization are reviewed.
   recommendation to check `routing.graph.ready()`. A terminal producer
   is a graph boundary, **not** verified RF provenance or proof that a
   remote node contributed samples.
+- Link dictionaries in both `routing.graph.links()` and
+  `routing.trace()` include normalized `signal_family` and `link_role`
+  alongside their legacy `type` or `signal` values.
 - `routing.trace(from,to)` returns zero or more complete directed paths.
   Each path includes `domain` (`pcm-graph` or `control-graph`),
   `from`, `to`, `nodes`, `edges`, `hops`,
@@ -166,10 +169,11 @@ calculate propagation, mix weights or physical transmitter authority.
   control/numeric arcs, reports per-channel ambiguity, and rejects
   disconnected processors and numeric-only control sources as audio origins.
   Source snapshots only carry explicitly matched SDR attachments.
-- **Open issue:** `routing.graph.links()` uses `type=\"bypass\"` while
-  `routing.trace` uses `signal=\"pcm-bypass\"`. A future unified schema
-  should expose both a canonical signal family and explicit link role. Do
-  not silently rename existing values until the public API version exists.
+- **Compatibility:** `routing.graph.links()` uses `type=bypass`
+  while `routing.trace` uses `signal=pcm-bypass`. Both now also expose
+  consistent `signal_family` (`pcm`, `control`, `number`, or `boolean`)
+  and `link_role` (`normal` or `bypass`). Existing fields stay
+  unchanged until a coordinated public API version migration.
 - **Open issue:** `routing.graph.incoming/outgoing` are named as if they
   inspect all typed pins but currently describe only edges in the local
   audio-graph snapshot. Remote rrprotocol, CAT, serial, and standalone
