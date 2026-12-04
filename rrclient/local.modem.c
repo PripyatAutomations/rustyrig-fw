@@ -387,7 +387,8 @@ static void publish_decode_event(const rr_local_modem_decode_t *d) {
        !strcmp(d->engine,"contestia") ||
        !strcmp(d->engine,"navtex") || !strcmp(d->engine,"amtor") ||
        !strcmp(d->engine,"domino") || !strcmp(d->engine,"thor") ||
-        !strcmp(d->engine,"cw") || !strcmp(d->engine,"throb")) && d->line[0]=='{') {
+        !strcmp(d->engine,"cw") || !strcmp(d->engine,"throb") ||
+       !strcmp(d->engine,"ifkp") || !strcmp(d->engine,"fsq")) && d->line[0]=='{') {
       multimon=json2dict(d->line);
       if(multimon)actual_mode=dict_get(multimon,"mode",actual_mode);
    }
@@ -980,6 +981,30 @@ static bool start_one(const rr_local_modem_request_t *req) {
          return false;
       }
       g_snprintf(command,sizeof(command),"%s %s %u %u",exe,mode,center,rate);
+   } else if (!strcmp(engine,"ifkp") || !strcmp(engine,"fsq")) {
+      const bool fsq=!strcmp(engine,"fsq");
+      const char *mode=req->option[0]?req->option:(fsq?"FSQ3":"IFKP1");
+      static const char *const ifkp_modes[]={"IFKP05","IFKP1","IFKP2"};
+      static const char *const fsq_modes[]={"FSQ15","FSQ2","FSQ3","FSQ45","FSQ6"};
+      bool valid=false;
+      if(fsq){
+         for(unsigned i=0;i<G_N_ELEMENTS(fsq_modes);i++)
+            if(!strcmp(mode,fsq_modes[i]))valid=true;
+      }else{
+         for(unsigned i=0;i<G_N_ELEMENTS(ifkp_modes);i++)
+            if(!strcmp(mode,ifkp_modes[i]))valid=true;
+      }
+      unsigned center=req->value?req->value:1500;
+      unsigned rate=audio_modem_capture_source_rate(req->source);
+      if(!rate)rate=16000;
+      if(!valid || center<400 || center>3700 || center>=rate/2-400) {
+         g_strlcpy(last_status,
+            fsq?"FSQ15/2/3/45/6 center 400..3700 Hz":
+                "IFKP05/1/2 center 400..3700 Hz",
+            sizeof(last_status));
+         return false;
+      }
+      g_snprintf(command,sizeof(command),"%s %s %u %u",exe,mode,center,rate);
    } else if (!strcmp(engine,"throb")) {
       const char *mode=req->option[0]?req->option:"THROB2";
       static const char *const modes[]={
@@ -1101,7 +1126,9 @@ static bool start_one(const rr_local_modem_request_t *req) {
       !req->option[0] && !strcmp(engine,"domino")?"DOMINOEX16":
        !req->option[0] && !strcmp(engine,"thor")?"THOR16":
       !req->option[0] && !strcmp(engine,"cw")?"20":
-      !req->option[0] && !strcmp(engine,"throb")?"THROB2":req->option,
+      !req->option[0] && !strcmp(engine,"throb")?"THROB2":
+      !req->option[0] && !strcmp(engine,"ifkp")?"IFKP1":
+      !req->option[0] && !strcmp(engine,"fsq")?"FSQ3":req->option,
       sizeof(d->option));
    d->value = !req->value && !strcmp(engine,"rtty")?2125:
       !req->value && !strcmp(engine,"hell")?980:
@@ -1112,7 +1139,8 @@ static bool start_one(const rr_local_modem_request_t *req) {
       !req->value && !strcmp(engine,"domino")?1500:
        !req->value && !strcmp(engine,"thor")?1500:
       !req->value && !strcmp(engine,"cw")?700:
-      !req->value && !strcmp(engine,"throb")?1500:req->value;
+      !req->value && !strcmp(engine,"throb")?1500:
+      !req->value && (!strcmp(engine,"ifkp")||!strcmp(engine,"fsq"))?1500:req->value;
    d->input_rate_hz=rr_modem_has_cap(engine,RR_MODEM_CAP_NATIVE_PCM) &&
       audio_modem_capture_source_rate(req->source)?
       audio_modem_capture_source_rate(req->source):16000;
@@ -1562,15 +1590,17 @@ bool cmd_local_modem(int argc, char **argv) {
        const bool thor = !strcmp(req.engine,"thor");
       const bool cw = !strcmp(req.engine,"cw");
       const bool throb = !strcmp(req.engine,"throb");
+       const bool ifkp = !strcmp(req.engine,"ifkp");
+       const bool fsq = !strcmp(req.engine,"fsq");
       const bool contestia = !strcmp(req.engine,"contestia");
       const bool aprs = !strcmp(req.engine,"aprs");
       const bool rtty=!strcmp(req.engine,"rtty");
-      g_strlcpy(req.option, argc >= 5 ? argv[4] : (psk ? "BPSK31" : (ft8 || sstv) ? "" : wefax ? "576" : aprs ? "1200" : rtty ? "45" : hell ? "" : mfsk ? "MFSK16" : navtex ? "SITOR-B" : amtor ? "AMTOR-B" : domino ? "DOMINOEX16" : thor ? "THOR16" : cw ? "20" : throb ? "THROB2" : "8"), sizeof(req.option));
-      req.value = argc >= 6 ? (unsigned)atoi(argv[5]) : (psk ? 1500u : (ft8 || sstv || aprs) ? 0u : wefax ? 120u : rtty ? 2125u : hell ? 980u : mfsk ? 1500u : navtex ? 1615u : amtor ? 1615u : domino ? 1500u : thor ? 1500u : cw ? 700u : throb ? 1500u : contestia ? 250u : 500u);
+      g_strlcpy(req.option, argc >= 5 ? argv[4] : (psk ? "BPSK31" : (ft8 || sstv) ? "" : wefax ? "576" : aprs ? "1200" : rtty ? "45" : hell ? "" : mfsk ? "MFSK16" : navtex ? "SITOR-B" : amtor ? "AMTOR-B" : domino ? "DOMINOEX16" : thor ? "THOR16" : cw ? "20" : throb ? "THROB2" : ifkp ? "IFKP1" : fsq ? "FSQ3" : "8"), sizeof(req.option));
+      req.value = argc >= 6 ? (unsigned)atoi(argv[5]) : (psk ? 1500u : (ft8 || sstv || aprs) ? 0u : wefax ? 120u : rtty ? 2125u : hell ? 980u : mfsk ? 1500u : navtex ? 1615u : amtor ? 1615u : domino ? 1500u : thor ? 1500u : cw ? 700u : throb ? 1500u : ifkp || fsq ? 1500u : contestia ? 250u : 500u);
 
       return !start_one(&req);
    }
-   ui_print(NULL, "Usage: /modem [gui] | list | status | stop <slot> | start <psk|olivia|ft8|sstv|wefax|hell|mfsk|navtex|amtor|domino|thor|cw|throb|contestia|aprs|multimon|rtty> <stream> [mode|tones] [carrier|bandwidth] [slot]");
+   ui_print(NULL, "Usage: /modem [gui] | list | status | stop <slot> | start <psk|olivia|ft8|sstv|wefax|hell|mfsk|navtex|amtor|domino|thor|cw|throb|ifkp|fsq|contestia|aprs|multimon|rtty> <stream> [mode|tones] [carrier|bandwidth] [slot]");
 
    return true;
 }
