@@ -5,6 +5,10 @@ This fixture generator uses only published protocol nibble sequences,
 not the C table of the worker. PCM generation is a TEST artifact:
 there is no modulator FD5/PTT/device path.
 """
+import importlib.util
+import pathlib
+import tempfile
+import wave
 import json
 import math
 import os
@@ -91,5 +95,20 @@ for mode,rate,reverse in (
      (11,16000,False),(22,44100,False),(5,16000,True)):
     received=decode(wave(symbols,mode,rate,reverse),mode,rate,reverse)
     assert MESSAGE in received,(mode,rate,reverse,repr(received))
+# Decode the exact PCM WAV installed by rustyrig-testdata.
+generator_file=pathlib.Path(__file__).resolve().parents[2]/"tools/generate-modem-testdata.py"
+spec=importlib.util.spec_from_file_location("rr_domino_audio",generator_file)
+generator=importlib.util.module_from_spec(spec)
+spec.loader.exec_module(generator)
+with tempfile.TemporaryDirectory() as folder:
+    fixture=pathlib.Path(folder)/"dominoex16-cq-test.wav"
+    generator.dominoex16(fixture)
+    with wave.open(str(fixture),"rb") as source:
+        assert (source.getframerate(),source.getnchannels(),
+                source.getsampwidth())==(16000,1,2)
+        audio=source.readframes(source.getnframes())
+    decoded=decode(audio,16,16000)
+    assert MESSAGE in decoded,("testdata",repr(decoded))
+
 assert not decode(bytes(32000),16,16000)
 print("PASS: DominoEX 5/11/16/22 IFK+ 18-tone RX varicode, 16/44.1/48k and reverse")
