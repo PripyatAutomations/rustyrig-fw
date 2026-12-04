@@ -827,7 +827,11 @@ static void af_result_event(const rr_event_message_t *message, void *data) {
    if (!result->ready) {
       if (p->count && g_get_monotonic_time() - p->af_last_ready_at >= G_USEC_PER_SEC) {
          p->head = p->count = 0;
-         gtk_widget_queue_draw(p->drawing);
+         if(gtk_widget_get_mapped(p->drawing))
+            gtk_widget_queue_draw(p->drawing);
+         if(p->fullscreen_drawing &&
+            gtk_widget_get_mapped(p->fullscreen_drawing))
+            gtk_widget_queue_draw(p->fullscreen_drawing);
       }
 
       return;
@@ -849,7 +853,11 @@ static void af_result_event(const rr_event_message_t *message, void *data) {
    memcpy(p->right[p->head], p->current_right, sizeof(p->current_right));
    p->head = (p->head + 1) % HISTORY;
    p->count = MIN(p->count + 1, HISTORY);
-   gtk_widget_queue_draw(p->drawing);
+   if(gtk_widget_get_mapped(p->drawing))
+      gtk_widget_queue_draw(p->drawing);
+   if(p->fullscreen_drawing &&
+      gtk_widget_get_mapped(p->fullscreen_drawing))
+      gtk_widget_queue_draw(p->fullscreen_drawing);
 }
 
 static gboolean update(gpointer data) {
