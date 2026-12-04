@@ -192,7 +192,6 @@ assert twice.count(TEXT)==2,("reacquisition",repr(twice))
 # This independently authored fixture must yield actual decoded TEXT.
 generator_file = rr_testdata.find_generator()
 if generator_file is not None:
-    generator_file = generator_file
     spec=importlib.util.spec_from_file_location("rr_modem_fixtures",generator_file)
     generator=importlib.util.module_from_spec(spec)
     spec.loader.exec_module(generator)
