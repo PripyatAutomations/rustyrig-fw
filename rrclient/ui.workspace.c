@@ -2491,7 +2491,18 @@ static void decoder_message(const rr_local_modem_decode_t *r) {
    GDateTime *now=g_date_time_new_now_utc();
    char *time=g_date_time_format(now,"%H:%M:%S");
    decoder_append(d,time,strlen(time));decoder_append(d,"  ",2);
-   decoder_append(d,r->line,strlen(r->line));decoder_append(d,"\n",1);
+   /* RTTY and multimon workers emit structured JSON; show decoded
+    * characters in the TUI, while retaining the complete raw event
+    * for scripts, map and remote subscription consumers. */
+   const char *visible=r->line;
+   dict *record=NULL;
+   if(r->line[0]=='{' &&
+      (!strcmp(r->engine,"rtty") || !strcmp(r->engine,"multimon"))) {
+      record=json2dict(r->line);
+      if(record)visible=dict_get(record,"text",r->line);
+   }
+   decoder_append(d,visible,strlen(visible));decoder_append(d,"\n",1);
+   if(record)dict_free(record);
    g_free(time);g_date_time_unref(now);
    if (decoder_active()==r->slot) { tui_redraw_request(); }
 }
