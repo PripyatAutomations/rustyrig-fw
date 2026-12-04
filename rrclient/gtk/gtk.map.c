@@ -860,7 +860,8 @@ static void decoded(const rr_event_message_t *event,void *unused) {
    if(!event || !event->payload || event->length!=sizeof(rr_local_modem_decode_t))return;
    const rr_local_modem_decode_t *d=event->payload;
    if(!g_ascii_strcasecmp(d->engine,"sstv") ||
-      !g_ascii_strcasecmp(d->engine,"wefax"))return;
+      !g_ascii_strcasecmp(d->engine,"wefax") ||
+      !g_ascii_strcasecmp(d->engine,"hell"))return;
    int64_t timestamp=(int64_t)time(NULL);
    char *plain=NULL;
    double snr=0.;
