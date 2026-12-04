@@ -2501,7 +2501,8 @@ static void decoder_stream(const rr_event_message_t *m,void *unused) {
 }
 static void decoder_message(const rr_local_modem_decode_t *r) {
    if (!r->slot || r->slot>RR_LOCAL_MODEM_MAX || !memchr(r->engine,0,sizeof(r->engine)) ||
-       !memchr(r->line,0,sizeof(r->line)) || !strcmp(r->engine,"psk")) { return; }
+       !memchr(r->line,0,sizeof(r->line)) || !strcmp(r->engine,"psk") ||
+       !strcmp(r->engine,"hell")) { return; }
    decoder_view_t *d=&decoders[r->slot-1];
    GDateTime *now=g_date_time_new_now_utc();
    char *time=g_date_time_format(now,"%H:%M:%S");
