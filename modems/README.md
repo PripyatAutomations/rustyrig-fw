@@ -245,7 +245,15 @@ buffered until a complete image is received. No TX/PTT path is available.
 input is mono S16LE PCM at 16, 44.1, or 48 kHz; FD1 carries bounded
 `mfsk.decode` JSON records with decoded text. It implements:
 
-- 16 coherent Goertzel audio-tone bins with 15.625 Hz spacing, 15.625 Bd
+- 16 Goertzel audio-tone bins with 15.625 Hz spacing, 15.625 Bd
+- Bounded **preamble-assisted carrier acquisition** searching ±60 Hz
+  around the configured center; a short held RX buffer is replayed
+  after lock, preserving the initial symbols
+- Continuous **decision-directed AFC** tracking the strongest selected
+  symbol's frequency within ±60 Hz, and an **early/late symbol-clock
+  loop** to follow modest sample-rate errors and fractional burst start
+- Burst idle detection that resets FEC, bit framing and the timing
+  loops before acquiring a later transmission
 - Gray-coded 4-bit symbols and optional reversed receive tone order
 - The standard 4×4×10 MFSK16 convolutional deinterleaver
 - NASA K=7, rate-1/2 convolutional code (0x6d/0x4f) and 48-bit
@@ -275,14 +283,36 @@ The optional `rustyrig-testdata` package includes
 The wave's Gray, convolutional FEC, interleave and Varicode
 layers are synthesized independently from the C worker.
 The CI suite checks real recovered `CQ TEST 599` characters at
-all three declared PCM clocks with reversed-tone tests and
-silence/invalid-command rejection.
+all three declared PCM clocks with reversed-tone tests, initial
+center offsets of ±24–32 Hz, gradual frequency drift, arbitrary
+fractional-symbol burst onset, fading, ±700–800 ppm clock error,
+silence/invalid-command rejection and idle-start reacquisition.
+The scripted test generator does not use RustyRig's decoder code.
 
-**Limits:** this first RX implementation requires known tone center
-and symbol alignment, and uses hard decisions. Live timing
-acquisition, drift/AFC, soft FEC metrics, robust burst synchronizers,
-MFSK picture mode and over-the-air tests are not complete. Do not
-claim it can decode arbitrary public KiwiSDR MFSK16 transmissions yet.
+Worker JSON includes `afc_hz` (relative to configured center),
+`tuned_center_hz`, `timing_adjust_samples` (last next-symbol boundary
+adjustment), and `locked`, in addition to the existing decoded text.
+GTK shows the AFC and timing correction on MFSK16 text rows; scripts
+receive these metrics on `modem.decode` and callsign watcher events.
+AFC and symbol-clock tracking have no connection to transmit/PTT.
+
+**Locking behavior:** the MFSK16 convolutional-zero preamble produces a
+known edge tone, used to resolve initial frequency ambiguity even when
+the RX center is several 15.625-Hz tone bins off. A newly attached
+receiver must encounter that preamble (typically at the start of the
+next transmission). Connecting halfway through an arbitrary message
+without a preamble is not yet supported. On an idle soundcard the worker
+keeps a bounded rolling startup window and resumes acquisition when a
+new transmission arrives.
+
+**Limits:** the first burst must contain the standard zero-symbol
+preamble and the audio center must be within ±60 Hz of the signal for
+initial lock. It still uses hard FEC decisions, and the timing/AFC
+loops have not been validated over real fading HF or against external
+fldigi recordings. Adaptive fading equalization, soft FEC metrics,
+preamble-free mid-message acquisition, robust multipath operation,
+MFSK picture mode and over-the-air tests remain. Do not
+claim it decodes arbitrary public KiwiSDR MFSK16 transmissions yet.
 The synthetic fixture is an interoperability baseline, not an
 RF-performance benchmark.
 
