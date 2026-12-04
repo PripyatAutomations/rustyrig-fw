@@ -50,9 +50,59 @@ static GtkWidget *volume_popover, *volume_grid;
 static GtkWidget *graph_page;
 static GtkWidget *graph_canvas;
 static gboolean routing_rackbay_view;
+typedef struct {
+   gchar *selector,*title;
+   guint8 finish;
+} routing_rackbay_template_t;
+static GPtrArray *routing_rackbay_templates;
+static gboolean routing_rackbay_dirty=TRUE;
+static rr_event_token_t routing_rackbay_token;
+static void routing_rackbay_template_free(gpointer p) {
+   routing_rackbay_template_t *t=p;
+   g_free(t->selector);g_free(t->title);g_free(t);
+}
+static void routing_rackbay_templates_refresh(void) {
+   g_clear_pointer(&routing_rackbay_templates,g_ptr_array_unref);
+   routing_rackbay_templates=g_ptr_array_new_with_free_func(
+      routing_rackbay_template_free);
+   gchar *data=rrclient_database_setting_get("rackbay.modules.v1");
+   GKeyFile *key=g_key_file_new();
+   if(data && g_key_file_load_from_data(key,data,-1,G_KEY_FILE_NONE,NULL)) {
+      gsize n=0;
+      gchar **groups=g_key_file_get_groups(key,&n);
+      for(gsize i=0;i<n && i<128;i++) {
+         if(!g_str_has_prefix(groups[i],"module."))continue;
+         const char *selector=groups[i]+7;
+         gchar *title=g_key_file_get_string(key,groups[i],"title",NULL);
+         gchar *finish=g_key_file_get_string(key,groups[i],"finish",NULL);
+         if(!selector[0] || !title || !*title) {
+            g_free(title);g_free(finish);continue;
+         }
+         routing_rackbay_template_t *t=g_new0(routing_rackbay_template_t,1);
+         t->selector=g_strdup(selector);
+         t->title=title;
+         t->finish=!g_strcmp0(finish,"silver")?1:
+                   !g_strcmp0(finish,"copper")?2:
+                   !g_strcmp0(finish,"blue")?3:0;
+         g_ptr_array_add(routing_rackbay_templates,t);
+         g_free(finish);
+      }
+      g_strfreev(groups);
+   }
+   g_free(data);g_key_file_unref(key);
+   routing_rackbay_dirty=FALSE;
+}
+static void routing_rackbay_updated(const char *event,const char *data,
+                                    rrconn_t *conn,void *user) {
+   (void)event;(void)data;(void)conn;(void)user;
+   routing_rackbay_dirty=TRUE;
+   if(graph_canvas)gtk_widget_queue_draw(graph_canvas);
+}
+
 static void routing_rackbay_changed(GtkToggleButton *button,gpointer unused) {
    (void)unused;
    routing_rackbay_view=gtk_toggle_button_get_active(button);
+   routing_rackbay_dirty=TRUE;
    rr_gtk_graph_set_rackbay_style(routing_rackbay_view);
    rrclient_database_setting_set("audio.graph.rackbay-view",
       routing_rackbay_view?"1":"0");
@@ -3292,6 +3342,24 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
    cairo_scale(cr, graph_scale, graph_scale);
    /* Section fills are behind signal paths and blocks. */
    rr_marks_draw(routing_marks, cr);
+   if(routing_rackbay_view) {
+      if(routing_rackbay_dirty)routing_rackbay_templates_refresh();
+      for(guint i=0;i<g->node_count;i++) {
+         routing_rackbay_template_t *chosen=NULL;
+         for(guint j=0;routing_rackbay_templates &&
+             j<routing_rackbay_templates->len;j++) {
+            routing_rackbay_template_t *candidate=
+               g_ptr_array_index(routing_rackbay_templates,j);
+            if(g_str_has_prefix(g->nodes[i].id,candidate->selector) &&
+               (!chosen || strlen(candidate->selector)>strlen(chosen->selector)))
+               chosen=candidate;
+         }
+         if(chosen) {
+            nodes[i].subtitle=chosen->title;
+            nodes[i].rack_finish=chosen->finish;
+         }
+      }
+   }
    rr_gtk_graph_draw(cr, nodes, g->node_count, edges, edge_count);
 
    /* Five-state speech-likelihood readout. This is a *heuristic* score,
@@ -11998,6 +12066,8 @@ void gtk_audio_routing_init(void) {
    show_token = event_on_domain_token("client.audio.routing.show", routing_show_event, NULL, "gtk");
    snapshot_token = event_on_message_domain_token(RRCLIENT_AUDIO_SNAPSHOT_RESULT, routing_snapshot_event, NULL, "gtk");
    graph_token = event_on_message_domain_token(RRCLIENT_AUDIO_GRAPH_RESULT, routing_graph_snapshot_event, NULL, "gtk");
+   routing_rackbay_token=event_on_domain_token("client.rackbay.updated",
+      routing_rackbay_updated,NULL,"gtk");
    routes_token = event_on_domain_token("client.audio.route.changed", routing_live_changed, NULL, "gtk");
    listener_open_token=event_on_message_domain_token("client.audio.utility.open",
       routing_listener_open_event,NULL,"gtk");
@@ -12017,6 +12087,11 @@ void gtk_audio_routing_shutdown(void) {
       event_off_token(graph_token);
       graph_token = 0;
    }
+   if(routing_rackbay_token) {
+      event_off_token(routing_rackbay_token);
+      routing_rackbay_token=0;
+   }
+   g_clear_pointer(&routing_rackbay_templates,g_ptr_array_unref);
 
    if (routes_token) {
       event_off_token(routes_token);
