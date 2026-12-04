@@ -16,8 +16,10 @@ struct rr_floating_panel {
    GtkWidget *resize_targets[8];
    GtkCssProvider *scale_css;
    GtkWidget *min_width_widget;
-   GtkWidget *script_zoom_scale, *script_opacity_scale;
+   GtkWidget *script_zoom_scale, *script_opacity_scale, *menu_maximize;
    gboolean fit_content, content_sized, floating_only, never_scroll;
+   gboolean maximize_enabled, maximized;
+   gint restore_x,restore_y,restore_width,restore_height;
    unsigned property_mask, property_values, property_baseline;
    gboolean property_baseline_valid;
    gint zoom;
@@ -1481,6 +1483,7 @@ static void panel_position_save(RRFloatPanel *p, int x, int y) {
 }
 
 static void panel_state_save(RRFloatPanel *p);
+static void panel_maximize_apply(RRFloatPanel *p);
 static void panel_hard_bounds(RRFloatPanel *p, int width, int height, int *min_x, int *min_y, int *max_x, int *max_y);
 /* Width classes are intentionally coarse; small resize changes should not switch arrangements. Layout data lives in the existing window_states table under a
  * per-class ID, so no schema migration is needed. */
@@ -1588,7 +1591,7 @@ static void panel_layout_sync(RRFloatPanel *p) {
 
 /* Persist expanded dimensions, never the collapsed title-bar height. */
 static void panel_state_save(RRFloatPanel *p) {
-   if (!p || !p->frame || p->dock_edge >= 0 || p->restoring_state || !p->ever_shown || p->modal || p->temporarily_hidden || !p->initial_positioned) {
+   if (!p || !p->frame || p->maximized || p->dock_edge >= 0 || p->restoring_state || !p->ever_shown || p->modal || p->temporarily_hidden || !p->initial_positioned) {
       return;
    }
    gint w = gtk_widget_get_allocated_width(p->frame);
@@ -1973,6 +1976,10 @@ static void panel_overlay_allocation(GtkWidget *widget, GtkAllocation *allocatio
    (void)widget;
    RRFloatPanel *p = data;
 
+   if(p->maximized) {
+      panel_maximize_apply(p);
+      return;
+   }
    if (allocation->width >= 320 && allocation->height >= 240) {
       panel_layout_sync(p);
       if(p->ever_shown)panel_enforce_viewport(p);
@@ -1992,7 +1999,7 @@ static void panel_initial_allocation(GtkWidget *widget, GtkAllocation *allocatio
    (void)widget;
    RRFloatPanel *p = data;
 
-   if (p->dock_edge >= 0) {
+   if (p->dock_edge >= 0 || p->maximized) {
       return;
    }
    panel_enforce_viewport(p);
@@ -2432,6 +2439,8 @@ static void panel_menu_action(GtkButton *button, gpointer data) {
       panel_minimize(NULL, p);
    } else if (!g_strcmp0(action, "roll")) {
       panel_roll(NULL, p);
+   } else if (!g_strcmp0(action, "maximize")) {
+      rr_floating_panel_toggle_maximize(p);
    } else if (!g_strcmp0(action, "reset-size")) {
       /* A shrinkwrapped panel already follows the control requisitions:
        * reset must not force arbitrary 240x200 geometry onto it. */
@@ -3263,7 +3272,7 @@ static void panel_resize_targets_create(RRFloatPanel *p, GtkOverlay *overlay) {
 }
 
 static void panel_resize_targets_visibility(RRFloatPanel *p) {
-   gboolean visible = p->resizable && !p->rolled && !p->minimized;
+   gboolean visible = p->resizable && !p->rolled && !p->minimized && !p->maximized;
    for (guint i = 0; i < G_N_ELEMENTS(p->resize_targets); i++)
       if (p->resize_targets[i])
          gtk_widget_set_visible(p->resize_targets[i], visible);
@@ -3480,6 +3489,13 @@ RRFloatPanel *rr_floating_panel_new(GtkOverlay *overlay, GtkNotebook *tabs, cons
    gtk_box_pack_start(GTK_BOX(settings), p->menu_on_top, FALSE, FALSE, 0);
    panel_menu_add_action(p, settings, "Roll up / expand", "roll");
    panel_menu_add_action(p, settings, "Reset panel size", "reset-size");
+   p->menu_maximize=gtk_button_new_with_label("Maximize");
+   gtk_button_set_relief(GTK_BUTTON(p->menu_maximize),GTK_RELIEF_NONE);
+   g_object_set_data(G_OBJECT(p->menu_maximize),"rr-action",(gpointer)"maximize");
+   g_signal_connect(p->menu_maximize,"clicked",G_CALLBACK(panel_menu_action),p);
+   gtk_box_pack_start(GTK_BOX(settings),p->menu_maximize,FALSE,FALSE,0);
+   gtk_widget_set_no_show_all(p->menu_maximize,TRUE);
+   gtk_widget_hide(p->menu_maximize);
    p->menu_shrinkwrap=gtk_check_button_new_with_label("Shrinkwrap to contents");
    gtk_widget_set_tooltip_text(p->menu_shrinkwrap,
       "Follow the natural size of visible controls as they are added, removed or resized");
@@ -4087,6 +4103,7 @@ void rr_floating_panel_destroy(RRFloatPanel *p) {
       p->overlay_allocate_handler = 0;
    }
 
+   if (p->maximized)rr_floating_panel_toggle_maximize(p);
    if (p->frame && p->ever_shown && p->initial_positioned) {
       panel_state_save(p);
 
@@ -4192,6 +4209,83 @@ void rr_floating_panel_set_compact(RRFloatPanel *p, GtkWidget *drag_handle) {
 
 /* Controls own both dimensions; never restore stale manually sized geometry.
  * Zoom still scales the child hierarchy and its natural request. */
+/* Use the existing reserved toolbar/tab-strip metadata, not screen geometry.
+ * Maximized geometry remains ephemeral: normal placement is saved before entry. */
+static void panel_maximize_apply(RRFloatPanel *p) {
+   if(!p || !p->maximized || !p->frame || !GTK_IS_OVERLAY(p->overlay))return;
+   GtkWidget *overlay=GTK_WIDGET(p->overlay);
+   gint width=gtk_widget_get_allocated_width(overlay);
+   gint height=gtk_widget_get_allocated_height(overlay);
+   if(width<160 || height<100)return;
+   gint top=0,bottom=height,from,to;
+   GtkWidget *upper[]={
+      g_object_get_data(G_OBJECT(overlay),"rr-panel-upper-reserve"),
+      g_object_get_data(G_OBJECT(overlay),"rr-panel-upper-extra-reserve")
+   };
+   for(guint i=0;i<G_N_ELEMENTS(upper);i++)
+      if(panel_widget_vertical_bounds(p->overlay,upper[i],&from,&to))
+         top=MAX(top,to);
+   GtkWidget *lower=g_object_get_data(G_OBJECT(overlay),"rr-panel-lower-reserve");
+   if(panel_widget_vertical_bounds(p->overlay,lower,&from,&to))
+      bottom=MIN(bottom,from);
+   gint right=GPOINTER_TO_INT(g_object_get_data(
+      G_OBJECT(overlay),"rr-panel-right-inset"));
+   gint w=MAX(100,width-MAX(0,right));
+   gint h=MAX(60,bottom-top);
+   if(gtk_widget_get_margin_start(p->frame)!=0)
+      gtk_widget_set_margin_start(p->frame,0);
+   if(gtk_widget_get_margin_top(p->frame)!=top)
+      gtk_widget_set_margin_top(p->frame,top);
+   gint req_w=-1,req_h=-1;
+   gtk_widget_get_size_request(p->frame,&req_w,&req_h);
+   if(req_w!=w || req_h!=h)gtk_widget_set_size_request(p->frame,w,h);
+}
+void rr_floating_panel_enable_maximize(RRFloatPanel *p,gboolean enabled) {
+   if(!p)return;
+   if(!enabled && p->maximized)rr_floating_panel_toggle_maximize(p);
+   p->maximize_enabled=!!enabled;
+   if(p->menu_maximize) {
+      gtk_widget_set_no_show_all(p->menu_maximize,!enabled);
+      gtk_widget_set_visible(p->menu_maximize,enabled);
+   }
+}
+gboolean rr_floating_panel_is_maximized(const RRFloatPanel *p) {
+   return p && p->maximized;
+}
+void rr_floating_panel_toggle_maximize(RRFloatPanel *p) {
+   if(!p || !p->maximize_enabled || !p->frame || p->dock_edge>=0)return;
+   if(!p->maximized) {
+      /* Capture the visible normal size and position, including user resizing. */
+      panel_state_save(p);
+      p->restore_x=gtk_widget_get_margin_start(p->frame);
+      p->restore_y=gtk_widget_get_margin_top(p->frame);
+      p->restore_width=gtk_widget_get_allocated_width(p->frame);
+      p->restore_height=gtk_widget_get_allocated_height(p->frame);
+      gint rw=-1,rh=-1;
+      gtk_widget_get_size_request(p->frame,&rw,&rh);
+      if(rw>1)p->restore_width=rw;
+      if(rh>1)p->restore_height=rh;
+      p->maximized=TRUE;
+      if(p->menu_maximize)
+         gtk_button_set_label(GTK_BUTTON(p->menu_maximize),"Restore");
+      panel_maximize_apply(p);
+   } else {
+      p->maximized=FALSE;
+      if(p->menu_maximize)
+         gtk_button_set_label(GTK_BUTTON(p->menu_maximize),"Maximize");
+      gtk_widget_set_size_request(p->frame,MAX(160,p->restore_width),
+         MAX(100,p->restore_height));
+      gtk_widget_set_margin_start(p->frame,MAX(0,p->restore_x));
+      gtk_widget_set_margin_top(p->frame,MAX(0,p->restore_y));
+      p->saved_width=p->restore_width;
+      p->saved_height=p->restore_height;
+      p->last_saved_valid=FALSE;
+      panel_state_save(p);
+   }
+   panel_resize_targets_visibility(p);
+   gtk_widget_queue_resize(p->frame);
+}
+
 void rr_floating_panel_set_dimensions(RRFloatPanel *p,gint width,gint height) {
    if(!p || !p->frame || width<60 || height<60 || width>4096 || height>4096)return;
    p->content_sized=FALSE;
