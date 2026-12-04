@@ -37,7 +37,7 @@ static void emit(detector *d,double width_ms) {
     double received=(double)d->origin.tv_sec+1e-9*d->origin.tv_nsec+elapsed;
     printf("{\"type\":\"time.marker\",\"station\":\"%s\",\"tone_hz\":%d,"
            "\"sample_index\":%llu,\"stream_seconds\":%.6f,"
-           "\"reference_realtime\":%.6f,\"width_ms\":%.2f,"
+           "\"approx_process_utc\":%.6f,\"width_ms\":%.2f,"
            "\"verified_utc\":false,\"clock_eligible\":false}\n",
            d->freq==1200?"WWVH":"WWV",d->freq,
            (unsigned long long)d->start,elapsed,received,width_ms);
