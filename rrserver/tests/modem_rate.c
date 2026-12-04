@@ -60,6 +60,14 @@ int main(void) {
       "/usr/libexec/rustyrig/modems/rrmodem-domino DOMINOEX5 1500 44100")==44100);
    assert(rr_modem_hq_rate_from_command("rrmodem-domino DOMINOEX11 1500 48000")==48000);
    assert(rr_modem_hq_rate_from_command("rrmodem-thor THOR16 1500 48000")==48000);
+   assert(rr_modem_hq_rate_from_command("rrmodem-ifkp IFKP05 1500 48000")==48000);
+   assert(rr_modem_hq_rate_from_command("/usr/libexec/rustyrig/modems/rrmodem-ifkp IFKP2 1500 44100")==44100);
+   assert(rr_modem_hq_rate_from_command("rrmodem-fsq FSQ3 1500 48000")==48000);
+   assert(rr_modem_hq_rate_from_command("rrmodem-fsq FSQ45 1500 44100")==44100);
+   assert(rr_modem_hq_rate_from_command("rrmodem-fsq FSQ6 1500 16000")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-fsq FSQ8 1500 48000")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-ifkp IFKP9 1500 48000")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-ifkp IFKP1 1500 48000 extra")==0);
    assert(rr_modem_hq_rate_from_command("rrmodem-contestia 8 250 48000")==48000);
    assert(rr_modem_hq_rate_from_command(
       "/usr/libexec/rustyrig/modems/rrmodem-contestia 16 500 44100")==44100);
