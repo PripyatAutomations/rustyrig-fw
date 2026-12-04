@@ -1,0 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Built-in Rackbay face. Ports and authorization come from the live routing graph.
+event script.init {
+    rackbay.module("soundboard.", "Soundboard", "blue")
+}
