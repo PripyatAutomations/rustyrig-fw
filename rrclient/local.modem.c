@@ -69,7 +69,7 @@ static bool initialized;
 static rr_event_token_t request_token, serial_input_token;
 static char last_status[192];
 static volatile gint modem_tx_active;
-/* Client-local FT8 time correction: never modify system clock. */
+/* Client-local corrected UTC for display/events/FT8; never modify the OS clock. */
 static gint digimode_offset_ms;
 int rr_local_modem_time_offset_ms(void) {
    return g_atomic_int_get(&digimode_offset_ms);
@@ -1353,7 +1353,7 @@ static void request_received(const rr_event_message_t *message, void *unused) {
             apply_ft8_offset(&decoders[i]);
          g_mutex_unlock(&decoder_lock);
          g_snprintf(last_status,sizeof(last_status),
-            "FT8 UTC scheduling offset set to %+d ms (OS clock unchanged)",
+            "Client UTC correction set to %+d ms (OS clock unchanged)",
             rr_local_modem_time_offset_ms());
       }
    } else if (req->action == RR_LOCAL_MODEM_START) {
