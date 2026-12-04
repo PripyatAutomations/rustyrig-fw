@@ -10,7 +10,7 @@ event script.init {
 
 script("/wires", {
     ui.show("wires")
-}
+})
 
 event script.fini {
     ui.destroy("wires")
