@@ -29,7 +29,7 @@ dependencies.
 Both rrclient and rrserver now probe these optional module names at
 startup, without failing if they are not installed:
 
-- `librustyaxe-pulse` (PulseAudio and PipeWire-Pulse protocol)
+- `librustyaxe-pulse` (PulseAudio and PipeWire-Pulse protocol; Debian package `librustyaxe-pulseaudio`)
 - `librustyaxe-alsa` (ALSA native device enumeration/access)
 
 They first search `path.audio-modules`, defaulting to
@@ -43,8 +43,8 @@ librustyaxe-pulse=noload
 librustyaxe-alsa=noload
 ```
 
-Both are now packaged separately by the `librustyaxe` source as
-`librustyaxe-pulse` and `librustyaxe-alsa`. Each registers an
+The runtime modules (`librustyaxe-pulse.so` and `librustyaxe-alsa.so`) are now packaged separately by the `librustyaxe` source as
+`librustyaxe-pulseaudio` and `librustyaxe-alsa`. Each registers an
 `RR_AUDIO_HOST_ABI=1` device-enumeration provider when loaded, and
 unregisters before it is unloaded. The server's **headless-audio**
 profile consumes that provider interface for the admin audio-device
@@ -81,7 +81,7 @@ independent codec/transport path.
 
 Target Debian packages:
 
-- `librustyaxe-pulse`: installs `librustyaxe-pulse.so` and depends on
+- `librustyaxe-pulseaudio`: installs `librustyaxe-pulse.so` and depends on
   libpulse runtime; no libpulse-dev dependency for consumers
 - `librustyaxe-alsa`: installs `librustyaxe-alsa.so` and depends on
   libasound runtime; no libasound2-dev dependency for consumers
@@ -101,7 +101,7 @@ The binary packages deliberately do **not** depend on each other and
 are not automatically recommended by `librustyaxe1`. For example:
 
 ```sh
-sudo apt install librustyaxe-pulse
+sudo apt install librustyaxe-pulseaudio
 # ... later, without reinstalling RustyRig:
 sudo apt install librustyaxe-alsa
 sudo systemctl restart rustyrig-server  # if using this service
