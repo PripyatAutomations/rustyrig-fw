@@ -58,9 +58,24 @@ All current `time.decode` reports deliberately carry
 `verified_utc=false`, `clock_eligible=false`, and
 `century_assumed=true`. A structurally valid frame does **not**
 establish propagation delay, PCM capture timestamp, relay jitter or
-correct century. The dedicated **Sync Digimode Time Offset** control
-therefore remains disabled until those prerequisites are implemented
-and verified. No signal event modifies the OS clock.
+correct century. The dedicated **Sync Digimode Time Offset (approx.)**
+button is an **explicit operator action**, never an automatic clock
+source. It is enabled after **two consecutive full UTC frames** agree
+in both decoded UTC and PCM sample position. A new minute marker does
+**not** clear that state.
+
+When clicked, RustyRig extrapolates decoded UTC from the **latest audio
+sample marker** to the current **monotonic clock**, then shows/applies
+the resulting signed **client-local offset** if within ±30,000 ms. The
+marker must be less than three seconds old, and no audio gap longer than
+180 s can be tolerated. Capture latency, SDR internet buffering and
+radio propagation are **uncalibrated**: the result is only an
+approximate correction, potentially off by seconds, and should not
+replace an independent NTP/chrony sync. A user with a clock error
+larger than ±30 seconds receives an explanatory message, not a
+silently clamped correction. A future privileged, opt-in helper or
+chrony reference-clock input would be required for setting **OS** time.
+No radio-time event modifies the OS clock.
 
 ## Client-wide UTC correction and FT8 scheduling
 
@@ -83,8 +98,8 @@ and newly started local FT8 workers.
 This does **not** change the OS clock, monotonic timers, PCM acquisition,
 remote server timestamps, or historical decode rows already displayed.
 It affects the **local client** only. Server-side shared correction,
-capture-time timestamping, and verified automatic WWV sync remain
-unimplemented. An incorrect offset will necessarily timestamp new
+capture-time timestamping, calibrated accurate WWV sync and OS-clock
+adjustments remain unimplemented. An incorrect offset will necessarily timestamp new
 decodes incorrectly; calibrate it before relying on the displayed times.
 
 ## Channel presets and tests
@@ -104,6 +119,6 @@ The tests generate synthetic WWV and WWVH PCM, covering the minute
 frame, date/time decoding, malformed position markers, marker timing,
 and all three sample rates. Further work: captures from real receivers,
 SNR/fading tests, independent-frame consistency, UTC century handling,
-a capture timestamp/latency-aware clock API, and legitimate sync
-button enabling. We must not silently transfer a broadcast's measured
-stream phase into a system-clock correction without those checks.
+a capture timestamp/latency-aware clock API, and verified
+accurate sync. The optional **approximate** button deliberately lacks
+system-clock permissions and cannot compensate unknown stream delay.
