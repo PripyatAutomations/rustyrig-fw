@@ -1,6 +1,6 @@
 # Digital-mode decoder expansion and patchbay integration
 
-Status: design / implementation backlog (2026-12-03). This is **not** a claim that proposed modes are implemented.
+Status: initial multimon-ng RX adapter implemented (2026-12-03); remaining families are backlog. This is **not** a claim of live RF verification.
 
 See also [modem workers](../modems/README.md), [DSP worker contract](dsp-workers.md), [modem event protocol](modem-events.md), [recording playback](client-recordings.md), and [offline map](offline-map.md).
 
@@ -25,8 +25,9 @@ See also [modem workers](../modems/README.md), [DSP worker contract](dsp-workers
 | `rrmodem-aprs` | yes | no | Dire Wolf 300/1200; server native-HQ 9600, client 9600 missing native-rate source; KISS/AX.25 path already exists |
 | `rrmodem-wefax` | yes | no | 96-pixel bounded line packets, shared image viewer; improve APT phasing/skew and live testing |
 | `rrmodem-sstv` | experimental | no | Martin M1 VIS, progressive 64-row prefix decoding, shared viewer; live RF and redistribution license need verification |
+| `rrmodem-multimon` | yes (initial adapter) | **never** | External multimon-ng, bounded JSON records, FIR conversion 16k→22050, selectable demod/presets, mock integration test; live RF testing pending |
 
-Client core supports eight local decoder slots and currently explicitly enumerates those six engine names. Remote subscribed events and `modem.decode` already exist; map markers are keyed by band and mode. `ttyMODEM` is a virtual serial/application interface, **not an audio pin**. The existing worker ABI uses fd0 application input, fd1 decoded output, fd2 diagnostics, fd3 control, fd4 RX PCM, fd5 TX PCM. Do not confuse an existing descriptor with a fully implemented server-side PTT lease (see dsp-workers.md).
+Client core supports eight local decoder slots and currently explicitly enumerates seven engine names. Remote subscribed events and `modem.decode` already exist; map markers are keyed by band and mode. `ttyMODEM` is a virtual serial/application interface, **not an audio pin**. The existing worker ABI uses fd0 application input, fd1 decoded output, fd2 diagnostics, fd3 control, fd4 RX PCM, fd5 TX PCM. Do not confuse an existing descriptor with a fully implemented server-side PTT lease (see dsp-workers.md).
 
 Known integration constraints: `rrclient/local.modem.c` uses a hard-coded engine-to-executable lookup; server exports similarly classify worker processes by command name, and UI engine choices are enumerated. Add an extensible mode/worker descriptor registry rather than another long chain of string comparisons. Existing `rrmodem-aprs` already embeds an external-process adapter pattern worth reusing.
 
@@ -93,9 +94,9 @@ Expected UX: Add → Modem → multimon-ng → choose one or several demods → 
 ### Delivery increments
 
 - [ ] P0: add worker descriptor registry / capability discovery; register existing six engines without behavior regressions.
-- [ ] P0: implement multimon worker process, raw audio negotiation, bounded record parser and local/remote event tagging.
-- [ ] P0: first demods DTMF, EAS, POCSAG (512/1200/2400), FLEX; add fixture-based tests.
-- [ ] P0: graph block definitions and Add menus for local and remote editors; autosource plumbing and persistence.
+- [x] P0: implement initial multimon worker, bounded output parser, fixed 16k→22050 PCM conversion and event tagging. Dynamic rate negotiation is still pending.
+- [x] P0: expose DTMF, EAS, POCSAG and FLEX along with selected additional upstream modes; add mock PCM/JSON test and generated DTMF recording fixture. Real multimon-ng RF integration remains to be verified.
+- [ ] P0: graph UX: local patchbay/manager offers multimon choices and existing modem RX source routing; verify server editor add/persistence, grouped worker sharing and automatic plumbing.
 - [ ] P1: selectively add other supported multimon demods and protocol-specific event parsers.
 - [ ] P1: improve existing worker validation, extend packet/weak-signal decoders with no duplicate managers.
 - [ ] P2: IQ/discriminator-source capability discovery and digital voice / aviation blocks.
