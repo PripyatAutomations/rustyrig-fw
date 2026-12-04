@@ -330,6 +330,8 @@ struct voice_invite {
    char id[33];
    time_t expires;
    bool accepted;
+   uint64_t window_started[2];
+   unsigned window_frames[2];
 };
 static struct voice_invite voice_invites[RR_VOICE_MAX_CALLS];
 static void voice_notify(rrconn_t *receiver,const char *cmd,const char *id,
@@ -342,6 +344,19 @@ static void voice_notify(rrconn_t *receiver,const char *cmd,const char *id,
    dict_add(reply,"voice.cmd",cmd);
    dict_add(reply,"voice.call-id",id);
    dict_add(reply,"voice.peer",other);
+   if(!strcmp(cmd,"accepted")) {
+      for(unsigned i=0;i<RR_VOICE_MAX_CALLS;i++) {
+         const struct voice_invite *v=&voice_invites[i];
+         if(strcmp(v->id,id) || !v->accepted)continue;
+         unsigned base=192u+2u*i;
+         bool caller=receiver==v->caller;
+         if(!caller && receiver!=v->callee)break;
+         dict_add_uint(reply,"voice.tx-stream",base+(caller?0u:1u));
+         dict_add_uint(reply,"voice.rx-stream",base+(caller?1u:0u));
+         dict_add(reply,"voice.transport","proxy-media");
+         break;
+      }
+   }
    ws_send_dict(NULL,receiver,reply,WEBSOCKET_OP_TEXT);
    dict_free(reply);
 }
@@ -441,6 +456,50 @@ static bool voice_signal(rrconn_t *sender,dict *request) {
       return false;
    }
    return false;
+}
+/* A strictly call-scoped WS media path. Stream IDs 192..255 are
+ * independent of rig media channels (1..MAX_MEDIA_CHANNELS). RTP grants
+ * are not yet implemented; this is the bounded proxy-media fallback. */
+static bool voice_media_frame(rrconn_t *sender,const struct rr_binframe *f) {
+   if(!sender || !f || !sender->authenticated || !sender->user ||
+      f->hdr.subsystem!=RR_BINFRAME_SUBSYS_AUDIO ||
+      f->hdr.direction!=RR_BINFRAME_DIR_TX ||
+      f->hdr.vfo!=RR_BINFRAME_VFO_NA ||
+      f->hdr.rig!=RR_BINFRAME_RIG_NA ||
+      memcmp(f->hdr.codec,"s16l",4) ||
+      f->len==0 || f->len>640 || (f->len&1u) ||
+      f->hdr.stream<192)return false;
+   unsigned index=(unsigned)(f->hdr.stream-192)/2u;
+   if(index>=RR_VOICE_MAX_CALLS)return false;
+   struct voice_invite *v=&voice_invites[index];
+   if(!v->accepted || !v->id[0] || v->expires<=now ||
+      !voice_online(v->caller) || !voice_online(v->callee))return false;
+   unsigned side=(unsigned)(f->hdr.stream-192)%2u;
+   rrconn_t *source=side?v->callee:v->caller;
+   rrconn_t *recipient=side?v->caller:v->callee;
+   if(sender!=source || !recipient->native_transport ||
+      rr_transport_state(recipient->native_transport)!=RR_TRANSPORT_OPEN)
+      return false;
+   uint64_t at=mono_us();
+   if(!v->window_started[side] || at-v->window_started[side]>=1000000u) {
+      v->window_started[side]=at;
+      v->window_frames[side]=0;
+   }
+   /* Cap traffic to 64 PCM frames/s (20 ms nominal) per direction. */
+   if(++v->window_frames[side]>64)return false;
+   uint8_t *packet=NULL;
+   int n=rr_binframe_frame(&packet,RR_BINFRAME_SUBSYS_AUDIO,"s16l",
+      RR_BINFRAME_DIR_RX,RR_BINFRAME_VFO_NA,RR_BINFRAME_RIG_NA,
+      f->hdr.stream,f->hdr.seq,at,f->data,f->len);
+   if(n<0 || !packet)return false;
+   bool sent=false;
+   size_t queued=rr_transport_queued_bytes(recipient->native_transport);
+   if((size_t)n<=8192u && queued<=8192u-(size_t)n)
+      sent=rr_transport_send_binary_message(recipient->native_transport,
+         packet,(size_t)n)==RR_TRANSPORT_OK;
+   free(packet);
+   if(sent)v->expires=now+300;
+   return sent;
 }
 #endif
 
@@ -763,6 +822,11 @@ bool ws_binframe_process_mg(rrconn_t *client, const char *data, size_t len) {
       return true;
    }
 
+#ifdef HOST_POSIX
+   if(frame.hdr.subsystem==RR_BINFRAME_SUBSYS_AUDIO &&
+      frame.hdr.stream>=192 && frame.hdr.direction==RR_BINFRAME_DIR_TX)
+      return voice_media_frame(client,&frame);
+#endif
    if (frame.hdr.subsystem == RR_BINFRAME_SUBSYS_AUDIO && frame.hdr.direction == RR_BINFRAME_DIR_TX) {
       if (!client->authenticated) {
          return false;
