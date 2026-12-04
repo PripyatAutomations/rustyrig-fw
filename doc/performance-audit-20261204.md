@@ -44,6 +44,28 @@ perf stat -p "$pid" -e task-clock,cycles,context-switches -- sleep 15
 
 For a CPU flamegraph-capable profile use `perf record -g -p "$pid" -- sleep 15`
 followed by `perf report --stdio`. Symbols/debug packages improve usefulness.
+
+To separate a high-volume RF/AF event storm from slow Cairo rendering,
+launch the **GTK client** with `RR_GTK_SPECTRUM_PROFILE=1` in the
+environment. RustyRig then logs one `spectrum profile RF/AF /10s`
+summary per active drawable: incoming FFT/waterfall update count,
+actual Cairo paint count, mean duration and worst draw duration.
+With that variable unset, this instrumentation does not log or
+accumulate draw statistics. Collect both foreground and background
+samples from the affected host.
+
+The local bridge now drains at most four pending RF IPC rows per 10 ms
+tick and forwards **at most 20 RF UI updates/second per VFO** to the
+GTK event domain. PCM/audio and modem decoders are unaffected; the
+existing `local.bridge.rf` 10-second log compares rows consumed vs
+rows actually published. A large gap is expected under high RF rates.
+This does not yet throttle remote rrprotocol waterfall network traffic.
+
+When GTK still updates its clock but ignores interaction, compare the
+CPU usage of `rrclient`, each `rrbridge` worker and the compositor,
+including whether switching window focus changes CPU or paint rates.
+A low draw count with high CPU suggests an event/input/composition
+problem rather than expensive Cairo spectrum painting.
 Use `intel_gpu_top`, `radeontop`, or `nvidia-smi` according to the actual
 GPU. GTK/Cairo/software rasterization often appears as CPU time, not GPU
 utilization.
