@@ -1866,9 +1866,25 @@ static const char *modem_populate_engines(rrui_form_t *f,const char *field) {
       rrui_form_list_append(f,field,"navtex:SITOR-BR",
          "NAVTEX / SITOR-B reverse RX");
    }
+   if(rr_local_modem_worker_available("domino")) {
+      static const char *const modes[]={
+         "DOMINOEX5","DOMINOEX11","DOMINOEX16","DOMINOEX22",
+         "DOMINOEX5R","DOMINOEX11R","DOMINOEX16R","DOMINOEX22R"
+      };
+      for(unsigned i=0;i<G_N_ELEMENTS(modes);i++) {
+         char id[48],label[72];
+         g_snprintf(id,sizeof(id),"domino:%s",modes[i]);
+         g_snprintf(label,sizeof(label),"DominoEX / %s RX",modes[i]+8);
+         rrui_form_list_append(f,field,id,label);
+      }
+   }
    if(rr_local_modem_worker_available("mfsk")) {
       rrui_form_list_append(f,field,"mfsk:MFSK16","MFSK16 / Normal RX");
       rrui_form_list_append(f,field,"mfsk:MFSK16R","MFSK16 / Reverse RX");
+      rrui_form_list_append(f,field,"mfsk:MFSK32","MFSK32 / Normal RX");
+      rrui_form_list_append(f,field,"mfsk:MFSK32R","MFSK32 / Reverse RX");
+      rrui_form_list_append(f,field,"mfsk:MFSK64","MFSK64 / Normal RX");
+      rrui_form_list_append(f,field,"mfsk:MFSK64R","MFSK64 / Reverse RX");
    }
    if(rr_local_modem_worker_available("rtty")) {
       for(size_t i=0;i<G_N_ELEMENTS(rtty_modes);i++) {
@@ -2831,10 +2847,16 @@ static void modem_selection(rrui_form_t *f,const char *id,const char *action,voi
                           g_str_has_prefix(choice,"navtex:"))) {
          rrui_form_set_value(f,"value","1615");
          rrui_form_set_value(f,"option","SITOR-B");
+      } else if(choice && (!strcmp(choice,"domino") ||
+                          g_str_has_prefix(choice,"domino:"))) {
+         rrui_form_set_value(f,"value","1500");
+         rrui_form_set_value(f,"option",
+            g_str_has_prefix(choice,"domino:")?choice+7:"DOMINOEX16");
       } else if(choice && (!strcmp(choice,"mfsk") ||
                           g_str_has_prefix(choice,"mfsk:"))) {
          rrui_form_set_value(f,"value","1500");
-         rrui_form_set_value(f,"option","MFSK16");
+         rrui_form_set_value(f,"option",
+            g_str_has_prefix(choice,"mfsk:")?choice+5:"MFSK16");
       } else if(choice && !strcmp(choice,"wefax"))
          rrui_form_set_value(f,"value","120");
    }
