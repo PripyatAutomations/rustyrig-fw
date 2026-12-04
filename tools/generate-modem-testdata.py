@@ -131,7 +131,7 @@ def dtmf(path):
         segment(200)
 
 
-def rtty(path):
+def rtty(path, offset_hz=0):
     """Generate a clean 45.45-baud ITA2 RTTY CQ as 16 kHz PCM16 WAV."""
     letters = {
         "E": 1, "A": 3, "S": 5, "I": 6, "U": 7, "D": 9,
@@ -159,14 +159,14 @@ def rtty(path):
         codes.append((letters if state == "letters" else figures)[ch])
     writer = ToneWriter(path)
     bit_samples = RATE * 22 / 1000  # 45.454545... baud
-    writer.emit_samples(round(bit_samples * 25), 2125)  # MARK lead-in
+    writer.emit_samples(round(bit_samples * 25), 2125+offset_hz)  # MARK lead-in
     for code in codes:
-        writer.emit_samples(round(bit_samples), 2295)  # SPACE start
+        writer.emit_samples(round(bit_samples), 2295+offset_hz)  # SPACE start
         for bit in range(5):
             writer.emit_samples(round(bit_samples),
-                                2125 if (code >> bit) & 1 else 2295)
-        writer.emit_samples(round(bit_samples * 1.5), 2125)
-    writer.emit_samples(round(bit_samples * 45), 2125)
+                                (2125 if (code >> bit) & 1 else 2295)+offset_hz)
+        writer.emit_samples(round(bit_samples * 1.5), 2125+offset_hz)
+    writer.emit_samples(round(bit_samples * 45), 2125+offset_hz)
     writer.close()
 
 
@@ -179,6 +179,7 @@ def main():
     sstv(output / "sstv-martin-m1-bars.wav")
     dtmf(output / "multimon-dtmf-123hash.wav")
     rtty(output / "rtty-45-baudot-cq.wav")
+    rtty(output / "rtty-45-baudot-cq-detuned+55hz.wav", offset_hz=55)
     for item in sorted(output.glob("*.wav")):
         with wave.open(str(item), "rb") as f:
             assert f.getframerate() == RATE and f.getnchannels() == 1
