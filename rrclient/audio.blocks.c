@@ -252,12 +252,19 @@ static void util_listener_save_checked(unsigned slot,utility_t *u,unsigned index
 static void util_listener_autofollow(void) {
    static gint64 last_scan_us;
    gint64 now=g_get_monotonic_time();
-   if(now-last_scan_us<100000)return;
+   if(now-last_scan_us<200000)return;
    last_scan_us=now;
    bool enabled=false;
-   for(unsigned i=0;i<RR_AUDIO_UTILITY_MAX;i++)
-      if(utilities[i].info.active && utilities[i].info.kind=='E' &&
-         utilities[i].info.auto_follow)enabled=true;
+   for(unsigned i=0;i<RR_AUDIO_UTILITY_MAX;i++) {
+      const utility_t *u=&utilities[i];
+      if(!u->info.active || u->info.kind!='E' || !u->info.auto_follow)
+         continue;
+      for(unsigned j=0;j<RR_AUDIO_MIX_INPUT_MAX;j++)
+         if(u->mix_masks[j]) { enabled=true; break; }
+      if(enabled)break;
+   }
+   /* An autoloaded but unconnected listener must not inventory every
+    * receiver continuously. There is no selection to update yet. */
    if(!enabled)return;
    struct rrclient_rx_stream streams[128]={0};
    size_t count=MIN(audio_rx_streams(streams,G_N_ELEMENTS(streams)),
