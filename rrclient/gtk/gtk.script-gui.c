@@ -733,7 +733,7 @@ static void script_gui_command(const rr_event_message_t *message,void *unused) {
          if(!GTK_IS_OVERLAY(overlay))return;
          /* Built-in wire-sag autoload is scoped to the Routing workspace. */
          gboolean wire_knob=!strcmp(cmd.id,"wires") &&
-            !strcmp(cmd.text,"Patchbay Wires");
+            !strcmp(cmd.text,"Wire Sag");
          GtkOverlay *patchbay=wire_knob?gtk_audio_graph_patchbay_overlay():NULL;
          if(patchbay)overlay=GTK_WIDGET(patchbay);
          char *unique=widget_key(cmd.owner,cmd.id);
@@ -800,7 +800,8 @@ static void script_gui_command(const rr_event_message_t *message,void *unused) {
                                                 "rr-script-shrink-handle");
             if(!handle) {
                handle=gtk_event_box_new();
-               GtkWidget *grip=gtk_label_new("⠿");
+               GtkWidget *grip=gtk_label_new(!strcmp(entry->id,"wires") ?
+                  "Wire Sag  ⠿" : "⠿");
                gtk_container_add(GTK_CONTAINER(handle),grip);
                gtk_widget_set_halign(handle,GTK_ALIGN_START);
                gtk_box_pack_start(GTK_BOX(body),handle,FALSE,FALSE,0);
