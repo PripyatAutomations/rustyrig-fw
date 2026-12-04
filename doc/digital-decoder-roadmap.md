@@ -1,5 +1,7 @@
 # Digital-mode decoder expansion and patchbay integration
 
+This plan tracks both the GPLv2 core `rustyrig-fw` and the independently packaged GPLv3-only workers in [rustyrig-modems-gpl3](https://github.com/PripyatAutomations/rustyrig-modems-gpl3). The independent [rustyrig-testdata](https://github.com/PripyatAutomations/rustyrig-testdata) package supplies reproducible playback fixtures. Worker availability depends on which packages are installed; the registry does not automatically install the optional binaries.
+
 Status: multimon-ng, RTTY/Baudot, FeldHell, MFSK16, NAVTEX/SITOR-B and Contestia text RX implemented (2026-12-04); other families remain on the backlog. This is **not** a claim of live RF verification.
 
 See also [modem workers](../modems/README.md), [DSP worker contract](dsp-workers.md), [modem event protocol](modem-events.md), [recording playback](client-recordings.md), and [offline map](offline-map.md).
@@ -20,28 +22,30 @@ See also [modem workers](../modems/README.md), [DSP worker contract](dsp-workers
 
 | Existing worker | RX | TX | Observations / next steps |
 |---|---|---|---|
-| `rrmodem-psk` | yes | experimental client-local | Uses libpsk; live keyboard, DATAHEX/START/END; expand BPSK/QPSK variants only if upstream supports them; validate waveform/PTT |
-| `rrmodem-olivia` | yes | experimental client-local | lib olivia-modem; add presets and robust decode testing |
+| `rrmodem-psk` | yes (GPLv3 add-on) | experimental client-local | Isolated `rustyrig-modems-gpl3` executable; BPSK/QPSK31/63/125, DATAHEX/START/END, FD5 gated entirely by host/PTT graph |
+| `rrmodem-olivia` | yes (GPLv3 add-on) | experimental client-local | Isolated `rustyrig-modems-gpl3` Olivia worker, TX through separately authorized host route |
 | `rrmodem-ft8` | yes | no | ft8_lib worker, 16 kHz input; timing/resampling/real-RF tests first |
 | `rrmodem-aprs` | yes | no | Dire Wolf 300/1200; server native-HQ 9600, client 9600 missing native-rate source; KISS/AX.25 path already exists |
 | `rrmodem-wefax` | yes | no | 96-pixel bounded line packets, shared image viewer; improve APT phasing/skew and live testing |
 | `rrmodem-sstv` | experimental | no | Martin M1 VIS, progressive 64-row prefix decoding, shared viewer; live RF and redistribution license need verification |
 | `AMTOR-B` (shared `rrmodem-navtex`) | yes (synthetic header-free CCIR476 FEC text tests) | **no** | AMTOR-B is general broadcast FEC, 100Bd/170Hz, not NAVTEX's required ZCZC framing; AMTOR-A ARQ remains outstanding |
 | `rrmodem-navtex` | yes (synthetic full-message / DX-RX FEC tests) | **no** | Native CCIR476 at 100 baud/170Hz shift, ALPHA/REP phasing, 4-of-7 letters/figures, 5-slot duplicate repair, typed NAVTEX message fields, FD4 16/44.1/48k; live RF, AFC and bit-clock synchronization remain |
-| `rrmodem-contestia` | yes (same-library authentic FEC roundtrip) | **no** | Isolated GPL-3+ Jalocha Contestia 6-bit mode, 8/250,16/500,32/1000 synthetic text tests on 16k FD4; external fldigi/capture tests and live-RF remain |
+| `rrmodem-contestia` | yes (same-library authentic FEC roundtrip) | **no** | Separate `rustyrig-modems-gpl3` Jalocha 6-bit mode, 8/250,16/500,32/1000 synthetic text at 16/44.1/48k FD4 with anti-aliasing resampler; external fldigi/capture tests and live-RF remain |
 | `rrmodem-thor` | yes (THOR8/11/16 synthetic IFK+ FEC text RX) | **no** | Separate 18-tone IFK+ THOR4/5/8/11/16/22 with reverse, K7 FEC, depth-10 interleaving, native 16/44.1/48k PCM; **experimental**: no AFC, fldigi live-RF validation, secondary channel or images |
-| `rrmodem-domino` | yes (synthetic 18-tone IFK+ character tests) | **no** | Native, separate GPL-3+ DominoEX5/11/16/22, forward/reverse, 16/44.1/48k FD4, full Varicode text RX; off-air sync/AFC and fading remain |
+| `rrmodem-domino` | yes (synthetic 18-tone IFK+ character tests) | **no** | Optional `rustyrig-modems-gpl3` DominoEX5/11/16/22, forward/reverse, 16/44.1/48k FD4, full Varicode text RX; off-air sync/AFC and fading remain |
 | `rrmodem-mfsk` | yes (synthetic carrier/clock tracking and FEC text tests) | **no** | 16-tone MFSK16/32/64 at 15.625/31.25/62.5 Bd, Gray, depth-10 deinterleave, K7 rate-1/2 Viterbi, standard Varicode; preamble lock and MFSK16 AFC/early-late clock loop; faster-mode AFC and real RF remain |
+| `rrmodem-throb` | yes (six synthetic modes + reverse + burst-reacquire tests) | **no** | Optional GPLv3 worker; Throb1/2/4 and ThrobX1/2/4, native 16/44.1/48k FD4, bounded quality metric; AFC/live RF not verified |
+| `rrmodem-cw` | yes (15/20/30 WPM synthetic Morse) | **no** | Original GPLv2 CW/MCW 5–60 WPM fixed timing, native 16/44.1/48k FD4; off-air adaptive speed/AFC future |
 | `rrmodem-hell` | yes (synthetic OOK image tests) | **no** | Original 122.5 baud FeldHell receive-only worker, 16/44.1/48k FD4, bounded progressive 14-row image columns, GTK raster + server subscriptions; live RF, AFC and horizontal timing validation pending |
 | `rrmodem-rtty` | yes (synthetic ITA2 tests) | **no** | Native 45.45/50/75/100 baud, 170/425/850 Hz shift, reverse, tunable mark, 16/44.1/48k FD4; CI waveform/figure/capture tests; live RF and AFC remain |
 | `rrmodem-multimon` | yes (synthetic DTMF verified) | **never** | External multimon-ng, bounded JSON records, FIR conversion 16/44.1/48k→22050, selectable demods, mock and real-backend DTMF CI tests at all three rates; live RF testing pending |
 
-Client core supports eight local decoder slots and currently registers fourteen RX engine names. Remote subscribed events and `modem.decode` already exist; map markers are keyed by band and mode. `ttyMODEM` is a virtual serial/application interface, **not an audio pin**. The existing worker ABI uses fd0 application input, fd1 decoded output, fd2 diagnostics, fd3 control, fd4 RX PCM, fd5 TX PCM. Do not confuse an existing descriptor with a fully implemented server-side PTT lease (see dsp-workers.md).
+Client core supports eight local decoder slots and currently registers seventeen RX engine names. Remote subscribed events and `modem.decode` already exist; map markers are keyed by band and mode. `ttyMODEM` is a virtual serial/application interface, **not an audio pin**. The existing worker ABI uses fd0 application input, fd1 decoded output, fd2 diagnostics, fd3 control, fd4 RX PCM, fd5 TX PCM. Do not confuse an existing descriptor with a fully implemented server-side PTT lease (see dsp-workers.md).
 
 The client now uses a common, compile-time-safe inventory in
 `inc/rrclient/modem.capabilities.h` for worker executable lookup, TUI
 engine choices, native PCM support, raster/text handling and TX policy.
-Its default-deny TX bit is tested in standalone CI; **only existing
+Its default-deny TX bit is tested in standalone CI; **only the separately packaged open-protocol
 PSK/Olivia** keep the previously available experimental TX capability.
 Remaining hard-coded per-engine configuration remains in the option
 validator; server exports still classify workers by command name.
