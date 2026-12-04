@@ -89,10 +89,26 @@ must not auto-accept and must not be dispatched through `/dcc audio`.
 `rrclient/media.direct.c` implements the desired route selection for **rig
 media channels**. `rrclient/irc.audio.session.c` implements **IRC-only** DCC
 AUDIO with peer RTP, not rrprotocol peer-call media. The server now has a bounded same-server `msg.type=voice` invitation
-signaling handler (offer/ringing/accept/decline/hangup), which derives sender
-identity from its authenticated connection and never starts a microphone.
-It is **not yet hooked to a client call command or to call media**, and
-cross-server invitation forwarding is not implemented. There is still no
-private call-scoped media channel registry or accepted-call media grant.
-This document defines that remaining work; do not describe the signaling
-handler as a working rrprotocol audio call.
+handler (`offer/ringing/accept/decline/hangup`) that derives identity
+from its authenticated connection. Client `/voice call NICK`,
+`/voice accept|decline|hangup CALL-ID`, and `/voice status` use it,
+and the GTK roster chooses rrprotocol voice on WS connections or legacy
+DCC AUDIO on IRC. Incoming GTK prompts always require explicit consent.
+
+**Implemented transport:** the `proxy-media` WebSocket fallback is wired
+end to end for **same-server native clients**. Accepted calls receive
+two reserved 16 kHz PCM `s16l` streams (192..255), routed independently
+from the rig paths. Both endpoints validate stream identity, sender,
+codec, frame size and consent; the server caps frames at 64/s/direction
+and drops audio when the realtime WS queue is over 8 KiB. A bounded
+12-frame client capture queue carries microphone audio to the core event
+domain. Call voice capture can start without an active radio TX graph,
+and `voice.audio.mute` is independent of `dcc.audio.mute`.
+
+**Still missing:** actual `direct-rtp` and `proxy-rtp` grants for
+call-scoped channels, cross-server call signaling/authorization,
+transport negotiation/recovery events, and integration test coverage.
+High stream IDs may also be used by linked rig media, so final call
+routing should use authenticated call-scoped channel identity rather
+than relying on reserved stream IDs alone. **Do not claim the requested
+three-path automatic fallback has been completed or validated yet.**
