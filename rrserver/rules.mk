@@ -9,9 +9,18 @@ CFLAGS_RRSERVER += -pthread
 CFLAGS_RRSERVER += $(shell pkg-config --cflags openssl gio-2.0)
 LDFLAGS_RRSERVER += $(shell pkg-config --libs openssl gio-2.0) -lwslay
 LDFLAGS_RRSERVER += -pthread -lm $(SERVER_EXPORT_FLAGS) $(shell pkg-config --libs libcurl sqlite3)
-# Read-only Pulse/PipeWire-Pulse and ALSA PCM hardware enumeration.
+# Headless servers may operate radios/SDRs and serve audio without host
+# PulseAudio or ALSA device discovery (GStreamer/fwdsp remains separate).
+# Default preserves existing audio inventory and card profile behavior.
+RRSERVER_HOST_AUDIO ?= yes
+ifeq ($(RRSERVER_HOST_AUDIO),no)
+CFLAGS_RRSERVER += -DRRSERVER_NO_HOST_AUDIO
+CFLAGS_RRSERVER += $(shell pkg-config --cflags libudev)
+LDFLAGS_RRSERVER += $(shell pkg-config --libs libudev)
+else
 CFLAGS_RRSERVER += $(shell pkg-config --cflags libpulse alsa libudev)
 LDFLAGS_RRSERVER += $(shell pkg-config --libs libpulse alsa libudev)
+endif
 ${BUILD_DIR}/rrserver/receiver.directory.o: CFLAGS_RRSERVER += $(shell pkg-config --cflags libcurl sqlite3)
 ${BUILD_DIR}/rrserver/receiver.openwebrx.o: CFLAGS_RRSERVER += $(shell pkg-config --cflags libcurl sqlite3)
 ${BUILD_DIR}/rrserver/receiver.spyserver.o: CFLAGS_RRSERVER += $(shell pkg-config --cflags libcurl sqlite3)
@@ -215,7 +224,7 @@ ${BUILD_DIR}/rrserver/gpio.shared.o: rrgpio/line.c inc/rrgpio/line.h
 
 ${BUILD_DIR}/rrserver/graph.audio-pulse-profiles.o: rrclient/audio.pulse-profiles.c inc/rrclient/audio.pulse-profiles.h inc/rrclient/audio.route.model.h
 	@mkdir -p $(dir $@)
-	@$(CC) $(CFLAGS_RRSERVER) $(CFLAGS) $(CFLAGS_WARN) $(shell pkg-config --cflags libpulse) -o $@ -c $<
+	@$(CC) $(CFLAGS_RRSERVER) $(CFLAGS) $(CFLAGS_WARN) $(if $(filter no,$(RRSERVER_HOST_AUDIO)),,$(shell pkg-config --cflags libpulse)) -o $@ -c $<
 
 ${BUILD_DIR}/rrserver/graph.audio-engine.o: rrclient/audio.engine.c inc/rrclient/audio.engine.h
 	@mkdir -p $(dir $@)
