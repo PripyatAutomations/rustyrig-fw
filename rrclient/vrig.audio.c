@@ -334,7 +334,7 @@ static void request_received(const rr_event_message_t *message,void *unused) {
    if (!rrclient_database_setting_set(key,req->enabled?"true":"false")) { publish(d,false);return; }
    d->enabled=req->enabled;
    reconcile(d);
-   if (!d->enabled && d->modules[0]==UINT32_MAX && !d->pending) { publish(d,true); }
+   if (!d->enabled && d->modules[0]==UINT32_MAX) { publish(d,true); }
 }
 void rr_vrig_audio_request(const rr_vrig_audio_request_t *req) {
    if (req) {
@@ -348,10 +348,10 @@ static void block_received(const rr_event_message_t *message,void *unused) {
    unsigned slot=req->slot;
    if (req->create && slot==RR_SERCOM_VRIG_MAX) {
       for (slot=0;slot<RR_SERCOM_VRIG_MAX;slot++) {
-         if (!rr_vrig_present(slot) && !devices[slot].pending &&
-             devices[slot].modules[0]==PA_INVALID_INDEX &&
-             devices[slot].modules[1]==PA_INVALID_INDEX &&
-             devices[slot].modules[2]==PA_INVALID_INDEX) { break; }
+         if (!rr_vrig_present(slot) &&
+             devices[slot].modules[0]==UINT32_MAX &&
+             devices[slot].modules[1]==UINT32_MAX &&
+             devices[slot].modules[2]==UINT32_MAX) { break; }
       }
    }
    if (slot>=RR_SERCOM_VRIG_MAX) { return; }
@@ -359,8 +359,8 @@ static void block_received(const rr_event_message_t *message,void *unused) {
    char key[96];
    g_snprintf(key,sizeof(key),"routing.vrig.%u.present",slot);
    if (req->create) {
-      if (rr_vrig_present(slot) || d->pending || d->modules[0]!=PA_INVALID_INDEX ||
-          d->modules[1]!=PA_INVALID_INDEX || d->modules[2]!=PA_INVALID_INDEX) { return; }
+      if (rr_vrig_present(slot) || d->modules[0]!=UINT32_MAX ||
+          d->modules[1]!=UINT32_MAX || d->modules[2]!=UINT32_MAX) { return; }
       if (!rr_vrig_mix_open(slot,tx_mix_output,NULL)) { return; }
       if (!rrclient_database_setting_set(key,"true")) { rr_vrig_mix_close(slot);return; }
    } else {
@@ -406,7 +406,7 @@ void rr_vrig_audio_init(void) {
    retry_at=0;
    for (unsigned i=0;i<RR_SERCOM_VRIG_MAX;i++) {
       device_t *d=&devices[i];
-      *d=(device_t){.modules={PA_INVALID_INDEX,PA_INVALID_INDEX,PA_INVALID_INDEX},.rx_fd=-1};
+      *d=(device_t){.modules={UINT32_MAX,UINT32_MAX,UINT32_MAX},.rx_fd=-1};
       snprintf(d->rx,sizeof(d->rx),"rustyrig.vrig%u.rx_internal",i);
       snprintf(d->tx,sizeof(d->tx),"rustyrig.vrig%u.tx",i);
       snprintf(d->mic,sizeof(d->mic),"rustyrig.vrig%u.rx",i);
