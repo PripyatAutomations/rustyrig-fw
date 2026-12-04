@@ -289,7 +289,7 @@ void rrserver_hardware_audio_foreach(rrserver_audio_hardware_visit_fn visit,
    }
 }
 #else
-void rrserver_hardware_audio_foreach(rrserver_audio_hardware_visitor visit,
+void rrserver_hardware_audio_foreach(rrserver_audio_hardware_visit_fn visit,
                                     void *user) {
    (void)visit;
    (void)user;
@@ -460,6 +460,7 @@ void rrserver_hardware_watch_poll(void) {
       alsa_refresh_at=now+500000;
       alsa_refresh();
    }
+#endif /* RRSERVER_NO_HOST_AUDIO */
    if(usb_scan_due && now>=usb_scan_due) {
       usb_scan_due=0;
       char error[256]={0};
@@ -475,6 +476,7 @@ void rrserver_hardware_watch_poll(void) {
       }
       g_free(before);
    }
+#ifndef RRSERVER_NO_HOST_AUDIO
    if(!audio_context && now>=audio_reconnect_at) {
       audio_connect();
    }
