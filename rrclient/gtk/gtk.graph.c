@@ -723,32 +723,58 @@ static void graph_rackbay_controls(cairo_t *cr,const rr_gtk_graph_node_t *n) {
       const double cx=n->x+27.+(i%4)*35.;
       const double cy=n->y+61.+(i/4)*29.;
       cairo_set_line_width(cr,1.5);
-      cairo_set_source_rgb(cr,.79,.85,.88);
+      cairo_set_source_rgb(cr,c->bound?.84:.43,c->bound?.91:.48,
+                              c->bound?.95:.52);
+      double fraction=c->bound && c->maximum>c->minimum?
+         CLAMP((c->value-c->minimum)/(c->maximum-c->minimum),0.,1.):0.;
       switch(c->kind) {
-      case RR_GTK_RACK_KNOB:
-         cairo_arc(cr,cx,cy,8.,0.,2.*G_PI);cairo_stroke(cr);
+      case RR_GTK_RACK_KNOB: {
+         /* Functional position indicator, with a dark engraved body. */
+         cairo_arc(cr,cx,cy,9.,0.,2.*G_PI);
+         cairo_set_source_rgb(cr,.085,.10,.12);cairo_fill_preserve(cr);
+         cairo_set_source_rgb(cr,.61,.67,.72);
+         cairo_set_line_width(cr,1.5);cairo_stroke(cr);
+         double angle=2.35+4.73*fraction;
          cairo_move_to(cr,cx,cy);
-         cairo_line_to(cr,cx-4.,cy-5.);cairo_stroke(cr);
+         cairo_line_to(cr,cx+6.*cos(angle),cy+6.*sin(angle));
+         cairo_set_source_rgb(cr,c->bound?.23:.43,c->bound?.78:.48,
+                                 c->bound?.96:.52);
+         cairo_set_line_width(cr,2.);cairo_stroke(cr);
          break;
+      }
       case RR_GTK_RACK_SLIDER:
       case RR_GTK_RACK_METER:
-         cairo_rectangle(cr,cx-9.,cy-7.,18.,7.);cairo_stroke(cr);
+         cairo_rectangle(cr,cx-10.,cy-7.,20.,7.);cairo_stroke(cr);
+         if(c->bound) {
+            cairo_rectangle(cr,cx-9.,cy-6.,18.*fraction,5.);
+            cairo_set_source_rgb(cr,.25,.78,.93);cairo_fill(cr);
+         }
          if(c->kind==RR_GTK_RACK_SLIDER) {
-            cairo_move_to(cr,cx,cy-9.);cairo_line_to(cr,cx,cy+2.);
-            cairo_stroke(cr);
+            cairo_move_to(cr,cx-9.+18.*fraction,cy-9.);
+            cairo_line_to(cr,cx-9.+18.*fraction,cy+2.);
+            cairo_set_source_rgb(cr,.95,.96,.97);cairo_stroke(cr);
          }
          break;
       case RR_GTK_RACK_SWITCH:
          cairo_rectangle(cr,cx-6.,cy-7.,12.,12.);cairo_stroke(cr);
-         cairo_move_to(cr,cx,cy-6.);cairo_line_to(cr,cx,cy-1.);
+         cairo_move_to(cr,cx,cy-6.);
+         cairo_line_to(cr,cx,cy+((c->bound && fraction>=.5)?2.:-2.));
          cairo_stroke(cr);
          break;
       case RR_GTK_RACK_LED:
-         cairo_arc(cr,cx,cy,5.,0.,2.*G_PI);cairo_stroke(cr);
+         cairo_arc(cr,cx,cy,5.,0.,2.*G_PI);
+         if(c->bound && fraction>=.5) {
+            cairo_set_source_rgb(cr,.30,.91,.37);cairo_fill(cr);
+         } else cairo_stroke(cr);
          break;
-      case RR_GTK_RACK_TEXT:
-         cairo_move_to(cr,cx-5.,cy+3.);cairo_show_text(cr,"--");
+      case RR_GTK_RACK_TEXT: {
+         char value[32];
+         if(c->bound)g_snprintf(value,sizeof(value),"%.0f",c->value);
+         else g_strlcpy(value,"--",sizeof(value));
+         cairo_move_to(cr,cx-7.,cy+3.);
+         cairo_show_text(cr,value);
          break;
+      }
       }
       cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,
                              CAIRO_FONT_WEIGHT_NORMAL);
