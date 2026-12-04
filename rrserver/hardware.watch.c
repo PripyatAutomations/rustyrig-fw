@@ -11,6 +11,7 @@
 #include <librrprotocol/http.h>
 #include <librrprotocol/ws.mediachan.h>
 #include <librustyaxe/core.h>
+#include <librustyaxe/audio.host.h>
 #ifndef RRSERVER_NO_HOST_AUDIO
 #include <pulse/pulseaudio.h>
 #include <alsa/asoundlib.h>
@@ -289,10 +290,35 @@ void rrserver_hardware_audio_foreach(rrserver_audio_hardware_visit_fn visit,
    }
 }
 #else
+typedef struct {
+   rrserver_audio_hardware_visit_fn visit;
+   void *user;
+} rr_headless_audio_scan_t;
+static void rr_headless_audio_device(const rr_audio_host_device_t *source,
+                                    void *data) {
+   rr_headless_audio_scan_t *scan=data;
+   if(!scan->visit)return;
+   rrserver_audio_hardware_t device={0};
+   g_strlcpy(device.kind,source->direction,sizeof(device.kind));
+   g_strlcpy(device.name,source->name,sizeof(device.name));
+   g_strlcpy(device.description,source->description,sizeof(device.description));
+   g_strlcpy(device.state,source->state,sizeof(device.state));
+   /* Preserve the backend identity in the catalog kind. */
+   if(!strcmp(source->backend,"alsa")) {
+      g_strlcpy(device.kind,!strcmp(source->direction,"capture")?
+         "alsa-capture":"alsa-playback",sizeof(device.kind));
+   } else if(!strcmp(source->backend,"pulse")) {
+      g_strlcpy(device.kind,!strcmp(source->direction,"capture")?
+         "pulse-source":!strcmp(source->direction,"playback")?
+         "pulse-sink":"pulse-card",sizeof(device.kind));
+   }
+   scan->visit(&device,scan->user);
+}
 void rrserver_hardware_audio_foreach(rrserver_audio_hardware_visit_fn visit,
                                     void *user) {
-   (void)visit;
-   (void)user;
+   if(!visit)return;
+   rr_headless_audio_scan_t scan={.visit=visit,.user=user};
+   rr_audio_host_enumerate(rr_headless_audio_device,&scan);
 }
 #endif /* RRSERVER_NO_HOST_AUDIO */
 /* libudev enumerates currently attached kernel devices; libusb and ALSA
