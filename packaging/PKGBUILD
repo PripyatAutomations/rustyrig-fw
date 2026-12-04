@@ -140,4 +140,5 @@ package_rustyrig-modems() {
    install -Dm755 modems/rrmodem-contestia "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-contestia"
    install -Dm755 modems/rrmodem-domino "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-domino"
    install -Dm755 modems/rrmodem-thor "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-thor"
+   install -Dm755 modems/rrmodem-cw "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-cw"
 }
