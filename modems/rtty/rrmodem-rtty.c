@@ -17,22 +17,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include "ita2.h"
 
 #define PI 3.14159265358979323846
 #define OUT_TEXT 192
 
 static volatile sig_atomic_t running=1;
 static void on_signal(int signum) { (void)signum;running=0; }
-
-static const char letters[32]={
-   0,'E','\n','A',' ','S','I','U','\r','D','R','J','N','F','C','K',
-   'T','Z','L','W','H','Y','P','Q','O','B','G',0,'M','X','V',0
-};
-/* ITA2 US-teleprinter figures table. Nonprinting controls are ignored. */
-static const char figures[32]={
-   0,'3','\n','-',' ', '\'','8','7','\r','$','4',0,',','!',':','(',
-   '5','"',')','2','#','6','0','1','9','?','&',0,'.','/',';',0
-};
 
 typedef enum { SEARCH_START, CHECK_START, DATA_BITS, CHECK_STOP } phase_t;
 typedef struct {
@@ -192,9 +183,9 @@ static void emit_text(rtty_t *r) {
    r->text_len=0;
 }
 static void output_word(rtty_t *r,unsigned word) {
-   if(word==31) {r->figures_mode=false;return;} /* LTRS */
-   if(word==27) {r->figures_mode=true;return;}  /* FIGS */
-   char ch=r->figures_mode?figures[word]:letters[word];
+   if(word==RR_ITA2_LETTERS_SHIFT) {r->figures_mode=false;return;}
+   if(word==RR_ITA2_FIGURES_SHIFT) {r->figures_mode=true;return;}
+   char ch=rr_ita2_decode(word,r->figures_mode);
    if(ch=='\r' || ch=='\n') {emit_text(r);return;}
    if(!ch || (unsigned char)ch<32)return;
    if(r->text_len+1>=sizeof(r->text))emit_text(r);
