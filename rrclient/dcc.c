@@ -34,6 +34,7 @@ typedef struct {
 } voice_call_t;
 static voice_call_t voice_calls[VOICE_CLIENT_MAX];
 static volatile gint voice_capture_armed;
+static volatile gint voice_pending_frames;
 #define RR_VOICE_PCM_EVENT "client.voice.pcm"
 typedef struct {
    size_t length;
@@ -164,6 +165,7 @@ static void voice_disconnected(const char *event,const char *data,
  * the fwdsp microphone callback thread. */
 static void voice_pcm_core(const rr_event_message_t *message,void *unused) {
    (void)unused;
+   g_atomic_int_add(&voice_pending_frames,-1);
    if(!message || !message->payload ||
       message->length!=sizeof(rr_voice_pcm_t))return;
    const rr_voice_pcm_t *pcm=message->payload;
@@ -192,6 +194,12 @@ void rrclient_voice_capture(const void *pcm,size_t len) {
       rr_voice_pcm_t chunk={0};
       chunk.length=MIN(len-off,sizeof(chunk.samples));
       memcpy(chunk.samples,p+off,chunk.length);
+      /* Bounded 12-frame (240 ms) queue: drop stale microphone audio
+       * rather than replaying speech after the UI or network stalls. */
+      if(g_atomic_int_add(&voice_pending_frames,1)>=12) {
+         g_atomic_int_add(&voice_pending_frames,-1);
+         continue;
+      }
       event_emit_message(&(rr_event_message_t){
          .name=RR_VOICE_PCM_EVENT,.sender="capture",
          .payload=&chunk,.length=sizeof(chunk)});
