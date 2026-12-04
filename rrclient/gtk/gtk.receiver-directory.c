@@ -3327,7 +3327,7 @@ static gboolean directory_finish_show(gpointer unused) {
       G_CALLBACK(directory_source_editor_clicked),NULL);
    show_unavailable = gtk_check_button_new_with_label("Show unavailable");
    gtk_widget_set_tooltip_text(show_unavailable,
-      "Unchecked: hide API-limited, offline, flagged, missing, and locally marked unreachable/restricted receivers. Check to inspect all entries, including their reasons.");
+      "Unchecked: hide unavailable receivers in the directory, except in Favorites (including custom folders). Check to inspect all entries, including their reasons.");
    connected_only = gtk_check_button_new_with_label("Connected?");
    gtk_widget_set_tooltip_text(connected_only, "Show only receivers currently connected locally or through an online rrserver.");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(show_unavailable), FALSE);
