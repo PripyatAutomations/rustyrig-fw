@@ -215,6 +215,8 @@ static guint8 *directory_connection_layout;
 static gint directory_leaf_sort_column = COL_LOCATION;
 static gboolean directory_leaf_sort_descending;
 static gboolean directory_restoring_expansion;
+/* Explicit bulk navigation must not invoke the one-branch accordion rule. */
+static gboolean directory_bulk_expansion;
 static size_t directory_connection_layout_count;
 static gboolean directory_update_rows_in_place(gboolean refilter, gboolean selected_changed);
 static char snapshot_status[512], snapshot_info[1024];
@@ -233,7 +235,7 @@ static GHashTable *disconnect_pending;
 static void directory_accordion(GtkTreeView *tree,GtkTreeIter *iter,
    GtkTreePath *path,gpointer unused) {
    (void)unused;
-   if(directory_restoring_expansion)return;
+   if(directory_restoring_expansion || directory_bulk_expansion)return;
    GtkTreeModel *model=gtk_tree_view_get_model(tree);
    char *kind=NULL;
    guint row_index=G_MAXUINT;
@@ -1981,6 +1983,49 @@ static gboolean directory_tree_key_press(GtkWidget *widget, GdkEventKey *event, 
    return TRUE;
 }
 
+/* Expand the selected branch recursively, or collapse only its children
+ * while leaving the selected group visible. Never affect other roots. */
+static void directory_children_action(GtkMenuItem *item,gpointer user) {
+   gboolean expand=GPOINTER_TO_INT(user)!=0;
+   GtkTreePath *path=g_object_get_data(G_OBJECT(item),"directory-branch");
+   if(!path || !GTK_IS_TREE_VIEW(directory_tree))return;
+   GtkTreeView *tree=GTK_TREE_VIEW(directory_tree);
+   GtkTreeModel *model=gtk_tree_view_get_model(tree);
+   GtkTreeIter parent,child;
+   if(!model || !gtk_tree_model_get_iter(model,&parent,path) ||
+      !gtk_tree_model_iter_has_child(model,&parent))return;
+   directory_bulk_expansion=TRUE;
+   if(expand) {
+      gtk_tree_view_expand_row(tree,path,TRUE);
+   } else {
+      gboolean valid=gtk_tree_model_iter_children(model,&child,&parent);
+      while(valid) {
+         GtkTreePath *child_path=gtk_tree_model_get_path(model,&child);
+         gtk_tree_view_collapse_row(tree,child_path);
+         gtk_tree_path_free(child_path);
+         valid=gtk_tree_model_iter_next(model,&child);
+      }
+   }
+   directory_bulk_expansion=FALSE;
+}
+static void directory_append_children_actions(GtkWidget *menu,
+                                               GtkTreePath *path) {
+   GtkTreeModel *model=gtk_tree_view_get_model(GTK_TREE_VIEW(directory_tree));
+   GtkTreeIter iter;
+   if(!path || !model || !gtk_tree_model_get_iter(model,&iter,path) ||
+      !gtk_tree_model_iter_has_child(model,&iter))return;
+   GtkWidget *separator=gtk_separator_menu_item_new();
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),separator);
+   const char *labels[]={"Expand Children","Collapse Children"};
+   for(guint i=0;i<G_N_ELEMENTS(labels);i++) {
+      GtkWidget *action=gtk_menu_item_new_with_label(labels[i]);
+      g_object_set_data_full(G_OBJECT(action),"directory-branch",
+         gtk_tree_path_copy(path),(GDestroyNotify)gtk_tree_path_free);
+      g_signal_connect(action,"activate",G_CALLBACK(directory_children_action),
+         GINT_TO_POINTER(i==0));
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),action);
+   }
+}
 static gboolean directory_context_menu(GtkWidget *widget, GdkEventButton *event, gpointer user) {
    (void)user;
 
@@ -1997,11 +2042,12 @@ static gboolean directory_context_menu(GtkWidget *widget, GdkEventButton *event,
       gtk_tree_selection_unselect_all(selection);
       gtk_tree_selection_select_path(selection,path);
    }
-   gtk_tree_path_free(path);
    const receiver_directory_entry_t *r = selected_receiver();
 
    if (!r) {
       GtkWidget *menu=gtk_menu_new();
+      directory_append_children_actions(menu,path);
+      gtk_tree_path_free(path);
       GtkTreeModel *model=NULL;GtkTreeIter selected;
       if(directory_primary_iter(&model,&selected)) {
          char *kind=NULL,*name=NULL;
@@ -2040,6 +2086,8 @@ static gboolean directory_context_menu(GtkWidget *widget, GdkEventButton *event,
       return TRUE;
    }
    GtkWidget *menu = gtk_menu_new();
+   directory_append_children_actions(menu,path);
+   gtk_tree_path_free(path);
    const char *labels[] = {
       rrclient_receiver_is_connected(r->url) || rrclient_local_bridge_ui_connected(r->url) ?
          "Disconnect" : rrclient_local_bridge_ui_connecting(r->url) ?
