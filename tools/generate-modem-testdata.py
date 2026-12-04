@@ -98,6 +98,39 @@ def sstv(path):
     w.close()
 
 
+
+def dtmf(path):
+    """Generate clean DTMF 1,2,3,# for multimon-ng via recording.playback."""
+    pairs = [(697, 1209), (697, 1336), (697, 1477), (941, 1477)]
+    with wave.open(str(path), "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(RATE)
+        frame = 0
+
+        def segment(ms, low=0, high=0):
+            nonlocal frame
+            count = round(ms * RATE / 1000)
+            values = bytearray()
+            for _ in range(count):
+                if low:
+                    # Two equal, phase-continuous DTMF tones at safe level.
+                    a = 6500 * math.sin(2 * math.pi * low * frame / RATE)
+                    b = 6500 * math.sin(2 * math.pi * high * frame / RATE)
+                    sample = round(a + b)
+                else:
+                    sample = 0
+                values.extend(struct.pack("<h", sample))
+                frame += 1
+            wav.writeframesraw(values)
+
+        segment(200)
+        for low, high in pairs:
+            segment(240, low, high)
+            segment(140)
+        segment(200)
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit("usage: generate-modem-testdata.py OUTPUT_DIRECTORY")
@@ -105,6 +138,7 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     wefax(output / "wefax-ioc576-120lpm-bars.wav")
     sstv(output / "sstv-martin-m1-bars.wav")
+    dtmf(output / "multimon-dtmf-123hash.wav")
     for item in sorted(output.glob("*.wav")):
         with wave.open(str(item), "rb") as f:
             assert f.getframerate() == RATE and f.getnchannels() == 1
