@@ -40,6 +40,7 @@
 #include <librrprotocol/connman.h>
 #include <rrclient/dcc.h>
 #include <rrclient/audio.h>
+#include <rrscript/audio.h>
 #include <rrclient/soundboard.h>
 #include <rrclient/audio.blocks.h>
 #include <rrclient/audio.processors.h>
@@ -666,6 +667,134 @@ static bool soundboard_port(const char *id,unsigned *slot,unsigned *port) {
    if(slot) { *slot=n; }
    if(port) { *port=fields==2; }
    return true;
+}
+/* Script outputs behave like ordinary muted PCM producers. A source is
+ * inert until a user connects at least one mixer destination in the graph.
+ * Its independent RX/HQ/TX masks support true fanout and survive reloads. */
+typedef struct {
+   char id[RR_SCRIPT_AUDIO_PORT_ID];
+   unsigned rate;
+   unsigned masks[3];
+} rr_script_pcm_source_t;
+static GHashTable *script_pcm_sources;
+static rr_script_pcm_source_t *script_pcm_find(const char *id) {
+   return script_pcm_sources && id?
+      g_hash_table_lookup(script_pcm_sources,id):NULL;
+}
+static rr_audio_engine_t *script_pcm_engine(unsigned bus) {
+   return bus==0?rx_engine:bus==1?hq_engine:bus==2?tx_engine:NULL;
+}
+static const char *script_pcm_bus(unsigned bus) {
+   return bus==0?"rx.mix":bus==1?"hq.mix":"tx.mix";
+}
+static unsigned script_pcm_load_mask(const char *id,unsigned bus) {
+   char *key=g_strdup_printf("audio.script.%s.%s",id,script_pcm_bus(bus));
+   char *saved=rrclient_database_setting_get(key);
+   unsigned mask=saved? (unsigned)atoi(saved):0;
+   g_free(key);g_free(saved);
+   return mask<=3?mask:0;
+}
+static bool script_pcm_apply(rr_script_pcm_source_t *source,unsigned bus,unsigned mask) {
+   rr_audio_engine_t *engine=script_pcm_engine(bus);
+   if(!engine || !source || bus>=3 || mask>3)return false;
+   rr_pcm_stream_format_t fmt={source->rate,1,RR_PCM_S16LE};
+   if(!rr_audio_engine_add_stream_format(engine,source->id,&fmt))return false;
+   char route=mask==3?'S':mask==1?'L':mask==2?'R':'M';
+   if(!rr_audio_engine_route(engine,source->id,route))return false;
+   source->masks[bus]=mask;return true;
+}
+static void script_pcm_register(const rrscript_audio_port_message_t *port) {
+   if(!port || port->direction!='O' ||
+      !g_str_has_prefix(port->id,"rrs.") ||
+      !memchr(port->id,0,sizeof(port->id)) ||
+      (port->rate!=16000 && port->rate!=44100 && port->rate!=48000))
+      return;
+   if(!script_pcm_sources)script_pcm_sources=g_hash_table_new_full(
+      g_str_hash,g_str_equal,g_free,g_free);
+   rr_script_pcm_source_t *source=script_pcm_find(port->id);
+   if(source) {
+      if(source->rate!=port->rate)return;
+   } else {
+      source=g_new0(rr_script_pcm_source_t,1);
+      g_strlcpy(source->id,port->id,sizeof(source->id));
+      source->rate=port->rate;
+      g_hash_table_insert(script_pcm_sources,g_strdup(source->id),source);
+   }
+   for(unsigned bus=0;bus<3;bus++) {
+      unsigned mask=script_pcm_load_mask(source->id,bus);
+      script_pcm_apply(source,bus,mask);
+   }
+   event_emit("client.audio.route.changed",NULL,NULL);
+}
+static void script_pcm_unregister(const char *id) {
+   rr_script_pcm_source_t *source=script_pcm_find(id);
+   if(!source)return;
+   for(unsigned bus=0;bus<3;bus++) {
+      rr_audio_engine_t *engine=script_pcm_engine(bus);
+      if(engine)rr_audio_engine_remove_stream(engine,id);
+   }
+   g_hash_table_remove(script_pcm_sources,id);
+   event_emit("client.audio.route.changed",NULL,NULL);
+}
+static void script_pcm_port_event(const rr_event_message_t *message,void *user) {
+   (void)user;
+   if(!message || !message->payload ||
+      message->length!=sizeof(rrscript_audio_port_message_t))return;
+   const rrscript_audio_port_message_t *port=message->payload;
+   if(port->action=='A')script_pcm_register(port);
+   else if(port->action=='D')script_pcm_unregister(port->id);
+}
+static void script_pcm_sample_event(const rr_event_message_t *message,void *user) {
+   (void)user;
+   if(!message || !message->payload ||
+      message->length!=sizeof(rrscript_audio_pcm_message_t))return;
+   const rrscript_audio_pcm_message_t *packet=message->payload;
+   rr_script_pcm_source_t *source=script_pcm_find(packet->id);
+   if(!source || source->rate!=packet->rate ||
+      !packet->frames || packet->frames>RR_SCRIPT_AUDIO_MAX_FRAMES ||
+      packet->frames!=packet->rate/50)return;
+   /* Mixers perform their own format conversion at the producer boundary.
+    * A muted source can still be tapped by explicitly connected DSP blocks.
+    * No callback or file I/O runs on any mixer thread. */
+   for(unsigned bus=0;bus<3;bus++) {
+      rr_audio_engine_t *engine=script_pcm_engine(bus);
+      if(engine)rr_audio_engine_push_pcm(engine,packet->id,
+         packet->samples,packet->frames);
+   }
+   if(packet->rate==16000) {
+      rr_local_modem_feed(packet->id,packet->samples,packet->frames);
+      audio_lv2_feed(packet->id,packet->samples,
+         packet->frames*sizeof(int16_t));
+   }
+}
+typedef struct {char id[RR_SCRIPT_AUDIO_PORT_ID];unsigned bus,mask;} rr_script_pcm_route_t;
+#define RR_SCRIPT_AUDIO_ROUTE_EVENT "client.audio.script.route"
+void audio_request_script_route(const char *id,unsigned bus,unsigned mask) {
+   if(!id || strlen(id)>=RR_SCRIPT_AUDIO_PORT_ID ||
+      !g_str_has_prefix(id,"rrs.") || bus>2 || mask>3)return;
+   rr_script_pcm_route_t req={.bus=bus,.mask=mask};
+   g_strlcpy(req.id,id,sizeof(req.id));
+   rr_event_message_t event={.name=RR_SCRIPT_AUDIO_ROUTE_EVENT,
+      .payload=&req,.length=sizeof(req)};
+   event_emit_message(&event);
+}
+static void script_pcm_route_event(const rr_event_message_t *message,void *user) {
+   (void)user;
+   if(!message || !message->payload ||
+      message->length!=sizeof(rr_script_pcm_route_t))return;
+   const rr_script_pcm_route_t *req=message->payload;
+   if(!memchr(req->id,0,sizeof(req->id)) || req->bus>2 || req->mask>3)return;
+   rr_script_pcm_source_t *source=script_pcm_find(req->id);
+   if(!source || !script_pcm_apply(source,req->bus,req->mask))return;
+   char *key=g_strdup_printf("audio.script.%s.%s",
+      req->id,script_pcm_bus(req->bus));
+   char val[4];g_snprintf(val,sizeof(val),"%u",req->mask);
+   rrclient_database_setting_set(key,val);g_free(key);
+   event_emit("client.audio.route.changed",NULL,NULL);
+}
+static void script_pcm_restore(const rrscript_audio_port_message_t *port,void *user) {
+   (void)user;
+   script_pcm_register(port);
 }
 bool audio_soundboard_source_present(const char *id) {
    unsigned slot=0;
@@ -4291,6 +4420,27 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
             owner==hq_engine?"hq.mix":"rx.mix",RR_AG_NORMAL,channels);
    }
 
+   /* Every named script PCM output is an independent patchable source.
+    * Port IDs persist even though the producing VM may be reloaded. */
+   if(script_pcm_sources) {
+      GHashTableIter it;gpointer key,value;
+      g_hash_table_iter_init(&it,script_pcm_sources);
+      while(g_hash_table_iter_next(&it,&key,&value)) {
+         const rr_script_pcm_source_t *source=value;
+         if(!rr_audio_graph_add_node(graph,source->id,RR_AG_SOURCE))continue;
+         rr_audio_graph_set_pcm_rates(graph,source->id,0,source->rate);
+         rr_audio_graph_set_health(graph,source->id,RR_AG_HEALTHY);
+         rr_audio_graph_set_route(graph,source->id,
+            source->masks[0]==3?'S':source->masks[0]==1?'L':
+            source->masks[0]==2?'R':'M');
+         for(unsigned bus=0;bus<3;bus++) {
+            if(source->masks[bus]) {
+               rr_audio_graph_add_channel_link(graph,source->id,
+                  script_pcm_bus(bus),RR_AG_NORMAL,source->masks[bus]);
+            }
+         }
+      }
+   }
    for(unsigned b=1;b<=RR_SOUNDBOARD_MAX;b++) {
       rr_soundboard_info_t board;
       if(!rr_soundboard_get(b,&board)) { continue; }
@@ -5727,6 +5877,10 @@ bool audio_init(void) {
       g_mutex_init(&lv2_effect_lock);
       lv2_effect_ready = TRUE;
    }
+   event_on_message_domain_token(RR_SCRIPT_AUDIO_PORT_EVENT,script_pcm_port_event,NULL,"core");
+   event_on_message_domain_token(RR_SCRIPT_AUDIO_PCM_EVENT,script_pcm_sample_event,NULL,"core");
+   event_on_message_domain_token(RR_SCRIPT_AUDIO_ROUTE_EVENT,script_pcm_route_event,NULL,"core");
+   rrscript_audio_foreach(script_pcm_restore,NULL);
    event_on_message_domain_token(RRCLIENT_AUDIO_OSC_REQUEST,audio_osc_request,NULL,"core");
    event_on_message_domain_token(RRCLIENT_AUDIO_OSC_CONTROL_REQUEST,audio_osc_control_request,NULL,"core");
    event_on_message_domain_token(RRCLIENT_AUDIO_EFFECT_REQUEST, audio_lv2_request, NULL, "core");
