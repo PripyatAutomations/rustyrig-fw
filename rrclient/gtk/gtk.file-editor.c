@@ -725,7 +725,9 @@ static void on_save_other_clicked(GtkButton *btn, gpointer user_data) {
             g_free(ctx->filepath);
             ctx->filepath = g_strdup(filename);
 
-            char *new_title = g_strdup_printf("File Editor — %s", ctx->filepath);
+            char *base = g_path_get_basename(ctx->filepath);
+            char *new_title = g_strdup_printf("Edit: %s", base);
+            g_free(base);
             rr_floating_panel_set_title(ctx->panel, new_title);
             g_free(new_title);
 
@@ -832,16 +834,28 @@ void gui_file_editor_open(const char *filepath) {
       return;
    }
    rr_floating_panel_set_floating_only(ctx->panel);
+   rr_floating_panel_set_initial_centered(ctx->panel, TRUE);
+   rr_floating_panel_set_resizable(ctx->panel, TRUE);
+   /* Size only on first use: saved geometry takes precedence. */
+   gint view_w = gtk_widget_get_allocated_width(root);
+   gint view_h = gtk_widget_get_allocated_height(root);
+   GdkScreen *screen = gtk_widget_get_screen(root);
+   if (view_w < 200) view_w = gdk_screen_get_width(screen);
+   if (view_h < 200) view_h = gdk_screen_get_height(screen);
+   rr_floating_panel_set_default_dimensions(ctx->panel,
+      MAX(320, (view_w * 80) / 100), MAX(240, (view_h * 80) / 100));
    GtkWidget *window = rr_floating_panel_widget(ctx->panel);
    ctx->window = window;
    g_object_set_data(G_OBJECT(window), "rr-editor-context", ctx);
    g_signal_connect(window, "destroy", G_CALLBACK(editor_destroyed), ctx);
    rr_floating_panel_set_close_callback(ctx->panel, file_editor_close, ctx);
-   char *panel_title = g_strdup_printf("File Editor — %s", filepath);
+   char *basename = g_path_get_basename(filepath);
+   char *panel_title = g_strdup_printf("Edit: %s", basename);
+   g_free(basename);
    rr_floating_panel_set_title(ctx->panel, panel_title);
    g_free(panel_title);
    GtkWidget *vbox = rr_floating_panel_body(ctx->panel);
-   gtk_widget_set_size_request(vbox, 640, 480);
+   gtk_widget_set_size_request(vbox, 320, 220);
 
    GtkWidget *scrolled = gtk_scrolled_window_new(NULL, NULL);
    gtk_box_pack_start(GTK_BOX(vbox), scrolled, TRUE, TRUE, 0);
@@ -3239,7 +3253,9 @@ bool gui_file_editor_open_remote(const char *local, const char *title, bool (*sa
    ctx->remote_destroy = destroy;
    ctx->remote_token = event_on_domain_token("client.files.complete", remote_edit_complete, ctx, "gtk");
    gtk_widget_hide(ctx->save_as);
-   char *remote_title = g_strdup_printf("File Editor — %s", title && *title ? title : "Remote file");
+   char *remote_base = g_path_get_basename(title && *title ? title : local);
+   char *remote_title = g_strdup_printf("Edit: %s", remote_base);
+   g_free(remote_base);
    rr_floating_panel_set_title(ctx->panel, remote_title);
    g_free(remote_title);
 
