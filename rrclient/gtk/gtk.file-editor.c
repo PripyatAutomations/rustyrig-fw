@@ -2578,6 +2578,11 @@ static void window_editor_append(const char *id,
         (!name || !g_regex_match(regex,name,0,NULL)))))return;
    rrclient_window_state_t *edit=g_hash_table_lookup(ui->staged,id);
    const rrclient_window_state_t *s=edit?edit:saved;
+   unsigned live=0;
+   gboolean has_live=rr_floating_panel_capabilities(id,&live);
+   unsigned effective=has_live?
+      ((live&~s->flag_mask)|(s->flag_values&s->flag_mask)):
+      s->flag_values;
    GtkTreeIter iter;
    g_hash_table_add(ui->listed_ids,g_strdup(id));
    gtk_list_store_append(ui->store,&iter);
@@ -2587,12 +2592,12 @@ static void window_editor_append(const char *id,
       WC_W,s->width,WC_H,s->height,WC_ZOOM,100+s->zoom,
       WC_OPACITY,s->opacity,WC_ROLLED,s->rolled,
       WC_MINIMIZED,s->minimized,WC_HIDDEN,s->hidden,WC_PINNED,s->pinned,
-      WC_RESIZABLE,(s->flag_values&RR_WINDOW_FLAG_RESIZABLE)!=0,
-      WC_CLOSABLE,(s->flag_values&RR_WINDOW_FLAG_CLOSABLE)!=0,
-      WC_MINIMIZABLE,(s->flag_values&RR_WINDOW_FLAG_MINIMIZABLE)!=0,
-      WC_FLOATING,(s->flag_values&RR_WINDOW_FLAG_FLOATING)!=0,
-      WC_SHRINKWRAP,(s->flag_values&RR_WINDOW_FLAG_SHRINKWRAP)!=0,
-      WC_SCROLLBARS,(s->flag_values&RR_WINDOW_FLAG_SCROLLBARS)!=0,
+      WC_RESIZABLE,(effective&RR_WINDOW_FLAG_RESIZABLE)!=0,
+      WC_CLOSABLE,(effective&RR_WINDOW_FLAG_CLOSABLE)!=0,
+      WC_MINIMIZABLE,(effective&RR_WINDOW_FLAG_MINIMIZABLE)!=0,
+      WC_FLOATING,(effective&RR_WINDOW_FLAG_FLOATING)!=0,
+      WC_SHRINKWRAP,(effective&RR_WINDOW_FLAG_SHRINKWRAP)!=0,
+      WC_SCROLLBARS,(effective&RR_WINDOW_FLAG_SCROLLBARS)!=0,
       WC_OPEN,g_hash_table_contains(ui->open_ids,id),-1);
 }
 /* Show instantiated panels even before their first geometry save. They
@@ -2608,10 +2613,18 @@ static void window_editor_live(const char *id,const char *title,
        (!g_regex_match(regex,id,0,NULL) &&
         (!title || !g_regex_match(regex,title,0,NULL)))))return;
    GtkTreeIter row;
+   unsigned flags=0;
+   rr_floating_panel_capabilities(id,&flags);
    gtk_list_store_append(ui->store,&row);
    gtk_list_store_set(ui->store,&row,WC_ID,id,
       WC_NAME,title&&*title?title:id,WC_OPEN,TRUE,
-      WC_ZOOM,100,WC_OPACITY,100,-1);
+      WC_ZOOM,100,WC_OPACITY,100,
+      WC_RESIZABLE,(flags&RR_WINDOW_FLAG_RESIZABLE)!=0,
+      WC_CLOSABLE,(flags&RR_WINDOW_FLAG_CLOSABLE)!=0,
+      WC_MINIMIZABLE,(flags&RR_WINDOW_FLAG_MINIMIZABLE)!=0,
+      WC_FLOATING,(flags&RR_WINDOW_FLAG_FLOATING)!=0,
+      WC_SHRINKWRAP,(flags&RR_WINDOW_FLAG_SHRINKWRAP)!=0,
+      WC_SCROLLBARS,(flags&RR_WINDOW_FLAG_SCROLLBARS)!=0,-1);
 }
 static void window_editor_refresh(GtkEditable *unused,gpointer user) {
    (void)unused;
@@ -2808,12 +2821,16 @@ static void window_editor_save(GtkButton *button,gpointer data) {
             rrclient_window_state_t *state=&g_array_index(values,rrclient_window_state_t,i);
             rr_floating_panel_set_visible_named(id,!state->hidden);
          }
+         rrclient_window_state_t *state=&g_array_index(values,rrclient_window_state_t,i);
+         /* Save-then-apply: this is a recovery editor, not merely a
+          * configuration view for the next process launch. */
+         rr_floating_panel_apply_capabilities(id,state->flag_mask,state->flag_values);
       }
       g_hash_table_remove_all(ui->visibility_edits);
       g_hash_table_remove_all(ui->staged);
       window_editor_refresh(NULL,ui);
       gtk_label_set_text(GTK_LABEL(ui->status),
-         "Saved. Visibility changes applied now; geometry and flags apply when panels reopen.");
+         "Saved. Open panels updated immediately; geometry applies on restart.");
    } else {
       GtkWidget *top=gtk_widget_get_toplevel(GTK_WIDGET(button));
       window_editor_message(GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,
@@ -2869,7 +2886,7 @@ static GtkWidget *window_state_editor_page(void) {
       "All saved windows and currently instantiated panels are listed, including closed windows with saved state. Open is read-only. "
       "Edit saved geometry and window properties (double-click numbers or toggle checkboxes). "
       "Capability flags override each panel's defaults after Save Changes; modal grabs and temporary visibility remain system-managed. "
-      "Zoom and opacity are percentages. Visibility changes apply on Save; geometry and capabilities take effect when the panel is reopened.");
+      "Zoom and opacity are percentages. Save Changes applies capabilities and visibility to open panels immediately; geometry applies on restart.");
    gtk_label_set_line_wrap(GTK_LABEL(note),TRUE);
    gtk_label_set_xalign(GTK_LABEL(note),0);
    gtk_box_pack_start(GTK_BOX(box),note,FALSE,FALSE,6);
