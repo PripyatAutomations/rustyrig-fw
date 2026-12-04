@@ -366,6 +366,68 @@ guint rr_audio_graph_link_count(const rr_audio_graph_t *g) {
    return g ? g->edges->len : 0;
 }
 
+/* One PCM-only origin collector shared by scripts, GTK archives and
+ * clients of the public graph model. A root is a terminal producer in the
+ * available snapshot, NOT necessarily the physical source of its samples. */
+bool rr_audio_graph_snapshot_origins(const rr_audio_graph_snapshot_t *snap,
+   const char *start,unsigned destination_channels,rr_ag_origins_t *out) {
+   if(!snap || !start || !*start || !out ||
+      !destination_channels ||
+      (destination_channels & ~RR_AG_CHANNEL_STEREO) ||
+      snap->node_count>RR_AUDIO_GRAPH_MAX_NODES ||
+      snap->link_count>RR_AUDIO_GRAPH_MAX_LINKS)return false;
+   memset(out,0,sizeof(*out));
+   unsigned first=snap->node_count;
+   for(unsigned i=0;i<snap->node_count;i++)
+      if(!strcmp(snap->nodes[i].id,start)){first=i;break;}
+   if(first==snap->node_count)return false;
+   bool seen[RR_AUDIO_GRAPH_MAX_NODES]={0};
+   unsigned queue[RR_AUDIO_GRAPH_MAX_NODES],head=0,tail=0;
+   queue[tail++]=first;seen[first]=true;
+   while(head<tail) {
+      unsigned at=queue[head++];
+      for(unsigned e=0;e<snap->link_count;e++) {
+         const rr_ag_view_link_t *link=&snap->links[e];
+         if((link->kind!=RR_AG_NORMAL && link->kind!=RR_AG_BYPASS) ||
+            link->dst!=at || link->src>=snap->node_count)continue;
+         if(at==first) {
+            unsigned mask=link->dst_channels?link->dst_channels:link->channels;
+            if(!(mask & destination_channels))continue;
+         }
+         if(!seen[link->src]) {
+            seen[link->src]=true;
+            queue[tail++]=link->src; /* at most node_count unique indices */
+         }
+      }
+   }
+   out->visited_nodes=tail;
+   for(unsigned i=0;i<snap->node_count;i++) {
+      if(!seen[i])continue;
+      bool incoming=false;
+      for(unsigned e=0;e<snap->link_count;e++) {
+         const rr_ag_view_link_t *link=&snap->links[e];
+         if(link->dst!=i || link->src>=snap->node_count ||
+            (link->kind!=RR_AG_NORMAL && link->kind!=RR_AG_BYPASS))continue;
+         if(i==first) {
+            unsigned mask=link->dst_channels?link->dst_channels:link->channels;
+            if(!(mask & destination_channels))continue;
+         }
+         incoming=true;break;
+      }
+      if(incoming)continue;
+      if(snap->nodes[i].type!=RR_AG_SOURCE) {
+         out->unresolved_boundary=TRUE;
+         continue;
+      }
+      out->nodes[out->candidate_count++]=i;
+   }
+   out->status=out->unresolved_boundary?RR_AG_ORIGIN_UNKNOWN:
+      out->candidate_count>1?RR_AG_ORIGIN_AMBIGUOUS:
+      out->candidate_count==1?RR_AG_ORIGIN_SINGLE_CANDIDATE:
+      RR_AG_ORIGIN_UNKNOWN;
+   return true;
+}
+
 bool rr_audio_graph_snapshot(const rr_audio_graph_t *g, rr_audio_graph_snapshot_t *out) {
    if (!g || !out || g->nodes->len > RR_AUDIO_GRAPH_MAX_NODES || g->edges->len > RR_AUDIO_GRAPH_MAX_LINKS) {
       return false;
