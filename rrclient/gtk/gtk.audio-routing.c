@@ -9651,6 +9651,9 @@ static gboolean group_release(void) {
    return TRUE;
 }
 
+static gboolean routing_graph_motion(GtkWidget *widget,GdkEventMotion *event,gpointer unused);
+#include "gtk.routing-autopan.inc"
+
 static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, gpointer unused) {
    (void)unused;
 
@@ -10036,6 +10039,7 @@ static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, 
 static gboolean routing_graph_motion(GtkWidget *widget, GdkEventMotion *event, gpointer unused) {
    (void)widget;
    (void)unused;
+   routing_autopan_pointer(event->x,event->y,event->state);
 
    if(soundboard_trigger_drag>0) {
       graph_pointer(event->x,event->y,&soundboard_trigger_x,&soundboard_trigger_y);
@@ -11446,6 +11450,7 @@ void gtk_audio_graph_present(void) {
          "Align blocks to 20px grid; hold Shift to move freely");
       g_signal_connect(snap_item,"toggled",G_CALLBACK(routing_snap_checkbox_toggled),NULL);
       gtk_box_pack_start(GTK_BOX(settings_box),snap_item,FALSE,FALSE,0);
+      routing_autopan_settings_ui(settings_box);
       GtkWidget *autoplumb=gtk_check_button_new_with_label("Auto-plumb");
       gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(autoplumb),routing_auto_plumb());
       gtk_widget_set_tooltip_text(autoplumb,"Automatically connect new sources; existing and manual patches are unaffected");
@@ -11616,6 +11621,7 @@ void gtk_audio_graph_present(void) {
       g_signal_connect(graph_canvas, "scroll-event", G_CALLBACK(routing_graph_scroll), NULL);
       g_signal_connect(graph_canvas, "button-press-event", G_CALLBACK(routing_graph_clicked), NULL);
       g_signal_connect(graph_canvas, "motion-notify-event", G_CALLBACK(routing_graph_motion), NULL);
+      g_signal_connect(graph_canvas, "leave-notify-event",G_CALLBACK(routing_autopan_leave),NULL);
       g_signal_connect(graph_canvas, "button-release-event", G_CALLBACK(routing_graph_released), NULL);
       g_signal_connect(graph_canvas, "draw", G_CALLBACK(routing_graph_draw), NULL);
    }
