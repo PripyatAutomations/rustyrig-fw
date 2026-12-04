@@ -348,6 +348,26 @@ make -C modems test-cw
 /modem start cw recording.playback 20 700
 ```
 
+OZ7IGY also sends its callsign and Maidenhead locator as **FSK
+Morse**, rather than ordinary on/off-keyed CW. The decoder has optional
+`12-250` and `12-400` receive presets (mark audio 800 Hz, spaces
+550/400 Hz, respectively). They feed the same `cw.decode` event path,
+with extra `fsk_shift_hz` metadata.
+
+```sh
+/modem start cw recording.playback 12-250 800
+/modem start cw recording.playback 12-400 800
+```
+
+To receive PI4, use the separately GPLv3-packaged
+`rrmodem-pi4` worker, choosing the **PI4 / OZ7IGY** preset from
+the routing editor or `/modem start pi4 recording.playback OZ7IGY 800`.
+The new `OZ7IGY` channel group tunes the radio to USB 800 Hz below
+its nominal carrier. PI4 currently performs **known callsign matching**
+against 146 4-FSK symbols; it is not yet a general unknown-message
+decoder. Independent full-minute PI4/CW/carrier recordings reside only
+in the optional `rustyrig-testdata` package.
+
 This is **fixed-WPM** decoding. Synthetic 15/20/30 WPM tests validate
 a narrowband keyed signal; variable-speed hand keying, QRM, weak-signal
 tracking, tone acquisition and live RF interoperation are not yet verified.
