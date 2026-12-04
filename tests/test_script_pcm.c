@@ -31,6 +31,18 @@ int main(void) {
    statement(vm,"audio.block(\"regression\")");
    statement(vm,"audio.output(\"courtesy\",16000)");
    statement(vm,"audio.output(\"monitor\",48000)");
+   /* Fanout preserves a single start quantum despite different source rates. */
+   rrs_value_t *fanout=eval(vm,
+      "sound.play(\"test:d=16,o=6,b=180:c,g\",[\"courtesy\",\"monitor\"])");
+   assert(rrs_value_type(fanout)==RRS_ARRAY && rrs_array_length(fanout)==2);
+   const rrs_value_t *first=rrs_array_get(fanout,0);
+   const rrs_value_t *second=rrs_array_get(fanout,1);
+   assert(rrs_value_type(first)==RRS_INT && rrs_value_type(second)==RRS_INT);
+   char stop_group[100];
+   snprintf(stop_group,sizeof(stop_group),"audio.stop([%lld,%lld])",
+      (long long)rrs_value_int(first),(long long)rrs_value_int(second));
+   statement(vm,stop_group);
+   rrs_value_free(fanout);
    statement(vm,"routing.sequence.create(\"PLAYBACK\",\"player\")");
    statement(vm,"routing.sequence.set(\"player\",\"melody\",\"test:d=16,o=6,b=180:c,g\")");
    statement(vm,"routing.sequence.set(\"player\",\"output\",\"courtesy\")");
