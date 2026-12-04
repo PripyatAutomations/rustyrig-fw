@@ -83,6 +83,12 @@ static gboolean routing_autopan_tick(gpointer unused) {
       routing_autopan.speed_px_s;
    double target_y=copysign(pow(fabs(ay),power),ay)*
       routing_autopan.speed_px_s;
+   /* Diagonal travel respects the same configured overall speed limit. */
+   double magnitude=hypot(target_x,target_y);
+   if(magnitude>routing_autopan.speed_px_s) {
+      target_x*=routing_autopan.speed_px_s/magnitude;
+      target_y*=routing_autopan.speed_px_s/magnitude;
+   }
    /* Ease both entering and leaving the edge. No frame-to-frame jumps. */
    double alpha=1.-exp(-dt*10.);
    routing_autopan.velocity_x+=(target_x-routing_autopan.velocity_x)*alpha;
@@ -160,6 +166,15 @@ static void routing_autopan_pointer(double x,double y,guint modifiers) {
       routing_autopan.last_frame_us=0;
       routing_autopan.source=g_timeout_add(16,routing_autopan_tick,NULL);
    }
+}
+static void routing_autopan_canvas_destroy(GtkWidget *widget,gpointer unused) {
+   (void)widget;(void)unused;
+   routing_autopan.inside=FALSE;
+   if(routing_autopan.source) {
+      g_source_remove(routing_autopan.source);
+      routing_autopan.source=0;
+   }
+   routing_autopan.velocity_x=routing_autopan.velocity_y=0.;
 }
 static gboolean routing_autopan_leave(GtkWidget *widget,
     GdkEventCrossing *event,gpointer unused) {
