@@ -1868,13 +1868,14 @@ static const char *modem_populate_engines(rrui_form_t *f,const char *field) {
       "FLEX","FLEX_NEXT","TONES","ZVEI1","CCIR","MORSE_CW",
       "AFSK1200","AFSK2400","FMSFSK","UFSK1200"
    };
-   const char *first=NULL;
-   for(size_t i=0;i<rr_modem_descriptor_count();i++) {
-      const rr_modem_descriptor_t *desc=rr_modem_descriptor_at(i);
-      if(!desc || !rr_local_modem_worker_available(desc->engine))continue;
-      rrui_form_list_append(f,field,desc->engine,
-         !strcmp(desc->engine,"hell")?"FeldHell / image RX":desc->engine);
-      if(!first)first=desc->engine;
+   static char first[16];
+   first[0]=0;
+   for(size_t i=0;i<rr_local_modem_registry_count();i++) {
+      rr_local_modem_worker_t worker;
+      if(!rr_local_modem_registry_at(i,&worker) || !worker.available)continue;
+      rrui_form_list_append(f,field,worker.engine,
+         !strcmp(worker.engine,"hell")?"FeldHell / image RX":worker.engine);
+      if(!first[0])g_strlcpy(first,worker.engine,sizeof(first));
    }
    if(rr_local_modem_worker_available("multimon")) {
       for(size_t i=0;i<G_N_ELEMENTS(multimon);i++) {
@@ -1992,7 +1993,7 @@ static const char *modem_populate_engines(rrui_form_t *f,const char *field) {
          rrui_form_list_append(f,field,id,label);
       }
    }
-   return first;
+   return first[0]?first:NULL;
 }
 
 static void patch_editor_open(bool add){
@@ -2529,7 +2530,7 @@ static void routing_action(rrui_form_t *f,const char *id,const char *action,void
  * Decoded output is text-only; no UI path bypasses TX authorization. */
 static rrui_form_t *modem_view;
 static tui_window_t *modem_tab;
-static rr_event_token_t modem_snapshot_token,modem_decode_token;
+static rr_event_token_t modem_snapshot_token,modem_decode_token,modem_rehash_token;
 static rr_local_modem_snapshot_t modem_snapshot;
 static gint64 modem_requested;
 static unsigned modem_selected_slot(rrui_form_t *f) {
@@ -3279,6 +3280,20 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
    } else { return; }
    rr_local_modem_request(&req);
 }
+static void modem_rehash(const char *event,const char *reason,
+                          rrconn_t *cptr,void *user) {
+   (void)event;(void)reason;(void)cptr;(void)user;
+   if(!modem_view)return;
+   const char *current=rrui_form_value(modem_view,"engine");
+   char *selected=g_strdup(current?current:"");
+   rrui_form_list_clear(modem_view,"engine");
+   const char *first=modem_populate_engines(modem_view,"engine");
+   if(*selected && rr_local_modem_worker_available(selected))
+      rrui_form_set_value(modem_view,"engine",selected);
+   else if(first)rrui_form_set_value(modem_view,"engine",first);
+   g_free(selected);
+   tui_redraw_request();
+}
 static void modem_init(void) {
    const rrclient_ui_required_t required[]={{"slots",RRUI_LIST,false},{"decoded",RRUI_LIST,false},{"text",RRUI_ENTRY,false},{"tx",RRUI_CHECKBOX,false}};
    modem_view=rrclient_ui_layout_load("modems.rrs",RRUI_PANEL,required,G_N_ELEMENTS(required),modem_action);
@@ -3293,6 +3308,7 @@ static void modem_init(void) {
       rrui_form_free(modem_view);modem_view=NULL;modem_tab=NULL;return;
    }
    rrui_form_on_selection(modem_view,modem_selection);
+   modem_rehash_token=event_on_domain_token("core.rehash",modem_rehash,NULL,"core");
    modem_snapshot_token=event_on_message_domain_token(RR_LOCAL_MODEM_RESULT,modem_result,NULL,"core");
    modem_decode_token=event_on_message_domain_token(RR_LOCAL_MODEM_DECODE,modem_decode,NULL,"core");
    decoder_stream_token=event_on_message_domain_token(RR_LOCAL_MODEM_STREAM_RX,decoder_stream,NULL,"core");
@@ -3302,6 +3318,7 @@ static void modem_init(void) {
 }
 static void modem_shutdown(void) {
    decoder_shutdown();
+   if(modem_rehash_token) {event_off_token(modem_rehash_token);modem_rehash_token=0;}
    if (modem_snapshot_token) { event_off_token(modem_snapshot_token);modem_snapshot_token=0; }
    if (modem_decode_token) { event_off_token(modem_decode_token);modem_decode_token=0; }
    if (modem_tab) { rrui_tui_tab_detach(modem_tab); }
