@@ -3509,6 +3509,27 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
                (!chosen || strlen(candidate->selector)>strlen(chosen->selector)))
                chosen=candidate;
          }
+         /* Generic faceplates are fallbacks for real typed ports, never
+          * invented socket declarations. Named templates always win. */
+         if(!chosen && nodes[i].ports && nodes[i].port_count) {
+            guint inputs=0,outputs=0;
+            for(guint p=0;p<nodes[i].port_count;p++) {
+               if(nodes[i].ports[p].disabled)continue;
+               if(nodes[i].ports[p].output)outputs++;
+               else inputs++;
+            }
+            const char *fallback=(inputs<=2 && outputs<=2)?"generic.2x2":
+               (inputs<=4 && outputs<=4)?"generic.4x4":
+               (inputs<=8 && outputs<=8)?"generic.8x8":NULL;
+            if(fallback)
+               for(guint j=0;j<routing_rackbay_templates->len;j++) {
+                  routing_rackbay_template_t *candidate=
+                     g_ptr_array_index(routing_rackbay_templates,j);
+                  if(!strcmp(candidate->selector,fallback)) {
+                     chosen=candidate;break;
+                  }
+               }
+         }
          if(chosen) {
             nodes[i].subtitle=chosen->title;
             nodes[i].detail=NULL; /* Controls occupy the Rackbay face. */
