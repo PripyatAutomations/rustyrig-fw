@@ -1768,7 +1768,7 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
          }
          rr_local_modem_request_t req={.action=RR_LOCAL_MODEM_START,
             .value=!strcmp(engine,"rtty")?(rtty_mode?2125:(unsigned)value):
-               !strcmp(engine,"hell")?(unsigned)value:(unsigned)value,
+               (unsigned)value,
             .tx_enabled=false};
          g_strlcpy(req.engine,engine,sizeof(req.engine));
          g_strlcpy(req.source,source?source:"",sizeof(req.source));
@@ -2761,6 +2761,17 @@ static void modem_show_selected(rrui_form_t *f) {
 static void modem_selection(rrui_form_t *f,const char *id,const char *action,void *user) {
    (void)action;(void)user;
    if (!strcmp(id,"slots")) { modem_show_selected(f); }
+   if (!strcmp(id,"engine")) {
+      const char *choice=rrui_form_value(f,"engine");
+      if(choice && !strcmp(choice,"hell")) {
+         rrui_form_set_value(f,"value","980");
+         rrui_form_set_value(f,"option","");
+      } else if(choice && (!strcmp(choice,"rtty") ||
+                g_str_has_prefix(choice,"rtty:"))) {
+         rrui_form_set_value(f,"value","2125");
+      } else if(choice && !strcmp(choice,"wefax"))
+         rrui_form_set_value(f,"value","120");
+   }
 }
 static void modem_result(const rr_event_message_t *m,void *user) {
    (void)user;
@@ -2897,7 +2908,7 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
       if (!e->running || !source || strlen(source)>=sizeof(req.source)) { view_notice(f,"Select a running modem and source.");return; }
       req.action=RR_LOCAL_MODEM_ROUTE;g_strlcpy(req.source,source,sizeof(req.source));
    } else if (!strcmp(action,"tx")) {
-      if (!e->running || (strcmp(e->engine,"psk") && strcmp(e->engine,"olivia"))) { rrui_form_set_checked(f,"tx",false);view_notice(f,"This modem has no TX encoder.");return; }
+      if (!e->running || !rr_modem_has_cap(e->engine,RR_MODEM_CAP_TX_AUDIO)) { rrui_form_set_checked(f,"tx",false);view_notice(f,"This modem has no authorized TX encoder.");return; }
       req.action=RR_LOCAL_MODEM_SET_TX_ENABLED;req.tx_enabled=rrui_form_checked(f,"tx");
    } else if (!strcmp(action,"send")) {
       const char *text=rrui_form_value(f,"text");
