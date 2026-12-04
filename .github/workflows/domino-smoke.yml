@@ -5,12 +5,14 @@ on:
     paths:
       - 'modems/domino/**'
       - 'modems/tests/domino_worker.py'
+      - 'tools/generate-modem-testdata.py'
       - 'modems/Makefile'
       - '.github/workflows/domino-smoke.yml'
   pull_request:
     paths:
       - 'modems/domino/**'
       - 'modems/tests/domino_worker.py'
+      - 'tools/generate-modem-testdata.py'
       - 'modems/Makefile'
       - '.github/workflows/domino-smoke.yml'
 jobs:
