@@ -38,8 +38,8 @@ SSTV_SOURCES := $(addprefix $(SSTV_SRC)/src/,$(addsuffix .c,$(SSTV_COMMON)))
 
 PSK_TESTS := $(addprefix $(BUILD_DIR)/tests/psk-,$(strip varicode tx loopback snr modes))
 
-.PHONY: all test test-snr ft8-snr test-ft8 test-sstv test-wefax test-aprs test-aprs-kiss test-aprs-real install clean fetch fetch-sstv
-all: fetch rrmodem-psk rrmodem-olivia rrmodem-ft8 rrmodem-wefax rrmodem-aprs $(SSTV_TARGET)
+.PHONY: all test test-snr ft8-snr test-ft8 test-sstv test-wefax test-aprs test-aprs-kiss test-aprs-real test-multimon install clean fetch fetch-sstv
+all: fetch rrmodem-psk rrmodem-olivia rrmodem-ft8 rrmodem-wefax rrmodem-aprs rrmodem-multimon $(SSTV_TARGET)
 # Fetch once, before any parallel compile. CMake is not used by this build.
 # Preserve existing files and user modifications; restore only *missing*
 # files when the checkout's own HEAD tracks them.
@@ -146,6 +146,9 @@ endif
 rrmodem-wefax: wefax/rrmodem-wefax.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
 
+rrmodem-multimon: multimon/rrmodem-multimon.c
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
+
 rrmodem-aprs: aprs/rrmodem-aprs.c aprs/kiss.c aprs/kiss.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" aprs/rrmodem-aprs.c aprs/kiss.c -lm $(LDLIBS)
 
@@ -155,8 +158,12 @@ test-aprs-kiss:
 		-o "$(BUILD_DIR)/tests/aprs-kiss" tests/aprs_kiss.c aprs/kiss.c
 	@"$(BUILD_DIR)/tests/aprs-kiss"
 
+test-multimon: rrmodem-multimon
+	@python3 tests/multimon_worker.py ./rrmodem-multimon
+
 test-aprs: rrmodem-aprs test-aprs-kiss
 	@python3 tests/aprs_worker.py ./rrmodem-aprs
+	@python3 tests/multimon_worker.py ./rrmodem-multimon
 
 test-aprs-real: rrmodem-aprs
 	@python3 tests/aprs_real.py ./rrmodem-aprs
@@ -224,11 +231,11 @@ ft8-snr:
 install: all
 	install -d "$(DESTDIR)$(MODEMDIR)"
 	install -m 0755 rrmodem-psk rrmodem-olivia ft8/rrmodem-ft8 "$(DESTDIR)$(MODEMDIR)/"
-	install -m 0755 rrmodem-wefax rrmodem-aprs "$(DESTDIR)$(MODEMDIR)/"
+	install -m 0755 rrmodem-wefax rrmodem-aprs rrmodem-multimon "$(DESTDIR)$(MODEMDIR)/"
 ifneq ($(SSTV_TARGET),)
 	install -m 0755 rrmodem-sstv "$(DESTDIR)$(MODEMDIR)/"
 endif
 
 clean:
-	rm -rf "$(BUILD_DIR)" rrmodem-psk rrmodem-olivia rrmodem-sstv rrmodem-wefax rrmodem-aprs
+	rm -rf "$(BUILD_DIR)" rrmodem-psk rrmodem-olivia rrmodem-sstv rrmodem-wefax rrmodem-aprs rrmodem-multimon
 	$(MAKE) -C ft8 clean
