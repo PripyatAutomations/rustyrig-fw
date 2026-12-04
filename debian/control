@@ -149,9 +149,8 @@ Description: Isolated Hamlib worker and legacy backend for RustyRig
 Package: rustyrig-modems
 Architecture: any
 Recommends: multimon-ng
-Suggests: rustyrig-modems-gpl3
+Suggests: direwolf, rustyrig-modems-gpl3
 Depends: ${shlibs:Depends}, ${misc:Depends}
-Suggests: direwolf
 Breaks: rustyrig-modem-ft8
 Replaces: rustyrig-modem-ft8
 Description: Isolated open-radio software modem workers for RustyRig
