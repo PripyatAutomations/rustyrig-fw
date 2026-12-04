@@ -31,6 +31,7 @@ struct rrscript_sequence {
    rrs_vm_t *vm;
    GPtrArray *nodes,*edges;
    guint timer;
+   uint64_t evaluations;
    rr_event_token_t completed,stopped;
 };
 static GHashTable *by_vm;
@@ -106,6 +107,7 @@ static gboolean sequence_timer(gpointer data) {
 }
 static gboolean sequence_tick(gpointer data) {
    rrscript_sequence_t *g=data;
+   g->evaluations++;
    bool done[MAX_NODES]={0};
    uint64_t now=(uint64_t)(g_get_monotonic_time()/1000);
    /* Evaluate in topological order even when the user connects blocks in
@@ -286,6 +288,24 @@ static rrs_value_t *native(rrs_vm_t *vm,int argc,
       /* Inactive nodes are driven by their inputs; no idle timer. */
       return rrs_string(n->id);
    }
+   if(op==11) {
+      if(argc)goto invalid;
+      rrs_value_t *stats=rrs_dictionary();
+      if(!stats)return NULL;
+      struct {const char *name;int64_t value;} values[]={
+         {"nodes",(int64_t)g->nodes->len},
+         {"links",(int64_t)g->edges->len},
+         {"timer_active",g->timer?1:0},
+         {"evaluations",(int64_t)g->evaluations}
+      };
+      for(unsigned i=0;i<G_N_ELEMENTS(values);i++) {
+         rrs_value_t *v=i==2?rrs_boolean(values[i].value!=0):
+            rrs_integer(values[i].value);
+         rrs_dict_put(stats,values[i].name,v);
+         rrs_value_free(v);
+      }
+      return stats;
+   }
    if(argc<1 || rrs_value_type(a[0])!=RRS_STRING)goto invalid;
    const char *name=rrs_value_string(a[0]);
    seq_node_t *n=node_get(g,name);
@@ -447,6 +467,7 @@ bool rrscript_sequence_register(rrscript_sequence_t *g,rrs_vm_t *vm) {
       REG("routing.sequence.kick",7) &&
       REG("routing.sequence.state",8) &&
       REG("routing.sequence.invalidate",9) &&
-      REG("routing.sequence.remove",10);
+      REG("routing.sequence.remove",10) &&
+      REG("routing.sequence.stats",11);
    #undef REG
 }
