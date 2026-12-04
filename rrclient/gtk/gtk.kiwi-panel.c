@@ -307,7 +307,12 @@ static void kiwi_panel_show(void) {
 
    gtk_widget_set_sensitive(kiwi_controls.grid, FALSE);
    gtk_box_pack_start(GTK_BOX(body), kiwi_controls.grid, FALSE, FALSE, 2);
+   /* This panel is a fixed control palette. Never restore a tiny legacy
+    * rectangle: follow all slider rows at their natural dimensions. */
+   rr_floating_panel_set_resizable(kiwi_controls.panel,FALSE);
+   rr_floating_panel_set_content_sized(kiwi_controls.panel);
    gtk_widget_show_all(rr_floating_panel_widget(kiwi_controls.panel));
+   rr_floating_panel_fit_content(kiwi_controls.panel);
    kiwi_panel_update_driver();
    kiwi_controls.refresh_timer = g_timeout_add_seconds(2, kiwi_panel_poll, NULL);
    rrclient_vfo_snapshot_t initial = {
