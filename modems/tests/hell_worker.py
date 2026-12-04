@@ -82,12 +82,15 @@ for rate in (16000,44100,48000):
             assert len(c[3])==28,c
             grayscale=bytes.fromhex(c[3])
             assert all(grayscale[y]==grayscale[y+1] for y in range(0,14,2))
-            symbols.extend(1 if grayscale[y]==0 else 0 for y in range(0,14,2))
+            # The transmitted dot order is bottom-to-top. Raster events
+            # display top-to-bottom, so reverse row order before scoring.
+            symbols.extend(1 if grayscale[y]==0 else 0 for y in range(12,-1,-2))
         # The unframed analog raster begins at the first visible mark,
         # not a fixed byte boundary. Compare after searching phase/offset.
         expected=bits
         active=[i for i,b in enumerate(expected) if b]
         assert active
+        assert sum(symbols)>20, (rate,noise,"missing keyed glyph pixels")
         best=0.
         for shift in range(active[0]-15,active[0]+45):
             if shift<0:continue
