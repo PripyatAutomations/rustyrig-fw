@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Built-in Rackbay face. Ports and authorization come from the live routing graph.
+event script.init {
+    rackbay.module("rig.", "Radio Transport", "blue")
+    rackbay.control("rig.", "signal_level", "meter", "Level", 0, 1)
+}
