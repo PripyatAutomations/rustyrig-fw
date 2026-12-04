@@ -373,7 +373,7 @@ static bool voice_signal(rrconn_t *sender,dict *request) {
    const char *cmd=dict_get(request,"voice.cmd","");
    if(!strcmp(cmd,"offer")) {
       const char *target=dict_get(request,"voice.target","");
-      if(!*target || strlen(target)>NICKLEN ||
+      if(!*target || strlen(target)>63 ||
          !strcasecmp(target,sender->user->name))return false;
       rrconn_t *callee=NULL;
       for(rrconn_t *c=http_client_list;c;c=c->next) {
