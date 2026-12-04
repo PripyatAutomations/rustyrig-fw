@@ -2955,7 +2955,8 @@ static GtkWidget *window_state_editor_page(void) {
       GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
    GtkWidget *tree=gtk_tree_view_new_with_model(GTK_TREE_MODEL(ui->store));
    gtk_tree_view_set_headers_visible(GTK_TREE_VIEW(tree),TRUE);
-   for(int col=0;col<WC_COUNT;col++) {
+   /* Trailing DEFAULT columns only drive tri-state renderer styling. */
+   for(int col=0;col<=WC_OPEN;col++) {
       const char *labels[]={"Delete","Window ID","Name","X","Y",
          "W","H","Zoom %","Opacity %","Rolled","Minimized","Hidden","Pinned",
          "Resizable","Closable","Minimizable","Floating only",
