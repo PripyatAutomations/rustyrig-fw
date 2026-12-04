@@ -332,7 +332,7 @@ static void admin_audio_devices_list(rrconn_t *client) {
       dict_add_bool(end,"complete",true);
       if(!rr_audio_host_available("pulse") &&
          !rr_audio_host_available("alsa"))
-         dict_add(end,"message","Install librustyaxe-pulse or librustyaxe-alsa to discover host devices");
+         dict_add(end,"message","Install librustyaxe-pulseaudio or librustyaxe-alsa to discover host devices");
       rrserver_admin_send(client,"audio-devices","end",end);
       dict_free(end);
    }
