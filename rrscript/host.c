@@ -1106,6 +1106,7 @@ static bool valid_name(const char *name) {
       return false;
    const char *p=name;
    if(g_str_has_prefix(p,"autoload/"))p+=strlen("autoload/");
+   else if(g_str_has_prefix(p,"rackbay/"))p+=strlen("rackbay/");
    if(!*p||strchr(p,'/')||!g_str_has_suffix(p,".rrs")||strlen(p)<=4)
       return false;
    for(const char *q=p;*q;q++) {
@@ -1263,9 +1264,12 @@ static char *resolve_name(rrscript_host_t *host,const char *requested) {
    if (!valid_name(requested)) {
       return NULL;
    }
-   if (g_str_has_prefix(requested,"autoload/")) {
+   if (g_str_has_prefix(requested,"autoload/") ||
+       (host->client && g_str_has_prefix(requested,"rackbay/"))) {
       return g_strdup(requested);
    }
+   if(!host->client && g_str_has_prefix(requested,"rackbay/"))
+      return NULL;
    char *path=script_path(host,requested);
    bool at_root=g_file_test(path,G_FILE_TEST_IS_REGULAR);
    g_free(path);
@@ -1433,6 +1437,7 @@ static GPtrArray *script_names(rrscript_host_t *host,bool autoload_only) {
          collect_script_names(roots[i],"",seen);
       }
       collect_script_names(roots[i],"autoload/",seen);
+      if(host->client)collect_script_names(roots[i],"rackbay/",seen);
    }
    GPtrArray *names=g_ptr_array_new_with_free_func(g_free);
    GHashTableIter iter;
@@ -1497,6 +1502,14 @@ rrscript_host_t *rrscript_host_open(const char *directory,bool client,
       g_free(detail);g_free(autoload);
       publish_startup_errors(host,startup_errors);
       return host;
+   }
+   if(client) {
+      char *rackbay=g_build_filename(directory,"rackbay",NULL);
+      if(g_mkdir_with_parents(rackbay,permissions)!=0)
+         g_string_append_printf(startup_errors,
+            "Cannot create rackbay directory %s: %s\\n",
+            rackbay,g_strerror(errno));
+      g_free(rackbay);
    }
    GPtrArray *names=script_names(host,true);
    for (guint i=0;i<names->len;i++) {
