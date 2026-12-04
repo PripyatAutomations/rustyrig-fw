@@ -1361,7 +1361,8 @@ typedef struct {
    guint count;
 } ClusterSdrBuild;
 static void directory_add_cluster_sdr(const char *profile,const char *name,
-   const char *serial,const char *model,const char *identity,void *user) {
+   const char *serial,const char *model,const char *identity,
+   const char *site_name,void *user) {
    ClusterSdrBuild *build=user;
    char *key=g_strdup_printf("%s:%s",identity&&*identity?identity:profile,serial);
    if(g_hash_table_contains(build->seen,key)){g_free(key);return;}
@@ -1372,8 +1373,9 @@ static void directory_add_cluster_sdr(const char *profile,const char *name,
       g_hash_table_replace(cluster_owners,session_key,g_strdup(identity));
    }
    g_hash_table_add(build->seen,key);
-   char *label=g_strdup_printf("%s · %s",profile&&*profile?profile:"rrserver",
-      name&&*name?name:serial);
+   char *label=g_strdup_printf("%s · %s",
+      site_name&&*site_name?site_name:
+      profile&&*profile?profile:"rrserver",name&&*name?name:serial);
    char *details=g_strdup_printf("Serial: %s · Model: %s",serial,model?model:"");
    GtkTreeIter iter;
    gtk_tree_store_append(directory_store,&iter,&build->root);
@@ -1420,7 +1422,7 @@ static void populate(void) {
    GHashTable *groups = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
    GHashTable *subdivisions = g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
    GHashTable *continents = g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
-   GtkTreeIter connected_group, favorite_group, cluster_group;
+   GtkTreeIter connected_group, favorite_group, local_group, cluster_group;
    gtk_tree_store_append(directory_store, &connected_group, NULL);
    gtk_tree_store_set(directory_store, &connected_group, COL_INDEX, G_MAXUINT, COL_LOCATION, "Connected SDRs", COL_GROUP, "0", -1);
    gtk_tree_store_append(directory_store, &favorite_group, NULL);
@@ -1436,12 +1438,30 @@ static void populate(void) {
          COL_INDEX,G_MAXUINT,COL_LOCATION,name,COL_GROUP,"1.5",-1);
       g_hash_table_insert(favorite_group_nodes,g_strdup(name),node);
    }
-   /* Cluster hardware is a read-only projection of already received,
-    * authenticated inventory. Do not fetch here. An empty cluster root is
-    * removed automatically by the visibility filter. */
+   /* USB inventory is local discovery only; it never steals the owner
+    * from rrserver. Empty Local and Cluster groups are hidden. */
+   gtk_tree_store_append(directory_store,&local_group,NULL);
+   gtk_tree_store_set(directory_store,&local_group,COL_INDEX,G_MAXUINT,
+      COL_LOCATION,"Local SDRs",COL_GROUP,"2",-1);
+   for(guint j=0;local_sdr_devices && j<local_sdr_devices->len;j++) {
+      const LocalSdrDevice *dev=g_ptr_array_index(local_sdr_devices,j);
+      GtkTreeIter item;
+      gtk_tree_store_append(directory_store,&item,&local_group);
+      gtk_tree_store_set(directory_store,&item,
+         COL_INDEX,G_MAXUINT-2,
+         COL_NAME,dev->serial,
+         COL_LOCATION,dev->model,
+         COL_COUNTRY,"Local",
+         COL_TYPE,"RTL-SDR",
+         COL_URL,dev->serial,
+         COL_STATE,"Available locally; rrserver takes priority",
+         COL_GROUP,"5",-1);
+   }
+   /* Cluster hardware comes from authenticated resource inventory, including
+    * the directly connected rrserver and linked nodes. */
    gtk_tree_store_append(directory_store,&cluster_group,NULL);
    gtk_tree_store_set(directory_store,&cluster_group,COL_INDEX,G_MAXUINT,
-      COL_LOCATION,"Cluster SDRs",COL_GROUP,"2",-1);
+      COL_LOCATION,"Cluster SDRs",COL_GROUP,"3",-1);
    ClusterSdrBuild hardware={.root=cluster_group,.connected=connected_group,
       .seen=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL)};
    gtk_resources_foreach_sdr_device(directory_add_cluster_sdr,&hardware);
@@ -1465,7 +1485,7 @@ static void populate(void) {
          continent_iter=g_new0(GtkTreeIter,1);
          gtk_tree_store_append(directory_store,continent_iter,NULL);
          gtk_tree_store_set(directory_store,continent_iter,COL_INDEX,G_MAXUINT,
-            COL_LOCATION,continent,COL_CONTINENT,continent,COL_GROUP,"3",-1);
+            COL_LOCATION,continent,COL_CONTINENT,continent,COL_GROUP,"4",-1);
          g_hash_table_insert(continents,g_strdup(continent),continent_iter);
       }
       /* An unknown country within the Unknown continent is the same
@@ -1481,7 +1501,7 @@ static void populate(void) {
             gtk_tree_store_append(directory_store,parent,continent_iter);
             gtk_tree_store_set(directory_store,parent,COL_INDEX,G_MAXUINT,
                COL_LOCATION,country,COL_COUNTRY,country,COL_CONTINENT,continent,
-               COL_GROUP,"4",-1);
+               COL_GROUP,"5",-1);
             g_hash_table_insert(groups,group_key,parent);
          } else g_free(group_key);
       }
