@@ -20,8 +20,10 @@ for args in (["3","250"],["8","333"],["8","250","extra"],
     assert p.returncode==2,(args,p.returncode)
 
 for tones,bandwidth in ((8,250),(16,500),(32,1000)):
-    sample=subprocess.run([GENERATOR,str(tones),str(bandwidth)],
-        capture_output=True,timeout=40,check=True).stdout
+    generated=subprocess.run([GENERATOR,str(tones),str(bandwidth)],
+        capture_output=True,timeout=40,check=True)
+    sample=generated.stdout
+    direct_log=generated.stderr.decode(errors="replace")
     assert len(sample)>32000,(tones,bandwidth,len(sample))
     waveform_samples=struct.unpack_from("<"+str(min(len(sample)//2,100000))+"h",sample)
     peak=max(abs(v) for v in waveform_samples)
@@ -46,7 +48,7 @@ for tones,bandwidth in ((8,250),(16,500),(32,1000)):
                    for r in rows),rows
         msg=" ".join(row["text"] for row in rows)
         assert "CQ" in msg and "TEST" in msg,(
-            tones,bandwidth,len(sample),peak,round(rms,1),repr(msg[:400]),stderr.decode()[-900:])
+            tones,bandwidth,len(sample),peak,round(rms,1),repr(msg[:400]),direct_log[-300:],stderr.decode()[-900:])
         assert all(abs(row["frequency_offset_hz"])<bandwidth for row in rows),rows
     finally:
         if wr>=0:os.close(wr)
