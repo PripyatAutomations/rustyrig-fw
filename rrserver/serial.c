@@ -23,6 +23,7 @@
 #include <librrprotocol/ws.serial.h>
 #include <librrprotocol/objects.h>
 #include <rrserver/serial.h>
+#include <rrserver/modem.rate.h>
 #include "audio.routing.h"
 #include <rrserver/connection.state.h>
 #include <rrserver/discovery.h>
@@ -120,21 +121,8 @@ void rrserver_serial_modem_pcm_foreach(rrserver_modem_pcm_visitor_t visit,
  * fabricate 44.1/48 kHz samples from the 16 kHz legacy bus.
  * The last worker argument explicitly declares the FD4 capture clock. */
 static unsigned modem_native_hq_rate(const struct serial_export *p) {
-   if(!p || !p->virtual_modem) { return 0; }
-   const char *cmd=strstr(p->command,"rrmodem-aprs 9600 ");
-   if(cmd) {
-      cmd+=strlen("rrmodem-aprs 9600 ");
-   } else {
-      cmd=strstr(p->command,"rrmodem-multimon ");
-      if(!cmd) { return 0; }
-      cmd+=strlen("rrmodem-multimon ");
-      const char *rate=strrchr(cmd,' ');
-      if(!rate || rate==cmd) { return 0; }
-      cmd=rate+1;
-   }
-   if(!strcmp(cmd,"44100")) { return 44100; }
-   if(!strcmp(cmd,"48000")) { return 48000; }
-   return 0;
+   return p && p->virtual_modem?
+      rr_modem_hq_rate_from_command(p->command):0;
 }
 bool rrserver_serial_modem_is_aprs(const char *name) {
    if(!name || !*name) return false;
