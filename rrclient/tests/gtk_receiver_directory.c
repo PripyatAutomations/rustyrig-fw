@@ -189,6 +189,17 @@ static int visible_count(void) {
       count_receiver_leaf,&count);
    return (int)count;
 }
+static int favorite_visible_count(void) {
+   GtkTreeModel *model=gtk_tree_view_get_model(GTK_TREE_VIEW(directory_tree));
+   GtkTreeIter group;
+   if(!gtk_tree_model_get_iter_first(model,&group) ||
+      !gtk_tree_model_iter_next(model,&group))return -1;
+   char *kind=NULL;
+   gtk_tree_model_get(model,&group,COL_GROUP,&kind,-1);
+   assert(kind && !strcmp(kind,"1"));
+   g_free(kind);
+   return gtk_tree_model_iter_n_children(model,&group);
+}
 /* Verify filtered counts on the Continent / Country hierarchy. */
 static void assert_country_matches(unsigned expected) {
    GtkTreeModel *model=gtk_tree_view_get_model(GTK_TREE_VIEW(directory_tree));
@@ -375,9 +386,11 @@ int main(int argc, char **argv) {
    assert(receiver_directory_set_state("http://a.invalid:8073/", "unreachable", "Test failure"));
    drain_directory();
    assert(visible_count() == 1);
+   assert(favorite_visible_count() == 1); /* Still in Favorites. */
    assert(receiver_directory_set_state("http://a.invalid:8073/", "restricted", "Operator restriction"));
    drain_directory();
    assert(visible_count() == 1);
+   assert(favorite_visible_count() == 1); /* A local restriction must not hide a favorite. */
    assert(receiver_directory_set_state("http://a.invalid:8073/", "unknown", "Cleared"));
    drain_directory();
    assert(visible_count() == 2);
@@ -387,6 +400,7 @@ int main(int argc, char **argv) {
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(show_unavailable), TRUE);
    assert(visible_count() == 6);
    assert_country_matches(6);
+   assert(favorite_visible_count() == 1);
    gtk_entry_set_text(GTK_ENTRY(search_entry), "south");
    filter_changed(NULL, NULL);
    assert(visible_count() == 1);
