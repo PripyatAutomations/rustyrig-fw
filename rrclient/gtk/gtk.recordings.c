@@ -652,6 +652,10 @@ static void drag_file_received(GtkWidget *widget, GdkDragContext *context, gint 
 {
    (void)info;
    (void)unused;
+   if(ui.readonly) {
+      gtk_drag_finish(context,FALSE,FALSE,time);
+      return;
+   }
    gboolean success = FALSE;
    GtkTreePath *row_path = NULL;
    GtkTreeViewDropPosition position;
