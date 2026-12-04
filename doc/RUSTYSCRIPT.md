@@ -837,7 +837,18 @@ The editor highlights `.rrs`/`.cfg` syntax and basic lexical errors.
 Diagnostic line shading is driven by actual errors emitted by the runtime;
 the lexical highlighter itself is not a complete RustyScript syntax check.
 
-The console does not yet offer VM breakpoints, stepping, stack frames, or
+The console supports optional per-script **call tracing** through
+`debug.trace("autoload/example.rrs", "on")`, `debug.trace("autoload/example.rrs")`,
+`debug.trace("autoload/example.rrs", "off")`, and `debug.trace("autoload/example.rrs", "clear")`.
+It records handler/function entry only, not each instruction; each script's
+trace is bounded to the newest 256 calls. Normal execution is uninterrupted.
+
+Scripts can also contain `breakpoint("Some message here")` as an explicit
+source breakpoint. It is a no-op without an attached debugger; the runtime
+passes its location and message to a debugger hook when one is attached.
+The hook must run in an isolated execution worker before it can safely pause.
+
+The console does not yet offer working pausing breakpoints, stepping, stack frames, or
 instruction tracing. These require a VM debug API in `librustyscript`, with
 statement-level hooks, per-VM pause/continue state, trace buffering, and
 careful handling of event callbacks to avoid freezing the GTK main loop.
