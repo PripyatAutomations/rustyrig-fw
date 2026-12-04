@@ -155,9 +155,9 @@ Suggests: direwolf
 Breaks: rustyrig-modem-ft8
 Replaces: rustyrig-modem-ft8
 Description: Isolated open-radio software modem workers for RustyRig
- Isolated PSK, FT8, WEFAX, APRS, RTTY, FeldHell, MFSK16/32/64,
+ Isolated FT8, WEFAX, APRS, RTTY, FeldHell, MFSK16/32/64,
  NAVTEX, AMTOR-B, CW, THOR and multimon-ng adapter workers for
- rrserver and rrclient. GPLv3-only Olivia, DominoEX and Contestia
+ rrserver and rrclient. GPLv3-only PSK, Olivia, DominoEX and Contestia
  are provided by the separately installable rustyrig-modems-gpl3 package.
  Installed under /usr/libexec/rustyrig/modems, not in the user's PATH.
  APRS 300/1200 baud RX uses the external Dire Wolf program if installed.
