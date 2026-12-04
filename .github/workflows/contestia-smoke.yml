@@ -1,0 +1,27 @@
+name: Contestia RX decoder
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'modems/contestia/**'
+      - 'modems/tests/contestia*'
+      - 'modems/Makefile'
+      - '.github/workflows/contestia-smoke.yml'
+  pull_request:
+    paths:
+      - 'modems/contestia/**'
+      - 'modems/tests/contestia*'
+      - 'modems/Makefile'
+      - '.github/workflows/contestia-smoke.yml'
+jobs:
+  decode:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch existing Olivia/Contestia Jalocha DSP dependency
+        run: git clone --depth 1 https://github.com/jfrancis42/olivia-modem.git ext/olivia-modem
+      - name: Build native Contestia RX and independent test waveform generator
+        run: |
+          make -C modems CXX=c++ CXXFLAGS='-O2 -std=c++20 -Wall -Wextra' rrmodem-contestia build/tests/contestia-fixture
+      - name: Verify true 6-bit Contestia receive text
+        run: make -C modems test-contestia
