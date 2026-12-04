@@ -473,6 +473,7 @@ typedef struct {
    gboolean config_edit;
    gboolean syntax_rrs,syntax_cfg;
    guint syntax_timeout;
+   unsigned diagnostic_line;
    bool (*remote_save)(const char *, void *);
    void *remote_data;
    GDestroyNotify remote_destroy;
@@ -998,6 +999,20 @@ void gui_file_editor_open_at(const char *filepath,unsigned line,unsigned column)
    gtk_text_view_scroll_to_iter(GTK_TEXT_VIEW(active_editor->textview),&iter,
       0.25,FALSE,0,0);
    gtk_widget_grab_focus(active_editor->textview);
+}
+
+void gui_file_editor_highlight_diagnostic(const char *filepath,
+                                         unsigned line,unsigned column) {
+   gui_file_editor_open_at(filepath,line,column);
+   if(!active_editor || !active_editor->buffer || !line ||
+      g_strcmp0(active_editor->filepath,filepath))return;
+   active_editor->diagnostic_line=line;
+   /* Re-render tags without invalidating the buffer or marking it modified. */
+   if(active_editor->syntax_timeout) {
+      g_source_remove(active_editor->syntax_timeout);
+      active_editor->syntax_timeout=0;
+   }
+   editor_syntax_refresh(active_editor);
 }
 
 void gui_file_editor_open_config(const char *filepath) {
