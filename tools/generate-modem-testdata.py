@@ -170,6 +170,38 @@ def rtty(path, offset_hz=0):
     writer.close()
 
 
+def feldhell(path):
+    """Original test-font FeldHell CQ TEST as 122.5-baud OOK, 980 Hz.
+
+    The scan is seven rows per column, bottom-to-top; there is deliberately
+    no text framing or OCR. Later TX can use the shared C hell-protocol.h
+    constants and a complete licensed/independently authored glyph table.
+    """
+    font = {
+        "C": ("01110","10001","10000","10000","10000","10001","01110"),
+        "Q": ("01110","10001","10001","10001","10101","10010","01101"),
+        "T": ("11111","00100","00100","00100","00100","00100","00100"),
+        "E": ("11111","10000","10000","11110","10000","10000","11111"),
+        "S": ("01111","10000","10000","01110","00001","00001","11110"),
+        " ": ("00000",)*7,
+    }
+    writer = ToneWriter(path)
+    symbol_samples = RATE / 122.5
+    frame = 0
+    pixels = [0]*35
+    for ch in "CQ TEST":
+        raster = font[ch]
+        for x in range(7):
+            for y in range(6,-1,-1):
+                pixels.append(int(raster[y][x-1]) if 1<=x<=5 else 0)
+    pixels.extend([0]*280)
+    for bit in pixels:
+        end = frame+symbol_samples
+        writer.emit_samples(round(end)-round(frame),980 if bit else 0)
+        frame = end
+    writer.close()
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit("usage: generate-modem-testdata.py OUTPUT_DIRECTORY")
@@ -180,6 +212,7 @@ def main():
     dtmf(output / "multimon-dtmf-123hash.wav")
     rtty(output / "rtty-45-baudot-cq.wav")
     rtty(output / "rtty-45-baudot-cq-detuned+55hz.wav", offset_hz=55)
+    feldhell(output / "feldhell-cq-test.wav")
     for item in sorted(output.glob("*.wav")):
         with wave.open(str(item), "rb") as f:
             assert f.getframerate() == RATE and f.getnchannels() == 1
