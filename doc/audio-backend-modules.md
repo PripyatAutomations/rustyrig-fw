@@ -43,10 +43,21 @@ librustyaxe-pulse=noload
 librustyaxe-alsa=noload
 ```
 
-These names are **discovery points only**, not functional PCM backends
-yet. Installing a random library with one of these filenames does not
-make it a usable audio driver. The current code still uses direct
-Pulse/ALSA integrations when `RRSERVER_HOST_AUDIO=yes`.
+Both are now packaged separately by the `librustyaxe` source as
+`librustyaxe-pulse` and `librustyaxe-alsa`. Each registers an
+`RR_AUDIO_HOST_ABI=1` device-enumeration provider when loaded, and
+unregisters before it is unloaded. The server's **headless-audio**
+profile consumes that provider interface for the admin audio-device
+catalog. The core `librustyaxe1` library never links against libpulse
+or libasound.
+
+These modules currently implement **device discovery only**, not the
+complete PCM stream or card profile-control backend. The current
+non-headless client/server still use direct integrations for those
+functions, and installing either plugin does not replace those paths.
+Device enumeration can be probed after installing a module and
+**restarting** the client/server; no RustyRig rebuild is necessary when
+a compatible versioned module package is available.
 
 ## Next implementation boundary
 
@@ -77,6 +88,36 @@ Target Debian packages:
 - `librustyaxe-dev`: owns the versioned provider ABI, *not* private
   Pulse/ALSA headers
 
-These packages still need to be implemented. Their interfaces must be
-tested under a real PipeWire-Pulse daemon and under ALSA-only operation;
-the basic headless-server compile test does not exercise them.
+The two independent packages and their device-discovery entry points
+are implemented in `PripyatAutomations/librustyaxe`. Native host PCM
+stream I/O, card-profile setting, hotplug notifications, and migration
+of all non-headless Pulse usages to the shared provider API remain
+separate follow-up work. Enumeration under a live PipeWire-Pulse daemon
+and physical ALSA hardware still needs on-machine validation.
+
+## Install one now, add another later
+
+The binary packages deliberately do **not** depend on each other and
+are not automatically recommended by `librustyaxe1`. For example:
+
+```sh
+sudo apt install librustyaxe-pulse
+# ... later, without reinstalling RustyRig:
+sudo apt install librustyaxe-alsa
+sudo systemctl restart rustyrig-server  # if using this service
+```
+
+With the `rrpk` build/install workflow:
+
+```sh
+./build-debs.sh --with-server --headless-audio --audio-backends=pulse
+# later; the already-installed Pulse package is retained and upgraded too
+./build-debs.sh --with-server --headless-audio --audio-backends=alsa
+```
+
+The default `--audio-backends=keep` preserves whichever of these
+optional packages are already installed. `both` requests both;
+`none` installs no **new** backend packages and never removes existing
+ones. A subsequent process start performs fresh discovery, so package
+installation or removal does not permanently alter the RustyRig config.
+An explicit `[modules]` entry ending in `=noload` still wins.
