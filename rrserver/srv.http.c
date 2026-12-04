@@ -465,7 +465,7 @@ static bool voice_media_frame(rrconn_t *sender,const struct rr_binframe *f) {
       f->hdr.direction!=RR_BINFRAME_DIR_TX ||
       f->hdr.vfo!=RR_BINFRAME_VFO_NA ||
       f->hdr.rig!=RR_BINFRAME_RIG_NA ||
-      memcmp(f->hdr.codec,"s16l",4) ||
+      memcmp(f->hdr.codec,"v0s1",4) ||
       f->len==0 || f->len>640 || (f->len&1u) ||
       f->hdr.stream<192)return false;
    unsigned index=(unsigned)(f->hdr.stream-192)/2u;
@@ -485,7 +485,7 @@ static bool voice_media_frame(rrconn_t *sender,const struct rr_binframe *f) {
    /* Cap traffic to 64 PCM frames/s (20 ms nominal) per direction. */
    if(++v->window_frames[side]>64)return false;
    uint8_t *packet=NULL;
-   int n=rr_binframe_frame(&packet,RR_BINFRAME_SUBSYS_AUDIO,"s16l",
+   int n=rr_binframe_frame(&packet,RR_BINFRAME_SUBSYS_AUDIO,"v0s1",
       RR_BINFRAME_DIR_RX,RR_BINFRAME_VFO_NA,RR_BINFRAME_RIG_NA,
       f->hdr.stream,f->hdr.seq,at,f->data,f->len);
    if(n<0 || !packet)return false;
@@ -834,7 +834,7 @@ bool ws_binframe_process_mg(rrconn_t *client, const char *data, size_t len) {
       frame.hdr.stream>=192 && frame.hdr.direction==RR_BINFRAME_DIR_TX &&
       frame.hdr.rig==RR_BINFRAME_RIG_NA &&
       frame.hdr.vfo==RR_BINFRAME_VFO_NA &&
-      !memcmp(frame.hdr.codec,"s16l",4))
+      !memcmp(frame.hdr.codec,"v0s1",4))
       return voice_media_frame(client,&frame);
 #endif
    if (frame.hdr.subsystem == RR_BINFRAME_SUBSYS_AUDIO && frame.hdr.direction == RR_BINFRAME_DIR_TX) {
