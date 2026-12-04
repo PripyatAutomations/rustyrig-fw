@@ -69,7 +69,16 @@ distinguish microphone mute from radio PTT.
 The existing GTK DCC AUDIO offer prompt is for IRC; an rrprotocol voice offer
 must not auto-accept and must not be dispatched through `/dcc audio`.
 
-## Optional canvas and webcam sharing
+## Optional canvas and webcam sharing (later milestone)
+
+**Priority update:** Finish and test two-way call audio, including its
+network transport fallback and cleanup, before working on video.
+Canvas/screen sharing is explicitly deferred. Private call webcam may
+follow as a smaller second milestone because fwdsp already has capture
+and GTK already has a decoder/viewer. Do not enable either capture source
+automatically on accepting a voice call. Neither source is implemented
+for call sessions yet. The station webcam remains independent.
+
 
 A call is **full-duplex audio** by default: Alice's microphone goes to Bob,
 and Bob's microphone goes to Alice simultaneously, with independent mute,
