@@ -11,8 +11,10 @@
 #include <librrprotocol/http.h>
 #include <librrprotocol/ws.mediachan.h>
 #include <librustyaxe/core.h>
+#ifndef RRSERVER_NO_HOST_AUDIO
 #include <pulse/pulseaudio.h>
 #include <alsa/asoundlib.h>
+#endif
 #include <glib.h>
 #include <errno.h>
 #include <stdlib.h>
@@ -27,7 +29,9 @@
 static struct udev *device_udev;
 static struct udev_monitor *device_monitor;
 #endif
-static gint64 usb_scan_due,audio_scan_due,audio_reconnect_at;
+static gint64 usb_scan_due;
+#ifndef RRSERVER_NO_HOST_AUDIO
+static gint64 audio_scan_due,audio_reconnect_at;
 static pa_mainloop *audio_loop;
 static pa_context *audio_context;
 static GPtrArray *audio_devices,*audio_pending,*alsa_devices;
@@ -97,6 +101,7 @@ static void alsa_refresh(void) {
    if(changed) { hardware_notify("audio"); }
 }
 
+#endif /* RRSERVER_NO_HOST_AUDIO */
 static void hardware_notify(const char *what) {
    /* Signed catalog reconciliation runs on the main loop, after callbacks. */
    rr_relay_catalog_dirty=true;
@@ -122,6 +127,7 @@ static void hardware_notify(const char *what) {
    }
    dict_free(message);
 }
+#ifndef RRSERVER_NO_HOST_AUDIO
 static void audio_snapshot_complete(void) {
    if(audio_requests || !audio_pending) { return; }
    if(audio_failed) {
@@ -237,7 +243,9 @@ static void audio_state(pa_context *ctx,void *userdata) {
       PA_SUBSCRIPTION_MASK_SINK|PA_SUBSCRIPTION_MASK_SERVER,
       NULL,NULL);
    if(op) { pa_operation_unref(op); }
+#ifndef RRSERVER_NO_HOST_AUDIO
    audio_scan_due=g_get_monotonic_time();
+#endif
 }
 static void audio_disconnect(void) {
    if(audio_context) {
@@ -280,6 +288,13 @@ void rrserver_hardware_audio_foreach(rrserver_audio_hardware_visit_fn visit,
       visit(g_ptr_array_index(alsa_devices,i),user);
    }
 }
+#else
+void rrserver_hardware_audio_foreach(rrserver_audio_hardware_visitor visit,
+                                    void *user) {
+   (void)visit;
+   (void)user;
+}
+#endif /* RRSERVER_NO_HOST_AUDIO */
 /* libudev enumerates currently attached kernel devices; libusb and ALSA
  * remain the authoritative sources of usable RTL-SDRs and audio PCMs. */
 #ifdef __linux__
@@ -332,8 +347,10 @@ void rrserver_hardware_watch_init(void) {
           "libudev hotplug monitor unavailable; 30-second reconciliation enabled");
    }
 #endif
+#ifndef RRSERVER_NO_HOST_AUDIO
    audio_reconnect_at=g_get_monotonic_time();
    alsa_dirty=TRUE;
+#endif
    /* sdr.local has already enumerated at startup. Do not run it again. */
    usb_scan_due=0;
    audio_scan_due=g_get_monotonic_time();
@@ -392,10 +409,14 @@ static void usb_events(void) {
             relevant=count>0;
          }
          if(relevant) { usb_scan_due=g_get_monotonic_time()+450000; }
+#ifndef RRSERVER_NO_HOST_AUDIO
          alsa_dirty=TRUE;
+#endif
       } else if(changed && subsystem && !strcmp(subsystem,"sound")) {
+#ifndef RRSERVER_NO_HOST_AUDIO
          audio_scan_due=g_get_monotonic_time()+450000;
          alsa_dirty=TRUE;
+#endif
       }
       udev_device_unref(device);
    }
@@ -428,9 +449,12 @@ void rrserver_hardware_watch_poll(void) {
 #else
       usb_scan_due=now;
 #endif
+#ifndef RRSERVER_NO_HOST_AUDIO
       audio_scan_due=now;
       alsa_dirty=TRUE;
+#endif
    }
+#ifndef RRSERVER_NO_HOST_AUDIO
    static gint64 alsa_refresh_at;
    if(alsa_dirty && now>=alsa_refresh_at) {
       alsa_refresh_at=now+500000;
@@ -472,17 +496,20 @@ void rrserver_hardware_watch_poll(void) {
       audio_scan_due=0;
       audio_refresh();
    }
+#endif
 }
 void rrserver_hardware_watch_fini(void) {
 #ifdef __linux__
    if(device_monitor) { udev_monitor_unref(device_monitor);device_monitor=NULL; }
    if(device_udev) { udev_unref(device_udev);device_udev=NULL; }
 #endif
+#ifndef RRSERVER_NO_HOST_AUDIO
    audio_disconnect();
    g_clear_pointer(&audio_devices,g_ptr_array_unref);
    g_clear_pointer(&alsa_devices,g_ptr_array_unref);
    alsa_dirty=TRUE;
    audio_reconnect_at=0;
    audio_scan_due=0;
+#endif
    usb_scan_due=0;
 }
