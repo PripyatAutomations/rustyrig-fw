@@ -68,6 +68,8 @@ typedef struct {
    const char *label, *property;
    rr_gtk_rack_control_kind_t kind;
    double minimum, maximum;
+   double value; /* Live graph snapshot value. */
+   gboolean bound, writable;
 } rr_gtk_rack_control_t;
 typedef struct {
    double x, y;
