@@ -171,5 +171,10 @@ with tempfile.TemporaryDirectory() as tmp:
         assert (file.getframerate(), file.getnchannels(), file.getsampwidth()) == (16000, 1, 2)
         audio = file.readframes(file.getnframes())
     assert decode(audio, "45", 16000) == "CQ CQ DE RUSTYRIG TEST 599 K1ABC"
+    detuned = pathlib.Path(tmp) / "rtty-45-baudot-cq-detuned+55hz.wav"
+    mod.rtty(detuned, offset_hz=55)
+    with wave.open(str(detuned), "rb") as wav:
+        pcm = wav.readframes(wav.getnframes())
+    assert decode(pcm, "45A", 16000) == "CQ CQ DE RUSTYRIG TEST 599 K1ABC"
 
 print("PASS: RTTY ITA2 45.45/50/75/100 baud, shifts, reverse, 16/44.1/48k, 55 Hz auto-acquisition, noisy WAV and RX-only")
