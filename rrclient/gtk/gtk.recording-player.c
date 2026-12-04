@@ -24,6 +24,24 @@ static struct {
    rr_event_token_t wave_token, position_token, finished_token, error_token;
 } player;
 
+#define RR_TEST_RECORDINGS "/usr/share/rustyrig/testdata/recordings"
+static gboolean path_below(const char *path,const char *root) {
+   char *canonical_root=g_canonicalize_filename(root,NULL);
+   char *canonical_path=g_canonicalize_filename(path,NULL);
+   size_t n=strlen(canonical_root);
+   gboolean ok=g_str_has_prefix(canonical_path,canonical_root) &&
+      canonical_path[n]==G_DIR_SEPARATOR;
+   g_free(canonical_root);
+   g_free(canonical_path);
+   return ok;
+}
+static gboolean user_recording(const char *path) {
+   if(!path)return FALSE;
+   char *root=rr_recordings_directory();
+   gboolean ok=path_below(path,root);
+   g_free(root);
+   return ok;
+}
 static gboolean allowed_recording(const char *path) {
    if (!path || g_file_test(path, G_FILE_TEST_IS_SYMLINK) || !g_file_test(path, G_FILE_TEST_IS_REGULAR)) {
       return FALSE;
@@ -32,16 +50,9 @@ static gboolean allowed_recording(const char *path) {
    if (!g_str_has_suffix(path, ".ogg") && !g_str_has_suffix(path, ".flac") && !g_str_has_suffix(path, ".wav") && !g_str_has_suffix(path, ".WAV")) {
       return FALSE;
    }
-   char *root = rr_recordings_directory();
-   char *canonical_root = g_canonicalize_filename(root, NULL);
-   char *canonical_path = g_canonicalize_filename(path, NULL);
-   size_t length = strlen(canonical_root);
-   gboolean allowed = g_str_has_prefix(canonical_path, canonical_root) && canonical_path[length] == G_DIR_SEPARATOR;
-   g_free(root);
-   g_free(canonical_root);
-   g_free(canonical_path);
-
-   return allowed;
+   return user_recording(path) ||
+      (g_file_test(RR_TEST_RECORDINGS,G_FILE_TEST_IS_DIR) &&
+       path_below(path,RR_TEST_RECORDINGS));
 }
 
 static void playback_request(char operation, double seconds) {
@@ -284,7 +295,7 @@ static void reverse_changed(GtkToggleButton *button, gpointer unused) {
 }
 
 static void deletion_complete(void) {
-   if (!allowed_recording(player.path)) {
+   if (!allowed_recording(player.path) || !user_recording(player.path)) {
       return;
    }
 
@@ -305,7 +316,7 @@ static void delete_clicked(GtkButton *button, gpointer unused) {
    (void)button;
    (void)unused;
 
-   if (!player.path) {
+   if (!player.path || !user_recording(player.path)) {
       return;
    }
    char *base = g_path_get_basename(player.path);
@@ -521,6 +532,7 @@ void gtk_recording_player_show(const char *path) {
    player.position_label = gtk_label_new("00:00:00 / 00:00:00");
    gtk_box_pack_start(GTK_BOX(controls), player.position_label, TRUE, TRUE, 0);
    GtkWidget *delete_btn = gtk_button_new_with_label("Delete…");
+   gtk_widget_set_sensitive(delete_btn,user_recording(path));
    gtk_widget_set_tooltip_text(delete_btn, "Permanently delete this recording, with confirmation");
    g_signal_connect(delete_btn, "clicked", G_CALLBACK(delete_clicked), NULL);
    gtk_box_pack_end(GTK_BOX(controls), delete_btn, FALSE, FALSE, 0);
