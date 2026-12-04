@@ -70,6 +70,7 @@ typedef struct {
    rr_gtk_graph_shape_t shape; /* Optional: zero preserves old rectangle. */
    const rr_gtk_graph_port_t *ports; /* Optional borrowed port array. */
    guint port_count;
+   guint8 rack_finish; /* 0 slate, 1 silver, 2 copper, 3 blue; view only. */
 } rr_gtk_graph_node_t;
 typedef enum {
    RR_GTK_GRAPH_PIN_DEFAULT,
