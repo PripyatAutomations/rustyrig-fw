@@ -474,6 +474,7 @@ typedef struct {
    gboolean syntax_rrs,syntax_cfg;
    guint syntax_timeout;
    unsigned diagnostic_line;
+   GtkWidget *completion_popover,*completion_list;
    bool (*remote_save)(const char *, void *);
    void *remote_data;
    GDestroyNotify remote_destroy;
@@ -486,6 +487,7 @@ typedef struct {
 static EditorContext *active_editor;
 
 #include "gtk.file-editor.syntax.inc"
+#include "gtk.file-editor.completion.inc"
 
 static void on_buffer_changed(GtkTextBuffer *buffer, gpointer user_data) {
    if (!user_data) {
@@ -493,7 +495,11 @@ static void on_buffer_changed(GtkTextBuffer *buffer, gpointer user_data) {
    }
 
    ((EditorContext *) user_data)->modified = TRUE;
-   editor_syntax_schedule((EditorContext *)user_data);
+   EditorContext *ctx=user_data;
+   editor_syntax_schedule(ctx);
+   if(ctx->completion_popover &&
+      gtk_widget_get_visible(ctx->completion_popover))
+      editor_completion_show(ctx,FALSE);
 }
 
 static void apply_config(const char *filename) {
@@ -510,6 +516,11 @@ static void destroy_editor(EditorContext *ctx) {
    }
 
    ctx->destroying = true;
+   if(ctx->completion_popover) {
+      gtk_widget_destroy(ctx->completion_popover);
+      ctx->completion_popover=NULL;
+      ctx->completion_list=NULL;
+   }
    if(ctx->syntax_timeout) {g_source_remove(ctx->syntax_timeout);ctx->syntax_timeout=0;}
 
    if (ctx->confirmation) {
@@ -875,6 +886,8 @@ void gui_file_editor_open(const char *filepath) {
    g_object_ref(ctx->buffer);
    g_signal_connect(ctx->buffer, "changed", G_CALLBACK(on_buffer_changed), ctx);
    editor_syntax_init(ctx);
+   g_signal_connect(textview,"key-press-event",
+      G_CALLBACK(editor_completion_key),ctx);
 
    /*
     * Load the existing configuration.
