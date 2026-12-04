@@ -492,7 +492,7 @@ typedef struct {
    char id[128],name[96],rig_uuid[64];
    gboolean online,pcm_output,is_sdr;
    guint32 center_hz,tune_hz;
-   unsigned modem_hq_rate;
+   unsigned modem_hq_rate,script_pcm_rate;
    gboolean modem_aprs;
    char mode[8];
 } rr_server_audio_modem_view_t;
@@ -634,6 +634,8 @@ static void audio_modem_update(dict *row) {
             dict_get(row,"pcm_output_available","false"),"true");
          item->modem_hq_rate=(unsigned)g_ascii_strtoull(
             dict_get(row,"modem_hq_rate_hz","0"),NULL,10);
+         item->script_pcm_rate=(unsigned)g_ascii_strtoull(
+            dict_get(row,"script_pcm_rate_hz","0"),NULL,10);
          item->modem_aprs=!strcmp(dict_get(row,"modem_aprs","false"),"true");
          return;
       }
@@ -656,6 +658,8 @@ static void audio_modem_update(dict *row) {
       dict_get(row,"pcm_output_available","false"),"true");
    item->modem_hq_rate=(unsigned)g_ascii_strtoull(
       dict_get(row,"modem_hq_rate_hz","0"),NULL,10);
+   item->script_pcm_rate=(unsigned)g_ascii_strtoull(
+      dict_get(row,"script_pcm_rate_hz","0"),NULL,10);
    item->modem_aprs=!strcmp(dict_get(row,"modem_aprs","false"),"true");
    g_ptr_array_add(audio_modems,item);
    audio_size_canvas();
@@ -1852,6 +1856,8 @@ static void server_audio_view_build(server_audio_view_t *v) {
       v->details[n]=g_strdup_printf(
          "%s · %s · %s · worker %s",
          modem->online?"Online":"Offline",
+         script_source?(modem->script_pcm_rate==44100?"44.1 kHz PCM":
+            modem->script_pcm_rate==48000?"48 kHz PCM":"16 kHz PCM"):
          modem->modem_hq_rate?
             (modem->modem_hq_rate==44100?"APRS9600 44.1 kHz HQ":
                                        "APRS9600 48 kHz HQ"):"16 kHz PCM",
