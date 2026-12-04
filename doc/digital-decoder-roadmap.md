@@ -1,6 +1,6 @@
 # Digital-mode decoder expansion and patchbay integration
 
-Status: multimon-ng and native RTTY/Baudot RX implemented (2026-12-03); remaining families are backlog. This is **not** a claim of live RF verification.
+Status: multimon-ng, native RTTY/Baudot RX and FeldHell RX implemented (2026-12-03); remaining families are backlog. This is **not** a claim of live RF verification.
 
 See also [modem workers](../modems/README.md), [DSP worker contract](dsp-workers.md), [modem event protocol](modem-events.md), [recording playback](client-recordings.md), and [offline map](offline-map.md).
 
@@ -26,10 +26,11 @@ See also [modem workers](../modems/README.md), [DSP worker contract](dsp-workers
 | `rrmodem-aprs` | yes | no | Dire Wolf 300/1200; server native-HQ 9600, client 9600 missing native-rate source; KISS/AX.25 path already exists |
 | `rrmodem-wefax` | yes | no | 96-pixel bounded line packets, shared image viewer; improve APT phasing/skew and live testing |
 | `rrmodem-sstv` | experimental | no | Martin M1 VIS, progressive 64-row prefix decoding, shared viewer; live RF and redistribution license need verification |
+| `rrmodem-hell` | yes (synthetic OOK image tests) | **no** | Original 122.5 baud FeldHell receive-only worker, 16/44.1/48k FD4, bounded progressive 14-row image columns, GTK raster + server subscriptions; live RF, AFC and horizontal timing validation pending |
 | `rrmodem-rtty` | yes (synthetic ITA2 tests) | **no** | Native 45.45/50/75/100 baud, 170/425/850 Hz shift, reverse, tunable mark, 16/44.1/48k FD4; CI waveform/figure/capture tests; live RF and AFC remain |
 | `rrmodem-multimon` | yes (synthetic DTMF verified) | **never** | External multimon-ng, bounded JSON records, FIR conversion 16/44.1/48k→22050, selectable demods, mock and real-backend DTMF CI tests at all three rates; live RF testing pending |
 
-Client core supports eight local decoder slots and currently explicitly enumerates eight engine names. Remote subscribed events and `modem.decode` already exist; map markers are keyed by band and mode. `ttyMODEM` is a virtual serial/application interface, **not an audio pin**. The existing worker ABI uses fd0 application input, fd1 decoded output, fd2 diagnostics, fd3 control, fd4 RX PCM, fd5 TX PCM. Do not confuse an existing descriptor with a fully implemented server-side PTT lease (see dsp-workers.md).
+Client core supports eight local decoder slots and currently explicitly enumerates nine engine names. Remote subscribed events and `modem.decode` already exist; map markers are keyed by band and mode. `ttyMODEM` is a virtual serial/application interface, **not an audio pin**. The existing worker ABI uses fd0 application input, fd1 decoded output, fd2 diagnostics, fd3 control, fd4 RX PCM, fd5 TX PCM. Do not confuse an existing descriptor with a fully implemented server-side PTT lease (see dsp-workers.md).
 
 Known integration constraints: `rrclient/local.modem.c` uses a hard-coded engine-to-executable lookup; server exports similarly classify worker processes by command name, and UI engine choices are enumerated. Add an extensible mode/worker descriptor registry rather than another long chain of string comparisons. Existing `rrmodem-aprs` already embeds an external-process adapter pattern worth reusing.
 
@@ -39,7 +40,7 @@ Known integration constraints: `rrclient/local.modem.c` uses a hard-coded engine
 |---|---|---|---|---|
 | P0 | Signaling | DTMF, EAS/SAME, ZVEI, CCIR/EEA/EIA, POCSAG, FLEX, GSC, CLIPFSK, FMSFSK, UFSK1200 | multimon-ng | Demodulated PCM / RX |
 | P0 | Packet | FX.25, IL2P, advanced AX.25 framing, KISS tools | extend existing Dire Wolf wrapper | PCM or native-rate HQ / RX first |
-| P1 | HF keyboard | CW (multimon available), PSK extensions, Olivia presets, Contestia, MFSK, DominoEX, THOR, MT63, Hell, Throb; **RTTY ITA2 RX implemented separately** | fldigi DSP or independent worker APIs; check licensing | Narrow audio / open TX eventually |
+| P1 | HF keyboard | CW (multimon available), PSK extensions, Olivia presets, Contestia, MFSK, DominoEX, THOR, MT63, Throb; **RTTY ITA2 and FeldHell RX implemented separately** | fldigi DSP or independent worker APIs; check licensing | Narrow audio / open TX eventually |
 | P1 | Timed weak signal | FT4, WSPR, FST4/FST4W, JT65/JT9/JT4, Q65, MSK144 | WSJT-X / ft8_lib where possible | Timestamped audio / RX first |
 | P2 | Digital voice | FreeDV, M17, DMR, P25, D-STAR, YSF, NXDN, dPMR, TETRA | codec2/FreeDV, DSD-family | PCM or IQ/discriminator; RX first |
 | P2 | Aviation / maritime | AIS, ADS-B, UAT, ACARS, VDL2, HFDL, NAVTEX/SITOR-B | AIS-catcher, readsb, dumpvdl2, xng | often wideband IQ / RX |
@@ -120,6 +121,7 @@ future shared tee after native capture would improve hardware efficiency.
 - [ ] P0: graph UX: local patchbay/manager offers multimon choices and existing modem RX source routing; verify server editor add/persistence, grouped worker sharing and automatic plumbing.
 - [ ] P1: selectively add other supported multimon demods and protocol-specific event parsers.
 - [x] P1: implement native, open RTTY/Baudot RX with 45.45/50/75/100 baud, 170/425/850 shift, reverse, high-rate soundcard PCM, independent synthesized noise/offset/FIGS tests and a rustyrig-testdata WAV.
+- [x] P1: add native FeldHell OOK receive worker; transport bounded progressive raster columns through normal local/remote decode events, render in GTK, and bundle freely generated playback test WAV; share 122.5-baud pixel ordering with future encoder in `modems/hell/hell-protocol.h`.
 - [ ] P1: improve existing worker validation, extend packet/weak-signal decoders with no duplicate managers.
 - [ ] P2: IQ/discriminator-source capability discovery and digital voice / aviation blocks.
 
@@ -151,6 +153,35 @@ using a half-second buffered pre-roll), true single-device capture fanout to avo
 double opens, parity/ASCII variants, SITOR-B/NAVTEX, shared multi-decoder
 worker inventory/registry, and a full application integration build on
 the supported Linux distributions. No RTTY TX capability has been added.
+
+### TX-ready mode architecture (not a TX implementation)
+
+For every new open RX modem, keep these contracts independent:
+
+1. **Wire format:** a portable, versionable protocol module specifying
+   symbol timing, framing, mapping tables, polarity and normalization. RTTY
+   has ITA2 and FeldHell has `hell-protocol.h` with the on-air scan order.
+2. **Pure DSP:** the receive demodulator consumes declared-rate FD4 audio;
+   an eventual encoder separately emits declared-rate FD5 mono PCM. Neither
+   implementation opens a sound card, controls CAT, or asserts PTT.
+3. **Capability metadata:** replace the growing hardcoded engine name
+   lists with a validated mode registry declaring RX/TX capability
+   independently, source sample rates, output type (text, packet, raster),
+   available presets, licensing and required privileges. TX is **default
+   denied** until a real encoder and RF-tested permissions are added.
+4. **Route and safety:** reuse current modem-owned TX PCM, confirmed rig
+   PTT state, TX watchdog, and duplex/audio graph permission checks;
+   a decode event alone never authorizes a TX route. Server-owned TX
+   currently has a separate authorization path to finish.
+5. **Offline reference fixtures:** keep an independent modulation-only
+   test generator that emits portable WAVs; require worker roundtrips at
+   supported rates, no-TX regression checks, representative noise/tuning
+   variations and future PTT-off/failure tests before enabling transmit.
+
+FeldHell's receiver **prints a raster**; it has no OCR or text decode,
+and a future TX path would need a carefully licensed full glyph set
+and pulse shaping. The new `feldhell-cq-test.wav` fixture is based
+on an independently authored minimal test font only.
 
 ## Candidate upstream references
 
