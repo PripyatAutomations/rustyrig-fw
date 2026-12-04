@@ -1,11 +1,27 @@
 # Rackbay (experimental visual view)
 
-Under **Routing → Settings**, enable **Rackbay faceplates**. The toggle
-persists in the client database. Rackbay uses exactly the same graph,
-wires, pin coordinates, drag targets, routing policy and PTT permissions
-as the ordinary patchbay. Its slate-metal modules use compact rails,
-small screw heads and a colored top accent; other finishes can be
-declared by scripts. There is no separate audio engine.
+Use the **Rackbay** toggle on the Routing toolbar to switch instantly
+between **Patchbay** and a VCV Rack-inspired **Rackbay**. The same view
+setting is also available under Routing → Settings. This choice persists.
+
+This is an **alternate view of the same live graph**, not a copied
+patch, a separate audio engine, or a separate connection store.
+All audio, numeric, CAT, control, and PTT links remain intact when
+switching views. Neither view confers new TX privileges.
+
+**Layouts are separate:** Patchbay keeps its original stored
+node coordinates; Rackbay gets its own `audio.rackbay.layout.*`
+coordinates. On first use, PCM nodes are packed into five-column
+equipment rows; each view can be rearranged independently.
+The Rackbay paint has horizontal equipment rails, metallic faceplates,
+colored jack sockets with dark centers, and restrained screw details.
+Ports keep their exact graph identities and hit targets. Existing
+client logic/annotation objects still use their established placement,
+pending full independent Rackbay layout support.
+
+These shapes are original RustyRig rendering inspired by VCV Rack's
+hardware-metaphor design and Carla's legible routing. They do not
+use VCV Rack or Carla's art assets.
 
 ### Script modules
 
