@@ -692,6 +692,63 @@ static void graph_redraw_sockets(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       }
    }
 }
+/* Script-controlled face layout; no DSP operations or mutable values here.
+ * The four-by-two grid deliberately stays clear of the left/right sockets. */
+static void graph_rackbay_controls(cairo_t *cr,const rr_gtk_graph_node_t *n) {
+   if(!n->rack_controls || !n->rack_control_count)return;
+   cairo_save(cr);
+   cairo_rectangle(cr,n->x+12.,n->y+47.,RR_GTK_GRAPH_NODE_W-24.,59.);
+   cairo_clip(cr);
+   const guint count=MIN(n->rack_control_count,8u);
+   for(guint i=0;i<count;i++) {
+      const rr_gtk_rack_control_t *c=&n->rack_controls[i];
+      const double cx=n->x+27.+(i%4)*35.;
+      const double cy=n->y+61.+(i/4)*29.;
+      cairo_set_line_width(cr,1.5);
+      cairo_set_source_rgb(cr,.79,.85,.88);
+      switch(c->kind) {
+      case RR_GTK_RACK_KNOB:
+         cairo_arc(cr,cx,cy,8.,0.,2.*G_PI);cairo_stroke(cr);
+         cairo_move_to(cr,cx,cy);
+         cairo_line_to(cr,cx-4.,cy-5.);cairo_stroke(cr);
+         break;
+      case RR_GTK_RACK_SLIDER:
+      case RR_GTK_RACK_METER:
+         cairo_rectangle(cr,cx-9.,cy-7.,18.,7.);cairo_stroke(cr);
+         if(c->kind==RR_GTK_RACK_SLIDER) {
+            cairo_move_to(cr,cx,cy-9.);cairo_line_to(cr,cx,cy+2.);
+            cairo_stroke(cr);
+         }
+         break;
+      case RR_GTK_RACK_SWITCH:
+         cairo_rectangle(cr,cx-6.,cy-7.,12.,12.);cairo_stroke(cr);
+         cairo_move_to(cr,cx,cy-6.);cairo_line_to(cr,cx,cy-1.);
+         cairo_stroke(cr);
+         break;
+      case RR_GTK_RACK_LED:
+         cairo_arc(cr,cx,cy,5.,0.,2.*G_PI);cairo_stroke(cr);
+         break;
+      case RR_GTK_RACK_TEXT:
+         cairo_move_to(cr,cx-5.,cy+3.);cairo_show_text(cr,"--");
+         break;
+      }
+      cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,
+                             CAIRO_FONT_WEIGHT_NORMAL);
+      cairo_set_font_size(cr,7.);
+      if(c->label) {
+         cairo_text_extents_t ex;
+         cairo_text_extents(cr,c->label,&ex);
+         cairo_move_to(cr,cx-ex.width/2.,cy+12.);
+         cairo_show_text(cr,c->label);
+      }
+   }
+   if(n->rack_control_count>count) {
+      cairo_set_font_size(cr,7.);
+      cairo_move_to(cr,n->x+RR_GTK_GRAPH_NODE_W-22.,n->y+105.);
+      cairo_show_text(cr,"+");
+   }
+   cairo_restore(cr);
+}
 static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
                                guint n_nodes,const rr_gtk_graph_edge_t *edges,
                                guint n_edges,gboolean foreground) {
@@ -782,6 +839,9 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       if (n->shape == RR_GTK_GRAPH_SHAPE_RECT) {
          graph_node_caption(cr,n->subtitle,n->x+10,n->y+39,n->x);
       }
+
+      if(graph_rackbay_enabled)
+         graph_rackbay_controls(cr,n);
 
       if (n->shape == RR_GTK_GRAPH_SHAPE_RECT && n->detail && *n->detail) {
          cairo_set_font_size(cr, 9);
