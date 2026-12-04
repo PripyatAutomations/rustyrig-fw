@@ -13,10 +13,13 @@ typedef struct {
     char slot[8];
     unsigned creates,opens,autos,manuals;
 } listener_fixture_t;
+typedef struct {listener_fixture_t *state;const char *fn;} fixture_callback_t;
 static rrs_value_t *fixture(rrs_vm_t *vm,int argc,
     const rrs_value_t *const args[],void *userdata) {
-    listener_fixture_t *f=userdata;
-    const char *fn=rrs_vm_native_name(vm);
+    (void)vm;
+    const fixture_callback_t *cb=userdata;
+    listener_fixture_t *f=cb->state;
+    const char *fn=cb->fn;
     if(!strcmp(fn,"setting.get")) {
         assert(argc==1 && !strcmp(rrs_value_string(args[0]),"listener-routing.slot"));
         return f->slot[0]?rrs_string(f->slot):rrs_null();
@@ -60,7 +63,7 @@ static rrs_value_t *fixture(rrs_vm_t *vm,int argc,
     assert(!"Unexpected RustyScript host invocation");
     return rrs_null();
 }
-static void invoke(rrs_vm_t *vm,rrs_context_t context,const char *name,
+static void invoke(rrs_vm_t *vm,rrscript_binding_kind_t context,const char *name,
                    const rrs_value_t *data) {
     if(!rrs_vm_invoke(vm,context,name,data)) {
         fprintf(stderr,"listener-routing.rrs: %s (%s)\n",
@@ -86,8 +89,11 @@ int main(void) {
         "routing.utility.create","routing.utility.open","routing.utility.set",
         "log.warn"
     };
-    for(size_t i=0;i<sizeof(host)/sizeof(*host);i++)
-        assert(rrs_vm_register_native(vm,host[i],fixture,&f));
+    fixture_callback_t callbacks[sizeof(host)/sizeof(*host)];
+    for(size_t i=0;i<sizeof(host)/sizeof(*host);i++) {
+        callbacks[i]=(fixture_callback_t){&f,host[i]};
+        assert(rrs_vm_register_native(vm,host[i],fixture,&callbacks[i]));
+    }
     rrs_value_t *ctx=rrs_dictionary();
     invoke(vm,RRSCRIPT_EVENT,"script.init",ctx);
     assert(f.creates==1 && f.present && !strcmp(f.slot,"16"));
