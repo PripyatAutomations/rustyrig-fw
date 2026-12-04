@@ -11,13 +11,14 @@
 
 /* POSIX descriptors inherited by the worker from rrclient/rrserver. */
 #define RR_MODEM_FD_COMMAND 0 /* optional input commands; RX workers ignore */
-#define RR_MODEM_FD_EVENTS 1  /* newline-delimited decode output */
+#define RR_MODEM_FD_EVENTS 1  /* mode-specific RX text or JSON decode records */
 #define RR_MODEM_FD_CONTROL 3 /* optional worker status, implementation-specific */
 #define RR_MODEM_FD_PCM_RX 4  /* mono signed PCM16 little-endian */
 #define RR_MODEM_FD_PCM_TX 5  /* optional TX PCM, ONLY with explicit host grant */
 
-/* Per-event line should fit in the normal host IPC/event budget.
- * Only decoder output to FD_EVENTS is supported for RX-only workers.
+/* Structured JSON receive records should fit in this bounded budget.
+ * Keyboard PSK/Olivia workers emit streaming text instead of NDJSON;
+ * do not assume every FD1 message follows the structured event format.
  */
 #define RR_MODEM_WORKER_EVENT_MAX 512u
 
@@ -26,9 +27,10 @@
  * implementation and worker packaging.
  *
  * RX workers typically accept a mode plus an audio center/rate on argv,
- * and publish one bounded JSON object per line:
+ * and publish one bounded JSON object per line for structured engines:
  * {"type":"example.decode","mode":"EXAMPLE","text":"CQ"}
- * The exact arguments and event payload are mode-specific.
+ * Other keyboard modes use a raw character stream. Both framing and
+ * command arguments are specified by each individual worker contract.
  *
  * A build/package may choose to ship GPLv3 workers as separate processes;
  * this GPLv2 header does not imply license compatibility for linking code.
