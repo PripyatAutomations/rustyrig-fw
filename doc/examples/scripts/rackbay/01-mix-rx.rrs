@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Built-in Rackbay face. Ports and authorization come from the live routing graph.
+event script.init {
+    rackbay.module("rx.mix", "RX Mixer", "slate")
+    rackbay.control("rx.mix", "port_gain_l", "knob", "Left", -60, 12)
+    rackbay.control("rx.mix", "port_gain_r", "knob", "Right", -60, 12)
+    rackbay.control("rx.mix", "signal_level", "meter", "Level", 0, 1)
+}
