@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Built-in Rackbay face. Ports and authorization come from the live routing graph.
+event script.init {
+    rackbay.module("sink.client.", "Playback Output", "slate")
+    rackbay.control("sink.client.", "port_gain_l", "knob", "Left", -60, 12)
+    rackbay.control("sink.client.", "port_gain_r", "knob", "Right", -60, 12)
+}
