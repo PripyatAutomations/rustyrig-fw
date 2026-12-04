@@ -816,8 +816,8 @@ void rrclient_dcc_poll(void) {
 }
 
 void rrclient_dcc_capture(const void *pcm, size_t length) {
-   if (!cfg_get_bool("dcc.audio.mute", false)) {
+   if (!cfg_get_bool("dcc.audio.mute", false))
       irc_audio_send_pcm(NULL, pcm, length);
+   if (!cfg_get_bool("voice.audio.mute", false))
       rrclient_voice_capture(pcm,length);
-   }
 }
