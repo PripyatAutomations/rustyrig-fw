@@ -8,6 +8,8 @@
 #include <rrbridge/spectrum.row.h>
 #include <rtl-sdr.h>
 #include <errno.h>
+#include <stddef.h>
+#include <time.h>
 #include <fcntl.h>
 #include <poll.h>
 #include <pthread.h>
@@ -21,6 +23,54 @@
 #include <sys/un.h>
 #include <unistd.h>
 
+/* Linux abstract Unix sockets are kernel-released on process exit and
+ * independent of the service/user UID, umask, and writable lock directories.
+ * This enforces one USB owner per dongle across rrclient and rrserver. */
+static uint64_t serial_hash(const char *serial) {
+   uint64_t h=UINT64_C(14695981039346656037);
+   for(const unsigned char *p=(const unsigned char *)serial;*p;p++) {
+      h^=*p;h*=UINT64_C(1099511628211);
+   }
+   return h;
+}
+static socklen_t lock_address(struct sockaddr_un *addr,
+                             const char *serial,const char *type) {
+   memset(addr,0,sizeof(*addr));
+   addr->sun_family=AF_UNIX;
+   int n=snprintf(addr->sun_path+1,sizeof(addr->sun_path)-1,
+      "rustyrig-rtlsdr-%016llx-%s",
+      (unsigned long long)serial_hash(serial),type);
+   if(n<0 || (size_t)n>=sizeof(addr->sun_path)-1)return 0;
+   return (socklen_t)(offsetof(struct sockaddr_un,sun_path)+1+(size_t)n);
+}
+static int ownership_bind(const char *serial,const char *type) {
+   struct sockaddr_un addr;
+   socklen_t size=lock_address(&addr,serial,type);
+   if(!size)return -1;
+   int fd=socket(AF_UNIX,SOCK_DGRAM|SOCK_CLOEXEC,0);
+   if(fd<0)return -1;
+   if(bind(fd,(struct sockaddr *)&addr,size)<0) {
+      close(fd);
+      return -1;
+   }
+   return fd;
+}
+/* connect() succeeds only while a server has an active priority socket. */
+static bool server_claiming(const char *serial) {
+   struct sockaddr_un addr;
+   socklen_t size=lock_address(&addr,serial,"server");
+   if(!size)return false;
+   int fd=socket(AF_UNIX,SOCK_DGRAM|SOCK_CLOEXEC,0);
+   if(fd<0)return false;
+   bool present=connect(fd,(struct sockaddr *)&addr,size)==0;
+   close(fd);
+   return present;
+}
+static void delay_ms(long milliseconds) {
+   struct timespec pause={.tv_sec=milliseconds/1000,
+                          .tv_nsec=(milliseconds%1000)*1000000};
+   while(nanosleep(&pause,&pause)<0 && errno==EINTR) {}
+}
 #define IQ_BYTES 16384u
 #define IQ_DEPTH 16u
 struct worker {
@@ -210,6 +260,34 @@ int main(int argc,char **argv) {
    struct sockaddr_un addr={.sun_family=AF_UNIX};
    if(argv[1][0]!='/' || strlen(argv[1])>=sizeof(addr.sun_path)) { return 2; }
    strcpy(addr.sun_path,argv[1]);
+   const bool server_role=getenv("RRSDR_OWNER_ROLE") &&
+      !strcmp(getenv("RRSDR_OWNER_ROLE"),"server");
+   int priority_fd=-1;
+   if(server_role) {
+      priority_fd=ownership_bind(argv[2],"server");
+      if(priority_fd<0) {
+         fprintf(stderr,"rrsdr: server priority lease already held for %s\\n",argv[2]);
+         return 1;
+      }
+   } else if(server_claiming(argv[2])) {
+      fprintf(stderr,"rrsdr: server owns or requests %s; use a cluster slice\\n",argv[2]);
+      return 1;
+   }
+   int usb_lock=-1;
+   /* The server announces intent before waiting so a client worker yields.
+    * The client never waits: owner contention fails closed. */
+   for(unsigned attempts=0;attempts<(server_role?100u:1u);attempts++) {
+      usb_lock=ownership_bind(argv[2],"usb");
+      if(usb_lock>=0)break;
+      if(!server_role)break;
+      delay_ms(50);
+   }
+   if(usb_lock<0 || (!server_role && server_claiming(argv[2]))) {
+      fprintf(stderr,"rrsdr: RTL-SDR %s is reserved by another owner\\n",argv[2]);
+      if(usb_lock>=0)close(usb_lock);
+      if(priority_fd>=0)close(priority_fd);
+      return 1;
+   }
    struct worker w={0};
    w.waterfall_slot=-1;
    for(unsigned i=0;i<RRSDR_MAX_SLICES;i++) { w.fd[i]=-1; }
@@ -217,11 +295,12 @@ int main(int argc,char **argv) {
    pthread_mutex_init(&w.iq_lock,NULL);
    atomic_init(&w.iq_drops,0);
    w.owner=rrsdr_owner_create((uint32_t)center,output,&w);
-   if(!w.owner) { return 1; }
+   if(!w.owner) { close(usb_lock);if(priority_fd>=0)close(priority_fd);return 1; }
    w.waterfall=rrsdr_waterfall_new((uint32_t)center,RRSDR_INPUT_RATE);
    if(!w.waterfall) {
       rrsdr_waterfall_free(w.waterfall);
       rrsdr_owner_destroy(w.owner);
+      close(usb_lock);if(priority_fd>=0)close(priority_fd);
       return 1;
    }
    int listener=socket(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC|SOCK_NONBLOCK,0);
@@ -230,12 +309,14 @@ int main(int argc,char **argv) {
       perror("rrsdr bind");
       if(listener>=0) { close(listener); }
       rrsdr_owner_destroy(w.owner);
+      close(usb_lock);if(priority_fd>=0)close(priority_fd);
       return 1;
    }
    if(listen(listener,RRSDR_MAX_SLICES)<0) {
       perror("rrsdr listen");
       close(listener); unlink(addr.sun_path);
       rrsdr_waterfall_free(w.waterfall); rrsdr_owner_destroy(w.owner);
+      close(usb_lock);if(priority_fd>=0)close(priority_fd);
       return 1;
    }
    struct sigaction sa={.sa_handler=stop};
@@ -245,6 +326,13 @@ int main(int argc,char **argv) {
    rrsdr_rtl *rtl=rrsdr_rtl_open(argv[2],(uint32_t)center,(int)ppm,(int)gain,capture,&w);
    if(!rtl) { fprintf(stderr,"rrsdr: cannot open RTL-SDR %s\n",argv[2]); }
    while(!stopping && rrsdr_rtl_running(rtl)) {
+      /* Give the server priority without ever transferring USB ownership
+       * while the client is still reading samples. */
+      if(!server_role && server_claiming(argv[2])) {
+         fprintf(stderr,"rrsdr: yielding RTL-SDR %s to rrserver\\n",argv[2]);
+         stopping=1;
+         break;
+      }
       struct pollfd p[1+RRSDR_MAX_SLICES]={{.fd=listener,.events=POLLIN}};
       for(unsigned i=0;i<RRSDR_MAX_SLICES;i++) {
          p[i+1]=(struct pollfd){.fd=w.fd[i],.events=POLLIN};
@@ -288,5 +376,7 @@ int main(int argc,char **argv) {
    rrsdr_waterfall_free(w.waterfall);
    pthread_mutex_destroy(&w.lock);
    pthread_mutex_destroy(&w.iq_lock);
+   close(usb_lock);
+   if(priority_fd>=0)close(priority_fd);
    return opened && stopping?0:1;
 }
