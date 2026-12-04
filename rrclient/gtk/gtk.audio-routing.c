@@ -99,15 +99,8 @@ static void routing_rackbay_updated(const char *event,const char *data,
    if(graph_canvas)gtk_widget_queue_draw(graph_canvas);
 }
 
-static void routing_rackbay_changed(GtkToggleButton *button,gpointer unused) {
-   (void)unused;
-   routing_rackbay_view=gtk_toggle_button_get_active(button);
-   routing_rackbay_dirty=TRUE;
-   rr_gtk_graph_set_rackbay_style(routing_rackbay_view);
-   rrclient_database_setting_set("audio.graph.rackbay-view",
-      routing_rackbay_view?"1":"0");
-   if(graph_canvas)gtk_widget_queue_draw(graph_canvas);
-}
+static void routing_rackbay_changed(GtkToggleButton *button,gpointer unused);
+static void routing_rackbay_apply(gboolean enabled,gboolean persist);
 
 static GtkWidget *audio_tabs, *pipeline_editor_widget;
 static char *graph_focus_id;
@@ -677,6 +670,7 @@ typedef struct {
    gboolean pinned;
 } routing_position_t;
 static GHashTable *graph_positions;
+static GHashTable *graph_patch_positions,*graph_rack_positions;
 /* A newly created block may arrive in one graph event and gain its automatic
  * wire in the next. Keep its placement pending until the neighbor exists. */
 static GHashTable *graph_pending_connected;
@@ -798,7 +792,10 @@ static char *routing_position_key(const char *id) {
    char canonical[64];
    id=routing_visual_id(id,canonical);
    char *hash = g_compute_checksum_for_string(G_CHECKSUM_SHA256, id, -1);
-   char *key = g_strdup_printf("audio.graph.layout.%s", hash);
+   /* Independent view geometry: do not overwrite Patchbay coordinates
+    * when arranging the very same live graph in Rackbay. */
+   char *key = g_strdup_printf(routing_rackbay_view?
+      "audio.rackbay.layout.%s":"audio.graph.layout.%s",hash);
    g_free(hash);
 
    return key;
@@ -840,7 +837,33 @@ static routing_position_t *routing_position(const char *id) {
    }
    g_free(saved);
    g_free(key);
-   g_hash_table_insert(graph_positions, g_strdup(id), pos);
+   if(routing_rackbay_view && !pos->pinned && graph_snapshot) {
+      /* Pack the same nodes into compact horizontal equipment rows.
+       * Saved Rackbay placements supersede this automatic first layout. */
+      guint order=0;
+      for(guint i=0;i<graph_snapshot->node_count;i++) {
+         const rr_ag_view_node_t *candidate=&graph_snapshot->nodes[i];
+         if(!routing_pcm_node_visible(candidate))continue;
+         char other[64];
+         const char *candidate_id=routing_visual_id(candidate->id,other);
+         gboolean duplicate=FALSE;
+         for(guint j=0;j<i;j++) {
+            char prior[64];
+            if(!routing_pcm_node_visible(&graph_snapshot->nodes[j]))continue;
+            if(!strcmp(candidate_id,routing_visual_id(
+                  graph_snapshot->nodes[j].id,prior))) {
+               duplicate=TRUE;break;
+            }
+         }
+         if(duplicate)continue;
+         if(!strcmp(candidate_id,id))break;
+         order++;
+      }
+      const guint cols=5;
+      pos->x=30.+(order%cols)*(RR_GTK_GRAPH_NODE_W+8.);
+      pos->y=52.+(order/cols)*(RR_GTK_GRAPH_NODE_H+38.);
+   }
+   g_hash_table_insert(graph_positions,g_strdup(id),pos);
 
    return pos;
 }
@@ -856,6 +879,27 @@ static void routing_position_save(const char *id, const routing_position_t *pos)
    g_free(key);
 }
 
+/* The two views share node IDs and graph edges, not layout positions.
+ * Switching is an instant visual projection; no route requests are sent. */
+static void routing_rackbay_apply(gboolean enabled,gboolean persist) {
+   enabled=!!enabled;
+   if(enabled!=routing_rackbay_view) {
+      if(routing_rackbay_view)graph_rack_positions=graph_positions;
+      else graph_patch_positions=graph_positions;
+      routing_rackbay_view=enabled;
+      graph_positions=enabled?graph_rack_positions:graph_patch_positions;
+   }
+   routing_rackbay_dirty=TRUE;
+   rr_gtk_graph_set_rackbay_style(enabled);
+   if(persist)
+      rrclient_database_setting_set("audio.graph.rackbay-view",
+         enabled?"1":"0");
+   if(graph_canvas)gtk_widget_queue_draw(graph_canvas);
+}
+static void routing_rackbay_changed(GtkToggleButton *button,gpointer unused) {
+   (void)unused;
+   routing_rackbay_apply(gtk_toggle_button_get_active(button),TRUE);
+}
 static double routing_node_x(const rr_ag_view_node_t *node) {
    routing_position_t *pos = routing_position(node->id);
 
@@ -11545,9 +11589,9 @@ void gtk_audio_graph_present(void) {
       gtk_box_pack_start(GTK_BOX(settings_box),snap_item,FALSE,FALSE,0);
       /* Rackbay is a view, not a separate audio/control graph. */
       char *rack_saved=rrclient_database_setting_get("audio.graph.rackbay-view");
-      routing_rackbay_view=rack_saved && !strcmp(rack_saved,"1");
+      gboolean saved_rackbay=rack_saved && !strcmp(rack_saved,"1");
       g_free(rack_saved);
-      rr_gtk_graph_set_rackbay_style(routing_rackbay_view);
+      routing_rackbay_apply(saved_rackbay,FALSE);
       GtkWidget *rack_toggle=gtk_check_button_new_with_label("Rackbay faceplates");
       gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(rack_toggle),
          routing_rackbay_view);
@@ -12109,10 +12153,11 @@ void gtk_audio_routing_shutdown(void) {
       routing_marks = NULL;
    }
 
-   if (graph_positions) {
-      g_hash_table_destroy(graph_positions);
-      graph_positions = NULL;
-   }
+   if(routing_rackbay_view)graph_rack_positions=graph_positions;
+   else graph_patch_positions=graph_positions;
+   graph_positions=NULL;
+   g_clear_pointer(&graph_patch_positions,g_hash_table_destroy);
+   g_clear_pointer(&graph_rack_positions,g_hash_table_destroy);
 
    group_dragging=group_moved=FALSE;
    g_clear_pointer(&group_blocks,g_ptr_array_unref);
