@@ -414,3 +414,40 @@ bool rr_audio_graph_set_route(rr_audio_graph_t *g, const char *id, char route) {
 
    return true;
 }
+
+/* One canonical traversal for the client core, GTK provenance consumers and
+ * RustyScript. Link types are explicit; no path implies transmit authority.
+ * Results are value copies of indices in the supplied immutable snapshot. */
+size_t rr_audio_graph_snapshot_walk(const rr_audio_graph_snapshot_t *snapshot,
+   const char *start,bool upstream,unsigned max_depth,
+   unsigned link_kind_mask,rr_ag_trace_visit_t *out,size_t capacity) {
+   if(!snapshot || !start || !*start || !out || !capacity ||
+      snapshot->node_count>RR_AUDIO_GRAPH_MAX_NODES ||
+      snapshot->link_count>RR_AUDIO_GRAPH_MAX_LINKS)return 0;
+   unsigned first=snapshot->node_count;
+   for(unsigned i=0;i<snapshot->node_count;i++)
+      if(!strcmp(snapshot->nodes[i].id,start)){first=i;break;}
+   if(first==snapshot->node_count)return 0;
+   rr_ag_trace_visit_t queue[RR_AUDIO_GRAPH_MAX_NODES];
+   gboolean visited[RR_AUDIO_GRAPH_MAX_NODES]={0};
+   unsigned head=0,tail=0;
+   queue[tail++]=(rr_ag_trace_visit_t){first,0};
+   visited[first]=TRUE;
+   size_t written=0;
+   while(head<tail) {
+      rr_ag_trace_visit_t item=queue[head++];
+      if(written<capacity)out[written++]=item;
+      if(item.depth>=max_depth)continue;
+      for(unsigned e=0;e<snapshot->link_count;e++) {
+         const rr_ag_view_link_t *link=&snapshot->links[e];
+         if((unsigned)link->kind>RR_AG_NUMBER ||
+            !(link_kind_mask&(1u<<link->kind)))continue;
+         unsigned from=upstream?link->dst:link->src;
+         unsigned to=upstream?link->src:link->dst;
+         if(from!=item.node || to>=snapshot->node_count || visited[to])continue;
+         visited[to]=TRUE;
+         queue[tail++]=(rr_ag_trace_visit_t){to,item.depth+1};
+      }
+   }
+   return written;
+}
