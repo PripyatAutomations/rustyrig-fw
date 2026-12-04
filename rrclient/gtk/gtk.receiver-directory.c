@@ -1617,10 +1617,12 @@ static void populate(void) {
          if(custom)favorite_parent=custom;
          g_free(folder);
       }
-      for (unsigned copy = 0 ; copy < ((local || remote || pending) ? 3u : 2u) ; copy++) {
+      for (unsigned copy=0;copy<3;copy++) {
+         if((copy==0 && !r->favorite) ||
+            (copy==1 && !(local||remote||pending)))continue;
          GtkTreeIter iter;
-         GtkTreeIter *group = copy == 0 ? favorite_parent :
-            (local || remote || pending) && copy == 1 ? &connected_group : parent;
+         GtkTreeIter *group=copy==0?favorite_parent:
+            copy==1?&connected_group:parent;
          gtk_tree_store_append(directory_store, &iter, group);
          gtk_tree_store_set(directory_store, &iter, COL_INDEX, (guint) i, COL_NAME, display_name, COL_LOCATION, r->location, COL_COUNTRY, country, COL_USERS, users, COL_API, api_policy(r), COL_STATE, local ? "Local" : remote ? "Connected (server)" :
                rrclient_local_bridge_ui_reconnecting(r->url) ? "Pending reconnect…" :
