@@ -1,7 +1,9 @@
 # RustyScript-owned audio endpoints (client + server)
 
-Status: interface/design contract; **not yet implemented**. This document tracks the
-native implementation. The shared audio runtime, not GTK, TUI, or RustyScript, owns
+Status: the standalone offline RTTTL/PCM renderer is implemented in
+[librustyaxe](https://github.com/PripyatAutomations/librustyaxe) (`tone.h`, `tone.c`).
+Script-owned graph ports, realtime playback, recording and host bindings are
+**not yet implemented**. This document tracks that integration. The shared audio runtime, not GTK, TUI, or RustyScript, owns
 the PCM sources, sinks and cables.
 
 ## Identity and lifecycle
@@ -84,7 +86,7 @@ graph transaction; it is not a parallel routing database.
 
 ## Implementation checklist
 
-- [ ] Shared host-neutral native PCM synthesizer, RTTTL parser and tests
+- [x] Shared host-neutral offline PCM synthesizer, RTTTL parser and tests (build/runtime tests pending)
 - [ ] Native script-owned PCM source/sink registry and core port descriptors
 - [ ] Client RustyScript bindings
 - [ ] Server RustyScript bindings with matching semantics
