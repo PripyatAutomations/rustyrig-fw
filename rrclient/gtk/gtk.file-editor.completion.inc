@@ -17,6 +17,105 @@ static const char *const rrs_completions[] = {
    "string.str","string.regex","net.http.fetch","net.http.post",
    "timer.after","timer.every",NULL
 };
+static void editor_completion_add(EditorContext *,const char *,const char *,guint *,const char *);
+/* Mask comments and string contents while retaining offsets/newlines. This
+ * avoids completing declarations embedded in comments or quoted literals. */
+static gchar *editor_completion_code_mask(const gchar *source) {
+   gchar *mask=g_strdup(source);
+   enum { NORMAL, LINE_COMMENT, BLOCK_COMMENT, STRING } state=NORMAL;
+   char quote=0;
+   for(gsize i=0;mask[i];i++) {
+      char c=source[i],next=source[i+1];
+      if(state==NORMAL) {
+         if(c=='/' && next=='/') { mask[i]=' ';state=LINE_COMMENT;continue; }
+         if(c=='/' && next=='*') { mask[i]=' ';state=BLOCK_COMMENT;continue; }
+         if(c=='#') {mask[i]=' ';state=LINE_COMMENT;continue;}
+         if(c=='"' || c=='\'') {mask[i]=' ';quote=c;state=STRING;continue;}
+         continue;
+      }
+      if(c!='\n')mask[i]=' ';
+      if(state==LINE_COMMENT && c=='\n')state=NORMAL;
+      else if(state==BLOCK_COMMENT && c=='*' && next=='/') {
+         if(next)mask[++i]=' ';
+         state=NORMAL;
+      } else if(state==STRING) {
+         if(c=='\\' && next) {if(next!='\n')mask[++i]=' ';continue;}
+         if(c==quote)state=NORMAL;
+      }
+   }
+   return mask;
+}
+static gboolean editor_completion_in_code(const gchar *source,gint offset) {
+   gchar *mask=editor_completion_code_mask(source);
+   gsize n=strlen(mask);
+   gboolean valid=offset>=0 && (gsize)offset<=n &&
+      ((gsize)offset==n || mask[offset]!=' ' || source[offset]==' ');
+   /* Whitespace is valid only outside a masked comment or string. */
+   if(valid && offset>0 && mask[offset-1]==' ' &&
+      source[offset-1]!=' ' && source[offset-1]!='\t' &&
+      source[offset-1]!='\n')valid=FALSE;
+   g_free(mask);
+   return valid;
+}
+/* Source symbols are only inferred, never executed. Captures typed variables
+ * declared earlier than the caret and function definitions anywhere in file. */
+static void editor_completion_source_symbols(EditorContext *ctx,
+      const char *prefix,guint *count) {
+   GtkTextIter first,last,cursor;
+   gtk_text_buffer_get_bounds(ctx->buffer,&first,&last);
+   gtk_text_buffer_get_iter_at_mark(ctx->buffer,&cursor,
+      gtk_text_buffer_get_insert(ctx->buffer));
+   gchar *source=gtk_text_buffer_get_text(ctx->buffer,&first,&last,FALSE);
+   if(!source)return;
+   gchar *mask=editor_completion_code_mask(source);
+   gsize cursor_byte=(gsize)(g_utf8_offset_to_pointer(source,
+      gtk_text_iter_get_offset(&cursor))-source);
+   const char *patterns[]={
+      "\\b(?:void|auto|int|float|bool|char|string|dict|array)\\s+([A-Za-z_][A-Za-z_0-9]*)\\s*\\(([^()\\n]*)\\)\\s*\\{",
+      "\\b(?:const\\s+)?(?:auto|int|float|bool|char|string|dict|array)\\s+([A-Za-z_][A-Za-z_0-9]*)\\b"
+   };
+   GHashTable *seen=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+   for(guint pass=0;pass<2;pass++) {
+      GError *error=NULL;
+      GRegex *re=g_regex_new(patterns[pass],G_REGEX_MULTILINE,0,&error);
+      if(!re) {g_clear_error(&error);continue;}
+      GMatchInfo *info=NULL;
+      g_regex_match(re,mask,0,&info);
+      while(g_match_info_matches(info) && *count<40) {
+         gint at=0,end=0;
+         g_match_info_fetch_pos(info,1,&at,&end);
+         gchar *name=g_match_info_fetch(info,1);
+         if(name && (pass==0 || (gsize)at<cursor_byte)) {
+            gboolean declaration=TRUE;
+            if(pass==1) {
+               /* A function name is not a variable. */
+               const char *p=mask+end;
+               while(*p==' '||*p=='\t')p++;
+               if(*p=='(')declaration=FALSE;
+            }
+            if(declaration && !g_hash_table_contains(seen,name)) {
+               gchar *detail=NULL;
+               if(pass==0) {
+                  gchar *args=g_match_info_fetch(info,2);
+                  detail=g_strdup_printf("%s(%s)",name,args?args:"");
+                  g_free(args);
+               }
+               editor_completion_add(ctx,name,prefix,count,detail);
+               g_hash_table_add(seen,g_strdup(name));
+               g_free(detail);
+            }
+         }
+         g_free(name);
+         if(!g_match_info_next(info,&error))break;
+      }
+      g_match_info_free(info);
+      g_regex_unref(re);
+      g_clear_error(&error);
+   }
+   g_hash_table_destroy(seen);
+   g_free(mask);
+   g_free(source);
+}
 static gboolean editor_completion_character(gunichar c,gboolean cfg) {
    return g_unichar_isalnum(c)||c=='_'||c=='.'||(cfg&&c=='-');
 }
@@ -70,7 +169,7 @@ static gboolean editor_completion_apply_selected(EditorContext *ctx) {
    return TRUE;
 }
 static void editor_completion_add(EditorContext *ctx,const char *candidate,
-      const char *prefix,guint *count) {
+      const char *prefix,guint *count,const char *detail) {
    if(!candidate || *count>=40 || !g_str_has_prefix(candidate,prefix) ||
       !strcmp(candidate,prefix))return;
    GtkWidget *row=gtk_list_box_row_new();
@@ -81,6 +180,7 @@ static void editor_completion_add(EditorContext *ctx,const char *candidate,
    gtk_widget_set_margin_top(label,2);
    gtk_widget_set_margin_bottom(label,2);
    gtk_container_add(GTK_CONTAINER(row),label);
+   if(detail)gtk_widget_set_tooltip_text(row,detail);
    g_object_set_data_full(G_OBJECT(row),"completion-choice",
       g_strdup(candidate),g_free);
    gtk_container_add(GTK_CONTAINER(ctx->completion_list),row);
@@ -116,11 +216,12 @@ static void editor_completion_show(EditorContext *ctx,gboolean explicit) {
    guint count=0;
    if(ctx->syntax_rrs) {
       for(size_t i=0;rrs_completions[i];i++)
-         editor_completion_add(ctx,rrs_completions[i],prefix,&count);
+         editor_completion_add(ctx,rrs_completions[i],prefix,&count,NULL);
+      editor_completion_source_symbols(ctx,prefix,&count);
    } else {
       for(size_t i=0;defcfg[i].key;i++) {
          if(g_str_has_prefix(defcfg[i].key,"pipeline:"))continue;
-         editor_completion_add(ctx,defcfg[i].key,prefix,&count);
+         editor_completion_add(ctx,defcfg[i].key,prefix,&count,defcfg[i].help);
       }
    }
    if(count) {
