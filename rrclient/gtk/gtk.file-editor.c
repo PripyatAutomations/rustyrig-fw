@@ -471,6 +471,8 @@ typedef struct {
    gchar *filepath;
    gboolean modified;
    gboolean config_edit;
+   gboolean syntax_rrs,syntax_cfg;
+   guint syntax_timeout;
    bool (*remote_save)(const char *, void *);
    void *remote_data;
    GDestroyNotify remote_destroy;
@@ -482,12 +484,15 @@ typedef struct {
 } EditorContext;
 static EditorContext *active_editor;
 
+#include "gtk.file-editor.syntax.inc"
+
 static void on_buffer_changed(GtkTextBuffer *buffer, gpointer user_data) {
    if (!user_data) {
       return;
    }
 
    ((EditorContext *) user_data)->modified = TRUE;
+   editor_syntax_schedule((EditorContext *)user_data);
 }
 
 static void apply_config(const char *filename) {
@@ -504,6 +509,7 @@ static void destroy_editor(EditorContext *ctx) {
    }
 
    ctx->destroying = true;
+   if(ctx->syntax_timeout) {g_source_remove(ctx->syntax_timeout);ctx->syntax_timeout=0;}
 
    if (ctx->confirmation) {
       RRFloatPanel *p = ctx->confirmation;
@@ -867,6 +873,7 @@ void gui_file_editor_open(const char *filepath) {
    ctx->buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(textview));
    g_object_ref(ctx->buffer);
    g_signal_connect(ctx->buffer, "changed", G_CALLBACK(on_buffer_changed), ctx);
+   editor_syntax_init(ctx);
 
    /*
     * Load the existing configuration.
