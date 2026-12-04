@@ -934,6 +934,49 @@ void rrserver_media_audio_source_16k(const char *name,
                                       const void *pcm,size_t bytes) {
    server_audio_modem_source(name,rig_alias,pcm,bytes,NULL);
 }
+/* Native-rate script producer. No script can invent a route: it must have
+ * an explicit per-rig, non-inherited, administrator-saved cable. Each actual
+ * mixer owns its producer-side SRC, so high-rate files are not first forced
+ * through 16 kHz if the selected destination is HQ playback. */
+void rrserver_media_audio_script_source(const char *id,
+   const char *rig_alias,const int16_t *pcm,size_t frames,unsigned rate) {
+   if(!id || !g_str_has_prefix(id,"rrs.") || !rig_alias || !*rig_alias ||
+      !pcm || !frames || frames>960 ||
+      (rate!=16000 && rate!=44100 && rate!=48000) ||
+      frames!=rate/50 || !rig.rigs ||
+      g_atomic_int_get(&server_audio_stopping))return;
+   rr_server_rig_t *radio=rr_rig_registry_find_alias(rig.rigs,rig_alias);
+   if(!radio)return;
+   bool network=false,playback=false;
+   rrserver_audio_routing_script_status(rr_server_rig_id(radio),id,
+                                         &network,&playback);
+   if(!network && !playback)return;
+   /* Do not loop script audio back into a rig currently hosting a talker.
+    * PTT authorization is independent of every PCM cable. */
+   if(whos_talking() && rig.ptt_rig==radio)return;
+   const rr_pcm_stream_format_t format={rate,1,RR_PCM_S16LE};
+   bool legacy_sink=false;
+   g_mutex_lock(&server_audio_lock);
+   rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
+   if(host) {
+      if(network && host->transport_mix &&
+         rr_audio_engine_add_stream_format(host->transport_mix,id,&format)) {
+         rr_audio_engine_push_pcm(host->transport_mix,id,pcm,frames);
+      }
+      if(playback && host->tx_hq && host->tx_native &&
+         rr_audio_engine_add_stream_format(host->tx_hq,id,&format)) {
+         rr_audio_engine_push_pcm(host->tx_hq,id,pcm,frames);
+      }
+      legacy_sink=playback && !host->tx_native && rate==16000 &&
+         !strcmp(host->playback_device,"legacy");
+   }
+   g_mutex_unlock(&server_audio_lock);
+   if(legacy_sink) {
+      char endpoint[128];
+      const char *sink=rig_endpoint(radio,true,endpoint,sizeof(endpoint));
+      if(sink)fwdsp_processor_write(sink,pcm,frames*sizeof(int16_t));
+   }
+}
 /* Keep the branch gains coherent for both native HQ capture and the
  * legacy 16 kHz RX callback. Both sources converge on the 16 kHz mixer. */
 static void server_audio_sync_rx_gains(rr_server_audio_host_t *host) {
@@ -2230,8 +2273,8 @@ static void server_script_pcm_to_rig(const char *rig_uuid,void *userdata) {
    /* Uses the existing generic auxiliary PCM path, not a new transmitter
     * writer. That adapter checks policy, talker state and configured sinks,
     * and never asserts PTT. */
-   rrserver_media_audio_source_16k(p->id,alias,p->samples,
-                                   p->frames*sizeof(int16_t));
+   rrserver_media_audio_script_source(p->id,alias,p->samples,
+                                      p->frames,p->rate);
 }
 static void server_script_pcm_port(const rr_event_message_t *message,void *user) {
    (void)user;
@@ -2243,7 +2286,8 @@ static void server_script_pcm_port(const rr_event_message_t *message,void *user)
    if(!server_script_sources)server_script_sources=g_hash_table_new_full(
       g_str_hash,g_str_equal,g_free,NULL);
    if(p->action=='D')g_hash_table_remove(server_script_sources,p->id);
-   else if(p->action=='A' && p->direction=='O' && p->rate==16000)
+   else if(p->action=='A' && p->direction=='O' &&
+      (p->rate==16000 || p->rate==44100 || p->rate==48000))
       g_hash_table_add(server_script_sources,g_strdup(p->id));
 }
 static void server_script_pcm_restore(const rrscript_audio_port_message_t *p,
@@ -2258,8 +2302,9 @@ static void server_script_pcm_message(const rr_event_message_t *message,void *us
       message->length!=sizeof(rrscript_audio_pcm_message_t) ||
       g_atomic_int_get(&server_audio_stopping))return;
    const rrscript_audio_pcm_message_t *p=message->payload;
-   if(!memchr(p->id,0,sizeof(p->id)) || p->rate!=16000 ||
-      p->frames!=320 || !server_script_sources ||
+   if(!memchr(p->id,0,sizeof(p->id)) ||
+      (p->rate!=16000 && p->rate!=44100 && p->rate!=48000) ||
+      p->frames!=p->rate/50 || !server_script_sources ||
       !g_hash_table_contains(server_script_sources,p->id))return;
    server_script_pcm_delivery_t delivery={.packet=p};
    rrserver_audio_routing_script_routes(p->id,
