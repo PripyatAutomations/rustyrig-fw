@@ -38,7 +38,8 @@ static const rr_modem_descriptor_t rr_modem_descriptors[]={
       {"rtty","rrmodem-rtty",RR_MODEM_CAP_RX|RR_MODEM_CAP_NATIVE_PCM},
       {"hell","rrmodem-hell",RR_MODEM_CAP_RX|RR_MODEM_CAP_NATIVE_PCM|
                                 RR_MODEM_CAP_RASTER},
-      {"mfsk","rrmodem-mfsk",RR_MODEM_CAP_RX|RR_MODEM_CAP_NATIVE_PCM}
+      {"mfsk","rrmodem-mfsk",RR_MODEM_CAP_RX|RR_MODEM_CAP_NATIVE_PCM},
+      {"navtex","rrmodem-navtex",RR_MODEM_CAP_RX|RR_MODEM_CAP_NATIVE_PCM}
 };
 static inline size_t rr_modem_descriptor_count(void) {
    return sizeof(rr_modem_descriptors)/sizeof(rr_modem_descriptors[0]);
