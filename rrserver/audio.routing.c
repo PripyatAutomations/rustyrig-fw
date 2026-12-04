@@ -457,6 +457,36 @@ bool rrserver_audio_routing_sink_snapshot(rr_audio_route_document_t *out) {
    g_mutex_unlock(&route_lock);
    return true;
 }
+/* Construct the same headless, executable PCM fabric used by the server
+ * validator. Make a routing-policy copy under the short route lock, then
+ * build and walk the snapshot without holding the lock. No live DSP objects
+ * or PTT state are exposed. The caller must validate a rig UUID first. */
+bool rrserver_audio_routing_graph_snapshot_rig(
+   const char *rig_uuid,rr_audio_graph_snapshot_t *out) {
+   if(!rig_uuid || !*rig_uuid || strlen(rig_uuid)>=64 || !out)return false;
+   rr_audio_route_state_t state;
+   g_mutex_lock(&route_lock);
+   state=route_doc?rr_audio_route_document_state(route_doc,rig_uuid):
+      route_default_state();
+   g_mutex_unlock(&route_lock);
+   rr_audio_graph_t *graph=rr_audio_route_fabric_create(&state);
+   if(!graph)return false;
+   bool ok=rr_audio_graph_snapshot(graph,out);
+   rr_audio_graph_free(graph);
+   return ok;
+}
+bool rrserver_audio_routing_graph_origins_rig(
+   const char *rig_uuid,const char *endpoint,unsigned channel_mask,
+   rr_ag_origins_t *out) {
+   if(!out || !endpoint || !*endpoint)return false;
+   rr_audio_graph_snapshot_t *snap=g_new0(rr_audio_graph_snapshot_t,1);
+   if(!snap)return false;
+   bool ok=rrserver_audio_routing_graph_snapshot_rig(rig_uuid,snap) &&
+      rr_audio_graph_snapshot_origins(snap,endpoint,channel_mask,out);
+   g_free(snap);
+   return ok;
+}
+
 char *rrserver_audio_routing_snapshot(void) {
    rr_audio_route_document_t *copy=g_new0(rr_audio_route_document_t,1);
    g_mutex_lock(&route_lock);
