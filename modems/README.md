@@ -239,6 +239,66 @@ yet passed an end-to-end local build or off-air RX test. Decodes are
 buffered until a complete image is received. No TX/PTT path is available.
 
 
+## FeldHell / Hellschreiber receive decoder
+
+`rrmodem-hell` is a native, standalone C **RX-only** FeldHell
+(Hellschreiber) image decoder. It accepts mono S16LE audio on FD4 at
+16, 44.1 or 48 kHz and demodulates a narrow OOK audio tone (default 980 Hz;
+configurable from 300 to 5000 Hz). The 122.5-dot/s carrier is scanned
+bottom-to-top in seven rows per column, with 17.5 columns/s; each printed
+row is doubled to a 14-pixel display raster. This is an **image-text mode**,
+not a varicode, Baudot or ASCII text framing scheme. No OCR is attempted.
+
+The bounded FD1 event protocol is:
+
+```text
+HELL_BEGIN 1 700 14 980
+HELL_COLUMN 1 0 00ff...    # exactly 28 hex chars, one grayscale column
+HELL_END 1
+```
+
+Every column is displayed progressively as a facsimile ticker in the same
+GTK image scrollback used by WEFAX and SSTV. Each remote client can render
+the server's existing subscribed modem event stream without opening a
+shared file. A line or worker failure does not invent a callsign spot.
+
+```sh
+make -C modems rrmodem-hell test-hell
+# Client TUI worker request; GTK opens the actual raster viewer:
+# /modem start hell recording.playback "" 980
+```
+
+Select **hell** in Routing → Add → Modem or Modem Manager, choose its
+audio source, and set the mark audio tone to 980 Hz unless the receiver
+is tuned otherwise. **Recordings → Test WAVs** contains
+`feldhell-cq-test.wav` in the optional `rustyrig-testdata` package.
+
+On a configured rrserver physical HQ capture branch, the same process
+can receive genuinely native 48 kHz samples:
+
+```ini
+[serial]
+;ttyMODEM8=modem:/usr/libexec/rustyrig/modems/rrmodem-hell 980 48000
+;[serial:ttyMODEM8]
+;rig=rig0
+```
+
+**Future TX architecture:** `modems/hell/hell-protocol.h` records the
+symbol rate, glyph-cell dimensions and shared bottom-to-top transmit
+scan order. An encoder can traverse the inverse raster mapping and
+generate keyed audio for the existing FD5 PCM worker contract. It must
+still have an *independent* waveform/stream implementation and be
+explicitly admitted by RustyRig's default-deny TX engine capabilities
+and normal PTT/rig permissions. No FD5 encoder, TX permission, CAT,
+PTT or transmit UI is added by this receive work. The original fixture
+has a small self-authored test glyph set; production text-to-glyph
+mapping and pulse shaping are future work.
+
+These are synthesized waveform tests (the fixture is independently
+generated), **not** claims of successful live HF decoding or tested TX.
+The current receiver does not implement automatic center-frequency
+tracking, horizontal skew adjustment or OCR.
+
 ## RTTY / ITA2 Baudot receive decoder
 
 `rrmodem-rtty` is a **native, standalone C receiver**, with no external GUI
