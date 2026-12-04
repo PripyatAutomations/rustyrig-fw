@@ -20,6 +20,7 @@ static rr_mesh_http_fn http_handler;
 static struct mesh_wss *connections;
 static size_t connection_count;
 static guint timer;
+static bool maintenance_fast;
 static bool stopping;
 static bool ready(int fd, GIOCondition events, void *arg);
 static bool connect_next(struct mesh_wss *c);
@@ -599,10 +600,17 @@ static gboolean maintenance(void *unused) {
 
    if (stopping && !connections) {
       timer = 0;
-
+      maintenance_fast=false;
       return G_SOURCE_REMOVE;
    }
-
+   /* No SSL streams to drain and no outstanding handshake deadlines:
+    * stop waking 50 times per second on an empty server. A successful
+    * allocate() restores the original 20ms service immediately. */
+   if(!stopping && !connections && maintenance_fast) {
+      maintenance_fast=false;
+      timer=g_timeout_add(250,maintenance,NULL);
+      return G_SOURCE_REMOVE;
+   }
    return G_SOURCE_CONTINUE;
 }
 
@@ -685,7 +693,8 @@ bool rr_mesh_wss_init(const char *cert, const char *key, rr_mesh_pin_fn trust) {
    }
    trusted = trust;
    stopping = false;
-   timer = g_timeout_add(20, maintenance, NULL);
+   maintenance_fast=false;
+   timer = g_timeout_add(250, maintenance, NULL);
 
    return true;
 }
@@ -727,6 +736,11 @@ static struct mesh_wss *allocate(rr_transport_callback_t cb, void *arg, bool cli
       SSL_set_connect_state(c->ssl);
    } else {
       SSL_set_accept_state(c->ssl);
+   }
+   if(!connections && !maintenance_fast) {
+      if(timer)g_source_remove(timer);
+      maintenance_fast=true;
+      timer=g_timeout_add(20,maintenance,NULL);
    }
    c->next = connections;
    connections = c;
@@ -937,6 +951,7 @@ void rr_mesh_wss_ping(rr_transport_t *t) {
 
 void rr_mesh_wss_stop(void) {
    stopping = true;
+   maintenance_fast=false;
 
    if (timer) {
       g_source_remove(timer);
