@@ -86,14 +86,6 @@ Description: RustyRig server
  Backend server for remote radio operation.
  GPIO support: ${gpiod:Description}.
 
-Package: rustyrig-testdata
-Architecture: all
-Depends: ${misc:Depends}
-Description: Reproducible modem decoder test recordings for RustyRig
- Optional, read-only PCM16 WAV fixtures for testing SSTV Martin M1,
- WEFAX, SSTV, DTMF, RTTY45, FeldHell, MFSK16/32/64, NAVTEX, AMTOR-B and DominoEX through recording.playback.
- Installed in /usr/share/rustyrig/testdata/recordings.
-
 Package: rustyrig-client
 Build-Profiles: <!pkg.rustyrig.server-only>
 Architecture: any
