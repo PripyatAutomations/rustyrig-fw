@@ -36,9 +36,12 @@ packaged defaults are looked up beneath
 Packaged defaults now live in separate `.rrs` files per built-in family,
 including mixers, sources, sinks, effects, modems and utilities. The
 `generic-2x2.rrs`, `generic-4x4.rrs`, and `generic-8x8.rrs` files
-provide reusable face templates with 2, 4 or 8 controls; they do **not**
-allocate backend nodes or invent pins. Existing live typed ports and their
-pin coordinates remain authoritative. `standard.rrs` is an introductory
+provide reusable face templates with 2, 4 or 8 controls. If a live
+block has no more-specific script and exposes explicit typed ports, the
+renderer selects the smallest generic face that accommodates its real input
+and output counts (2x2, 4x4, or 8x8). These templates do **not** allocate
+backend nodes or invent pins, and unbound generic controls stay inactive.
+Existing live typed ports and their pin coordinates remain authoritative. `standard.rrs` is an introductory
 stub rather than a competing definition.
 
 A definition
