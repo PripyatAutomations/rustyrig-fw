@@ -12,9 +12,7 @@ static inline unsigned rr_modem_hq_rate_from_command(const char *command) {
    if(cmd) {
       if(cmd!=command && cmd[-1]!='/' && cmd[-1]!=' ')return 0;
       cmd+=strlen("rrmodem-aprs 9600 ");
-   } else {
-      cmd=strstr(command,"rrmodem-multimon ");
-      if(!cmd)return 0;
+   } else if((cmd=strstr(command,"rrmodem-multimon "))) {
       if(cmd!=command && cmd[-1]!='/' && cmd[-1]!=' ')return 0;
       cmd+=strlen("rrmodem-multimon ");
       const char *rate=strrchr(cmd,' ');
@@ -22,6 +20,18 @@ static inline unsigned rr_modem_hq_rate_from_command(const char *command) {
       /* Exactly one mode token before the native PCM rate. */
       for(const char *p=cmd;p<rate;p++)
          if(*p==' ' || *p=='\t')return 0;
+      cmd=rate+1;
+   } else {
+      cmd=strstr(command,"rrmodem-rtty ");
+      if(!cmd || (cmd!=command && cmd[-1]!='/' && cmd[-1]!=' '))return 0;
+      cmd+=strlen("rrmodem-rtty ");
+      /* RTTY MODE MARK_HZ RATE; no shell expressions or extra tokens. */
+      const char *mode_end=strchr(cmd,' ');
+      const char *rate=strrchr(cmd,' ');
+      if(!mode_end || mode_end==cmd || !rate ||
+         mode_end>=rate || mode_end+1==rate)return 0;
+      for(const char *p=mode_end+1;p<rate;p++)
+         if(*p<'0' || *p>'9')return 0;
       cmd=rate+1;
    }
    if(!strcmp(cmd,"44100"))return 44100;
