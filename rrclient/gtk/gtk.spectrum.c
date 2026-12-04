@@ -856,10 +856,8 @@ static gboolean update(gpointer data) {
    spectrum_panel_t *p = data;
    bool visible = gtk_widget_get_mapped(p->drawing) ||
       (p->fullscreen_drawing && gtk_widget_get_mapped(p->fullscreen_drawing));
-   if (p->fullscreen_drawing) {
-      gtk_widget_queue_draw(p->fullscreen_drawing);
-   }
-
+   /* Hidden fullscreen drawings must not be repainted on each 250ms
+    * status tick. New AF bins already queue their own redraws. */
    if (visible != p->listening) {
       rr_af_spectrum_listen(visible);
       p->listening = visible;
@@ -1518,11 +1516,11 @@ static gboolean rf_recover_stream(gpointer user) {
 static gboolean rf_draw_later(gpointer user) {
    rf_strip_t *p = user;
    p->draw_timer = 0;
-   gtk_widget_queue_draw(p->drawing);
-
-   if (p->fullscreen_drawing) {
+   if(gtk_widget_get_mapped(p->drawing))
+      gtk_widget_queue_draw(p->drawing);
+   if(p->fullscreen_drawing &&
+      gtk_widget_get_mapped(p->fullscreen_drawing))
       gtk_widget_queue_draw(p->fullscreen_drawing);
-   }
 
    return G_SOURCE_REMOVE;
 }
@@ -1561,7 +1559,10 @@ static void rf_row(const char *event, const void *data, size_t len, rrconn_t *co
       p->drag_pan_hz = 0;
    }
 
-   if (!p->draw_timer) {
+   if (!p->draw_timer &&
+       (gtk_widget_get_mapped(p->drawing) ||
+        (p->fullscreen_drawing &&
+         gtk_widget_get_mapped(p->fullscreen_drawing)))) {
       p->draw_timer = g_timeout_add(100, rf_draw_later, p);
    }
 }
@@ -1587,7 +1588,10 @@ static void rf_remote_row(const char *event, const void *data, size_t len, rrcon
    p->count = MIN(p->count + 1, G_N_ELEMENTS(p->rows));
    p->received_at = g_get_monotonic_time();
 
-   if (!p->draw_timer) {
+   if (!p->draw_timer &&
+       (gtk_widget_get_mapped(p->drawing) ||
+        (p->fullscreen_drawing &&
+         gtk_widget_get_mapped(p->fullscreen_drawing)))) {
       p->draw_timer = g_timeout_add(100, rf_draw_later, p);
    }
 }
@@ -1605,7 +1609,11 @@ static void rf_local_sdr_row_message(const rr_event_message_t *message,
    p->head=(p->head+1)%G_N_ELEMENTS(p->rows);
    p->count=MIN(p->count+1,G_N_ELEMENTS(p->rows));
    p->received_at=g_get_monotonic_time();
-   if(!p->draw_timer) { p->draw_timer=g_timeout_add(100,rf_draw_later,p); }
+   if(!p->draw_timer &&
+      (gtk_widget_get_mapped(p->drawing) ||
+       (p->fullscreen_drawing &&
+        gtk_widget_get_mapped(p->fullscreen_drawing))))
+      p->draw_timer=g_timeout_add(100,rf_draw_later,p);
 }
 static void rf_caps_changed(const char *event, const void *data, size_t len, rrconn_t *connection, void *user);
 static void rf_remote_catalog(const char *event, const char *data, rrconn_t *connection, void *user) {
