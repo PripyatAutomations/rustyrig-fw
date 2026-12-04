@@ -69,6 +69,118 @@ distinguish microphone mute from radio PTT.
 The existing GTK DCC AUDIO offer prompt is for IRC; an rrprotocol voice offer
 must not auto-accept and must not be dispatched through `/dcc audio`.
 
+## Optional canvas and webcam sharing
+
+A call is **full-duplex audio** by default: Alice's microphone goes to Bob,
+and Bob's microphone goes to Alice simultaneously, with independent mute,
+gain, buffering, sequence counters, codec state, and transport selection.
+Neither direction depends on rig PTT or whether a video viewer is open.
+
+### Per-participant, per-source consent
+
+Video transmission is a distinct opt-in action **after** a voice call has
+been accepted. Each client owns its own `send_video` permission for the
+specific call ID. The initial value is **off**, regardless of prior settings,
+incoming offers, the remote peer's sharing state, or whether a call was
+reconnected. There is no reciprocal consent: accepting a remote video
+subscription/view must not enable local capture.
+
+Supported sources should be:
+
+* **RustyRig canvas**: capture the selected client workspace/canvas itself,
+  not the entire desktop by default. Do not inadvertently include password
+  dialogs, certificates, credential inputs, unrelated windows, or desktop
+  notifications. Explicitly choose which canvas/window to capture when more
+  than one is available. The participant may switch the selected canvas during
+  a call by making a new explicit selection.
+* **Webcam**: select a local capture device from the client-side camera
+  inventory, rather than assuming `/dev/video0`. Show a preview before
+  enabling transmission. Webcam and canvas are distinct source types.
+* **None / Stop sharing**: immediately revoke the outbound video attachment
+  and stop its local capture/encoder; inbound video and bidirectional audio
+  remain active.
+
+If both canvas and webcam tracks are wanted at once, expose two independent
+sharing toggles (each **off** by default) and allow the remote viewer to
+display both in separate panes or picture-in-picture. Never silently replace
+one source with the other.
+
+The existing station webcam path (`rrclient/webcam.c`,
+`client.role=video-source`, `rrclient/gtk/gtk.webcam.c`) is a
+**station-wide** video publisher/viewer, not an authorized call-scoped peer
+stream. Reuse its fwdsp video encoding/decoding and display components, but
+**do not** register the camera as a globally discoverable media source and do
+not call its auto-start-on-auth behavior for a private call.
+
+### Call media and authorization
+
+After a local user chooses **Share canvas** or **Share webcam**, a call
+control request should include `voice.call-id`, a server-allocated
+`voice.track-id`, source kind (`canvas` or `webcam`), negotiated
+codec/profile, and a new authenticated media attachment. The server must:
+
+1. Verify the call is accepted and the sender is one of its two authenticated
+   participants; never trust a client-provided sender identity.
+2. Bind this **outbound-only** attachment to the requesting participant and
+   call ID, and publish it only to the other participant. No general
+   `media.available` broadcast or room subscription.
+3. Require an independently authorized client action before sending *each*
+   local video track; the remote peer can subscribe or stop viewing without
+   authorizing local capture.
+4. Issue independent per-track SRTP grants and route attempts using the rig
+   manager's `direct-rtp -> proxy-rtp -> proxy-media` preference. Audio and
+   individual video tracks can take different paths as necessary.
+5. Reject wrong-call, wrong-track, wrong-actor, expired, or replayed
+   attachments; revoke tracks at hangup, source stop, disconnect, or server
+   link loss. Stop all outbound video on reconnection until explicitly
+   re-enabled.
+6. Keep frame size, FPS, encoder CPU, bitrate, and queued realtime bytes
+   bounded. Drop old video frames under congestion; never starve voice audio.
+   Prefer audio when congestion requires reducing or suspending video.
+
+A screen share is **view-only**. No remote clicks, keyboard input, clipboard,
+file transfer, or remote-control privileges are implied by watching a canvas.
+
+### Suggested UI
+
+A single resizable **Call** panel can show the participant, duration, audio
+route, separate microphone/speaker meters, mute, speaker volume and hang up.
+Below that are two local outbound sections:
+
+- **Share RustyRig canvas**: Off by default; canvas/window selector,
+  local preview, Start/Stop sharing and a conspicuous **Sharing** indication.
+- **Share webcam**: Off by default; device selector, local preview and its
+  own Start/Stop sharing control.
+
+An incoming video track opens a viewer/notification with **View** and
+**Dismiss**, without affecting local share settings. An incoming call prompt
+asks only to join the **audio** call, not for webcam/screen permission.
+
+### Acceptance tests
+
+* Both microphones carry independent PCM concurrently, including when one
+  participant mutes, stops video, or switches video sources.
+* Accepting a call does not open the local webcam, capture the canvas, or
+  authorize either outbound video track. Viewing a peer's screen never starts
+  local screen or camera capture.
+* Either peer can share canvas while the other shares webcam, share both,
+  stop either, and resume without disturbing the call.
+* Reconnecting, call renegotiation, hangup, authorization loss, and server
+  restart turn **both outbound video controls off** and release capture.
+* Media ACLs, track IDs, and recipient checks prevent a third-party client
+  or another call from receiving screen or webcam frames.
+* Window resizing, canvas changes, multiple monitors, high DPI, and panels
+  being minimized do not accidentally expose the full desktop or stale images.
+* Under adverse links, video drops/lowers its rate before audio, and
+  transports fall back independently.
+
+**Implementation status:** These are protocol/UI requirements, not a claim
+that per-call canvas capture, private webcam tracks, or per-track RTP grants
+are currently implemented. The existing rrprotocol call work provides a
+same-server WebSocket audio prototype; live build and end-to-end verification
+are still needed. Do not describe call video as available until private
+capture, permission, transport, teardown, and tests are wired together.
+
 ## Verification gates
 
 * Offer to another authenticated user succeeds only with explicit consent.
