@@ -85,6 +85,17 @@ static gboolean editor_syntax_refresh(gpointer data) {
       gsize pos=opens[--depth];
       editor_syntax_error(ctx,s,pos,pos+1);
    }
+   if(ctx->diagnostic_line && ctx->diagnostic_line <=
+      (unsigned)gtk_text_buffer_get_line_count(ctx->buffer)) {
+      GtkTextIter first,last;
+      gtk_text_buffer_get_iter_at_line(ctx->buffer,&first,
+         (gint)ctx->diagnostic_line-1);
+      last=first;
+      gtk_text_iter_forward_to_line_end(&last);
+      if(gtk_text_iter_equal(&first,&last) && !gtk_text_iter_is_end(&last))
+         gtk_text_iter_forward_char(&last);
+      gtk_text_buffer_apply_tag_by_name(ctx->buffer,"rr-diagnostic",&first,&last);
+   }
    g_free(opens);g_free(brackets);g_free(s);
    return G_SOURCE_REMOVE;
 }
@@ -108,6 +119,8 @@ static void editor_syntax_init(EditorContext *ctx) {
                               "foreground","#9b79bb",NULL);
    gtk_text_buffer_create_tag(ctx->buffer,"rr-invalid",
                               "background","#a53b46","foreground","#ffffff",NULL);
+   gtk_text_buffer_create_tag(ctx->buffer,"rr-diagnostic",
+                              "paragraph-background","#71363c",NULL);
    gtk_text_view_set_monospace(GTK_TEXT_VIEW(ctx->textview),TRUE);
    editor_syntax_schedule(ctx);
 }
