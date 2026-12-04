@@ -89,6 +89,7 @@ int main(int argc,char **argv) {
    bool odd=false;
    double samples[2048];
    std::string line;
+   size_t samples_seen=0,chars_seen=0;
    while(running) {
       pollfd pfd={4,POLLIN,0};
       int rc=poll(&pfd,1,100);
@@ -105,6 +106,7 @@ int main(int argc,char **argv) {
                 static_cast<uint16_t>(incoming[i])<<8);
             odd=false;
             samples[used++]=static_cast<double>(v)/32768.;
+            samples_seen++;
             if(used==2048) {
                if(receiver.Process(samples,used)<0)return 1;
                used=0;
@@ -113,6 +115,7 @@ int main(int argc,char **argv) {
          if(used && receiver.Process(samples,used)<0)return 1;
          uint8_t ch=0;
          while(receiver.GetChar(ch)>0) {
+            chars_seen++;
             if(ch==10 || ch==13) {
                emit(line,tones,bandwidth,receiver.SignalToNoiseRatio(),
                     receiver.FrequencyOffset());
@@ -136,5 +139,9 @@ int main(int argc,char **argv) {
          line.push_back(static_cast<char>(ch));
    emit(line,tones,bandwidth,receiver.SignalToNoiseRatio(),
         receiver.FrequencyOffset());
+   if(getenv("RR_CONTESTIA_DIAG"))
+      fprintf(stderr,"Contestia decoded samples=%zu chars=%zu SNR=%.3f offset=%.3f\n",
+         samples_seen,chars_seen,receiver.SignalToNoiseRatio(),
+         receiver.FrequencyOffset());
    return 0;
 }
