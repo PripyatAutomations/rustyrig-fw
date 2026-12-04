@@ -154,6 +154,7 @@ static void util_init_slot(unsigned slot,char kind) {
    u->info.offset=15.f;
    u->info.value=(kind=='W'||kind=='D')?0.f:-48.f;
    u->info.adaptive=true;
+   u->info.auto_follow=(kind=='E');
    rr_audio_inline_gate_init(&u->gate,16000,1,0xbed00000u+slot*109u);
    if(kind=='S') { rr_audio_squelch_set(&u->gate.gate,.6f,.4f); }
    if(kind=='C') {
@@ -207,6 +208,47 @@ static void util_mix_close(utility_t *u) {
    rr_audio_engine_free(u->mixer);
    u->mixer=NULL;
    g_mutex_clear(&u->mix_lock);
+}
+static bool util_listener_has(const utility_t *u,const char *id) {
+   if(!id || !*id)return true;
+   for(unsigned i=0;i<RR_AUDIO_MIX_INPUT_MAX;i++)
+      if(u->mix_masks[i] && !strcmp(u->mix_sources[i],id))return true;
+   return false;
+}
+static bool util_listener_choose(utility_t *u,const char *id) {
+   if(!u || u->info.kind!='E' || !id ||
+      !util_listener_has(u,id))return false;
+   if(!strcmp(u->info.selected_source,id))return false;
+   /* Flushing old PCM prevents a brief mixture of different receivers.
+    * An absent selected stream is SILENCE, never fallback to another input. */
+   if(u->mixer && u->info.selected_source[0])
+      rr_audio_engine_remove_stream(u->mixer,u->info.selected_source);
+   g_strlcpy(u->info.selected_source,id,sizeof(u->info.selected_source));
+   event_emit("client.audio.route.changed",NULL,NULL);
+   return true;
+}
+static void util_listener_autofollow(void) {
+   static gint64 last_scan_us;
+   gint64 now=g_get_monotonic_time();
+   if(now-last_scan_us<100000)return;
+   last_scan_us=now;
+   bool enabled=false;
+   for(unsigned i=0;i<RR_AUDIO_UTILITY_MAX;i++)
+      if(utilities[i].info.active && utilities[i].info.kind=='E' &&
+         utilities[i].info.auto_follow)enabled=true;
+   if(!enabled)return;
+   struct rrclient_rx_stream streams[128]={0};
+   size_t count=MIN(audio_rx_streams(streams,G_N_ELEMENTS(streams)),
+                    G_N_ELEMENTS(streams));
+   const char *active="";
+   for(size_t i=0;i<count;i++)
+      if(streams[i].active_rx) {active=streams[i].id;break;}
+   for(unsigned i=0;i<RR_AUDIO_UTILITY_MAX;i++) {
+      utility_t *u=&utilities[i];
+      if(!u->info.active || u->info.kind!='E' ||
+         !u->info.auto_follow)continue;
+      util_listener_choose(u,util_listener_has(u,active)?active:"");
+   }
 }
 static void util_apply(const rr_audio_utility_request_t *r) {
    if(!r) { return; }
@@ -288,24 +330,28 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       util_save(slot,"muted_pcm","");
       util_save(slot,"control","");
       util_save(slot,"selected","");
+      util_save(slot,"manual","");
+      util_save(slot,"auto","");
       memset(u,0,sizeof(*u));
    } else if(u->info.kind=='E' && r->action=='Z') {
-      /* Selection is a source identity, never a positional index. Switching
-       * to no input (empty ID) is a deliberate silent destination. */
-      if(!memchr(r->source,0,sizeof(r->source)))return;
-      if(r->source[0]) {
-         bool found=false;
-         for(unsigned i=0;i<RR_AUDIO_MIX_INPUT_MAX;i++)
-            if(u->mix_masks[i] && !strcmp(u->mix_sources[i],r->source))
-               { found=true; break; }
-         if(!found)return;
-      }
-      if(strcmp(u->info.selected_source,r->source)) {
-         if(u->info.selected_source[0])
-            rr_audio_engine_remove_stream(u->mixer,u->info.selected_source);
-         g_strlcpy(u->info.selected_source,r->source,
-                   sizeof(u->info.selected_source));
-         util_save(slot,"selected",u->info.selected_source);
+      if(!memchr(r->source,0,sizeof(r->source)) ||
+         !util_listener_has(u,r->source))return;
+      u->info.auto_follow=false;
+      g_strlcpy(u->info.manual_source,r->source,
+                sizeof(u->info.manual_source));
+      util_save(slot,"manual",u->info.manual_source);
+      util_save(slot,"auto","0");
+      util_listener_choose(u,r->source);
+   } else if(u->info.kind=='E' && r->action=='F') {
+      if(!isfinite(r->value))return;
+      bool enabled=r->value>=.5f;
+      u->info.auto_follow=enabled;
+      util_save(slot,"auto",enabled?"1":"0");
+      if(!enabled)util_listener_choose(u,u->info.manual_source);
+      else {
+         /* A periodic core-side check follows active rig tab/VFO changes.
+          * Do not infer TX rights or change any source's other routes. */
+         util_listener_choose(u,"");
       }
    } else if(u->mixer && strchr("IJXY",r->action)) {
       if(!memchr(r->source,0,sizeof(r->source)) || !r->source[0]) { return; }
@@ -687,6 +733,7 @@ static unsigned util_feed_legacy(const char *source,const int16_t *pcm,size_t fr
 static gboolean noise_tick(gpointer unused) {
    (void)unused;
    if(!audio_enabled) { return G_SOURCE_CONTINUE; }
+   util_listener_autofollow();
    for(unsigned s=1;s<=RR_AUDIO_UTILITY_MAX;s++) {
       utility_t *u=&utilities[s-1];
       if(!u->info.active) { continue; }
@@ -865,17 +912,26 @@ void rr_audio_utility_init(void) {
          }
       }
       if(utilities[slot-1].info.kind=='E') {
-         util_key(key,sizeof(key),slot,"selected");
-         char *selected=rrclient_database_setting_get(key);
-         if(selected) {
-            rr_audio_utility_request_t req={.slot=slot,.action='Z'};
-            g_strlcpy(req.source,selected,sizeof(req.source));
-            /* The selected source can be absent during restore. Persist
-             * its identity, but never accidentally substitute another. */
-            g_strlcpy(utilities[slot-1].info.selected_source,req.source,
-                      sizeof(utilities[slot-1].info.selected_source));
-            g_free(selected);
+         util_key(key,sizeof(key),slot,"manual");
+         char *manual=rrclient_database_setting_get(key);
+         if(!manual) {
+            util_key(key,sizeof(key),slot,"selected");
+            manual=rrclient_database_setting_get(key);
          }
+         if(manual) {
+            g_strlcpy(utilities[slot-1].info.manual_source,manual,
+                      sizeof(utilities[slot-1].info.manual_source));
+            g_free(manual);
+         }
+         util_key(key,sizeof(key),slot,"auto");
+         char *auto_setting=rrclient_database_setting_get(key);
+         bool enabled=!auto_setting || strcmp(auto_setting,"0");
+         g_free(auto_setting);
+         utilities[slot-1].info.auto_follow=enabled;
+         if(!enabled)
+            g_strlcpy(utilities[slot-1].info.selected_source,
+               utilities[slot-1].info.manual_source,
+               sizeof(utilities[slot-1].info.selected_source));
       }
       const char *props[]={"threshold","offset","level","ceiling","mode","adaptive","comfort","select"};
       for(unsigned i=0;i<G_N_ELEMENTS(props);i++) {
