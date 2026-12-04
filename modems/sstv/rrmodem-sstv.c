@@ -461,9 +461,25 @@ int main(void) {
          }
       }
    }
-   if(active && image)
-      abort_picture(&active,&image,&expected,&emitted,serial,
-                    "Input stopped before picture completed");
+   if(active && image) {
+      /* The upstream encoder ends exactly at the last SSTV line, while
+       * the live-stream deadline adds 1.5 seconds of trailing slack.
+       * On real EOF, finish only when the nominal frame audio arrived;
+       * short/truncated captures must still report ERROR then END. */
+      size_t slack=(size_t)(RATE*3/2);
+      size_t nominal=expected>slack?expected-slack:expected;
+      if(length+RATE/5>=nominal) {
+         emitted=publish_preview(active,buffer,length,image,serial,emitted,true);
+      }
+      if(emitted==(unsigned)active->height) {
+         archive_image(active,image,output_directory,serial);
+         printf("SSTV_END %lu\n",serial);
+         fflush(stdout);
+      } else {
+         abort_picture(&active,&image,&expected,&emitted,serial,
+                       "Input stopped before picture completed");
+      }
+   }
    free(image);
    free(buffer);
    return 0;
