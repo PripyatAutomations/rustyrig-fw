@@ -27,6 +27,7 @@ typedef struct {
    size_t mix_frames;
    char mix_sources[RR_AUDIO_MIX_INPUT_MAX][64];
    unsigned char mix_masks[RR_AUDIO_MIX_INPUT_MAX];
+   bool mix_checked[RR_AUDIO_MIX_INPUT_MAX];
    bool mix_ready;
    float other[320];
    bool other_valid;
@@ -209,23 +210,39 @@ static void util_mix_close(utility_t *u) {
    u->mixer=NULL;
    g_mutex_clear(&u->mix_lock);
 }
-static bool util_listener_has(const utility_t *u,const char *id) {
-   if(!id || !*id)return true;
+static int util_listener_index(const utility_t *u,const char *id) {
+   if(!u || !id || !*id)return -1;
    for(unsigned i=0;i<RR_AUDIO_MIX_INPUT_MAX;i++)
-      if(u->mix_masks[i] && !strcmp(u->mix_sources[i],id))return true;
-   return false;
+      if(u->mix_masks[i] && !strcmp(u->mix_sources[i],id))return (int)i;
+   return -1;
+}
+static bool util_listener_has(const utility_t *u,const char *id) {
+   return id && (!*id || util_listener_index(u,id)>=0);
+}
+static void util_listener_flush(utility_t *u) {
+   if(!u || !u->mixer)return;
+   for(unsigned i=0;i<RR_AUDIO_MIX_INPUT_MAX;i++)
+      if(u->mix_masks[i])
+         rr_audio_engine_remove_stream(u->mixer,u->mix_sources[i]);
 }
 static bool util_listener_choose(utility_t *u,const char *id) {
-   if(!u || u->info.kind!='E' || !id ||
-      !util_listener_has(u,id))return false;
+   if(!u || u->info.kind!='E' || !util_listener_has(u,id))return false;
    if(!strcmp(u->info.selected_source,id))return false;
-   /* Flushing old PCM prevents a brief mixture of different receivers.
-    * An absent selected stream is SILENCE, never fallback to another input. */
-   if(u->mixer && u->info.selected_source[0])
-      rr_audio_engine_remove_stream(u->mixer,u->info.selected_source);
+   util_listener_flush(u);
    g_strlcpy(u->info.selected_source,id,sizeof(u->info.selected_source));
    event_emit("client.audio.route.changed",NULL,NULL);
    return true;
+}
+static void util_listener_save_checked(unsigned slot,utility_t *u,unsigned index) {
+   if(utility_restoring || !u || index>=RR_AUDIO_MIX_INPUT_MAX)return;
+   char name[32],value[80];
+   g_snprintf(name,sizeof(name),"enabled.%u",index);
+   if(!u->mix_masks[index])util_save(slot,name,"");
+   else {
+      g_snprintf(value,sizeof(value),"%u:%s",
+         u->mix_checked[index]?1u:0u,u->mix_sources[index]);
+      util_save(slot,name,value);
+   }
 }
 static void util_listener_autofollow(void) {
    static gint64 last_scan_us;
@@ -321,6 +338,7 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       }
       for(unsigned i=0;i<RR_AUDIO_MIX_INPUT_MAX;i++) {
          char key[32];g_snprintf(key,sizeof(key),"mix.%u",i);util_save(slot,key,"");
+         g_snprintf(key,sizeof(key),"enabled.%u",i);util_save(slot,key,"");
       }
       util_save(slot,"route_b","M");
       util_save(slot,"kind","");
@@ -333,26 +351,45 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       util_save(slot,"manual","");
       util_save(slot,"auto","");
       memset(u,0,sizeof(*u));
-   } else if(u->info.kind=='E' && r->action=='Z') {
-      if(!memchr(r->source,0,sizeof(r->source)) ||
-         !util_listener_has(u,r->source))return;
+   } else if(u->info.kind=='E' && (r->action=='Z'||r->action=='K')) {
+      /* Z solo (long press), K checks a stream without removing cables.
+       * Manual state remains intact while Auto follows the active tab. */
+      if(!memchr(r->source,0,sizeof(r->source)) || !r->source[0] ||
+         !isfinite(r->value))return;
+      int picked=util_listener_index(u,r->source);
+      if(picked<0)return;
+      if(u->info.auto_follow)util_listener_flush(u);
       u->info.auto_follow=false;
-      g_strlcpy(u->info.manual_source,r->source,
-                sizeof(u->info.manual_source));
-      util_save(slot,"manual",u->info.manual_source);
       util_save(slot,"auto","0");
-      util_listener_choose(u,r->source);
+      if(r->action=='Z') {
+         for(unsigned j=0;j<RR_AUDIO_MIX_INPUT_MAX;j++) {
+            if(!u->mix_masks[j])continue;
+            bool enabled=j==(unsigned)picked;
+            if(u->mix_checked[j] && !enabled && u->mixer)
+               rr_audio_engine_remove_stream(u->mixer,u->mix_sources[j]);
+            u->mix_checked[j]=enabled;
+            util_listener_save_checked(slot,u,j);
+         }
+         g_strlcpy(u->info.manual_source,r->source,
+                   sizeof(u->info.manual_source));
+         util_save(slot,"manual",u->info.manual_source);
+      } else {
+         bool enabled=r->value>=.5f;
+         if(u->mix_checked[picked] && !enabled && u->mixer)
+            rr_audio_engine_remove_stream(u->mixer,r->source);
+         u->mix_checked[picked]=enabled;
+         util_listener_save_checked(slot,u,(unsigned)picked);
+      }
+      u->info.selected_source[0]=0;
+      event_emit("client.audio.route.changed",NULL,NULL);
    } else if(u->info.kind=='E' && r->action=='F') {
       if(!isfinite(r->value))return;
       bool enabled=r->value>=.5f;
+      if(u->info.auto_follow!=enabled)util_listener_flush(u);
       u->info.auto_follow=enabled;
       util_save(slot,"auto",enabled?"1":"0");
-      if(!enabled)util_listener_choose(u,u->info.manual_source);
-      else {
-         /* A periodic core-side check follows active rig tab/VFO changes.
-          * Do not infer TX rights or change any source's other routes. */
-         util_listener_choose(u,"");
-      }
+      u->info.selected_source[0]=0;
+      event_emit("client.audio.route.changed",NULL,NULL);
    } else if(u->mixer && strchr("IJXY",r->action)) {
       if(!memchr(r->source,0,sizeof(r->source)) || !r->source[0]) { return; }
       if(u->info.kind=='R') {
@@ -391,12 +428,14 @@ static void util_apply(const rr_audio_utility_request_t *r) {
          rr_audio_engine_remove_stream(u->mixer,r->source);
          u->mix_sources[index][0]=0;
       }
+      bool was_empty=!u->mix_masks[index];
       u->mix_masks[index]=mask;
-      if(u->info.kind=='E' && !mask &&
-         !strcmp(u->info.selected_source,r->source)) {
-         /* Disconnected source stays the saved selection so reconnect
-          * restores the intended receiver. Silence while unavailable. */
-         rr_audio_engine_remove_stream(u->mixer,r->source);
+      if(u->info.kind=='E') {
+         if(!mask)u->mix_checked[index]=false;
+         else if(was_empty)u->mix_checked[index]=true;
+         util_listener_save_checked(slot,u,index);
+         if(!mask && !strcmp(u->info.selected_source,r->source))
+            util_listener_choose(u,"");
       }
       char key[32],value[80];
       g_snprintf(key,sizeof(key),"mix.%u",index);
@@ -545,6 +584,13 @@ bool rr_audio_utility_input(unsigned slot,char *out,size_t size) {
    g_strlcpy(out,u->mix_sources[0],size);
    return true;
 }
+bool rr_audio_utility_listener_checked(unsigned slot,unsigned index) {
+   if(!slot || slot>RR_AUDIO_UTILITY_MAX ||
+      index>=RR_AUDIO_MIX_INPUT_MAX)return false;
+   utility_t *u=&utilities[slot-1];
+   return u->info.active && u->info.kind=='E' &&
+      u->mix_masks[index] && u->mix_checked[index];
+}
 bool rr_audio_utility_mix_input(unsigned slot,unsigned index,
                                char *source,size_t size,unsigned *mask) {
    if(!slot || slot>RR_AUDIO_UTILITY_MAX || index>=RR_AUDIO_MIX_INPUT_MAX ||
@@ -660,8 +706,11 @@ static unsigned util_feed_mixer(const char *source,const void *pcm,size_t frames
       for(unsigned j=0;j<RR_AUDIO_MIX_INPUT_MAX;j++) {
          unsigned mask=u->mix_masks[j];
          if(!mask || strcmp(u->mix_sources[j],source)) { continue; }
-         if(u->info.kind=='E' && strcmp(u->info.selected_source,source))
-            break; /* Never enqueue unselected sources, even temporarily. */
+         if(u->info.kind=='E' &&
+            (u->info.auto_follow ?
+               strcmp(u->info.selected_source,source)!=0 :
+               !u->mix_checked[j]))
+            break; /* Auto solos active RX; manual mode mixes checked pairs. */
          if(u->info.kind=='R' && u->info.rate_hz==16000 &&
             format->sample_rate_hz!=16000) {
             /* Do not downsample into the low bus and then resample to HQ. */
@@ -912,6 +961,17 @@ void rr_audio_utility_init(void) {
          }
       }
       if(utilities[slot-1].info.kind=='E') {
+         for(unsigned j=0;j<RR_AUDIO_MIX_INPUT_MAX;j++) {
+            utility_t *listener=&utilities[slot-1];
+            if(!listener->mix_masks[j])continue;
+            char name[32];g_snprintf(name,sizeof(name),"enabled.%u",j);
+            util_key(key,sizeof(key),slot,name);
+            char *saved=rrclient_database_setting_get(key);
+            if(saved && (saved[0]=='0'||saved[0]=='1') &&
+               saved[1]==':' && !strcmp(saved+2,listener->mix_sources[j]))
+               listener->mix_checked[j]=saved[0]=='1';
+            g_free(saved);
+         }
          util_key(key,sizeof(key),slot,"manual");
          char *manual=rrclient_database_setting_get(key);
          if(!manual) {
@@ -928,10 +988,8 @@ void rr_audio_utility_init(void) {
          bool enabled=!auto_setting || strcmp(auto_setting,"0");
          g_free(auto_setting);
          utilities[slot-1].info.auto_follow=enabled;
-         if(!enabled)
-            g_strlcpy(utilities[slot-1].info.selected_source,
-               utilities[slot-1].info.manual_source,
-               sizeof(utilities[slot-1].info.selected_source));
+         /* Manual checked inputs are tracked in mix_checked[], never by
+          * the Auto-only selected_source field. */
       }
       const char *props[]={"threshold","offset","level","ceiling","mode","adaptive","comfort","select"};
       for(unsigned i=0;i<G_N_ELEMENTS(props);i++) {
