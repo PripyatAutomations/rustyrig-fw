@@ -266,7 +266,7 @@ int main(int argc,char **argv) {
    if(server_role) {
       priority_fd=ownership_bind(argv[2],"server");
       if(priority_fd<0) {
-         fprintf(stderr,"rrsdr: server priority lease already held for %s\\n",argv[2]);
+         fprintf(stderr,"rrsdr: server priority lease already held for %s\n",argv[2]);
          return 1;
       }
    } else if(server_claiming(argv[2])) {
@@ -308,8 +308,10 @@ int main(int argc,char **argv) {
    if(listener<0 || bind(listener,(struct sockaddr *)&addr,sizeof(addr))<0) {
       perror("rrsdr bind");
       if(listener>=0) { close(listener); }
+      rrsdr_waterfall_free(w.waterfall);
       rrsdr_owner_destroy(w.owner);
-      close(usb_lock);if(priority_fd>=0)close(priority_fd);
+      close(usb_lock);
+      if(priority_fd>=0)close(priority_fd);
       return 1;
    }
    if(listen(listener,RRSDR_MAX_SLICES)<0) {
