@@ -1780,6 +1780,10 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
             if(!patch_number(f,"value",700,5000,&value) || value!=(unsigned)value)
                value=1500;
          }
+         if(!strcmp(engine,"ifkp") || !strcmp(engine,"fsq")) {
+            if(!patch_number(f,"value",400,3700,&value) || value!=(unsigned)value)
+               value=1500;
+         }
          if(!strcmp(engine,"throb")) {
             if(!patch_number(f,"value",350,5000,&value) || value!=(unsigned)value)
                value=1500;
@@ -3111,6 +3115,23 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
             !value || !*value || *end || hz<min_center || hz>5000) {
             view_notice(f,"MFSK16 >=350 Hz, 32 >=450 Hz, 64 >=700 Hz; max 5000 Hz.");return;
          }
+      } else if (!strcmp(engine,"ifkp") || !strcmp(engine,"fsq")) {
+         const bool fsq=!strcmp(engine,"fsq");
+         const char *m=fsq?(fsq_mode?fsq_mode:option):
+                             (ifkp_mode?ifkp_mode:option);
+         static const char *const ifkp_modes[]={"IFKP05","IFKP1","IFKP2"};
+         static const char *const fsq_modes[]={"FSQ15","FSQ2","FSQ3","FSQ45","FSQ6"};
+         bool allowed=false;
+         if(fsq){
+            for(unsigned i=0;i<G_N_ELEMENTS(fsq_modes);i++)
+               if(m && !strcmp(m,fsq_modes[i]))allowed=true;
+         }else{
+            for(unsigned i=0;i<G_N_ELEMENTS(ifkp_modes);i++)
+               if(m && !strcmp(m,ifkp_modes[i]))allowed=true;
+         }
+         if(!allowed || !value || !*value || *end || hz<400 || hz>3700) {
+            view_notice(f,"IFKP/FSQ: select mode and center 400..3700 Hz.");return;
+         }
       } else if (!strcmp(engine,"throb")) {
          const char *m=throb_mode?throb_mode:option;
          bool allowed=false;
@@ -3167,7 +3188,7 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
       } else if (strcmp(engine,"ft8") && strcmp(engine,"sstv") &&
                  strcmp(engine,"multimon") && strcmp(engine,"hell") &&
                  strcmp(engine,"mfsk") && strcmp(engine,"navtex") &&
-                 strcmp(engine,"amtor") && strcmp(engine,"contestia") && strcmp(engine,"domino") && strcmp(engine,"thor") && strcmp(engine,"cw") && strcmp(engine,"throb") &&
+                 strcmp(engine,"amtor") && strcmp(engine,"contestia") && strcmp(engine,"domino") && strcmp(engine,"thor") && strcmp(engine,"cw") && strcmp(engine,"throb") && strcmp(engine,"ifkp") && strcmp(engine,"fsq") &&
                  (!value || !*value || *end || hz<100 || hz>3500)) {
          view_notice(f,"Carrier or bandwidth must be 100..3500 Hz.");return;
       }
