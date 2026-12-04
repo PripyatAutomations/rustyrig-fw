@@ -181,3 +181,83 @@ static void decoder_archive_image(const char *mode,const GdkPixbuf *pix,
    g_free(path);g_free(filename);
    g_free(uuid);g_free(timestamp);g_free(directory);
 }
+
+/* All ordinary text decodes are appended to one CSV per UTC day, organized
+ * by decoder mode and YYYY-MM. Filenames and directories are never taken
+ * directly from untrusted worker text. */
+static void decoder_csv_cell(GString *row,const char *value) {
+   if(!value)value="";
+   g_string_append_c(row,'"');
+   /* Avoid formula interpretation when operators inspect logs in spreadsheet
+    * programs; preserve the original text in the separate raw_json field. */
+   if(strchr("=+-@",value[0]) && value[0])
+      g_string_append_c(row,'\'');
+   for(const char *p=value;*p;p++) {
+      if(*p=='"')g_string_append_c(row,'"');
+      if(*p=='\r' || *p=='\n')g_string_append_c(row,' ');
+      else g_string_append_c(row,*p);
+   }
+   g_string_append_c(row,'"');
+}
+static void decoder_archive_text_event(const rr_local_modem_decode_t *d,
+                                       const char *decoded_text) {
+   if(!d || !decoded_text || !*decoded_text)return;
+   char folder[32];
+   decoder_archive_token(d->engine,folder,sizeof(folder));
+   if(!*folder || !g_ascii_strcasecmp(folder,"wefax") ||
+      !g_ascii_strcasecmp(folder,"sstv") ||
+      !g_ascii_strcasecmp(folder,"hell"))return;
+   gchar *type=decode_field(d->line,"type");
+   if(type && !g_str_has_suffix(type,".decode") &&
+      !g_str_has_suffix(type,".message")) {
+      g_free(type);return;
+   }
+   GDateTime *now=g_date_time_new_now_utc();
+   if(!now){g_free(type);return;}
+   gchar *month=g_date_time_format(now,"%Y-%m");
+   gchar *day=g_date_time_format(now,"%Y-%m-%d");
+   gchar *clock=g_date_time_format(now,"%Y-%m-%dT%H:%M:%SZ");
+   g_date_time_unref(now);
+   gchar *directory=g_build_filename(g_get_home_dir(),"rrfiles",
+      "Decodes",folder,month,NULL);
+   if(g_mkdir_with_parents(directory,0700)!=0)goto done;
+   gchar *name=g_strconcat(day,".csv",NULL);
+   gchar *path=g_build_filename(directory,name,NULL);
+   g_free(name);
+   int fd=open(path,O_CREAT|O_APPEND|O_WRONLY|O_CLOEXEC|O_NOFOLLOW,0600);
+   if(fd<0) {
+      g_warning("Cannot append decode CSV %s: %s",path,g_strerror(errno));
+      g_free(path);goto done;
+   }
+   struct stat st={0};
+   gboolean empty=fstat(fd,&st)==0 && st.st_size==0;
+   GString *line=g_string_new(empty?
+      "utc,engine,mode,frequency_hz,pcm_source,event_type,text,raw_event\n":"");
+   const char *fields[]={clock,d->engine,d->mode,NULL,d->source,
+      type?type:"text.decode",decoded_text,d->line};
+   char frequency[32];
+   g_snprintf(frequency,sizeof(frequency),"%" G_GUINT64_FORMAT,d->frequency_hz);
+   fields[3]=frequency;
+   for(guint i=0;i<G_N_ELEMENTS(fields);i++) {
+      if(i)g_string_append_c(line,',');
+      decoder_csv_cell(line,fields[i]);
+   }
+   g_string_append_c(line,'\n');
+   const char *bytes=line->str;
+   gsize remaining=line->len;
+   while(remaining) {
+      ssize_t written=write(fd,bytes,remaining);
+      if(written<0 && errno==EINTR)continue;
+      if(written<=0) {
+         g_warning("Could not write decoder CSV: %s",path);
+         break;
+      }
+      bytes+=written;remaining-=(gsize)written;
+   }
+   g_string_free(line,TRUE);
+   close(fd);
+   g_free(path);
+done:
+   g_free(directory);
+   g_free(clock);g_free(month);g_free(day);g_free(type);
+}
