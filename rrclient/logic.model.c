@@ -373,9 +373,11 @@ void rr_logic_save(void) {
    g_key_file_unref(k);
 }
 gboolean rr_logic_connect(const char *src,const char *dst,unsigned pin,gboolean save) {
-   gate_view_t *target=rr_logic_find(dst),*source=rr_logic_find(src);
+   char parent_id[RR_CONTROL_NAME_LEN];
+   logic_pin_parent(src,parent_id);
+   gate_view_t *target=rr_logic_find(dst),*source=rr_logic_find(parent_id);
    if (!rr_logic_model || !src || !target ||
-       (logic_pages && !rr_pages_wire_allowed(logic_pages,src,dst)) ||
+       (logic_pages && !rr_pages_wire_allowed(logic_pages,parent_id,dst)) ||
        target->constant ||
        target->note || (source && source->sign) ||
        rr_logic_wire_count>=MAX_UI_WIRES) { return FALSE; }
@@ -440,6 +442,8 @@ static void restore_model(const gchar *saved) {
          b->timer=timer;
          if(timer) {
             b->timer_mode=(guint)g_key_file_get_integer(k,group,"timer_mode",NULL);
+            if(b->timer_mode>=4 && b->timer_mode<=6)
+               logic_solar_sources(name,true);
             if(b->timer_mode>=4 && b->timer_mode<=6)
                logic_solar_sources(name,true);
             b->timer_solar_dawn=g_key_file_get_boolean(k,group,"timer_solar_dawn",NULL);
@@ -625,15 +629,22 @@ void rr_logic_reset_sources(void) {
 gboolean rr_logic_remove(const char *id) {
    gate_view_t *b=rr_logic_find(id);
    if (!b) return FALSE;
-   if(b->timer) { logic_timer_cancel_sources(b); }
+   if(b->timer) {
+      logic_timer_cancel_sources(b);
+      if(b->timer_mode>=4 && b->timer_mode<=6)
+         logic_solar_sources(id,false);
+   }
    if (!b->sign && !(b->constant ? rr_control_graph_source_remove(rr_logic_model,id) :
                        rr_control_graph_gate_remove(rr_logic_model,id)))
       return FALSE;
-   for (unsigned i=0;i<rr_logic_wire_count;)
-      if (!strcmp(rr_logic_wires[i].from,id) || !strcmp(rr_logic_wires[i].to,id)) {
+   for (unsigned i=0;i<rr_logic_wire_count;) {
+      char source_parent[RR_CONTROL_NAME_LEN];
+      logic_pin_parent(rr_logic_wires[i].from,source_parent);
+      if (!strcmp(source_parent,id) || !strcmp(rr_logic_wires[i].to,id)) {
          memmove(&rr_logic_wires[i],&rr_logic_wires[i+1],(rr_logic_wire_count-i-1)*sizeof(rr_logic_wires[0]));
          rr_logic_wire_count--;
       } else i++;
+   }
    unsigned i=(unsigned)(b-rr_logic_blocks);
    memmove(&rr_logic_blocks[i],&rr_logic_blocks[i+1],(rr_logic_block_count-i-1)*sizeof(rr_logic_blocks[0]));
    rr_logic_block_count--;
@@ -772,7 +783,9 @@ gboolean rr_logic_page_at(size_t index,rr_page_info_t *out) {
 }
 uint32_t rr_logic_page_of(const char *node) {
    rr_logic_model_init();
-   return rr_pages_node(logic_pages,node);
+   char parent[RR_CONTROL_NAME_LEN];
+   logic_pin_parent(node,parent);
+   return rr_pages_node(logic_pages,parent);
 }
 gboolean rr_logic_page_add(const char *name,const char *description,uint32_t *id) {
    rr_logic_model_init();
