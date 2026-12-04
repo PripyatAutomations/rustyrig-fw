@@ -88,6 +88,23 @@ int main(int argc,char **argv) {
    const rr_channel_preset_t *wwv=find("BEACON",0);
    assert(wwv && wwv->frequency_hz==2500000 && wwv->bandwidth_hz==12000);
    assert(!strcmp(wwv->mode,"AM"));
+   /* Twelve official OZ7IGY beacons. freq is the USB dial, 800 Hz
+    * below the nominal carrier, and notes retain the exact RF beacon.
+    * These memories are receive-only even when a radio supports TX. */
+   static const uint64_t oz_dial_hz[]={
+      28270200ULL,40070200ULL,50470200ULL,70070200ULL,
+      144470200ULL,432470200ULL,1296929200ULL,2400929200ULL,
+      3400929200ULL,5760929200ULL,10368929200ULL,24048929200ULL
+   };
+   for(unsigned n=0;n<G_N_ELEMENTS(oz_dial_hz);n++) {
+      const rr_channel_preset_t *beacon=find("OZ7IGY",n);
+      assert(beacon && beacon->frequency_hz==oz_dial_hz[n]);
+      assert(!strcmp(beacon->mode,"USB") && beacon->tx_power==0);
+      assert(beacon->bandwidth_hz==2400);
+      assert(strstr(beacon->notes,"800 Hz lower"));
+      assert(strstr(beacon->notes,"JO55WM54"));
+   }
+   assert(!find("OZ7IGY",12));
    const rr_channel_preset_t *wasteland=find("WASTELAND",0);
    assert(wasteland && wasteland->tx_power==1000);
    size_t original_count=library_count;
