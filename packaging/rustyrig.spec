@@ -84,6 +84,7 @@ install -Dpm0755 modems/rrmodem-mfsk %{buildroot}%{_prefix}/libexec/rustyrig/mod
 install -Dpm0755 modems/rrmodem-navtex %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-navtex
 install -Dpm0755 modems/rrmodem-contestia %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-contestia
 install -Dpm0755 modems/rrmodem-domino %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-domino
+install -Dpm0755 modems/rrmodem-thor %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-thor
 install -Dpm0755 bin/rrbridge %{buildroot}%{_bindir}/rrbridge
 install -Dpm0755 bin/rrbridge-kiwi.so %{buildroot}/usr/lib/rustyrig/modules/rrbridge/rrbridge-kiwi.so
 install -Dpm0755 bin/rrbridge-openwebrx.so %{buildroot}/usr/lib/rustyrig/modules/rrbridge/rrbridge-openwebrx.so
