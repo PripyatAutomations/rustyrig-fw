@@ -4,6 +4,7 @@
 /* Compact local/UTC status clock, owned entirely by the GTK thread. */
 #include <gtk/gtk.h>
 #include <time.h>
+#include <rrclient/local.modem.h>
 #include "gtk.clock.h"
 
 static GtkWidget *status_clock;
@@ -15,7 +16,9 @@ static gboolean clock_tick(gpointer unused) {
    if (!status_clock) {
       return G_SOURCE_REMOVE;
    }
-   time_t t = time(NULL);
+   int offset_ms=rr_local_modem_time_offset_ms();
+   time_t system_t=time(NULL);
+   time_t t=(time_t)(rr_local_modem_corrected_time_us()/1000000);
    struct tm local_tm = {
       0
    }, utc_tm = {
@@ -26,7 +29,16 @@ static gboolean clock_tick(gpointer unused) {
    char local[16], utc[16];
    strftime(local, sizeof(local), "%H:%M:%S", &local_tm);
    strftime(utc, sizeof(utc), "%H:%M:%S", &utc_tm);
-   char *markup = g_markup_printf_escaped("<span foreground='#C88A39'><b>LOCAL</b> %s\n<b>UTC  </b> %s</span>", local, utc);
+   char *markup;
+   if(offset_ms)
+      markup=g_markup_printf_escaped(
+         "<span foreground='#C88A39'><b>LOCAL*</b> %s\n"
+         "<b>UTC*  </b> %s <small>(%+d ms)</small></span>",
+         local,utc,offset_ms);
+   else markup=g_markup_printf_escaped(
+         "<span foreground='#C88A39'><b>LOCAL</b> %s\n<b>UTC  </b> %s</span>",
+         local,utc);
+   (void)system_t;
    gtk_label_set_markup(GTK_LABEL(status_clock), markup);
    g_free(markup);
 
@@ -54,7 +66,7 @@ GtkWidget *gtk_clock_status_new(void) {
    status_clock = gtk_label_new(NULL);
    gtk_label_set_single_line_mode(GTK_LABEL(status_clock), FALSE);
    gtk_label_set_xalign(GTK_LABEL(status_clock), 0.5);
-   gtk_widget_set_tooltip_text(status_clock, "Local time and UTC (24-hour)");
+   gtk_widget_set_tooltip_text(status_clock, "Local and UTC display use the configured client time offset; * marks corrected values. OS clock unchanged.");
    GtkStyleContext *style = gtk_widget_get_style_context(status_clock);
    GtkCssProvider *css = gtk_css_provider_new();
    gtk_css_provider_load_from_data(css, "label.rr-status-clock { font-family: monospace; font-size: 0.85em; "
