@@ -20,33 +20,12 @@ static rrs_value_t *fixture(rrs_vm_t *vm,int argc,
     const fixture_callback_t *cb=userdata;
     listener_fixture_t *f=cb->state;
     const char *fn=cb->fn;
-    if(!strcmp(fn,"setting.get")) {
-        assert(argc==1 && !strcmp(rrs_value_string(args[0]),"listener-routing.slot"));
-        return f->slot[0]?rrs_string(f->slot):rrs_null();
-    }
-    if(!strcmp(fn,"setting.set")) {
-        assert(argc==2 && !strcmp(rrs_value_string(args[0]),"listener-routing.slot"));
-        if(rrs_value_type(args[1])==RRS_INT)
-            snprintf(f->slot,sizeof(f->slot),"%lld",(long long)rrs_value_int(args[1]));
-        else
-            snprintf(f->slot,sizeof(f->slot),"%s",rrs_value_string(args[1]));
-        return rrs_boolean(true);
-    }
-    if(!strcmp(fn,"routing.utility.state")) {
-        assert(argc==1);
-        const char *id=rrs_value_string(args[0]);
-        if(!f->present || strcmp(id,"proc.utility.16"))return rrs_null();
-        rrs_value_t *row=rrs_dictionary(),*kind=rrs_string("E");
-        rrs_dict_put(row,"kind",kind);rrs_value_free(kind);
-        return row;
-    }
-    if(!strcmp(fn,"routing.utility.create")) {
-        assert(argc==3);
-        assert(!strcmp(rrs_value_string(args[0]),"listener"));
-        assert(rrs_value_int(args[1])==16);
-        assert(rrs_value_int(args[2])==16000);
-        assert(!f->present);
-        f->present=true;f->creates++;
+    if(!strcmp(fn,"routing.utility.listener")) {
+        assert(argc==0);
+        if(!f->present) {
+            f->present=true;f->creates++;
+            snprintf(f->slot,sizeof(f->slot),"16");
+        }
         return rrs_string("proc.utility.16");
     }
     if(!strcmp(fn,"routing.utility.open")) {
@@ -59,7 +38,6 @@ static rrs_value_t *fixture(rrs_vm_t *vm,int argc,
         if(rrs_value_bool(args[2]))f->autos++;else f->manuals++;
         return rrs_boolean(true);
     }
-    if(!strcmp(fn,"log.warn"))return rrs_null();
     assert(!"Unexpected RustyScript host invocation");
     return rrs_null();
 }
@@ -85,9 +63,7 @@ int main(void) {
     assert(vm && rrs_vm_load(vm,source));
     free(source);
     const char *host[]={
-        "setting.get","setting.set","routing.utility.state",
-        "routing.utility.create","routing.utility.open","routing.utility.set",
-        "log.warn"
+        "routing.utility.listener","routing.utility.open","routing.utility.set"
     };
     fixture_callback_t callbacks[sizeof(host)/sizeof(*host)];
     for(size_t i=0;i<sizeof(host)/sizeof(*host);i++) {
