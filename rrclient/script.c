@@ -1570,14 +1570,30 @@ static rrs_value_t *native_routing_logic(rrs_vm_t *vm,int argc,
       }
       bool output=false,input=false;
       unsigned src_index=0,dst_index=0;
-      if (!rr_control_graph_port_index(rrs_value_string(args[1]),&output,&src_index) ||
-          !output || src_index ||
-          !rr_control_graph_port_index(rrs_value_string(args[3]),&input,&dst_index) ||
-          input) {
+      const char *out_name=rrs_value_string(args[1]);
+      const char *from=rrs_value_string(args[0]),*to=rrs_value_string(args[2]);
+      char source_pin[RR_CONTROL_NAME_LEN];
+      const gate_view_t *source=rr_logic_find(from);
+      gboolean solar=source && source->timer && source->timer_mode>=4;
+      gboolean normal=rr_control_graph_port_index(out_name,&output,&src_index) &&
+         output && src_index==0;
+      if(solar && (!strcmp(out_name,"out") || !strcmp(out_name,"OUT")))
+         normal=TRUE;
+      if(solar && (!strcmp(out_name,"dusk") || !strcmp(out_name,"DUSK") ||
+                   !strcmp(out_name,"dawn") || !strcmp(out_name,"DAWN"))) {
+         const char *suffix=g_ascii_tolower(out_name[0])=='d' &&
+            g_ascii_tolower(out_name[1])=='u'?"dusk":"dawn";
+         g_snprintf(source_pin,sizeof(source_pin),"%s.%s",from,suffix);
+         if(strlen(source_pin)>=sizeof(source_pin)-1)return rrs_boolean(false);
+         from=source_pin;
+         normal=TRUE;
+      }
+      if(!normal ||
+         !rr_control_graph_port_index(rrs_value_string(args[3]),&input,&dst_index) ||
+         input) {
          rrs_vm_raise(vm,"Invalid routing pin names or directions");
          return NULL;
       }
-      const char *from=rrs_value_string(args[0]),*to=rrs_value_string(args[2]);
       if (op==10) { return rrs_boolean(rr_logic_connect(from,to,dst_index,TRUE)); }
       for (unsigned i=0;i<rr_logic_wire_count;i++) {
          if (!strcmp(rr_logic_wires[i].from,from) &&
