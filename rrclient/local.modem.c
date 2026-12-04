@@ -1329,7 +1329,25 @@ static void request_received(const rr_event_message_t *message, void *unused) {
    }
    const rr_local_modem_request_t *req = message->payload;
 
-   if (req->action == RR_LOCAL_MODEM_START) {
+   if (req->action == RR_LOCAL_MODEM_SET_TIME_OFFSET) {
+      if(req->time_offset_ms < -30000 || req->time_offset_ms > 30000) {
+         g_strlcpy(last_status,
+            "Digimode time offset must be -30000..30000 milliseconds",
+            sizeof(last_status));
+      } else {
+         digimode_offset_ms=req->time_offset_ms;
+         char value[24];
+         g_snprintf(value,sizeof(value),"%d",digimode_offset_ms);
+         rrclient_database_setting_set("digimode.time-offset-ms",value);
+         g_mutex_lock(&decoder_lock);
+         for(unsigned i=0;i<RR_LOCAL_MODEM_MAX;i++)
+            apply_ft8_offset(&decoders[i]);
+         g_mutex_unlock(&decoder_lock);
+         g_snprintf(last_status,sizeof(last_status),
+            "FT8 UTC scheduling offset set to %+d ms (OS clock unchanged)",
+            digimode_offset_ms);
+      }
+   } else if (req->action == RR_LOCAL_MODEM_START) {
       start_one(req);
    } else if (req->action == RR_LOCAL_MODEM_SEND_TEXT) {
       if (req->slot < 1 || req->slot > RR_LOCAL_MODEM_MAX || !memchr(req->text, 0, sizeof(req->text)) || !req->text[0]) {
