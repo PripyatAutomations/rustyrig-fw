@@ -1844,7 +1844,8 @@ static void server_audio_view_build(server_audio_view_t *v) {
          g_ptr_array_index(audio_rigs,rig_index):NULL;
       /* The SDR's source identity belongs to the receiver, not the rig
        * whose legacy audio host currently carries its PCM. */
-      v->ids[n]=modem->is_sdr?
+      const gboolean script_source=g_str_has_prefix(modem->name,"rrs.");
+      v->ids[n]=modem->is_sdr || script_source?
          g_strdup(modem->name):
          g_strdup_printf("%s.modem.%s",
             owner?owner->alias:"unknown",modem->name);
@@ -1856,7 +1857,12 @@ static void server_audio_view_build(server_audio_view_t *v) {
                                        "APRS9600 48 kHz HQ"):"16 kHz PCM",
          modem->pcm_output?"output available":"no output",
          modem->id);
-      if(modem->is_sdr) {
+      if(script_source) {
+         pins[0]=(rr_gtk_graph_port_t){
+            .name="PCM_OUT",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+            .output=TRUE,.x=145.6,.y=56.
+         };
+      } else if(modem->is_sdr) {
          pins[0]=(rr_gtk_graph_port_t){
             .name="PCM_OUT",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
             .output=TRUE,.x=145.6,.y=56.
@@ -1900,12 +1906,15 @@ static void server_audio_view_build(server_audio_view_t *v) {
       *node=(rr_gtk_graph_node_t){
          .x=x,.y=y,.title=v->ids[n],
          .selected=audio_selected_nodes[n],
-         .subtitle=modem->is_sdr?"Remote RTL-SDR RX":"Modem worker",
+         .subtitle=script_source?"RustyScript PCM output":
+            modem->is_sdr?"Remote RTL-SDR RX":"Modem worker",
          .detail=v->details[n],.shape=RR_GTK_GRAPH_SHAPE_RECT,
-         .io=modem->is_sdr?RR_GTK_GRAPH_IO_SOURCE:RR_GTK_GRAPH_IO_BOTH,
-         .fwdsp=!modem->is_sdr,
+         .io=script_source || modem->is_sdr?
+            RR_GTK_GRAPH_IO_SOURCE:RR_GTK_GRAPH_IO_BOTH,
+         .fwdsp=!modem->is_sdr && !script_source,
          .hidden=!known,.stale=!modem->online,
-          .ports=pins,.port_count=modem->is_sdr?3u:modem->modem_aprs?4u:2u
+         .ports=pins,.port_count=script_source?1u:
+            modem->is_sdr?3u:modem->modem_aprs?4u:2u
       };
       if(!known || (!modem->online && !modem->is_sdr)) { continue; }
       /* The per-slice network path has no connection to a rig's RX or TX
@@ -1943,7 +1952,19 @@ static void server_audio_view_build(server_audio_view_t *v) {
       bool modem_network=false,modem_playback=false;
       rr_audio_route_document_modem_state(audio_document,rig->id,
          modem->name,&modem_network,&modem_playback);
-      if(!modem->is_sdr && state.modem_input_enabled &&
+      if(script_source) {
+         modem_network=modem_playback=false;
+         for(unsigned j=0;j<audio_document->modem_count;j++) {
+            const rr_audio_route_modem_t *m=&audio_document->modems[j];
+            if(!strcmp(m->name,modem->name) &&
+               !strcmp(m->rig_uuid,rig->id) && !m->inherit_routing) {
+               modem_network=m->network;
+               modem_playback=m->playback;
+               break;
+            }
+         }
+      }
+      if(!script_source && !modem->is_sdr && state.modem_input_enabled &&
          (!modem->modem_hq_rate ||
           (!pins[2].disabled &&
            rr_audio_route_document_modem_hq_input(
