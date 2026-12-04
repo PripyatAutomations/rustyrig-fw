@@ -2,7 +2,8 @@
 /* Receive-only RTTY/ITA2 Baudot decoder. FD4: mono S16LE 16/44.1/48k PCM.
  * FD1: newline-delimited JSON decode records. No TX, PTT, or rig access.
  * Default: 45.45 baud, 170 Hz shift, 2125 Hz mark, 2295 Hz space.
- * Usage: rrmodem-rtty [45|50|75|100][-425|-850][R] [mark Hz] [PCM rate]
+ * Usage: rrmodem-rtty [45|50|75|100][-425|-850][R][A] [mark Hz] [PCM rate]
+ * Suffix A: bounded initial carrier acquisition (+/-75 Hz), RX-only.
  */
 #define _POSIX_C_SOURCE 200809L
 #include <errno.h>
@@ -37,7 +38,8 @@ typedef enum { SEARCH_START, CHECK_START, DATA_BITS, CHECK_STOP } phase_t;
 typedef struct {
    unsigned sample_rate, mark_hz, shift_hz;
    double baud, samples_per_bit, alpha;
-   bool reverse, figures_mode;
+   bool reverse, figures_mode, auto_tune;
+   int afc_hz;
    double mix[2][4]; /* I, Q, cos(phase), sin(phase) */
    double oscillator[2][2]; /* cos(dphase), sin(dphase) */
    double level[2];
@@ -52,7 +54,7 @@ typedef struct {
    uint64_t last_char_sample;
 } rtty_t;
 
-static bool parse_mode(const char *s,double *baud,unsigned *shift,bool *reverse) {
+static bool parse_mode(const char *s,double *baud,unsigned *shift,bool *reverse,bool *auto_tune) {
    if(!s)return false;
    unsigned n=0;
    if(!strncmp(s,"45",2)) {*baud=45.45454545454545;n=2;}
@@ -65,6 +67,8 @@ static bool parse_mode(const char *s,double *baud,unsigned *shift,bool *reverse)
    else if(!strncmp(s+n,"-850",4)) {*shift=850;n+=4;}
    *reverse=s[n]=='R';
    if(*reverse)n++;
+   *auto_tune=s[n]=='A';
+   if(*auto_tune)n++;
    return s[n]=='\0';
 }
 static bool rate_arg(const char *s,unsigned *rate) {
@@ -86,7 +90,8 @@ static bool mark_arg(const char *s,unsigned shift,unsigned *mark) {
 static bool configure(rtty_t *r,int argc,char **argv) {
    if(argc<1 || argc>4)return false;
    const char *mode=argc>=2?argv[1]:"45";
-   if(!parse_mode(mode,&r->baud,&r->shift_hz,&r->reverse))return false;
+   if(!parse_mode(mode,&r->baud,&r->shift_hz,&r->reverse,
+                  &r->auto_tune))return false;
    r->mark_hz=2125;
    r->sample_rate=16000;
    if(argc>=3 && !mark_arg(argv[2],r->shift_hz,&r->mark_hz))return false;
@@ -107,6 +112,63 @@ static bool configure(rtty_t *r,int argc,char **argv) {
    }
    return true;
 }
+/* One-time receive frequency acquisition. The first 0.5 second of
+ * the stream is buffered and replayed; timekeeping/framing still sees all
+ * samples. Coherent energy is measured independently for the nominal MARK
+ * and SPACE carriers over a bounded +/-75 Hz search, with a Hann window.
+ * The two-tone sum tolerates acquisition in the middle of an ITA2 frame,
+ * rather than assuming the stream begins on an idle MARK.
+ *
+ * This intentionally does not reconfigure a running decoder from arbitrary
+ * noise. It is a one-time acquisition, not continuous drift tracking/AFC.
+ */
+#define ACQUIRE_MAX 24000
+static void tune_oscillators(rtty_t *r,int correction) {
+   r->afc_hz=correction;
+   for(unsigned k=0;k<2;k++) {
+      double hz=(double)r->mark_hz+k*r->shift_hz+correction;
+      double step=2.*PI*hz/r->sample_rate;
+      r->oscillator[k][0]=cos(step);
+      r->oscillator[k][1]=sin(step);
+      r->mix[k][0]=r->mix[k][1]=0.;
+      r->mix[k][2]=1.;r->mix[k][3]=0.;
+   }
+}
+static double coherent_power(const int16_t *pcm,size_t count,
+                             unsigned rate,double hz) {
+   double step=2.*PI*hz/rate,c=1.,si=0.,dc=cos(step),ds=sin(step);
+   double re=0.,im=0.;
+   for(size_t i=0;i<count;i++) {
+      double window=0.5-0.5*cos(2.*PI*i/(count-1));
+      double sample=window*pcm[i]/32768.;
+      re+=sample*c;im+=sample*si;
+      double next_c=c*dc-si*ds;
+      si=si*dc+c*ds;c=next_c;
+      if((i&1023u)==1023u) {
+         double norm=hypot(c,si);
+         if(norm>0) {c/=norm;si/=norm;}
+      }
+   }
+   return re*re+im*im;
+}
+static int acquire_correction(rtty_t *r,const int16_t *pcm,size_t n) {
+   if(n<r->sample_rate/5)return 0;
+   double rms=0.;
+   for(size_t i=0;i<n;i++)rms+=(double)pcm[i]*pcm[i];
+   if(rms/n<100.*100.)return 0; /* reject silent/noise-only streams */
+   double best=-1.;
+   int result=0;
+   for(int offset=-75;offset<=75;offset+=5) {
+      double low=(double)r->mark_hz+offset;
+      double high=low+r->shift_hz;
+      if(low<200 || high>=r->sample_rate/2.-200)continue;
+      double score=coherent_power(pcm,n,r->sample_rate,low)+
+                   coherent_power(pcm,n,r->sample_rate,high);
+      if(score>best) {best=score;result=offset;}
+   }
+   return result;
+}
+
 static void emit_text(rtty_t *r) {
    if(!r->text_len)return;
    char escaped[OUT_TEXT*2+4];size_t j=0;
@@ -204,7 +266,7 @@ static void process_sample(rtty_t *r,int16_t pcm) {
 int main(int argc,char **argv) {
    rtty_t r={0};
    if(!configure(&r,argc,argv)) {
-      fprintf(stderr,"Usage: rrmodem-rtty [45|50|75|100][-425|-850][R] [mark_hz] [16000|44100|48000] (RX only)\n");
+      fprintf(stderr,"Usage: rrmodem-rtty [45|50|75|100][-425|-850][R][A] [mark_hz] [16000|44100|48000] (RX only)\n");
       return 2;
    }
    signal(SIGTERM,on_signal);signal(SIGINT,on_signal);
@@ -213,6 +275,10 @@ int main(int argc,char **argv) {
    if(flags>=0)(void)fcntl(STDOUT_FILENO,F_SETFL,flags|O_NONBLOCK);
    uint8_t input[4096],low=0;
    bool odd=false;
+   int16_t acquisition[ACQUIRE_MAX];
+   size_t buffered=0;
+   size_t target=r.auto_tune?r.sample_rate/2u:0;
+   if(target>ACQUIRE_MAX)target=ACQUIRE_MAX;
    while(running) {
       struct pollfd pfd={.fd=4,.events=POLLIN};
       int ready=poll(&pfd,1,100);
@@ -226,10 +292,23 @@ int main(int argc,char **argv) {
             if(!odd) {low=input[i];odd=true;continue;}
             int16_t sample=(int16_t)((uint16_t)low|((uint16_t)input[i]<<8));
             odd=false;
-            process_sample(&r,sample);
+            if(buffered<target) {
+               acquisition[buffered++]=sample;
+               if(buffered==target) {
+                  tune_oscillators(&r,acquire_correction(&r,acquisition,buffered));
+                  for(size_t j=0;j<buffered;j++)
+                     process_sample(&r,acquisition[j]);
+               }
+            } else
+               process_sample(&r,sample);
          }
       }
       if((pfd.revents&(POLLHUP|POLLERR|POLLNVAL)) && !(pfd.revents&POLLIN))break;
+   }
+   if(buffered<target) {
+      tune_oscillators(&r,acquire_correction(&r,acquisition,buffered));
+      for(size_t j=0;j<buffered;j++)
+         process_sample(&r,acquisition[j]);
    }
    emit_text(&r);
    return 0;
