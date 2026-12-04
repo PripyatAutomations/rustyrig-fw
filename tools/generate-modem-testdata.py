@@ -278,18 +278,18 @@ def dominoex16(path):
     w.close()
 
 
-def navtex(path):
+def navtex(path, message="ZCZC AB01\nTEST NAVTEX MESSAGE\nNNNN"):
     """Independent NAVTEX SITOR-B with CCIR 476 and 5-slot FEC diversity."""
     letters = {
-        "Z": 0x63, "C": 0x1d, " ": 0x5c, "A": 0x47,
+        "Z": 0x63, "C": 0x1d, "Q": 0x2e, " ": 0x5c, "A": 0x47,
         "B": 0x72, "T": 0x74, "E": 0x56, "S": 0x4b,
         "N": 0x59, "V": 0x3c, "X": 0x3a, "M": 0x39,
         "G": 0x35, "\n": 0x6c
     }
-    figures = {"0": 0x2d, "1": 0x2e}
+    figures = {"0": 0x2d, "1": 0x2e, "5": 0x74, "9": 0x71}
     words = [0x5a]  # LTRS
     shift = False
-    for char in "ZCZC AB01\nTEST NAVTEX MESSAGE\nNNNN":
+    for char in message:
         if char in figures:
             if not shift:
                 words.append(0x36)
@@ -327,6 +327,7 @@ def main():
     mfsk16(output / "mfsk32-cq-test-599.wav", baud=31.25)
     mfsk16(output / "mfsk64-cq-test-599.wav", baud=62.5)
     navtex(output / "navtex-sitor-b-ab01.wav")
+    navtex(output / "amtor-b-cq-test-599.wav", message="CQ TEST 599\n")
     dominoex16(output / "dominoex16-cq-test.wav")
     for item in sorted(output.glob("*.wav")):
         with wave.open(str(item), "rb") as f:
