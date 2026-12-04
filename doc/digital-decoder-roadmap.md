@@ -1,0 +1,115 @@
+# Digital-mode decoder expansion and patchbay integration
+
+Status: design / implementation backlog (2026-12-03). This is **not** a claim that proposed modes are implemented.
+
+See also [modem workers](../modems/README.md), [DSP worker contract](dsp-workers.md), [modem event protocol](modem-events.md), [recording playback](client-recordings.md), and [offline map](offline-map.md).
+
+![Decoder architecture](digital-decoder-architecture.svg)
+
+## Policy and goals
+
+- Make remote public SDRs, cluster slices, local SDRs, physical rigs and recording.playback equally useful for **receive** exploration; neither a local rrserver nor a physical radio is required.
+- **Never support TX for proprietary modes**, including VARA or any other proprietary waveform/transport. Proprietary RX compatibility can only be evaluated later for legal, technical, and licensing feasibility. Do not add TX controls/PTT connections for such decoders.
+- For open modes, TX remains an independently gated capability requiring genuine compatible hardware, explicit permissions, authorized rig/VFO/PTT connections, and RF testing. Never equate “upstream has an encoder” with “RustyRig TX ready”.
+- Decode third-party/potentially private messages with appropriate access controls: default local-only presentation for paging/private payloads; do not indiscriminately forward or log private message bodies to a cluster.
+- Prefer packaged system binaries with optional user-installed paths, while never allowing untrusted remote messages to supply executable paths.
+- Build around the existing C/worker architecture; do not create parallel incompatible modem managers.
+
+## Current implementation inventory (checked against main)
+
+| Existing worker | RX | TX | Observations / next steps |
+|---|---|---|---|
+| `rrmodem-psk` | yes | experimental client-local | Uses libpsk; live keyboard, DATAHEX/START/END; expand BPSK/QPSK variants only if upstream supports them; validate waveform/PTT |
+| `rrmodem-olivia` | yes | experimental client-local | lib olivia-modem; add presets and robust decode testing |
+| `rrmodem-ft8` | yes | no | ft8_lib worker, 16 kHz input; timing/resampling/real-RF tests first |
+| `rrmodem-aprs` | yes | no | Dire Wolf 300/1200; server native-HQ 9600, client 9600 missing native-rate source; KISS/AX.25 path already exists |
+| `rrmodem-wefax` | yes | no | 96-pixel bounded line packets, shared image viewer; improve APT phasing/skew and live testing |
+| `rrmodem-sstv` | experimental | no | Martin M1 VIS, progressive 64-row prefix decoding, shared viewer; live RF and redistribution license need verification |
+
+Client core supports eight local decoder slots and currently explicitly enumerates those six engine names. Remote subscribed events and `modem.decode` already exist; map markers are keyed by band and mode. `ttyMODEM` is a virtual serial/application interface, **not an audio pin**. The existing worker ABI uses fd0 application input, fd1 decoded output, fd2 diagnostics, fd3 control, fd4 RX PCM, fd5 TX PCM. Do not confuse an existing descriptor with a fully implemented server-side PTT lease (see dsp-workers.md).
+
+Known integration constraints: `rrclient/local.modem.c` uses a hard-coded engine-to-executable lookup; server exports similarly classify worker processes by command name, and UI engine choices are enumerated. Add an extensible mode/worker descriptor registry rather than another long chain of string comparisons. Existing `rrmodem-aprs` already embeds an external-process adapter pattern worth reusing.
+
+## Mode-family backlog (do not duplicate existing workers)
+
+| Priority | Family | Additions | Candidate reuse | Input / TX |
+|---|---|---|---|---|
+| P0 | Signaling | DTMF, EAS/SAME, ZVEI, CCIR/EEA/EIA, POCSAG, FLEX, GSC, CLIPFSK, FMSFSK, UFSK1200 | multimon-ng | Demodulated PCM / RX |
+| P0 | Packet | FX.25, IL2P, advanced AX.25 framing, KISS tools | extend existing Dire Wolf wrapper | PCM or native-rate HQ / RX first |
+| P1 | HF keyboard | CW, RTTY, PSK extensions, Olivia presets, Contestia, MFSK, DominoEX, THOR, MT63, Hell, Throb | fldigi DSP or independent worker APIs; check licensing | Narrow audio / open TX eventually |
+| P1 | Timed weak signal | FT4, WSPR, FST4/FST4W, JT65/JT9/JT4, Q65, MSK144 | WSJT-X / ft8_lib where possible | Timestamped audio / RX first |
+| P2 | Digital voice | FreeDV, M17, DMR, P25, D-STAR, YSF, NXDN, dPMR, TETRA | codec2/FreeDV, DSD-family | PCM or IQ/discriminator; RX first |
+| P2 | Aviation / maritime | AIS, ADS-B, UAT, ACARS, VDL2, HFDL, NAVTEX/SITOR-B | AIS-catcher, readsb, dumpvdl2, xng | often wideband IQ / RX |
+| P3 | Satellite / telemetry | weather imagery, radiosondes, amateur telemetry, rtl_433 sensor families | SatDump, rtl_433 | IQ or specialty audio / RX |
+| Research | Other | ARDOP, JS8, open Winlink-compatible paths; receive-only proprietary recognition | independent legal/technical review | Never proprietary TX |
+
+No assumption that all candidate projects provide stable libraries, acceptable licenses, or turnkey mode coverage. Validate each before shipping. Do not claim CTCSS/DCS is supplied by multimon-ng; it needs a separate block/decoder.
+
+## multimon-ng implementation plan (first new integration)
+
+**Objective:** Add `rrmodem-multimon` as a **single RX-only worker implementation** whose selected demodulator(s) appear as convenient independent patchbay blocks, e.g. `modemN.multimon.pocsag1200`, `modemN.multimon.dtmf`. Use user-friendly labels in the UI. One block can select a single demod or a named group (e.g. POCSAG 512/1200/2400); multiple blocks on the same source should share one upstream PCM tap and, where feasible, one multimon-ng process running multiple `-a` decoders, with results tagged by the originating demod.
+
+**Confirmed upstream names:** `POCSAG512`, `POCSAG1200`, `POCSAG2400`, `FLEX`, `FLEX_NEXT`, `GSC`, `EAS`, `UFSK1200`, `CLIPFSK`, `FMSFSK`, `AFSK1200`, `AFSK2400`, `AFSK2400_2`, `AFSK2400_3`, `HAPN4800`, `FSK9600`, `DTMF`, `ZVEI1`, `ZVEI2`, `ZVEI3`, `DZVEI`, `PZVEI`, `EEA`, `EIA`, `CCIR`, `MORSE_CW`, `DUMPCSV`, `X10`. Not every installed version contains every name: interrogate the installed executable and only advertise verified capabilities. Avoid presenting test/visualization modes like `SCOPE` as useful message decoders.
+
+### Block contract
+
+- **Inputs:** `audio.in` S16LE mono, with declared actual sample rate; optional `source.metadata` inherited from upstream. `FSK9600` must be checked against the true native-rate source; never fake it via upsampling 16 kHz.
+- **Outputs:** `decode.events` (bounded structured records), optional `packet.out` for validated frame-producing demods, `status` / `health`; no `audio.tx`, `ptt` or rig-control outputs.
+- **Parameters:** mode/multiselect, polarity (where relevant), filters, sensitivity, charset, log privacy, capture metadata and source/decoder identity. Use discovery-driven widgets and safe settings validation.
+- **Process:** `rrmodem-multimon` consumes fd4 PCM; converts to **the exact input sample rate supported by installed multimon-ng**, commonly 22,050 Hz, using the shared band-limited resampler rather than integer duplication or a box filter. Spawn multimon-ng directly with a fixed argv array (no shell), raw stdin and captured stdout/stderr; keep fd0 for app commands and fd3 for supervision as with the existing ABI. Do not open a sound device.
+- **Events:** parse and classify upstream stdout *without assuming output lines are fixed or stable across versions*. Preserve a sanitized bounded raw record and mode plus UTC capture timestamp, RF frequency, audio offset, source, decoder ID, payload type, confidence if measured (never invent SNR). Do not infer a callsign or position from arbitrary pager text.
+- **Sharing:** multiple demods on one audio source may share a single resampler/multimon process; only merge where sample format, actual source, timestamp domain, configuration and privacy policy match. Dynamic reconfiguration may require a short safe restart; preserve independent visual block and event identities.
+- **Security:** constrained executable paths, argv whitelist, bounded buffers, nonblocking queues, output rate limits, controlled restarts and explicit drop counters. Do not leak captured pager/private payloads into cluster/global decode feeds by default.
+- **Lifecycle:** graph add/remove/edit, reload/restore, server and local client parity; source loss/reconnect must reset decoder state without wedging the graph or leaving a false “Connected”.
+- **Avoid duplicate APRS:** use existing `rrmodem-aprs`/Dire Wolf for APRS and packet framing; `AFSK1200` in multimon is useful for generic signaling/testing, not a replacement for the current AX.25 pipeline.
+
+### Patchbay interaction and diagram
+
+```mermaid
+flowchart TD
+  A["Receiver: online SDR / cluster slice / real rig / recording"] --> B["Patchbay source PCM / IQ with timestamps"]
+  B --> C["Shared PCM fanout and format negotiation"]
+  C --> D["Multimon adapter; sample-rate conversion"]
+  D --> E["Demod blocks: POCSAG / FLEX / DTMF / SAME / ..."]
+  C --> F["Existing workers: FT8 / PSK / Olivia / APRS / WEFAX / SSTV"]
+  E --> G["Unified modem.decode event bus"]
+  F --> G
+  G --> H["Terminal / image / map / RustyScript / local archive"]
+```
+
+Expected UX: Add → Modem → multimon-ng → choose one or several demods → place near the source → auto-plumb RX PCM only when auto-routing is active. Show one block per demod for flexible layout, with optional grouped multi-demod block. Show unavailable demods as disabled with explanation, not as functioning blocks. Matching decoder events appear in the normal Terminal with source, mode, time and frequency, and can be filtered separately.
+
+### Acceptance tests
+
+1. A deterministic signed 16-bit audio fixture for each enabled demod, plus negative/noise-only fixture; validate decoded payload and rate of false positives.
+2. End-to-end recording.playback → patchbay → multimon → events → terminal/script. Store freely redistributable **generated** fixtures in `rustyrig-testdata`, reachable via recording window Home and browser.
+3. 16 kHz → native supported rate conversion with calibrated tone/frequency tests and bounded latency; record drift/discontinuity behavior.
+4. Parallel demods on one tap; dynamically add/remove a demod while keeping the source and other demods running or restarting deterministically.
+5. Simultaneous standalone client and rrserver routing; no duplicated hardware ownership; server can publish permission-controlled metadata.
+6. Slow/crashed worker, malformed/oversize stdout, missing binary, missing permissions and source reconnect: no blocking audio thread, no unbounded memory, no stale Connected status.
+7. Ensure no `ptt` or `audio.tx` pins, no TX commands and no path through a generic trigger that could accidentally key the rig.
+8. All existing PSK, Olivia, FT8, APRS, WEFAX and SSTV tests continue to pass.
+
+### Delivery increments
+
+- [ ] P0: add worker descriptor registry / capability discovery; register existing six engines without behavior regressions.
+- [ ] P0: implement multimon worker process, raw audio negotiation, bounded record parser and local/remote event tagging.
+- [ ] P0: first demods DTMF, EAS, POCSAG (512/1200/2400), FLEX; add fixture-based tests.
+- [ ] P0: graph block definitions and Add menus for local and remote editors; autosource plumbing and persistence.
+- [ ] P1: selectively add other supported multimon demods and protocol-specific event parsers.
+- [ ] P1: improve existing worker validation, extend packet/weak-signal decoders with no duplicate managers.
+- [ ] P2: IQ/discriminator-source capability discovery and digital voice / aviation blocks.
+
+## Candidate upstream references
+
+- multimon-ng: https://github.com/EliasOenal/multimon-ng — GPL-2.0, raw stdin and concurrent demods; check runtime `-a` list.
+- multimon-ng manpage: https://man.archlinux.org/man/multimon-ng.1.en
+- Dire Wolf: https://github.com/wb2osz/direwolf — existing RustyRig APRS adapter.
+- fldigi: https://github.com/w1hkj/fldigi — wide-ranging HF keyboard modem reference.
+- WSJT-X: https://wsjt.sourceforge.io/wsjtx.html — weak signal family.
+- FreeDV / codec2: https://github.com/drowe67/codec2
+- SatDump: https://github.com/SatDump/SatDump
+- rtl_433: https://github.com/merbanan/rtl_433
+- DSD-family digital voice projects require protocol/vocoder/license checks before selection.
+
+This plan is intentionally technology-focused; it is **not** a claim of completed implementations or of RF qualification.
