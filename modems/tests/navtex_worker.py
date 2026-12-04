@@ -151,6 +151,13 @@ with tempfile.TemporaryDirectory() as temp:
         pcm=wav.readframes(wav.getnframes())
     output="".join(r["text"] for r in run(pcm,16000))
     assert "ZCZC AB01" in output and "TEST NAVTEX MESSAGE" in output,(repr(output))
+    amtorpath=pathlib.Path(temp)/"amtor-b-cq-test-599.wav"
+    generator.navtex(amtorpath,message="CQ TEST 599\n")
+    with wave.open(str(amtorpath),"rb") as wav:
+        assert (wav.getframerate(),wav.getnchannels(),wav.getsampwidth())==(16000,1,2)
+        pcm=wav.readframes(wav.getnframes())
+    output="".join(r["text"] for r in run(pcm,16000,amtor=True))
+    assert "CQ TEST 599" in output,("amtor-testdata",repr(output))
 
 assert not run(b"\0"*32000,16000)
 print("PASS: NAVTEX + raw AMTOR-B CCIR476/SITOR-B diversity, 16/44.1/48k, reverse, FEC repair")
