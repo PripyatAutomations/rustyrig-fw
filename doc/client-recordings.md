@@ -133,7 +133,7 @@ the playback speakers must not mute the decoder.**
 
 ### Installed, reproducible decoder fixtures
 
-Install optional `rustyrig-testdata` to get fifteen locally generated PCM16 WAV
+Install optional `rustyrig-testdata` to get seventeen locally generated PCM16 WAV
 recordings under `/usr/share/rustyrig/testdata/recordings/`:
 
 - `sstv-martin-m1-bars.wav`: SSTV Martin M1 VIS 44, full 320x256
@@ -195,6 +195,24 @@ recordings under `/usr/share/rustyrig/testdata/recordings/`:
 - `fsq3-cq-test-599.wav`: offline 33-tone FSQ3 incremental
   frequency-keyed CQ TEST waveform, 1500 Hz center. Select **FSQ / 3 RX**
   (requires the separately packaged GPLv3 worker).
+
+- `oz7igy-pi4-cw-fsk250-60s.wav`: a whole 60-second
+  beacon cycle with PI4 OZ7IGY 4-FSK 146-symbol identification, 12 WPM
+  FSK Morse `OZ7IGY JO55WM` (800/550 Hz), followed by 800 Hz carrier.
+  Select **PI4 / OZ7IGY matched RX** for the opening 24.33s or
+  **Beacon CW FSK / 12 WPM -250Hz** for the following Morse ID.
+- `oz7igy-pi4-cw-fsk400-60s.wav`: the same minute with
+  800/400 Hz FSK Morse (for the high microwave beacon variant).
+  Select **Beacon CW FSK / 12 WPM -400Hz**. The PI4 identifier
+  and unmodulated carrier remain identical.
+
+For a live OZ7IGY receiver, tune the USB dial 800 Hz below the
+station's published nominal RF carrier. The twelve new OZ7IGY
+channel presets in `config/radio.channels.json` already use that
+dial convention; they are **receive-only** (`tx_power: 0`).
+The experimental PI4 worker recognizes a known beacon callsign,
+not arbitrary unknown calls. The carrier is ordinary unmodulated
+audio and can be used independently for frequency accuracy.
 
 These **optional** fixtures and their generator are supplied exclusively
 by the separately installable `rustyrig-testdata` source package, never
