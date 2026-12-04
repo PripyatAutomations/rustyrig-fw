@@ -34,6 +34,11 @@ typedef struct {
    GtkWidget *sstv_image;
    GtkWidget *time_clock, *time_station, *time_status, *time_detail;
    GtkWidget *time_progress, *time_sync;
+   guint64 time_anchor_sample;
+   guint time_sample_rate;
+   int time_year,time_day,time_hour,time_minute;
+   gboolean time_have_utc;
+   double time_frame_anchor_seconds;
    GdkPixbuf *sstv_pix;
    unsigned long sstv_id;
    unsigned sstv_width, sstv_height;
@@ -721,6 +726,37 @@ static void decode_sstv_line(decode_tab_t *tab,const char *payload) {
       gtk_widget_queue_draw(tab->sstv_image);
 }
 
+/* Display radio time at the latest *received sample*, never free-run
+ * from the GTK wall clock while the audio stream is stalled. */
+static void decode_time_update_clock(decode_tab_t *tab,guint64 sample) {
+   if(!tab->time_have_utc || !tab->time_sample_rate ||
+      sample<tab->time_anchor_sample)return;
+   guint64 seconds=(sample-tab->time_anchor_sample)/tab->time_sample_rate;
+   if(seconds>180) {
+      tab->time_have_utc=FALSE; // stale or replayed stream, wait for a new BCD frame
+      gtk_label_set_text(GTK_LABEL(tab->time_status),
+         "Radio UTC lock expired — waiting for another full time-code frame");
+      return;
+   }
+   GDateTime *origin=g_date_time_new_utc(tab->time_year,1,1,
+                                         tab->time_hour,tab->time_minute,0);
+   if(!origin)return;
+   GDateTime *start=g_date_time_add_days(origin,tab->time_day-1);
+   GDateTime *now=start?g_date_time_add_seconds(start,(gdouble)seconds):NULL;
+   if(now) {
+      gchar *formatted=g_date_time_format(now,"%H:%M:%S UTC");
+      gchar *markup=g_markup_printf_escaped(
+         "<span size='xx-large' weight='bold'>%s</span>",
+         formatted?formatted:"--:--:-- UTC");
+      gtk_label_set_markup(GTK_LABEL(tab->time_clock),markup);
+      g_free(markup);
+      g_free(formatted);
+      g_date_time_unref(now);
+   }
+   if(start)g_date_time_unref(start);
+   g_date_time_unref(origin);
+}
+
 static gboolean decode_time_event(decode_tab_t *tab,const rr_local_modem_decode_t *d) {
    if(!tab || !tab->time_clock || d->line[0]!='{')return TRUE;
    dict *event=json2dict(d->line);
@@ -738,30 +774,51 @@ static gboolean decode_time_event(decode_tab_t *tab,const rr_local_modem_decode_
       int minute=(int)dict_get_double(event,"minute",-1);
       int year=(int)dict_get_double(event,"year",-1);
       int doy=(int)dict_get_double(event,"day_of_year",-1);
+      guint64 anchor=(guint64)dict_get_double(event,"utc_at_stream_sample",-1);
+      unsigned rate=(unsigned)dict_get_double(event,"sample_rate",0);
       if(hour>=0&&hour<=23&&minute>=0&&minute<=59&&
-         year>=2000&&year<=2099&&doy>=1&&doy<=366) {
+         year>=2000&&year<=2099&&doy>=1&&doy<=366&&
+         (rate==16000||rate==44100||rate==48000)) {
+         tab->time_year=year;tab->time_day=doy;
+         tab->time_hour=hour;tab->time_minute=minute;
+         tab->time_anchor_sample=anchor;tab->time_sample_rate=rate;
+         tab->time_have_utc=TRUE;
          char markup[160];
          g_snprintf(markup,sizeof(markup),
             "<span size='xx-large' weight='bold'>%02d:%02d:00 UTC</span>",
             hour,minute);
          gtk_label_set_markup(GTK_LABEL(tab->time_clock),markup);
+         decode_time_update_clock(tab,anchor+(guint64)rate*60);
          char detail[200];
          g_snprintf(detail,sizeof(detail),
             "%d · day %03d · received minute start (decoded after 60 seconds)",
             year,doy);
          gtk_label_set_text(GTK_LABEL(tab->time_detail),detail);
          gtk_label_set_text(GTK_LABEL(tab->time_status),
-            "Time code decoded · synchronization withheld (capture latency unknown)");
+            "Decoded UTC from 100 Hz radio time code · correction uncalibrated");
          gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(tab->time_progress),1.0);
          gtk_progress_bar_set_text(GTK_PROGRESS_BAR(tab->time_progress),
             "60-second BCD frame decoded");
       }
    } else if(!strcmp(type,"time.minute_marker")) {
+      tab->time_frame_anchor_seconds=dict_get_double(event,"stream_seconds",0);
+      if(tab->time_have_utc)
+         decode_time_update_clock(tab,(guint64)dict_get_double(event,"sample_index",0));
       gtk_label_set_text(GTK_LABEL(tab->time_status),
          "Minute reference detected — receiving 100 Hz UTC BCD data");
       gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(tab->time_progress),0.0);
       gtk_progress_bar_set_text(GTK_PROGRESS_BAR(tab->time_progress),
          "Collecting 60-second frame…");
+   } else if(!strcmp(type,"time.marker")) {
+      if(tab->time_have_utc)
+         decode_time_update_clock(tab,(guint64)dict_get_double(event,"sample_index",0));
+      double at=dict_get_double(event,"stream_seconds",0)-tab->time_frame_anchor_seconds;
+      if(at>0 && at<60 && tab->time_progress) {
+         gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(tab->time_progress),at/60.);
+         char progress[90];
+         g_snprintf(progress,sizeof(progress),"100 Hz time code · %.0f / 60 seconds",at);
+         gtk_progress_bar_set_text(GTK_PROGRESS_BAR(tab->time_progress),progress);
+      }
    } else if(!strcmp(type,"time.frame_rejected")) {
       gtk_label_set_text(GTK_LABEL(tab->time_status),
          "Time code incomplete or inconsistent — awaiting next minute frame");
