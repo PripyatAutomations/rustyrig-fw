@@ -2765,11 +2765,36 @@ static gchar directory_drag_target_name[]="application/x-rustyrig-sdr-url";
 static GtkTargetEntry directory_drag_targets[]={
    {directory_drag_target_name,GTK_TARGET_SAME_APP,0}
 };
+/* Resolve the drag source by the pressed row, not by multi-selection. */
+static char *directory_drag_pressed_url;
+static gboolean directory_drag_press(GtkWidget *widget,GdkEventButton *event,
+                                     gpointer unused) {
+   (void)unused;
+   if(event->button!=1)return FALSE;
+   g_clear_pointer(&directory_drag_pressed_url,g_free);
+   GtkTreePath *path=NULL;
+   if(gtk_tree_view_get_path_at_pos(GTK_TREE_VIEW(widget),
+      (gint)event->x,(gint)event->y,&path,NULL,NULL,NULL)) {
+      GtkTreeModel *model=gtk_tree_view_get_model(GTK_TREE_VIEW(widget));
+      GtkTreeIter iter;
+      if(gtk_tree_model_get_iter(model,&iter,path)) {
+         guint index=G_MAXUINT;
+         gtk_tree_model_get(model,&iter,COL_INDEX,&index,-1);
+         const receiver_directory_entry_t *r=snapshot_receiver(index);
+         if(r && r->url)directory_drag_pressed_url=g_strdup(r->url);
+      }
+      gtk_tree_path_free(path);
+   }
+   return FALSE;
+}
 static void directory_drag_begin(GtkWidget *widget,GdkDragContext *context,
    gpointer unused) {
    (void)widget;(void)unused;
    const receiver_directory_entry_t *r=selected_receiver();
-   if(r && r->url && *r->url) {
+   if(directory_drag_pressed_url && *directory_drag_pressed_url) {
+      g_object_set_data_full(G_OBJECT(context),"rr-sdr-url",
+         g_strdup(directory_drag_pressed_url),g_free);
+   } else if(r && r->url && *r->url) {
       g_object_set_data_full(G_OBJECT(context),"rr-sdr-url",
          g_strdup(r->url),g_free);
    } else {
@@ -2860,10 +2885,14 @@ static void directory_drag_received(GtkWidget *widget,GdkDragContext *context,
    guint index=0;
    char *kind=NULL;
    gtk_tree_model_get(model,&target,COL_INDEX,&index,COL_GROUP,&kind,-1);
-   gboolean favorite=index==G_MAXUINT && !g_strcmp0(kind,"1");
+   gboolean favorite=index==G_MAXUINT &&
+      (!g_strcmp0(kind,"1")||!g_strcmp0(kind,"1.5"));
    gboolean connect=index==G_MAXUINT && !g_strcmp0(kind,"0");
+   char *group=NULL;
+   if(favorite && !g_strcmp0(kind,"1.5"))
+      gtk_tree_model_get(model,&target,COL_LOCATION,&group,-1);
    g_free(kind);
-   if(!favorite && !connect)goto finished;
+   if(!favorite && !connect) {g_free(group);goto finished;}
    char *url=g_strndup((const char *)bytes,(gsize)len);
    if(connect && g_str_has_prefix(url,"cluster:\t")) {
       char **parts=g_strsplit(url+9,"\t",2);
@@ -2890,8 +2919,11 @@ static void directory_drag_received(GtkWidget *widget,GdkDragContext *context,
       receiver=snapshot_receiver(receiver_index);
    }
    if(receiver && favorite) {
-      if(!receiver->favorite)directory_mutate('F',url,NULL,true);
-      success=TRUE;
+      if(rr_receiver_favorite_group_assign(url,group)) {
+         if(!receiver->favorite)directory_mutate('F',url,NULL,true);
+         populate();
+         success=TRUE;
+      }
    } else if(receiver && connect) {
       if(!directory_connected_local(url) && !directory_connected_remote(url) &&
          !rrclient_local_bridge_ui_connecting(url) &&
@@ -2905,6 +2937,7 @@ static void directory_drag_received(GtkWidget *widget,GdkDragContext *context,
          success=TRUE;
       }
    }
+   g_free(group);
    g_free(url);
 finished:
    if(dest)gtk_tree_path_free(dest);
@@ -3226,6 +3259,8 @@ static gboolean directory_finish_show(gpointer unused) {
    g_signal_connect(gtk_tree_view_get_selection(GTK_TREE_VIEW(directory_tree)), "changed", G_CALLBACK(selection_changed), NULL);
    /* Drag a receiver to Favorites or Connected SDRs. Neither operation
     * mutates hierarchy or alters sorting; both act on the source URL. */
+   g_signal_connect(directory_tree,"button-press-event",
+      G_CALLBACK(directory_drag_press),NULL);
    gtk_drag_source_set(directory_tree,GDK_BUTTON1_MASK,
       directory_drag_targets,G_N_ELEMENTS(directory_drag_targets),GDK_ACTION_COPY);
    gtk_drag_dest_set(directory_tree,GTK_DEST_DEFAULT_MOTION|GTK_DEST_DEFAULT_DROP,
