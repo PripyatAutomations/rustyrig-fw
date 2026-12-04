@@ -186,6 +186,7 @@ test-ft8: rrmodem-ft8
 	@echo "FT8 worker built successfully"
 
 test: all
+	@python3 tests/registry_manifest.py
 	@python3 tests/wefax_lines.py ./rrmodem-wefax
 	@python3 tests/aprs_worker.py ./rrmodem-aprs
 	@python3 tests/multimon_worker.py ./rrmodem-multimon
