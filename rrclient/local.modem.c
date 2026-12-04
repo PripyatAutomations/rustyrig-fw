@@ -68,6 +68,16 @@ static bool initialized;
 static rr_event_token_t request_token, serial_input_token;
 static char last_status[192];
 static volatile gint modem_tx_active;
+/* Client-local FT8 time correction: never modify system clock. */
+static gint digimode_offset_ms;
+static void apply_ft8_offset(decoder_t *d) {
+   if (!d->active || strcmp(d->engine,"ft8") || d->worker.serial_fd<0) return;
+   char command[48];
+   int len=g_snprintf(command,sizeof(command),"OFFSET_MS %d\n",digimode_offset_ms);
+   if(len>0 && (size_t)len<sizeof(command))
+      (void)send(d->worker.serial_fd,command,(size_t)len,MSG_DONTWAIT|MSG_NOSIGNAL);
+}
+
 bool rr_local_modem_tx_in_progress(void) {
    return g_atomic_int_get(&modem_tx_active) != 0;
 }
@@ -1210,6 +1220,7 @@ static bool start_one(const rr_local_modem_request_t *req) {
    d->pending_text[0] = 0;
    d->ptt_deadline_us = d->release_at_us = d->tx_started_us = 0;
    d->drops = d->received = 0;
+   apply_ft8_offset(d);
    g_mutex_unlock(&decoder_lock);
    g_snprintf(last_status, sizeof(last_status), "Decoder %u started: %s / %s (%s)", index + 1, engine, req->source, d->tx_enabled ?
       "TX routing enabled, PTT still gated" : "RX-only");
@@ -1519,6 +1530,15 @@ void rr_local_modem_init(void) {
       return;
    }
    initialized = true;
+   char *saved_offset=rrclient_database_setting_get("digimode.time-offset-ms");
+   if(saved_offset) {
+      char *end=NULL;
+      errno=0;
+      long ms=strtol(saved_offset,&end,10);
+      if(!errno && end!=saved_offset && *end==0 && ms>=-30000 && ms<=30000)
+         digimode_offset_ms=(gint)ms;
+      g_free(saved_offset);
+   }
 
    for (unsigned i = 0 ; i < RR_LOCAL_MODEM_MAX ; i++) {
       rr_dsp_worker_init(&decoders[i].worker);
