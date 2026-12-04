@@ -360,6 +360,24 @@ FEC/Varicode synthetic audio at three sample clocks. TX is disabled.
 
 ## DominoEX keyboard receive decoder
 
+### CW / MCW receive (fixed-speed, experimental)
+
+`rrmodem-cw` decodes conventional keyed Morse from an audio carrier using
+coherent narrowband tone filtering, envelope tracking, a bounded edge
+debouncer and selectable 5..60 WPM timing. It takes mono S16LE FD4 at
+16, 44.1 or 48 kHz and publishes `cw.decode` JSON on FD1. There is no
+FD5 waveform, PTT, soundcard ownership or rig control path.
+
+```sh
+make -C modems test-cw
+/modem start cw recording.playback 20 700
+```
+
+This is **fixed-WPM** decoding. Synthetic 15/20/30 WPM tests validate
+a narrowband keyed signal; variable-speed hand keying, QRM, weak-signal
+tracking, tone acquisition and live RF interoperation are not yet verified.
+A future transmit encoder, if approved, must be a separate gated component.
+
 ### THOR native RX (experimental)
 
 The **rrmodem-thor** standalone receiver supports THOR4/5/8/11/16/22,
