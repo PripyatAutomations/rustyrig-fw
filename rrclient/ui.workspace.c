@@ -1910,6 +1910,8 @@ static const char *modem_populate_engines(rrui_form_t *f,const char *field) {
    }
    if(rr_local_modem_worker_available("cw")) {
       rrui_form_list_append(f,field,"cw:12","CW Morse / 12 WPM RX (beacons)");
+       rrui_form_list_append(f,field,"cw:12-250","Beacon CW FSK / 12 WPM, -250Hz RX");
+       rrui_form_list_append(f,field,"cw:12-400","Beacon CW FSK / 12 WPM, -400Hz RX");
        rrui_form_list_append(f,field,"cw:15","CW Morse / 15 WPM RX");
       rrui_form_list_append(f,field,"cw:20","CW Morse / 20 WPM RX");
       rrui_form_list_append(f,field,"cw:30","CW Morse / 30 WPM RX");
@@ -3189,9 +3191,14 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
          const char *m=cw_mode?cw_mode:option;
          char *limit=NULL;
          unsigned long wpm=m?strtoul(m,&limit,10):0;
-         if(!m || !*m || *limit || wpm<5 || wpm>60 ||
-            !value || !*value || *end || hz<300 || hz>5000) {
-            view_notice(f,"CW: WPM 5..60 and audio tone 300..5000 Hz.");return;
+         bool valid_suffix=limit && (!*limit ||
+            !strcmp(limit,"-250") || !strcmp(limit,"-400"));
+         unsigned shift=limit && !strcmp(limit,"-250")?250:
+                        limit && !strcmp(limit,"-400")?400:0;
+         if(!m || !*m || !valid_suffix || wpm<5 || wpm>60 ||
+            !value || !*value || *end || hz<300 || hz>5000 ||
+            (shift && hz<shift+200)) {
+            view_notice(f,"CW: WPM 5..60 [-250|-400 FSK], tone 300..5000 Hz.");return;
          }
       } else if (!strcmp(engine,"thor")) {
          const char *m=thor_mode?thor_mode:option;
