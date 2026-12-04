@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-only
-/* Native MFSK16 text RX (experimental, correctly tuned/phase-aligned).
+/* Native MFSK16 text RX with preamble-assisted carrier and clock lock.
  * FD4: 16/44.1/48k mono S16LE; FD1: bounded mfsk.decode JSON.
- * 16 coherent Goertzel channels, Gray decode, 4x4x10 deinterleaver,
+ * 16 Goertzel channels, bounded AFC, adaptive symbol clock, Gray decode,
  * NASA K7 rate-1/2 Viterbi (hard decisions), MFSK Varicode.
  * RX only: does not open an audio device, FD5, rig control or PTT.
  *
- * This first version needs accurate center frequency and symbol alignment
- * (e.g. recording.playback generated fixture). Live-RF AFC/clock recovery,
- * soft Viterbi and long-term drift tracking remain separate work.
+ * Preamble-assisted burst acquisition uses MFSK16's known zero-symbol
+ * idle/preamble tone. This is not yet a validated over-the-air demodulator:
+ * non-preamble mid-stream attach, fades and multipath still need testing.
  */
 #define _POSIX_C_SOURCE 200809L
 #include "mfsk16-protocol.h"
@@ -28,6 +28,12 @@
 #define MAX_TEXT 176u
 #define PUNCTURE 2u
 #define UNREACHABLE 1000000
+/* Fixed size buffers at <=48 kHz: at most 6 x 3072 startup frames,
+ * 2+ symbols of ring history; no unbounded receive allocations. */
+#define ACQUIRE_MAX 20480u
+#define HISTORY_SIZE 8192u
+#define AFC_LIMIT_HZ 60.0
+#define MIN_CARRIER_POWER 0.000012
 
 static volatile sig_atomic_t active=1;
 static void stop_signal(int sig) {(void)sig;active=0;}
@@ -42,10 +48,14 @@ typedef struct {
 } viterbi_t;
 typedef struct {
    unsigned sample_rate,center;
-   bool reverse;
-   double coeff[16], s1[16],s2[16];
+   bool reverse, locked;
+   double afc_hz, timing_velocity, last_clock_adjust;
    uint64_t sample_number;
    double boundary,step_samples;
+   int16_t samples[HISTORY_SIZE];
+   int16_t preamble[ACQUIRE_MAX];
+   unsigned preamble_count,preamble_target;
+   unsigned quiet_symbols;
    deinterleaver_t interleave;
    viterbi_t fec;
    uint8_t pair[2];
@@ -80,10 +90,8 @@ static bool setup(mfsk_t *m,int argc,char **argv) {
    if(m->center<300 || m->center+300>=m->sample_rate/2)return false;
    m->step_samples=m->sample_rate/RR_MFSK16_BAUD;
    m->boundary=m->step_samples;
-   for(unsigned k=0;k<16;k++) {
-      double hz=m->center+((double)k-7.5)*RR_MFSK16_SPACING;
-      m->coeff[k]=2.*cos(2.*PI*hz/m->sample_rate);
-   }
+   m->preamble_target=(unsigned)ceil(m->step_samples*6.);
+   if(m->preamble_target>ACQUIRE_MAX)return false;
    for(unsigned k=0;k<RR_MFSK16_INTERLEAVE_DEPTH;k++)
       for(unsigned i=0;i<4;i++)
          for(unsigned j=0;j<4;j++)
@@ -106,8 +114,11 @@ static void flush_text(mfsk_t *m) {
    char line[512];
    int n=snprintf(line,sizeof(line),
       "{\"type\":\"mfsk.decode\",\"mode\":\"MFSK16\","
-      "\"center_hz\":%u,\"reverse\":%s,\"text\":\"%s\"}\n",
-      m->center,m->reverse?"true":"false",escaped);
+      "\"center_hz\":%u,\"afc_hz\":%.2f,"
+      "\"tuned_center_hz\":%.2f,\"timing_adjust_samples\":%.2f,"
+      "\"locked\":%s,\"reverse\":%s,\"text\":\"%s\"}\n",
+      m->center,m->afc_hz,m->center+m->afc_hz,m->last_clock_adjust,
+      m->locked?"true":"false",m->reverse?"true":"false",escaped);
    if(n>0 && (size_t)n<sizeof(line)) {
       ssize_t written=write(STDOUT_FILENO,line,(size_t)n);
       if(written<0) { /* nonblocking FD1 may drop one record */ }
@@ -191,38 +202,198 @@ static void symbol_bits(mfsk_t *m,unsigned gray_tone) {
       }
    }
 }
-static void finish_symbol(mfsk_t *m) {
-   double powers[16];
-   double strongest=0,second=0;
-   unsigned winning=0;
-   for(unsigned i=0;i<16;i++) {
-      double first=m->s1[i],prior=m->s2[i];
-      double power=first*first+prior*prior-m->coeff[i]*first*prior;
-      powers[i]=fmax(0,power);
-      m->s1[i]=m->s2[i]=0;
-      if(powers[i]>strongest) {
-         second=strongest;strongest=powers[i];winning=i;
-      } else if(powers[i]>second)second=powers[i];
+/* Normalized single-bin Goertzel power (squared sine amplitude).
+ * Keeping the power scale independent of rate/window length lets the
+ * acquisition and tracking threshold work at all three PCM clocks. */
+static double tone_power(const int16_t *samples,unsigned len,
+                         unsigned rate,double frequency) {
+   if(len<64 || frequency<100 || frequency>=rate/2.-100)return 0.;
+   const double coefficient=2.*cos(2.*PI*frequency/rate);
+   double a=0.,b=0.;
+   for(unsigned i=0;i<len;i++) {
+      double t=(double)samples[i]/32768.+coefficient*a-b;
+      b=a;a=t;
    }
-   /* Drop silent and extremely ambiguous symbols; do not fabricate text
-    * from a disconnected audio source. */
-   if(strongest<15. || strongest<second*1.15)return;
-   symbol_bits(m,m->reverse?(15u-winning):winning);
+   double p=a*a+b*b-coefficient*a*b;
+   return fmax(0.,4.*p/((double)len*len));
 }
-static void sample(mfsk_t *m,int16_t pcm) {
-   double x=(double)pcm/32768.;
-   for(unsigned i=0;i<16;i++) {
-      double y=x+m->coeff[i]*m->s1[i]-m->s2[i];
-      m->s2[i]=m->s1[i];m->s1[i]=y;
+static void reset_fec(mfsk_t *m) {
+   memset(&m->interleave,PUNCTURE,sizeof(m->interleave));
+   /* Startup puncture in each diagonal stage, not a binary zero. */
+   for(unsigned k=0;k<RR_MFSK16_INTERLEAVE_DEPTH;k++)
+      for(unsigned i=0;i<4;i++)
+         for(unsigned j=0;j<4;j++)
+            m->interleave.cells[k][i][j]=PUNCTURE;
+   memset(&m->fec,0,sizeof(m->fec));
+   for(unsigned st=0;st<64;st++)
+      m->fec.score[st]=st?UNREACHABLE:0;
+   m->pair_used=0;m->datashreg=1;m->quiet_symbols=0;
+}
+/* Estimate the actual transmitted preamble tone before decoding. For
+ * MFSK16 the FEC/interleaver zero preamble is the edge bin (0 or 15).
+ * The onset detector permits arbitrary burst start sample and an idle
+ * soundcard. Searching an edge tone avoids a one-bin ambiguity when the
+ * center is off by more than half of a 15.625 Hz spacing. */
+static bool acquire(mfsk_t *m,unsigned *onset) {
+   const unsigned N=m->preamble_count;
+   const unsigned quarter=(unsigned)(m->step_samples*0.12);
+   if(N<m->step_samples*4 || !quarter)return false;
+   /* Find the first sufficiently energetic chunk relative to the burst's
+    * strongest observed chunk. RMS below 550 (PCM16) is not a lock. */
+   double maximum=0.;
+   unsigned first=0;
+   for(unsigned j=0;j+quarter<=N;j+=quarter) {
+      double e=0.;
+      for(unsigned i=j;i<j+quarter;i++) {
+         double v=m->preamble[i];
+         e+=v*v;
+      }
+      e=sqrt(e/quarter);
+      if(e>maximum)maximum=e;
    }
+   if(maximum<550.)return false;
+   for(unsigned j=0;j+quarter<=N;j+=quarter) {
+      double e=0.;
+      for(unsigned i=j;i<j+quarter;i++) {
+         double v=m->preamble[i];e+=v*v;
+      }
+      if(sqrt(e/quarter)>fmax(550.,maximum*.25)) {first=j;break;}
+   }
+   unsigned length=(unsigned)round(m->step_samples*2.);
+   if(length<64 || length>N)return false;
+   const double edge=m->center+(m->reverse?7.5:-7.5)*RR_MFSK16_SPACING;
+   double best=0.;
+   int best_offset=0;
+   /* Multiple windows avoid falsely rejecting a burst that begins near
+    * the end of the acquisition buffer. */
+   for(unsigned j=0;j+length<=N;j+=(unsigned)m->step_samples) {
+      if(j+length<first+length/2)continue;
+      for(int offset=-60;offset<=60;offset+=2) {
+         double score=tone_power(m->preamble+j,length,m->sample_rate,
+                                 edge+offset);
+         if(score>best) {best=score;best_offset=offset;}
+      }
+   }
+   if(best<MIN_CARRIER_POWER*6.)return false;
+   m->afc_hz=best_offset;
+   *onset=first;
+   return true;
+}
+/* Keep the symbol history in a bounded ring. Only one contiguous symbol
+ * is copied when its scheduled end is reached, so FD4 is nonblocking and
+ * all 16 narrowband tones share the same sample/clock geometry. */
+static void sample_locked(mfsk_t *m,int16_t pcm) {
+   m->samples[m->sample_number&(HISTORY_SIZE-1u)]=pcm;
    m->sample_number++;
    if((double)m->sample_number>=m->boundary) {
-      finish_symbol(m);
-      m->boundary+=m->step_samples;
+      const unsigned count=(unsigned)round(m->step_samples);
+      int16_t symbol[3072],early[1536],late[1536];
+      if(count>3072 || count<64)return;
+      for(unsigned j=0;j<count;j++)
+         symbol[j]=m->samples[(m->sample_number-count+j)&(HISTORY_SIZE-1u)];
+      double strongest=0.,second=0.;
+      unsigned winning=0;
+      double best_power[16];
+      for(unsigned i=0;i<16;i++) {
+         double frequency=m->center+m->afc_hz+((double)i-7.5)*RR_MFSK16_SPACING;
+         double p=tone_power(symbol,count,m->sample_rate,frequency);
+         best_power[i]=p;
+         if(p>strongest) {second=strongest;strongest=p;winning=i;}
+         else if(p>second)second=p;
+      }
+      double correction=0.;
+      if(strongest>MIN_CARRIER_POWER && strongest>second*1.13) {
+         double center=m->center+m->afc_hz+
+                       ((double)winning-7.5)*RR_MFSK16_SPACING;
+         /* Decision-directed frequency discriminator. 3-point parabola
+          * around the selected 15.625-Hz tone, smoothed by a bounded loop.
+          * Skipped on ambiguous/noisy symbols to avoid chasing adjacent
+          * Varicode carriers. */
+         if(strongest>second*1.6) {
+            double left=tone_power(symbol,count,m->sample_rate,center-4.);
+            double right=tone_power(symbol,count,m->sample_rate,center+4.);
+            double curvature=left-2.*strongest+right;
+            if(curvature<-1e-7) {
+               double delta=2.*(left-right)/curvature;
+               if(isfinite(delta) && fabs(delta)<6.) {
+                  double new_afc=m->afc_hz+0.12*delta;
+                  m->afc_hz=fmax(-AFC_LIMIT_HZ,
+                                fmin(AFC_LIMIT_HZ,new_afc));
+               }
+            }
+         }
+         /* Decision-directed early/late clock loop: compare the energy
+          * of the winning carrier in the two halves of the SAME symbol.
+          * A late window includes the next carrier in its late half;
+          * shift the next boundary earlier. Small updates preserve FEC
+          * symbol ordering and track small soundcard clock differences. */
+         unsigned half=count/2;
+         for(unsigned j=0;j<half;j++) {
+            early[j]=symbol[j];
+            late[j]=symbol[count-half+j];
+         }
+         double e=tone_power(early,half,m->sample_rate,center);
+         double l=tone_power(late,half,m->sample_rate,center);
+         double error=(l-e)/(e+l+1e-8);
+         /* Avoid a stationary fade/level bias becoming clock drift.
+          * Bound instantaneous and integrated clock change per symbol. */
+         if(fabs(error)<0.9 && strongest>second*1.4) {
+            m->timing_velocity=fmax(-.0015*m->step_samples,
+               fmin(.0015*m->step_samples,
+                    m->timing_velocity*.985+.00035*m->step_samples*error));
+            correction=fmax(-.06*m->step_samples,
+                  fmin(.06*m->step_samples,
+                       .065*m->step_samples*error+m->timing_velocity));
+         }
+         symbol_bits(m,m->reverse?(15u-winning):winning);
+         m->quiet_symbols=0;
+      } else {
+         if(++m->quiet_symbols>10) {
+            /* Burst ended: reacquire the next preamble. Do not carry
+             * interleaver/FEC history from an unrelated transmission. */
+            flush_text(m);
+            m->locked=false;
+            m->preamble_count=0;
+            m->sample_number=0;
+            m->timing_velocity=0.;
+            reset_fec(m);
+            return;
+         }
+      }
+      m->last_clock_adjust=correction;
+      m->boundary+=m->step_samples+correction;
    }
    if(m->text_used &&
       m->sample_number-m->last_output_sample>m->sample_rate*1.0)
       flush_text(m);
+}
+static void sample(mfsk_t *m,int16_t pcm) {
+   if(m->locked) {sample_locked(m,pcm);return;}
+   if(m->preamble_count>=ACQUIRE_MAX)return;
+   m->preamble[m->preamble_count++]=pcm;
+   if(m->preamble_count<m->preamble_target)return;
+   unsigned onset=0;
+   if(acquire(m,&onset)) {
+      /* Replaying the buffered burst retains its first FEC bits.
+       * If the burst began inside a soundcard frame, the energy-based
+       * onset positions our first timing boundary accordingly. */
+      m->locked=true;
+      m->sample_number=0;
+      m->boundary=onset+m->step_samples;
+      m->timing_velocity=0.;
+      reset_fec(m);
+      unsigned buffered=m->preamble_count;
+      for(unsigned j=0;j<buffered;j++)
+         sample_locked(m,m->preamble[j]);
+      m->preamble_count=0;
+   } else {
+      /* Wait for the next preamble without accumulating unlimited silence.
+       * Retain one symbol to recognize a burst spanning buffer windows. */
+      const unsigned keep=(unsigned)m->step_samples;
+      memmove(m->preamble,m->preamble+m->preamble_count-keep,
+              keep*sizeof(m->preamble[0]));
+      m->preamble_count=keep;
+   }
 }
 int main(int argc,char **argv) {
    mfsk_t m={0};
