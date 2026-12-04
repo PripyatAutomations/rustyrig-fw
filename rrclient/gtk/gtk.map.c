@@ -906,6 +906,8 @@ static void map_receiver_favorite(GtkMenuItem *item,gpointer user) {
    const char *url=g_object_get_data(G_OBJECT(item),"rr-sdr-url");
    if(!url || !*url || strlen(url)>=sizeof(((MapReceiverMutation *)0)->value))
       return;
+   gchar *url_owned=g_strdup(url);
+   url=url_owned;
    gboolean adding=GPOINTER_TO_INT(g_object_get_data(G_OBJECT(item),"rr-favorite"))!=0;
    if(adding) {
       extern GtkWidget *main_window;
@@ -936,8 +938,10 @@ static void map_receiver_favorite(GtkMenuItem *item,gpointer user) {
          if(action==GROUP_NEW) {
             char *name=map_favorite_group_prompt(owner,"New Favorites Group",NULL);
             if(name && *name) {
-               if(rr_receiver_favorite_group_create(name))
+               if(rr_receiver_favorite_group_create(name)) {
                   map_favorite_group_choices(GTK_COMBO_BOX_TEXT(combo),name);
+                  event_emit("client.receiver-directory.changed",NULL,NULL);
+               }
                else map_favorite_group_error(owner,
                   "Unable to create group. Check for duplicates or invalid names.");
             }
@@ -950,8 +954,10 @@ static void map_receiver_favorite(GtkMenuItem *item,gpointer user) {
             char *old=g_strdup(selected);
             char *name=map_favorite_group_prompt(owner,"Rename Favorites Group",old);
             if(name && *name) {
-               if(rr_receiver_favorite_group_rename(old,name))
+               if(rr_receiver_favorite_group_rename(old,name)) {
                   map_favorite_group_choices(GTK_COMBO_BOX_TEXT(combo),name);
+                  event_emit("client.receiver-directory.changed",NULL,NULL);
+               }
                else map_favorite_group_error(owner,
                   "Unable to rename group. Check for duplicates or invalid names.");
             }
@@ -973,8 +979,10 @@ static void map_receiver_favorite(GtkMenuItem *item,gpointer user) {
             gboolean accepted=gtk_dialog_run(GTK_DIALOG(confirm))==GTK_RESPONSE_ACCEPT;
             gtk_widget_destroy(confirm);
             if(accepted) {
-               if(rr_receiver_favorite_group_delete(old))
+               if(rr_receiver_favorite_group_delete(old)) {
                   map_favorite_group_choices(GTK_COMBO_BOX_TEXT(combo),NULL);
+                  event_emit("client.receiver-directory.changed",NULL,NULL);
+               }
                else map_favorite_group_error(owner,"Could not delete group.");
             }
             g_free(old);
@@ -996,6 +1004,7 @@ static void map_receiver_favorite(GtkMenuItem *item,gpointer user) {
          }
       }
       gtk_widget_destroy(dialog);
+      g_free(url_owned);
       return;
    }
    MapReceiverMutation req={.action='F',.favorite=0};
@@ -1004,6 +1013,7 @@ static void map_receiver_favorite(GtkMenuItem *item,gpointer user) {
       .payload=&req,.length=sizeof(req)};
    event_emit_message(&msg);
    map_receiver_request();
+   g_free(url_owned);
 }
 static void map_receiver_disconnect(GtkMenuItem *item,gpointer user) {
    (void)user;
