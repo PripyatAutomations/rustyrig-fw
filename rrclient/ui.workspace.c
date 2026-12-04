@@ -1802,7 +1802,8 @@ static const char *modem_populate_engines(rrui_form_t *f,const char *field) {
    for(size_t i=0;i<rr_modem_descriptor_count();i++) {
       const rr_modem_descriptor_t *desc=rr_modem_descriptor_at(i);
       if(!desc || !rr_local_modem_worker_available(desc->engine))continue;
-      rrui_form_list_append(f,field,desc->engine,desc->engine);
+      rrui_form_list_append(f,field,desc->engine,
+         !strcmp(desc->engine,"hell")?"FeldHell / image RX":desc->engine);
       if(!first)first=desc->engine;
    }
    if(rr_local_modem_worker_available("multimon")) {
