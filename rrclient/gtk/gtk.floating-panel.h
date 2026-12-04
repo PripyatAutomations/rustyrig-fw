@@ -20,6 +20,8 @@ void rr_floating_panel_present(RRFloatPanel *panel);
 void rr_floating_panel_set_initial_centered(RRFloatPanel *panel, gboolean centered);
 /* Preferred location for a new panel only; persisted user geometry wins. */
 void rr_floating_panel_set_initial_position(RRFloatPanel *panel, gint x, gint y);
+/* First-show bottom-right fallback; a saved user position always wins. */
+void rr_floating_panel_set_initial_bottom_right(RRFloatPanel *panel, gint right_gap, gint bottom_gap);
 void rr_floating_panel_set_title(RRFloatPanel *panel, const char *title);
 void rr_floating_panel_set_title_click(RRFloatPanel *panel, GCallback callback, gpointer data);
 void rr_floating_panel_hide(RRFloatPanel *panel);
