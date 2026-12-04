@@ -50,6 +50,20 @@ int main(void) {
    assert(rr_modem_hq_rate_from_command("rrmodem-navtex SITOR-B NaN 48000")==0);
    assert(rr_modem_hq_rate_from_command("rrmodem-navtex SITOR-B 1615 48000 x")==0);
    assert(rr_modem_hq_rate_from_command("badrrmodem-navtex SITOR-B 1615 48000")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-mfsk MFSK32 1500 44100")==44100);
+   assert(rr_modem_hq_rate_from_command("rrmodem-mfsk MFSK32R 1500 48000")==48000);
+   assert(rr_modem_hq_rate_from_command("rrmodem-mfsk MFSK64 1500 44100")==44100);
+   assert(rr_modem_hq_rate_from_command("rrmodem-mfsk MFSK64R 1500 48000")==48000);
+   assert(rr_modem_hq_rate_from_command("rrmodem-mfsk MFSK33 1500 48000")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-mfsk MFSK64X 1500 48000")==0);
+   assert(rr_modem_hq_rate_from_command(
+      "/usr/libexec/rustyrig/modems/rrmodem-domino DOMINOEX5 1500 44100")==44100);
+   assert(rr_modem_hq_rate_from_command("rrmodem-domino DOMINOEX11 1500 48000")==48000);
+   assert(rr_modem_hq_rate_from_command("rrmodem-domino DOMINOEX16R 1500 44100")==44100);
+   assert(rr_modem_hq_rate_from_command("rrmodem-domino DOMINOEX22R 1500 48000")==48000);
+   assert(rr_modem_hq_rate_from_command("rrmodem-domino DOMINOEX8 1500 48000")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-domino DOMINOEX16X 1500 48000")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-domino DOMINOEX16 1500 48000 extra")==0);
    assert(rr_modem_hq_rate_from_command(NULL)==0);
    return 0;
 }
