@@ -431,7 +431,8 @@ static void decoded_watch_received(const rr_event_message_t *message,void *unuse
    if(rr_modem_has_cap(item->engine,RR_MODEM_CAP_RASTER))return;
    publish_decode_event(item);
    /* Do not mistake pager/alert/tone payloads for amateur callsign spots. */
-   if(strcmp(item->engine,"multimon"))notify_decode_callsigns(item);
+   if(strcmp(item->engine,"multimon") &&
+      strcmp(item->engine,"navtex"))notify_decode_callsigns(item);
 }
 
 /* Preserve each complete worker line as a discrete event. The JSON line is carried verbatim so the presentation layer can interpret mode-specific data. */
@@ -902,6 +903,20 @@ static bool start_one(const rr_local_modem_request_t *req) {
       unsigned rate=audio_modem_capture_source_rate(req->source);
       if(!rate)rate=16000;
       g_snprintf(command,sizeof(command),"%s %s %u",exe,mode,rate);
+   } else if (!strcmp(engine,"navtex")) {
+      const char *mode=req->option[0]?req->option:"SITOR-B";
+      unsigned mark=req->value?req->value:1615;
+      unsigned rate=audio_modem_capture_source_rate(req->source);
+      if(!rate)rate=16000;
+      if((strcmp(mode,"SITOR-B") && strcmp(mode,"SITOR-BR")) ||
+         mark<300 || mark>5000 || mark+170>=rate/2-200) {
+         g_strlcpy(last_status,
+            "NAVTEX: choose SITOR-B or SITOR-BR and 300..5000 Hz mark audio",
+            sizeof(last_status));
+         return false;
+      }
+      g_snprintf(command,sizeof(command),"%s %s %u %u",
+         exe,mode,mark,rate);
    } else if (!strcmp(engine,"rtty")) {
       const char *mode=req->option[0]?req->option:"45";
       unsigned mark=req->value?req->value:2125;
@@ -970,11 +985,13 @@ static bool start_one(const rr_local_modem_request_t *req) {
    g_strlcpy(d->engine, engine, sizeof(d->engine));
    g_strlcpy(d->option, !req->option[0] && !strcmp(engine,"multimon")?
       "DTMF":!req->option[0] && !strcmp(engine,"rtty")?"45":
-      !req->option[0] && !strcmp(engine,"mfsk")?"MFSK16":req->option,
+      !req->option[0] && !strcmp(engine,"mfsk")?"MFSK16":
+      !req->option[0] && !strcmp(engine,"navtex")?"SITOR-B":req->option,
       sizeof(d->option));
    d->value = !req->value && !strcmp(engine,"rtty")?2125:
       !req->value && !strcmp(engine,"hell")?980:
-      !req->value && !strcmp(engine,"mfsk")?1500:req->value;
+      !req->value && !strcmp(engine,"mfsk")?1500:
+      !req->value && !strcmp(engine,"navtex")?1615:req->value;
    d->input_rate_hz=rr_modem_has_cap(engine,RR_MODEM_CAP_NATIVE_PCM) &&
       audio_modem_capture_source_rate(req->source)?
       audio_modem_capture_source_rate(req->source):16000;
@@ -1418,14 +1435,15 @@ bool cmd_local_modem(int argc, char **argv) {
       const bool wefax = !strcmp(req.engine,"wefax");
       const bool hell = !strcmp(req.engine,"hell");
       const bool mfsk = !strcmp(req.engine,"mfsk");
+      const bool navtex = !strcmp(req.engine,"navtex");
       const bool aprs = !strcmp(req.engine,"aprs");
       const bool rtty=!strcmp(req.engine,"rtty");
-      g_strlcpy(req.option, argc >= 5 ? argv[4] : (psk ? "BPSK31" : (ft8 || sstv) ? "" : wefax ? "576" : aprs ? "1200" : rtty ? "45" : hell ? "" : mfsk ? "MFSK16" : "8"), sizeof(req.option));
-      req.value = argc >= 6 ? (unsigned)atoi(argv[5]) : (psk ? 1500u : (ft8 || sstv || aprs) ? 0u : wefax ? 120u : rtty ? 2125u : hell ? 980u : mfsk ? 1500u : 500u);
+      g_strlcpy(req.option, argc >= 5 ? argv[4] : (psk ? "BPSK31" : (ft8 || sstv) ? "" : wefax ? "576" : aprs ? "1200" : rtty ? "45" : hell ? "" : mfsk ? "MFSK16" : navtex ? "SITOR-B" : "8"), sizeof(req.option));
+      req.value = argc >= 6 ? (unsigned)atoi(argv[5]) : (psk ? 1500u : (ft8 || sstv || aprs) ? 0u : wefax ? 120u : rtty ? 2125u : hell ? 980u : mfsk ? 1500u : navtex ? 1615u : 500u);
 
       return !start_one(&req);
    }
-   ui_print(NULL, "Usage: /modem [gui] | list | status | stop <slot> | start <psk|olivia|ft8|sstv|wefax|hell|mfsk|aprs|multimon|rtty> <stream> [mode|tones] [carrier|bandwidth] [slot]");
+   ui_print(NULL, "Usage: /modem [gui] | list | status | stop <slot> | start <psk|olivia|ft8|sstv|wefax|hell|mfsk|navtex|aprs|multimon|rtty> <stream> [mode|tones] [carrier|bandwidth] [slot]");
 
    return true;
 }
