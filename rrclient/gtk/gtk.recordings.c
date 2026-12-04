@@ -21,9 +21,10 @@ extern GtkWidget *main_window, *main_notebook, *freq_entry, *mode_combo;
 static struct {
    RRFloatPanel *panel;
    GtkWidget *tree, *status, *format, *record_button;
+   GtkWidget *write_buttons[3]; /* rename, new folder, delete */
    GtkTreeStore *store;
    char *directory, *root;
-   gboolean closing;
+   gboolean closing, readonly;
    rr_event_token_t open_token, finished_token, playback_token, locator_token, refresh_token;
    gboolean waiting_locator;
    rr_recording_format requested_format;
@@ -57,6 +58,7 @@ static gboolean valid_name(const char *name) {
    return name && *name && strcmp(name, ".") && strcmp(name, "..") && !strchr(name, '/') && !strchr(name, '\\');
 }
 
+#define RR_TEST_RECORDINGS "/usr/share/rustyrig/testdata/recordings"
 static gboolean in_root(const char *path) {
    if (!path || !ui.root) {
       return FALSE;
@@ -303,6 +305,24 @@ static void navigate(const char *path) {
    refresh();
 }
 
+/* Change libraries, not filesystem permissions: installed fixtures remain
+ * visible and playable, but are never managed as user recordings. */
+static void switch_library(gboolean testdata) {
+   if(testdata && !g_file_test(RR_TEST_RECORDINGS,G_FILE_TEST_IS_DIR)) {
+      show_error("Install rustyrig-testdata to use the sample recordings.");
+      return;
+   }
+   char *next=testdata?g_strdup(RR_TEST_RECORDINGS):rr_recordings_directory();
+   g_free(ui.root);
+   g_free(ui.directory);
+   ui.root=next;
+   ui.directory=g_strdup(next);
+   ui.readonly=testdata;
+   for(guint i=0;i<G_N_ELEMENTS(ui.write_buttons);i++)
+      if(ui.write_buttons[i])
+         gtk_widget_set_sensitive(ui.write_buttons[i],!testdata);
+   refresh();
+}
 static void do_play(void) {
    gboolean folder = FALSE;
    char *path = selected(&folder);
@@ -615,7 +635,7 @@ static void drag_file_get(GtkWidget *widget, GdkDragContext *context, GtkSelecti
    gboolean folder = FALSE;
    char *path = selected(&folder);
 
-   if (path && !folder && in_root(path)) {
+   if (path && !folder && !ui.readonly && in_root(path)) {
       GFile *file = g_file_new_for_path(path);
       gchar *uri = g_file_get_uri(file);
       gchar *uris[] = {
@@ -687,7 +707,9 @@ static void action(GtkButton *button, gpointer data) {
       gtk_tree_model_get(sel_model, &sel_iter, COL_NAME, &sel_name, -1);
    }
 
-   if (!g_strcmp0(sel_name, "..") && strcmp(op, "play") && strcmp(op, "up") && strcmp(op, "refresh")) {
+   if (!g_strcmp0(sel_name, "..") && strcmp(op, "play") &&
+       strcmp(op, "up") && strcmp(op, "refresh") &&
+       strcmp(op, "home") && strcmp(op, "testdata")) {
       g_free(path);
       g_free(sel_name);
 
@@ -695,7 +717,16 @@ static void action(GtkButton *button, gpointer data) {
    }
    g_free(sel_name);
 
-   if (!strcmp(op, "play")) {
+   if(ui.readonly && (!strcmp(op,"rename") || !strcmp(op,"mkdir") ||
+                      !strcmp(op,"delete"))) {
+      g_free(path);
+      return;
+   }
+   if (!strcmp(op, "home")) {
+      switch_library(FALSE);
+   } else if (!strcmp(op, "testdata")) {
+      switch_library(TRUE);
+   } else if (!strcmp(op, "play")) {
       do_play();
    } else if (!strcmp(op, "stop")) {
       audio_recording_play_stop();
@@ -791,6 +822,7 @@ static void destroyed(GtkWidget *widget, gpointer unused) {
    (void)unused;
    ui.panel = NULL;
    ui.tree = ui.status = ui.format = ui.record_button = NULL;
+   memset(ui.write_buttons,0,sizeof(ui.write_buttons));
 
    if (ui.store) {
       g_object_unref(ui.store);
@@ -878,16 +910,21 @@ static void open_browser(const char *event, const char *payload, rrconn_t *conne
    GtkWidget *buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
    gtk_box_pack_start(GTK_BOX(body), buttons, FALSE, FALSE, 0);
    const char *names[] = {
-      "Up", "Refresh", "Play", "Stop Playback", "Rename / Move", "Download", "New Folder", "Delete"
+      "Home", "Test WAVs", "Up", "Refresh", "Play", "Stop Playback",
+      "Rename / Move", "Download", "New Folder", "Delete"
    };
    const char *ops[] = {
-      "up", "refresh", "play", "stop", "rename", "download", "mkdir", "delete"
+      "home", "testdata", "up", "refresh", "play", "stop",
+      "rename", "download", "mkdir", "delete"
    };
 
    for (unsigned i = 0 ; i < G_N_ELEMENTS(names) ; i++) {
       GtkWidget *btn = gtk_button_new_with_label(names[i]);
       gtk_box_pack_start(GTK_BOX(buttons), btn, FALSE, FALSE, 0);
       g_signal_connect(btn, "clicked", G_CALLBACK(action), (gpointer) ops[i]);
+      if(!strcmp(ops[i],"rename"))ui.write_buttons[0]=btn;
+      else if(!strcmp(ops[i],"mkdir"))ui.write_buttons[1]=btn;
+      else if(!strcmp(ops[i],"delete"))ui.write_buttons[2]=btn;
    }
 
    ui.status = gtk_label_new("");
@@ -896,6 +933,7 @@ static void open_browser(const char *event, const char *payload, rrconn_t *conne
    g_signal_connect(rr_floating_panel_widget(ui.panel), "destroy", G_CALLBACK(destroyed), NULL);
    ui.root = rr_recordings_directory();
    ui.directory = g_strdup(ui.root);
+   ui.readonly=FALSE;
    refresh();
    gtk_widget_show_all(body);
    rr_floating_panel_show(ui.panel);
