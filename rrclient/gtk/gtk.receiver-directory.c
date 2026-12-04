@@ -1390,7 +1390,8 @@ static gboolean directory_update_rows_in_place(gboolean refilter,gboolean select
    gtk_tree_model_foreach(GTK_TREE_MODEL(directory_store),directory_update_row,&walk);
    guint expected=0;
    for(size_t i=0;i<snapshot_count;++i)
-      expected+=(directory_connection_layout[i]?2:1)+1;
+      expected+=1+(directory_connection_layout[i]!=0)+
+         (snapshot_entries[i].favorite!=0);
    if(!walk.valid || walk.seen!=expected)return FALSE;
    if(refilter)gtk_tree_model_filter_refilter(directory_filter);
    if(selected_changed || refilter)selection_changed(NULL,NULL);
