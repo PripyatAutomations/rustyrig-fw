@@ -120,7 +120,7 @@ static void rr_list_zebra_cell(GtkTreeViewColumn *column, GtkCellRenderer *cell,
 }
 
 extern GtkWidget *main_window, *main_notebook;
-static GtkWidget *directory_page, *search_entry, *accessible_only, *connected_only, *favorites_only, *proxy_bridge, *directory_tree;
+static GtkWidget *directory_page, *search_entry, *show_unavailable, *connected_only, *favorites_only, *proxy_bridge, *directory_tree;
 static GtkWidget *directory_status, *directory_details, *refresh_button, *url_button;
 static guint directory_sources_mask=RR_SDR_SOURCE_ALL;
 /* GTK_SELECTION_MULTIPLE does not support get_selected(); use the
@@ -607,7 +607,7 @@ static void snapshot_received(const rr_event_message_t *message, void *unused) {
       else {
          if ((favorites_only && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(favorites_only)) &&
               snapshot_entries[i].favorite != entries[i].favorite) ||
-             (accessible_only && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(accessible_only)) &&
+             (show_unavailable && !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(show_unavailable)) &&
               receiver_directory_entry_listed_available(&snapshot_entries[i]) !=
                  receiver_directory_entry_listed_available(&entries[i])))
             needs_refilter = TRUE;
@@ -1308,7 +1308,15 @@ static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointe
    if(!rr_sdr_source_visible(r->driver,r->manual,directory_sources_mask)) {
       return FALSE;
    }
-   /* The connected group is an unfiltered live-session inventory. */
+   /* Unchecked availability filter hides API-limited, flagged, offline,
+    * missing, and locally marked unreachable/restricted entries, even
+    * under Favorites/Connected. Checking it reveals them for inspection. */
+   if (show_unavailable &&
+       !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(show_unavailable)) &&
+       !receiver_directory_entry_listed_available(r)) {
+      return FALSE;
+   }
+   /* Connected stays independent of the other search/favorites filters. */
    GtkTreeIter parent;
    if (gtk_tree_model_iter_parent(model, &parent, iter)) {
       char *group = NULL;
@@ -1328,10 +1336,6 @@ static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointe
       if (favorite_group && !r->favorite) { return FALSE; }
    }
 
-
-   if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(accessible_only)) && !receiver_directory_entry_listed_available(r)) {
-      return FALSE;
-   }
 
    if (connected_only && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(connected_only)) &&
       !directory_connected_local(r->url) && !directory_connected_remote(r->url) &&
@@ -3325,13 +3329,13 @@ static gboolean directory_finish_show(gpointer unused) {
    gtk_box_pack_start(GTK_BOX(filters),source_edit,FALSE,FALSE,0);
    g_signal_connect(source_edit,"clicked",
       G_CALLBACK(directory_source_editor_clicked),NULL);
-   accessible_only = gtk_check_button_new_with_label("Availability");
-   gtk_widget_set_tooltip_text(accessible_only,
-      "Show receivers reported online and not locally restricted. Listing availability does not imply that RustyRig has a working connector for that protocol.");
+   show_unavailable = gtk_check_button_new_with_label("Show unavailable");
+   gtk_widget_set_tooltip_text(show_unavailable,
+      "Unchecked: hide API-limited, offline, flagged, missing, and locally marked unreachable/restricted receivers. Check to inspect all entries, including their reasons.");
    connected_only = gtk_check_button_new_with_label("Connected?");
    gtk_widget_set_tooltip_text(connected_only, "Show only receivers currently connected locally or through an online rrserver.");
-   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(accessible_only), TRUE);
-   gtk_box_pack_start(GTK_BOX(filters), accessible_only, FALSE, FALSE, 0);
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(show_unavailable), FALSE);
+   gtk_box_pack_start(GTK_BOX(filters), show_unavailable, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(filters), connected_only, FALSE, FALSE, 0);
    favorites_only = gtk_check_button_new_with_label("Favorites only");
    gtk_box_pack_start(GTK_BOX(filters), favorites_only, FALSE, FALSE, 0);
@@ -3448,7 +3452,7 @@ static gboolean directory_finish_show(gpointer unused) {
    g_signal_connect(import, "clicked", G_CALLBACK(import_clicked), NULL);
    g_signal_connect(url_button, "clicked", G_CALLBACK(copy_clicked), NULL);
    g_signal_connect(search_entry, "search-changed", G_CALLBACK(filter_changed), NULL);
-   g_signal_connect(accessible_only, "toggled", G_CALLBACK(filter_changed), NULL);
+   g_signal_connect(show_unavailable, "toggled", G_CALLBACK(filter_changed), NULL);
    g_signal_connect(connected_only, "toggled", G_CALLBACK(filter_changed), NULL);
    g_signal_connect(favorites_only, "toggled", G_CALLBACK(filter_changed), NULL);
    g_signal_connect(gtk_tree_view_get_selection(GTK_TREE_VIEW(directory_tree)), "changed", G_CALLBACK(selection_changed), NULL);
