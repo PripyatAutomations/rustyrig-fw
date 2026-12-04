@@ -17,14 +17,15 @@ Worker data paths:
 | FD | Meaning |
 | --- | --- |
 | 0 | Optional command input (RX workers need not read it) |
-| 1 | Newline-delimited, bounded decode/event JSON |
+| 1 | Receive output: structured NDJSON for frame decoders, or raw character stream for keyboard PSK/Olivia |
 | 3 | Optional worker status/control channel (worker-specific) |
 | 4 | Little-endian signed 16-bit mono PCM receive samples |
 | 5 | **TX PCM only for separately reviewed/authorized encoders** |
 
 `RR_MODEM_WORKER_ABI_MAJOR/MINOR` version this interface.
-`RR_MODEM_WORKER_EVENT_MAX` is the recommended record limit. Actual
-mode-specific arguments and event keys must be documented alongside each
+`RR_MODEM_WORKER_EVENT_MAX` is the structured JSON record budget. Raw
+keyboard text is not subject to JSON framing. Actual mode-specific
+arguments, output framing and event keys must be documented alongside each
 worker; the header does **not** promise one universal decoder CLI.
 TX mode authorization and PTT permissions live in the GPLv2 core registry,
 routing graph and rig control checks, not in the worker package.
