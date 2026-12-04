@@ -76,7 +76,14 @@ validation, revision/ownership checking, and authorization are reviewed.
   `ambiguous_multiple_sources` or `unknown`, together with `sources`,
   `candidate_count`, `visited_nodes`, `truncated`, `channel_mask`,
   `domain=local-pcm-snapshot`, `site_verified=false`,
-  `complete=false` and `ptt_authorized=false`.
+  `complete=false`, `unresolved_boundary` and `ptt_authorized=false`.
+  Candidate node dictionaries can additionally expose `server_profile`
+  and `room` from the exact subscribed PCM stream. Only after a server
+  accepted an SDR attachment **and** its room JOIN completed do they
+  expose `receiver_room_confirmed=true`, `receiver_url` and any
+  `declared_grid` found for that URL in the local directory.
+  This confirms the client-to-receiver association, **not** the
+  physical location or the server's site identity.
   The mask 1/2/3 applies to the destination's immediate input
   channels; upstream channel processing is conservatively included.
   Unknown block IDs return `null`; an unavailable graph raises with a
@@ -146,6 +153,12 @@ calculate propagation, mix weights or physical transmitter authority.
   than selecting an arbitrary SDR.
 - The existing `routing.trace` returns paths across local PCM and Boolean
   graphs; it does not mean that a remote site or a PTT privilege was proven.
+- Graph source candidates are now computed by one pure bounded
+  `rr_audio_graph_snapshot_origins()` helper shared by RustyScript and
+  the GTK WEFAX/SSTV/FeldHell image archive. The shared helper excludes
+  control/numeric arcs, reports per-channel ambiguity, and rejects
+  disconnected processors and numeric-only control sources as audio origins.
+  Source snapshots only carry explicitly matched SDR attachments.
 - **Open issue:** `routing.graph.links()` uses `type=\"bypass\"` while
   `routing.trace` uses `signal=\"pcm-bypass\"`. A future unified schema
   should expose both a canonical signal family and explicit link role. Do
@@ -157,3 +170,22 @@ calculate propagation, mix weights or physical transmitter authority.
 - **Open issue:** graph node `identity` is display metadata, not a verified
   site ID. Establish endpoint ownership, sample lineage, frequency and grid
   metadata as explicit, separately validated graph properties.
+
+### Provenance trust model
+
+| Claim | Evidence | Status |
+| --- | --- | --- |
+| PCM node / typed channel connection | Client core graph snapshot | Known for the local snapshot |
+| Stream server profile and room | Exact native RX stream inventory | Known subscription identity |
+| SDR receiver URL | Accepted bridge request + joined room, same authenticated profile | Confirmed association, if exposed |
+| Receiver gridsquare | Cached directory record for confirmed URL | **Declared, unverified location** |
+| RF frequency | Decoder event's reported frequency | Decoder metadata, not a hardware attestation |
+| Physical rrprotocol site ID | No authenticated hardware-to-PCM lineage yet | **Unknown** |
+| Remote server-side wiring | Not part of the local graph snapshot | **Unknown** |
+| TX/PTT authority | Separate privilege checks, never a graph edge | Not granted by inspection |
+
+Decoded image sidecars now include the confirmed receiver URL (when
+uniquely attributable), directory grid source, and PCM origin ambiguity
+status. Mixed streams, missing graph nodes, and unconfirmed joins never
+gain an inferred grid or site ID. This is a partial but useful foundation
+for future authenticated server resource provenance.
