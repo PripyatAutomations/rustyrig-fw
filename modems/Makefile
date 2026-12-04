@@ -83,7 +83,7 @@ rrmodem-mfsk: mfsk/rrmodem-mfsk.c mfsk/mfsk16-protocol.h
 rrmodem-hell: hell/rrmodem-hell.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
 
-rrmodem-time: time/rrmodem-time.c
+rrmodem-time: time/rrmodem-time.c time/wwv-bcd.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
 
 rrmodem-cw: cw/rrmodem-cw.c
@@ -126,7 +126,11 @@ test-ft8-clock:
 	@"$(BUILD_DIR)/tests/ft8-slot-time"
 
 test-time: rrmodem-time
+	@mkdir -p "$(BUILD_DIR)/tests"
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Wall -Wextra -Werror -o "$(BUILD_DIR)/tests/wwv-bcd" tests/wwv_bcd.c
+	@"$(BUILD_DIR)/tests/wwv-bcd"
 	@python3 tests/time_worker.py ./rrmodem-time
+	@python3 tests/wwv_pcm.py ./rrmodem-time
 
 test-cw: rrmodem-cw
 	@python3 tests/cw_worker.py ./rrmodem-cw
