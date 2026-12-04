@@ -151,6 +151,7 @@ Suggests: direwolf
 Breaks: rustyrig-modem-ft8
 Replaces: rustyrig-modem-ft8
 Description: External receive-only software modem workers for RustyRig
- Isolated PSK, Olivia, FT8, WEFAX and APRS modem executables, usable by rrserver and rrclient.
+ Isolated PSK, Olivia, FT8, WEFAX, APRS and multimon-ng adapter workers, usable by rrserver and rrclient.
  Installed under /usr/libexec/rustyrig/modems, not in the user's PATH.
  APRS 300/1200 baud RX uses the external Dire Wolf program if installed.
+ The multimon-ng adapter needs the system multimon-ng executable.
