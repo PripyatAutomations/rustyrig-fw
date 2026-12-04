@@ -1740,7 +1740,6 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
          const char *rtty_mode=choice&&g_str_has_prefix(choice,"rtty:")?choice+5:NULL;
          const char *mfsk_mode=choice&&g_str_has_prefix(choice,"mfsk:")?choice+5:NULL;
          const char *navtex_mode=choice&&g_str_has_prefix(choice,"navtex:")?choice+7:NULL;
-      const char *amtor_mode=choice&&g_str_has_prefix(choice,"amtor:")?choice+6:NULL;
          const char *amtor_mode=choice&&g_str_has_prefix(choice,"amtor:")?choice+6:NULL;
          const char *contestia_mode=choice&&g_str_has_prefix(choice,"contestia:")?choice+10:NULL;
          const char *domino_mode=choice&&g_str_has_prefix(choice,"domino:")?choice+7:NULL;
@@ -2958,6 +2957,7 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
       const char *rtty_mode=choice&&g_str_has_prefix(choice,"rtty:")?choice+5:NULL;
       const char *mfsk_mode=choice&&g_str_has_prefix(choice,"mfsk:")?choice+5:NULL;
       const char *navtex_mode=choice&&g_str_has_prefix(choice,"navtex:")?choice+7:NULL;
+      const char *amtor_mode=choice&&g_str_has_prefix(choice,"amtor:")?choice+6:NULL;
       const char *contestia_mode=choice&&g_str_has_prefix(choice,"contestia:")?choice+10:NULL;
       const char *domino_mode=choice&&g_str_has_prefix(choice,"domino:")?choice+7:NULL;
       const char *engine=mm_mode?"multimon":rtty_mode?"rtty":
