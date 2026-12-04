@@ -10,6 +10,13 @@
 #include <rrclient/dcc.c>
 #undef offered
 rrconn_t * ws_conn;
+/* The standalone DCC test includes the full rrclient/dcc.c translation
+ * unit, including rrprotocol voice's separate WS PCM sender. */
+bool rrclient_send_tx_audio_frame(rrconn_t *connection,const void *data,
+                                  size_t size,bool setup) {
+   (void)connection;(void)data;(void)size;(void)setup;
+   return false;
+}
 rrconn_t *rrclient_connection_context(void) {
    return ws_conn;
 }
