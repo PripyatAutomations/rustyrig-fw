@@ -1,0 +1,81 @@
+# Patchbay pages and inter-page trunks
+
+Status: host-neutral page metadata and same-page physical wire predicate are
+implemented in `librustyaxe/patchbay.pages.[ch]`, with unit tests. Client and
+server graph storage, routing enforcement, GTK/TUI page selectors, and paired
+trunk-port realization are **still outstanding**. Pages must not be claimed as
+operational until those pieces are integrated.
+
+## Data model
+
+- Every graph starts with Page 1 (stable ID 1); new pages receive monotonically
+  allocated IDs that never change when renamed or reordered.
+- Page metadata: optional short name, longer user-editable description, and
+  optional display order. Default names are `Page 1`, `Page 2`, etc.
+- Every block has a stable page ID, independent of its X/Y coordinates.
+  Importing older layouts without a page field assigns Page 1.
+- The page model affects display and legal wire topology only. It does not
+  fork the DSP/logic engine or alter block processing order.
+- Page renaming is presentation-only. Moving a block is a graph transaction;
+  moving a block with existing connections requires validation.
+
+## Wiring rules
+
+A cable is allowed only when its endpoints live on the same page. Unlike
+simply hiding a cross-page wire, this must be checked by the authoritative
+client/server graph mutation API, including import/replay and RustyScript.
+
+A paired trunk provides two separately placed endpoints, one on each page.
+The two ends share a stable trunk ID and are linked internally; this pair is
+not a drawn physical cable. Local cables connect to a port on the trunk end
+on the same page. A trunk supports independently typed channels (PCM,
+Boolean, numeric, EVENT, PTT), with explicit direction/rate/permission checks
+on each channel. Do not silently change sample rates or allow direct PTT
+bypasses across a trunk. Existing bidirectional trunk semantics and pair
+deletion behavior should be preserved.
+
+To move a block containing connected wires:
+1. Reject a move that would leave cross-page connections unless the user
+   explicitly chooses to reconnect via a trunk, or
+2. Present a preview that creates a named pair of trunks and rehomes affected
+   wire segments in one atomic transaction.
+Never silently delete or invisibly span a cable.
+
+Deleting a page must ask whether to move blocks to another page (default
+Page 1), or cancel. The simple library model currently defaults placements
+to Page 1 when a page is deleted; graph integration must validate every
+migrated wire before confirming this operation.
+
+## UI
+
+A list in the Routing toolbar/sidebar shows:
+- A page selector with count of blocks and optionally active signals.
+- Editable title and multi-line description, with `Page N` fallback.
+- Add, rename/edit, reorder, delete, and optional duplicate-page commands.
+
+Each block's right-click menu has `Move to Page >`, listing all pages with
+their names and descriptions (as tooltips or subtitle labels). Include
+`New Page…`; the current page is marked/disabled as appropriate.
+Multiselection moves the entire selected set in a single transaction.
+
+Show only the currently selected page's blocks and local wires. A trunk end
+indicates its peer page/name/channel and can be activated to jump there.
+Keep separate zoom, pan and viewport offsets per page. Annotation blocks
+belong to a page and may contain user-written summaries/diagrams; scripts
+can register annotations alongside their own blocks.
+
+Client and server use one shared page semantics and the same
+`Move to Page` interaction, with server edits still requiring its regular
+administrative authorization.
+
+## Tests and examples
+
+- `librustyaxe/tests/test_patchbay_pages.c`: page IDs, description
+  roundtrip, placement, cross-page cable rejection.
+- `doc/examples/scripts/roger-beep.rrs`: upcoming modular EDGE,
+  DELAY-STRETCH, ONESHOT, PLAYBACK and WATCHDOG chain with a persistent
+  annotation. This example remains opt-in and not runnable until the
+  sequencing and script-audio bindings land.
+- Additional tests needed for moving connected nodes, trunk pair
+  deletion, atomic import, mixed signal types, server authorization and
+  stale page references.
