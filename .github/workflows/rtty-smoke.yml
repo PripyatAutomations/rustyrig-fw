@@ -5,12 +5,14 @@ on:
     paths:
       - 'modems/rtty/**'
       - 'modems/tests/rtty_worker.py'
+      - 'tools/generate-modem-testdata.py'
       - 'modems/Makefile'
       - '.github/workflows/rtty-smoke.yml'
   pull_request:
     paths:
       - 'modems/rtty/**'
       - 'modems/tests/rtty_worker.py'
+      - 'tools/generate-modem-testdata.py'
       - 'modems/Makefile'
       - '.github/workflows/rtty-smoke.yml'
 jobs:
