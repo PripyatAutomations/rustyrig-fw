@@ -2285,8 +2285,24 @@ static void server_script_pcm_port(const rr_event_message_t *message,void *user)
       !g_str_has_prefix(p->id,"rrs."))return;
    if(!server_script_sources)server_script_sources=g_hash_table_new_full(
       g_str_hash,g_str_equal,g_free,NULL);
-   if(p->action=='D')g_hash_table_remove(server_script_sources,p->id);
-   else if(p->action=='A' && p->direction=='O' &&
+   if(p->action=='D') {
+      /* Retire the actual per-rig mixer sources as well as the catalog
+       * handle. Pending buffers cannot leak after script unload/reload. */
+      g_mutex_lock(&server_audio_lock);
+      if(server_audio_hosts) {
+         GHashTableIter it;gpointer key,value;
+         g_hash_table_iter_init(&it,server_audio_hosts);
+         while(g_hash_table_iter_next(&it,&key,&value)) {
+            rr_server_audio_host_t *host=value;
+            if(host->transport_mix)
+               rr_audio_engine_remove_stream(host->transport_mix,p->id);
+            if(host->tx_hq)
+               rr_audio_engine_remove_stream(host->tx_hq,p->id);
+         }
+      }
+      g_mutex_unlock(&server_audio_lock);
+      g_hash_table_remove(server_script_sources,p->id);
+   } else if(p->action=='A' && p->direction=='O' &&
       (p->rate==16000 || p->rate==44100 || p->rate==48000))
       g_hash_table_add(server_script_sources,g_strdup(p->id));
 }
