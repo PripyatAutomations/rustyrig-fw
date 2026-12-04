@@ -2002,13 +2002,13 @@ static bool register_window_api(rrs_vm_t *vm) {
       rrs_vm_register_native(vm,"rackbay.control",native_rackbay,GINT_TO_POINTER(2)) &&
       rrs_vm_register_native(vm,"rackbay.modules",native_rackbay,GINT_TO_POINTER(3)) &&
       rrs_vm_register_native(vm,"rackbay.get",native_rackbay,GINT_TO_POINTER(4)) &&
-   return rrs_vm_register_native(vm,"routing.graph.ready",native_routing_graph,GINT_TO_POINTER(1)) &&
+   rrs_vm_register_native(vm,"routing.graph.ready",native_routing_graph,GINT_TO_POINTER(1)) &&
       rrs_vm_register_native(vm,"routing.graph.nodes",native_routing_graph,GINT_TO_POINTER(2)) &&
       rrs_vm_register_native(vm,"routing.graph.links",native_routing_graph,GINT_TO_POINTER(3)) &&
       rrs_vm_register_native(vm,"routing.graph.upstream",native_routing_graph,GINT_TO_POINTER(4)) &&
       rrs_vm_register_native(vm,"routing.graph.downstream",native_routing_graph,GINT_TO_POINTER(5)) &&
       rrs_vm_register_native(vm,"routing.trace",native_routing_trace,NULL) &&
-   return rrs_vm_register_native(vm,"channel.list",native_channels,GINT_TO_POINTER(1)) &&
+   rrs_vm_register_native(vm,"channel.list",native_channels,GINT_TO_POINTER(1)) &&
       rrs_vm_register_native(vm,"channel.get",native_channels,GINT_TO_POINTER(2)) &&
       rrs_vm_register_native(vm,"channel.save",native_channels,GINT_TO_POINTER(3)) &&
       rrs_vm_register_native(vm,"channel.delete",native_channels,GINT_TO_POINTER(4)) &&
