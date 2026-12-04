@@ -386,7 +386,8 @@ static void publish_decode_event(const rr_local_modem_decode_t *d) {
    if(multimon)dict_free(multimon);
    dict_add(fields,"source",d->source);
    dict_add(fields,"origin","modem");
-   dict_add_bool(fields,"cq",rr_modem_callsign_in_text(plain,"CQ"));
+   dict_add_bool(fields,"cq",strcmp(d->engine,"multimon") &&
+      rr_modem_callsign_in_text(plain,"CQ"));
    dict_add_int(fields,"slot",(int)d->slot);
    dict_add_long(fields,"frequency_hz",(long)d->frequency_hz);
    dict_add_long(fields,"time_ms",(long)(g_get_real_time()/1000));
