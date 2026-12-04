@@ -113,6 +113,38 @@ bool rr_receiver_favorite_group_delete(const char *name) {
    g_ptr_array_unref(keep);g_ptr_array_unref(names);
    return ok;
 }
+bool rr_receiver_favorite_group_rename(const char *old_name,const char *new_name) {
+   if(!valid_name(old_name)||!valid_name(new_name))return false;
+   if(!strcmp(old_name,new_name))return true;
+   GPtrArray *names=rr_receiver_favorite_groups();
+   if(!contains(names,old_name)||contains(names,new_name)) {
+      g_ptr_array_unref(names);return false;
+   }
+   for(guint i=0;i<names->len;i++) {
+      char *old=g_ptr_array_index(names,i);
+      if(!strcmp(old,old_name)) {
+         g_ptr_array_index(names,i)=g_strdup(new_name);
+         g_free(old);
+         break;
+      }
+   }
+   GKeyFile *key=load();
+   const char **values=g_new(const char *,names->len);
+   for(guint i=0;i<names->len;i++)values[i]=g_ptr_array_index(names,i);
+   g_key_file_set_string_list(key,"favorites","groups",values,names->len);
+   gsize count=0;
+   char **members=g_key_file_get_keys(key,"members",&count,NULL);
+   for(gsize i=0;members && i<count;i++) {
+      char *current=g_key_file_get_string(key,"members",members[i],NULL);
+      if(!g_strcmp0(current,old_name))
+         g_key_file_set_string(key,"members",members[i],new_name);
+      g_free(current);
+   }
+   bool ok=persist(key);
+   g_strfreev(members);
+   g_free(values);g_key_file_unref(key);g_ptr_array_unref(names);
+   return ok;
+}
 bool rr_receiver_favorite_group_assign(const char *url,const char *name) {
    if(!url || !*url || strlen(url)>2048 ||
       (name && *name && !valid_name(name)))return false;
