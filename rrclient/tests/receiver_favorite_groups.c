@@ -24,7 +24,11 @@ int main(void) {
       "https://station.example.invalid/","Unknown"));
    groups=rr_receiver_favorite_groups();
    assert(groups->len==2);g_ptr_array_unref(groups);
-   assert(rr_receiver_favorite_group_delete("DX favorites"));
+   assert(rr_receiver_favorite_group_rename("DX favorites","DX"));
+   assert(!rr_receiver_favorite_group_rename("DX","Weather"));
+   member=rr_receiver_favorite_group_of("https://station.example.invalid/");
+   assert(member && !strcmp(member,"DX"));g_free(member);
+   assert(rr_receiver_favorite_group_delete("DX"));
    member=rr_receiver_favorite_group_of(
       "https://station.example.invalid/");
    assert(!member);
