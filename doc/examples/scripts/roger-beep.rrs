@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// roger-beep.rrs — example of a modular courtesy/roger-beep chain.
+//
+// STATUS: FORWARD-LOOKING EXAMPLE. This is intentionally NOT an autoload.
+// The annotation API routing.logic.note* is implemented. The sequence blocks,
+// script-owned PCM pins, and event/PCM wiring below are the next implementation
+// targets, not yet registered runtime APIs. Keep the recipe as a concrete
+// integration test as those APIs are added.
+//
+// Audio and PTT are *separate* connections. A beep never keys the TX by itself.
+// Never connect hardware PTT feedback to the triggering edge: that would
+// retrigger the beep when the courtesy hold finally releases.
+//
+// Intended block topology, on a future page "Courtesy / ID":
+//
+//  requested PTT --[EDGE.FALL]--[DELAY 150ms]----+----[PLAYBACK]--- PCM courtesy
+//                                                |           |
+//                                                +--[WATCHDOG 3s]
+//                                                            |
+//                  playback DONE / ERROR / timeout ---------+
+//                                                            v
+//                                                  authorized TX arbiter
+//
+// A new talker should cancel the pending delay and interrupt the courtesy
+// tone. The arbiter alone may request TX PTT; the watchdog releases its hold
+// if audio playback never reports completion.
+//
+// Unlike a fixed wired beep, multiple short melodies can share one output.
+// The output can fan out to the local monitor and a specific TX mixer, through
+// normal patchbay wires.
+//
+// This file is a template for the APIs in doc/control-sequencing-blocks.md and
+// doc/rustyscript-audio-endpoints.md, not a currently working repeater.
+
+event script.init {
+    // Persistent named script block, exposing reusable PCM and control ports.
+    audio.block("repeater")                          // rrs.repeater
+    audio.output("courtesy", 16000)
+    audio.output("monitor", 48000)
+    control.input("cancel")
+    control.output("playing")
+
+    // Planned generic sequencing API. Each returns a stable graph node ID.
+    string edge = routing.sequence.create("EDGE", "roger.ptt-fall")
+    string delay = routing.sequence.create("DELAY-STRETCH", "roger.quiet")
+    string timer = routing.sequence.create("ONESHOT", "roger.max-duration")
+    string player = routing.sequence.create("PLAYBACK", "roger.player")
+    string safety = routing.sequence.create("WATCHDOG", "roger.timeout")
+
+    routing.sequence.set(edge, "transition", "fall")
+    routing.sequence.set(edge, "debounce_ms", 50)
+    routing.sequence.set(delay, "on_delay_ms", 150)
+    routing.sequence.set(delay, "retrigger", "restart")
+    routing.sequence.set(timer, "duration_ms", 3000)
+    routing.sequence.set(timer, "retrigger", "restart")
+    routing.sequence.set(safety, "timeout_ms", 3000)
+    routing.sequence.set(player, "melody", "roger:d=16,o=6,b=180:c,g")
+    routing.sequence.set(player, "output", "courtesy")
+    routing.sequence.set(player, "gain", 0.30)
+
+    // "ptt.requested.rig0" is an illustrative requested-PTT *source*.
+    // The exact host-provided pin will be resolved by the graph catalog.
+    routing.sequence.connect("ptt.requested.rig0", "out", edge, "in")
+    routing.sequence.connect(edge, "fall", delay, "trigger")
+    routing.sequence.connect(delay, "trigger", timer, "trigger")
+    routing.sequence.connect(timer, "active", player, "play")
+    routing.sequence.connect(timer, "active", safety, "arm")
+    routing.sequence.connect(player, "done", safety, "cancel")
+    routing.sequence.connect(player, "error", safety, "cancel")
+    // Wire DONE / ERROR / EXPIRED to a bounded, authorized courtesy hold.
+    // This is deliberately not wired directly to hardware PTT.
+
+    // Persistent graph annotation near the signal-processing chain.
+    string note = routing.logic.note(
+        "ROGER BEEP / COURTESY TONE\nPTT release -> edge -> delay -> beep.\nDONE releases courtesy hold; watchdog times out.\nExplicit PCM + PTT wiring required.")
+    routing.logic.note_size(note, 420, 160)
+    routing.logic.move(note, 120, 140)
+
+    // When the page API is available, assign each block and the note to
+    // "Courtesy / ID", and let the user move them through Move to Page.
+    // Cross-page routes must go through explicit paired trunk connectors.
+    //
+    // No implicit TX keying or audio destination is created here.
+}
