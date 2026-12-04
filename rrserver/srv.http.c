@@ -332,8 +332,6 @@ struct voice_invite {
    bool accepted;
    uint64_t window_started[2];
    unsigned window_frames[2];
-   unsigned video_flags[2]; /* bit 0 canvas, bit 1 webcam, opt-in per side */
-   uint64_t video_last[2][2];
 };
 static struct voice_invite voice_invites[RR_VOICE_MAX_CALLS];
 static void voice_notify(rrconn_t *receiver,const char *cmd,const char *id,
@@ -360,19 +358,6 @@ static void voice_notify(rrconn_t *receiver,const char *cmd,const char *id,
    }
    ws_send_dict(NULL,receiver,reply,WEBSOCKET_OP_TEXT);
    dict_free(reply);
-}
-static void voice_video_notify(rrconn_t *receiver,const char *cmd,
-   const char *id,const char *peer,const char *kind) {
-   if(!receiver || !receiver->authenticated || !receiver->is_ws)return;
-   dict *d=dict_new();
-   if(!d)return;
-   dict_add(d,"msg.type","voice");
-   dict_add(d,"voice.cmd",cmd);
-   dict_add(d,"voice.call-id",id);
-   dict_add(d,"voice.peer",peer);
-   dict_add(d,"voice.source",kind);
-   ws_send_dict(NULL,receiver,d,WEBSOCKET_OP_TEXT);
-   dict_free(d);
 }
 static bool voice_online(rrconn_t *c) {
    if(!c)return false;
@@ -459,20 +444,6 @@ static bool voice_signal(rrconn_t *sender,dict *request) {
           * registry exists. Signaling alone never opens a microphone. */
          return true;
       }
-      if(v->accepted && (!strcmp(cmd,"video-start") ||
-                         !strcmp(cmd,"video-stop"))) {
-         const char *kind=dict_get(request,"voice.source","");
-         unsigned bit=!strcmp(kind,"canvas")?1u:
-                      !strcmp(kind,"webcam")?2u:0u;
-         if(!bit)return false;
-         unsigned side=sender==v->caller?0u:1u;
-         if(!strcmp(cmd,"video-start"))v->video_flags[side]|=bit;
-         else v->video_flags[side]&=~bit;
-         rrconn_t *recipient=side?v->caller:v->callee;
-         voice_video_notify(recipient,cmd,v->id,sender->user->name,kind);
-         voice_video_notify(sender,cmd,v->id,other,kind);
-         return true;
-      }
       if(!strcmp(cmd,"decline") || !strcmp(cmd,"hangup")) {
          rrconn_t *other_client=sender==v->caller?v->callee:v->caller;
          voice_notify(other_client,!strcmp(cmd,"decline")?
@@ -484,55 +455,6 @@ static bool voice_signal(rrconn_t *sender,dict *request) {
       return false;
    }
    return false;
-}
-/* Private per-call JPEG video, opt-in per outbound track. Decoders
- * receive encoded frames only; no subscriber list or public catalog. */
-static bool voice_video_frame(rrconn_t *sender,const struct rr_binframe *f) {
-   if(!sender || !f || !sender->authenticated ||
-      f->hdr.subsystem!=RR_BINFRAME_SUBSYS_VIDEO ||
-      f->hdr.direction!=RR_BINFRAME_DIR_TX ||
-      f->hdr.vfo!=RR_BINFRAME_VFO_NA ||
-      f->hdr.rig!=RR_BINFRAME_RIG_NA ||
-      f->hdr.stream<192 || !f->len || f->len>48000)return false;
-   unsigned kind=!memcmp(f->hdr.codec,"cvjp",4)?0u:
-                 !memcmp(f->hdr.codec,"wvjp",4)?1u:2u;
-   if(kind==2)return false;
-   unsigned index=(unsigned)(f->hdr.stream-192)/2u;
-   if(index>=RR_VOICE_MAX_CALLS)return false;
-   struct voice_invite *v=&voice_invites[index];
-   unsigned side=(unsigned)(f->hdr.stream-192)%2u;
-   if(!v->accepted || !v->id[0] || v->expires<=now ||
-      !(v->video_flags[side]&(1u<<kind)) ||
-      !voice_online(v->caller) || !voice_online(v->callee))return false;
-   rrconn_t *source=side?v->callee:v->caller;
-   rrconn_t *recipient=side?v->caller:v->callee;
-   if(sender!=source || !recipient->is_ws)return false;
-   uint64_t at=mono_us();
-   /* A maximum of five 48 KB JPEG frames/s per track. No buffering. */
-   if(v->video_last[side][kind] &&
-      at-v->video_last[side][kind]<200000u)return false;
-   v->video_last[side][kind]=at;
-   uint8_t *packet=NULL;
-   int n=rr_binframe_frame(&packet,RR_BINFRAME_SUBSYS_VIDEO,
-      f->hdr.codec,RR_BINFRAME_DIR_RX,RR_BINFRAME_VFO_NA,
-      RR_BINFRAME_RIG_NA,f->hdr.stream,f->hdr.seq,at,f->data,f->len);
-   if(n<0 || !packet)return false;
-   bool sent=false;
-   if(recipient->native_transport &&
-      rr_transport_state(recipient->native_transport)==RR_TRANSPORT_OPEN) {
-      size_t queued=rr_transport_queued_bytes(recipient->native_transport);
-      if((size_t)n<=131072u && queued<=131072u-(size_t)n)
-         sent=rr_transport_send_binary_message(recipient->native_transport,
-            packet,(size_t)n)==RR_TRANSPORT_OK;
-   }
-#ifdef USE_MONGOOSE
-   else if(recipient->conn) {
-      struct mg_str frame={(char *)packet,(size_t)n};
-      sent=ws_send_to_cptr(NULL,recipient,&frame,WEBSOCKET_OP_BINARY);
-   }
-#endif
-   free(packet);
-   return sent;
 }
 /* A strictly call-scoped WS media path. Stream IDs 192..255 are
  * independent of rig media channels (1..MAX_MEDIA_CHANNELS). RTP grants
@@ -908,13 +830,6 @@ bool ws_binframe_process_mg(rrconn_t *client, const char *data, size_t len) {
    }
 
 #ifdef HOST_POSIX
-   if(frame.hdr.subsystem==RR_BINFRAME_SUBSYS_VIDEO &&
-      frame.hdr.stream>=192 && frame.hdr.direction==RR_BINFRAME_DIR_TX &&
-      frame.hdr.rig==RR_BINFRAME_RIG_NA &&
-      frame.hdr.vfo==RR_BINFRAME_VFO_NA &&
-      (!memcmp(frame.hdr.codec,"cvjp",4) ||
-       !memcmp(frame.hdr.codec,"wvjp",4)))
-      return voice_video_frame(client,&frame);
    if(frame.hdr.subsystem==RR_BINFRAME_SUBSYS_AUDIO &&
       frame.hdr.stream>=192 && frame.hdr.direction==RR_BINFRAME_DIR_TX &&
       frame.hdr.rig==RR_BINFRAME_RIG_NA &&
