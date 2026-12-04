@@ -706,11 +706,22 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       if(graph_rackbay_enabled) {
          cairo_pattern_t *face=cairo_pattern_create_linear(
             n->x,n->y,n->x+RR_GTK_GRAPH_NODE_W,n->y);
-         cairo_pattern_add_color_stop_rgb(face,0.,.10,.15,.19);
-         cairo_pattern_add_color_stop_rgb(face,.13,.18,.25,.30);
-         cairo_pattern_add_color_stop_rgb(face,.5,.15,.21,.26);
-         cairo_pattern_add_color_stop_rgb(face,.87,.19,.26,.30);
-         cairo_pattern_add_color_stop_rgb(face,1.,.10,.15,.19);
+         /* The script-defined finish affects paint only, never pin types. */
+         static const double palette[4][3]={
+            {.15,.21,.26}, /* slate */
+            {.33,.37,.41}, /* silver */
+            {.34,.23,.19}, /* copper */
+            {.13,.23,.39}  /* blue */
+         };
+         const double *base=palette[MIN((guint)n->rack_finish,3u)];
+         for(unsigned k=0;k<5;k++) {
+            const double positions[]={0.,.13,.5,.87,1.};
+            const double shading[]={.55,1.08,.91,1.18,.55};
+            cairo_pattern_add_color_stop_rgb(face,positions[k],
+               MIN(1.,base[0]*shading[k]),
+               MIN(1.,base[1]*shading[k]),
+               MIN(1.,base[2]*shading[k]));
+         }
          cairo_set_source(cr,face);
          cairo_pattern_destroy(face);
       }
