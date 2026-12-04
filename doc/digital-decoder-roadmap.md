@@ -28,12 +28,13 @@ See also [modem workers](../modems/README.md), [DSP worker contract](dsp-workers
 | `rrmodem-sstv` | experimental | no | Martin M1 VIS, progressive 64-row prefix decoding, shared viewer; live RF and redistribution license need verification |
 | `rrmodem-navtex` | yes (synthetic full-message / DX-RX FEC tests) | **no** | Native CCIR476 at 100 baud/170Hz shift, ALPHA/REP phasing, 4-of-7 letters/figures, 5-slot duplicate repair, typed NAVTEX message fields, FD4 16/44.1/48k; live RF, AFC and bit-clock synchronization remain |
 | `rrmodem-contestia` | yes (same-library authentic FEC roundtrip) | **no** | Isolated GPL-3+ Jalocha Contestia 6-bit mode, 8/250,16/500,32/1000 synthetic text tests on 16k FD4; external fldigi/capture tests and live-RF remain |
-| `rrmodem-mfsk` | yes (synthetic carrier/clock tracking and FEC text tests) | **no** | 16-tone 15.625 Bd, Gray, depth-10 deinterleave, K7 rate-1/2 Viterbi, standard MFSK Varicode to ASCII; preamble-assisted ±60 Hz acquisition, continuous AFC and early/late clock loop; live RF, external recordings and image mode remain |
+| `rrmodem-domino` | yes (synthetic 18-tone IFK+ character tests) | **no** | Native, separate GPL-3+ DominoEX5/11/16/22, forward/reverse, 16/44.1/48k FD4, full Varicode text RX; off-air sync/AFC and fading remain |
+| `rrmodem-mfsk` | yes (synthetic carrier/clock tracking and FEC text tests) | **no** | 16-tone MFSK16/32/64 at 15.625/31.25/62.5 Bd, Gray, depth-10 deinterleave, K7 rate-1/2 Viterbi, standard Varicode; preamble lock and MFSK16 AFC/early-late clock loop; faster-mode AFC and real RF remain |
 | `rrmodem-hell` | yes (synthetic OOK image tests) | **no** | Original 122.5 baud FeldHell receive-only worker, 16/44.1/48k FD4, bounded progressive 14-row image columns, GTK raster + server subscriptions; live RF, AFC and horizontal timing validation pending |
 | `rrmodem-rtty` | yes (synthetic ITA2 tests) | **no** | Native 45.45/50/75/100 baud, 170/425/850 Hz shift, reverse, tunable mark, 16/44.1/48k FD4; CI waveform/figure/capture tests; live RF and AFC remain |
 | `rrmodem-multimon` | yes (synthetic DTMF verified) | **never** | External multimon-ng, bounded JSON records, FIR conversion 16/44.1/48k→22050, selectable demods, mock and real-backend DTMF CI tests at all three rates; live RF testing pending |
 
-Client core supports eight local decoder slots and currently registers twelve RX engine names. Remote subscribed events and `modem.decode` already exist; map markers are keyed by band and mode. `ttyMODEM` is a virtual serial/application interface, **not an audio pin**. The existing worker ABI uses fd0 application input, fd1 decoded output, fd2 diagnostics, fd3 control, fd4 RX PCM, fd5 TX PCM. Do not confuse an existing descriptor with a fully implemented server-side PTT lease (see dsp-workers.md).
+Client core supports eight local decoder slots and currently registers thirteen RX engine names. Remote subscribed events and `modem.decode` already exist; map markers are keyed by band and mode. `ttyMODEM` is a virtual serial/application interface, **not an audio pin**. The existing worker ABI uses fd0 application input, fd1 decoded output, fd2 diagnostics, fd3 control, fd4 RX PCM, fd5 TX PCM. Do not confuse an existing descriptor with a fully implemented server-side PTT lease (see dsp-workers.md).
 
 The client now uses a common, compile-time-safe inventory in
 `inc/rrclient/modem.capabilities.h` for worker executable lookup, TUI
@@ -55,7 +56,7 @@ should be added to the registry as follow-up work. Existing
 | P1 | Legacy TOR / AMTOR | **AMTOR-B** (shared SITOR-B/CCIR476 RX, independent mode labeling), **AMTOR-A ARQ** (3-character block timing, selective repeat/ACK semantics, monitored RX only first) | `rrmodem-navtex` CCIR476 table and 100-baud/170-Hz FSK | 7-bit 4-of-7 and mode-specific framing; TX protocol only until explicit RF/PTT safety review |
 | P1 | Throb + ThrobX | THROB1/2/4, THROBX1/2/4; one/two simultaneous tones, 9-tone and extended variants; slower symbol timing and distinct character mapping | per-tone Goertzel/FFT blocks, sample-clock acquisition | RX-first with independent test waveforms, future TX shared symbol alphabet |
 | P1 | THOR | THOR5/8/11/16/22 first; IFK+ 18-tone differential mapping, **MFSK Varicode + convolutional FEC + interleaver**, separate from unprotected DominoEX | DominoEX IFK+ carrier, MFSK FEC/Varicode and interleaver | RX-first; independent fldigi interoperability before release as live-ready |
-| P1 | HF keyboard | CW (multimon available), PSK extensions, Olivia presets, Contestia extensions (initial RX implemented), MFSK extensions (MFSK16 RX baseline exists), DominoEX, THOR, MT63, Throb; **RTTY ITA2, FeldHell and MFSK16 text RX implemented separately** | fldigi DSP or independent worker APIs; check licensing | Narrow audio / open TX eventually |
+| P1 | HF keyboard | CW (multimon available), PSK extensions, Olivia presets, Contestia extensions (initial RX implemented), MFSK extensions (MFSK16/32/64 RX implemented), DominoEX (initial RX implemented), THOR, MT63, Throb; **RTTY ITA2, FeldHell and MFSK16 text RX implemented separately** | fldigi DSP or independent worker APIs; check licensing | Narrow audio / open TX eventually |
 | P1 | Timed weak signal | FT4, WSPR, FST4/FST4W, JT65/JT9/JT4, Q65, MSK144 | WSJT-X / ft8_lib where possible | Timestamped audio / RX first |
 | P2 | Digital voice | FreeDV, M17, DMR, P25, D-STAR, YSF, NXDN, dPMR, TETRA | codec2/FreeDV, DSD-family | PCM or IQ/discriminator; RX first |
 | P2 | Aviation / maritime | AIS, ADS-B, UAT, ACARS, VDL2, HFDL, NAVTEX enhancements (baseline RX implemented) | AIS-catcher, readsb, dumpvdl2, xng | often wideband IQ / RX |
@@ -136,7 +137,9 @@ future shared tee after native capture would improve hardware efficiency.
 - [ ] P0: graph UX: local patchbay/manager offers multimon choices and existing modem RX source routing; verify server editor add/persistence, grouped worker sharing and automatic plumbing.
 - [ ] P1: selectively add other supported multimon demods and protocol-specific event parsers.
 - [x] P1: implement native, open RTTY/Baudot RX with 45.45/50/75/100 baud, 170/425/850 shift, reverse, high-rate soundcard PCM, independent synthesized noise/offset/FIGS tests and a rustyrig-testdata WAV.
-- [x] P0: centralize twelve modem executable names, TX permit bits, image output and native PCM flags in a shared capability registry, backed by standalone TX default-deny tests.
+- [x] P0: centralize thirteen modem executable names, TX permit bits, image output and native PCM flags in a shared capability registry, backed by standalone TX default-deny tests.
+- [x] P1: extend the shared MFSK FEC/Varicode RX worker to MFSK32 and MFSK64, including normal/reverse presets and testdata WAVs; separate faster-mode AFC and off-air checks remain.
+- [x] P1: add a separately GPL-3+-licensed DominoEX 18-tone IFK+ RX worker (5/11/16/22, normal/reverse), independent synthetic varicode audio tests, package and Routing integration; live HF qualification remains.
 - [x] P1: implement native RX-only SITOR-B NAVTEX with CCIR476 alphabet, phasing, 100-baud FSK, five-slot diversity repair, structured message metadata, and independently generated playback fixture. Clock sync/AFC and off-air verification remain.
 - [x] P1: integrate GPL-3+ upstream Jalocha Contestia decoder as isolated RX-only worker, add 8/250, 16/500, 32/1000 presets and real six-bit FEC roundtrip tests; independent real capture cross-test remains.
 - [x] P1: decode MFSK16 text with native 16-tone Goertzel RX, Gray mapping, 4x4x10 deinterleaving, K7 Viterbi and MFSK Varicode; 16/44.1/48k and reversed polarity verified with an independently generated WAV, reusable protocol table for future encoder; no TX support.
@@ -216,7 +219,7 @@ For every new open RX modem, keep these contracts independent:
    an eventual encoder separately emits declared-rate FD5 mono PCM. Neither
    implementation opens a sound card, controls CAT, or asserts PTT.
 3. **Capability metadata:** `inc/rrclient/modem.capabilities.h` now
-   supplies the twelve RX workers' executable names, native-rate/raster
+   supplies the thirteen RX workers' executable names, native-rate/raster
    flags and a default-deny TX encoder bit. The client core and TUI use
    this same inventory, with `modems/tests/modem_capabilities.c`
    exercising the allowlist without third-party dependencies. Expand
