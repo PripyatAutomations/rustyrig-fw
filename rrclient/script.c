@@ -8,6 +8,7 @@
 #include <rrclient/audio.h>
 #include <rrclient/audio.blocks.h>
 #include <rrclient/audio.route.model.h>
+#include <rrclient/audio.graph.h>
 #include <rrclient/soundboard.h>
 #include <rrclient/logic.model.h>
 #include <rrclient/sercom.h>
@@ -1976,7 +1977,16 @@ static rrs_value_t *native_routing_page(rrs_vm_t *vm,int argc,
    rrs_vm_raise(vm,"routing.page.list(), add(name,description), update(id,name,description), move(node,id), remove(id), of(node)");
    return NULL;
 }
+#include "script.graph.inc"
+#include "script.trace.inc"
+
 static bool register_window_api(rrs_vm_t *vm) {
+   return rrs_vm_register_native(vm,"routing.graph.ready",native_routing_graph,GINT_TO_POINTER(1)) &&
+      rrs_vm_register_native(vm,"routing.graph.nodes",native_routing_graph,GINT_TO_POINTER(2)) &&
+      rrs_vm_register_native(vm,"routing.graph.links",native_routing_graph,GINT_TO_POINTER(3)) &&
+      rrs_vm_register_native(vm,"routing.graph.upstream",native_routing_graph,GINT_TO_POINTER(4)) &&
+      rrs_vm_register_native(vm,"routing.graph.downstream",native_routing_graph,GINT_TO_POINTER(5)) &&
+      rrs_vm_register_native(vm,"routing.trace",native_routing_trace,NULL) &&
    return rrs_vm_register_native(vm,"channel.list",native_channels,GINT_TO_POINTER(1)) &&
       rrs_vm_register_native(vm,"channel.get",native_channels,GINT_TO_POINTER(2)) &&
       rrs_vm_register_native(vm,"channel.save",native_channels,GINT_TO_POINTER(3)) &&
@@ -2063,6 +2073,8 @@ bool rrclient_soundboard_script_enabled(void) {
 }
 
 void rrclient_script_init(void) {
+   script_pcm_graph_token=event_on_message_domain_token(
+      RRCLIENT_AUDIO_GRAPH_RESULT,script_pcm_graph_received,NULL,"core");
    const char *path=cfg_get("security.scripting.path");
    char *default_path=NULL;
    if(!path||!*path) {
@@ -2076,6 +2088,13 @@ void rrclient_script_init(void) {
 }
 void rrclient_script_shutdown(void) {
    rrscript_host_close(rrclient_script_host);
+   if(script_pcm_graph_token) {
+      event_off_token(script_pcm_graph_token);
+      script_pcm_graph_token=0;
+   }
+   g_mutex_lock(&script_pcm_graph_lock);
+   script_pcm_graph_ready=FALSE;
+   g_mutex_unlock(&script_pcm_graph_lock);
    rrclient_script_host=NULL;
    if(script_gui_value_token){event_off_token(script_gui_value_token);script_gui_value_token=0;}
    if(script_gui_command_token){event_off_token(script_gui_command_token);script_gui_command_token=0;}
