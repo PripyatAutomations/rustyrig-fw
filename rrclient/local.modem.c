@@ -1176,6 +1176,7 @@ static bool start_one(const rr_local_modem_request_t *req) {
       !req->option[0] && !strcmp(engine,"domino")?"DOMINOEX16":
        !req->option[0] && !strcmp(engine,"thor")?"THOR16":
       !req->option[0] && !strcmp(engine,"cw")?"20":
+      !req->option[0] && !strcmp(engine,"time")?"WWV":
       !req->option[0] && !strcmp(engine,"throb")?"THROB2":
       !req->option[0] && !strcmp(engine,"ifkp")?"IFKP1":
       !req->option[0] && !strcmp(engine,"fsq")?"FSQ3":
