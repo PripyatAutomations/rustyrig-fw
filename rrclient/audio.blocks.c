@@ -42,7 +42,7 @@ unsigned rr_audio_utility_port_mask(char kind) {
    switch(kind) {
       case 'G': case 'S': case 'C':
          return RR_UTILITY_IN_A|RR_UTILITY_OUT_A|RR_UTILITY_CONTROL;
-      case 'L': case 'R': case 'M':
+      case 'L': case 'R': case 'M': case 'E':
          return RR_UTILITY_IN_A|RR_UTILITY_OUT_A;
       case 'V':
          return RR_UTILITY_IN_A|RR_UTILITY_OUT_A|
@@ -92,7 +92,7 @@ size_t rr_audio_utility_describe(unsigned slot,rr_audio_utility_port_t *out,
          p->output=pins[i].output;
          p->multiplicity=pins[i].bit==RR_UTILITY_IN_A ||
             pins[i].bit==RR_UTILITY_IN_B ?
-            ((u->info.kind=='M'||u->info.kind=='T')?
+            ((u->info.kind=='M'||u->info.kind=='T'||u->info.kind=='E')?
                RR_AUDIO_MIX_INPUT_MAX:1u):1u;
          g_strlcpy(p->unit,pins[i].unit,sizeof(p->unit));
          p->has_range=pins[i].range;
@@ -122,7 +122,7 @@ size_t rr_audio_utility_describe(unsigned slot,rr_audio_utility_port_t *out,
    return MIN(total,capacity);
 }
 static gboolean valid_kind(char kind) {
-   return kind!=0 && strchr("GSLVNWCDMTR",kind)!=NULL;
+   return kind!=0 && strchr("GSLVNWCDMTRE",kind)!=NULL;
 }
 static void util_key(char *out,size_t size,unsigned slot,const char *name) {
    g_snprintf(out,size,"audio.utility.%u.%s",slot,name);
@@ -224,7 +224,7 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       unsigned rate=16000;
       bool auto_rate=r->kind=='R' && r->value==0.f;
       if(auto_rate) { rate=audio_hq_rate_hz(); }
-      else if((r->kind=='M'||r->kind=='T'||r->kind=='R') &&
+      else if((r->kind=='M'||r->kind=='T'||r->kind=='R'||r->kind=='E') &&
          (r->value==44100.f || r->value==48000.f)) { rate=(unsigned)r->value; }
       if(!rate || (r->kind=='R' && rate!=16000 &&
          rate!=audio_hq_rate_hz())) {
@@ -249,7 +249,7 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       util_init_slot(slot,r->kind);
       u->info.rate_hz=rate;
       u->info.rate_auto=auto_rate;
-      if(r->kind=='M'||r->kind=='T'||r->kind=='R') {
+      if(r->kind=='M'||r->kind=='T'||r->kind=='R'||r->kind=='E') {
          g_mutex_init(&u->mix_lock);
          u->mixer=rr_audio_engine_new_rate(rate,util_mix_output,u);
          if(!u->mixer || !rr_audio_engine_start(u->mixer)) {
@@ -287,7 +287,26 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       util_save(slot,"route","M");
       util_save(slot,"muted_pcm","");
       util_save(slot,"control","");
+      util_save(slot,"selected","");
       memset(u,0,sizeof(*u));
+   } else if(u->info.kind=='E' && r->action=='Z') {
+      /* Selection is a source identity, never a positional index. Switching
+       * to no input (empty ID) is a deliberate silent destination. */
+      if(!memchr(r->source,0,sizeof(r->source)))return;
+      if(r->source[0]) {
+         bool found=false;
+         for(unsigned i=0;i<RR_AUDIO_MIX_INPUT_MAX;i++)
+            if(u->mix_masks[i] && !strcmp(u->mix_sources[i],r->source))
+               { found=true; break; }
+         if(!found)return;
+      }
+      if(strcmp(u->info.selected_source,r->source)) {
+         if(u->info.selected_source[0])
+            rr_audio_engine_remove_stream(u->mixer,u->info.selected_source);
+         g_strlcpy(u->info.selected_source,r->source,
+                   sizeof(u->info.selected_source));
+         util_save(slot,"selected",u->info.selected_source);
+      }
    } else if(u->mixer && strchr("IJXY",r->action)) {
       if(!memchr(r->source,0,sizeof(r->source)) || !r->source[0]) { return; }
       if(u->info.kind=='R') {
@@ -327,6 +346,12 @@ static void util_apply(const rr_audio_utility_request_t *r) {
          u->mix_sources[index][0]=0;
       }
       u->mix_masks[index]=mask;
+      if(u->info.kind=='E' && !mask &&
+         !strcmp(u->info.selected_source,r->source)) {
+         /* Disconnected source stays the saved selection so reconnect
+          * restores the intended receiver. Silence while unavailable. */
+         rr_audio_engine_remove_stream(u->mixer,r->source);
+      }
       char key[32],value[80];
       g_snprintf(key,sizeof(key),"mix.%u",index);
       g_snprintf(value,sizeof(value),"%u:%s",mask,u->mix_sources[index]);
@@ -589,6 +614,8 @@ static unsigned util_feed_mixer(const char *source,const void *pcm,size_t frames
       for(unsigned j=0;j<RR_AUDIO_MIX_INPUT_MAX;j++) {
          unsigned mask=u->mix_masks[j];
          if(!mask || strcmp(u->mix_sources[j],source)) { continue; }
+         if(u->info.kind=='E' && strcmp(u->info.selected_source,source))
+            break; /* Never enqueue unselected sources, even temporarily. */
          if(u->info.kind=='R' && u->info.rate_hz==16000 &&
             format->sample_rate_hz!=16000) {
             /* Do not downsample into the low bus and then resample to HQ. */
@@ -602,7 +629,8 @@ static unsigned util_feed_mixer(const char *source,const void *pcm,size_t frames
          }
          if(!old.sample_rate_hz) {
             if(!rr_audio_engine_add_stream_format(u->mixer,source,format)) { break; }
-            rr_audio_engine_route(u->mixer,source,mask==3?'S':mask==2?'R':'L');
+            rr_audio_engine_route(u->mixer,source,
+               u->info.kind=='E'?'S':mask==3?'S':mask==2?'R':'L');
          }
          if(rr_audio_engine_push_pcm(u->mixer,source,pcm,frames)) { count++; }
          break;
@@ -834,6 +862,19 @@ void rr_audio_utility_init(void) {
                if(mask&2) { req.action='J';util_apply(&req); }
             }
             g_free(value);
+         }
+      }
+      if(utilities[slot-1].info.kind=='E') {
+         util_key(key,sizeof(key),slot,"selected");
+         char *selected=rrclient_database_setting_get(key);
+         if(selected) {
+            rr_audio_utility_request_t req={.slot=slot,.action='Z'};
+            g_strlcpy(req.source,selected,sizeof(req.source));
+            /* The selected source can be absent during restore. Persist
+             * its identity, but never accidentally substitute another. */
+            g_strlcpy(utilities[slot-1].info.selected_source,req.source,
+                      sizeof(utilities[slot-1].info.selected_source));
+            g_free(selected);
          }
       }
       const char *props[]={"threshold","offset","level","ceiling","mode","adaptive","comfort","select"};
