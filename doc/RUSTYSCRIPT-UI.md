@@ -17,6 +17,24 @@ TUI, or another native frontend. Event aliases `gui.click`, `gui.change`,
 and `gui.response` remain available; prefer `ui.click`, `ui.change`,
 and `ui.response` for new scripts.
 
+## Editing and completion
+
+The GTK text editor provides syntax colors for `.rrs` and `.cfg` files,
+plus lexical error shading. Press **Ctrl+Space** to list matching completions
+at the caret; type a RustyScript member separator (`.`) to show member
+suggestions automatically. Use **Up/Down** to select, **Tab/Enter** to insert,
+or **Escape** to dismiss. Editing filters an open suggestion list.
+
+RustyScript proposals include language keywords and common client scripting
+APIs. Configuration proposals are taken from RustyRig's registered
+`defcfg` keys, not a hard-coded duplicate schema. Suggestions only insert
+text; they never evaluate code. This is identifier completion rather than
+VM-aware type inference or parameter hints.
+
+The debugger can jump to an error's line/column and highlight the source line.
+True parser-level validation and a complete symbol-aware completion engine are
+future extensions.
+
 ## Script API
 
 ```c
