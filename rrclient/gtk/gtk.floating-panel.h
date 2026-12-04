@@ -27,6 +27,9 @@ void rr_floating_panel_set_initial_bottom_right(RRFloatPanel *panel, gint right_
 void rr_floating_panel_set_title(RRFloatPanel *panel, const char *title);
 void rr_floating_panel_set_title_click(RRFloatPanel *panel, GCallback callback, gpointer data);
 void rr_floating_panel_hide(RRFloatPanel *panel);
+/* GTK-thread watchdog recovery for orphaned modal input scrims/grabs.
+ * Legitimate mapped modal dialogs are not disturbed. */
+void rr_floating_panels_repair_modal_input(void);
 void rr_floating_panel_restore(RRFloatPanel *panel);
 void rr_floating_panel_set_closable(RRFloatPanel *panel, gboolean closable);
 void rr_floating_panel_set_minimizable(RRFloatPanel *panel, gboolean minimizable);
