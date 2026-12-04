@@ -17,7 +17,7 @@ $(error Invalid librustyui-curses pkg-config linker flags; reinstall librustyui-
 endif
 endif
 rrclient_headers += $(wildcard rrclient/*.h)
-rrclient_src = $(patsubst %.o,%.c,$(filter-out rrscript/host.o,$(rrclient_objs)))
+rrclient_src = $(patsubst %.o,%.c,$(filter-out rrscript/host.o rrscript/sequence.bindings.o,$(rrclient_objs)))
 gtk_headers := $(wildcard rrclient/gtk/*.h)
 
 rrclient := bin/rrclient
@@ -259,7 +259,7 @@ RRCLIENT_SCRIPT_SDK_READY := $(shell pkg-config --exists librustyscript && echo 
 endif
 ifeq ($(RRCLIENT_SCRIPT_SDK_READY),yes)
 rrclient_objs += script.o
-rrclient_objs += rrscript/host.o
+rrclient_objs += rrscript/host.o rrscript/sequence.bindings.o
 CFLAGS_RRCLI += -DRR_HAVE_RUSTYSCRIPT $(shell pkg-config --cflags librustyscript 2>/dev/null)
 RRCLIENT_SCRIPT_LIBS := $(shell pkg-config --libs librustyscript 2>/dev/null)
 # Check the actual linked runtime, not just the existence of librustyscript.pc.
@@ -271,6 +271,9 @@ rrclient-rustyscript-link-check:
 	   echo 'ERROR: librustyscript runtime link failed; reinstall rebuilt librustyscript1 and librustyscript-dev'; \
 	   echo 'pkg-config libs:'; pkg-config --libs librustyscript; exit 1; }
 bin/rrclient: rrclient-rustyscript-link-check
+${BUILD_DIR}/rrclient/rrscript/sequence.bindings.o: rrscript/sequence.bindings.c inc/rrscript/sequence.h ${BUILD_HEADERS}
+	@mkdir -p $(dir $@)
+	@$(CC) $(CFLAGS_RRCLI) $(CFLAGS) $(CFLAGS_WARN) -o $@ -c $< || exit 2
 ${BUILD_DIR}/rrclient/rrscript/host.o: rrscript/host.c inc/rrscript/host.h ${BUILD_HEADERS}
 	@mkdir -p $(dir $@)
 	@$(CC) $(CFLAGS_RRCLI) $(CFLAGS) $(CFLAGS_WARN) $(shell pkg-config --cflags libcurl) -o $@ -c $< || exit 2
