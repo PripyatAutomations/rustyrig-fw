@@ -7,6 +7,10 @@ typedef struct {
 } routing_flow_t;
 static GPtrArray *routing_flows;
 static guint routing_flow_next;
+static char routing_flow_edit_id[48];
+static GtkWidget *routing_flow_stop_window;
+static gboolean routing_flow_member_click(double x,double y);
+static gboolean routing_flow_context(GdkEventButton *event,double x,double y);
 static void routing_flow_free(gpointer data) {
    routing_flow_t *f=data;
    if(f->members)g_ptr_array_unref(f->members);
@@ -70,34 +74,54 @@ static routing_flow_t *routing_flow_find(const char *id) {
    }
    return NULL;
 }
+/* One geometry calculation for drawing and hit testing. Missing or hidden
+ * nodes never widen the group; membership remains stored across reconnects. */
+static gboolean routing_flow_bounds(const routing_flow_t *f,
+   const rr_audio_graph_snapshot_t *graph,double *x,double *y,double *w,double *h) {
+   double left=G_MAXDOUBLE,top=G_MAXDOUBLE,right=-G_MAXDOUBLE,bottom=-G_MAXDOUBLE;
+   for(guint m=0;m<f->members->len;m++) {
+      const char *id=g_ptr_array_index(f->members,m);
+      gboolean found=FALSE;
+      for(guint i=0;graph && i<graph->node_count;i++) {
+         const rr_ag_view_node_t *node=&graph->nodes[i];
+         if(strcmp(node->id,id) || !routing_pcm_node_visible(node))continue;
+         double px=routing_node_x(node),py=routing_node_y(node);
+         left=MIN(left,px);top=MIN(top,py);
+         right=MAX(right,px+RR_GTK_GRAPH_NODE_W);
+         bottom=MAX(bottom,py+RR_GTK_GRAPH_NODE_H);
+         found=TRUE;break;
+      }
+      if(!found) {
+         gate_view_t *b=rr_logic_find(id);
+         if(b && routing_logic_visible &&
+            rr_logic_page_of(id)==rr_logic_canvas_get_page()) {
+            left=MIN(left,b->x);top=MIN(top,b->y);
+            right=MAX(right,b->x+(b->note?b->width:RR_GTK_GRAPH_NODE_W));
+            bottom=MAX(bottom,b->y+(b->note?b->height:RR_GTK_GRAPH_NODE_H));
+         }
+      }
+   }
+   if(right<left || bottom<top)return FALSE;
+   *x=left-26.;*y=top-43.;
+   *w=right-left+52.;*h=bottom-top+69.;
+   return TRUE;
+}
+static routing_flow_t *routing_flow_at(double x,double y) {
+   routing_flows_load();
+   for(gint i=(gint)routing_flows->len-1;i>=0;i--) {
+      routing_flow_t *f=g_ptr_array_index(routing_flows,i);
+      double fx,fy,fw,fh;
+      if(routing_flow_bounds(f,graph_snapshot,&fx,&fy,&fw,&fh) &&
+         x>=fx && x<=fx+fw && y>=fy && y<=fy+fh)return f;
+   }
+   return NULL;
+}
 static void routing_flows_draw(cairo_t *cr,const rr_audio_graph_snapshot_t *graph) {
    routing_flows_load();
    for(guint fidx=0;fidx<routing_flows->len;fidx++) {
       routing_flow_t *f=g_ptr_array_index(routing_flows,fidx);
-      double left=G_MAXDOUBLE,top=G_MAXDOUBLE,right=-G_MAXDOUBLE,bottom=-G_MAXDOUBLE;
-      for(guint m=0;m<f->members->len;m++) {
-         const char *id=g_ptr_array_index(f->members,m);
-         gboolean found=FALSE;
-         for(guint i=0;graph && i<graph->node_count;i++) {
-            const rr_ag_view_node_t *node=&graph->nodes[i];
-            if(strcmp(node->id,id))continue;
-            double x=routing_node_x(node),y=routing_node_y(node);
-            left=MIN(left,x);top=MIN(top,y);
-            right=MAX(right,x+RR_GTK_GRAPH_NODE_W);
-            bottom=MAX(bottom,y+RR_GTK_GRAPH_NODE_H);
-            found=TRUE;break;
-         }
-         if(!found) {
-            gate_view_t *b=rr_logic_find(id);
-            if(b && rr_logic_page_of(id)==rr_logic_canvas_get_page()) {
-               left=MIN(left,b->x);top=MIN(top,b->y);
-               right=MAX(right,b->x+(b->note?b->width:RR_GTK_GRAPH_NODE_W));
-               bottom=MAX(bottom,b->y+(b->note?b->height:RR_GTK_GRAPH_NODE_H));
-            }
-         }
-      }
-      if(right<left || bottom<top)continue;
-      double x=left-26.,y=top-43.,w=right-left+52.,h=bottom-top+69.;
+      double x,y,w,h;
+      if(!routing_flow_bounds(f,graph,&x,&y,&w,&h))continue;
       cairo_save(cr);
       cairo_new_path(cr);
       const double rad=14.;
@@ -106,16 +130,22 @@ static void routing_flows_draw(cairo_t *cr,const rr_audio_graph_snapshot_t *grap
       cairo_arc(cr,x+rad,y+h-rad,rad,G_PI/2.,G_PI);
       cairo_arc(cr,x+rad,y+rad,rad,G_PI,3.*G_PI/2.);
       cairo_close_path(cr);
-      cairo_set_source_rgba(cr,.29,.58,.79,.065);cairo_fill_preserve(cr);
-      cairo_set_source_rgba(cr,.42,.70,.88,.28);
-      cairo_set_line_width(cr,1.2);
+      gboolean editing=!strcmp(routing_flow_edit_id,f->id);
+      cairo_set_source_rgba(cr,.29,.58,.79,editing?.12:.065);
+      cairo_fill_preserve(cr);
+      cairo_set_source_rgba(cr,.42,.70,.88,editing?.77:.28);
+      cairo_set_line_width(cr,editing?2.:1.2);
       const double dash[]={8.,5.};cairo_set_dash(cr,dash,2,0);
       cairo_stroke(cr);
       cairo_set_dash(cr,NULL,0,0);
-      cairo_set_source_rgba(cr,.73,.85,.94,.85);
+      /* Distinct header margin, independent of block body and sockets. */
+      cairo_rectangle(cr,x+2.,y+2.,w-4.,28.);
+      cairo_set_source_rgba(cr,.16,.32,.45,.23);cairo_fill(cr);
+      cairo_set_source_rgba(cr,.83,.93,1.,.97);
       cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_BOLD);
-      cairo_set_font_size(cr,11.);
-      cairo_move_to(cr,x+13.,y+19.);cairo_show_text(cr,f->name);
+      cairo_set_font_size(cr,12.);
+      cairo_move_to(cr,x+13.,y+20.);
+      cairo_show_text(cr,f->name);
       cairo_restore(cr);
    }
 }
