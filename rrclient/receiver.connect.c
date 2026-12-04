@@ -30,6 +30,25 @@ static char *receiver_key(const char *profile, const char *url) {
    return g_strdup_printf("%s\n%s", profile ? profile : "", url ? url : "");
 }
 
+/* A server may host many rooms and receiver URL strings may be reused on
+ * different servers. Require the exact confirmed profile and room instead
+ * of inferring identity from an SDR-looking channel name. */
+char *rrclient_receiver_room_url(const char *profile,const char *room) {
+   if(!profile || !*profile || !room || !*room ||
+      !receiver_rooms || !connected_receivers)return NULL;
+   rrconn_t *connection=rrclient_connection_find(profile);
+   if(!connection || !connection->authenticated ||
+      rrclient_connection_state(profile)!=1)return NULL;
+   const char *binding=g_hash_table_lookup(receiver_rooms,room);
+   if(!binding || !g_hash_table_contains(connected_receivers,binding))
+      return NULL;
+   const char *sep=strchr(binding,'\n');
+   if(!sep || (size_t)(sep-binding)!=strlen(profile) ||
+      strncmp(binding,profile,(size_t)(sep-binding)) || !sep[1])
+      return NULL;
+   return g_strdup(sep+1);
+}
+
 bool rrclient_receiver_is_connected(const char *url) {
    rrconn_t *connection = rrclient_active_connection();
    const char *profile = connection ? rrclient_connection_name(connection) : NULL;
