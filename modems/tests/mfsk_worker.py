@@ -44,7 +44,7 @@ def interleave(bits):
 def symbols(text):
     source=[0]*360
     for ch in text:source.extend(int(c) for c in VARICODE[ch])
-    source.extend([0]*360)
+    source.extend([1]+[0]*360)  # terminate final codeword with a following one
     shift=0
     coded=[]
     for bit in source:
