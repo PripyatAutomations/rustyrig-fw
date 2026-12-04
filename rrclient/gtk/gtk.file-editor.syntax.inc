@@ -12,6 +12,14 @@ static void editor_syntax_range(EditorContext *ctx,const char *tag,const char *s
 static void editor_syntax_error(EditorContext *ctx,const char *s,gsize a,gsize b) {
    editor_syntax_range(ctx,"rr-invalid",s,a,b);
 }
+#ifdef RR_HAVE_RUSTYSCRIPT
+/* Registration-only parse. Deliberately never invokes a handler or native.
+ * Body expressions are validated by the runtime when actually executed. */
+static int editor_syntax_registration(const rrscript_binding_t *binding,void *user) {
+   (void)binding;(void)user;
+   return 0;
+}
+#endif
 static gboolean editor_syntax_refresh(gpointer data) {
    EditorContext *ctx=data;
    ctx->syntax_timeout=0;
@@ -96,6 +104,32 @@ static gboolean editor_syntax_refresh(gpointer data) {
          gtk_text_iter_forward_char(&last);
       gtk_text_buffer_apply_tag_by_name(ctx->buffer,"rr-diagnostic",&first,&last);
    }
+#ifdef RR_HAVE_RUSTYSCRIPT
+   if(ctx->syntax_rrs) {
+      rrscript_error_t error={0};
+      if(rrscript_parse_registrations(s,editor_syntax_registration,NULL,
+                                     &error)!=0) {
+         if(error.line>0 && error.line<=(unsigned)
+            gtk_text_buffer_get_line_count(ctx->buffer)) {
+            GtkTextIter line_start,line_end;
+            gtk_text_buffer_get_iter_at_line(ctx->buffer,&line_start,
+               (gint)error.line-1);
+            line_end=line_start;
+            gtk_text_iter_forward_to_line_end(&line_end);
+            gtk_text_buffer_apply_tag_by_name(ctx->buffer,
+               "rr-parse-error",&line_start,&line_end);
+         }
+         if(ctx->syntax_status) {
+            gchar *status=g_strdup_printf("Line %u:%u — %s",
+               error.line,error.column,error.message);
+            gtk_label_set_text(GTK_LABEL(ctx->syntax_status),status);
+            g_free(status);
+         }
+      } else if(ctx->syntax_status)
+         gtk_label_set_text(GTK_LABEL(ctx->syntax_status),
+            "Structure OK — runtime expressions are checked when executed");
+   }
+#endif
    g_free(opens);g_free(brackets);g_free(s);
    return G_SOURCE_REMOVE;
 }
@@ -121,6 +155,8 @@ static void editor_syntax_init(EditorContext *ctx) {
                               "background","#a53b46","foreground","#ffffff",NULL);
    gtk_text_buffer_create_tag(ctx->buffer,"rr-diagnostic",
                               "paragraph-background","#71363c",NULL);
+   gtk_text_buffer_create_tag(ctx->buffer,"rr-parse-error",
+                              "paragraph-background","#86454a",NULL);
    gtk_text_view_set_monospace(GTK_TEXT_VIEW(ctx->textview),TRUE);
    editor_syntax_schedule(ctx);
 }
