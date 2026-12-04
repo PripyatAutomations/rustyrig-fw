@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Built-in Rackbay face. Ports and authorization come from the live routing graph.
+event script.init {
+    rackbay.module("legacy.speaker", "Speaker", "slate")
+    rackbay.control("legacy.speaker", "input_gain_l", "knob", "Left", -60, 12)
+    rackbay.control("legacy.speaker", "input_gain_r", "knob", "Right", -60, 12)
+}
