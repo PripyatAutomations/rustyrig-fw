@@ -30,7 +30,7 @@ An event message includes:
 - `modem.cmd = "event"`
 - `modem.port`: worker export identity on this server
 - `modem.rig`: associated rig alias
-- `modem.engine`: `wefax`, `sstv`, `hell`, `ft8`, `psk`, `olivia`, `aprs`, `multimon`, `rtty`, or `unknown`
+- `modem.engine`: `wefax`, `sstv`, `hell`, `ft8`, `psk`, `olivia`, `aprs`, `multimon`, `rtty`, `mfsk`, or `unknown`
 - `modem.seq`: monotonic per-worker event sequence (uint32)
 - `modem.line`: one complete worker output record, without CR/LF
 
@@ -60,6 +60,13 @@ events in the same image scrollback used by SSTV/WEFAX; it does **not**
 fabricate OCR text, callsigns, or `modem.decode` messages from raw pixels.
 The event stream fits the server's bounded newline transport and works for
 remote subscriptions without shared image files.
+
+MFSK16 text events use bounded JSON records (`mfsk.decode`) with
+`mode=MFSK16`, selected audio `center_hz`, `reverse`, and recovered
+MFSK Varicode `text`. Unlike raster modes, validated text enters the
+existing Terminal and `modem.decode` script/watch pipeline; it does not
+grant TX or PTT privileges. Current MFSK16 text RX is a correctly tuned
+symbol-aligned baseline, not an over-the-air performance claim.
 
 multimon-ng output uses bounded JSON records (`multimon.decode`) with a
 `mode` field naming the demodulator and a sanitized `text` field. The
