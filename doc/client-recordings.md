@@ -113,7 +113,7 @@ pre-master-gain* signal. Changes to any listening gain slider never
 change the recorded samples.
 
 
-## Decode SSTV, WEFAX, RTTY and signaling modes from recorded WAV files
+## Decode SSTV, WEFAX, RTTY, FeldHell and signaling modes from recorded WAV files
 
 The Recordings browser and waveform player accept PCM16 mono/stereo WAV
 (including 11.025, 16, 44.1 and 48 kHz), in addition to OGG and FLAC.
@@ -133,7 +133,7 @@ the playback speakers must not mute the decoder.**
 
 ### Installed, reproducible decoder fixtures
 
-Install optional `rustyrig-testdata` to get five locally generated PCM16 WAV
+Install optional `rustyrig-testdata` to get six locally generated PCM16 WAV
 recordings under `/usr/share/rustyrig/testdata/recordings/`:
 
 - `sstv-martin-m1-bars.wav`: SSTV Martin M1 VIS 44, full 320x256
@@ -150,6 +150,11 @@ recordings under `/usr/share/rustyrig/testdata/recordings/`:
   (acquire), leave the configured mark at 2125 Hz, and compare decoding
   against the fixed **RTTY / 45** preset. This exercises initial frequency
   acquisition, not continuous AFC.
+
+- `feldhell-cq-test.wav`: FeldHell 122.5-baud OOK at 980 Hz, containing
+  an original bitmap-font CQ TEST facsimile message. Select **hell**
+  with 980 Hz center and route `recording.playback` to `modemN.rx`;
+  the text appears as raster columns in the GTK decoder tab, **not OCR**.
 
 The files are created during Debian package staging by
 `python3 tools/generate-modem-testdata.py OUTPUT_DIRECTORY`. The script is
@@ -171,7 +176,9 @@ broadcast synchronization preamble for this synthetic fixture. SSTV includes
 a full VIS leader and is intended to exercise automatic mode detection.
 The RTTY fixture is also decoded by the isolated `make -C modems test-rtty`
 CI suite, along with separately generated 16/44.1/48 kHz noise and offset
-samples. None of these fixtures substitute for over-the-air noise/jitter tests.
+samples. FeldHell is verified by `make -C modems test-hell` using the
+generated fixture. None of these fixtures substitute for over-the-air
+noise/jitter tests.
 The DTMF fixture can exercise multimon-ng via the normal Recording Playback
 source; the decoder is strictly receive-only.
 
