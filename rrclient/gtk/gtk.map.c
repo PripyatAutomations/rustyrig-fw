@@ -846,6 +846,52 @@ static void map_receiver_connect(GtkMenuItem *item,gpointer user) {
       .payload=&request,.length=sizeof(request)};
    event_emit_message(&msg);
 }
+
+typedef struct {
+   char action;
+   char value[1024],state[128];
+   char favorite;
+} MapReceiverMutation;
+static void map_receiver_favorite(GtkMenuItem *item,gpointer user) {
+   (void)user;
+   const char *url=g_object_get_data(G_OBJECT(item),"rr-sdr-url");
+   if(!url || !*url || strlen(url)>=sizeof(((MapReceiverMutation *)0)->value))
+      return;
+   MapReceiverMutation req={.action='F',
+      .favorite=GPOINTER_TO_INT(g_object_get_data(G_OBJECT(item),"rr-favorite"))?1:0};
+   g_strlcpy(req.value,url,sizeof(req.value));
+   rr_event_message_t msg={.name="client.receiver.directory.mutate",
+      .payload=&req,.length=sizeof(req)};
+   event_emit_message(&msg);
+   map_receiver_request();
+}
+static void map_receiver_disconnect(GtkMenuItem *item,gpointer user) {
+   (void)user;
+   const char *url=g_object_get_data(G_OBJECT(item),"rr-sdr-url");
+   const char *driver=g_object_get_data(G_OBJECT(item),"rr-sdr-driver");
+   if(!url || !*url)return;
+   if(rrclient_local_bridge_ui_connected(url) ||
+      rrclient_local_bridge_ui_connecting(url)) {
+      rrclient_local_bridge_lifecycle_request_t req={0};
+      if(strlen(url)>=sizeof(req.url))return;
+      g_strlcpy(req.url,url,sizeof(req.url));
+      g_strlcpy(req.driver,driver&&*driver?driver:"kiwi",sizeof(req.driver));
+      req.disconnect=TRUE;
+      rr_event_message_t msg={.name=RRCLIENT_LOCAL_BRIDGE_LIFECYCLE_REQUEST,
+         .payload=&req,.length=sizeof(req)};
+      event_emit_message(&msg);
+   } else {
+      /* Remote connections are owned by core; do not mutate connection
+       * state directly from the GTK map event callback. */
+      if(strlen(url)>=1024)return;
+      char request[1024]={0};
+      g_strlcpy(request,url,sizeof(request));
+      rr_event_message_t msg={.name="client.receiver.disconnect.request",
+         .payload=request,.length=sizeof(request)};
+      event_emit_message(&msg);
+   }
+}
+
 static gboolean map_receiver_context(GtkWidget *widget,GdkEventButton *event,
                                      gpointer unused) {
    (void)unused;
@@ -881,10 +927,27 @@ static gboolean map_receiver_context(GtkWidget *widget,GdkEventButton *event,
    gtk_widget_set_sensitive(heading,FALSE);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),heading);
    g_free(label);
-   GtkWidget *connect=gtk_menu_item_new_with_label("Connect");
+   gboolean local=rrclient_local_bridge_ui_connected(found->url);
+   gboolean remote=rrclient_receiver_is_connected_any(found->url);
+   gboolean connecting=rrclient_local_bridge_ui_connecting(found->url);
+   GtkWidget *connect=gtk_menu_item_new_with_label(
+      local||remote?"Disconnect":connecting?"Cancel Connection":"Connect");
    g_object_set_data_full(G_OBJECT(connect),"rr-sdr-url",g_strdup(found->url),g_free);
-   g_signal_connect(connect,"activate",G_CALLBACK(map_receiver_connect),NULL);
+   if(local||remote||connecting) {
+      g_object_set_data_full(G_OBJECT(connect),"rr-sdr-driver",
+         g_strdup(found->driver),g_free);
+      g_signal_connect(connect,"activate",G_CALLBACK(map_receiver_disconnect),NULL);
+   } else {
+      g_signal_connect(connect,"activate",G_CALLBACK(map_receiver_connect),NULL);
+   }
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),connect);
+   GtkWidget *favorite=gtk_menu_item_new_with_label(
+      found->favorite?"Remove from Favorites":"Add to Favorites");
+   g_object_set_data_full(G_OBJECT(favorite),"rr-sdr-url",g_strdup(found->url),g_free);
+   g_object_set_data(G_OBJECT(favorite),"rr-favorite",
+      GINT_TO_POINTER(found->favorite?0:1));
+   g_signal_connect(favorite,"activate",G_CALLBACK(map_receiver_favorite),NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),favorite);
    gtk_widget_show_all(menu);
    g_signal_connect_swapped(menu,"selection-done",G_CALLBACK(gtk_widget_destroy),menu);
    gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
