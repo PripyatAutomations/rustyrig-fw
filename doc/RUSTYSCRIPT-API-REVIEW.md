@@ -6,6 +6,36 @@ not a promise of stable compatibility. Client bindings live in
 server bindings must be reviewed separately. Existing packaged scripts
 continue using established names until a coordinated migration.
 
+## Pre-public stability gate (do not advertise as stable yet)
+
+RustyScript can already inspect the core PCM graph using
+`routing.graph.nodes/links/upstream/downstream` and bounded
+`routing.trace(from,to)`, but **graph visibility is not yet full provenance**.
+The graph currently lacks an authoritative per-pin ownership path from a
+decoded stream through arbitrary mixers/remote rrprotocol nodes back to an
+RF receiver and its declared station/grid.
+
+| Priority | Required contract | Current state |
+| --- | --- | --- |
+| P0 | Single typed property schema for GUI, scripts and TUI (type, unit, bounds, enum, permissions, revision) | Not implemented globally; several private block-specific APIs |
+| P0 | Read-only graph inventory and bounded traversal with explicit unknown/ambiguous origins | Core PCM and local Boolean graph exist; cross-node provenance incomplete |
+| P0 | Explicit API version, feature/capability discovery, and stable error semantics | Not yet implemented; scripts should capability-check individual functions |
+| P0 | Permission separation for graph inspection vs changing TX/PTT/remote state | Preserve existing server authorization; never infer permission from an edge |
+| P0 | Conformance tests for GTK/TUI, local/server, missing optional modules, rehash | Incomplete; should be a release gate |
+| P1 | Consistent method verbs and object identity across UI, window/panel, routing and rackbay | Existing overlaps enumerated below; avoid breaking packaged autoload scripts until migration plan |
+
+**Suggested property address:** `routing.block.<opaque-id>.property.<name>`,
+with normalized lowercase machine names such as `frequency_hz`,
+`gain_percent`, `enabled`, `mode`, and `squelch_db`.
+A display label (or Flow name) is not an identifier.
+Metadata should distinguish `known`, `unknown`, and
+`ambiguous_multiple_sources`; never silently substitute the client's grid
+for a remote SDR's location.
+
+The first supported script-facing property API should be **read-only
+discovery**. Mutations should follow only after cross-thread dispatch,
+validation, revision/ownership checking, and authorization are reviewed.
+
 ## Current overlap and inconsistencies
 
 | Scope | Existing names | Finding / preferred direction |
