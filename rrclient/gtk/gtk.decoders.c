@@ -25,8 +25,10 @@
 static GtkWidget *decode_notebook;
 /* Decoded messages are not serial bytes. Keep this event-driven view separate from VTE so a noisy worker cannot overwrite or reflow an interactive PTY. */
 typedef struct {
-   char source[64],mode[32],grid[16],site[64];
+   char source[64],mode[32],grid[16],site[64],receiver_url[512];
    guint64 frequency_hz;
+   guint32 origin_candidates;
+   rr_ag_origin_status_t origin_status;
 } decode_image_origin_t;
 typedef struct {
    GtkWidget *page, *list, *scroll, *compose, *send, *tx_status, *tx_box, *sstv_status;
