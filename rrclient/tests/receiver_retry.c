@@ -10,16 +10,32 @@ int main(void) {
                                 .ext_api=1};
    assert(receiver_directory_entry_accessible(&r));
    assert(receiver_directory_entry_can_retry(&r));
+   assert(receiver_directory_entry_listed_available(&r));
+   /* A positive API allowance can still be limited compared with
+    * total channel capacity. Hide it only in the default list filter;
+    * explicit connection permission is a separate policy. */
+   r.users_max=8;
+   r.ext_api=4;
+   assert(receiver_directory_entry_accessible(&r));
+   assert(!receiver_directory_entry_listed_available(&r));
+   r.ext_api=8;
+   assert(receiver_directory_entry_listed_available(&r));
+   r.ext_api=1;
+   r.users_max=0;
    r.offline=true;
+   assert(!receiver_directory_entry_listed_available(&r));
    assert(!receiver_directory_entry_accessible(&r));
    assert(receiver_directory_entry_can_retry(&r));
    r.offline=false;
    r.local_state="unreachable";
+   assert(!receiver_directory_entry_listed_available(&r));
    assert(!receiver_directory_entry_accessible(&r));
    assert(receiver_directory_entry_can_retry(&r));
    r.local_state="restricted";
+   assert(!receiver_directory_entry_listed_available(&r));
    assert(!receiver_directory_entry_can_retry(&r));
    r.local_state="unknown";
+   assert(receiver_directory_entry_listed_available(&r));
    assert(receiver_directory_entry_accessible(&r));
    r.ext_api=0;
    assert(!receiver_directory_entry_can_retry(&r));
@@ -27,15 +43,17 @@ int main(void) {
    assert(!receiver_directory_entry_can_retry(&r));
    r.ext_api=1;
    r.flagged=true;
+   assert(!receiver_directory_entry_listed_available(&r));
    assert(!receiver_directory_entry_can_retry(&r));
    r.flagged=false;
    r.deleted=true;
+   assert(!receiver_directory_entry_listed_available(&r));
    assert(!receiver_directory_entry_can_retry(&r));
    r.deleted=false;
    r.driver="spyserver";
    assert(!receiver_directory_entry_can_retry(&r));
    r.manual=true;
    assert(receiver_directory_entry_can_retry(&r));
-   puts("PASS: operator SDR retry bypasses stale offline/unreachable, not API opt-out/restriction");
+   puts("PASS: SDR availability hides API-limited/offline/flagged/marked entries; retry policy stays separate");
    return 0;
 }
