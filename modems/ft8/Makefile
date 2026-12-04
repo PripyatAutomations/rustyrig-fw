@@ -19,7 +19,7 @@ ft8-upstream:
 	+$(MAKE) -C "$(FT8_LIB)" $(if $(wildcard $(FT8_STAMP)),,-B) $(FT8_TARGETS)
 	@touch "$(FT8_STAMP)"
 
-rrmodem-ft8: ft8-worker.c ft8-upstream
+rrmodem-ft8: ft8-worker.c slot-time.h ft8-upstream
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -o $@ ft8-worker.c $(LIBS)
 
 clean:
