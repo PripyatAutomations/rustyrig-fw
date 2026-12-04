@@ -408,7 +408,9 @@ static void publish_decode_event(const rr_local_modem_decode_t *d) {
          const char *keys[]={"audio_hz","dt","sync_score","snr",
             "center_hz","tuned_center_hz","afc_hz",
             "timing_adjust_samples","frequency_offset_hz",
-            "tones","bandwidth_hz","serial","repaired"};
+            "tones","bandwidth_hz","serial","repaired",
+            "carrier_hz","fsk_shift_hz","matched_symbols",
+            "total_symbols","match_quality"};
          for(unsigned i=0;i<G_N_ELEMENTS(keys);i++) {
             val_type_t type=dict_get_type(raw,keys[i]);
             if(type==VAL_STR) {
@@ -421,6 +423,13 @@ static void publish_decode_event(const rr_local_modem_decode_t *d) {
             dict_add_bool(fields,"locked",dict_get_bool(raw,"locked",false));
          if(dict_get_type(raw,"complete")==VAL_BOOL)
             dict_add_bool(fields,"complete",dict_get_bool(raw,"complete",false));
+         if(dict_get_type(raw,"matched_beacon")==VAL_BOOL)
+            dict_add_bool(fields,"matched_beacon",
+               dict_get_bool(raw,"matched_beacon",false));
+         if(!strcmp(d->engine,"pi4")) {
+            const char *call=dict_get(raw,"call",NULL);
+            if(call && *call)dict_add(fields,"call",call);
+         }
          if(!strcmp(d->engine,"navtex")) {
             const char *station=dict_get(raw,"station",NULL);
             const char *subject=dict_get(raw,"subject",NULL);
