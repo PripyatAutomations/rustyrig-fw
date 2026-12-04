@@ -38,8 +38,8 @@ SSTV_SOURCES := $(addprefix $(SSTV_SRC)/src/,$(addsuffix .c,$(SSTV_COMMON)))
 
 PSK_TESTS := $(addprefix $(BUILD_DIR)/tests/psk-,$(strip varicode tx loopback snr modes))
 
-.PHONY: all test test-snr ft8-snr test-ft8 test-sstv test-wefax test-aprs test-aprs-kiss test-aprs-real test-multimon test-rtty test-hell test-mfsk install clean fetch fetch-sstv
-all: fetch rrmodem-psk rrmodem-olivia rrmodem-ft8 rrmodem-wefax rrmodem-aprs rrmodem-multimon rrmodem-rtty rrmodem-hell rrmodem-mfsk $(SSTV_TARGET)
+.PHONY: all test test-snr ft8-snr test-ft8 test-sstv test-wefax test-aprs test-aprs-kiss test-aprs-real test-multimon test-rtty test-hell test-mfsk test-navtex install clean fetch fetch-sstv
+all: fetch rrmodem-psk rrmodem-olivia rrmodem-ft8 rrmodem-wefax rrmodem-aprs rrmodem-multimon rrmodem-rtty rrmodem-hell rrmodem-mfsk rrmodem-navtex $(SSTV_TARGET)
 # Fetch once, before any parallel compile. CMake is not used by this build.
 # Preserve existing files and user modifications; restore only *missing*
 # files when the checkout's own HEAD tracks them.
@@ -152,6 +152,9 @@ rrmodem-mfsk: mfsk/rrmodem-mfsk.c mfsk/mfsk16-protocol.h
 rrmodem-hell: hell/rrmodem-hell.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
 
+rrmodem-navtex: navtex/rrmodem-navtex.c navtex/ccir476.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
+
 rrmodem-rtty: rtty/rrmodem-rtty.c rtty/ita2.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
 
@@ -173,9 +176,13 @@ test-mfsk: rrmodem-mfsk
 		-o "$(BUILD_DIR)/tests/mfsk-protocol" tests/mfsk_protocol.c
 	@"$(BUILD_DIR)/tests/mfsk-protocol"
 	@python3 tests/mfsk_worker.py ./rrmodem-mfsk
+	@python3 tests/navtex_worker.py ./rrmodem-navtex
 
 test-hell: rrmodem-hell
 	@python3 tests/hell_worker.py ./rrmodem-hell
+
+test-navtex: rrmodem-navtex
+	@python3 tests/navtex_worker.py ./rrmodem-navtex
 
 test-rtty: rrmodem-rtty
 	@mkdir -p "$(BUILD_DIR)/tests"
@@ -260,11 +267,11 @@ ft8-snr:
 install: all
 	install -d "$(DESTDIR)$(MODEMDIR)"
 	install -m 0755 rrmodem-psk rrmodem-olivia ft8/rrmodem-ft8 "$(DESTDIR)$(MODEMDIR)/"
-	install -m 0755 rrmodem-wefax rrmodem-aprs rrmodem-multimon rrmodem-rtty rrmodem-hell rrmodem-mfsk "$(DESTDIR)$(MODEMDIR)/"
+	install -m 0755 rrmodem-wefax rrmodem-aprs rrmodem-multimon rrmodem-rtty rrmodem-hell rrmodem-mfsk rrmodem-navtex "$(DESTDIR)$(MODEMDIR)/"
 ifneq ($(SSTV_TARGET),)
 	install -m 0755 rrmodem-sstv "$(DESTDIR)$(MODEMDIR)/"
 endif
 
 clean:
-	rm -rf "$(BUILD_DIR)" rrmodem-psk rrmodem-olivia rrmodem-sstv rrmodem-wefax rrmodem-aprs rrmodem-multimon rrmodem-rtty rrmodem-hell rrmodem-mfsk
+	rm -rf "$(BUILD_DIR)" rrmodem-psk rrmodem-olivia rrmodem-sstv rrmodem-wefax rrmodem-aprs rrmodem-multimon rrmodem-rtty rrmodem-hell rrmodem-mfsk rrmodem-navtex
 	$(MAKE) -C ft8 clean
