@@ -1125,6 +1125,16 @@ static rrs_value_t *native_routing_utility(rrs_vm_t *vm,int argc,
       if(argc!=1) { rrs_vm_raise(vm,"routing.utility.state(id)");return NULL; }
       return native_utility_state(slot);
    }
+   if(op==10) {
+      if(argc!=1) {
+         rrs_vm_raise(vm,"routing.utility.open(id)");
+         return NULL;
+      }
+      rr_event_message_t message={.name="client.audio.utility.open",
+         .payload=&slot,.length=sizeof(slot)};
+      event_emit_message(&message);
+      return rrs_boolean(true);
+   }
    if(op==5) {
       if(argc!=1) { rrs_vm_raise(vm,"routing.utility.ports(id)");return NULL; }
       rr_audio_utility_port_t ports[RR_AUDIO_UTILITY_PORT_MAX];
@@ -1971,6 +1981,7 @@ static bool register_window_api(rrs_vm_t *vm) {
       rrs_vm_register_native(vm,"routing.utility.list",native_routing_utility,GINT_TO_POINTER(7)) &&
       rrs_vm_register_native(vm,"routing.utility.export",native_routing_utility,GINT_TO_POINTER(8)) &&
        rrs_vm_register_native(vm,"routing.utility.inputs",native_routing_utility,GINT_TO_POINTER(9)) &&
+       rrs_vm_register_native(vm,"routing.utility.open",native_routing_utility,GINT_TO_POINTER(10)) &&
       rrs_vm_register_native(vm,"routing.server.audio.refresh",native_server_audio,GINT_TO_POINTER(1)) &&
       rrs_vm_register_native(vm,"routing.server.audio.save",native_server_audio,GINT_TO_POINTER(2)) &&
       rrs_vm_register_native(vm,"routing.server.audio.default",native_server_audio,GINT_TO_POINTER(3)) &&
