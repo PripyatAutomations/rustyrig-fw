@@ -825,7 +825,8 @@ typedef struct {
 } MapReceiverConnectRequest;
 static void map_receiver_connect(GtkMenuItem *item,gpointer user) {
    (void)item;
-   const char *url=user;
+   const char *url=g_object_get_data(G_OBJECT(item),"rr-sdr-url");
+   (void)user;
    if(!url || !*url || strlen(url)>=sizeof(((MapReceiverConnectRequest *)0)->url))
       return;
    MapReceiverConnectRequest request={0};
@@ -870,8 +871,8 @@ static gboolean map_receiver_context(GtkWidget *widget,GdkEventButton *event,
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),heading);
    g_free(label);
    GtkWidget *connect=gtk_menu_item_new_with_label("Connect");
-   g_signal_connect_data(connect,"activate",G_CALLBACK(map_receiver_connect),
-      g_strdup(found->url),(GClosureNotify)g_free,0);
+   g_object_set_data_full(G_OBJECT(connect),"rr-sdr-url",g_strdup(found->url),g_free);
+   g_signal_connect(connect,"activate",G_CALLBACK(map_receiver_connect),NULL);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),connect);
    gtk_widget_show_all(menu);
    g_signal_connect_swapped(menu,"selection-done",G_CALLBACK(gtk_widget_destroy),menu);
