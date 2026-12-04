@@ -5,6 +5,10 @@ These test-only character tables are independently specified; the worker's
 CCIR header is NOT imported into the test generator. Transmit paths/FD5/PTT
 are never opened. Known CCIR-476 letter/figure codepoints are pinned.
 """
+import importlib.util
+import pathlib
+import tempfile
+import wave
 import json
 import math
 import os
@@ -117,5 +121,19 @@ damaged=run(waveform(transmission(TEXT,broken_dx=17),16000),16000)
 combined="".join(row["text"] for row in damaged)
 assert "TEST NAVTEX MESSAGE" in combined,(repr(combined),damaged)
 assert any(row["repaired"]>=1 for row in damaged),damaged
+# Decode the exact standalone recording staged by rustyrig-testdata.
+generator_path=pathlib.Path(__file__).resolve().parents[2]/"tools/generate-modem-testdata.py"
+spec=importlib.util.spec_from_file_location("rr_test_recordings",generator_path)
+generator=importlib.util.module_from_spec(spec)
+spec.loader.exec_module(generator)
+with tempfile.TemporaryDirectory() as temp:
+    wavpath=pathlib.Path(temp)/"navtex-sitor-b-ab01.wav"
+    generator.navtex(wavpath)
+    with wave.open(str(wavpath),"rb") as wav:
+        assert (wav.getframerate(),wav.getnchannels(),wav.getsampwidth())==(16000,1,2)
+        pcm=wav.readframes(wav.getnframes())
+    output="".join(r["text"] for r in run(pcm,16000))
+    assert "ZCZC AB01" in output and "TEST NAVTEX MESSAGE" in output,(repr(output))
+
 assert not run(b"\0"*32000,16000)
 print("PASS: NAVTEX CCIR476 phasing/shift/SITOR-B DX-RX FEC; 16/44.1/48k, reverse, repaired burst")
