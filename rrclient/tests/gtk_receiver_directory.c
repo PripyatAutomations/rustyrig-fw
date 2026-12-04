@@ -284,6 +284,14 @@ int main(int argc, char **argv) {
    assert(directory_page && visible_count() == 2 && !receiver_directory_busy());
    assert(!strcmp(directory_continent("Argentina"),"South America"));
    assert(!strcmp(directory_continent("Canada"),"North America"));
+   /* Different catalog spellings must share one geographic group key. */
+   assert(!strcmp(directory_canonical_country("United States"),"United States"));
+   assert(!strcmp(directory_canonical_country("United States of America"),"United States"));
+   assert(!strcmp(directory_canonical_country("usa"),"United States"));
+   assert(!strcmp(directory_canonical_country("US"),"United States"));
+   assert(!strcmp(directory_canonical_country("U.S.A."),"United States"));
+   assert(!strcmp(directory_canonical_country("Canada"),"Canada"));
+   assert(!strcmp(directory_canonical_country("United Kingdom"),"United Kingdom"));
    assert(!strcmp(directory_continent("Japan"),"Asia"));
    assert(!strcmp(directory_continent("Australia"),"Oceania"));
    assert(!strcmp(directory_continent("Germany"),"Europe"));
