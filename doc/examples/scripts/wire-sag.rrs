@@ -1,7 +1,7 @@
 // Autoload this file, then use /wires to reopen the knob at any time.
 // A script-local panel closes by hiding; the host cleans up on script unload.
 event script.init {
-    ui.panel("wires", "Patchbay Wires")
+    ui.panel("wires", "Wire Sag")
     ui.add("wires", "knob", "sag", "Wire Sag", "0:240:5:60")
     ui.bind("sag", "ui.patchbay.wire-sag")
     ui.root("wires", "patchbay")
