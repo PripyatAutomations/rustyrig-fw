@@ -132,12 +132,12 @@ static void handle_command(const char *line) {
       long v = strtol(line + 10, &end, 10);
       if (!errno && end != line + 10 && *end == 0 && v >= -30000 && v <= 30000) {
          digimode_offset_ms = v;
-         fprintf(stderr, "FT8 digimode offset set to %ld ms\\n", v);
+         fprintf(stderr, "FT8 digimode offset set to %ld ms\n", v);
       } else {
-         fputs("OFFSET_MS requires an integer between -30000 and 30000\\n", stderr);
+         fputs("OFFSET_MS requires an integer between -30000 and 30000\n", stderr);
       }
    } else if (!strcmp(line, "HELP")) {
-      fputs("RAW; JSON; OFFSET_MS signed_milliseconds (-30000..30000); HELP\\n", stderr);
+      fputs("RAW; JSON; OFFSET_MS signed_milliseconds (-30000..30000); HELP\n", stderr);
    }
 }
 
