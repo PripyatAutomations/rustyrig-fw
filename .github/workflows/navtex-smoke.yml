@@ -1,0 +1,24 @@
+name: NAVTEX SITOR-B RX
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'modems/navtex/**'
+      - 'modems/tests/navtex_worker.py'
+      - 'modems/Makefile'
+      - '.github/workflows/navtex-smoke.yml'
+  pull_request:
+    paths:
+      - 'modems/navtex/**'
+      - 'modems/tests/navtex_worker.py'
+      - 'modems/Makefile'
+      - '.github/workflows/navtex-smoke.yml'
+jobs:
+  decode:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Strict native NAVTEX build
+        run: make -C modems CC=cc CFLAGS='-O2 -std=gnu11 -Wall -Wextra -Werror' rrmodem-navtex
+      - name: Independent SITOR-B on-air FEC and 100-baud waveform tests
+        run: make -C modems test-navtex
