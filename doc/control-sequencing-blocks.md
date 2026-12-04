@@ -1,8 +1,14 @@
 # Control-signal timing blocks and repeater sequencing
 
-Status: design contract. The existing client logic model provides output-only
-TIMER sources (duration/delay/repeat/daily/dawn/dusk). Input-triggered
-sequencing and playback completion are not yet implemented.
+Status: native monotonic EDGE, DELAY-STRETCH, ONESHOT, WATCHDOG,
+LATCH and PULSE operators are implemented in `librustyaxe`. Both
+RustyScript hosts expose an isolated per-script `routing.sequence.*`
+graph with INPUT, EVENT and PLAYBACK nodes, event/Boolean wiring, trigger,
+cancel, configuration and playback DONE/ERROR. The script-level graph is
+executable, but its blocks are **not yet visible as independent
+global patchbay nodes**. Host requested-PTT and authorized courtesy-hold
+wiring are also outstanding. The client logic model's original scheduled
+TIMER sources remain separate from these per-script operators.
 
 ## Common signal model
 
