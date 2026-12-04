@@ -139,6 +139,7 @@ ifneq ($(MODEMS_ENABLED),)
 	install -Dm755 modems/rrmodem-multimon debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-multimon
 	install -Dm755 modems/rrmodem-rtty debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-rtty
 	install -Dm755 modems/rrmodem-hell debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-hell
+	install -Dm755 modems/rrmodem-mfsk debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-mfsk
 ifneq ($(filter yes true 1,$(WITH_SSTV)),)
 	install -Dm755 modems/rrmodem-sstv debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-sstv
 endif
