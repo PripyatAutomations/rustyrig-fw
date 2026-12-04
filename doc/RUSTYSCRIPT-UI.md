@@ -25,15 +25,27 @@ at the caret; type a RustyScript member separator (`.`) to show member
 suggestions automatically. Use **Up/Down** to select, **Tab/Enter** to insert,
 or **Escape** to dismiss. Editing filters an open suggestion list.
 
-RustyScript proposals include language keywords and common client scripting
-APIs. Configuration proposals are taken from RustyRig's registered
-`defcfg` keys, not a hard-coded duplicate schema. Suggestions only insert
-text; they never evaluate code. This is identifier completion rather than
-VM-aware type inference or parameter hints.
+RustyScript proposals include language keywords, common client scripting
+APIs, typed variable declarations before the caret, and user-defined function
+names found in the buffer. Hovering a user-function completion shows its declared
+parameters, and opening its call with `(` shows a signature hint below the
+editor. Suggestions in comments and strings are suppressed. This is source
+indexing, not full lexical scope resolution or VM type inference.
 
-The debugger can jump to an error's line/column and highlight the source line.
-True parser-level validation and a complete symbol-aware completion engine are
-future extensions.
+Configuration proposals come from RustyRig's registered `defcfg` keys,
+with help text in tooltips. Suggestions only insert text; they never execute
+script code.
+
+Where RustyScript support is compiled in, the editor runs the **registration
+parser** on a short debounce and highlights structural errors by line, showing
+the parser's message below the editor. This checks registration syntax and
+balanced bodies, **not** all expressions inside handlers. Other basic lexical
+errors (strings, brackets) and existing runtime diagnostics are highlighted
+independently.
+
+The debugger can jump to an error's line/column and highlight its source line.
+Full expression checking, exact lexical scope resolution, and paused-frame
+variable inspection require further interpreter/debugger interfaces.
 
 ## Script API
 
