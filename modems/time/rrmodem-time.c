@@ -11,7 +11,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 #include <unistd.h>
 
 #define PI 3.14159265358979323846
@@ -23,7 +22,6 @@ typedef struct {
     uint64_t sample, start, last_tick;
     unsigned consecutive;
     int have_last_tick, above, below, active;
-    struct timespec origin;
 } detector;
 
 static int parse_uint(const char *s,int lo,int hi) {
@@ -44,15 +42,14 @@ static void emit(detector *d,double width_ms,int minute) {
     // Receive timestamps include unknown capture/transport latency.
     // This stream reports phase candidates, NEVER an automatic clock correction.
     double elapsed=(double)d->start/d->rate;
-    double received=(double)d->origin.tv_sec+1e-9*d->origin.tv_nsec+elapsed;
     printf("{\"type\":\"%s\",\"station\":\"%s\",\"tone_hz\":%d,"
            "\"sample_index\":%llu,\"stream_seconds\":%.6f,"
-           "\"approx_process_utc\":%.6f,\"width_ms\":%.2f,"
+           "\"width_ms\":%.2f,"
            "\"interval_ms\":%.3f,\"consecutive_seconds\":%u,"
            "\"verified_utc\":false,\"clock_eligible\":false}\n",
            minute?"time.minute_marker":"time.marker",
            d->freq==1200?"WWVH":"WWV",d->freq,
-           (unsigned long long)d->start,elapsed,received,width_ms,
+           (unsigned long long)d->start,elapsed,width_ms,
            interval_ms,d->consecutive);
     fflush(stdout);
 }
@@ -95,7 +92,6 @@ int main(int argc,char **argv) {
     double step=2*PI*freq/rate;
     d.dc=cos(step);d.ds=sin(step);
     d.alpha=1-exp(-1.0/(0.00075*rate));
-    clock_gettime(CLOCK_REALTIME,&d.origin);
     signal(SIGINT,stop_now);signal(SIGTERM,stop_now);
     unsigned char bytes[4096],low=0;
     int partial=0;
