@@ -44,7 +44,7 @@ def wave(symbols, mode, rate, reverse=False,offset=0,noise=120):
     rng=random.Random(17)
     pcm=bytearray()
     for tone in symbols:
-        hz=1500+((17-tone) if reverse else tone).__sub__(8.5)*spacing+offset
+        hz=1500+(((17-tone) if reverse else tone)-8.5)*spacing+offset
         end=clock+rate/baud
         for i in range(round(clock),round(end)):
             phase+=2*math.pi*hz/rate
