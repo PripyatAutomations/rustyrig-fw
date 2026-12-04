@@ -124,11 +124,10 @@ package_rustyrig-rrbridge() {
 }
 
 package_rustyrig-modems() {
-   pkgdesc='External PSK, Olivia, FT8, WEFAX, APRS, RTTY, FeldHell, MFSK16/32/64, NAVTEX, AMTOR-B, Contestia, DominoEX and multimon-ng workers'
+   pkgdesc='PSK, FT8, WEFAX, APRS, CW, THOR, RTTY, FeldHell, MFSK and multimon-ng workers; GPLv3 decoders packaged separately'
    depends=('glibc' 'gcc-libs')
    cd "$srcdir/rustyrig-fw"
    install -Dm755 modems/rrmodem-psk "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-psk"
-   install -Dm755 modems/rrmodem-olivia "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-olivia"
    install -Dm755 modems/ft8/rrmodem-ft8 "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-ft8"
    install -Dm755 modems/rrmodem-wefax "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-wefax"
    install -Dm755 modems/rrmodem-aprs "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-aprs"
@@ -137,8 +136,6 @@ package_rustyrig-modems() {
    install -Dm755 modems/rrmodem-hell "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-hell"
    install -Dm755 modems/rrmodem-mfsk "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-mfsk"
    install -Dm755 modems/rrmodem-navtex "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-navtex"
-   install -Dm755 modems/rrmodem-contestia "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-contestia"
-   install -Dm755 modems/rrmodem-domino "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-domino"
    install -Dm755 modems/rrmodem-thor "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-thor"
    install -Dm755 modems/rrmodem-cw "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-cw"
 }
