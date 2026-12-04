@@ -463,6 +463,18 @@ static void decoded_watch_received(const rr_event_message_t *message,void *unuse
       message->length!=sizeof(rr_local_modem_decode_t)) return;
    const rr_local_modem_decode_t *item=message->payload;
    if(rr_modem_has_cap(item->engine,RR_MODEM_CAP_RASTER))return;
+   /* Time markers are diagnostic receiver events, not amateur decodes.
+    * Preserve the worker's explicit unverified/clock-ineligible flags. */
+   if(!strcmp(item->engine,"time") && item->line[0]=='{') {
+      dict *decoded=json2dict(item->line);
+      if(decoded) {
+         const char *type=dict_get(decoded,"type","");
+         if(!strcmp(type,"time.marker"))
+            event_emit("time.marker",NULL,item->line);
+         dict_free(decoded);
+      }
+      return;
+   }
    publish_decode_event(item);
    /* Do not mistake pager/alert/tone payloads for amateur callsign spots. */
    if(strcmp(item->engine,"multimon") &&
