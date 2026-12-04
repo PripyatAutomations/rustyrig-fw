@@ -192,6 +192,21 @@ static void editor_completion_show(EditorContext *ctx,gboolean explicit) {
    gchar *prefix=editor_completion_prefix(ctx,&start);
    if(!prefix)return;
    if(!explicit && strlen(prefix)<2){g_free(prefix);return;}
+   if(ctx->syntax_rrs) {
+      GtkTextIter start_file,end_file,caret;
+      gtk_text_buffer_get_bounds(ctx->buffer,&start_file,&end_file);
+      gtk_text_buffer_get_iter_at_mark(ctx->buffer,&caret,
+         gtk_text_buffer_get_insert(ctx->buffer));
+      gchar *source=gtk_text_buffer_get_text(ctx->buffer,
+         &start_file,&end_file,FALSE);
+      if(source) {
+         gint bytes=(gint)(g_utf8_offset_to_pointer(source,
+            gtk_text_iter_get_offset(&caret))-source);
+         gboolean code=editor_completion_in_code(source,bytes);
+         g_free(source);
+         if(!code){editor_completion_close(ctx);g_free(prefix);return;}
+      }
+   }
    if(!ctx->completion_popover) {
       ctx->completion_popover=gtk_popover_new(ctx->textview);
       gtk_popover_set_modal(GTK_POPOVER(ctx->completion_popover),FALSE);
