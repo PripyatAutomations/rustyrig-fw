@@ -95,6 +95,10 @@ before client timeout. `files.max-size` in `[general]` defaults to 1 GiB and
 limits uploaded bytes. Browser downloads stream to disk when the File System
 Access API is available; the Blob fallback limits downloads to 256 MiB. Native
 downloads stream to a temporary local file and publish it on completion.
+The native GTK Server Files Download dialog starts in `~/rrfiles/Downloads/`
+(which is created if necessary), but the user may choose any other writable
+location. Incoming IRC DCC files default to `~/rrfiles/Downloads/DCC/`.
+Image and text modem decodes use `~/rrfiles/Decodes/` instead.
 
 All registered media subsystems, including webcam/video and file streams,
 appear in discovery. A stream uses its registered VFO or rig as parent, falling
