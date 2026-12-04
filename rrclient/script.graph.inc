@@ -112,40 +112,21 @@ static rrs_value_t *native_routing_graph(rrs_vm_t *vm,int argc,
          rrs_value_free(item);
       }
    } else {
-      /* Breadth first graph traversal; visited[] prevents duplicates and
-       * guarantees termination even if a broken snapshot contained cycles.
-       * Include the starting node at depth 0 for predictable composition. */
-      guint queue[RR_AUDIO_GRAPH_MAX_NODES],depth[RR_AUDIO_GRAPH_MAX_NODES];
-      gboolean seen[RR_AUDIO_GRAPH_MAX_NODES]={0};
-      guint head=0,tail=0;
-      gint start=-1;
-      for(guint i=0;i<snap->node_count;i++)
-         if(!strcmp(snap->nodes[i].id,rrs_value_string(args[0]))) {
-            start=(gint)i;break;
-         }
-      if(start<0) {
-         g_free(snap);
-         return list; /* Unknown node yields no fabricated provenance. */
-      }
-      queue[tail]=(guint)start;depth[tail++]=0;seen[start]=TRUE;
-      while(head<tail) {
-         guint idx=queue[head],dist=depth[head];head++;
-         rrs_value_t *node=script_graph_node(&snap->nodes[idx],dist);
+      /* Shared validated core walk, identical to the provenance collector.
+       * Numeric/PTT/control edges remain out of an ordinary PCM trace. */
+      rr_ag_trace_visit_t visits[RR_AUDIO_GRAPH_MAX_NODES];
+      size_t n=rr_audio_graph_snapshot_walk(snap,
+         rrs_value_string(args[0]),op==4,max_depth,
+         (1u<<RR_AG_NORMAL)|(1u<<RR_AG_BYPASS),
+         visits,G_N_ELEMENTS(visits));
+      for(size_t i=0;i<n;i++) {
+         const rr_ag_trace_visit_t *item=&visits[i];
+         rrs_value_t *node=script_graph_node(&snap->nodes[item->node],
+            item->depth);
          if(!node || !rrs_array_append(list,node)) {
             rrs_value_free(node);rrs_value_free(list);g_free(snap);return NULL;
          }
          rrs_value_free(node);
-         if(dist>=max_depth)continue;
-         for(guint e=0;e<snap->link_count;e++) {
-            const rr_ag_view_link_t *link=&snap->links[e];
-            /* Traverse actual PCM channels only, never PTT or numeric
-             * control signals, unless a separate API explicitly requests. */
-            if(link->kind!=RR_AG_NORMAL && link->kind!=RR_AG_BYPASS)continue;
-            guint from=op==4?link->dst:link->src;
-            guint to=op==4?link->src:link->dst;
-            if(from!=idx || to>=snap->node_count || seen[to])continue;
-            seen[to]=TRUE;queue[tail]=to;depth[tail++]=dist+1;
-         }
       }
    }
    g_free(snap);
