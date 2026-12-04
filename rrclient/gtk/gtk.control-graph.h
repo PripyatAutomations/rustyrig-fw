@@ -3,12 +3,16 @@
 #define RRCLIENT_GTK_CONTROL_GRAPH_H
 #include <gtk/gtk.h>
 #include <stdbool.h>
+#include <stdint.h>
 typedef gboolean (*rr_logic_source_position_cb)(const char *id,double *x,double *y,gpointer user);
 typedef void (*rr_logic_sink_attach_cb)(const char *id,gpointer user);
 void rr_logic_canvas_init(rr_logic_source_position_cb position,
                           rr_logic_sink_attach_cb attach,
                           gpointer user);
 void rr_logic_canvas_add(GtkWidget *parent);
+/* Display one logic-graph page without modifying the underlying evaluator. */
+void rr_logic_canvas_set_page(uint32_t page);
+uint32_t rr_logic_canvas_get_page(void);
 void rr_logic_canvas_add_constant(gboolean high);
 void rr_logic_canvas_add_timer(unsigned mode);
 void rr_logic_canvas_add_sign(void);
