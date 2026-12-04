@@ -4198,6 +4198,31 @@ static void audio_graph_rig_label(const struct rrclient_rx_stream *stream, char 
    g_strlcpy(label, *room ? room : stream->server, size);
 }
 
+/* Called only by the client core while both RX inventory and receiver
+ * attachment ownership are stable. The grid is directory-declared metadata,
+ * never an inferred physical site or a TX authorization. */
+static void audio_graph_source_metadata(rr_ag_view_node_t *node,
+                                        const struct rrclient_rx_stream *stream) {
+   if(!node || !stream)return;
+   if(strlen(stream->server)<sizeof(node->stream_profile))
+      g_strlcpy(node->stream_profile,stream->server,
+                sizeof(node->stream_profile));
+   if(strlen(stream->room)<sizeof(node->stream_room))
+      g_strlcpy(node->stream_room,stream->room,
+                sizeof(node->stream_room));
+   char *url=rrclient_receiver_room_url(stream->server,stream->room);
+   if(url && strlen(url)<sizeof(node->receiver_url)) {
+      g_strlcpy(node->receiver_url,url,sizeof(node->receiver_url));
+      node->receiver_room_confirmed=TRUE;
+      const receiver_directory_entry_t *entry=receiver_directory_find_url(url);
+      if(entry && entry->grid && *entry->grid &&
+         strlen(entry->grid)<sizeof(node->receiver_grid))
+         g_strlcpy(node->receiver_grid,entry->grid,
+                   sizeof(node->receiver_grid));
+   }
+   g_free(url);
+}
+
 /* Mirror the *existing* mixer topology; the realtime engine remains the executor until graph-driven process supervision is implemented. */
 /* Requested hardware rate is not the negotiated GStreamer caps rate. Only claim an override for the stock PulseAudio boundary shape. */
 static guint32 audio_device_rate_request(bool capture) {
@@ -5015,6 +5040,7 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
                   node->sample_format = status.source.format;
                }
                audio_graph_rig_label(&streams[k], node->rig, sizeof(node->rig));
+               audio_graph_source_metadata(node,&streams[k]);
 
                for (unsigned ch = 0 ; ch < 2 ; ch++) {
                   node->input_gain_db[ch] = rr_audio_engine_input_gain_get(owner, streams[k].id, ch);
@@ -5085,30 +5111,7 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
          for (size_t j = 0 ; j < count ; ++j) {
             if (!strcmp(node->id, streams[j].id)) {
                audio_graph_rig_label(&streams[j], node->rig, sizeof(node->rig));
-               /* The stream inventory is authoritative for this exact PCM
-                * endpoint. An SDR URL is attached only after the server's
-                * acceptance and the matching room JOIN were confirmed.
-                * Directory grid is self-declared, not a verified location. */
-               if(strlen(streams[j].server)<sizeof(node->stream_profile))
-                  g_strlcpy(node->stream_profile,streams[j].server,
-                            sizeof(node->stream_profile));
-               if(strlen(streams[j].room)<sizeof(node->stream_room))
-                  g_strlcpy(node->stream_room,streams[j].room,
-                            sizeof(node->stream_room));
-               char *url=rrclient_receiver_room_url(streams[j].server,
-                                                    streams[j].room);
-               if(url && strlen(url)<sizeof(node->receiver_url)) {
-                  g_strlcpy(node->receiver_url,url,
-                            sizeof(node->receiver_url));
-                  node->receiver_room_confirmed=TRUE;
-                  const receiver_directory_entry_t *entry=
-                     receiver_directory_find_url(url);
-                  if(entry && entry->grid && *entry->grid &&
-                     strlen(entry->grid)<sizeof(node->receiver_grid))
-                     g_strlcpy(node->receiver_grid,entry->grid,
-                               sizeof(node->receiver_grid));
-               }
-               g_free(url);
+               audio_graph_source_metadata(node,&streams[j]);
                break;
             }
          }
