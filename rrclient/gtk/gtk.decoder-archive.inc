@@ -59,19 +59,14 @@ static void decoder_archive_image(const char *mode,const GdkPixbuf *pix,
    gchar *timestamp=date?g_date_time_format(date,"%Y%m%dT%H%M%SZ"):NULL;
    if(date)g_date_time_unref(date);
    gchar *uuid=g_uuid_string_random();
-   gchar *base=g_strdup_printf("%s_%s_%s%s%s%s%s%s%s_%s.png",
+   gchar *filename=g_strdup_printf("%s_%lluHz_%s%s%s%s%s%s%s_%s.png",
       timestamp?timestamp:"unknown-time",
-      origin->frequency_hz?
-         "rf":"rf-unknown", /* full precise Hz appended below */
+      (unsigned long long)origin->frequency_hz,
       submode[0]?submode:family,
       *source?"_source-":"",*source?source:"",
       *grid?"_grid-":"",*grid?grid:"",
       *site?"_site-":"",*site?site:"",
       uuid?uuid:"unique");
-   /* Filename includes exact RF frequency, never an audio carrier offset. */
-   gchar *filename=g_strdup_printf("%s_%lluHz_%s",
-      timestamp?timestamp:"unknown-time",
-      (unsigned long long)origin->frequency_hz,base);
    gchar *path=g_build_filename(directory,filename,NULL);
    int fd=open(path,O_CREAT|O_EXCL|O_WRONLY|O_CLOEXEC|O_NOFOLLOW,0600);
    if(fd>=0) {
@@ -88,6 +83,6 @@ static void decoder_archive_image(const char *mode,const GdkPixbuf *pix,
             *grid?grid:"unknown",*site?site:"unknown");
       g_clear_error(&error);
    } else g_warning("Unable to create decoder image %s: %s",path,g_strerror(errno));
-   g_free(path);g_free(filename);g_free(base);
+   g_free(path);g_free(filename);
    g_free(uuid);g_free(timestamp);g_free(directory);
 }
