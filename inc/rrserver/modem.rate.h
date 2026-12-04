@@ -21,6 +21,19 @@ static inline unsigned rr_modem_hq_rate_from_command(const char *command) {
       for(const char *p=cmd;p<rate;p++)
          if(*p==' ' || *p=='\t')return 0;
       cmd=rate+1;
+   } else if((cmd=strstr(command,"rrmodem-navtex "))) {
+      if(cmd!=command && cmd[-1]!='/' && cmd[-1]!=' ')return 0;
+      cmd+=strlen("rrmodem-navtex ");
+      const char *mode_end=strchr(cmd,' ');
+      if(!mode_end || mode_end==cmd)return 0;
+      size_t n=(size_t)(mode_end-cmd);
+      if(!((n==7 && !strncmp(cmd,"SITOR-B",7)) ||
+           (n==8 && !strncmp(cmd,"SITOR-BR",8))))return 0;
+      const char *rate=strchr(mode_end+1,' ');
+      if(!rate || rate==mode_end+1)return 0;
+      for(const char *p=mode_end+1;p<rate;p++)
+         if(*p<'0' || *p>'9')return 0;
+      cmd=rate+1;
    } else if((cmd=strstr(command,"rrmodem-mfsk "))) {
       if(cmd!=command && cmd[-1]!='/' && cmd[-1]!=' ')return 0;
       cmd+=strlen("rrmodem-mfsk ");
