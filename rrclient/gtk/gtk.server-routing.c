@@ -1331,7 +1331,15 @@ static gboolean audio_modem_link_edit(guint modem_index,guint destination,
       audio_document,rig->id,worker->name,true);
    if(!override) { return FALSE; }
    const rr_audio_route_modem_t previous=*override;
-   if(override->inherit_routing) {
+   if(g_str_has_prefix(worker->name,"rrs.") &&
+      (audio_document->modem_count>previous_count ||
+       override->inherit_routing)) {
+      /* A script port is SILENT until an administrator adds its exact
+       * cable. Never seed its edges from ordinary rig/modem defaults. */
+      override->network=false;
+      override->playback=false;
+      override->inherit_routing=false;
+   } else if(override->inherit_routing) {
       rr_audio_route_document_modem_state(audio_document,rig->id,
          worker->name,&override->network,&override->playback);
       override->inherit_routing=false;
@@ -2886,6 +2894,18 @@ static void audio_modem_block_menu(GdkEventButton *event,guint index) {
    bool network=false,playback=false;
    rr_audio_route_document_modem_state(audio_document,
       worker->rig_uuid,worker->name,&network,&playback);
+   if(g_str_has_prefix(worker->name,"rrs.")) {
+      network=playback=false;
+      for(unsigned i=0;i<audio_document->modem_count;i++) {
+         const rr_audio_route_modem_t *m=&audio_document->modems[i];
+         if(!strcmp(m->name,worker->name) &&
+            !strcmp(m->rig_uuid,worker->rig_uuid) && !m->inherit_routing) {
+            network=m->network;
+            playback=m->playback;
+            break;
+         }
+      }
+   }
    GtkWidget *menu=gtk_menu_new();
    const guint destinations[]={SB_GAIN_CODEC,SB_TX_16};
    for(guint i=0;i<G_N_ELEMENTS(destinations);i++) {
@@ -2905,12 +2925,14 @@ static void audio_modem_block_menu(GdkEventButton *event,guint index) {
                        G_CALLBACK(audio_modem_menu_toggle),NULL);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
    }
-   GtkWidget *inherit=gtk_menu_item_new_with_label(
-      "Inherit this rig's PCM routing");
-   g_object_set_data(G_OBJECT(inherit),"modem",GUINT_TO_POINTER(index+1));
-   g_signal_connect(inherit,"activate",
-                    G_CALLBACK(audio_modem_menu_inherit),NULL);
-   gtk_menu_shell_append(GTK_MENU_SHELL(menu),inherit);
+   if(!g_str_has_prefix(worker->name,"rrs.")) {
+      GtkWidget *inherit=gtk_menu_item_new_with_label(
+         "Inherit this rig's PCM routing");
+      g_object_set_data(G_OBJECT(inherit),"modem",GUINT_TO_POINTER(index+1));
+      g_signal_connect(inherit,"activate",
+                       G_CALLBACK(audio_modem_menu_inherit),NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),inherit);
+   }
    GtkWidget *reset=gtk_menu_item_new_with_label("Reset block position");
    g_object_set_data(G_OBJECT(reset),"modem",GUINT_TO_POINTER(index+1));
    g_signal_connect(reset,"activate",G_CALLBACK(audio_modem_menu_reset),NULL);
