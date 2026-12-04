@@ -404,6 +404,11 @@ int main(void) {
    assert(!rr_audio_graph_snapshot_origins(utility_view,"missing",
       RR_AG_CHANNEL_STEREO,&origins));
    assert(!rr_audio_graph_snapshot_origins(utility_view,"rx.mix",0,&origins));
+   assert(rr_audio_graph_snapshot_origins(utility_view,"control.speech.1",
+      RR_AG_CHANNEL_STEREO,&origins));
+   assert(origins.status==RR_AG_ORIGIN_UNKNOWN);
+   assert(origins.candidate_count==0);
+   assert(origins.unresolved_boundary);
    /* An orphaned processor is not a genuine PCM source candidate. */
    rr_audio_graph_snapshot_t *orphan=g_new0(rr_audio_graph_snapshot_t,1);
    assert(orphan);
