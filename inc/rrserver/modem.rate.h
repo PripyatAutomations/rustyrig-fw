@@ -21,6 +21,19 @@ static inline unsigned rr_modem_hq_rate_from_command(const char *command) {
       for(const char *p=cmd;p<rate;p++)
          if(*p==' ' || *p=='\t')return 0;
       cmd=rate+1;
+   } else if((cmd=strstr(command,"rrmodem-mfsk "))) {
+      if(cmd!=command && cmd[-1]!='/' && cmd[-1]!=' ')return 0;
+      cmd+=strlen("rrmodem-mfsk ");
+      /* MFSK16 MODE CENTER_HZ RATE, no arbitrary extra tokens. */
+      const char *end=strchr(cmd,' ');
+      if(!end || end==cmd)return 0;
+      if((end-cmd)!=6 && (end-cmd)!=7)return 0;
+      if(strncmp(cmd,"MFSK16",6) || ((end-cmd)==7 && cmd[6]!='R'))return 0;
+      const char *rate=strchr(end+1,' ');
+      if(!rate || rate==end+1)return 0;
+      for(const char *p=end+1;p<rate;p++)
+         if(*p<'0' || *p>'9')return 0;
+      cmd=rate+1;
    } else if((cmd=strstr(command,"rrmodem-hell "))) {
       if(cmd!=command && cmd[-1]!='/' && cmd[-1]!=' ')return 0;
       cmd+=strlen("rrmodem-hell ");
