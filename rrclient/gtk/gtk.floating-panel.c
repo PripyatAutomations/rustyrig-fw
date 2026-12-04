@@ -1951,13 +1951,15 @@ static void panel_enforce_viewport(RRFloatPanel *p) {
          &child_min_w,&child_nat_w);
       gtk_widget_get_preferred_height(p->scale_wrapper,
          &child_min_h,&child_nat_h);
-      gint header_min=0,header_nat=0;
+      gint header_min=0,header_nat=0,header_min_w=0,header_nat_w=0;
       gtk_widget_get_preferred_height(p->header_scale_wrapper,
          &header_min,&header_nat);
-      /* Header, frame chrome and container spacing remain visible when
-       * scrolling; only the body gets an internal viewport. */
-      int needed_w=MAX(width,child_nat_w+24);
-      int needed_h=MAX(height,child_nat_h+header_nat+24);
+      gtk_widget_get_preferred_width(p->header_scale_wrapper,
+         &header_min_w,&header_nat_w);
+      /* Use child/header natural requisitions, not current allocation:
+       * the current allocation may already be a viewport cap. */
+      int needed_w=MAX(160,MAX(child_nat_w,header_nat_w)+24);
+      int needed_h=MAX(100,child_nat_h+header_nat+24);
       gboolean overflow_w=needed_w>max_w;
       gboolean overflow_h=needed_h>max_h;
       GtkScrolledWindow *scroll=GTK_SCROLLED_WINDOW(p->content_scroller);
