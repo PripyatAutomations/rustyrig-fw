@@ -257,6 +257,8 @@ int main(void) {
    float *buffer=malloc(MAX_SAMPLES*sizeof(*buffer));
    if (!buffer) { return 1; }
    size_t length=0, last_probe=0, expected=0;
+   size_t active_probe=0, candidate_at=0;
+   int candidate_mode=0, candidate_hits=0;
    const sstv_mode_t *active=NULL;
    unsigned long serial=0;
    unsigned emitted=0;
@@ -282,7 +284,8 @@ int main(void) {
             abort_picture(&active,&image,&expected,&emitted,serial,
                           "No PCM for 8 seconds; picture aborted");
             keep_search_tail(buffer,&length);
-            last_probe=0;
+            last_probe=active_probe=0;
+            candidate_hits=0;
             quiet_samples=0;
          }
          continue;
@@ -336,7 +339,8 @@ int main(void) {
                abort_picture(&active,&image,&expected,&emitted,serial,
                              "Audio silent for 6 seconds; picture aborted");
                keep_search_tail(buffer,&length);
-               last_probe=0;
+               last_probe=active_probe=0;
+               candidate_hits=0;
                quiet_samples=0;
             }
          }
@@ -361,6 +365,8 @@ int main(void) {
                } else {
                   serial++;
                   emitted=0;
+                  active_probe=0;
+                  candidate_hits=0;
                   quiet_samples=0;
                   last_pcm_ms=monotonic_milliseconds();
                   printf("SSTV_BEGIN %lu %d %d %d %s\n",
@@ -377,6 +383,57 @@ int main(void) {
             length=SEARCH_KEEP;
             last_probe=0;
          }
+      }
+      /* The next station may start before the damaged picture's nominal
+       * duration ends. Probe only the newest 3-second window for a fresh
+       * VIS header; require two consistent detections before interrupting
+       * the active picture, avoiding single-pass VIS false positives. */
+      if(active && image && length>=SEARCH_KEEP &&
+         (active_probe==0 || length-active_probe>=RATE/2)) {
+         active_probe=length;
+         size_t base=length-SEARCH_KEEP;
+         VISResult fresh=find_vis_header(buffer+base,SEARCH_KEEP,RATE);
+         const sstv_mode_t *next=fresh.found?
+            mode_for_vis(fresh.mode_id):NULL;
+         if(next && fresh.start_sample>0 &&
+            (size_t)fresh.start_sample<SEARCH_KEEP) {
+            size_t at=base+(size_t)fresh.start_sample;
+            if(at>=RATE*2 && at<length) {
+               if(candidate_hits && candidate_mode==fresh.mode_id &&
+                  at>=candidate_at-RATE/10 &&
+                  at<=candidate_at+RATE/10) {
+                  candidate_hits++;
+               } else {
+                  candidate_at=at;
+                  candidate_mode=fresh.mode_id;
+                  candidate_hits=1;
+               }
+               if(candidate_hits>=2) {
+                  abort_picture(&active,&image,&expected,&emitted,serial,
+                     "New VIS header received; previous image interrupted");
+                  memmove(buffer,buffer+at,(length-at)*sizeof(*buffer));
+                  length-=at;
+                  active=next;
+                  expected=image_samples(active);
+                  image=calloc((size_t)active->width*(size_t)active->height,3);
+                  if(!image) {
+                     active=NULL;
+                     expected=0;
+                     fprintf(stderr,"rrmodem-sstv: image allocation failed\n");
+                  } else {
+                     serial++;
+                     emitted=0;
+                     quiet_samples=0;
+                     printf("SSTV_BEGIN %lu %d %d %d %s\n",
+                        serial,active->width,active->height,
+                        active->vis,active->name);
+                     fflush(stdout);
+                  }
+                  last_probe=active_probe=0;
+                  candidate_hits=0;
+               }
+            }
+         } else candidate_hits=0;
       }
       if(active && image) {
          emitted=publish_preview(active,buffer,length,image,serial,emitted,
