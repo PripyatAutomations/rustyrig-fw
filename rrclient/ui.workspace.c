@@ -1751,7 +1751,7 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
             contestia_mode?"contestia":domino_mode?"domino":thor_mode?"thor":cw_mode?"cw":throb_mode?"throb":choice;
          if(!engine||(strcmp(engine,"psk")&&strcmp(engine,"olivia")&&strcmp(engine,"ft8")&&strcmp(engine,"sstv")&&strcmp(engine,"wefax")&&strcmp(engine,"aprs")&&strcmp(engine,"multimon")&&strcmp(engine,"rtty")&&strcmp(engine,"hell")&&strcmp(engine,"mfsk")&&strcmp(engine,"navtex")&&strcmp(engine,"contestia")&&strcmp(engine,"domino")&&strcmp(engine,"amtor")&&strcmp(engine,"thor")&&strcmp(engine,"cw")&&strcmp(engine,"throb"))||
             (source&&strlen(source)>=64)||(option&&strlen(option)>=24)){
-            view_notice(f,"Modem engine: psk, olivia, ft8, sstv, wefax, aprs, multimon, rtty, hell, mfsk, navtex, amtor, contestia or domino.");
+            view_notice(f,"Unsupported decoder or source. GPLv3 modes require rustyrig-modems-gpl3.");
             return;
          }
          if(!rr_local_modem_worker_available(engine)) {
@@ -1776,6 +1776,10 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
          }
          if(!strcmp(engine,"domino")) {
             if(!patch_number(f,"value",700,5000,&value) || value!=(unsigned)value)
+               value=1500;
+         }
+         if(!strcmp(engine,"throb")) {
+            if(!patch_number(f,"value",350,5000,&value) || value!=(unsigned)value)
                value=1500;
          }
          if(!strcmp(engine,"amtor")) {
@@ -3022,7 +3026,7 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
           !source || strlen(source)>=sizeof(req.source) ||
           (!mm_mode && !rtty_mode && !mfsk_mode && !navtex_mode &&
            !contestia_mode && !domino_mode && !amtor_mode && !thor_mode && !cw_mode && !throb_mode && !option) || (option && strlen(option)>=sizeof(req.option))) {
-         view_notice(f,"Engine: psk, olivia, ft8, sstv, wefax, aprs, multimon, rtty, hell, mfsk, navtex, amtor, contestia or domino. Check source/mode.");return;
+         view_notice(f,"Unsupported decoder/source/mode. Optional GPLv3 workers require rustyrig-modems-gpl3.");return;
       }
       char *end=NULL;unsigned long hz=value?strtoul(value,&end,10):0;
       if (!strcmp(engine,"wefax")) {
