@@ -162,37 +162,93 @@ static void stop_one(unsigned index) {
    g_mutex_unlock(&decoder_lock);
 }
 
+/* The fixed descriptors grant reviewed mode semantics and TX capabilities.
+ * Workers installed later may supply additional RX-only modes. Registry
+ * entries are snapshotted under a lock for GTK/TUI readers. */
+#define RR_MODEM_DYNAMIC_MAX 64
+static GMutex modem_registry_lock;
+static rr_local_modem_worker_t modem_dynamic[RR_MODEM_DYNAMIC_MAX];
+static size_t modem_dynamic_count;
+static const char *const modem_worker_dirs[]={
+   "/usr/libexec/rustyrig/modems",
+   "/usr/lib/rustyrig/modems",
+   "modems","modems/ft8"
+};
+static bool modem_binary_name(const char *name,char engine[16]) {
+   if(!name || !g_str_has_prefix(name,"rrmodem-"))return false;
+   const char *suffix=name+8;
+   size_t len=strlen(suffix);
+   if(!len || len>=16)return false;
+   for(const unsigned char *p=(const unsigned char *)suffix;*p;p++)
+      if(!g_ascii_islower(*p) && !g_ascii_isdigit(*p) && *p!='-')
+         return false;
+   g_strlcpy(engine,suffix,16);
+   return true;
+}
+bool rr_local_modem_engine_cap(const char *engine,unsigned capability) {
+   if(rr_modem_has_cap(engine,capability))return true;
+   /* Never extend a known engine's permissions from an executable scan. */
+   if(rr_modem_descriptor_find(engine) || capability!=RR_MODEM_CAP_RX)
+      return false;
+   gboolean found=FALSE;
+   g_mutex_lock(&modem_registry_lock);
+   for(size_t i=0;i<modem_dynamic_count;i++)
+      if(!strcmp(modem_dynamic[i].engine,engine)) {
+         found=TRUE;break;
+      }
+   g_mutex_unlock(&modem_registry_lock);
+   return found;
+}
+size_t rr_local_modem_registry_count(void) {
+   g_mutex_lock(&modem_registry_lock);
+   size_t n=rr_modem_descriptor_count()+modem_dynamic_count;
+   g_mutex_unlock(&modem_registry_lock);
+   return n;
+}
+bool rr_local_modem_registry_at(size_t index,rr_local_modem_worker_t *out) {
+   if(!out)return false;
+   memset(out,0,sizeof(*out));
+   if(index<rr_modem_descriptor_count()) {
+      const rr_modem_descriptor_t *d=rr_modem_descriptor_at(index);
+      g_strlcpy(out->engine,d->engine,sizeof(out->engine));
+      g_strlcpy(out->executable,d->executable,sizeof(out->executable));
+      out->capabilities=d->capabilities;
+      out->available=rr_local_modem_worker_available(d->engine);
+      return true;
+   }
+   index-=rr_modem_descriptor_count();
+   g_mutex_lock(&modem_registry_lock);
+   bool found=index<modem_dynamic_count;
+   if(found)*out=modem_dynamic[index];
+   g_mutex_unlock(&modem_registry_lock);
+   if(found)out->available=rr_local_modem_worker_available(out->engine);
+   return found;
+}
 static const char *worker_path(const char *engine) {
    const rr_modem_descriptor_t *desc=rr_modem_descriptor_find(engine);
-   const char *exe=desc?desc->executable:NULL;
-   if(!exe)return NULL;
-   static char candidate[256];
-   snprintf(candidate, sizeof(candidate), "/usr/libexec/rustyrig/modems/%s", exe);
-
-   if (!access(candidate, X_OK)) {
-      return candidate;
+   char executable[64]={0};
+   if(desc)g_strlcpy(executable,desc->executable,sizeof(executable));
+   else {
+      g_mutex_lock(&modem_registry_lock);
+      for(size_t i=0;i<modem_dynamic_count;i++)
+         if(!strcmp(engine,modem_dynamic[i].engine)) {
+            g_strlcpy(executable,modem_dynamic[i].executable,sizeof(executable));
+            break;
+         }
+      g_mutex_unlock(&modem_registry_lock);
    }
-   snprintf(candidate, sizeof(candidate), "modems/%s", exe);
-
-   if (!access(candidate, X_OK)) {
-      return candidate;
+   if(!*executable)return NULL;
+   static _Thread_local char candidate[256];
+   for(size_t i=0;i<G_N_ELEMENTS(modem_worker_dirs);i++) {
+      g_snprintf(candidate,sizeof(candidate),"%s/%s",
+         modem_worker_dirs[i],executable);
+      if(g_file_test(candidate,G_FILE_TEST_IS_REGULAR) &&
+         !access(candidate,X_OK))return candidate;
    }
-
-   if (!strcmp(engine, "ft8")) {
-      snprintf(candidate, sizeof(candidate), "modems/ft8/%s", exe);
-
-      if (!access(candidate, X_OK)) {
-         return candidate;
-      }
-   }
-
    return NULL;
 }
-
-/* Query worker availability before attempting to create a routing block.
- * SSTV is intentionally not bundled by default (external decoder license). */
 bool rr_local_modem_worker_available(const char *engine) {
-   if(!rr_modem_has_cap(engine,RR_MODEM_CAP_RX))return false;
+   if(!rr_local_modem_engine_cap(engine,RR_MODEM_CAP_RX))return false;
    if(!strcmp(engine,"multimon")) {
       gchar *upstream=g_find_program_in_path("multimon-ng");
       if(!upstream)return false;
@@ -200,46 +256,76 @@ bool rr_local_modem_worker_available(const char *engine) {
    }
    return worker_path(engine)!=NULL;
 }
-
-/* A directory inventory is advisory, not a plugin loader. Only explicitly
- * registered decoder names pass the RX capability gate; unexpected binaries
- * remain unavailable for execution, even when their filenames look valid. */
+/* File names are discovery candidates, never shell commands. Only installed
+ * executable regular files with valid bounded engine names are admitted.
+ * No mode is started by a scan; unknown modes are RX-only with no PTT grant. */
 static void modem_inventory_scan(const char *reason) {
-   static const char *const paths[]={
-      "/usr/libexec/rustyrig/modems","/usr/lib/rustyrig/modems","modems","modems/ft8"
-   };
-   unsigned supported=0,missing=0,unregistered=0;
-   GHashTable *seen=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
-   for(size_t i=0;i<rr_modem_descriptor_count();i++) {
-      const rr_modem_descriptor_t *desc=rr_modem_descriptor_at(i);
-      if(rr_local_modem_worker_available(desc->engine))supported++;
-      else missing++;
-   }
-   for(guint i=0;i<G_N_ELEMENTS(paths);i++) {
-      GDir *dir=g_dir_open(paths[i],0,NULL);
-      if(!dir)continue;
+   rr_local_modem_worker_t found[RR_MODEM_DYNAMIC_MAX]={0};
+   size_t added=0;
+   for(size_t dir=0;dir<G_N_ELEMENTS(modem_worker_dirs);dir++) {
+      GDir *entries=g_dir_open(modem_worker_dirs[dir],0,NULL);
+      if(!entries)continue;
       const char *name;
-      while((name=g_dir_read_name(dir))) {
-         if(!g_str_has_prefix(name,"rrmodem-") ||
-            g_hash_table_contains(seen,name))continue;
-         g_hash_table_add(seen,g_strdup(name));
-         gboolean registered=FALSE;
-         for(size_t d=0;d<rr_modem_descriptor_count();d++)
-            if(!strcmp(rr_modem_descriptor_at(d)->executable,name))
-               registered=TRUE;
-         gchar *file=g_build_filename(paths[i],name,NULL);
-         if(!registered && g_file_test(file,G_FILE_TEST_IS_EXECUTABLE)) {
-            unregistered++;
-            Log(LOG_WARN,"modem","Installed worker %s is not registered (RX-only allowlist required)",file);
+      while((name=g_dir_read_name(entries))) {
+         char engine[16];
+         if(!modem_binary_name(name,engine))continue;
+         gchar *path=g_build_filename(modem_worker_dirs[dir],name,NULL);
+         bool executable=g_file_test(path,G_FILE_TEST_IS_REGULAR) &&
+                         !access(path,X_OK);
+         g_free(path);
+         if(!executable)continue;
+         bool builtin=false;
+         for(size_t k=0;k<rr_modem_descriptor_count();k++)
+            if(!strcmp(rr_modem_descriptor_at(k)->executable,name)) {
+               builtin=true;break;
+            }
+         if(builtin || rr_modem_descriptor_find(engine))continue;
+         bool duplicate=false;
+         for(size_t k=0;k<added;k++)
+            if(!strcmp(found[k].engine,engine))duplicate=true;
+         if(duplicate)continue;
+         if(added>=RR_MODEM_DYNAMIC_MAX) {
+            Log(LOG_WARN,"modem","Dynamic modem registry full; skipped %s",name);
+            continue;
          }
-         g_free(file);
+         rr_local_modem_worker_t *entry=&found[added++];
+         g_strlcpy(entry->engine,engine,sizeof(entry->engine));
+         g_strlcpy(entry->executable,name,sizeof(entry->executable));
+         entry->capabilities=RR_MODEM_CAP_RX;
+         entry->available=true;
       }
-      g_dir_close(dir);
+      g_dir_close(entries);
    }
+   g_mutex_lock(&modem_registry_lock);
+   for(size_t i=0;i<added;i++) {
+      bool present=false;
+      for(size_t k=0;k<modem_dynamic_count;k++)
+         if(!strcmp(found[i].engine,modem_dynamic[k].engine)) {
+            present=true;break;
+         }
+      if(!present)Log(LOG_INFO,"modem","Registered RX-only worker: %s (%s)",
+                      found[i].engine,found[i].executable);
+   }
+   for(size_t i=0;i<modem_dynamic_count;i++) {
+      bool present=false;
+      for(size_t k=0;k<added;k++)
+         if(!strcmp(modem_dynamic[i].engine,found[k].engine)) {
+            present=true;break;
+         }
+      if(!present)Log(LOG_INFO,"modem","Worker no longer installed: %s",
+                      modem_dynamic[i].engine);
+   }
+   memcpy(modem_dynamic,found,added*sizeof(found[0]));
+   modem_dynamic_count=added;
+   g_mutex_unlock(&modem_registry_lock);
+   unsigned installed=0,missing=0;
+   for(size_t i=0;i<rr_modem_descriptor_count();i++)
+      if(rr_local_modem_worker_available(rr_modem_descriptor_at(i)->engine))
+         installed++;
+      else missing++;
    Log(LOG_INFO,"modem",
-      "Worker inventory (%s): %u available decoder modes, %u unavailable; %u unregistered executables",
-      reason?reason:"startup",supported,missing,unregistered);
-   g_hash_table_destroy(seen);
+      "Worker scan (%s): %u built-in modes available, %u missing, %zu newly registered RX-only modes",
+      reason?reason:"startup",installed,missing,added);
 }
 static void modem_inventory_rehash(const char *event,const char *data,
                                    rrconn_t *conn,void *unused) {
@@ -912,7 +998,7 @@ static bool start_one(const rr_local_modem_request_t *req) {
    }
    const char *engine = req->engine;
 
-   if (!rr_modem_has_cap(engine,RR_MODEM_CAP_RX)) {
+   if (!rr_local_modem_engine_cap(engine,RR_MODEM_CAP_RX)) {
       g_strlcpy(last_status, "Unknown decoder engine", sizeof(last_status));
 
       return false;
