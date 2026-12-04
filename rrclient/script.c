@@ -862,6 +862,9 @@ static rrs_value_t *native_utility_state(unsigned slot) {
    native_utility_dict_put(dict,"control",rrs_string(info.control));
    native_utility_dict_put(dict,"source_a",rrs_string(info.source_a));
    native_utility_dict_put(dict,"source_b",rrs_string(info.source_b));
+   native_utility_dict_put(dict,"selected_source",rrs_string(info.selected_source));
+   native_utility_dict_put(dict,"manual_source",rrs_string(info.manual_source));
+   native_utility_dict_put(dict,"auto",rrs_boolean(info.auto_follow));
    native_utility_dict_put(dict,"cos",rrs_boolean(info.speech_detected));
    native_utility_dict_put(dict,"score",rrs_floating(info.score));
    return dict;
@@ -887,7 +890,7 @@ static rrs_value_t *native_utility_export(void) {
       {'G',"gate"},{'S',"squelch"},{'L',"limiter"},
       {'V',"speech"},{'N',"noise"},{'C',"comfort"},
       {'W',"switch"},{'D',"split"},{'M',"mono-mixer"},
-      {'T',"stereo-mixer"},{'R',"resampler"}
+      {'T',"stereo-mixer"},{'R',"resampler"},{'E',"listener"}
    };
    for(unsigned slot=1;slot<=RR_AUDIO_UTILITY_MAX;slot++) {
       rr_audio_utility_info_t info;
@@ -932,7 +935,7 @@ static rrs_value_t *native_utility_export(void) {
             "routing.utility.set(\"%s\", \"select\", %.7g);\n",
             id,(double)info.value);
       }
-      if(info.kind=='M'||info.kind=='T'||info.kind=='R') {
+      if(info.kind=='M'||info.kind=='T'||info.kind=='R'||info.kind=='E') {
          for(unsigned j=0;j<RR_AUDIO_MIX_INPUT_MAX;j++) {
             char source[64]="";unsigned mask=0;
             if(!rr_audio_utility_mix_input(slot,j,source,sizeof(source),&mask) ||
@@ -945,12 +948,27 @@ static rrs_value_t *native_utility_export(void) {
          native_utility_append_wire(script,id,"IN_B",info.source_b);
       }
       native_utility_append_wire(script,id,"CONTROL",info.control);
+      if(info.kind=='E') {
+         for(unsigned j=0;j<RR_AUDIO_MIX_INPUT_MAX;j++) {
+            char source[64]="";unsigned mask=0;
+            if(!rr_audio_utility_mix_input(slot,j,source,sizeof(source),&mask) ||
+               !mask)continue;
+            char *escaped=g_strescape(source,NULL);
+            g_string_append_printf(script,
+               "routing.utility.set(\"%s\", \"checked\", \"%s:%u\");\n",
+               id,escaped,rr_audio_utility_listener_checked(slot,j)?1u:0u);
+            g_free(escaped);
+         }
+         g_string_append_printf(script,
+            "routing.utility.set(\"%s\", \"auto\", %s);\n",
+            id,info.auto_follow?"true":"false");
+      }
       char route=info.route;
       if(strchr("LRSM",route)) {
          g_string_append_printf(script,
             "routing.utility.set(\"%s\", \"route\", \"%c\");\n",id,route);
       }
-      if(info.kind=='T'||info.kind=='D') {
+      if(info.kind=='T'||info.kind=='D'||info.kind=='E') {
          route=info.route_b;
          if(strchr("LRSM",route)) {
             g_string_append_printf(script,
@@ -1062,7 +1080,7 @@ static rrs_value_t *native_routing_utility(rrs_vm_t *vm,int argc,
          {"gate",'G'},{"squelch",'S'},{"limiter",'L'},
          {"speech",'V'},{"noise",'N'},{"comfort",'C'},
          {"switch",'W'},{"split",'D'},{"mono-mixer",'M'},
-         {"stereo-mixer",'T'},{"resampler",'R'}
+         {"stereo-mixer",'T'},{"resampler",'R'},{"listener",'E'}
       };
       char kind=0;
       for(unsigned i=0;i<G_N_ELEMENTS(types);i++) {
@@ -1135,6 +1153,30 @@ static rrs_value_t *native_routing_utility(rrs_vm_t *vm,int argc,
       }
       return list;
    }
+   if(op==9) {
+      if(argc!=1) {
+         rrs_vm_raise(vm,"routing.utility.inputs(id)");
+         return NULL;
+      }
+      rr_audio_utility_info_t info={0};
+      if(!rr_audio_utility_get(slot,&info) ||
+         (info.kind!='E' && info.kind!='M' && info.kind!='T' &&
+          info.kind!='R'))return rrs_array();
+      rrs_value_t *list=rrs_array();
+      for(unsigned i=0;i<RR_AUDIO_MIX_INPUT_MAX;i++) {
+         char source[64]="";unsigned mask=0;
+         if(!rr_audio_utility_mix_input(slot,i,source,sizeof(source),&mask) ||
+            !mask)continue;
+         rrs_value_t *row=rrs_dictionary();
+         native_utility_dict_put(row,"id",rrs_string(source));
+         native_utility_dict_put(row,"channels",rrs_integer(mask));
+         native_utility_dict_put(row,"checked",
+            rrs_boolean(rr_audio_utility_listener_checked(slot,i)));
+         rrs_array_append(list,row);
+         rrs_value_free(row);
+      }
+      return list;
+   }
    if(op==4) {
       if(argc!=1) { rrs_vm_raise(vm,"routing.utility.remove(id)");return NULL; }
       rr_audio_utility_request(&(rr_audio_utility_request_t){.action='D',.slot=slot});
@@ -1147,7 +1189,31 @@ static rrs_value_t *native_routing_utility(rrs_vm_t *vm,int argc,
       }
       const char *property=rrs_value_string(args[1]);
       rr_audio_utility_request_t request={.slot=slot};
-      if(!strcmp(property,"route") || !strcmp(property,"route_b")) {
+      if(!strcmp(property,"auto")) {
+         if(rrs_value_type(args[2])!=RRS_BOOL) {
+            rrs_vm_raise(vm,"auto requires Boolean");return NULL;
+         }
+         request.action='F';
+         request.value=rrs_value_bool(args[2])?1.f:0.f;
+      } else if(!strcmp(property,"solo") || !strcmp(property,"checked")) {
+         if(rrs_value_type(args[2])!=RRS_STRING ||
+            strlen(rrs_value_string(args[2]))>=80) {
+            rrs_vm_raise(vm,"solo/checked require a source ID");return NULL;
+         }
+         const char *src=rrs_value_string(args[2]);
+         request.action=!strcmp(property,"solo")?'Z':'K';
+         request.value=1.f;
+         if(request.action=='K') {
+            const char *colon=strrchr(src,':');
+            if(!colon || colon==src || (strcmp(colon,":0") &&
+               strcmp(colon,":1")) || (size_t)(colon-src)>=sizeof(request.source)) {
+               rrs_vm_raise(vm,"checked expects source-id:0 or source-id:1");
+               return NULL;
+            }
+            request.value=colon[1]=='1'?1.f:0.f;
+            g_strlcpy(request.source,src,(gsize)(colon-src)+1);
+         } else g_strlcpy(request.source,src,sizeof(request.source));
+      } else if(!strcmp(property,"route") || !strcmp(property,"route_b")) {
          if(rrs_value_type(args[2])!=RRS_STRING ||
             strlen(rrs_value_string(args[2]))!=1 ||
             !strchr("LRSM",rrs_value_string(args[2])[0])) {
@@ -1212,7 +1278,7 @@ static rrs_value_t *native_routing_utility(rrs_vm_t *vm,int argc,
          rrs_vm_raise(vm,"Disconnect requires an existing utility block");
          return NULL;
       }
-      if(!connect && (info.kind=='M'||info.kind=='T'||info.kind=='R')) {
+      if(!connect && (info.kind=='M'||info.kind=='T'||info.kind=='R'||info.kind=='E')) {
          if(request.action=='C') { rrs_vm_raise(vm,"No control pin");return NULL; }
          request.action=request.action=='I'?'X':'Y';
       } else if(!connect) {
@@ -1904,6 +1970,7 @@ static bool register_window_api(rrs_vm_t *vm) {
       rrs_vm_register_native(vm,"routing.utility.state",native_routing_utility,GINT_TO_POINTER(6)) &&
       rrs_vm_register_native(vm,"routing.utility.list",native_routing_utility,GINT_TO_POINTER(7)) &&
       rrs_vm_register_native(vm,"routing.utility.export",native_routing_utility,GINT_TO_POINTER(8)) &&
+       rrs_vm_register_native(vm,"routing.utility.inputs",native_routing_utility,GINT_TO_POINTER(9)) &&
       rrs_vm_register_native(vm,"routing.server.audio.refresh",native_server_audio,GINT_TO_POINTER(1)) &&
       rrs_vm_register_native(vm,"routing.server.audio.save",native_server_audio,GINT_TO_POINTER(2)) &&
       rrs_vm_register_native(vm,"routing.server.audio.default",native_server_audio,GINT_TO_POINTER(3)) &&
