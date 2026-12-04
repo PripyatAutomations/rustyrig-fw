@@ -74,7 +74,9 @@ GtkWidget *gtk_clock_status_new(void) {
    g_object_unref(css);
    g_signal_connect(status_clock, "destroy", G_CALLBACK(clock_destroyed), NULL);
    clock_tick(NULL);
-   clock_source = g_timeout_add_seconds(1, clock_tick, NULL);
+   /* Subsecond refresh: a +250 ms correction must advance the displayed
+    * second at the corrected boundary, not at the next system second. */
+   clock_source = g_timeout_add(100, clock_tick, NULL);
 
    return status_clock;
 }
