@@ -1,10 +1,24 @@
 # RustyScript-owned audio endpoints (client + server)
 
-Status: the standalone offline RTTTL/PCM renderer is implemented in
-[librustyaxe](https://github.com/PripyatAutomations/librustyaxe) (`tone.h`, `tone.c`).
-Script-owned graph ports, realtime playback, recording and host bindings are
-**not yet implemented**. This document tracks that integration. The shared audio runtime, not GTK, TUI, or RustyScript, owns
-the PCM sources, sinks and cables.
+Status (December 2026): native RTTTL synthesis, host-neutral `audio.block`,
+`audio.output`, `sound.play`, `sound.beep`, `audio.stop` and `audio.busy`
+are implemented in both script hosts. Independent output PCM sources are
+exposed to the client patchbay with saved RX/HQ/TX fanout and to the server
+patchbay with explicit per-rig connections at 16/44.1/48 kHz. Playback has
+operation IDs and completion events; the PLAYBACK sequencer node can start
+and stop RTTTL sounds. The standalone C renderer is in
+[librustyaxe](https://github.com/PripyatAutomations/librustyaxe).
+
+**Outstanding:** `audio.input` is declared but PCM capture routing and
+`audio.record` file writing are not implemented; global script control
+pins and direct attachment to hardware requested-PTT are not yet available;
+the global PCM graph's full page/trunk integration is separate work.
+The current system does **not** provide an automatic courtesy TX hold or
+PTT permission, and must not be described as a fully installed repeater.
+
+The native shared audio runtime, not GTK, TUI or RustyScript, owns the PCM
+sources and mixing.
+
 
 ## Identity and lifecycle
 
@@ -87,11 +101,11 @@ graph transaction; it is not a parallel routing database.
 ## Implementation checklist
 
 - [x] Shared host-neutral offline PCM synthesizer, RTTTL parser and tests (build/runtime tests pending)
-- [ ] Native script-owned PCM source/sink registry and core port descriptors
-- [ ] Client RustyScript bindings
-- [ ] Server RustyScript bindings with matching semantics
-- [ ] Existing playback/recording engine integration
-- [ ] Script block rendering in local and server graph editors
+- [x] Native script-owned PCM output registry and descriptors (input sink forwarding outstanding)
+- [x] Client RustyScript playback/output bindings
+- [x] Server RustyScript playback/output bindings with matching semantics
+- [ ] File playback and recording engine integration (RTTTL native playback implemented)
+- [x] Script output block rendering in local and server graph editors
 - [ ] Persisted positions/cables, reload reconciliation, no implicit PTT
 - [ ] Tests: parser errors, queue bounds, fan-out, PCM mixing, rates,
       recordings, server headless, reload, TX authorization
