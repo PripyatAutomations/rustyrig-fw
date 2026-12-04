@@ -856,6 +856,7 @@ void gui_file_editor_open(const char *filepath) {
       return;
    }
    rr_floating_panel_set_floating_only(ctx->panel);
+   rr_floating_panel_enable_maximize(ctx->panel,TRUE);
    rr_floating_panel_set_initial_centered(ctx->panel, TRUE);
    rr_floating_panel_set_resizable(ctx->panel, TRUE);
    /* Size only on first use: saved geometry takes precedence. */
