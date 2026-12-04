@@ -326,6 +326,14 @@ The standard non-`A` presets retain their fixed-frequency behavior.
 Tests cover clean/noisy 16/44.1/48 kHz signals with up to ±55 Hz
 initial offset and inverted mark/space polarity.
 
+**Reusable symbol codec:** `modems/rtty/ita2.h` now holds the
+standard letters/figures code tables, LTRS/FIGS shifts, LSB-first data
+width and a pure character→symbol helper. The RX worker uses that same
+table. An eventual text-to-waveform encoder can use the helper without
+duplicating the ITA2 alphabet; it still needs a separately reviewed
+TX PCM path and PTT authorization. The codec mapping and shift changes
+are covered by a strict C unit test inside `test-rtty`.
+
 Only ITA2 asynchronous **1 start + 5 data LSB-first + 1.5 stop** framing
 and letters/figures shifts are implemented. No arbitrary ASCII RTTY, FEC,
 SITOR-B/NAVTEX, AFC, or claims of commercial-service interoperability.
