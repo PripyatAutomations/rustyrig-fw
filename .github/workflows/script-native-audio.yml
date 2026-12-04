@@ -12,6 +12,7 @@ on:
       - 'rrclient/audio.blocks.c'
       - 'rrclient/sdr.local.c'
       - 'rrclient/gtk/gtk.spectrum.c'
+      - 'rrserver/mesh.wss.c'
       - 'inc/rrclient/audio.blocks.h'
       - 'rrclient/gtk/gtk.graph.c'
       - 'doc/examples/scripts/listener-routing.rrs'
@@ -106,6 +107,10 @@ jobs:
             -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild \
             $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl) \
             rrserver/events.admin.c
+          cc -std=gnu2x -fsyntax-only -Wno-unused-parameter -include build/build_config.h \
+            -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild \
+            $(pkg-config --cflags glib-2.0 gio-2.0 openssl) \
+            rrserver/mesh.wss.c
       - name: Build shared RustyScript runtime and run real PCM/sequence VM regression
         run: |
           set -eux
