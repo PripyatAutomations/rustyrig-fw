@@ -750,14 +750,9 @@ static void userlist_context_action(GtkMenuItem *item, gpointer user_data) {
       gtk_widget_destroy(dialog);
       g_free(action);
       g_free(nick);
-   } else if(!strcmp(command,"dcc audio") ||
-             !strcmp(command,"dcc audio close") ||
-             !strcmp(command,"voice call") ||
-             !strcmp(command,"voice hangup")) {
-      /* Use the same core DCC commands as the console; the UI never opens
-       * audio devices or bypasses the explicit incoming acceptance check. */
-      input=g_strdup_printf("/%s %s",command,target);
    } else {
+      /* Voice, DCC and ordinary user actions all pass through the same
+       * command parser; no capture or acceptance happens in the menu. */
       input = g_strdup_printf("/%s %s", command, target);
    }
 
