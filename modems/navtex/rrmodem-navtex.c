@@ -107,6 +107,9 @@ static void emit(navtex_t *n,bool complete) {
    n->used=0;
 }
 static void output_char(navtex_t *n,char ch) {
+   if(getenv("RR_NAVTEX_DIAG") && ch>=32 && ch<127)
+      fprintf(stderr,"NAVTEX char: %c (phase=%u slot=%u)\n",
+              ch,n->selected_phase,n->slot);
    if(ch=='\r')return;
    if(!ch || (ch!='\n' && (ch<32 || ch>126)))return;
    /* No output without the actual NAVTEX start-of-message marker. */
@@ -201,6 +204,9 @@ static void deliver_bit(navtex_t *n,unsigned bit) {
       if(phase->chain>=8) {
          n->locked=true;n->selected_phase=p;
          n->slot=(word==RR_NAVTEX_REP)?0u:1u;
+         if(getenv("RR_NAVTEX_DIAG"))
+            fprintf(stderr,"NAVTEX lock phase=%u last=%02x slot=%u\n",
+                    p,word,n->slot);
          n->figures=false;
       }
    }
