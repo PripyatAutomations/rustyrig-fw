@@ -81,7 +81,7 @@ static gboolean logic_timer_tick(gpointer user) {
       logic_timer_emit(block);
       return G_SOURCE_CONTINUE;
    }
-   if(block->timer_mode==4 || block->timer_mode==5) {
+   if(block->timer_mode==4 || block->timer_mode==5 || block->timer_mode==6) {
       if(!block->timer_location_set) { return G_SOURCE_CONTINUE; }
       gint64 unix_now=g_get_real_time()/G_USEC_PER_SEC;
       gint64 previous=block->timer_last_observed_unix;
@@ -89,9 +89,13 @@ static gboolean logic_timer_tick(gpointer user) {
       gint64 midnight=unix_now-unix_now%86400;
       for(int day=-1;day<=1;day++) {
          gint64 event=0;
-         if(!rrscript_timer_solar_utc(midnight+(gint64)day*86400,
+         /* Civil dawn/dusk at -6 degrees, greyline near the center of
+          * twilight at -3 degrees (not a propagation forecast). */
+         if(!rrscript_timer_solar_altitude_utc(midnight+(gint64)day*86400,
                block->timer_latitude,block->timer_longitude,
-               block->timer_mode==4,&event)) {
+               block->timer_mode==4 ||
+                  (block->timer_mode==6 && block->timer_solar_dawn),
+               block->timer_mode==6?-3.:-6.,&event)) {
             continue;
          }
          gint64 due=event+block->timer_offset_seconds;
@@ -168,7 +172,7 @@ gboolean rr_logic_timer_start(const char *id) {
 gboolean rr_logic_timer_configure(const char *id,unsigned mode,
                                   guint milliseconds,unsigned seconds_of_day) {
    gate_view_t *b=rr_logic_find(id);
-   if(!b || !b->timer || mode>5 || seconds_of_day>=86400u ||
+   if(!b || !b->timer || mode>6 || seconds_of_day>=86400u ||
       ((mode<3) && (milliseconds<100u || milliseconds>1209600000u))) {
       return FALSE;
    }
@@ -178,6 +182,13 @@ gboolean rr_logic_timer_configure(const char *id,unsigned mode,
    b->timer_seconds_of_day=seconds_of_day;
    rr_logic_save();
    return rr_logic_timer_start(id);
+}
+gboolean rr_logic_timer_solar_edge(const char *id,gboolean dawn) {
+   gate_view_t *b=rr_logic_find(id);
+   if(!b || !b->timer)return FALSE;
+   b->timer_solar_dawn=dawn;
+   rr_logic_save();
+   return TRUE;
 }
 gboolean rr_logic_timer_solar_configure(const char *id,gboolean location_set,
                                         double latitude,double longitude,
@@ -200,7 +211,7 @@ gate_view_t *rr_logic_add_timer(unsigned mode,guint milliseconds,
                                 unsigned seconds_of_day) {
    rr_logic_model_init();
    if(!rr_logic_model || rr_logic_block_count>=MAX_UI_GATES ||
-      mode>5 || seconds_of_day>=86400u ||
+      mode>6 || seconds_of_day>=86400u ||
       (mode<3 && (milliseconds<100u || milliseconds>1209600000u))) {
       return NULL;
    }
@@ -240,6 +251,8 @@ void rr_logic_save(void) {
       g_key_file_set_integer(k,group,"inputs",(int)rr_logic_blocks[i].inputs);
       if(rr_logic_blocks[i].timer) {
          g_key_file_set_integer(k,group,"timer_mode",(int)rr_logic_blocks[i].timer_mode);
+         g_key_file_set_boolean(k,group,"timer_solar_dawn",
+            rr_logic_blocks[i].timer_solar_dawn);
          g_key_file_set_integer(k,group,"timer_ms",(int)rr_logic_blocks[i].timer_ms);
          g_key_file_set_integer(k,group,"timer_seconds_of_day",
             (int)rr_logic_blocks[i].timer_seconds_of_day);
@@ -356,6 +369,7 @@ static void restore_model(const gchar *saved) {
          b->timer=timer;
          if(timer) {
             b->timer_mode=(guint)g_key_file_get_integer(k,group,"timer_mode",NULL);
+            b->timer_solar_dawn=g_key_file_get_boolean(k,group,"timer_solar_dawn",NULL);
             b->timer_ms=(guint)g_key_file_get_integer(k,group,"timer_ms",NULL);
             b->timer_seconds_of_day=(guint)g_key_file_get_integer(k,group,"timer_seconds_of_day",NULL);
             b->timer_location_set=g_key_file_get_boolean(k,group,"timer_location_set",NULL);
