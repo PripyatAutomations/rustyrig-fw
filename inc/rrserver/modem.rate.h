@@ -174,6 +174,19 @@ static inline unsigned rr_modem_hq_rate_from_command(const char *command) {
       }
       if(tone<300u)return 0;
       cmd=rate+1;
+      /* The optional FSK Morse shift follows the true PCM rate. */
+      const char *shift=strchr(cmd,' ');
+      if(shift) {
+         unsigned spacing=0;
+         if(!strcmp(shift+1,"250"))spacing=250;
+         else if(!strcmp(shift+1,"400"))spacing=400;
+         else return 0;
+         if(tone<spacing+200u)return 0;
+         size_t rate_len=(size_t)(shift-cmd);
+         if(rate_len==5 && !strncmp(cmd,"44100",5))return 44100;
+         if(rate_len==5 && !strncmp(cmd,"48000",5))return 48000;
+         return 0;
+      }
    } else if((cmd=strstr(command,"rrmodem-thor "))) {
       if(cmd!=command && cmd[-1]!='/' && cmd[-1]!=' ')return 0;
       cmd+=strlen("rrmodem-thor ");
