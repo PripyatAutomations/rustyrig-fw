@@ -19,7 +19,7 @@ RF receiver and its declared station/grid.
 | --- | --- | --- |
 | P0 | Single typed property schema for GUI, scripts and TUI (type, unit, bounds, enum, permissions, revision) | Not implemented globally; several private block-specific APIs |
 | P0 | Read-only graph inventory and bounded traversal with explicit unknown/ambiguous origins | Local PCM origin candidates and local Boolean graph exist; verified remote provenance incomplete |
-| P0 | Explicit API version, feature/capability discovery, and stable error semantics | Not yet implemented; scripts should capability-check individual functions |
+| P0 | Explicit API version, feature/capability discovery, and stable error semantics | Experimental client version and callable API discovery added; uniform errors and server capabilities remain incomplete |
 | P0 | Permission separation for graph inspection vs changing TX/PTT/remote state | Preserve existing server authorization; never infer permission from an edge |
 | P0 | Conformance tests for GTK/TUI, local/server, missing optional modules, rehash | Incomplete; should be a release gate |
 | P1 | Consistent method verbs and object identity across UI, window/panel, routing and rackbay | Existing overlaps enumerated below; avoid breaking packaged autoload scripts until migration plan |
@@ -52,6 +52,12 @@ validation, revision/ownership checking, and authorization are reviewed.
 
 ## New read-only graph APIs
 
+- `api.version()` returns `"0.1-experimental"` (pre-public; this
+  is not a compatibility promise). `api.capabilities()` returns supported
+  **client API entry points**, and `api.supports(name)` tests one name.
+  They report whether a function is registered, not whether any particular
+  server, decoder or hardware backend is currently available. A script can
+  check `api.supports("routing.graph.origins")` before using it.
 - `routing.graph.ready()` returns a Boolean after the core's PCM
   snapshot is received.
 - `routing.graph.nodes()` returns dictionaries containing stable ID,
@@ -125,9 +131,10 @@ calculate propagation, mix weights or physical transmitter authority.
    signature; unknown read-only IDs should return `null` or an empty
    collection consistently; source unavailable must not silently become
    a fabricated default.
-7. Establish `api.version` / capability discovery with the server and
-   client **before** marking the scripting API stable. No version number
-   is currently promised here; this is a pre-public review.
+7. Experimental client `api.version()`, `api.capabilities()`, and
+   `api.supports(name)` are now available. The server counterpart,
+   capability negotiation, and stable API version must be established
+   **before** public compatibility is promised.
 8. Test scripts in both GTK and TUI, local and rrprotocol-connected
    operation, with rehash/reload, module package upgrades and absent
    optional dependencies.
@@ -189,3 +196,17 @@ uniquely attributable), directory grid source, and PCM origin ambiguity
 status. Mixed streams, missing graph nodes, and unconfirmed joins never
 gain an inferred grid or site ID. This is a partial but useful foundation
 for future authenticated server resource provenance.
+
+### Script-side feature probing
+
+```text
+// Avoid relying on optional graph APIs being installed on older clients.
+if (api.supports("routing.graph.origins") && routing.graph.ready()) {
+    origins = routing.graph.origins("rx.mix")
+    // origins.status: single_candidate, ambiguous_multiple_sources or unknown
+}
+```
+
+The experimental feature list enumerates registered read-only routing
+and Rackbay API entries; it deliberately does not imply permission to
+connect, transmit, write a rig property or invoke a missing DSP module.
