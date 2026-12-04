@@ -1832,6 +1832,21 @@ static void resource_changed(const char *event, const char *text, rrconn_t *conn
    g_free(owned_profile);
 }
 
+/* Receiver Directory may be opened without Explorer. Ask the existing
+ * asynchronous resource pipeline for missing snapshots; never fetch public
+ * SDR directories or synchronously block GTK here. */
+void gtk_resources_ensure_sdr_inventory(void) {
+   if(!browser)return;
+   event_emit("client.resources.status-request",NULL,NULL);
+   GHashTableIter it;
+   gpointer value;
+   g_hash_table_iter_init(&it,browser->branches);
+   while(g_hash_table_iter_next(&it,NULL,&value)) {
+      resource_branch *branch=value;
+      if(branch && branch->online && !branch->irc && !branch->loading &&
+         !branch->loaded)resource_refresh(branch);
+   }
+}
 /* Read only already-delivered inventory. Never issue a network request while
  * opening or rebuilding the SDR directory; use the same signed catalog
  * projection that Explorer already owns. */
@@ -1854,8 +1869,25 @@ void gtk_resources_foreach_sdr_device(GtkCatalogSdrVisit visit,void *user) {
             /* Services are children of the actual USB owner node, even when
              * this inventory arrived via an intermediate linked server. */
             const char *owner=dict_get(row,"inventory.parent","");
-            if(*serial && g_uuid_string_is_valid(owner))
-               visit(branch->profile,name,serial,model,owner,user);
+            if(*serial && g_uuid_string_is_valid(owner)) {
+               /* The connection profile is routing metadata, not the
+                * owning server's display identity (e.g. localhost). */
+               const char *site_name="";
+               for(guint j=0;j<branch->inventory->len;j++) {
+                  const char *site_wire=g_ptr_array_index(branch->inventory,j);
+                  dict *site=site_wire?json2dict(site_wire):NULL;
+                  if(!site)continue;
+                  if(!strcmp(dict_get(site,"inventory.kind",""),"site") &&
+                     !strcmp(dict_get(site,"inventory.uuid",""),owner)) {
+                     const char *label=dict_get(site,"inventory.name","");
+                     if(*label)site_name=g_intern_string(label);
+                     dict_free(site);
+                     break;
+                  }
+                  dict_free(site);
+               }
+               visit(branch->profile,name,serial,model,owner,site_name,user);
+            }
          }
          dict_free(row);
       }
