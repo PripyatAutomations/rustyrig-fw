@@ -2,13 +2,30 @@
 
 ## WWV/WWVH receive-only worker
 
-The `time` engine (`rrmodem-time`, GPL-2.0-only) accepts raw mono
-S16LE PCM on FD4 at **16, 44.1 or 48 kHz**. It is installed in the
+In **Routing → Add → Modem**, select **WWV / WWVH (Radio time)**.
+The internal engine remains `time` (`rrmodem-time`, GPL-2.0-only).
+It accepts raw mono S16LE PCM on FD4 at **16, 44.1 or 48 kHz**,
+using the selected RX source's input rate. The worker is installed in the
 normal `rustyrig-modems` package and can be routed to any eligible
 audio RX source through the modem graph. Options:
 
 - `WWV` (default): 1000 Hz second/minute pips;
 - `WWVH`: 1200 Hz pips.
+
+The worker is listed even before the modem package is installed; the
+selector marks it **[not installed]** and disables Create until
+`rrmodem-time` is available. You can check it directly with:
+
+```sh
+ls -l /usr/libexec/rustyrig/modems/rrmodem-time
+make -C modems rrmodem-time
+make -C modems test-time
+```
+
+For a command-line modem start, use `/modem start time STREAM WWV`
+or `/modem start time STREAM WWVH`, substituting the PCM source ID
+shown by `/modem list`. CHU is a separate format and is **not**
+implemented by this worker.
 
 Choose **AM reception**, not USB, and ensure the audio path passes the
 100 Hz subcarrier. An audio high-pass filter that removes 100 Hz will
