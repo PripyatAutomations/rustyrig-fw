@@ -1169,6 +1169,7 @@ void gtk_server_picker_reload(void) {
 
 void gtk_show_server_chooser(void) {
    if (picker_panel) {
+      rr_floating_panel_center_on_next_show(picker_panel);
       rr_floating_panel_present(picker_panel);
 
       if (picker_tree) {
@@ -1195,6 +1196,7 @@ void gtk_show_server_chooser(void) {
    rr_floating_panel_set_default_dimensions(picker_panel, 1050, 550);
    rr_floating_panel_cap_restored_size(picker_panel, 90);
    rr_floating_panel_set_initial_centered(picker_panel, TRUE);
+   rr_floating_panel_center_on_next_show(picker_panel);
    rr_floating_panel_set_close_callback(picker_panel, picker_close, NULL);
    GtkWidget *window = rr_floating_panel_widget(picker_panel);
    GtkWidget *box = rr_floating_panel_body(picker_panel);
