@@ -40,7 +40,7 @@ static const rr_modem_descriptor_t rr_modem_descriptors[]={
                                 RR_MODEM_CAP_RASTER},
       {"mfsk","rrmodem-mfsk",RR_MODEM_CAP_RX|RR_MODEM_CAP_NATIVE_PCM},
       {"navtex","rrmodem-navtex",RR_MODEM_CAP_RX|RR_MODEM_CAP_NATIVE_PCM},
-      {"contestia","rrmodem-contestia",RR_MODEM_CAP_RX},
+      {"contestia","rrmodem-contestia",RR_MODEM_CAP_RX|RR_MODEM_CAP_NATIVE_PCM},
       {"domino","rrmodem-domino",RR_MODEM_CAP_RX|RR_MODEM_CAP_NATIVE_PCM},
       {"amtor","rrmodem-navtex",RR_MODEM_CAP_RX|RR_MODEM_CAP_NATIVE_PCM},
       {"thor","rrmodem-thor",RR_MODEM_CAP_RX|RR_MODEM_CAP_NATIVE_PCM},
