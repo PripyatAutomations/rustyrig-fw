@@ -2330,6 +2330,10 @@ static void panel_modal_release(RRFloatPanel *p) {
    }
 
    if (p->scrim) {
+      /* Hiding the scrim is not enough: another panel can call
+       * gtk_widget_show_all() on the shared overlay and resurrect an
+       * input-catching, effectively invisible full-window event box. */
+      gtk_widget_set_no_show_all(p->scrim, TRUE);
       gtk_widget_hide(p->scrim);
    }
 }
@@ -2653,6 +2657,9 @@ void rr_floating_panel_hide(RRFloatPanel *p) {
    if (!p) {
       return;
    }
+   /* A hidden modal must not retain its GTK grab or full-window scrim.
+    * Modal prompts can be hidden without being destroyed. */
+   panel_modal_release(p);
    /* An explicit close/hide must not be undone by leaving Status/Log. */
    p->temporarily_hidden = FALSE;
    p->temporary_override = FALSE;
@@ -4097,7 +4104,8 @@ void rr_floating_panel_show(RRFloatPanel *p) {
    if(p->modal) {
       gtk_widget_set_can_focus(p->frame,TRUE);
       gtk_widget_grab_focus(p->frame);
-      gtk_widget_set_no_show_all(p->scrim,FALSE);
+      /* Keep no-show-all active even while shown. Modal scrims must
+       * appear only by explicit show, never an ancestor show_all(). */
       gtk_widget_show(p->scrim);
       gtk_overlay_reorder_overlay(p->overlay,p->scrim,-1);
       gtk_overlay_reorder_overlay(p->overlay,p->frame,-1);
