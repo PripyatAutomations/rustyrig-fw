@@ -652,6 +652,9 @@ defconfig_t defcfg[] = {
       "path.modules", "/usr/lib/rustyrig/modules/rrserver", "Where to find modules", DEFCONFIG_PATH, NULL
    },
    {
+      "path.audio-modules", "/usr/lib/rustyrig/modules/audio", "Shared optional Pulse/ALSA module directory", DEFCONFIG_PATH, NULL
+   },
+   {
       "path.record-dir", "/var/lib/rustyrig/recordings", "TX & RX recordings basedir", DEFCONFIG_PATH, NULL
    },
    {
