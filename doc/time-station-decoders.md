@@ -1,63 +1,78 @@
-# Time-signal reception and digimode scheduling
+# Time-station decoder and digimode time offset
 
-The first receive-only worker is `rrmodem-time` (GPL-2.0-only).
-It accepts FD4 little-endian signed mono 16-bit PCM at 16000, 44100,
-or 48000 Hz and emits one JSON object per detected second-marker or minute-marker
-candidate on FD1. Select WWV (1000 Hz) or WWVH (1200 Hz):
+## WWV/WWVH receive-only worker
 
-```sh
-# With a valid FD4 PCM source:
-rrmodem-time 16000 1000
-rrmodem-time 48000 1200
-```
+The `time` engine (`rrmodem-time`, GPL-2.0-only) accepts raw mono
+S16LE PCM on FD4 at **16, 44.1 or 48 kHz**. It is installed in the
+normal `rustyrig-modems` package and can be routed to any eligible
+audio RX source through the modem graph. Options:
 
-The local modem inventory exposes the worker as engine `time`
-with option `WWV` or `WWVH`, using the same audio source selector as
-other decoders. It has no TX, PTT or clock-setting functionality.
-The JSON event types are `time.marker` (nominal 5 ms second ticks) and
-`time.minute_marker` (nominal 800 ms start-of-minute tones). They
-include stream-relative sample positions (not wall-clock timestamps), measured width, adjacent-tick spacing
-and a count of near-1-second consecutive markers. Script subscribers
-can listen to either name. This first detector checks
-audio tone bursts and consistency; **it does not yet decode
-the station's full time code, identify UTC minutes, reject interfering
-stations, estimate receive latency, or confirm absolute UTC**.
-All events explicitly set `verified_utc=false` and
-`clock_eligible=false`. No wall-clock timestamp is fabricated: capture timestamps and a calibrated
-end-to-end latency are prerequisites for a trustworthy correction.
+- `WWV` (default): 1000 Hz second/minute pips;
+- `WWVH`: 1200 Hz pips.
 
-The independently packaged FT8 worker now supports a *process-local*
-adjustable schedule offset, without changing host system time:
+Choose **AM reception**, not USB, and ensure the audio path passes the
+100 Hz subcarrier. An audio high-pass filter that removes 100 Hz will
+prevent UTC decoding even when the 1000 Hz ticks are audible.
 
-```sh
-RR_DIGIMODE_OFFSET_MS=185 rrmodem-ft8
-# or send on the worker control stdin:
-printf 'OFFSET_MS 185\\n'
-```
+The worker extracts 5-ms second ticks, 800-ms minute reference tones,
+and the full 60-symbol 100-Hz modified IRIG-H time code. Strict BCD
+validation checks the time fields, required decade markers, reserved
+zeros and possible day-of-year values. When a full frame passes, it
+emits `time.decode` with the 2-digit year (assumed to mean 20xx), day
+of year, hour and minute. It takes approximately **one received minute**
+after acquiring the minute reference to decode a frame.
 
-The offset is currently limited to ±30000 ms and applies to FT8
-15-second scheduling buckets. The Decoder toolbar now offers a manual FT8 UTC-offset (ms) control
-with Apply. The client persists this value in `client.db`, sends it to
-running FT8 workers through the control socket, and reapplies it when
-new workers start. It is not yet a shared client/server offset service.
-An eventual `time.sync` event and Sync button should consume only
-verified UTC/phase estimates and a measured capture-to-decoder latency.
-Until then, no `time.marker` event is automatically accepted as a
-clock correction.
+A **Time** decoder tab appears in the Terminal on the first event. It
+shows the UTC calendar/time from the last decoded frame, the station,
+progress through the next code frame, and reception status. It advances
+the clock using new received PCM sample markers, **not wall-clock
+guessing**. The displayed time is radio-derived, not host time.
 
-Reference channel memories are in `config/radio.channels.json`,
-group `TIME SIGNALS`: WWV/WWVH, CHU, RWM, WWVB, DCF77, MSF, JJY and
-BPC. These presets are dial frequencies, not a claim that all station
-formats are decoded. LF reception may need a suitable receiver or
-converter; station transmission schedules and operation can change.
+The worker emits JSON records on FD1:
 
-## Regression
+- `time.marker` — seconds pips, sample index, timing intervals
+- `time.minute_marker` — minute reference pip
+- `time.decode` — validated 100-Hz BCD calendar/time, sample-rate
+  and frame start sample
+- `time.frame_rejected` — untrusted / incomplete BCD frame
+
+These events are published to scripts with the same names.
+All current `time.decode` reports deliberately carry
+`verified_utc=false`, `clock_eligible=false`, and
+`century_assumed=true`. A structurally valid frame does **not**
+establish propagation delay, PCM capture timestamp, relay jitter or
+correct century. The dedicated **Sync Digimode Time Offset** control
+therefore remains disabled until those prerequisites are implemented
+and verified. No signal event modifies the OS clock.
+
+## FT8 scheduling offset
+
+The FT8 worker separately supports a **manual**, process-local UTC
+slot offset with `RR_DIGIMODE_OFFSET_MS` or `OFFSET_MS +185` on the
+worker's stdin control channel. Bounds are ±30,000 milliseconds.
+The client Decoder toolbar provides the same correction and persists
+it under `digimode.time-offset-ms` in `client.db`. The client
+supervisor sends corrections to running and newly started local FT8
+workers; server-side shared offset and automatic radio sync remain
+unimplemented. It never changes `CLOCK_REALTIME`.
+
+## Channel presets and tests
+
+`config/radio.channels.json` includes a `TIME SIGNALS` group with
+WWV/WWVH, CHU, RWM, WWVB, DCF77, MSF, JJY and BPC. **Only
+WWV/WWVH** currently have this BCD time worker; these stations do not
+all use the same format. LF reception may require suitable equipment.
 
 ```sh
 make -C modems rrmodem-time
 make -C modems test-time
+make -C modems test-ft8-clock
 ```
 
-The synthetic test covers 1000/1200-Hz short tones and rejects long
-tone bursts. Real-world station captures and calibrated audio latency
-tests are still required before permitting clock synchronization.
+The tests generate synthetic WWV and WWVH PCM, covering the minute
+frame, date/time decoding, malformed position markers, marker timing,
+and all three sample rates. Further work: captures from real receivers,
+SNR/fading tests, independent-frame consistency, UTC century handling,
+a capture timestamp/latency-aware clock API, and legitimate sync
+button enabling. We must not silently transfer a broadcast's measured
+stream phase into a system-clock correction without those checks.
