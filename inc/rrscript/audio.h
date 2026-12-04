@@ -36,4 +36,11 @@ unsigned rrscript_audio_play_vm(rrs_vm_t *vm,const char *rtttl,
                                 const char *output,float gain);
 bool rrscript_audio_stop_vm(rrs_vm_t *vm,unsigned id);
 bool rrscript_audio_busy_vm(rrs_vm_t *vm,unsigned id);
+bool rrscript_audio_port_matches_vm(rrs_vm_t *vm,const char *name,
+                                     const char *qualified);
+typedef struct {
+   char port[RR_SCRIPT_AUDIO_PORT_ID];
+   unsigned id;
+   bool stopped;
+} rrscript_audio_finished_message_t;
 #endif
