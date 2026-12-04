@@ -87,8 +87,8 @@ static void emit(cw_t *c) {
    char line[520];
    int n=snprintf(line,sizeof(line),
       "{\"type\":\"cw.decode\",\"mode\":\"CW\",\"wpm\":%u,"
-      "\"center_hz\":%u,\"text\":\"%s\"}\n",
-      c->wpm,c->center,escaped);
+      "\"center_hz\":%u,\"fsk_shift_hz\":%u,\"text\":\"%s\"}\n",
+      c->wpm,c->center,c->shift,escaped);
    if(n>0&&(size_t)n<sizeof(line))
       if(write(STDOUT_FILENO,line,(size_t)n)!=(ssize_t)n) { /* drop */ }
    c->used=0;
