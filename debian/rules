@@ -106,9 +106,6 @@ ifeq ($(RR_BUILD_CLIENT),yes)
 	$(MAKE) -j$(DEB_BUILD_JOBS) PROFILE=$(CLIENT_PROFILE) $(DEB_TRANSPORT_FLAGS) $(DEB_GPIO_FLAGS) $(DEB_RTL_FLAGS) WITH_HAMLIB=no WITH_MODEMS=$(WITH_MODEMS) WITH_SSTV=$(WITH_SSTV)
 endif
 override_dh_auto_install: $(OPTIONAL_INSTALL_TARGETS)
-	# Generate optional standalone modem fixtures at package staging time.
-	# No binary test assets are committed or downloaded during builds.
-	python3 tools/generate-modem-testdata.py debian/rustyrig-testdata/usr/share/rustyrig/testdata/recordings
 	# Stable process ABI for independently packaged receive-only modem workers.
 	install -Dm644 inc/rustyrig/modem-worker.h debian/rustyrig-dev/usr/include/rustyrig/modem-worker.h
 	install -Dm644 packaging/rustyrig-worker.pc debian/rustyrig-dev/usr/share/pkgconfig/rustyrig-worker.pc
