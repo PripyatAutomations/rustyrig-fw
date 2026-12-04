@@ -1,10 +1,10 @@
-# PSK / Olivia / FT8 / WEFAX / optional SSTV external modem workers
+# RustyRig isolated digital modem workers
 
 This is a staging area for isolated modem processes packaged together as `rustyrig-modems`. Neither
 third-party library is copied or extracted. Build with:
 
 ```sh
-make -C modems -j4     # builds PSK, Olivia and FT8
+make -C modems -j4     # builds the enabled RX/TX modem workers
 make -C modems test
 sudo make -C modems install
 ```
