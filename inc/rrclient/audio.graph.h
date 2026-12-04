@@ -74,6 +74,13 @@ typedef struct {
    float input_gain_db[2];      /* Existing per-source L/R output trim */
    float port_gain_db[2];       /* Mixer L/R output or sink L/R input trim */
    char rig[96];                /* Display identity for an RX stream (site.rig), not its routing ID. */
+   /* Source lineage metadata, captured on the client core thread for the
+    * exact stream ID. The joined-room mapping confirms a receiver URL, not
+    * the physical station or accuracy of its self-declared grid. Empty
+    * fields explicitly mean unknown, not the client's default station. */
+   char stream_profile[128], stream_room[128];
+   char receiver_url[512], receiver_grid[16];
+   gboolean receiver_room_confirmed;
    guint32 rate_hz;             /* Actual core PCM rate, or requested device rate. */
    guint32 downstream_rate_hz;  /* 0 if no separately specified downstream clock. */
    guint8 channels;             /* 1 mono, 2 stereo, 0 not known. */
@@ -115,6 +122,23 @@ typedef struct {
 size_t rr_audio_graph_snapshot_walk(const rr_audio_graph_snapshot_t *snapshot,
    const char *start,bool upstream,unsigned max_depth,
    unsigned link_kind_mask,rr_ag_trace_visit_t *out,size_t capacity);
+/* Candidate origin collection is bounded and pure (no network, GUI, or
+ * graph mutation). Explicitly separates ambiguity from unknown boundaries. */
+typedef enum {
+   RR_AG_ORIGIN_UNKNOWN = 0,
+   RR_AG_ORIGIN_SINGLE_CANDIDATE,
+   RR_AG_ORIGIN_AMBIGUOUS
+} rr_ag_origin_status_t;
+typedef struct {
+   rr_ag_origin_status_t status;
+   guint32 candidate_count, visited_nodes;
+   gboolean unresolved_boundary;
+   guint32 nodes[RR_AUDIO_GRAPH_MAX_NODES];
+} rr_ag_origins_t;
+/* Returns false for missing IDs, invalid snapshots, or channel masks.
+ * Node indices refer only to the supplied snapshot, never remote nodes. */
+bool rr_audio_graph_snapshot_origins(const rr_audio_graph_snapshot_t *snapshot,
+   const char *start,unsigned destination_channels,rr_ag_origins_t *result);
 /* Use (1u<<RR_AG_NORMAL)|(1u<<RR_AG_BYPASS) for PCM provenance. */
 bool rr_audio_graph_snapshot(const rr_audio_graph_t *graph, rr_audio_graph_snapshot_t *out);
 guint rr_audio_graph_node_count(const rr_audio_graph_t *graph);
