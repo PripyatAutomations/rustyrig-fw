@@ -4,6 +4,7 @@
 #include "gtk.map.h"
 #include <gio/gio.h>
 #include <rrclient/map.store.h>
+#include <rrclient/receiver.directory.h>
 #include <rrclient/local.modem.h>
 #include <rrclient/modem.callsign.h>
 #include <rrclient/database.h>
@@ -29,6 +30,11 @@ typedef struct {
    char dataset_progress[256];
    sqlite3 *data[2];
    gboolean enabled[2],grid,cq_only,hide_unlocated,aprs_positions,aprs_trails;
+   gboolean sdr_receivers;
+   rr_receiver_directory_snapshot_row_t *receivers;
+   size_t receiver_count;
+   rr_event_token_t receiver_token;
+   guint receiver_refresh;
    guint aging_tick,locator_tick,retention_tick;
    rr_event_token_t locator_token;
    gboolean center_pending,manual_pan,follow_rig;
@@ -458,6 +464,7 @@ static void draw_world(MapView *v,cairo_t *cr,int w,int h) {
       (v->enabled[0] && v->data[0]?0:1);
    draw_countries(v,cr,w,h,label_scale);
    draw_places(v,cr,w,h,label_scale);
+   map_draw_receivers(v,cr,w,h);
    /* Draw reported APRS station trails underneath current markers.
     * A bounded recent history prevents pathological map queries and
     * never connects different callsigns or wraps across the globe. */
@@ -583,6 +590,84 @@ static void draw_world(MapView *v,cairo_t *cr,int w,int h) {
       g_hash_table_destroy(aprs_seen);
    }
 }
+
+/* Never read the core-owned receiver directory from the GTK thread.
+ * Reuse the same immutable event snapshot as the directory browser. */
+static void map_receiver_request(void) {
+   rr_event_message_t request={.name="client.receiver.snapshot.request"};
+   event_emit_message(&request);
+}
+static gboolean map_receiver_refresh(gpointer unused) {
+   (void)unused;
+   map_receiver_request();
+   return G_SOURCE_CONTINUE;
+}
+static void map_receiver_snapshot(const rr_event_message_t *msg,void *unused) {
+   (void)unused;
+   if(!msg || !msg->payload ||
+      msg->length<sizeof(rr_receiver_directory_snapshot_header_t))return;
+   rr_receiver_directory_snapshot_header_t header;
+   memcpy(&header,msg->payload,sizeof(header));
+   if(header.count>10000 ||
+      header.count>(SIZE_MAX-sizeof(header))/sizeof(rr_receiver_directory_snapshot_row_t) ||
+      msg->length!=sizeof(header)+(size_t)header.count*sizeof(rr_receiver_directory_snapshot_row_t))
+      return;
+   rr_receiver_directory_snapshot_row_t *rows=NULL;
+   if(header.count) {
+      rows=g_malloc((size_t)header.count*sizeof(*rows));
+      memcpy(rows,(const guint8 *)msg->payload+sizeof(header),
+         (size_t)header.count*sizeof(*rows));
+   }
+   g_free(map_view.receivers);
+   map_view.receivers=rows;
+   map_view.receiver_count=header.count;
+   if(map_view.canvas && map_view.sdr_receivers)
+      gtk_widget_queue_draw(map_view.canvas);
+}
+/* Draw a tiny outlined antenna tower rather than another decoder spot. */
+static void map_receiver_tower(cairo_t *cr,double x,double y) {
+   cairo_save(cr);
+   cairo_set_line_width(cr,1.25);
+   cairo_set_source_rgba(cr,.04,.08,.12,.86);
+   cairo_rectangle(cr,x-6.5,y-10.5,13,17);
+   cairo_fill(cr);
+   cairo_set_source_rgb(cr,.94,.79,.29);
+   cairo_move_to(cr,x,y-8);
+   cairo_line_to(cr,x-5,y+5);
+   cairo_move_to(cr,x,y-8);
+   cairo_line_to(cr,x+5,y+5);
+   cairo_move_to(cr,x-4,y+2);
+   cairo_line_to(cr,x+4,y+2);
+   cairo_move_to(cr,x-3,y-2);
+   cairo_line_to(cr,x+3,y-2);
+   cairo_move_to(cr,x-6,y+5.5);
+   cairo_line_to(cr,x+6,y+5.5);
+   cairo_stroke(cr);
+   cairo_arc(cr,x,y-9,1.75,0,2*M_PI);
+   cairo_fill(cr);
+   cairo_restore(cr);
+}
+static void map_draw_receivers(MapView *v,cairo_t *cr,int w,int h) {
+   if(!v->sdr_receivers)return;
+   for(size_t i=0;i<v->receiver_count;i++) {
+      const rr_receiver_directory_snapshot_row_t *r=&v->receivers[i];
+      if(r->deleted || !r->grid[0] || !r->url[0])continue;
+      rr_map_bounds_t bounds;
+      if(!rr_map_grid_bounds(r->grid,&bounds))continue;
+      double x,y;
+      project(v,bounds.lon,bounds.lat,w,h,&x,&y);
+      if(x+v->render_offset_x<-8 || x+v->render_offset_x>w+8 ||
+         y<-12 || y>h+8)continue;
+      map_receiver_tower(cr,x,y);
+   }
+}
+static void map_receiver_toggled(GtkToggleButton *toggle,gpointer unused) {
+   (void)unused;
+   map_view.sdr_receivers=gtk_toggle_button_get_active(toggle);
+   if(map_view.sdr_receivers)map_receiver_request();
+   if(map_view.canvas)gtk_widget_queue_draw(map_view.canvas);
+}
+
 /* Normalize translation instead of allowing indefinite horizontal drift.
  * At zoom >= 1 a single world is at least one viewport wide; at most
  * two adjacent copies can be visible at any instant. */
@@ -1389,6 +1474,7 @@ void rr_gtk_map_init(void) {
    v->enabled[0]=v->enabled[1]=v->grid=TRUE;
    v->aprs_positions=TRUE;
    v->aprs_trails=TRUE;
+   v->sdr_receivers=TRUE;
    v->hide_unlocated=TRUE;
    v->zoom=1.;
    rr_map_store_open(&v->store,NULL);
@@ -1398,6 +1484,10 @@ void rr_gtk_map_init(void) {
    }
    open_dataset(v,0);open_dataset(v,1);
    v->token=event_on_message_domain_token(RR_LOCAL_MODEM_DECODE,decoded,NULL,"gtk");
+   v->receiver_token=event_on_message_domain_token("client.ui.receiver.snapshot",
+      map_receiver_snapshot,NULL,"gtk");
+   v->receiver_refresh=g_timeout_add_seconds(30,map_receiver_refresh,NULL);
+   map_receiver_request();
    v->locator_token=event_on_binary_domain_token(RRCLIENT_LOCATOR_SNAPSHOT_EVENT,
       map_locator_snapshot,NULL,"gtk");
    v->locator_tick=g_timeout_add_seconds(15,map_locator_request,NULL);
@@ -1564,6 +1654,12 @@ void rr_gtk_map_show(void) {
       "Plot APRS packet coordinates as stars colored by RF band");
    g_signal_connect(aprs,"toggled",G_CALLBACK(aprs_toggled),NULL);
    gtk_box_pack_start(GTK_BOX(options),aprs,FALSE,FALSE,2);
+   GtkWidget *sdr=gtk_check_button_new_with_label("SDR receivers");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(sdr),v->sdr_receivers);
+   gtk_widget_set_tooltip_text(sdr,
+      "Show cached SDR receivers at approximate Maidenhead grid centers; right-click tower to Connect");
+   g_signal_connect(sdr,"toggled",G_CALLBACK(map_receiver_toggled),NULL);
+   gtk_box_pack_start(GTK_BOX(options),sdr,FALSE,FALSE,2);
    GtkWidget *trails=gtk_check_button_new_with_label("APRS trails");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(trails),v->aprs_trails);
    gtk_widget_set_tooltip_text(trails,
@@ -1684,6 +1780,9 @@ void rr_gtk_map_shutdown(void) {
    if(v->retention_tick)g_source_remove(v->retention_tick);
    if(v->locator_tick)g_source_remove(v->locator_tick);
    if(v->locator_token)event_off_token(v->locator_token);
+   if(v->receiver_token)event_off_token(v->receiver_token);
+   if(v->receiver_refresh)g_source_remove(v->receiver_refresh);
+   g_free(v->receivers);
    if(v->page)gtk_widget_destroy(v->page);
    for(unsigned i=0;i<2;i++)if(v->data[i])sqlite3_close(v->data[i]);
    rr_map_store_close(&v->store);
