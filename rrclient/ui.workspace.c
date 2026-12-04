@@ -1809,14 +1809,18 @@ static const char *modem_populate_engines(rrui_form_t *f,const char *field) {
       }
    }
    static const char *const rtty_modes[]={
-      "45","45R","50","50R","75","75R","100","100R",
-      "45-425","45-425R","45-850","45-850R","75-850","75-850R"
+      "45","45A","45R","45RA","50","50A","50R",
+      "75","75A","75R","100","100A","100R",
+      "45-425","45-425A","45-425R","45-425RA",
+      "45-850","45-850A","45-850R",
+      "75-850","75-850A","75-850R","75-850RA"
    };
    if(rr_local_modem_worker_available("rtty")) {
       for(size_t i=0;i<G_N_ELEMENTS(rtty_modes);i++) {
          char id[48],label[80];
          g_snprintf(id,sizeof(id),"rtty:%s",rtty_modes[i]);
-         g_snprintf(label,sizeof(label),"RTTY / %s",rtty_modes[i]);
+         g_snprintf(label,sizeof(label),"RTTY / %s%s",rtty_modes[i],
+            g_str_has_suffix(rtty_modes[i],"A")?" (acquire)":"");
          rrui_form_list_append(f,field,id,label);
       }
    }
