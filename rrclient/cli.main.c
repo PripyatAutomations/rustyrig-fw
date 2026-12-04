@@ -302,7 +302,10 @@ bool ws_binframe_process_client(rrconn_t *client, const char *data, size_t len) 
    }
    /* Accepted peer calls have independent reserved streams and cannot
     * enter rig audio routing or be treated as an unsolicited radio RX. */
-   if(f.hdr.subsystem==RR_BINFRAME_SUBSYS_AUDIO && f.hdr.stream>=192) {
+   if(f.hdr.subsystem==RR_BINFRAME_SUBSYS_AUDIO && f.hdr.stream>=192 &&
+      f.hdr.rig==RR_BINFRAME_RIG_NA &&
+      f.hdr.vfo==RR_BINFRAME_VFO_NA &&
+      !memcmp(f.hdr.codec,"s16l",4)) {
       if(!client || !client->authenticated ||
          f.hdr.direction!=RR_BINFRAME_DIR_RX ||
          f.hdr.rig!=RR_BINFRAME_RIG_NA ||
