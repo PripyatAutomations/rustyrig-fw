@@ -27,6 +27,7 @@
 #define MAX_DECODES 50
 
 static bool raw_output;
+static int64_t digimode_offset_ms;
 static char command[64];
 static size_t command_used;
 
@@ -125,8 +126,18 @@ static void handle_command(const char *line) {
       raw_output = true;
    } else if (!strcmp(line, "JSON")) {
       raw_output = false;
+   } else if (!strncmp(line, "OFFSET_MS ", 10)) {
+      char *end = NULL;
+      errno = 0;
+      long v = strtol(line + 10, &end, 10);
+      if (!errno && end != line + 10 && *end == 0 && v >= -30000 && v <= 30000) {
+         digimode_offset_ms = v;
+         fprintf(stderr, "FT8 digimode offset set to %ld ms\\n", v);
+      } else {
+         fputs("OFFSET_MS requires an integer between -30000 and 30000\\n", stderr);
+      }
    } else if (!strcmp(line, "HELP")) {
-      fputs("RAW - plain decode lines; JSON - JSON lines (default); HELP\n", stderr);
+      fputs("RAW; JSON; OFFSET_MS signed_milliseconds (-30000..30000); HELP\\n", stderr);
    }
 }
 
@@ -152,6 +163,15 @@ static void read_commands(void) {
 }
 
 int main(void) {
+   // Process-local application scheduling offset: do not change system UTC.
+   const char *offset_env = getenv("RR_DIGIMODE_OFFSET_MS");
+   if (offset_env && *offset_env) {
+      char *end = NULL;
+      errno = 0;
+      long v = strtol(offset_env, &end, 10);
+      if (!errno && end != offset_env && *end == 0 && v >= -30000 && v <= 30000)
+         digimode_offset_ms = v;
+   }
    // The server currently feeds raw mono S16LE at 16 kHz to FD 4.
    // The FT8 monitor runs at 12 kHz. Rational 3:4 resampling is kept
    // local until negotiated PCM sources become available.
@@ -210,8 +230,14 @@ int main(void) {
       if (got <= 0) {
          break;
       }
-      time_t now = time(NULL);
-      time_t this_slot = now - now % SLOT_SECONDS;
+      struct timespec now;
+      clock_gettime(CLOCK_REALTIME, &now);
+      int64_t corrected_ms = (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000 + digimode_offset_ms;
+      // Floor division handles offsets before the Unix epoch as well.
+      int64_t period_ms = SLOT_SECONDS * 1000LL;
+      int64_t bucket = corrected_ms / period_ms;
+      if (corrected_ms < 0 && corrected_ms % period_ms) --bucket;
+      time_t this_slot = (time_t)(bucket * SLOT_SECONDS);
 
       if (slot != this_slot) {
          if (slot >= 0 && used) {
