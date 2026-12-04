@@ -6,6 +6,7 @@
 
 // Transfer state and wire requests belong to rrclient/files.c.
 #include <gtk/gtk.h>
+#include <glib/gstdio.h>
 #include <unistd.h>
 #include <string.h>
 #include <rrclient/files.h>
@@ -759,6 +760,13 @@ static void action(GtkButton *button, gpointer data) {
             gtk_file_chooser_dialog_new("Download", GTK_WINDOW(main_window), GTK_FILE_CHOOSER_ACTION_SAVE, "Cancel", GTK_RESPONSE_CANCEL, "Save",
             GTK_RESPONSE_ACCEPT, NULL);
          gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(dialog), TRUE);
+         /* Keep file-share downloads separate from receiver image decodes.
+          * A user-selected destination still takes precedence. */
+         char *directory=g_build_filename(g_get_home_dir(),
+            "rrfiles","Downloads",NULL);
+         if(g_mkdir_with_parents(directory,0700)==0)
+            gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(dialog),directory);
+         g_free(directory);
          char *base = g_path_get_basename(path);
          gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(dialog), base);
          g_free(base);
