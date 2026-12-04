@@ -239,6 +239,62 @@ yet passed an end-to-end local build or off-air RX test. Decodes are
 buffered until a complete image is received. No TX/PTT path is available.
 
 
+## MFSK16 text receive decoder (initial interoperable path)
+
+`rrmodem-mfsk` is a standalone C, **RX-only** MFSK16 worker. Its FD4
+input is mono S16LE PCM at 16, 44.1, or 48 kHz; FD1 carries bounded
+`mfsk.decode` JSON records with decoded text. It implements:
+
+- 16 coherent Goertzel audio-tone bins with 15.625 Hz spacing, 15.625 Bd
+- Gray-coded 4-bit symbols and optional reversed receive tone order
+- The standard 4×4×10 MFSK16 convolutional deinterleaver
+- NASA K=7, rate-1/2 convolutional code (0x6d/0x4f) and 48-bit
+  Viterbi traceback with hard decisions
+- Standard MFSK Varicode (not PSK31 Varicode) mapped to printable ASCII
+
+`modems/mfsk/mfsk16-protocol.h` contains the shared symbol
+parameters, FEC polynomials, Gray mapping and standard MFSK
+Varicode codebook that a **future TX encoder** can reuse.
+RX currently has no FD5 encoder, CAT control, or PTT integration;
+the shared modem capability registry deliberately denies TX.
+
+```sh
+make -C modems rrmodem-mfsk test-mfsk
+# TUI: /modem start mfsk recording.playback MFSK16 1500
+```
+
+In **Routing → Add → Modem** or **Modem Manager** choose
+**MFSK16 / Normal RX** or **MFSK16 / Reverse RX** and center
+frequency 1500 Hz (configurable 350..5000 Hz). You may route
+a genuine 44.1/48 kHz `.hq` soundcard capture source directly,
+or standard 16 kHz receiver/recording audio. All decoding text
+goes through the existing Terminal, script event and watch pipeline.
+
+The optional `rustyrig-testdata` package includes
+`mfsk16-cq-test-599.wav` (standard, 16 kHz, correctly tuned).
+The wave's Gray, convolutional FEC, interleave and Varicode
+layers are synthesized independently from the C worker.
+The CI suite checks real recovered `CQ TEST 599` characters at
+all three declared PCM clocks with reversed-tone tests and
+silence/invalid-command rejection.
+
+**Limits:** this first RX implementation requires known tone center
+and symbol alignment, and uses hard decisions. Live timing
+acquisition, drift/AFC, soft FEC metrics, robust burst synchronizers,
+MFSK picture mode and over-the-air tests are not complete. Do not
+claim it can decode arbitrary public KiwiSDR MFSK16 transmissions yet.
+The synthetic fixture is an interoperability baseline, not an
+RF-performance benchmark.
+
+Server HQ capture example (requires matching *physical* graph route):
+
+```ini
+[serial]
+;ttyMODEM9=modem:/usr/libexec/rustyrig/modems/rrmodem-mfsk MFSK16 1500 48000
+;[serial:ttyMODEM9]
+;rig=rig0
+```
+
 ## FeldHell / Hellschreiber receive decoder
 
 `rrmodem-hell` is a native, standalone C **RX-only** FeldHell
