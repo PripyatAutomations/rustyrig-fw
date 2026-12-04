@@ -55,6 +55,8 @@
 #include <rrclient/media.h>
 #include <rrclient/cmd.h>
 #include <rrclient/connman.h>
+#include <rrclient/receiver.connect.h>
+#include <rrclient/receiver.directory.h>
 #include <rrclient/vfo.h>
 
 extern bool ptt_active;
@@ -5083,6 +5085,30 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
          for (size_t j = 0 ; j < count ; ++j) {
             if (!strcmp(node->id, streams[j].id)) {
                audio_graph_rig_label(&streams[j], node->rig, sizeof(node->rig));
+               /* The stream inventory is authoritative for this exact PCM
+                * endpoint. An SDR URL is attached only after the server's
+                * acceptance and the matching room JOIN were confirmed.
+                * Directory grid is self-declared, not a verified location. */
+               if(strlen(streams[j].server)<sizeof(node->stream_profile))
+                  g_strlcpy(node->stream_profile,streams[j].server,
+                            sizeof(node->stream_profile));
+               if(strlen(streams[j].room)<sizeof(node->stream_room))
+                  g_strlcpy(node->stream_room,streams[j].room,
+                            sizeof(node->stream_room));
+               char *url=rrclient_receiver_room_url(streams[j].server,
+                                                    streams[j].room);
+               if(url && strlen(url)<sizeof(node->receiver_url)) {
+                  g_strlcpy(node->receiver_url,url,
+                            sizeof(node->receiver_url));
+                  node->receiver_room_confirmed=TRUE;
+                  const receiver_directory_entry_t *entry=
+                     receiver_directory_find_url(url);
+                  if(entry && entry->grid && *entry->grid &&
+                     strlen(entry->grid)<sizeof(node->receiver_grid))
+                     g_strlcpy(node->receiver_grid,entry->grid,
+                               sizeof(node->receiver_grid));
+               }
+               g_free(url);
                break;
             }
          }
