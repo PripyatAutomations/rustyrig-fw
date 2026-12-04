@@ -12,6 +12,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <rrclient/local.modem.h>
+#include <rrclient/audio.graph.h>
 #include <rrclient/modem.callsign.h>
 #include <rrclient/database.h>
 #include <librustyaxe/json.h>
@@ -61,12 +62,27 @@ typedef struct {
    unsigned hell_width,hell_height,hell_columns;
    decode_image_origin_t hell_origin;
 } decode_tab_t;
+static rr_audio_graph_snapshot_t *decoder_graph_snapshot;
 #include "gtk.decoder-archive.inc"
 #define RR_DECODER_TABS (RR_LOCAL_MODEM_MAX + RR_REMOTE_MODEM_SLOTS)
 static decode_tab_t decode_tabs[RR_DECODER_TABS];
 static rr_event_token_t decode_token, decode_snapshot_token, decode_reset_token;
+static rr_event_token_t decoder_graph_token;
 static char decode_highlight_call[32];
 
+static void decoder_graph_received(const rr_event_message_t *message,
+                                    void *user) {
+   (void)user;
+   if(!message || !message->payload ||
+      message->length!=sizeof(rr_audio_graph_snapshot_t))return;
+   const rr_audio_graph_snapshot_t *snapshot=message->payload;
+   if(snapshot->node_count>RR_AUDIO_GRAPH_MAX_NODES ||
+      snapshot->link_count>RR_AUDIO_GRAPH_MAX_LINKS)return;
+   if(!decoder_graph_snapshot)
+      decoder_graph_snapshot=g_new0(rr_audio_graph_snapshot_t,1);
+   if(decoder_graph_snapshot)memcpy(decoder_graph_snapshot,snapshot,
+      sizeof(*decoder_graph_snapshot));
+}
 static gboolean decode_follow_idle(gpointer data) {
    decode_tab_t *tab = data;
    tab->follow_idle = 0;
@@ -1231,6 +1247,8 @@ void gtk_decoder_view_init(GtkWidget *notebook,GtkWidget *toolbar) {
    gtk_box_pack_start(GTK_BOX(toolbar),reset,FALSE,FALSE,0);
    /* Each decoder creates its own decode subtab on its first event. */
    decode_token = event_on_message_domain_token(RR_LOCAL_MODEM_DECODE, decode_received, NULL, "gtk");
+   decoder_graph_token=event_on_message_domain_token(
+      RRCLIENT_AUDIO_GRAPH_RESULT,decoder_graph_received,NULL,"gtk");
    decode_reset_token = event_on_message_domain_token(RR_LOCAL_MODEM_REMOTE_RESET, decode_remote_reset, NULL, "gtk");
    decode_snapshot_token = event_on_message_domain_token(RR_LOCAL_MODEM_RESULT, decode_snapshot_received, NULL, "gtk");
    rr_local_modem_request_t request = {
@@ -1260,6 +1278,11 @@ void gtk_decoder_view_shutdown(void) {
    if (decode_snapshot_token) {
       event_off_token(decode_snapshot_token);
    }
+   if(decoder_graph_token) {
+      event_off_token(decoder_graph_token);
+      decoder_graph_token=0;
+   }
+   g_clear_pointer(&decoder_graph_snapshot,g_free);
    if (decode_reset_token) event_off_token(decode_reset_token);
    decode_token = decode_snapshot_token = decode_reset_token = 0;
    /* The terminal notebook still owns decoder pages: destroy them before
