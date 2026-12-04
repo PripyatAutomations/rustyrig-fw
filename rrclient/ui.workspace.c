@@ -2835,7 +2835,7 @@ static void modem_init(void) {
    if (!modem_view) { return; }
    /* Show only runnable engines. The manager uses a list rather than a free
     * text field so uninstalled optional workers cannot be selected. */
-   const char *engines[]={"psk","olivia","ft8","sstv","wefax","aprs"};
+   const char *engines[]={"psk","olivia","ft8","sstv","wefax","aprs","multimon"};
    const char *first_engine=NULL;
    rrui_form_list_clear(modem_view,"engine");
    for(unsigned i=0;i<G_N_ELEMENTS(engines);i++) {
