@@ -230,9 +230,10 @@ static void editor_completion_show(EditorContext *ctx,gboolean explicit) {
    g_list_free(rows);
    guint count=0;
    if(ctx->syntax_rrs) {
+      /* Local symbols win the limited popup slots over generic keywords. */
+      editor_completion_source_symbols(ctx,prefix,&count);
       for(size_t i=0;rrs_completions[i];i++)
          editor_completion_add(ctx,rrs_completions[i],prefix,&count,NULL);
-      editor_completion_source_symbols(ctx,prefix,&count);
    } else {
       for(size_t i=0;defcfg[i].key;i++) {
          if(g_str_has_prefix(defcfg[i].key,"pipeline:"))continue;
