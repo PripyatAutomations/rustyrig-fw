@@ -29,6 +29,7 @@
 #define LOCAL_MAX_SLICES 8u
 typedef struct {
    int fd;
+   gint64 retry_at_us;
    gboolean in_use,ready,tuned;
    uint32_t frequency;
    char name[32],mode[8],source[64];
@@ -37,6 +38,7 @@ typedef struct {
    GPid pid;
    guint timer;
    int waterfall_fd;
+   gint64 waterfall_retry_at_us,server_check_at_us;
    gboolean waterfall_ready,waterfall_enabled,waterfall_wanted;
    gchar *directory,*path;
    char serial[128];
@@ -207,6 +209,9 @@ static void local_waterfall_poll(void) {
       return;
    }
    if(local.waterfall_fd<0) {
+      gint64 now=g_get_monotonic_time();
+      if(now<local.waterfall_retry_at_us)return;
+      local.waterfall_retry_at_us=now+500000;
       struct sockaddr_un addr={.sun_family=AF_UNIX};
       if(strlen(local.path)>=sizeof(addr.sun_path)) { return; }
       g_strlcpy(addr.sun_path,local.path,sizeof(addr.sun_path));
@@ -263,12 +268,16 @@ static gboolean local_poll(gpointer unused) {
    if(local.pid<=0) { local.timer=0;return G_SOURCE_REMOVE; }
    /* The server can connect after a standalone client has already started
     * USB capture. Release it before the server allocates its first slice. */
-   if(rrclient_sdr_local_server_profile()) {
-      Log(LOG_INFO,"sdr.local",
+   gint64 now=g_get_monotonic_time();
+   if(now>=local.server_check_at_us) {
+      local.server_check_at_us=now+500000;
+      if(rrclient_sdr_local_server_profile()) {
+         Log(LOG_INFO,"sdr.local",
          "Authenticated local rrserver available: releasing client USB ownership; reconnect through Cluster SDRs");
-      local.timer=0;
-      rrclient_sdr_local_stop();
-      return G_SOURCE_REMOVE;
+         local.timer=0;
+         rrclient_sdr_local_stop();
+         return G_SOURCE_REMOVE;
+      }
    }
    int status=0;
    pid_t rc=waitpid(local.pid,&status,WNOHANG);
@@ -281,7 +290,10 @@ static gboolean local_poll(gpointer unused) {
    for(unsigned i=0;i<LOCAL_MAX_SLICES;i++) {
       client_slice_t *slice=&local.slices[i];
       if(!slice->in_use) { continue; }
-      if(slice->fd<0) { slice_connect(slice); }
+      if(slice->fd<0 && now>=slice->retry_at_us) {
+         slice->retry_at_us=now+500000;
+         slice_connect(slice);
+      }
       slice_poll(slice);
    }
    local_waterfall_poll();
@@ -386,6 +398,8 @@ bool rrclient_sdr_local_start(const char *serial,uint32_t center_hz) {
    g_strlcpy(local.serial,serial,sizeof(local.serial));
    local.center=center_hz;
    local.waterfall_fd=-1;
+   local.waterfall_retry_at_us=0;
+   local.server_check_at_us=0;
    local.timer=g_timeout_add(10,local_poll,NULL);
    event_emit(RRCLIENT_LOCAL_SDR_RF_CHANGED,NULL,NULL);
    Log(LOG_INFO,"sdr.local","Local rrsdr pid=%ld opened serial %s center %u Hz",
