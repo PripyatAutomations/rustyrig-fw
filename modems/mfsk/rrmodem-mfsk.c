@@ -281,6 +281,9 @@ static bool acquire(mfsk_t *m,unsigned *onset) {
    }
    if(best<MIN_CARRIER_POWER*6.)return false;
    m->afc_hz=best_offset;
+   if(getenv("RR_MFSK_DIAG"))
+      fprintf(stderr,"MFSK%u lock onset=%u afc=%d best=%.4g\n",
+         m->mode_baud,first,best_offset,best);
    *onset=first;
    return true;
 }
@@ -348,6 +351,10 @@ static void sample_locked(mfsk_t *m,int16_t pcm) {
                   fmin(.06*m->step_samples,
                        .065*m->step_samples*error+m->timing_velocity));
          }
+         if(getenv("RR_MFSK_DIAG") && m->sample_number<50*m->step_samples)
+            fprintf(stderr,"tone s=%llu idx=%u afc=%.2f rank=%.3g/%.3g\n",
+                  (unsigned long long)(m->sample_number/m->step_samples),
+                  winning,m->afc_hz,strongest,second);
          symbol_bits(m,m->reverse?(15u-winning):winning);
          m->quiet_symbols=0;
       } else {
