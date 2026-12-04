@@ -1487,7 +1487,12 @@ static void rf_refresh_selector(rf_strip_t *p) {
 static gboolean rf_recover_stream(gpointer user) {
    rf_strip_t *p = user;
 
-   if (!p->rf_enabled || p->remote_id[0]) {
+   if (!p->rf_enabled || p->remote_id[0] ||
+       (!gtk_widget_get_mapped(p->drawing) &&
+        (!p->fullscreen_drawing ||
+         !gtk_widget_get_mapped(p->fullscreen_drawing)))) {
+      /* Don't issue repeated Kiwi waterfall recovery requests while
+       * the RF display is hidden or its parent tab is minimized. */
       return G_SOURCE_CONTINUE;
    }
    rr_local_bridge_ui_state_t state = {
