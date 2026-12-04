@@ -130,6 +130,7 @@ int main(int argc,char **argv) {
    assert(!find("OZ7IGY",12));
    const rr_channel_preset_t *wasteland=find("WASTELAND",0);
    assert(wasteland && wasteland->tx_power==1000);
+   rr_channel_preset_t wasteland_copy=*wasteland;
    /* Simulate an established client.db built before OZ7IGY existed:
     * keep custom WWV and custom OZ7IGY slots, add only missing slots. */
    rr_channel_preset_t manual=*find("OZ7IGY",0);
@@ -158,11 +159,11 @@ int main(int argc,char **argv) {
    assert(rr_channel_preset_import(argv[1],true,&error));
    assert(!error && library_count==original_count);
    assert(find("BEACON",0)->frequency_hz==2500000);
-   assert(rr_channel_preset_apply_profile(wasteland,"test","#test-rig0","B"));
+   assert(rr_channel_preset_apply_profile(&wasteland_copy,"test","#test-rig0","B"));
    assert(sent_freq==1 && sent_mode==1 && sent_width==1);
    assert(last_hz==3840000 && !strcmp(last_room,"#test-rig0") && !strcmp(last_vfo,"B"));
    assert(!rr_channel_preset_apply_profile(wasteland,"absent","#test-rig0","A"));
-   rr_channel_preset_t special=*wasteland;
+   rr_channel_preset_t special=wasteland_copy;
    g_strlcpy(special.group,"HF.Broadcast\\\\Archive",sizeof(special.group));
    special.slot=77;
    assert(rr_channel_preset_replace_many(&special,1,false));
