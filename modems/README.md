@@ -301,9 +301,11 @@ and misrepresented as native capture. The same worker can be launched with
 `16000` for normal low-rate routes. Decode subscription remains subject
 to the server's existing authenticated modem permissions.
 
-The independent test generator emits
-`/usr/share/rustyrig/testdata/recordings/rtty-45-baudot-cq.wav` when
-`rustyrig-testdata` is installed. Open **Recordings → Test WAVs**;
+The independent test generator emits two fixtures under
+`/usr/share/rustyrig/testdata/recordings/` when `rustyrig-testdata`
+is installed: `rtty-45-baudot-cq.wav` (correctly tuned) and
+`rtty-45-baudot-cq-detuned+55hz.wav` (55 Hz high, use **RTTY / 45A**).
+Open **Recordings → Test WAVs**;
 start RTTY / 45 on `recording.playback` before pressing Play. The
 worker's `make -C modems test-rtty` target exercises all rates and modes,
 noise, frequency offsets, invalid arguments, quiet input, and this
