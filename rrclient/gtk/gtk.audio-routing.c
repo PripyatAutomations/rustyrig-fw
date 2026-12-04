@@ -4055,6 +4055,135 @@ static void routing_soundboard_native_menu(GtkMenuItem *item,gpointer unused) {
       gtk_soundboard_open(slot,FALSE);
    }
 }
+/* Listener control is a compact stereo-aware checkbox dropdown.
+ * It edits the same core requests as RustyScript and the TUI; it never
+ * changes PTT or creates downstream speaker/TX cables. */
+typedef struct {
+   unsigned slot;
+   GtkWidget *rows,*auto_check;
+   gboolean refreshing;
+} routing_listener_form_t;
+typedef struct {
+   routing_listener_form_t *form;
+   char source[64];
+} routing_listener_row_t;
+static void routing_listener_command(unsigned slot,char action,
+                                      const char *source,float value) {
+   rr_audio_utility_request_t req={.slot=slot,.action=action,.value=value};
+   if(source)g_strlcpy(req.source,source,sizeof(req.source));
+   rr_audio_utility_request(&req);
+   routing_queue();
+}
+static void routing_listener_auto_changed(GtkToggleButton *button,gpointer data) {
+   routing_listener_form_t *form=data;
+   if(form->refreshing)return;
+   routing_listener_command(form->slot,'F',NULL,
+      gtk_toggle_button_get_active(button)?1.f:0.f);
+}
+static void routing_listener_checked_changed(GtkToggleButton *button,gpointer data) {
+   routing_listener_row_t *row=data;
+   routing_listener_form_t *form=row->form;
+   if(form->refreshing)return;
+   form->refreshing=TRUE;
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(form->auto_check),FALSE);
+   form->refreshing=FALSE;
+   routing_listener_command(form->slot,'K',row->source,
+      gtk_toggle_button_get_active(button)?1.f:0.f);
+}
+static void routing_listener_solo(GtkGestureLongPress *gesture,
+                                   double x,double y,gpointer data) {
+   (void)x;(void)y;
+   routing_listener_row_t *picked=data;
+   routing_listener_form_t *form=picked->form;
+   gtk_gesture_set_state(GTK_GESTURE(gesture),GTK_EVENT_SEQUENCE_CLAIMED);
+   form->refreshing=TRUE;
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(form->auto_check),FALSE);
+   GList *rows=gtk_container_get_children(GTK_CONTAINER(form->rows));
+   for(GList *it=rows;it;it=it->next) {
+      GtkWidget *check=GTK_WIDGET(it->data);
+      routing_listener_row_t *row=g_object_get_data(G_OBJECT(check),
+                                                    "listener-row");
+      if(row)gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(check),
+                                          row==picked);
+   }
+   g_list_free(rows);
+   form->refreshing=FALSE;
+   routing_listener_command(form->slot,'Z',picked->source,1.f);
+}
+static gboolean routing_listener_dialog(unsigned slot) {
+   rr_audio_utility_info_t info={0};
+   if(!rr_audio_utility_get(slot,&info) || info.kind!='E')return FALSE;
+   GtkWidget *top=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
+   GtkWidget *dialog=gtk_dialog_new_with_buttons("Stereo Listener Routing",
+      GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Close",GTK_RESPONSE_CLOSE,NULL);
+   GtkWidget *body=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   routing_listener_form_t *form=g_new0(routing_listener_form_t,1);
+   form->slot=slot;
+   g_object_set_data_full(G_OBJECT(dialog),"listener-form",form,g_free);
+   GtkWidget *outer=gtk_box_new(GTK_ORIENTATION_VERTICAL,8);
+   gtk_container_set_border_width(GTK_CONTAINER(outer),12);
+   gtk_box_pack_start(GTK_BOX(body),outer,TRUE,TRUE,0);
+   form->auto_check=gtk_check_button_new_with_label("Auto — follow active RX rig tab");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(form->auto_check),info.auto_follow);
+   gtk_widget_set_tooltip_text(form->auto_check,
+      "Auto solos the currently active RX; manual checkbox selections are saved.");
+   gtk_box_pack_start(GTK_BOX(outer),form->auto_check,FALSE,FALSE,0);
+   g_signal_connect(form->auto_check,"toggled",
+      G_CALLBACK(routing_listener_auto_changed),form);
+   GtkWidget *dropdown=gtk_menu_button_new();
+   gtk_button_set_label(GTK_BUTTON(dropdown),"Connected stereo RX streams  ▾");
+   gtk_box_pack_start(GTK_BOX(outer),dropdown,FALSE,FALSE,0);
+   GtkWidget *popover=gtk_popover_new(dropdown);
+   GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
+      GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);
+   gtk_widget_set_size_request(scroll,350,MIN(350,110+22*RR_AUDIO_MIX_INPUT_MAX));
+   form->rows=gtk_box_new(GTK_ORIENTATION_VERTICAL,2);
+   gtk_container_add(GTK_CONTAINER(scroll),form->rows);
+   gtk_container_add(GTK_CONTAINER(popover),scroll);
+   gtk_menu_button_set_popover(GTK_MENU_BUTTON(dropdown),popover);
+   unsigned connected=0;
+   for(unsigned i=0;i<RR_AUDIO_MIX_INPUT_MAX;i++) {
+      char source[64]={0};unsigned mask=0;
+      if(!rr_audio_utility_mix_input(slot,i,source,sizeof(source),&mask) ||
+         !mask)continue;
+      connected++;
+      char *label=g_strdup_printf("%s  [%s]",source,
+          mask==3?"L/R":mask==1?"L":"R");
+      GtkWidget *check=gtk_check_button_new_with_label(label);
+      g_free(label);
+      gtk_widget_set_tooltip_text(check,
+         "Check to mix this stereo stream; long-press to listen ONLY to this stream.");
+      routing_listener_row_t *row=g_new0(routing_listener_row_t,1);
+      row->form=form;
+      g_strlcpy(row->source,source,sizeof(row->source));
+      g_object_set_data_full(G_OBJECT(check),"listener-row",row,g_free);
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(check),
+         rr_audio_utility_listener_checked(slot,i));
+      gtk_box_pack_start(GTK_BOX(form->rows),check,FALSE,FALSE,2);
+      g_signal_connect(check,"toggled",
+         G_CALLBACK(routing_listener_checked_changed),row);
+      GtkGesture *hold=gtk_gesture_long_press_new(check);
+      g_signal_connect(hold,"pressed",G_CALLBACK(routing_listener_solo),row);
+      g_object_unref(hold);
+   }
+   if(!connected) {
+      gtk_box_pack_start(GTK_BOX(form->rows),
+         gtk_label_new("No RX streams connected. Patch L/R input pins first."),
+         FALSE,FALSE,4);
+   }
+   GtkWidget *help=gtk_label_new(
+      "Check multiple receivers to mix them. Long-press one to solo.\n"
+      "L and R are kept together; Auto follows the active rig tab.");
+   gtk_label_set_xalign(GTK_LABEL(help),0.);
+   gtk_box_pack_start(GTK_BOX(outer),help,FALSE,FALSE,0);
+   gtk_widget_show_all(dialog);
+   gtk_dialog_run(GTK_DIALOG(dialog));
+   gtk_widget_destroy(dialog);
+   return TRUE;
+}
 static gboolean routing_utility_dialog(char kind,unsigned existing);
 static void routing_utility_menu(GtkMenuItem *item,gpointer data) {
    (void)data;
@@ -4063,7 +4192,8 @@ static void routing_utility_menu(GtkMenuItem *item,gpointer data) {
    rr_audio_utility_info_t info;
    if(!rr_audio_utility_get(slot,&info)) { return; }
    if(action==1) {
-      routing_utility_dialog(info.kind,slot);
+      if(info.kind=='E')routing_listener_dialog(slot);
+      else routing_utility_dialog(info.kind,slot);
    } else if(action==2) {
       rr_audio_utility_request(&(rr_audio_utility_request_t){
          .action='D',.slot=slot
@@ -8751,12 +8881,14 @@ static void routing_mixer_rate_dialog(void) {
  * travels through the actual utility DSP host. This dialog also edits an
  * existing block without changing its stable routing identity. */
 static gboolean routing_utility_dialog(char kind,unsigned existing) {
-   if(!kind || !strchr("GSLVNWCDMTR",kind)) { return FALSE; }
+   if(existing && kind=='E')return routing_listener_dialog(existing);
+   if(!kind || !strchr("GSLVNWCDMTRE",kind)) { return FALSE; }
    GtkWidget *parent=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
    const char *name=kind=='G'?"Noise Gate":kind=='S'?"Squelch + CNG":
       kind=='L'?"Limiter":kind=='V'?"Speech Detector":
-      kind=='N'?"CNG":kind=='C'?"CNG":kind=='D'?"A/B Out":kind=='M'?"Mono Mixer":kind=='T'?"Stereo Mixer":kind=='R'?"Explicit Resampler":"A/B In";
-   gboolean mixer=kind=='M'||kind=='T';
+      kind=='N'?"CNG":kind=='C'?"CNG":kind=='D'?"A/B Out":kind=='M'?"Mono Mixer":kind=='T'?"Stereo Mixer":kind=='R'?"Explicit Resampler":
+      kind=='E'?"Stereo Listener":"A/B In";
+   gboolean mixer=kind=='M'||kind=='T'||kind=='E';
    gboolean clocked=mixer||kind=='R';
    char *title=g_strdup_printf("%s %s",existing?"Configure":"Add",name);
    GtkWidget *dialog=gtk_dialog_new_with_buttons(title,
@@ -9528,7 +9660,8 @@ static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, 
                rr_audio_utility_info_t info;
                if(sscanf(node->id,"proc.utility.%u%c",&slot,&tail)==1 &&
                   rr_audio_utility_get(slot,&info)) {
-                  routing_utility_dialog(info.kind,slot);
+                  if(info.kind=='E')routing_listener_dialog(slot);
+                  else routing_utility_dialog(info.kind,slot);
                   return TRUE;
                }
             }
