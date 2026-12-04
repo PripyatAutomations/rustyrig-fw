@@ -39,8 +39,9 @@ static const morse_code_t alphabet[]={
    {".-.-.",'+'},{"-...-", '='}
 };
 typedef struct {
-   unsigned rate,center,wpm;
+   unsigned rate,center,wpm,shift;
    double dot,alpha,cs,sn,dc,ds,i,q,peak;
+   double space_cs,space_sn,space_dc,space_ds,space_i,space_q;
    uint64_t samples,edge,change_at;
    bool key,proposed,have_letter,word_emitted;
    char pattern[12];unsigned pattern_len;
@@ -55,17 +56,23 @@ static bool numeric(const char *s,unsigned min,unsigned max,unsigned *out) {
    *out=(unsigned)n;return true;
 }
 static bool init(cw_t *c,int argc,char **argv) {
-   if(argc<1||argc>4)return false;
+   if(argc<1||argc>5)return false;
    c->wpm=20;c->center=700;c->rate=16000;
    if(argc>=2&&!numeric(argv[1],5,60,&c->wpm))return false;
    if(argc>=3&&!numeric(argv[2],300,5000,&c->center))return false;
    if(argc>=4&&!numeric(argv[3],16000,48000,&c->rate))return false;
+   if(argc>=5&&!numeric(argv[4],250,400,&c->shift))return false;
+   if(c->shift && c->shift!=250 && c->shift!=400)return false;
+   if(c->shift && c->center<c->shift+200)return false;
    if(c->rate!=16000&&c->rate!=44100&&c->rate!=48000)return false;
    if(c->center>=c->rate/2-200)return false;
    c->dot=1.2*c->rate/c->wpm;
    c->alpha=1.-exp(-1./(0.008*c->rate));
    double step=2.*PI*c->center/c->rate;
    c->cs=1.;c->dc=cos(step);c->ds=sin(step);
+   c->space_cs=1.;
+   step=2.*PI*(c->center-c->shift)/c->rate;
+   c->space_dc=cos(step);c->space_ds=sin(step);
    return true;
 }
 static void emit(cw_t *c) {
@@ -134,9 +141,25 @@ static void sample(cw_t *c,int16_t pcm) {
       if(norm>0.){c->cs/=norm;c->sn/=norm;}
    }
    double level=2.*hypot(c->i,c->q);
-   c->peak=fmax(level,c->peak*0.999993);
+   double space_level=0.;
+   if(c->shift) {
+      c->space_i+=c->alpha*(x*c->space_cs-c->space_i);
+      c->space_q+=c->alpha*(x*c->space_sn-c->space_q);
+      double oldspace=c->space_cs;
+      c->space_cs=c->space_cs*c->space_dc-c->space_sn*c->space_ds;
+      c->space_sn=c->space_sn*c->space_dc+oldspace*c->space_ds;
+      if((c->samples&4095u)==0) {
+         double n=hypot(c->space_cs,c->space_sn);
+         if(n>0.){c->space_cs/=n;c->space_sn/=n;}
+      }
+      space_level=2.*hypot(c->space_i,c->space_q);
+   }
+   c->peak=fmax(fmax(level,space_level),c->peak*0.999993);
    double threshold=c->peak*(c->key?0.22:0.34);
-   bool detected=c->peak>=0.025&&level>threshold&&level>0.012;
+   bool detected=c->shift?
+      (c->peak>=0.025&&level>0.015 &&
+       level>space_level*(c->key?1.30:1.55) && level>threshold):
+      (c->peak>=0.025&&level>threshold&&level>0.012);
    if(detected!=c->proposed) {
       c->proposed=detected;c->change_at=c->samples;
    }
@@ -155,7 +178,7 @@ static void sample(cw_t *c,int16_t pcm) {
 int main(int argc,char **argv) {
    cw_t c={0};
    if(!init(&c,argc,argv)) {
-      fprintf(stderr,"Usage: rrmodem-cw [wpm=20 (5..60)] [tone=700 (300..5000)] [16000|44100|48000] (RX only)\n");
+      fprintf(stderr,"Usage: rrmodem-cw [wpm=20] [tone=700] [16000|44100|48000] [FSK shift=250|400] (RX only)\n");
       return 2;
    }
    signal(SIGINT,sigstop);signal(SIGTERM,sigstop);signal(SIGPIPE,SIG_IGN);
