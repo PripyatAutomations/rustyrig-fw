@@ -478,7 +478,7 @@ typedef struct {
    guint syntax_timeout;
    unsigned diagnostic_line;
    GtkWidget *completion_popover,*completion_list;
-   GtkWidget *syntax_status,*signature_status;
+   GtkWidget *syntax_status,*signature_status,*action_status;
    bool (*remote_save)(const char *, void *);
    void *remote_data;
    GDestroyNotify remote_destroy;
@@ -492,6 +492,7 @@ static EditorContext *active_editor;
 
 #include "gtk.file-editor.syntax.inc"
 #include "gtk.file-editor.completion.inc"
+#include "gtk.file-editor.actions.inc"
 
 static void on_buffer_changed(GtkTextBuffer *buffer, gpointer user_data) {
    if (!user_data) {
@@ -901,6 +902,8 @@ void gui_file_editor_open(const char *filepath) {
    }
    g_signal_connect(textview,"key-press-event",
       G_CALLBACK(editor_completion_key),ctx);
+   g_signal_connect(textview,"key-press-event",
+      G_CALLBACK(editor_action_indent_selection),ctx);
    g_signal_connect(textview,"key-release-event",
       G_CALLBACK(editor_completion_key_released),ctx);
 
@@ -979,6 +982,21 @@ void gui_file_editor_open(const char *filepath) {
    GtkWidget *hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
    gtk_box_pack_start(GTK_BOX(vbox), hbox, FALSE, FALSE, 3);
 
+   if(ctx->syntax_rrs || ctx->syntax_cfg) {
+      GtkWidget *validate=gtk_button_new_with_label("Validate");
+      gtk_widget_set_tooltip_text(validate,
+         "Check syntax without executing or saving this file");
+      gtk_box_pack_start(GTK_BOX(hbox),validate,FALSE,FALSE,0);
+      g_signal_connect(validate,"clicked",G_CALLBACK(editor_action_validate),ctx);
+      if(ctx->syntax_rrs) {
+         GtkWidget *indent=gtk_button_new_with_label("Indent");
+         gtk_widget_set_tooltip_text(indent,
+            "Reindent RustyScript blocks using four spaces; select lines and press Tab/Shift+Tab for manual indent");
+         gtk_box_pack_start(GTK_BOX(hbox),indent,FALSE,FALSE,0);
+         g_signal_connect(indent,"clicked",G_CALLBACK(editor_action_indent),ctx);
+      }
+   }
+
    GtkWidget *btn_save = gtk_button_new_with_label("Save");
    ctx->save_button = btn_save;
    GtkWidget *btn_save_as = gtk_button_new_with_label("Save As");
@@ -992,6 +1010,12 @@ void gui_file_editor_open(const char *filepath) {
    g_signal_connect(btn_save, "clicked", G_CALLBACK(on_save_clicked), ctx);
    g_signal_connect(btn_save_as, "clicked", G_CALLBACK(on_save_other_clicked), ctx);
    g_signal_connect(btn_discard, "clicked", G_CALLBACK(on_discard_clicked), ctx);
+   if(ctx->syntax_rrs || ctx->syntax_cfg) {
+      ctx->action_status=gtk_label_new("");
+      gtk_label_set_xalign(GTK_LABEL(ctx->action_status),0);
+      gtk_label_set_ellipsize(GTK_LABEL(ctx->action_status),PANGO_ELLIPSIZE_END);
+      gtk_box_pack_start(GTK_BOX(vbox),ctx->action_status,FALSE,FALSE,2);
+   }
    rr_floating_panel_present(ctx->panel);
 }
 
