@@ -40,6 +40,17 @@ int main(int argc,char **argv) {
    tx.FirstCarrierMultiplier=static_cast<float>(
       (1500.-bandwidth*(1.-.5/tones)/2.)/500.);
    if(tx.Preset()<0)return 1;
+   MFSK_Receiver<double> check;
+   check.bContestia=true;
+   check.Tones=tones;
+   check.Bandwidth=bandwidth;
+   check.SampleRate=8000;
+   check.InputSampleRate=8000;
+   check.SyncMargin=8;check.SyncIntegLen=4;check.SyncThreshold=3.;
+   check.Reverse=0;
+   check.FirstCarrierMultiplier=tx.FirstCarrierMultiplier;
+   if(check.Preset()<0)return 1;
+   size_t direct_chars=0;
    srand(42);
    tx.Start();
    const char *text="CQ CQ TEST 599 DE TEST\r\n";
@@ -52,9 +63,19 @@ int main(int argc,char **argv) {
    while(tx.Running() && ++loops<200000) {
       int count=tx.Output(audio.data());
       if(count<0)return 1;
+      if(count>0) {
+         if(check.Process(audio.data(),static_cast<size_t>(count))<0)return 1;
+         uint8_t decoded=0;
+         while(check.GetChar(decoded)>0)direct_chars++;
+      }
       for(int i=0;i<count;i++)output_pcm(audio[i]);
    }
    if(tx.Running())return 1;
+   check.Flush();
+   uint8_t decoded=0;
+   while(check.GetChar(decoded)>0)direct_chars++;
+   fprintf(stderr,"Contestia direct-8000Hz-check chars=%zu SNR=%.3f offset=%.3f\n",
+           direct_chars,check.SignalToNoiseRatio(),check.FrequencyOffset());
    for(unsigned j=0;j<16000;j++)output_pcm(0.);
    return 0;
 }
