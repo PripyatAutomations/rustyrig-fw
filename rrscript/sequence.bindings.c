@@ -77,13 +77,23 @@ static int input_port(const char *s) {
    if(!strcmp(s,"kick"))return IN_KICK;
    return 0;
 }
+/* Timer expiry and playback completion are scheduled boundaries, not
+ * combinational links. Their event outputs may close a feedback loop without
+ * creating a same-tick evaluation cycle. */
+static bool delayed_event_edge(const seq_edge_t *edge) {
+   if(!edge || edge->out==OUT_LEVEL || edge->src->source)return false;
+   rr_seq_kind_t kind=edge->src->logic.config.kind;
+   return edge->src->playback || kind==RR_SEQ_ONESHOT ||
+      kind==RR_SEQ_WATCHDOG || kind==RR_SEQ_PULSE;
+}
 static bool path_to(rrscript_sequence_t *g,seq_node_t *src,
                     seq_node_t *target,unsigned depth) {
    if(src==target)return true;
    if(depth>=MAX_NODES)return false;
    for(guint i=0;i<g->edges->len;i++) {
       seq_edge_t *e=g_ptr_array_index(g->edges,i);
-      if(e->src==src && path_to(g,e->dst,target,depth+1))return true;
+      if(e->src==src && !delayed_event_edge(e) &&
+         path_to(g,e->dst,target,depth+1))return true;
    }
    return false;
 }
@@ -102,7 +112,7 @@ static gboolean sequence_tick(gpointer data) {
          bool ready=true;
          for(guint j=0;j<g->edges->len;j++) {
             seq_edge_t *e=g_ptr_array_index(g->edges,j);
-            if(e->dst!=candidate)continue;
+            if(e->dst!=candidate || delayed_event_edge(e))continue;
             for(guint k=0;k<g->nodes->len;k++)
                if(g_ptr_array_index(g->nodes,k)==e->src && !done[k])
                   ready=false;
