@@ -810,15 +810,6 @@ static double routing_node_y(const rr_ag_view_node_t *node) {
 
 #include "gtk.patchbay-flows.inc"
 static double graph_drag_limit_x=100000.,graph_drag_limit_y=100000.;
-/* Smooth auto-pan lives with the shared selection/drag code below. */
-static void routing_autopan_pointer(double x,double y,guint modifiers);
-static void routing_autopan_settings_ui(GtkWidget *parent);
-static gboolean routing_autopan_leave(GtkWidget *widget,GdkEventCrossing *event,gpointer unused);
-static void routing_drag_edge_pan(double cursor_x,double cursor_y) {
-   /* Keep the existing PCM drag hook, but defer movement to the timed
-    * controller. Sudden event-driven jumps were displacing dragged blocks. */
-   routing_autopan_pointer(cursor_x,cursor_y,0);
-}
 static void routing_graph_bounds(double *width,double *height);
 static void routing_graph_begin_group(void) {
    double width=0.,height=0.;
@@ -10154,7 +10145,8 @@ static gboolean routing_graph_motion(GtkWidget *widget, GdkEventMotion *event, g
    }
 
    if (graph_node_drag >= 0 && (guint) graph_node_drag < graph_snapshot->node_count) {
-      routing_drag_edge_pan(event->x,event->y);
+      /* Auto-pan is advanced by the same timed pointer controller that
+       * handles group drags; no second pan or modifier reset here. */
       (void)graph_pointer(event->x,event->y,&gx,&gy);
       const rr_ag_view_node_t *n = &graph_snapshot->nodes[graph_node_drag];
       routing_position_t *pos = routing_position(n->id);
@@ -11613,7 +11605,9 @@ void gtk_audio_graph_present(void) {
       gtk_widget_show_all(pop_box);
 
       gtk_widget_add_events(graph_canvas, GDK_BUTTON_PRESS_MASK |
-         GDK_BUTTON_RELEASE_MASK | GDK_POINTER_MOTION_MASK | GDK_SCROLL_MASK | GDK_SMOOTH_SCROLL_MASK | GDK_TOUCH_MASK);
+         GDK_BUTTON_RELEASE_MASK | GDK_POINTER_MOTION_MASK |
+         GDK_ENTER_NOTIFY_MASK | GDK_LEAVE_NOTIFY_MASK |
+         GDK_SCROLL_MASK | GDK_SMOOTH_SCROLL_MASK | GDK_TOUCH_MASK);
       GtkGesture *long_press = gtk_gesture_long_press_new(graph_canvas);
       gtk_gesture_single_set_touch_only(GTK_GESTURE_SINGLE(long_press), TRUE);
       g_signal_connect(long_press, "pressed", G_CALLBACK(routing_touch_long_pressed), NULL);
