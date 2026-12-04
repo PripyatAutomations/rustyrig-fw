@@ -77,6 +77,14 @@ int main(int argc, char **argv) {
 
    gtk_audio_routing_init();
    flush();
+   /* The stable worker is named "time", but the picker must expose both
+    * radio stations; CHU uses a different over-the-air time format. */
+   const rr_modem_descriptor_t *wwv=rr_modem_descriptor_find("time");
+   const routing_modem_preset_t *wwv_modes=routing_modem_preset("time");
+   assert(wwv && !strcmp(wwv->executable,"rrmodem-time"));
+   assert((wwv->capabilities&RR_MODEM_CAP_RX) &&
+          !(wwv->capabilities&RR_MODEM_CAP_TX_AUDIO));
+   assert(wwv_modes && !strcmp(wwv_modes->modes,"WWV|WWVH"));
    assert(routing_panel && routing_window && GTK_IS_WIDGET(routing_window));
    assert(!gtk_widget_get_visible(routing_window));
    assert(split_rx && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(split_rx)));
