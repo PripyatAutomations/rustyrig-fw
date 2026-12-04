@@ -1,54 +1,20 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Autoload: one stereo L/R listener-selection utility in the client graph.
-// The 64-input native PCM mixer runs in C, not the RustyScript VM.
-// Output L/R start MUTED and no speaker/TX cables are created by this script.
-// The first free high utility slot is remembered, never overwrite other blocks.
-
-void listener_ensure() {
-    char saved = setting.get("listener-routing.slot")
-    if (saved != null && string.regex(saved, "^[1-9][0-9]?$")) {
-        int previous = string.int(saved)
-        if (previous >= 1 && previous <= 16) {
-            char id = "proc.utility." + string.str(previous)
-            dict info = routing.utility.state(id)
-            if (info != null && info.kind == "E") { return }
-        }
-    }
-    int slot = 16
-    while (slot >= 1) {
-        char id = "proc.utility." + string.str(slot)
-        if (routing.utility.state(id) == null) {
-            routing.utility.create("listener", slot, 16000)
-            setting.set("listener-routing.slot", slot)
-            return
-        }
-        slot--
-    }
-    log.warn("Listener Routing: all 16 utility slots are already occupied")
-}
+// Client autoload: one stereo listener utility, no implicit cables/PTT.
+// Source selection, Auto-follow and left/right routing are handled in C.
+// The native helper reuses the saved listener or selects a free utility slot.
 
 event script.init {
-    listener_ensure()
+    routing.utility.listener()
 }
 
-// Opens the native GTK checkbox dropdown. In TUI, use
-// routing.utility.inputs(id), routing.utility.set(id,"checked","id:1"),
-// routing.utility.set(id,"solo","id"), or set(id,"auto",true).
+// /listener opens the checkboxes in GTK; the TUI can use
+// routing.utility.inputs(id) and routing.utility.set(id,"checked","rx-id:1").
 script("/listener", {
-    char saved = setting.get("listener-routing.slot")
-    if (saved != null) {
-        routing.utility.open("proc.utility." + saved)
-    }
+    routing.utility.open(routing.utility.listener())
 })
 script("/listener-auto", {
-    char saved = setting.get("listener-routing.slot")
-    if (saved != null) {
-        routing.utility.set("proc.utility." + saved, "auto", true)
-    }
+    routing.utility.set(routing.utility.listener(), "auto", true)
 })
 script("/listener-manual", {
-    char saved = setting.get("listener-routing.slot")
-    if (saved != null) {
-        routing.utility.set("proc.utility." + saved, "auto", false)
-    }
+    routing.utility.set(routing.utility.listener(), "auto", false)
 })
