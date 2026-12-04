@@ -16,15 +16,15 @@ with option `WWV` or `WWVH`, using the same audio source selector as
 other decoders. It has no TX, PTT or clock-setting functionality.
 The JSON event types are `time.marker` (nominal 5 ms second ticks) and
 `time.minute_marker` (nominal 800 ms start-of-minute tones). They
-include received stream positions, measured width, adjacent-tick spacing
+include stream-relative sample positions (not wall-clock timestamps), measured width, adjacent-tick spacing
 and a count of near-1-second consecutive markers. Script subscribers
 can listen to either name. This first detector checks
 audio tone bursts and consistency; **it does not yet decode
 the station's full time code, identify UTC minutes, reject interfering
 stations, estimate receive latency, or confirm absolute UTC**.
 All events explicitly set `verified_utc=false` and
-`clock_eligible=false`. Its approximate process-time anchor must not
-be used to discipline any system or application clock.
+`clock_eligible=false`. No wall-clock timestamp is fabricated: capture timestamps and a calibrated
+end-to-end latency are prerequisites for a trustworthy correction.
 
 The independently packaged FT8 worker now supports a *process-local*
 adjustable schedule offset, without changing host system time:
