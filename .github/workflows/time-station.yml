@@ -6,6 +6,8 @@ on:
       - 'modems/ft8/slot-time.h'
       - 'modems/tests/ft8_slot_time.c'
       - 'modems/tests/time_worker.py'
+      - 'modems/tests/wwv_pcm.py'
+      - 'modems/tests/wwv_bcd.c'
       - 'modems/Makefile'
       - '.github/workflows/time-station.yml'
   pull_request:
