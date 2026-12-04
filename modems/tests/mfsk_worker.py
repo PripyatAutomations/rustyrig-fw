@@ -141,6 +141,33 @@ for rate,reverse,offset,ppm,lead,drift in (
     assert any(abs(row["afc_hz"]-offset) < 9 for row in records), (
         "AFC",rate,mode,offset,[r.get("afc_hz") for r in records])
 
+# Long-running AFC must track a moving tone, not merely lock a constant
+# offset at startup. The tone moves >6 Hz during this independent stream.
+for reverse in (False,True):
+    drifting=waveform(seq,16000,reverse=reverse,noise=240,
+        offset_hz=22 if reverse else -27,drift_hz_s=0.39,
+        clock_ppm=1200 if reverse else -1200,lead_fraction=0.41,fade=True)
+    rows=decode(drifting,"MFSK16R" if reverse else "MFSK16",
+                16000,with_records=True)
+    got="".join(r["text"] for r in rows)
+    assert TEXT in got,("long AFC/clock",reverse,repr(got))
+    assert abs(rows[-1]["afc_hz"]-(22 if reverse else -27))>2.,(
+        "AFC should track drifting audio",reverse,rows[-1])
+
+# A receiver can be started before a transmission. The first startup
+# buffer is all silence and must not lock or produce fake text.
+quiet_prefix=b"\0"*(round(16000*0.9)*2)
+after_idle=quiet_prefix+waveform(seq,16000,noise=180,offset_hz=18)
+assert TEXT in decode(after_idle,"MFSK16",16000)
+
+# Disconnect/burst gaps must reset the interleaver and reacquire a later
+# message rather than retaining the preceding burst's FEC state.
+first=waveform(seq,16000,noise=180,offset_hz=-18)
+second=waveform(seq,16000,noise=180,offset_hz=26)
+between=b"\0"*(round(16000*1.2)*2)
+twice=decode(first+between+second,"MFSK16",16000)
+assert twice.count(TEXT)==2,("reacquisition",repr(twice))
+
 # Use the exact synthesized 16 kHz WAV installed by rustyrig-testdata.
 # This independently authored fixture must yield actual decoded TEXT.
 generator_file=pathlib.Path(__file__).resolve().parents[2] / "tools/generate-modem-testdata.py"
