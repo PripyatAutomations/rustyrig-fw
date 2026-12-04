@@ -310,7 +310,6 @@ static void kiwi_panel_show(void) {
    /* This panel is a fixed control palette. Never restore a tiny legacy
     * rectangle: follow all slider rows at their natural dimensions. */
    rr_floating_panel_set_resizable(kiwi_controls.panel,FALSE);
-   rr_floating_panel_set_content_sized(kiwi_controls.panel);
    gtk_widget_show_all(rr_floating_panel_widget(kiwi_controls.panel));
    rr_floating_panel_fit_content(kiwi_controls.panel);
    kiwi_panel_update_driver();
