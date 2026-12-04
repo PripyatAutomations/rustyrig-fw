@@ -353,7 +353,9 @@ void rrserver_hardware_watch_init(void) {
 #endif
    /* sdr.local has already enumerated at startup. Do not run it again. */
    usb_scan_due=0;
+#ifndef RRSERVER_NO_HOST_AUDIO
    audio_scan_due=g_get_monotonic_time();
+#endif
 }
 #ifdef __linux__
 /* The common RTL2832U/RTL2838 USB IDs, including non-Realtek rebrands.
