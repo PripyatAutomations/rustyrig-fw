@@ -151,6 +151,7 @@ static const char *worker_path(const char *engine) {
       !strcmp(engine, "wefax") ? "rrmodem-wefax" :
       !strcmp(engine, "aprs") ? "rrmodem-aprs" :
       !strcmp(engine, "multimon") ? "rrmodem-multimon" :
+      !strcmp(engine, "rtty") ? "rrmodem-rtty" :
       !strcmp(engine, "ft8") ? "rrmodem-ft8" : NULL;
    if(!exe)return NULL;
    static char candidate[256];
@@ -182,7 +183,7 @@ bool rr_local_modem_worker_available(const char *engine) {
    if(!engine || (strcmp(engine,"psk") && strcmp(engine,"olivia") &&
       strcmp(engine,"ft8") && strcmp(engine,"sstv") &&
       strcmp(engine,"wefax") && strcmp(engine,"aprs") &&
-      strcmp(engine,"multimon")))return false;
+      strcmp(engine,"multimon") && strcmp(engine,"rtty")))return false;
    if(!strcmp(engine,"multimon")) {
       gchar *upstream=g_find_program_in_path("multimon-ng");
       if(!upstream)return false;
@@ -299,7 +300,8 @@ static void callsign_notify(const rr_local_modem_decode_t *d,const char *body,
    if(d->line[0]=='{') {
       dict *raw=json2dict(d->line);
       if(raw) {
-         const char *keys[]={"audio_hz","dt","sync_score","snr"};
+         const char *keys[]={"audio_hz","dt","sync_score","snr",
+            "baud","shift_hz","mark_hz"};
          for(guint i=0;i<G_N_ELEMENTS(keys);i++) {
             val_type_t type=dict_get_type(raw,keys[i]);
             if(type==VAL_STR) {
@@ -384,7 +386,8 @@ static void publish_decode_event(const rr_local_modem_decode_t *d) {
    dict_add(fields,"engine",d->engine);
    const char *actual_mode=rr_modem_callsign_mode(d->engine,d->mode);
    dict *multimon=NULL;
-   if(!strcmp(d->engine,"multimon") && d->line[0]=='{') {
+   if((!strcmp(d->engine,"multimon") || !strcmp(d->engine,"rtty")) &&
+      d->line[0]=='{') {
       multimon=json2dict(d->line);
       if(multimon)actual_mode=dict_get(multimon,"mode",actual_mode);
    }
@@ -772,6 +775,21 @@ static bool multimon_mode_supported(const char *mode) {
    return false;
 }
 
+/* Individual Baudot presets are the whole command vocabulary: never
+ * interpolate an untrusted mode string into a worker command. */
+static bool rtty_mode_supported(const char *mode) {
+   static const char *const modes[]={
+      "45","45R","45-425","45-425R","45-850","45-850R",
+      "50","50R","50-425","50-425R","50-850","50-850R",
+      "75","75R","75-425","75-425R","75-850","75-850R",
+      "100","100R","100-425","100-425R","100-850","100-850R"
+   };
+   if(!mode)return false;
+   for(size_t i=0;i<G_N_ELEMENTS(modes);i++)
+      if(!strcmp(mode,modes[i]))return true;
+   return false;
+}
+
 static bool start_one(const rr_local_modem_request_t *req) {
    if (!memchr(req->source, 0, sizeof(req->source)) ||
       !memchr(req->engine, 0, sizeof(req->engine)) || !memchr(req->option, 0, sizeof(req->option)) || (req->source[0] && !source_present(req->source))) {
@@ -784,7 +802,7 @@ static bool start_one(const rr_local_modem_request_t *req) {
    if (strcmp(engine, "psk") && strcmp(engine, "olivia") &&
        strcmp(engine, "ft8") && strcmp(engine, "sstv") &&
        strcmp(engine, "wefax") && strcmp(engine, "aprs") &&
-        strcmp(engine, "multimon")) {
+        strcmp(engine, "multimon") && strcmp(engine, "rtty")) {
       g_strlcpy(last_status, "Unknown decoder engine", sizeof(last_status));
 
       return false;
@@ -877,6 +895,20 @@ static bool start_one(const rr_local_modem_request_t *req) {
       unsigned rate=audio_modem_capture_source_rate(req->source);
       if(!rate)rate=16000;
       g_snprintf(command,sizeof(command),"%s %s %u",exe,mode,rate);
+   } else if (!strcmp(engine,"rtty")) {
+      const char *mode=req->option[0]?req->option:"45";
+      unsigned mark=req->value?req->value:2125;
+      unsigned rate=audio_modem_capture_source_rate(req->source);
+      if(!rate)rate=16000;
+      if(!rtty_mode_supported(mode) || mark<300 || mark>5000 ||
+         mark+850>=rate/2-200) {
+         g_strlcpy(last_status,
+            "RTTY: choose 45/50/75/100, optional -425/-850 and R; mark 300..5000 Hz",
+            sizeof(last_status));
+         return false;
+      }
+      g_snprintf(command,sizeof(command),"%s %s %u %u",
+         exe,mode,mark,rate);
    } else if (!strcmp(engine,"wefax")) {
       unsigned ioc=strcmp(req->option,"288")==0?288:576;
       if(req->option[0] && strcmp(req->option,"288") &&
@@ -906,10 +938,11 @@ static bool start_one(const rr_local_modem_request_t *req) {
    d->active = true;
    g_strlcpy(d->source, req->source, sizeof(d->source));
    g_strlcpy(d->engine, engine, sizeof(d->engine));
-   g_strlcpy(d->option, !strcmp(engine,"multimon") && !req->option[0]?
-      "DTMF":req->option, sizeof(d->option));
-   d->value = req->value;
-   d->input_rate_hz=!strcmp(engine,"multimon") &&
+   g_strlcpy(d->option, !req->option[0] && !strcmp(engine,"multimon")?
+      "DTMF":!req->option[0] && !strcmp(engine,"rtty")?"45":req->option,
+      sizeof(d->option));
+   d->value = !strcmp(engine,"rtty") && !req->value?2125:req->value;
+   d->input_rate_hz=(!strcmp(engine,"multimon") || !strcmp(engine,"rtty")) &&
       audio_modem_capture_source_rate(req->source)?
       audio_modem_capture_source_rate(req->source):16000;
    d->text_len = 0;
@@ -1130,8 +1163,8 @@ static void request_received(const rr_event_message_t *message, void *unused) {
          decoder_t *d=&decoders[req->slot-1];
          unsigned rate=audio_modem_capture_source_rate(req->source);
          if(!rate)rate=16000;
-         if(d->active && !strcmp(d->engine,"multimon") &&
-            d->input_rate_hz!=rate) {
+         if(d->active && (!strcmp(d->engine,"multimon") ||
+            !strcmp(d->engine,"rtty")) && d->input_rate_hz!=rate) {
             /* Only an RX-only modem restarts on a true source clock change.
              * Other existing workers retain their established 16k ABI. */
             rr_local_modem_request_t restart={.action=RR_LOCAL_MODEM_START,
@@ -1350,12 +1383,13 @@ bool cmd_local_modem(int argc, char **argv) {
       const bool sstv = !strcmp(req.engine, "sstv");
       const bool wefax = !strcmp(req.engine,"wefax");
       const bool aprs = !strcmp(req.engine,"aprs");
-      g_strlcpy(req.option, argc >= 5 ? argv[4] : (psk ? "BPSK31" : (ft8 || sstv) ? "" : wefax ? "576" : aprs ? "1200" : "8"), sizeof(req.option));
-      req.value = argc >= 6 ? (unsigned)atoi(argv[5]) : (psk ? 1500u : (ft8 || sstv || aprs) ? 0u : wefax ? 120u : 500u);
+      const bool rtty=!strcmp(req.engine,"rtty");
+      g_strlcpy(req.option, argc >= 5 ? argv[4] : (psk ? "BPSK31" : (ft8 || sstv) ? "" : wefax ? "576" : aprs ? "1200" : rtty ? "45" : "8"), sizeof(req.option));
+      req.value = argc >= 6 ? (unsigned)atoi(argv[5]) : (psk ? 1500u : (ft8 || sstv || aprs) ? 0u : wefax ? 120u : rtty ? 2125u : 500u);
 
       return !start_one(&req);
    }
-   ui_print(NULL, "Usage: /modem [gui] | list | status | stop <slot> | start <psk|olivia|ft8|sstv|wefax|aprs> <stream> [mode|tones] [carrier|bandwidth] [slot]");
+   ui_print(NULL, "Usage: /modem [gui] | list | status | stop <slot> | start <psk|olivia|ft8|sstv|wefax|aprs|multimon|rtty> <stream> [mode|tones] [carrier|bandwidth] [slot]");
 
    return true;
 }
