@@ -9,6 +9,9 @@ void gtk_resources_shutdown(void);
 /* Read-only projection of the already received, verified resource inventory.
  * Does not issue an inventory request or touch the network. */
 typedef void (*GtkCatalogSdrVisit)(const char *profile,const char *name,
-   const char *serial,const char *model,const char *identity,void *user);
+   const char *serial,const char *model,const char *identity,
+   const char *site_name,void *user);
 void gtk_resources_foreach_sdr_device(GtkCatalogSdrVisit visit,void *user);
+/* Refresh missing/expired authenticated catalog inventory without opening Explorer. */
+void gtk_resources_ensure_sdr_inventory(void);
 #endif
