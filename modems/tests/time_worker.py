@@ -30,11 +30,15 @@ for frequency in (1000, 1200):
             stream.write(samples)
         stdout, stderr = proc.communicate(timeout=10)
         assert proc.returncode == 0, stderr.decode()
-        markers = [json.loads(line) for line in stdout.splitlines()]
-        assert len(markers) >= 2, (frequency, markers)
-        assert all(m["type"] == "time.marker" and not m["clock_eligible"]
-                   and not m["verified_utc"] for m in markers)
-        assert all(3 <= m["width_ms"] <= 30 for m in markers)
-        print(f"PASS: {frequency} Hz WWV/WWVH candidate markers ({len(markers)})")
+        events = [json.loads(line) for line in stdout.splitlines()]
+        ticks = [m for m in events if m["type"] == "time.marker"]
+        minutes = [m for m in events if m["type"] == "time.minute_marker"]
+        assert len(ticks) >= 2, (frequency, events)
+        assert len(minutes) == 1, (frequency, events)
+        assert all(not m["clock_eligible"] and not m["verified_utc"] for m in events)
+        assert all(3 <= m["width_ms"] <= 30 for m in ticks)
+        assert 720 <= minutes[0]["width_ms"] <= 880
+        assert any(m["consecutive_seconds"] >= 1 for m in ticks[1:])
+        print(f"PASS: {frequency} Hz ticks, consistency and minute marker")
     finally:
         pass
