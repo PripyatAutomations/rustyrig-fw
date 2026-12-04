@@ -93,10 +93,15 @@ coverage, available contact information, additional properties and observation
 times. Contact information is often absent from the directory; that is shown
 as **Not published**, without fetching a receiver's web page or `/status`.
 
-**Accessible only** hides directory-reported offline/flagged/missing entries,
-web-only or unknown API policies, and local unreachable/restricted reports.
-This means “no known obstacle”, not “tested reachable” or a guarantee that a
-channel is available. Disable it to inspect retained entries and their reasons.
+**Show unavailable** is unchecked by default. When unchecked, the
+Availability filter hides directory-reported offline/flagged/missing entries,
+web-only or unknown API policies, **API-limited** receivers (published external
+API channel count smaller than total capacity), and locally marked
+Unreachable/Restricted receivers. Check it to inspect all retained entries,
+including their reasons, in the GTK and TUI directories. Connected sessions
+are subject to this filter too; check Show unavailable to inspect a hidden
+session or disconnect it. The default filtered list means "no known
+obstacle", not "tested reachable" or a guarantee of an open channel.
 **Mark unreachable**, **Mark restricted**, and **Clear report** save local
 observations; they do not probe the receiver. Reports remain separate from the
 published offline flag and external API policy. Clearing a report cannot
