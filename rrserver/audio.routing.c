@@ -407,6 +407,24 @@ bool rrserver_audio_routing_sdr_edge(const char *slice,unsigned edge) {
    g_mutex_unlock(&route_lock);
    return enabled;
 }
+void rrserver_audio_routing_script_status(const char *rig_uuid,
+                                          const char *source,
+                                          bool *network,bool *playback) {
+   if(network)*network=false;
+   if(playback)*playback=false;
+   if(!rig_uuid || !source || !g_str_has_prefix(source,"rrs."))return;
+   g_mutex_lock(&route_lock);
+   for(unsigned i=0;route_doc && i<route_doc->modem_count;i++) {
+      const rr_audio_route_modem_t *m=&route_doc->modems[i];
+      if(!g_ascii_strcasecmp(m->rig_uuid,rig_uuid) &&
+         !strcmp(m->name,source) && !m->inherit_routing) {
+         if(network)*network=m->network;
+         if(playback)*playback=m->playback;
+         break;
+      }
+   }
+   g_mutex_unlock(&route_lock);
+}
 void rrserver_audio_routing_script_routes(const char *source,
                                           rrserver_script_pcm_route_visit_fn visit,
                                           void *user) {
