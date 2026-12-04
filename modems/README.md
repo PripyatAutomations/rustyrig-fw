@@ -360,6 +360,24 @@ FEC/Varicode synthetic audio at three sample clocks. TX is disabled.
 
 ## DominoEX keyboard receive decoder
 
+### THOR native RX (experimental)
+
+The **rrmodem-thor** standalone receiver supports THOR4/5/8/11/16/22,
+each with an `R` reverse option, via 16/44.1/48 kHz mono S16LE on FD4.
+It emits bounded `thor.decode` JSON on FD1. The IFK+ 18-tone step decoder
+feeds the K=7 rate-1/2 FEC, 4×10 deinterleaver, and MFSK primary Varicode.
+It has **no TX/FD5, PTT, or device-opening code**.
+
+```sh
+make -C modems test-thor
+/modem start thor recording.playback THOR16 1500
+```
+
+The independent THOR8/11/16 PCM synthetic tests pass. Other rate variants,
+weak-signal AFC, fldigi interoperability, live RF, secondary text and THOR
+image receive remain unverified/unimplemented. This is deliberately not
+advertised as a mature off-air decoder.
+
 The separate **rrmodem-domino** RX-only worker decodes 18-tone IFK+
 frequency-step modulation and DominoEX nibble Varicode characters.
 Select DOMINOEX5, DOMINOEX11, DOMINOEX16 or DOMINOEX22, with an optional
