@@ -1373,7 +1373,7 @@ static gboolean audio_modem_hq_link_edit(guint modem_index,
    gtk_widget_queue_draw(audio_canvas);
    if(audio_status) {
       gtk_label_set_text(GTK_LABEL(audio_status),
-         "APRS9600 HQ input cable staged; Apply Routing to activate.");
+         "Native-rate modem PCM cable staged; Apply Routing to activate.");
    }
    return TRUE;
 }
