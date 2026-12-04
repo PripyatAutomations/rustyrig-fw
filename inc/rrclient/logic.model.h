@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <glib.h>
 #include <rrclient/control.graph.h>
+#include <librustyaxe/patchbay.pages.h>
 #define MAX_UI_GATES RR_CONTROL_MAX_GATES
 #define MAX_UI_WIRES RR_CONTROL_MAX_WIRES
 typedef struct {
@@ -71,6 +72,15 @@ gboolean rr_logic_configure(const char *id,rr_gate_kind_t kind,unsigned inputs);
 gboolean rr_logic_output(const char *name,bool *valid,bool *high);
 void rr_logic_signal(const char *name,bool valid,bool high);
 void rr_logic_reset_sources(void);
+/* Stable page identity/metadata. A move that would leave a cross-page
+ * physical cable is rejected; use a paired trunk before moving it. */
+size_t rr_logic_page_count(void);
+gboolean rr_logic_page_at(size_t index,rr_page_info_t *out);
+gboolean rr_logic_page_add(const char *name,const char *description,uint32_t *id);
+gboolean rr_logic_page_update(uint32_t id,const char *name,const char *description);
+gboolean rr_logic_page_remove(uint32_t id);
+uint32_t rr_logic_page_of(const char *node);
+gboolean rr_logic_page_move(const char *node,uint32_t id);
 gchar *rr_logic_export(void);
 gboolean rr_logic_import(const char *serialized);
 #endif
