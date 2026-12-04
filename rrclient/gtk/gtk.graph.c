@@ -222,6 +222,48 @@ static void graph_typed_port_label(cairo_t *cr,const rr_gtk_graph_port_t *port,
    cairo_restore(cr);
 }
 
+/* RustyRig socket tabs: the actual connection point stays at the original
+ * coordinates, but the legible label belongs to the port, not the cable.
+ * Color is inherited from the existing signal classes. */
+static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
+                           double ox,double oy) {
+   if(!p || !p->name)return;
+   double r=.32,g=.76,b=.89;
+   if(p->disabled) {r=g=b=.43;}
+   else if(p->signal==RR_GTK_GRAPH_SIGNAL_NUMBER) {r=.29;g=.84;b=.46;}
+   else if(p->signal==RR_GTK_GRAPH_SIGNAL_IQ) {r=.80;g=.52;b=.98;}
+   else if(p->signal==RR_GTK_GRAPH_SIGNAL_BOOLEAN) {
+      r=.96;g=.20;b=.20;
+      if(!strcmp(p->name,"COS")) {r=1.;g=.87;b=.13;}
+   } else if(p->name[0]=='R' &&
+      p->signal==RR_GTK_GRAPH_SIGNAL_AUDIO) {r=.73;g=.48;b=1.;}
+   cairo_save(cr);
+   cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_BOLD);
+   cairo_set_font_size(cr,9.);
+   cairo_text_extents_t e;
+   cairo_text_extents(cr,p->name,&e);
+   double w=CLAMP(e.x_advance+16.,32.,94.),h=17.;
+   double x=ox+p->x+(p->output?-w+3.:-3.),y=oy+p->y-h/2.;
+   cairo_new_path(cr);
+   cairo_rectangle(cr,x,y,w,h);
+   cairo_set_source_rgba(cr,r,g,b,p->disabled?.10:.23);
+   cairo_fill_preserve(cr);
+   cairo_set_source_rgba(cr,r,g,b,p->disabled?.38:.85);
+   cairo_set_line_width(cr,1.);
+   cairo_stroke(cr);
+   cairo_set_source_rgba(cr,.96,.98,1.,p->disabled?.48:.95);
+   cairo_move_to(cr,x+(w-e.x_advance)/2.-e.x_bearing,
+                 y+(h-e.height)/2.-e.y_bearing);
+   cairo_show_text(cr,p->name);
+   /* Tiny outward/input notch makes direction visible without giant arrows. */
+   cairo_set_source_rgb(cr,r,g,b);
+   cairo_move_to(cr,ox+p->x+(p->output?4.:-4.),oy+p->y);
+   cairo_line_to(cr,ox+p->x+(p->output?-2.:2.),oy+p->y-3.);
+   cairo_line_to(cr,ox+p->x+(p->output?-2.:2.),oy+p->y+3.);
+   cairo_close_path(cr);cairo_fill(cr);
+   cairo_restore(cr);
+}
+
 /* A filled circle sends audio; a hollow, heavy ring receives it. Keep this shared between the horizontal Routing and vertical editor. */
 static void pin(cairo_t *cr, double x, double y, gboolean bypass, gboolean input) {
    if (bypass) {
@@ -372,29 +414,7 @@ void rr_gtk_graph_draw_vertical(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             if (port->x < 0 || port->x > RR_GTK_GRAPH_NODE_W ||
                 port->y < 0 || port->y > RR_GTK_GRAPH_NODE_H)
                continue;
-            if(port->disabled) {
-               cairo_save(cr);
-               cairo_set_source_rgb(cr,.43,.45,.48);
-               pin(cr,n->x+port->x,n->y+port->y,FALSE,!port->output);
-               cairo_restore(cr);
-            } else if(port->signal==RR_GTK_GRAPH_SIGNAL_AUDIO && (port->name && port->name[0]=='R')) {
-               cairo_save(cr);
-               cairo_set_source_rgb(cr,.73,.48,1.);
-               pin(cr,n->x+port->x,n->y+port->y,FALSE,!port->output);
-               cairo_restore(cr);
-            } else if(port->signal==RR_GTK_GRAPH_SIGNAL_BOOLEAN &&
-                      !g_strcmp0(port->name,"COS")) {
-               /* Carrier detection is yellow, distinct from a red PTT or
-                * other boolean control, in either graph orientation. */
-               cairo_save(cr);
-               cairo_set_source_rgb(cr,1.,.87,.13);
-               pin(cr,n->x+port->x,n->y+port->y,FALSE,!port->output);
-               cairo_restore(cr);
-            } else {
-               rr_gtk_graph_typed_port_draw(cr,n->x+port->x,n->y+port->y,
-                                            port->signal,port->output);
-            }
-             graph_typed_port_label(cr,port,n->x,n->y);
+            graph_port_tab(cr,port,n->x,n->y);
          }
          continue;
       }
