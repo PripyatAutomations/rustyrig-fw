@@ -49,6 +49,16 @@ static GtkWidget *volume_popover, *volume_grid;
 /* Embedded tool page: deliberately omitted from the visible main tab strip. */
 static GtkWidget *graph_page;
 static GtkWidget *graph_canvas;
+static gboolean routing_rackbay_view;
+static void routing_rackbay_changed(GtkToggleButton *button,gpointer unused) {
+   (void)unused;
+   routing_rackbay_view=gtk_toggle_button_get_active(button);
+   rr_gtk_graph_set_rackbay_style(routing_rackbay_view);
+   rrclient_database_setting_set("audio.graph.rackbay-view",
+      routing_rackbay_view?"1":"0");
+   if(graph_canvas)gtk_widget_queue_draw(graph_canvas);
+}
+
 static GtkWidget *audio_tabs, *pipeline_editor_widget;
 static char *graph_focus_id;
 static GtkWidget *graph_profiles;
@@ -11465,6 +11475,18 @@ void gtk_audio_graph_present(void) {
          "Align blocks to 20px grid; hold Shift to move freely");
       g_signal_connect(snap_item,"toggled",G_CALLBACK(routing_snap_checkbox_toggled),NULL);
       gtk_box_pack_start(GTK_BOX(settings_box),snap_item,FALSE,FALSE,0);
+      /* Rackbay is a view, not a separate audio/control graph. */
+      char *rack_saved=rrclient_database_setting_get("audio.graph.rackbay-view");
+      routing_rackbay_view=rack_saved && !strcmp(rack_saved,"1");
+      g_free(rack_saved);
+      rr_gtk_graph_set_rackbay_style(routing_rackbay_view);
+      GtkWidget *rack_toggle=gtk_check_button_new_with_label("Rackbay faceplates");
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(rack_toggle),
+         routing_rackbay_view);
+      gtk_widget_set_tooltip_text(rack_toggle,
+         "Eurorack-inspired view; same live blocks, wires and pin permissions");
+      g_signal_connect(rack_toggle,"toggled",G_CALLBACK(routing_rackbay_changed),NULL);
+      gtk_box_pack_start(GTK_BOX(settings_box),rack_toggle,FALSE,FALSE,0);
       routing_autopan_settings_ui(settings_box);
       GtkWidget *autoplumb=gtk_check_button_new_with_label("Auto-plumb");
       gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(autoplumb),routing_auto_plumb());
