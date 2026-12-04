@@ -2822,6 +2822,31 @@ static void directory_drag_data_get(GtkWidget *widget,GdkDragContext *context,
          "application/x-rustyrig-sdr-url"),8,(const guchar *)url,
          (gint)strlen(url));
 }
+/* Accept drops on the Favorites root, custom folders, and receivers
+ * inside those folders. Resolve through the view model (sort/filter safe). */
+static gboolean directory_drop_destination(GtkTreeModel *model,GtkTreeIter *row,
+   gboolean *favorite,gboolean *connect,char **group) {
+   *favorite=FALSE;*connect=FALSE;
+   if(group)*group=NULL;
+   GtkTreeIter iter=*row;
+   guint index=G_MAXUINT;
+   gtk_tree_model_get(model,&iter,COL_INDEX,&index,-1);
+   if(index!=G_MAXUINT) {
+      GtkTreeIter parent;
+      if(!gtk_tree_model_iter_parent(model,&parent,&iter))return FALSE;
+      iter=parent;
+   }
+   char *kind=NULL;
+   gtk_tree_model_get(model,&iter,COL_INDEX,&index,COL_GROUP,&kind,-1);
+   if(index==G_MAXUINT) {
+      *favorite=!g_strcmp0(kind,"1")||!g_strcmp0(kind,"1.5");
+      *connect=!g_strcmp0(kind,"0");
+      if(group && *favorite && !g_strcmp0(kind,"1.5"))
+         gtk_tree_model_get(model,&iter,COL_LOCATION,group,-1);
+   }
+   g_free(kind);
+   return *favorite||*connect;
+}
 static gboolean directory_drag_motion(GtkWidget *widget,GdkDragContext *context,
    gint x,gint y,guint time,gpointer unused) {
    (void)unused;
@@ -2831,12 +2856,8 @@ static gboolean directory_drag_motion(GtkWidget *widget,GdkDragContext *context,
       GtkTreeIter iter;
       GtkTreeModel *model=gtk_tree_view_get_model(GTK_TREE_VIEW(widget));
       if(gtk_tree_model_get_iter(model,&iter,path)) {
-         guint index=0;
-         char *kind=NULL;
-         gtk_tree_model_get(model,&iter,COL_INDEX,&index,COL_GROUP,&kind,-1);
-         accepted=index==G_MAXUINT &&
-            (!g_strcmp0(kind,"0") || !g_strcmp0(kind,"1"));
-         g_free(kind);
+         gboolean favorite=FALSE,connect=FALSE;
+         accepted=directory_drop_destination(model,&iter,&favorite,&connect,NULL);
       }
       gtk_tree_path_free(path);
    }
@@ -2881,24 +2902,18 @@ static void directory_drag_received(GtkWidget *widget,GdkDragContext *context,
    GtkTreePath *dest=NULL;
    const guchar *bytes=gtk_selection_data_get_data(data);
    gint len=gtk_selection_data_get_length(data);
-   if(!bytes || len<=0 || len>1023 || memchr(bytes,0,(size_t)len))
+   if(!bytes || len<=0 || len>2048 || memchr(bytes,0,(size_t)len))
       goto finished;
    if(!gtk_tree_view_get_path_at_pos(GTK_TREE_VIEW(widget),x,y,&dest,
         NULL,NULL,NULL))goto finished;
    GtkTreeModel *model=gtk_tree_view_get_model(GTK_TREE_VIEW(widget));
    GtkTreeIter target;
    if(!gtk_tree_model_get_iter(model,&target,dest))goto finished;
-   guint index=0;
-   char *kind=NULL;
-   gtk_tree_model_get(model,&target,COL_INDEX,&index,COL_GROUP,&kind,-1);
-   gboolean favorite=index==G_MAXUINT &&
-      (!g_strcmp0(kind,"1")||!g_strcmp0(kind,"1.5"));
-   gboolean connect=index==G_MAXUINT && !g_strcmp0(kind,"0");
+   gboolean favorite=FALSE,connect=FALSE;
    char *group=NULL;
-   if(favorite && !g_strcmp0(kind,"1.5"))
-      gtk_tree_model_get(model,&target,COL_LOCATION,&group,-1);
-   g_free(kind);
-   if(!favorite && !connect) {g_free(group);goto finished;}
+   if(!directory_drop_destination(model,&target,&favorite,&connect,&group)) {
+      g_free(group);goto finished;
+   }
    char *url=g_strndup((const char *)bytes,(gsize)len);
    if(connect && g_str_has_prefix(url,"cluster:\t")) {
       char **parts=g_strsplit(url+9,"\t",2);
