@@ -37,13 +37,14 @@ See also [modem workers](../modems/README.md), [DSP worker contract](dsp-workers
 | `rrmodem-throb` | yes (six synthetic modes + reverse + burst-reacquire tests) | **no** | Optional GPLv3 worker; Throb1/2/4 and ThrobX1/2/4, native 16/44.1/48k FD4, bounded quality metric; AFC/live RF not verified |
 | `rrmodem-ifkp` | yes (experimental synthetic RX) | **no** | Optional GPLv3 33-tone IFKP 0.5/1/2 text decoder, native 16/44.1/48k FD4; AFC, picture RX and independent real-air interoperability remain |
 | `rrmodem-fsq` | yes (experimental synthetic RX) | **no** | Optional GPLv3 33-tone FSQ 1.5/2/3/4.5/6 text RX, native 16/44.1/48k FD4; directed-message framing and real-air verification outstanding |
+| `rrmodem-pi4` | yes (known OZ7IGY reference + synthetic full-minute sequence) | **no** | Separately GPLv3-packaged 146-symbol / 6 baud PI4 4-FSK **known-beacon matched detector**, native 16/44.1/48k FD4; not yet an arbitrary-call decoder or live-air verified |
 | `rrmodem-rsid` | yes (primary+extended synthetic identifier tests) | **no** | Optional GPLv3 202-label Reed–Solomon identifier detector: reports signaled mode ahead of a transmission, does not actually decode identified payload; AFC, wideband detection and real-RF pending |
 | `rrmodem-cw` | yes (15/20/30 WPM synthetic Morse) | **no** | Original GPLv2 CW/MCW 5–60 WPM fixed timing, native 16/44.1/48k FD4; off-air adaptive speed/AFC future |
 | `rrmodem-hell` | yes (synthetic OOK image tests) | **no** | Original 122.5 baud FeldHell receive-only worker, 16/44.1/48k FD4, bounded progressive 14-row image columns, GTK raster + server subscriptions; live RF, AFC and horizontal timing validation pending |
 | `rrmodem-rtty` | yes (synthetic ITA2 tests) | **no** | Native 45.45/50/75/100 baud, 170/425/850 Hz shift, reverse, tunable mark, 16/44.1/48k FD4; CI waveform/figure/capture tests; live RF and AFC remain |
 | `rrmodem-multimon` | yes (synthetic DTMF verified) | **never** | External multimon-ng, bounded JSON records, FIR conversion 16/44.1/48k→22050, selectable demods, mock and real-backend DTMF CI tests at all three rates; live RF testing pending |
 
-Client core supports eight local decoder slots and currently registers twenty RX engine names. Remote subscribed events and `modem.decode` already exist; map markers are keyed by band and mode. `ttyMODEM` is a virtual serial/application interface, **not an audio pin**. The existing worker ABI uses fd0 application input, fd1 decoded output, fd2 diagnostics, fd3 control, fd4 RX PCM, fd5 TX PCM. Do not confuse an existing descriptor with a fully implemented server-side PTT lease (see dsp-workers.md).
+Client core supports eight local decoder slots and currently registers twenty-one RX engine names. Remote subscribed events and `modem.decode` already exist; map markers are keyed by band and mode. `ttyMODEM` is a virtual serial/application interface, **not an audio pin**. The existing worker ABI uses fd0 application input, fd1 decoded output, fd2 diagnostics, fd3 control, fd4 RX PCM, fd5 TX PCM. Do not confuse an existing descriptor with a fully implemented server-side PTT lease (see dsp-workers.md).
 
 The client now uses a common, compile-time-safe inventory in
 `inc/rrclient/modem.capabilities.h` for worker executable lookup, TUI
@@ -263,3 +264,27 @@ on an independently authored minimal test font only.
 - DSD-family digital voice projects require protocol/vocoder/license checks before selection.
 
 This plan is intentionally technology-focused; it is **not** a claim of completed implementations or of RF qualification.
+
+## OZ7IGY VHF/UHF/SHF beacon reception
+
+`config/radio.channels.json` supplies twelve dedicated **OZ7IGY** USB
+receive-only memories at the station's official current nominal carriers:
+28.271, 40.071, 50.471, 70.071, 144.471, 432.471, 1296.930,
+2400.930, 3400.930, 5760.930, 10368.930 and 24048.930 MHz.
+The stored VFO dial is 800 Hz **below** each RF carrier, keeping the
+PI4 burst centered near 800 Hz audio. Notes preserve the exact nominal
+frequency, grid `JO55WM54`, CW/PI4 details and source. All entries
+have `tx_power=0`; tune actions never engage PTT. Existing users get
+only missing OZ7IGY records added to the channel library, without
+overwriting operator-edited entries.
+
+Run the GPLv3 `rrmodem-pi4 OZ7IGY 800 16000` receive worker to
+recognize the 146-symbol PI4 identifier, then the GPLv2
+`rrmodem-cw 12 800 16000 250` or `400` for the FSK Morse callsign
+and locator. A full 60-second synthetic receive reference resides
+exclusively in optional `rustyrig-testdata`, including carrier.
+PI4 currently matches a **known expected call**, not arbitrary PI4
+messages, and neither worker has TX authority.
+
+See <https://www.oz7igy.dk/> for the station and
+<https://rudius.net/oz2m/ngnb/pi4.htm> for the published PI4 specification.
