@@ -47,6 +47,7 @@ typedef struct {
    char engine[16];             /* psk / olivia / ft8 / rtty / etc. */
    char option[24];             /* BPSK31 or Olivia tones */
    unsigned value;              /* carrier Hz or Olivia bandwidth */
+   int time_offset_ms;          /* SET_TIME_OFFSET: signed local FT8 slot correction */
    bool tx_enabled;             /* Opt-in TX routing; does not authorize PTT */
    char text[256];              /* SEND_TEXT / STREAM_DATA: bounded UTF-8 payload */
 } rr_local_modem_request_t;
