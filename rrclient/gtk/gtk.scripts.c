@@ -580,9 +580,9 @@ static void debug_open_source(GtkWidget *widget,gpointer user) {
    gtk_tree_model_get(model,&iter,DBG_PATH,&path,DBG_LOCATION,&position,-1);
    unsigned line=0,column=0;
    if(position)sscanf(position,"%u:%u",&line,&column);
-   if(path && g_str_has_suffix(path,".rrs") &&
+   if(path && (g_str_has_suffix(path,".rrs") || g_str_has_suffix(path,".cfg")) &&
       g_file_test(path,G_FILE_TEST_IS_REGULAR))
-      gui_file_editor_open_at(path,line,column);
+      gui_file_editor_highlight_diagnostic(path,line,column);
    g_free(position);g_free(path);
 }
 static void debug_row_activated(GtkTreeView *view,GtkTreePath *path,
