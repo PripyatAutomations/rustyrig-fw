@@ -4,7 +4,7 @@
  * RF interoperability and AFC not yet verified.
  */
 #define _POSIX_C_SOURCE 200809L
-#include "mfsk16-protocol.h"
+#include "../mfsk/mfsk16-protocol.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <math.h>
