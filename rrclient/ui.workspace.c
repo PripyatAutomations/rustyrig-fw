@@ -2594,7 +2594,8 @@ static void decoder_message(const rr_local_modem_decode_t *r) {
    if(r->line[0]=='{' &&
       (!strcmp(r->engine,"rtty") || !strcmp(r->engine,"multimon") ||
        !strcmp(r->engine,"mfsk") || !strcmp(r->engine,"navtex") ||
-       !strcmp(r->engine,"contestia") || !strcmp(r->engine,"domino"))) {
+       !strcmp(r->engine,"amtor") || !strcmp(r->engine,"contestia") ||
+       !strcmp(r->engine,"domino"))) {
       record=json2dict(r->line);
       if(record)visible=dict_get(record,"text",r->line);
    }
