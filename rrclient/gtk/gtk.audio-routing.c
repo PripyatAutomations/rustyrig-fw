@@ -118,6 +118,81 @@ static double graph_scale = 1.0, graph_offset_x, graph_offset_y;
 static double graph_pan_x, graph_pan_y;
 
 static void graph_canvas_update_size(void);
+static GtkWidget *routing_logic_pages_combo;
+static gboolean routing_logic_pages_filling;
+static void routing_logic_page_fill(uint32_t select_id) {
+   if(!GTK_IS_COMBO_BOX_TEXT(routing_logic_pages_combo))return;
+   routing_logic_pages_filling=TRUE;
+   gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(routing_logic_pages_combo));
+   gint selection=0;
+   for(size_t i=0;i<rr_logic_page_count();i++) {
+      rr_page_info_t page;
+      if(!rr_logic_page_at(i,&page))continue;
+      char *name=page.name[0]?
+         g_strdup_printf("Page %u: %s",page.id,page.name):
+         g_strdup_printf("Page %u",page.id);
+      char *label=page.description[0]?
+         g_strdup_printf("%s — %.60s",name,page.description):g_strdup(name);
+      gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(routing_logic_pages_combo),label);
+      if(page.id==select_id)selection=(gint)i;
+      g_free(name);g_free(label);
+   }
+   gtk_combo_box_set_active(GTK_COMBO_BOX(routing_logic_pages_combo),selection);
+   routing_logic_pages_filling=FALSE;
+}
+static void routing_logic_page_changed(GtkComboBox *combo,gpointer unused) {
+   (void)unused;
+   if(routing_logic_pages_filling)return;
+   gint selected=gtk_combo_box_get_active(combo);
+   rr_page_info_t page;
+   if(selected<0 || !rr_logic_page_at((size_t)selected,&page))return;
+   rr_logic_canvas_set_page(page.id);
+   char number[24];g_snprintf(number,sizeof(number),"%u",page.id);
+   rrclient_database_setting_set("audio.graph.logic.active-page",number);
+   if(graph_canvas)graph_canvas_update_size();
+}
+static void routing_logic_page_edit(GtkButton *button,gpointer user) {
+   gboolean create=GPOINTER_TO_INT(user)!=0;
+   gint index=routing_logic_pages_combo?
+      gtk_combo_box_get_active(GTK_COMBO_BOX(routing_logic_pages_combo)):-1;
+   rr_page_info_t page={.id=1};
+   if(!create && (index<0 || !rr_logic_page_at(index,&page)))return;
+   GtkWidget *top=gtk_widget_get_toplevel(GTK_WIDGET(button));
+   GtkWidget *dialog=gtk_dialog_new_with_buttons(create?"New Logic Page":"Edit Logic Page",
+      GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Cancel",GTK_RESPONSE_CANCEL,"_Save",GTK_RESPONSE_ACCEPT,NULL);
+   GtkWidget *body=gtk_box_new(GTK_ORIENTATION_VERTICAL,6);
+   gtk_container_set_border_width(GTK_CONTAINER(body),12);
+   GtkWidget *name=gtk_entry_new(),*description=gtk_entry_new();
+   gtk_entry_set_max_length(GTK_ENTRY(name),RR_PAGES_NAME_MAX-1);
+   gtk_entry_set_max_length(GTK_ENTRY(description),RR_PAGES_DESC_MAX-1);
+   gtk_entry_set_text(GTK_ENTRY(name),page.name);
+   gtk_entry_set_text(GTK_ENTRY(description),page.description);
+   gtk_entry_set_placeholder_text(GTK_ENTRY(name),"Optional page name");
+   gtk_entry_set_placeholder_text(GTK_ENTRY(description),"What does this page do?");
+   gtk_box_pack_start(GTK_BOX(body),gtk_label_new("Name"),FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(body),name,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(body),gtk_label_new("Description"),FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(body),description,FALSE,FALSE,0);
+   gtk_widget_set_size_request(body,420,-1);
+   gtk_container_add(GTK_CONTAINER(gtk_dialog_get_content_area(GTK_DIALOG(dialog))),body);
+   gtk_widget_show_all(dialog);
+   if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
+      uint32_t id=page.id;
+      gboolean ok=create?
+         rr_logic_page_add(gtk_entry_get_text(GTK_ENTRY(name)),
+            gtk_entry_get_text(GTK_ENTRY(description)),&id):
+         rr_logic_page_update(id,gtk_entry_get_text(GTK_ENTRY(name)),
+            gtk_entry_get_text(GTK_ENTRY(description)));
+      if(ok) {
+         routing_logic_page_fill(id);
+         rr_logic_canvas_set_page(id);
+         graph_canvas_update_size();
+      }
+   }
+   gtk_widget_destroy(dialog);
+}
 static void routing_snap_checkbox_toggled(GtkToggleButton *button,gpointer unused);
 static void routing_visibility_checkbox_toggled(GtkToggleButton *toggle,gpointer kind);
 /* Reusable annotation layer: viewport transformations stay with the host. */
@@ -11120,6 +11195,22 @@ void gtk_audio_graph_present(void) {
       g_signal_connect(refresh_button,"clicked",
          G_CALLBACK(routing_refresh_clicked),NULL);
       gtk_flow_box_insert(GTK_FLOW_BOX(tools),refresh_button,-1);
+      /* Page selector currently partitions logic/annotation blocks. The PCM
+       * graph will use the same core page metadata after backend integration. */
+      routing_logic_pages_combo=gtk_combo_box_text_new();
+      gtk_widget_set_tooltip_text(routing_logic_pages_combo,
+         "Logic graph page (names and descriptions are editable)");
+      routing_logic_page_fill(rr_logic_canvas_get_page());
+      g_signal_connect(routing_logic_pages_combo,"changed",
+         G_CALLBACK(routing_logic_page_changed),NULL);
+      gtk_flow_box_insert(GTK_FLOW_BOX(tools),routing_logic_pages_combo,-1);
+      GtkWidget *new_page=gtk_button_new_with_label("+ Page");
+      g_signal_connect(new_page,"clicked",G_CALLBACK(routing_logic_page_edit),
+         GINT_TO_POINTER(1));
+      gtk_flow_box_insert(GTK_FLOW_BOX(tools),new_page,-1);
+      GtkWidget *edit_page=gtk_button_new_with_label("Edit Page");
+      g_signal_connect(edit_page,"clicked",G_CALLBACK(routing_logic_page_edit),NULL);
+      gtk_flow_box_insert(GTK_FLOW_BOX(tools),edit_page,-1);
       /* The actions stay at the front of the same wrapping toolbar.
        * Annotation buttons follow with icon AND caption; hiding drawing
        * tools never hides Add/Refresh/Settings/Auto. */
