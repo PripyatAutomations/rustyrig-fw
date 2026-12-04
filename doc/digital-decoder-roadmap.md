@@ -1,6 +1,6 @@
 # Digital-mode decoder expansion and patchbay integration
 
-Status: initial multimon-ng RX adapter implemented (2026-12-03); remaining families are backlog. This is **not** a claim of live RF verification.
+Status: multimon-ng and native RTTY/Baudot RX implemented (2026-12-03); remaining families are backlog. This is **not** a claim of live RF verification.
 
 See also [modem workers](../modems/README.md), [DSP worker contract](dsp-workers.md), [modem event protocol](modem-events.md), [recording playback](client-recordings.md), and [offline map](offline-map.md).
 
@@ -26,9 +26,10 @@ See also [modem workers](../modems/README.md), [DSP worker contract](dsp-workers
 | `rrmodem-aprs` | yes | no | Dire Wolf 300/1200; server native-HQ 9600, client 9600 missing native-rate source; KISS/AX.25 path already exists |
 | `rrmodem-wefax` | yes | no | 96-pixel bounded line packets, shared image viewer; improve APT phasing/skew and live testing |
 | `rrmodem-sstv` | experimental | no | Martin M1 VIS, progressive 64-row prefix decoding, shared viewer; live RF and redistribution license need verification |
+| `rrmodem-rtty` | yes (synthetic ITA2 tests) | **no** | Native 45.45/50/75/100 baud, 170/425/850 Hz shift, reverse, tunable mark, 16/44.1/48k FD4; CI waveform/figure/capture tests; live RF and AFC remain |
 | `rrmodem-multimon` | yes (synthetic DTMF verified) | **never** | External multimon-ng, bounded JSON records, FIR conversion 16/44.1/48k→22050, selectable demods, mock and real-backend DTMF CI tests at all three rates; live RF testing pending |
 
-Client core supports eight local decoder slots and currently explicitly enumerates seven engine names. Remote subscribed events and `modem.decode` already exist; map markers are keyed by band and mode. `ttyMODEM` is a virtual serial/application interface, **not an audio pin**. The existing worker ABI uses fd0 application input, fd1 decoded output, fd2 diagnostics, fd3 control, fd4 RX PCM, fd5 TX PCM. Do not confuse an existing descriptor with a fully implemented server-side PTT lease (see dsp-workers.md).
+Client core supports eight local decoder slots and currently explicitly enumerates eight engine names. Remote subscribed events and `modem.decode` already exist; map markers are keyed by band and mode. `ttyMODEM` is a virtual serial/application interface, **not an audio pin**. The existing worker ABI uses fd0 application input, fd1 decoded output, fd2 diagnostics, fd3 control, fd4 RX PCM, fd5 TX PCM. Do not confuse an existing descriptor with a fully implemented server-side PTT lease (see dsp-workers.md).
 
 Known integration constraints: `rrclient/local.modem.c` uses a hard-coded engine-to-executable lookup; server exports similarly classify worker processes by command name, and UI engine choices are enumerated. Add an extensible mode/worker descriptor registry rather than another long chain of string comparisons. Existing `rrmodem-aprs` already embeds an external-process adapter pattern worth reusing.
 
@@ -38,7 +39,7 @@ Known integration constraints: `rrclient/local.modem.c` uses a hard-coded engine
 |---|---|---|---|---|
 | P0 | Signaling | DTMF, EAS/SAME, ZVEI, CCIR/EEA/EIA, POCSAG, FLEX, GSC, CLIPFSK, FMSFSK, UFSK1200 | multimon-ng | Demodulated PCM / RX |
 | P0 | Packet | FX.25, IL2P, advanced AX.25 framing, KISS tools | extend existing Dire Wolf wrapper | PCM or native-rate HQ / RX first |
-| P1 | HF keyboard | CW, RTTY, PSK extensions, Olivia presets, Contestia, MFSK, DominoEX, THOR, MT63, Hell, Throb | fldigi DSP or independent worker APIs; check licensing | Narrow audio / open TX eventually |
+| P1 | HF keyboard | CW (multimon available), PSK extensions, Olivia presets, Contestia, MFSK, DominoEX, THOR, MT63, Hell, Throb; **RTTY ITA2 RX implemented separately** | fldigi DSP or independent worker APIs; check licensing | Narrow audio / open TX eventually |
 | P1 | Timed weak signal | FT4, WSPR, FST4/FST4W, JT65/JT9/JT4, Q65, MSK144 | WSJT-X / ft8_lib where possible | Timestamped audio / RX first |
 | P2 | Digital voice | FreeDV, M17, DMR, P25, D-STAR, YSF, NXDN, dPMR, TETRA | codec2/FreeDV, DSD-family | PCM or IQ/discriminator; RX first |
 | P2 | Aviation / maritime | AIS, ADS-B, UAT, ACARS, VDL2, HFDL, NAVTEX/SITOR-B | AIS-catcher, readsb, dumpvdl2, xng | often wideband IQ / RX |
@@ -118,8 +119,34 @@ future shared tee after native capture would improve hardware efficiency.
 - [x] P0: expose DTMF, EAS, POCSAG and FLEX along with selected additional upstream modes; add a mock PCM/JSON test and a generated DTMF recording fixture. GitHub Actions installs real multimon-ng and verifies DTMF decoding at all three input rates. Off-air RF performance remains unverified.
 - [ ] P0: graph UX: local patchbay/manager offers multimon choices and existing modem RX source routing; verify server editor add/persistence, grouped worker sharing and automatic plumbing.
 - [ ] P1: selectively add other supported multimon demods and protocol-specific event parsers.
+- [x] P1: implement native, open RTTY/Baudot RX with 45.45/50/75/100 baud, 170/425/850 shift, reverse, high-rate soundcard PCM, independent synthesized noise/offset/FIGS tests and a rustyrig-testdata WAV.
 - [ ] P1: improve existing worker validation, extend packet/weak-signal decoders with no duplicate managers.
 - [ ] P2: IQ/discriminator-source capability discovery and digital voice / aviation blocks.
+
+### RTTY/Baudot implementation and limits
+
+The new `modems/rtty/rrmodem-rtty.c` is a native C receive-only worker.
+An asynchronous ITA2 state machine finds SPACE start bits, samples
+five LSB-first Baudot bits and validates the MARK stop interval. Two
+coherent AFSK filters select mark and space from the actual source clock.
+The preset also accepts reversed polarity; FIGS/LTRS shift codes are
+decoded in the receiver, not post-processed as invented ASCII.
+
+The worker uses the same FD4/FD1 contract as existing modems, without
+fd5/TX or any PTT lease. The client patchbay has individual RTTY baud /
+shift / reverse choices, the modem supervisor attaches the correct
+16/44.1/48 kHz clock and emits `modem.decode`; the server can advertise
+the worker and route real physical HQ PCM to its explicitly connected
+input. An independently generated `rtty-45-baudot-cq.wav` comes from
+the `rustyrig-testdata` recording generator. The RTTY workflow checks
+carrier offset, noisy PCM, rate changes, ITA2 letters/figures, unsupported
+arguments and silence.
+
+**Still outstanding:** over-the-air validation, automatic tuning/
+frequency-error tracking, true single-device capture fanout to avoid
+double opens, parity/ASCII variants, SITOR-B/NAVTEX, shared multi-decoder
+worker inventory/registry, and a full application integration build on
+the supported Linux distributions. No RTTY TX capability has been added.
 
 ## Candidate upstream references
 
