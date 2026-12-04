@@ -168,6 +168,10 @@ test-aprs-kiss:
 	@"$(BUILD_DIR)/tests/aprs-kiss"
 
 test-mfsk: rrmodem-mfsk
+	@mkdir -p "$(BUILD_DIR)/tests"
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Wall -Wextra -Werror \
+		-o "$(BUILD_DIR)/tests/mfsk-protocol" tests/mfsk_protocol.c
+	@"$(BUILD_DIR)/tests/mfsk-protocol"
 	@python3 tests/mfsk_worker.py ./rrmodem-mfsk
 
 test-hell: rrmodem-hell
