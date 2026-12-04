@@ -70,6 +70,7 @@ typedef struct {
    char selected_source[64]; /* E: effective stable source ID */
    char manual_source[64]; /* E: remembered manual selection */
    bool auto_follow; /* E: follow core active_rx, never PTT */
+   bool mixer_running; /* Core PCM clock currently active; useful for tests. */
    unsigned rate_hz;
    bool rate_auto; /* Resampler follows active HQ clock across restarts. */
    bool muted_pcm; /* Mutes PCM only; Boolean/COS controls remain active. */
