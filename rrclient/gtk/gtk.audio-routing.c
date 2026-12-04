@@ -3930,6 +3930,58 @@ static void routing_block_action(GtkMenuItem *item, gpointer unused) {
    }
 }
 
+static unsigned routing_script_mask(const char *id,const char *mixer) {
+   unsigned mask=0;
+   if(!graph_snapshot || !id || !mixer)return 0;
+   for(guint i=0;i<graph_snapshot->link_count;i++) {
+      const rr_ag_view_link_t *link=&graph_snapshot->links[i];
+      if(link->src>=graph_snapshot->node_count ||
+         link->dst>=graph_snapshot->node_count)continue;
+      if(!strcmp(graph_snapshot->nodes[link->src].id,id) &&
+         !strcmp(graph_snapshot->nodes[link->dst].id,mixer))
+         mask|=link->dst_channels&3u;
+   }
+   return mask;
+}
+static void routing_script_toggle(GtkCheckMenuItem *item,gpointer unused) {
+   (void)unused;
+   const char *id=g_object_get_data(G_OBJECT(item),"rr-script-output");
+   unsigned bus=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"rr-script-bus"));
+   unsigned bit=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"rr-script-bit"));
+   const char *target=bus==0?"rx.mix":bus==1?"hq.mix":"tx.mix";
+   unsigned mask=routing_script_mask(id,target);
+   if(gtk_check_menu_item_get_active(item))mask|=bit;
+   else mask&=~bit;
+   audio_request_script_route(id,bus,mask);
+   routing_queue();
+}
+static void routing_script_destinations(GtkWidget *menu,const char *id) {
+   GtkWidget *entry=gtk_menu_item_new_with_label("Route output to");
+   GtkWidget *sub=gtk_menu_new();
+   const char *targets[]={"rx.mix","hq.mix","tx.mix"};
+   const char *descriptions[]={"RX mixer","Local speakers (HQ)","TX mixer"};
+   for(unsigned bus=0;bus<3;bus++) {
+      unsigned mask=routing_script_mask(id,targets[bus]);
+      for(unsigned channel=0;channel<2;channel++) {
+         char *label=g_strdup_printf("%s — %s",descriptions[bus],
+            channel?"R":"L");
+         GtkWidget *item=gtk_check_menu_item_new_with_label(label);
+         g_free(label);
+         gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(item),
+            !!(mask&(1u<<channel)));
+         g_object_set_data_full(G_OBJECT(item),"rr-script-output",
+            g_strdup(id),g_free);
+         g_object_set_data(G_OBJECT(item),"rr-script-bus",
+            GUINT_TO_POINTER(bus));
+         g_object_set_data(G_OBJECT(item),"rr-script-bit",
+            GUINT_TO_POINTER(1u<<channel));
+         g_signal_connect(item,"toggled",G_CALLBACK(routing_script_toggle),NULL);
+         gtk_menu_shell_append(GTK_MENU_SHELL(sub),item);
+      }
+   }
+   gtk_menu_item_set_submenu(GTK_MENU_ITEM(entry),sub);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),entry);
+}
 static void routing_block_menu_items(GtkWidget *menu, const char *id, gboolean disconnect) {
    static const char *labels[] = {
       "Properties…", "Auto Place", "Reset Saved Position", "Disconnect All"
@@ -4003,6 +4055,7 @@ static gboolean routing_common_block_menu(GdkEventButton *event, double x, doubl
       GtkWidget *menu = gtk_menu_new();
       routing_block_menu_items(menu,n->id,n->type==RR_AG_SOURCE &&
          !n->read_only && !g_str_has_prefix(n->id,"control."));
+      if(g_str_has_prefix(n->id,"rrs."))routing_script_destinations(menu,n->id);
       if(g_str_has_prefix(n->id,"proc.utility.")) {
          unsigned slot=0;char tail=0;
          if(sscanf(n->id,"proc.utility.%u%c",&slot,&tail)==1 &&
@@ -7671,6 +7724,14 @@ static void graph_set_channel(guint source, gint channel, gboolean connect) {
    if (node->read_only) {
       return;
    }
+   if(g_str_has_prefix(node->id,"rrs.")) {
+      unsigned mask=graph_route_mask(node->route);
+      unsigned bit=1u<<(unsigned)!!channel;
+      mask=connect?(mask|bit):(mask&~bit);
+      audio_request_script_route(node->id,0,mask);
+      routing_queue();
+      return;
+   }
    if(g_str_has_prefix(node->id,"osc.")) {
       unsigned slot=0;char tail=0;
       if(sscanf(node->id,"osc.%u%c",&slot,&tail)==1 && slot>=1 && slot<=RR_AUDIO_OSC_MAX) {
@@ -7725,7 +7786,8 @@ static gboolean routing_link_disconnectable(const rr_ag_view_link_t *link) {
       return TRUE;
    }
 
-   if(g_str_has_prefix(from,"osc.") || g_str_has_prefix(from,"soundboard.")) { return TRUE; }
+   if(g_str_has_prefix(from,"osc.") || g_str_has_prefix(from,"soundboard.") ||
+      g_str_has_prefix(from,"rrs.")) { return TRUE; }
    if (g_str_has_prefix(from, "modem") || g_str_has_prefix(to, "modem")) {
       return TRUE;
    }
@@ -7913,6 +7975,12 @@ static gboolean routing_disconnect_link(guint index, gint channel) {
          src=board_source;
       }
       audio_request_device_mixer(dst,src,mask==3?'S':mask==1?'L':mask==2?'R':'M');
+   } else if(g_str_has_prefix(src,"rrs.") &&
+             (!strcmp(dst,"rx.mix") || !strcmp(dst,"hq.mix") ||
+              !strcmp(dst,"tx.mix"))) {
+      unsigned bus=!strcmp(dst,"rx.mix")?0:!strcmp(dst,"hq.mix")?1:2;
+      unsigned mask=routing_script_mask(src,dst)&~(1u<<(unsigned)channel);
+      audio_request_script_route(src,bus,mask);
    } else if(g_str_has_prefix(src,"osc.")) {
       unsigned oscillator=0;char extra=0;
       if(sscanf(src,"osc.%u%c",&oscillator,&extra)!=1 ||
@@ -10279,6 +10347,10 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
                g_strlcpy(req.target,"tx.mix",sizeof(req.target));
                audio_request_oscillator(&req);
             }
+         } else if (g_str_has_prefix(src->id,"rrs.")) {
+            unsigned mask=routing_script_mask(src->id,"tx.mix");
+            mask|=graph_drag_tx_mix_channel?2u:1u;
+            audio_request_script_route(src->id,2,mask);
          } else if (g_str_has_prefix(src->id,"soundboard.")) {
             routing_board_patch(src->id,"tx.mix",graph_drag_board_port,
                (unsigned)graph_drag_tx_mix_channel,TRUE);
