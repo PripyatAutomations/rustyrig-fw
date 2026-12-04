@@ -22,6 +22,8 @@ typedef struct {
    rr_speech_detector_t vad;
    rr_comfort_noise_t noise;
    rr_audio_engine_t *mixer;
+   bool mixer_running;
+   gint64 last_mix_input_us;
    GMutex mix_lock;
    int16_t mix_pcm[2][960];
    size_t mix_frames;
@@ -314,7 +316,9 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       if(r->kind=='M'||r->kind=='T'||r->kind=='R'||r->kind=='E') {
          g_mutex_init(&u->mix_lock);
          u->mixer=rr_audio_engine_new_rate(rate,util_mix_output,u);
-         if(!u->mixer || !rr_audio_engine_start(u->mixer)) {
+         /* The autoloaded listener starts disconnected. Do not spawn a
+          * 50Hz mixer thread until selected PCM actually arrives. */
+         if(!u->mixer || (r->kind!='E' && !rr_audio_engine_start(u->mixer))) {
             rr_audio_engine_free(u->mixer);
             g_mutex_clear(&u->mix_lock);
             audio_local_rx_stop(id);
@@ -322,6 +326,7 @@ static void util_apply(const rr_audio_utility_request_t *r) {
             memset(u,0,sizeof(*u));
             return;
          }
+         u->mixer_running=r->kind!='E';
       }
       if(r->slot==0 || !r->property[0]) {
          util_save(slot,"kind",(char[]){r->kind,0});
@@ -732,7 +737,14 @@ static unsigned util_feed_mixer(const char *source,const void *pcm,size_t frames
             rr_audio_engine_route(u->mixer,source,
                mask==3?'S':mask==2?'R':'L');
          }
-         if(rr_audio_engine_push_pcm(u->mixer,source,pcm,frames)) { count++; }
+         if(u->info.kind=='E' && !u->mixer_running) {
+            if(!rr_audio_engine_start(u->mixer))break;
+            u->mixer_running=true;
+         }
+         if(rr_audio_engine_push_pcm(u->mixer,source,pcm,frames)) {
+            count++;
+            if(u->info.kind=='E')u->last_mix_input_us=g_get_monotonic_time();
+         }
          break;
       }
    }
@@ -799,6 +811,13 @@ static gboolean noise_tick(gpointer unused) {
          rr_logic_signal(id,false,false);
       }
       if(u->mixer) {
+         /* Inactive listeners have no live PCM clock. An abandoned or
+          * disconnected input must not leave its thread burning CPU. */
+         if(u->info.kind=='E' && u->mixer_running &&
+            g_get_monotonic_time()-u->last_mix_input_us>2000000) {
+            rr_audio_engine_stop(u->mixer);
+            u->mixer_running=false;
+         }
          int16_t pcm[2][960];
          size_t frames=0;
          g_mutex_lock(&u->mix_lock);
