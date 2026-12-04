@@ -9,7 +9,7 @@ int main(void) {
    g->node_count=4;
    strcpy(g->nodes[0].id,"modem1.tx");
    strcpy(g->nodes[1].id,"rig.sink");
-   strcpy(g->nodes[2].id,"src.client.dsp0");
+   strcpy(g->nodes[2].id,"local.src.dsp0");
    strcpy(g->nodes[3].id,"tx.mix");
    rr_ag_view_link_t audio={.src=0,.dst=1,.kind=RR_AG_NORMAL,.channels=RR_AG_CHANNEL_LEFT};
    rr_ag_view_link_t ptt={.src=0,.dst=1,.kind=RR_AG_CONTROL,.channels=RR_AG_CHANNEL_LEFT};
