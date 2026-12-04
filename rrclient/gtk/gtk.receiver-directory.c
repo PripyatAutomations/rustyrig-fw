@@ -50,7 +50,9 @@ static void rr_list_zebra_cell(GtkTreeViewColumn *column, GtkCellRenderer *cell,
    GtkWidget *view = g_object_get_data(G_OBJECT(column), "rr-zebra-view");
    GtkTreePath *path = gtk_tree_model_get_path(model, iter);
    int *index = path ? gtk_tree_path_get_indices(path) : NULL;
-   gboolean odd = index && (index[0] & 1);
+   /* Alternate siblings at every depth, not just top-level root rows. */
+   int depth=path?gtk_tree_path_get_depth(path):0;
+   gboolean odd=index && depth>0 && (index[depth-1] & 1);
    gboolean selected = view && path && gtk_tree_selection_path_is_selected(gtk_tree_view_get_selection(GTK_TREE_VIEW(view)), path);
 
    char *connected_color = NULL;
@@ -1832,7 +1834,23 @@ static void directory_favorite_group_delete(GtkMenuItem *item,gpointer unused) {
 static void directory_favorite_group_move(GtkMenuItem *item,gpointer unused) {
    (void)unused;
    const char *group=g_object_get_data(G_OBJECT(item),"favorite-group");
+   const char *target_url=g_object_get_data(G_OBJECT(item),"favorite-url");
    if(!directory_tree)return;
+   if(target_url && *target_url) {
+      if(rr_receiver_favorite_group_assign(target_url,group)) {
+         const receiver_directory_entry_t *one=NULL;
+         for(size_t i=0;i<snapshot_count;i++) {
+            const receiver_directory_entry_t *candidate=snapshot_receiver(i);
+            if(candidate && !g_strcmp0(candidate->url,target_url)) {
+               one=candidate;break;
+            }
+         }
+         if(one && !one->favorite)
+            directory_mutate('F',target_url,"",true);
+         populate();
+      }
+      return;
+   }
    GtkTreeModel *model=NULL;
    GList *rows=gtk_tree_selection_get_selected_rows(
       gtk_tree_view_get_selection(GTK_TREE_VIEW(directory_tree)),&model);
@@ -2023,6 +2041,7 @@ static gboolean directory_context_menu(GtkWidget *widget, GdkEventButton *event,
    GtkWidget *folders=gtk_menu_new();
    GPtrArray *names=rr_receiver_favorite_groups();
    GtkWidget *ungrouped=gtk_menu_item_new_with_label("Ungrouped Favorites");
+   g_object_set_data_full(G_OBJECT(ungrouped),"favorite-url",g_strdup(r->url),g_free);
    g_signal_connect(ungrouped,"activate",
       G_CALLBACK(directory_favorite_group_move),NULL);
    gtk_menu_shell_append(GTK_MENU_SHELL(folders),ungrouped);
