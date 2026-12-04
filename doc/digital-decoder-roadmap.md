@@ -140,10 +140,14 @@ the worker and route real physical HQ PCM to its explicitly connected
 input. An independently generated `rtty-45-baudot-cq.wav` comes from
 the `rustyrig-testdata` recording generator. The RTTY workflow checks
 carrier offset, noisy PCM, rate changes, ITA2 letters/figures, unsupported
-arguments and silence.
+arguments and silence. Optional `A` mode presets perform bounded initial
+frequency acquisition at up to ±75 Hz around the configured mark, replay
+all buffered samples, and report the acquired mark frequency in JSON.
+Synthetic tests recover up to ±55 Hz offsets on 16/44.1/48k sources.
 
-**Still outstanding:** over-the-air validation, automatic tuning/
-frequency-error tracking, true single-device capture fanout to avoid
+**Still outstanding:** over-the-air validation, continuous AFC / long-term
+frequency-drift tracking (bounded ±75 Hz **initial acquisition** now exists
+using a half-second buffered pre-roll), true single-device capture fanout to avoid
 double opens, parity/ASCII variants, SITOR-B/NAVTEX, shared multi-decoder
 worker inventory/registry, and a full application integration build on
 the supported Linux distributions. No RTTY TX capability has been added.
