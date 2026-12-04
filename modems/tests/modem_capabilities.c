@@ -14,7 +14,13 @@ int main(void) {
       for(size_t j=0;j<i;j++) {
          const rr_modem_descriptor_t *other=rr_modem_descriptor_at(j);
          assert(strcmp(d->engine,other->engine));
-         assert(strcmp(d->executable,other->executable));
+         /* Multiple on-air protocols may intentionally share one worker,
+          * but only the explicitly reviewed NAVTEX/AMTOR-B CCIR476 pair. */
+         if(!strcmp(d->executable,other->executable))
+            assert((!strcmp(d->engine,"amtor") &&
+                    !strcmp(other->engine,"navtex")) ||
+                   (!strcmp(d->engine,"navtex") &&
+                    !strcmp(other->engine,"amtor")));
       }
    }
    assert(!rr_modem_descriptor_at(rr_modem_descriptor_count()));
