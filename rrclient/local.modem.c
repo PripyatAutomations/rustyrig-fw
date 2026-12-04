@@ -69,12 +69,13 @@ static rr_event_token_t request_token, serial_input_token;
 static char last_status[192];
 static volatile gint modem_tx_active;
 /* Client-local FT8 time correction: never modify system clock. */
+#include <rrclient/time.offset.h>
 static gint digimode_offset_ms;
 int rr_local_modem_time_offset_ms(void) {
    return g_atomic_int_get(&digimode_offset_ms);
 }
 int64_t rr_local_modem_corrected_time_us(void) {
-   return g_get_real_time()+(int64_t)rr_local_modem_time_offset_ms()*1000;
+   return rr_client_corrected_utc_us(g_get_real_time(),rr_local_modem_time_offset_ms());
 }
 static void apply_ft8_offset(decoder_t *d) {
    if (!d->active || strcmp(d->engine,"ft8") || d->worker.serial_fd<0) return;
