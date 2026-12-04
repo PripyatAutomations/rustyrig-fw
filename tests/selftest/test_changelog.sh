@@ -115,7 +115,7 @@ cp "$work/CHANGELOG.after-first-bump" "$work/CHANGELOG"
 bash "$work/tools/bump-version.sh" --version 1.2.4 >/dev/null
 check_changelog "$work/CHANGELOG"
 # A standalone first entry must also retain its trailer without an older entry.
-printf 'rr-fw (1.2.4) testing; urgency=medium\n\n  * Test.\n\n -- Pripyat Automations <dangerousdevices@istabpeople.com>  Sat, 10 Oct 2026 19:16:17 +0000\n' > "$work/CHANGELOG"
+printf 'rustyrig-fw (1.2.4) testing; urgency=medium\n\n  * Test.\n\n -- Pripyat Automations <dangerousdevices@istabpeople.com>  Sat, 10 Oct 2026 19:16:17 +0000\n' > "$work/CHANGELOG"
 bash "$work/tools/bump-version.sh" --version 1.2.5 >/dev/null
 check_changelog "$work/CHANGELOG"
 
