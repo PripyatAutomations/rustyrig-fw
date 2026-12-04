@@ -20,6 +20,11 @@ static rr_logic_source_position_cb source_position;
 static rr_logic_sink_attach_cb sink_attach;
 static gpointer callback_user;
 static gint drag_block=-1,drag_wire=-1,resize_note=-1;
+static uint32_t active_logic_page=1;
+static gboolean logic_on_page(const char *id) {
+   return rr_logic_page_of(id)==active_logic_page;
+}
+
 static double resize_origin_w,resize_origin_h,resize_start_x,resize_start_y;
 static double connection_snap_radius=16.;
 void rr_logic_canvas_set_snap_distance(double radius) {
@@ -88,6 +93,18 @@ static double output_x(const gate_view_t *b) {
    return b->x+RR_GTK_GRAPH_NODE_W*fraction;
 }
 
+uint32_t rr_logic_canvas_get_page(void){return active_logic_page;}
+void rr_logic_canvas_set_page(uint32_t page) {
+   gboolean found=FALSE;
+   for(size_t i=0;i<rr_logic_page_count();i++) {
+      rr_page_info_t info;
+      if(rr_logic_page_at(i,&info) && info.id==page) {found=TRUE;break;}
+   }
+   if(!found)return;
+   active_logic_page=page;
+   drag_block=drag_wire=resize_note=-1;
+   if(GTK_IS_WIDGET(callback_user))gtk_widget_queue_draw(GTK_WIDGET(callback_user));
+}
 static void changed(void) {
    if (GTK_IS_WIDGET(callback_user))
       gtk_widget_queue_draw(GTK_WIDGET(callback_user));
@@ -124,6 +141,7 @@ static gboolean pin_hit(double x,double y,gate_view_t **target,unsigned *pin) {
    gboolean found=FALSE;
    for (unsigned i=0;i<rr_logic_block_count;i++) {
       gate_view_t *b=&rr_logic_blocks[i];
+      if(!logic_on_page(b->id))continue;
       for (unsigned p=0;p<b->inputs;p++) {
          double d=hypot(x-input_x(b,p),y-pin_y(b,p));
          if (d<best) { best=d; *target=b; *pin=p; found=TRUE; }
@@ -134,6 +152,7 @@ static gboolean pin_hit(double x,double y,gate_view_t **target,unsigned *pin) {
 static gboolean output_hit(double x,double y,char out[RR_CONTROL_NAME_LEN]) {
    for (unsigned i=0;i<rr_logic_block_count;i++) {
       gate_view_t *b=&rr_logic_blocks[i];
+      if(!logic_on_page(b->id))continue;
       if (!b->sign && hypot(x-output_x(b),y-b->y-56.)<connection_snap_radius) {
          g_strlcpy(out,b->id,RR_CONTROL_NAME_LEN);
          return TRUE;
@@ -188,7 +207,7 @@ void rr_logic_canvas_init(rr_logic_source_position_cb position,
 }
 gboolean rr_logic_canvas_output_position(const char *name,double *x,double *y) {
    gate_view_t *b=rr_logic_find(name);
-   if (!b || b->sign || !x || !y) { return FALSE; }
+   if (!b || b->sign || !logic_on_page(name) || !x || !y) { return FALSE; }
    *x=output_x(b);*y=b->y+56.;
    return TRUE;
 }
@@ -204,6 +223,7 @@ void rr_logic_canvas_reset_sources(void) {
 void rr_logic_canvas_bounds(double *width,double *height) {
    for(unsigned i=0;i<rr_logic_block_count;i++) {
       gate_view_t *b=&rr_logic_blocks[i];
+      if(!logic_on_page(b->id))continue;
       *width=MAX(*width,b->x+(b->note?b->width:RR_GTK_GRAPH_NODE_W)+45.);
       *height=MAX(*height,b->y+(b->note?b->height:RR_GTK_GRAPH_NODE_H)+45.);
    }
@@ -301,6 +321,7 @@ void rr_logic_canvas_draw(cairo_t *cr) {
    cairo_save(cr);
    for (unsigned i=0;i<rr_logic_wire_count;i++) {
       wire_view_t *w=&rr_logic_wires[i];
+      if(!logic_on_page(w->from) || !logic_on_page(w->to))continue;
       gate_view_t *dest=rr_logic_find(w->to);
       if (!dest || w->pin>=dest->inputs) continue;
       double sx,sy;
@@ -342,6 +363,7 @@ void rr_logic_canvas_draw(cairo_t *cr) {
 skip_preview:;
    for (unsigned i=0;i<rr_logic_block_count;i++) {
       gate_view_t *b=&rr_logic_blocks[i];
+      if(!logic_on_page(b->id))continue;
       if(b->note) { draw_note(cr,b);continue; }
       bool valid=false,high=false;
       if (b->sign) { rr_logic_sign_state(b->id,&valid,&high); }
@@ -440,13 +462,14 @@ void rr_logic_canvas_set_selected_cb(rr_logic_canvas_selected_cb cb,gpointer use
 void rr_logic_canvas_foreach_block(rr_logic_canvas_block_cb cb,gpointer user) {
    if (!cb) return;
    for (unsigned i=0;i<rr_logic_block_count;i++)
-      cb(rr_logic_blocks[i].id,rr_logic_blocks[i].x,rr_logic_blocks[i].y,
+      if(logic_on_page(rr_logic_blocks[i].id))cb(rr_logic_blocks[i].id,rr_logic_blocks[i].x,rr_logic_blocks[i].y,
          rr_logic_blocks[i].note?rr_logic_blocks[i].width:RR_GTK_GRAPH_NODE_W,
          rr_logic_blocks[i].note?rr_logic_blocks[i].height:RR_GTK_GRAPH_NODE_H,user);
 }
 const char *rr_logic_canvas_hit_block(double x,double y) {
    for (int i=(int)rr_logic_block_count-1;i>=0;i--) {
       const gate_view_t *b=&rr_logic_blocks[i];
+      if(!logic_on_page(b->id))continue;
       if (x>=b->x && x<=b->x+(b->note?b->width:RR_GTK_GRAPH_NODE_W) &&
           y>=b->y && y<=b->y+(b->note?b->height:RR_GTK_GRAPH_NODE_H))
          return b->id;
@@ -456,6 +479,7 @@ const char *rr_logic_canvas_hit_block(double x,double y) {
 gboolean rr_logic_canvas_pin_at(double x,double y) {
    for (unsigned i=0;i<rr_logic_block_count;i++) {
       const gate_view_t *b=&rr_logic_blocks[i];
+      if(!logic_on_page(b->id))continue;
       if (!b->sign && hypot(x-output_x(b),y-b->y-56.)<connection_snap_radius) { return TRUE; }
       for (unsigned pin=0;pin<(b->note?0:b->inputs);pin++) {
          if (hypot(x-input_x(b,pin),y-pin_y(b,pin))<connection_snap_radius) { return TRUE; }
@@ -823,9 +847,46 @@ static void properties_menu_activate(GtkMenuItem *item,gpointer parent) {
    gate_view_t *b=rr_logic_find(g_object_get_data(G_OBJECT(item),"id"));
    if (b) properties(b,GTK_WIDGET(parent));
 }
+static void move_page_activate(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   const char *id=g_object_get_data(G_OBJECT(item),"rr-block-id");
+   uint32_t page=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"rr-page"));
+   if(!id || !rr_logic_page_move(id,page)) {
+      GtkWidget *top=GTK_IS_WIDGET(callback_user)?
+         gtk_widget_get_toplevel(GTK_WIDGET(callback_user)):NULL;
+      GtkWidget *dialog=gtk_message_dialog_new(
+         GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,
+         GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+         GTK_MESSAGE_WARNING,GTK_BUTTONS_OK,
+         "Cannot move connected block between pages. Disconnect its wires or connect via a trunk.");
+      gtk_dialog_run(GTK_DIALOG(dialog));
+      gtk_widget_destroy(dialog);
+   } else changed();
+}
+static void add_move_page_menu(GtkWidget *menu,const char *id) {
+   GtkWidget *parent=gtk_menu_item_new_with_label("Move to Page");
+   GtkWidget *pages=gtk_menu_new();
+   for(size_t i=0;i<rr_logic_page_count();i++) {
+      rr_page_info_t p;
+      if(!rr_logic_page_at(i,&p))continue;
+      char *label=p.name[0]?g_strdup_printf("Page %u — %s",p.id,p.name):
+         g_strdup_printf("Page %u",p.id);
+      GtkWidget *item=gtk_menu_item_new_with_label(label);
+      g_free(label);
+      if(p.description[0])gtk_widget_set_tooltip_text(item,p.description);
+      gtk_widget_set_sensitive(item,p.id!=rr_logic_page_of(id));
+      g_object_set_data_full(G_OBJECT(item),"rr-block-id",g_strdup(id),g_free);
+      g_object_set_data(G_OBJECT(item),"rr-page",GUINT_TO_POINTER(p.id));
+      g_signal_connect(item,"activate",G_CALLBACK(move_page_activate),NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(pages),item);
+   }
+   gtk_menu_item_set_submenu(GTK_MENU_ITEM(parent),pages);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),parent);
+}
 gboolean rr_logic_canvas_note_grip_at(double x,double y) {
    for(int i=(int)rr_logic_block_count-1;i>=0;i--) {
       const gate_view_t *b=&rr_logic_blocks[i];
+      if(!logic_on_page(b->id))continue;
       if(!b->note) { continue; }
       if(x>=b->x+b->width-22. && x<=b->x+b->width+4. &&
          y>=b->y+b->height-22. && y<=b->y+b->height+4.) {
@@ -838,6 +899,7 @@ gboolean rr_logic_canvas_press(double x,double y,GdkEventButton *event) {
    if (!rr_logic_model || !event) return FALSE;
    for(int i=(int)rr_logic_block_count-1;i>=0;i--) {
       gate_view_t *b=&rr_logic_blocks[i];
+      if(!logic_on_page(b->id))continue;
       double bw=b->note?b->width:RR_GTK_GRAPH_NODE_W;
       double bh=b->note?b->height:RR_GTK_GRAPH_NODE_H;
       if (x<b->x-14 || x>b->x+bw+14 ||
@@ -851,6 +913,7 @@ gboolean rr_logic_canvas_press(double x,double y,GdkEventButton *event) {
                           GTK_IS_WIDGET(callback_user) ?
                              gtk_widget_get_toplevel(GTK_WIDGET(callback_user)) : NULL);
          gtk_menu_shell_append(GTK_MENU_SHELL(menu),edit);
+         add_move_page_menu(menu,b->id);
          for(unsigned w=0;w<rr_logic_wire_count;w++)
             if (!strcmp(rr_logic_wires[w].to,b->id) || !strcmp(rr_logic_wires[w].from,b->id))
                wire_menu(menu,&rr_logic_wires[w],w);
