@@ -66,7 +66,7 @@ static bool modem_tx_wired(const decoder_t *d) {
 static GMutex decoder_lock;
 static guint poll_id;
 static bool initialized;
-static rr_event_token_t request_token, serial_input_token;
+static rr_event_token_t request_token, serial_input_token, rehash_token;
 static char last_status[192];
 static volatile gint modem_tx_active;
 /* Client-local corrected UTC for display/events/FT8; never modify the OS clock. */
@@ -199,6 +199,52 @@ bool rr_local_modem_worker_available(const char *engine) {
       g_free(upstream);
    }
    return worker_path(engine)!=NULL;
+}
+
+/* A directory inventory is advisory, not a plugin loader. Only explicitly
+ * registered decoder names pass the RX capability gate; unexpected binaries
+ * remain unavailable for execution, even when their filenames look valid. */
+static void modem_inventory_scan(const char *reason) {
+   static const char *const paths[]={
+      "/usr/libexec/rustyrig/modems","/usr/lib/rustyrig/modems","modems","modems/ft8"
+   };
+   unsigned supported=0,missing=0,unregistered=0;
+   GHashTable *seen=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+   for(size_t i=0;i<rr_modem_descriptor_count();i++) {
+      const rr_modem_descriptor_t *desc=rr_modem_descriptor_at(i);
+      if(rr_local_modem_worker_available(desc->engine))supported++;
+      else missing++;
+   }
+   for(guint i=0;i<G_N_ELEMENTS(paths);i++) {
+      GDir *dir=g_dir_open(paths[i],0,NULL);
+      if(!dir)continue;
+      const char *name;
+      while((name=g_dir_read_name(dir))) {
+         if(!g_str_has_prefix(name,"rrmodem-") ||
+            g_hash_table_contains(seen,name))continue;
+         g_hash_table_add(seen,g_strdup(name));
+         gboolean registered=FALSE;
+         for(size_t d=0;d<rr_modem_descriptor_count();d++)
+            if(!strcmp(rr_modem_descriptor_at(d)->executable,name))
+               registered=TRUE;
+         gchar *file=g_build_filename(paths[i],name,NULL);
+         if(!registered && g_file_test(file,G_FILE_TEST_IS_EXECUTABLE)) {
+            unregistered++;
+            Log(LOG_WARN,"modem","Installed worker %s is not registered (RX-only allowlist required)",file);
+         }
+         g_free(file);
+      }
+      g_dir_close(dir);
+   }
+   Log(LOG_INFO,"modem",
+      "Worker inventory (%s): %u available decoder modes, %u unavailable; %u unregistered executables",
+      reason?reason:"startup",supported,missing,unregistered);
+   g_hash_table_destroy(seen);
+}
+static void modem_inventory_rehash(const char *event,const char *data,
+                                   rrconn_t *conn,void *unused) {
+   (void)event;(void)conn;(void)unused;
+   modem_inventory_scan(data?data:"rehash");
 }
 
 /* Resolve RF tuning in the core event domain, never from GTK. Stream UUIDs refer to remote VFO resources; local SDRs use the VFO letter. */
@@ -1592,6 +1638,9 @@ void rr_local_modem_init(void) {
    for (unsigned i = 0 ; i < RR_LOCAL_MODEM_MAX ; i++) {
       rr_dsp_worker_init(&decoders[i].worker);
    }
+   modem_inventory_scan("startup");
+   rehash_token=event_on_domain_token("core.rehash",
+      modem_inventory_rehash,NULL,"core");
 
    request_token = event_on_message_domain_token(RR_LOCAL_MODEM_REQUEST, request_received, NULL, "core");
    serial_input_token = event_on_message_domain_token(RR_SERCOM_SERIAL_MODEM_INPUT, serial_modem_input_received, NULL, "core");
@@ -1626,6 +1675,10 @@ void rr_local_modem_shutdown(void) {
    }
    poll_id = 0;
 
+   if(rehash_token) {
+      event_off_token(rehash_token);
+      rehash_token=0;
+   }
    if (request_token) {
       event_off_token(request_token);
    }
