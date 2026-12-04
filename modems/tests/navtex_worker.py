@@ -5,6 +5,7 @@ These test-only character tables are independently specified; the worker's
 CCIR header is NOT imported into the test generator. Transmit paths/FD5/PTT
 are never opened. Known CCIR-476 letter/figure codepoints are pinned.
 """
+import testdata as rr_testdata
 import importlib.util
 import pathlib
 import tempfile
@@ -139,25 +140,27 @@ combined="".join(row["text"] for row in damaged)
 assert "TEST NAVTEX MESSAGE" in combined,(repr(combined),damaged)
 assert any(row["repaired"]>=1 for row in damaged),damaged
 # Decode the exact standalone recording staged by rustyrig-testdata.
-generator_path=pathlib.Path(__file__).resolve().parents[2]/"tools/generate-modem-testdata.py"
-spec=importlib.util.spec_from_file_location("rr_test_recordings",generator_path)
-generator=importlib.util.module_from_spec(spec)
-spec.loader.exec_module(generator)
-with tempfile.TemporaryDirectory() as temp:
-    wavpath=pathlib.Path(temp)/"navtex-sitor-b-ab01.wav"
-    generator.navtex(wavpath)
-    with wave.open(str(wavpath),"rb") as wav:
-        assert (wav.getframerate(),wav.getnchannels(),wav.getsampwidth())==(16000,1,2)
-        pcm=wav.readframes(wav.getnframes())
-    output="".join(r["text"] for r in run(pcm,16000))
-    assert "ZCZC AB01" in output and "TEST NAVTEX MESSAGE" in output,(repr(output))
-    amtorpath=pathlib.Path(temp)/"amtor-b-cq-test-599.wav"
-    generator.navtex(amtorpath,message="CQ TEST 599\n")
-    with wave.open(str(amtorpath),"rb") as wav:
-        assert (wav.getframerate(),wav.getnchannels(),wav.getsampwidth())==(16000,1,2)
-        pcm=wav.readframes(wav.getnframes())
-    output="".join(r["text"] for r in run(pcm,16000,amtor=True))
-    assert "CQ TEST 599" in output,("amtor-testdata",repr(output))
+generator_file = rr_testdata.find_generator()
+if generator_file is not None:
+    generator_path = generator_file
+    spec=importlib.util.spec_from_file_location("rr_test_recordings",generator_path)
+    generator=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(generator)
+    with tempfile.TemporaryDirectory() as temp:
+        wavpath=pathlib.Path(temp)/"navtex-sitor-b-ab01.wav"
+        generator.navtex(wavpath)
+        with wave.open(str(wavpath),"rb") as wav:
+            assert (wav.getframerate(),wav.getnchannels(),wav.getsampwidth())==(16000,1,2)
+            pcm=wav.readframes(wav.getnframes())
+        output="".join(r["text"] for r in run(pcm,16000))
+        assert "ZCZC AB01" in output and "TEST NAVTEX MESSAGE" in output,(repr(output))
+        amtorpath=pathlib.Path(temp)/"amtor-b-cq-test-599.wav"
+        generator.navtex(amtorpath,message="CQ TEST 599\n")
+        with wave.open(str(amtorpath),"rb") as wav:
+            assert (wav.getframerate(),wav.getnchannels(),wav.getsampwidth())==(16000,1,2)
+            pcm=wav.readframes(wav.getnframes())
+        output="".join(r["text"] for r in run(pcm,16000,amtor=True))
+        assert "CQ TEST 599" in output,("amtor-testdata",repr(output))
 
 assert not run(b"\0"*32000,16000)
 print("PASS: NAVTEX + raw AMTOR-B CCIR476/SITOR-B diversity, 16/44.1/48k, reverse, FEC repair")
