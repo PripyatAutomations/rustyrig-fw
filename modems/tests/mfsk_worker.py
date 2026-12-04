@@ -58,22 +58,22 @@ def symbols(text):
     return interleave(coded)
 
 def waveform(seq,rate,reverse=False,noise=0,offset_hz=0,
-             drift_hz_s=0,clock_ppm=0,lead_fraction=0,fade=False):
+             drift_hz_s=0,clock_ppm=0,lead_fraction=0,fade=False,baud=BAUD):
     """Independent continuous-phase radio signal, intentionally imperfect:
     arbitrary burst onset, oscillator ppm, frequency offset and linear drift.
     These are physical waveform errors, not modified decoded bits."""
     rng=random.Random(17)
-    lead=round(rate/BAUD*lead_fraction)
+    lead=round(rate/baud*lead_fraction)
     out=bytearray(b"\0"*(lead*2))
     phase=0.
     clock=float(lead)
-    symbol_samples=rate/BAUD*(1.+clock_ppm*1e-6)
+    symbol_samples=rate/baud*(1.+clock_ppm*1e-6)
     for symbol in seq:
         tone=(15-symbol) if reverse else symbol
         finish=clock+symbol_samples
         for i in range(round(clock),round(finish)):
             t=i/rate
-            hz=CENTER+(tone-7.5)*BAUD+offset_hz+drift_hz_s*t
+            hz=CENTER+(tone-7.5)*baud+offset_hz+drift_hz_s*t
             phase+=2*math.pi*hz/rate
             level=14500*(0.75+0.25*math.sin(t*0.41)) if fade else 14500
             x=int(level*math.sin(phase)+rng.gauss(0,noise))
@@ -97,7 +97,7 @@ def decode(wave,mode,rate,with_records=False):
         assert proc.returncode==0,(mode,rate,err.decode())
         rows=[json.loads(line) for line in output.splitlines()]
         assert all(row["type"]=="mfsk.decode" for row in rows),rows
-        assert all(row["mode"]=="MFSK16" and row["center_hz"]==1500
+        assert all(row["mode"]==mode.rstrip("R") and row["center_hz"]==1500
                    and row["reverse"]==mode.endswith("R") for row in rows),rows
         return rows if with_records else "".join(row["text"] for row in rows)
     finally:
@@ -120,6 +120,22 @@ for rate in (16000,44100,48000):
         audio=waveform(seq,rate,reverse=reverse,noise=200)
         got=decode(audio,mode,rate)
         assert TEXT in got,(rate,mode,repr(got),repr(TEXT))
+# MFSK32 and MFSK64 retain sixteen tones and the FEC/Varicode
+# framing, with baud (and tone spacing) doubled/quadrupled.
+# Exercise independent modulated PCM and the real 64-state decoder.
+for size in (32,64):
+    for rate,reverse,offset,lead,ppm in (
+        (16000,False,0,0.,0),
+        (44100,True,0,0.,0),
+        (48000,False,+12,0.37,400),
+    ):
+        mode=f"MFSK{size}"+("R" if reverse else "")
+        audio=waveform(seq,rate,reverse=reverse,noise=120,
+                       baud=size*0.9765625,offset_hz=offset,
+                       lead_fraction=lead,clock_ppm=ppm)
+        recovered=decode(audio,mode,rate)
+        assert TEXT in recovered,(mode,rate,offset,repr(recovered))
+
 # Robust acquisition at offset centers, arbitrary onset and receiver clock
 # mismatch. The synthesized modulation remains independent of decoder DSP.
 # Check full text and actual correction metadata (not tone-only detection).
@@ -183,4 +199,4 @@ with tempfile.TemporaryDirectory() as folder:
     assert TEXT in decode(audio,"MFSK16",16000)
 
 assert not decode(b"\0"*32000,"MFSK16",16000)
-print("PASS: MFSK16 FEC/Varicode, AFC offsets/drift, burst clock alignment, 700-800ppm, 16/44.1/48k")
+print("PASS: MFSK16/32/64 FEC/Varicode text, 16/44.1/48k, reverse, AFC/drift and timing")
