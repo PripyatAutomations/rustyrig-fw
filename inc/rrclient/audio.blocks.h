@@ -19,7 +19,7 @@
  * Kinds: G noise gate, S squelch, L limiter, V speech analyzer,
  * N comfort noise generator, C inline silence replacement, W A/B input switch, D A/B output switch.
  * Q: output B mixer route. M: mono mixer, T: stereo mixer.
- * R: explicit mono resampler (one input, 16 kHz or the active HQ clock).
+ * E: listener selector, 64 named RX inputs, only one routed to its mono output.\n * Z: select exact input source ID (empty string = silence).\n * R: explicit mono resampler (one input, 16 kHz or the active HQ clock).
  * R with value=0 follows the active HQ sink rate automatically.
  * For mixers I/J add a source to L/R; X/Y remove that exact source.
  * U: mute/unmute PCM output (value >= 0.5 means muted); control/PTT
@@ -54,7 +54,7 @@ typedef struct {
    double current;
    unsigned rate_hz;
 } rr_audio_utility_port_t;
-#define RR_AUDIO_UTILITY_PORT_MAX 8
+#define RR_AUDIO_UTILITY_PORT_MAX 66
 size_t rr_audio_utility_describe(unsigned slot,rr_audio_utility_port_t *out,
                                   size_t capacity);
 typedef struct {
@@ -67,6 +67,7 @@ typedef struct {
    bool active;
    char kind,route,route_b;
    char source_a[64],source_b[64],control[64];
+   char selected_source[64]; /* E: stable source ID, not changing slot index */
    unsigned rate_hz;
    bool rate_auto; /* Resampler follows active HQ clock across restarts. */
    bool muted_pcm; /* Mutes PCM only; Boolean/COS controls remain active. */
