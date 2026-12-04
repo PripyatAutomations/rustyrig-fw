@@ -638,17 +638,28 @@ static const char *directory_subdivision_name(const char *country,
    }
    return NULL;
 }
-/* Only explicit comma-delimited subdivision fields are trusted, never
- * arbitrary city words or approximate station-grid coordinates. */
+/* Trust explicitly delimited state fields; never infer from city words. */
 static char *directory_region(const char *country,const char *location) {
    if(!location || !*location)return NULL;
-   char **parts=g_strsplit(location,",",-1);
+   char *clean=g_strdup(location);
+   for(char *p=clean;*p;p++)if(*p==';'||*p=='|')*p=',';
+   char **parts=g_strsplit(clean,",",-1);
    char *region=NULL;
-   for(guint i=1;parts[i];i++) {
+   /* A standalone two-letter state code is unambiguous; standalone full
+    * names like Washington and New York may also refer to cities. */
+   if(!parts[1]) {
+      const char *piece=g_strstrip(parts[0]);
+      if(strlen(piece)==2) {
+         const char *name=directory_subdivision_name(country,piece);
+         if(name)region=g_strdup(name);
+      }
+   }
+   for(guint i=1;parts[i]&&!region;i++) {
       const char *name=directory_subdivision_name(country,g_strstrip(parts[i]));
-      if(name) {region=g_strdup(name);break;}
+      if(name)region=g_strdup(name);
    }
    g_strfreev(parts);
+   g_free(clean);
    return region;
 }
 static char *regional_sort_key(const char *country,const char *location) {
@@ -1538,6 +1549,11 @@ static void populate(void) {
          const char *mapped=directory_admin1_region(r->grid,country);
          if(mapped)region=g_strdup(mapped);
       }
+      /* Unknown states stay visible together instead of as loose US leaves. */
+      if(!region && (!g_ascii_strcasecmp(country,"United States") ||
+                     !g_ascii_strcasecmp(country,"Canada") ||
+                     !g_ascii_strcasecmp(country,"Australia")))
+         region=g_strdup("State / province unknown");
       if(region && !direct_unknown) {
          char *key=g_strdup_printf("%s\x1f%s\x1f%s",continent,country,region);
          GtkTreeIter *sub=g_hash_table_lookup(subdivisions,key);
