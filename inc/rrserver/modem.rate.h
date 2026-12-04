@@ -54,6 +54,25 @@ static inline unsigned rr_modem_hq_rate_from_command(const char *command) {
       for(const char *p=end+1;p<rate;p++)
          if(*p<'0' || *p>'9')return 0;
       cmd=rate+1;
+   } else if((cmd=strstr(command,"rrmodem-thor "))) {
+      if(cmd!=command && cmd[-1]!='/' && cmd[-1]!=' ')return 0;
+      cmd+=strlen("rrmodem-thor ");
+      const char *end=strchr(cmd,' ');
+      if(!end || end==cmd)return 0;
+      size_t n=(size_t)(end-cmd);
+      if(n<5 || n>7 || strncmp(cmd,"THOR",4))return 0;
+      size_t digits=n-4;
+      if(cmd[n-1]=='R')digits--;
+      if(!((digits==1 && (cmd[4]=='4' || cmd[4]=='5' || cmd[4]=='8')) ||
+           (digits==2 &&
+            ((cmd[4]=='1' && (cmd[5]=='1' || cmd[5]=='6')) ||
+             (cmd[4]=='2' && cmd[5]=='2')))))return 0;
+      if(n!=digits+4 && cmd[n-1]!='R')return 0;
+      const char *rate=strchr(end+1,' ');
+      if(!rate || rate==end+1)return 0;
+      for(const char *p=end+1;p<rate;p++)
+         if(*p<'0' || *p>'9')return 0;
+      cmd=rate+1;
    } else if((cmd=strstr(command,"rrmodem-mfsk "))) {
       if(cmd!=command && cmd[-1]!='/' && cmd[-1]!=' ')return 0;
       cmd+=strlen("rrmodem-mfsk ");
