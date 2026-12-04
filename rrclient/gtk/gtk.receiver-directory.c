@@ -358,7 +358,10 @@ static void directory_expansion_walk(GtkTreeModel *model,GtkTreeIter *parent,
        valid;valid=gtk_tree_model_iter_next(model,&iter)) {
       char *name=NULL,*kind=NULL;
       gtk_tree_model_get(model,&iter,COL_LOCATION,&name,COL_GROUP,&kind,-1);
-      if(kind && strcmp(kind,"5")) {
+      /* Group membership, not its numeric kind, determines whether a row
+       * can be expanded. Country headers also use kind "5", while ordinary
+       * leaf receivers never have children. */
+      if(gtk_tree_model_iter_has_child(model,&iter)) {
          char *key=directory_expansion_key(prefix,name);
          GtkTreePath *path=gtk_tree_model_get_path(model,&iter);
          if(restore) {
