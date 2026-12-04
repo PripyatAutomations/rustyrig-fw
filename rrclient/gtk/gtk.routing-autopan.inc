@@ -65,7 +65,7 @@ static gboolean routing_autopan_tick(gpointer unused) {
       !routing_autopan.enabled || !routing_autopan.inside ||
       routing_flow_edit_id[0])goto stop;
    gboolean dragging=routing_autopan_dragging();
-   if(!dragging && !routing_autopan.hover)goto stop;
+   if(graph_pan_dragging || (!dragging && !routing_autopan.hover))goto stop;
    gint64 now=g_get_monotonic_time();
    if(!dragging &&
       now-routing_autopan.entered_us<(gint64)routing_autopan.hover_delay_ms*1000)
@@ -93,10 +93,16 @@ static gboolean routing_autopan_tick(gpointer unused) {
       goto stop;
    double width=0.,height=0.;
    routing_graph_bounds(&width,&height);
-   double max_x=MAX(0.,(MAX(width+220.,graph_drag_limit_x+
-      (dragging?RR_GTK_GRAPH_NODE_W:0.))*graph_scale)-vw);
-   double max_y=MAX(0.,(MAX(height+220.,graph_drag_limit_y+
-      (dragging?RR_GTK_GRAPH_NODE_H:0.))*graph_scale)-vh);
+   /* Bound navigation by occupied nodes, with a small workspace margin.
+    * The drag limit is only meaningful during group movement; its initial
+    * 100000 sentinel must never permit endless empty-canvas scrolling. */
+   double limit_x=width+220.,limit_y=height+220.;
+   if(group_dragging) {
+      limit_x=MAX(limit_x,graph_drag_limit_x+RR_GTK_GRAPH_NODE_W);
+      limit_y=MAX(limit_y,graph_drag_limit_y+RR_GTK_GRAPH_NODE_H);
+   }
+   double max_x=MAX(0.,limit_x*graph_scale-vw);
+   double max_y=MAX(0.,limit_y*graph_scale-vh);
    /* Pointer on right => canvas slides left to reveal rightward nodes. */
    double next_x=CLAMP(graph_pan_x-routing_autopan.velocity_x*dt,-max_x,0.);
    double next_y=CLAMP(graph_pan_y-routing_autopan.velocity_y*dt,-max_y,0.);
@@ -149,7 +155,8 @@ static void routing_autopan_pointer(double x,double y,guint modifiers) {
    routing_autopan.inside=inside;
    if(near && routing_autopan.enabled &&
       (routing_autopan_dragging() || routing_autopan.hover) &&
-      !routing_autopan.source && !routing_flow_edit_id[0]) {
+      !graph_pan_dragging && !routing_autopan.source &&
+      !routing_flow_edit_id[0]) {
       routing_autopan.last_frame_us=0;
       routing_autopan.source=g_timeout_add(16,routing_autopan_tick,NULL);
    }
