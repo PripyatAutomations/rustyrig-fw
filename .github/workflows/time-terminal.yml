@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - 'rrclient/gtk/gtk.decoders.c'
+      - 'rrclient/gtk/gtk.clock.c'
+      - 'rrclient/ui.workspace.c'
       - 'rrclient/local.modem.c'
       - 'inc/rrclient/local.modem.h'
       - 'inc/rrclient/modem.capabilities.h'
@@ -42,3 +44,15 @@ jobs:
       - name: Syntax-check core time modem controls
         run: |
           cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only             -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild             $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3)             rrclient/local.modem.c
+      - name: Syntax-check corrected status clock
+        run: |
+          cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only \
+            -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild \
+            $(pkg-config --cflags gtk+-3.0 glib-2.0 gio-2.0 sqlite3) \
+            rrclient/gtk/gtk.clock.c
+      - name: Syntax-check corrected TUI decoder timestamps
+        run: |
+          cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only \
+            -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild \
+            $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3) \
+            rrclient/ui.workspace.c
