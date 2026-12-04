@@ -63,15 +63,30 @@ static void logic_timer_emit(gate_view_t *block) {
       logic_timer_signal(block->id,false);
    }
 }
-/* Both solar outputs are complementary maintained levels. Compute
- * from the newest completed ON/OFF edge, so restarts establish the correct
- * state immediately rather than waiting for the next sunset. */
-static gboolean logic_solar_pair_level(const gate_view_t *b,gint64 now,
-                                      gboolean *dusk) {
-   if(!b || !dusk || !b->timer_location_set)return FALSE;
+/* OUT is a maintained dusk-to-dawn state. DUSK and DAWN are
+ * individual one-shot event pins, held for one scheduler tick (1 second).
+ * On startup/reconfigure, compute state but do not replay old pulses. */
+static void logic_solar_sources(const char *id,bool add) {
+   char pin[RR_CONTROL_NAME_LEN];
+   g_snprintf(pin,sizeof(pin),"%s.dusk",id);
+   if(add)rr_control_graph_source_add(rr_logic_model,pin);
+   else rr_control_graph_source_remove(rr_logic_model,pin);
+   g_snprintf(pin,sizeof(pin),"%s.dawn",id);
+   if(add)rr_control_graph_source_add(rr_logic_model,pin);
+   else rr_control_graph_source_remove(rr_logic_model,pin);
+}
+static void logic_pin_parent(const char *source,char result[RR_CONTROL_NAME_LEN]) {
+   g_strlcpy(result,source?source:"",RR_CONTROL_NAME_LEN);
+   char *suffix=strrchr(result,'.');
+   if(suffix && (!strcmp(suffix,".dusk") || !strcmp(suffix,".dawn")))
+      *suffix=0;
+}
+static gboolean logic_solar_latest(const gate_view_t *b,gint64 now,
+                                    gint64 latest[2]) {
+   if(!b || !b->timer_location_set)return FALSE;
    gint64 midnight=now-now%86400;
    if(now<0 && now%86400)midnight-=86400;
-   gint64 newest[2]={G_MININT64,G_MININT64};
+   latest[0]=latest[1]=G_MININT64;
    const guint events[2]={b->timer_on_event,b->timer_off_event};
    const gint offsets[2]={b->timer_on_offset_seconds,b->timer_off_offset_seconds};
    for(guint edge=0;edge<2;edge++) {
@@ -83,24 +98,28 @@ static gboolean logic_solar_pair_level(const gate_view_t *b,gint64 now,
             (events[edge]&1u)!=0,events[edge]>=2?-3.:-6.,
             &timestamp))continue;
          timestamp+=offsets[edge];
-         if(timestamp<=now && timestamp>newest[edge])newest[edge]=timestamp;
+         if(timestamp<=now && timestamp>latest[edge])latest[edge]=timestamp;
       }
    }
-   if(newest[0]==G_MININT64 || newest[1]==G_MININT64)return FALSE;
-   *dusk=newest[0]>newest[1];
-   return TRUE;
+   return latest[0]!=G_MININT64 && latest[1]!=G_MININT64;
 }
-static void logic_solar_pair_publish(gate_view_t *b) {
-   gboolean dusk=FALSE;
-   gboolean known=logic_solar_pair_level(b,
-      g_get_real_time()/G_USEC_PER_SEC,&dusk);
+static void logic_solar_pair_publish(gate_view_t *b,bool events) {
+   gint64 now=g_get_real_time()/G_USEC_PER_SEC;
+   gint64 latest[2];
+   gboolean known=logic_solar_latest(b,now,latest);
+   gboolean dusk=known && latest[0]>latest[1];
+   gint64 previous=b->timer_last_observed_unix;
    char name[RR_CONTROL_NAME_LEN];
-   /* Preserve the original timer.N output as DUSK for old wires. */
    rr_control_graph_source_set(rr_logic_model,b->id,known,known&&dusk);
    g_snprintf(name,sizeof(name),"%s.dusk",b->id);
-   rr_control_graph_source_set(rr_logic_model,name,known,known&&dusk);
+   gboolean fire_dusk=events && known && latest[0]>previous &&
+      latest[0]<=now;
+   rr_control_graph_source_set(rr_logic_model,name,known,fire_dusk);
    g_snprintf(name,sizeof(name),"%s.dawn",b->id);
-   rr_control_graph_source_set(rr_logic_model,name,known,known&&!dusk);
+   gboolean fire_dawn=events && known && latest[1]>previous &&
+      latest[1]<=now;
+   rr_control_graph_source_set(rr_logic_model,name,known,fire_dawn);
+   b->timer_last_observed_unix=now;
    b->timer_solar_level=dusk;
    if(timer_notify)timer_notify(timer_notify_user);
 }
@@ -123,7 +142,7 @@ static gboolean logic_timer_tick(gpointer user) {
       return G_SOURCE_CONTINUE;
    }
    if(block->timer_mode>=4 && block->timer_mode<=6) {
-      logic_solar_pair_publish(block);
+      logic_solar_pair_publish(block,true);
       return G_SOURCE_CONTINUE;
    }
    GDateTime *now=g_date_time_new_now_local();
@@ -156,14 +175,22 @@ gboolean rr_logic_timer_stop(const char *id) {
    if(!b || !b->timer) { return FALSE; }
    logic_timer_cancel_sources(b);
    logic_timer_signal(b->id,false);
+   if(b->timer_mode>=4 && b->timer_mode<=6) {
+      char pin[RR_CONTROL_NAME_LEN];
+      g_snprintf(pin,sizeof(pin),"%s.dusk",id);
+      rr_control_graph_source_set(rr_logic_model,pin,true,false);
+      g_snprintf(pin,sizeof(pin),"%s.dawn",id);
+      rr_control_graph_source_set(rr_logic_model,pin,true,false);
+   }
    return TRUE;
 }
 gboolean rr_logic_timer_start(const char *id) {
    gate_view_t *b=rr_logic_find(id);
    if(!b || !b->timer) { return FALSE; }
    rr_logic_timer_stop(id);
+   b->timer_last_observed_unix=g_get_real_time()/G_USEC_PER_SEC;
    if(b->timer_mode>=4 && b->timer_mode<=6)
-      logic_solar_pair_publish(b);
+      logic_solar_pair_publish(b,false);
    if(b->timer_mode==0) {
       logic_timer_signal(id,true);
    }
@@ -254,6 +281,7 @@ gate_view_t *rr_logic_add_timer(unsigned mode,guint milliseconds,
       g_snprintf(id,sizeof(id),"timer.%u",++rr_logic_serial);
    } while(rr_logic_find(id));
    if(!rr_control_graph_source_add(rr_logic_model,id)) { return NULL; }
+   if(mode>=4)logic_solar_sources(id,true);
    logic_timer_signal(id,false);
    gate_view_t *b=&rr_logic_blocks[rr_logic_block_count++];
    *b=(gate_view_t){.constant=TRUE,.timer=TRUE,.timer_mode=mode,
@@ -412,6 +440,8 @@ static void restore_model(const gchar *saved) {
          b->timer=timer;
          if(timer) {
             b->timer_mode=(guint)g_key_file_get_integer(k,group,"timer_mode",NULL);
+            if(b->timer_mode>=4 && b->timer_mode<=6)
+               logic_solar_sources(name,true);
             b->timer_solar_dawn=g_key_file_get_boolean(k,group,"timer_solar_dawn",NULL);
             b->timer_on_event=g_key_file_has_key(k,group,"timer_on_event",NULL)?
                (guint)g_key_file_get_integer(k,group,"timer_on_event",NULL):0u;
