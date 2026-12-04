@@ -20,6 +20,7 @@
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <librustyaxe/core.h>
+#include <librustyaxe/event-bus.h>
 #include <librustyui/tui.h>
 #include <librrprotocol/rrprotocol.h>
 #include <rrclient/irc.h>
@@ -402,6 +403,10 @@ bool cmd_restart(int argc, char **args) {
 bool cmd_rehash(int argc, char **args) {
    (void)argc;
    (void)args;
+   /* Local registries refresh even when offline; server authorization
+    * remains entirely server-side. */
+   Log(LOG_INFO,"core","Rehash requested: /rehash issued");
+   event_emit("core.rehash",NULL,"/rehash issued");
 
    if (!rrclient_connection_context()) {
       ui_print(ui_active_window_name(), "\00304Not connected to a server!\017");
