@@ -306,12 +306,12 @@ bool ws_binframe_process_client(rrconn_t *client, const char *data, size_t len) 
    if(f.hdr.subsystem==RR_BINFRAME_SUBSYS_AUDIO && f.hdr.stream>=192 &&
       f.hdr.rig==RR_BINFRAME_RIG_NA &&
       f.hdr.vfo==RR_BINFRAME_VFO_NA &&
-      !memcmp(f.hdr.codec,"s16l",4)) {
+      !memcmp(f.hdr.codec,"v0s1",4)) {
       if(!client || !client->authenticated ||
          f.hdr.direction!=RR_BINFRAME_DIR_RX ||
          f.hdr.rig!=RR_BINFRAME_RIG_NA ||
          f.hdr.vfo!=RR_BINFRAME_VFO_NA ||
-         memcmp(f.hdr.codec,"s16l",4) ||
+         memcmp(f.hdr.codec,"v0s1",4) ||
          !f.len || f.len>640 || (f.len&1u) ||
          len!=RR_BINFRAME_HDR_LEN+f.len)return false;
       event_emit_binary("voice.frame",client,data,len);
