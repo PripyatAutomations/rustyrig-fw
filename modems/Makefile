@@ -38,8 +38,8 @@ SSTV_SOURCES := $(addprefix $(SSTV_SRC)/src/,$(addsuffix .c,$(SSTV_COMMON)))
 
 PSK_TESTS := $(addprefix $(BUILD_DIR)/tests/psk-,$(strip varicode tx loopback snr modes))
 
-.PHONY: all test test-snr ft8-snr test-ft8 test-sstv test-wefax test-aprs test-aprs-kiss test-aprs-real test-multimon test-rtty test-hell test-mfsk test-navtex install clean fetch fetch-sstv
-all: fetch rrmodem-psk rrmodem-olivia rrmodem-ft8 rrmodem-wefax rrmodem-aprs rrmodem-multimon rrmodem-rtty rrmodem-hell rrmodem-mfsk rrmodem-navtex $(SSTV_TARGET)
+.PHONY: all test test-snr ft8-snr test-ft8 test-sstv test-wefax test-aprs test-aprs-kiss test-aprs-real test-multimon test-rtty test-hell test-mfsk test-navtex test-contestia install clean fetch fetch-sstv
+all: fetch rrmodem-psk rrmodem-olivia rrmodem-ft8 rrmodem-wefax rrmodem-aprs rrmodem-multimon rrmodem-rtty rrmodem-hell rrmodem-mfsk rrmodem-navtex rrmodem-contestia $(SSTV_TARGET)
 # Fetch once, before any parallel compile. CMake is not used by this build.
 # Preserve existing files and user modifications; restore only *missing*
 # files when the checkout's own HEAD tracks them.
@@ -152,6 +152,9 @@ rrmodem-mfsk: mfsk/rrmodem-mfsk.c mfsk/mfsk16-protocol.h
 rrmodem-hell: hell/rrmodem-hell.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
 
+rrmodem-contestia: contestia/rrmodem-contestia.cpp $(OLIVIA_SRC)/src/oliviamodem.cpp
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I"$(OLIVIA_SRC)/include" $(LDFLAGS) -o "$@" "$<" $(LDLIBS)
+
 rrmodem-navtex: navtex/rrmodem-navtex.c navtex/ccir476.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
 
@@ -177,9 +180,17 @@ test-mfsk: rrmodem-mfsk
 	@"$(BUILD_DIR)/tests/mfsk-protocol"
 	@python3 tests/mfsk_worker.py ./rrmodem-mfsk
 	@python3 tests/navtex_worker.py ./rrmodem-navtex
+	@python3 tests/contestia_worker.py ./rrmodem-contestia ./$(BUILD_DIR)/tests/contestia-fixture
 
 test-hell: rrmodem-hell
 	@python3 tests/hell_worker.py ./rrmodem-hell
+
+$(BUILD_DIR)/tests/contestia-fixture: tests/contestia_fixture.cpp $(OLIVIA_SRC)/src/oliviamodem.cpp
+	@mkdir -p "$(@D)"
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I"$(OLIVIA_SRC)/include" $(LDFLAGS) -o "$@" "$<" $(LDLIBS)
+
+test-contestia: rrmodem-contestia $(BUILD_DIR)/tests/contestia-fixture
+	@python3 tests/contestia_worker.py ./rrmodem-contestia ./$(BUILD_DIR)/tests/contestia-fixture
 
 test-navtex: rrmodem-navtex
 	@python3 tests/navtex_worker.py ./rrmodem-navtex
@@ -238,6 +249,7 @@ test: all $(PSK_TESTS)
 	@python3 tests/rtty_worker.py ./rrmodem-rtty
 	@python3 tests/hell_worker.py ./rrmodem-hell
 	@python3 tests/mfsk_worker.py ./rrmodem-mfsk
+	@$(MAKE) test-contestia
 	@$(MAKE) test-aprs-kiss
 ifneq ($(SSTV_TARGET),)
 	@./rrmodem-sstv 4</dev/null >/dev/null
@@ -267,11 +279,11 @@ ft8-snr:
 install: all
 	install -d "$(DESTDIR)$(MODEMDIR)"
 	install -m 0755 rrmodem-psk rrmodem-olivia ft8/rrmodem-ft8 "$(DESTDIR)$(MODEMDIR)/"
-	install -m 0755 rrmodem-wefax rrmodem-aprs rrmodem-multimon rrmodem-rtty rrmodem-hell rrmodem-mfsk rrmodem-navtex "$(DESTDIR)$(MODEMDIR)/"
+	install -m 0755 rrmodem-wefax rrmodem-aprs rrmodem-multimon rrmodem-rtty rrmodem-hell rrmodem-mfsk rrmodem-navtex rrmodem-contestia "$(DESTDIR)$(MODEMDIR)/"
 ifneq ($(SSTV_TARGET),)
 	install -m 0755 rrmodem-sstv "$(DESTDIR)$(MODEMDIR)/"
 endif
 
 clean:
-	rm -rf "$(BUILD_DIR)" rrmodem-psk rrmodem-olivia rrmodem-sstv rrmodem-wefax rrmodem-aprs rrmodem-multimon rrmodem-rtty rrmodem-hell rrmodem-mfsk rrmodem-navtex
+	rm -rf "$(BUILD_DIR)" rrmodem-psk rrmodem-olivia rrmodem-sstv rrmodem-wefax rrmodem-aprs rrmodem-multimon rrmodem-rtty rrmodem-hell rrmodem-mfsk rrmodem-navtex rrmodem-contestia
 	$(MAKE) -C ft8 clean
