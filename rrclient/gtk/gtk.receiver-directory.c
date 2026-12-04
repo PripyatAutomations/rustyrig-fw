@@ -746,8 +746,8 @@ static void directory_admin1_init(void) {
       if(rc!=SQLITE_OK) {sqlite3_close(db);continue;}
       char *sql=g_strdup_printf(
          "SELECT name,postal,admin FROM ne%u_admin1 WHERE "
-         "MbrContains(geometry,BuildMbr(?1,?2,?3,?4,4326)) "
-         "AND ST_Contains(geometry,BuildMbr(?1,?2,?3,?4,4326)) LIMIT 2",
+         "MbrContains(geometry,MakePoint((?1+?3)/2,(?2+?4)/2,4326)) "
+         "AND ST_Contains(geometry,MakePoint((?1+?3)/2,(?2+?4)/2,4326)) LIMIT 2",
          scale);
       sqlite3_stmt *q=NULL;
       rc=sqlite3_prepare_v2(db,sql,-1,&q,NULL);
