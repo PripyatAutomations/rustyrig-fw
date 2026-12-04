@@ -869,10 +869,16 @@ GtkWidget *gtk_tabs_panel_restore_add(GtkNotebook *notebook, const char *title, 
    GtkWidget *tab = gtk_button_new();
    GtkWidget *contents = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
    GtkWidget *label = gtk_label_new(title);
+   /* Keep minimized tabs compact while retaining the complete title on hover. */
+   gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_MIDDLE);
+   gtk_label_set_max_width_chars(GTK_LABEL(label), 24);
+   gtk_widget_set_size_request(label, -1, -1);
    GtkWidget *icon = rr_icon_new("fullscreen");
    gtk_button_set_relief(GTK_BUTTON(tab), GTK_RELIEF_NONE);
    gtk_style_context_add_class(gtk_widget_get_style_context(tab), "tab");
-   gtk_widget_set_tooltip_text(tab, "Restore floating panel");
+   char *tip = g_strdup_printf("Restore %s", title && *title ? title : "floating panel");
+   gtk_widget_set_tooltip_text(tab, tip);
+   g_free(tip);
    gtk_box_pack_start(GTK_BOX(contents), label, FALSE, FALSE, 4);
    gtk_box_pack_end(GTK_BOX(contents), icon, FALSE, FALSE, 0);
    gtk_container_add(GTK_CONTAINER(tab), contents);
