@@ -2,6 +2,7 @@
 /* Shared, GTK-free graph snapshot validation. Both script hosts and
  * remote graph administration must use this validator before applying data. */
 #include <rrclient/control.graph.h>
+#include <librustyaxe/patchbay.pages.h>
 #include <glib.h>
 #include <math.h>
 #include <string.h>
@@ -44,17 +45,25 @@ bool rr_control_graph_text_validate(const char *snapshot,char **error) {
    }
    GKeyFile *kf=g_key_file_new();
    rr_control_graph_t *g=rr_control_graph_new();
+   rr_pages_t *pages=rr_pages_new();
    gboolean valid=FALSE;
    int ng=0,nw=0,serial=0;
    int version=0;
    char signs[RR_CONTROL_MAX_GATES][RR_CONTROL_NAME_LEN]={{0}};
    bool sign_wired[RR_CONTROL_MAX_GATES]={0};
    unsigned sign_count=0;
-   if(!g || !g_key_file_load_from_data(kf,snapshot,-1,G_KEY_FILE_NONE,NULL) ||
+   if(!g || !pages || !g_key_file_load_from_data(kf,snapshot,-1,G_KEY_FILE_NONE,NULL) ||
       !graph_int(kf,"control","version",2,2,&version) ||
       !graph_int(kf,"control","gates",0,RR_CONTROL_MAX_GATES,&ng) ||
       !graph_int(kf,"control","wires",0,RR_CONTROL_MAX_WIRES,&nw) ||
       !graph_int(kf,"control","serial",0,1000000,&serial)) goto done;
+   if(g_key_file_has_key(kf,"control","page-layout",NULL)) {
+      char *layout=g_key_file_get_string(kf,"control","page-layout",NULL);
+      rr_pages_t *updated=rr_pages_import(layout);
+      g_free(layout);
+      if(!updated)goto done;
+      rr_pages_free(pages);pages=updated;
+   }
    for(int i=0;i<ng;i++) {
       char group[40];g_snprintf(group,sizeof(group),"gate.%d",i);
       gchar *id=g_key_file_get_string(kf,group,"id",NULL);
@@ -167,6 +176,7 @@ bool rr_control_graph_text_validate(const char *snapshot,char **error) {
          source_is_output && source_index==0 &&
          rr_control_graph_port_index(dst_port,&destination_is_output,&destination_index) &&
          !destination_is_output;
+      if(ok && !rr_pages_wire_allowed(pages,src,dst))ok=FALSE;
       if (ok && g_str_has_prefix(src,"sign.")) { ok=FALSE; }
       if(ok && !g_str_has_prefix(src,"gate.") &&
          !g_str_has_prefix(src,"constant.") &&
@@ -193,6 +203,7 @@ done:
       version!=2 ? "Unsupported control graph version; expected version 2 named-port wiring" :
       "Invalid graph nodes, named ports, wires, coordinates, or combinational cycle");
    rr_control_graph_free(g);
+   rr_pages_free(pages);
    g_key_file_unref(kf);
    return valid;
 }
