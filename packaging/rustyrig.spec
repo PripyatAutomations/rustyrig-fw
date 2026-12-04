@@ -28,7 +28,7 @@ Standalone SDR bridge executable and KiwiSDR driver for clients and servers.
 %package -n rustyrig-modems
 Summary: External software modem workers for RustyRig
 %description -n rustyrig-modems
-Receive-only PSK, Olivia, FT8 and WEFAX modem subprocesses for the RustyRig
+PSK, Olivia, FT8, WEFAX, APRS and multimon-ng modem subprocesses for RustyRig
 server and client, installed outside the user executable PATH.
 
 %package server
@@ -77,6 +77,7 @@ install -Dpm0755 modems/rrmodem-olivia %{buildroot}%{_prefix}/libexec/rustyrig/m
 install -Dpm0755 modems/ft8/rrmodem-ft8 %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-ft8
 install -Dpm0755 modems/rrmodem-wefax %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-wefax
 install -Dpm0755 modems/rrmodem-aprs %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-aprs
+install -Dpm0755 modems/rrmodem-multimon %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-multimon
 install -Dpm0755 bin/rrbridge %{buildroot}%{_bindir}/rrbridge
 install -Dpm0755 bin/rrbridge-kiwi.so %{buildroot}/usr/lib/rustyrig/modules/rrbridge/rrbridge-kiwi.so
 install -Dpm0755 bin/rrbridge-openwebrx.so %{buildroot}/usr/lib/rustyrig/modules/rrbridge/rrbridge-openwebrx.so
@@ -126,6 +127,7 @@ getent passwd rustyrig-modems >/dev/null || useradd -r -g rustyrig-modems -d /va
 %systemd_postun_with_restart rustyrig-server.service
 
 %files -n rustyrig-modems
+%{_prefix}/libexec/rustyrig/modems/rrmodem-multimon
 %{_prefix}/libexec/rustyrig/modems/rrmodem-psk
 %{_prefix}/libexec/rustyrig/modems/rrmodem-olivia
 %{_prefix}/libexec/rustyrig/modems/rrmodem-ft8
