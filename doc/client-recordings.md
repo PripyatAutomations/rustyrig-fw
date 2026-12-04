@@ -133,7 +133,7 @@ the playback speakers must not mute the decoder.**
 
 ### Installed, reproducible decoder fixtures
 
-Install optional `rustyrig-testdata` to get eleven locally generated PCM16 WAV
+Install optional `rustyrig-testdata` to get twelve locally generated PCM16 WAV
 recordings under `/usr/share/rustyrig/testdata/recordings/`:
 
 - `sstv-martin-m1-bars.wav`: SSTV Martin M1 VIS 44, full 320x256
@@ -174,6 +174,11 @@ recordings under `/usr/share/rustyrig/testdata/recordings/`:
   text waveform with original CQ TEST 599 repeated, at 1500 Hz center.
   Select **DominoEX / 16 RX** and route Recording Playback to its input.
 
+- `amtor-b-cq-test-599.wav`: header-free, 100-baud
+  AMTOR-B broadcast FEC text with CCIR 476 alphabet, phasing and
+  delayed DX/RX error correction. Choose **AMTOR-B / broadcast FEC RX**
+  at 1615 Hz mark, and listen without a required NAVTEX ZCZC header.
+
 - `navtex-sitor-b-ab01.wav`: 100-baud SITOR-B / NAVTEX
   170 Hz shift with a complete independent CCIR 476
   `ZCZC AB01 … NNNN` bulletin and repeated FEC characters.
@@ -201,6 +206,8 @@ a full VIS leader and is intended to exercise automatic mode detection.
 The MFSK32/64 and DominoEX fixtures are decoded by
 `make -C modems test-mfsk` and `make -C modems test-domino`,
 respectively, with independent waveforms and decoded text checks.
+The AMTOR-B fixture and NAVTEX fixture are both decoded by
+`make -C modems test-navtex` (same CCIR 476 physical layer).
 The NAVTEX fixture is decoded by `make -C modems test-navtex`
 along with its synthetic 16/44.1/48 kHz polarity and
 damaged-character repair scenarios.
