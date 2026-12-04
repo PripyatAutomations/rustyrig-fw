@@ -271,6 +271,31 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
       if(!strcmp(p->name,"COS")) {r=1.;g=.87;b=.13;}
    } else if(p->name[0]=='R' &&
       p->signal==RR_GTK_GRAPH_SIGNAL_AUDIO) {r=.73;g=.48;b=1.;}
+   if(graph_rackbay_enabled) {
+      /* Rackbay jacks remain exactly at the patchbay's original pin
+       * coordinates. Colored metal sockets replace rectangular tabs;
+       * cables plug into the dark center, just as in VCV Rack. */
+      double x=ox+p->x,y=oy+p->y;
+      cairo_save(cr);
+      cairo_arc(cr,x,y,8.,0,2.*G_PI);
+      cairo_set_source_rgb(cr,.065,.08,.1);cairo_fill_preserve(cr);
+      cairo_set_source_rgb(cr,.53,.6,.65);cairo_set_line_width(cr,1.8);cairo_stroke(cr);
+      cairo_arc(cr,x,y,5.6,0,2.*G_PI);
+      cairo_set_source_rgba(cr,r,g,b,p->disabled?.18:.94);
+      cairo_set_line_width(cr,2.3);cairo_stroke(cr);
+      cairo_arc(cr,x,y,2.8,0,2.*G_PI);
+      cairo_set_source_rgb(cr,.015,.022,.03);cairo_fill(cr);
+      cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_BOLD);
+      cairo_set_font_size(cr,8.);
+      cairo_text_extents_t ext;
+      cairo_text_extents(cr,p->name,&ext);
+      cairo_set_source_rgba(cr,.91,.94,.96,p->disabled?.5:.93);
+      cairo_move_to(cr,p->output?x-12.-ext.x_advance:x+12.,
+         y+3.);
+      cairo_show_text(cr,p->name);
+      cairo_restore(cr);
+      return;
+   }
    cairo_save(cr);
    cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_BOLD);
    cairo_set_font_size(cr,9.);
