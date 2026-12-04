@@ -1,0 +1,23 @@
+name: Multimon RX worker smoke
+on:
+  push:
+    paths:
+      - 'modems/multimon/**'
+      - 'modems/tests/multimon_worker.py'
+      - 'modems/Makefile'
+      - '.github/workflows/multimon-smoke.yml'
+  pull_request:
+    paths:
+      - 'modems/multimon/**'
+      - 'modems/tests/multimon_worker.py'
+      - 'modems/Makefile'
+      - '.github/workflows/multimon-smoke.yml'
+jobs:
+  adapter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile with strict warnings
+        run: make -C modems CC=cc CFLAGS='-O2 -std=gnu11 -Wall -Wextra -Werror' rrmodem-multimon
+      - name: Exercise isolated FD4 stream with fake multimon-ng
+        run: make -C modems test-multimon
