@@ -144,6 +144,7 @@ ifneq ($(MODEMS_ENABLED),)
 	install -Dm755 modems/rrmodem-contestia debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-contestia
 	install -Dm755 modems/rrmodem-domino debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-domino
 	install -Dm755 modems/rrmodem-thor debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-thor
+	install -Dm755 modems/rrmodem-cw debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-cw
 ifneq ($(filter yes true 1,$(WITH_SSTV)),)
 	install -Dm755 modems/rrmodem-sstv debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-sstv
 endif
