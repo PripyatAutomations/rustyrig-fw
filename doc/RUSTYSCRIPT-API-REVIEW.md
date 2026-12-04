@@ -62,6 +62,14 @@ validation, revision/ownership checking, and authorization are reviewed.
   `routing.graph.downstream(id[,max_depth])` traverse **PCM only**;
   results include the requested node at depth 0. The depth limit is
   1–32 (default full bounded snapshot).
+- `routing.graph.incoming(id[,channel_mask])` and
+  `routing.graph.outgoing(id[,channel_mask])` return immediate incoming or
+  outgoing PCM links for a known block, preserving source and destination
+  channel masks and control-pin metadata in the link descriptors.
+  The optional mask is 1 (left), 2 (right), or 3 (both, default).
+  Scripts can walk from a sink's known input pins backwards a hop at a time.
+  Results are topology snapshots, not proof of physical RF origin. Remote
+  links missing from the snapshot are not fabricated.
 - `routing.trace(from,to)` returns zero or more complete directed paths.
   Each path includes `domain` (`pcm-graph` or `control-graph`),
   `from`, `to`, `nodes`, `edges`, `hops`,
