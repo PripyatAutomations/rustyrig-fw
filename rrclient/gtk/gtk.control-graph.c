@@ -406,7 +406,7 @@ skip_preview:;
       bool valid=false,high=false;
       if (b->sign) { rr_logic_sign_state(b->id,&valid,&high); }
       else { rr_logic_output(b->id,&valid,&high); }
-      rr_gtk_graph_port_t ports[33];
+      rr_gtk_graph_port_t ports[35];
       char names[32][8];
       for(unsigned j=0;j<b->inputs;j++) {
          char port[16];
@@ -582,12 +582,11 @@ static void properties(gate_view_t *b,GtkWidget *parent) {
       GtkWidget *mode=gtk_combo_box_text_new();
       const char *labels[]={"Duration (HIGH until timeout)",
          "Delay (one-shot pulse)","Repeat (periodic pulse)",
-         "Daily (local wall-clock pulse)",
-         "Dawn +/- offset (civil twilight)","Dusk +/- offset (civil twilight)"};
+         "Daily (local wall-clock pulse)","Solar Timer (OUT / DUSK / DAWN)"};
       for(unsigned i=0;i<G_N_ELEMENTS(labels);i++) {
          gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode),labels[i]);
       }
-      gtk_combo_box_set_active(GTK_COMBO_BOX(mode),b->timer_mode);
+      gtk_combo_box_set_active(GTK_COMBO_BOX(mode),MIN(b->timer_mode,4u));
       gtk_box_pack_start(GTK_BOX(box),mode,FALSE,FALSE,4);
       GtkWidget *times=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
       GtkWidget *fields[4];
@@ -625,6 +624,28 @@ static void properties(gate_view_t *b,GtkWidget *parent) {
       gtk_box_pack_start(GTK_BOX(box),gtk_label_new("Daily time (host local time)"),
                          FALSE,FALSE,4);
       gtk_box_pack_start(GTK_BOX(box),daily,FALSE,FALSE,4);
+      GtkWidget *solar_events[2],*solar_offsets[2];
+      const char *event_names[]={
+         "Dusk (civil twilight)","Dawn (civil twilight)",
+         "Greyline (evening)","Greyline (morning)"};
+      for(unsigned edge=0;edge<2;edge++) {
+         GtkWidget *row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
+         gtk_box_pack_start(GTK_BOX(row),
+            gtk_label_new(edge==0?"DUSK event":"DAWN event"),FALSE,FALSE,4);
+         solar_events[edge]=gtk_combo_box_text_new();
+         for(unsigned j=0;j<G_N_ELEMENTS(event_names);j++)
+            gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(solar_events[edge]),
+               event_names[j]);
+         gtk_combo_box_set_active(GTK_COMBO_BOX(solar_events[edge]),
+            MIN(3u,edge==0?b->timer_on_event:b->timer_off_event));
+         gtk_box_pack_start(GTK_BOX(row),solar_events[edge],FALSE,FALSE,4);
+         solar_offsets[edge]=gtk_spin_button_new_with_range(-1440.,1440.,1.);
+         gtk_spin_button_set_value(GTK_SPIN_BUTTON(solar_offsets[edge]),
+            (edge==0?b->timer_on_offset_seconds:b->timer_off_offset_seconds)/60.);
+         gtk_box_pack_start(GTK_BOX(row),gtk_label_new("Offset (minutes)"),FALSE,FALSE,4);
+         gtk_box_pack_start(GTK_BOX(row),solar_offsets[edge],FALSE,FALSE,4);
+         gtk_box_pack_start(GTK_BOX(box),row,FALSE,FALSE,4);
+      }
       GtkWidget *location=gtk_check_button_new_with_label(
          "Enable solar schedule at this location");
       gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(location),
@@ -656,6 +677,7 @@ static void properties(gate_view_t *b,GtkWidget *parent) {
          changed();
       } else if(response==GTK_RESPONSE_ACCEPT || response==GTK_RESPONSE_YES) {
          guint which=(guint)gtk_combo_box_get_active(GTK_COMBO_BOX(mode));
+         if(which==4)which=5; /* Unified Solar Timer, dusk ON by default. */
          double total=0.;
          const double factors[]={86400000.,3600000.,60000.,1000.};
          for(unsigned i=0;i<4;i++) {
@@ -665,12 +687,17 @@ static void properties(gate_view_t *b,GtkWidget *parent) {
          unsigned seconds=(unsigned)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(clock[0]))*3600u+
             (unsigned)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(clock[1]))*60u+
             (unsigned)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(clock[2]));
+         gboolean pair_ok=rr_logic_timer_solar_pair(b->id,
+            (unsigned)gtk_combo_box_get_active(GTK_COMBO_BOX(solar_events[0])),
+            gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(solar_offsets[0]))*60,
+            (unsigned)gtk_combo_box_get_active(GTK_COMBO_BOX(solar_events[1])),
+            gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(solar_offsets[1]))*60);
          gboolean solar_ok=rr_logic_timer_solar_configure(b->id,
             gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(location)),
             gtk_spin_button_get_value(GTK_SPIN_BUTTON(latitude)),
             gtk_spin_button_get_value(GTK_SPIN_BUTTON(longitude)),
             gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(offset))*60);
-         if(total>=100. && total<=1209600000. && solar_ok &&
+         if(total>=100. && total<=1209600000. && solar_ok && pair_ok &&
             rr_logic_timer_configure(b->id,which,(guint)total,seconds)) {
             changed();
          } else {
