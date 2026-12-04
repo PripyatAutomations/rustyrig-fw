@@ -239,6 +239,65 @@ yet passed an end-to-end local build or off-air RX test. Decodes are
 buffered until a complete image is received. No TX/PTT path is available.
 
 
+## RTTY / ITA2 Baudot receive decoder
+
+`rrmodem-rtty` is a **native, standalone C receiver**, with no external GUI
+decoder or third-party library requirement. It uses RustyRig worker FD4 for
+16, 44.1 or 48 kHz mono S16LE PCM and emits bounded `rtty.decode` JSON
+records on FD1 (including actual baud rate, shift, mark frequency and polarity).
+It has **no transmitter, fd5 waveform, CAT control or PTT permission**.
+
+Supported ITA2 / amateur RTTY presets:
+
+- `45` — 45.45 baud / 170 Hz shift; `45R` reverses mark/space
+- `50`, `75`, `100` — those baud rates, 170 Hz shift; add `R` to reverse
+- `45-425`, `75-850R`, etc. — optional 425/850 Hz shifts and polarity
+- Mark audio frequency configurable from 300 to 5000 Hz (default 2125 Hz).
+  Default normal polarity uses 2125 Hz mark / 2295 Hz space.
+
+Only ITA2 asynchronous **1 start + 5 data LSB-first + 1.5 stop** framing
+and letters/figures shifts are implemented. No arbitrary ASCII RTTY, FEC,
+SITOR-B/NAVTEX, AFC, or claims of commercial-service interoperability.
+Tune the receiver's audio mark accurately. Use a `*R` mode if the radio's
+sideband polarity produces inverted mark/space.
+
+```sh
+make -C modems rrmodem-rtty test-rtty
+# Client TUI example: /modem start rtty recording.playback 45 2125
+```
+
+In **Routing → Add → Digital / Modem**, select **RTTY / 45**,
+**RTTY / 45R**, **RTTY / 50**, **RTTY / 75**, **RTTY / 100** or wider
+shift variants, then patch the source to `modemN.rx`. The Modem Manager
+offers the same selections. Use the native `.hq` soundcard capture output
+to keep genuine 44.1/48 kHz PCM, or regular 16 kHz receiver/recording taps.
+The worker's declared clock follows the chosen PCM source. RTTY output
+uses the normal Terminal, `modem.decode` scripts, and (when a valid
+callsign/grid pair is decoded) map observation/spot facilities.
+
+For server-owned workers, an example native-rate configuration is:
+
+```ini
+[serial]
+;ttyMODEM7=modem:/usr/libexec/rustyrig/modems/rrmodem-rtty 45 2125 48000
+;[serial:ttyMODEM7]
+;rig=rig0
+```
+
+A 44.1/48 kHz worker must be wired to the physical rig's matching HQ
+capture output in the server graph; 16 kHz PCM must **never** be upsampled
+and misrepresented as native capture. The same worker can be launched with
+`16000` for normal low-rate routes. Decode subscription remains subject
+to the server's existing authenticated modem permissions.
+
+The independent test generator emits
+`/usr/share/rustyrig/testdata/recordings/rtty-45-baudot-cq.wav` when
+`rustyrig-testdata` is installed. Open **Recordings → Test WAVs**;
+start RTTY / 45 on `recording.playback` before pressing Play. The
+worker's `make -C modems test-rtty` target exercises all rates and modes,
+noise, frequency offsets, invalid arguments, quiet input, and this
+exact fixture; these are *synthetic* tests, not over-the-air verification.
+
 ## multimon-ng receive-only signaling adapter
 
 `rrmodem-multimon` is an isolated C worker using the **system** `multimon-ng`
