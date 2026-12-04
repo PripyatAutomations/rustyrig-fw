@@ -134,4 +134,5 @@ package_rustyrig-modems() {
    install -Dm755 modems/rrmodem-aprs "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-aprs"
    install -Dm755 modems/rrmodem-multimon "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-multimon"
    install -Dm755 modems/rrmodem-rtty "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-rtty"
+   install -Dm755 modems/rrmodem-hell "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-hell"
 }
