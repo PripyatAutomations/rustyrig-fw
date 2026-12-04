@@ -133,7 +133,7 @@ the playback speakers must not mute the decoder.**
 
 ### Installed, reproducible decoder fixtures
 
-Install optional `rustyrig-testdata` to get twelve locally generated PCM16 WAV
+Install optional `rustyrig-testdata` to get fifteen locally generated PCM16 WAV
 recordings under `/usr/share/rustyrig/testdata/recordings/`:
 
 - `sstv-martin-m1-bars.wav`: SSTV Martin M1 VIS 44, full 320x256
@@ -185,10 +185,28 @@ recordings under `/usr/share/rustyrig/testdata/recordings/`:
   Select **NAVTEX / SITOR-B RX**, 1615 Hz mark, and route
   `recording.playback` to the modem RX input.
 
-The files are created during Debian package staging by
-`python3 tools/generate-modem-testdata.py OUTPUT_DIRECTORY`. The script is
-self-contained and uses no third-party recordings, network downloads or
-runtime dependencies. Run it manually when developing from a source tree.
+- `cw20-cq-test.wav`: original Morse 20 WPM CQ TEST text using a
+  700 Hz audio tone. Select **CW / 20 WPM RX**.
+
+- `ifkp1-cq-test-599.wav`: offline 33-tone IFKP1 incremental
+  frequency-keyed CQ TEST waveform, 1500 Hz center. Select **IFKP / 1 RX**
+  (requires the separately packaged GPLv3 worker).
+
+- `fsq3-cq-test-599.wav`: offline 33-tone FSQ3 incremental
+  frequency-keyed CQ TEST waveform, 1500 Hz center. Select **FSQ / 3 RX**
+  (requires the separately packaged GPLv3 worker).
+
+These **optional** fixtures and their generator are supplied exclusively
+by the separately installable `rustyrig-testdata` source package, never
+by the regular client, server or modem packages. `rrpk` does not fetch,
+build or install `rustyrig-testdata` unless `--with-testdata` is provided.
+
+The standalone generator is installed at
+`/usr/share/rustyrig/testdata/tools/generate-modem-testdata.py` and can
+be executed with `python3 PATH OUTPUT_DIRECTORY`. A sibling checkout at
+`rrpk/src/rustyrig-testdata` also works for optional decoder tests.
+The generator needs no external libraries, third-party recordings or
+network downloads.
 
 Both **Recordings** and the **Recording Playback** waveform player have
 **Home** and **Test WAVs** buttons. Home opens the personal recordings
