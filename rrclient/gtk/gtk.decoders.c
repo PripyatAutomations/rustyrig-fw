@@ -1111,6 +1111,9 @@ void gtk_decoder_view_init(GtkWidget *notebook,GtkWidget *toolbar) {
    gtk_box_pack_start(GTK_BOX(toolbar),offset_title,FALSE,FALSE,4);
    GtkWidget *offset_spin=gtk_spin_button_new_with_range(-30000.,30000.,1.);
    gtk_spin_button_set_digits(GTK_SPIN_BUTTON(offset_spin),0);
+   /* gtk_spin_button_new_with_range() starts at the lower bound on
+    * some GTK versions: no persisted correction means exactly 0 ms. */
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(offset_spin),0.);
    gtk_widget_set_size_request(offset_spin,95,-1);
    char *saved_offset=rrclient_database_setting_get("digimode.time-offset-ms");
    if(saved_offset) {
