@@ -1881,6 +1881,18 @@ static const char *modem_populate_engines(rrui_form_t *f,const char *field) {
       rrui_form_list_append(f,field,"navtex:SITOR-BR",
          "NAVTEX / SITOR-B reverse RX");
    }
+   if(rr_local_modem_worker_available("thor")) {
+      static const char *const modes[]={
+         "THOR4","THOR5","THOR8","THOR11","THOR16","THOR22",
+         "THOR4R","THOR5R","THOR8R","THOR11R","THOR16R","THOR22R"
+      };
+      for(unsigned i=0;i<G_N_ELEMENTS(modes);i++) {
+         char id[48],label[72];
+         g_snprintf(id,sizeof(id),"thor:%s",modes[i]);
+         g_snprintf(label,sizeof(label),"THOR / %s RX",modes[i]+4);
+         rrui_form_list_append(f,field,id,label);
+      }
+   }
    if(rr_local_modem_worker_available("domino")) {
       static const char *const modes[]={
          "DOMINOEX5","DOMINOEX11","DOMINOEX16","DOMINOEX22",
@@ -3028,6 +3040,18 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
             !value || !*value || *end || hz<min_center || hz>5000) {
             view_notice(f,"MFSK16 >=350 Hz, 32 >=450 Hz, 64 >=700 Hz; max 5000 Hz.");return;
          }
+      } else if (!strcmp(engine,"thor")) {
+         const char *m=thor_mode?thor_mode:option;
+         bool valid=false;
+         static const char *const modes[]={
+            "THOR4","THOR5","THOR8","THOR11","THOR16","THOR22",
+            "THOR4R","THOR5R","THOR8R","THOR11R","THOR16R","THOR22R"
+         };
+         for(unsigned i=0;i<G_N_ELEMENTS(modes);i++)
+            if(m && !strcmp(m,modes[i]))valid=true;
+         if(!valid || !value || !*value || *end || hz<350 || hz>5000) {
+            view_notice(f,"THOR center must be 350..5000 Hz and mode valid.");return;
+         }
       } else if (!strcmp(engine,"domino")) {
          const char *m=domino_mode?domino_mode:option;
          bool valid=false;
@@ -3068,7 +3092,7 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
          !strcmp(engine,"multimon"))?0:
          !strcmp(engine,"rtty")&&rtty_mode?2125:(unsigned)hz;
       g_strlcpy(req.engine,engine,sizeof(req.engine));g_strlcpy(req.source,source,sizeof(req.source));
-      g_strlcpy(req.option,amtor_mode?amtor_mode:
+      g_strlcpy(req.option,thor_mode?thor_mode:amtor_mode?amtor_mode:
          domino_mode?domino_mode:contestia_mode?contestia_mode:
          navtex_mode?navtex_mode:
          mfsk_mode?mfsk_mode:
