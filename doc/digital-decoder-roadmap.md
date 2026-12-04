@@ -26,7 +26,7 @@ See also [modem workers](../modems/README.md), [DSP worker contract](dsp-workers
 | `rrmodem-aprs` | yes | no | Dire Wolf 300/1200; server native-HQ 9600, client 9600 missing native-rate source; KISS/AX.25 path already exists |
 | `rrmodem-wefax` | yes | no | 96-pixel bounded line packets, shared image viewer; improve APT phasing/skew and live testing |
 | `rrmodem-sstv` | experimental | no | Martin M1 VIS, progressive 64-row prefix decoding, shared viewer; live RF and redistribution license need verification |
-| `rrmodem-multimon` | yes (initial adapter) | **never** | External multimon-ng, bounded JSON records, FIR conversion 16k→22050, selectable demod/presets, mock integration test; live RF testing pending |
+| `rrmodem-multimon` | yes (synthetic DTMF verified) | **never** | External multimon-ng, bounded JSON records, FIR conversion 16k→22050, selectable demod/presets, mock and real-backend CI tests; live RF testing pending |
 
 Client core supports eight local decoder slots and currently explicitly enumerates seven engine names. Remote subscribed events and `modem.decode` already exist; map markers are keyed by band and mode. `ttyMODEM` is a virtual serial/application interface, **not an audio pin**. The existing worker ABI uses fd0 application input, fd1 decoded output, fd2 diagnostics, fd3 control, fd4 RX PCM, fd5 TX PCM. Do not confuse an existing descriptor with a fully implemented server-side PTT lease (see dsp-workers.md).
 
@@ -96,7 +96,7 @@ Expected UX: Add → Modem → multimon-ng → choose one or several demods → 
 
 - [ ] P0: add worker descriptor registry / capability discovery; register existing six engines without behavior regressions.
 - [x] P0: implement initial multimon worker, bounded output parser, fixed 16k→22050 PCM conversion and event tagging. Dynamic rate negotiation is still pending.
-- [x] P0: expose DTMF, EAS, POCSAG and FLEX along with selected additional upstream modes; add mock PCM/JSON test and generated DTMF recording fixture. Real multimon-ng RF integration remains to be verified.
+- [x] P0: expose DTMF, EAS, POCSAG and FLEX along with selected additional upstream modes; add mock PCM/JSON test and a generated DTMF recording fixture. GitHub Actions now also installs real multimon-ng and verifies DTMF decoding through the FD4 adapter. Off-air RF performance remains unverified.
 - [ ] P0: graph UX: local patchbay/manager offers multimon choices and existing modem RX source routing; verify server editor add/persistence, grouped worker sharing and automatic plumbing.
 - [ ] P1: selectively add other supported multimon demods and protocol-specific event parsers.
 - [ ] P1: improve existing worker validation, extend packet/weak-signal decoders with no duplicate managers.
