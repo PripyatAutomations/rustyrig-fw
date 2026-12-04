@@ -97,6 +97,13 @@ static bool path_to(rrscript_sequence_t *g,seq_node_t *src,
    }
    return false;
 }
+static gboolean sequence_tick(gpointer data);
+static gboolean sequence_timer(gpointer data) {
+   rrscript_sequence_t *g=data;
+   g->timer=0;
+   sequence_tick(g);
+   return G_SOURCE_REMOVE;
+}
 static gboolean sequence_tick(gpointer data) {
    rrscript_sequence_t *g=data;
    bool done[MAX_NODES]={0};
@@ -162,6 +169,31 @@ static gboolean sequence_tick(gpointer data) {
       rr_seq_logic_step(&n->logic,now,valid,level,fire,cancel,kick);
       n->state=rr_seq_logic_state(&n->logic);
    }
+   /* INPUT and EVENT changes are synchronous. An idle sequencer needs
+    * no 20ms timer. Wake only for active timing, playback, debounce or
+    * unconsumed event generations. */
+   bool running=false;
+   for(guint i=0;i<g->nodes->len;i++) {
+      const seq_node_t *n=g_ptr_array_index(g->nodes,i);
+      if(n->playback_id || n->logic.active || n->logic.pending ||
+         (n->logic.config.debounce_ms && n->logic.raw_valid &&
+          (!n->logic.input_seen || n->logic.raw_level!=n->logic.input_level))) {
+         running=true;
+         break;
+      }
+   }
+   if(!running) {
+      for(guint i=0;i<g->edges->len;i++) {
+         const seq_edge_t *e=g_ptr_array_index(g->edges,i);
+         if(e->out!=OUT_LEVEL && emitted(e->src,e->out)>e->last) {
+            running=true;
+            break;
+         }
+      }
+   }
+   if(running && !g->timer)
+      g->timer=g_timeout_add_full(G_PRIORITY_DEFAULT,20,
+         sequence_timer,g,NULL);
    return G_SOURCE_CONTINUE;
 }
 /* Sound events include the qualified port name because operation IDs are
@@ -182,6 +214,9 @@ static void playback_completed(const rr_event_message_t *message,void *user) {
       n->state.level=false;
       if(event->stopped)n->state.expired++;
       else n->state.done++;
+      if(!g->timer)
+         g->timer=g_timeout_add_full(G_PRIORITY_DEFAULT,1,
+            sequence_timer,g,NULL);
    }
 }
 rrscript_sequence_t *rrscript_sequence_new(void) {
@@ -248,8 +283,7 @@ static rrs_value_t *native(rrs_vm_t *vm,int argc,
          g_free(n);goto invalid;
       }
       g_ptr_array_add(g->nodes,n);
-      if(!g->timer)g->timer=g_timeout_add_full(G_PRIORITY_DEFAULT,20,
-         sequence_tick,g,NULL);
+      /* Inactive nodes are driven by their inputs; no idle timer. */
       return rrs_string(n->id);
    }
    if(argc<1 || rrs_value_type(a[0])!=RRS_STRING)goto invalid;
