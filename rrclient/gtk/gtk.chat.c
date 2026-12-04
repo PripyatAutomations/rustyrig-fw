@@ -966,7 +966,12 @@ static gboolean gtk_typing_emit(GtkWidget *entry, const char *status) {
    const char *room = g_object_get_data(G_OBJECT(entry), "rr-room-name");
    const char *profile = g_object_get_data(G_OBJECT(entry), "rr-server-name");
 
-   if (!room || (*room != '#' && *room != '&') || !profile || !*profile || rrclient_connection_state(profile) != 1) {
+   /* &local-sdr is a client-owned synthetic room, never joined on
+    * rrserver. Its only participant is this client: no typing presence
+    * exists to broadcast, regardless of which server tab is focused. */
+   if (!room || !g_ascii_strcasecmp(room,"&local-sdr") ||
+       (*room != '#' && *room != '&') || !profile || !*profile ||
+       rrclient_connection_state(profile) != 1) {
       return FALSE;
    }
    rrconn_t *connection = rrclient_connection_find(profile);
