@@ -1811,6 +1811,55 @@ invalid:
    rrs_vm_raise(vm,"channel.list(), get(group,slot), save(group,slot,name,freq_hz,mode,width_hz,tx_power[,notes]), delete(group,slot), import(path,replace), export(path), apply(group,slot,room,vfo)");
    return NULL;
 }
+/* Pages belong to the same core graph used by the UI. No independent
+ * script-side connections are permitted. */
+static rrs_value_t *native_routing_page(rrs_vm_t *vm,int argc,
+   const rrs_value_t *const argv[],void *user) {
+   int op=GPOINTER_TO_INT(user);
+   rr_logic_model_init();
+   if(op==1) {
+      if(argc) {rrs_vm_raise(vm,"routing.page.list()");return NULL;}
+      rrs_value_t *list=rrs_array();
+      for(size_t i=0;list && i<rr_logic_page_count();i++) {
+         rr_page_info_t pg;
+         if(!rr_logic_page_at(i,&pg))continue;
+         rrs_value_t *row=rrs_dictionary();
+         char fallback[32];g_snprintf(fallback,sizeof(fallback),"Page %u",pg.id);
+         rrs_value_t *id=rrs_integer(pg.id);
+         rrs_value_t *name=rrs_string(pg.name[0]?pg.name:fallback);
+         rrs_value_t *desc=rrs_string(pg.description);
+         rrs_dict_put(row,"id",id);rrs_dict_put(row,"name",name);
+         rrs_dict_put(row,"description",desc);
+         rrs_value_free(id);rrs_value_free(name);rrs_value_free(desc);
+         rrs_array_append(list,row);rrs_value_free(row);
+      }
+      return list;
+   }
+   if(op==2 && argc==2 && rrs_value_type(argv[0])==RRS_STRING &&
+      rrs_value_type(argv[1])==RRS_STRING) {
+      uint32_t id=0;
+      return rr_logic_page_add(rrs_value_string(argv[0]),
+         rrs_value_string(argv[1]),&id)?rrs_integer(id):rrs_null();
+   }
+   if(op==3 && argc==3 && rrs_value_type(argv[0])==RRS_INT &&
+      rrs_value_type(argv[1])==RRS_STRING &&
+      rrs_value_type(argv[2])==RRS_STRING &&
+      rrs_value_int(argv[0])>=1 && rrs_value_int(argv[0])<=UINT32_MAX)
+      return rrs_boolean(rr_logic_page_update((uint32_t)rrs_value_int(argv[0]),
+         rrs_value_string(argv[1]),rrs_value_string(argv[2])));
+   if(op==4 && argc==2 && rrs_value_type(argv[0])==RRS_STRING &&
+      rrs_value_type(argv[1])==RRS_INT &&
+      rrs_value_int(argv[1])>=1 && rrs_value_int(argv[1])<=UINT32_MAX)
+      return rrs_boolean(rr_logic_page_move(rrs_value_string(argv[0]),
+         (uint32_t)rrs_value_int(argv[1])));
+   if(op==5 && argc==1 && rrs_value_type(argv[0])==RRS_INT &&
+      rrs_value_int(argv[0])>=2 && rrs_value_int(argv[0])<=UINT32_MAX)
+      return rrs_boolean(rr_logic_page_remove((uint32_t)rrs_value_int(argv[0])));
+   if(op==6 && argc==1 && rrs_value_type(argv[0])==RRS_STRING)
+      return rrs_integer(rr_logic_page_of(rrs_value_string(argv[0])));
+   rrs_vm_raise(vm,"routing.page.list(), add(name,description), update(id,name,description), move(node,id), remove(id), of(node)");
+   return NULL;
+}
 static bool register_window_api(rrs_vm_t *vm) {
    return rrs_vm_register_native(vm,"channel.list",native_channels,GINT_TO_POINTER(1)) &&
       rrs_vm_register_native(vm,"channel.get",native_channels,GINT_TO_POINTER(2)) &&
@@ -1840,6 +1889,12 @@ static bool register_window_api(rrs_vm_t *vm) {
       rrs_vm_register_native(vm,"routing.logic.note",native_routing_logic,GINT_TO_POINTER(13)) &&
       rrs_vm_register_native(vm,"routing.logic.note_set",native_routing_logic,GINT_TO_POINTER(14)) &&
       rrs_vm_register_native(vm,"routing.logic.note_size",native_routing_logic,GINT_TO_POINTER(15)) &&
+      rrs_vm_register_native(vm,"routing.page.list",native_routing_page,GINT_TO_POINTER(1)) &&
+      rrs_vm_register_native(vm,"routing.page.add",native_routing_page,GINT_TO_POINTER(2)) &&
+      rrs_vm_register_native(vm,"routing.page.update",native_routing_page,GINT_TO_POINTER(3)) &&
+      rrs_vm_register_native(vm,"routing.page.move",native_routing_page,GINT_TO_POINTER(4)) &&
+      rrs_vm_register_native(vm,"routing.page.remove",native_routing_page,GINT_TO_POINTER(5)) &&
+      rrs_vm_register_native(vm,"routing.page.of",native_routing_page,GINT_TO_POINTER(6)) &&
       rrs_vm_register_native(vm,"routing.vrig.audio",native_vrig_audio,NULL) &&
       rrs_vm_register_native(vm,"routing.utility.create",native_routing_utility,GINT_TO_POINTER(1)) &&
       rrs_vm_register_native(vm,"routing.utility.set",native_routing_utility,GINT_TO_POINTER(2)) &&
