@@ -26,7 +26,7 @@ See also [modem workers](../modems/README.md), [DSP worker contract](dsp-workers
 | `rrmodem-aprs` | yes | no | Dire Wolf 300/1200; server native-HQ 9600, client 9600 missing native-rate source; KISS/AX.25 path already exists |
 | `rrmodem-wefax` | yes | no | 96-pixel bounded line packets, shared image viewer; improve APT phasing/skew and live testing |
 | `rrmodem-sstv` | experimental | no | Martin M1 VIS, progressive 64-row prefix decoding, shared viewer; live RF and redistribution license need verification |
-| `rrmodem-multimon` | yes (synthetic DTMF verified) | **never** | External multimon-ng, bounded JSON records, FIR conversion 16k→22050, selectable demod/presets, mock and real-backend CI tests; live RF testing pending |
+| `rrmodem-multimon` | yes (synthetic DTMF verified) | **never** | External multimon-ng, bounded JSON records, FIR conversion 16/44.1/48k→22050, selectable demods, mock and real-backend DTMF CI tests at all three rates; live RF testing pending |
 
 Client core supports eight local decoder slots and currently explicitly enumerates seven engine names. Remote subscribed events and `modem.decode` already exist; map markers are keyed by band and mode. `ttyMODEM` is a virtual serial/application interface, **not an audio pin**. The existing worker ABI uses fd0 application input, fd1 decoded output, fd2 diagnostics, fd3 control, fd4 RX PCM, fd5 TX PCM. Do not confuse an existing descriptor with a fully implemented server-side PTT lease (see dsp-workers.md).
 
@@ -55,10 +55,10 @@ No assumption that all candidate projects provide stable libraries, acceptable l
 
 ### Block contract
 
-- **Inputs:** `audio.in` S16LE mono, with declared actual sample rate; optional `source.metadata` inherited from upstream. `FSK9600` must be checked against the true native-rate source; never fake it via upsampling 16 kHz.
+- **Inputs:** `audio.in` S16LE mono, with declared actual 16/44.1/48 kHz sample rate; optional `source.metadata` inherited from upstream. `FSK9600` must be checked against the true native-rate source; never fake it via upsampling 16 kHz.
 - **Outputs:** `decode.events` (bounded structured records), optional `packet.out` for validated frame-producing demods, `status` / `health`; no `audio.tx`, `ptt` or rig-control outputs.
 - **Parameters:** mode/multiselect, polarity (where relevant), filters, sensitivity, charset, log privacy, capture metadata and source/decoder identity. Use discovery-driven widgets and safe settings validation.
-- **Process:** `rrmodem-multimon` consumes fd4 PCM; converts to **the exact input sample rate supported by installed multimon-ng**, commonly 22,050 Hz, using the shared band-limited resampler rather than integer duplication or a box filter. Spawn multimon-ng directly with a fixed argv array (no shell), raw stdin and captured stdout/stderr; keep fd0 for app commands and fd3 for supervision as with the existing ABI. Do not open a sound device.
+- **Process:** `rrmodem-multimon` consumes fd4 PCM; converts from 16, 44.1 or 48 kHz directly to multimon-ng's 22,050 Hz input rate, using the shared band-limited resampler rather than integer duplication or a box filter. Spawn multimon-ng directly with a fixed argv array (no shell), raw stdin and captured stdout/stderr; keep fd0 for app commands and fd3 for supervision as with the existing ABI. Do not open a sound device.
 - **Events:** parse and classify upstream stdout *without assuming output lines are fixed or stable across versions*. Preserve a sanitized bounded raw record and mode plus UTC capture timestamp, RF frequency, audio offset, source, decoder ID, payload type, confidence if measured (never invent SNR). Do not infer a callsign or position from arbitrary pager text.
 - **Sharing:** multiple demods on one audio source may share a single resampler/multimon process; only merge where sample format, actual source, timestamp domain, configuration and privacy policy match. Dynamic reconfiguration may require a short safe restart; preserve independent visual block and event identities.
 - **Security:** constrained executable paths, argv whitelist, bounded buffers, nonblocking queues, output rate limits, controlled restarts and explicit drop counters. Do not leak captured pager/private payloads into cluster/global decode feeds by default.
@@ -81,6 +81,25 @@ flowchart TD
 
 Expected UX: Add → Modem → multimon-ng → choose one or several demods → place near the source → auto-plumb RX PCM only when auto-routing is active. Show one block per demod for flexible layout, with optional grouped multi-demod block. Show unavailable demods as disabled with explanation, not as functioning blocks. Matching decoder events appear in the normal Terminal with source, mode, time and frequency, and can be filtered separately.
 
+### Native soundcard modem input implementation
+
+The client now offers primary `src.client.dsp0` (existing 16 kHz
+voice/compatibility capture) and `src.client.dsp0.hq` (native-rate RX tap),
+plus `src.client.<stable-device-id>.hq` for selected secondary capture
+devices. A high-rate tap is an on-demand, dedicated fwdsp capture endpoint
+started only while a modem is wired to it. Each source publishes the
+correct clock; multimon's worker command declares the same clock and
+restarts when a graph edit changes that rate. The original 16 kHz voice,
+modem, and TX paths are not silently changed.
+
+The server's existing physical 44.1/48 kHz rig capture fanout admits
+`rrmodem-multimon MODE 44100|48000` when the corresponding HQ modem
+input is **explicitly patched**. Low-rate legacy PCM is refused for
+those workers. Native-rate contracts are independently tested in CI.
+This is not a promise that every ALSA/Pulse device can open twice at
+different rates: such failures must be reported to the operator, and a
+future shared tee after native capture would improve hardware efficiency.
+
 ### Acceptance tests
 
 1. A deterministic signed 16-bit audio fixture for each enabled demod, plus negative/noise-only fixture; validate decoded payload and rate of false positives.
@@ -95,8 +114,8 @@ Expected UX: Add → Modem → multimon-ng → choose one or several demods → 
 ### Delivery increments
 
 - [ ] P0: add worker descriptor registry / capability discovery; register existing six engines without behavior regressions.
-- [x] P0: implement initial multimon worker, bounded output parser, fixed 16k→22050 PCM conversion and event tagging. Dynamic rate negotiation is still pending.
-- [x] P0: expose DTMF, EAS, POCSAG and FLEX along with selected additional upstream modes; add mock PCM/JSON test and a generated DTMF recording fixture. GitHub Actions now also installs real multimon-ng and verifies DTMF decoding through the FD4 adapter. Off-air RF performance remains unverified.
+- [x] P0: implement multimon worker, bounded output parser, explicit 16/44.1/48k→22050 anti-aliased resampling, and event tagging. Other arbitrary sample rates are still unsupported.
+- [x] P0: expose DTMF, EAS, POCSAG and FLEX along with selected additional upstream modes; add a mock PCM/JSON test and a generated DTMF recording fixture. GitHub Actions installs real multimon-ng and verifies DTMF decoding at all three input rates. Off-air RF performance remains unverified.
 - [ ] P0: graph UX: local patchbay/manager offers multimon choices and existing modem RX source routing; verify server editor add/persistence, grouped worker sharing and automatic plumbing.
 - [ ] P1: selectively add other supported multimon demods and protocol-specific event parsers.
 - [ ] P1: improve existing worker validation, extend packet/weak-signal decoders with no duplicate managers.
