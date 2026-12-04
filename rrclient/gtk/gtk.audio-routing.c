@@ -9046,8 +9046,8 @@ static gboolean routing_utility_dialog(char kind,unsigned existing) {
    }
    gtk_grid_attach(GTK_GRID(grid),gtk_label_new("Audio output:"),0,row,1,1);
    gtk_grid_attach(GTK_GRID(grid),output,1,row++,1,1);
-   if(kind=='T'||kind=='D') {
-      gtk_grid_attach(GTK_GRID(grid),gtk_label_new("Audio output B:"),0,row,1,1);
+   if(kind=='T'||kind=='D'||kind=='E') {
+      gtk_grid_attach(GTK_GRID(grid),gtk_label_new(kind=='E'?"Audio output R:":"Audio output B:"),0,row,1,1);
       gtk_grid_attach(GTK_GRID(grid),output_b,1,row++,1,1);
    }
    GtkWidget *note=gtk_label_new(clocked?
@@ -9126,7 +9126,7 @@ static gboolean routing_utility_dialog(char kind,unsigned existing) {
          rr_audio_utility_request(&(rr_audio_utility_request_t){
             .action='O',.slot=slot,.route=route&&*route?*route:'M'
          });
-         if(kind=='T'||kind=='D') {
+         if(kind=='T'||kind=='D'||kind=='E') {
             const char *b=gtk_combo_box_get_active_id(GTK_COMBO_BOX(output_b));
             rr_audio_utility_request(&(rr_audio_utility_request_t){
                .action='Q',.slot=slot,.route=b&&*b?*b:'M'
@@ -9274,6 +9274,7 @@ static GtkWidget *routing_add_menu_items(void) {
    GtkWidget *audio_routing=routing_add_category(audio,"Routing");
    routing_add_subitem(audio_routing,"Mono Mixer…","utility:M");
    routing_add_subitem(audio_routing,"Stereo Mixer…","utility:T");
+    routing_add_subitem(audio_routing,"Stereo Listener (L/R)…","utility:E");
    routing_add_subitem(audio_routing,"Resampler…","utility:R");
    routing_add_subitem(audio_routing,"A/B In…","utility:W");
    routing_add_subitem(audio_routing,"A/B Out…","utility:D");
