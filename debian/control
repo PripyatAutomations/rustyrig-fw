@@ -157,12 +157,16 @@ Description: Isolated Hamlib worker and legacy backend for RustyRig
 Package: rustyrig-modems
 Architecture: any
 Recommends: multimon-ng
+Suggests: rustyrig-modems-gpl3
 Depends: ${shlibs:Depends}, ${misc:Depends}
 Suggests: direwolf
 Breaks: rustyrig-modem-ft8
 Replaces: rustyrig-modem-ft8
 Description: Isolated open-radio software modem workers for RustyRig
- Isolated PSK, Olivia, FT8, WEFAX, APRS, RTTY, FeldHell, MFSK16/32/64, NAVTEX, AMTOR-B, Contestia, DominoEX and multimon-ng adapter workers for rrserver and rrclient.
+ Isolated PSK, FT8, WEFAX, APRS, RTTY, FeldHell, MFSK16/32/64,
+ NAVTEX, AMTOR-B, CW, THOR and multimon-ng adapter workers for
+ rrserver and rrclient. GPLv3-only Olivia, DominoEX and Contestia
+ are provided by the separately installable rustyrig-modems-gpl3 package.
  Installed under /usr/libexec/rustyrig/modems, not in the user's PATH.
  APRS 300/1200 baud RX uses the external Dire Wolf program if installed.
  The multimon-ng adapter needs the system multimon-ng executable.
