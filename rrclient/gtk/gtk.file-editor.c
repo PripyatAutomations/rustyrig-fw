@@ -478,7 +478,7 @@ typedef struct {
    guint syntax_timeout;
    unsigned diagnostic_line;
    GtkWidget *completion_popover,*completion_list;
-   GtkWidget *syntax_status;
+   GtkWidget *syntax_status,*signature_status;
    bool (*remote_save)(const char *, void *);
    void *remote_data;
    GDestroyNotify remote_destroy;
@@ -894,6 +894,9 @@ void gui_file_editor_open(const char *filepath) {
       ctx->syntax_status=gtk_label_new("Checking RustyScript structure…");
       gtk_label_set_xalign(GTK_LABEL(ctx->syntax_status),0);
       gtk_box_pack_start(GTK_BOX(vbox),ctx->syntax_status,FALSE,FALSE,2);
+      ctx->signature_status=gtk_label_new("");
+      gtk_label_set_xalign(GTK_LABEL(ctx->signature_status),0);
+      gtk_box_pack_start(GTK_BOX(vbox),ctx->signature_status,FALSE,FALSE,2);
    }
    g_signal_connect(textview,"key-press-event",
       G_CALLBACK(editor_completion_key),ctx);
