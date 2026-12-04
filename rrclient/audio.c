@@ -5140,6 +5140,7 @@ static void audio_devices_apply_core(const rr_event_message_t *message,void *unu
          rx_sink_set_fd(fwdsp_processor_dup_input("sink.client.dsp0"));
       }
       audio_extra_start();
+      audio_modem_hq_capture_reconcile();
       const rr_pcm_stream_format_t format={16000,1,RR_PCM_S16LE};
       if (tx_engine) {
          for (unsigned i=0;i<extra_audio_count;i++) {
@@ -5931,6 +5932,7 @@ bool audio_init(void) {
    rx_maintenance_source = maintenance;
    audio_enabled = true;
    gst_active = true;
+   audio_modem_capture_changed(NULL,NULL);
    rr_vrig_audio_init();
    rr_soundboard_init();
    rr_audio_utility_init();
