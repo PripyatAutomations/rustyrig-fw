@@ -46,7 +46,7 @@ int main(void) {
    assert(rr_modem_has_cap("navtex",RR_MODEM_CAP_NATIVE_PCM));
    assert(!rr_modem_has_cap("navtex",RR_MODEM_CAP_TX_AUDIO));
    assert(rr_modem_has_cap("contestia",RR_MODEM_CAP_RX));
-   assert(!rr_modem_has_cap("contestia",RR_MODEM_CAP_NATIVE_PCM));
+   assert(rr_modem_has_cap("contestia",RR_MODEM_CAP_NATIVE_PCM));
    assert(!rr_modem_has_cap("contestia",RR_MODEM_CAP_TX_AUDIO));
    assert(rr_modem_has_cap("domino",RR_MODEM_CAP_NATIVE_PCM));
    assert(rr_modem_has_cap("domino",RR_MODEM_CAP_RX));
