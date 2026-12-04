@@ -285,6 +285,18 @@ int main(int argc, char **argv) {
    assert(!strcmp(directory_continent("Argentina"),"South America"));
    assert(!strcmp(directory_continent("Canada"),"North America"));
    /* Different catalog spellings must share one geographic group key. */
+   /* Preserve full names and a safe unlabeled fallback for incomplete
+    * US directory records; standalone city words must not imply states. */
+   char *state=directory_region("United States","Ripley, WV, USA");
+   assert(state && !strcmp(state,"West Virginia"));g_free(state);
+   state=directory_region("United States","Portland; OR; United States");
+   assert(state && !strcmp(state,"Oregon"));g_free(state);
+   state=directory_region("United States","WV");
+   assert(state && !strcmp(state,"West Virginia"));g_free(state);
+   assert(!directory_region("United States","Washington"));
+   assert(!directory_region("United States","New York"));
+   assert(!directory_region("United States","Somewhere"));
+   assert(!directory_region("United States","Portland"));
    assert(!strcmp(directory_canonical_country("United States"),"United States"));
    assert(!strcmp(directory_canonical_country("United States of America"),"United States"));
    assert(!strcmp(directory_canonical_country("usa"),"United States"));
