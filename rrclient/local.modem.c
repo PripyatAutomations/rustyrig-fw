@@ -962,12 +962,14 @@ static bool start_one(const rr_local_modem_request_t *req) {
       unsigned center=req->value?req->value:1500;
       unsigned rate=audio_modem_capture_source_rate(req->source);
       if(!rate)rate=16000;
+      unsigned min_center=!strncmp(mode,"MFSK16",6)?350u:
+                          !strncmp(mode,"MFSK32",6)?450u:700u;
       if((strcmp(mode,"MFSK16") && strcmp(mode,"MFSK16R") &&
           strcmp(mode,"MFSK32") && strcmp(mode,"MFSK32R") &&
           strcmp(mode,"MFSK64") && strcmp(mode,"MFSK64R")) ||
-         center<700 || center>5000 || center+700>=rate/2) {
+         center<min_center || center>5000 || center+700>=rate/2) {
          g_strlcpy(last_status,
-            "MFSK16/32/64 [R] requires audio center 700..5000 Hz",
+            "MFSK16 center >=350 Hz, MFSK32 >=450, MFSK64 >=700 (max 5000 Hz)",
             sizeof(last_status));
          return false;
       }
