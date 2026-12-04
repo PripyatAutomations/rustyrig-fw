@@ -1440,10 +1440,33 @@ static void directory_add_cluster_sdr(const char *profile,const char *name,
    build->count++;
    g_free(label);g_free(details);
 }
+/* Rebuilding the sorted/filter tree can reset GTK's viewport during a
+ * periodic refresh. Restore after its new row heights are allocated. */
+typedef struct {GtkWidget *tree;double value;} DirectoryViewportRestore;
+static gboolean directory_restore_viewport_idle(gpointer ptr) {
+   DirectoryViewportRestore *restore=ptr;
+   if(GTK_IS_TREE_VIEW(restore->tree)) {
+      GtkAdjustment *adjustment=gtk_scrollable_get_vadjustment(
+         GTK_SCROLLABLE(restore->tree));
+      if(adjustment) {
+         double end=gtk_adjustment_get_upper(adjustment)-
+                    gtk_adjustment_get_page_size(adjustment);
+         gtk_adjustment_set_value(adjustment,
+            CLAMP(restore->value,gtk_adjustment_get_lower(adjustment),
+                  MAX(gtk_adjustment_get_lower(adjustment),end)));
+      }
+   }
+   g_object_unref(restore->tree);
+   g_free(restore);
+   return G_SOURCE_REMOVE;
+}
 static void populate(void) {
    if (!directory_page) {
       return;
    }
+   GtkAdjustment *scroll=gtk_scrollable_get_vadjustment(
+      GTK_SCROLLABLE(directory_tree));
+   double scroll_position=scroll?gtk_adjustment_get_value(scroll):0.;
    GtkTreeModel *old_model;
    GtkTreeIter old_iter;
    char *url = NULL;
@@ -1658,6 +1681,13 @@ static void populate(void) {
 
    g_free(url);
    selection_changed(NULL, NULL);
+   if(scroll) {
+      DirectoryViewportRestore *restore=g_new0(DirectoryViewportRestore,1);
+      restore->tree=g_object_ref(directory_tree);
+      restore->value=scroll_position;
+      g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, directory_restore_viewport_idle,
+         restore,NULL);
+   }
 }
 
 /* Inline, nonmodal loading state: users can see the tab immediately. */
