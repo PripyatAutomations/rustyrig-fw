@@ -312,6 +312,12 @@ static void deletion_complete(void) {
    }
 }
 
+static void browse_clicked(GtkButton *button,gpointer user) {
+   (void)button;
+   event_emit(GPOINTER_TO_INT(user)?
+      "client.recordings.open-testdata":"client.recordings.open",NULL,NULL);
+}
+
 static void delete_clicked(GtkButton *button, gpointer unused) {
    (void)button;
    (void)unused;
@@ -528,6 +534,14 @@ void gtk_recording_player_show(const char *path) {
    gtk_box_pack_start(GTK_BOX(controls), player.play, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(controls), player.pause, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(controls), player.stop, FALSE, FALSE, 0);
+   GtkWidget *home=gtk_button_new_with_label("Home");
+   GtkWidget *tests=gtk_button_new_with_label("Test WAVs");
+   gtk_widget_set_tooltip_text(home,"Browse personal recordings");
+   gtk_widget_set_tooltip_text(tests,"Browse read-only rustyrig-testdata recordings");
+   g_signal_connect(home,"clicked",G_CALLBACK(browse_clicked),GINT_TO_POINTER(0));
+   g_signal_connect(tests,"clicked",G_CALLBACK(browse_clicked),GINT_TO_POINTER(1));
+   gtk_box_pack_start(GTK_BOX(controls),home,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(controls),tests,FALSE,FALSE,0);
    player.reverse = gtk_check_button_new_with_label("Reverse");
    gtk_widget_set_tooltip_text(player.reverse, "Decode and play in reverse, without loading the whole file into memory");
    g_signal_connect(player.reverse, "toggled", G_CALLBACK(reverse_changed), NULL);
