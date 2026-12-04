@@ -77,6 +77,7 @@ static char mic_tx_target[64] = "auto";
  * This route is core-domain owned, not accessed by the microphone callback. */
 static char mic_tx_channels = 'S';
 static bool primary_capture_running;
+static bool voice_capture_active;
 /* The HQ output mixer keeps the same clock while fwdsp hardware changes. */
 static uint32_t active_hq_output_rate;
 /* Secondary physical/synthetic endpoints use stable IDs derived from the
@@ -1883,8 +1884,11 @@ static void audio_extra_stop(void) {
 }
 
 static bool audio_primary_capture_connected(void) {
+   /* Voice capture is independent of rig TX graph/PTT. A user-selected
+    * disabled microphone is still respected. */
    return audio_primary_capture_selected() &&
-      strcmp(mic_tx_target,"none") && mic_route_mask(mic_tx_channels);
+      (voice_capture_active ||
+         (strcmp(mic_tx_target,"none") && mic_route_mask(mic_tx_channels)));
 }
 static bool audio_client_capture_start(void) {
    const char *device=cfg_get("audio.capture-device");
@@ -1929,6 +1933,14 @@ static void audio_primary_capture_reconcile(void) {
          Log(LOG_WARN,"audio.capture","Unable to activate connected microphone");
       }
    }
+}
+static void audio_voice_demand(const char *event,const char *value,
+                               rrconn_t *conn,void *unused) {
+   (void)event;(void)conn;(void)unused;
+   bool active=value && !strcmp(value,"on");
+   if(voice_capture_active==active)return;
+   voice_capture_active=active;
+   if(audio_enabled)audio_primary_capture_reconcile();
 }
 
 typedef struct rx_route {
@@ -5505,6 +5517,7 @@ bool audio_init(void) {
    // media.frame.audio event is deliberately not consumed: a frame would
    // otherwise be decoded twice (both events fire per packet).
    event_on_binary(RR_AUDIO_FRAME_EVENT, audio_full_frame_cb, NULL);
+   event_on("client.audio.voice.changed",audio_voice_demand,NULL);
    event_on_binary(IRC_AUDIO_PCM_EVENT, dcc_pcm, NULL);
    event_on(IRC_AUDIO_CLOSED_EVENT, dcc_closed, NULL);
    event_on("media.quality-hint", audio_quality_hint, NULL);
