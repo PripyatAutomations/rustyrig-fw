@@ -1181,6 +1181,46 @@ static rrs_value_t *native_debug_inspect(rrs_vm_t *vm,int argc,
    g_rec_mutex_unlock(&host->state_mutex);
    return result;
 }
+/* Console-only call trace: no script can inspect or control another VM.
+ * Operations execute under the target VM mutex just like host dispatch. */
+static rrs_value_t *native_debug_trace(rrs_vm_t *vm,int argc,
+   const rrs_value_t *const argv[],void *userdata) {
+   rrscript_host_t *host=userdata;
+   if(argc<1||argc>2||rrs_value_type(argv[0])!=RRS_STRING ||
+      (argc==2&&rrs_value_type(argv[1])!=RRS_STRING)) {
+      rrs_vm_raise(vm,"debug.trace(script[, on|off|clear]) expects strings");
+      return NULL;
+   }
+   script_file_t *script=find_script(host,rrs_value_string(argv[0]),NULL);
+   if(!script) {
+      rrs_vm_raise(vm,"Script not loaded; inspect debug.scripts()");
+      return NULL;
+   }
+   const char *action=argc==2?rrs_value_string(argv[1]):"show";
+   g_rec_mutex_lock(&script->mutex);
+   if(!strcmp(action,"on"))rrs_vm_debug_trace_enable(script->vm,true);
+   else if(!strcmp(action,"off"))rrs_vm_debug_trace_enable(script->vm,false);
+   else if(!strcmp(action,"clear"))rrs_vm_debug_trace_clear(script->vm);
+   else if(strcmp(action,"show")) {
+      g_rec_mutex_unlock(&script->mutex);
+      rrs_vm_raise(vm,"Trace action must be on, off, clear or show");
+      return NULL;
+   }
+   GString *lines=g_string_new("");
+   size_t count=rrs_vm_debug_trace_count(script->vm);
+   for(size_t i=0;i<count;i++) {
+      rrs_debug_trace_t entry;
+      if(!rrs_vm_debug_trace_get(script->vm,i,&entry))continue;
+      if(lines->len)g_string_append_c(lines,'\n');
+      g_string_append_printf(lines,"%u:%u depth=%u %s",
+         entry.line,entry.column,entry.depth,entry.name);
+   }
+   if(!count)g_string_append(lines,"No recorded calls");
+   rrs_value_t *out=rrs_string(lines->str);
+   g_string_free(lines,TRUE);
+   g_rec_mutex_unlock(&script->mutex);
+   return out;
+}
 /* Ordinary client scripts use the same layered policy as layout scripts.
  * Server scripts remain restricted to the administrator's configured root. */
 static char *script_path(rrscript_host_t *host,const char *name) {
@@ -1553,6 +1593,7 @@ bool rrscript_host_console_eval(rrscript_host_t *host,const char *source,
          rrs_vm_register_native(script->vm,"debug.keys",native_debug_inspect,host) &&
          rrs_vm_register_native(script->vm,"debug.state",native_debug_inspect,host) &&
          rrs_vm_register_native(script->vm,"debug.namespaces",native_debug_namespaces,host) &&
+         rrs_vm_register_native(script->vm,"debug.trace",native_debug_trace,host) &&
          (!host->register_host||host->register_host(script->vm));
       if(!ok) {
          release_script(script);
