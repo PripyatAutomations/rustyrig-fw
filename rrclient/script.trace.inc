@@ -36,6 +36,12 @@ static void script_trace_pcm_record(script_trace_pcm_t *t,unsigned hops) {
       script_graph_put(edge,"from",rrs_string(t->graph->nodes[link->src].id));
       script_graph_put(edge,"to",rrs_string(t->graph->nodes[link->dst].id));
       script_graph_put(edge,"signal",rrs_string(script_trace_kind(link->kind)));
+      script_graph_put(edge,"signal_family",rrs_string(
+         link->kind==RR_AG_NORMAL || link->kind==RR_AG_BYPASS?"pcm":
+         link->kind==RR_AG_CONTROL?"control":
+         link->kind==RR_AG_NUMBER?"number":"unknown"));
+      script_graph_put(edge,"link_role",rrs_string(
+         link->kind==RR_AG_BYPASS?"bypass":"normal"));
       script_graph_put(edge,"source_channels",rrs_integer(link->src_channels));
       script_graph_put(edge,"destination_channels",rrs_integer(link->dst_channels));
       script_graph_put(edge,"control_pin",rrs_integer(link->control_pin));
@@ -111,6 +117,8 @@ static void script_trace_logic_record(script_trace_logic_t *t,unsigned hops) {
       script_graph_put(edge,"from",rrs_string(w->from));
       script_graph_put(edge,"to",rrs_string(w->to));
       script_graph_put(edge,"signal",rrs_string("boolean"));
+      script_graph_put(edge,"signal_family",rrs_string("boolean"));
+      script_graph_put(edge,"link_role",rrs_string("normal"));
       char pin[16];
       if(rr_control_graph_port_name(FALSE,w->pin,pin,sizeof(pin)))
          script_graph_put(edge,"to_pin",rrs_string(pin));
