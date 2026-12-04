@@ -32,6 +32,16 @@ int main(void) {
    assert(rr_modem_hq_rate_from_command("rrmodem-hell NaN 48000")==0);
    assert(rr_modem_hq_rate_from_command("rrmodem-hell 980 48000 extra")==0);
    assert(rr_modem_hq_rate_from_command("badrrmodem-hell 980 48000")==0);
+   assert(rr_modem_hq_rate_from_command(
+      "/usr/libexec/rustyrig/modems/rrmodem-mfsk MFSK16 1500 44100")==44100);
+   assert(rr_modem_hq_rate_from_command(
+      "rrmodem-mfsk MFSK16R 2100 48000")==48000);
+   assert(rr_modem_hq_rate_from_command("rrmodem-mfsk MFSK16 1500 16000")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-mfsk MFSK16 1500")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-mfsk BAD 1500 48000")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-mfsk MFSK16 NaN 48000")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-mfsk MFSK16 1500 48000 x")==0);
+   assert(rr_modem_hq_rate_from_command("badrrmodem-mfsk MFSK16 1500 48000")==0);
    assert(rr_modem_hq_rate_from_command(NULL)==0);
    return 0;
 }
