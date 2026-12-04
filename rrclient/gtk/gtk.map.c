@@ -37,7 +37,8 @@ typedef struct {
    rr_receiver_directory_snapshot_row_t *receivers;
    size_t receiver_count;
    rr_event_token_t receiver_token,receiver_sources_token;
-   guint receiver_refresh;
+   guint receiver_refresh,receiver_sources_mask;
+   rr_event_token_t receiver_catalog_token;
    guint aging_tick,locator_tick,retention_tick;
    rr_event_token_t locator_token;
    gboolean center_pending,manual_pan,follow_rig;
@@ -653,7 +654,7 @@ static void map_receiver_tower(cairo_t *cr,double x,double y) {
 }
 static gboolean map_receiver_visible(const rr_receiver_directory_snapshot_row_t *r) {
    return r && !r->deleted && r->grid[0] && r->url[0] &&
-      rr_sdr_source_visible(r->driver,r->manual,rr_sdr_sources_load());
+      rr_sdr_source_visible(r->driver,r->manual,map_view.receiver_sources_mask);
 }
 static void map_draw_receivers(MapView *v,cairo_t *cr,int w,int h) {
    if(!v->sdr_receivers)return;
@@ -669,8 +670,13 @@ static void map_draw_receivers(MapView *v,cairo_t *cr,int w,int h) {
       map_receiver_tower(cr,x,y);
    }
 }
+static void map_receiver_catalog_changed(const rr_event_message_t *msg,void *unused) {
+   (void)msg;(void)unused;
+   map_receiver_request();
+}
 static void map_receiver_sources_changed(const rr_event_message_t *msg,void *unused) {
    (void)msg;(void)unused;
+   map_view.receiver_sources_mask=rr_sdr_sources_load();
    if(map_view.canvas)gtk_widget_queue_draw(map_view.canvas);
 }
 static void map_receiver_toggled(GtkToggleButton *toggle,gpointer unused) {
@@ -1612,6 +1618,7 @@ void rr_gtk_map_init(void) {
    v->aprs_positions=TRUE;
    v->aprs_trails=TRUE;
    v->sdr_receivers=TRUE;
+   v->receiver_sources_mask=rr_sdr_sources_load();
    v->hide_unlocated=TRUE;
    v->zoom=1.;
    rr_map_store_open(&v->store,NULL);
@@ -1623,6 +1630,8 @@ void rr_gtk_map_init(void) {
    v->token=event_on_message_domain_token(RR_LOCAL_MODEM_DECODE,decoded,NULL,"gtk");
    v->receiver_token=event_on_message_domain_token("client.ui.receiver.snapshot",
       map_receiver_snapshot,NULL,"gtk");
+   v->receiver_catalog_token=event_on_message_domain_token(
+      "client.receiver-directory.changed",map_receiver_catalog_changed,NULL,"gtk");
    v->receiver_sources_token=event_on_message_domain_token(
       "client.receiver.sources.changed",map_receiver_sources_changed,NULL,"gtk");
    v->receiver_refresh=g_timeout_add_seconds(120,map_receiver_refresh,NULL);
@@ -1921,6 +1930,7 @@ void rr_gtk_map_shutdown(void) {
    if(v->locator_token)event_off_token(v->locator_token);
    if(v->receiver_token)event_off_token(v->receiver_token);
    if(v->receiver_sources_token)event_off_token(v->receiver_sources_token);
+   if(v->receiver_catalog_token)event_off_token(v->receiver_catalog_token);
    if(v->receiver_refresh)g_source_remove(v->receiver_refresh);
    g_free(v->receivers);
    if(v->page)gtk_widget_destroy(v->page);
