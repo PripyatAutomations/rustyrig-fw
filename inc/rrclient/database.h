@@ -58,10 +58,20 @@ bool rrclient_database_network_delete(const char *name);
 bool rrclient_database_proxy_set(const char *name, const char *url);
 bool rrclient_database_proxy_delete(const char *name);
 void rrclient_database_proxy_foreach(void (*cb) (const char *, const char *, void *), void *data);
+/* Optional panel capability overrides: a clear bit means caller defaults
+ * remain in effect. Runtime-only modal/dragging flags are not persisted. */
+#define RR_WINDOW_FLAG_RESIZABLE    (1u << 0)
+#define RR_WINDOW_FLAG_CLOSABLE     (1u << 1)
+#define RR_WINDOW_FLAG_MINIMIZABLE  (1u << 2)
+#define RR_WINDOW_FLAG_FLOATING     (1u << 3)
+#define RR_WINDOW_FLAG_SHRINKWRAP   (1u << 4)
+#define RR_WINDOW_FLAG_SCROLLBARS   (1u << 5)
+#define RR_WINDOW_FLAG_ALL ((1u << 6)-1u)
 typedef struct {
    int x, y, width, height;
    int zoom, opacity;           /* opacity percentage, 30..100 */
    bool rolled, minimized, pinned, hidden; /* explicit user hide, not temporary visibility */
+   unsigned flag_mask, flag_values; /* overridden capabilities and enabled bits */
 } rrclient_window_state_t;
 /* Session-count expiration: untouched records are pruned after five runs. */
 /* Named RX graph route presets; callers retain ownership of their strings. */
