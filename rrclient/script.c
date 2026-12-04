@@ -865,6 +865,7 @@ static rrs_value_t *native_utility_state(unsigned slot) {
    native_utility_dict_put(dict,"selected_source",rrs_string(info.selected_source));
    native_utility_dict_put(dict,"manual_source",rrs_string(info.manual_source));
    native_utility_dict_put(dict,"auto",rrs_boolean(info.auto_follow));
+   native_utility_dict_put(dict,"mixer_running",rrs_boolean(info.mixer_running));
    native_utility_dict_put(dict,"cos",rrs_boolean(info.speech_detected));
    native_utility_dict_put(dict,"score",rrs_floating(info.score));
    return dict;
