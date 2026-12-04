@@ -131,9 +131,9 @@ static void routing_flow_create_selected(GtkMenuItem *item,gpointer user) {
    if(!graph_selection || !g_hash_table_size(graph_selection) ||
       routing_flows->len>=96)return;
    GtkWidget *top=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
-   GtkWidget *dlg=gtk_dialog_new_with_buttons("Create Flow",
+   GtkWidget *dlg=gtk_dialog_new_with_buttons("Label Flow",
       GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,GTK_DIALOG_MODAL,
-      "_Cancel",GTK_RESPONSE_CANCEL,"_Create",GTK_RESPONSE_ACCEPT,NULL);
+      "_Cancel",GTK_RESPONSE_CANCEL,"_Label",GTK_RESPONSE_ACCEPT,NULL);
    GtkWidget *area=gtk_dialog_get_content_area(GTK_DIALOG(dlg));
    GtkWidget *label=gtk_label_new("A Flow organizes selected blocks and their wires. It does not change routing.");
    gtk_label_set_line_wrap(GTK_LABEL(label),TRUE);
@@ -176,7 +176,7 @@ static void routing_flow_edit(GtkMenuItem *item,gpointer unused) {
    GtkWidget *entry=gtk_entry_new();
    gtk_entry_set_text(GTK_ENTRY(entry),f->name);
    gtk_box_pack_start(GTK_BOX(box),gtk_label_new(
-      "Name (membership changes via Create Flow from selected blocks)"),FALSE,FALSE,7);
+      "Flow label (select blocks and choose Label Flow for a new grouping)"),FALSE,FALSE,7);
    gtk_box_pack_start(GTK_BOX(box),entry,FALSE,FALSE,7);
    gtk_widget_show_all(dlg);
    gint response=gtk_dialog_run(GTK_DIALOG(dlg));
@@ -198,7 +198,7 @@ static void routing_flow_edit(GtkMenuItem *item,gpointer unused) {
 }
 static void routing_flows_append_menu(GtkWidget *menu) {
    routing_flows_load();
-   GtkWidget *create=gtk_menu_item_new_with_label("Create Flow from Selection…");
+   GtkWidget *create=gtk_menu_item_new_with_label("Label Flow…");
    gtk_widget_set_sensitive(create,graph_selection &&
       g_hash_table_size(graph_selection)>0);
    g_signal_connect(create,"activate",G_CALLBACK(routing_flow_create_selected),NULL);
