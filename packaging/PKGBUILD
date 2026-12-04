@@ -124,7 +124,7 @@ package_rustyrig-rrbridge() {
 }
 
 package_rustyrig-modems() {
-   pkgdesc='External PSK, Olivia, FT8, WEFAX, APRS, RTTY, FeldHell, MFSK16/32/64, NAVTEX, Contestia, DominoEX and multimon-ng workers'
+   pkgdesc='External PSK, Olivia, FT8, WEFAX, APRS, RTTY, FeldHell, MFSK16/32/64, NAVTEX, AMTOR-B, Contestia, DominoEX and multimon-ng workers'
    depends=('glibc' 'gcc-libs')
    cd "$srcdir/rustyrig-fw"
    install -Dm755 modems/rrmodem-psk "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-psk"
