@@ -751,7 +751,9 @@ static void userlist_context_action(GtkMenuItem *item, gpointer user_data) {
       g_free(action);
       g_free(nick);
    } else if(!strcmp(command,"dcc audio") ||
-             !strcmp(command,"dcc audio close")) {
+             !strcmp(command,"dcc audio close") ||
+             !strcmp(command,"voice call") ||
+             !strcmp(command,"voice hangup")) {
       /* Use the same core DCC commands as the console; the UI never opens
        * audio devices or bypasses the explicit incoming acceptance check. */
       input=g_strdup_printf("/%s %s",command,target);
@@ -811,8 +813,12 @@ static bool userlist_context_at(GtkWidget *widget, double x, double y, guint but
    userlist_context_menu_add(menu, "Open private query", "query", target, widget);
    userlist_context_menu_add(menu, "Whois", "whois", target, widget);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
-   userlist_context_menu_add(menu, "Call (voice)", "dcc audio", target, widget);
-   userlist_context_menu_add(menu, "Hang up voice call", "dcc audio close", target, widget);
+   const rrconn_t *target_connection=userlist_view_connection(widget);
+   const gboolean rrproto=target_connection && target_connection->is_ws;
+   userlist_context_menu_add(menu, "Call (voice)",
+      rrproto?"voice call":"dcc audio", target, widget);
+   userlist_context_menu_add(menu, "Hang up voice call",
+      rrproto?"voice hangup":"dcc audio close", target, widget);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
    userlist_context_menu_add(menu, "Mute", "mute", target, widget);
    userlist_context_menu_add(menu, "Unmute", "unmute", target, widget);
