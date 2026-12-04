@@ -688,6 +688,11 @@ static void local_sdr_dialog(void) {
    g_clear_error(&error);
 }
 
+/* Reuse the same USB-owner-aware dialog from the SDR Directory. */
+void gtk_local_sdr_dialog_show(void) {
+   local_sdr_dialog();
+}
+
 static void main_toolbar_tool_clicked(GtkButton *button, gpointer data) {
    (void)button;
    const char *tool = data;
