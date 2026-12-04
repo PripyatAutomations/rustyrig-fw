@@ -221,3 +221,64 @@ static void editor_action_indent(GtkButton *button,gpointer userdata) {
    editor_action_report(ctx,0,0,"Indentation updated (4 spaces per block)",FALSE);
    g_free(formatted);g_free(source);
 }
+
+/* Indent/unindent selected logical lines. Edits run bottom-up so all
+ * original line indices stay valid and the whole operation is grouped.
+ * Leave completion's key handler first so Tab still accepts a candidate. */
+static gboolean editor_action_indent_selection(GtkWidget *view,
+                                               GdkEventKey *event,gpointer data) {
+   (void)view;
+   EditorContext *ctx=data;
+   if(!ctx || !ctx->syntax_rrs || ctx->destroying ||
+      (event->keyval!=GDK_KEY_Tab && event->keyval!=GDK_KEY_ISO_Left_Tab))
+      return FALSE;
+   gboolean reverse=event->keyval==GDK_KEY_ISO_Left_Tab ||
+      (event->state&GDK_SHIFT_MASK);
+   GtkTextIter first,last;
+   gboolean selected=gtk_text_buffer_get_selection_bounds(ctx->buffer,&first,&last);
+   if(!selected && !reverse)return FALSE; /* ordinary Tab in a single line */
+   if(!selected)gtk_text_buffer_get_iter_at_mark(ctx->buffer,&first,
+      gtk_text_buffer_get_insert(ctx->buffer));
+   if(!selected)last=first;
+   gint start_line=gtk_text_iter_get_line(&first);
+   gint end_line=gtk_text_iter_get_line(&last);
+   /* Selecting to column 0 of the next line excludes that next line. */
+   if(selected && end_line>start_line &&
+      gtk_text_iter_starts_line(&last))end_line--;
+   if(start_line>end_line)return FALSE;
+   gint cursor_line=gtk_text_iter_get_line(&first);
+   gtk_text_buffer_begin_user_action(ctx->buffer);
+   for(gint line=end_line;line>=start_line;line--) {
+      GtkTextIter begin;
+      gtk_text_buffer_get_iter_at_line(ctx->buffer,&begin,line);
+      if(reverse) {
+         GtkTextIter stop=begin;
+         gint spaces=0;
+         if(gtk_text_iter_get_char(&stop)=='\t') {
+            gtk_text_iter_forward_char(&stop);
+         } else {
+            while(spaces<4 && gtk_text_iter_get_char(&stop)==' ') {
+               spaces++;
+               gtk_text_iter_forward_char(&stop);
+            }
+         }
+         if(!gtk_text_iter_equal(&begin,&stop))
+            gtk_text_buffer_delete(ctx->buffer,&begin,&stop);
+      } else {
+         gtk_text_buffer_insert(ctx->buffer,&begin,"    ",4);
+      }
+   }
+   if(selected) {
+      GtkTextIter selection_start,selection_end;
+      gtk_text_buffer_get_iter_at_line(ctx->buffer,&selection_start,start_line);
+      gtk_text_buffer_get_iter_at_line(ctx->buffer,&selection_end,end_line);
+      gtk_text_iter_forward_to_line_end(&selection_end);
+      gtk_text_buffer_select_range(ctx->buffer,&selection_end,&selection_start);
+   } else {
+      GtkTextIter current;
+      gtk_text_buffer_get_iter_at_line(ctx->buffer,&current,cursor_line);
+      gtk_text_buffer_place_cursor(ctx->buffer,&current);
+   }
+   gtk_text_buffer_end_user_action(ctx->buffer);
+   return TRUE;
+}
