@@ -591,6 +591,7 @@ bool rr_audio_utility_get(unsigned slot,rr_audio_utility_info_t *out) {
    if(!slot || slot>RR_AUDIO_UTILITY_MAX || !out ||
       !utilities[slot-1].info.active) { return false; }
    *out=utilities[slot-1].info;
+   out->mixer_running=utilities[slot-1].mixer_running;
    return true;
 }
 bool rr_audio_utility_input(unsigned slot,char *out,size_t size) {
