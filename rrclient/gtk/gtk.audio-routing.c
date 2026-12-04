@@ -810,22 +810,14 @@ static double routing_node_y(const rr_ag_view_node_t *node) {
 
 #include "gtk.patchbay-flows.inc"
 static double graph_drag_limit_x=100000.,graph_drag_limit_y=100000.;
+/* Smooth auto-pan lives with the shared selection/drag code below. */
+static void routing_autopan_pointer(double x,double y,guint modifiers);
+static void routing_autopan_settings_ui(GtkWidget *parent);
+static gboolean routing_autopan_leave(GtkWidget *widget,GdkEventCrossing *event,gpointer unused);
 static void routing_drag_edge_pan(double cursor_x,double cursor_y) {
-   if(!graph_canvas || graph_scale<=0.) { return; }
-   double vw=gtk_widget_get_allocated_width(graph_canvas);
-   double vh=gtk_widget_get_allocated_height(graph_canvas);
-   double dx=0.,dy=0.;
-   rrui_patch_edge_delta(cursor_x,cursor_y,vw,vh,48.,18.,&dx,&dy);
-   double max_scroll_x=MAX(0.,
-      (graph_drag_limit_x+RR_GTK_GRAPH_NODE_W+48.)*graph_scale-vw);
-   double max_scroll_y=MAX(0.,
-      (graph_drag_limit_y+RR_GTK_GRAPH_NODE_H+48.)*graph_scale-vh);
-   graph_pan_x=CLAMP(graph_pan_x-dx,-max_scroll_x,0.);
-   graph_pan_y=CLAMP(graph_pan_y-dy,-max_scroll_y,0.);
-   /* Keep the pointer/world transform in step during an active drag;
-    * redraw deliberately freezes automatic fit to prevent jumping. */
-   graph_offset_x=graph_pan_x;
-   graph_offset_y=graph_pan_y;
+   /* Keep the existing PCM drag hook, but defer movement to the timed
+    * controller. Sudden event-driven jumps were displacing dragged blocks. */
+   routing_autopan_pointer(cursor_x,cursor_y,0);
 }
 static void routing_graph_bounds(double *width,double *height);
 static void routing_graph_begin_group(void) {
