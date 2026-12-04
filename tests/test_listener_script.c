@@ -82,6 +82,25 @@ int main(void) {
     assert(f.autos==1 && f.manuals==1);
     rrs_value_free(ctx);
     rrs_vm_free(vm);
+    /* Every autoload script must at least parse in the real VM. The
+     * wire-sag command previously omitted a closing parenthesis, which
+     * was only detected when the next event declaration was parsed. */
+    fp=fopen("doc/examples/scripts/wire-sag.rrs","rb");
+    assert(fp);
+    assert(!fseek(fp,0,SEEK_END));
+    n=ftell(fp);
+    assert(n>0 && n<32768 && !fseek(fp,0,SEEK_SET));
+    source=malloc((size_t)n+1);
+    assert(source && fread(source,1,(size_t)n,fp)==(size_t)n);
+    source[n]=0;fclose(fp);
+    vm=rrs_vm_new();
+    assert(vm);
+    if(!rrs_vm_load(vm,source)) {
+        fprintf(stderr,"wire-sag.rrs syntax: %s\n",rrs_vm_error(vm));
+        abort();
+    }
+    free(source);
+    rrs_vm_free(vm);
     puts("PASS: RustyScript stereo listener autoload, idempotence and controls");
     return 0;
 }
