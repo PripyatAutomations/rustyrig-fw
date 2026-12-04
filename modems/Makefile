@@ -30,7 +30,7 @@ SSTV_COMMON := waveform ppm wav vis color utils dsp sstv_decode
 SSTV_SOURCES := $(addprefix $(SSTV_SRC)/src/,$(addsuffix .c,$(SSTV_COMMON)))
 
 
-.PHONY: all test test-snr ft8-snr test-ft8 test-sstv test-wefax test-aprs test-aprs-kiss test-aprs-real test-multimon test-rtty test-hell test-mfsk test-navtex test-thor test-cw test-time test-ft8-clock install clean fetch fetch-sstv
+.PHONY: all test test-snr ft8-snr test-ft8 test-sstv test-wefax test-aprs test-aprs-kiss test-aprs-real test-multimon test-rtty test-hell test-mfsk test-navtex test-thor test-cw test-time test-ft8-clock test-sstv-recovery install clean fetch fetch-sstv
 all: fetch rrmodem-ft8 rrmodem-wefax rrmodem-aprs rrmodem-multimon rrmodem-rtty rrmodem-hell rrmodem-mfsk rrmodem-navtex rrmodem-thor rrmodem-cw rrmodem-time $(SSTV_TARGET)
 # Fetch once, before any parallel compile. CMake is not used by this build.
 # Preserve existing files and user modifications; restore only *missing*
@@ -171,12 +171,15 @@ rrmodem-sstv: sstv/rrmodem-sstv.c fetch-sstv
 
 # Generates a 16-kHz Martin M1 waveform using the same external C
 # encoder, then exercises the worker's fd4 streaming and image output.
+test-sstv-recovery: test-sstv
+
 test-sstv: rrmodem-sstv
 	$(MAKE) -C "$(SSTV_SRC)" sstv_encode
 	@mkdir -p "$(BUILD_DIR)/tests"
 	"$(SSTV_SRC)/sstv_encode" --mode m1 -s 16000 \
 		"$(SSTV_SRC)/inputs/test_320x256.ppm" "$(BUILD_DIR)/tests/sstv-m1.wav"
 	python3 tests/sstv_roundtrip.py ./rrmodem-sstv "$(BUILD_DIR)/tests/sstv-m1.wav"
+	python3 tests/sstv_recovery.py ./rrmodem-sstv "$(BUILD_DIR)/tests/sstv-m1.wav"
 
 test-ft8: rrmodem-ft8
 	@echo "FT8 worker built successfully"
