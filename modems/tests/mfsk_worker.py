@@ -88,13 +88,15 @@ def decode(wave,mode,rate,with_records=False):
     proc=subprocess.Popen([WORKER,mode,"1500",str(rate)],
                           stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE,close_fds=False,
-                          preexec_fn=set_fd)
+                          preexec_fn=set_fd,
+                          env={**os.environ,"RR_MFSK_DIAG":"1"})
     os.close(rd)
     try:
         for i in range(0,len(wave),2019):os.write(wr,wave[i:i+2019])
         os.close(wr);wr=-1
         output,err=proc.communicate(timeout=30)
         assert proc.returncode==0,(mode,rate,err.decode())
+        if os.environ.get("RR_MFSK_DEBUG"):print(err.decode()[-4200:],file=sys.stderr)
         rows=[json.loads(line) for line in output.splitlines()]
         assert all(row["type"]=="mfsk.decode" for row in rows),rows
         assert all(row["mode"]==mode.rstrip("R") and row["center_hz"]==1500
@@ -133,8 +135,9 @@ for size in (32,64):
         audio=waveform(seq,rate,reverse=reverse,noise=120,
                        baud=size*0.9765625,offset_hz=offset,
                        lead_fraction=lead,clock_ppm=ppm)
-        recovered=decode(audio,mode,rate)
-        assert TEXT in recovered,(mode,rate,offset,repr(recovered))
+        records=decode(audio,mode,rate,with_records=True)
+        recovered="".join(row["text"] for row in records)
+        assert TEXT in recovered,(mode,rate,offset,repr(recovered),records)
 
 # Robust acquisition at offset centers, arbitrary onset and receiver clock
 # mismatch. The synthesized modulation remains independent of decoder DSP.
