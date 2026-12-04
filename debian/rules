@@ -106,6 +106,9 @@ ifeq ($(RR_BUILD_CLIENT),yes)
 	$(MAKE) -j$(DEB_BUILD_JOBS) PROFILE=$(CLIENT_PROFILE) $(DEB_TRANSPORT_FLAGS) $(DEB_GPIO_FLAGS) $(DEB_RTL_FLAGS) WITH_HAMLIB=no WITH_MODEMS=$(WITH_MODEMS) WITH_SSTV=$(WITH_SSTV)
 endif
 override_dh_auto_install: $(OPTIONAL_INSTALL_TARGETS)
+	# Generate optional standalone modem fixtures at package staging time.
+	# No binary test assets are committed or downloaded during builds.
+	python3 tools/generate-modem-testdata.py debian/rustyrig-testdata/usr/share/rustyrig/testdata/recordings
 	install -Dm755 packaging/admin-permissions.sh debian/rustyrig-common/usr/lib/rustyrig/admin-permissions
 	# This conffile belongs exclusively to rustyrig-callsign-lookup.
 	# Clear leftovers from older build trees, including prior misplaced copies.
