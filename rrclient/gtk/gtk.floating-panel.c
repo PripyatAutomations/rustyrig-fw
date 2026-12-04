@@ -1970,14 +1970,16 @@ static void panel_enforce_viewport(RRFloatPanel *p) {
          can_scroll&&overflow_w?GTK_POLICY_AUTOMATIC:GTK_POLICY_NEVER,
          can_scroll&&overflow_h?GTK_POLICY_AUTOMATIC:GTK_POLICY_NEVER);
       if(overflow_w||overflow_h) {
-         gtk_widget_set_size_request(p->frame,MIN(needed_w,max_w),
-            MIN(needed_h,max_h));
-         width=MIN(needed_w,max_w);
-         height=MIN(needed_h,max_h);
+         gint target_w=MIN(needed_w,max_w),target_h=MIN(needed_h,max_h);
+         if(request_w!=target_w || request_h!=target_h)
+            gtk_widget_set_size_request(p->frame,target_w,target_h);
+         width=target_w;height=target_h;
       } else {
-         /* A monitor resize can restore full shrinkwrap. */
+         /* A monitor resize can restore full shrinkwrap; do not let the
+          * previous capped allocation immediately reinstate a stale size. */
          if(request_w>1 || request_h>1)
             gtk_widget_set_size_request(p->frame,-1,-1);
+         width=needed_w;height=needed_h;
       }
       /* No-scroll windows are still kept on-screen, even if that means
        * contents cannot all fit; the operator explicitly disabled scrolling. */
