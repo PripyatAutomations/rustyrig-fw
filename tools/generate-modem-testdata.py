@@ -248,6 +248,36 @@ def mfsk16(path, baud=15.625):
     w.close()
 
 
+def dominoex16(path):
+    """Original 18-tone IFK+ DominoEX16 text waveform for offline RX.
+
+    Test-only protocol generator, no transmitter/device access.
+    Dictionary is the minimal published ASCII DominoEX varicode subset.
+    """
+    codes = {
+        " ": (0,), "C": (3, 12), "Q": (6, 15),
+        "T": (2, 14), "E": (3, 8), "S": (2, 15),
+        "5": (5, 12), "9": (6, 14), "D": (3, 14),
+        "K": (6, 10), "1": (4, 10), "A": (3, 9),
+        "B": (4, 14), "\n": (2, 8, 10),
+    }
+    sequence = [0] * 25
+    for c in "CQ TEST 599 DE K1ABC\n" * 3:
+        sequence.extend(codes[c])
+    sequence.extend([0] * 5)
+    prev = 0
+    phase_clock = 0.0
+    baud = 8000 / 512
+    w = ToneWriter(path)
+    for nibble in sequence:
+        prev = (prev + 2 + nibble) % 18
+        freq = 1500 + (prev - 8.5) * baud
+        end = phase_clock + RATE / baud
+        w.emit_samples(round(end) - round(phase_clock), freq)
+        phase_clock = end
+    w.close()
+
+
 def navtex(path):
     """Independent NAVTEX SITOR-B with CCIR 476 and 5-slot FEC diversity."""
     letters = {
@@ -297,6 +327,7 @@ def main():
     mfsk16(output / "mfsk32-cq-test-599.wav", baud=31.25)
     mfsk16(output / "mfsk64-cq-test-599.wav", baud=62.5)
     navtex(output / "navtex-sitor-b-ab01.wav")
+    dominoex16(output / "dominoex16-cq-test.wav")
     for item in sorted(output.glob("*.wav")):
         with wave.open(str(item), "rb") as f:
             assert f.getframerate() == RATE and f.getnchannels() == 1
