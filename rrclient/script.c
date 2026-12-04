@@ -1054,6 +1054,45 @@ static rrs_value_t *native_routing_utility(rrs_vm_t *vm,int argc,
       if(argc!=0) { rrs_vm_raise(vm,"routing.utility.export()");return NULL; }
       return native_utility_export();
    }
+   if(op==11) {
+      /* The client autoload uses this host-native operation instead of
+       * relying on string parsing functions that RustyScript lacks. It
+       * never steals another utility type or creates multiple listeners. */
+      if(argc) {rrs_vm_raise(vm,"routing.utility.listener()");return NULL;}
+      unsigned slot=0;
+      char *saved=rrclient_database_setting_get("listener-routing.slot");
+      if(saved && *saved) {
+         char tail=0;unsigned candidate=0;
+         if(sscanf(saved,"%u%c",&candidate,&tail)==1 &&
+            candidate>=1 && candidate<=RR_AUDIO_UTILITY_MAX) {
+            rr_audio_utility_info_t info={0};
+            if(rr_audio_utility_get(candidate,&info) && info.kind=='E')
+               slot=candidate;
+         }
+      }
+      g_free(saved);
+      if(!slot) {
+         for(unsigned n=RR_AUDIO_UTILITY_MAX;n>=1;n--) {
+            rr_audio_utility_info_t info={0};
+            if(!rr_audio_utility_get(n,&info)) {
+               slot=n;break;
+            }
+            if(n==1)break;
+         }
+         if(!slot) {
+            rrs_vm_raise(vm,"No free utility slot for stereo listener");
+            return NULL;
+         }
+         rr_audio_utility_request(&(rr_audio_utility_request_t){
+            .action='A',.slot=slot,.kind='E',.value=16000.f
+         });
+         char value[16];g_snprintf(value,sizeof(value),"%u",slot);
+         rrclient_database_setting_set("listener-routing.slot",value);
+      }
+      char id[64];g_snprintf(id,sizeof(id),"proc.utility.%u",slot);
+      return rrs_string(id);
+   }
+
    if(op==7) {
       if(argc!=0) { rrs_vm_raise(vm,"routing.utility.list()");return NULL; }
       rrs_value_t *list=rrs_array();
@@ -1982,6 +2021,7 @@ static bool register_window_api(rrs_vm_t *vm) {
       rrs_vm_register_native(vm,"routing.utility.export",native_routing_utility,GINT_TO_POINTER(8)) &&
        rrs_vm_register_native(vm,"routing.utility.inputs",native_routing_utility,GINT_TO_POINTER(9)) &&
        rrs_vm_register_native(vm,"routing.utility.open",native_routing_utility,GINT_TO_POINTER(10)) &&
+       rrs_vm_register_native(vm,"routing.utility.listener",native_routing_utility,GINT_TO_POINTER(11)) &&
       rrs_vm_register_native(vm,"routing.server.audio.refresh",native_server_audio,GINT_TO_POINTER(1)) &&
       rrs_vm_register_native(vm,"routing.server.audio.save",native_server_audio,GINT_TO_POINTER(2)) &&
       rrs_vm_register_native(vm,"routing.server.audio.default",native_server_audio,GINT_TO_POINTER(3)) &&
