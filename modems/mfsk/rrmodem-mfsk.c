@@ -302,7 +302,7 @@ static void sample_locked(mfsk_t *m,int16_t pcm) {
       double strongest=0.,second=0.;
       unsigned winning=0;
       for(unsigned i=0;i<16;i++) {
-         double frequency=m->center+m->afc_hz+((double)i-7.5)*RR_MFSK16_SPACING;
+         double frequency=m->center+m->afc_hz+((double)i-7.5)*(m->mode_baud*0.9765625);
          double p=tone_power(symbol,count,m->sample_rate,frequency);
          if(p>strongest) {second=strongest;strongest=p;winning=i;}
          else if(p>second)second=p;
@@ -310,7 +310,7 @@ static void sample_locked(mfsk_t *m,int16_t pcm) {
       double correction=0.;
       if(strongest>MIN_CARRIER_POWER && strongest>second*1.13) {
          double center=m->center+m->afc_hz+
-                       ((double)winning-7.5)*RR_MFSK16_SPACING;
+                       ((double)winning-7.5)*(m->mode_baud*0.9765625);
          /* Decision-directed frequency discriminator. 3-point parabola
           * around the selected 15.625-Hz tone, smoothed by a bounded loop.
           * Skipped on ambiguous/noisy symbols to avoid chasing adjacent
