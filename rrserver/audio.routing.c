@@ -407,6 +407,27 @@ bool rrserver_audio_routing_sdr_edge(const char *slice,unsigned edge) {
    g_mutex_unlock(&route_lock);
    return enabled;
 }
+void rrserver_audio_routing_script_routes(const char *source,
+                                          rrserver_script_pcm_route_visit_fn visit,
+                                          void *user) {
+   if(!source || !g_str_has_prefix(source,"rrs.") || !visit ||
+      strlen(source)>=96)return;
+   /* Copy under the routing lock, then invoke the caller without it.
+    * Only EXACT explicitly configured auxiliary source entries qualify.
+    * Inherited/default modem routing must never activate a script. */
+   char rigs[RR_AUDIO_ROUTE_MAX_MODEMS][64]={{0}};
+   unsigned count=0;
+   g_mutex_lock(&route_lock);
+   for(unsigned i=0;route_doc && i<route_doc->modem_count;i++) {
+      const rr_audio_route_modem_t *m=&route_doc->modems[i];
+      if(strcmp(m->name,source) || m->inherit_routing ||
+         (!m->network && !m->playback))continue;
+      if(count<RR_AUDIO_ROUTE_MAX_MODEMS)
+         g_strlcpy(rigs[count++],m->rig_uuid,sizeof(rigs[0]));
+   }
+   g_mutex_unlock(&route_lock);
+   for(unsigned i=0;i<count;i++)visit(rigs[i],user);
+}
 bool rrserver_audio_routing_sink_snapshot(rr_audio_route_document_t *out) {
    if(!out) { return false; }
    g_mutex_lock(&route_lock);
