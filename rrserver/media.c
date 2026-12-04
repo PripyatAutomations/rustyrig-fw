@@ -21,6 +21,8 @@
 #include <libfwdspmgr/fwdsp-ctl.h>
 #include <rrserver/backend.h>
 #include <rrserver/media.h>
+#include <rrscript/audio.h>
+#include <librustyaxe/event-bus.h>
 #include <rrbridge/spectrum.wire.h>
 #include "audio.routing.h"
 #include <rrclient/audio.engine.h>
@@ -1035,6 +1037,7 @@ void rrserver_media_audio_detach_rig(rr_server_rig_t *radio) {
    }
 }
 void rrserver_media_audio_shutdown(void) {
+   if(server_script_sources)g_hash_table_remove_all(server_script_sources);
    rrserver_serial_modem_pcm_set_output(NULL,NULL);
    shared_rx_stop();
    graph_sinks_stop();
@@ -2210,7 +2213,62 @@ static void rrserver_media_quality_hint(const char *event, const char *data, rrc
    dict_free(hint);
 }
 
+/* Only server-admin-defined graph cables can expose script PCM to rigs.
+ * A script declaration or audio frame is never itself an authorization. */
+static GHashTable *server_script_sources;
+typedef struct {
+   const rrscript_audio_pcm_message_t *packet;
+} server_script_pcm_delivery_t;
+static void server_script_pcm_to_rig(const char *rig_uuid,void *userdata) {
+   const server_script_pcm_delivery_t *delivery=userdata;
+   const rrscript_audio_pcm_message_t *p=delivery->packet;
+   if(!rig.rigs || !rig_uuid)return;
+   rr_server_rig_t *radio=rr_rig_registry_find_uuid(rig.rigs,rig_uuid);
+   if(!radio)return;
+   const char *alias=rr_rig_registry_alias(rig.rigs,radio);
+   if(!alias || !*alias)return;
+   /* Uses the existing generic auxiliary PCM path, not a new transmitter
+    * writer. That adapter checks policy, talker state and configured sinks,
+    * and never asserts PTT. */
+   rrserver_media_audio_source_16k(p->id,alias,p->samples,
+                                   p->frames*sizeof(int16_t));
+}
+static void server_script_pcm_port(const rr_event_message_t *message,void *user) {
+   (void)user;
+   if(!message || !message->payload ||
+      message->length!=sizeof(rrscript_audio_port_message_t))return;
+   const rrscript_audio_port_message_t *p=message->payload;
+   if(!memchr(p->id,0,sizeof(p->id)) ||
+      !g_str_has_prefix(p->id,"rrs."))return;
+   if(!server_script_sources)server_script_sources=g_hash_table_new_full(
+      g_str_hash,g_str_equal,g_free,NULL);
+   if(p->action=='D')g_hash_table_remove(server_script_sources,p->id);
+   else if(p->action=='A' && p->direction=='O' && p->rate==16000)
+      g_hash_table_add(server_script_sources,g_strdup(p->id));
+}
+static void server_script_pcm_restore(const rrscript_audio_port_message_t *p,
+                                     void *user) {
+   (void)user;
+   rr_event_message_t message={.payload=p,.length=sizeof(*p)};
+   server_script_pcm_port(&message,NULL);
+}
+static void server_script_pcm_message(const rr_event_message_t *message,void *user) {
+   (void)user;
+   if(!message || !message->payload ||
+      message->length!=sizeof(rrscript_audio_pcm_message_t) ||
+      g_atomic_int_get(&server_audio_stopping))return;
+   const rrscript_audio_pcm_message_t *p=message->payload;
+   if(!memchr(p->id,0,sizeof(p->id)) || p->rate!=16000 ||
+      p->frames!=320 || !server_script_sources ||
+      !g_hash_table_contains(server_script_sources,p->id))return;
+   server_script_pcm_delivery_t delivery={.packet=p};
+   rrserver_audio_routing_script_routes(p->id,
+      server_script_pcm_to_rig,&delivery);
+}
 void rrserver_media_register_events(void) {
+   event_on_message_domain_token(RR_SCRIPT_AUDIO_PORT_EVENT,server_script_pcm_port,NULL,"core");
+   event_on_message_domain_token(RR_SCRIPT_AUDIO_PCM_EVENT,server_script_pcm_message,NULL,"core");
+   rrscript_audio_foreach(server_script_pcm_restore,NULL);
    event_on_binary("media.frame.tx.channel", rrserver_media_talker_frame, NULL);
    event_on("media.subscribed", rrserver_media_subscribed, NULL);
    event_on("media.quality-hint", rrserver_media_quality_hint, NULL);
