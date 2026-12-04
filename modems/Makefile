@@ -12,7 +12,6 @@ PREFIX ?= /usr
 LIBEXECDIR ?= $(PREFIX)/libexec/rustyrig
 MODEMDIR ?= $(LIBEXECDIR)/modems
 BUILD_DIR ?= build
-PSK_SRC := $(EXT)/libpsk
 
 CPPFLAGS ?=
 CFLAGS ?= -O2 -Wall -Wextra
@@ -20,9 +19,6 @@ CXXFLAGS ?= -O2 -Wall -Wextra -std=c++20
 LDFLAGS ?=
 LDLIBS ?= -lm
 
-PSK_SOURCES := varicode fir costas timing viterbi tx rx
-PSK_OBJECTS := $(addprefix $(BUILD_DIR)/psk/,$(addsuffix .o,$(PSK_SOURCES)))
-PSK_LIBRARY := $(BUILD_DIR)/libpsk.a
 FT8_LIB ?= ../ext/ft8_lib
 # sstv-ref is built by default as a separate, unmodified upstream checkout.
 # It has no declared redistribution license: do NOT vendor its sources.
@@ -33,34 +29,15 @@ SSTV_TARGET := $(if $(filter yes true 1,$(WITH_SSTV)),rrmodem-sstv,)
 SSTV_COMMON := waveform ppm wav vis color utils dsp sstv_decode
 SSTV_SOURCES := $(addprefix $(SSTV_SRC)/src/,$(addsuffix .c,$(SSTV_COMMON)))
 
-PSK_TESTS := $(addprefix $(BUILD_DIR)/tests/psk-,$(strip varicode tx loopback snr modes))
 
 .PHONY: all test test-snr ft8-snr test-ft8 test-sstv test-wefax test-aprs test-aprs-kiss test-aprs-real test-multimon test-rtty test-hell test-mfsk test-navtex test-thor test-cw install clean fetch fetch-sstv
-all: fetch rrmodem-psk rrmodem-ft8 rrmodem-wefax rrmodem-aprs rrmodem-multimon rrmodem-rtty rrmodem-hell rrmodem-mfsk rrmodem-navtex rrmodem-thor rrmodem-cw $(SSTV_TARGET)
+all: fetch rrmodem-ft8 rrmodem-wefax rrmodem-aprs rrmodem-multimon rrmodem-rtty rrmodem-hell rrmodem-mfsk rrmodem-navtex rrmodem-thor rrmodem-cw $(SSTV_TARGET)
 # Fetch once, before any parallel compile. CMake is not used by this build.
 # Preserve existing files and user modifications; restore only *missing*
 # files when the checkout's own HEAD tracks them.
 fetch:
 	@set -eu; \
 	mkdir -p "$(EXT)"; \
-	if test ! -e "$(PSK_SRC)"; then \
-		$(GIT) clone https://github.com/jfrancis42/libpsk.git "$(PSK_SRC)"; \
-	fi; \
-	for name in $(PSK_SOURCES); do \
-		file="src/$$name.c"; \
-		if test -f "$(PSK_SRC)/$$file"; then continue; fi; \
-		if $(GIT) -C "$(PSK_SRC)" ls-files --error-unmatch "$$file" >/dev/null 2>&1 && \
-		   $(GIT) -C "$(PSK_SRC)" cat-file -e "HEAD:$$file" 2>/dev/null; then \
-			echo "Restoring missing tracked libpsk file: $$file"; \
-			$(GIT) -C "$(PSK_SRC)" restore --source=HEAD --worktree -- "$$file"; \
-		fi; \
-		if test ! -f "$(PSK_SRC)/$$file"; then \
-			echo "libpsk is incomplete: missing $$file in $(PSK_SRC)" >&2; \
-			echo "Check $(GIT) -C $(PSK_SRC) remote -v and status --short." >&2; \
-			echo "This build does not overwrite or re-clone existing sources." >&2; \
-			exit 1; \
-		fi; \
-	done; \
 	if test ! -f "$(FT8_LIB)/Makefile"; then \
 		if $(GIT) -C .. rev-parse --is-inside-work-tree >/dev/null 2>&1; then \
 			$(GIT) -C .. submodule update --init ext/ft8_lib; \
@@ -70,24 +47,6 @@ fetch:
 			echo "Incomplete existing FT8 source tree: $(FT8_LIB)" >&2; exit 1; \
 		fi; \
 	fi
-
-# A missing source triggers the same serialized validation/repair, not one
-# parallel recipe per file and not a CMakeLists.txt existence check.
-$(PSK_SRC)/src/%.c: | fetch
-	@test -f "$@" || { echo "Missing libpsk source after fetch: $@" >&2; exit 1; }
-$(PSK_SRC)/tests/test_%.c: | fetch
-	@test -f "$@" || { echo "Missing upstream libpsk test: $@" >&2; exit 1; }
-
-$(BUILD_DIR)/psk/%.o: $(PSK_SRC)/src/%.c | fetch
-	@mkdir -p "$(@D)"
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -I"$(PSK_SRC)/include" -I"$(PSK_SRC)/src" -c -o "$@" "$<"
-
-$(PSK_LIBRARY): $(PSK_OBJECTS)
-	@mkdir -p "$(@D)"
-	$(AR) rcs "$@" $^
-
-rrmodem-psk: psk/rrmodem-psk.c common/pcm16k.h $(PSK_LIBRARY)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -pthread -I"$(PSK_SRC)/include" $(LDFLAGS) -o "$@" psk/rrmodem-psk.c "$(PSK_LIBRARY)" $(LDLIBS)
 
 rrmodem-ft8:
 	@if test ! -f "$(FT8_LIB)/Makefile"; then \
@@ -211,9 +170,7 @@ $(BUILD_DIR)/tests/psk-%: $(PSK_SRC)/tests/test_%.c $(PSK_LIBRARY)
 	@mkdir -p "$(@D)"
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -I"$(PSK_SRC)/include" $(LDFLAGS) -o "$@" "$<" "$(PSK_LIBRARY)" $(LDLIBS)
 
-test: all $(PSK_TESTS)
-	@set -e; for t in $(PSK_TESTS); do echo "[TEST] $$t"; "./$$t"; done
-	@./rrmodem-psk BPSK31 1500 4</dev/null >/dev/null
+test: all
 	@python3 tests/wefax_lines.py ./rrmodem-wefax
 	@python3 tests/aprs_worker.py ./rrmodem-aprs
 	@python3 tests/multimon_worker.py ./rrmodem-multimon
@@ -228,14 +185,8 @@ ifneq ($(SSTV_TARGET),)
 	@./rrmodem-sstv 4</dev/null >/dev/null
 endif
 
-$(BUILD_DIR)/tests/psk-snr-sweep: tests/psk_snr.c tests/snr_noise.h $(PSK_LIBRARY)
-	@mkdir -p "$(@D)"
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Itests -I"$(PSK_SRC)/include" $(LDFLAGS) -o "$@" "$<" "$(PSK_LIBRARY)" $(LDLIBS)
-
-# Benchmarks report decode probability by SNR; no arbitrary pass threshold.
-test-snr: $(BUILD_DIR)/tests/psk-snr-sweep
-	./$(BUILD_DIR)/tests/psk-snr-sweep
-	$(MAKE) ft8-snr
+# The independent GPLv3 package owns libpsk/Olivia benchmarks.
+test-snr: ft8-snr
 
 # Optional FT8 benchmark. ft8_lib is already a git submodule in ext/.
 # The target initializes it if missing; does not reset existing checkouts.
@@ -246,12 +197,12 @@ ft8-snr:
 
 install: all
 	install -d "$(DESTDIR)$(MODEMDIR)"
-	install -m 0755 rrmodem-psk ft8/rrmodem-ft8 "$(DESTDIR)$(MODEMDIR)/"
+	install -m 0755 ft8/rrmodem-ft8 "$(DESTDIR)$(MODEMDIR)/"
 	install -m 0755 rrmodem-wefax rrmodem-aprs rrmodem-multimon rrmodem-rtty rrmodem-hell rrmodem-mfsk rrmodem-navtex rrmodem-thor rrmodem-cw "$(DESTDIR)$(MODEMDIR)/"
 ifneq ($(SSTV_TARGET),)
 	install -m 0755 rrmodem-sstv "$(DESTDIR)$(MODEMDIR)/"
 endif
 
 clean:
-	rm -rf "$(BUILD_DIR)" rrmodem-psk rrmodem-sstv rrmodem-wefax rrmodem-aprs rrmodem-multimon rrmodem-rtty rrmodem-hell rrmodem-mfsk rrmodem-navtex rrmodem-thor rrmodem-cw
+	rm -rf "$(BUILD_DIR)" rrmodem-sstv rrmodem-wefax rrmodem-aprs rrmodem-multimon rrmodem-rtty rrmodem-hell rrmodem-mfsk rrmodem-navtex rrmodem-thor rrmodem-cw
 	$(MAKE) -C ft8 clean
