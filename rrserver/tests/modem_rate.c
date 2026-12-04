@@ -42,6 +42,14 @@ int main(void) {
    assert(rr_modem_hq_rate_from_command("rrmodem-mfsk MFSK16 NaN 48000")==0);
    assert(rr_modem_hq_rate_from_command("rrmodem-mfsk MFSK16 1500 48000 x")==0);
    assert(rr_modem_hq_rate_from_command("badrrmodem-mfsk MFSK16 1500 48000")==0);
+   assert(rr_modem_hq_rate_from_command(
+      "/usr/libexec/rustyrig/modems/rrmodem-navtex SITOR-B 1615 44100")==44100);
+   assert(rr_modem_hq_rate_from_command("rrmodem-navtex SITOR-BR 1700 48000")==48000);
+   assert(rr_modem_hq_rate_from_command("rrmodem-navtex SITOR-B 1615 16000")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-navtex BAD 1615 48000")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-navtex SITOR-B NaN 48000")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-navtex SITOR-B 1615 48000 x")==0);
+   assert(rr_modem_hq_rate_from_command("badrrmodem-navtex SITOR-B 1615 48000")==0);
    assert(rr_modem_hq_rate_from_command(NULL)==0);
    return 0;
 }
