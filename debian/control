@@ -81,7 +81,7 @@ Architecture: all
 Depends: ${misc:Depends}
 Description: Reproducible modem decoder test recordings for RustyRig
  Optional, read-only PCM16 WAV fixtures for testing SSTV Martin M1,
- WEFAX IOC 576 / 120 LPM, DTMF, RTTY45, FeldHell and MFSK16 through recording.playback.
+ WEFAX IOC 576 / 120 LPM, DTMF, RTTY45, FeldHell, MFSK16 and NAVTEX through recording.playback.
  Installed in /usr/share/rustyrig/testdata/recordings.
 
 Package: rustyrig-client
@@ -152,7 +152,7 @@ Suggests: direwolf
 Breaks: rustyrig-modem-ft8
 Replaces: rustyrig-modem-ft8
 Description: Isolated open-radio software modem workers for RustyRig
- Isolated PSK, Olivia, FT8, WEFAX, APRS, RTTY, FeldHell, MFSK16 and multimon-ng adapter workers, usable by rrserver and rrclient.
+ Isolated PSK, Olivia, FT8, WEFAX, APRS, RTTY, FeldHell, MFSK16, NAVTEX, Contestia and multimon-ng adapter workers for rrserver and rrclient.
  Installed under /usr/libexec/rustyrig/modems, not in the user's PATH.
  APRS 300/1200 baud RX uses the external Dire Wolf program if installed.
  The multimon-ng adapter needs the system multimon-ng executable.
