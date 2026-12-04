@@ -68,7 +68,7 @@ int main(int argc,char **argv) {
    receiver.Tones=tones;
    receiver.Bandwidth=bandwidth;
    receiver.SampleRate=8000;
-   receiver.InputSampleRate=16000;
+   receiver.InputSampleRate=8000;
    receiver.SyncMargin=8;
    receiver.SyncIntegLen=4;
    receiver.SyncThreshold=3.;
@@ -86,7 +86,8 @@ int main(int argc,char **argv) {
    int flags=fcntl(STDOUT_FILENO,F_GETFL);
    if(flags>=0)(void)fcntl(STDOUT_FILENO,F_SETFL,flags|O_NONBLOCK);
    unsigned char incoming[4096],pending=0;
-   bool odd=false;
+   bool odd=false,paired=false;
+   int16_t previous=0;
    double samples[2048];
    std::string line;
    size_t samples_seen=0,chars_seen=0;
@@ -105,8 +106,16 @@ int main(int argc,char **argv) {
             int16_t v=static_cast<int16_t>(static_cast<uint16_t>(pending) |
                 static_cast<uint16_t>(incoming[i])<<8);
             odd=false;
-            samples[used++]=static_cast<double>(v)/32768.;
             samples_seen++;
+            if(!paired) {
+               previous=v;paired=true;
+               continue;
+            }
+            paired=false;
+            /* Match the existing Olivia 16k -> 8k two-frame mixer.
+             * The Jalocha reference DSP expects its input clock at 8k.
+             * Do not apply its RateConverter twice at 16k. */
+            samples[used++]=(static_cast<double>(previous)+v)/65536.;
             if(used==2048) {
                if(receiver.Process(samples,used)<0)return 1;
                used=0;
