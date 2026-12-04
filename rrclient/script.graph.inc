@@ -226,6 +226,7 @@ static rrs_value_t *native_routing_graph_origins(rrs_vm_t *vm,int argc,
       rrs_value_free(out);rrs_value_free(sources);g_free(snap);return NULL;
    }
    unsigned candidates=0;
+   gboolean unresolved_boundary=FALSE;
    for(unsigned i=0;i<snap->node_count;i++) {
       if(!seen[i])continue;
       gboolean incoming=FALSE;
@@ -240,6 +241,9 @@ static rrs_value_t *native_routing_graph_origins(rrs_vm_t *vm,int argc,
          incoming=TRUE;break;
       }
       if(incoming)continue;
+      /* An unconnected sink/processor is not a radio source. Return its
+       * boundary for diagnostics but never report it as a single source. */
+      if(snap->nodes[i].type!=RR_AG_SOURCE)unresolved_boundary=TRUE;
       /* Terminal producer means no further PCM arc is in this snapshot;
        * it need not be a physical radio. */
       rrs_value_t *node=script_graph_node(&snap->nodes[i],0);
@@ -252,7 +256,8 @@ static rrs_value_t *native_routing_graph_origins(rrs_vm_t *vm,int argc,
    script_graph_put(out,"requested",rrs_string(id));
    script_graph_put(out,"channel_mask",rrs_integer(mask));
    script_graph_put(out,"domain",rrs_string("local-pcm-snapshot"));
-   script_graph_put(out,"status",rrs_string(truncated?"unknown":
+   script_graph_put(out,"status",rrs_string(
+      truncated || unresolved_boundary?"unknown":
       candidates>1?"ambiguous_multiple_sources":
       candidates==1?"single_candidate":"unknown"));
    script_graph_put(out,"sources",sources);
