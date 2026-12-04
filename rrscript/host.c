@@ -1181,6 +1181,20 @@ static rrs_value_t *native_debug_inspect(rrs_vm_t *vm,int argc,
    g_rec_mutex_unlock(&host->state_mutex);
    return result;
 }
+/* An explicit breakpoint is inert until a debugger attaches to the VM.
+ * The attached hook decides whether to continue or stop this invocation.
+ * Actual pause/resume must be hosted on an isolated execution worker. */
+static rrs_value_t *native_breakpoint(rrs_vm_t *vm,int argc,
+   const rrs_value_t *const argv[],void *unused) {
+   (void)unused;
+   if(argc>1 || (argc==1 && rrs_value_type(argv[0])!=RRS_STRING)) {
+      rrs_vm_raise(vm,"breakpoint([message]) expects an optional string");
+      return NULL;
+   }
+   if(!rrs_vm_debug_trigger(vm,argc?rrs_value_string(argv[0]):""))
+      return NULL;
+   return rrs_null();
+}
 /* Console-only call trace: no script can inspect or control another VM.
  * Operations execute under the target VM mutex just like host dispatch. */
 static rrs_value_t *native_debug_trace(rrs_vm_t *vm,int argc,
@@ -1305,6 +1319,7 @@ static bool activate_script(rrscript_host_t *host,const char *name,bool replacin
       !rrscript_sequence_register(script->sequence,script->vm) ||
       !rrs_vm_register_native(script->vm,"log.info",native_log,script_log_info) ||
       !rrs_vm_register_native(script->vm,"log.warn",native_log,script_log_warn) ||
+      !rrs_vm_register_native(script->vm,"breakpoint",native_breakpoint,NULL) ||
       !rrs_vm_register_native(script->vm,"file.read",native_file,file_op_read) ||
       !rrs_vm_register_native(script->vm,"file.write",native_file,file_op_write) ||
       !rrs_vm_register_native(script->vm,"file.append",native_file,file_op_append) ||
