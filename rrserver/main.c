@@ -1023,6 +1023,9 @@ int main(int argc, char **argv) {
       Log(LOG_WARN,"sdr.local",
           "Local SDR supervisor unavailable; USB receiver configuration disabled");
    }
+   /* Optional shared audio modules: absent is fine, noload means disabled. */
+   rr_autoload_optional_module("librustyaxe-pulse");
+   rr_autoload_optional_module("librustyaxe-alsa");
    rrserver_hardware_watch_init();
 
    // Network connectivity
@@ -1081,11 +1084,11 @@ int main(int argc, char **argv) {
    bool modules_loaded = false;
 
    for (int i = 0 ;; i++) {
-      const char *module = cfg_modules_get(i, NULL);
-
-      if (!module) {
-         break;
-      }
+      const char *options=NULL;
+      const char *module=cfg_modules_get(i,&options);
+      if(!module)break;
+      if(!g_strcmp0(options,"noload") || !g_strcmp0(options,"disabled") ||
+         g_str_has_prefix(module,"librustyaxe-"))continue;
 
       if (!rr_load_module(module)) {
          Log(LOG_CRIT, "modules", "Required server module '%s' could not be loaded from %s", module, module_dir);
