@@ -722,8 +722,8 @@ static void server_audio_rx_hq_output(const int16_t *stereo,size_t frames,
       mono[i]=(int16_t)(((int32_t)stereo[2*i]+stereo[2*i+1])/2);
    }
    rr_audio_engine_push_pcm(host->engine,"rig.rx.hq",mono,frames);
-   /* APRS 9600 consumes genuine hardware-rate samples, before the 16k
-    * decimator. It is independent of the listen/transport SRC path. */
+   /* High-rate modem inputs (APRS9600 or multimon-ng) consume genuine
+    * hardware-rate samples before the 16k decimator, never invented HQ. */
    const rrserver_audio_route_t modem_route=rrserver_audio_routing_current_rig(
       rr_server_rig_id(host->radio));
    if(modem_route.capture_to_rx && modem_route.modem_input_enabled) {
