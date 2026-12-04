@@ -189,7 +189,8 @@ static bool ws_txtframe_dispatch(rrconn_t *cptr, dict *d) {
       return true;
    }
 
-   if (msg_type && (!strcmp(msg_type,"file") ||
+   if (msg_type && (!strcmp(msg_type,"voice") ||
+                    !strcmp(msg_type,"file") ||
                     !strcmp(msg_type,"sdr") ||
                     !strcmp(msg_type,"bridge") ||
                     !strcmp(msg_type,"modem"))) {
