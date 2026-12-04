@@ -757,6 +757,23 @@ int main(void) {
    assert(first_boot.remote_rx && first_boot.serial_rx);
    assert(first_boot.capture_to_rx && first_boot.tx_playback);
 #endif
+   /* Server-side graph traversal must use the live revisioned routing
+    * document, not the GTK drawing model or arbitrary guessed cables. */
+   rr_audio_graph_snapshot_t *live_graph=g_new0(rr_audio_graph_snapshot_t,1);
+   assert(live_graph);
+   assert(rrserver_audio_routing_graph_snapshot_rig(first,live_graph));
+   assert(live_graph->node_count>0 && live_graph->link_count>0);
+   rr_ag_origins_t live_origins={0};
+   assert(rrserver_audio_routing_graph_origins_rig(
+      first,"transport.pcm.in",RR_AG_CHANNEL_STEREO,&live_origins));
+   assert(live_origins.candidate_count>=2);
+   assert(live_origins.status==RR_AG_ORIGIN_AMBIGUOUS);
+   assert(!rrserver_audio_routing_graph_origins_rig(
+      first,"missing.endpoint",RR_AG_CHANNEL_STEREO,&live_origins));
+   assert(!rrserver_audio_routing_graph_origins_rig(
+      first,"transport.pcm.in",0,&live_origins));
+   assert(!rrserver_audio_routing_graph_snapshot_rig("",live_graph));
+   g_free(live_graph);
    rr_audio_route_document_init(fixture);
    fixture->defaults.remote_gain_percent=201;
    assert(rr_audio_route_document_format(fixture)==NULL);
