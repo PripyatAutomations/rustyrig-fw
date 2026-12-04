@@ -17,7 +17,6 @@ static gboolean clock_tick(gpointer unused) {
       return G_SOURCE_REMOVE;
    }
    int offset_ms=rr_local_modem_time_offset_ms();
-   time_t system_t=time(NULL);
    time_t t=(time_t)(rr_local_modem_corrected_time_us()/1000000);
    struct tm local_tm = {
       0
@@ -38,7 +37,6 @@ static gboolean clock_tick(gpointer unused) {
    else markup=g_markup_printf_escaped(
          "<span foreground='#C88A39'><b>LOCAL</b> %s\n<b>UTC  </b> %s</span>",
          local,utc);
-   (void)system_t;
    gtk_label_set_markup(GTK_LABEL(status_clock), markup);
    g_free(markup);
 
