@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-/* RX-only multimon-ng adapter. FD4: 16000 Hz mono S16LE PCM.
+/* RX-only multimon-ng adapter. FD4: 16000/44100/48000 Hz mono S16LE PCM.
  * FD1: bounded JSON decode records. FD0 commands are discarded; no TX/PTT.
  * multimon-ng reads 22050 Hz raw S16LE from a private pipe. */
 #define _POSIX_C_SOURCE 200809L
@@ -17,10 +17,9 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#define RX_RATE 16000.0
 #define MM_RATE 22050.0
-#define HALF 16
-#define HISTORY 64
+#define HALF 32
+#define HISTORY 128
 #define QUEUE_BYTES 32768
 #define MM_MAX_DEMODS 8
 
@@ -57,6 +56,7 @@ typedef struct {
    double ring[HISTORY];
    uint64_t received;
    double next;
+   double input_rate;
 } resampler_t;
 static double sinc(double x) {
    if(fabs(x)<1e-12)return 1.0;
@@ -66,8 +66,9 @@ static void append_sample(resampler_t *r,int16_t sample,uint8_t *queue,size_t *u
    r->ring[r->received%HISTORY]=(double)sample;
    r->received++;
    while(r->next+(double)HALF < (double)r->received) {
-      /* 0.90 of the 16k input Nyquist, rejecting near-Nyquist imaging. */
-      const double cutoff=0.90;
+      /* Anti-alias filter for real 44.1/48k captures when downsampling.
+       * The cutoff is relative to the input Nyquist; no 16k detour. */
+      const double cutoff=0.94*fmin(1.0,MM_RATE/r->input_rate);
       long center=(long)floor(r->next);
       double sum=0.0,weight=0.0;
       for(long k=center-HALF;k<=center+HALF;k++) {
@@ -83,11 +84,11 @@ static void append_sample(resampler_t *r,int16_t sample,uint8_t *queue,size_t *u
       if(sum>32767.0)sum=32767.0;
       if(sum< -32768.0)sum=-32768.0;
       int16_t pcm=(int16_t)lrint(sum);
-      if(*used+2<=QUEUE_BYTES) {
+      if(queue && *used+2<=QUEUE_BYTES) {
          queue[(*used)++]=(uint8_t)pcm;
          queue[(*used)++]=(uint8_t)((uint16_t)pcm>>8);
       }
-      r->next+=RX_RATE/MM_RATE;
+      r->next+=r->input_rate/MM_RATE;
    }
 }
 static int spawn(const char *const *names,unsigned count,int *in,int *out,pid_t *pid) {
@@ -152,11 +153,18 @@ static void emit_record(const char *raw,size_t len,const char *fallback) {
    }
 }
 int main(int argc,char **argv) {
-   const char *requested=argc==2?argv[1]:NULL;
+   const char *requested=(argc==2 || argc==3)?argv[1]:NULL;
+   double input_rate=16000.0;
+   if(argc==3) {
+      if(!strcmp(argv[2],"16000"))input_rate=16000.0;
+      else if(!strcmp(argv[2],"44100"))input_rate=44100.0;
+      else if(!strcmp(argv[2],"48000"))input_rate=48000.0;
+      else requested=NULL;
+   }
    const char *names[MM_MAX_DEMODS]={0};
    int count=requested?selected(requested,names):0;
    if(count<1) {
-      fprintf(stderr,"Usage: rrmodem-multimon DTMF|EAS|POCSAG|POCSAG1200|FLEX|TONES|... (RX only)\n");
+      fprintf(stderr,"Usage: rrmodem-multimon DTMF|EAS|POCSAG|POCSAG1200|FLEX|TONES|... [16000|44100|48000] (RX only)\n");
       return 2;
    }
    signal(SIGPIPE,SIG_IGN);
@@ -169,7 +177,7 @@ int main(int argc,char **argv) {
    uint8_t input[4096],queue[QUEUE_BYTES];size_t used=0;
    char line[320];size_t line_len=0;bool dropping=false;
    bool input_eof=false,output_eof=false,control_eof=false,flushed=false,odd=false;
-   uint8_t low=0;resampler_t resampler={0};
+   uint8_t low=0;resampler_t resampler={.input_rate=input_rate};
    unsigned drain_ticks=0;int status=0;bool reaped=false;
    while(running && !output_eof) {
       struct pollfd fds[4]={
@@ -193,8 +201,7 @@ int main(int argc,char **argv) {
             odd=false;
             if(used+128<sizeof(queue))append_sample(&resampler,pcm,queue,&used);
             else { /* preserve timing on overload without blocking capture */
-               uint8_t scratch[QUEUE_BYTES];size_t scratch_used=0;
-               append_sample(&resampler,pcm,scratch,&scratch_used);
+               append_sample(&resampler,pcm,NULL,&used);
             }
          }
       }
