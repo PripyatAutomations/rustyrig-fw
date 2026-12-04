@@ -939,8 +939,15 @@ static void open_browser(const char *event, const char *payload, rrconn_t *conne
    rr_floating_panel_show(ui.panel);
 }
 
+static void open_test_browser(const char *event,const char *payload,
+                              rrconn_t *connection,void *user) {
+   open_browser(event,payload,connection,user);
+   if(ui.panel)switch_library(TRUE);
+}
+
 void gtk_recordings_init(void) {
    ui.open_token = event_on_domain_token("client.recordings.open", open_browser, NULL, "gtk");
+   event_on_domain_token("client.recordings.open-testdata",open_test_browser,NULL,"gtk");
    ui.finished_token = event_on_domain_token("client.recordings.finished", recording_finished, NULL, "gtk");
    ui.playback_token = event_on_domain_token("client.recordings.playback-finished", playback_finished, NULL, "gtk");
    ui.locator_token = event_on_binary_domain_token(RRCLIENT_LOCATOR_SNAPSHOT_EVENT, locator_record_start, NULL, "gtk");
