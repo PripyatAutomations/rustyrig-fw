@@ -293,7 +293,9 @@ static void callsign_notify(const rr_local_modem_decode_t *d,const char *body,
       dict *raw=json2dict(d->line);
       if(raw) {
          const char *keys[]={"audio_hz","dt","sync_score","snr",
-            "baud","shift_hz","mark_hz","tune_hz","auto_tune"};
+            "baud","shift_hz","mark_hz","tune_hz","auto_tune",
+            "center_hz","tuned_center_hz","afc_hz",
+            "timing_adjust_samples"};
          for(guint i=0;i<G_N_ELEMENTS(keys);i++) {
             val_type_t type=dict_get_type(raw,keys[i]);
             if(type==VAL_STR) {
@@ -304,6 +306,8 @@ static void callsign_notify(const rr_local_modem_decode_t *d,const char *body,
                dict_add_double(fields,keys[i],dict_get_double(raw,keys[i],0));
             }
          }
+         if(dict_get_type(raw,"locked")==VAL_BOOL)
+            dict_add_bool(fields,"locked",dict_get_bool(raw,"locked",false));
          dict_free(raw);
       }
    }
@@ -378,8 +382,8 @@ static void publish_decode_event(const rr_local_modem_decode_t *d) {
    dict_add(fields,"engine",d->engine);
    const char *actual_mode=rr_modem_callsign_mode(d->engine,d->mode);
    dict *multimon=NULL;
-   if((!strcmp(d->engine,"multimon") || !strcmp(d->engine,"rtty")) &&
-      d->line[0]=='{') {
+   if((!strcmp(d->engine,"multimon") || !strcmp(d->engine,"rtty") ||
+       !strcmp(d->engine,"mfsk")) && d->line[0]=='{') {
       multimon=json2dict(d->line);
       if(multimon)actual_mode=dict_get(multimon,"mode",actual_mode);
    }
@@ -395,7 +399,9 @@ static void publish_decode_event(const rr_local_modem_decode_t *d) {
    if(d->line[0]=='{') {
       dict *raw=json2dict(d->line);
       if(raw) {
-         const char *keys[]={"audio_hz","dt","sync_score","snr"};
+         const char *keys[]={"audio_hz","dt","sync_score","snr",
+            "center_hz","tuned_center_hz","afc_hz",
+            "timing_adjust_samples"};
          for(unsigned i=0;i<G_N_ELEMENTS(keys);i++) {
             val_type_t type=dict_get_type(raw,keys[i]);
             if(type==VAL_STR) {
@@ -404,6 +410,8 @@ static void publish_decode_event(const rr_local_modem_decode_t *d) {
             } else if(type!=VAL_END && type!=VAL_NULL)
                dict_add_double(fields,keys[i],dict_get_double(raw,keys[i],0));
          }
+         if(dict_get_type(raw,"locked")==VAL_BOOL)
+            dict_add_bool(fields,"locked",dict_get_bool(raw,"locked",false));
          dict_free(raw);
       }
    }
