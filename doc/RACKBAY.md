@@ -33,7 +33,15 @@ packaged defaults are looked up beneath
 `/etc/rustyrig/scripts/client/rackbay/` and
 `/usr/share/rustyrig/scripts/client/rackbay/`. User definitions win.
 
-A packaged example is `standard.rrs` in that directory. A definition
+Packaged defaults now live in separate `.rrs` files per built-in family,
+including mixers, sources, sinks, effects, modems and utilities. The
+`generic-2x2.rrs`, `generic-4x4.rrs`, and `generic-8x8.rrs` files
+provide reusable face templates with 2, 4 or 8 controls; they do **not**
+allocate backend nodes or invent pins. Existing live typed ports and their
+pin coordinates remain authoritative. `standard.rrs` is an introductory
+stub rather than a competing definition.
+
+A definition
 uses RustyScript's ordinary `script.init` event:
 
 ```text
@@ -49,15 +57,21 @@ prefix wins. The built-in finishes are `slate`, `silver`,
 `copper`, and `blue`. Templates change the **display subtitle and
 faceplate finish**, not the stable ID, port definitions or backend.
 
-For future typed-control layouts,
 `rackbay.control(selector, property, kind, label, min, max)` stores
-declarative property metadata. Supported kinds are
-`knob`, `slider`, `meter`, `switch`, `led`, and `text`.
-`rackbay.modules()` lists selectors, and `rackbay.get(selector)`
-describes one. **These control definitions are not yet interactive**:
-the standardized property registry, validation, animation and actual
-binding to backend state must come first. The GUI does not fabricate
-control widgets that would appear functional without a working binding.
+declarative property metadata. Supported kinds are `knob`, `slider`,
+`meter`, `switch`, `led`, and `text`. `rackbay.modules()` lists
+selectors, and `rackbay.get(selector)` describes one.
+
+The Rackbay renderer shows live values from known snapshot properties:
+`input_gain_l`, `input_gain_r`, `port_gain_l`, `port_gain_r`, and
+`signal_level`. Supported gain knobs/sliders drag vertically to call
+the **same core audio gain requests** as Patchbay. Double-click resets
+to 0 dB, clamped to the declared range. Other properties remain
+unbound/visually inactive until a typed adapter exists. Declaring a
+control never grants routing or TX permissions.
+
+VCV-inspired sockets replace pin glyphs in Rackbay only, without
+changing the pins' actual locations or graph connection model.
 
 ### Planned typed property model
 
