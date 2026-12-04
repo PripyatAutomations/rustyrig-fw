@@ -90,8 +90,7 @@ void rrscript_audio_foreach(rrscript_audio_visit_fn visit,void *user) {
    }
 }
 static void finish(const port_t *p,unsigned id,bool stopped) {
-   typedef struct {char port[64];unsigned id;bool stopped;} finished_t;
-   finished_t result={.id=id,.stopped=stopped};
+   rrscript_audio_finished_message_t result={.id=id,.stopped=stopped};
    g_strlcpy(result.port,p->desc.id,sizeof(result.port));
    rr_event_message_t event={.name=stopped?"sound.stopped":"sound.finished",
       .payload=&result,.length=sizeof(result)};
@@ -201,6 +200,12 @@ unsigned rrscript_audio_play_vm(rrs_vm_t *vm,const char *rtttl,
    if(rr_tone_rtttl(rtttl,port->desc.rate,RR_TONE_SINE,gain,
                     &pcm,&frames,error,sizeof(error))!=0)return 0;
    return enqueue_id(ctx,port,pcm,frames);
+}
+bool rrscript_audio_port_matches_vm(rrs_vm_t *vm,const char *name,
+                                     const char *qualified) {
+   rrscript_audio_t *ctx=audio_vms?g_hash_table_lookup(audio_vms,vm):NULL;
+   port_t *port=port_named(ctx,name);
+   return port && qualified && !strcmp(port->desc.id,qualified);
 }
 bool rrscript_audio_busy_vm(rrs_vm_t *vm,unsigned id) {
    rrscript_audio_t *ctx=audio_vms?g_hash_table_lookup(audio_vms,vm):NULL;
