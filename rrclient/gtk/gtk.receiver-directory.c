@@ -217,6 +217,57 @@ static gboolean directory_leaf_sort_descending;
 static gboolean directory_restoring_expansion;
 /* Explicit bulk navigation must not invoke the one-branch accordion rule. */
 static gboolean directory_bulk_expansion;
+/* Stable label paths, not row numbers: refresh/sorting may rebuild the tree. */
+static GHashTable *directory_bulk_roots;
+static char *directory_row_key(GtkTreeModel *model,GtkTreeIter *iter) {
+   GPtrArray *labels=g_ptr_array_new_with_free_func(g_free);
+   GtkTreeIter current=*iter,parent;
+   do {
+      char *label=NULL;
+      gtk_tree_model_get(model,&current,COL_LOCATION,&label,-1);
+      g_ptr_array_add(labels,label?label:g_strdup(""));
+      if(!gtk_tree_model_iter_parent(model,&parent,&current))break;
+      current=parent;
+   } while(TRUE);
+   GString *key=g_string_new(NULL);
+   for(gint i=(gint)labels->len-1;i>=0;i--) {
+      if(key->len)g_string_append_c(key,'\x1f');
+      g_string_append(key,g_ptr_array_index(labels,i));
+   }
+   g_ptr_array_unref(labels);
+   return g_string_free(key,FALSE);
+}
+static gboolean directory_key_within(const char *key,const char *ancestor) {
+   gsize len=strlen(ancestor);
+   return !strncmp(key,ancestor,len) &&
+      (!key[len] || key[len]=='\x1f');
+}
+static gboolean directory_bulk_protected(const char *key) {
+   if(!directory_bulk_roots || !key)return FALSE;
+   GHashTableIter iter;gpointer entry;
+   g_hash_table_iter_init(&iter,directory_bulk_roots);
+   while(g_hash_table_iter_next(&iter,&entry,NULL))
+      if(directory_key_within(key,entry) ||
+         directory_key_within(entry,key))return TRUE;
+   return FALSE;
+}
+static void directory_bulk_forget(const char *key) {
+   if(!directory_bulk_roots || !key)return;
+   GHashTableIter iter;gpointer entry;
+   g_hash_table_iter_init(&iter,directory_bulk_roots);
+   while(g_hash_table_iter_next(&iter,&entry,NULL))
+      if(directory_key_within(entry,key))
+         g_hash_table_iter_remove(&iter);
+}
+static void directory_bulk_parent_closed(GtkTreeView *tree,GtkTreeIter *iter,
+                                          GtkTreePath *path,gpointer unused) {
+   (void)path;(void)unused;
+   if(directory_restoring_expansion || directory_bulk_expansion)return;
+   char *key=directory_row_key(gtk_tree_view_get_model(tree),iter);
+   directory_bulk_forget(key);
+   g_free(key);
+}
+
 static size_t directory_connection_layout_count;
 static gboolean directory_update_rows_in_place(gboolean refilter, gboolean selected_changed);
 static char snapshot_status[512], snapshot_info[1024];
@@ -237,6 +288,10 @@ static void directory_accordion(GtkTreeView *tree,GtkTreeIter *iter,
    (void)unused;
    if(directory_restoring_expansion || directory_bulk_expansion)return;
    GtkTreeModel *model=gtk_tree_view_get_model(tree);
+   char *opened_key=directory_row_key(model,iter);
+   gboolean protected=directory_bulk_protected(opened_key);
+   g_free(opened_key);
+   if(protected)return;
    char *kind=NULL;
    guint row_index=G_MAXUINT;
    gtk_tree_model_get(model,iter,COL_GROUP,&kind,COL_INDEX,&row_index,-1);
@@ -262,8 +317,12 @@ static void directory_accordion(GtkTreeView *tree,GtkTreeIter *iter,
          (!strcmp(other_kind,"3") || !strcmp(other_kind,"4") ||
           !strcmp(other_kind,"5") || !strcmp(other_kind,"6"));
       if(sibling_geographic && gtk_tree_path_compare(path,other)!=0 &&
-         gtk_tree_view_row_expanded(tree,other))
-         gtk_tree_view_collapse_row(tree,other);
+         gtk_tree_view_row_expanded(tree,other)) {
+         char *other_key=directory_row_key(model,&sibling);
+         if(!directory_bulk_protected(other_key))
+            gtk_tree_view_collapse_row(tree,other);
+         g_free(other_key);
+      }
       g_free(other_kind);
       gtk_tree_path_free(other);
    }
@@ -1994,6 +2053,11 @@ static void directory_children_action(GtkMenuItem *item,gpointer user) {
    GtkTreeIter parent,child;
    if(!model || !gtk_tree_model_get_iter(model,&parent,path) ||
       !gtk_tree_model_iter_has_child(model,&parent))return;
+   char *key=directory_row_key(model,&parent);
+   if(!directory_bulk_roots)
+      directory_bulk_roots=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+   if(expand)g_hash_table_add(directory_bulk_roots,g_strdup(key));
+   else directory_bulk_forget(key);
    directory_bulk_expansion=TRUE;
    if(expand) {
       gtk_tree_view_expand_row(tree,path,TRUE);
@@ -2007,6 +2071,7 @@ static void directory_children_action(GtkMenuItem *item,gpointer user) {
       }
    }
    directory_bulk_expansion=FALSE;
+   g_free(key);
 }
 static void directory_append_children_actions(GtkWidget *menu,
                                                GtkTreePath *path) {
@@ -3391,6 +3456,8 @@ static gboolean directory_finish_show(gpointer unused) {
       G_CALLBACK(directory_connected_expansion),GINT_TO_POINTER(1));
    g_signal_connect(directory_tree,"row-collapsed",
       G_CALLBACK(directory_connected_expansion),GINT_TO_POINTER(0));
+   g_signal_connect(directory_tree,"row-collapsed",
+      G_CALLBACK(directory_bulk_parent_closed),NULL);
    /* Don't block the first paint on cached directory population. */
    gtk_widget_show_all(directory_page);
    gtk_notebook_set_current_page(GTK_NOTEBOOK(main_notebook), gtk_notebook_page_num(GTK_NOTEBOOK(main_notebook), directory_page));
