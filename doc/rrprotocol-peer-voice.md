@@ -88,7 +88,11 @@ must not auto-accept and must not be dispatched through `/dcc audio`.
 
 `rrclient/media.direct.c` implements the desired route selection for **rig
 media channels**. `rrclient/irc.audio.session.c` implements **IRC-only** DCC
-AUDIO with peer RTP, not rrprotocol peer-call media. The server currently has
-no private call-scoped media channel registry or matching accepted-call
-authorization. This document defines necessary work but does not claim the
-end-to-end rrprotocol call is implemented.
+AUDIO with peer RTP, not rrprotocol peer-call media. The server now has a bounded same-server `msg.type=voice` invitation
+signaling handler (offer/ringing/accept/decline/hangup), which derives sender
+identity from its authenticated connection and never starts a microphone.
+It is **not yet hooked to a client call command or to call media**, and
+cross-server invitation forwarding is not implemented. There is still no
+private call-scoped media channel registry or accepted-call media grant.
+This document defines that remaining work; do not describe the signaling
+handler as a working rrprotocol audio call.
