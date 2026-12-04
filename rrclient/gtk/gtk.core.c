@@ -39,6 +39,7 @@ extern void gtk_script_gui_init(void);
 extern void gtk_scripts_startup_errors_init(void);
 extern void gtk_script_gui_shutdown(void);
 #include <rrclient/gtk/gtk.core.h>
+#include <rrclient/gtk/gtk.chat.h>
 #include <rrclient/gtk/gtk.decoders.h>
 #include <rrclient/gtk/gtk.map.h>
 #include "gtk.kiwi-panel.h"
@@ -1014,6 +1015,34 @@ static void frontend_gtk_authoritative_room_event(const rr_event_message_t *mess
    gtk_chat_set_authoritative_room(room);
 }
 
+/* Voice offers are presented only on GTK, and never automatically
+ * answered. Each direction creates its own invitation, while the DCC core
+ * enforces expiration, IRC-session identity, and the media handshake. */
+static void frontend_gtk_voice_offer(const rr_event_message_t *message,
+                                      void *unused) {
+   (void)unused;
+   if(dying || !message || !message->payload || message->length<2 ||
+      message->length>128)return;
+   const char *nick=message->payload;
+   if(!memchr(nick,0,message->length) ||
+      strlen(nick)+1!=message->length)return;
+   GtkWindow *parent=GTK_IS_WINDOW(main_window)?GTK_WINDOW(main_window):NULL;
+   GtkWidget *dialog=gtk_message_dialog_new(parent,
+      GTK_DIALOG_DESTROY_WITH_PARENT,GTK_MESSAGE_QUESTION,GTK_BUTTONS_NONE,
+      "%s is calling (voice)",nick);
+   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
+      "Accept the incoming microphone/speaker connection? "
+      "Microphone transmission starts only after acceptance.");
+   gtk_dialog_add_buttons(GTK_DIALOG(dialog),"_Decline",GTK_RESPONSE_REJECT,
+      "_Answer",GTK_RESPONSE_ACCEPT,NULL);
+   gtk_widget_show_all(dialog);
+   gint response=gtk_dialog_run(GTK_DIALOG(dialog));
+   gtk_widget_destroy(dialog);
+   char *cmd=g_strdup_printf("/dcc audio %s %s",
+      response==GTK_RESPONSE_ACCEPT?"accept":"close",nick);
+   gtk_chat_execute_command(NULL,cmd);
+   g_free(cmd);
+}
 /* Password change is requested only after the server authenticates us and explicitly marks the current credentials as requiring rotation. */
 static void frontend_gtk_password_prompt_event(const rr_event_message_t *message, void *unused) {
    (void)unused;
@@ -1565,6 +1594,9 @@ static bool frontend_gtk_init(int *argc, char ***argv) {
    if (invite_event) {
       rr_module_token_add(invite_event);
    }
+   rr_event_token_t voice_offer_event=event_on_message_domain_token(
+      "client.ui.voice.offer",frontend_gtk_voice_offer,NULL,"gtk");
+   if(voice_offer_event)rr_module_token_add(voice_offer_event);
    rr_event_token_t picker_event = event_on_message_domain_token("client.ui.server-picker.show", frontend_gtk_server_picker_show_event, NULL, "gtk");
 
    if (picker_event) {
