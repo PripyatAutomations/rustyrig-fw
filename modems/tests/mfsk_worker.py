@@ -130,9 +130,10 @@ for rate,reverse,offset,ppm,lead,drift in (
     (48000,True,+32,-700,0.73,-0.055),
 ):
     mode="MFSK16R" if reverse else "MFSK16"
-    wave=waveform(seq,rate,reverse=reverse,noise=240,offset_hz=offset,
-                  drift_hz_s=drift,clock_ppm=ppm,lead_fraction=lead,fade=True)
-    records=decode(wave,mode,rate,with_records=True)
+    distorted_pcm=waveform(seq,rate,reverse=reverse,noise=240,
+                  offset_hz=offset,drift_hz_s=drift,
+                  clock_ppm=ppm,lead_fraction=lead,fade=True)
+    records=decode(distorted_pcm,mode,rate,with_records=True)
     output="".join(row["text"] for row in records)
     assert TEXT in output,("tracking",rate,mode,offset,ppm,repr(output))
     assert all(row.get("locked") is True for row in records)
