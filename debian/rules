@@ -131,7 +131,6 @@ ifeq ($(USE_RTLSDR),true)
 	install -Dm644 packaging/rtl-sdr-blacklist.conf debian/rustyrig-rrbridge/usr/lib/modprobe.d/rustyrig-rtl-sdr.conf
 endif
 ifneq ($(MODEMS_ENABLED),)
-	install -Dm755 modems/rrmodem-psk debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-psk
 	install -Dm755 modems/ft8/rrmodem-ft8 debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-ft8
 	install -Dm755 modems/rrmodem-wefax debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-wefax
 	install -Dm755 modems/rrmodem-aprs debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-aprs
