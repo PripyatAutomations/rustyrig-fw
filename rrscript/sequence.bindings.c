@@ -62,17 +62,17 @@ static uint64_t emitted(const seq_node_t *n,int port) {
    }
 }
 static int output_port(const char *s) {
-   if(!strcmp(s,"out") || !strcmp(s,"level") || !strcmp(s,"active"))return OUT_LEVEL;
+   if(!strcmp(s,"out") || !strcmp(s,"level") || !strcmp(s,"active") || !strcmp(s,"busy"))return OUT_LEVEL;
    if(!strcmp(s,"rise") || !strcmp(s,"rising"))return OUT_RISE;
    if(!strcmp(s,"fall") || !strcmp(s,"falling"))return OUT_FALL;
    if(!strcmp(s,"done"))return OUT_DONE;
-   if(!strcmp(s,"expired"))return OUT_EXPIRED;
+   if(!strcmp(s,"expired") || !strcmp(s,"error"))return OUT_EXPIRED;
    if(!strcmp(s,"event"))return OUT_EVENT;
    return 0;
 }
 static int input_port(const char *s) {
    if(!strcmp(s,"in"))return IN_BOOL;
-   if(!strcmp(s,"trigger") || !strcmp(s,"arm") || !strcmp(s,"set"))return IN_FIRE;
+   if(!strcmp(s,"trigger") || !strcmp(s,"arm") || !strcmp(s,"set") || !strcmp(s,"play"))return IN_FIRE;
    if(!strcmp(s,"cancel") || !strcmp(s,"reset") || !strcmp(s,"stop"))return IN_CANCEL;
    if(!strcmp(s,"kick"))return IN_KICK;
    return 0;
