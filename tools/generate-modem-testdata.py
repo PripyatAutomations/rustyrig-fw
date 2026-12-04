@@ -248,6 +248,40 @@ def mfsk16(path):
     w.close()
 
 
+def navtex(path):
+    """Independent NAVTEX SITOR-B with CCIR 476 and 5-slot FEC diversity."""
+    letters = {
+        "Z": 0x63, "C": 0x1d, " ": 0x5c, "A": 0x47,
+        "B": 0x72, "T": 0x74, "E": 0x56, "S": 0x4b,
+        "N": 0x59, "V": 0x3c, "X": 0x3a, "M": 0x39,
+        "G": 0x35, "\\n": 0x6c
+    }
+    figures = {"0": 0x2d, "1": 0x2e}
+    words = [0x5a]  # LTRS
+    shift = False
+    for char in "ZCZC AB01\\nTEST NAVTEX MESSAGE\\nNNNN":
+        if char in figures:
+            if not shift:
+                words.append(0x36)
+                shift = True
+            words.append(figures[char])
+        else:
+            if shift:
+                words.append(0x5a)
+                shift = False
+            words.append(letters[char])
+    assert all(word.bit_count()==4 for word in words)
+    channel = [0x0f, 0x66] * 8  # ALPHA/REP preamble
+    for i in range(len(words)+2):
+        channel.append(words[i] if i<len(words) else 0x0f)
+        channel.append(words[i-2] if i>=2 else 0x66)
+    w = ToneWriter(path)
+    for code in channel:
+        for bit in range(7):
+            w.emit_samples(RATE // 100, 1615 if (code >> bit) & 1 else 1785)
+    w.close()
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit("usage: generate-modem-testdata.py OUTPUT_DIRECTORY")
@@ -260,6 +294,7 @@ def main():
     rtty(output / "rtty-45-baudot-cq-detuned+55hz.wav", offset_hz=55)
     feldhell(output / "feldhell-cq-test.wav")
     mfsk16(output / "mfsk16-cq-test-599.wav")
+    navtex(output / "navtex-sitor-b-ab01.wav")
     for item in sorted(output.glob("*.wav")):
         with wave.open(str(item), "rb") as f:
             assert f.getframerate() == RATE and f.getnchannels() == 1
