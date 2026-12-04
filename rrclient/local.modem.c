@@ -70,10 +70,16 @@ static char last_status[192];
 static volatile gint modem_tx_active;
 /* Client-local FT8 time correction: never modify system clock. */
 static gint digimode_offset_ms;
+int rr_local_modem_time_offset_ms(void) {
+   return g_atomic_int_get(&digimode_offset_ms);
+}
+int64_t rr_local_modem_corrected_time_us(void) {
+   return g_get_real_time()+(int64_t)rr_local_modem_time_offset_ms()*1000;
+}
 static void apply_ft8_offset(decoder_t *d) {
    if (!d->active || strcmp(d->engine,"ft8") || d->worker.serial_fd<0) return;
    char command[48];
-   int len=g_snprintf(command,sizeof(command),"OFFSET_MS %d\n",digimode_offset_ms);
+   int len=g_snprintf(command,sizeof(command),"OFFSET_MS %d\n",rr_local_modem_time_offset_ms());
    if(len>0 && (size_t)len<sizeof(command))
       (void)send(d->worker.serial_fd,command,(size_t)len,MSG_DONTWAIT|MSG_NOSIGNAL);
 }
@@ -289,7 +295,8 @@ static void callsign_notify(const rr_local_modem_decode_t *d,const char *body,
    dict_add(fields,"vfo_uuid",vfo_uuid);
    dict_add(fields,"text",body);
    dict_add(fields,"raw",d->line);
-   dict_add_long(fields,"time_ms",(long)(g_get_real_time()/1000));
+   dict_add_long(fields,"time_ms",(long)(rr_local_modem_corrected_time_us()/1000));
+   dict_add_int(fields,"time_offset_ms",rr_local_modem_time_offset_ms());
    dict_add_bool(fields,"own",!strcmp(kind,"own"));
    dict_add(fields,"engine",d->engine);
    dict_add(fields,"mode",rr_modem_callsign_mode(d->engine,d->mode));
@@ -1335,9 +1342,9 @@ static void request_received(const rr_event_message_t *message, void *unused) {
             "Digimode time offset must be -30000..30000 milliseconds",
             sizeof(last_status));
       } else {
-         digimode_offset_ms=req->time_offset_ms;
+         g_atomic_int_set(&digimode_offset_ms,req->time_offset_ms);
          char value[24];
-         g_snprintf(value,sizeof(value),"%d",digimode_offset_ms);
+         g_snprintf(value,sizeof(value),"%d",rr_local_modem_time_offset_ms());
          rrclient_database_setting_set("digimode.time-offset-ms",value);
          g_mutex_lock(&decoder_lock);
          for(unsigned i=0;i<RR_LOCAL_MODEM_MAX;i++)
@@ -1345,7 +1352,7 @@ static void request_received(const rr_event_message_t *message, void *unused) {
          g_mutex_unlock(&decoder_lock);
          g_snprintf(last_status,sizeof(last_status),
             "FT8 UTC scheduling offset set to %+d ms (OS clock unchanged)",
-            digimode_offset_ms);
+            rr_local_modem_time_offset_ms());
       }
    } else if (req->action == RR_LOCAL_MODEM_START) {
       start_one(req);
@@ -1567,7 +1574,7 @@ void rr_local_modem_init(void) {
       errno=0;
       long ms=strtol(saved_offset,&end,10);
       if(!errno && end!=saved_offset && *end==0 && ms>=-30000 && ms<=30000)
-         digimode_offset_ms=(gint)ms;
+         g_atomic_int_set(&digimode_offset_ms,(gint)ms);
       g_free(saved_offset);
    }
 
