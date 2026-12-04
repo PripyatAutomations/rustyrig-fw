@@ -42,6 +42,23 @@ static rrs_value_t *script_graph_node(const rr_ag_view_node_t *n,
    script_graph_put(v,"site_verified",rrs_boolean(FALSE));
    return v;
 }
+static rrs_value_t *script_graph_link(
+   const rr_audio_graph_snapshot_t *snap,const rr_ag_view_link_t *edge) {
+   if(edge->src>=snap->node_count || edge->dst>=snap->node_count)return NULL;
+   rrs_value_t *item=rrs_dictionary();
+   if(!item)return NULL;
+   script_graph_put(item,"from",rrs_string(snap->nodes[edge->src].id));
+   script_graph_put(item,"to",rrs_string(snap->nodes[edge->dst].id));
+   script_graph_put(item,"type",rrs_string(
+      edge->kind==RR_AG_NORMAL?"pcm":
+      edge->kind==RR_AG_BYPASS?"bypass":
+      edge->kind==RR_AG_CONTROL?"control":
+      edge->kind==RR_AG_NUMBER?"number":"unknown"));
+   script_graph_put(item,"source_channels",rrs_integer(edge->src_channels));
+   script_graph_put(item,"destination_channels",rrs_integer(edge->dst_channels));
+   script_graph_put(item,"control_pin",rrs_integer(edge->control_pin));
+   return item;
+}
 static rrs_value_t *native_routing_graph(rrs_vm_t *vm,int argc,
       const rrs_value_t *const args[],void *userdata) {
    unsigned op=GPOINTER_TO_UINT(userdata);
@@ -58,17 +75,24 @@ static rrs_value_t *native_routing_graph(rrs_vm_t *vm,int argc,
    }
    if(op>=4 && (argc<1 || argc>2 ||
       rrs_value_type(args[0])!=RRS_STRING || !*rrs_value_string(args[0]))) {
-      rrs_vm_raise(vm,"routing.graph.upstream/downstream(id[, max_depth])");
+      rrs_vm_raise(vm,op<=5?
+         "routing.graph.upstream/downstream(id[, max_depth])":
+         "routing.graph.incoming/outgoing(id[, channel_mask])");
       return NULL;
    }
    unsigned max_depth=RR_AUDIO_GRAPH_MAX_NODES;
+   unsigned channel_mask=RR_AG_CHANNEL_STEREO;
    if(op>=4 && argc==2) {
       if(rrs_value_type(args[1])!=RRS_INT ||
-         rrs_value_int(args[1])<1 || rrs_value_int(args[1])>32) {
-         rrs_vm_raise(vm,"Graph trace max_depth must be 1..32");
+         rrs_value_int(args[1])<1 ||
+         rrs_value_int(args[1])>(op<=5?32:3)) {
+         rrs_vm_raise(vm,op<=5?
+            "Graph trace max_depth must be 1..32":
+            "PCM channel_mask must be 1 (L), 2 (R) or 3 (stereo)");
          return NULL;
       }
-      max_depth=(unsigned)rrs_value_int(args[1]);
+      if(op<=5)max_depth=(unsigned)rrs_value_int(args[1]);
+      else channel_mask=(unsigned)rrs_value_int(args[1]);
    }
    rr_audio_graph_snapshot_t *snap=g_new0(rr_audio_graph_snapshot_t,1);
    if(!snap)return NULL;
@@ -91,26 +115,32 @@ static rrs_value_t *native_routing_graph(rrs_vm_t *vm,int argc,
          }
          rrs_value_free(node);
       }
-   } else if(op==3) {
+   } else if(op==3 || op==6 || op==7) {
+      /* Direct, direction-specific pin inspection is a safe building
+       * block for provenance tracing. Do not invent cross-process edges. */
+      const char *id=op>=6?rrs_value_string(args[0]):NULL;
+      gboolean found=op==3;
       for(guint i=0;i<snap->link_count;i++) {
          const rr_ag_view_link_t *edge=&snap->links[i];
          if(edge->src>=snap->node_count || edge->dst>=snap->node_count)continue;
-         rrs_value_t *item=rrs_dictionary();
-         script_graph_put(item,"from",rrs_string(snap->nodes[edge->src].id));
-         script_graph_put(item,"to",rrs_string(snap->nodes[edge->dst].id));
-         script_graph_put(item,"type",rrs_string(
-            edge->kind==RR_AG_NORMAL?"pcm":
-            edge->kind==RR_AG_BYPASS?"bypass":
-            edge->kind==RR_AG_CONTROL?"control":
-            edge->kind==RR_AG_NUMBER?"number":"unknown"));
-         script_graph_put(item,"source_channels",rrs_integer(edge->src_channels));
-         script_graph_put(item,"destination_channels",rrs_integer(edge->dst_channels));
-         script_graph_put(item,"control_pin",rrs_integer(edge->control_pin));
-         if(!rrs_array_append(list,item)) {
+         if(op==6) {
+            if(strcmp(snap->nodes[edge->dst].id,id))continue;
+            found=TRUE;
+            if((edge->dst_channels&channel_mask)==0)continue;
+         } else if(op==7) {
+            if(strcmp(snap->nodes[edge->src].id,id))continue;
+            found=TRUE;
+            if((edge->src_channels&channel_mask)==0)continue;
+         }
+         rrs_value_t *item=script_graph_link(snap,edge);
+         if(!item || !rrs_array_append(list,item)) {
             rrs_value_free(item);rrs_value_free(list);g_free(snap);return NULL;
          }
          rrs_value_free(item);
       }
+      /* Unknown node IDs yield an empty direct-link list consistently.
+       * They must never be interpreted as an authoritative remote source. */
+      (void)found;
    } else {
       /* Shared validated core walk, identical to the provenance collector.
        * Numeric/PTT/control edges remain out of an ordinary PCM trace. */
