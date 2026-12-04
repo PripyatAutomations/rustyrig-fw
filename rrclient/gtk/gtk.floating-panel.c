@@ -1943,15 +1943,48 @@ static void panel_enforce_viewport(RRFloatPanel *p) {
    int allocated_w=gtk_widget_get_allocated_width(p->frame);
    int allocated_h=gtk_widget_get_allocated_height(p->frame);
    int width=MAX(allocated_w,request_w),height=MAX(allocated_h,request_h);
+   if(p->content_sized && p->content_scroller) {
+      /* Measure real child requisition rather than an old saved rectangle.
+       * Keep natural sizing until the controls exceed the viewport. */
+      gint child_min_w=0,child_nat_w=0,child_min_h=0,child_nat_h=0;
+      gtk_widget_get_preferred_width(p->scale_wrapper,
+         &child_min_w,&child_nat_w);
+      gtk_widget_get_preferred_height(p->scale_wrapper,
+         &child_min_h,&child_nat_h);
+      gint header_min=0,header_nat=0;
+      gtk_widget_get_preferred_height(p->header_scale_wrapper,
+         &header_min,&header_nat);
+      /* Header, frame chrome and container spacing remain visible when
+       * scrolling; only the body gets an internal viewport. */
+      int needed_w=MAX(width,child_nat_w+24);
+      int needed_h=MAX(height,child_nat_h+header_nat+24);
+      gboolean overflow_w=needed_w>max_w;
+      gboolean overflow_h=needed_h>max_h;
+      GtkScrolledWindow *scroll=GTK_SCROLLED_WINDOW(p->content_scroller);
+      gboolean can_scroll=!p->never_scroll;
+      gtk_scrolled_window_set_propagate_natural_width(scroll,!overflow_w);
+      gtk_scrolled_window_set_propagate_natural_height(scroll,!overflow_h);
+      gtk_scrolled_window_set_policy(scroll,
+         can_scroll&&overflow_w?GTK_POLICY_AUTOMATIC:GTK_POLICY_NEVER,
+         can_scroll&&overflow_h?GTK_POLICY_AUTOMATIC:GTK_POLICY_NEVER);
+      if(overflow_w||overflow_h) {
+         gtk_widget_set_size_request(p->frame,MIN(needed_w,max_w),
+            MIN(needed_h,max_h));
+         width=MIN(needed_w,max_w);
+         height=MIN(needed_h,max_h);
+      } else {
+         /* A monitor resize can restore full shrinkwrap. */
+         if(request_w>1 || request_h>1)
+            gtk_widget_set_size_request(p->frame,-1,-1);
+      }
+      /* No-scroll windows are still kept on-screen, even if that means
+       * contents cannot all fit; the operator explicitly disabled scrolling. */
+   }
    if(width>max_w || height>max_h) {
       /* Compact/content-sized controls usually use natural dimensions,
        * but even they must scroll rather than escape a smaller monitor. */
-      if(p->content_sized && p->content_scroller && !p->never_scroll) {
-         GtkScrolledWindow *scroll=GTK_SCROLLED_WINDOW(p->content_scroller);
-         gtk_scrolled_window_set_propagate_natural_width(scroll,FALSE);
-         gtk_scrolled_window_set_propagate_natural_height(scroll,FALSE);
-         gtk_scrolled_window_set_policy(scroll,GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
-      }
+      /* For natural-sized panels, per-axis scrollbar policy was determined
+       * above. Never override the explicit no-scroll flag here. */
       /* A size request is a minimum, not a maximum in GTK3; the
        * scrolled content also prevents its natural size from forcing
        * the panel larger than the visible workspace. */
@@ -3949,11 +3982,15 @@ static void panel_property_overrides(RRFloatPanel *p) {
       rr_floating_panel_set_closable(p,(values&RR_WINDOW_FLAG_CLOSABLE)!=0);
    if(mask&RR_WINDOW_FLAG_MINIMIZABLE)
       rr_floating_panel_set_minimizable(p,(values&RR_WINDOW_FLAG_MINIMIZABLE)!=0);
-   if(mask&RR_WINDOW_FLAG_SCROLLBARS && p->content_scroller && !p->content_sized) {
+   if(mask&RR_WINDOW_FLAG_SCROLLBARS && p->content_scroller) {
       p->never_scroll=!(values&RR_WINDOW_FLAG_SCROLLBARS);
-      gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(p->content_scroller),
-         p->never_scroll?GTK_POLICY_NEVER:GTK_POLICY_AUTOMATIC,
-         p->never_scroll?GTK_POLICY_NEVER:GTK_POLICY_AUTOMATIC);
+      /* Content-sized panels choose whether scrollbars are needed at
+       * allocation time. Do not let their shrinkwrap setting override the
+       * explicit user's Scrollbars flag. */
+      if(!p->content_sized || p->never_scroll)
+         gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(p->content_scroller),
+            p->never_scroll?GTK_POLICY_NEVER:GTK_POLICY_AUTOMATIC,
+            p->never_scroll?GTK_POLICY_NEVER:GTK_POLICY_AUTOMATIC);
    }
 }
 void rr_floating_panel_show(RRFloatPanel *p) {
@@ -4368,6 +4405,8 @@ void rr_floating_panel_set_content_sized(RRFloatPanel *p) {
       /* Compact panels should retain their natural intrinsic dimensions. */
       gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(p->content_scroller),
          GTK_POLICY_NEVER,GTK_POLICY_NEVER);
+      /* Allocation switches an overflowing axis to automatic scrolling
+       * only when the Scrollbars flag permits it. */
       gtk_scrolled_window_set_propagate_natural_width(
          GTK_SCROLLED_WINDOW(p->content_scroller),TRUE);
       gtk_scrolled_window_set_propagate_natural_height(
