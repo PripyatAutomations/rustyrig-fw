@@ -1734,7 +1734,9 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
          g_strlcpy(req.source,source?source:"",sizeof(req.source));
          audio_request_effect_block(&req);
       }else if(!strcmp(kind,"modem")&&!*patch_edit_id){
-         const char *engine=rrui_form_value(f,"modem_engine");
+         const char *choice=rrui_form_value(f,"modem_engine");
+         const char *mm_mode=choice&&g_str_has_prefix(choice,"multimon:")?choice+9:NULL;
+         const char *engine=mm_mode?"multimon":choice;
          if(!engine||(strcmp(engine,"psk")&&strcmp(engine,"olivia")&&strcmp(engine,"ft8")&&strcmp(engine,"sstv")&&strcmp(engine,"wefax")&&strcmp(engine,"aprs")&&strcmp(engine,"multimon"))||
             (source&&strlen(source)>=64)||(option&&strlen(option)>=24)){
             view_notice(f,"Modem engine: psk, olivia, ft8, sstv, wefax, aprs or multimon.");
@@ -1755,7 +1757,7 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
          rr_local_modem_request_t req={.action=RR_LOCAL_MODEM_START,.value=(unsigned)value,.tx_enabled=false};
          g_strlcpy(req.engine,engine,sizeof(req.engine));
          g_strlcpy(req.source,source?source:"",sizeof(req.source));
-         g_strlcpy(req.option,option&&*option?option:psk?"BPSK31":
+         g_strlcpy(req.option,mm_mode?mm_mode:option&&*option?option:psk?"BPSK31":
             !strcmp(engine,"wefax")?"576":!strcmp(engine,"aprs")?"1200":
             !strcmp(engine,"multimon")?"DTMF":rx_only?"":"8",sizeof(req.option));
          if(!strcmp(engine,"wefax"))req.value=120;
@@ -1771,6 +1773,34 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
    patch_notice("Routing change requested; awaiting core snapshot.");
    routing_request();
 }
+/* Preserve one worker implementation while offering individual multimon
+ * demodulators as directly selectable modem blocks in both editors. */
+static const char *modem_populate_engines(rrui_form_t *f,const char *field) {
+   static const char *const engines[]={
+      "psk","olivia","ft8","sstv","wefax","aprs","multimon"
+   };
+   static const char *const multimon[]={
+      "DTMF","EAS","POCSAG","POCSAG512","POCSAG1200","POCSAG2400",
+      "FLEX","FLEX_NEXT","TONES","ZVEI1","CCIR","MORSE_CW",
+      "AFSK1200","AFSK2400","FMSFSK","UFSK1200"
+   };
+   const char *first=NULL;
+   for(size_t i=0;i<G_N_ELEMENTS(engines);i++) {
+      if(!rr_local_modem_worker_available(engines[i]))continue;
+      rrui_form_list_append(f,field,engines[i],engines[i]);
+      if(!first)first=engines[i];
+   }
+   if(rr_local_modem_worker_available("multimon")) {
+      for(size_t i=0;i<G_N_ELEMENTS(multimon);i++) {
+         char id[48],label[80];
+         g_snprintf(id,sizeof(id),"multimon:%s",multimon[i]);
+         g_snprintf(label,sizeof(label),"multimon-ng / %s",multimon[i]);
+         rrui_form_list_append(f,field,id,label);
+      }
+   }
+   return first;
+}
+
 static void patch_editor_open(bool add){
    if(patch_editor||rrui_tui_modal_active()){
       return;
@@ -1820,13 +1850,7 @@ static void patch_editor_open(bool add){
    for(unsigned i=0;i<G_N_ELEMENTS(gates);i++) {
       rrui_form_list_append(patch_editor,"gate_kind",gates[i],gates[i]);
    }
-   const char *engines[]={"psk","olivia","ft8","sstv","wefax","aprs","multimon"};
-   const char *first_engine=NULL;
-   for(unsigned i=0;i<G_N_ELEMENTS(engines);i++) {
-      if(!rr_local_modem_worker_available(engines[i]))continue;
-      rrui_form_list_append(patch_editor,"modem_engine",engines[i],engines[i]);
-      if(!first_engine)first_engine=engines[i];
-   }
+   const char *first_engine=modem_populate_engines(patch_editor,"modem_engine");
    rrui_form_set_value(patch_editor,"kind","oscillator");
    rrui_form_set_value(patch_editor,"gate_kind","AND");
    if(first_engine)
@@ -2767,10 +2791,14 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
    rr_local_modem_request_t req={.slot=slot};
    if (!strcmp(action,"start")) {
       if (e->running) { view_notice(f,"Stop the existing modem before replacing it.");return; }
-      const char *engine=rrui_form_value(f,"engine"),*source=rrui_form_value(f,"source");
+      const char *choice=rrui_form_value(f,"engine");
+      const char *mm_mode=choice&&g_str_has_prefix(choice,"multimon:")?choice+9:NULL;
+      const char *engine=mm_mode?"multimon":choice;
+      const char *source=rrui_form_value(f,"source");
       const char *option=rrui_form_value(f,"option"),*value=rrui_form_value(f,"value");
       if (!engine || (strcmp(engine,"psk") && strcmp(engine,"olivia") && strcmp(engine,"ft8") && strcmp(engine,"sstv") && strcmp(engine,"wefax")&&strcmp(engine,"aprs")&&strcmp(engine,"multimon")) ||
-          !source || strlen(source)>=sizeof(req.source) || !option || strlen(option)>=sizeof(req.option)) {
+          !source || strlen(source)>=sizeof(req.source) ||
+          (!mm_mode && !option) || (option && strlen(option)>=sizeof(req.option))) {
          view_notice(f,"Engine: psk, olivia, ft8, sstv, wefax, aprs or multimon. Check source/mode.");return;
       }
       char *end=NULL;unsigned long hz=value?strtoul(value,&end,10):0;
@@ -2805,7 +2833,7 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
       }
       req.action=RR_LOCAL_MODEM_START;req.value=(!strcmp(engine,"ft8") || !strcmp(engine,"sstv") || !strcmp(engine,"aprs") || !strcmp(engine,"multimon"))?0:(unsigned)hz;
       g_strlcpy(req.engine,engine,sizeof(req.engine));g_strlcpy(req.source,source,sizeof(req.source));
-      g_strlcpy(req.option,option,sizeof(req.option));
+      g_strlcpy(req.option,mm_mode?mm_mode:option,sizeof(req.option));
       req.tx_enabled=false;
    } else if (!strcmp(action,"stop")) {
       req.action=RR_LOCAL_MODEM_STOP;
@@ -2835,14 +2863,8 @@ static void modem_init(void) {
    if (!modem_view) { return; }
    /* Show only runnable engines. The manager uses a list rather than a free
     * text field so uninstalled optional workers cannot be selected. */
-   const char *engines[]={"psk","olivia","ft8","sstv","wefax","aprs","multimon"};
-   const char *first_engine=NULL;
    rrui_form_list_clear(modem_view,"engine");
-   for(unsigned i=0;i<G_N_ELEMENTS(engines);i++) {
-      if(!rr_local_modem_worker_available(engines[i]))continue;
-      rrui_form_list_append(modem_view,"engine",engines[i],engines[i]);
-      if(!first_engine)first_engine=engines[i];
-   }
+   const char *first_engine=modem_populate_engines(modem_view,"engine");
    if(first_engine)rrui_form_set_value(modem_view,"engine",first_engine);
    modem_tab=tui_window_create("Terminal");
    if (!modem_tab || !rrui_tui_tab_attach(modem_tab,modem_view)) {
