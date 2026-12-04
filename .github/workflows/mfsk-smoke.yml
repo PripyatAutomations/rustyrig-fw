@@ -1,0 +1,24 @@
+name: MFSK16 RX worker smoke
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'modems/mfsk/**'
+      - 'modems/tests/mfsk_worker.py'
+      - 'modems/Makefile'
+      - '.github/workflows/mfsk-smoke.yml'
+  pull_request:
+    paths:
+      - 'modems/mfsk/**'
+      - 'modems/tests/mfsk_worker.py'
+      - 'modems/Makefile'
+      - '.github/workflows/mfsk-smoke.yml'
+jobs:
+  decode:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile strict native MFSK16 receiver
+        run: make -C modems CC=cc CFLAGS='-O2 -std=gnu11 -Wall -Wextra -Werror' rrmodem-mfsk
+      - name: Decode independent 16-tone FEC and Varicode test waveform
+        run: make -C modems test-mfsk
