@@ -180,6 +180,7 @@ test-sstv: rrmodem-sstv
 		"$(SSTV_SRC)/inputs/test_320x256.ppm" "$(BUILD_DIR)/tests/sstv-m1.wav"
 	python3 tests/sstv_roundtrip.py ./rrmodem-sstv "$(BUILD_DIR)/tests/sstv-m1.wav"
 	python3 tests/sstv_recovery.py ./rrmodem-sstv "$(BUILD_DIR)/tests/sstv-m1.wav"
+	python3 tests/sstv_stall.py ./rrmodem-sstv "$(BUILD_DIR)/tests/sstv-m1.wav"
 
 test-ft8: rrmodem-ft8
 	@echo "FT8 worker built successfully"
