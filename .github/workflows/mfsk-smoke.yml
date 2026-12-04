@@ -25,4 +25,4 @@ jobs:
       - name: Compile strict native MFSK16 receiver
         run: make -C modems CC=cc CFLAGS='-O2 -std=gnu11 -Wall -Wextra -Werror' rrmodem-mfsk
       - name: Decode independent 16-tone FEC and Varicode test waveform
-        run: make -C modems test-mfsk
+        run: RR_MFSK_DEBUG=1 make -C modems test-mfsk
