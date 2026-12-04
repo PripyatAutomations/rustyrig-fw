@@ -1308,34 +1308,30 @@ static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointe
    if(!rr_sdr_source_visible(r->driver,r->manual,directory_sources_mask)) {
       return FALSE;
    }
-   /* Unchecked availability filter hides API-limited, flagged, offline,
-    * missing, and locally marked unreachable/restricted entries, even
-    * under Favorites/Connected. Checking it reveals them for inspection. */
-   if (show_unavailable &&
+   /* A favorite remains visible in Favorites (including custom folders)
+    * regardless of upstream/API/local availability. Its geographic and
+    * Connected copies still obey Show unavailable as before. */
+   gboolean favorite_branch=FALSE,connected_branch=FALSE;
+   GtkTreeIter parent;
+   if (gtk_tree_model_iter_parent(model, &parent, iter)) {
+      char *kind=NULL;
+      gtk_tree_model_get(model,&parent,COL_GROUP,&kind,-1);
+      favorite_branch=kind && (!strcmp(kind,"1") || !strcmp(kind,"1.5"));
+      connected_branch=kind && !strcmp(kind,"0");
+      g_free(kind);
+      if(favorite_branch && !r->favorite)return FALSE;
+   }
+   if (!favorite_branch && show_unavailable &&
        !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(show_unavailable)) &&
        !receiver_directory_entry_listed_available(r)) {
       return FALSE;
    }
    /* Connected stays independent of the other search/favorites filters. */
-   GtkTreeIter parent;
-   if (gtk_tree_model_iter_parent(model, &parent, iter)) {
-      char *group = NULL;
-      gtk_tree_model_get(model, &parent, COL_LOCATION, &group, -1);
-      gboolean connected_group = g_strcmp0(group, "Connected SDRs") == 0;
-      gboolean favorite_group = g_strcmp0(group, "Favorites") == 0;
-      char *kind=NULL;
-      gtk_tree_model_get(model,&parent,COL_GROUP,&kind,-1);
-      favorite_group |= !g_strcmp0(kind,"1.5");
-      g_free(kind);
-      g_free(group);
-      if (connected_group) {
-         return directory_connected_local(r->url) ||
-            directory_connected_remote(r->url) ||
-            directory_pending_local(r->url);
-      }
-      if (favorite_group && !r->favorite) { return FALSE; }
+   if (connected_branch) {
+      return directory_connected_local(r->url) ||
+         directory_connected_remote(r->url) ||
+         directory_pending_local(r->url);
    }
-
 
    if (connected_only && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(connected_only)) &&
       !directory_connected_local(r->url) && !directory_connected_remote(r->url) &&
