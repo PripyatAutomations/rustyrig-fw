@@ -54,6 +54,28 @@ static inline unsigned rr_modem_hq_rate_from_command(const char *command) {
       for(const char *p=end+1;p<rate;p++)
          if(*p<'0' || *p>'9')return 0;
       cmd=rate+1;
+   } else if((cmd=strstr(command,"rrmodem-cw "))) {
+      if(cmd!=command && cmd[-1]!='/' && cmd[-1]!=' ')return 0;
+      cmd+=strlen("rrmodem-cw ");
+      const char *speed_end=strchr(cmd,' ');
+      if(!speed_end || speed_end==cmd)return 0;
+      unsigned speed=0;
+      for(const char *p=cmd;p<speed_end;p++) {
+         if(*p<'0'||*p>'9')return 0;
+         speed=speed*10u+(unsigned)(*p-'0');
+         if(speed>60u)return 0;
+      }
+      if(speed<5u)return 0;
+      const char *rate=strchr(speed_end+1,' ');
+      if(!rate || rate==speed_end+1)return 0;
+      unsigned tone=0;
+      for(const char *p=speed_end+1;p<rate;p++) {
+         if(*p<'0'||*p>'9')return 0;
+         tone=tone*10u+(unsigned)(*p-'0');
+         if(tone>5000u)return 0;
+      }
+      if(tone<300u)return 0;
+      cmd=rate+1;
    } else if((cmd=strstr(command,"rrmodem-thor "))) {
       if(cmd!=command && cmd[-1]!='/' && cmd[-1]!=' ')return 0;
       cmd+=strlen("rrmodem-thor ");
