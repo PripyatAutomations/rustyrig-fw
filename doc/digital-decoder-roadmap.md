@@ -26,7 +26,7 @@ See also [modem workers](../modems/README.md), [DSP worker contract](dsp-workers
 | `rrmodem-aprs` | yes | no | Dire Wolf 300/1200; server native-HQ 9600, client 9600 missing native-rate source; KISS/AX.25 path already exists |
 | `rrmodem-wefax` | yes | no | 96-pixel bounded line packets, shared image viewer; improve APT phasing/skew and live testing |
 | `rrmodem-sstv` | experimental | no | Martin M1 VIS, progressive 64-row prefix decoding, shared viewer; live RF and redistribution license need verification |
-| `rrmodem-mfsk` | yes (symbol-aligned synthetic text/FEC tests) | **no** | 16-tone 15.625 Bd, Gray, depth-10 deinterleave, K7 rate-1/2 Viterbi, standard MFSK Varicode to ASCII; 16/44.1/48k, reversed tones; live clock sync/AFC and image mode remain |
+| `rrmodem-mfsk` | yes (synthetic carrier/clock tracking and FEC text tests) | **no** | 16-tone 15.625 Bd, Gray, depth-10 deinterleave, K7 rate-1/2 Viterbi, standard MFSK Varicode to ASCII; preamble-assisted ±60 Hz acquisition, continuous AFC and early/late clock loop; live RF, external recordings and image mode remain |
 | `rrmodem-hell` | yes (synthetic OOK image tests) | **no** | Original 122.5 baud FeldHell receive-only worker, 16/44.1/48k FD4, bounded progressive 14-row image columns, GTK raster + server subscriptions; live RF, AFC and horizontal timing validation pending |
 | `rrmodem-rtty` | yes (synthetic ITA2 tests) | **no** | Native 45.45/50/75/100 baud, 170/425/850 Hz shift, reverse, tunable mark, 16/44.1/48k FD4; CI waveform/figure/capture tests; live RF and AFC remain |
 | `rrmodem-multimon` | yes (synthetic DTMF verified) | **never** | External multimon-ng, bounded JSON records, FIR conversion 16/44.1/48k→22050, selectable demods, mock and real-backend DTMF CI tests at all three rates; live RF testing pending |
@@ -181,12 +181,22 @@ PCM at all supported source clocks and checks actual recovered text.
 The separate `tools/generate-modem-testdata.py` emits a packagable
 `mfsk16-cq-test-599.wav` verified by the same decode test.
 
-**Remaining before live HF RX should be claimed:** symbol-timing
-acquisition/tracking, coherent frequency-offset tracking/AFC, soft
-FEC decisions, fading and multipath tests, real fldigi RF/recording
-cross-decoding and potentially MFSK image reception. The current
-receiver is a correctly tuned and phase-aligned text-decode baseline,
-not yet a general-purpose arbitrary remote SDR decoder.
+**Update (2026-12-04):** the receiver now has a burst/acquisition
+buffer, bounded ±60 Hz frequency search using MFSK's known
+zero-symbol preamble, a continuous decision-directed AFC correction,
+an early/late symbol-clock recovery loop and burst-idle reset.
+The expanded synthetic tests recover full text despite ±24–32 Hz
+frequency error, gradual drift, fading, fractional-symbol onset,
+and ±700–800 ppm clock error at 16/44.1/48 kHz. Metadata
+`afc_hz`, `tuned_center_hz`, `timing_adjust_samples` and `locked`
+is included with decode events and visible in the GTK Terminal.
+
+**Remaining before live HF RX should be claimed:** live/recorded fldigi
+cross-decoding, robust multipath and fading tests, soft Viterbi
+metrics, preamble-free mid-message lock, wider frequency acquisition,
+and MFSK image reception. Initial lock still requires an MFSK16
+zero-symbol preamble; these synthetic results are not proof of
+general-purpose arbitrary remote SDR decoding.
 
 ### TX-ready mode architecture (not a TX implementation)
 
