@@ -632,7 +632,11 @@ static void rrserver_auth_poll(const char *event, const char *data, rrconn_t *cl
  * sqlite users table or the http.users file depending on net.http.authdb-dynamic).
  */
 static void rrserver_handle_rehash(const char *event, const char *data, rrconn_t *cptr, void *user) {
-   Log(LOG_INFO, "core", "Rehashing server configuration (requested by %s)", (cptr && cptr->chatname[0] != '\0' ? cptr->chatname : "internal"));
+   (void)event;(void)user;
+   const char *reason=data && !strcmp(data,"SIGHUP received") ?
+      "SIGHUP received" : "/rehash issued";
+   Log(LOG_INFO,"core","Rehash: %s (requester: %s)",reason,
+      cptr && cptr->chatname[0]?cptr->chatname:"internal");
 
    if (!cfg_reload(NULL)) {
       Log(LOG_CRIT, "core", "Config reload failed; keeping previous configuration");
@@ -644,6 +648,17 @@ static void rrserver_handle_rehash(const char *event, const char *data, rrconn_t
       Log(LOG_CRIT, "auth", "User database reload failed; keeping previous users");
    } else {
       Log(LOG_INFO, "auth", "User database reloaded: %d users", users);
+   }
+   /* Notify every local subscriber after the reload attempt. */
+   event_emit("core.rehash",cptr,reason);
+   /* A separate trusted, server-origin message reaches every authenticated
+    * client, including the command issuer. Never forward it as a new request. */
+   dict *notice=dict_new();
+   if(notice) {
+      dict_add(notice,"msg.type","rehash");
+      dict_add(notice,"rehash.reason",reason);
+      ws_broadcast_dict(NULL,notice,WEBSOCKET_OP_TEXT);
+      dict_free(notice);
    }
 }
 
