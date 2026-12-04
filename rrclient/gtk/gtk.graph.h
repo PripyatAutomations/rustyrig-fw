@@ -58,6 +58,17 @@ typedef struct {
                        * Appended to preserve existing positional initializers. */
 } rr_gtk_graph_port_t;
 
+/* Script-authored Rackbay face controls. Metadata only until a typed
+ * property adapter supplies readback and authorized writes. */
+typedef enum {
+   RR_GTK_RACK_KNOB, RR_GTK_RACK_SLIDER, RR_GTK_RACK_METER,
+   RR_GTK_RACK_SWITCH, RR_GTK_RACK_LED, RR_GTK_RACK_TEXT
+} rr_gtk_rack_control_kind_t;
+typedef struct {
+   const char *label, *property;
+   rr_gtk_rack_control_kind_t kind;
+   double minimum, maximum;
+} rr_gtk_rack_control_t;
 typedef struct {
    double x, y;
    const char *title, *subtitle, *detail;
@@ -71,6 +82,8 @@ typedef struct {
    const rr_gtk_graph_port_t *ports; /* Optional borrowed port array. */
    guint port_count;
    guint8 rack_finish; /* 0 slate, 1 silver, 2 copper, 3 blue; view only. */
+   const rr_gtk_rack_control_t *rack_controls; /* Borrowed per-draw metadata. */
+   guint rack_control_count;
 } rr_gtk_graph_node_t;
 typedef enum {
    RR_GTK_GRAPH_PIN_DEFAULT,
