@@ -151,6 +151,50 @@ static gboolean cluster_session_joined(const char *profile,
       rrclient_connection_state(profile)>0;
 }
 
+/* USB inventory is enumerated without claiming the device. This can show
+ * the same serial under Local and Cluster when rrserver owns it. */
+typedef struct {char *serial,*model;} LocalSdrDevice;
+static GPtrArray *local_sdr_devices;
+static void local_sdr_device_free(gpointer data) {
+   LocalSdrDevice *d=data;
+   if(!d)return;
+   g_free(d->serial);g_free(d->model);g_free(d);
+}
+static void directory_scan_local_sdrs(void) {
+   if(!local_sdr_devices)
+      local_sdr_devices=g_ptr_array_new_with_free_func(local_sdr_device_free);
+   g_ptr_array_set_size(local_sdr_devices,0);
+   const char *exe=g_file_test("bin/rrsdr",G_FILE_TEST_IS_EXECUTABLE)?
+      "bin/rrsdr":"/usr/libexec/rustyrig/rrsdr";
+   if(!g_file_test(exe,G_FILE_TEST_IS_EXECUTABLE))return;
+   gchar *output=NULL;
+   gchar *argv[]={(gchar *)exe,(gchar *)"--list",NULL};
+   gint status=0;
+   if(!g_spawn_sync(NULL,argv,NULL,G_SPAWN_SEARCH_PATH,
+                    NULL,NULL,&output,NULL,&status,NULL) ||
+      !g_spawn_check_wait_status(status,NULL)) {
+      g_free(output);
+      return;
+   }
+   gchar **lines=g_strsplit(output?output:"","\n",-1);
+   for(guint i=0;lines[i];i++) {
+      gchar **fields=g_strsplit(lines[i],"\t",4);
+      if(fields[0] && fields[1] && fields[2] && fields[3] &&
+         *fields[1] && strlen(fields[1])<128 &&
+         strspn(fields[1],
+            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
+         ==strlen(fields[1])) {
+         LocalSdrDevice *dev=g_new0(LocalSdrDevice,1);
+         dev->serial=g_strdup(fields[1]);
+         dev->model=g_strdup_printf("%s %s",fields[2],fields[3]);
+         g_ptr_array_add(local_sdr_devices,dev);
+      }
+      g_strfreev(fields);
+   }
+   g_strfreev(lines);
+   g_free(output);
+}
+extern void gtk_local_sdr_dialog_show(void);
 static GtkWidget *connect_button, *favorite_button, *cluster_tune_button;
 static GtkWidget *download_status, *download_spinner;
 static GtkTreeStore *directory_store;
