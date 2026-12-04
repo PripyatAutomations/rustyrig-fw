@@ -14,6 +14,10 @@ bool rrclient_receiver_connect_room_ex(const char *url, bool save, const char *r
 bool rrclient_receiver_is_connected(const char *url);
 /* Directory overview: connected on any authenticated online server profile. */
 bool rrclient_receiver_is_connected_any(const char *url);
+/* Allocated URL only for a receiver attachment confirmed by a joined room
+ * on the specified authenticated server profile. Core thread only.
+ * NULL means no proven association, not necessarily a disconnected rig. */
+char *rrclient_receiver_room_url(const char *profile,const char *room);
 bool rrclient_receiver_disconnect(const char *url);
 bool rrclient_receiver_disconnect_target(const char *target);
 void rrclient_receiver_connect_init(void);
