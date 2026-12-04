@@ -55,9 +55,16 @@ sets a per-profile integer stored in the local client DB and used for
 sequential group ordering; it does not change credentials or group membership. These are best-effort automatic
 fallbacks; they do not probe or validate every receiver in advance.
 
-Under **Favorites**, right-click the root to create an operator group, or
-right-click a group to delete it. Right-click one or more receiver entries
-to **Move to Favorites Group**. Membership is stored separately in
+Under **Favorites**, use **New Favorites Group…** in the bottom toolbar
+or right-click the Favorites root to create a group; right-click a group to
+delete it. Drag any listed receiver onto **Favorites** to favorite it, or onto
+a custom Favorites folder (or an existing receiver inside that folder) to
+file or move it there. Dragging onto **Connected SDRs** invokes the ordinary
+Connect workflow, not a special connection bypass. These URL-based drops
+work across the directory's sorted/filtered tree without reordering its
+catalog rows. Right-click one or more receiver entries to
+**Move to Favorites Group** as a keyboard/mouse alternative.
+Membership is stored separately in
 `$XDG_CONFIG_HOME/rustyrig/sdr-favorite-groups.ini`, not in the public
 receiver database. Deleting a folder leaves its entries favorited and
 places them back under the ordinary Favorites root. Provider refreshes,
