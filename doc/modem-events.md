@@ -30,7 +30,7 @@ An event message includes:
 - `modem.cmd = "event"`
 - `modem.port`: worker export identity on this server
 - `modem.rig`: associated rig alias
-- `modem.engine`: `wefax`, `sstv`, `ft8`, `psk`, `olivia`, or `unknown`
+- `modem.engine`: `wefax`, `sstv`, `ft8`, `psk`, `olivia`, `aprs`, `multimon`, or `unknown`
 - `modem.seq`: monotonic per-worker event sequence (uint32)
 - `modem.line`: one complete worker output record, without CR/LF
 
@@ -48,7 +48,10 @@ GTK image row/scrollback component. SSTV emits up to 32 RGB pixels in each
 bounded packet (192 hex digits), with no need for a shared filesystem.
 Both formats reset the current incomplete image on sequence gaps. A sequence
 gap aborts the current chart; subsequent `WEFAX_LINE` fragments are
-ignored until a new `WEFAX_BEGIN`. Other decoder text is retained across
+ignored until a new `WEFAX_BEGIN`. multimon-ng output uses bounded JSON records (`multimon.decode`) with a
+`mode` field naming the demodulator and a sanitized `text` field. The
+client's `modem.decode` event includes this mode without granting TX.
+Other decoder text is retained across
 gaps and the client logs the discontinuity. Source process restarts do
 not implicitly authorize a transmission.
 
