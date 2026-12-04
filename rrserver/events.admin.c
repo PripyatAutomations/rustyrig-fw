@@ -48,6 +48,7 @@
 #include <rrserver/media.direct.h>
 #include <rrserver/media.h>
 #include "audio.routing.h"
+#include <rrscript/audio.h>
 #include <rrserver/relay.h>
 #include <rrserver/link.h>
 #include <rrserver/relay.internal.h>
@@ -2410,6 +2411,33 @@ static bool admin_sdr_pcm_describe(const struct rr_server_sdr_config *config,
    dict_free(row);
    return false;
 }
+static void rr_server_script_audio_catalog(const rrscript_audio_port_message_t *port,
+                                            void *userdata) {
+   rr_server_audio_modem_catalog_t *ctx=userdata;
+   if(!ctx || !port || port->direction!='O' || port->rate!=16000 ||
+      !g_str_has_prefix(port->id,"rrs."))return;
+   dict *row=dict_new();
+   if(!row)return;
+   dict_add(row,"id",port->id);
+   dict_add(row,"name",port->id);
+   dict_add(row,"rig_uuid",ctx->rig_id);
+   dict_add(row,"kind","audio-processor");
+   dict_add(row,"online","true");
+   dict_add(row,"pcm_output_available","true");
+   dict_add(row,"modem_hq_rate_hz","0");
+   dict_add(row,"modem_aprs","false");
+   bool network=false,playback=false;
+   rrserver_audio_routing_script_status(ctx->rig_id,port->id,
+                                         &network,&playback);
+   dict_add(row,"pcm_network_route_active",network?"true":"false");
+   dict_add(row,"pcm_playback_route_active",playback?"true":"false");
+   dict_add(row,"ptt_authorized","false");
+   rrserver_admin_send(ctx->client,"server-audio-routing","modem",row);
+   dict_free(row);
+   rr_audio_route_port_descriptor_t descriptor;
+   if(rr_audio_route_pcm_endpoint_port(port->id,16000,true,&descriptor))
+      rr_server_audio_send_port(ctx->client,&descriptor);
+}
 static bool rr_server_audio_modem_describe(const char *name,
                                           const char *rig_alias,
                                           bool online,bool has_pcm_output,
@@ -2545,6 +2573,7 @@ static bool rr_server_audio_rig_describe(rr_server_rig_t *radio,void *userdata) 
       .client=ctx->client,.rig_id=id,.rig_alias=alias
    };
    rrserver_serial_modem_pcm_foreach(rr_server_audio_modem_describe,&modems);
+   rrscript_audio_foreach(rr_server_script_audio_catalog,&modems);
    /* The same unbounded device-selection inventory as rrclient.
     * Distinguish selected devices from live endpoints: at present only
     * the per-rig primary device workers are attached to the server HQ
