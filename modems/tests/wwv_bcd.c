@@ -4,7 +4,7 @@
 #include <string.h>
 #include "../time/wwv-bcd.h"
 
-static void set(signed char bits[60],int seconds[],unsigned count,int n) {
+static void set(signed char bits[60],const int seconds[],unsigned count,int n) {
     for(unsigned j=0;j<count;j++)bits[seconds[j]]=(n>>j)&1;
 }
 #define SET(b,pos,n) set((b),(pos),sizeof(pos)/sizeof(pos[0]),(n))
