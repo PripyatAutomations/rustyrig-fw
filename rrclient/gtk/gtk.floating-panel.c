@@ -2353,7 +2353,10 @@ static void panel_raise_gesture(GtkGestureMultiPress *gesture, gint n_press, gdo
 
 static void panel_modal_release(RRFloatPanel *p) {
    if (p->modal_grabbed) {
-      if(p->frame && GTK_IS_WIDGET(p->frame))
+      /* GTK may already remove a grab when the widget is unmapped.
+       * Never emit a GTK critical by removing it a second time. */
+      if(p->frame && GTK_IS_WIDGET(p->frame) &&
+         gtk_widget_has_grab(p->frame))
          gtk_grab_remove(p->frame);
       p->modal_grabbed = FALSE;
    }
