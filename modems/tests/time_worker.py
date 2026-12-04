@@ -20,12 +20,20 @@ for rate in (16000, 44100, 48000):
         amp = 0.80 * math.sin(2 * math.pi * frequency * t) if pulse else 0
         samples.extend(struct.pack("<h", int(amp * 32767)))
     rfd, wfd = os.pipe()
+    # Set up FD4 in the parent before spawning: subprocess closes non-passed
+    # descriptors around preexec_fn, making a child-only dup2 unreliable.
+    if wfd == 4:
+        other = os.dup(wfd)
+        os.close(wfd)
+        wfd = other
+    os.dup2(rfd, 4, inheritable=True)
+    if rfd != 4:
+        os.close(rfd)
     try:
         proc = subprocess.Popen([worker, str(rate), str(frequency)],
-                                pass_fds=(rfd,), stdin=subprocess.DEVNULL,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                preexec_fn=lambda: os.dup2(rfd, 4))
-        os.close(rfd)
+                                pass_fds=(4,), stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        os.close(4)
         with os.fdopen(wfd, "wb") as stream:
             stream.write(samples)
         stdout, stderr = proc.communicate(timeout=10)
