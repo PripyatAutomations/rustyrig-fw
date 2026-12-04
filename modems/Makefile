@@ -149,7 +149,7 @@ rrmodem-wefax: wefax/rrmodem-wefax.c
 rrmodem-hell: hell/rrmodem-hell.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
 
-rrmodem-rtty: rtty/rrmodem-rtty.c
+rrmodem-rtty: rtty/rrmodem-rtty.c rtty/ita2.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
 
 rrmodem-multimon: multimon/rrmodem-multimon.c
@@ -168,6 +168,10 @@ test-hell: rrmodem-hell
 	@python3 tests/hell_worker.py ./rrmodem-hell
 
 test-rtty: rrmodem-rtty
+	@mkdir -p "$(BUILD_DIR)/tests"
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Wall -Wextra -Werror \
+		-o "$(BUILD_DIR)/tests/ita2-mapping" tests/ita2_mapping.c
+	@"$(BUILD_DIR)/tests/ita2-mapping"
 	@python3 tests/rtty_worker.py ./rrmodem-rtty
 
 test-multimon: rrmodem-multimon
