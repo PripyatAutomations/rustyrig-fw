@@ -1,0 +1,88 @@
+# RustyScript client API audit — pre-public review
+
+**Status:** experimental (2026-12-04). This is a source-based audit,
+not a promise of stable compatibility. Client bindings live in
+`rrclient/script.c`; shared registration in `rrscript/host.c` and
+server bindings must be reviewed separately. Existing packaged scripts
+continue using established names until a coordinated migration.
+
+## Current overlap and inconsistencies
+
+| Scope | Existing names | Finding / preferred direction |
+| --- | --- | --- |
+| UI | `ui.*`, `gui.*` | `ui.*` canonical, `gui.*` old alias. Document ownership and lifetime of controls. |
+| Windows | `window.*`, `panel.*`, `ui.panel` | Distinguish window-manager operations from declarative script panel creation. |
+| Control | `control.set/val`, `routing.control.set` | Unify typed Boolean/numeric control IDs, values and permissions. |
+| Notes | `note.*`, `routing.logic.note*` | One shared persistent annotation model; avoid two competing naming schemes. |
+| Routing | `routing.block.*` (limited oscillator), `routing.utility.*`, `routing.logic.*` | Specify one typed block/port/property discovery model; keep existing helpers as convenience wrappers. |
+| Graph traversal | `routing.graph.*`, `routing.trace` | Current read-only snapshot inspection, fully bounded; separate PCM and Boolean domains. |
+| Rackbay | `rackbay.module/control/modules/get` | Presentation templates only until actual property-binding adapter exists. |
+| Receiver | `sdr.*`, `channel.*` | Clarify frequency units (Hz), asynchronous actions and status events. |
+| Persistence | `setting.*`, script-local `env.data_dir` | Prefer script-scoped storage for user scripts, explicit global writes when permitted. |
+
+## New read-only graph APIs
+
+- `routing.graph.ready()` returns a Boolean after the core's PCM
+  snapshot is received.
+- `routing.graph.nodes()` returns dictionaries containing stable ID,
+  node kind, health, display identity, PCM rate and optional depth.
+- `routing.graph.links()` returns directed edges with signal type,
+  source/destination channel masks and control pin.
+- `routing.graph.upstream(id[,max_depth])` and
+  `routing.graph.downstream(id[,max_depth])` traverse **PCM only**;
+  results include the requested node at depth 0. The depth limit is
+  1–32 (default full bounded snapshot).
+- `routing.trace(from,to)` returns zero or more complete directed paths.
+  Each path includes `domain` (`pcm-graph` or `control-graph`),
+  `from`, `to`, `nodes`, `edges`, `hops`,
+  `verified`, and `ptt_authorized=false`.
+  Edge signals distinguish `pcm`, `pcm-bypass`, `control`,
+  `number`, and `boolean`. This enumerates at most 16 simple
+  routes of up to 32 hops per domain. An empty array means **no path
+  in the available snapshots**, not proof that no remote path exists.
+
+The APIs do not infer rrprotocol site identities or gridsquares from
+visual node labels. Server-side and serial/remote routing inventories
+are not yet aggregated into the client trace. The API also does not
+calculate propagation, mix weights or physical transmitter authority.
+
+## API contract to establish before external adoption
+
+1. Use consistent lowercase dot-separated names; opaque IDs remain
+   separate from presentation labels and optional paths. Prefer
+   `list/get/create/update/remove` when the same object model supports
+   those verbs; reserve `set` for a validated property write.
+2. Return read-only value copies (no GTK pointers or borrowed mutable
+   worker buffers). Bound graph traversal by finite hop and route limits.
+3. Add typed property descriptors: `id, type, unit, range, enum,
+   read_only, permissions, value, revision, owner`. A script editor,
+   TUI property inspector and Rackbay module should consume the same
+   descriptors.
+4. Separate *topology inspection* from *authorization*. A PTT graph
+   edge never grants TX; power, CAT and remote rig changes must retain
+   normal server/room privilege checks.
+5. Document async actions as requests plus completion/error events.
+   A truthy queue result must not imply the physical action completed.
+6. Define errors uniformly: validation failures should raise with a
+   signature; unknown read-only IDs should return `null` or an empty
+   collection consistently; source unavailable must not silently become
+   a fabricated default.
+7. Establish `api.version` / capability discovery with the server and
+   client **before** marking the scripting API stable. No version number
+   is currently promised here; this is a pre-public review.
+8. Test scripts in both GTK and TUI, local and rrprotocol-connected
+   operation, with rehash/reload, module package upgrades and absent
+   optional dependencies.
+
+### Immediate gaps
+
+- Extend typed snapshots to cover the **entire audio, control, PTT,
+  serial and rrserver graph** rather than only the core PCM and local
+  Boolean graph.
+- Implement first-class server/site provenance and graph Flow traversal
+  for decoded images, including ambiguous multi-source mixes.
+- Finish C-level WEFAX APT/phasing recognition and full image quality
+  scoring.
+- Connect Rackbay control descriptors to one validated property
+  registry with real state, actions, and permissions. Do not publicly
+  promise generic script-controlled knobs until those bindings work.
