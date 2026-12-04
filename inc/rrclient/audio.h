@@ -57,6 +57,10 @@ void audio_request_oscillator_control(const rr_audio_osc_control_request_t *requ
 
 /* Core-domain source identity shared by modem and LV2 consumers. */
 bool audio_oscillator_source_present(const char *source);
+/* Physical soundcard capture ports for RX decoders: normal 16k and direct
+ * native 44.1/48k taps. Native taps never imply a PTT/TX route. */
+unsigned audio_modem_capture_source_rate(const char *source);
+size_t audio_modem_capture_sources(char out[][64],size_t capacity);
 extern bool audio_enabled;
 /* Playback requests must cross the GTK -> core event boundary. */
 #define RR_AUDIO_RECORDING_CONTROL_REQUEST "client.audio.recording.control"
