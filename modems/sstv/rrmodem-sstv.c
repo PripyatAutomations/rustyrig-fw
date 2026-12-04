@@ -9,6 +9,8 @@
 #include <errno.h>
 #include <limits.h>
 #include <math.h>
+#include <poll.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -32,6 +34,9 @@
 #define LEVEL_WINDOW (RATE/2)
 #define MAX_SECONDS 300
 #define MAX_SAMPLES (RATE*MAX_SECONDS)
+#define QUIET_SECONDS 6
+#define NO_PCM_SECONDS 8
+#define QUIET_RMS 0.004
 
 typedef struct {
    int vis, width, height, system;
@@ -210,6 +215,34 @@ static void archive_image(const sstv_mode_t *mode,unsigned char *image,
       write_ppm(path,mode->width,mode->height,image)!=0)
       fprintf(stderr,"rrmodem-sstv: optional archive failed\n");
 }
+
+/* Abort with a matching END for every BEGIN. Partial image remains in GTK
+ * scrollback, but is not archived as a successful completed image. */
+static void abort_picture(const sstv_mode_t **active,unsigned char **image,
+                          size_t *expected,unsigned *emitted,
+                          unsigned long serial,const char *reason) {
+   if(*active && *image) {
+      printf("SSTV_ERROR %lu %s\n",serial,reason);
+      printf("SSTV_END %lu\n",serial);
+      fflush(stdout);
+   }
+   free(*image);
+   *image=NULL;
+   *active=NULL;
+   *expected=0;
+   *emitted=0;
+}
+static uint64_t monotonic_milliseconds(void) {
+   struct timespec now;
+   if(clock_gettime(CLOCK_MONOTONIC,&now)<0)return 0;
+   return (uint64_t)now.tv_sec*1000u+(uint64_t)now.tv_nsec/1000000u;
+}
+static void keep_search_tail(float *buffer,size_t *length) {
+   size_t keep=*length>SEARCH_KEEP?SEARCH_KEEP:*length;
+   memmove(buffer,buffer+*length-keep,keep*sizeof(*buffer));
+   *length=keep;
+}
+
 int main(void) {
    char directory[PATH_MAX];
    const char *archive=getenv("RR_SSTV_ARCHIVE");
@@ -230,6 +263,8 @@ int main(void) {
    unsigned char *image=NULL;
    double level_sum=0.,level_peak=0.;
    unsigned level_count=0,level_clipped=0;
+   size_t quiet_samples=0;
+   uint64_t last_pcm_ms=monotonic_milliseconds();
    unsigned char raw[READ_SAMPLES*2+1];
    unsigned char left=0;
    int pending=0;
