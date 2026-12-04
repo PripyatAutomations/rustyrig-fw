@@ -37,6 +37,19 @@ static inline unsigned rr_modem_hq_rate_from_command(const char *command) {
       for(const char *p=mode_end+1;p<rate;p++)
          if(*p<'0' || *p>'9')return 0;
       cmd=rate+1;
+   } else if((cmd=strstr(command,"rrmodem-rsid "))) {
+      if(cmd!=command && cmd[-1]!='/' && cmd[-1]!=' ')return 0;
+      cmd+=strlen("rrmodem-rsid ");
+      const char *end=strchr(cmd,' ');
+      if(!end || end==cmd)return 0;
+      unsigned center=0;
+      for(const char *p=cmd;p<end;p++) {
+         if(*p<'0'||*p>'9')return 0;
+         center=center*10u+(unsigned)(*p-'0');
+         if(center>3700u)return 0;
+      }
+      if(center<300)return 0;
+      cmd=end+1;
    } else if((cmd=strstr(command,"rrmodem-ifkp ")) ||
              (cmd=strstr(command,"rrmodem-fsq "))) {
       if(cmd!=command && cmd[-1]!='/' && cmd[-1]!=' ')return 0;
