@@ -34,14 +34,37 @@ static inline unsigned rr_modem_hq_rate_from_command(const char *command) {
       for(const char *p=mode_end+1;p<rate;p++)
          if(*p<'0' || *p>'9')return 0;
       cmd=rate+1;
+   } else if((cmd=strstr(command,"rrmodem-domino "))) {
+      if(cmd!=command && cmd[-1]!='/' && cmd[-1]!=' ')return 0;
+      cmd+=strlen("rrmodem-domino ");
+      const char *end=strchr(cmd,' ');
+      if(!end || end==cmd)return 0;
+      size_t n=(size_t)(end-cmd);
+      if(n<9 || n>11 || strncmp(cmd,"DOMINOEX",8))return 0;
+      size_t digits=n-8;
+      if(cmd[n-1]=='R')digits--;
+      if(!((digits==1 && cmd[8]=='5') ||
+           (digits==2 && cmd[8]=='1' &&
+             (cmd[9]=='1' || cmd[9]=='6')) ||
+           (digits==2 && cmd[8]=='2' && cmd[9]=='2')))return 0;
+      const char *rate=strchr(end+1,' ');
+      if(!rate || rate==end+1)return 0;
+      for(const char *p=end+1;p<rate;p++)
+         if(*p<'0' || *p>'9')return 0;
+      cmd=rate+1;
    } else if((cmd=strstr(command,"rrmodem-mfsk "))) {
       if(cmd!=command && cmd[-1]!='/' && cmd[-1]!=' ')return 0;
       cmd+=strlen("rrmodem-mfsk ");
-      /* MFSK16 MODE CENTER_HZ RATE, no arbitrary extra tokens. */
+      /* MFSK16/32/64 MODE CENTER_HZ RATE, no extra arguments. */
       const char *end=strchr(cmd,' ');
       if(!end || end==cmd)return 0;
-      if((end-cmd)!=6 && (end-cmd)!=7)return 0;
-      if(strncmp(cmd,"MFSK16",6) || ((end-cmd)==7 && cmd[6]!='R'))return 0;
+      size_t n=(size_t)(end-cmd);
+      if(n!=6 && n!=7)return 0;
+      if(strncmp(cmd,"MFSK",4) ||
+         !((cmd[4]=='1' && cmd[5]=='6') ||
+           (cmd[4]=='3' && cmd[5]=='2') ||
+           (cmd[4]=='6' && cmd[5]=='4')) ||
+         (n==7 && cmd[6]!='R'))return 0;
       const char *rate=strchr(end+1,' ');
       if(!rate || rate==end+1)return 0;
       for(const char *p=end+1;p<rate;p++)
