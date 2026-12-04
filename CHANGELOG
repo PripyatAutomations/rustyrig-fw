@@ -1,5 +1,12 @@
 rustyrig-fw (1.0.6) testing; urgency=medium
 
+  * Keep the WWV/WWVH Digimode Sync control enabled across subsequent
+    minute markers after two consistent BCD frames; apply an explicit,
+    approximate client-only UTC offset from the newest PCM sample marker
+    and monotonic elapsed time, not an uncalibrated OS-clock adjustment.
+  * Coalesce local SDR RF event delivery to 20 Hz per VFO, retaining
+    full-rate audio, and add opt-in ten-second RF/AF paint latency and
+    incoming-event profiles via RR_GTK_SPECTRUM_PROFILE=1.
   * Fix GTK intermittent click freezes: keep floating-panel modal scrims
     excluded from ancestor show_all(), release GTK grabs when hiding a
     modal, recover orphaned modal input overlays, and defer per-click
