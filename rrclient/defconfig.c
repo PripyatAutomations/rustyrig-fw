@@ -131,6 +131,9 @@ defconfig_t defcfg[] = {
       "dcc.audio.mute", "false", "Mute microphone on client-to-client DCC audio sessions", DEFCONFIG_BOOL, NULL
    },
    {
+      "voice.audio.mute", "false", "Mute microphone on rrprotocol peer voice calls", DEFCONFIG_BOOL, NULL
+   },
+   {
       "media.direct.prefer", "true", "Prefer authenticated direct RTP audio when available", DEFCONFIG_BOOL, NULL
    },
    {
