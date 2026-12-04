@@ -38,6 +38,69 @@ static gboolean decoder_archive_write(const gchar *bytes,gsize n,
    }
    return TRUE;
 }
+/* The image and metadata are siblings with the same stem. Record only
+ * proven information: a direct Flow member is known, a guessed site isn't. */
+static void decoder_archive_sidecar(const char *image,
+                                    const char *family,
+                                    const decode_image_origin_t *origin) {
+   if(!image || !origin)return;
+   gchar *txt=g_strdup(image);
+   char *suffix=strrchr(txt,'.');
+   if(suffix && !strcmp(suffix,".png"))g_strlcpy(suffix,".txt",5);
+   else {
+      gchar *new_name=g_strconcat(txt,".txt",NULL);
+      g_free(txt);txt=new_name;
+   }
+   gchar *saved=rrclient_database_setting_get("audio.graph.flows.v1");
+   GString *flows=g_string_new("");
+   if(saved) {
+      GKeyFile *key=g_key_file_new();
+      if(g_key_file_load_from_data(key,saved,-1,G_KEY_FILE_NONE,NULL)) {
+         gint count=CLAMP(g_key_file_get_integer(key,"flows","count",NULL),0,96);
+         for(gint i=0;i<count;i++) {
+            char group[40];g_snprintf(group,sizeof(group),"flow.%d",i);
+            gsize n=0;
+            gchar **members=g_key_file_get_string_list(key,group,"members",&n,NULL);
+            gboolean matched=FALSE;
+            for(gsize j=0;members && j<n;j++)
+               if(!g_strcmp0(members[j],origin->source))matched=TRUE;
+            if(matched) {
+               gchar *id=g_key_file_get_string(key,group,"id",NULL);
+               gchar *name=g_key_file_get_string(key,group,"name",NULL);
+               g_string_append_printf(flows,"%s%s (%s)",flows->len?", ":"",
+                  name?name:"unnamed",id?id:"unknown");
+               g_free(name);g_free(id);
+            }
+            g_strfreev(members);
+         }
+      }
+      g_key_file_unref(key);
+   }
+   gchar *meta=g_strdup_printf(
+      "RustyRig decoded image metadata\\n"
+      "mode=%s\\n"
+      "submode=%s\\n"
+      "utc=recorded in matching PNG filename\\n"
+      "frequency_hz=%" G_GUINT64_FORMAT "\\n"
+      "pcm_source=%s\\n"
+      "receiver_grid=%s\\n"
+      "rrprotocol_site_id=%s\\n"
+      "flows_direct_membership=%s\\n"
+      "flows_upstream_trace=not-yet-verified\\n"
+      "provenance_status=only directly known fields; never infer SDR location from client location\\n",
+      family,origin->mode,origin->frequency_hz,
+      *origin->source?origin->source:"unknown",
+      *origin->grid?origin->grid:"unknown",
+      *origin->site?origin->site:"unknown",
+      flows->len?flows->str:"none-known");
+   GError *error=NULL;
+   if(!g_file_set_contents(txt,meta,-1,&error)) {
+      g_warning("Could not save decoder metadata %s: %s",txt,
+         error?error->message:"unknown error");
+   }
+   g_clear_error(&error);
+   g_free(meta);g_string_free(flows,TRUE);g_free(saved);g_free(txt);
+}
 static void decoder_archive_image(const char *mode,const GdkPixbuf *pix,
                                   const decode_image_origin_t *origin) {
    if(!pix || !mode || !*mode || !origin)return;
@@ -50,7 +113,7 @@ static void decoder_archive_image(const char *mode,const GdkPixbuf *pix,
    decoder_archive_token(origin->grid,grid,sizeof(grid));
    decoder_archive_token(origin->site,site,sizeof(site));
    if(!*family)return;
-   gchar *directory=g_build_filename(home,"rrfiles","Downloads",family,NULL);
+   gchar *directory=g_build_filename(home,"rrfiles","Decodes",family,NULL);
    if(g_mkdir_with_parents(directory,0700)!=0) {
       g_warning("Decoder image archive directory unavailable: %s",directory);
       g_free(directory);return;
@@ -77,10 +140,12 @@ static void decoder_archive_image(const char *mode,const GdkPixbuf *pix,
       if(!ok) {
          unlink(path);
          g_warning("Decoder image not saved: %s",error?error->message:path);
-      } else
+      } else {
+         decoder_archive_sidecar(path,family,origin);
          g_message("Saved %s image: %s (source %s; RF grid/site %s/%s)",
             family,path,*source?source:"unknown",
             *grid?grid:"unknown",*site?site:"unknown");
+      }
       g_clear_error(&error);
    } else g_warning("Unable to create decoder image %s: %s",path,g_strerror(errno));
    g_free(path);g_free(filename);
