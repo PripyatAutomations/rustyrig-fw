@@ -1752,12 +1752,17 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
          bool psk=!strcmp(engine,"psk"),rx_only=!strcmp(engine,"ft8")||
             !strcmp(engine,"sstv")||!strcmp(engine,"wefax")||!strcmp(engine,"aprs")||
             !strcmp(engine,"multimon")||!strcmp(engine,"rtty");
+         if(!strcmp(engine,"rtty") && !rtty_mode) {
+            if(!patch_number(f,"value",300,5000,&value) || value!=(unsigned)value) {
+               view_notice(f,"Enter RTTY mark frequency 300..5000 Hz.");return;
+            }
+         }
          if(!rx_only&&(!patch_number(f,"value",100,3500,&value)||value!=(unsigned)value)){
             view_notice(f,"Enter carrier Hz (PSK) or bandwidth (Olivia).");
             return;
          }
          rr_local_modem_request_t req={.action=RR_LOCAL_MODEM_START,
-            .value=!strcmp(engine,"rtty")?2125:(unsigned)value,
+            .value=!strcmp(engine,"rtty")?(rtty_mode?2125:(unsigned)value):(unsigned)value,
             .tx_enabled=false};
          g_strlcpy(req.engine,engine,sizeof(req.engine));
          g_strlcpy(req.source,source?source:"",sizeof(req.source));
@@ -2827,7 +2832,7 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
       const char *option=rrui_form_value(f,"option"),*value=rrui_form_value(f,"value");
       if (!engine || (strcmp(engine,"psk") && strcmp(engine,"olivia") && strcmp(engine,"ft8") && strcmp(engine,"sstv") && strcmp(engine,"wefax")&&strcmp(engine,"aprs")&&strcmp(engine,"multimon")&&strcmp(engine,"rtty")) ||
           !source || strlen(source)>=sizeof(req.source) ||
-          (!mm_mode && !option) || (option && strlen(option)>=sizeof(req.option))) {
+          (!mm_mode && !rtty_mode && !option) || (option && strlen(option)>=sizeof(req.option))) {
          view_notice(f,"Engine: psk, olivia, ft8, sstv, wefax, aprs, multimon or rtty. Check source/mode.");return;
       }
       char *end=NULL;unsigned long hz=value?strtoul(value,&end,10):0;
@@ -2849,7 +2854,7 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
          if(!strncmp(option,"9600",4)) {
             view_notice(f,"9600 baud requires a genuine 44.1/48 kHz modem RX source.");return;
          }
-       } else if (!strcmp(engine,"rtty")) {
+      } else if (!strcmp(engine,"rtty")) {
          if(!rtty_mode && (!option || !*option))option="45";
          if(!rtty_mode && (!value || !*value || *end || hz<300 || hz>5000)) {
             view_notice(f,"RTTY mark frequency must be 300..5000 Hz.");return;
