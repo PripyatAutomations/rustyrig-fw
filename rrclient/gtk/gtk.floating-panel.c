@@ -3555,6 +3555,33 @@ static RRFloatPanel *script_panel_by_id(const char *id) {
    }
    return NULL;
 }
+gboolean rr_floating_panel_capabilities(const char *id,unsigned *enabled) {
+   RRFloatPanel *p=script_panel_by_id(id);
+   if(!p || !enabled)return FALSE;
+   *enabled=(p->resizable?RR_WINDOW_FLAG_RESIZABLE:0u)|
+      (p->closable?RR_WINDOW_FLAG_CLOSABLE:0u)|
+      (p->minimizable?RR_WINDOW_FLAG_MINIMIZABLE:0u)|
+      (p->floating_only?RR_WINDOW_FLAG_FLOATING:0u)|
+      (p->content_sized?RR_WINDOW_FLAG_SHRINKWRAP:0u)|
+      (!p->never_scroll?RR_WINDOW_FLAG_SCROLLBARS:0u);
+   return TRUE;
+}
+gboolean rr_floating_panel_apply_capabilities(const char *id,unsigned mask,
+                                                unsigned values) {
+   RRFloatPanel *p=script_panel_by_id(id);
+   if(!p || p->modal)return FALSE;
+   p->property_mask=mask&RR_WINDOW_FLAG_ALL;
+   p->property_values=values&RR_WINDOW_FLAG_ALL;
+   /* Window-state editor saves the authoritative copy before reaching here.
+    * Avoid a synchronous panel geometry/resize callback overwriting it. */
+   gboolean restoring=p->restoring_state;
+   p->restoring_state=TRUE;
+   panel_property_overrides(p);
+   p->restoring_state=restoring;
+   panel_resize_targets_visibility(p);
+   gtk_widget_queue_resize(p->frame);
+   return TRUE;
+}
 static const char *script_location(const RRFloatPanel *p) {
    switch(p->dock_edge) {
       case RR_DOCK_LEFT:return "W";
