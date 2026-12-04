@@ -77,6 +77,7 @@ static char mic_tx_target[64] = "auto";
  * This route is core-domain owned, not accessed by the microphone callback. */
 static char mic_tx_channels = 'S';
 static bool primary_capture_running;
+static bool primary_modem_hq_running;
 static bool voice_capture_active;
 /* The HQ output mixer keeps the same clock while fwdsp hardware changes. */
 static uint32_t active_hq_output_rate;
@@ -87,7 +88,8 @@ static uint32_t active_hq_output_rate;
 typedef struct {
    char id[64];
    char device[256];
-   bool capture,started;
+   bool capture,started,modem_hq_started;
+   unsigned modem_hq_rate_hz;
    gint route_mask; /* atomic L/R patch bits; zero means disconnected */
    rr_audio_engine_t *mixer; /* created ONLY by an explicit operator patch */
    unsigned mixer_rate_hz; /* selected clock, persisted per speaker */
@@ -1343,6 +1345,8 @@ static void client_mic_pcm(const char *name, const void *samples, size_t len, vo
    if(samples && len && !(len&1)) {
       rr_audio_utility_feed("src.client.dsp0",samples,len/sizeof(int16_t));
    }
+   if(samples && len && !(len&1))
+      rr_local_modem_feed("src.client.dsp0",samples,len/sizeof(int16_t));
    rrclient_dcc_capture(samples, len);
    /* Capture is already 16 kHz mono S16 here. Feed LV2 before TX gating so
     * monitoring/processing is not conditional on PTT. The normal microphone
@@ -1560,6 +1564,60 @@ static bool audio_primary_capture_selected(void) {
    return device && *device && strcmp(device,"none") &&
       (strcmp(device,"default") || (list && *list));
 }
+/* Soundcards advertise distinct 16 kHz compatibility and native-rate
+ * RX-only capture pins; these are actual different PCM clocks. */
+unsigned audio_modem_capture_source_rate(const char *source) {
+   if(!source || !*source)return 0;
+   if(audio_primary_capture_selected()) {
+      if(!strcmp(source,"src.client.dsp0"))return 16000;
+      if(!strcmp(source,"src.client.dsp0.hq"))return audio_hq_capture_rate();
+   }
+   for(unsigned i=0;i<extra_audio_count;i++) {
+      const rr_client_extra_audio_t *ep=&extra_audio[i];
+      if(!ep->capture)continue;
+      if(!strcmp(source,ep->id))return 16000;
+      char hq[64];g_snprintf(hq,sizeof(hq),"%s.hq",ep->id);
+      if(!strcmp(source,hq))return audio_hq_capture_rate();
+   }
+   return 0;
+}
+size_t audio_modem_capture_sources(char out[][64],size_t capacity) {
+   if(!out || !capacity)return 0;
+   size_t n=0;
+   if(audio_primary_capture_selected()) {
+      if(n<capacity)g_strlcpy(out[n++],"src.client.dsp0",64);
+      if(n<capacity)g_strlcpy(out[n++],"src.client.dsp0.hq",64);
+   }
+   for(unsigned i=0;i<extra_audio_count;i++) {
+      const rr_client_extra_audio_t *ep=&extra_audio[i];
+      if(!ep->capture)continue;
+      if(n<capacity)g_strlcpy(out[n++],ep->id,64);
+      if(n<capacity)g_snprintf(out[n++],64,"%s.hq",ep->id);
+   }
+   return n;
+}
+/* The existing 16 kHz voice path is left untouched. Native modem capture is
+ * a separate on-demand RX worker because the fwdsp capture ABI currently
+ * exposes just one PCM format per endpoint. Never run it without a modem. */
+static char *audio_modem_hq_capture_recipe(const char *device) {
+   if(!device || !*device || !strcmp(device,"none"))return NULL;
+   unsigned rate=audio_hq_capture_rate();
+   if(!strcmp(device,"src.pink") || !strcmp(device,"src.tone"))
+      return g_strdup_printf(
+         "audiotestsrc is-live=true do-timestamp=true wave=%s %s ! "
+         "audioconvert ! audioresample ! "
+         "audio/x-raw,format=S16LE,rate=%u,channels=1,layout=interleaved ! "
+         "queue max-size-buffers=8 max-size-time=100000000 leaky=downstream ! "
+         "appsink name=processor-sink emit-signals=false sync=false max-buffers=5 drop=true",
+         !strcmp(device,"src.pink")?"pink-noise":"sine",
+         !strcmp(device,"src.tone")?"freq=600":"",rate);
+   const rr_pipeline_recipe_t spec={
+      .endpoint=RR_PIPELINE_CAPTURE_MONO,
+      .pcm_rate_hz=rate,.device_rate_hz=rate,.device=device
+   };
+   return rr_pipeline_recipe_compile(&spec);
+}
+
 static bool audio_client_playback_start(void) {
    if (!g_strcmp0(cfg_get("audio.playback-device"),"none")) {
       return false;
@@ -1582,6 +1640,7 @@ static void audio_extra_capture_pcm(const char *name,const void *samples,
    rr_client_extra_audio_t *ep=user;
    if (!ep || !samples || !length || (length&1)) { return; }
    rr_audio_utility_feed(ep->id,samples,length/sizeof(int16_t));
+   rr_local_modem_feed(ep->id,samples,length/sizeof(int16_t));
    const rr_pcm_stream_format_t format={16000,1,RR_PCM_S16LE};
    rr_vrig_rx_feed(ep->id,samples,length/sizeof(int16_t),&format);
    audio_lv2_feed(ep->id,samples,length);
@@ -1650,7 +1709,8 @@ static void audio_extra_mixer_pcm(const int16_t *pcm,size_t frames,void *user) {
 static bool audio_extra_activate(rr_client_extra_audio_t *ep) {
    if (!ep || !ep->pipeline || !*ep->pipeline) { return false; }
    bool connected=ep->capture ?
-      (g_atomic_int_get(&ep->route_mask)!=0) :
+      (g_atomic_int_get(&ep->route_mask)!=0 ||
+       rr_local_modem_source_wants(ep->id)) :
       (ep->mixer && ep->sources && g_hash_table_size(ep->sources)>0);
    if (!connected) { return false; }
    if (ep->started) { return true; }
@@ -1887,7 +1947,8 @@ static bool audio_primary_capture_connected(void) {
    /* Voice capture is independent of rig TX graph/PTT. A user-selected
     * disabled microphone is still respected. */
    return audio_primary_capture_selected() &&
-      (voice_capture_active ||
+      (rr_local_modem_source_wants("src.client.dsp0") ||
+       voice_capture_active ||
          (strcmp(mic_tx_target,"none") && mic_route_mask(mic_tx_channels)));
 }
 static bool audio_client_capture_start(void) {
@@ -2081,8 +2142,9 @@ bool audio_set_rx_stream_route(const char *id, char output) {
       g_free(key);
       if (!saved) { return false; }
       g_atomic_int_set(&ep->route_mask,(gint)mask);
-      if (mask) { audio_extra_activate(ep); }
-      else { audio_extra_deactivate(ep); }
+      if (mask || rr_local_modem_source_wants(ep->id))
+         audio_extra_activate(ep);
+      else audio_extra_deactivate(ep);
       if (tx_engine) { rr_audio_engine_route(tx_engine,ep->id,output); }
       event_emit("client.audio.route.changed",NULL,NULL);
       return true;
