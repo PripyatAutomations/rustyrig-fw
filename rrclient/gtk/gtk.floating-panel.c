@@ -3958,6 +3958,11 @@ static void panel_property_overrides(RRFloatPanel *p) {
 }
 void rr_floating_panel_show(RRFloatPanel *p) {
    if (!p) return;
+   /* The default is content-sized for every non-resizable panel. Apply
+    * this before restoring geometry, including panels that never called
+    * set_resizable(FALSE) explicitly. */
+   if(!p->resizable && !p->content_sized)
+      rr_floating_panel_set_content_sized(p);
    if(!p->property_baseline_valid) {
       p->property_baseline=panel_property_bits(p);
       p->property_baseline_valid=TRUE;
@@ -4454,11 +4459,20 @@ void rr_floating_panel_set_floating_only(RRFloatPanel *p) {
 }
 
 void rr_floating_panel_set_resizable(RRFloatPanel *p, gboolean resizable) {
-   if (!p) {
+   if (!p)return;
+   if(!resizable) {
+      /* No resize handles means the widget must always fit its own controls.
+       * In particular, discard stale tiny window_state dimensions. */
+      rr_floating_panel_set_content_sized(p);
       return;
    }
-   p->resizable = p->content_sized ? FALSE : !!resizable;
-
+   if(p->content_sized) {
+      /* Explicitly enabling resizing reverses automatic shrinkwrap. */
+      gint width=MAX(240,gtk_widget_get_allocated_width(p->frame));
+      gint height=MAX(160,gtk_widget_get_allocated_height(p->frame));
+      rr_floating_panel_set_dimensions(p,width,height);
+   }
+   p->resizable=TRUE;
    panel_resize_targets_visibility(p);
 }
 
