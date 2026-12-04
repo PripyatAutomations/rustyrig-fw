@@ -141,6 +141,28 @@ publishing packages. There is a synthesized Martin M1 roundtrip test:
 make -C modems WITH_SSTV=yes test-sstv
 \`\`\`
 
+SSTV receiver recovery behavior:
+
+- Each VIS mode has a finite nominal image duration, with 1.5 seconds
+  of live-stream decode slack. A full image at PCM EOF is finalized even
+  without those extra samples when the nominal mode duration was received.
+- After a VIS header, 6 seconds of sustained near-silence **and** a
+  significant relative drop from the picture's established audio level
+  terminates an incomplete image; quiet but steady captures remain valid.
+- If FD4 remains open but no PCM arrives for 8 seconds, the worker aborts
+  the current image instead of waiting indefinitely in `read(4)`.
+- A distinct new VIS header detected consistently on consecutive probes
+  preempts a damaged image immediately, even before nominal mode timeout.
+- Every aborted `SSTV_BEGIN` is paired with `SSTV_ERROR` and `SSTV_END`.
+  The partial image remains visible in GTK, is not archived as completed,
+  and the worker resumes searching for the next VIS without restarting.
+
+`make -C modems WITH_SSTV=yes test-sstv` now exercises complete
+Martin M1 reconstruction, silence followed by another image, immediate
+next-VIS interruption, and a paused-but-still-open PCM stream followed
+by a second image. These are synthetic input tests; RF fading,
+in-band interference, and other SSTV modes still need on-air testing.
+
 That test validates 16 kHz FD4 input, complete `SSTV_BEGIN`, `SSTV_LINE`, and
 `SSTV_END` RGB events, reconstructs the pixel raster, and compares it against
 an optional locally archived PPM. Both decoders share GTK image scrollback.
