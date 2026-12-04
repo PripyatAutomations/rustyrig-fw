@@ -30,6 +30,7 @@
 #include <rrclient/local.bridge.h>
 #include <rrclient/sdr.local.h>
 #include <rrclient/dcc.h>
+#include <rrclient/voice.h>
 #include <rrclient/config.layers.h>
 #include <rrclient/userlist.h>
 #include <rrclient/cmd.h>
@@ -283,6 +284,10 @@ client_cmd_t client_cmds[] = {
    {
       .cmd = "dcc", .help_section = "Chat and rooms", .cb = cmd_dcc, .max_args = 4,
       .desc = "DCC: AUDIO|CHAT|SEND; /dcc get ID [filename] receives into ~/Downloads/DCC/ by default; /dcc lists sessions"
+   }, {
+      .cmd = "voice", .help_section = "Chat and rooms", .cb = cmd_voice,
+      .max_args = 2,
+      .desc = "Private voice: CALL NICK | ACCEPT|DECLINE|HANGUP CALL-ID | STATUS"
    }, {
       .cmd = "media", .help_section = "Media", .cb = cmd_media, .max_args = 4,
       .desc = "Media channels: DIRECT [on|off|status] | LIST | SUBSCRIBE [-direct|-proxy] <name|uuid|#> | UNSUBSCRIBE <name|uuid|#>"
