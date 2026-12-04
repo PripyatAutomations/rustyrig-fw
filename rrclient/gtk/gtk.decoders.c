@@ -1098,6 +1098,12 @@ static void decoder_time_offset_apply(GtkButton *button,gpointer user) {
    rr_local_modem_request(&request);
 }
 
+static void decoder_time_offset_reset(GtkButton *button,gpointer user) {
+   (void)button;
+   GtkSpinButton *spin=GTK_SPIN_BUTTON(user);
+   gtk_spin_button_set_value(spin,0.);
+   decoder_time_offset_apply(NULL,user);
+}
 void gtk_decoder_view_init(GtkWidget *notebook,GtkWidget *toolbar) {
    decode_notebook=notebook;
    rr_gtk_map_init();
@@ -1138,6 +1144,11 @@ void gtk_decoder_view_init(GtkWidget *notebook,GtkWidget *toolbar) {
       "Automatic radio sync requires verified UTC and calibrated receive latency.");
    g_signal_connect(apply,"clicked",G_CALLBACK(decoder_time_offset_apply),offset_spin);
    gtk_box_pack_start(GTK_BOX(toolbar),apply,FALSE,FALSE,0);
+   GtkWidget *reset=gtk_button_new_with_label("Zero");
+   gtk_widget_set_tooltip_text(reset,
+      "Clear the saved client UTC correction to 0 ms.");
+   g_signal_connect(reset,"clicked",G_CALLBACK(decoder_time_offset_reset),offset_spin);
+   gtk_box_pack_start(GTK_BOX(toolbar),reset,FALSE,FALSE,0);
    /* Each decoder creates its own decode subtab on its first event. */
    decode_token = event_on_message_domain_token(RR_LOCAL_MODEM_DECODE, decode_received, NULL, "gtk");
    decode_reset_token = event_on_message_domain_token(RR_LOCAL_MODEM_REMOTE_RESET, decode_remote_reset, NULL, "gtk");
