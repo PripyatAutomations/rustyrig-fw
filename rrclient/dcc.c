@@ -33,6 +33,13 @@ typedef struct {
    bool accepted,incoming;
 } voice_call_t;
 static voice_call_t voice_calls[VOICE_CLIENT_MAX];
+static void voice_capture_reconcile(void) {
+   bool active=false;
+   for(unsigned i=0;i<VOICE_CLIENT_MAX;i++)
+      if(voice_calls[i].control && voice_calls[i].accepted &&
+         voice_calls[i].tx_stream) {active=true;break;}
+   event_emit("client.audio.voice.changed",NULL,active?"on":"off");
+}
 static voice_call_t *voice_find(rrconn_t *c,const char *id,bool create) {
    voice_call_t *free_slot=NULL;
    for(unsigned i=0;i<VOICE_CLIENT_MAX;i++) {
@@ -50,6 +57,7 @@ static void voice_release(voice_call_t *call) {
    if(call->accepted && call->rx_stream)
       event_emit(IRC_AUDIO_CLOSED_EVENT,call->control,call->id);
    memset(call,0,sizeof(*call));
+   voice_capture_reconcile();
 }
 bool rrclient_voice_send(rrconn_t *connection,const char *cmd,
                          const char *target,const char *id) {
@@ -101,6 +109,7 @@ static void voice_message(const char *event,const char *json,
          unsigned rx=dict_get_uint(d,"voice.rx-stream",0);
          if(tx>=192 && tx<=255 && rx>=192 && rx<=255 && tx!=rx) {
             call->tx_stream=tx;call->rx_stream=rx;call->accepted=true;
+            voice_capture_reconcile();
             ui_print(ui_active_window_name(),
                "Voice call with %s connected via WebSocket audio",peer);
          }
