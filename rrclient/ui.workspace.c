@@ -1741,12 +1741,13 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
          const char *mfsk_mode=choice&&g_str_has_prefix(choice,"mfsk:")?choice+5:NULL;
          const char *navtex_mode=choice&&g_str_has_prefix(choice,"navtex:")?choice+7:NULL;
          const char *contestia_mode=choice&&g_str_has_prefix(choice,"contestia:")?choice+10:NULL;
+         const char *domino_mode=choice&&g_str_has_prefix(choice,"domino:")?choice+7:NULL;
          const char *engine=mm_mode?"multimon":rtty_mode?"rtty":
             mfsk_mode?"mfsk":navtex_mode?"navtex":
-            contestia_mode?"contestia":choice;
-         if(!engine||(strcmp(engine,"psk")&&strcmp(engine,"olivia")&&strcmp(engine,"ft8")&&strcmp(engine,"sstv")&&strcmp(engine,"wefax")&&strcmp(engine,"aprs")&&strcmp(engine,"multimon")&&strcmp(engine,"rtty")&&strcmp(engine,"hell")&&strcmp(engine,"mfsk")&&strcmp(engine,"navtex")&&strcmp(engine,"contestia"))||
+            contestia_mode?"contestia":domino_mode?"domino":choice;
+         if(!engine||(strcmp(engine,"psk")&&strcmp(engine,"olivia")&&strcmp(engine,"ft8")&&strcmp(engine,"sstv")&&strcmp(engine,"wefax")&&strcmp(engine,"aprs")&&strcmp(engine,"multimon")&&strcmp(engine,"rtty")&&strcmp(engine,"hell")&&strcmp(engine,"mfsk")&&strcmp(engine,"navtex")&&strcmp(engine,"contestia")&&strcmp(engine,"domino"))||
             (source&&strlen(source)>=64)||(option&&strlen(option)>=24)){
-            view_notice(f,"Modem engine: psk, olivia, ft8, sstv, wefax, aprs, multimon, rtty, hell, mfsk, navtex or contestia.");
+            view_notice(f,"Modem engine: psk, olivia, ft8, sstv, wefax, aprs, multimon, rtty, hell, mfsk, navtex, contestia or domino.");
             return;
          }
          if(!rr_local_modem_worker_available(engine)) {
@@ -1759,7 +1760,7 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
             !strcmp(engine,"sstv")||!strcmp(engine,"wefax")||!strcmp(engine,"aprs")||
             !strcmp(engine,"multimon")||!strcmp(engine,"rtty")||!strcmp(engine,"hell")||
             !strcmp(engine,"mfsk")||!strcmp(engine,"navtex")||
-            !strcmp(engine,"contestia");
+            !strcmp(engine,"contestia")||!strcmp(engine,"domino");
          if(!strcmp(engine,"contestia")) {
             if(!contestia_mode && (!patch_number(f,"value",125,2000,&value) ||
                                    value!=(unsigned)value)) {
@@ -1768,12 +1769,16 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
             if(contestia_mode)value=!strcmp(contestia_mode,"16")?500:
                !strcmp(contestia_mode,"32")?1000:250;
          }
+         if(!strcmp(engine,"domino")) {
+            if(!patch_number(f,"value",700,5000,&value) || value!=(unsigned)value)
+               value=1500;
+         }
          if(!strcmp(engine,"navtex")) {
             if(!patch_number(f,"value",300,5000,&value) || value!=(unsigned)value)
                value=1615;
          }
          if(!strcmp(engine,"mfsk")) {
-            if(!patch_number(f,"value",350,5000,&value) || value!=(unsigned)value)
+            if(!patch_number(f,"value",700,5000,&value) || value!=(unsigned)value)
                value=1500;
          }
          if(!strcmp(engine,"hell")) {
@@ -1795,14 +1800,16 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
             .tx_enabled=false};
          g_strlcpy(req.engine,engine,sizeof(req.engine));
          g_strlcpy(req.source,source?source:"",sizeof(req.source));
-         g_strlcpy(req.option,contestia_mode?contestia_mode:
-            navtex_mode?navtex_mode:mfsk_mode?mfsk_mode:rtty_mode?rtty_mode:
+         g_strlcpy(req.option,domino_mode?domino_mode:
+            contestia_mode?contestia_mode:navtex_mode?navtex_mode:
+            mfsk_mode?mfsk_mode:rtty_mode?rtty_mode:
             mm_mode?mm_mode:option&&*option?option:psk?"BPSK31":
             !strcmp(engine,"wefax")?"576":!strcmp(engine,"aprs")?"1200":
             !strcmp(engine,"multimon")?"DTMF":!strcmp(engine,"rtty")?"45":
             !strcmp(engine,"hell")?"":!strcmp(engine,"mfsk")?"MFSK16":
             !strcmp(engine,"navtex")?"SITOR-B":
             !strcmp(engine,"contestia")?"8":
+            !strcmp(engine,"domino")?"DOMINOEX16":
             rx_only?"":"8",sizeof(req.option));
          if(!strcmp(engine,"wefax"))req.value=120;
          rr_local_modem_request(&req);
