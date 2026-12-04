@@ -65,7 +65,8 @@ static int image_directory(char *path,size_t size) {
  * output is prefilled white so its PGM header stays valid while receiving. */
 typedef struct {
    FILE *fp; char path[PATH_MAX]; long offset; unsigned long id;
-   unsigned rows,informative_rows,width; /* evidence, not APT/phasing lock */
+   unsigned rows,informative_rows,coherent_rows,width;
+   uint8_t previous[64]; /* continuity evidence, not APT/phasing lock */
 } chart_t;
 static void chart_open(chart_t *chart,const char *directory,unsigned width,
                        unsigned ioc,unsigned lpm,unsigned long id) {
@@ -116,6 +117,19 @@ static void chart_line(chart_t *chart,const uint8_t *pixels,unsigned width,
     * synchronization. Flat/quiet lines must not generate a "saved image". */
    if(high>=low+35 && near_white<width*9/10 &&
       near_black<width*9/10)chart->informative_rows++;
+   /* Adjacent fax rows generally retain spatial structure; independent
+    * noise commonly has a much larger inter-row difference. Track sparse
+    * samples to keep this test inexpensive. This is NOT a sync lock. */
+   unsigned difference=0;
+   for(unsigned i=0;i<64;i++) {
+      unsigned x=(unsigned)((uint64_t)i*(width-1)/63);
+      uint8_t value=pixels[x];
+      if(chart->rows>1)difference+=(unsigned)abs((int)value-
+         (int)chart->previous[i]);
+      chart->previous[i]=value;
+   }
+   if(chart->rows>1 && difference<64u*42u)
+      chart->coherent_rows++;
    if(chart->fp && fseek(chart->fp,chart->offset+(long)width*line,SEEK_SET)==0)
       if(fwrite(pixels,1,width,chart->fp)==width)fflush(chart->fp);
    /* rrclient/local.modem.c uses 256-byte SOCK_SEQPACKET reads.
@@ -139,7 +153,10 @@ static void chart_line(chart_t *chart,const uint8_t *pixels,unsigned width,
 static void chart_close(chart_t *chart) {
    if(!chart->id)return;
    /* This is candidate raster activity, NOT verified APT/phasing lock. */
-   int candidate=chart->rows>=20 && chart->informative_rows>=6;
+   /* Require sustained spatial and temporal structure before keeping
+    * an image candidate. Full verification still needs APT + phasing. */
+   int candidate=chart->rows>=80 && chart->informative_rows>=24 &&
+      chart->coherent_rows>=20;
    if(chart->fp) {
       if(!candidate || !chart->rows) {
          /* Silence/noise must not leave a phantom image on disk. */
@@ -159,9 +176,10 @@ static void chart_close(chart_t *chart) {
       chart->fp=NULL;
    }
    printf("WEFAX_END %lu %u %u %s\n",chart->id,chart->rows,
-      chart->informative_rows,candidate?"candidate":"unverified");
+      candidate?chart->informative_rows:0u,
+      candidate?"candidate":"unverified");
    chart->id=0;
-   chart->rows=chart->informative_rows=0;
+   chart->rows=chart->informative_rows=chart->coherent_rows=0;
    fflush(stdout);
 }
 int main(int argc,char **argv) {
