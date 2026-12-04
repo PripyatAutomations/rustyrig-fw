@@ -267,9 +267,13 @@ static void offered(const char *event, const char *data, rrconn_t *client, void 
    /* GTK receives an ordinary bounded UI event instead of raw CTCP data.
     * It must still ask for explicit acceptance; nothing transmits here. */
    if(*nick && strlen(nick)<=NICKLEN) {
+      rr_voice_offer_ui_t offer={0};
+      snprintf(offer.peer,sizeof(offer.peer),"%s",nick);
+      snprintf(offer.profile,sizeof(offer.profile),"%s",
+         profile?profile:"");
       event_emit_message(&(rr_event_message_t){
-         .name="client.ui.voice.offer",.sender="dcc",
-         .payload=nick,.length=strlen(nick)+1
+         .name=RR_VOICE_OFFER_UI_EVENT,.sender="dcc",
+         .payload=&offer,.length=sizeof(offer)
       });
    }
    dict_free(notice);
