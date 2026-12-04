@@ -273,6 +273,7 @@ int main(int argc, char **argv) {
    const char *data = "{\"schema\":1,\"receivers\":["
       "{\"url\":\"http://a.invalid:8073/\",\"name\":\"<b>Receiver A</b>\",\"loc\":\"North\",\"contact\":\"sysop@example.invalid\",\"ext_api\":2,\"bands\":[10000,30000000]},"
       "{\"url\":\"http://b.invalid:8073/\",\"name\":\"Receiver B\",\"loc\":\"South\",\"ext_api\":4},"
+      "{\"url\":\"http://limited.invalid/\",\"name\":\"API Limited\",\"ext_api\":1,\"users_max\":4},"
       "{\"url\":\"http://web.invalid/\",\"ext_api\":0},"
       "{\"url\":\"http://unknown.invalid/\"}," "{\"url\":\"http://offline.invalid/\",\"ext_api\":4,\"offline\":true}]}";
    char *path = g_strconcat(test_db, ".json", NULL);
@@ -374,12 +375,18 @@ int main(int argc, char **argv) {
    assert(receiver_directory_set_state("http://a.invalid:8073/", "unreachable", "Test failure"));
    drain_directory();
    assert(visible_count() == 1);
+   assert(receiver_directory_set_state("http://a.invalid:8073/", "restricted", "Operator restriction"));
+   drain_directory();
+   assert(visible_count() == 1);
    assert(receiver_directory_set_state("http://a.invalid:8073/", "unknown", "Cleared"));
    drain_directory();
    assert(visible_count() == 2);
-   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(accessible_only), FALSE);
-   assert(visible_count() == 5);
-   assert_country_matches(5);
+   /* Unchecked hides API-limited, offline, web-only and marked receivers.
+    * Checked shows all rows for inspection without changing connect policy. */
+   assert(!gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(show_unavailable)));
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(show_unavailable), TRUE);
+   assert(visible_count() == 6);
+   assert_country_matches(6);
    gtk_entry_set_text(GTK_ENTRY(search_entry), "south");
    filter_changed(NULL, NULL);
    assert(visible_count() == 1);
@@ -393,8 +400,8 @@ int main(int argc, char **argv) {
    assert_country_matches(0);
    gtk_entry_set_text(GTK_ENTRY(search_entry), "");
    filter_changed(NULL, NULL);
-   assert(visible_count() == 5);
-   assert_country_matches(5);
+   assert(visible_count() == 6);
+   assert_country_matches(6);
    // Local and cluster USB devices occupy fixed slots above continents.
    // The server's advertised name, not its localhost connection profile,
    // must be displayed while requests still route through localhost.
