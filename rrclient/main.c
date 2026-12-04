@@ -32,6 +32,7 @@
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <librustyaxe/core.h>
+#include <librustyaxe/event-bus.h>
 #include <librustyaxe/io.serial.h>
 #include <librustyui/termkey.h>
 #include <librrprotocol/rrprotocol.h>
@@ -41,6 +42,10 @@
 #include <librustyaxe/cfg.modules.h>
 #include <libfwdspmgr/fwdsp-mgr.h>
 #include <glib.h>
+#ifndef _WIN32
+#include <glib-unix.h>
+#include <signal.h>
+#endif
 extern defconfig_t defcfg[];
 #ifdef _WIN32
 #include <winsock2.h>
@@ -405,6 +410,14 @@ static void rrclient_core_dispatch_event(event_dispatch_fn_t fn, void *arg, void
 }
 
 /* Dedicated core context for GTK; TUI uses the default context. */
+#ifndef _WIN32
+static gboolean rrclient_sighup(gpointer unused) {
+   (void)unused;
+   Log(LOG_INFO,"core","SIGHUP received; requesting local rehash");
+   event_emit("core.rehash",NULL,"SIGHUP received");
+   return G_SOURCE_CONTINUE;
+}
+#endif
 static GMainContext *rr_core_context;
 GMainContext *rrclient_core_context(void) {
    return rr_core_context ? rr_core_context : g_main_context_default();
@@ -2650,6 +2663,13 @@ int main(int argc, char *argv[]) {
       logger_set_drain_context(rr_core_context);
    }
 
+#ifndef _WIN32
+   /* Deliver SIGHUP in the core event context for both GTK and TUI. */
+   GSource *sighup_source=g_unix_signal_source_new(SIGHUP);
+   g_source_set_callback(sighup_source,rrclient_sighup,NULL,NULL);
+   g_source_attach(sighup_source,rrclient_core_context());
+   g_source_unref(sighup_source);
+#endif
    if (!event_domain_register("core", rrclient_core_dispatch_event, rr_core_context ? rr_core_context : g_main_context_default())) {
       Log(LOG_WARN, "core.event", "Unable to register core event delivery domain");
    }
