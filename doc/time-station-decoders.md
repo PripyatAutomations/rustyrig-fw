@@ -45,16 +45,30 @@ correct century. The dedicated **Sync Digimode Time Offset** control
 therefore remains disabled until those prerequisites are implemented
 and verified. No signal event modifies the OS clock.
 
-## FT8 scheduling offset
+## Client-wide UTC correction and FT8 scheduling
 
 The FT8 worker separately supports a **manual**, process-local UTC
 slot offset with `RR_DIGIMODE_OFFSET_MS` or `OFFSET_MS +185` on the
 worker's stdin control channel. Bounds are ±30,000 milliseconds.
-The client Decoder toolbar provides the same correction and persists
-it under `digimode.time-offset-ms` in `client.db`. The client
-supervisor sends corrections to running and newly started local FT8
-workers; server-side shared offset and automatic radio sync remain
-unimplemented. It never changes `CLOCK_REALTIME`.
+The client Decoder toolbar's **UTC correction (ms)** applies to the
+GTK status clock (local and UTC, marked with `*` and the signed
+offset when non-zero), local GTK/TUI decoder timestamps, script
+watch/spot event `time_ms`, and local FT8 scheduling. The shared
+correction is stored as `digimode.time-offset-ms` in `client.db`,
+defaults to **0 ms** when unset, and remains between -30,000 and
++30,000 ms. Setting it changes the shared clock immediately: corrected
+UTC = system UTC + operator offset. `time_offset_ms` is attached to
+spot/watch event objects for provenance. FT8 already reports corrected
+UTC slot labels, so the UI deliberately doesn't add the correction
+a second time. The client supervisor sends the correction to running
+and newly started local FT8 workers.
+
+This does **not** change the OS clock, monotonic timers, PCM acquisition,
+remote server timestamps, or historical decode rows already displayed.
+It affects the **local client** only. Server-side shared correction,
+capture-time timestamping, and verified automatic WWV sync remain
+unimplemented. An incorrect offset will necessarily timestamp new
+decodes incorrectly; calibrate it before relying on the displayed times.
 
 ## Channel presets and tests
 
