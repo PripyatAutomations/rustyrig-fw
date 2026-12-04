@@ -26,6 +26,43 @@
 #define SPECTRUM_AXIS_HEIGHT 30
 #define SPECTRUM_HOVER_FONT 20
 
+/* Opt-in, low-overhead field diagnostics for reports of high client CPU
+ * after SDR connection. Avoid logging every RF sample or every draw. */
+static guint64 spectrum_af_received,spectrum_rf_received;
+typedef struct {
+   gint64 since_us,total_us,max_us;
+   guint64 paints;
+} spectrum_perf_t;
+static spectrum_perf_t spectrum_af_perf,spectrum_rf_perf;
+static gboolean spectrum_profile_enabled(void) {
+   static gint enabled=-1;
+   if(enabled<0)
+      enabled=g_strcmp0(g_getenv("RR_GTK_SPECTRUM_PROFILE"),"1")==0;
+   return enabled>0;
+}
+static void spectrum_profile_draw(const char *kind,
+                                  spectrum_perf_t *perf,gint64 started_us) {
+   if(!spectrum_profile_enabled())return;
+   gint64 now=g_get_monotonic_time();
+   if(!perf->since_us)perf->since_us=now;
+   gint64 duration=MAX((gint64)0,now-started_us);
+   perf->paints++;
+   perf->total_us+=duration;
+   perf->max_us=MAX(perf->max_us,duration);
+   if(now-perf->since_us<G_GINT64_CONSTANT(10000000))return;
+   guint64 incoming=kind[0]=='R'?spectrum_rf_received:spectrum_af_received;
+   g_log("RustyRig-GTK",G_LOG_LEVEL_MESSAGE,
+      "spectrum profile %s /10s: samples=%llu paints=%llu "
+      "mean-draw=%.2fms max-draw=%.2fms",
+      kind,(unsigned long long)incoming,
+      (unsigned long long)perf->paints,
+      perf->paints?(double)perf->total_us/perf->paints/1000.:0.,
+      (double)perf->max_us/1000.);
+   if(kind[0]=='R')spectrum_rf_received=0;
+   else spectrum_af_received=0;
+   *perf=(spectrum_perf_t){.since_us=now};
+}
+
 /* Cairo coordinates are GTK logical pixels. Unlike native GTK fonts,
  * Cairo text is not scaled by gtk-xft-dpi, so use the shared UI geometry
  * multiplier for axes, hover labels and their hit-test margins. */
@@ -636,6 +673,7 @@ static gboolean af_click(GtkWidget *widget, GdkEventButton *event, gpointer data
 }
 
 static gboolean draw_spectrum(GtkWidget *widget, cairo_t *cr, gpointer data) {
+   gint64 draw_started_us=g_get_monotonic_time();
    spectrum_panel_t *p = data;
    int width = gtk_widget_get_allocated_width(widget);
    int height = gtk_widget_get_allocated_height(widget);
@@ -803,6 +841,7 @@ static gboolean draw_spectrum(GtkWidget *widget, cairo_t *cr, gpointer data) {
       cairo_show_text(cr, "R");
    }
 
+   spectrum_profile_draw("AF",&spectrum_af_perf,draw_started_us);
    return FALSE;
 }
 
@@ -837,6 +876,7 @@ static void af_result_event(const rr_event_message_t *message, void *data) {
       return;
    }
    p->af_last_ready_at = g_get_monotonic_time();
+   if(spectrum_profile_enabled())spectrum_af_received++;
    unsigned max_hz = result->max_hz && result->max_hz <= RR_AF_MAX_HZ ? result->max_hz : RR_AF_MAX_HZ;
 
    if (max_hz != af_limit(p)) {
@@ -1558,6 +1598,7 @@ static void rf_row(const char *event, const void *data, size_t len, rrconn_t *co
    if (vfo != rf_selected_vfo(p) || !rr_bridge_spectrum_valid(row)) {
       return;
    }
+   if(spectrum_profile_enabled())spectrum_rf_received++;
    p->vfo_boundary[p->head] = p->last_vfo && p->last_vfo != vfo;
    p->last_vfo = vfo;
    p->rows[p->head] = *row;
@@ -1595,6 +1636,7 @@ static void rf_remote_row(const char *event, const void *data, size_t len, rrcon
    if (strcmp(packet->id, p->remote_id) || !rr_bridge_spectrum_valid(&packet->row)) {
       return;
    }
+   if(spectrum_profile_enabled())spectrum_rf_received++;
    p->vfo_boundary[p->head] = false;
    p->rows[p->head] = packet->row;
    p->head = (p->head + 1) % G_N_ELEMENTS(p->rows);
@@ -1617,6 +1659,7 @@ static void rf_local_sdr_row_message(const rr_event_message_t *message,
       message->length!=sizeof(rr_bridge_spectrum_row)) { return; }
    const rr_bridge_spectrum_row *row=message->payload;
    if(!rr_bridge_spectrum_valid(row)) { return; }
+   if(spectrum_profile_enabled())spectrum_rf_received++;
    p->vfo_boundary[p->head]=false;
    p->rows[p->head]=*row;
    p->head=(p->head+1)%G_N_ELEMENTS(p->rows);
@@ -1658,6 +1701,7 @@ static void rf_view_bounds(const rf_strip_t *p, const rr_bridge_spectrum_row *ro
 }
 
 static gboolean rf_draw(GtkWidget *widget, cairo_t *cr, gpointer data) {
+   gint64 draw_started_us=g_get_monotonic_time();
    rf_strip_t *p = data;
    int w = gtk_widget_get_allocated_width(widget);
    int h = gtk_widget_get_allocated_height(widget);
@@ -1791,6 +1835,7 @@ static gboolean rf_draw(GtkWidget *widget, cairo_t *cr, gpointer data) {
       cairo_restore(cr);
    }
 
+   spectrum_profile_draw("RF",&spectrum_rf_perf,draw_started_us);
    return FALSE;
 }
 
