@@ -91,7 +91,7 @@ def decode(pcm, mode, rate, mark=2125):
         records = [json.loads(line) for line in stdout.splitlines()]
         assert records, (mode, rate, "no decoded records")
         assert all(r["type"] == "rtty.decode" for r in records), records
-        assert all(r["reverse"] == mode.endswith("R") for r in records)
+        assert all(r["reverse"] == ("R" in mode) for r in records)
         return "".join(r["text"] for r in records)
     finally:
         if write_fd >= 0:
@@ -104,6 +104,7 @@ for args in (
     ["evil"], ["45;echo"], ["45", "bad"], ["45", "0"], ["45", "9000"],
     ["45", "2125", "8000"], ["45", "2125", "96000"], ["45-123"],
     ["45", "2125", "48000", "EXTRA"], ["75XYZ"],
+    ["45AA"], ["45AR"], ["50-425RR"],
 ):
     result = subprocess.run([WORKER, *args], capture_output=True, timeout=3)
     assert result.returncode == 2, (args, result.returncode)
@@ -124,6 +125,22 @@ for rate in (16000, 44100, 48000):
                     noise=450, offset=4)
         actual = decode(pcm, mode, rate)
         assert actual == TEXT, (rate, mode, repr(actual), repr(TEXT))
+# An optional A suffix performs initial coherent carrier acquisition.
+# The manual decoder is not expected to survive these deliberately large
+# frequency errors; it must not misrepresent arbitrary 16k data as HQ PCM.
+for rate in (16000, 44100, 48000):
+    for mode, baud, shift in (
+        ("45A", 45.45454545454545, 170),
+        ("45RA", 45.45454545454545, 170),
+        ("50-425A", 50., 425),
+        ("75-850RA", 75., 850),
+    ):
+        for offset in (-55, -30, 30, 55):
+            pcm = synth(TEXT, rate, baud, shift, reverse="R" in mode,
+                        noise=400, offset=offset)
+            actual = decode(pcm, mode, rate)
+            assert actual == TEXT, (rate, mode, offset, repr(actual))
+
 # Changing to figures and back must preserve all punctuation correctly.
 extra = "TEST 123 ? 599 DE K1ABC"
 assert decode(synth(extra, 16000, 45.45454545454545, 170),
@@ -155,4 +172,4 @@ with tempfile.TemporaryDirectory() as tmp:
         audio = file.readframes(file.getnframes())
     assert decode(audio, "45", 16000) == "CQ CQ DE RUSTYRIG TEST 599 K1ABC"
 
-print("PASS: RTTY ITA2 45.45/50/75/100 baud, 170/425/850 shifts, reverse, 16/44.1/48k FD4, noise, JSON and RX-only")
+print("PASS: RTTY ITA2 45.45/50/75/100 baud, shifts, reverse, 16/44.1/48k, 55 Hz auto-acquisition, noisy WAV and RX-only")
