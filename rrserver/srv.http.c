@@ -384,12 +384,19 @@ static bool voice_signal(rrconn_t *sender,dict *request) {
          ws_send_error(sender,"Voice recipient is not online on this server");
          return false;
       }
+      unsigned caller_pending=0;
       for(unsigned i=0;i<RR_VOICE_MAX_CALLS;i++) {
          struct voice_invite *v=&voice_invites[i];
+         if(v->id[0] && v->caller==sender)caller_pending++;
          if(v->id[0] && v->caller==sender && v->callee==callee) {
             voice_notify(sender,v->accepted?"accepted":"ringing",v->id,target);
             return true;
          }
+      }
+      /* One caller cannot exhaust the global invitation pool. */
+      if(caller_pending>=2) {
+         ws_send_error(sender,"Voice call offer limit reached");
+         return false;
       }
       struct voice_invite *slot=NULL;
       for(unsigned i=0;i<RR_VOICE_MAX_CALLS;i++)
@@ -414,12 +421,11 @@ static bool voice_signal(rrconn_t *sender,dict *request) {
       if(sender!=v->caller && sender!=v->callee)return false;
       const char *other=sender==v->caller?v->callee->user->name:
                             v->caller->user->name;
-      if(!strcmp(cmd,"accept") && sender==v->callee &&
-         !v->accepted) {
+      if(!strcmp(cmd,"accept") && sender==v->callee) {
          v->accepted=true;
          v->expires=now+300;
-         voice_notify(v->caller,"accepted",v->id,other);
-         voice_notify(v->callee,"accepted",v->id,other);
+         voice_notify(v->caller,"accepted",v->id,v->callee->user->name);
+         voice_notify(v->callee,"accepted",v->id,v->caller->user->name);
          /* Intentionally no media grant until the private call channel
           * registry exists. Signaling alone never opens a microphone. */
          return true;
