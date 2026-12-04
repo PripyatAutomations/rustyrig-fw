@@ -1778,7 +1778,7 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
                value=1615;
          }
          if(!strcmp(engine,"mfsk")) {
-            if(!patch_number(f,"value",700,5000,&value) || value!=(unsigned)value)
+            if(!patch_number(f,"value",350,5000,&value) || value!=(unsigned)value)
                value=1500;
          }
          if(!strcmp(engine,"hell")) {
@@ -2986,11 +2986,13 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
          }
       } else if (!strcmp(engine,"mfsk")) {
          const char *m=mfsk_mode?mfsk_mode:option;
+         unsigned min_center=m&&!strncmp(m,"MFSK16",6)?350u:
+                             m&&!strncmp(m,"MFSK32",6)?450u:700u;
          if(!m || (strcmp(m,"MFSK16") && strcmp(m,"MFSK16R") &&
                    strcmp(m,"MFSK32") && strcmp(m,"MFSK32R") &&
                    strcmp(m,"MFSK64") && strcmp(m,"MFSK64R")) ||
-            !value || !*value || *end || hz<700 || hz>5000) {
-            view_notice(f,"MFSK16/32/64 [R] requires audio center 700..5000 Hz.");return;
+            !value || !*value || *end || hz<min_center || hz>5000) {
+            view_notice(f,"MFSK16 >=350 Hz, 32 >=450 Hz, 64 >=700 Hz; max 5000 Hz.");return;
          }
       } else if (!strcmp(engine,"domino")) {
          const char *m=domino_mode?domino_mode:option;
