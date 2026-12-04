@@ -1,10 +1,13 @@
 # Patchbay pages and inter-page trunks
 
-Status: host-neutral page metadata and same-page physical wire predicate are
-implemented in `librustyaxe/patchbay.pages.[ch]`, with unit tests. Client and
-server graph storage, routing enforcement, GTK/TUI page selectors, and paired
-trunk-port realization are **still outstanding**. Pages must not be claimed as
-operational until those pieces are integrated.
+Status: stable page metadata, the shared logic graph's persisted page IDs,
+same-page cable validation (including import), GTK logic-page selection,
+editing and Move to Page are implemented. The generic RustyScript C
+patchbay also enforces page-local cables and allows physically separated,
+paired trunk ends, with actual interpage delivery covered by native tests.
+**Outstanding:** full client/server PCM routing graphs still need page
+integration, page-aware physical trunk rendering and editing, and server/TUI
+page controls. Do not claim all Routing tabs are paged yet.
 
 ## Data model
 
