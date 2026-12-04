@@ -131,6 +131,45 @@ def dtmf(path):
         segment(200)
 
 
+def rtty(path):
+    """Generate a clean 45.45-baud ITA2 RTTY CQ as 16 kHz PCM16 WAV."""
+    letters = {
+        "E": 1, "A": 3, "S": 5, "I": 6, "U": 7, "D": 9,
+        "R": 10, "J": 11, "N": 12, "F": 13, "C": 14, "K": 15,
+        "T": 16, "Z": 17, "L": 18, "W": 19, "H": 20, "Y": 21,
+        "P": 22, "Q": 23, "O": 24, "B": 25, "G": 26, "M": 28,
+        "X": 29, "V": 30, " ": 4,
+    }
+    figures = {
+        "3": 1, "-": 3, " ": 4, "'": 5, "8": 6, "7": 7,
+        "$": 9, "4": 10, ",": 12, "!": 13, ":": 14, "(": 15,
+        "5": 16, '"': 17, ")": 18, "2": 19, "#": 20,
+        "6": 21, "0": 22, "1": 23, "9": 24, "?": 25,
+        "&": 26, ".": 28, "/": 29, ";": 30,
+    }
+    message = "CQ CQ DE RUSTYRIG TEST 599 K1ABC"
+    state = "letters"
+    codes = [31]
+    for ch in message:
+        dest = ("letters" if ch in letters and
+                (state == "letters" or ch not in figures) else "figures")
+        if dest != state:
+            codes.append(31 if dest == "letters" else 27)
+            state = dest
+        codes.append((letters if state == "letters" else figures)[ch])
+    writer = ToneWriter(path)
+    bit_samples = RATE * 22 / 1000  # 45.454545... baud
+    writer.emit_samples(round(bit_samples * 25), 2125)  # MARK lead-in
+    for code in codes:
+        writer.emit_samples(round(bit_samples), 2295)  # SPACE start
+        for bit in range(5):
+            writer.emit_samples(round(bit_samples),
+                                2125 if (code >> bit) & 1 else 2295)
+        writer.emit_samples(round(bit_samples * 1.5), 2125)
+    writer.emit_samples(round(bit_samples * 45), 2125)
+    writer.close()
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit("usage: generate-modem-testdata.py OUTPUT_DIRECTORY")
@@ -139,6 +178,7 @@ def main():
     wefax(output / "wefax-ioc576-120lpm-bars.wav")
     sstv(output / "sstv-martin-m1-bars.wav")
     dtmf(output / "multimon-dtmf-123hash.wav")
+    rtty(output / "rtty-45-baudot-cq.wav")
     for item in sorted(output.glob("*.wav")):
         with wave.open(str(item), "rb") as f:
             assert f.getframerate() == RATE and f.getnchannels() == 1
