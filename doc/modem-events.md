@@ -30,7 +30,7 @@ An event message includes:
 - `modem.cmd = "event"`
 - `modem.port`: worker export identity on this server
 - `modem.rig`: associated rig alias
-- `modem.engine`: `wefax`, `sstv`, `hell`, `ft8`, `psk`, `olivia`, `aprs`, `multimon`, `rtty`, `mfsk`, or `unknown`
+- `modem.engine`: `wefax`, `sstv`, `hell`, `ft8`, `psk`, `olivia`, `aprs`, `multimon`, `rtty`, `mfsk`, `navtex`, `contestia`, or `unknown`
 - `modem.seq`: monotonic per-worker event sequence (uint32)
 - `modem.line`: one complete worker output record, without CR/LF
 
@@ -77,6 +77,20 @@ tracks modest clock and frequency drift; this is verified by synthetic
 audio and burst reacquisition tests at 16/44.1/48 kHz. It is **not**
 yet validated on live RF or on fldigi-captured external signals,
 and cannot acquire arbitrary message text without a preamble.
+
+NAVTEX `navtex.decode` records contain `mode=SITOR-B`,
+`station` (station ID), `subject` (message class), two-digit
+`serial`, `complete` (end marker observed), `repaired` (count of
+repeated-code FEC repairs), and recovered bulletin `text`. They are
+sent to the Terminal and `modem.decode` scripts but never used to
+fabricate amateur callsign/geographic spots. The initial worker's
+phasing search requires ALPHA/REP preambles and aligned bit timing.
+
+Contestia `contestia.decode` records include actual six-bit
+Contestia-decoded `text`, selected `mode` (such as `8/250`),
+`tones`, `bandwidth_hz`, `snr`, and `frequency_offset_hz`.
+Both new engines are RX-only and have no FD5/PTT permission. Contestia
+uses the isolated GPL-3+ Jalocha DSP module.
 
 multimon-ng output uses bounded JSON records (`multimon.decode`) with a
 `mode` field naming the demodulator and a sanitized `text` field. The
