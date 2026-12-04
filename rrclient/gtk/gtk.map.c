@@ -5,6 +5,9 @@
 #include <gio/gio.h>
 #include <rrclient/map.store.h>
 #include <rrclient/receiver.directory.h>
+#include <rrclient/receiver.sources.h>
+#include <rrclient/receiver.connect.h>
+#include <rrclient/local.bridge.h>
 #include <rrclient/local.modem.h>
 #include <rrclient/modem.callsign.h>
 #include <rrclient/database.h>
@@ -33,7 +36,7 @@ typedef struct {
    gboolean sdr_receivers;
    rr_receiver_directory_snapshot_row_t *receivers;
    size_t receiver_count;
-   rr_event_token_t receiver_token;
+   rr_event_token_t receiver_token,receiver_sources_token;
    guint receiver_refresh;
    guint aging_tick,locator_tick,retention_tick;
    rr_event_token_t locator_token;
@@ -648,11 +651,15 @@ static void map_receiver_tower(cairo_t *cr,double x,double y) {
    cairo_fill(cr);
    cairo_restore(cr);
 }
+static gboolean map_receiver_visible(const rr_receiver_directory_snapshot_row_t *r) {
+   return r && !r->deleted && r->grid[0] && r->url[0] &&
+      rr_sdr_source_visible(r->driver,r->manual,rr_sdr_sources_load());
+}
 static void map_draw_receivers(MapView *v,cairo_t *cr,int w,int h) {
    if(!v->sdr_receivers)return;
    for(size_t i=0;i<v->receiver_count;i++) {
       const rr_receiver_directory_snapshot_row_t *r=&v->receivers[i];
-      if(r->deleted || !r->grid[0] || !r->url[0])continue;
+      if(!map_receiver_visible(r))continue;
       rr_map_bounds_t bounds;
       if(!rr_map_grid_bounds(r->grid,&bounds))continue;
       double x,y;
@@ -661,6 +668,10 @@ static void map_draw_receivers(MapView *v,cairo_t *cr,int w,int h) {
          y<-12 || y>h+8)continue;
       map_receiver_tower(cr,x,y);
    }
+}
+static void map_receiver_sources_changed(const rr_event_message_t *msg,void *unused) {
+   (void)msg;(void)unused;
+   if(map_view.canvas)gtk_widget_queue_draw(map_view.canvas);
 }
 static void map_receiver_toggled(GtkToggleButton *toggle,gpointer unused) {
    (void)unused;
@@ -1549,6 +1560,8 @@ void rr_gtk_map_init(void) {
    v->token=event_on_message_domain_token(RR_LOCAL_MODEM_DECODE,decoded,NULL,"gtk");
    v->receiver_token=event_on_message_domain_token("client.ui.receiver.snapshot",
       map_receiver_snapshot,NULL,"gtk");
+   v->receiver_sources_token=event_on_message_domain_token(
+      "client.receiver.sources.changed",map_receiver_sources_changed,NULL,"gtk");
    v->receiver_refresh=g_timeout_add_seconds(120,map_receiver_refresh,NULL);
    map_receiver_request();
    v->locator_token=event_on_binary_domain_token(RRCLIENT_LOCATOR_SNAPSHOT_EVENT,
@@ -1844,6 +1857,7 @@ void rr_gtk_map_shutdown(void) {
    if(v->locator_tick)g_source_remove(v->locator_tick);
    if(v->locator_token)event_off_token(v->locator_token);
    if(v->receiver_token)event_off_token(v->receiver_token);
+   if(v->receiver_sources_token)event_off_token(v->receiver_sources_token);
    if(v->receiver_refresh)g_source_remove(v->receiver_refresh);
    g_free(v->receivers);
    if(v->page)gtk_widget_destroy(v->page);
