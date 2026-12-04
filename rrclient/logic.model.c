@@ -223,7 +223,22 @@ gboolean rr_logic_timer_configure(const char *id,unsigned mode,
       ((mode<3) && (milliseconds<100u || milliseconds>1209600000u))) {
       return FALSE;
    }
+   gboolean was_solar=b->timer_mode>=4 && b->timer_mode<=6;
+   gboolean now_solar=mode>=4 && mode<=6;
    rr_logic_timer_stop(id);
+   if(was_solar && !now_solar) {
+      /* Remove cables before removing their dynamic source pins. */
+      for(unsigned i=0;i<rr_logic_wire_count;) {
+         char parent[RR_CONTROL_NAME_LEN];
+         logic_pin_parent(rr_logic_wires[i].from,parent);
+         if(!strcmp(parent,id) && strcmp(rr_logic_wires[i].from,id))
+            rr_logic_disconnect_index(i);
+         else i++;
+      }
+      logic_solar_sources(id,false);
+   } else if(!was_solar && now_solar) {
+      logic_solar_sources(id,true);
+   }
    b->timer_mode=mode;
    b->timer_ms=milliseconds;
    b->timer_seconds_of_day=seconds_of_day;
@@ -809,7 +824,9 @@ gboolean rr_logic_page_move(const char *node,uint32_t page) {
    if(previous==page)return TRUE;
    if(!rr_pages_move(logic_pages,node,page))return FALSE;
    for(unsigned i=0;i<rr_logic_wire_count;i++) {
-      if(!rr_pages_wire_allowed(logic_pages,rr_logic_wires[i].from,rr_logic_wires[i].to)) {
+      char parent[RR_CONTROL_NAME_LEN];
+      logic_pin_parent(rr_logic_wires[i].from,parent);
+      if(!rr_pages_wire_allowed(logic_pages,parent,rr_logic_wires[i].to)) {
          rr_pages_move(logic_pages,node,previous);
          return FALSE;
       }
@@ -826,7 +843,9 @@ gboolean rr_logic_page_remove(uint32_t id) {
       rr_pages_free(candidate);return FALSE;
    }
    for(unsigned i=0;i<rr_logic_wire_count;i++) {
-      if(!rr_pages_wire_allowed(candidate,rr_logic_wires[i].from,rr_logic_wires[i].to)) {
+      char parent[RR_CONTROL_NAME_LEN];
+      logic_pin_parent(rr_logic_wires[i].from,parent);
+      if(!rr_pages_wire_allowed(candidate,parent,rr_logic_wires[i].to)) {
          rr_pages_free(candidate);return FALSE;
       }
    }
