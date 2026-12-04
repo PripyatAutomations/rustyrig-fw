@@ -73,7 +73,6 @@ GStreamer-based audio codec and pipeline service.
 
 %install
 install -Dpm0755 modems/rrmodem-psk %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-psk
-install -Dpm0755 modems/rrmodem-olivia %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-olivia
 install -Dpm0755 modems/ft8/rrmodem-ft8 %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-ft8
 install -Dpm0755 modems/rrmodem-wefax %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-wefax
 install -Dpm0755 modems/rrmodem-aprs %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-aprs
@@ -82,8 +81,6 @@ install -Dpm0755 modems/rrmodem-rtty %{buildroot}%{_prefix}/libexec/rustyrig/mod
 install -Dpm0755 modems/rrmodem-hell %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-hell
 install -Dpm0755 modems/rrmodem-mfsk %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-mfsk
 install -Dpm0755 modems/rrmodem-navtex %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-navtex
-install -Dpm0755 modems/rrmodem-contestia %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-contestia
-install -Dpm0755 modems/rrmodem-domino %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-domino
 install -Dpm0755 modems/rrmodem-thor %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-thor
 install -Dpm0755 modems/rrmodem-cw %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-cw
 install -Dpm0755 bin/rrbridge %{buildroot}%{_bindir}/rrbridge
@@ -137,7 +134,6 @@ getent passwd rustyrig-modems >/dev/null || useradd -r -g rustyrig-modems -d /va
 %files -n rustyrig-modems
 %{_prefix}/libexec/rustyrig/modems/rrmodem-multimon
 %{_prefix}/libexec/rustyrig/modems/rrmodem-psk
-%{_prefix}/libexec/rustyrig/modems/rrmodem-olivia
 %{_prefix}/libexec/rustyrig/modems/rrmodem-ft8
 %{_prefix}/libexec/rustyrig/modems/rrmodem-wefax
 %{_prefix}/libexec/rustyrig/modems/rrmodem-aprs
@@ -145,8 +141,6 @@ getent passwd rustyrig-modems >/dev/null || useradd -r -g rustyrig-modems -d /va
 %{_prefix}/libexec/rustyrig/modems/rrmodem-hell
 %{_prefix}/libexec/rustyrig/modems/rrmodem-mfsk
 %{_prefix}/libexec/rustyrig/modems/rrmodem-navtex
-%{_prefix}/libexec/rustyrig/modems/rrmodem-contestia
-%{_prefix}/libexec/rustyrig/modems/rrmodem-domino
 %{_prefix}/libexec/rustyrig/modems/rrmodem-thor
 %{_prefix}/libexec/rustyrig/modems/rrmodem-cw
 
