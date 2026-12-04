@@ -564,7 +564,7 @@ static void decode_wefax_begin(decode_tab_t *tab,const char *payload) {
                                 MIN(width,640u),MIN(height,512u));
    if(!pix)return;
    gdk_pixbuf_fill(pix,0xffffffff);
-   gchar *label=g_strdup_printf("WEFAX IOC %u / %u LPM — live",ioc,lpm);
+   gchar *label=g_strdup_printf("WEFAX IOC %u / %u LPM — unverified raster (no APT lock)",ioc,lpm);
    tab->wefax_image=decode_picture_pixbuf(tab,pix,label);
    g_free(label);
    if(!tab->wefax_image){g_object_unref(pix);return;}
@@ -906,6 +906,7 @@ static void decode_received(const rr_event_message_t *message, void *unused) {
    }
    if (!g_ascii_strcasecmp(d->engine,"hell")) {
       if(g_str_has_prefix(d->line,"HELL_BEGIN ")) {
+         decoder_image_origin_capture(&tab->hell_origin,d,"FeldHell");
          decode_hell_begin(tab,d->line+11);
          return;
       }
@@ -914,6 +915,8 @@ static void decode_received(const rr_event_message_t *message, void *unused) {
          return;
       }
       if(g_str_has_prefix(d->line,"HELL_END ")) {
+         if(tab->hell_pix && tab->hell_columns>=80)
+            decoder_archive_image("FeldHell",tab->hell_pix,&tab->hell_origin);
          tab->hell_image=NULL;
          g_clear_object(&tab->hell_pix);
          return;
@@ -922,6 +925,7 @@ static void decode_received(const rr_event_message_t *message, void *unused) {
    }
    if (!g_ascii_strcasecmp(d->engine,"wefax")) {
       if(g_str_has_prefix(d->line,"WEFAX_BEGIN ")) {
+         decoder_image_origin_capture(&tab->wefax_origin,d,"WEFAX");
          decode_wefax_begin(tab,d->line+12);
          return;
       }
@@ -930,8 +934,31 @@ static void decode_received(const rr_event_message_t *message, void *unused) {
          return;
       }
       if(g_str_has_prefix(d->line,"WEFAX_END ")) {
+         unsigned long id=0;
+         unsigned rows=0,informative=0;
+         char confidence[16]={0};
+         int parsed=sscanf(d->line+10,"%lu %u %u %15s",
+            &id,&rows,&informative,confidence);
+         /* The worker's "candidate" means raster activity only, NOT
+          * confirmed APT synchronization. Never archive unverified noise. */
+         if(parsed==4 && id==tab->wefax_id &&
+            !strcmp(confidence,"candidate") &&
+            rows>=20 && informative>=6 && tab->wefax_full &&
+            tab->wefax_rows>=20) {
+            unsigned height=MIN(rows,tab->wefax_rows);
+            GdkPixbuf *crop=gdk_pixbuf_new_subpixbuf(tab->wefax_full,0,0,
+               (int)tab->wefax_width,(int)MIN(height,tab->wefax_height));
+            if(crop) {
+               decoder_archive_image("WEFAX",crop,&tab->wefax_origin);
+               g_object_unref(crop);
+            }
+         } else {
+            g_message("WEFAX raster not archived: APT not confirmed; %u lines, %u varied lines",
+               rows,informative);
+         }
          tab->wefax_image=NULL;
          g_clear_object(&tab->wefax_pix);
+         g_clear_object(&tab->wefax_full);
          return;
       }
    }
@@ -984,6 +1011,7 @@ static void decode_received(const rr_event_message_t *message, void *unused) {
          return;
       }
       if(g_str_has_prefix(d->line,"SSTV_BEGIN ")) {
+         decoder_image_origin_capture(&tab->sstv_origin,d,"SSTV");
          decode_sstv_begin(tab,d->line+11);
          return;
       }
@@ -992,8 +1020,14 @@ static void decode_received(const rr_event_message_t *message, void *unused) {
          return;
       }
       if(g_str_has_prefix(d->line,"SSTV_END ")) {
+         /* VIS and substantial decoded line coverage are required. Partial
+          * stalled frames are kept in visual scrollback, not Downloads. */
+         if(!tab->sstv_failed && tab->sstv_full &&
+            tab->sstv_height && tab->sstv_rows*10>=tab->sstv_height*9)
+            decoder_archive_image("SSTV",tab->sstv_full,&tab->sstv_origin);
          tab->sstv_image=NULL;
          g_clear_object(&tab->sstv_pix);
+         g_clear_object(&tab->sstv_full);
          if(tab->sstv_status && !tab->sstv_failed)
             gtk_label_set_text(GTK_LABEL(tab->sstv_status),
                "SSTV image complete. Listening for the next VIS header.");
