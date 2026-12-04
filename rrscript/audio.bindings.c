@@ -107,6 +107,7 @@ static gboolean audio_tick(gpointer user) {
       pcm.rate=port->desc.rate;
       pcm.frames=pcm.rate/50;
       int32_t mix[RR_SCRIPT_AUDIO_MAX_FRAMES]={0};
+      guint completed[SCRIPT_AUDIO_VOICES],ncompleted=0;
       for(gint j=(gint)port->voices->len-1;j>=0;j--) {
          voice_t *voice=g_ptr_array_index(port->voices,j);
          size_t left=voice->frames-voice->offset;
@@ -114,9 +115,8 @@ static gboolean audio_tick(gpointer user) {
          for(size_t k=0;k<count;k++)mix[k]+=voice->samples[voice->offset+k];
          voice->offset+=count;
          if(voice->offset>=voice->frames) {
-            guint id=voice->id;
+            completed[ncompleted++]=voice->id;
             g_ptr_array_remove_index(port->voices,j);
-            finish(port,id,false);
          }
       }
       for(unsigned k=0;k<pcm.frames;k++)
@@ -124,6 +124,9 @@ static gboolean audio_tick(gpointer user) {
       rr_event_message_t event={.name=RR_SCRIPT_AUDIO_PCM_EVENT,
          .payload=&pcm,.length=sizeof(pcm)};
       event_emit_message(&event);
+      /* Completion happens only after the final chunk has been submitted
+       * to the core PCM queue. Physical mixer drain remains asynchronous. */
+      for(guint j=0;j<ncompleted;j++)finish(port,completed[j],false);
    }
    return G_SOURCE_CONTINUE;
 }
