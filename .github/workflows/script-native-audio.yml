@@ -126,7 +126,7 @@ jobs:
       - name: Verify stereo listener autoload script syntax and core utility state
         run: |
           test -f doc/examples/scripts/listener-routing.rrs
-          grep -F 'routing.utility.create("listener"' doc/examples/scripts/listener-routing.rrs
+          grep -F 'routing.utility.listener()' doc/examples/scripts/listener-routing.rrs
           grep -F 'listener-routing.rrs' mk/install.mk
           grep -F 'listener-routing.rrs' debian/rules
 
