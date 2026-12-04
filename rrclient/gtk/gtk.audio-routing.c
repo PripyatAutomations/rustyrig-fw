@@ -891,7 +891,8 @@ static void routing_rackbay_apply(gboolean enabled,gboolean persist) {
       graph_positions=enabled?graph_rack_positions:graph_patch_positions;
    }
    routing_rackbay_dirty=TRUE;
-   rr_gtk_graph_set_rackbay_style(enabled);
+   /* Rack styling is applied only for this canvas draw, not globally to
+    * server routing or any other shared graph renderer. */
    if(persist)
       rrclient_database_setting_set("audio.graph.rackbay-view",
          enabled?"1":"0");
@@ -3468,7 +3469,9 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          }
       }
    }
+   rr_gtk_graph_set_rackbay_style(routing_rackbay_view);
    rr_gtk_graph_draw(cr, nodes, g->node_count, edges, edge_count);
+   rr_gtk_graph_set_rackbay_style(FALSE);
 
    /* Five-state speech-likelihood readout. This is a *heuristic* score,
     * not speech recognition and not a calibrated probability. Read only
