@@ -78,6 +78,7 @@ static char mic_tx_target[64] = "auto";
 static char mic_tx_channels = 'S';
 static bool primary_capture_running;
 static bool primary_modem_hq_running;
+static unsigned primary_modem_hq_rate_hz;
 static bool voice_capture_active;
 /* The HQ output mixer keeps the same clock while fwdsp hardware changes. */
 static uint32_t active_hq_output_rate;
@@ -1933,6 +1934,11 @@ static void audio_extra_stop(void) {
          g_hash_table_unref(ep->sources);
          ep->sources=NULL;
       }
+      if(ep->modem_hq_started) {
+         char name[64];g_snprintf(name,sizeof(name),"%s.hq",ep->id);
+         fwdsp_processor_stop(name);
+         ep->modem_hq_started=false;
+      }
       fwdsp_processor_stop(ep->id);
       g_free(ep->pipeline);
       ep->pipeline=NULL;
@@ -1995,6 +2001,88 @@ static void audio_primary_capture_reconcile(void) {
       }
    }
 }
+/* These callbacks receive the actual native 44.1/48k mono capture
+ * pipeline, before the 16k voice processing boundary. No TX/PTT side. */
+static void audio_primary_modem_hq_pcm(const char *name,const void *pcm,
+                                      size_t bytes,void *unused) {
+   (void)name;(void)unused;
+   if(pcm && bytes && !(bytes&1))
+      rr_local_modem_feed_rate("src.client.dsp0.hq",pcm,
+         bytes/sizeof(int16_t),primary_modem_hq_rate_hz);
+}
+static void audio_extra_modem_hq_pcm(const char *name,const void *pcm,
+                                    size_t bytes,void *userdata) {
+   (void)name;
+   rr_client_extra_audio_t *ep=userdata;
+   if(!ep || !pcm || !bytes || (bytes&1))return;
+   char id[64];g_snprintf(id,sizeof(id),"%s.hq",ep->id);
+   rr_local_modem_feed_rate(id,pcm,bytes/sizeof(int16_t),
+      ep->modem_hq_rate_hz);
+}
+static void audio_modem_hq_capture_reconcile(void) {
+   if(!audio_enabled)return;
+   unsigned rate=audio_hq_capture_rate();
+   bool need_primary=audio_primary_capture_selected() &&
+      rr_local_modem_source_wants("src.client.dsp0.hq");
+   if(primary_modem_hq_running &&
+      (!need_primary || primary_modem_hq_rate_hz!=rate)) {
+      fwdsp_processor_stop("src.client.dsp0.hq");
+      primary_modem_hq_running=false;
+   }
+   if(need_primary && !primary_modem_hq_running) {
+      char *recipe=audio_modem_hq_capture_recipe(cfg_get("audio.capture-device"));
+      if(recipe) {
+         primary_modem_hq_rate_hz=rate;
+         primary_modem_hq_running=fwdsp_audio_capture_start_rate(
+            "src.client.dsp0.hq",recipe,rate,
+            audio_primary_modem_hq_pcm,NULL);
+         if(!primary_modem_hq_running)
+            Log(LOG_WARN,"audio.modem","Cannot open native-rate RX capture for primary soundcard");
+      }
+      g_free(recipe);
+   }
+   for(unsigned i=0;i<extra_audio_count;i++) {
+      rr_client_extra_audio_t *ep=&extra_audio[i];
+      if(!ep->capture)continue;
+      char name[64];g_snprintf(name,sizeof(name),"%s.hq",ep->id);
+      bool wanted=rr_local_modem_source_wants(name);
+      if(ep->modem_hq_started &&
+         (!wanted || ep->modem_hq_rate_hz!=rate)) {
+         fwdsp_processor_stop(name);
+         ep->modem_hq_started=false;
+      }
+      if(wanted && !ep->modem_hq_started) {
+         char *recipe=audio_modem_hq_capture_recipe(ep->device);
+         if(recipe) {
+            ep->modem_hq_rate_hz=rate;
+            ep->modem_hq_started=fwdsp_audio_capture_start_rate(
+               name,recipe,rate,audio_extra_modem_hq_pcm,ep);
+            if(!ep->modem_hq_started)
+               Log(LOG_WARN,"audio.modem",
+                  "Cannot open native-rate RX capture for %.64s",ep->device);
+         }
+         g_free(recipe);
+      }
+   }
+}
+/* Reconcile capture demand after every explicit modem RX patch change.
+ * Unpatched soundcards do not activate an extra high-rate pipeline. */
+static void audio_modem_capture_changed(const rr_event_message_t *message,
+                                         void *unused) {
+   (void)message;(void)unused;
+   if(!audio_enabled)return;
+   audio_primary_capture_reconcile();
+   for(unsigned i=0;i<extra_audio_count;i++) {
+      rr_client_extra_audio_t *ep=&extra_audio[i];
+      if(!ep->capture)continue;
+      bool wanted=g_atomic_int_get(&ep->route_mask)!=0 ||
+         rr_local_modem_source_wants(ep->id);
+      if(wanted)audio_extra_activate(ep);
+      else audio_extra_deactivate(ep);
+   }
+   audio_modem_hq_capture_reconcile();
+}
+
 static void audio_voice_demand(const char *event,const char *value,
                                rrconn_t *conn,void *unused) {
    (void)event;(void)conn;(void)unused;
@@ -4978,6 +5066,10 @@ static void audio_devices_apply_core(const rr_event_message_t *message,void *unu
          }
       }
       audio_extra_stop();
+      if(primary_modem_hq_running) {
+         fwdsp_processor_stop("src.client.dsp0.hq");
+         primary_modem_hq_running=false;
+      }
       if (primary_capture_running) {
          fwdsp_processor_stop("src.client.dsp0");
          primary_capture_running=false;
@@ -5595,6 +5687,8 @@ bool audio_init(void) {
    event_on_message_domain_token(RRCLIENT_AUDIO_CONTROL_REQUEST, audio_control_request, NULL, "core");
    event_on_message_domain_token(RRCLIENT_AUDIO_SNAPSHOT_REQUEST, audio_snapshot_request, NULL, "core");
    event_on_message_domain_token(RRCLIENT_AUDIO_DEVICES_APPLY, audio_devices_apply_core, NULL, "core");
+   event_on_message_domain_token("client.audio.route.changed",
+      audio_modem_capture_changed,NULL,"core");
    event_on_message_domain_token(RRCLIENT_AF_SPECTRUM_REQUEST, audio_af_spectrum_request, NULL, "core");
    rr_local_modem_init();
    if(!osc_pump_source) {
@@ -5673,6 +5767,10 @@ bool audio_init(void) {
       rx_sink_set_fd(-1);
       g_mutex_clear(&rx_sink_lock);
       audio_extra_stop();
+      if(primary_modem_hq_running) {
+         fwdsp_processor_stop("src.client.dsp0.hq");
+         primary_modem_hq_running=false;
+      }
       fwdsp_processor_stop("src.client.dsp0");
       primary_capture_running=false;
       fwdsp_processor_stop("sink.client.dsp0");
@@ -6050,6 +6148,10 @@ void ws_audio_shutdown(void) {
    audio_stop_codec(false);
    audio_stop_codec(true);
    audio_extra_stop();
+   if(primary_modem_hq_running) {
+      fwdsp_processor_stop("src.client.dsp0.hq");
+      primary_modem_hq_running=false;
+   }
    fwdsp_processor_stop("src.client.dsp0");
    primary_capture_running=false;
    fwdsp_processor_stop("sink.client.dsp0");
