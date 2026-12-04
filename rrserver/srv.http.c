@@ -336,8 +336,7 @@ struct voice_invite {
 static struct voice_invite voice_invites[RR_VOICE_MAX_CALLS];
 static void voice_notify(rrconn_t *receiver,const char *cmd,const char *id,
                          const char *other) {
-   if(!receiver || !receiver->authenticated || !receiver->native_transport ||
-      rr_transport_state(receiver->native_transport)!=RR_TRANSPORT_OPEN)return;
+   if(!receiver || !receiver->authenticated || !receiver->is_ws)return;
    dict *reply=dict_new();
    if(!reply)return;
    dict_add(reply,"msg.type","voice");
@@ -477,9 +476,7 @@ static bool voice_media_frame(rrconn_t *sender,const struct rr_binframe *f) {
    unsigned side=(unsigned)(f->hdr.stream-192)%2u;
    rrconn_t *source=side?v->callee:v->caller;
    rrconn_t *recipient=side?v->caller:v->callee;
-   if(sender!=source || !recipient->native_transport ||
-      rr_transport_state(recipient->native_transport)!=RR_TRANSPORT_OPEN)
-      return false;
+   if(sender!=source || !recipient->is_ws)return false;
    uint64_t at=mono_us();
    if(!v->window_started[side] || at-v->window_started[side]>=1000000u) {
       v->window_started[side]=at;
@@ -493,10 +490,20 @@ static bool voice_media_frame(rrconn_t *sender,const struct rr_binframe *f) {
       f->hdr.stream,f->hdr.seq,at,f->data,f->len);
    if(n<0 || !packet)return false;
    bool sent=false;
-   size_t queued=rr_transport_queued_bytes(recipient->native_transport);
-   if((size_t)n<=8192u && queued<=8192u-(size_t)n)
-      sent=rr_transport_send_binary_message(recipient->native_transport,
-         packet,(size_t)n)==RR_TRANSPORT_OK;
+   if(recipient->native_transport &&
+      rr_transport_state(recipient->native_transport)==RR_TRANSPORT_OPEN) {
+      size_t queued=rr_transport_queued_bytes(recipient->native_transport);
+      if((size_t)n<=8192u && queued<=8192u-(size_t)n)
+         sent=rr_transport_send_binary_message(recipient->native_transport,
+            packet,(size_t)n)==RR_TRANSPORT_OK;
+   }
+#ifdef USE_MONGOOSE
+   else if(recipient->conn) {
+      struct mg_str frame={(char *)packet,(size_t)n};
+      /* The shared send helper enforces the realtime 8 KB queue bound. */
+      sent=ws_send_to_cptr(NULL,recipient,&frame,WEBSOCKET_OP_BINARY);
+   }
+#endif
    free(packet);
    if(sent)v->expires=now+300;
    return sent;
