@@ -14,6 +14,10 @@ typedef struct rrscript_host rrscript_host_t;
  * unavailable polar events or invalid coordinates, never a guessed time. */
 bool rrscript_timer_solar_utc(int64_t day_utc,double latitude,double longitude,
                               bool sunrise,int64_t *event_unix);
+/* Solar elevation crossing. -6 is civil twilight; -3 approximately tracks
+ * the midpoint of the RF greyline twilight band, not an HF propagation model. */
+bool rrscript_timer_solar_altitude_utc(int64_t day_utc,double latitude,
+   double longitude,bool sunrise,double altitude_degrees,int64_t *event_unix);
 guint rrscript_timer_schedule(guint milliseconds,bool repeat,
                               GSourceFunc fire,gpointer user,
                               GDestroyNotify destroy);
