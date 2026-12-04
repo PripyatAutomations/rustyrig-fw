@@ -41,6 +41,10 @@ void rr_floating_panel_set_never_scroll(RRFloatPanel *panel);
 void rr_floating_panel_set_dimensions(RRFloatPanel *panel, gint width, gint height);
 /* Apply an initial size without clobbering the user's persisted resize. */
 void rr_floating_panel_set_default_dimensions(RRFloatPanel *panel, gint width, gint height);
+/* Optional per-panel menu Maximize/Restore. Maximized geometry is temporary. */
+void rr_floating_panel_enable_maximize(RRFloatPanel *panel,gboolean enabled);
+void rr_floating_panel_toggle_maximize(RRFloatPanel *panel);
+gboolean rr_floating_panel_is_maximized(const RRFloatPanel *panel);
 /* Constrain restored floating size to a viewport percentage so saved geometry
  * from a different resolution cannot cover the entire workspace. */
 void rr_floating_panel_cap_restored_size(RRFloatPanel *panel, guint percent);
