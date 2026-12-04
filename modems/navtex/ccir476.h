@@ -17,7 +17,7 @@
 #define RR_NAVTEX_ALPHA 0x0fu
 #define RR_NAVTEX_REP 0x66u
 #define RR_NAVTEX_BETA 0x33u
-#define RR_NAVTEX_FIGS 0x37u
+#define RR_NAVTEX_FIGS 0x36u
 #define RR_NAVTEX_LTRS 0x5au
 #define RR_NAVTEX_SPACE 0x5cu
 #define RR_NAVTEX_DIVERSITY_SLOTS 5u
