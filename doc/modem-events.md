@@ -30,7 +30,7 @@ An event message includes:
 - `modem.cmd = "event"`
 - `modem.port`: worker export identity on this server
 - `modem.rig`: associated rig alias
-- `modem.engine`: `wefax`, `sstv`, `ft8`, `psk`, `olivia`, `aprs`, `multimon`, or `unknown`
+- `modem.engine`: `wefax`, `sstv`, `ft8`, `psk`, `olivia`, `aprs`, `multimon`, `rtty`, or `unknown`
 - `modem.seq`: monotonic per-worker event sequence (uint32)
 - `modem.line`: one complete worker output record, without CR/LF
 
@@ -48,7 +48,12 @@ GTK image row/scrollback component. SSTV emits up to 32 RGB pixels in each
 bounded packet (192 hex digits), with no need for a shared filesystem.
 Both formats reset the current incomplete image on sequence gaps. A sequence
 gap aborts the current chart; subsequent `WEFAX_LINE` fragments are
-ignored until a new `WEFAX_BEGIN`. multimon-ng output uses bounded JSON records (`multimon.decode`) with a
+ignored until a new `WEFAX_BEGIN`. RTTY output uses bounded JSON records (`rtty.decode`) with ITA2 text,
+`mode`, `baud`, `mark_hz`, `shift_hz`, and `reverse`; only RX audio is
+accepted, and RTTY has no PTT or TX audio pins. The client publishes these
+records through its normal `modem.decode` event and local/remote Terminal.
+
+multimon-ng output uses bounded JSON records (`multimon.decode`) with a
 `mode` field naming the demodulator and a sanitized `text` field. The
 client's `modem.decode` event includes this mode without granting TX.
 Other decoder text is retained across
