@@ -15,7 +15,7 @@ extern bool rrserver_serial_poll(void);
 extern void rrserver_serial_client_exports(const struct rrconn *client, char *out, size_t size);
 extern bool rrserver_serial_rx_demand(const struct rr_server_rig *radio);
 extern void rrserver_serial_rx_pcm(struct rr_server_rig *radio, const void *samples, size_t len);
-/* Native HQ PCM path for APRS 9600. Samples are 44.1/48k mono S16LE,
+/* Native HQ PCM path for explicitly configured 44.1/48k modem workers.
  * never derived from the legacy 16k radio/modem bus. No PTT authority. */
 extern void rrserver_serial_rx_pcm_hq(struct rr_server_rig *radio,
    const void *samples,size_t len,unsigned sample_rate_hz);
