@@ -239,6 +239,74 @@ yet passed an end-to-end local build or off-air RX test. Decodes are
 buffered until a complete image is received. No TX/PTT path is available.
 
 
+## NAVTEX / SITOR-B maritime broadcast receiver
+
+`rrmodem-navtex` is a **native RX-only** CCIR 476 receiver for
+SITOR-B / NAVTEX on demodulated mono S16LE audio (FD4, 16/44.1/48 kHz).
+It runs at **100 baud / 170 Hz shift**, with default 1615 Hz mark and
+1785 Hz space. Use `SITOR-BR` if receiver polarity is reversed.
+
+It implements 7-bit 4-of-7 character detection, published CCIR 476
+letters/figures codes and shifts, ALPHA/REP phasing and *DX/RX time
+diversity*: a character invalid in the direct copy can be repaired by
+its delayed repetition five symbol slots later. It parses NAVTEX
+`ZCZC XXnn` start markers (station ID, subject, two-digit serial)
+and `NNNN` end markers. Bounded FD1 JSON `navtex.decode` records
+carry `station`, `subject`, `serial`, `repaired` (cumulative
+repaired symbols), `complete` (boolean), and `text`. Maritime
+bulletins are **not** used to fabricate amateur callsign/map spots.
+
+```sh
+make -C modems rrmodem-navtex test-navtex
+# /modem start navtex recording.playback SITOR-B 1615
+```
+
+In Routing/Modem Manager select **NAVTEX / SITOR-B RX** or the
+reverse preset. `rustyrig-testdata` includes
+`navtex-sitor-b-ab01.wav`, an independently generated complete
+`ZCZC AB01 ... NNNN` bulletin for Recording Playback. Test CI covers
+real 100-baud audio, letters/figures, normal/reverse polarity, 16/44.1/48k
+capture rates, and corruption in the DX copy repaired from RX.
+The protocol-only `navtex/ccir476.h` exports the same alphabet and
+shifts to a possible future encoder; this worker has no TX FD5/PTT path.
+
+**Limits:** current bit decisions depend on an aligned incoming sample
+clock and a recognizable ALPHA/REP phasing preamble. Frequency AFC,
+fractional bit-clock recovery, robust fading/multipath acquisition and
+live maritime RF captures remain to be implemented and validated.
+A successful synthetic fixture is not proof of NAVTEX reception at sea.
+
+## Contestia weak-signal keyboard receive worker
+
+`rrmodem-contestia` exposes the existing GPL-3.0-or-later
+`jfrancis42/olivia-modem` Jalocha FHT/MFSK DSP library's genuine
+**Contestia six-bit** mode in a separately licensed RX-only worker.
+It is not simply Olivia with a new label: the Jalocha core uses
+Contestia's own scrambling, character mapping and FEC block length.
+The worker consumes 16 kHz mono S16LE PCM on FD4, converts to the
+library's 8 kHz DSP clock, and emits bounded `contestia.decode`
+JSON text with `mode`, `tones`, `bandwidth_hz`, `snr`,
+`frequency_offset_hz` and `text`.
+
+Select **Contestia / 8-250 RX**, **16-500 RX**, or **32-1000 RX**
+in Routing or Modem Manager. The worker also accepts 4/8/16/32/64 tones
+and 125/250/500/1000/2000 Hz bandwidth with the usual tone/bandwidth
+constraints. To test without hardware:
+
+```sh
+make -C modems test-contestia
+# /modem start contestia recording.playback 8 250
+```
+
+The standalone synthetic CI exercises all three listed presets using
+the Jalocha test-only waveform modulator; no actual transmit device,
+FD5 route or PTT is enabled. This is a *same-library roundtrip*, not
+yet cross-checked with real fldigi off-air captures. The implementation
+is kept behind the external GPL-3 boundary; do not copy the Jalocha
+source into GPL-2-only RustyRig components. Only the existing Olivia
+worker retains its previous, independently gated experimental TX
+capability; Contestia remains RX-only.
+
 ## MFSK16 text receive decoder (initial interoperable path)
 
 `rrmodem-mfsk` is a standalone C, **RX-only** MFSK16 worker. Its FD4
