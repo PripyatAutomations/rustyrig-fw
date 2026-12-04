@@ -947,6 +947,15 @@ static void publish_snapshot(void) {
       g_strlcpy(snapshot->source_id[snapshot->sources++],
          playback_sources[i],sizeof(snapshot->source_id[0]));
    }
+   /* Soundcards must remain discoverable even with a full receiver
+    * directory; keep local capture choices ahead of remote stream IDs. */
+   char capture_ids[48][64]={{0}};
+   size_t capture_count=audio_modem_capture_sources(capture_ids,
+      G_N_ELEMENTS(capture_ids));
+   for(size_t i=0;i<capture_count &&
+       snapshot->sources<G_N_ELEMENTS(snapshot->source_id);i++)
+      g_strlcpy(snapshot->source_id[snapshot->sources++],capture_ids[i],
+         sizeof(snapshot->source_id[0]));
    for(size_t i=0;i<MIN(n,G_N_ELEMENTS(streams)) &&
        snapshot->sources<G_N_ELEMENTS(snapshot->source_id);i++) {
       g_strlcpy(snapshot->source_id[snapshot->sources++],
@@ -966,13 +975,6 @@ static void publish_snapshot(void) {
             sizeof(snapshot->source_id[0]));
    }
 
-   char capture_ids[24][64]={{0}};
-   size_t capture_count=audio_modem_capture_sources(capture_ids,
-      G_N_ELEMENTS(capture_ids));
-   for(size_t i=0;i<capture_count &&
-       snapshot->sources<G_N_ELEMENTS(snapshot->source_id);i++)
-      g_strlcpy(snapshot->source_id[snapshot->sources++],capture_ids[i],
-         sizeof(snapshot->source_id[0]));
    g_mutex_lock(&decoder_lock);
    snapshot->count = RR_LOCAL_MODEM_MAX;
 
