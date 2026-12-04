@@ -21,6 +21,15 @@ static inline unsigned rr_modem_hq_rate_from_command(const char *command) {
       for(const char *p=cmd;p<rate;p++)
          if(*p==' ' || *p=='\t')return 0;
       cmd=rate+1;
+   } else if((cmd=strstr(command,"rrmodem-hell "))) {
+      if(cmd!=command && cmd[-1]!='/' && cmd[-1]!=' ')return 0;
+      cmd+=strlen("rrmodem-hell ");
+      /* FeldHell CENTER_HZ RATE. Exactly one decimal center argument. */
+      const char *end=strchr(cmd,' ');
+      if(!end || end==cmd || !end[1] || strchr(end+1,' '))return 0;
+      for(const char *p=cmd;p<end;p++)
+         if(*p<'0' || *p>'9')return 0;
+      cmd=end+1;
    } else {
       cmd=strstr(command,"rrmodem-rtty ");
       if(!cmd || (cmd!=command && cmd[-1]!='/' && cmd[-1]!=' '))return 0;
