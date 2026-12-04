@@ -25,7 +25,7 @@ static struct {
    GtkTreeStore *store;
    char *directory, *root;
    gboolean closing, readonly;
-   rr_event_token_t open_token, finished_token, playback_token, locator_token, refresh_token;
+   rr_event_token_t open_token, test_token, finished_token, playback_token, locator_token, refresh_token;
    gboolean waiting_locator;
    rr_recording_format requested_format;
 } ui;
@@ -947,7 +947,7 @@ static void open_test_browser(const char *event,const char *payload,
 
 void gtk_recordings_init(void) {
    ui.open_token = event_on_domain_token("client.recordings.open", open_browser, NULL, "gtk");
-   event_on_domain_token("client.recordings.open-testdata",open_test_browser,NULL,"gtk");
+   ui.test_token=event_on_domain_token("client.recordings.open-testdata",open_test_browser,NULL,"gtk");
    ui.finished_token = event_on_domain_token("client.recordings.finished", recording_finished, NULL, "gtk");
    ui.playback_token = event_on_domain_token("client.recordings.playback-finished", playback_finished, NULL, "gtk");
    ui.locator_token = event_on_binary_domain_token(RRCLIENT_LOCATOR_SNAPSHOT_EVENT, locator_record_start, NULL, "gtk");
@@ -956,12 +956,13 @@ void gtk_recordings_init(void) {
 
 void gtk_recordings_shutdown(void) {
    event_off_token(ui.open_token);
+   event_off_token(ui.test_token);
    event_off_token(ui.finished_token);
    event_off_token(ui.playback_token);
    event_off_token(ui.locator_token);
    event_off_token(ui.refresh_token);
    ui.waiting_locator = FALSE;
-   ui.open_token = ui.finished_token = ui.playback_token = ui.locator_token = ui.refresh_token = NULL;
+   ui.open_token = ui.test_token = ui.finished_token = ui.playback_token = ui.locator_token = ui.refresh_token = NULL;
    rr_recordings_stop();
 
    if (ui.panel) {
