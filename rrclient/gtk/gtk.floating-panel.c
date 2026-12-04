@@ -50,7 +50,7 @@ struct rr_floating_panel {
    gboolean title_moved;
    gboolean snap_disabled, dock_disabled, initial_positioned, initial_centered, initial_center_pending;
    gboolean rooted_workspace; /* Lives in its own tab overlay, not chat/global. */
-   gboolean initial_position_requested;
+   gboolean initial_position_requested, initial_bottom_right;
    gint initial_x, initial_y;
    gint grab_x, grab_y; /* Pointer position relative to panel during a drag. */
    gboolean dock_drop_positioned;
@@ -1790,6 +1790,11 @@ static gboolean panel_place_initial(RRFloatPanel *p) {
       return TRUE;
    }
 
+   if(p->initial_bottom_right && !p->loaded_state) {
+      p->initial_x=MAX(0,overlay_width-panel_width-p->initial_x);
+      p->initial_y=MAX(0,overlay_height-panel_height-p->initial_y);
+      p->initial_bottom_right=FALSE;
+   }
    /* New compact controls receive a preferred non-overlapping location, but their persisted window state always has precedence. */
    if (p->initial_position_requested && !p->loaded_state) {
       int x = CLAMP(p->initial_x, min_x, max_x);
@@ -3872,6 +3877,15 @@ void rr_floating_panel_set_initial_position(RRFloatPanel *p, gint x, gint y) {
    p->initial_centered = FALSE;
 }
 
+void rr_floating_panel_set_initial_bottom_right(RRFloatPanel *p,
+                                                gint right_gap,gint bottom_gap) {
+   if(!p || p->ever_shown || p->loaded_state)return;
+   p->initial_position_requested=TRUE;
+   p->initial_bottom_right=TRUE;
+   p->initial_x=MAX(0,right_gap);
+   p->initial_y=MAX(0,bottom_gap);
+   p->initial_centered=FALSE;
+}
 void rr_floating_panel_set_initial_centered(RRFloatPanel *p, gboolean centered) {
    if (!p) {
       return;
