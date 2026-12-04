@@ -116,13 +116,22 @@ void rrserver_serial_modem_pcm_foreach(rrserver_modem_pcm_visitor_t visit,
                p->worker.tx_pcm_fd>=0,userdata)) { break; }
    }
 }
-/* No 16k-to-48k fake high-rate path: APRS 9600 requires the physical
- * 44.1/48 kHz capture. The worker's third arg pins that native clock. */
-static unsigned modem_aprs_hq_rate(const struct serial_export *p) {
+/* A native-rate modem source must be real physical capture: never
+ * fabricate 44.1/48 kHz samples from the 16 kHz legacy bus.
+ * The last worker argument explicitly declares the FD4 capture clock. */
+static unsigned modem_native_hq_rate(const struct serial_export *p) {
    if(!p || !p->virtual_modem) { return 0; }
    const char *cmd=strstr(p->command,"rrmodem-aprs 9600 ");
-   if(!cmd) { return 0; }
-   cmd+=strlen("rrmodem-aprs 9600 ");
+   if(cmd) {
+      cmd+=strlen("rrmodem-aprs 9600 ");
+   } else {
+      cmd=strstr(p->command,"rrmodem-multimon ");
+      if(!cmd) { return 0; }
+      cmd+=strlen("rrmodem-multimon ");
+      const char *rate=strrchr(cmd,' ');
+      if(!rate || rate==cmd) { return 0; }
+      cmd=rate+1;
+   }
    if(!strcmp(cmd,"44100")) { return 44100; }
    if(!strcmp(cmd,"48000")) { return 48000; }
    return 0;
@@ -139,7 +148,7 @@ unsigned rrserver_serial_modem_hq_rate(const char *name) {
    if(!name || !*name) { return 0; }
    for(unsigned i=0;i<count;i++) {
       if(!strcmp(exports[i].name,name)) {
-         return modem_aprs_hq_rate(&exports[i]);
+         return modem_native_hq_rate(&exports[i]);
       }
    }
    return 0;
@@ -152,7 +161,7 @@ bool rrserver_serial_modem_pcm_input(const char *name,
    for(unsigned i=0;i<count;i++) {
       struct serial_export *p=&exports[i];
       if(!p->virtual_modem || strcmp(p->name,name)) { continue; }
-      if(modem_aprs_hq_rate(p)) { return false; }
+      if(modem_native_hq_rate(p)) { return false; }
       if(p->fd<0 || p->worker.rx_pcm_fd<0) { return false; }
       ssize_t n=write(p->worker.rx_pcm_fd,samples,len);
       if(n!=(ssize_t)len) {
@@ -186,7 +195,7 @@ void rrserver_serial_rx_pcm(struct rr_server_rig *radio, const void *samples, si
    }
 }
 
-/* Native capture → APRS9600 only. This never mixes a 16k bus into
+/* Native capture → explicitly wired high-rate modem workers only. No 16k bus is mixed into
  * the high-rate modem or grants permission to transmit. A worker's
  * declared sample rate must agree with the capture's actual clock. */
 void rrserver_serial_rx_pcm_hq(struct rr_server_rig *radio,
@@ -200,7 +209,7 @@ void rrserver_serial_rx_pcm_hq(struct rr_server_rig *radio,
    for(unsigned i=0;i<count;i++) {
       struct serial_export *p=&exports[i];
       if(strcmp(p->modem_rig,alias) ||
-         modem_aprs_hq_rate(p)!=sample_rate_hz ||
+         modem_native_hq_rate(p)!=sample_rate_hz ||
          !rrserver_audio_routing_modem_hq_input(rig_id,p->name) ||
          p->fd<0 || p->worker.rx_pcm_fd<0) { continue; }
       ssize_t n=write(p->worker.rx_pcm_fd,samples,len);
