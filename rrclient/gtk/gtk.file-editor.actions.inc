@@ -7,10 +7,8 @@ static gchar *editor_action_text(EditorContext *ctx) {
 }
 static void editor_action_report(EditorContext *ctx,unsigned line,unsigned column,
                                  const char *message,gboolean error) {
-   GtkWidget *label=ctx->syntax_status;
+   GtkWidget *label=ctx->action_status?ctx->action_status:ctx->syntax_status;
    if(label)gtk_label_set_text(GTK_LABEL(label),message);
-   else if(ctx->action_status)
-      gtk_label_set_text(GTK_LABEL(ctx->action_status),message);
    if(error && line) {
       GtkTextIter iter;
       gint count=gtk_text_buffer_get_line_count(ctx->buffer);
