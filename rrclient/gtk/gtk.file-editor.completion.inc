@@ -137,6 +137,16 @@ static void editor_completion_show(EditorContext *ctx,gboolean explicit) {
    } else editor_completion_close(ctx);
    g_free(prefix);
 }
+/* After typing a member separator, offer names without an extra shortcut. */
+static gboolean editor_completion_key_released(GtkWidget *view,
+      GdkEventKey *event,gpointer data) {
+   (void)view;
+   EditorContext *ctx=data;
+   if(ctx->syntax_rrs && event->keyval==GDK_KEY_period &&
+      !(event->state&(GDK_CONTROL_MASK|GDK_MOD1_MASK)))
+      editor_completion_show(ctx,FALSE);
+   return FALSE;
+}
 static gboolean editor_completion_key(GtkWidget *view,GdkEventKey *event,
       gpointer data) {
    (void)view;
