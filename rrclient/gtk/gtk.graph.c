@@ -24,6 +24,40 @@ GtkWidget *rr_gtk_graph_menu_item(GtkWidget *parent,const char *label,
    return item;
 }
 static double graph_wire_sag;
+static gboolean graph_rackbay_enabled;
+void rr_gtk_graph_set_rackbay_style(gboolean enabled) {
+   graph_rackbay_enabled=!!enabled;
+}
+gboolean rr_gtk_graph_rackbay_style(void) { return graph_rackbay_enabled; }
+/* Decorative equipment rails and screw heads. Never move or cover sockets:
+ * the wire/port hit geometry is unchanged in Rackbay view. */
+static void graph_rackbay_hardware(cairo_t *cr,double x,double y,
+                                  double width,double height) {
+   cairo_save(cr);
+   for(guint i=0;i<2;i++) {
+      double yy=y+(i?height-8.:7.);
+      cairo_set_source_rgba(cr,.66,.76,.83,.24);
+      cairo_rectangle(cr,x+4.,yy,width-8.,1.);
+      cairo_fill(cr);
+   }
+   for(guint i=0;i<4;i++) {
+      double sx=x+(i&1?width-10.:10.);
+      double sy=y+(i&2?height-10.:10.);
+      cairo_arc(cr,sx,sy,3.2,0,2.*G_PI);
+      cairo_set_source_rgb(cr,.13,.18,.23);cairo_fill_preserve(cr);
+      cairo_set_source_rgba(cr,.76,.83,.86,.69);
+      cairo_set_line_width(cr,.85);cairo_stroke(cr);
+      cairo_move_to(cr,sx-1.5,sy+1.3);
+      cairo_line_to(cr,sx+1.5,sy-1.3);
+      cairo_set_source_rgba(cr,.76,.82,.85,.6);
+      cairo_stroke(cr);
+   }
+   cairo_set_source_rgba(cr,.25,.82,.84,.52);
+   cairo_rectangle(cr,x+24.,y+8.,width-48.,2.);
+   cairo_fill(cr);
+   cairo_restore(cr);
+}
+
 void rr_gtk_graph_set_wire_sag(double sag) {
    graph_wire_sag = isfinite(sag) ? CLAMP(sag,0.,240.) : 0.;
 }
@@ -650,7 +684,11 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       cairo_set_source_rgb(cr, n->stale ? .23 : n->failed ? .40 : n->selected ? .20 : .15, n->stale ? .24 : n->failed ? .18 : n->selected ? .38 : .25, n->stale
          ? .26 : n->failed ? .18 : n->selected ? .56 : .34);
 
-      if (n->shape != RR_GTK_GRAPH_SHAPE_RECT) {
+      if (graph_rackbay_enabled) {
+         /* Compact rack face, independently of underlying node kind. */
+         cairo_rectangle(cr,n->x,n->y,
+            RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
+      } else if (n->shape != RR_GTK_GRAPH_SHAPE_RECT) {
          rr_gtk_graph_shape_path(cr,n->shape,n->x,n->y,
                                  RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
       } else if (n->fwdsp) {
@@ -665,11 +703,25 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       } else {
          cairo_rectangle(cr, n->x, n->y, RR_GTK_GRAPH_NODE_W, RR_GTK_GRAPH_NODE_H);
       }
+      if(graph_rackbay_enabled) {
+         cairo_pattern_t *face=cairo_pattern_create_linear(
+            n->x,n->y,n->x+RR_GTK_GRAPH_NODE_W,n->y);
+         cairo_pattern_add_color_stop_rgb(face,0.,.10,.15,.19);
+         cairo_pattern_add_color_stop_rgb(face,.13,.18,.25,.30);
+         cairo_pattern_add_color_stop_rgb(face,.5,.15,.21,.26);
+         cairo_pattern_add_color_stop_rgb(face,.87,.19,.26,.30);
+         cairo_pattern_add_color_stop_rgb(face,1.,.10,.15,.19);
+         cairo_set_source(cr,face);
+         cairo_pattern_destroy(face);
+      }
       cairo_fill_preserve(cr);
       cairo_set_source_rgb(cr, n->stale ? .42 : n->failed ? .95 : .53, n->stale ? .43 : n->failed ? .32 : .65, n->stale ? .46 : n->failed ? .28 : .75);
       cairo_set_line_width(cr, n->selected ? 2.8 : 1.3);
       cairo_stroke(cr);
-      if (n->shape != RR_GTK_GRAPH_SHAPE_RECT) {
+      if(graph_rackbay_enabled)
+         graph_rackbay_hardware(cr,n->x,n->y,
+            RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
+      if (!graph_rackbay_enabled && n->shape != RR_GTK_GRAPH_SHAPE_RECT) {
          graph_shape_decoration(cr,n->shape,n->x,n->y,
                                 RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
       }
