@@ -113,7 +113,7 @@ pre-master-gain* signal. Changes to any listening gain slider never
 change the recorded samples.
 
 
-## Decode SSTV, WEFAX, RTTY, FeldHell and signaling modes from recorded WAV files
+## Decode SSTV, WEFAX, RTTY, FeldHell, MFSK16 and NAVTEX from recorded WAV files
 
 The Recordings browser and waveform player accept PCM16 mono/stereo WAV
 (including 11.025, 16, 44.1 and 48 kHz), in addition to OGG and FLAC.
@@ -133,7 +133,7 @@ the playback speakers must not mute the decoder.**
 
 ### Installed, reproducible decoder fixtures
 
-Install optional `rustyrig-testdata` to get seven locally generated PCM16 WAV
+Install optional `rustyrig-testdata` to get eight locally generated PCM16 WAV
 recordings under `/usr/share/rustyrig/testdata/recordings/`:
 
 - `sstv-martin-m1-bars.wav`: SSTV Martin M1 VIS 44, full 320x256
@@ -162,6 +162,12 @@ recordings under `/usr/share/rustyrig/testdata/recordings/`:
   1500 Hz center, and route `recording.playback` to the modem input.
   The initial receiver expects symbol alignment and accurate tuning.
 
+- `navtex-sitor-b-ab01.wav`: 100-baud SITOR-B / NAVTEX
+  170 Hz shift with a complete independent CCIR 476
+  `ZCZC AB01 … NNNN` bulletin and repeated FEC characters.
+  Select **NAVTEX / SITOR-B RX**, 1615 Hz mark, and route
+  `recording.playback` to the modem RX input.
+
 The files are created during Debian package staging by
 `python3 tools/generate-modem-testdata.py OUTPUT_DIRECTORY`. The script is
 self-contained and uses no third-party recordings, network downloads or
@@ -180,6 +186,9 @@ modem first, then play the corresponding fixture. The codec input is
 WEFAX's line decoder uses configured IOC/LPM and does not require the
 broadcast synchronization preamble for this synthetic fixture. SSTV includes
 a full VIS leader and is intended to exercise automatic mode detection.
+The NAVTEX fixture is decoded by `make -C modems test-navtex`
+along with its synthetic 16/44.1/48 kHz polarity and
+damaged-character repair scenarios.
 The MFSK16 fixture is decoded by `make -C modems test-mfsk`
 at three source rates, including reversed polarity.
 The RTTY fixture is also decoded by the isolated `make -C modems test-rtty`
