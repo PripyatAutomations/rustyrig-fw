@@ -9292,8 +9292,8 @@ static GtkWidget *routing_add_menu_items(void) {
    routing_add_subitem(audio_routing,"Stereo Mixer…","utility:T");
     routing_add_subitem(audio_routing,"Stereo Listener (L/R)…","utility:E");
    routing_add_subitem(audio_routing,"Resampler…","utility:R");
-   routing_add_subitem(audio_routing,"A/B In…","utility:W");
-   routing_add_subitem(audio_routing,"A/B Out…","utility:D");
+   routing_add_subitem(audio_routing,"Input Switch (A/B)…","utility:W");
+   routing_add_subitem(audio_routing,"Output Switch (A/B)…","utility:D");
    routing_add_subitem(audio_routing,"Mixer…","mixer");
    routing_add_subitem(audio_routing,"Virtual Rig…","vrig");
 
@@ -9305,7 +9305,9 @@ static GtkWidget *routing_add_menu_items(void) {
       g_free(action);
    }
    routing_add_subitem(controls,"Numeric Value…","numeric");
-   GtkWidget *timers=routing_add_category(controls,"Timers");
+   /* Timer blocks are global control graph sources; keep the palette visible
+    * at the Add root instead of burying them in generic widgets. */
+   GtkWidget *timers=routing_add_category(menu,"Timers");
    routing_add_subitem(timers,"Duration…","timer:duration");
    routing_add_subitem(timers,"Delayed Trigger…","timer:delay");
    routing_add_subitem(timers,"Repeating Trigger…","timer:repeat");
