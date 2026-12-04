@@ -67,7 +67,7 @@ typedef struct bridge_instance {
    uint64_t pending, serial, frequency_hz, pending_hz;
    uint64_t traffic_rx, traffic_tx;
    uint64_t rf_rows_received, rf_rows_published;
-   gint64 rf_report_at;
+   gint64 rf_report_at, rf_ui_last_emit;
    rr_local_bridge_stats_t stats;
    char pending_mode[16];
    bool queued_tune;
@@ -1721,35 +1721,48 @@ static gboolean poll_local(gpointer unused) {
    }
    local_bridge_gps_tick(b);
 
-   /* Consume a bounded number of RF rows per tick; old rows are discarded by the seqpacket sender when the UI falls behind. */
-   for (unsigned i = 0 ; i < 4 && b->spectrum >= 0 ; i++) {
+   /* Drain a bounded burst, retaining only its newest RF row for the
+    * presentation pipeline. The SDR's acquisition/PCM/decoder paths are
+    * unaffected. The viewer redraws at most once per ~100 ms, so emitting
+    * every pending row to GTK can starve input handling on slower machines. */
+   rr_bridge_spectrum_row latest_rf_row={0};
+   bool latest_rf_valid=false;
+   for (unsigned i=0; i<4 && b->spectrum>=0; i++) {
       rr_bridge_spectrum_row row;
-      int received = rr_bridge_spectrum_recv(b->spectrum, &row);
-
-      if (received == 0) {
-         break;
-      }
-
-      if (received < 0) {
-         int saved_errno = errno;
-         Log(LOG_WARN, "local.bridge.rf", "%s spectrum IPC closed, malformed or failed: errno=%d (%s)", b->stream, saved_errno, saved_errno ? g_strerror(
-            saved_errno) : "invalid/short spectrum row");
-         ui_print("&local-sdr", "%s: waterfall channel closed or failed", b->stream);
+      int received=rr_bridge_spectrum_recv(b->spectrum,&row);
+      if(received==0)break;
+      if(received<0) {
+         int saved_errno=errno;
+         Log(LOG_WARN,"local.bridge.rf",
+            "%s spectrum IPC closed, malformed or failed: errno=%d (%s)",
+            b->stream,saved_errno,
+            saved_errno?g_strerror(saved_errno):"invalid/short spectrum row");
+         ui_print("&local-sdr","%s: waterfall channel closed or failed",b->stream);
          close(b->spectrum);
-         b->spectrum = -1;
+         b->spectrum=-1;
          break;
       }
-
       b->rf_rows_received++;
-
-      rr_bridge_spectrum_event tagged = {
-         .vfo = (char)('A' + b->slot), .row = row
-      };
-      rr_event_message_t message = {
-         .name = RR_BRIDGE_SPECTRUM_EVENT, .payload = &tagged, .length = sizeof(tagged)
-      };
-      event_emit_message(&message);
-      b->rf_rows_published++;
+      latest_rf_row=row;
+      latest_rf_valid=true;
+   }
+   /* At most 20 presentation rows/s per VFO, measured by a monotonic
+    * clock. This limits cross-thread GTK event-bus traffic; RF audio stays
+    * on its separate unthrottled stream. */
+   if(latest_rf_valid) {
+      gint64 now=g_get_monotonic_time();
+      if(!b->rf_ui_last_emit || now-b->rf_ui_last_emit>=50000) {
+         rr_bridge_spectrum_event tagged={
+            .vfo=(char)('A'+b->slot),.row=latest_rf_row
+         };
+         rr_event_message_t message={
+            .name=RR_BRIDGE_SPECTRUM_EVENT,
+            .payload=&tagged,.length=sizeof(tagged)
+         };
+         event_emit_message(&message);
+         b->rf_rows_published++;
+         b->rf_ui_last_emit=now;
+      }
    }
 
    /* A spectrum producer can fail without breaking control or RX audio. Log at most once per 10 seconds and only while an RF-capable local bridge is online;
