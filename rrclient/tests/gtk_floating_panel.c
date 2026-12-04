@@ -92,9 +92,37 @@ int main(int argc, char **argv) {
    drain_events();
    g_assert_true(modal->modal_grabbed);
    g_assert_true(gtk_grab_get_current()==modal->frame);
+   /* Simulate an external dialog owner bypassing the floating-panel API:
+    * the watchdog must clean up a still-visible scrim on the next tick. */
+   gtk_widget_hide(modal->frame);
+   drain_events();
+   rr_floating_panels_repair_modal_input();
+   g_assert_false(modal->modal_grabbed);
+   g_assert_false(gtk_widget_get_visible(modal->scrim));
+   g_assert_null(gtk_grab_get_current());
+   rr_floating_panel_show(modal);
+   drain_events();
+   g_assert_true(modal->modal_grabbed);
    rr_floating_panel_destroy(modal);
    drain_events();
    g_assert_null(gtk_grab_get_current());
+
+   /* Reordering a panel on a captured pointer press must be deferred until
+    * event dispatch completes. Repeated presses coalesce and destroying a
+    * pending panel must not dereference freed RRFloatPanel state. */
+   panel_raise_gesture(NULL,1,0.,0.,first);
+   panel_raise_gesture(NULL,2,0.,0.,first);
+   g_assert_nonnull(g_object_get_data(G_OBJECT(first_frame),
+      "rr-panel-raise-pending"));
+   drain_events();
+   g_assert_null(g_object_get_data(G_OBJECT(first_frame),
+      "rr-panel-raise-pending"));
+   RRFloatPanel *pending=rr_floating_panel_new(GTK_OVERLAY(overlay),
+      GTK_NOTEBOOK(tabs),"pending-raise","Pending raise");
+   rr_floating_panel_show(pending);
+   panel_raise_gesture(NULL,1,0.,0.,pending);
+   rr_floating_panel_destroy(pending);
+   drain_events();
 
    int upper_y = 0, upper_height = gtk_widget_get_allocated_height(upper);
    int lower_y = 0;
