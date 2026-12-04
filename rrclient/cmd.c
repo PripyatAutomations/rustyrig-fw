@@ -283,7 +283,7 @@ client_cmd_t client_cmds[] = {
    },
    {
       .cmd = "dcc", .help_section = "Chat and rooms", .cb = cmd_dcc, .max_args = 4,
-      .desc = "DCC: AUDIO|CHAT|SEND; /dcc get ID [filename] receives into ~/Downloads/DCC/ by default; /dcc lists sessions"
+      .desc = "DCC: AUDIO|CHAT|SEND; /dcc get ID [filename] receives into ~/rrfiles/Downloads/DCC/ by default; /dcc lists sessions"
    }, {
       .cmd = "voice", .help_section = "Chat and rooms", .cb = cmd_voice,
       .max_args = 2,
