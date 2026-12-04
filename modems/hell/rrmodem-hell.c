@@ -41,7 +41,7 @@ static void emit_line(const char *fmt,...) {
    if(n<=0 || (size_t)n>=sizeof(line))return;
    ssize_t sent=write(STDOUT_FILENO,line,(size_t)n);
    if(sent>=0 && sent<n)
-      (void)write(STDOUT_FILENO,"\n",1); /* discard incomplete column */
+      if(write(STDOUT_FILENO,"\n",1)<0) { /* drop */ }
 }
 
 typedef struct {
