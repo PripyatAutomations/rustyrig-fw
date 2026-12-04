@@ -1,5 +1,10 @@
 rustyrig-fw (1.0.6) testing; urgency=medium
 
+  * Keep the Debian source package name rustyrig-fw unchanged; Debian's
+    Go/Rust limited-security-support heuristic is not evidence of Rust code.
+  * Add read-only server-owned per-rig PCM graph snapshots, typed source
+    traversal, and RustyScript routing.server.graph inspection; preserve
+    physical site verification and PTT authorization boundaries.
   * Publish local RTL-SDRs and PulseAudio/PipeWire cards, sources and
     sinks as node-owned resources in the signed global catalog. Scan USB
     hardware at startup, watch Linux USB/sound hotplug and PulseAudio device
@@ -40,7 +45,7 @@ rustyrig-fw (1.0.6) testing; urgency=medium
   * Use the existing GTK-free rr_audio_graph validator on both hosts and
     serialize the actual bootstrap graph before the first administrator save.
 
- -- Pripyat Automations <dangerousdevices@istabpeople.com>  Tue, 01 Dec 2026 10:09:00 -0500
+ -- Pripyat Automations <dangerousdevices@istabpeople.com>  Fri, 04 Dec 2026 17:40:00 -0500
 
 rustyrig-fw (1.0.5) testing; urgency=medium
 
