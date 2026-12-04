@@ -3542,6 +3542,20 @@ static void routing_modem_engine_changed(GtkComboBox *engine,gpointer unused) {
    GtkWidget *tx=g_object_get_data(G_OBJECT(engine),"rr-tx-enable");
    if(!mode||!value)return;
    const char *selected=gtk_combo_box_get_active_id(engine);
+   GtkWidget *dialog=g_object_get_data(G_OBJECT(engine),"rr-dialog");
+   GtkWidget *availability=g_object_get_data(G_OBJECT(engine),"rr-availability");
+   gboolean installed=selected && rr_local_modem_worker_available(selected);
+   if(GTK_IS_DIALOG(dialog))
+      gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog),
+         GTK_RESPONSE_ACCEPT,installed);
+   if(GTK_IS_LABEL(availability)) {
+      char *message=g_strdup_printf(installed?
+         "%s: installed — ready for testing":
+         "%s: worker not installed (listed for testing after rebuild)",
+         selected?selected:"No decoder selected");
+      gtk_label_set_text(GTK_LABEL(availability),message);
+      g_free(message);
+   }
    const routing_modem_preset_t *preset=routing_modem_preset(selected);
    gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(mode));
    if(preset) {
@@ -3585,19 +3599,25 @@ static void routing_new_modem(GtkButton *button, gpointer unused) {
    gtk_grid_set_row_spacing(GTK_GRID(grid), 8);
    gtk_box_pack_start(GTK_BOX(body), grid, FALSE, FALSE, 0);
    GtkWidget *engine = gtk_combo_box_text_new();
-   guint available=0;
+   guint available=0,total=0;
+   const char *first_available=NULL;
    for(size_t i=0;i<rr_local_modem_registry_count();i++) {
       rr_local_modem_worker_t item;
-      if(!rr_local_modem_registry_at(i,&item)||!item.available)continue;
-      gchar *label=g_strdup_printf("%s (%s)",item.engine,
-         (item.capabilities&RR_MODEM_CAP_TX_AUDIO)?"RX/TX":"RX only");
+      if(!rr_local_modem_registry_at(i,&item))continue;
+      gchar *label=g_strdup_printf("%s — %s%s",item.engine,
+         (item.capabilities&RR_MODEM_CAP_TX_AUDIO)?"RX/TX":"RX only",
+         item.available?"":" [not installed]");
       gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(engine),item.engine,label);
+      if(item.available) {
+         available++;
+         if(!first_available)first_available=g_intern_string(item.engine);
+      }
+      total++;
       g_free(label);
-      available++;
    }
-   if(available)gtk_combo_box_set_active(GTK_COMBO_BOX(engine),0);
-   else gtk_widget_set_tooltip_text(engine,
-      "No supported rrmodem-* workers found in the modem install directory");
+   if(first_available)gtk_combo_box_set_active_id(GTK_COMBO_BOX(engine),
+      first_available);
+   else if(total)gtk_combo_box_set_active(GTK_COMBO_BOX(engine),0);
    GtkWidget *source = gtk_combo_box_text_new();
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(source), "unconnected", "Disconnected — connect later");
 
@@ -3638,6 +3658,12 @@ static void routing_new_modem(GtkButton *button, gpointer unused) {
    GtkWidget *value = gtk_spin_button_new_with_range(0, 3500, 1);
    g_object_set_data(G_OBJECT(engine), "rr-mode", mode);
    g_object_set_data(G_OBJECT(engine), "rr-value", value);
+   g_object_set_data(G_OBJECT(engine), "rr-dialog", dlg);
+   GtkWidget *availability=gtk_label_new(NULL);
+   gtk_label_set_xalign(GTK_LABEL(availability),0);
+   gtk_label_set_line_wrap(GTK_LABEL(availability),TRUE);
+   g_object_set_data(G_OBJECT(engine),"rr-availability",availability);
+   gtk_grid_attach(GTK_GRID(grid),availability,0,5,2,1);
    g_signal_connect(engine, "changed", G_CALLBACK(routing_modem_engine_changed), NULL);
    routing_modem_engine_changed(GTK_COMBO_BOX(engine), NULL);
    GtkWidget *labels[] = {
@@ -3659,13 +3685,10 @@ static void routing_new_modem(GtkButton *button, gpointer unused) {
    gtk_grid_attach(GTK_GRID(grid), tx_enable, 1, 4, 1, 1);
    g_object_set_data(G_OBJECT(engine), "rr-tx-enable", tx_enable);
    routing_modem_engine_changed(GTK_COMBO_BOX(engine), NULL);
-   if(!available) {
-      GtkWidget *warning=gtk_label_new(
-         "No installed decoder workers detected. Install rustyrig modem packages and reopen this dialog.");
-      gtk_label_set_line_wrap(GTK_LABEL(warning),TRUE);
-      gtk_grid_attach(GTK_GRID(grid),warning,0,5,2,1);
+   /* Inventory remains complete even before the modem packages are
+    * rebuilt; only launching an unavailable worker is disabled. */
+   if(!available)
       gtk_dialog_set_response_sensitive(GTK_DIALOG(dlg),GTK_RESPONSE_ACCEPT,FALSE);
-   }
    gtk_widget_show_all(dlg);
 
    if (gtk_dialog_run(GTK_DIALOG(dlg)) == GTK_RESPONSE_ACCEPT) {
