@@ -65,6 +65,14 @@ static void offered(const char *event, const char *data, rrconn_t *client, void 
    const char *profile = rrclient_connection_name(client);
    ui_print(ui_active_window_name(), "DCC AUDIO %s offer from %s on %s; /dcc audio accept %s to connect", dict_get_bool(notice, "dcc.tx", false) ? "TX" : "RX",
       nick, profile ? profile : "IRC", nick);
+   /* GTK receives an ordinary bounded UI event instead of raw CTCP data.
+    * It must still ask for explicit acceptance; nothing transmits here. */
+   if(*nick && strlen(nick)<=NICKLEN) {
+      event_emit_message(&(rr_event_message_t){
+         .name="client.ui.voice.offer",.sender="dcc",
+         .payload=nick,.length=strlen(nick)+1
+      });
+   }
    dict_free(notice);
 }
 
