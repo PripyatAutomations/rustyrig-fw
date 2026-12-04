@@ -2,8 +2,12 @@
 """Hardware-free ITA2 RTTY AFSK roundtrip: FD4 -> RX worker -> JSON events.
 Generates fresh phase-continuous waveforms without fldigi or licensed assets.
 """
+import importlib.util
 import json
 import math
+import pathlib
+import tempfile
+import wave
 import os
 import random
 import struct
@@ -137,4 +141,18 @@ os.write(wr, b"\0" * 32000)
 os.close(wr)
 out, err = proc.communicate(timeout=5)
 assert proc.returncode == 0 and not out, (out, err)
+# The installed rustyrig-testdata recording is a separately generated
+# waveform; test the exact bytes the Recording Playback browser will load.
+generator = pathlib.Path(__file__).resolve().parents[2] / "tools/generate-modem-testdata.py"
+spec = importlib.util.spec_from_file_location("rrmodem_fixture", generator)
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+with tempfile.TemporaryDirectory() as tmp:
+    fixture = pathlib.Path(tmp) / "rtty-45-baudot-cq.wav"
+    mod.rtty(fixture)
+    with wave.open(str(fixture), "rb") as file:
+        assert (file.getframerate(), file.getnchannels(), file.getsampwidth()) == (16000, 1, 2)
+        audio = file.readframes(file.getnframes())
+    assert decode(audio, "45", 16000) == "CQ CQ DE RUSTYRIG TEST 599 K1ABC"
+
 print("PASS: RTTY ITA2 45.45/50/75/100 baud, 170/425/850 shifts, reverse, 16/44.1/48k FD4, noise, JSON and RX-only")
