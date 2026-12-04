@@ -16,7 +16,7 @@
 extern GtkWidget *main_window, *main_notebook;
 static struct {
    RRFloatPanel *panel;
-   GtkWidget *wave, *status, *position_label, *reverse, *play, *pause, *stop, *title;
+   GtkWidget *wave, *status, *position_label, *reverse, *play, *pause, *stop, *title, *delete_button;
    char *path;
    rr_recording_waveform *envelope;
    double position;
@@ -447,6 +447,7 @@ static void destroyed(GtkWidget *widget, gpointer unused) {
    player.panel = NULL;
    player.wave = player.status = player.position_label = player.title = NULL;
    player.reverse = player.play = player.pause = player.stop = NULL;
+   player.delete_button = NULL;
    player.playing = player.paused = player.deleting = FALSE;
    g_clear_pointer(&player.path, g_free);
    g_clear_pointer(&player.envelope, g_free);
@@ -464,6 +465,8 @@ void gtk_recording_player_show(const char *path) {
          }
          g_free(player.path);
          player.path = g_strdup(path);
+         if(player.delete_button)
+            gtk_widget_set_sensitive(player.delete_button,user_recording(path));
 
          if (player.title) {
             char *base = g_path_get_basename(path);
@@ -532,6 +535,7 @@ void gtk_recording_player_show(const char *path) {
    player.position_label = gtk_label_new("00:00:00 / 00:00:00");
    gtk_box_pack_start(GTK_BOX(controls), player.position_label, TRUE, TRUE, 0);
    GtkWidget *delete_btn = gtk_button_new_with_label("Delete…");
+   player.delete_button=delete_btn;
    gtk_widget_set_sensitive(delete_btn,user_recording(path));
    gtk_widget_set_tooltip_text(delete_btn, "Permanently delete this recording, with confirmation");
    g_signal_connect(delete_btn, "clicked", G_CALLBACK(delete_clicked), NULL);
