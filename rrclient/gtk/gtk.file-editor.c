@@ -2526,7 +2526,7 @@ static unsigned window_editor_flag(int col) {
 }
 typedef struct {
    GtkListStore *store;
-   GtkWidget *regex_entry,*status;
+   GtkWidget *regex_entry,*status,*open_only,*mark_button;
    GHashTable *titles,*open_ids,*listed_ids,*staged,*delete_ids,*visibility_edits;
 } WindowStateEditor;
 static void window_editor_title(const char *id,const char *title,
@@ -2545,6 +2545,8 @@ static void window_editor_append(const char *id,
    const char *pattern=gtk_entry_get_text(GTK_ENTRY(ui->regex_entry));
    GRegex *regex=g_object_get_data(G_OBJECT(ui->regex_entry),"rr-window-regex");
    const char *name=g_hash_table_lookup(ui->titles,id);
+   if(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(ui->open_only)) &&
+      !g_hash_table_contains(ui->open_ids,id))return;
    if(*pattern && (!regex ||
        (!g_regex_match(regex,id,0,NULL) &&
         (!name || !g_regex_match(regex,name,0,NULL)))))return;
@@ -2607,6 +2609,7 @@ static void window_editor_live(const char *id,const char *title,
       WC_MINIMIZABLE_DEFAULT,TRUE,WC_FLOATING_DEFAULT,TRUE,
       WC_SHRINKWRAP_DEFAULT,TRUE,WC_SCROLLBARS_DEFAULT,TRUE,-1);
 }
+static void window_editor_refresh_mark_label(WindowStateEditor *ui);
 static void window_editor_refresh(GtkEditable *unused,gpointer user) {
    (void)unused;
    WindowStateEditor *ui=user;
@@ -2628,6 +2631,7 @@ static void window_editor_refresh(GtkEditable *unused,gpointer user) {
    rr_floating_panel_foreach(window_editor_title,ui);
    rrclient_database_window_foreach(window_editor_append,ui);
    rr_floating_panel_foreach(window_editor_live,ui);
+   window_editor_refresh_mark_label(ui);
    gint count=gtk_tree_model_iter_n_children(GTK_TREE_MODEL(ui->store),NULL);
    char *msg=g_strdup_printf("%d visible records. Click Save Changes to apply.",count);
    gtk_label_set_text(GTK_LABEL(ui->status),msg);
@@ -2665,6 +2669,19 @@ static rrclient_window_state_t *window_editor_edit(WindowStateEditor *ui,
       g_hash_table_insert(ui->staged,g_strdup(id),s);
    }
    return s;
+}
+static void window_editor_refresh_mark_label(WindowStateEditor *ui) {
+   if(!ui->mark_button)return;
+   GtkTreeIter iter;
+   GtkTreeModel *model=GTK_TREE_MODEL(ui->store);
+   gboolean any=FALSE;
+   for(gboolean valid=gtk_tree_model_get_iter_first(model,&iter);valid;
+       valid=gtk_tree_model_iter_next(model,&iter)) {
+      gboolean marked=FALSE;
+      gtk_tree_model_get(model,&iter,WC_DELETE,&marked,-1);
+      if(marked) { any=TRUE;break; }
+   }
+   gtk_button_set_label(GTK_BUTTON(ui->mark_button),any?"Unmark":"Mark");
 }
 static void window_editor_toggle(GtkCellRendererToggle *cell,char *path,
    gpointer user) {
@@ -2718,6 +2735,7 @@ static void window_editor_toggle(GtkCellRendererToggle *cell,char *path,
          }
       }
    }
+   if(col==WC_DELETE)window_editor_refresh_mark_label(ui);
    g_free(id);
 }
 static void window_editor_number(GtkCellRendererText *cell,char *path,
@@ -2752,9 +2770,18 @@ static void window_editor_number(GtkCellRendererText *cell,char *path,
 }
 static void window_editor_mark(GtkButton *button,gpointer user) {
    WindowStateEditor *ui=user;
-   gboolean value=GPOINTER_TO_INT(g_object_get_data(G_OBJECT(button),"rr-mark"));
-   GtkTreeIter iter;
+   (void)button;
+   gboolean any=FALSE;
+   GtkTreeIter probe;
    GtkTreeModel *model=GTK_TREE_MODEL(ui->store);
+   for(gboolean valid=gtk_tree_model_get_iter_first(model,&probe);valid;
+       valid=gtk_tree_model_iter_next(model,&probe)) {
+      gboolean marked=FALSE;
+      gtk_tree_model_get(model,&probe,WC_DELETE,&marked,-1);
+      if(marked) { any=TRUE;break; }
+   }
+   gboolean value=!any;
+   GtkTreeIter iter;
    for(gboolean valid=gtk_tree_model_get_iter_first(model,&iter);valid;
        valid=gtk_tree_model_iter_next(model,&iter)) {
       char *id=NULL;
@@ -2766,6 +2793,7 @@ static void window_editor_mark(GtkButton *button,gpointer user) {
       }
       g_free(id);
    }
+   window_editor_refresh_mark_label(ui);
 }
 static void window_editor_message(GtkWindow *parent,GtkMessageType kind,
    const char *message) {
@@ -2883,7 +2911,7 @@ static GtkWidget *window_state_editor_page(void) {
    GtkWidget *box=gtk_box_new(GTK_ORIENTATION_VERTICAL,6);
    gtk_container_set_border_width(GTK_CONTAINER(box),6);
    GtkWidget *note=gtk_label_new(
-      "All saved windows and currently instantiated panels are listed, including closed windows with saved state. Open is read-only. "
+      "Saved windows and instantiated panels are listed; use Open only to filter. Open is read-only. "
       "Edit saved geometry and window properties (double-click numbers or toggle checkboxes). "
       "Capability cells cycle Default (dash) → On (checked) → Off (empty). "
       "Capability flags override each panel's defaults after Save Changes; modal grabs and temporary visibility remain system-managed. "
@@ -2911,12 +2939,9 @@ static GtkWidget *window_state_editor_page(void) {
    gtk_entry_set_placeholder_text(GTK_ENTRY(ui->regex_entry),
       "All windows (empty), or e.g. ^sdr|spectrum");
    gtk_box_pack_start(GTK_BOX(filter),ui->regex_entry,TRUE,TRUE,0);
-   GtkWidget *refresh=gtk_button_new_with_label("Refresh");
-   gtk_widget_set_tooltip_text(refresh,
-      "Update the Open indicators and include newly created panels");
-   g_signal_connect(refresh,"clicked",
-      G_CALLBACK(window_editor_refresh_clicked),ui);
-   gtk_box_pack_start(GTK_BOX(filter),refresh,FALSE,FALSE,0);
+   ui->open_only=gtk_check_button_new_with_label("Open only");
+   gtk_box_pack_start(GTK_BOX(filter),ui->open_only,FALSE,FALSE,0);
+   g_signal_connect(ui->open_only,"toggled",G_CALLBACK(window_editor_refresh),ui);
    gtk_box_pack_start(GTK_BOX(box),filter,FALSE,FALSE,4);
    GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
    gtk_widget_set_vexpand(scroll,TRUE);
@@ -2927,9 +2952,9 @@ static GtkWidget *window_state_editor_page(void) {
    /* Trailing DEFAULT columns only drive tri-state renderer styling. */
    for(int col=0;col<=WC_OPEN;col++) {
       const char *labels[]={"Delete","Window ID","Name","X","Y",
-         "W","H","Zoom %","Opacity %","Rolled","Minimized","Hidden","Pinned",
-         "Resizable","Closable","Minimizable","Floating only",
-         "Shrinkwrap","Scrollbars","Open"};
+         "W","H","Zoom %","Opacity %","Rolled","Minimized","Hide","Pin",
+         "Resize","Close","Min.","FloatOnly",
+         "Wrap","Scrollable","Open"};
       GtkCellRenderer *renderer;
       if(col==WC_DELETE || col>=WC_ROLLED) {
          renderer=gtk_cell_renderer_toggle_new();
@@ -2967,31 +2992,32 @@ static GtkWidget *window_state_editor_page(void) {
    }
    gtk_container_add(GTK_CONTAINER(scroll),tree);
    gtk_box_pack_start(GTK_BOX(box),scroll,TRUE,TRUE,0);
-   GtkWidget *controls=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
-   GtkWidget *all=gtk_button_new_with_label("Select All Matches for Deletion");
-   GtkWidget *none=gtk_button_new_with_label("Keep All Matches");
-   g_object_set_data(G_OBJECT(all),"rr-mark",GINT_TO_POINTER(1));
-   g_signal_connect(all,"clicked",G_CALLBACK(window_editor_mark),ui);
-   g_signal_connect(none,"clicked",G_CALLBACK(window_editor_mark),ui);
-   gtk_box_pack_start(GTK_BOX(controls),all,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(controls),none,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(box),controls,FALSE,FALSE,0);
    ui->status=gtk_label_new("");
    gtk_label_set_xalign(GTK_LABEL(ui->status),0);
    gtk_box_pack_start(GTK_BOX(box),ui->status,FALSE,FALSE,4);
    g_signal_connect(ui->regex_entry,"changed",G_CALLBACK(window_editor_refresh),ui);
    window_editor_refresh(NULL,ui);
    GtkWidget *actions=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
+   GtkWidget *refresh=gtk_button_new_with_label("Refresh");
+   ui->mark_button=gtk_button_new_with_label("Mark");
    GtkWidget *save=gtk_button_new_with_label("Save Changes");
    GtkWidget *discard=gtk_button_new_with_label("Discard Changes");
-   GtkWidget *del=gtk_button_new_with_label("Delete Checked…");
+   GtkWidget *del=gtk_button_new_with_label("Delete");
+   gtk_widget_set_tooltip_text(del,"Delete marked saved window records (confirmation required)");
+   g_signal_connect(refresh,"clicked",G_CALLBACK(window_editor_refresh_clicked),ui);
+   g_signal_connect(ui->mark_button,"clicked",G_CALLBACK(window_editor_mark),ui);
    g_signal_connect(save,"clicked",G_CALLBACK(window_editor_save),ui);
    g_signal_connect(discard,"clicked",G_CALLBACK(window_editor_discard),ui);
    g_signal_connect(del,"clicked",G_CALLBACK(window_editor_delete),ui);
+   gtk_box_pack_start(GTK_BOX(actions),refresh,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(actions),ui->mark_button,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(actions),save,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(actions),discard,FALSE,FALSE,0);
+   GtkWidget *gap=gtk_label_new("");
+   gtk_box_pack_start(GTK_BOX(actions),gap,TRUE,TRUE,0);
    gtk_box_pack_end(GTK_BOX(actions),del,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(box),actions,FALSE,FALSE,0);
+   window_editor_refresh_mark_label(ui);
    g_signal_connect(box,"destroy",G_CALLBACK(window_editor_free),ui);
    return box;
 }
