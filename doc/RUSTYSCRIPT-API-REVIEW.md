@@ -18,7 +18,7 @@ RF receiver and its declared station/grid.
 | Priority | Required contract | Current state |
 | --- | --- | --- |
 | P0 | Single typed property schema for GUI, scripts and TUI (type, unit, bounds, enum, permissions, revision) | Not implemented globally; several private block-specific APIs |
-| P0 | Read-only graph inventory and bounded traversal with explicit unknown/ambiguous origins | Core PCM and local Boolean graph exist; cross-node provenance incomplete |
+| P0 | Read-only graph inventory and bounded traversal with explicit unknown/ambiguous origins | Local PCM origin candidates and local Boolean graph exist; verified remote provenance incomplete |
 | P0 | Explicit API version, feature/capability discovery, and stable error semantics | Not yet implemented; scripts should capability-check individual functions |
 | P0 | Permission separation for graph inspection vs changing TX/PTT/remote state | Preserve existing server authorization; never infer permission from an edge |
 | P0 | Conformance tests for GTK/TUI, local/server, missing optional modules, rehash | Incomplete; should be a release gate |
@@ -70,6 +70,19 @@ validation, revision/ownership checking, and authorization are reviewed.
   Scripts can walk from a sink's known input pins backwards a hop at a time.
   Results are topology snapshots, not proof of physical RF origin. Remote
   links missing from the snapshot are not fabricated.
+- `routing.graph.origins(id[,channel_mask])` returns a read-only
+  dictionary of **candidate terminal producers** for a block, following
+  only PCM/bypass edges backwards. It reports `single_candidate`,
+  `ambiguous_multiple_sources` or `unknown`, together with `sources`,
+  `candidate_count`, `visited_nodes`, `truncated`, `channel_mask`,
+  `domain=local-pcm-snapshot`, `site_verified=false`,
+  `complete=false` and `ptt_authorized=false`.
+  The mask 1/2/3 applies to the destination's immediate input
+  channels; upstream channel processing is conservatively included.
+  Unknown block IDs return `null`; an unavailable graph raises with a
+  recommendation to check `routing.graph.ready()`. A terminal producer
+  is a graph boundary, **not** verified RF provenance or proof that a
+  remote node contributed samples.
 - `routing.trace(from,to)` returns zero or more complete directed paths.
   Each path includes `domain` (`pcm-graph` or `control-graph`),
   `from`, `to`, `nodes`, `edges`, `hops`,
@@ -124,3 +137,23 @@ calculate propagation, mix weights or physical transmitter authority.
 - Connect Rackbay control descriptors to one validated property
   registry with real state, actions, and permissions. Do not publicly
   promise generic script-controlled knobs until those bindings work.
+
+## API consistency worklog (2026-12-04)
+
+- Added `routing.graph.origins` without renaming any established API.
+  It uses the same guarded, value-copy PCM snapshot as `routing.graph.*`,
+  excludes numeric/control edges, and reports ambiguous source mixes rather
+  than selecting an arbitrary SDR.
+- The existing `routing.trace` returns paths across local PCM and Boolean
+  graphs; it does not mean that a remote site or a PTT privilege was proven.
+- **Open issue:** `routing.graph.links()` uses `type=\"bypass\"` while
+  `routing.trace` uses `signal=\"pcm-bypass\"`. A future unified schema
+  should expose both a canonical signal family and explicit link role. Do
+  not silently rename existing values until the public API version exists.
+- **Open issue:** `routing.graph.incoming/outgoing` are named as if they
+  inspect all typed pins but currently describe only edges in the local
+  audio-graph snapshot. Remote rrprotocol, CAT, serial, and standalone
+  Boolean graph wiring require dedicated inventories or aggregation.
+- **Open issue:** graph node `identity` is display metadata, not a verified
+  site ID. Establish endpoint ownership, sample lineage, frequency and grid
+  metadata as explicit, separately validated graph properties.
