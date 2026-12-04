@@ -10,6 +10,33 @@ global patchbay nodes**. Host requested-PTT and authorized courtesy-hold
 wiring are also outstanding. The client logic model's original scheduled
 TIMER sources remain separate from these per-script operators.
 
+## Solar Timer (client control patchbay)
+
+The **Add → Timers → Solar Timer** block exposes three independent Boolean
+sources:
+
+- **OUT**: maintained HIGH between DUSK and the following DAWN, otherwise LOW.
+- **DUSK**: one-shot HIGH pulse on the configured sunset/twilight transition.
+- **DAWN**: one-shot HIGH pulse on the corresponding morning transition.
+
+The two one-shot pins are sampled by the core's 1-second scheduler and return
+LOW on the next tick. They are **not** maintained day/night indicators.
+Neither pulse is replayed during startup, graph restore or reconfiguration.
+The normal OUT state is re-established immediately from computed solar times.
+Pins are named `timer.N`, `timer.N.dusk`, `timer.N.dawn` in the control
+graph; they are real sources, not purely decorative GTK ports.
+
+The properties editor sets **DUSK offset** and **DAWN offset** independently
+(positive or negative minutes), and offers a **Civil twilight (-6° sun altitude)**
+or approximate **RF greyline (-3°)** threshold for both events. Coordinates
+must be supplied and enabled. Missing solar events at polar latitudes produce
+invalid state rather than a fabricated transition. This is astronomical
+timing, **not an HF propagation prediction or a geographic greyline path
+following an RF signal**.
+
+The old separate Dawn and Dusk Add entries are replaced by this unified
+block. There were no existing wires to migrate.
+
 ## Common signal model
 
 All control pins are typed BOOL or EVENT, never PCM. A BOOL has explicit
