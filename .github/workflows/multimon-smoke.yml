@@ -4,12 +4,14 @@ on:
     paths:
       - 'modems/multimon/**'
       - 'modems/tests/multimon_worker.py'
+      - 'modems/tests/multimon_real.py'
       - 'modems/Makefile'
       - '.github/workflows/multimon-smoke.yml'
   pull_request:
     paths:
       - 'modems/multimon/**'
       - 'modems/tests/multimon_worker.py'
+      - 'modems/tests/multimon_real.py'
       - 'modems/Makefile'
       - '.github/workflows/multimon-smoke.yml'
 jobs:
