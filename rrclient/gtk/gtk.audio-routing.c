@@ -4,6 +4,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <rrclient/local.modem.h>
+#include <rrclient/modem.capabilities.h>
 #include <rrclient/local.bridge.h>
 #include <rrclient/sercom.h>
 #include <rrclient/connman.h>
@@ -3511,75 +3512,68 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
    return FALSE;
 }
 
-static void routing_modem_engine_changed(GtkComboBox *engine, gpointer unused) {
+/* Keep dialog presets consistent with the core's validated decoder modes.
+ * Worker availability is probed live, so installing a modem package doesn't
+ * require rebuilding the GTK client. */
+typedef struct {
+   const char *engine,*modes;
+   unsigned value;
+} routing_modem_preset_t;
+static const routing_modem_preset_t routing_modem_presets[]={
+   {"ft8","auto",0},{"sstv","auto",0},{"wefax","576|288",120},
+   {"psk","BPSK31|QPSK31|BPSK63|BPSK125|QPSK63|QPSK125",1500},
+   {"olivia","4|8|16|32|64",500},
+   {"aprs","1200|300|1200-kiss|300-kiss",0},
+   {"multimon","DTMF|AFSK1200|AFSK2400|POCSAG512|POCSAG1200|POCSAG2400",0},
+   {"rtty","45|50|75|100|45R|50R|75R|100R",2125},
+   {"hell","auto",980},
+   {"mfsk","MFSK16|MFSK32|MFSK64|MFSK16R|MFSK32R|MFSK64R",1500},
+   {"navtex","SITOR-B|SITOR-BR",1615},
+   {"amtor","AMTOR-B|AMTOR-BR",1615},
+   {"contestia","4|8|16|32|64",250},
+   {"domino","DOMINOEX5|DOMINOEX11|DOMINOEX16|DOMINOEX22",1500},
+   {"thor","THOR4|THOR5|THOR8|THOR11|THOR16|THOR22",1500},
+   {"cw","20|10|15|25|30|40",700},
+   {"time","WWV|CHU",0},
+   {"throb","THROB1|THROB2|THROB4|THROBX1|THROBX2|THROBX4",1500},
+   {"ifkp","IFKP05|IFKP1|IFKP2",1500},
+   {"fsq","FSQ15|FSQ2|FSQ3|FSQ45|FSQ6",1500},
+   {"rsid","auto",1500},
+   {"pi4","OZ7IGY",800}
+};
+static const routing_modem_preset_t *routing_modem_preset(const char *engine) {
+   for(guint i=0;i<G_N_ELEMENTS(routing_modem_presets);i++)
+      if(!g_strcmp0(routing_modem_presets[i].engine,engine))
+         return &routing_modem_presets[i];
+   return NULL;
+}
+static void routing_modem_engine_changed(GtkComboBox *engine,gpointer unused) {
    (void)unused;
-   GtkWidget *mode = g_object_get_data(G_OBJECT(engine), "rr-mode");
-   GtkWidget *value = g_object_get_data(G_OBJECT(engine), "rr-value");
-   GtkWidget *tx = g_object_get_data(G_OBJECT(engine), "rr-tx-enable");
-
-   if (!mode || !value) {
-      return;
-   }
-   const char *selected = gtk_combo_box_get_active_id(engine);
-
-   if (tx) {
-      gboolean ready = g_strcmp0(selected, "ft8") != 0 && g_strcmp0(selected, "sstv") != 0 &&
-         g_strcmp0(selected,"wefax") != 0;
-      gtk_widget_set_sensitive(tx, ready);
-
-      if (!ready) {
-         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(tx), FALSE);
-      }
-      gtk_widget_set_tooltip_text(tx, ready ? "TX off by default; requires wired TX and PTT pins" : "This modem currently supports decoding only");
-   }
+   GtkWidget *mode=g_object_get_data(G_OBJECT(engine),"rr-mode");
+   GtkWidget *value=g_object_get_data(G_OBJECT(engine),"rr-value");
+   GtkWidget *tx=g_object_get_data(G_OBJECT(engine),"rr-tx-enable");
+   if(!mode||!value)return;
+   const char *selected=gtk_combo_box_get_active_id(engine);
+   const routing_modem_preset_t *preset=routing_modem_preset(selected);
    gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(mode));
-
-   if (!g_strcmp0(selected,"wefax")) {
-      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode),"576","IOC 576");
-      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode),"288","IOC 288");
-      gtk_combo_box_set_active_id(GTK_COMBO_BOX(mode),"576");
-      gtk_spin_button_set_range(GTK_SPIN_BUTTON(value),60,240);
-      gtk_spin_button_set_increments(GTK_SPIN_BUTTON(value),30,60);
-      gtk_spin_button_set_value(GTK_SPIN_BUTTON(value),120);
-      gtk_widget_set_sensitive(mode,TRUE);
-      gtk_widget_set_sensitive(value,TRUE);
-   } else if (!g_strcmp0(selected, "ft8") || !g_strcmp0(selected, "sstv")) {
-      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode), "auto", "Auto");
-      gtk_spin_button_set_range(GTK_SPIN_BUTTON(value), 0, 0);
-      gtk_spin_button_set_value(GTK_SPIN_BUTTON(value), 0);
-      gtk_widget_set_sensitive(mode, FALSE);
-      gtk_widget_set_sensitive(value, FALSE);
-   } else if (!g_strcmp0(selected, "olivia")) {
-      const char *tones[] = {
-         "4", "8", "16", "32", "64"
-      };
-
-      for (unsigned i = 0 ; i < G_N_ELEMENTS(tones) ; i++) {
-         gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode), tones[i], tones[i]);
-      }
-
-      gtk_combo_box_set_active_id(GTK_COMBO_BOX(mode), "8");
-      gtk_spin_button_set_range(GTK_SPIN_BUTTON(value), 125, 2000);
-      gtk_spin_button_set_value(GTK_SPIN_BUTTON(value), 500);
-      gtk_widget_set_sensitive(mode, TRUE);
-      gtk_widget_set_sensitive(value, TRUE);
-   } else {
-      const char *modes[] = {
-         "BPSK31", "QPSK31", "BPSK63", "BPSK125", "QPSK63", "QPSK125"
-      };
-
-      for (unsigned i = 0 ; i < G_N_ELEMENTS(modes) ; i++) {
-         gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode), modes[i], modes[i]);
-      }
-
-      gtk_spin_button_set_range(GTK_SPIN_BUTTON(value), 100, 3500);
-      gtk_spin_button_set_value(GTK_SPIN_BUTTON(value), 1500);
-      gtk_widget_set_sensitive(mode, TRUE);
-      gtk_widget_set_sensitive(value, TRUE);
+   if(preset) {
+      gchar **options=g_strsplit(preset->modes,"|",-1);
+      for(guint i=0;options[i];i++)
+         gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode),options[i],options[i]);
+      g_strfreev(options);
+      gtk_combo_box_set_active(GTK_COMBO_BOX(mode),0);
+      gtk_spin_button_set_range(GTK_SPIN_BUTTON(value),0,5000);
+      gtk_spin_button_set_value(GTK_SPIN_BUTTON(value),preset->value);
+      gtk_widget_set_sensitive(value,preset->value!=0);
+      gtk_widget_set_sensitive(mode,strchr(preset->modes,'|')!=NULL);
    }
-
-   if (gtk_combo_box_get_active(GTK_COMBO_BOX(mode)) < 0) {
-      gtk_combo_box_set_active(GTK_COMBO_BOX(mode), 0);
+   if(tx) {
+      gboolean can_tx=rr_modem_has_cap(selected,RR_MODEM_CAP_TX_AUDIO);
+      gtk_widget_set_sensitive(tx,can_tx);
+      if(!can_tx)gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(tx),FALSE);
+      gtk_widget_set_tooltip_text(tx,can_tx?
+         "Off by default; TX requires wired audio, PTT and authorization":
+         "Receive-only decoder; TX cannot be enabled");
    }
 }
 
@@ -3595,12 +3589,19 @@ static void routing_new_modem(GtkButton *button, gpointer unused) {
    gtk_grid_set_row_spacing(GTK_GRID(grid), 8);
    gtk_box_pack_start(GTK_BOX(body), grid, FALSE, FALSE, 0);
    GtkWidget *engine = gtk_combo_box_text_new();
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(engine), "ft8", "FT8");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(engine), "sstv", "SSTV (images)");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(engine), "wefax", "WEFAX (weather fax)");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(engine), "psk", "PSK31 / PSK");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(engine), "olivia", "Olivia");
-   gtk_combo_box_set_active(GTK_COMBO_BOX(engine), 0);
+   guint available=0;
+   for(size_t i=0;i<rr_modem_descriptor_count();i++) {
+      const rr_modem_descriptor_t *desc=rr_modem_descriptor_at(i);
+      if(!rr_local_modem_worker_available(desc->engine))continue;
+      gchar *label=g_strdup_printf("%s (%s)",desc->engine,
+         rr_modem_has_cap(desc->engine,RR_MODEM_CAP_TX_AUDIO)?"RX/TX":"RX only");
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(engine),desc->engine,label);
+      g_free(label);
+      available++;
+   }
+   if(available)gtk_combo_box_set_active(GTK_COMBO_BOX(engine),0);
+   else gtk_widget_set_tooltip_text(engine,
+      "No supported rrmodem-* workers found in the modem install directory");
    GtkWidget *source = gtk_combo_box_text_new();
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(source), "unconnected", "Disconnected — connect later");
 
@@ -3662,6 +3663,13 @@ static void routing_new_modem(GtkButton *button, gpointer unused) {
    gtk_grid_attach(GTK_GRID(grid), tx_enable, 1, 4, 1, 1);
    g_object_set_data(G_OBJECT(engine), "rr-tx-enable", tx_enable);
    routing_modem_engine_changed(GTK_COMBO_BOX(engine), NULL);
+   if(!available) {
+      GtkWidget *warning=gtk_label_new(
+         "No installed decoder workers detected. Install rustyrig modem packages and reopen this dialog.");
+      gtk_label_set_line_wrap(GTK_LABEL(warning),TRUE);
+      gtk_grid_attach(GTK_GRID(grid),warning,0,5,2,1);
+      gtk_dialog_set_response_sensitive(GTK_DIALOG(dlg),GTK_RESPONSE_ACCEPT,FALSE);
+   }
    gtk_widget_show_all(dlg);
 
    if (gtk_dialog_run(GTK_DIALOG(dlg)) == GTK_RESPONSE_ACCEPT) {
@@ -3686,12 +3694,12 @@ static void routing_new_modem(GtkButton *button, gpointer unused) {
          g_strlcpy(req.option, selected_mode, sizeof(req.option));
          req.value = gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(value));
 
-         if (!strcmp(selected_engine, "ft8") || !strcmp(selected_engine, "sstv")) {
-            g_strlcpy(req.option, "auto", sizeof(req.option));
-            req.value = 0;
-         } else if (!strcmp(selected_engine, "olivia") && req.value != 125 && req.value != 250 && req.value != 500 && req.value != 1000 && req.value != 2000) {
-            req.value = 500;
-         }
+         if(!strcmp(selected_engine,"olivia") &&
+            req.value!=125 && req.value!=250 && req.value!=500 &&
+            req.value!=1000 && req.value!=2000)req.value=500;
+         /* Special image/FT8 workers do not use a center-frequency preset. */
+         if(!strcmp(selected_engine,"ft8") || !strcmp(selected_engine,"sstv"))
+            req.value=0;
          rr_local_modem_request(&req);
       }
    }
@@ -3717,9 +3725,8 @@ static void routing_modem_properties(GtkMenuItem *item, gpointer unused) {
    gtk_label_set_xalign(GTK_LABEL(name), 0);
    GtkWidget *tx = gtk_check_button_new_with_label("Enable TX routing");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(tx), routing_modem_tx_enabled[slot]);
-   gboolean supported = strcmp(routing_modem_engine[slot], "ft8") != 0 &&
-      strcmp(routing_modem_engine[slot], "sstv") != 0 &&
-      strcmp(routing_modem_engine[slot], "wefax") != 0;
+   gboolean supported=rr_modem_has_cap(routing_modem_engine[slot],
+      RR_MODEM_CAP_TX_AUDIO);
    gtk_widget_set_sensitive(tx, supported);
    gtk_widget_set_tooltip_text(tx, supported ? "Requires wired TX audio/PTT and transmit privileges" : "This worker is RX-only");
    gtk_widget_set_size_request(tx, 220, 44);
