@@ -3566,9 +3566,17 @@ static void routing_modem_engine_changed(GtkComboBox *engine,gpointer unused) {
       gtk_spin_button_set_value(GTK_SPIN_BUTTON(value),preset->value);
       gtk_widget_set_sensitive(value,preset->value!=0);
       gtk_widget_set_sensitive(mode,strchr(preset->modes,'|')!=NULL);
+   else if(selected) {
+      /* Newly installed RX-only workers use a no-argument default. */
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode),"auto","Auto");
+      gtk_combo_box_set_active(GTK_COMBO_BOX(mode),0);
+      gtk_spin_button_set_range(GTK_SPIN_BUTTON(value),0,5000);
+      gtk_spin_button_set_value(GTK_SPIN_BUTTON(value),0);
+      gtk_widget_set_sensitive(value,FALSE);
+      gtk_widget_set_sensitive(mode,FALSE);
    }
    if(tx) {
-      gboolean can_tx=rr_modem_has_cap(selected,RR_MODEM_CAP_TX_AUDIO);
+      gboolean can_tx=rr_local_modem_engine_cap(selected,RR_MODEM_CAP_TX_AUDIO);
       gtk_widget_set_sensitive(tx,can_tx);
       if(!can_tx)gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(tx),FALSE);
       gtk_widget_set_tooltip_text(tx,can_tx?
@@ -3590,12 +3598,12 @@ static void routing_new_modem(GtkButton *button, gpointer unused) {
    gtk_box_pack_start(GTK_BOX(body), grid, FALSE, FALSE, 0);
    GtkWidget *engine = gtk_combo_box_text_new();
    guint available=0;
-   for(size_t i=0;i<rr_modem_descriptor_count();i++) {
-      const rr_modem_descriptor_t *desc=rr_modem_descriptor_at(i);
-      if(!rr_local_modem_worker_available(desc->engine))continue;
-      gchar *label=g_strdup_printf("%s (%s)",desc->engine,
-         rr_modem_has_cap(desc->engine,RR_MODEM_CAP_TX_AUDIO)?"RX/TX":"RX only");
-      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(engine),desc->engine,label);
+   for(size_t i=0;i<rr_local_modem_registry_count();i++) {
+      rr_local_modem_worker_t item;
+      if(!rr_local_modem_registry_at(i,&item)||!item.available)continue;
+      gchar *label=g_strdup_printf("%s (%s)",item.engine,
+         (item.capabilities&RR_MODEM_CAP_TX_AUDIO)?"RX/TX":"RX only");
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(engine),item.engine,label);
       g_free(label);
       available++;
    }
