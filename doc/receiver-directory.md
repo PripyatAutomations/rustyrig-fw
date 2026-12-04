@@ -97,11 +97,14 @@ as **Not published**, without fetching a receiver's web page or `/status`.
 Availability filter hides directory-reported offline/flagged/missing entries,
 web-only or unknown API policies, **API-limited** receivers (published external
 API channel count smaller than total capacity), and locally marked
-Unreachable/Restricted receivers. Check it to inspect all retained entries,
-including their reasons, in the GTK and TUI directories. Connected sessions
-are subject to this filter too; check Show unavailable to inspect a hidden
-session or disconnect it. The default filtered list means "no known
-obstacle", not "tested reachable" or a guarantee of an open channel.
+Unreachable/Restricted receivers. **Favorites are exempt:** saved receivers
+remain visible in the Favorites tree (including custom folders) regardless
+of their availability status. In the TUI's flat list, favorite entries are
+likewise never hidden by this toggle. Geographic and Connected copies still
+follow the availability filter. Check Show unavailable to inspect the
+unfiltered directory or a hidden connected session. The default filtered
+list means "no known obstacle", not "tested reachable" or a guarantee of
+an open channel.
 **Mark unreachable**, **Mark restricted**, and **Clear report** save local
 observations; they do not probe the receiver. Reports remain separate from the
 published offline flag and external API policy. Clearing a report cannot
