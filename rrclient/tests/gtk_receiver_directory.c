@@ -51,6 +51,8 @@ bool rrclient_local_bridge_ui_reconnecting(const char *url) { (void)url; return 
 void gtk_resources_foreach_sdr_device(GtkCatalogSdrVisit visit,void *user) {
    (void)visit;(void)user;
 }
+void gtk_resources_ensure_sdr_inventory(void) {}
+void gtk_local_sdr_dialog_show(void) {}
 bool rrclient_receiver_is_connected(const char *url) { (void)url; return false; }
 bool rrclient_receiver_is_connected_any(const char *url) { (void)url; return false; }
 bool rrclient_receiver_disconnect(const char *url) { (void)url; return false; }
