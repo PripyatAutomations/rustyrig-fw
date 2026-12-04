@@ -53,4 +53,14 @@ with tempfile.TemporaryDirectory(prefix="rr-wefax-") as home:
     assert means[0]+70 < means[1], means
     # No XDG image file is needed for transport (client or server).
     assert not list(Path(home).rglob("*.pgm"))
-    print("PASS: WEFAX four complete raster lines via bounded modem events")
+    # Opt-in archiving must not leave speculative, mostly-white pages
+    # behind when only a few lines have been demodulated.
+    archived = subprocess.run(
+        ["sh", "-c", 'exec "$1" 576 120 4< "$2"', "sh", worker, str(pcm)],
+        env=dict(os.environ, XDG_DATA_HOME=home, RR_WEFAX_ARCHIVE="1"),
+        text=True, capture_output=True, timeout=15
+    )
+    assert archived.returncode == 0, (archived.stdout, archived.stderr)
+    assert not list(Path(home).rglob("*.pgm")), "Unverified WEFAX raster persisted"
+    assert "unverified" in archived.stdout
+    print("PASS: WEFAX bounded raster events; no archive without sufficient image evidence")
