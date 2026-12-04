@@ -135,7 +135,6 @@ ifeq ($(USE_RTLSDR),true)
 endif
 ifneq ($(MODEMS_ENABLED),)
 	install -Dm755 modems/rrmodem-psk debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-psk
-	install -Dm755 modems/rrmodem-olivia debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-olivia
 	install -Dm755 modems/ft8/rrmodem-ft8 debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-ft8
 	install -Dm755 modems/rrmodem-wefax debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-wefax
 	install -Dm755 modems/rrmodem-aprs debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-aprs
@@ -144,8 +143,6 @@ ifneq ($(MODEMS_ENABLED),)
 	install -Dm755 modems/rrmodem-hell debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-hell
 	install -Dm755 modems/rrmodem-mfsk debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-mfsk
 	install -Dm755 modems/rrmodem-navtex debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-navtex
-	install -Dm755 modems/rrmodem-contestia debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-contestia
-	install -Dm755 modems/rrmodem-domino debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-domino
 	install -Dm755 modems/rrmodem-thor debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-thor
 	install -Dm755 modems/rrmodem-cw debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-cw
 ifneq ($(filter yes true 1,$(WITH_SSTV)),)
