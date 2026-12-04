@@ -18,7 +18,8 @@ struct rr_floating_panel {
    GtkWidget *min_width_widget;
    GtkWidget *script_zoom_scale, *script_opacity_scale;
    gboolean fit_content, content_sized, floating_only, never_scroll;
-   unsigned property_mask, property_values;
+   unsigned property_mask, property_values, property_baseline;
+   gboolean property_baseline_valid;
    gint zoom;
    void (*zoom_callback)(double, gpointer);
    gpointer zoom_data;
@@ -3558,24 +3559,25 @@ static RRFloatPanel *script_panel_by_id(const char *id) {
 gboolean rr_floating_panel_capabilities(const char *id,unsigned *enabled) {
    RRFloatPanel *p=script_panel_by_id(id);
    if(!p || !enabled)return FALSE;
-   *enabled=(p->resizable?RR_WINDOW_FLAG_RESIZABLE:0u)|
-      (p->closable?RR_WINDOW_FLAG_CLOSABLE:0u)|
-      (p->minimizable?RR_WINDOW_FLAG_MINIMIZABLE:0u)|
-      (p->floating_only?RR_WINDOW_FLAG_FLOATING:0u)|
-      (p->content_sized?RR_WINDOW_FLAG_SHRINKWRAP:0u)|
-      (!p->never_scroll?RR_WINDOW_FLAG_SCROLLBARS:0u);
+   *enabled=panel_property_bits(p);
    return TRUE;
 }
 gboolean rr_floating_panel_apply_capabilities(const char *id,unsigned mask,
                                                 unsigned values) {
    RRFloatPanel *p=script_panel_by_id(id);
    if(!p || p->modal)return FALSE;
-   p->property_mask=mask&RR_WINDOW_FLAG_ALL;
-   p->property_values=values&RR_WINDOW_FLAG_ALL;
+   unsigned cleared=p->property_mask & ~(mask&RR_WINDOW_FLAG_ALL);
    /* Window-state editor saves the authoritative copy before reaching here.
     * Avoid a synchronous panel geometry/resize callback overwriting it. */
    gboolean restoring=p->restoring_state;
    p->restoring_state=TRUE;
+   if(cleared && p->property_baseline_valid) {
+      p->property_mask=cleared;
+      p->property_values=p->property_baseline;
+      panel_property_overrides(p);
+   }
+   p->property_mask=mask&RR_WINDOW_FLAG_ALL;
+   p->property_values=values&RR_WINDOW_FLAG_ALL;
    panel_property_overrides(p);
    p->restoring_state=restoring;
    panel_resize_targets_visibility(p);
@@ -3875,6 +3877,17 @@ void rr_floating_panel_set_initial_centered(RRFloatPanel *p, gboolean centered) 
    p->initial_center_pending = p->initial_centered;
 }
 
+/* The baseline is the behavior chosen by the panel implementation
+ * before any user override. An unset bit always means this baseline, so
+ * restoring Default is not the same as forcing Off. */
+static unsigned panel_property_bits(const RRFloatPanel *p) {
+   return (p->resizable?RR_WINDOW_FLAG_RESIZABLE:0u)|
+      (p->closable?RR_WINDOW_FLAG_CLOSABLE:0u)|
+      (p->minimizable?RR_WINDOW_FLAG_MINIMIZABLE:0u)|
+      (p->floating_only?RR_WINDOW_FLAG_FLOATING:0u)|
+      (p->content_sized?RR_WINDOW_FLAG_SHRINKWRAP:0u)|
+      (!p->never_scroll?RR_WINDOW_FLAG_SCROLLBARS:0u);
+}
 /* Apply operator property overrides only after callers have configured
  * their normal capability defaults. A clear mask bit inherits those defaults.
  * Modal state remains owned by dialog control flow, never by this editor. */
@@ -3911,6 +3924,10 @@ static void panel_property_overrides(RRFloatPanel *p) {
 }
 void rr_floating_panel_show(RRFloatPanel *p) {
    if (!p) return;
+   if(!p->property_baseline_valid) {
+      p->property_baseline=panel_property_bits(p);
+      p->property_baseline_valid=TRUE;
+   }
    panel_property_overrides(p);
    if (p->minimized) return;
    /* Honor an explicitly hidden saved panel on its first automatic show.
