@@ -325,6 +325,18 @@ static void script_reload(GtkWidget *browser, const char *name, gpointer unused)
    script_runtime_action(browser, name, "reload");
 }
 
+/* Open the same dockable debugger used by /script debug, with the selected
+ * script's call trace ready to inspect (no script execution or auto tracing). */
+static void script_debug(GtkWidget *browser,const char *name,gpointer unused) {
+   (void)browser;(void)unused;
+   gtk_scripts_debug_open();
+   if(!debug_input || !valid_script_name(name))return;
+   gchar *escaped=g_strescape(name,NULL);
+   gchar *command=g_strdup_printf("debug.trace(\"%s\")",escaped);
+   GtkTextBuffer *buffer=gtk_text_view_get_buffer(GTK_TEXT_VIEW(debug_input));
+   gtk_text_buffer_set_text(buffer,command,-1);
+   g_free(command);g_free(escaped);
+}
 static void script_refresh(GtkWidget *browser, const char *name, gpointer unused) {
    (void)name; (void)unused;
    rr_local_browser_refresh(browser);
@@ -816,6 +828,7 @@ void gtk_scripts_open(void) {
       {"Unload", "media-playback-stop", selected_loaded, script_unload},
       {"Reload", "view-refresh", selected_reload, script_reload},
       {"Edit", "document-edit", selected_any, script_edit},
+      {"Debug", "utilities-terminal", selected_any, script_debug},
       {"Move / Rename", "document-save-as", selected_local, script_move},
       {"Delete", "edit-delete", selected_local, script_delete}
    };
