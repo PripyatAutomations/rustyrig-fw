@@ -227,7 +227,8 @@ static gboolean editor_action_indent_selection(GtkWidget *view,
                                                GdkEventKey *event,gpointer data) {
    (void)view;
    EditorContext *ctx=data;
-   if(!ctx || !ctx->syntax_rrs || ctx->destroying ||
+   if(!ctx || !(ctx->syntax_rrs || ctx->syntax_cfg) || ctx->destroying ||
+      (event->state&(GDK_CONTROL_MASK|GDK_MOD1_MASK)) ||
       (event->keyval!=GDK_KEY_Tab && event->keyval!=GDK_KEY_ISO_Left_Tab))
       return FALSE;
    gboolean reverse=event->keyval==GDK_KEY_ISO_Left_Tab ||
@@ -245,6 +246,7 @@ static gboolean editor_action_indent_selection(GtkWidget *view,
       gtk_text_iter_starts_line(&last))end_line--;
    if(start_line>end_line)return FALSE;
    gint cursor_line=gtk_text_iter_get_line(&first);
+   gint cursor_col=gtk_text_iter_get_line_offset(&first);
    gtk_text_buffer_begin_user_action(ctx->buffer);
    for(gint line=end_line;line>=start_line;line--) {
       GtkTextIter begin;
@@ -275,6 +277,8 @@ static gboolean editor_action_indent_selection(GtkWidget *view,
    } else {
       GtkTextIter current;
       gtk_text_buffer_get_iter_at_line(ctx->buffer,&current,cursor_line);
+      gtk_text_iter_forward_chars(&current,MIN(MAX(0,cursor_col-4),
+         gtk_text_iter_get_chars_in_line(&current)));
       gtk_text_buffer_place_cursor(ctx->buffer,&current);
    }
    gtk_text_buffer_end_user_action(ctx->buffer);
