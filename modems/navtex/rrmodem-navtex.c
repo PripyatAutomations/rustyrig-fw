@@ -34,7 +34,7 @@ typedef struct {
 } phase_t;
 typedef struct {
    unsigned mark,rate;
-   bool reverse,locked,figures,active_message,header_valid;
+   bool reverse,locked,figures,active_message,header_valid,generic_fec;
    double samples_per_bit,boundary;
    unsigned sample_count;
    double tone_cos[2],tone_sin[2],tone_step_cos[2],tone_step_sin[2];
@@ -64,7 +64,10 @@ static bool configure(navtex_t *n,int argc,char **argv) {
    if(argc>=2) {
       if(!strcmp(argv[1],"SITOR-B"))n->reverse=false;
       else if(!strcmp(argv[1],"SITOR-BR"))n->reverse=true;
-      else return false;
+      else if(!strcmp(argv[1],"AMTOR-B"))n->generic_fec=true;
+      else if(!strcmp(argv[1],"AMTOR-BR")) {
+         n->generic_fec=true;n->reverse=true;
+      } else return false;
    }
    n->mark=RR_NAVTEX_MARK_HZ;n->rate=16000;
    if(argc>=3 && (!parse_uint(argv[2],&n->mark) ||
@@ -84,7 +87,7 @@ static bool configure(navtex_t *n,int argc,char **argv) {
    return true;
 }
 static void emit(navtex_t *n,bool complete) {
-   if(!n->header_valid || !n->used)return;
+   if(!n->used || (!n->generic_fec && !n->header_valid))return;
    char escaped[LINE_MAX_BYTES*2+8];
    unsigned j=0;
    for(unsigned i=0;i<n->used;i++) {
@@ -96,12 +99,19 @@ static void emit(navtex_t *n,bool complete) {
    }
    escaped[j]=0;
    char output[650];
-   int size=snprintf(output,sizeof(output),
-      "{\"type\":\"navtex.decode\",\"mode\":\"SITOR-B\","
-      "\"station\":\"%c\",\"subject\":\"%c\",\"serial\":%u,"
-      "\"repaired\":%u,\"complete\":%s,\"text\":\"%s\"}\n",
-      n->station,n->subject,n->serial,n->repaired,
-      complete?"true":"false",escaped);
+   int size;
+   if(n->generic_fec)
+      size=snprintf(output,sizeof(output),
+         "{\"type\":\"amtor.decode\",\"mode\":\"AMTOR-B\","
+         "\"repaired\":%u,\"text\":\"%s\"}\n",
+         n->repaired,escaped);
+   else
+      size=snprintf(output,sizeof(output),
+         "{\"type\":\"navtex.decode\",\"mode\":\"SITOR-B\","
+         "\"station\":\"%c\",\"subject\":\"%c\",\"serial\":%u,"
+         "\"repaired\":%u,\"complete\":%s,\"text\":\"%s\"}\n",
+         n->station,n->subject,n->serial,n->repaired,
+         complete?"true":"false",escaped);
    if(size>0 && (size_t)size<sizeof(output))
       if(write(STDOUT_FILENO,output,(size_t)size)!=(ssize_t)size) { /* drop */ }
    n->used=0;
@@ -112,6 +122,12 @@ static void output_char(navtex_t *n,char ch) {
               ch,n->selected_phase,n->slot);
    if(ch=='\r')return;
    if(!ch || (ch!='\n' && (ch<32 || ch>126)))return;
+   if(n->generic_fec) {
+      if(n->used>=LINE_MAX_BYTES-2)emit(n,false);
+      n->text[n->used++]=ch;
+      if(ch=='\n')emit(n,false);
+      return;
+   }
    /* No output without the actual NAVTEX start-of-message marker. */
    if(!n->active_message) {
       if(ch=='\n')return;
@@ -246,7 +262,7 @@ static void sample(navtex_t *n,int16_t input) {
 int main(int argc,char **argv) {
    navtex_t n={0};
    if(!configure(&n,argc,argv)) {
-      fprintf(stderr,"Usage: rrmodem-navtex [SITOR-B|SITOR-BR] [mark_hz=1615] [16000|44100|48000] (RX only)\n");
+      fprintf(stderr,"Usage: rrmodem-navtex [SITOR-B|SITOR-BR|AMTOR-B|AMTOR-BR] [mark_hz=1615] [16000|44100|48000] (RX only)\n");
       return 2;
    }
    signal(SIGTERM,sig_stop);signal(SIGINT,sig_stop);signal(SIGPIPE,SIG_IGN);
