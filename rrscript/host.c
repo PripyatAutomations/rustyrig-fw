@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-only */
 #include <rrscript/host.h>
 #include <rrscript/sequence.h>
+#include <rrscript/audio.h>
 #include <rrclient/script.gui.h>
 #include <librustyscript/runtime.h>
 #include <librustyaxe/core.h>
@@ -34,6 +35,7 @@ struct script_file {
    event_subscription_t *subscriptions;
    GHashTable *vars, *timers, *http_jobs;
    rrscript_sequence_t *sequence;
+   rrscript_audio_t *audio;
    char *state_namespace;
    struct rrscript_host *host;
 };
@@ -1043,6 +1045,8 @@ static void release_script(gpointer data) {
    }
    rrscript_sequence_free(script->sequence);
    script->sequence=NULL;
+   rrscript_audio_free(script->audio);
+   script->audio=NULL;
    g_clear_pointer(&script->http_jobs,g_hash_table_destroy);
    g_clear_pointer(&script->vars,g_hash_table_destroy);
    g_free(script->state_namespace);
@@ -1255,7 +1259,9 @@ static bool activate_script(rrscript_host_t *host,const char *name,bool replacin
    g_hash_table_insert(script_vm_owners,script->vm,script);
    g_mutex_unlock(&script_vm_owners_mutex);
    script->sequence=rrscript_sequence_new();
-   if(!script->sequence ||
+   script->audio=rrscript_audio_new();
+   if(!script->sequence || !script->audio ||
+      !rrscript_audio_register(script->audio,script->vm) ||
       !rrscript_sequence_register(script->sequence,script->vm) ||
       !rrs_vm_register_native(script->vm,"log.info",native_log,script_log_info) ||
       !rrs_vm_register_native(script->vm,"log.warn",native_log,script_log_warn) ||
