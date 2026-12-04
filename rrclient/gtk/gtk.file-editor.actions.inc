@@ -247,6 +247,7 @@ static gboolean editor_action_indent_selection(GtkWidget *view,
    if(start_line>end_line)return FALSE;
    gint cursor_line=gtk_text_iter_get_line(&first);
    gint cursor_col=gtk_text_iter_get_line_offset(&first);
+   gint cursor_removed=0;
    gtk_text_buffer_begin_user_action(ctx->buffer);
    for(gint line=end_line;line>=start_line;line--) {
       GtkTextIter begin;
@@ -262,8 +263,11 @@ static gboolean editor_action_indent_selection(GtkWidget *view,
                gtk_text_iter_forward_char(&stop);
             }
          }
-         if(!gtk_text_iter_equal(&begin,&stop))
+         if(!gtk_text_iter_equal(&begin,&stop)) {
+            if(!selected)cursor_removed=gtk_text_iter_get_offset(&stop)-
+               gtk_text_iter_get_offset(&begin);
             gtk_text_buffer_delete(ctx->buffer,&begin,&stop);
+         }
       } else {
          gtk_text_buffer_insert(ctx->buffer,&begin,"    ",4);
       }
@@ -277,7 +281,7 @@ static gboolean editor_action_indent_selection(GtkWidget *view,
    } else {
       GtkTextIter current;
       gtk_text_buffer_get_iter_at_line(ctx->buffer,&current,cursor_line);
-      gtk_text_iter_forward_chars(&current,MIN(MAX(0,cursor_col-4),
+      gtk_text_iter_forward_chars(&current,MIN(MAX(0,cursor_col-cursor_removed),
          gtk_text_iter_get_chars_in_line(&current)));
       gtk_text_buffer_place_cursor(ctx->buffer,&current);
    }
