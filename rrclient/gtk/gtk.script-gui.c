@@ -731,6 +731,11 @@ static void script_gui_command(const rr_event_message_t *message,void *unused) {
       if(cmd.action==RR_GUI_PANEL || cmd.action==RR_GUI_UTILITY) {
          GtkWidget *overlay=gtk_bin_get_child(GTK_BIN(main_window));
          if(!GTK_IS_OVERLAY(overlay))return;
+         /* Built-in wire-sag autoload is scoped to the Routing workspace. */
+         gboolean wire_knob=!strcmp(cmd.id,"wires") &&
+            !strcmp(cmd.text,"Patchbay Wires");
+         GtkOverlay *patchbay=wire_knob?gtk_audio_graph_patchbay_overlay():NULL;
+         if(patchbay)overlay=GTK_WIDGET(patchbay);
          char *unique=widget_key(cmd.owner,cmd.id);
          RRFloatPanel *panel=rr_floating_panel_new(GTK_OVERLAY(overlay),
             GTK_NOTEBOOK(main_notebook),unique,cmd.text);
@@ -742,7 +747,12 @@ static void script_gui_command(const rr_event_message_t *message,void *unused) {
          rr_floating_panel_set_close_callback(panel,script_panel_closed,record);
          if(cmd.action==RR_GUI_UTILITY)rr_floating_panel_set_floating_only(panel);
          rr_floating_panel_set_resizable(panel,TRUE);
-         rr_floating_panel_show(panel);
+         if(wire_knob) {
+            record->root_patchbay=TRUE;
+            /* First appearance only. Saved user placement always wins. */
+            rr_floating_panel_set_initial_bottom_right(panel,18,120);
+            gtk_script_gui_patchbay_update();
+         } else rr_floating_panel_show(panel);
       } else {
          GtkWidget *dialog=gtk_dialog_new_with_buttons(cmd.text,GTK_WINDOW(main_window),
             GTK_DIALOG_DESTROY_WITH_PARENT,"Close",GTK_RESPONSE_CLOSE,NULL);
