@@ -63,7 +63,10 @@ static int image_directory(char *path,size_t size) {
 /* Keep one PGM backing file per chart. Each scan line is written in place
  * and announced via the usual worker stdout / modem.decode pipeline. The
  * output is prefilled white so its PGM header stays valid while receiving. */
-typedef struct { FILE *fp; char path[PATH_MAX]; long offset; unsigned long id; } chart_t;
+typedef struct {
+   FILE *fp; char path[PATH_MAX]; long offset; unsigned long id;
+   unsigned rows,informative_rows; /* evidence, not APT/phasing lock */
+} chart_t;
 static void chart_open(chart_t *chart,const char *directory,unsigned width,
                        unsigned ioc,unsigned lpm,unsigned long id) {
    chart->id=id;
@@ -100,6 +103,18 @@ static void chart_line(chart_t *chart,const uint8_t *pixels,unsigned width,
                        unsigned line) {
    static const char digits[]="0123456789abcdef";
    if(line>=MAX_LINES)return;
+   unsigned low=255,high=0,near_white=0,near_black=0;
+   for(unsigned x=0;x<width;x++) {
+      low=pixels[x]<low?pixels[x]:low;
+      high=pixels[x]>high?pixels[x]:high;
+      near_white+=pixels[x]>230;
+      near_black+=pixels[x]<25;
+   }
+   chart->rows++;
+   /* A varied raster is a useful hint but NEVER proof of valid WEFAX
+    * synchronization. Flat/quiet lines must not generate a "saved image". */
+   if(high>=low+35 && near_white<width*9/10 &&
+      near_black<width*9/10)chart->informative_rows++;
    if(chart->fp && fseek(chart->fp,chart->offset+(long)width*line,SEEK_SET)==0)
       if(fwrite(pixels,1,width,chart->fp)==width)fflush(chart->fp);
    /* rrclient/local.modem.c uses 256-byte SOCK_SEQPACKET reads.
@@ -126,8 +141,14 @@ static void chart_close(chart_t *chart) {
       fclose(chart->fp);
       chart->fp=NULL;
    }
-   printf("WEFAX_END %lu\n",chart->id);
+   /* Distinguish a speculative raster from a likely received image.
+    * Actual image confirmation requires APT start/stop + phasing lock. */
+   printf("WEFAX_END %lu %u %u %s\n",chart->id,chart->rows,
+      chart->informative_rows,
+      chart->rows>=20 && chart->informative_rows>=6 ?
+         "candidate" : "unverified");
    chart->id=0;
+   chart->rows=chart->informative_rows=0;
    /* Archive remains optional to the viewer; never transmit a local path. */
    fflush(stdout);
 }
