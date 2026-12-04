@@ -65,6 +65,8 @@ gboolean rr_floating_panel_is_minimized(const RRFloatPanel *panel);
 typedef void (*RRFloatPanelVisitor)(const char *id,const char *title,
    gboolean visible,const char *location,gpointer user);
 void rr_floating_panel_foreach(RRFloatPanelVisitor visit,gpointer user);
+/* Current capability flags for a live panel; absent ids return false. */
+gboolean rr_floating_panel_capabilities(const char *id,unsigned *enabled);
 gboolean rr_floating_panel_visible_named(const char *id);
 gboolean rr_floating_panel_set_visible_named(const char *id,gboolean visible);
 /* Per-notebook-view visibility; independent of global Show/Hide and docking.
