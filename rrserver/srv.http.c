@@ -19,6 +19,9 @@
 #include <limits.h>
 #include <arpa/inet.h>
 #include <time.h>
+#ifdef HOST_POSIX
+#include <sys/random.h>
+#endif
 #include <librustyaxe/core.h>
 #include <librrprotocol/rrprotocol.h>
 #include <librustyaxe/transport.mongoose.h>
@@ -317,6 +320,124 @@ cleanup:
    return rv;
 }
 
+/* Private rrprotocol peer-call signaling. This does not grant media:
+ * an accepted call must subsequently obtain call-scoped media attachments
+ * (not the shared rig channel registry). No client-supplied from/identity. */
+#ifdef HOST_POSIX
+#define RR_VOICE_MAX_CALLS 32
+struct voice_invite {
+   rrconn_t *caller,*callee;
+   char id[33];
+   time_t expires;
+   bool accepted;
+};
+static struct voice_invite voice_invites[RR_VOICE_MAX_CALLS];
+static void voice_notify(rrconn_t *receiver,const char *cmd,const char *id,
+                         const char *other) {
+   if(!receiver || !receiver->authenticated || !receiver->native_transport ||
+      rr_transport_state(receiver->native_transport)!=RR_TRANSPORT_OPEN)return;
+   dict *reply=dict_new();
+   if(!reply)return;
+   dict_add(reply,"msg.type","voice");
+   dict_add(reply,"voice.cmd",cmd);
+   dict_add(reply,"voice.call-id",id);
+   dict_add(reply,"voice.peer",other);
+   ws_send_dict(NULL,receiver,reply,WEBSOCKET_OP_TEXT);
+   dict_free(reply);
+}
+static bool voice_online(rrconn_t *c) {
+   if(!c)return false;
+   for(rrconn_t *cur=http_client_list;cur;cur=cur->next)
+      if(cur==c)return c->authenticated && c->is_ws && c->user &&
+         c->user->enabled;
+   return false;
+}
+static void voice_expire(void) {
+   for(unsigned i=0;i<RR_VOICE_MAX_CALLS;i++) {
+      struct voice_invite *v=&voice_invites[i];
+      if(!v->id[0])continue;
+      if(v->expires<=now || !voice_online(v->caller) ||
+         !voice_online(v->callee)) {
+         if(voice_online(v->caller))
+            voice_notify(v->caller,"ended",v->id,"");
+         if(voice_online(v->callee))
+            voice_notify(v->callee,"ended",v->id,"");
+         memset(v,0,sizeof(*v));
+      }
+   }
+}
+static bool voice_signal(rrconn_t *sender,dict *request) {
+   if(!sender || !sender->authenticated || !sender->user ||
+      !sender->user->enabled)return false;
+   voice_expire();
+   const char *cmd=dict_get(request,"voice.cmd","");
+   if(!strcmp(cmd,"offer")) {
+      const char *target=dict_get(request,"voice.target","");
+      if(!*target || strlen(target)>NICKLEN ||
+         !strcasecmp(target,sender->user->name))return false;
+      rrconn_t *callee=NULL;
+      for(rrconn_t *c=http_client_list;c;c=c->next) {
+         if(c!=sender && voice_online(c) && c->user &&
+            !strcasecmp(c->user->name,target)) {callee=c;break;}
+      }
+      if(!callee) {
+         ws_send_error(sender,"Voice recipient is not online on this server");
+         return false;
+      }
+      for(unsigned i=0;i<RR_VOICE_MAX_CALLS;i++) {
+         struct voice_invite *v=&voice_invites[i];
+         if(v->id[0] && v->caller==sender && v->callee==callee) {
+            voice_notify(sender,v->accepted?"accepted":"ringing",v->id,target);
+            return true;
+         }
+      }
+      struct voice_invite *slot=NULL;
+      for(unsigned i=0;i<RR_VOICE_MAX_CALLS;i++)
+         if(!voice_invites[i].id[0]) {slot=&voice_invites[i];break;}
+      if(!slot)return false;
+      unsigned char random[16];
+      if(getrandom(random,sizeof(random),0)!=(ssize_t)sizeof(random))
+         return false;
+      for(unsigned i=0;i<sizeof(random);i++)
+         snprintf(slot->id+i*2,3,"%02x",random[i]);
+      slot->caller=sender;slot->callee=callee;
+      slot->expires=now+60;
+      voice_notify(sender,"ringing",slot->id,target);
+      voice_notify(callee,"offer",slot->id,sender->user->name);
+      return true;
+   }
+   const char *id=dict_get(request,"voice.call-id","");
+   if(strlen(id)!=32)return false;
+   for(unsigned i=0;i<RR_VOICE_MAX_CALLS;i++) {
+      struct voice_invite *v=&voice_invites[i];
+      if(strcmp(v->id,id))continue;
+      if(sender!=v->caller && sender!=v->callee)return false;
+      const char *other=sender==v->caller?v->callee->user->name:
+                            v->caller->user->name;
+      if(!strcmp(cmd,"accept") && sender==v->callee &&
+         !v->accepted) {
+         v->accepted=true;
+         v->expires=now+300;
+         voice_notify(v->caller,"accepted",v->id,other);
+         voice_notify(v->callee,"accepted",v->id,other);
+         /* Intentionally no media grant until the private call channel
+          * registry exists. Signaling alone never opens a microphone. */
+         return true;
+      }
+      if(!strcmp(cmd,"decline") || !strcmp(cmd,"hangup")) {
+         rrconn_t *other_client=sender==v->caller?v->callee:v->caller;
+         voice_notify(other_client,!strcmp(cmd,"decline")?
+            "declined":"ended",v->id,sender->user->name);
+         voice_notify(sender,"ended",v->id,other);
+         memset(v,0,sizeof(*v));
+         return true;
+      }
+      return false;
+   }
+   return false;
+}
+#endif
+
 //
 // Handle a TEXT ws message
 //
@@ -502,6 +623,10 @@ bool ws_process_dict(rrconn_t *cptr, dict *d) {
       }
       event_emit_dict("hello", cptr, d);
       result = (cptr->cli_version != NULL);
+#ifdef HOST_POSIX
+   } else if (!strcmp(msg_type,"voice")) {
+      result=voice_signal(cptr,d);
+#endif
    } else if (strcasecmp(msg_type, "media") == 0) {
       // AUDIO/VIDEO MEDIA RELATED. media.cmd values are handled by the
       // codec negotiation (cli/srv media handlers) and the media channel
