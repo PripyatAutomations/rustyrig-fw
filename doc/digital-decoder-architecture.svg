@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="450" viewBox="0 0 1120 450" role="img" aria-label="RustyRig digital decoder dataflow">
+<style>text{font-family:DejaVu Sans,Arial,sans-serif;fill:#e8eef7} .t{font-size:20px;font-weight:bold}.s{font-size:14px}.box{fill:#1e344c;stroke:#6a9cba;stroke-width:2;rx:12}.out{fill:#24483e;stroke:#72b4a4;stroke-width:2;rx:12}.a{stroke:#9dc9dd;stroke-width:3;fill:none;marker-end:url(#arrow)}</style>
+<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0 0L9 3L0 6Z" fill="#9dc9dd"/></marker></defs>
+<rect width="1120" height="450" rx="20" fill="#102335"/>
+<text x="40" y="44" class="t">RustyRig — shared receive and digital decoder graph</text>
+<rect class="box" x="40" y="85" width="235" height="95"/><text x="60" y="119" class="t">Receive sources</text><text x="60" y="143" class="s">Online SDR · Local SDR · Rig</text><text x="60" y="163" class="s">Recording playback</text>
+<rect class="box" x="348" y="85" width="242" height="95"/><text x="366" y="119" class="t">Patchbay / fanout</text><text x="366" y="143" class="s">PCM / IQ format contract</text><text x="366" y="163" class="s">Timing + rate negotiation</text>
+<rect class="box" x="655" y="73" width="405" height="102"/><text x="678" y="106" class="t">Shared multimon-ng RX adapter</text><text x="678" y="132" class="s">POCSAG · FLEX · DTMF · EAS</text><text x="678" y="153" class="s">Individual editable blocks, shared source</text>
+<rect class="box" x="655" y="204" width="405" height="85"/><text x="678" y="236" class="t">Existing RustyRig modem workers</text><text x="678" y="260" class="s">PSK · Olivia · FT8 · APRS · WEFAX · SSTV</text>
+<rect class="out" x="348" y="345" width="712" height="70"/><text x="370" y="376" class="t">Unified receive-only decode events</text><text x="370" y="397" class="s">Terminal · Map · RustyScript · Images · Local archive</text>
+<path class="a" d="M275 132H348"/><path class="a" d="M590 132H655"/><path class="a" d="M590 152V245H655"/><path class="a" d="M857 175V345"/><path class="a" d="M770 289V345"/>
+<text x="40" y="250" class="s">No modem hardware ownership</text><text x="40" y="273" class="s">No proprietary TX</text><text x="40" y="296" class="s">Permission-aware events</text>
+</svg>
