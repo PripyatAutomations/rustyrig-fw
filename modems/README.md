@@ -15,12 +15,13 @@ The top-level build follows `components.modems` in `config/$PROFILE.config.json`
 (`PROFILE=radio` by default). `WITH_MODEMS=yes` and `WITH_MODEMS=no` explicitly
 override the profile; `WITH_MODEMS=auto` follows it. FT8 is included whenever modems are enabled.
 
-No CMake is required. GNU Make compiles upstream C99/C++20 sources directly\ninto \`modems/build/\` without changing their source directories.\nRequires a C compiler, a C++20 compiler, GNU Make, ar, and git.\n\nThe build clones upstream `jfrancis42/libpsk` and `jfrancis42/olivia-modem`
-to `ext/` only when their source directories do not exist; it never modifies
+No CMake is required. GNU Make compiles upstream C99/C++20 sources directly\ninto \`modems/build/\` without changing their source directories.\nRequires a C compiler, a C++20 compiler, GNU Make, ar, and git.\n\nThe GPLv2 core build clones upstream `jfrancis42/libpsk` into `ext/`
+only when its source directory does not exist; it never modifies
 an existing checkout. For reproducible packages, pin upstream commit SHAs
-before release. Offline builds work with existing checkouts.\n\`make -C modems clean\` deletes only RustyRig's modem build output, not \`ext/\`.\n\`make -C modems test\` runs libpsk's five upstream test binaries and\nsmoke-tests both receiver workers with an empty FD 4 stream.
+before release. Offline builds work with existing checkouts.\n\`make -C modems clean\` deletes only RustyRig's modem build output, not \`ext/\`.\n\`make -C modems test\` runs libpsk's five upstream test binaries and
+smoke-tests the core receiver worker with an empty FD 4 stream.
 
-The **client-local PSK and Olivia workers** now implement RX decoding and
+The **client-local PSK worker** and the optional GPLv3 Olivia worker implement RX decoding and
 experimental text-to-waveform TX. Worker fd 0 accepts `TX <text>\\n` and
 `CANCEL\\n`; fd 5 produces 16 kHz mono S16LE samples while fd 1 reports
 `TX_DONE` as a packet on the dedicated fd 3 control socket; decoded
@@ -304,36 +305,12 @@ fractional bit-clock recovery, robust fading/multipath acquisition and
 live maritime RF captures remain to be implemented and validated.
 A successful synthetic fixture is not proof of NAVTEX reception at sea.
 
-## Contestia weak-signal keyboard receive worker
+## Contestia (optional GPLv3 worker)
 
-`rrmodem-contestia` exposes the existing GPL-3.0-or-later
-`jfrancis42/olivia-modem` Jalocha FHT/MFSK DSP library's genuine
-**Contestia six-bit** mode in a separately licensed RX-only worker.
-It is not simply Olivia with a new label: the Jalocha core uses
-Contestia's own scrambling, character mapping and FEC block length.
-The worker consumes 16 kHz mono S16LE PCM on FD4, converts to the
-library's 8 kHz DSP clock, and emits bounded `contestia.decode`
-JSON text with `mode`, `tones`, `bandwidth_hz`, `snr`,
-`frequency_offset_hz` and `text`.
-
-Select **Contestia / 8-250 RX**, **16-500 RX**, or **32-1000 RX**
-in Routing or Modem Manager. The worker also accepts 4/8/16/32/64 tones
-and 125/250/500/1000/2000 Hz bandwidth with the usual tone/bandwidth
-constraints. To test without hardware:
-
-```sh
-make -C modems test-contestia
-# /modem start contestia recording.playback 8 250
-```
-
-The standalone synthetic CI exercises all three listed presets using
-the Jalocha test-only waveform modulator; no actual transmit device,
-FD5 route or PTT is enabled. This is a *same-library roundtrip*, not
-yet cross-checked with real fldigi off-air captures. The implementation
-is kept behind the external GPL-3 boundary; do not copy the Jalocha
-source into GPL-2-only RustyRig components. Only the existing Olivia
-worker retains its previous, independently gated experimental TX
-capability; Contestia remains RX-only.
+Contestia RX is now maintained by the **separately licensed** repository
+[rustyrig-modems-gpl3](https://github.com/PripyatAutomations/rustyrig-modems-gpl3),
+not this GPLv2 package. Install its `rrmodem-contestia` executable to
+enable Contestia receiver presets through the existing modem registry.
 
 ## MFSK32 / MFSK64 extended text reception
 
@@ -358,7 +335,13 @@ mfsk32-cq-test-599.wav and mfsk64-cq-test-599.wav for
 Recording Playback. Both are tested with independent real 16-tone
 FEC/Varicode synthetic audio at three sample clocks. TX is disabled.
 
-## DominoEX keyboard receive decoder
+## DominoEX and Throb/ThrobX (optional GPLv3 workers)
+
+DominoEX and Throb/ThrobX receivers are built and distributed by
+[rustyrig-modems-gpl3](https://github.com/PripyatAutomations/rustyrig-modems-gpl3).
+They are not linked into GPLv2 RustyRig code. Install
+`rustyrig-modems-gpl3` to enable the corresponding receive presets.
+Throb remains experimental pending live RF and AFC validation.
 
 ### CW / MCW receive (fixed-speed, experimental)
 
