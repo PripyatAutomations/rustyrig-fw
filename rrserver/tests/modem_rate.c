@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include <assert.h>
+#include <rrserver/modem.rate.h>
+int main(void) {
+   assert(rr_modem_hq_rate_from_command(
+      "/usr/libexec/rustyrig/modems/rrmodem-aprs 9600 44100")==44100);
+   assert(rr_modem_hq_rate_from_command("rrmodem-aprs 9600 48000")==48000);
+   assert(rr_modem_hq_rate_from_command("rrmodem-aprs 1200")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-aprs 9600 16000")==0);
+   assert(rr_modem_hq_rate_from_command(
+      "/usr/libexec/rustyrig/modems/rrmodem-multimon DTMF 44100")==44100);
+   assert(rr_modem_hq_rate_from_command("rrmodem-multimon POCSAG 48000")==48000);
+   assert(rr_modem_hq_rate_from_command("rrmodem-multimon FLEX 16000")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-multimon DTMF")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-multimon DTMF 48000 extra")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-multimon 48000")==0);
+   assert(rr_modem_hq_rate_from_command("badrrmodem-multimon DTMF 48000")==0);
+   assert(rr_modem_hq_rate_from_command(NULL)==0);
+   return 0;
+}
