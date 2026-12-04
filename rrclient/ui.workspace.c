@@ -1740,6 +1740,7 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
          const char *rtty_mode=choice&&g_str_has_prefix(choice,"rtty:")?choice+5:NULL;
          const char *mfsk_mode=choice&&g_str_has_prefix(choice,"mfsk:")?choice+5:NULL;
          const char *navtex_mode=choice&&g_str_has_prefix(choice,"navtex:")?choice+7:NULL;
+      const char *amtor_mode=choice&&g_str_has_prefix(choice,"amtor:")?choice+6:NULL;
          const char *amtor_mode=choice&&g_str_has_prefix(choice,"amtor:")?choice+6:NULL;
          const char *contestia_mode=choice&&g_str_has_prefix(choice,"contestia:")?choice+10:NULL;
          const char *domino_mode=choice&&g_str_has_prefix(choice,"domino:")?choice+7:NULL;
@@ -2959,15 +2960,15 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
       const char *contestia_mode=choice&&g_str_has_prefix(choice,"contestia:")?choice+10:NULL;
       const char *domino_mode=choice&&g_str_has_prefix(choice,"domino:")?choice+7:NULL;
       const char *engine=mm_mode?"multimon":rtty_mode?"rtty":
-         mfsk_mode?"mfsk":navtex_mode?"navtex":
+         mfsk_mode?"mfsk":navtex_mode?"navtex":amtor_mode?"amtor":
          contestia_mode?"contestia":domino_mode?"domino":choice;
       const char *source=rrui_form_value(f,"source");
       const char *option=rrui_form_value(f,"option"),*value=rrui_form_value(f,"value");
-      if (!engine || (strcmp(engine,"psk") && strcmp(engine,"olivia") && strcmp(engine,"ft8") && strcmp(engine,"sstv") && strcmp(engine,"wefax")&&strcmp(engine,"aprs")&&strcmp(engine,"multimon")&&strcmp(engine,"rtty")&&strcmp(engine,"hell")&&strcmp(engine,"mfsk")&&strcmp(engine,"navtex")&&strcmp(engine,"contestia")&&strcmp(engine,"domino")) ||
+      if (!engine || (strcmp(engine,"psk") && strcmp(engine,"olivia") && strcmp(engine,"ft8") && strcmp(engine,"sstv") && strcmp(engine,"wefax")&&strcmp(engine,"aprs")&&strcmp(engine,"multimon")&&strcmp(engine,"rtty")&&strcmp(engine,"hell")&&strcmp(engine,"mfsk")&&strcmp(engine,"navtex")&&strcmp(engine,"contestia")&&strcmp(engine,"domino")&&strcmp(engine,"amtor")) ||
           !source || strlen(source)>=sizeof(req.source) ||
           (!mm_mode && !rtty_mode && !mfsk_mode && !navtex_mode &&
-           !contestia_mode && !domino_mode && !option) || (option && strlen(option)>=sizeof(req.option))) {
-         view_notice(f,"Engine: psk, olivia, ft8, sstv, wefax, aprs, multimon, rtty, hell, mfsk, navtex, contestia or domino. Check source/mode.");return;
+           !contestia_mode && !domino_mode && !amtor_mode && !option) || (option && strlen(option)>=sizeof(req.option))) {
+         view_notice(f,"Engine: psk, olivia, ft8, sstv, wefax, aprs, multimon, rtty, hell, mfsk, navtex, amtor, contestia or domino. Check source/mode.");return;
       }
       char *end=NULL;unsigned long hz=value?strtoul(value,&end,10):0;
       if (!strcmp(engine,"wefax")) {
@@ -2995,6 +2996,12 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
             (!contestia_mode && (!value || !*value || *end ||
                (hz!=125 && hz!=250 && hz!=500 && hz!=1000 && hz!=2000)))) {
             view_notice(f,"Contestia: tones 4/8/16/32/64, bandwidth 125/250/500/1000/2000.");return;
+         }
+      } else if (!strcmp(engine,"amtor")) {
+         const char *m=amtor_mode?amtor_mode:option;
+         if(!m || (strcmp(m,"AMTOR-B") && strcmp(m,"AMTOR-BR")) ||
+            !value || !*value || *end || hz<300 || hz>5000) {
+            view_notice(f,"AMTOR-B [R] mark frequency must be 300..5000 Hz.");return;
          }
       } else if (!strcmp(engine,"navtex")) {
          if((!navtex_mode && (!option || (strcmp(option,"SITOR-B") &&
@@ -3036,7 +3043,7 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
       } else if (strcmp(engine,"ft8") && strcmp(engine,"sstv") &&
                  strcmp(engine,"multimon") && strcmp(engine,"hell") &&
                  strcmp(engine,"mfsk") && strcmp(engine,"navtex") &&
-                 strcmp(engine,"contestia") && strcmp(engine,"domino") &&
+                 strcmp(engine,"amtor") && strcmp(engine,"contestia") && strcmp(engine,"domino") &&
                  (!value || !*value || *end || hz<100 || hz>3500)) {
          view_notice(f,"Carrier or bandwidth must be 100..3500 Hz.");return;
       }
@@ -3052,8 +3059,9 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
          !strcmp(engine,"multimon"))?0:
          !strcmp(engine,"rtty")&&rtty_mode?2125:(unsigned)hz;
       g_strlcpy(req.engine,engine,sizeof(req.engine));g_strlcpy(req.source,source,sizeof(req.source));
-      g_strlcpy(req.option,domino_mode?domino_mode:
-         contestia_mode?contestia_mode:navtex_mode?navtex_mode:
+      g_strlcpy(req.option,amtor_mode?amtor_mode:
+         domino_mode?domino_mode:contestia_mode?contestia_mode:
+         navtex_mode?navtex_mode:
          mfsk_mode?mfsk_mode:
          rtty_mode?rtty_mode:mm_mode?mm_mode:option,sizeof(req.option));
       req.tx_enabled=false;
