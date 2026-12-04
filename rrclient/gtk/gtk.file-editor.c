@@ -888,6 +888,8 @@ void gui_file_editor_open(const char *filepath) {
    editor_syntax_init(ctx);
    g_signal_connect(textview,"key-press-event",
       G_CALLBACK(editor_completion_key),ctx);
+   g_signal_connect(textview,"key-release-event",
+      G_CALLBACK(editor_completion_key_released),ctx);
 
    /*
     * Load the existing configuration.
