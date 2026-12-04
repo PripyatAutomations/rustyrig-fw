@@ -149,6 +149,7 @@ static const char *worker_path(const char *engine) {
       !strcmp(engine, "olivia") ? "rrmodem-olivia" :
       !strcmp(engine, "sstv") ? "rrmodem-sstv" :
       !strcmp(engine, "wefax") ? "rrmodem-wefax" :
+      !strcmp(engine, "hell") ? "rrmodem-hell" :
       !strcmp(engine, "aprs") ? "rrmodem-aprs" :
       !strcmp(engine, "multimon") ? "rrmodem-multimon" :
       !strcmp(engine, "rtty") ? "rrmodem-rtty" :
@@ -182,8 +183,8 @@ static const char *worker_path(const char *engine) {
 bool rr_local_modem_worker_available(const char *engine) {
    if(!engine || (strcmp(engine,"psk") && strcmp(engine,"olivia") &&
       strcmp(engine,"ft8") && strcmp(engine,"sstv") &&
-      strcmp(engine,"wefax") && strcmp(engine,"aprs") &&
-      strcmp(engine,"multimon") && strcmp(engine,"rtty")))return false;
+      strcmp(engine,"wefax") && strcmp(engine,"hell") &&
+      strcmp(engine,"aprs") && strcmp(engine,"multimon") && strcmp(engine,"rtty")))return false;
    if(!strcmp(engine,"multimon")) {
       gchar *upstream=g_find_program_in_path("multimon-ng");
       if(!upstream)return false;
@@ -428,7 +429,8 @@ static void decoded_watch_received(const rr_event_message_t *message,void *unuse
    if(!message || !message->payload ||
       message->length!=sizeof(rr_local_modem_decode_t)) return;
    const rr_local_modem_decode_t *item=message->payload;
-   if(!strcmp(item->engine,"sstv") || !strcmp(item->engine,"wefax")) return;
+   if(!strcmp(item->engine,"sstv") || !strcmp(item->engine,"wefax") ||
+      !strcmp(item->engine,"hell")) return;
    publish_decode_event(item);
    /* Do not mistake pager/alert/tone payloads for amateur callsign spots. */
    if(strcmp(item->engine,"multimon"))notify_decode_callsigns(item);
@@ -811,8 +813,8 @@ static bool start_one(const rr_local_modem_request_t *req) {
 
    if (strcmp(engine, "psk") && strcmp(engine, "olivia") &&
        strcmp(engine, "ft8") && strcmp(engine, "sstv") &&
-       strcmp(engine, "wefax") && strcmp(engine, "aprs") &&
-        strcmp(engine, "multimon") && strcmp(engine, "rtty")) {
+       strcmp(engine, "wefax") && strcmp(engine, "hell") &&
+        strcmp(engine, "aprs") && strcmp(engine, "multimon") && strcmp(engine, "rtty")) {
       g_strlcpy(last_status, "Unknown decoder engine", sizeof(last_status));
 
       return false;
@@ -919,6 +921,16 @@ static bool start_one(const rr_local_modem_request_t *req) {
       }
       g_snprintf(command,sizeof(command),"%s %s %u %u",
          exe,mode,mark,rate);
+   } else if (!strcmp(engine,"hell")) {
+      unsigned center=req->value?req->value:980;
+      unsigned rate=audio_modem_capture_source_rate(req->source);
+      if(!rate)rate=16000;
+      if(center<300 || center>5000 || center+600>=rate/2) {
+         g_strlcpy(last_status,"Feld Hell audio carrier must be 300..5000 Hz",
+                   sizeof(last_status));
+         return false;
+      }
+      g_snprintf(command,sizeof(command),"%s %u %u",exe,center,rate);
    } else if (!strcmp(engine,"wefax")) {
       unsigned ioc=strcmp(req->option,"288")==0?288:576;
       if(req->option[0] && strcmp(req->option,"288") &&
@@ -951,8 +963,10 @@ static bool start_one(const rr_local_modem_request_t *req) {
    g_strlcpy(d->option, !req->option[0] && !strcmp(engine,"multimon")?
       "DTMF":!req->option[0] && !strcmp(engine,"rtty")?"45":req->option,
       sizeof(d->option));
-   d->value = !strcmp(engine,"rtty") && !req->value?2125:req->value;
-   d->input_rate_hz=(!strcmp(engine,"multimon") || !strcmp(engine,"rtty")) &&
+   d->value = !req->value && !strcmp(engine,"rtty")?2125:
+      !req->value && !strcmp(engine,"hell")?980:req->value;
+   d->input_rate_hz=(!strcmp(engine,"multimon") || !strcmp(engine,"rtty") ||
+      !strcmp(engine,"hell")) &&
       audio_modem_capture_source_rate(req->source)?
       audio_modem_capture_source_rate(req->source):16000;
    d->text_len = 0;
@@ -1174,7 +1188,8 @@ static void request_received(const rr_event_message_t *message, void *unused) {
          unsigned rate=audio_modem_capture_source_rate(req->source);
          if(!rate)rate=16000;
          if(d->active && (!strcmp(d->engine,"multimon") ||
-            !strcmp(d->engine,"rtty")) && d->input_rate_hz!=rate) {
+            !strcmp(d->engine,"rtty") || !strcmp(d->engine,"hell")) &&
+            d->input_rate_hz!=rate) {
             /* Only an RX-only modem restarts on a true source clock change.
              * Other existing workers retain their established 16k ABI. */
             rr_local_modem_request_t restart={.action=RR_LOCAL_MODEM_START,
@@ -1392,14 +1407,15 @@ bool cmd_local_modem(int argc, char **argv) {
       const bool ft8 = !strcmp(req.engine, "ft8");
       const bool sstv = !strcmp(req.engine, "sstv");
       const bool wefax = !strcmp(req.engine,"wefax");
+      const bool hell = !strcmp(req.engine,"hell");
       const bool aprs = !strcmp(req.engine,"aprs");
       const bool rtty=!strcmp(req.engine,"rtty");
-      g_strlcpy(req.option, argc >= 5 ? argv[4] : (psk ? "BPSK31" : (ft8 || sstv) ? "" : wefax ? "576" : aprs ? "1200" : rtty ? "45" : "8"), sizeof(req.option));
-      req.value = argc >= 6 ? (unsigned)atoi(argv[5]) : (psk ? 1500u : (ft8 || sstv || aprs) ? 0u : wefax ? 120u : rtty ? 2125u : 500u);
+      g_strlcpy(req.option, argc >= 5 ? argv[4] : (psk ? "BPSK31" : (ft8 || sstv) ? "" : wefax ? "576" : aprs ? "1200" : rtty ? "45" : hell ? "" : "8"), sizeof(req.option));
+      req.value = argc >= 6 ? (unsigned)atoi(argv[5]) : (psk ? 1500u : (ft8 || sstv || aprs) ? 0u : wefax ? 120u : rtty ? 2125u : hell ? 980u : 500u);
 
       return !start_one(&req);
    }
-   ui_print(NULL, "Usage: /modem [gui] | list | status | stop <slot> | start <psk|olivia|ft8|sstv|wefax|aprs|multimon|rtty> <stream> [mode|tones] [carrier|bandwidth] [slot]");
+   ui_print(NULL, "Usage: /modem [gui] | list | status | stop <slot> | start <psk|olivia|ft8|sstv|wefax|hell|aprs|multimon|rtty> <stream> [mode|tones] [carrier|bandwidth] [slot]");
 
    return true;
 }
