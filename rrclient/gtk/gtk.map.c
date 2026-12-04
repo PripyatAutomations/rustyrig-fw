@@ -1549,7 +1549,7 @@ void rr_gtk_map_init(void) {
    v->token=event_on_message_domain_token(RR_LOCAL_MODEM_DECODE,decoded,NULL,"gtk");
    v->receiver_token=event_on_message_domain_token("client.ui.receiver.snapshot",
       map_receiver_snapshot,NULL,"gtk");
-   v->receiver_refresh=g_timeout_add_seconds(30,map_receiver_refresh,NULL);
+   v->receiver_refresh=g_timeout_add_seconds(120,map_receiver_refresh,NULL);
    map_receiver_request();
    v->locator_token=event_on_binary_domain_token(RRCLIENT_LOCATOR_SNAPSHOT_EVENT,
       map_locator_snapshot,NULL,"gtk");
