@@ -290,8 +290,9 @@ and the code **never** exposes TX or PTT for this worker.
 
 A clean DTMF `123#` fixture is generated into `rustyrig-testdata` by
 `tools/generate-modem-testdata.py` and accessible from the Recordings
-window's **Test WAVs** folder. This confirms playback integration, not RF
-performance. See [digital decoder roadmap](../doc/digital-decoder-roadmap.md).
+window's **Test WAVs** folder. The CI suite also installs real multimon-ng and verifies that the same
+generated DTMF waveform decodes through FD4 to JSON events. This confirms
+the synthetic decode path, not off-air RF performance. See [digital decoder roadmap](../doc/digital-decoder-roadmap.md).
 
 ## Packaging
 
