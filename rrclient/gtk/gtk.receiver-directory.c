@@ -3287,6 +3287,12 @@ static gboolean directory_finish_show(gpointer unused) {
    g_signal_connect(cluster_tune_button,"clicked",
       G_CALLBACK(directory_tune_cluster_clicked),NULL);
    gtk_box_pack_start(GTK_BOX(buttons), favorite_button, FALSE, FALSE, 0);
+   GtkWidget *new_favorite_group=gtk_button_new_with_label("New Favorites Group…");
+   gtk_widget_set_tooltip_text(new_favorite_group,
+      "Create a folder under Favorites; drag SDRs onto the folder to organize them");
+   gtk_box_pack_start(GTK_BOX(buttons),new_favorite_group,FALSE,FALSE,0);
+   g_signal_connect(new_favorite_group,"clicked",
+      G_CALLBACK(directory_favorite_group_create),NULL);
    g_signal_connect(connect_button, "clicked", G_CALLBACK(connect_clicked), NULL);
    g_signal_connect(favorite_button, "clicked", G_CALLBACK(favorite_clicked), NULL);
    GtkWidget *import = gtk_button_new_with_label("Import JSON…");
