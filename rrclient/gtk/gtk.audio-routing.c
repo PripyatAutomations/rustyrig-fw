@@ -3549,6 +3549,7 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
    rr_gtk_graph_draw(cr, nodes, g->node_count, edges, edge_count);
    rr_gtk_graph_set_rackbay_style(FALSE);
 
+   if(!routing_rackbay_view) {
    /* Five-state speech-likelihood readout. This is a *heuristic* score,
     * not speech recognition and not a calibrated probability. Read only
     * the immutable snapshot, never mutable core-owned DSP state. */
@@ -3671,6 +3672,8 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          cairo_move_to(cr, x - 6. - label_size.width, y + 3);
          cairo_show_text(cr, value);
       }
+   }
+
    }
 
    /* Draw control wires first, then the LV2 pins and backed labels. The text must remain readable when a wire crosses behind it. */
@@ -8089,6 +8092,7 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
 }
 
 static gboolean graph_gain_at(double x, double y, gint *source, gint *channel, gboolean *port) {
+   if(routing_rackbay_view)return FALSE;
    if (!graph_snapshot) {
       return FALSE;
    }
@@ -9930,6 +9934,88 @@ static gboolean group_release(void) {
    return TRUE;
 }
 
+/* Rackbay knobs are an alternate presentation of the existing gain
+ * endpoints. No script-supplied name may authorize an arbitrary write. */
+static gint rack_drag_node=-1;
+static guint rack_drag_channel;
+static gboolean rack_drag_input;
+static double rack_drag_start_y,rack_drag_start_value,rack_drag_min,rack_drag_max;
+static gboolean routing_rackbay_gain_hit(double x,double y,guint *node,
+   guint *channel,gboolean *input,double *minimum,double *maximum) {
+   if(!routing_rackbay_view || !graph_snapshot || !routing_rackbay_templates)
+      return FALSE;
+   for(gint i=(gint)graph_snapshot->node_count-1;i>=0;i--) {
+      const rr_ag_view_node_t *n=&graph_snapshot->nodes[i];
+      if(graph_missing_since[i] || !routing_pcm_node_visible(n) ||
+         !routing_gain_supported(n))continue;
+      routing_rackbay_template_t *chosen=NULL;
+      for(guint j=0;j<routing_rackbay_templates->len;j++) {
+         routing_rackbay_template_t *t=g_ptr_array_index(routing_rackbay_templates,j);
+         if(g_str_has_prefix(n->id,t->selector) &&
+            (!chosen || strlen(t->selector)>strlen(chosen->selector)))chosen=t;
+      }
+      if(!chosen)continue;
+      for(guint k=0;k<MIN(chosen->control_count,8u);k++) {
+         const rr_gtk_rack_control_t *c=&chosen->controls[k];
+         if(c->kind!=RR_GTK_RACK_KNOB && c->kind!=RR_GTK_RACK_SLIDER)continue;
+         double px=routing_node_x(n)+27.+(k%4)*35.;
+         double py=routing_node_y(n)+61.+(k/4)*29.;
+         if(hypot(x-px,y-py)>11.)continue;
+         gboolean is_input=g_str_has_prefix(c->property,"input_gain_");
+         gboolean is_port=g_str_has_prefix(c->property,"port_gain_");
+         if(!is_input && !is_port)continue;
+         if(strcmp(c->property+(is_input?11:10),"l") &&
+            strcmp(c->property+(is_input?11:10),"r"))continue;
+         if(is_input!=routing_gain_input(n) &&
+            !(is_port && (n->type==RR_AG_MIXER || n->type==RR_AG_SINK)))
+            continue;
+         if(node)*node=(guint)i;
+         if(channel)*channel=g_str_has_suffix(c->property,"_r")?1:0;
+         if(input)*input=is_input;
+         if(minimum)*minimum=MAX(GRAPH_GAIN_MIN,c->minimum);
+         if(maximum)*maximum=MIN(GRAPH_GAIN_MAX,c->maximum);
+         return TRUE;
+      }
+   }
+   return FALSE;
+}
+static void routing_rackbay_gain_set(guint node,guint channel,
+                                    gboolean input,double value) {
+   if(!graph_snapshot || node>=graph_snapshot->node_count || channel>1)return;
+   rr_ag_view_node_t *n=&graph_snapshot->nodes[node];
+   float *current=input?&n->input_gain_db[channel]:&n->port_gain_db[channel];
+   value=CLAMP(value,GRAPH_GAIN_MIN,GRAPH_GAIN_MAX);
+   if(fabs(*current-value)<.001)return;
+   *current=(float)value;
+   if(input)audio_request_rx_input_gain(n->id,channel,value);
+   else audio_request_port_gain(n->id,channel,value);
+   graph_canvas_update_size();
+}
+static gboolean routing_rackbay_gain_press(double x,double y,
+                                           GdkEventButton *event) {
+   if(event->button!=GDK_BUTTON_PRIMARY ||
+      (event->state&(GDK_SHIFT_MASK|GDK_CONTROL_MASK)))return FALSE;
+   guint node=0,channel=0;
+   gboolean input=FALSE;
+   double minimum=0.,maximum=0.;
+   if(!routing_rackbay_gain_hit(x,y,&node,&channel,&input,&minimum,&maximum) ||
+      maximum<=minimum)return FALSE;
+   if(event->type==GDK_2BUTTON_PRESS) {
+      routing_rackbay_gain_set(node,channel,input,CLAMP(0.,minimum,maximum));
+      rack_drag_node=-1;
+      return TRUE;
+   }
+   if(event->type!=GDK_BUTTON_PRESS)return TRUE;
+   rack_drag_node=(gint)node;
+   rack_drag_channel=channel;
+   rack_drag_input=input;
+   rack_drag_start_y=y;
+   rack_drag_start_value=input?graph_snapshot->nodes[node].input_gain_db[channel]:
+                                graph_snapshot->nodes[node].port_gain_db[channel];
+   rack_drag_min=minimum;
+   rack_drag_max=maximum;
+   return TRUE;
+}
 static gboolean routing_graph_motion(GtkWidget *widget,GdkEventMotion *event,gpointer unused);
 #include "gtk.routing-autopan.inc"
 
@@ -10155,6 +10241,8 @@ static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, 
          return TRUE;
       }
    }
+
+   if(routing_rackbay_gain_press(gx,gy,event))return TRUE;
 
    if (routing_effect_press(gx, gy, event->type == GDK_2BUTTON_PRESS)) {
       return TRUE;
@@ -10412,6 +10500,15 @@ static gboolean routing_graph_motion(GtkWidget *widget, GdkEventMotion *event, g
 
    if (!graph_pointer(event->x, event->y, &gx, &gy)) {
       return FALSE;
+   }
+
+   if(rack_drag_node>=0) {
+      double value=CLAMP(rack_drag_start_value+
+         (rack_drag_start_y-gy)*(rack_drag_max-rack_drag_min)/144.,
+         rack_drag_min,rack_drag_max);
+      routing_rackbay_gain_set((guint)rack_drag_node,rack_drag_channel,
+                              rack_drag_input,value);
+      return TRUE;
    }
 
    if (routing_compact_drag_motion(gx, gy)) {
@@ -10695,6 +10792,10 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
       return TRUE;
    }
 
+   if(event->button==GDK_BUTTON_PRIMARY && rack_drag_node>=0) {
+      rack_drag_node=-1;
+      return TRUE;
+   }
    if (event->button != GDK_BUTTON_PRIMARY) {
       return FALSE;
    }
