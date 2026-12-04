@@ -1,5 +1,6 @@
 // RustyRig GTK RX routing window. Licensed under the project's MIT/GPL terms.
 #include <gtk/gtk.h>
+#include <pango/pangocairo.h>
 #include <gio/gio.h>
 #include <math.h>
 #include <stdio.h>
