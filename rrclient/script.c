@@ -1416,7 +1416,7 @@ static rrs_value_t *native_routing_logic(rrs_vm_t *vm,int argc,
             const gate_view_t *b=&rr_logic_blocks[i];
             rrs_value_t *v=rrs_string(b->id);
             rrs_dict_put(item,"id",v);rrs_value_free(v);
-            const char *kind=b->sign?"SIGN":b->constant?(b->level?"TRUE":"FALSE"):
+            const char *kind=b->note?"NOTE":b->sign?"SIGN":b->timer?"TIMER":b->constant?(b->level?"TRUE":"FALSE"):
                rr_gate_kind_name(b->kind);
             v=rrs_string(kind);
             rrs_dict_put(item,"kind",v);rrs_value_free(v);
@@ -1470,6 +1470,39 @@ static rrs_value_t *native_routing_logic(rrs_vm_t *vm,int argc,
          }
       }
       return rrs_boolean(false);
+   }
+   if(op==13) {
+      /* A note is a persistent graph annotation, not a UI-only widget. */
+      if(argc!=1 || rrs_value_type(args[0])!=RRS_STRING) {
+         rrs_vm_raise(vm,"routing.logic.note(text)");
+         return NULL;
+      }
+      gate_view_t *note=rr_logic_add_note(rrs_value_string(args[0]));
+      if(!note) {
+         rrs_vm_raise(vm,"Unable to create graph annotation");
+         return NULL;
+      }
+      return rrs_string(note->id);
+   }
+   if(op==14) {
+      if(argc!=2 || rrs_value_type(args[0])!=RRS_STRING ||
+         rrs_value_type(args[1])!=RRS_STRING) {
+         rrs_vm_raise(vm,"routing.logic.note_set(id, text)");
+         return NULL;
+      }
+      return rrs_boolean(rr_logic_note_set_text(rrs_value_string(args[0]),
+         rrs_value_string(args[1])));
+   }
+   if(op==15) {
+      double width=0,height=0;
+      if(argc!=3 || rrs_value_type(args[0])!=RRS_STRING ||
+         !native_routing_number(args[1],&width) ||
+         !native_routing_number(args[2],&height)) {
+         rrs_vm_raise(vm,"routing.logic.note_size(id, width, height)");
+         return NULL;
+      }
+      return rrs_boolean(rr_logic_note_resize(rrs_value_string(args[0]),
+         width,height));
    }
    if (op==12) {
       if (argc!=3 || rrs_value_type(args[0])!=RRS_STRING ||
@@ -1804,6 +1837,9 @@ static bool register_window_api(rrs_vm_t *vm) {
       rrs_vm_register_native(vm,"routing.logic.connect_ports",native_routing_logic,GINT_TO_POINTER(10)) &&
       rrs_vm_register_native(vm,"routing.logic.disconnect_ports",native_routing_logic,GINT_TO_POINTER(11)) &&
       rrs_vm_register_native(vm,"routing.logic.configure",native_routing_logic,GINT_TO_POINTER(12)) &&
+      rrs_vm_register_native(vm,"routing.logic.note",native_routing_logic,GINT_TO_POINTER(13)) &&
+      rrs_vm_register_native(vm,"routing.logic.note_set",native_routing_logic,GINT_TO_POINTER(14)) &&
+      rrs_vm_register_native(vm,"routing.logic.note_size",native_routing_logic,GINT_TO_POINTER(15)) &&
       rrs_vm_register_native(vm,"routing.vrig.audio",native_vrig_audio,NULL) &&
       rrs_vm_register_native(vm,"routing.utility.create",native_routing_utility,GINT_TO_POINTER(1)) &&
       rrs_vm_register_native(vm,"routing.utility.set",native_routing_utility,GINT_TO_POINTER(2)) &&
