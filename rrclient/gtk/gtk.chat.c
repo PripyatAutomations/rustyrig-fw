@@ -3051,8 +3051,10 @@ static void voice_offer_free(gpointer data) {
 static void voice_accept_core(void *data) {
    parse_chat_input_real((const char *)data);
 }
+static guint voice_prompt_source;
 static gboolean voice_prompt_idle(gpointer user) {
    (void)user;
+   voice_prompt_source=0;
    if(!voice_pending)return G_SOURCE_REMOVE;
    GHashTableIter it;gpointer key,value;
    GPtrArray *pending=g_ptr_array_new_with_free_func(voice_offer_free);
@@ -3090,7 +3092,6 @@ static gboolean voice_prompt_idle(gpointer user) {
    g_ptr_array_unref(pending);
    return G_SOURCE_REMOVE;
 }
-static guint voice_prompt_source;
 static void voice_offer_gtk(const char *event,const char *data,
                              rrconn_t *conn,void *user) {
    (void)event;(void)user;
