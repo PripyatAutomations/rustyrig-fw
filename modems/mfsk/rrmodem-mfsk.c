@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-/* Native MFSK16 text RX with preamble-assisted carrier and clock lock.
+/* Native MFSK16/32/64 text RX with preamble-assisted carrier and clock lock.
  * FD4: 16/44.1/48k mono S16LE; FD1: bounded mfsk.decode JSON.
  * 16 Goertzel channels, bounded AFC, adaptive symbol clock, Gray decode,
  * NASA K7 rate-1/2 Viterbi (hard decisions), MFSK Varicode.
@@ -47,7 +47,7 @@ typedef struct {
    unsigned steps;
 } viterbi_t;
 typedef struct {
-   unsigned sample_rate,center;
+   unsigned sample_rate,center,mode_baud;
    bool reverse, locked;
    double afc_hz, timing_velocity, last_clock_adjust;
    uint64_t sample_number;
@@ -77,9 +77,14 @@ static bool number(const char *s,unsigned *result) {
 static bool setup(mfsk_t *m,int argc,char **argv) {
    if(argc<1 || argc>4)return false;
    const char *mode=argc>=2?argv[1]:"MFSK16";
-   if(!strcmp(mode,"MFSK16"))m->reverse=false;
-   else if(!strcmp(mode,"MFSK16R"))m->reverse=true;
+   if(!strcmp(mode,"MFSK16") || !strcmp(mode,"MFSK16R"))
+      m->mode_baud=16;
+   else if(!strcmp(mode,"MFSK32") || !strcmp(mode,"MFSK32R"))
+      m->mode_baud=32;
+   else if(!strcmp(mode,"MFSK64") || !strcmp(mode,"MFSK64R"))
+      m->mode_baud=64;
    else return false;
+   m->reverse=(mode[strlen(mode)-1]=='R');
    m->center=RR_MFSK16_CENTER_HZ;
    m->sample_rate=16000;
    if(argc>=3 && (!number(argv[2],&m->center) || m->center<350 ||
@@ -88,7 +93,7 @@ static bool setup(mfsk_t *m,int argc,char **argv) {
       (m->sample_rate!=16000 && m->sample_rate!=44100 &&
        m->sample_rate!=48000)))return false;
    if(m->center<300 || m->center+300>=m->sample_rate/2)return false;
-   m->step_samples=m->sample_rate/RR_MFSK16_BAUD;
+   m->step_samples=m->sample_rate/(m->mode_baud*0.9765625);
    m->boundary=m->step_samples;
    m->preamble_target=(unsigned)ceil(m->step_samples*6.);
    if(m->preamble_target>ACQUIRE_MAX)return false;
@@ -113,11 +118,11 @@ static void flush_text(mfsk_t *m) {
    escaped[p]=0;
    char line[512];
    int n=snprintf(line,sizeof(line),
-      "{\"type\":\"mfsk.decode\",\"mode\":\"MFSK16\","
+      "{\"type\":\"mfsk.decode\",\"mode\":\"MFSK%u\","
       "\"center_hz\":%u,\"afc_hz\":%.2f,"
       "\"tuned_center_hz\":%.2f,\"timing_adjust_samples\":%.2f,"
       "\"locked\":%s,\"reverse\":%s,\"text\":\"%s\"}\n",
-      m->center,m->afc_hz,m->center+m->afc_hz,m->last_clock_adjust,
+      m->mode_baud,m->center,m->afc_hz,m->center+m->afc_hz,m->last_clock_adjust,
       m->locked?"true":"false",m->reverse?"true":"false",escaped);
    if(n>0 && (size_t)n<sizeof(line)) {
       ssize_t written=write(STDOUT_FILENO,line,(size_t)n);
@@ -261,7 +266,7 @@ static bool acquire(mfsk_t *m,unsigned *onset) {
    }
    unsigned length=(unsigned)round(m->step_samples*2.);
    if(length<64 || length>N)return false;
-   const double edge=m->center+(m->reverse?7.5:-7.5)*RR_MFSK16_SPACING;
+   const double edge=m->center+(m->reverse?7.5:-7.5)*(m->mode_baud*0.9765625);
    double best=0.;
    int best_offset=0;
    /* Multiple windows avoid falsely rejecting a burst that begins near
@@ -396,7 +401,7 @@ static void sample(mfsk_t *m,int16_t pcm) {
 int main(int argc,char **argv) {
    mfsk_t m={0};
    if(!setup(&m,argc,argv)) {
-      fprintf(stderr,"Usage: rrmodem-mfsk [MFSK16|MFSK16R] [center_hz=1500] [16000|44100|48000] (RX only)\n");
+      fprintf(stderr,"Usage: rrmodem-mfsk [MFSK16|MFSK16R|MFSK32|MFSK32R|MFSK64|MFSK64R] [center_hz=1500] [16000|44100|48000] (RX only)\n");
       return 2;
    }
    signal(SIGTERM,stop_signal);
