@@ -48,7 +48,8 @@ static const rr_modem_descriptor_t rr_modem_descriptors[]={
       {"throb","rrmodem-throb",RR_MODEM_CAP_RX|RR_MODEM_CAP_NATIVE_PCM},
       {"ifkp","rrmodem-ifkp",RR_MODEM_CAP_RX|RR_MODEM_CAP_NATIVE_PCM},
       {"fsq","rrmodem-fsq",RR_MODEM_CAP_RX|RR_MODEM_CAP_NATIVE_PCM},
-      {"rsid","rrmodem-rsid",RR_MODEM_CAP_RX|RR_MODEM_CAP_NATIVE_PCM}
+      {"rsid","rrmodem-rsid",RR_MODEM_CAP_RX|RR_MODEM_CAP_NATIVE_PCM},
+      {"pi4","rrmodem-pi4",RR_MODEM_CAP_RX|RR_MODEM_CAP_NATIVE_PCM}
 };
 static inline size_t rr_modem_descriptor_count(void) {
    return sizeof(rr_modem_descriptors)/sizeof(rr_modem_descriptors[0]);
