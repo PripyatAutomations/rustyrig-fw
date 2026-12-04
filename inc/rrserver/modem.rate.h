@@ -54,6 +54,24 @@ static inline unsigned rr_modem_hq_rate_from_command(const char *command) {
       for(const char *p=end+1;p<rate;p++)
          if(*p<'0' || *p>'9')return 0;
       cmd=rate+1;
+   } else if((cmd=strstr(command,"rrmodem-throb "))) {
+      if(cmd!=command && cmd[-1]!='/' && cmd[-1]!=' ')return 0;
+      cmd+=strlen("rrmodem-throb ");
+      const char *end=strchr(cmd,' ');
+      if(!end || end==cmd)return 0;
+      size_t size=(size_t)(end-cmd);
+      size_t prefix=0;
+      if(size>=6 && !strncmp(cmd,"THROBX",6))prefix=6;
+      else if(size>=5 && !strncmp(cmd,"THROB",5))prefix=5;
+      else return 0;
+      if((size!=prefix+1 && size!=prefix+2) ||
+         (cmd[prefix]!='1' && cmd[prefix]!='2' && cmd[prefix]!='4') ||
+         (size==prefix+2 && cmd[prefix+1]!='R'))return 0;
+      const char *rate=strchr(end+1,' ');
+      if(!rate || rate==end+1)return 0;
+      for(const char *p=end+1;p<rate;p++)
+         if(*p<'0'||*p>'9')return 0;
+      cmd=rate+1;
    } else if((cmd=strstr(command,"rrmodem-cw "))) {
       if(cmd!=command && cmd[-1]!='/' && cmd[-1]!=' ')return 0;
       cmd+=strlen("rrmodem-cw ");
