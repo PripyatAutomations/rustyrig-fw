@@ -17,6 +17,7 @@ wire_view_t rr_logic_wires[MAX_UI_WIRES];
 unsigned rr_logic_block_count,rr_logic_wire_count;
 static unsigned rr_logic_serial;
 rr_control_graph_t *rr_logic_model;
+static rr_pages_t *logic_pages;
 
 gate_view_t *rr_logic_find(const char *id) {
    if (!id) { return NULL; }
@@ -225,6 +226,10 @@ void rr_logic_save(void) {
    g_key_file_set_integer(k,"control","gates",(int)rr_logic_block_count);
    g_key_file_set_integer(k,"control","wires",(int)rr_logic_wire_count);
    g_key_file_set_integer(k,"control","serial",(int)rr_logic_serial);
+   if(logic_pages) {
+      char *layout=rr_pages_export(logic_pages);
+      if(layout) {g_key_file_set_string(k,"control","page-layout",layout);g_free(layout);}
+   }
    for (unsigned i=0;i<rr_logic_block_count;i++) {
       char group[40],x[G_ASCII_DTOSTR_BUF_SIZE],y[G_ASCII_DTOSTR_BUF_SIZE];
       g_snprintf(group,sizeof(group),"gate.%u",i);
@@ -285,7 +290,9 @@ void rr_logic_save(void) {
 }
 gboolean rr_logic_connect(const char *src,const char *dst,unsigned pin,gboolean save) {
    gate_view_t *target=rr_logic_find(dst),*source=rr_logic_find(src);
-   if (!rr_logic_model || !src || !target || target->constant ||
+   if (!rr_logic_model || !src || !target ||
+       (logic_pages && !rr_pages_wire_allowed(logic_pages,src,dst)) ||
+       target->constant ||
        target->note || (source && source->sign) ||
        rr_logic_wire_count>=MAX_UI_WIRES) { return FALSE; }
    if (target->sign) {
@@ -308,6 +315,14 @@ static void restore_model(const gchar *saved) {
    /* No implicit migration of old index-only wires: a stale PTT layout
     * must never be silently reconnected to a new named port. */
    if(g_key_file_get_integer(k,"control","version",NULL)!=2) goto done;
+   char *layout=g_key_file_get_string(k,"control","page-layout",NULL);
+   if(layout) {
+      rr_pages_t *new_pages=rr_pages_import(layout);
+      g_free(layout);
+      if(!new_pages)goto done;
+      rr_pages_free(logic_pages);
+      logic_pages=new_pages;
+   }
    int ng=CLAMP(g_key_file_get_integer(k,"control","gates",NULL),0,MAX_UI_GATES);
    int nw=CLAMP(g_key_file_get_integer(k,"control","wires",NULL),0,MAX_UI_WIRES);
    rr_logic_serial=MAX(0,g_key_file_get_integer(k,"control","serial",NULL));
@@ -475,6 +490,7 @@ void rr_logic_model_init(void) {
    if (rr_logic_model) { return; }
    rr_logic_model=rr_control_graph_new();
    if (!rr_logic_model) { return; }
+   if(!logic_pages)logic_pages=rr_pages_new();
    register_baseline_sources(rr_logic_model);
    gchar *saved=rrclient_database_setting_get(LOGIC_STORE);
    if (saved && rr_control_graph_text_validate(saved,NULL)) {
@@ -523,6 +539,7 @@ gboolean rr_logic_remove(const char *id) {
    unsigned i=(unsigned)(b-rr_logic_blocks);
    memmove(&rr_logic_blocks[i],&rr_logic_blocks[i+1],(rr_logic_block_count-i-1)*sizeof(rr_logic_blocks[0]));
    rr_logic_block_count--;
+   if(logic_pages)rr_pages_move(logic_pages,id,1);
    rr_logic_save();
    return TRUE;
 }
@@ -644,6 +661,69 @@ gboolean rr_logic_sign_state(const char *id,bool *valid,bool *high) {
    }
    return TRUE;
 }
+
+/* Pages are core routing metadata: never create invisible cross-page cables.
+ * Existing page 1 works unchanged for configurations predating this feature. */
+size_t rr_logic_page_count(void) {
+   rr_logic_model_init();
+   return rr_pages_count(logic_pages);
+}
+gboolean rr_logic_page_at(size_t index,rr_page_info_t *out) {
+   rr_logic_model_init();
+   return rr_pages_at(logic_pages,index,out);
+}
+uint32_t rr_logic_page_of(const char *node) {
+   rr_logic_model_init();
+   return rr_pages_node(logic_pages,node);
+}
+gboolean rr_logic_page_add(const char *name,const char *description,uint32_t *id) {
+   rr_logic_model_init();
+   uint32_t created=0;
+   if(!rr_pages_add(logic_pages,&created))return FALSE;
+   if(!rr_pages_update(logic_pages,created,name?name:"",description?description:"")) {
+      rr_pages_remove(logic_pages,created);return FALSE;
+   }
+   if(id)*id=created;
+   rr_logic_save();return TRUE;
+}
+gboolean rr_logic_page_update(uint32_t id,const char *name,const char *description) {
+   rr_logic_model_init();
+   if(!rr_pages_update(logic_pages,id,name?name:"",description?description:""))return FALSE;
+   rr_logic_save();return TRUE;
+}
+gboolean rr_logic_page_move(const char *node,uint32_t page) {
+   rr_logic_model_init();
+   if(!node || !rr_logic_find(node))return FALSE;
+   uint32_t previous=rr_pages_node(logic_pages,node);
+   if(previous==page)return TRUE;
+   if(!rr_pages_move(logic_pages,node,page))return FALSE;
+   for(unsigned i=0;i<rr_logic_wire_count;i++) {
+      if(!rr_pages_wire_allowed(logic_pages,rr_logic_wires[i].from,rr_logic_wires[i].to)) {
+         rr_pages_move(logic_pages,node,previous);
+         return FALSE;
+      }
+   }
+   rr_logic_save();return TRUE;
+}
+gboolean rr_logic_page_remove(uint32_t id) {
+   rr_logic_model_init();
+   char *data=rr_pages_export(logic_pages);
+   if(!data)return FALSE;
+   rr_pages_t *candidate=rr_pages_import(data);
+   g_free(data);
+   if(!candidate || !rr_pages_remove(candidate,id)) {
+      rr_pages_free(candidate);return FALSE;
+   }
+   for(unsigned i=0;i<rr_logic_wire_count;i++) {
+      if(!rr_pages_wire_allowed(candidate,rr_logic_wires[i].from,rr_logic_wires[i].to)) {
+         rr_pages_free(candidate);return FALSE;
+      }
+   }
+   rr_pages_free(logic_pages);
+   logic_pages=candidate;
+   rr_logic_save();return TRUE;
+}
+
 gchar *rr_logic_export(void) {
    /* Stable versioned keyfile syntax; no GTK pointer or PTT state. */
    if (!rr_logic_model) return NULL;
@@ -671,6 +751,8 @@ gboolean rr_logic_import(const char *serialized) {
       return FALSE;
    }
    rr_control_graph_t *old=rr_logic_model;
+   rr_pages_t *old_pages=logic_pages;
+   logic_pages=rr_pages_new();
    unsigned previous_blocks=rr_logic_block_count,previous_wires=rr_logic_wire_count,previous_serial=rr_logic_serial;
    rr_logic_model=fresh;
    memset(rr_logic_blocks,0,sizeof(rr_logic_blocks));
@@ -686,11 +768,14 @@ gboolean rr_logic_import(const char *serialized) {
          }
       }
       rr_control_graph_free(old);
+      rr_pages_free(old_pages);
       logic_timers_arm_persistent();
       rrclient_database_setting_set(LOGIC_STORE,serialized);
    } else {
       rr_control_graph_free(rr_logic_model);
       rr_logic_model=old;
+      rr_pages_free(logic_pages);
+      logic_pages=old_pages;
       memcpy(rr_logic_blocks,old_blocks,sizeof(rr_logic_blocks));
       memcpy(rr_logic_wires,old_wires,sizeof(rr_logic_wires));
       rr_logic_block_count=previous_blocks;rr_logic_wire_count=previous_wires;rr_logic_serial=previous_serial;
