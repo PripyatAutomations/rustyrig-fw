@@ -1496,6 +1496,7 @@ bool cmd_local_modem(int argc, char **argv) {
       const bool navtex = !strcmp(req.engine,"navtex");
       const bool amtor = !strcmp(req.engine,"amtor");
       const bool domino = !strcmp(req.engine,"domino");
+      const bool contestia = !strcmp(req.engine,"contestia");
       const bool aprs = !strcmp(req.engine,"aprs");
       const bool rtty=!strcmp(req.engine,"rtty");
       g_strlcpy(req.option, argc >= 5 ? argv[4] : (psk ? "BPSK31" : (ft8 || sstv) ? "" : wefax ? "576" : aprs ? "1200" : rtty ? "45" : hell ? "" : mfsk ? "MFSK16" : navtex ? "SITOR-B" : amtor ? "AMTOR-B" : domino ? "DOMINOEX16" : "8"), sizeof(req.option));
