@@ -143,7 +143,7 @@ static void decoder_archive_image(const char *mode,const GdkPixbuf *pix,
    decoder_archive_token(origin->grid,grid,sizeof(grid));
    decoder_archive_token(origin->site,site,sizeof(site));
    if(!*family)return;
-   gchar *directory=g_build_filename(home,"rrfiles","Decodes",family,NULL);
+   gchar *directory=g_build_filename(home,"rrfiles","Downloads",family,NULL);
    if(g_mkdir_with_parents(directory,0700)!=0) {
       g_warning("Decoder image archive directory unavailable: %s",directory);
       g_free(directory);return;
