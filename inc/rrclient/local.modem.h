@@ -75,6 +75,10 @@ typedef struct {
    char tx_target[64], ptt_target[64]; /* Planned rig routes, not TX grants. */
 } rr_local_modem_route_t;
 size_t rr_local_modem_routes(rr_local_modem_route_t *routes, size_t capacity);
+/* Client-wide manual correction: corrected UTC = system UTC + offset.
+ * The OS clock and monotonic durations are never modified. */
+int rr_local_modem_time_offset_ms(void);
+int64_t rr_local_modem_corrected_time_us(void);
 void rr_local_modem_init(void);
 void rr_local_modem_feed(const char *source, const int16_t *pcm, size_t frames);
 /* Capture-clock-aware input: no implicit 16k-to-HQ upsampling. */
