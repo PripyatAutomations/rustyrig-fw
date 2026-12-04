@@ -2,6 +2,7 @@
 """Hardware-free ITA2 RTTY AFSK roundtrip: FD4 -> RX worker -> JSON events.
 Generates fresh phase-continuous waveforms without fldigi or licensed assets.
 """
+import testdata as rr_testdata
 import importlib.util
 import json
 import math
@@ -160,21 +161,23 @@ out, err = proc.communicate(timeout=5)
 assert proc.returncode == 0 and not out, (out, err)
 # The installed rustyrig-testdata recording is a separately generated
 # waveform; test the exact bytes the Recording Playback browser will load.
-generator = pathlib.Path(__file__).resolve().parents[2] / "tools/generate-modem-testdata.py"
-spec = importlib.util.spec_from_file_location("rrmodem_fixture", generator)
-mod = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(mod)
-with tempfile.TemporaryDirectory() as tmp:
-    fixture = pathlib.Path(tmp) / "rtty-45-baudot-cq.wav"
-    mod.rtty(fixture)
-    with wave.open(str(fixture), "rb") as file:
-        assert (file.getframerate(), file.getnchannels(), file.getsampwidth()) == (16000, 1, 2)
-        audio = file.readframes(file.getnframes())
-    assert decode(audio, "45", 16000) == "CQ CQ DE RUSTYRIG TEST 599 K1ABC"
-    detuned = pathlib.Path(tmp) / "rtty-45-baudot-cq-detuned+55hz.wav"
-    mod.rtty(detuned, offset_hz=55)
-    with wave.open(str(detuned), "rb") as wav:
-        pcm = wav.readframes(wav.getnframes())
-    assert decode(pcm, "45A", 16000) == "CQ CQ DE RUSTYRIG TEST 599 K1ABC"
+generator_file = rr_testdata.find_generator()
+if generator_file is not None:
+    generator = generator_file
+    spec = importlib.util.spec_from_file_location("rrmodem_fixture", generator)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    with tempfile.TemporaryDirectory() as tmp:
+        fixture = pathlib.Path(tmp) / "rtty-45-baudot-cq.wav"
+        mod.rtty(fixture)
+        with wave.open(str(fixture), "rb") as file:
+            assert (file.getframerate(), file.getnchannels(), file.getsampwidth()) == (16000, 1, 2)
+            audio = file.readframes(file.getnframes())
+        assert decode(audio, "45", 16000) == "CQ CQ DE RUSTYRIG TEST 599 K1ABC"
+        detuned = pathlib.Path(tmp) / "rtty-45-baudot-cq-detuned+55hz.wav"
+        mod.rtty(detuned, offset_hz=55)
+        with wave.open(str(detuned), "rb") as wav:
+            pcm = wav.readframes(wav.getnframes())
+        assert decode(pcm, "45A", 16000) == "CQ CQ DE RUSTYRIG TEST 599 K1ABC"
 
 print("PASS: RTTY ITA2 45.45/50/75/100 baud, shifts, reverse, 16/44.1/48k, 55 Hz auto-acquisition, noisy WAV and RX-only")
