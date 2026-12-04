@@ -48,6 +48,7 @@ static gboolean valid_script_name(const char *name) {
    const char *base = name;
    if (g_str_has_prefix(name, "autoload/")) { base = name + strlen("autoload/"); }
    else if (g_str_has_prefix(name, "client/ui/")) { base = name + strlen("client/ui/"); }
+   else if (g_str_has_prefix(name, "rackbay/")) { base = name + strlen("rackbay/"); }
    if (!*base || strchr(base, '/') || strlen(base) <= 4) return FALSE;
    /* Mirror rrscript/host.c's filename contract so the manager never
     * offers operations the runtime cannot resolve. */
@@ -164,6 +165,7 @@ static void script_catalog(GPtrArray *files,gpointer unused) {
    for (unsigned i=0;i<G_N_ELEMENTS(roots);i++) {
       script_catalog_scan(roots[i],"","",seen);
       script_catalog_scan(roots[i],"autoload","autoload/",seen);
+      script_catalog_scan(roots[i],"rackbay","rackbay/",seen);
       script_catalog_scan(i?roots[i]:user,"ui","client/ui/",seen);
    }
    GHashTableIter iter;
