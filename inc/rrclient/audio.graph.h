@@ -106,6 +106,16 @@ typedef struct {
    rr_ag_view_node_t nodes[RR_AUDIO_GRAPH_MAX_NODES];
    rr_ag_view_link_t links[RR_AUDIO_GRAPH_MAX_LINKS];
 } rr_audio_graph_snapshot_t;
+/* Read-only bounded graph traversal. The public routing.trace() scripting
+ * API and decoded-image provenance consume the same topology semantics.
+ * No GTK state, audio DSP objects, or routing mutations are involved. */
+typedef struct {
+   guint32 node,depth;
+} rr_ag_trace_visit_t;
+size_t rr_audio_graph_snapshot_walk(const rr_audio_graph_snapshot_t *snapshot,
+   const char *start,bool upstream,unsigned max_depth,
+   unsigned link_kind_mask,rr_ag_trace_visit_t *out,size_t capacity);
+/* Use (1u<<RR_AG_NORMAL)|(1u<<RR_AG_BYPASS) for PCM provenance. */
 bool rr_audio_graph_snapshot(const rr_audio_graph_t *graph, rr_audio_graph_snapshot_t *out);
 guint rr_audio_graph_node_count(const rr_audio_graph_t *graph);
 guint rr_audio_graph_link_count(const rr_audio_graph_t *graph);
