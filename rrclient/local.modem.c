@@ -1098,6 +1098,22 @@ static bool start_one(const rr_local_modem_request_t *req) {
       }
       g_snprintf(command,sizeof(command),"%s %s%s",exe,baud,
                  kiss?" kiss":"");
+   } else if (!strcmp(engine,"time")) {
+      /* The worker expects sample rate and station pip frequency on argv.
+       * Without these arguments WWVH erroneously decoded as 1000-Hz WWV
+       * and native-rate 44.1/48-kHz sources were treated as 16 kHz. */
+      const char *station=req->option[0]?req->option:"WWV";
+      unsigned rate=audio_modem_capture_source_rate(req->source);
+      if(!rate)rate=16000;
+      if((strcmp(station,"WWV") && strcmp(station,"WWVH")) ||
+         (rate!=16000 && rate!=44100 && rate!=48000)) {
+         g_strlcpy(last_status,
+            "Radio time decoder requires WWV or WWVH and 16/44.1/48 kHz PCM",
+            sizeof(last_status));
+         return false;
+      }
+      g_snprintf(command,sizeof(command),"%s %u %u",
+         exe,rate,!strcmp(station,"WWVH")?1200u:1000u);
    } else if (!strcmp(engine,"multimon")) {
       const char *mode=req->option[0]?req->option:"DTMF";
       if(!multimon_mode_supported(mode)) {
@@ -1851,6 +1867,7 @@ bool cmd_local_modem(int argc, char **argv) {
       const bool domino = !strcmp(req.engine,"domino");
        const bool thor = !strcmp(req.engine,"thor");
       const bool cw = !strcmp(req.engine,"cw");
+      const bool radio_time = !strcmp(req.engine,"time");
       const bool throb = !strcmp(req.engine,"throb");
        const bool ifkp = !strcmp(req.engine,"ifkp");
        const bool fsq = !strcmp(req.engine,"fsq");
@@ -1859,12 +1876,12 @@ bool cmd_local_modem(int argc, char **argv) {
       const bool contestia = !strcmp(req.engine,"contestia");
       const bool aprs = !strcmp(req.engine,"aprs");
       const bool rtty=!strcmp(req.engine,"rtty");
-      g_strlcpy(req.option, argc >= 5 ? argv[4] : (psk ? "BPSK31" : (ft8 || sstv) ? "" : wefax ? "576" : aprs ? "1200" : rtty ? "45" : hell ? "" : mfsk ? "MFSK16" : navtex ? "SITOR-B" : amtor ? "AMTOR-B" : domino ? "DOMINOEX16" : thor ? "THOR16" : cw ? "20" : throb ? "THROB2" : ifkp ? "IFKP1" : fsq ? "FSQ3" : rsid ? "" : pi4 ? "OZ7IGY" : "8"), sizeof(req.option));
-      req.value = argc >= 6 ? (unsigned)atoi(argv[5]) : (psk ? 1500u : (ft8 || sstv || aprs) ? 0u : wefax ? 120u : rtty ? 2125u : hell ? 980u : mfsk ? 1500u : navtex ? 1615u : amtor ? 1615u : domino ? 1500u : thor ? 1500u : cw ? 700u : throb ? 1500u : ifkp || fsq || rsid ? 1500u : pi4 ? 800u : contestia ? 250u : 500u);
+      g_strlcpy(req.option, argc >= 5 ? argv[4] : (psk ? "BPSK31" : (ft8 || sstv) ? "" : wefax ? "576" : aprs ? "1200" : rtty ? "45" : hell ? "" : mfsk ? "MFSK16" : navtex ? "SITOR-B" : amtor ? "AMTOR-B" : domino ? "DOMINOEX16" : thor ? "THOR16" : cw ? "20" : radio_time ? "WWV" : throb ? "THROB2" : ifkp ? "IFKP1" : fsq ? "FSQ3" : rsid ? "" : pi4 ? "OZ7IGY" : "8"), sizeof(req.option));
+      req.value = argc >= 6 ? (unsigned)atoi(argv[5]) : (psk ? 1500u : (ft8 || sstv || aprs || radio_time) ? 0u : wefax ? 120u : rtty ? 2125u : hell ? 980u : mfsk ? 1500u : navtex ? 1615u : amtor ? 1615u : domino ? 1500u : thor ? 1500u : cw ? 700u : throb ? 1500u : ifkp || fsq || rsid ? 1500u : pi4 ? 800u : contestia ? 250u : 500u);
 
       return !start_one(&req);
    }
-   ui_print(NULL, "Usage: /modem [gui] | list | status | stop <slot> | start <psk|olivia|ft8|sstv|wefax|hell|mfsk|navtex|amtor|domino|thor|cw|throb|ifkp|fsq|rsid|pi4|contestia|aprs|multimon|rtty> <stream> [mode|tones] [carrier|bandwidth] [slot]");
+   ui_print(NULL, "Usage: /modem [gui] | list | status | stop <slot> | start <psk|olivia|ft8|sstv|wefax|hell|mfsk|navtex|amtor|domino|thor|cw|time|throb|ifkp|fsq|rsid|pi4|contestia|aprs|multimon|rtty> <stream> [mode|tones] [carrier|bandwidth] [slot]");
 
    return true;
 }
