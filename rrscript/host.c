@@ -400,10 +400,11 @@ static rrs_value_t *native_script_http(rrs_vm_t *vm,int argc,const rrs_value_t *
 /* UTC civil dawn/dusk (sun 6 degrees below horizon) for the calendar date. Calculation is
  * intentionally independent of the host timezone; local wall-clock events
  * are handled separately by the timer graph. */
-bool rrscript_timer_solar_utc(int64_t day_utc,double latitude,double longitude,
-                              bool sunrise,int64_t *event_unix) {
+bool rrscript_timer_solar_altitude_utc(int64_t day_utc,double latitude,
+   double longitude,bool sunrise,double altitude_degrees,int64_t *event_unix) {
    if(!event_unix || !isfinite(latitude) || !isfinite(longitude) ||
-      latitude < -90. || latitude > 90. ||
+      !isfinite(altitude_degrees) || altitude_degrees < -18. ||
+      altitude_degrees > 5. || latitude < -90. || latitude > 90. ||
       longitude < -180. || longitude > 180.) { return false; }
    const double radians=G_PI/180.;
    int64_t midnight=day_utc-day_utc%86400;
@@ -424,7 +425,7 @@ bool rrscript_timer_solar_utc(int64_t day_utc,double latitude,double longitude,
    double cos_dec=sqrt(1.-sin_dec*sin_dec);
    double denominator=cos_dec*cos(latitude*radians);
    if(fabs(denominator)<1e-12) { return false; }
-   double cos_h=(cos(96.*radians)-sin_dec*sin(latitude*radians))/
+   double cos_h=(cos((90.-altitude_degrees)*radians)-sin_dec*sin(latitude*radians))/
                 denominator;
    if(cos_h>1. || cos_h< -1.) { return false; }
    double h=(sunrise?360.-acos(cos_h)/radians:acos(cos_h)/radians)/15.;
@@ -432,6 +433,11 @@ bool rrscript_timer_solar_utc(int64_t day_utc,double latitude,double longitude,
    if(utc_hours<0.) { utc_hours+=24.; }
    *event_unix=midnight+(int64_t)llround(utc_hours*3600.);
    return true;
+}
+bool rrscript_timer_solar_utc(int64_t day_utc,double latitude,double longitude,
+                              bool sunrise,int64_t *event_unix) {
+   return rrscript_timer_solar_altitude_utc(day_utc,latitude,longitude,
+                                          sunrise,-6.,event_unix);
 }
 guint rrscript_timer_schedule(guint milliseconds,bool repeat,
                               GSourceFunc fire,gpointer user,
