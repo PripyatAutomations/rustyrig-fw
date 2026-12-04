@@ -29,6 +29,8 @@
 #include <errno.h>
 #include <termios.h>
 #include <glib.h>
+#include <glib-unix.h>
+#include <signal.h>
 #include <string.h>
 #include <time.h>
 #include <librustyaxe/core.h>
@@ -149,6 +151,16 @@ void shutdown_rig(uint32_t signum) {
    Log(LOG_CRIT, "core", "Shutting down by signal %d", signum);
    dying = 1;
    rr_ptt_set_all_off();
+}
+
+/* GLib delivers SIGHUP on the main context, never from an unsafe
+ * async signal handler. Route through the same config/user reload path as
+ * privileged /rehash requests, with the exact originating reason. */
+static gboolean rrserver_sighup(gpointer user) {
+   (void)user;
+   Log(LOG_INFO,"core","SIGHUP received; requesting rehash");
+   event_emit("rehash",NULL,"SIGHUP received");
+   return G_SOURCE_CONTINUE;
 }
 
 void restart_rig(void) {
@@ -597,6 +609,8 @@ int main(int argc, char **argv) {
 
    event_init();
    rrserver_register_events();
+   /* Keep installed for the lifetime of the main GLib context. */
+   g_unix_signal_add(SIGHUP,rrserver_sighup,NULL);
 
    enum rr_maintenance_action maintenance = RR_MAINT_NONE;
    bool mesh_join = false;
