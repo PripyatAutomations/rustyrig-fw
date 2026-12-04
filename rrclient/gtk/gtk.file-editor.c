@@ -24,6 +24,9 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <gtk/gtk.h>
+#ifdef RR_HAVE_RUSTYSCRIPT
+#include <librustyscript/rrscript.h>
+#endif
 #include <librustyaxe/audio.host.h>
 #include <gio/gio.h>
 #include <librustyaxe/core.h>
@@ -475,6 +478,7 @@ typedef struct {
    guint syntax_timeout;
    unsigned diagnostic_line;
    GtkWidget *completion_popover,*completion_list;
+   GtkWidget *syntax_status;
    bool (*remote_save)(const char *, void *);
    void *remote_data;
    GDestroyNotify remote_destroy;
@@ -886,6 +890,11 @@ void gui_file_editor_open(const char *filepath) {
    g_object_ref(ctx->buffer);
    g_signal_connect(ctx->buffer, "changed", G_CALLBACK(on_buffer_changed), ctx);
    editor_syntax_init(ctx);
+   if(ctx->syntax_rrs) {
+      ctx->syntax_status=gtk_label_new("Checking RustyScript structure…");
+      gtk_label_set_xalign(GTK_LABEL(ctx->syntax_status),0);
+      gtk_box_pack_start(GTK_BOX(vbox),ctx->syntax_status,FALSE,FALSE,2);
+   }
    g_signal_connect(textview,"key-press-event",
       G_CALLBACK(editor_completion_key),ctx);
    g_signal_connect(textview,"key-release-event",
