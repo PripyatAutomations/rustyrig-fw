@@ -134,7 +134,9 @@ int main(int argc,char **argv) {
     * keep custom WWV and custom OZ7IGY slots, add only missing slots. */
    rr_channel_preset_t manual=*find("OZ7IGY",0);
    g_strlcpy(manual.name,"My custom OZ7IGY memory",sizeof(manual.name));
-   g_strlcpy((char *)wwv->name,"WWV user edit",sizeof(wwv->name));
+   rr_channel_preset_t edited_wwv=*wwv;
+   g_strlcpy(edited_wwv.name,"WWV user edit",sizeof(edited_wwv.name));
+   assert(rr_channel_preset_save(&edited_wwv));
    size_t w=0;
    for(size_t i=0;i<library_count;i++)
       if(strcmp(library[i].group,"OZ7IGY"))
