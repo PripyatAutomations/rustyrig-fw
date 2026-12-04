@@ -35,7 +35,7 @@ typedef struct {
    char pending_text[256];
    char source[64], engine[16], option[24];
    char tx_target[64], ptt_target[64];
-   unsigned value;
+   unsigned value, input_rate_hz;
    guint64 drops, received;
    char text[RR_LOCAL_MODEM_TEXT];
    size_t text_len;
@@ -698,26 +698,34 @@ size_t rr_local_modem_routes(rr_local_modem_route_t *routes, size_t capacity) {
    return count;
 }
 
-void rr_local_modem_feed(const char *source, const int16_t *pcm, size_t frames) {
-   if (!source || !pcm || !frames || frames > 2048 || !g_mutex_trylock(&decoder_lock)) {
-      return;
+void rr_local_modem_feed_rate(const char *source,const int16_t *pcm,
+                             size_t frames,unsigned rate_hz) {
+   if (!source || !pcm || !frames || frames>2048 ||
+       !g_mutex_trylock(&decoder_lock))return;
+   for(unsigned i=0;i<RR_LOCAL_MODEM_MAX;i++) {
+      decoder_t *d=&decoders[i];
+      if(!d->active || d->worker.rx_pcm_fd<0 ||
+         strcmp(d->source,source) || d->input_rate_hz!=rate_hz)continue;
+      const size_t bytes=frames*sizeof(*pcm);
+      ssize_t n=send(d->worker.rx_pcm_fd,pcm,bytes,MSG_DONTWAIT|MSG_NOSIGNAL);
+      if(n!=(ssize_t)bytes)d->drops++;
    }
-
-   for (unsigned i = 0 ; i < RR_LOCAL_MODEM_MAX ; i++) {
-      decoder_t *d = &decoders[i];
-
-      if (!d->active || d->worker.rx_pcm_fd < 0 || strcmp(d->source, source)) {
-         continue;
-      }
-      size_t bytes = frames * sizeof(*pcm);
-      ssize_t n = send(d->worker.rx_pcm_fd, pcm, bytes, MSG_DONTWAIT | MSG_NOSIGNAL);
-
-      if (n != (ssize_t) bytes) {
-         d->drops++;
-      }
-   }
-
    g_mutex_unlock(&decoder_lock);
+}
+void rr_local_modem_feed(const char *source,const int16_t *pcm,size_t frames) {
+   rr_local_modem_feed_rate(source,pcm,frames,16000);
+}
+bool rr_local_modem_source_wants(const char *source) {
+   if(!source || !*source)return false;
+   bool wanted=false;
+   g_mutex_lock(&decoder_lock);
+   for(unsigned i=0;i<RR_LOCAL_MODEM_MAX;i++) {
+      if(decoders[i].active && !strcmp(decoders[i].source,source)) {
+         wanted=true;break;
+      }
+   }
+   g_mutex_unlock(&decoder_lock);
+   return wanted;
 }
 
 static bool source_present(const char *source) {
@@ -727,6 +735,7 @@ static bool source_present(const char *source) {
    if(!strcmp(source,"recording.playback") ||
       !strcmp(source,"recording.playback.L") ||
       !strcmp(source,"recording.playback.R"))return true;
+   if(audio_modem_capture_source_rate(source))return true;
    if(audio_oscillator_source_present(source) || audio_soundboard_source_present(source)) { return true; }
    char local_slices[8][64]={0};
    size_t local_count=rrclient_sdr_local_slices(local_slices,G_N_ELEMENTS(local_slices));
@@ -865,7 +874,9 @@ static bool start_one(const rr_local_modem_request_t *req) {
          g_strlcpy(last_status,"Unsupported multimon-ng demodulator",sizeof(last_status));
          return false;
       }
-      g_snprintf(command,sizeof(command),"%s %s",exe,mode);
+      unsigned rate=audio_modem_capture_source_rate(req->source);
+      if(!rate)rate=16000;
+      g_snprintf(command,sizeof(command),"%s %s %u",exe,mode,rate);
    } else if (!strcmp(engine,"wefax")) {
       unsigned ioc=strcmp(req->option,"288")==0?288:576;
       if(req->option[0] && strcmp(req->option,"288") &&
@@ -898,6 +909,9 @@ static bool start_one(const rr_local_modem_request_t *req) {
    g_strlcpy(d->option, !strcmp(engine,"multimon") && !req->option[0]?
       "DTMF":req->option, sizeof(d->option));
    d->value = req->value;
+   d->input_rate_hz=!strcmp(engine,"multimon") &&
+      audio_modem_capture_source_rate(req->source)?
+      audio_modem_capture_source_rate(req->source):16000;
    d->text_len = 0;
    d->text[0] = 0;
    rr_aprs_kiss_reset(&d->kiss);
@@ -952,6 +966,13 @@ static void publish_snapshot(void) {
             sizeof(snapshot->source_id[0]));
    }
 
+   char capture_ids[24][64]={{0}};
+   size_t capture_count=audio_modem_capture_sources(capture_ids,
+      G_N_ELEMENTS(capture_ids));
+   for(size_t i=0;i<capture_count &&
+       snapshot->sources<G_N_ELEMENTS(snapshot->source_id);i++)
+      g_strlcpy(snapshot->source_id[snapshot->sources++],capture_ids[i],
+         sizeof(snapshot->source_id[0]));
    g_mutex_lock(&decoder_lock);
    snapshot->count = RR_LOCAL_MODEM_MAX;
 
@@ -1101,21 +1122,36 @@ static void request_received(const rr_event_message_t *message, void *unused) {
          event_emit("client.audio.route.changed", NULL, NULL);
       }
    } else if (req->action == RR_LOCAL_MODEM_ROUTE) {
-      /* Route changes are core-owned, atomic with the nonblocking audio tap, and must never restart the decoder or reset its receive state. */
-      if (req->slot > 0 && req->slot <= RR_LOCAL_MODEM_MAX &&
-         memchr(req->source, 0, sizeof(req->source)) &&
-         (req->source[0] == 0 || (req->action == RR_LOCAL_MODEM_TX_ROUTE ? !strcmp(req->source, "tx.mix") : source_present(req->source)))) {
-         decoder_t *d = &decoders[req->slot - 1];
-         g_mutex_lock(&decoder_lock);
-
-         if (d->active) {
-            g_strlcpy(d->source, req->source, sizeof(d->source));
-            g_snprintf(last_status, sizeof(last_status), "Decoder %u RX routed to %s", req->slot, req->source);
+      if(req->slot>0 && req->slot<=RR_LOCAL_MODEM_MAX &&
+         memchr(req->source,0,sizeof(req->source)) &&
+         (!req->source[0] || source_present(req->source))) {
+         decoder_t *d=&decoders[req->slot-1];
+         unsigned rate=audio_modem_capture_source_rate(req->source);
+         if(!rate)rate=16000;
+         if(d->active && !strcmp(d->engine,"multimon") &&
+            d->input_rate_hz!=rate) {
+            /* Only an RX-only modem restarts on a true source clock change.
+             * Other existing workers retain their established 16k ABI. */
+            rr_local_modem_request_t restart={.action=RR_LOCAL_MODEM_START,
+               .slot=req->slot,.value=d->value,.tx_enabled=false};
+            g_strlcpy(restart.engine,d->engine,sizeof(restart.engine));
+            g_strlcpy(restart.option,d->option,sizeof(restart.option));
+            g_strlcpy(restart.source,req->source,sizeof(restart.source));
+            if(!start_one(&restart))
+               Log(LOG_WARN,"modem","Failed to change modem %u to %u Hz",
+                   req->slot,rate);
+         } else {
+            g_mutex_lock(&decoder_lock);
+            if(d->active) {
+               g_strlcpy(d->source,req->source,sizeof(d->source));
+               g_snprintf(last_status,sizeof(last_status),
+                  "Decoder %u RX routed to %s",req->slot,req->source);
+            }
+            g_mutex_unlock(&decoder_lock);
          }
-         g_mutex_unlock(&decoder_lock);
-      } else {
-         g_strlcpy(last_status, "Modem routing rejected: invalid PCM source or slot", sizeof(last_status));
-      }
+      } else
+         g_strlcpy(last_status,"Modem routing rejected: invalid PCM source or slot",
+             sizeof(last_status));
    } else if (req->action == RR_LOCAL_MODEM_TX_ROUTE || req->action == RR_LOCAL_MODEM_PTT_ROUTE) {
       /* Audio targets are logical TX paths, not RX stream IDs.
        * PTT targets still require an actual catalog-backed RX/TX resource. */
@@ -1159,7 +1195,8 @@ static void request_received(const rr_event_message_t *message, void *unused) {
    publish_snapshot();
 
    if (req->action == RR_LOCAL_MODEM_START ||
-      req->action == RR_LOCAL_MODEM_STOP || req->action == RR_LOCAL_MODEM_TX_ROUTE || req->action == RR_LOCAL_MODEM_PTT_ROUTE) {
+      req->action == RR_LOCAL_MODEM_STOP || req->action == RR_LOCAL_MODEM_ROUTE ||
+      req->action == RR_LOCAL_MODEM_TX_ROUTE || req->action == RR_LOCAL_MODEM_PTT_ROUTE) {
       event_emit("client.audio.route.changed", NULL, NULL);
    }
 }
