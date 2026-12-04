@@ -20,8 +20,9 @@ static void stop_now(int x) {(void)x;running=0;}
 typedef struct {
     int rate, freq;
     double cs,sn,dc,ds,i,q,alpha,peak;
-    uint64_t sample, start;
-    int above, below, active;
+    uint64_t sample, start, last_tick;
+    unsigned consecutive;
+    int have_last_tick, above, below, active;
     struct timespec origin;
 } detector;
 
@@ -30,17 +31,29 @@ static int parse_uint(const char *s,int lo,int hi) {
     if(errno||end==s||*end||v<lo||v>hi)return -1;
     return (int)v;
 }
-static void emit(detector *d,double width_ms) {
+static void emit(detector *d,double width_ms,int minute) {
+    double interval_ms=0.;
+    if(d->have_last_tick) {
+        interval_ms=1000.0*(d->start-d->last_tick)/d->rate;
+        if(interval_ms>=980. && interval_ms<=1020.) {
+            if(d->consecutive<UINT32_MAX)d->consecutive++;
+        } else d->consecutive=0;
+    }
+    d->last_tick=d->start;
+    d->have_last_tick=1;
     // Receive timestamps include unknown capture/transport latency.
     // This stream reports phase candidates, NEVER an automatic clock correction.
     double elapsed=(double)d->start/d->rate;
     double received=(double)d->origin.tv_sec+1e-9*d->origin.tv_nsec+elapsed;
-    printf("{\"type\":\"time.marker\",\"station\":\"%s\",\"tone_hz\":%d,"
+    printf("{\"type\":\"%s\",\"station\":\"%s\",\"tone_hz\":%d,"
            "\"sample_index\":%llu,\"stream_seconds\":%.6f,"
            "\"approx_process_utc\":%.6f,\"width_ms\":%.2f,"
+           "\"interval_ms\":%.3f,\"consecutive_seconds\":%u,"
            "\"verified_utc\":false,\"clock_eligible\":false}\n",
+           minute?"time.minute_marker":"time.marker",
            d->freq==1200?"WWVH":"WWV",d->freq,
-           (unsigned long long)d->start,elapsed,received,width_ms);
+           (unsigned long long)d->start,elapsed,received,width_ms,
+           interval_ms,d->consecutive);
     fflush(stdout);
 }
 static void process(detector *d,int16_t value) {
@@ -66,7 +79,8 @@ static void process(detector *d,int16_t value) {
         uint64_t stop=d->sample-(uint64_t)d->below+1;
         double ms=1000.0*(stop-d->start)/d->rate;
         // Typical WWV/WWVH second pips are 5 ms; exclude the long minute tone.
-        if(ms>=3.0&&ms<=30.0)emit(d,ms);
+        if(ms>=3.0&&ms<=30.0)emit(d,ms,0);
+        else if(ms>=720.0&&ms<=880.0)emit(d,ms,1);
         d->active=0;
     }
     d->sample++;
