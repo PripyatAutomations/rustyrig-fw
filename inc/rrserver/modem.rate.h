@@ -28,7 +28,9 @@ static inline unsigned rr_modem_hq_rate_from_command(const char *command) {
       if(!mode_end || mode_end==cmd)return 0;
       size_t n=(size_t)(mode_end-cmd);
       if(!((n==7 && !strncmp(cmd,"SITOR-B",7)) ||
-           (n==8 && !strncmp(cmd,"SITOR-BR",8))))return 0;
+           (n==8 && !strncmp(cmd,"SITOR-BR",8)) ||
+           (n==7 && !strncmp(cmd,"AMTOR-B",7)) ||
+           (n==8 && !strncmp(cmd,"AMTOR-BR",8))))return 0;
       const char *rate=strchr(mode_end+1,' ');
       if(!rate || rate==mode_end+1)return 0;
       for(const char *p=mode_end+1;p<rate;p++)
