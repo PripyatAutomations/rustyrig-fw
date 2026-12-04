@@ -17,6 +17,7 @@
 #include <rrclient/voice.h>
 #include <rrclient/audio.h>
 #include <librrprotocol/ws.binframe.h>
+#include <librrprotocol/rrprotocol.h>
 #include <librrprotocol/rtp.h>
 #include <string.h>
 
