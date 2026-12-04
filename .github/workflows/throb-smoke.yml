@@ -1,0 +1,26 @@
+name: Throb and ThrobX receive smoke
+on:
+  push:
+    paths:
+      - 'modems/throb/**'
+      - 'modems/tests/throb_worker.py'
+      - 'modems/Makefile'
+      - '.github/workflows/throb-smoke.yml'
+  pull_request:
+    paths:
+      - 'modems/throb/**'
+      - 'modems/tests/throb_worker.py'
+      - 'modems/Makefile'
+  workflow_dispatch:
+
+jobs:
+  throb-rx:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Six synthetic Throb and ThrobX PCM families
+        run: make -C modems test-throb
+      - name: Receive-only policy
+        run: |
+          cc -std=gnu11 -Wall -Wextra -Werror -Iinc -o /tmp/modem-capabilities modems/tests/modem_capabilities.c
+          /tmp/modem-capabilities
