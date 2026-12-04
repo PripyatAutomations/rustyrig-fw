@@ -2850,8 +2850,13 @@ static gboolean directory_drop_destination(GtkTreeModel *model,GtkTreeIter *row,
 static gboolean directory_drag_motion(GtkWidget *widget,GdkDragContext *context,
    gint x,gint y,guint time,gpointer unused) {
    (void)unused;
+   g_signal_stop_emission_by_name(widget,"drag-motion");
    GtkTreePath *path=NULL;
    gboolean accepted=FALSE;
+   if(gtk_drag_dest_find_target(widget,context,NULL)==GDK_NONE) {
+      gdk_drag_status(context,0,time);
+      return TRUE;
+   }
    if(gtk_tree_view_get_path_at_pos(GTK_TREE_VIEW(widget),x,y,&path,NULL,NULL,NULL)) {
       GtkTreeIter iter;
       GtkTreeModel *model=gtk_tree_view_get_model(GTK_TREE_VIEW(widget));
@@ -2862,6 +2867,26 @@ static gboolean directory_drag_motion(GtkWidget *widget,GdkDragContext *context,
       gtk_tree_path_free(path);
    }
    gdk_drag_status(context,accepted?GDK_ACTION_COPY:0,time);
+   return TRUE;
+}
+/* GtkTreeView's row-reorder destination does not handle our URL target. */
+static gboolean directory_drag_drop(GtkWidget *widget,GdkDragContext *context,
+   gint x,gint y,guint time,gpointer unused) {
+   (void)unused;
+   g_signal_stop_emission_by_name(widget,"drag-drop");
+   GtkTreePath *path=NULL;
+   gboolean accepted=FALSE;
+   GtkTreeModel *model=gtk_tree_view_get_model(GTK_TREE_VIEW(widget));
+   GtkTreeIter iter;
+   if(gtk_tree_view_get_path_at_pos(GTK_TREE_VIEW(widget),x,y,&path,
+       NULL,NULL,NULL) && gtk_tree_model_get_iter(model,&iter,path)) {
+      gboolean favorite=FALSE,connect=FALSE;
+      accepted=directory_drop_destination(model,&iter,&favorite,&connect,NULL);
+   }
+   if(path)gtk_tree_path_free(path);
+   GdkAtom atom=gtk_drag_dest_find_target(widget,context,NULL);
+   if(!accepted||atom==GDK_NONE)return FALSE;
+   gtk_drag_get_data(widget,context,atom,time);
    return TRUE;
 }
 typedef struct {const char *url;GtkTreeIter row;gboolean found;} DirectoryDropFind;
@@ -2898,6 +2923,7 @@ static gboolean directory_cluster_find(GtkTreeModel *model,GtkTreePath *path,
 static void directory_drag_received(GtkWidget *widget,GdkDragContext *context,
    gint x,gint y,GtkSelectionData *data,guint info,guint time,gpointer unused) {
    (void)info;(void)unused;
+   g_signal_stop_emission_by_name(widget,"drag-data-received");
    gboolean success=FALSE;
    GtkTreePath *dest=NULL;
    const guchar *bytes=gtk_selection_data_get_data(data);
@@ -3284,7 +3310,7 @@ static gboolean directory_finish_show(gpointer unused) {
       G_CALLBACK(directory_drag_press),NULL);
    gtk_drag_source_set(directory_tree,GDK_BUTTON1_MASK,
       directory_drag_targets,G_N_ELEMENTS(directory_drag_targets),GDK_ACTION_COPY);
-   gtk_drag_dest_set(directory_tree,GTK_DEST_DEFAULT_MOTION|GTK_DEST_DEFAULT_DROP,
+   gtk_drag_dest_set(directory_tree,0,
       directory_drag_targets,G_N_ELEMENTS(directory_drag_targets),GDK_ACTION_COPY);
    g_signal_connect(directory_tree,"drag-begin",
       G_CALLBACK(directory_drag_begin),NULL);
@@ -3292,6 +3318,8 @@ static gboolean directory_finish_show(gpointer unused) {
       G_CALLBACK(directory_drag_data_get),NULL);
    g_signal_connect(directory_tree,"drag-motion",
       G_CALLBACK(directory_drag_motion),NULL);
+   g_signal_connect(directory_tree,"drag-drop",
+      G_CALLBACK(directory_drag_drop),NULL);
    g_signal_connect(directory_tree,"drag-data-received",
       G_CALLBACK(directory_drag_received),NULL);
    g_signal_connect(directory_tree, "button-press-event", G_CALLBACK(directory_context_menu), NULL);
