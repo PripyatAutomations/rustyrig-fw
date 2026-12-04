@@ -899,16 +899,20 @@ static void routing_rackbay_apply(gboolean enabled,gboolean persist) {
    if(graph_canvas)gtk_widget_queue_draw(graph_canvas);
 }
 static void routing_rackbay_changed(GtkToggleButton *button,gpointer unused) {
+   /* Toggle signals run synchronously on the GTK thread. Avoid recursing
+    * when mirroring the toolbar switch into the settings switch (or back). */
+   static gboolean syncing=FALSE;
    (void)unused;
+   if(syncing)return;
    gboolean enabled=gtk_toggle_button_get_active(button);
    routing_rackbay_apply(enabled,TRUE);
    GtkWidget *other=GTK_WIDGET(button)==routing_rackbay_toolbar_toggle?
       routing_rackbay_settings_toggle:routing_rackbay_toolbar_toggle;
    if(GTK_IS_TOGGLE_BUTTON(other) &&
       gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(other))!=enabled) {
-      g_signal_handlers_block_by_func(other,routing_rackbay_changed,NULL);
+      syncing=TRUE;
       gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(other),enabled);
-      g_signal_handlers_unblock_by_func(other,routing_rackbay_changed,NULL);
+      syncing=FALSE;
    }
 }
 static double routing_node_x(const rr_ag_view_node_t *node) {
