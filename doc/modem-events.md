@@ -126,6 +126,8 @@ bash rrserver/tests/test_serial_tunnel.sh
 bash rrclient/tests/test_sercom.sh
 make -C modems test-wefax
 make -C modems test-hell
+make -C modems test-navtex
+make -C modems test-contestia
 make -C modems WITH_SSTV=yes test-sstv
 ```
 
