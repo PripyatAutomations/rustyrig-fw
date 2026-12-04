@@ -93,6 +93,11 @@ int main(int argc, char **argv) {
    receiver_directory_entry_t *first = g_ptr_array_index(list, 0);
    assert(receiver_directory_entry_accessible(first));
    assert(receiver_directory_entry_can_retry(first));
+   /* The fixture has 4 total channels but only 2 API slots: the
+    * discovery filter must hide it even though explicit Connect can
+    * still be attempted. */
+   assert(first->users_max == 4 && first->ext_api == 2);
+   assert(!receiver_directory_entry_listed_available(first));
    /* Explicit operator retries must not be blocked by stale availability,
     * while published API opt-outs and flagged listings remain protected. */
    assert(receiver_directory_entry_can_retry(g_ptr_array_index(list,3)));
@@ -138,6 +143,7 @@ int main(int argc, char **argv) {
    assert(receiver_directory_find_url("http://allowed.invalid:8073/") == receiver_directory_find_url("http://allowed.invalid:8073"));
    assert(receiver_directory_find_url("http://allowed.invalid:8073/") != NULL);
    assert(receiver_directory_set_state("http://allowed.invalid:8073/", "unreachable", "Connection failed (user report)"));
+   assert(!receiver_directory_entry_listed_available(receiver_directory_receiver(0)));
    assert(!receiver_directory_entry_accessible(receiver_directory_receiver(0)));
    assert(receiver_directory_entry_can_retry(receiver_directory_receiver(0)));
    assert(!receiver_directory_set_state("http://allowed.invalid:8073/", "bogus", ""));
