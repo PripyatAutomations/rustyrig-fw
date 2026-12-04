@@ -1,37 +1,29 @@
 # RustyRig isolated digital modem workers
 
-This is a staging area for isolated modem processes packaged together as `rustyrig-modems`. Neither
-third-party library is copied or extracted. Build with:
+The `rustyrig-modems` package contains the GPLv2-compatible receive-only
+workers in this source tree: FT8, WEFAX, APRS, multimon-ng adapter, RTTY,
+FeldHell, MFSK, NAVTEX/AMTOR-B, THOR and CW. All run as separately
+spawned worker processes using the versioned FD4 PCM/FD1 event interface.
 
 ```sh
-make -C modems -j4     # builds the enabled RX/TX modem workers
+make -C modems -j"$(nproc)"
 make -C modems test
 sudo make -C modems install
 ```
 
-Installed workers are part of the `rustyrig-modems` package under
-`/usr/libexec/rustyrig/modems/`, outside `/usr/bin` and writable state.
-The top-level build follows `components.modems` in `config/$PROFILE.config.json`
-(`PROFILE=radio` by default). `WITH_MODEMS=yes` and `WITH_MODEMS=no` explicitly
-override the profile; `WITH_MODEMS=auto` follows it. FT8 is included whenever modems are enabled.
+GPLv3-derived workers have moved to
+[rustyrig-modems-gpl3](https://github.com/PripyatAutomations/rustyrig-modems-gpl3):
+**PSK31/63/125, Olivia, DominoEX, Contestia and Throb/ThrobX.**
+They are optional, independently packaged executables. The existing GPLv2
+launcher and UI retain mode selections and find the workers at
+`/usr/libexec/rustyrig/modems/` when installed. This core source tree
+does not link their GPLv3 DSP libraries or ship duplicate executables.
 
-No CMake is required. GNU Make compiles upstream C99/C++20 sources directly\ninto \`modems/build/\` without changing their source directories.\nRequires a C compiler, a C++20 compiler, GNU Make, ar, and git.\n\nThe GPLv2 core build clones upstream `jfrancis42/libpsk` into `ext/`
-only when its source directory does not exist; it never modifies
-an existing checkout. For reproducible packages, pin upstream commit SHAs
-before release. Offline builds work with existing checkouts.\n\`make -C modems clean\` deletes only RustyRig's modem build output, not \`ext/\`.\n\`make -C modems test\` runs libpsk's five upstream test binaries and
-smoke-tests the core receiver worker with an empty FD 4 stream.
-
-The **client-local PSK worker** and the optional GPLv3 Olivia worker implement RX decoding and
-experimental text-to-waveform TX. Worker fd 0 accepts `TX <text>\\n` and
-`CANCEL\\n`; fd 5 produces 16 kHz mono S16LE samples while fd 1 reports
-`TX_DONE` as a packet on the dedicated fd 3 control socket; decoded
-text stays on fd 1. RX arrives on fd 4 as 16 kHz mono S16LE. A text send from the
-Routing modem menu keys the selected active radio **only when both TX PCM
-and PTT control pins are connected to that same radio**, and the operator
-has TX control. The core waits for a confirmed rig PTT state before sending
-samples to the normal TX encoder, excludes microphone TX, and requests
-PTT OFF when finished or on failure/timeout. PTT is sourced specifically
-from `modemN.ptt` and can be monitored by the floating ON AIR panel.
+The PSK and Olivia workers implement RX and experimental open-protocol TX.
+Worker FD0 accepts text commands; FD5 emits PCM waveform only when the
+host enables its TX route. Rig PTT, transmission privileges, safety checks
+and routing remain host-owned. DominoEX, Contestia and Throb/ThrobX
+remain **RX only**, regardless of installed package.
 
 ### PSK live keyboard terminal
 
