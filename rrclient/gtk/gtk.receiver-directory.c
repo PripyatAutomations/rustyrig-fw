@@ -1707,6 +1707,9 @@ static void directory_catalog_changed(const char *event,const char *data,
 static void refresh_clicked(GtkButton *button, gpointer unused) {
    (void)button;
    (void)unused;
+   directory_scan_local_sdrs();
+   directory_connection_layout_count=0;
+   gtk_resources_ensure_sdr_inventory();
    /* The explicit button bypasses the disk deadline. Passive periodic checks
     * are the only HTTP traffic limited to once per provider per 24 hours. */
    directory_refresh_with_wait(TRUE);
@@ -2826,6 +2829,8 @@ static gboolean directory_populate_idle(gpointer unused) {
    (void)unused;
 
    if (directory_page && directory_store) {
+      directory_scan_local_sdrs();
+      directory_connection_layout_count=0;
       snapshot_request();
    }
 
@@ -3186,8 +3191,9 @@ static void show_directory(const char *event, const char *data, rrconn_t *connec
          gtk_notebook_set_current_page(GTK_NOTEBOOK(main_notebook), index);
       }
 
-      snapshot_request(); /* Reopening the view is not a network request. */
-
+      gtk_resources_ensure_sdr_inventory();
+      /* Local USB discovery does not open the device or access the network. */
+      g_idle_add(directory_populate_idle,NULL);
       return;
    }
    directory_page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
@@ -3205,6 +3211,7 @@ static void show_directory(const char *event, const char *data, rrconn_t *connec
    gtk_box_pack_start(GTK_BOX(directory_page), loading, FALSE, FALSE, 12);
    gtk_widget_show(loading);
    g_object_set_data(G_OBJECT(directory_page), "initial-loading", loading);
+   gtk_resources_ensure_sdr_inventory();
    g_idle_add(directory_finish_show, NULL);
 }
 
@@ -3354,6 +3361,10 @@ void gtk_receiver_directory_shutdown(void) {
    download_status = download_spinner = NULL;
    cluster_tune_button = NULL;
 
+   if (local_sdr_devices) {
+      g_ptr_array_unref(local_sdr_devices);
+      local_sdr_devices=NULL;
+   }
    if (directory_page) {
       gtk_widget_destroy(directory_page);
    }
