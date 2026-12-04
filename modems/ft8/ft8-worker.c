@@ -18,6 +18,7 @@
 #include <common/monitor.h>
 #include <ft8/decode.h>
 #include <ft8/message.h>
+#include "slot-time.h"
 
 #define RADIO_PCM_FD 4
 #define RADIO_PCM_RATE 16000
@@ -233,11 +234,7 @@ int main(void) {
       struct timespec now;
       clock_gettime(CLOCK_REALTIME, &now);
       int64_t corrected_ms = (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000 + digimode_offset_ms;
-      // Floor division handles offsets before the Unix epoch as well.
-      int64_t period_ms = SLOT_SECONDS * 1000LL;
-      int64_t bucket = corrected_ms / period_ms;
-      if (corrected_ms < 0 && corrected_ms % period_ms) --bucket;
-      time_t this_slot = (time_t)(bucket * SLOT_SECONDS);
+      time_t this_slot = rr_ft8_slot_utc_ms(corrected_ms,SLOT_SECONDS);
 
       if (slot != this_slot) {
          if (slot >= 0 && used) {
