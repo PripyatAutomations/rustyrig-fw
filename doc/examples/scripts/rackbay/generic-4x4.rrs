@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Reusable face template; the graph must supply real typed sockets.
+// Control descriptors without a matching property adapter stay inactive.
+event script.init {
+    rackbay.module("generic.4x4", "Generic 4x4", "silver")
+    rackbay.control("generic.4x4", "control1", "knob", "C1", 0, 1)
+    rackbay.control("generic.4x4", "control2", "knob", "C2", 0, 1)
+    rackbay.control("generic.4x4", "control3", "knob", "C3", 0, 1)
+    rackbay.control("generic.4x4", "control4", "knob", "C4", 0, 1)
+}
