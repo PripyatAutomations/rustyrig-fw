@@ -31,4 +31,9 @@ rrscript_audio_t *rrscript_audio_new(void);
 bool rrscript_audio_register(rrscript_audio_t *,rrs_vm_t *);
 void rrscript_audio_free(rrscript_audio_t *);
 void rrscript_audio_foreach(rrscript_audio_visit_fn,void *);
+/* Script-only sequencing adapter; results are bounded operation IDs. */
+unsigned rrscript_audio_play_vm(rrs_vm_t *vm,const char *rtttl,
+                                const char *output,float gain);
+bool rrscript_audio_stop_vm(rrs_vm_t *vm,unsigned id);
+bool rrscript_audio_busy_vm(rrs_vm_t *vm,unsigned id);
 #endif
