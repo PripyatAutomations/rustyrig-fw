@@ -64,6 +64,13 @@ int main(void) {
    assert(rr_modem_hq_rate_from_command("rrmodem-domino DOMINOEX8 1500 48000")==0);
    assert(rr_modem_hq_rate_from_command("rrmodem-domino DOMINOEX16X 1500 48000")==0);
    assert(rr_modem_hq_rate_from_command("rrmodem-domino DOMINOEX16 1500 48000 extra")==0);
+   assert(rr_modem_hq_rate_from_command(
+      "rrmodem-navtex AMTOR-B 1615 44100")==44100);
+   assert(rr_modem_hq_rate_from_command(
+      "/usr/libexec/rustyrig/modems/rrmodem-navtex AMTOR-BR 1615 48000")==48000);
+   assert(rr_modem_hq_rate_from_command("rrmodem-navtex AMTOR-B 1615 16000")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-navtex AMTOR-A 1615 48000")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-navtex AMTOR-BX 1615 48000")==0);
    assert(rr_modem_hq_rate_from_command(NULL)==0);
    return 0;
 }
