@@ -12,10 +12,23 @@ receiver gridsquare, rrprotocol site ID and named routing Flows.
 
 Unknown information is explicitly `unknown` or `none-known`.
 A direct Flow membership is recorded when the PCM source ID is an
-explicit member of that Flow. A complete upstream Flow provenance chain
-is not yet verified and is labelled accordingly. The receiver's grid is
-**never** replaced by the client's grid merely because that's available.
-RF frequency 0 means unavailable, not DC reception.
+explicit member of that Flow. The sidecar also traverses the currently
+available *local PCM snapshot* upstream and lists possible Flow memberships
+along it; these are not proof of an rrprotocol site's identity.
+The receiver's grid is **never** replaced by the client's grid merely
+because that's available. RF frequency 0 means unavailable, not DC reception.
+
+### Text mode logs
+
+Ordinary textual decodes (including FT8 and other digital modems) are
+appended as RFC-style quoted CSV rows under
+`~/rrfiles/Decodes/<engine>/YYYY-MM/YYYY-MM-DD.csv` (UTC). One
+file is used per engine per day. Fields contain UTC timestamp, decoder
+engine/submode, dial frequency in Hz, input PCM source, event type,
+decoded message, and the original structured event. The decoder output
+is escaped as CSV rather than trusted as a filename or spreadsheet
+formula. This is **not** a substitute for user-selected recording or
+a guarantee that every event contains an authenticated callsign.
 
 ### Reception confidence
 
