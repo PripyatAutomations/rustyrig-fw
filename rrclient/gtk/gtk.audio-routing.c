@@ -2522,6 +2522,45 @@ static gint routing_mono_stereo_drop(double local_y) {
    if(local_y>73.5) { return 1; }
    return 2;
 }
+/* The listener shows each stereo input as adjacent L/R rings. One extra
+ * unconnected L/R pair is always visible; the scrollable selection list
+ * remains the authoritative view of all 64 registered stream pairs. */
+#define RR_LISTENER_VISIBLE 3u
+static const rr_gtk_graph_port_t *routing_utility_ports(char kind,
+                                              unsigned slot,guint *count) {
+   if(kind!='E' || slot<1 || slot>RR_AUDIO_UTILITY_MAX)
+      return rr_gtk_graph_utility_ports(kind,count);
+   static rr_gtk_graph_port_t ports[RR_AUDIO_UTILITY_MAX][(RR_LISTENER_VISIBLE+1)*2+2];
+   static const char *names[]={"L1","R1","L2","R2","L3","R3","L+","R+","L","R"};
+   unsigned connected=0;
+   for(unsigned i=0;i<RR_AUDIO_MIX_INPUT_MAX;i++) {
+      char source[64];unsigned mask=0;
+      if(rr_audio_utility_mix_input(slot,i,source,sizeof(source),&mask) && mask)
+         connected++;
+   }
+   unsigned visible=MIN(connected,RR_LISTENER_VISIBLE)+1;
+   rr_gtk_graph_port_t *out=ports[slot-1];
+   for(unsigned i=0;i<visible;i++) {
+      for(unsigned side=0;side<2;side++) {
+         unsigned index=2*i+side;
+         out[index]=(rr_gtk_graph_port_t){
+            .name=names[index],.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+            .output=FALSE,.x=14.4,.y=29.+22.*i+11.*side
+         };
+      }
+   }
+   unsigned last=2*visible;
+   out[last]=(rr_gtk_graph_port_t){
+      .name="L",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+      .output=TRUE,.x=145.6,.y=60.
+   };
+   out[last+1]=(rr_gtk_graph_port_t){
+      .name="R",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+      .output=TRUE,.x=145.6,.y=79.
+   };
+   if(count)*count=last+2;
+   return out;
+}
 static double routing_stereo_drop_y(gint channel) {
    return channel==2?69.5:channel==1?79.:60.;
 }
@@ -2586,7 +2625,8 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       if(sscanf(u->id,"proc.utility.%u%c",&slot,&tail)!=1 ||
          !rr_audio_utility_get(slot,&info)) { continue; }
       gboolean numeric=g_str_has_prefix(other->id,"control.");
-      gboolean mixer=info.kind=='M'||info.kind=='T'||info.kind=='R';
+      gboolean mixer=info.kind=='M'||info.kind=='T'||info.kind=='R'||
+         info.kind=='E';
       gboolean pcm=rr_audio_graph_pcm_output(other) &&
          (mixer ? (other->rate_hz==16000 || other->rate_hz==44100 || other->rate_hz==48000) : other->rate_hz==16000) &&
          (other->channels==1 || (mixer && other->channels==2) || g_str_has_prefix(other->id,"soundboard."));
@@ -2594,14 +2634,14 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       char action=0;
       double px=0.,py=0.;
       guint count=0;
-      const rr_gtk_graph_port_t *ports=rr_gtk_graph_utility_ports(info.kind,&count);
+      const rr_gtk_graph_port_t *ports=routing_utility_ports(info.kind,slot,&count);
       if(graph_drag_mixer) {
          unsigned index=0;
          for(guint j=0;j<count;j++) {
             if(ports[j].output) { continue; }
             if(index++!=pin) { continue; }
             if(ports[j].signal==RR_GTK_GRAPH_SIGNAL_NUMBER && numeric) { action='C'; }
-            else if(ports[j].signal==RR_GTK_GRAPH_SIGNAL_AUDIO && pcm) { action=pin==0?'I':'J'; }
+            else if(ports[j].signal==RR_GTK_GRAPH_SIGNAL_AUDIO && pcm) { action=(info.kind=='E'?(pin%2!=0):(pin!=0))?'J':'I'; }
             break;
          }
          px=routing_node_x(other)+RR_GTK_GRAPH_NODE_W;
@@ -2610,7 +2650,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
          rr_audio_utility_info_t upstream_info;
          if(sscanf(other->id,"proc.utility.%u",&upstream)==1 && rr_audio_utility_get(upstream,&upstream_info)) {
             guint n=0;
-            const rr_gtk_graph_port_t *p=rr_gtk_graph_utility_ports(upstream_info.kind,&n);
+            const rr_gtk_graph_port_t *p=routing_utility_ports(upstream_info.kind,upstream,&n);
             const rr_gtk_graph_port_t *out=rr_gtk_graph_find_port(p,n,TRUE,RR_GTK_GRAPH_SIGNAL_AUDIO,0);
             if(out) { px=routing_node_x(other)+out->x; py=routing_node_y(other)+out->y; }
          }
@@ -2622,7 +2662,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
             if(p->output) { continue; }
             char candidate=0;
             if(p->signal==RR_GTK_GRAPH_SIGNAL_AUDIO) {
-               if(pcm) { candidate=audio_index?'J':'I'; }
+               if(pcm) { candidate=(info.kind=='E'?(audio_index%2!=0):(audio_index!=0))?'J':'I'; }
                audio_index++;
             } else if(p->signal==RR_GTK_GRAPH_SIGNAL_NUMBER && numeric) { candidate='C'; }
             double xx=routing_node_x(u)+p->x, yy=routing_node_y(u)+p->y;
@@ -2658,7 +2698,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
                origin_node->id+13,NULL,10);
             graph_drag_utility_action='O';
             rr_audio_utility_info_t info;
-            if(graph_drag_channel==1 && rr_audio_utility_get(graph_drag_utility_slot,&info) && (info.kind=='D'||info.kind=='T')) { graph_drag_utility_action='Q'; }
+            if(graph_drag_channel==1 && rr_audio_utility_get(graph_drag_utility_slot,&info) && (info.kind=='D'||info.kind=='T'||info.kind=='E')) { graph_drag_utility_action='Q'; }
             graph_drag_utility_route=right?'R':'L';
             *source_index=origin;*snap_x=px;*snap_y=py;
             return TRUE;
@@ -2820,7 +2860,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
          unsigned slot=0;
          if(sscanf(n->id,"proc.utility.%u",&slot)==1 && rr_audio_utility_get(slot,&info)) {
             guint count=0;
-            const rr_gtk_graph_port_t *ports=rr_gtk_graph_utility_ports(info.kind,&count);
+            const rr_gtk_graph_port_t *ports=routing_utility_ports(info.kind,slot,&count);
             double closest=G_MAXDOUBLE;
             unsigned ordinal=0;
             for(guint j=0;j<count;j++) {
@@ -3159,7 +3199,7 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          unsigned slot=0;
          rr_audio_utility_info_t info={0};
          if(sscanf(n->id,"proc.utility.%u",&slot)==1 && rr_audio_utility_get(slot,&info)) {
-            nodes[i].ports=rr_gtk_graph_utility_ports(info.kind,&nodes[i].port_count);
+            nodes[i].ports=routing_utility_ports(info.kind,slot,&nodes[i].port_count);
          }
          nodes[i].stereo_pins=FALSE;
          nodes[i].gain_pins=FALSE;
@@ -3410,7 +3450,7 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
                rr_audio_utility_info_t info;
                unsigned slot=0;
                if(sscanf(n->id,"proc.utility.%u",&slot)==1 && rr_audio_utility_get(slot,&info)) {
-                  pins=rr_gtk_graph_utility_ports(info.kind,&count);
+                  pins=routing_utility_ports(info.kind,slot,&count);
                }
             }
             unsigned ordinal=0;
@@ -7311,7 +7351,7 @@ static gboolean routing_graph_tooltip(GtkWidget *widget, gint px, gint py, gbool
          rr_audio_utility_get(utility_slot,&utility)) {
          guint port_count=0;
          const rr_gtk_graph_port_t *ports=
-            rr_gtk_graph_utility_ports(utility.kind,&port_count);
+            routing_utility_ports(utility.kind,utility_slot,&port_count);
          rr_audio_utility_port_t metadata[RR_AUDIO_UTILITY_PORT_MAX];
          size_t metadata_count=rr_audio_utility_describe(utility_slot,metadata,
             G_N_ELEMENTS(metadata));
@@ -7459,7 +7499,7 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
          if(sscanf(u->id,"proc.utility.%u%c",&slot,&tail)==1 &&
             rr_audio_utility_get(slot,&info)) {
             guint count=0;
-            const rr_gtk_graph_port_t *ports=rr_gtk_graph_utility_ports(info.kind,&count);
+            const rr_gtk_graph_port_t *ports=routing_utility_ports(info.kind,slot,&count);
             unsigned input=0,output=0;
             for(guint j=0;j<count;j++) {
                const rr_gtk_graph_port_t *pin=&ports[j];
@@ -7810,7 +7850,7 @@ static const rr_gtk_graph_port_t *routing_typed_ports(const rr_ag_view_node_t *n
    unsigned slot=0;
    rr_audio_utility_info_t info;
    if(g_str_has_prefix(n->id,"proc.utility.") && sscanf(n->id,"proc.utility.%u",&slot)==1 &&
-      rr_audio_utility_get(slot,&info)) { return rr_gtk_graph_utility_ports(info.kind,count); }
+      rr_audio_utility_get(slot,&info)) { return routing_utility_ports(info.kind,slot,count); }
    return NULL;
 }
 static gboolean graph_link_at(double x, double y, guint *link_index, gint *channel) {
@@ -7920,7 +7960,7 @@ static gboolean routing_disconnect_link(guint index, gint channel) {
       rr_audio_utility_info_t info;
       if(!rr_audio_utility_get(slot,&info)) { return FALSE; }
       rr_audio_utility_request_t req={.slot=slot,.action=link->kind==RR_AG_NUMBER?'C':channel?'J':'I'};
-      if(link->kind==RR_AG_NORMAL && (info.kind=='M'||info.kind=='T'||info.kind=='R')) {
+      if(link->kind==RR_AG_NORMAL && (info.kind=='M'||info.kind=='T'||info.kind=='R'||info.kind=='E')) {
          req.action=channel?'Y':'X';
          const char *suffix="";
          if(g_str_has_prefix(src,"proc.utility.") && (link->src_channels&RR_AG_CHANNEL_RIGHT)) { suffix=".B"; }
