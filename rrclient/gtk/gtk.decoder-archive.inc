@@ -19,9 +19,29 @@ static void decoder_image_origin_capture(decode_image_origin_t *origin,
    g_strlcpy(origin->source,d->source,sizeof(origin->source));
    g_strlcpy(origin->mode,submode?submode:d->mode,sizeof(origin->mode));
    origin->frequency_hz=d->frequency_hz;
-   /* A PCM source identifier is NOT an authoritative site/grid locator.
-    * These must remain unknown until routing graph provenance can identify
-    * the site owning the actual upstream SDR. */
+   /* Read-only, bounded PCM lineage from the same core graph snapshot used
+    * by RustyScript. Only a unique terminal RX source with an already
+    * confirmed SDR room association can attach its URL. The grid comes
+    * from that receiver's directory declaration, not geolocation or the
+    * client's station setting. A physical rrprotocol site is still unknown. */
+   rr_ag_origins_t candidates={0};
+   if(decoder_graph_snapshot &&
+      rr_audio_graph_snapshot_origins(decoder_graph_snapshot,origin->source,
+         RR_AG_CHANNEL_STEREO,&candidates)) {
+      origin->origin_status=candidates.status;
+      origin->origin_candidates=candidates.candidate_count;
+      if(candidates.status==RR_AG_ORIGIN_SINGLE_CANDIDATE) {
+         const rr_ag_view_node_t *node=
+            &decoder_graph_snapshot->nodes[candidates.nodes[0]];
+         if(node->receiver_room_confirmed && node->receiver_url[0]) {
+            g_strlcpy(origin->receiver_url,node->receiver_url,
+                      sizeof(origin->receiver_url));
+            if(node->receiver_grid[0])
+               g_strlcpy(origin->grid,node->receiver_grid,
+                         sizeof(origin->grid));
+         }
+      }
+   }
 }
 static gboolean decoder_archive_write(const gchar *bytes,gsize n,
                                       GError **error,gpointer user) {
@@ -105,16 +125,29 @@ static void decoder_archive_sidecar(const char *image,
       "frequency_hz=%" G_GUINT64_FORMAT "\n"
       "pcm_source=%s\n"
       "receiver_grid=%s\n"
+      "receiver_grid_source=%s\n"
+      "receiver_url=%s\n"
+      "receiver_attachment=%s\n"
       "rrprotocol_site_id=%s\n"
+      "pcm_origin_status=%s\n"
+      "pcm_origin_candidates=%u\n"
       "flows_direct_membership=%s\n"
       "flows_possible_upstream=%s\n"
       "pcm_upstream_nodes=%s\n"
       "pcm_trace_status=%s\n"
-      "provenance_status=topology alone cannot verify a receiver site or gridsquare\n",
+      "provenance_status=receiver association can be confirmed; physical site and directory grid are not verified\n",
       family,origin->mode,origin->frequency_hz,
       *origin->source?origin->source:"unknown",
       *origin->grid?origin->grid:"unknown",
+      *origin->grid?"receiver-directory-declared":"unknown",
+      *origin->receiver_url?origin->receiver_url:"unknown",
+      *origin->receiver_url?"confirmed-joined-sdr-room":"unknown",
       *origin->site?origin->site:"unknown",
+      origin->origin_status==RR_AG_ORIGIN_SINGLE_CANDIDATE?
+         "single_candidate":
+      origin->origin_status==RR_AG_ORIGIN_AMBIGUOUS?
+         "ambiguous_multiple_sources":"unknown",
+      origin->origin_candidates,
       direct->len?direct->str:"none-known",
       upstream_flows->len?upstream_flows->str:"none-known",
       count?upstream_nodes->str:"unknown",
