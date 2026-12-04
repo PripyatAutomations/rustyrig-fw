@@ -142,10 +142,18 @@ static void routing_flows_draw(cairo_t *cr,const rr_audio_graph_snapshot_t *grap
       cairo_rectangle(cr,x+2.,y+2.,w-4.,28.);
       cairo_set_source_rgba(cr,.16,.32,.45,.23);cairo_fill(cr);
       cairo_set_source_rgba(cr,.83,.93,1.,.97);
-      cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_BOLD);
-      cairo_set_font_size(cr,12.);
-      cairo_move_to(cr,x+13.,y+20.);
-      cairo_show_text(cr,f->name);
+      /* Pango keeps long user labels legible and clipped to the margin,
+       * instead of overflowing into unrelated blocks. */
+      PangoLayout *layout=pango_cairo_create_layout(cr);
+      PangoFontDescription *font=pango_font_description_from_string("Sans Bold 11");
+      pango_layout_set_font_description(layout,font);
+      pango_layout_set_text(layout,f->name,-1);
+      pango_layout_set_width(layout,(int)MAX(1.,w-28.)*PANGO_SCALE);
+      pango_layout_set_ellipsize(layout,PANGO_ELLIPSIZE_END);
+      cairo_move_to(cr,x+13.,y+7.);
+      pango_cairo_show_layout(cr,layout);
+      pango_font_description_free(font);
+      g_object_unref(layout);
       cairo_restore(cr);
    }
 }
