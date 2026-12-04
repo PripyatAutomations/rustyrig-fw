@@ -5762,6 +5762,7 @@ static void routing_context_append_actions(GtkWidget *menu,const char *target) {
    gtk_widget_set_sensitive(none,graph_selection && g_hash_table_size(graph_selection)>0);
    g_signal_connect(none,"activate",G_CALLBACK(routing_context_unselect),NULL);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),none);
+   routing_flows_append_menu(menu);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),gtk_separator_menu_item_new());
    GtkWidget *del=gtk_menu_item_new_with_label("Delete Block…");
    guint selected=graph_selection?g_hash_table_size(graph_selection):0;
@@ -9352,7 +9353,6 @@ static gboolean routing_canvas_add_menu(GdkEventButton *event,double x,double y)
    gtk_menu_item_set_submenu(GTK_MENU_ITEM(add),routing_add_menu_items());
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),add);
    routing_context_append_actions(menu,NULL);
-   routing_flows_append_menu(menu);
    g_signal_connect(menu,"selection-done",
                     G_CALLBACK(routing_canvas_add_menu_done),NULL);
    gtk_widget_show_all(menu);
