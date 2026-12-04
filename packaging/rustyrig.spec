@@ -148,6 +148,7 @@ getent passwd rustyrig-modems >/dev/null || useradd -r -g rustyrig-modems -d /va
 %{_prefix}/libexec/rustyrig/modems/rrmodem-contestia
 %{_prefix}/libexec/rustyrig/modems/rrmodem-domino
 %{_prefix}/libexec/rustyrig/modems/rrmodem-thor
+%{_prefix}/libexec/rustyrig/modems/rrmodem-cw
 
 %files -n rustyrig-rrbridge
 %{_bindir}/rrbridge
