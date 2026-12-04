@@ -25,6 +25,9 @@ jobs:
         run: |
           mkdir -p ext
           git clone --depth 1 https://github.com/brainwagon/sstv-ref.git ext/sstv-ref
-      - name: Build and exercise SSTV worker
+      - name: Strict syntax check for RustyRig SSTV worker
         run: |
-          make -C modems test-sstv WITH_SSTV=yes CFLAGS='-O2 -Wall -Wextra -Werror'
+          cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -Iext/sstv-ref/src modems/sstv/rrmodem-sstv.c
+      - name: Build and exercise SSTV worker and external reference code
+        run: |
+          make -C modems test-sstv WITH_SSTV=yes CFLAGS='-O2 -Wall -Wextra'
