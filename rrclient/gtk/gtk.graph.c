@@ -325,19 +325,37 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
 
 /* A filled circle sends audio; a hollow, heavy ring receives it. Keep this shared between the horizontal Routing and vertical editor. */
 static void pin(cairo_t *cr, double x, double y, gboolean bypass, gboolean input) {
-   if (bypass) {
-      cairo_set_source_rgb(cr, .96, .65, .27);
+   if (bypass) cairo_set_source_rgb(cr, .96, .65, .27);
+   if(graph_rackbay_enabled) {
+      /* Any implicit PCM/PTT/numeric pin gets the same recessed connector
+       * treatment as explicit named ports. The socket CENTER is unchanged. */
+      double r=0.,g=0.,b=0.,a=0.;
+      cairo_save(cr);
+      cairo_pattern_t *source=cairo_pattern_reference(cairo_get_source(cr));
+      if(cairo_pattern_get_type(source)==CAIRO_PATTERN_TYPE_SOLID)
+         cairo_pattern_get_rgba(source,&r,&g,&b,&a);
+      else {r=.4;g=.8;b=.95;}
+      cairo_arc(cr,x,y,8.,0.,2.*G_PI);
+      cairo_set_source_rgb(cr,.08,.10,.12);cairo_fill_preserve(cr);
+      cairo_set_source_rgb(cr,.57,.63,.69);
+      cairo_set_line_width(cr,1.8);cairo_stroke(cr);
+      cairo_arc(cr,x,y,5.4,0.,2.*G_PI);
+      cairo_set_source_rgba(cr,r,g,b,.96);
+      cairo_set_line_width(cr,2.1);cairo_stroke(cr);
+      cairo_arc(cr,x,y,3.1,0.,2.*G_PI);
+      cairo_set_source_rgb(cr,.012,.020,.028);cairo_fill(cr);
+      if(!input) {
+         cairo_arc(cr,x,y,1.1,0.,2.*G_PI);
+         cairo_set_source_rgb(cr,r,g,b);cairo_fill(cr);
+      }
+      cairo_pattern_destroy(source);
+      cairo_restore(cr);
+      return;
    }
-   /* Normal pins inherit the left/right channel color from their caller. */
    cairo_new_path(cr);
-   cairo_arc(cr, x, y, input ? 6.0 : 5.2, 0, 2 * G_PI);
-
-   if (input) {
-      cairo_set_line_width(cr, 3.2);
-      cairo_stroke(cr);
-   } else {
-      cairo_fill(cr);
-   }
+   cairo_arc(cr,x,y,input?6.0:5.2,0.,2.*G_PI);
+   if(input) {cairo_set_line_width(cr,3.2);cairo_stroke(cr);}
+   else cairo_fill(cr);
 }
 
 static void graph_arrow(cairo_t *cr, double x, double y, double dx, double dy, double size) {
