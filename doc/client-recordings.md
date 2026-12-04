@@ -133,7 +133,7 @@ the playback speakers must not mute the decoder.**
 
 ### Installed, reproducible decoder fixtures
 
-Install optional `rustyrig-testdata` to get four locally generated PCM16 WAV
+Install optional `rustyrig-testdata` to get five locally generated PCM16 WAV
 recordings under `/usr/share/rustyrig/testdata/recordings/`:
 
 - `sstv-martin-m1-bars.wav`: SSTV Martin M1 VIS 44, full 320x256
@@ -145,6 +145,11 @@ recordings under `/usr/share/rustyrig/testdata/recordings/`:
 - `rtty-45-baudot-cq.wav`: RTTY 45.45 baud / 170 Hz ITA2 CQ and test
   exchange with FIGS/LTRS shifts (16 kHz mono). Select `RTTY / 45`
   with 2125 Hz mark and route `recording.playback` to `modemN.rx`.
+- `rtty-45-baudot-cq-detuned+55hz.wav`: the same synthetic RTTY
+  message with its AFSK tones 55 Hz above nominal. Select **RTTY / 45A**
+  (acquire), leave the configured mark at 2125 Hz, and compare decoding
+  against the fixed **RTTY / 45** preset. This exercises initial frequency
+  acquisition, not continuous AFC.
 
 The files are created during Debian package staging by
 `python3 tools/generate-modem-testdata.py OUTPUT_DIRECTORY`. The script is
