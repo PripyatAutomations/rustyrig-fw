@@ -1,4 +1,4 @@
-# GNU Make builds for external PSK and Olivia workers.
+# GNU Make builds for GPLv2-compatible RustyRig workers.
 # Upstreams live in ../ext and are never modified by this build.
 # Missing sources are cloned once; existing checkouts are preserved.
 .DEFAULT_GOAL := all
@@ -13,7 +13,6 @@ LIBEXECDIR ?= $(PREFIX)/libexec/rustyrig
 MODEMDIR ?= $(LIBEXECDIR)/modems
 BUILD_DIR ?= build
 PSK_SRC := $(EXT)/libpsk
-OLIVIA_SRC := $(EXT)/olivia-modem
 
 CPPFLAGS ?=
 CFLAGS ?= -O2 -Wall -Wextra
@@ -23,9 +22,7 @@ LDLIBS ?= -lm
 
 PSK_SOURCES := varicode fir costas timing viterbi tx rx
 PSK_OBJECTS := $(addprefix $(BUILD_DIR)/psk/,$(addsuffix .o,$(PSK_SOURCES)))
-OLIVIA_OBJECT := $(BUILD_DIR)/olivia/oliviamodem.o
 PSK_LIBRARY := $(BUILD_DIR)/libpsk.a
-OLIVIA_LIBRARY := $(BUILD_DIR)/liboliviamodem.a
 FT8_LIB ?= ../ext/ft8_lib
 # sstv-ref is built by default as a separate, unmodified upstream checkout.
 # It has no declared redistribution license: do NOT vendor its sources.
@@ -38,8 +35,8 @@ SSTV_SOURCES := $(addprefix $(SSTV_SRC)/src/,$(addsuffix .c,$(SSTV_COMMON)))
 
 PSK_TESTS := $(addprefix $(BUILD_DIR)/tests/psk-,$(strip varicode tx loopback snr modes))
 
-.PHONY: all test test-snr ft8-snr test-ft8 test-sstv test-wefax test-aprs test-aprs-kiss test-aprs-real test-multimon test-rtty test-hell test-mfsk test-navtex test-contestia test-domino test-thor test-cw install clean fetch fetch-sstv
-all: fetch rrmodem-psk rrmodem-olivia rrmodem-ft8 rrmodem-wefax rrmodem-aprs rrmodem-multimon rrmodem-rtty rrmodem-hell rrmodem-mfsk rrmodem-navtex rrmodem-contestia rrmodem-domino rrmodem-thor rrmodem-cw $(SSTV_TARGET)
+.PHONY: all test test-snr ft8-snr test-ft8 test-sstv test-wefax test-aprs test-aprs-kiss test-aprs-real test-multimon test-rtty test-hell test-mfsk test-navtex test-thor test-cw install clean fetch fetch-sstv
+all: fetch rrmodem-psk rrmodem-ft8 rrmodem-wefax rrmodem-aprs rrmodem-multimon rrmodem-rtty rrmodem-hell rrmodem-mfsk rrmodem-navtex rrmodem-thor rrmodem-cw $(SSTV_TARGET)
 # Fetch once, before any parallel compile. CMake is not used by this build.
 # Preserve existing files and user modifications; restore only *missing*
 # files when the checkout's own HEAD tracks them.
@@ -48,9 +45,6 @@ fetch:
 	mkdir -p "$(EXT)"; \
 	if test ! -e "$(PSK_SRC)"; then \
 		$(GIT) clone https://github.com/jfrancis42/libpsk.git "$(PSK_SRC)"; \
-	fi; \
-	if test ! -e "$(OLIVIA_SRC)"; then \
-		$(GIT) clone https://github.com/jfrancis42/olivia-modem.git "$(OLIVIA_SRC)"; \
 	fi; \
 	for name in $(PSK_SOURCES); do \
 		file="src/$$name.c"; \
@@ -67,15 +61,6 @@ fetch:
 			exit 1; \
 		fi; \
 	done; \
-	if test ! -f "$(OLIVIA_SRC)/src/oliviamodem.cpp"; then \
-		if $(GIT) -C "$(OLIVIA_SRC)" ls-files --error-unmatch src/oliviamodem.cpp >/dev/null 2>&1 && \
-		   $(GIT) -C "$(OLIVIA_SRC)" cat-file -e HEAD:src/oliviamodem.cpp 2>/dev/null; then \
-			$(GIT) -C "$(OLIVIA_SRC)" restore --source=HEAD --worktree -- src/oliviamodem.cpp; \
-		fi; \
-		test -f "$(OLIVIA_SRC)/src/oliviamodem.cpp" || { \
-			echo "Incomplete Olivia checkout: $(OLIVIA_SRC)/src/oliviamodem.cpp" >&2; exit 1; \
-		}; \
-	fi; \
 	if test ! -f "$(FT8_LIB)/Makefile"; then \
 		if $(GIT) -C .. rev-parse --is-inside-work-tree >/dev/null 2>&1; then \
 			$(GIT) -C .. submodule update --init ext/ft8_lib; \
@@ -90,8 +75,6 @@ fetch:
 # parallel recipe per file and not a CMakeLists.txt existence check.
 $(PSK_SRC)/src/%.c: | fetch
 	@test -f "$@" || { echo "Missing libpsk source after fetch: $@" >&2; exit 1; }
-$(OLIVIA_SRC)/src/oliviamodem.cpp: | fetch
-	@test -f "$@" || { echo "Missing Olivia source after fetch: $@" >&2; exit 1; }
 $(PSK_SRC)/tests/test_%.c: | fetch
 	@test -f "$@" || { echo "Missing upstream libpsk test: $@" >&2; exit 1; }
 
@@ -99,23 +82,12 @@ $(BUILD_DIR)/psk/%.o: $(PSK_SRC)/src/%.c | fetch
 	@mkdir -p "$(@D)"
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -I"$(PSK_SRC)/include" -I"$(PSK_SRC)/src" -c -o "$@" "$<"
 
-$(BUILD_DIR)/olivia/oliviamodem.o: $(OLIVIA_SRC)/src/oliviamodem.cpp | fetch
-	@mkdir -p "$(@D)"
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I"$(OLIVIA_SRC)/include" -c -o "$@" "$<"
-
 $(PSK_LIBRARY): $(PSK_OBJECTS)
-	@mkdir -p "$(@D)"
-	$(AR) rcs "$@" $^
-
-$(OLIVIA_LIBRARY): $(OLIVIA_OBJECT)
 	@mkdir -p "$(@D)"
 	$(AR) rcs "$@" $^
 
 rrmodem-psk: psk/rrmodem-psk.c common/pcm16k.h $(PSK_LIBRARY)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -pthread -I"$(PSK_SRC)/include" $(LDFLAGS) -o "$@" psk/rrmodem-psk.c "$(PSK_LIBRARY)" $(LDLIBS)
-
-rrmodem-olivia: olivia/rrmodem-olivia.cpp common/pcm16k.h $(OLIVIA_LIBRARY)
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -pthread -I"$(OLIVIA_SRC)/include" $(LDFLAGS) -o "$@" olivia/rrmodem-olivia.cpp "$(OLIVIA_LIBRARY)" $(LDLIBS)
 
 rrmodem-ft8:
 	@if test ! -f "$(FT8_LIB)/Makefile"; then \
@@ -152,12 +124,6 @@ rrmodem-mfsk: mfsk/rrmodem-mfsk.c mfsk/mfsk16-protocol.h
 rrmodem-hell: hell/rrmodem-hell.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
 
-rrmodem-domino: domino/rrmodem-domino.c domino/domino-varicode.h
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
-
-rrmodem-contestia: contestia/rrmodem-contestia.cpp $(OLIVIA_SRC)/src/oliviamodem.cpp
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I"$(OLIVIA_SRC)/include" $(LDFLAGS) -o "$@" "$<" $(LDLIBS)
-
 rrmodem-cw: cw/rrmodem-cw.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
 
@@ -192,21 +158,11 @@ test-mfsk: rrmodem-mfsk
 test-hell: rrmodem-hell
 	@python3 tests/hell_worker.py ./rrmodem-hell
 
-$(BUILD_DIR)/tests/contestia-fixture: tests/contestia_fixture.cpp $(OLIVIA_SRC)/src/oliviamodem.cpp
-	@mkdir -p "$(@D)"
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I"$(OLIVIA_SRC)/include" $(LDFLAGS) -o "$@" "$<" $(LDLIBS)
-
 test-cw: rrmodem-cw
 	@python3 tests/cw_worker.py ./rrmodem-cw
 
 test-thor: rrmodem-thor
 	@python3 tests/thor_worker.py ./rrmodem-thor
-
-test-domino: rrmodem-domino
-	@python3 tests/domino_worker.py ./rrmodem-domino
-
-test-contestia: rrmodem-contestia $(BUILD_DIR)/tests/contestia-fixture
-	@python3 tests/contestia_worker.py ./rrmodem-contestia ./$(BUILD_DIR)/tests/contestia-fixture
 
 test-navtex: rrmodem-navtex
 	@python3 tests/navtex_worker.py ./rrmodem-navtex
@@ -258,16 +214,13 @@ $(BUILD_DIR)/tests/psk-%: $(PSK_SRC)/tests/test_%.c $(PSK_LIBRARY)
 test: all $(PSK_TESTS)
 	@set -e; for t in $(PSK_TESTS); do echo "[TEST] $$t"; "./$$t"; done
 	@./rrmodem-psk BPSK31 1500 4</dev/null >/dev/null
-	@./rrmodem-olivia 8 500 4</dev/null >/dev/null
 	@python3 tests/wefax_lines.py ./rrmodem-wefax
 	@python3 tests/aprs_worker.py ./rrmodem-aprs
 	@python3 tests/multimon_worker.py ./rrmodem-multimon
 	@python3 tests/rtty_worker.py ./rrmodem-rtty
 	@python3 tests/hell_worker.py ./rrmodem-hell
 	@python3 tests/mfsk_worker.py ./rrmodem-mfsk
-	@$(MAKE) test-contestia
 	@$(MAKE) test-navtex
-	@$(MAKE) test-domino
 	@$(MAKE) test-thor
 	@$(MAKE) test-cw
 	@$(MAKE) test-aprs-kiss
@@ -279,14 +232,9 @@ $(BUILD_DIR)/tests/psk-snr-sweep: tests/psk_snr.c tests/snr_noise.h $(PSK_LIBRAR
 	@mkdir -p "$(@D)"
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Itests -I"$(PSK_SRC)/include" $(LDFLAGS) -o "$@" "$<" "$(PSK_LIBRARY)" $(LDLIBS)
 
-$(BUILD_DIR)/tests/olivia-snr-sweep: tests/olivia_snr.cpp tests/snr_noise.h $(OLIVIA_LIBRARY)
-	@mkdir -p "$(@D)"
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Itests -I"$(OLIVIA_SRC)/include" $(LDFLAGS) -o "$@" "$<" "$(OLIVIA_LIBRARY)" $(LDLIBS)
-
 # Benchmarks report decode probability by SNR; no arbitrary pass threshold.
-test-snr: $(BUILD_DIR)/tests/psk-snr-sweep $(BUILD_DIR)/tests/olivia-snr-sweep
+test-snr: $(BUILD_DIR)/tests/psk-snr-sweep
 	./$(BUILD_DIR)/tests/psk-snr-sweep
-	./$(BUILD_DIR)/tests/olivia-snr-sweep
 	$(MAKE) ft8-snr
 
 # Optional FT8 benchmark. ft8_lib is already a git submodule in ext/.
@@ -298,12 +246,12 @@ ft8-snr:
 
 install: all
 	install -d "$(DESTDIR)$(MODEMDIR)"
-	install -m 0755 rrmodem-psk rrmodem-olivia ft8/rrmodem-ft8 "$(DESTDIR)$(MODEMDIR)/"
-	install -m 0755 rrmodem-wefax rrmodem-aprs rrmodem-multimon rrmodem-rtty rrmodem-hell rrmodem-mfsk rrmodem-navtex rrmodem-contestia rrmodem-domino rrmodem-thor rrmodem-cw "$(DESTDIR)$(MODEMDIR)/"
+	install -m 0755 rrmodem-psk ft8/rrmodem-ft8 "$(DESTDIR)$(MODEMDIR)/"
+	install -m 0755 rrmodem-wefax rrmodem-aprs rrmodem-multimon rrmodem-rtty rrmodem-hell rrmodem-mfsk rrmodem-navtex rrmodem-thor rrmodem-cw "$(DESTDIR)$(MODEMDIR)/"
 ifneq ($(SSTV_TARGET),)
 	install -m 0755 rrmodem-sstv "$(DESTDIR)$(MODEMDIR)/"
 endif
 
 clean:
-	rm -rf "$(BUILD_DIR)" rrmodem-psk rrmodem-olivia rrmodem-sstv rrmodem-wefax rrmodem-aprs rrmodem-multimon rrmodem-rtty rrmodem-hell rrmodem-mfsk rrmodem-navtex rrmodem-contestia rrmodem-domino rrmodem-thor rrmodem-cw
+	rm -rf "$(BUILD_DIR)" rrmodem-psk rrmodem-sstv rrmodem-wefax rrmodem-aprs rrmodem-multimon rrmodem-rtty rrmodem-hell rrmodem-mfsk rrmodem-navtex rrmodem-thor rrmodem-cw
 	$(MAKE) -C ft8 clean
