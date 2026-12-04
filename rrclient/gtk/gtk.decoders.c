@@ -5,6 +5,7 @@
 #include <math.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <glib/gstdio.h>
 #include <stdio.h>
@@ -63,6 +64,7 @@ typedef struct {
    decode_image_origin_t hell_origin;
 } decode_tab_t;
 static rr_audio_graph_snapshot_t *decoder_graph_snapshot;
+static gchar *decode_field(const char *json,const char *key);
 #include "gtk.decoder-archive.inc"
 #define RR_DECODER_TABS (RR_LOCAL_MODEM_MAX + RR_REMOTE_MODEM_SLOTS)
 static decode_tab_t decode_tabs[RR_DECODER_TABS];
@@ -1054,6 +1056,7 @@ static void decode_received(const rr_event_message_t *message, void *unused) {
    }
    char *body = NULL;
    gchar *prefix = decode_format_line(d, &body);
+   decoder_archive_text_event(d,body);
    gboolean cq = g_ascii_strncasecmp(body, "CQ ", 3) == 0;
    gboolean highlight = decode_has_call(body, decode_highlight_call);
    gboolean watched = decode_watch_matches(d, body);
