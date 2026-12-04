@@ -37,6 +37,24 @@ static inline unsigned rr_modem_hq_rate_from_command(const char *command) {
       for(const char *p=mode_end+1;p<rate;p++)
          if(*p<'0' || *p>'9')return 0;
       cmd=rate+1;
+   } else if((cmd=strstr(command,"rrmodem-pi4 "))) {
+      if(cmd!=command && cmd[-1]!='/' && cmd[-1]!=' ')return 0;
+      cmd+=strlen("rrmodem-pi4 ");
+      const char *call_end=strchr(cmd,' ');
+      if(!call_end || call_end==cmd || call_end-cmd>8)return 0;
+      for(const char *p=cmd;p<call_end;p++)
+         if(!((*p>='A'&&*p<='Z') ||
+              (*p>='0'&&*p<='9') || *p=='/'))return 0;
+      const char *center_end=strchr(call_end+1,' ');
+      if(!center_end || center_end==call_end+1)return 0;
+      unsigned center=0;
+      for(const char *p=call_end+1;p<center_end;p++) {
+         if(*p<'0'||*p>'9')return 0;
+         center=center*10u+(unsigned)(*p-'0');
+         if(center>2500)return 0;
+      }
+      if(center<400)return 0;
+      cmd=center_end+1;
    } else if((cmd=strstr(command,"rrmodem-rsid "))) {
       if(cmd!=command && cmd[-1]!='/' && cmd[-1]!=' ')return 0;
       cmd+=strlen("rrmodem-rsid ");
