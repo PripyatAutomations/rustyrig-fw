@@ -2,7 +2,7 @@
 /* Core-owned PulseAudio module lifecycle. PipeWire's pulse server implements
  * the same module API. No subprocess or shell command is needed. */
 #include <glib.h>
-#include <pulse/pulseaudio.h>
+#include <librustyaxe/audio.host.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -20,8 +20,7 @@
 
 typedef struct {
    uint32_t modules[3];
-   bool enabled, pending, pcm_started;
-   unsigned stage;
+   bool enabled, pcm_started;
    rr_audio_engine_t *rx_mix;
    int rx_fd;
    char rx_sources[RR_VRIG_PCM_INPUT_MAX][64];
@@ -30,8 +29,7 @@ typedef struct {
    char rx[64], tx[64], mic[64];
 } device_t;
 static device_t devices[RR_SERCOM_VRIG_MAX];
-static pa_mainloop *loop;
-static pa_context *context;
+static bool vrig_running;
 static GSource *timer;
 static rr_event_token_t token,rx_token,block_token,destination_token;
 static GMutex tx_lock;
@@ -254,121 +252,74 @@ static void publish(device_t *d,bool success) {
    };
    event_emit_message(&(rr_event_message_t){.name=RR_VRIG_AUDIO_RESULT,.payload=&result,.length=sizeof(result)});
 }
-static void unloaded(pa_context *ctx,int success,void *user) {
-   (void)ctx;
-   device_t *d=user;
-   d->pending=false;
-   if (!success) {
-      Log(LOG_WARN,"vrig.audio","Could not unload virtual audio module");
-      d->enabled=false;
-      publish(d,false);
+/* Device ownership lives in the optional Pulse module, never in the
+ * client executable. Operations are bounded there; PCM transport remains
+ * in the existing fwdsp / audio graph. */
+static void reconcile(device_t *d) {
+   if(!d)return;
+   if(!d->enabled || stopping) {
+      if(d->pcm_started)pcm_stop(d);
+      for(int i=2;i>=0;i--) {
+         if(d->modules[i]==UINT32_MAX)continue;
+         if(rr_audio_host_unload_virtual("pulse",d->modules[i]))
+            d->modules[i]=UINT32_MAX;
+         else Log(LOG_WARN,"vrig.audio",
+            "Unable to unload Pulse virtual module for slot %u",
+            (unsigned)(d-devices));
+      }
       return;
    }
-   d->modules[d->stage]=PA_INVALID_INDEX;
-   reconcile(d);
-}
-static void loaded(pa_context *ctx,uint32_t index,void *user) {
-   (void)ctx;
-   device_t *d=user;
-   d->pending=false;
-   if (index==PA_INVALID_INDEX) {
-      Log(LOG_WARN,"vrig.audio","Virtual audio device creation failed: %s",pa_strerror(pa_context_errno(context)));
-      d->enabled=false;
-      publish(d,false);
-   } else {
-      d->modules[d->stage]=index;
-   }
-   reconcile(d);
-}
-static void reconcile(device_t *d) {
-   if (!context || pa_context_get_state(context)!=PA_CONTEXT_READY || d->pending) { return; }
-   pa_operation *op=NULL;
-   if (!d->enabled || stopping) {
-      if (d->pcm_started) { pcm_stop(d); }
-      for (int i=2;i>=0;i--) {
-         if (d->modules[i]==PA_INVALID_INDEX) { continue; }
-         d->stage=(unsigned)i;
-         op=pa_context_unload_module(context,d->modules[i],unloaded,d);
-         break;
+   if(!rr_audio_host_available("pulse"))return;
+   if(g_get_monotonic_time()<retry_at)return;
+   for(unsigned i=0;i<3;i++) {
+      if(d->modules[i]!=UINT32_MAX)continue;
+      char args[512];
+      const char *module=NULL;
+      if(i<2) {
+         module="module-null-sink";
+         snprintf(args,sizeof(args),
+            "sink_name=%s rate=48000 channels=2 channel_map=front-left,front-right sink_properties=device.description=RustyRig_vrig%u_%s",
+            i?d->tx:d->rx,(unsigned)(d-devices),i?"TX":"RX_internal");
+      } else {
+         module="module-remap-source";
+         snprintf(args,sizeof(args),
+            "master=%s.monitor source_name=%s source_properties=device.description=RustyRig_vrig%u_RX",
+            d->rx,d->mic,(unsigned)(d-devices));
       }
-      if (!op) { return; }
-   } else {
-      for (unsigned i=0;i<3;i++) {
-         if (d->modules[i]!=PA_INVALID_INDEX) { continue; }
-         d->stage=i;
-         char args[512];
-         if (i<2) {
-            snprintf(args,sizeof(args),"sink_name=%s rate=48000 channels=2 channel_map=front-left,front-right sink_properties=device.description=RustyRig_vrig%u_%s",
-                     i?d->tx:d->rx,(unsigned)(d-devices),i?"TX":"RX_internal");
-            op=pa_context_load_module(context,"module-null-sink",args,loaded,d);
-         } else {
-            snprintf(args,sizeof(args),"master=%s.monitor source_name=%s source_properties=device.description=RustyRig_vrig%u_RX",
-                     d->rx,d->mic,(unsigned)(d-devices));
-            op=pa_context_load_module(context,"module-remap-source",args,loaded,d);
-         }
-         break;
-      }
-      if (!op) {
-         if (d->modules[2]!=PA_INVALID_INDEX) {
-            bool ok=pcm_start(d);
-            if (!ok) { d->enabled=false; }
-            publish(d,ok);
-         }
-         else { d->enabled=false;publish(d,false); }
+      uint32_t index=UINT32_MAX;
+      if(!rr_audio_host_load_virtual("pulse",module,args,&index)) {
+         Log(LOG_WARN,"vrig.audio","Pulse virtual audio module creation failed");
+         d->enabled=false;
+         publish(d,false);
+         reconcile(d); /* Roll back already created modules. */
+         retry_at=g_get_monotonic_time()+5000000;
          return;
       }
+      d->modules[i]=index;
    }
-   d->pending=true;
-   pa_operation_unref(op);
-}
-static void reset_context(void) {
-   if (context) {
-      pa_context_disconnect(context);
-      pa_context_unref(context);
-      context=NULL;
-   }
-   for (unsigned i=0;i<RR_SERCOM_VRIG_MAX;i++) {
-      if (devices[i].pcm_started) { pcm_stop(&devices[i]); }
-      devices[i].pending=false;
-      for (unsigned j=0;j<3;j++) { devices[i].modules[j]=PA_INVALID_INDEX; }
+   if(!d->pcm_started) {
+      bool ok=pcm_start(d);
+      if(!ok){d->enabled=false;reconcile(d);}
+      publish(d,ok);
    }
 }
 static gboolean poll_pulse(gpointer unused) {
    (void)unused;
-   bool wanted=false;
-   for (unsigned i=0;i<RR_SERCOM_VRIG_MAX;i++) {
-      wanted |= devices[i].enabled;
+   for(unsigned i=0;i<RR_SERCOM_VRIG_MAX;i++) {
+      device_t *d=&devices[i];
       int16_t mono[320];
       g_mutex_lock(&tx_lock);
       gint64 at=pending_tx[i].at;
-      if (at) { memcpy(mono,pending_tx[i].mono,sizeof(mono)); }
+      if(at)memcpy(mono,pending_tx[i].mono,sizeof(mono));
       pending_tx[i].at=0;
       g_mutex_unlock(&tx_lock);
       bool fresh=at && g_get_monotonic_time()-at<=40000;
       audio_vrig_tx_tick(i,fresh?mono:NULL,fresh?G_N_ELEMENTS(mono):0);
-   }
-   if (!context && wanted && !stopping && g_get_monotonic_time()>=retry_at) {
-      context=pa_context_new(pa_mainloop_get_api(loop),"RustyRig virtual audio");
-      if (!context || pa_context_connect(context,NULL,PA_CONTEXT_NOAUTOSPAWN,NULL)<0) {
-         reset_context();
-         retry_at=g_get_monotonic_time()+5000000;
-         return G_SOURCE_CONTINUE;
-      }
-   }
-   if (!context) { return G_SOURCE_CONTINUE; }
-   for (unsigned i=0;i<32;i++) {
-      if (pa_mainloop_iterate(loop,0,NULL)<=0) { break; }
-   }
-   pa_context_state_t state=pa_context_get_state(context);
-   if (state==PA_CONTEXT_FAILED || state==PA_CONTEXT_TERMINATED) {
-      reset_context();
-      retry_at=g_get_monotonic_time()+5000000;
-   } else if (state==PA_CONTEXT_READY) {
-      for (unsigned i=0;i<RR_SERCOM_VRIG_MAX;i++) {
-         device_t *d=&devices[i];
-         if ((d->enabled && d->modules[2]==PA_INVALID_INDEX) ||
-             (!d->enabled && (d->modules[0]!=PA_INVALID_INDEX || d->modules[1]!=PA_INVALID_INDEX || d->modules[2]!=PA_INVALID_INDEX))) { reconcile(d); }
-      }
+      if((d->enabled && !d->pcm_started) ||
+         (!d->enabled && (d->modules[0]!=UINT32_MAX ||
+                          d->modules[1]!=UINT32_MAX ||
+                          d->modules[2]!=UINT32_MAX)))
+         reconcile(d);
    }
    return G_SOURCE_CONTINUE;
 }
@@ -383,7 +334,7 @@ static void request_received(const rr_event_message_t *message,void *unused) {
    if (!rrclient_database_setting_set(key,req->enabled?"true":"false")) { publish(d,false);return; }
    d->enabled=req->enabled;
    reconcile(d);
-   if (!d->enabled && d->modules[0]==PA_INVALID_INDEX && !d->pending) { publish(d,true); }
+   if (!d->enabled && d->modules[0]==UINT32_MAX && !d->pending) { publish(d,true); }
 }
 void rr_vrig_audio_request(const rr_vrig_audio_request_t *req) {
    if (req) {
@@ -449,11 +400,10 @@ static void block_received(const rr_event_message_t *message,void *unused) {
    event_emit("client.audio.route.changed",NULL,NULL);
 }
 void rr_vrig_audio_init(void) {
-   if (loop) { return; }
+   if (vrig_running) { return; }
+   vrig_running=true;
    stopping=false;
    retry_at=0;
-   loop=pa_mainloop_new();
-   if (!loop) { return; }
    for (unsigned i=0;i<RR_SERCOM_VRIG_MAX;i++) {
       device_t *d=&devices[i];
       *d=(device_t){.modules={PA_INVALID_INDEX,PA_INVALID_INDEX,PA_INVALID_INDEX},.rx_fd=-1};
@@ -510,7 +460,7 @@ void rr_vrig_audio_init(void) {
    g_source_attach(timer,rrclient_core_context());
 }
 void rr_vrig_audio_shutdown(void) {
-   if (!loop) { return; }
+   if (!vrig_running) { return; }
    stopping=true;
    if (token) { event_off_token(token);token=0; }
    if (rx_token) { event_off_token(rx_token);rx_token=0; }
@@ -523,15 +473,5 @@ void rr_vrig_audio_shutdown(void) {
    g_mutex_unlock(&tx_lock);
    if (timer) { g_source_destroy(timer);g_source_unref(timer);timer=NULL; }
    for (unsigned i=0;i<RR_SERCOM_VRIG_MAX;i++) { devices[i].enabled=false;reconcile(&devices[i]); }
-   gint64 deadline=g_get_monotonic_time()+1000000;
-   while (context && pa_context_get_state(context)==PA_CONTEXT_READY && g_get_monotonic_time()<deadline) {
-      bool pending=false;
-      for (unsigned i=0;i<RR_SERCOM_VRIG_MAX;i++) { pending |= devices[i].pending; }
-      if (!pending) { break; }
-      pa_mainloop_iterate(loop,0,NULL);
-      g_usleep(1000);
-   }
-   reset_context();
-   pa_mainloop_free(loop);
-   loop=NULL;
+   vrig_running=false;
 }
