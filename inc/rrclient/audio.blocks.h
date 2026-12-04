@@ -19,7 +19,7 @@
  * Kinds: G noise gate, S squelch, L limiter, V speech analyzer,
  * N comfort noise generator, C inline silence replacement, W A/B input switch, D A/B output switch.
  * Q: output B mixer route. M: mono mixer, T: stereo mixer.
- * E: listener selector, 64 named RX inputs, only one routed to its mono output.\n * Z: select exact input source ID (empty string = silence).\n * R: explicit mono resampler (one input, 16 kHz or the active HQ clock).
+ * E: listener mixer, 64 named stereo RX sources, L/R input pairs and L/R outputs.\n * K: checkbox source (source ID, value 0/1); Z: solo source (long press).\n * F: Auto-follow active RX (value 0/1), preserving manual checks.\n * R: explicit mono resampler (one input, 16 kHz or the active HQ clock).
  * R with value=0 follows the active HQ sink rate automatically.
  * For mixers I/J add a source to L/R; X/Y remove that exact source.
  * U: mute/unmute PCM output (value >= 0.5 means muted); control/PTT
@@ -54,7 +54,7 @@ typedef struct {
    double current;
    unsigned rate_hz;
 } rr_audio_utility_port_t;
-#define RR_AUDIO_UTILITY_PORT_MAX 66
+#define RR_AUDIO_UTILITY_PORT_MAX 132
 size_t rr_audio_utility_describe(unsigned slot,rr_audio_utility_port_t *out,
                                   size_t capacity);
 typedef struct {
@@ -88,6 +88,8 @@ bool rr_audio_utility_input(unsigned slot,char *out,size_t size);
 /* Inspect all physical mixer/resampler input cables by stable slot. */
 bool rr_audio_utility_mix_input(unsigned slot,unsigned index,
                                char *source,size_t size,unsigned *mask);
+/* Per-source manual checkbox; Auto follow does not mutate these choices. */
+bool rr_audio_utility_listener_checked(unsigned slot,unsigned index);
 bool rr_audio_utility_score(const char *id,double *out);
 /* Core-only, accepts 16 kHz mono S16LE; returns number of processors fed. */
 unsigned rr_audio_utility_feed(const char *source,const int16_t *pcm,size_t frames);
