@@ -35,6 +35,11 @@ typedef struct {
    GdkPixbuf *sstv_pix;
    unsigned long sstv_id;
    unsigned sstv_width, sstv_height;
+   /* FeldHell is a column-scanned facsimile ticker, not OCR text. */
+   GtkWidget *hell_image;
+   GdkPixbuf *hell_pix;
+   unsigned long hell_id;
+   unsigned hell_width,hell_height;
 } decode_tab_t;
 #define RR_DECODER_TABS (RR_LOCAL_MODEM_MAX + RR_REMOTE_MODEM_SLOTS)
 static decode_tab_t decode_tabs[RR_DECODER_TABS];
@@ -72,6 +77,7 @@ static void decode_tab_closed(GtkWidget *page, gpointer user) {
    }
    g_clear_object(&tab->wefax_pix);
    g_clear_object(&tab->sstv_pix);
+   g_clear_object(&tab->hell_pix);
    memset(tab, 0, sizeof(*tab));
 }
 
@@ -517,6 +523,61 @@ static void decode_wefax_line(decode_tab_t *tab,const char *payload) {
    if(offset+count==width)
       gtk_widget_queue_draw(tab->wefax_image);
 }
+/* FeldHell writes a scrolling facsimile ticker, one 14-pixel column
+ * per bounded event. This is the same image scrollback used by WEFAX/SSTV,
+ * with independent per-decoder ownership and no shared raster files. */
+static void decode_hell_begin(decode_tab_t *tab,const char *payload) {
+   unsigned long id=0;
+   unsigned width=0,height=0,center=0;
+   int used=0;
+   if(sscanf(payload,"%lu %u %u %u %n",
+      &id,&width,&height,&center,&used)!=4 ||
+      payload[used] || !id || width!=700 || height!=14 ||
+      center<300 || center>5000)return;
+   g_clear_object(&tab->hell_pix);
+   tab->hell_image=NULL;
+   GdkPixbuf *pix=gdk_pixbuf_new(GDK_COLORSPACE_RGB,FALSE,8,
+                                (int)width,(int)(height*4));
+   if(!pix)return;
+   gdk_pixbuf_fill(pix,0xffffffff);
+   gchar *label=g_strdup_printf("FeldHell / %u Hz — facsimile ticker",center);
+   tab->hell_image=decode_picture_pixbuf(tab,pix,label);
+   g_free(label);
+   if(!tab->hell_image) {g_object_unref(pix);return;}
+   tab->hell_pix=pix;
+   tab->hell_id=id;
+   tab->hell_width=width;
+   tab->hell_height=height;
+}
+static void decode_hell_column(decode_tab_t *tab,const char *payload) {
+   if(!tab || !tab->hell_pix || !tab->hell_image)return;
+   unsigned long id=0;
+   unsigned column=0;
+   char hex[29]={0};
+   int used=0;
+   if(sscanf(payload,"%lu %u %28s %n",&id,&column,hex,&used)!=3 ||
+      payload[used] || id!=tab->hell_id || column>=tab->hell_width ||
+      tab->hell_height!=14 || strlen(hex)!=28)return;
+   uint8_t pixels[14];
+   for(unsigned row=0;row<14;row++) {
+      int hi=decode_hex_digit(hex[row*2]);
+      int lo=decode_hex_digit(hex[row*2+1]);
+      if(hi<0 || lo<0)return;
+      pixels[row]=(uint8_t)((hi<<4)|lo);
+   }
+   GdkPixbuf *pix=tab->hell_pix;
+   int stride=gdk_pixbuf_get_rowstride(pix);
+   guchar *buf=gdk_pixbuf_get_pixels(pix);
+   /* Magnify the 14-row raster so its printed glyphs are readable. */
+   for(unsigned row=0;row<14;row++) {
+      for(unsigned sub=0;sub<4;sub++) {
+         guchar *dst=buf+(size_t)(row*4+sub)*stride+column*3;
+         dst[0]=dst[1]=dst[2]=pixels[row];
+      }
+   }
+   gtk_widget_queue_draw(tab->hell_image);
+}
+
 /* SSTV uses the same GTK image-row/scrollback widget as WEFAX, but its
  * fragments contain RGB triples rather than grayscale samples. */
 static void decode_sstv_begin(decode_tab_t *tab,const char *payload) {
@@ -608,6 +669,22 @@ static void decode_received(const rr_event_message_t *message, void *unused) {
 
    if (!tab) {
       return;
+   }
+   if (!g_ascii_strcasecmp(d->engine,"hell")) {
+      if(g_str_has_prefix(d->line,"HELL_BEGIN ")) {
+         decode_hell_begin(tab,d->line+11);
+         return;
+      }
+      if(g_str_has_prefix(d->line,"HELL_COLUMN ")) {
+         decode_hell_column(tab,d->line+12);
+         return;
+      }
+      if(g_str_has_prefix(d->line,"HELL_END ")) {
+         tab->hell_image=NULL;
+         g_clear_object(&tab->hell_pix);
+         return;
+      }
+      return; /* This decoder produces pixels, never OCR or text guesses. */
    }
    if (!g_ascii_strcasecmp(d->engine,"wefax")) {
       if(g_str_has_prefix(d->line,"WEFAX_BEGIN ")) {
