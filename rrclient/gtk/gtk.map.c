@@ -41,6 +41,8 @@ typedef struct {
    guint receiver_refresh,receiver_sources_mask;
    rr_event_token_t receiver_catalog_token;
    guint aging_tick,locator_tick,retention_tick;
+   guint decode_refresh_source;
+   gboolean decode_dirty;
    rr_event_token_t locator_token;
    gboolean center_pending,manual_pan,follow_rig;
    double center_lat,center_lon;
@@ -1227,6 +1229,30 @@ static void map_decodes_refresh(MapView *v) {
    g_string_free(lines,TRUE);
    sqlite3_finalize(q);
 }
+/* Decoder data is recorded immediately, but GTK text layout and map
+ * re-rendering are batched to at most ~8 Hz. Hidden map tabs do no UI
+ * work; the next map event flushes the latest session state. */
+static gboolean map_decode_flush(gpointer user) {
+   MapView *v=user;
+   v->decode_refresh_source=0;
+   if(!v->decode_dirty || !v->page ||
+      !gtk_widget_get_mapped(v->page))return G_SOURCE_REMOVE;
+   v->decode_dirty=FALSE;
+   if(v->decodes_view)map_decodes_refresh(v);
+   if(v->canvas)gtk_widget_queue_draw(v->canvas);
+   return G_SOURCE_REMOVE;
+}
+static void map_decode_schedule(MapView *v) {
+   v->decode_dirty=TRUE;
+   if(!v->page || !gtk_widget_get_mapped(v->page) ||
+      v->decode_refresh_source)return;
+   v->decode_refresh_source=g_timeout_add(125,map_decode_flush,v);
+}
+static void map_decode_page_mapped(GtkWidget *widget,gpointer user) {
+   (void)widget;
+   MapView *v=user;
+   if(v->decode_dirty)map_decode_schedule(v);
+}
 static void decoded(const rr_event_message_t *event,void *unused) {
    (void)unused;
    if(!event || !event->payload || event->length!=sizeof(rr_local_modem_decode_t))return;
@@ -1290,8 +1316,7 @@ static void decoded(const rr_event_message_t *event,void *unused) {
    rr_map_observation_add(&map_view.store,d->source,d->engine,
       d->frequency_hz,plain,timestamp,located,has_snr?&snr:NULL);
    g_free(plain);
-   map_decodes_refresh(&map_view);
-   if(map_view.canvas)gtk_widget_queue_draw(map_view.canvas);
+   map_decode_schedule(&map_view);
 }
 
 /* The Maidenhead center is an approximate station location, not an exact fix.
@@ -1788,6 +1813,10 @@ void rr_gtk_map_init(void) {
 }
 static void map_page_destroyed(GtkWidget *widget,gpointer unused) {
    (void)widget;(void)unused;
+   if(map_view.decode_refresh_source) {
+      g_source_remove(map_view.decode_refresh_source);
+      map_view.decode_refresh_source=0;
+   }
    map_view.page=NULL;
    map_view.canvas=NULL;
    map_view.decodes_view=NULL;
@@ -2054,7 +2083,9 @@ void rr_gtk_map_show(void) {
    gtk_box_pack_start(GTK_BOX(feed),feed_scroll,TRUE,TRUE,0);
    gtk_box_pack_start(GTK_BOX(map_content),feed,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(v->page),map_content,TRUE,TRUE,0);
+   g_signal_connect(v->page,"map",G_CALLBACK(map_decode_page_mapped),v);
    map_decodes_refresh(v);
+   v->decode_dirty=FALSE;
    GtkWidget *label=gtk_label_new("Map");
    gtk_notebook_append_page(GTK_NOTEBOOK(main_notebook),v->page,label);
    gtk_widget_set_no_show_all(label,TRUE);
@@ -2068,6 +2099,7 @@ void rr_gtk_map_show(void) {
 void rr_gtk_map_shutdown(void) {
    MapView *v=&map_view;
    if(v->token)event_off_token(v->token);
+   if(v->decode_refresh_source)g_source_remove(v->decode_refresh_source);
    if(v->aging_tick)g_source_remove(v->aging_tick);
    if(v->retention_tick)g_source_remove(v->retention_tick);
    if(v->locator_tick)g_source_remove(v->locator_tick);
