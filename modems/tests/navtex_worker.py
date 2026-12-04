@@ -77,11 +77,13 @@ def waveform(codes,rate,reverse=False,noise=200):
             clock=end
     return bytes(pcm)
 
-def run(wave,rate,reverse=False):
+def run(wave,rate,reverse=False,amtor=False):
     rd,wr=os.pipe()
     def source():
         if rd!=4:os.dup2(rd,4)
-    proc=subprocess.Popen([WORKER,"SITOR-BR" if reverse else "SITOR-B",
+    mode=("AMTOR-BR" if reverse else "AMTOR-B") if amtor else (
+          "SITOR-BR" if reverse else "SITOR-B")
+    proc=subprocess.Popen([WORKER,mode,
                            "1615",str(rate)],stdin=subprocess.DEVNULL,
                           stdout=subprocess.PIPE,stderr=subprocess.PIPE,env={**os.environ,"RR_NAVTEX_DIAG":"1"},
                           preexec_fn=source,close_fds=False)
@@ -115,6 +117,21 @@ for rate,reverse in ((16000,False),(16000,True),
                row["serial"]==1 and row["type"]=="navtex.decode"
                for row in rows),rows
 
+# AMTOR-B shares SITOR-B FEC and phasing but is general text,
+# not NAVTEX: it needs no ZCZC header or station/subject metadata.
+for rate,reverse in ((16000,False),(44100,False),(48000,True)):
+    clean=transmission("CQ TEST 599\n")
+    rows=run(waveform(clean,rate,reverse),rate,reverse,amtor=True)
+    output="".join(row["text"] for row in rows)
+    assert "CQ TEST 599" in output,(rate,reverse,repr(output))
+    assert all(row["type"]=="amtor.decode" and
+               row["mode"]=="AMTOR-B" for row in rows),rows
+broken_amtor=run(
+    waveform(transmission("CQ TEST 599\n",broken_dx=8),16000),
+    16000,amtor=True)
+assert "CQ TEST 599" in "".join(r["text"] for r in broken_amtor),broken_amtor
+assert any(r["repaired"]>0 for r in broken_amtor),broken_amtor
+
 # Corrupt the *direct* copy of a printable character. The transmitted
 # diversity repeat 5 code slots later must repair it.
 damaged=run(waveform(transmission(TEXT,broken_dx=17),16000),16000)
@@ -136,4 +153,4 @@ with tempfile.TemporaryDirectory() as temp:
     assert "ZCZC AB01" in output and "TEST NAVTEX MESSAGE" in output,(repr(output))
 
 assert not run(b"\0"*32000,16000)
-print("PASS: NAVTEX CCIR476 phasing/shift/SITOR-B DX-RX FEC; 16/44.1/48k, reverse, repaired burst")
+print("PASS: NAVTEX + raw AMTOR-B CCIR476/SITOR-B diversity, 16/44.1/48k, reverse, FEC repair")
