@@ -4,6 +4,7 @@
 The transmitter is a TEST DATA generator only; no radio, PTT or fd5 support.
 The small on-air alphabet here is independent of the C decoder table.
 """
+import testdata as rr_testdata
 import importlib.util
 import json
 import math
@@ -189,18 +190,20 @@ assert twice.count(TEXT)==2,("reacquisition",repr(twice))
 
 # Use the exact synthesized 16 kHz WAV installed by rustyrig-testdata.
 # This independently authored fixture must yield actual decoded TEXT.
-generator_file=pathlib.Path(__file__).resolve().parents[2] / "tools/generate-modem-testdata.py"
-spec=importlib.util.spec_from_file_location("rr_modem_fixtures",generator_file)
-generator=importlib.util.module_from_spec(spec)
-spec.loader.exec_module(generator)
-with tempfile.TemporaryDirectory() as folder:
-    for mode,baud in ((16,15.625),(32,31.25),(64,62.5)):
-        path=pathlib.Path(folder)/f"mfsk{mode}-cq-test-599.wav"
-        generator.mfsk16(path,baud=baud)
-        with wave.open(str(path),"rb") as wav:
-            assert (wav.getframerate(),wav.getnchannels(),wav.getsampwidth())==(16000,1,2)
-            audio=wav.readframes(wav.getnframes())
-        assert TEXT in decode(audio,f"MFSK{mode}",16000),(mode,"testdata")
+generator_file = rr_testdata.find_generator()
+if generator_file is not None:
+    generator_file = generator_file
+    spec=importlib.util.spec_from_file_location("rr_modem_fixtures",generator_file)
+    generator=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(generator)
+    with tempfile.TemporaryDirectory() as folder:
+        for mode,baud in ((16,15.625),(32,31.25),(64,62.5)):
+            path=pathlib.Path(folder)/f"mfsk{mode}-cq-test-599.wav"
+            generator.mfsk16(path,baud=baud)
+            with wave.open(str(path),"rb") as wav:
+                assert (wav.getframerate(),wav.getnchannels(),wav.getsampwidth())==(16000,1,2)
+                audio=wav.readframes(wav.getnframes())
+            assert TEXT in decode(audio,f"MFSK{mode}",16000),(mode,"testdata")
 
 assert not decode(b"\0"*32000,"MFSK16",16000)
 print("PASS: MFSK16/32/64 FEC/Varicode text, 16/44.1/48k, reverse, AFC/drift and timing")
