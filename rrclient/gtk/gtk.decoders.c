@@ -928,6 +928,15 @@ static void decode_snapshot_received(const rr_event_message_t *message, void *un
 }
 
 
+/* Explicit operator adjustment; unverified radio ticks never set this value. */
+static void decoder_time_offset_apply(GtkButton *button,gpointer user) {
+   (void)button;
+   GtkSpinButton *spin=GTK_SPIN_BUTTON(user);
+   rr_local_modem_request_t request={.action=RR_LOCAL_MODEM_SET_TIME_OFFSET};
+   request.time_offset_ms=gtk_spin_button_get_value_as_int(spin);
+   rr_local_modem_request(&request);
+}
+
 void gtk_decoder_view_init(GtkWidget *notebook,GtkWidget *toolbar) {
    decode_notebook=notebook;
    rr_gtk_map_init();
@@ -943,6 +952,28 @@ void gtk_decoder_view_init(GtkWidget *notebook,GtkWidget *toolbar) {
    gtk_widget_set_tooltip_text(highlight_call, "Highlight this callsign and emit watch.callsign events for scripts; saved across restarts");
    g_signal_connect(highlight_call, "changed", G_CALLBACK(decode_set_call), NULL);
    gtk_box_pack_start(GTK_BOX(toolbar), highlight_call, FALSE, FALSE, 0);
+   GtkWidget *offset_title=gtk_label_new("FT8 UTC offset (ms)");
+   gtk_widget_set_tooltip_text(offset_title,
+      "Manual digimode scheduling correction; no system-clock changes.");
+   gtk_box_pack_start(GTK_BOX(toolbar),offset_title,FALSE,FALSE,4);
+   GtkWidget *offset_spin=gtk_spin_button_new_with_range(-30000.,30000.,1.);
+   gtk_spin_button_set_digits(GTK_SPIN_BUTTON(offset_spin),0);
+   gtk_widget_set_size_request(offset_spin,95,-1);
+   char *saved_offset=rrclient_database_setting_get("digimode.time-offset-ms");
+   if(saved_offset) {
+      char *end=NULL;
+      long v=strtol(saved_offset,&end,10);
+      if(end!=saved_offset && *end==0 && v>=-30000 && v<=30000)
+         gtk_spin_button_set_value(GTK_SPIN_BUTTON(offset_spin),(double)v);
+      g_free(saved_offset);
+   }
+   gtk_box_pack_start(GTK_BOX(toolbar),offset_spin,FALSE,FALSE,0);
+   GtkWidget *apply=gtk_button_new_with_label("Apply offset");
+   gtk_widget_set_tooltip_text(apply,
+      "Apply and save correction for all local FT8 decoders. "
+      "Automatic radio sync requires verified UTC and calibrated receive latency.");
+   g_signal_connect(apply,"clicked",G_CALLBACK(decoder_time_offset_apply),offset_spin);
+   gtk_box_pack_start(GTK_BOX(toolbar),apply,FALSE,FALSE,0);
    /* Each decoder creates its own decode subtab on its first event. */
    decode_token = event_on_message_domain_token(RR_LOCAL_MODEM_DECODE, decode_received, NULL, "gtk");
    decode_reset_token = event_on_message_domain_token(RR_LOCAL_MODEM_REMOTE_RESET, decode_remote_reset, NULL, "gtk");
