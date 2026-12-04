@@ -97,7 +97,7 @@ DCC AUDIO on IRC. Incoming GTK prompts always require explicit consent.
 
 **Implemented transport:** the `proxy-media` WebSocket fallback is wired
 end to end for **same-server native clients**. Accepted calls receive
-two reserved 16 kHz PCM `s16l` streams (192..255), routed independently
+two reserved 16 kHz PCM `v0s1` streams (192..255), whose payload is mono S16LE, routed independently
 from the rig paths. Both endpoints validate stream identity, sender,
 codec, frame size and consent; the server caps frames at 64/s/direction
 and drops audio when the realtime WS queue is over 8 KiB. A bounded
@@ -108,7 +108,8 @@ and `voice.audio.mute` is independent of `dcc.audio.mute`.
 **Still missing:** actual `direct-rtp` and `proxy-rtp` grants for
 call-scoped channels, cross-server call signaling/authorization,
 transport negotiation/recovery events, and integration test coverage.
-High stream IDs may also be used by linked rig media, so final call
-routing should use authenticated call-scoped channel identity rather
-than relying on reserved stream IDs alone. **Do not claim the requested
+High stream IDs may also be used by linked rig media; the separate
+`v0s1` codec and call-specific validation avoid intercepting normal rig
+codecs, but final call routing should use authenticated call-scoped
+channel identity rather than relying on reserved stream IDs alone. **Do not claim the requested
 three-path automatic fallback has been completed or validated yet.**
