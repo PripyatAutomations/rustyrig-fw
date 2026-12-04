@@ -214,3 +214,51 @@ if (api.supports("routing.graph.origins") && routing.graph.ready()) {
 The experimental feature list enumerates registered read-only routing
 and Rackbay API entries; it deliberately does not imply permission to
 connect, transmit, write a rig property or invoke a missing DSP module.
+
+## Server-side routing graph (read-only)
+
+Server-loaded RustyScript now supports a distinct, explicit namespace:
+
+```text
+routing.server.graph.nodes(rig_uuid)
+routing.server.graph.links(rig_uuid)
+routing.server.graph.upstream(rig_uuid, endpoint[, max_depth])
+routing.server.graph.downstream(rig_uuid, endpoint[, max_depth])
+routing.server.graph.origins(rig_uuid, endpoint[, channel_mask])
+```
+
+These functions are **server-host bindings**, not client-side remote RPCs.
+They require an exact registered rig UUID and copy the authoritative
+per-rig routing policy under the server's routing mutex, then construct
+a headless immutable PCM snapshot. The script sees the executable
+16-kHz/HQ capture, mixer, converter, transport and auxiliary PCM fabric,
+not a speculative visual graph. Other server routes, including SDR
+slices, multi-rig control edges, explicit physical sink channels, and
+remote rrprotocol peer wiring are **not yet connected** to this per-rig
+PCM view. Values are pure copies; no API call alters the graph or keying.
+
+- `nodes`: entries contain `id`, `type`, `rate_hz`, `rig_uuid`,
+  server-local registry `site_id`, `depth` and read-only/provenance flags.
+- `links`: directed typed edges with source/destination channel masks,
+  `signal_family`, `link_role` and `control_pin`.
+- `upstream/downstream`: bounded PCM-only breadth-first visits
+  (maximum depth 32); each entry includes a `depth`.
+- `origins`: candidate PCM source nodes, `status` (single, multiple,
+  unknown), `candidate_count`, `visited_nodes` and explicit
+  `physical_source_verified=false` and `ptt_authorized=false`.
+- Unknown rig UUIDs and unknown endpoint identifiers return `null`
+  for `origins`. Invalid argument types/ranges raise a signature error.
+  An unknown endpoint in `upstream/downstream` returns an empty array,
+  matching the client-side bounded graph walk convention.
+
+`site_id` is the local server's registered node identity, not
+authentication of a distant radio or verification of its Maidenhead
+locator. Rig identities are taken from the actual server rig registry,
+not a label parsed from a room name. The server script host does not
+grant an arbitrary network client access to this API.
+
+**Next protocol step:** expose a versioned, permission-checked snapshot
+of the authoritative routing graph to remote clients through the
+existing rrprotocol catalog/admin transport, including rig UUID,
+site UUID, graph revision and typed edge IDs. Then extend tracing across
+explicitly bound transport endpoints; never join merely matching names.
