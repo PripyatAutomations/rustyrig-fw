@@ -80,6 +80,8 @@ install -Dpm0755 modems/rrmodem-aprs %{buildroot}%{_prefix}/libexec/rustyrig/mod
 install -Dpm0755 modems/rrmodem-multimon %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-multimon
 install -Dpm0755 modems/rrmodem-rtty %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-rtty
 install -Dpm0755 modems/rrmodem-hell %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-hell
+%{_prefix}/libexec/rustyrig/modems/rrmodem-mfsk
+install -Dpm0755 modems/rrmodem-mfsk %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-mfsk
 install -Dpm0755 bin/rrbridge %{buildroot}%{_bindir}/rrbridge
 install -Dpm0755 bin/rrbridge-kiwi.so %{buildroot}/usr/lib/rustyrig/modules/rrbridge/rrbridge-kiwi.so
 install -Dpm0755 bin/rrbridge-openwebrx.so %{buildroot}/usr/lib/rustyrig/modules/rrbridge/rrbridge-openwebrx.so
