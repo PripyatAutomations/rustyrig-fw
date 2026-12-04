@@ -7,6 +7,8 @@
  */
 #define _POSIX_C_SOURCE 200809L
 #include <errno.h>
+#include <fcntl.h>
+#include <stdarg.h>
 #include <math.h>
 #include <poll.h>
 #include <signal.h>
@@ -16,15 +18,31 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include "hell-protocol.h"
 
 #define PI 3.14159265358979323846
-#define HELL_BAUD 122.5
-#define HELL_WIDTH 700
-#define HELL_HEIGHT 14
-#define HELL_ROWS 7
+#define HELL_BAUD RR_HELL_BAUD
+#define HELL_WIDTH RR_HELL_PAGE_COLUMNS
+#define HELL_HEIGHT RR_HELL_PRINT_ROWS
+#define HELL_ROWS RR_HELL_ROWS
 
 static volatile sig_atomic_t running=1;
 static void signal_stop(int sig) {(void)sig;running=0;}
+
+/* Image events are individually bounded, single-write records. Never
+ * allow the decoder process to stall FD4 because an idle UI has stopped
+ * reading FD1. A full event buffer drops a column instead of blocking.
+ * Caller-visible payloads are at most 80 bytes and newline terminated. */
+static void emit_line(const char *fmt,...) {
+   char line[112];
+   va_list ap;va_start(ap,fmt);
+   int n=vsnprintf(line,sizeof(line),fmt,ap);
+   va_end(ap);
+   if(n<=0 || (size_t)n>=sizeof(line))return;
+   ssize_t sent=write(STDOUT_FILENO,line,(size_t)n);
+   if(sent>=0 && sent<n)
+      (void)write(STDOUT_FILENO,"\\n",1); /* discard incomplete column */
+}
 
 typedef struct {
    unsigned rate,center;
@@ -48,7 +66,7 @@ static bool decimal_arg(const char *s,unsigned *out) {
 }
 static bool configure(hell_t *h,int argc,char **argv) {
    if(argc>3)return false;
-   h->rate=16000;h->center=980;
+   h->rate=16000;h->center=RR_HELL_DEFAULT_AUDIO_HZ;
    if(argc>=2 && (!decimal_arg(argv[1],&h->center) ||
                   h->center<300 || h->center>5000))return false;
    if(argc==3 && (!decimal_arg(argv[2],&h->rate) ||
@@ -66,14 +84,12 @@ static bool configure(hell_t *h,int argc,char **argv) {
 static void announce(hell_t *h) {
    h->active=true;h->bit=0;h->position=0;h->quiet=0;
    h->page++;
-   printf("HELL_BEGIN %lu %u %u %u\n",h->page,HELL_WIDTH,
+   emit_line("HELL_BEGIN %lu %u %u %u\n",h->page,HELL_WIDTH,
           HELL_HEIGHT,h->center);
-   fflush(stdout);
 }
 static void finish(hell_t *h) {
    if(h->active) {
-      printf("HELL_END %lu\n",h->page);
-      fflush(stdout);
+      emit_line("HELL_END %lu\n",h->page);
    }
    h->active=false;h->bit=0;h->position=0;
 }
@@ -83,7 +99,8 @@ static void column(hell_t *h) {
    /* Each scanned 7-row column is printed twice vertically. A shift in
     * sampling phase is harmless to a human-readable Hell raster. */
    for(unsigned i=0;i<HELL_ROWS;i++) {
-      const unsigned char c=h->column[i]?0:255;
+      /* Scan arrives bottom-to-top; GTK raster indexes top-to-bottom. */
+      const unsigned char c=h->column[rr_hell_scan_row(i)]?0:255;
       for(unsigned j=0;j<2;j++) {
          unsigned row=i*2+j;
          pixels[2*row]=hex[c>>4];
@@ -91,8 +108,7 @@ static void column(hell_t *h) {
       }
    }
    pixels[HELL_HEIGHT*2]=0;
-   printf("HELL_COLUMN %lu %u %s\n",h->page,h->position,pixels);
-   fflush(stdout);
+   emit_line("HELL_COLUMN %lu %u %s\n",h->page,h->position,pixels);
    if(++h->position==HELL_WIDTH) {
       finish(h);
       announce(h);
@@ -149,6 +165,8 @@ int main(int argc,char **argv) {
    }
    signal(SIGINT,signal_stop);signal(SIGTERM,signal_stop);
    signal(SIGPIPE,SIG_IGN);
+   int flags=fcntl(STDOUT_FILENO,F_GETFL);
+   if(flags>=0)(void)fcntl(STDOUT_FILENO,F_SETFL,flags|O_NONBLOCK);
    uint8_t buffer[4096],low=0;
    bool odd=false;
    while(running) {
