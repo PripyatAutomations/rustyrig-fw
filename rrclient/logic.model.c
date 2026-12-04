@@ -643,25 +643,25 @@ void rr_logic_reset_sources(void) {
 
 gboolean rr_logic_remove(const char *id) {
    gate_view_t *b=rr_logic_find(id);
-   if (!b) return FALSE;
-   if(b->timer) {
-      logic_timer_cancel_sources(b);
-      if(b->timer_mode>=4 && b->timer_mode<=6)
-         logic_solar_sources(id,false);
-   }
-   if (!b->sign && !(b->constant ? rr_control_graph_source_remove(rr_logic_model,id) :
-                       rr_control_graph_gate_remove(rr_logic_model,id)))
-      return FALSE;
-   for (unsigned i=0;i<rr_logic_wire_count;) {
+   if(!b)return FALSE;
+   if(b->timer)logic_timer_cancel_sources(b);
+   /* Disconnect both normal and pulse outputs before unregistering them.
+    * The graph and its persisted wire list must not diverge. */
+   for(unsigned i=0;i<rr_logic_wire_count;) {
       char source_parent[RR_CONTROL_NAME_LEN];
       logic_pin_parent(rr_logic_wires[i].from,source_parent);
-      if (!strcmp(source_parent,id) || !strcmp(rr_logic_wires[i].to,id)) {
-         memmove(&rr_logic_wires[i],&rr_logic_wires[i+1],(rr_logic_wire_count-i-1)*sizeof(rr_logic_wires[0]));
-         rr_logic_wire_count--;
+      if(!strcmp(source_parent,id) || !strcmp(rr_logic_wires[i].to,id)) {
+         if(!rr_logic_disconnect_index(i))return FALSE;
       } else i++;
    }
-   unsigned i=(unsigned)(b-rr_logic_blocks);
-   memmove(&rr_logic_blocks[i],&rr_logic_blocks[i+1],(rr_logic_block_count-i-1)*sizeof(rr_logic_blocks[0]));
+   if(b->timer && b->timer_mode>=4 && b->timer_mode<=6)
+      logic_solar_sources(id,false);
+   if(!b->sign && !(b->constant?
+         rr_control_graph_source_remove(rr_logic_model,id):
+         rr_control_graph_gate_remove(rr_logic_model,id)))return FALSE;
+   unsigned index=(unsigned)(b-rr_logic_blocks);
+   memmove(&rr_logic_blocks[index],&rr_logic_blocks[index+1],
+      (rr_logic_block_count-index-1)*sizeof(rr_logic_blocks[0]));
    rr_logic_block_count--;
    if(logic_pages)rr_pages_move(logic_pages,id,1);
    rr_logic_save();
