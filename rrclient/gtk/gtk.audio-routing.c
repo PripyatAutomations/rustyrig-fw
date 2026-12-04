@@ -3494,6 +3494,9 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
       routing_rackbay_rails(cr,g->node_count);
    /* Section fills are behind signal paths and blocks. */
    rr_marks_draw(routing_marks, cr);
+   /* Copies are per-node: a prefix template can match many independently
+    * controlled instances, and their live values must never alias. */
+   rr_gtk_rack_control_t rack_live[RR_AUDIO_GRAPH_MAX_NODES][24];
    if(routing_rackbay_view) {
       if(routing_rackbay_dirty)routing_rackbay_templates_refresh();
       for(guint i=0;i<g->node_count;i++) {
@@ -3510,8 +3513,35 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
             nodes[i].subtitle=chosen->title;
             nodes[i].detail=NULL; /* Controls occupy the Rackbay face. */
             nodes[i].rack_finish=chosen->finish;
-            nodes[i].rack_controls=chosen->controls;
             nodes[i].rack_control_count=chosen->control_count;
+            memcpy(rack_live[i],chosen->controls,
+                   chosen->control_count*sizeof(rack_live[i][0]));
+            for(guint k=0;k<chosen->control_count;k++) {
+               rr_gtk_rack_control_t *control=&rack_live[i][k];
+               const char *property=control->property;
+               if(!graph_missing_since[i] && routing_gain_supported(&g->nodes[i]) &&
+                  property && (!strcmp(property,"input_gain_l") ||
+                               !strcmp(property,"input_gain_r") ||
+                               !strcmp(property,"port_gain_l") ||
+                               !strcmp(property,"port_gain_r"))) {
+                  gboolean input=g_str_has_prefix(property,"input_");
+                  guint channel=g_str_has_suffix(property,"_r")?1:0;
+                  if(input==routing_gain_input(&g->nodes[i]) ||
+                     (!input && (g->nodes[i].type==RR_AG_MIXER ||
+                                 g->nodes[i].type==RR_AG_SINK))) {
+                     control->value=input?g->nodes[i].input_gain_db[channel]:
+                                         g->nodes[i].port_gain_db[channel];
+                     control->bound=TRUE;
+                     control->writable=control->kind==RR_GTK_RACK_KNOB ||
+                                       control->kind==RR_GTK_RACK_SLIDER;
+                  }
+               } else if(property && !strcmp(property,"signal_level") &&
+                         g->nodes[i].signal_valid && !graph_missing_since[i]) {
+                  control->value=g->nodes[i].signal_level;
+                  control->bound=TRUE;
+               }
+            }
+            nodes[i].rack_controls=rack_live[i];
          }
       }
    }
