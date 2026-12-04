@@ -1743,10 +1743,11 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
          const char *amtor_mode=choice&&g_str_has_prefix(choice,"amtor:")?choice+6:NULL;
          const char *contestia_mode=choice&&g_str_has_prefix(choice,"contestia:")?choice+10:NULL;
          const char *domino_mode=choice&&g_str_has_prefix(choice,"domino:")?choice+7:NULL;
+         const char *thor_mode=choice&&g_str_has_prefix(choice,"thor:")?choice+5:NULL;
          const char *engine=mm_mode?"multimon":rtty_mode?"rtty":
             mfsk_mode?"mfsk":navtex_mode?"navtex":amtor_mode?"amtor":
-            contestia_mode?"contestia":domino_mode?"domino":choice;
-         if(!engine||(strcmp(engine,"psk")&&strcmp(engine,"olivia")&&strcmp(engine,"ft8")&&strcmp(engine,"sstv")&&strcmp(engine,"wefax")&&strcmp(engine,"aprs")&&strcmp(engine,"multimon")&&strcmp(engine,"rtty")&&strcmp(engine,"hell")&&strcmp(engine,"mfsk")&&strcmp(engine,"navtex")&&strcmp(engine,"contestia")&&strcmp(engine,"domino")&&strcmp(engine,"amtor"))||
+            contestia_mode?"contestia":domino_mode?"domino":thor_mode?"thor":choice;
+         if(!engine||(strcmp(engine,"psk")&&strcmp(engine,"olivia")&&strcmp(engine,"ft8")&&strcmp(engine,"sstv")&&strcmp(engine,"wefax")&&strcmp(engine,"aprs")&&strcmp(engine,"multimon")&&strcmp(engine,"rtty")&&strcmp(engine,"hell")&&strcmp(engine,"mfsk")&&strcmp(engine,"navtex")&&strcmp(engine,"contestia")&&strcmp(engine,"domino")&&strcmp(engine,"amtor")&&strcmp(engine,"thor"))||
             (source&&strlen(source)>=64)||(option&&strlen(option)>=24)){
             view_notice(f,"Modem engine: psk, olivia, ft8, sstv, wefax, aprs, multimon, rtty, hell, mfsk, navtex, amtor, contestia or domino.");
             return;
@@ -1762,7 +1763,7 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
             !strcmp(engine,"multimon")||!strcmp(engine,"rtty")||!strcmp(engine,"hell")||
             !strcmp(engine,"mfsk")||!strcmp(engine,"navtex")||
             !strcmp(engine,"contestia")||!strcmp(engine,"domino")||
-            !strcmp(engine,"amtor");
+            !strcmp(engine,"amtor")||!strcmp(engine,"thor");
          if(!strcmp(engine,"contestia")) {
             if(!contestia_mode && (!patch_number(f,"value",125,2000,&value) ||
                                    value!=(unsigned)value)) {
@@ -1806,7 +1807,7 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
             .tx_enabled=false};
          g_strlcpy(req.engine,engine,sizeof(req.engine));
          g_strlcpy(req.source,source?source:"",sizeof(req.source));
-         g_strlcpy(req.option,amtor_mode?amtor_mode:domino_mode?domino_mode:
+         g_strlcpy(req.option,thor_mode?thor_mode:amtor_mode?amtor_mode:domino_mode?domino_mode:
             contestia_mode?contestia_mode:navtex_mode?navtex_mode:
             mfsk_mode?mfsk_mode:rtty_mode?rtty_mode:
             mm_mode?mm_mode:option&&*option?option:psk?"BPSK31":
@@ -1817,6 +1818,7 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
             !strcmp(engine,"amtor")?"AMTOR-B":
             !strcmp(engine,"contestia")?"8":
             !strcmp(engine,"domino")?"DOMINOEX16":
+             !strcmp(engine,"thor")?"THOR16":
             rx_only?"":"8",sizeof(req.option));
          if(!strcmp(engine,"wefax"))req.value=120;
          rr_local_modem_request(&req);
@@ -2866,7 +2868,12 @@ static void modem_selection(rrui_form_t *f,const char *id,const char *action,voi
                           g_str_has_prefix(choice,"navtex:"))) {
          rrui_form_set_value(f,"value","1615");
          rrui_form_set_value(f,"option","SITOR-B");
-      } else if(choice && (!strcmp(choice,"domino") ||
+      } else if(choice && (!strcmp(choice,"thor") ||
+                           g_str_has_prefix(choice,"thor:"))) {
+          rrui_form_set_value(f,"value","1500");
+          rrui_form_set_value(f,"option",
+             g_str_has_prefix(choice,"thor:")?choice+5:"THOR16");
+       } else if(choice && (!strcmp(choice,"domino") ||
                           g_str_has_prefix(choice,"domino:"))) {
          rrui_form_set_value(f,"value","1500");
          rrui_form_set_value(f,"option",
@@ -2960,15 +2967,16 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
       const char *amtor_mode=choice&&g_str_has_prefix(choice,"amtor:")?choice+6:NULL;
       const char *contestia_mode=choice&&g_str_has_prefix(choice,"contestia:")?choice+10:NULL;
       const char *domino_mode=choice&&g_str_has_prefix(choice,"domino:")?choice+7:NULL;
+         const char *thor_mode=choice&&g_str_has_prefix(choice,"thor:")?choice+5:NULL;
       const char *engine=mm_mode?"multimon":rtty_mode?"rtty":
          mfsk_mode?"mfsk":navtex_mode?"navtex":amtor_mode?"amtor":
-         contestia_mode?"contestia":domino_mode?"domino":choice;
+         contestia_mode?"contestia":domino_mode?"domino":thor_mode?"thor":choice;
       const char *source=rrui_form_value(f,"source");
       const char *option=rrui_form_value(f,"option"),*value=rrui_form_value(f,"value");
-      if (!engine || (strcmp(engine,"psk") && strcmp(engine,"olivia") && strcmp(engine,"ft8") && strcmp(engine,"sstv") && strcmp(engine,"wefax")&&strcmp(engine,"aprs")&&strcmp(engine,"multimon")&&strcmp(engine,"rtty")&&strcmp(engine,"hell")&&strcmp(engine,"mfsk")&&strcmp(engine,"navtex")&&strcmp(engine,"contestia")&&strcmp(engine,"domino")&&strcmp(engine,"amtor")) ||
+      if (!engine || (strcmp(engine,"psk") && strcmp(engine,"olivia") && strcmp(engine,"ft8") && strcmp(engine,"sstv") && strcmp(engine,"wefax")&&strcmp(engine,"aprs")&&strcmp(engine,"multimon")&&strcmp(engine,"rtty")&&strcmp(engine,"hell")&&strcmp(engine,"mfsk")&&strcmp(engine,"navtex")&&strcmp(engine,"contestia")&&strcmp(engine,"domino")&&strcmp(engine,"amtor")&&strcmp(engine,"thor")) ||
           !source || strlen(source)>=sizeof(req.source) ||
           (!mm_mode && !rtty_mode && !mfsk_mode && !navtex_mode &&
-           !contestia_mode && !domino_mode && !amtor_mode && !option) || (option && strlen(option)>=sizeof(req.option))) {
+           !contestia_mode && !domino_mode && !amtor_mode && !thor_mode && !option) || (option && strlen(option)>=sizeof(req.option))) {
          view_notice(f,"Engine: psk, olivia, ft8, sstv, wefax, aprs, multimon, rtty, hell, mfsk, navtex, amtor, contestia or domino. Check source/mode.");return;
       }
       char *end=NULL;unsigned long hz=value?strtoul(value,&end,10):0;
@@ -3044,7 +3052,7 @@ static void modem_action(rrui_form_t *f,const char *id,const char *action,void *
       } else if (strcmp(engine,"ft8") && strcmp(engine,"sstv") &&
                  strcmp(engine,"multimon") && strcmp(engine,"hell") &&
                  strcmp(engine,"mfsk") && strcmp(engine,"navtex") &&
-                 strcmp(engine,"amtor") && strcmp(engine,"contestia") && strcmp(engine,"domino") &&
+                 strcmp(engine,"amtor") && strcmp(engine,"contestia") && strcmp(engine,"domino") && strcmp(engine,"thor") &&
                  (!value || !*value || *end || hz<100 || hz>3500)) {
          view_notice(f,"Carrier or bandwidth must be 100..3500 Hz.");return;
       }
