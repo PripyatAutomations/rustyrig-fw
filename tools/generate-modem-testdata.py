@@ -42,7 +42,8 @@ class ToneWriter:
             iterator = (values for _ in range(count))
         for freq in iterator:
             self.phase += 2 * math.pi * freq / RATE
-            samples.extend(struct.pack("<h", round(AMPLITUDE * math.sin(self.phase))))
+            samples.extend(struct.pack("<h",
+                                       round(AMPLITUDE * math.sin(self.phase)) if freq else 0))
             if len(samples) >= CHUNK * 2:
                 self.wav.writeframesraw(samples)
                 samples.clear()
