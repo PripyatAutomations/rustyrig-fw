@@ -171,10 +171,11 @@ static bool register_port(rrscript_audio_t *ctx,const char *name,
    port_notify(p,'A');
    return true;
 }
-static rrs_value_t *enqueue(rrscript_audio_t *ctx,port_t *port,
-                            int16_t *samples,size_t frames) {
-   if(!samples || !frames || port->voices->len>=SCRIPT_AUDIO_VOICES) {
-      free(samples);return rrs_null();
+static unsigned enqueue_id(rrscript_audio_t *ctx,port_t *port,
+                           int16_t *samples,size_t frames) {
+   if(!samples || !frames || !port ||
+      port->voices->len>=SCRIPT_AUDIO_VOICES) {
+      free(samples);return 0;
    }
    voice_t *voice=g_new0(voice_t,1);
    voice->id=++ctx->next_voice;
@@ -182,7 +183,51 @@ static rrs_value_t *enqueue(rrscript_audio_t *ctx,port_t *port,
    voice->samples=samples;voice->frames=frames;
    g_ptr_array_add(port->voices,voice);
    if(!ctx->tick)ctx->tick=g_timeout_add(20,audio_tick,ctx);
-   return rrs_integer(voice->id);
+   return voice->id;
+}
+static rrs_value_t *enqueue(rrscript_audio_t *ctx,port_t *port,
+                            int16_t *samples,size_t frames) {
+   unsigned id=enqueue_id(ctx,port,samples,frames);
+   return id?rrs_integer(id):rrs_null();
+}
+unsigned rrscript_audio_play_vm(rrs_vm_t *vm,const char *rtttl,
+                                const char *output,float gain) {
+   rrscript_audio_t *ctx=audio_vms?g_hash_table_lookup(audio_vms,vm):NULL;
+   if(!ctx || !rtttl || !output || !isfinite(gain) || gain<0 || gain>1)
+      return 0;
+   port_t *port=port_named(ctx,output);
+   if(!port || port->desc.direction!='O')return 0;
+   int16_t *pcm=NULL;size_t frames=0;char error[128]={0};
+   if(rr_tone_rtttl(rtttl,port->desc.rate,RR_TONE_SINE,gain,
+                    &pcm,&frames,error,sizeof(error))!=0)return 0;
+   return enqueue_id(ctx,port,pcm,frames);
+}
+bool rrscript_audio_busy_vm(rrs_vm_t *vm,unsigned id) {
+   rrscript_audio_t *ctx=audio_vms?g_hash_table_lookup(audio_vms,vm):NULL;
+   if(!ctx || !id)return false;
+   for(guint i=0;i<ctx->ports->len;i++) {
+      const port_t *p=g_ptr_array_index(ctx->ports,i);
+      for(guint j=0;j<p->voices->len;j++) {
+         const voice_t *voice=g_ptr_array_index(p->voices,j);
+         if(voice->id==id)return true;
+      }
+   }
+   return false;
+}
+bool rrscript_audio_stop_vm(rrs_vm_t *vm,unsigned id) {
+   rrscript_audio_t *ctx=audio_vms?g_hash_table_lookup(audio_vms,vm):NULL;
+   if(!ctx || !id)return false;
+   for(guint i=0;i<ctx->ports->len;i++) {
+      port_t *p=g_ptr_array_index(ctx->ports,i);
+      for(guint j=0;j<p->voices->len;j++) {
+         voice_t *voice=g_ptr_array_index(p->voices,j);
+         if(voice->id!=id)continue;
+         g_ptr_array_remove_index(p->voices,j);
+         finish(p,id,true);
+         return true;
+      }
+   }
+   return false;
 }
 static rrs_value_t *native(rrs_vm_t *vm,int argc,
                             const rrs_value_t *const a[],void *user) {
@@ -217,8 +262,11 @@ static rrs_value_t *native(rrs_vm_t *vm,int argc,
       if(!port || port->desc.direction!='O')goto invalid;
       int16_t *pcm=NULL;size_t frames=0;char error[128]={0};
       int status;
-      if(op==4)status=rr_tone_rtttl(rrs_value_string(a[0]),port->desc.rate,
-         RR_TONE_SINE,0.30f,&pcm,&frames,error,sizeof(error));
+      if(op==4) {
+         unsigned id=rrscript_audio_play_vm(vm,rrs_value_string(a[0]),
+                                          portname,0.30f);
+         return id?rrs_integer(id):rrs_null();
+      }
       else {
          double hz=number(a[0]),duration=number(a[1]);
          if(duration<1 || duration>60000 || hz<20 || hz>20000 ||
@@ -234,18 +282,8 @@ static rrs_value_t *native(rrs_vm_t *vm,int argc,
          rrs_value_int(a[0])<=0 || rrs_value_int(a[0])>G_MAXUINT)
          goto invalid;
       guint id=(guint)rrs_value_int(a[0]);
-      for(guint i=0;i<ctx->ports->len;i++) {
-         port_t *p=g_ptr_array_index(ctx->ports,i);
-         for(guint j=0;j<p->voices->len;j++) {
-            voice_t *voice=g_ptr_array_index(p->voices,j);
-            if(voice->id!=id)continue;
-            if(op==7)return rrs_boolean(true);
-            g_ptr_array_remove_index(p->voices,j);
-            finish(p,id,true);
-            return rrs_boolean(true);
-         }
-      }
-      return rrs_boolean(false);
+      return rrs_boolean(op==7?rrscript_audio_busy_vm(vm,id):
+         rrscript_audio_stop_vm(vm,id));
    }
 invalid:
    rrs_vm_raise(vm,"Invalid audio.block/output/input, sound.play/beep or audio.stop/busy call");
