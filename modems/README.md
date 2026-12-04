@@ -255,6 +255,17 @@ Supported ITA2 / amateur RTTY presets:
 - Mark audio frequency configurable from 300 to 5000 Hz (default 2125 Hz).
   Default normal polarity uses 2125 Hz mark / 2295 Hz space.
 
+**Initial frequency acquisition:** append `A` to a preset, such as
+`45A`, `45RA`, `45-425A`, or `75-850RA`. The decoder buffers
+and replays the first half-second of FD4 input, searches actual
+received mark/space energy in a bounded ±75 Hz window, and decodes
+using the selected offset. The decode record includes `tune_hz`
+(the acquired mark frequency) and `auto_tune`. This is **initial
+acquisition only**, not a continuous AFC / long-term drift tracker.
+The standard non-`A` presets retain their fixed-frequency behavior.
+Tests cover clean/noisy 16/44.1/48 kHz signals with up to ±55 Hz
+initial offset and inverted mark/space polarity.
+
 Only ITA2 asynchronous **1 start + 5 data LSB-first + 1.5 stop** framing
 and letters/figures shifts are implemented. No arbitrary ASCII RTTY, FEC,
 SITOR-B/NAVTEX, AFC, or claims of commercial-service interoperability.
