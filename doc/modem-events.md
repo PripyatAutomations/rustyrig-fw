@@ -30,7 +30,7 @@ An event message includes:
 - `modem.cmd = "event"`
 - `modem.port`: worker export identity on this server
 - `modem.rig`: associated rig alias
-- `modem.engine`: `wefax`, `sstv`, `hell`, `ft8`, `psk`, `olivia`, `aprs`, `multimon`, `rtty`, `mfsk`, `navtex`, `contestia`, `domino`, or `unknown`
+- `modem.engine`: `wefax`, `sstv`, `hell`, `ft8`, `psk`, `olivia`, `aprs`, `multimon`, `rtty`, `mfsk`, `navtex`, `amtor`, `contestia`, `domino`, or `unknown`
 - `modem.seq`: monotonic per-worker event sequence (uint32)
 - `modem.line`: one complete worker output record, without CR/LF
 
@@ -87,6 +87,14 @@ DominoEX `domino.decode` records expose mode (`DOMINOEX5/11/16/22`),
 `center_hz`, `reverse`, `locked`, `sync_quality` and real
 decoded `text`. The native RX worker is GPL-3+-isolated due to
 the fldigi nibble Varicode reference table; TX/PTT is unavailable.
+
+AMTOR-B `amtor.decode` records contain real generic CCIR 476
+FEC-decoded `text`, `mode=AMTOR-B`, and cumulative
+`repaired` count. Unlike NAVTEX, this engine does not require
+`ZCZC`/station or `NNNN` message markers. It uses the same
+binary `rrmodem-navtex` but appears separately as `amtor`
+in the server inventory and Router/Modem Manager; only RX is
+supported. AMTOR-A ARQ is not yet implemented.
 
 NAVTEX `navtex.decode` records contain `mode=SITOR-B`,
 `station` (station ID), `subject` (message class), two-digit
