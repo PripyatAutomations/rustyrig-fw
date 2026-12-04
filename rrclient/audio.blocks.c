@@ -488,7 +488,8 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       if(!r->route || !strchr("LRSM",r->route)) { return; }
       /* Generic source registration uses this same PCM hub. */
       if(r->action=='Q') {
-         if(u->info.kind!='D' && u->info.kind!='T') { return; }
+         if(u->info.kind!='D' && u->info.kind!='T' &&
+            u->info.kind!='E') { return; }
          char second[64];g_snprintf(second,sizeof(second),"%s.B",id);
          if(!audio_utility_set_pcm_route(second,r->route)) { return; }
          u->info.route_b=r->route;
