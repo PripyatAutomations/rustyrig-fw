@@ -51,24 +51,45 @@ static void decoder_archive_sidecar(const char *image,
       gchar *new_name=g_strconcat(txt,".txt",NULL);
       g_free(txt);txt=new_name;
    }
+   /* The same core snapshot traversal underpins routing.graph.upstream.
+    * Mixed PCM buses can yield multiple possible origins; do not choose
+    * one or invent site/grid identifiers from the client station. */
+   rr_ag_trace_visit_t visited[RR_AUDIO_GRAPH_MAX_NODES];
+   size_t count=decoder_graph_snapshot?
+      rr_audio_graph_snapshot_walk(decoder_graph_snapshot,origin->source,
+         TRUE,RR_AUDIO_GRAPH_MAX_NODES,
+         (1u<<RR_AG_NORMAL)|(1u<<RR_AG_BYPASS),
+         visited,G_N_ELEMENTS(visited)):0;
+   GString *upstream_nodes=g_string_new("");
+   for(size_t i=0;i<count;i++) {
+      const char *id=decoder_graph_snapshot->nodes[visited[i].node].id;
+      g_string_append_printf(upstream_nodes,"%s%s",upstream_nodes->len?", ":"",id);
+   }
    gchar *saved=rrclient_database_setting_get("audio.graph.flows.v1");
-   GString *flows=g_string_new("");
+   GString *direct=g_string_new(""),*upstream_flows=g_string_new("");
    if(saved) {
       GKeyFile *key=g_key_file_new();
       if(g_key_file_load_from_data(key,saved,-1,G_KEY_FILE_NONE,NULL)) {
-         gint count=CLAMP(g_key_file_get_integer(key,"flows","count",NULL),0,96);
-         for(gint i=0;i<count;i++) {
+         gint flow_count=CLAMP(g_key_file_get_integer(key,"flows","count",NULL),0,96);
+         for(gint i=0;i<flow_count;i++) {
             char group[40];g_snprintf(group,sizeof(group),"flow.%d",i);
             gsize n=0;
             gchar **members=g_key_file_get_string_list(key,group,"members",&n,NULL);
-            gboolean matched=FALSE;
-            for(gsize j=0;members && j<n;j++)
-               if(!g_strcmp0(members[j],origin->source))matched=TRUE;
-            if(matched) {
+            gboolean exact=FALSE,via_upstream=FALSE;
+            for(gsize j=0;members && j<n;j++) {
+               if(!g_strcmp0(members[j],origin->source))exact=TRUE;
+               for(size_t k=1;k<count;k++)
+                  if(!g_strcmp0(members[j],
+                     decoder_graph_snapshot->nodes[visited[k].node].id))
+                     via_upstream=TRUE;
+            }
+            if(exact || via_upstream) {
                gchar *id=g_key_file_get_string(key,group,"id",NULL);
                gchar *name=g_key_file_get_string(key,group,"name",NULL);
-               g_string_append_printf(flows,"%s%s (%s)",flows->len?", ":"",
-                  name?name:"unnamed",id?id:"unknown");
+               if(exact)g_string_append_printf(direct,"%s%s (%s)",
+                  direct->len?", ":"",name?name:"unnamed",id?id:"unknown");
+               if(via_upstream)g_string_append_printf(upstream_flows,"%s%s (%s)",
+                  upstream_flows->len?", ":"",name?name:"unnamed",id?id:"unknown");
                g_free(name);g_free(id);
             }
             g_strfreev(members);
@@ -86,20 +107,29 @@ static void decoder_archive_sidecar(const char *image,
       "receiver_grid=%s\n"
       "rrprotocol_site_id=%s\n"
       "flows_direct_membership=%s\n"
-      "flows_upstream_trace=not-yet-verified\n"
-      "provenance_status=only directly known fields; never infer SDR location from client location\n",
+      "flows_possible_upstream=%s\n"
+      "pcm_upstream_nodes=%s\n"
+      "pcm_trace_status=%s\n"
+      "provenance_status=topology alone cannot verify a receiver site or gridsquare\n",
       family,origin->mode,origin->frequency_hz,
       *origin->source?origin->source:"unknown",
       *origin->grid?origin->grid:"unknown",
       *origin->site?origin->site:"unknown",
-      flows->len?flows->str:"none-known");
+      direct->len?direct->str:"none-known",
+      upstream_flows->len?upstream_flows->str:"none-known",
+      count?upstream_nodes->str:"unknown",
+      count?"current-client-pcm-snapshot":"source-absent-or-no-pcm-snapshot");
    GError *error=NULL;
    if(!g_file_set_contents(txt,meta,-1,&error)) {
       g_warning("Could not save decoder metadata %s: %s",txt,
          error?error->message:"unknown error");
    }
    g_clear_error(&error);
-   g_free(meta);g_string_free(flows,TRUE);g_free(saved);g_free(txt);
+   g_free(meta);
+   g_string_free(direct,TRUE);
+   g_string_free(upstream_flows,TRUE);
+   g_string_free(upstream_nodes,TRUE);
+   g_free(saved);g_free(txt);
 }
 static void decoder_archive_image(const char *mode,const GdkPixbuf *pix,
                                   const decode_image_origin_t *origin) {
