@@ -666,6 +666,19 @@ static char *regional_sort_key(const char *country,const char *location) {
    return key;
 }
 
+/* Presentation-only country grouping: leave catalog/cached metadata intact. */
+static const char *directory_canonical_country(const char *country) {
+   if(!country)return "Unknown";
+   if(!g_ascii_strcasecmp(country,"United States") ||
+      !g_ascii_strcasecmp(country,"United States of America") ||
+      !g_ascii_strcasecmp(country,"USA") ||
+      !g_ascii_strcasecmp(country,"U.S.A.") ||
+      !g_ascii_strcasecmp(country,"US") ||
+      !g_ascii_strcasecmp(country,"U.S."))
+      return "United States";
+   return country;
+}
+
 /* Offline-only continent lookup: no HTTP, GeoIP or server dependency.
  * Receiver catalog country labels are not always ISO codes, so recognize
  * common published names/aliases and safely group unfamiliar names as Unknown. */
@@ -1493,6 +1506,7 @@ static void populate(void) {
          const char *geo=directory_geo_country(r->grid);
          if(geo && *geo)country=geo;
       }
+       country=directory_canonical_country(country);
       const char *continent = directory_continent(country);
       GtkTreeIter *continent_iter=g_hash_table_lookup(continents,continent);
       if(!continent_iter) {
