@@ -540,7 +540,7 @@ static bool receive_file(unsigned id, int argc, char **args, int first, bool dow
          }
       }
 
-      char *directory = expand_path("~/Downloads/DCC");
+      char *directory = expand_path("~/rrfiles/Downloads/DCC");
 
       if (!directory || !mkdir_p(directory)) {
          ui_print(ui_active_window_name(), "Cannot create the DCC download directory");
