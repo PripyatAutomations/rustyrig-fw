@@ -31,6 +31,41 @@ An empty local device list means that `rrsdr` cannot enumerate a usable
 device: check installation, `rtl_test -t`, permissions, and driver binding.
 Local hardware capture does not require an rrserver.
 
+### Cross-process USB ownership and server priority
+
+The `rrsdr` worker now acquires a **machine-wide, serial-specific USB owner
+lease** before opening the dongle. This is a Linux abstract Unix-domain
+socket lock, so it works across different Unix accounts without a
+world-writable lock directory and is automatically released by the kernel
+on worker termination, including crashes. `rrsdr --list` still only
+enumerates devices; listing the same serial from the client and server
+does not compete for the lease.
+
+Server-created workers receive `RRSDR_OWNER_ROLE=server` from rrserver
+and bind a separate **server priority lease** *before* attempting the USB
+owner lease. When a standalone client worker sees this lease, it
+voluntarily stops capture, closes the RTL-SDR handle and releases the
+owner lease. The server waits up to five seconds to take ownership. If
+a server already owns a dongle, a client worker will not start capture.
+If there is no server-owned/claiming worker, standalone client capture
+remains possible without connecting to an rrserver.
+
+These leases are held by the **worker**, not merely by the UI or device
+inventory. A server does not seize every detected dongle: it takes
+priority when a server SDR worker is actually configured/started.
+There is no forced USB handle sharing, and transition interrupts the
+standalone client's PCM stream; the user must request a new server
+slice through **Cluster SDRs**. If the server worker stops, the client
+does not silently take the device back or restart transmission. A second
+server instance attempting the same serial is rejected rather than
+opening the USB device twice.
+
+The kernel namespace is host-local (Linux abstract AF_UNIX), not shared
+across containers with isolated network namespaces. Isolation must be
+considered if running rrserver and rrclient in separate containers.
+This is cooperative owner arbitration, not a security boundary against
+an untrusted process that deliberately bypasses rrsdr.
+
 **Server-first USB ownership:** If the client is authenticated to an rrserver
 running on the same host (loopback, machine hostname, or a local interface
 address), the **Local RTL-SDR** button opens the Remote SDR directory instead
