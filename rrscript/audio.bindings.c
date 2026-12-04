@@ -11,10 +11,12 @@
 #include <math.h>
 #define SCRIPT_AUDIO_PORTS 16u
 #define SCRIPT_AUDIO_VOICES 32u
+#define SCRIPT_AUDIO_MAX_QUEUED_BYTES (32u*1024u*1024u)
 typedef struct {
    guint id;
    int16_t *samples;
    size_t frames,offset;
+   rrscript_audio_t *owner;
 } voice_t;
 typedef struct {
    rrscript_audio_port_message_t desc;
@@ -26,6 +28,7 @@ struct rrscript_audio {
    GPtrArray *ports;
    guint tick;
    guint next_voice;
+   size_t queued_bytes; /* Includes remaining PCM that is still resident. */
 };
 static GHashTable *audio_vms;
 static bool identifier(const char *id,size_t limit) {
@@ -38,6 +41,12 @@ static bool identifier(const char *id,size_t limit) {
 static void voice_free(gpointer v) {
    voice_t *voice=v;
    if(!voice)return;
+   if(voice->owner) {
+      size_t bytes=voice->frames*sizeof(int16_t);
+      if(voice->owner->queued_bytes>=bytes)
+         voice->owner->queued_bytes-=bytes;
+      else voice->owner->queued_bytes=0;
+   }
    free(voice->samples);
    g_free(voice);
 }
@@ -173,13 +182,17 @@ static bool register_port(rrscript_audio_t *ctx,const char *name,
 static unsigned enqueue_id(rrscript_audio_t *ctx,port_t *port,
                            int16_t *samples,size_t frames) {
    if(!samples || !frames || !port ||
+      frames>SCRIPT_AUDIO_MAX_QUEUED_BYTES/sizeof(int16_t) ||
+      ctx->queued_bytes>
+         SCRIPT_AUDIO_MAX_QUEUED_BYTES-frames*sizeof(int16_t) ||
       port->voices->len>=SCRIPT_AUDIO_VOICES) {
       free(samples);return 0;
    }
    voice_t *voice=g_new0(voice_t,1);
    voice->id=++ctx->next_voice;
    if(!voice->id)voice->id=++ctx->next_voice;
-   voice->samples=samples;voice->frames=frames;
+   voice->samples=samples;voice->frames=frames;voice->owner=ctx;
+   ctx->queued_bytes+=frames*sizeof(int16_t);
    g_ptr_array_add(port->voices,voice);
    if(!ctx->tick)ctx->tick=g_timeout_add(20,audio_tick,ctx);
    return voice->id;
@@ -268,6 +281,7 @@ static rrs_value_t *native(rrs_vm_t *vm,int argc,
       prepared_t prepared[SCRIPT_AUDIO_PORTS]={0};
       char error[128]={0};
       bool valid=true;
+      size_t reserved=0;
       double hz=0,duration=0;
       if(op==5) {
          hz=number(a[0]);duration=number(a[1]);
@@ -294,6 +308,15 @@ static rrs_value_t *native(rrs_vm_t *vm,int argc,
                RR_TONE_SINE,0.30f,&prepared[i].pcm,&prepared[i].frames,
                error,sizeof(error));
          if(status!=0)valid=false;
+         else {
+            size_t bytes=prepared[i].frames*sizeof(int16_t);
+            if(bytes>SCRIPT_AUDIO_MAX_QUEUED_BYTES ||
+               reserved>SCRIPT_AUDIO_MAX_QUEUED_BYTES-bytes ||
+               ctx->queued_bytes>
+                  SCRIPT_AUDIO_MAX_QUEUED_BYTES-reserved-bytes)
+               valid=false;
+            else reserved+=bytes;
+         }
       }
       if(!valid) {
          for(size_t i=0;i<count;i++)free(prepared[i].pcm);
