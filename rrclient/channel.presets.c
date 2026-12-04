@@ -257,6 +257,72 @@ bool rr_channel_preset_apply(const rr_channel_preset_t *p,
    return rr_channel_preset_apply_profile(p,NULL,room,vfo);
 }
 
+/* Add only new OZ7IGY factory slots to an already-seeded client.db.
+ * Never re-import the whole reference library on upgrade: that could
+ * overwrite WWV/other groups edited by the operator.
+ *
+ * The canonical source remains config/radio.channels.json; no separate
+ * hard-coded frequencies or second version of the channel table.
+ */
+static bool seed_oz7igy_reference(void) {
+   char *done=rrclient_database_setting_get("channel.presets.oz7igy.2026");
+   bool seeded=done && !strcmp(done,"true");
+   g_free(done);
+   if(seeded)return true;
+
+   const char *paths[]={
+      "/usr/share/rustyrig/channels/radio.channels.json",
+      "config/radio.channels.json"
+   };
+   for(unsigned path=0;path<G_N_ELEMENTS(paths);path++) {
+      gchar *data=NULL;
+      if(!g_file_get_contents(paths[path],&data,NULL,NULL))continue;
+      dict *d=json2dict_escaped(data);
+      g_free(data);
+      if(!d)continue;
+      bool ok=true;
+      for(unsigned slot=0;slot<12 && ok;slot++) {
+         rr_channel_preset_t preset={0},existing={0};
+         preset.slot=slot;
+         g_strlcpy(preset.group,"OZ7IGY",sizeof(preset.group));
+         char key[96];
+         g_snprintf(key,sizeof(key),"groups.OZ7IGY.%u.name",slot);
+         const char *name=dict_get(d,key,NULL);
+         g_snprintf(key,sizeof(key),"groups.OZ7IGY.%u.mode",slot);
+         const char *mode=dict_get(d,key,NULL);
+         g_snprintf(key,sizeof(key),"groups.OZ7IGY.%u.notes",slot);
+         const char *notes=dict_get(d,key,"");
+         if(!name || !mode || !notes ||
+            strlen(name)>=sizeof(preset.name) ||
+            strlen(mode)>=sizeof(preset.mode) ||
+            strlen(notes)>=sizeof(preset.notes)) {ok=false;break;}
+         g_strlcpy(preset.name,name,sizeof(preset.name));
+         g_strlcpy(preset.mode,mode,sizeof(preset.mode));
+         g_strlcpy(preset.notes,notes,sizeof(preset.notes));
+         uint64_t freq=0,width=0,power=0;
+         g_snprintf(key,sizeof(key),"groups.OZ7IGY.%u.freq",slot);
+         ok=numeric_field(d,key,&freq);
+         g_snprintf(key,sizeof(key),"groups.OZ7IGY.%u.bandwidth",slot);
+         ok=ok&&numeric_field(d,key,&width);
+         g_snprintf(key,sizeof(key),"groups.OZ7IGY.%u.tx_power",slot);
+         ok=ok&&numeric_field(d,key,&power);
+         if(!ok || width>UINT_MAX || power!=0)break;
+         preset.frequency_hz=freq;
+         preset.bandwidth_hz=(unsigned)width;
+         preset.tx_power=0;
+         if(!rr_channel_preset_valid(&preset)){ok=false;break;}
+         /* User-modified entries are strictly preserved. */
+         if(!rr_channel_preset_load("OZ7IGY",slot,&existing))
+            ok=rr_channel_preset_save(&preset);
+      }
+      dict_free(d);
+      if(ok)return rrclient_database_setting_set(
+         "channel.presets.oz7igy.2026","true");
+      /* A partial write is safe: retries skip all existing slots. */
+   }
+   return false;
+}
+
 static void count_preset(const rr_channel_preset_t *preset,void *data) {
    (void)preset;
    ++*(unsigned *)data;
@@ -265,10 +331,11 @@ bool rr_channel_preset_seed_defaults(void) {
    char *done=rrclient_database_setting_get("channel.presets.seeded");
    bool seeded=done && !strcmp(done,"true");
    g_free(done);
-   if(seeded)return true;
+   if(seeded)return seed_oz7igy_reference();
    unsigned count=0;rr_channel_preset_foreach(count_preset,&count);
    if(count>0)
-      return rrclient_database_setting_set("channel.presets.seeded","true");
+      return rrclient_database_setting_set("channel.presets.seeded","true") &&
+             seed_oz7igy_reference();
    /* The installed copy is a reference library, not an operator-owned
     * config file. Source checkouts can seed from config/ as well. */
    const char *paths[]={"/usr/share/rustyrig/channels/radio.channels.json",
