@@ -266,6 +266,7 @@ int main(void) {
    double level_sum=0.,level_peak=0.;
    unsigned level_count=0,level_clipped=0;
    size_t quiet_samples=0;
+   double image_rms_reference=0.;
    uint64_t last_pcm_ms=monotonic_milliseconds();
    unsigned char raw[READ_SAMPLES*2+1];
    unsigned char left=0;
@@ -325,9 +326,18 @@ int main(void) {
          if(++level_count>=LEVEL_WINDOW) {
             double rms=sqrt(level_sum/level_count);
             if(active && image) {
-               quiet_samples=rms<QUIET_RMS?
-                  quiet_samples+level_count:0;
-            } else quiet_samples=0;
+               /* A legitimately quiet recording must not look like a
+                * dropout. Require both low absolute RMS and at least
+                * 22 dB loss relative to this image's established level. */
+               if(rms>image_rms_reference)image_rms_reference=rms;
+               else image_rms_reference=fmax(rms,image_rms_reference*0.999);
+               bool faded=image_rms_reference>=0.0005 &&
+                  rms<QUIET_RMS && rms<image_rms_reference*0.08;
+               quiet_samples=faded?quiet_samples+level_count:0;
+            } else {
+               quiet_samples=0;
+               image_rms_reference=0.;
+            }
             printf("SSTV_LEVEL %.1f %.1f %.2f\n",
                20.*log10(fmax(rms,1.e-6)),
                20.*log10(fmax(level_peak,1.e-6)),
@@ -368,6 +378,7 @@ int main(void) {
                   active_probe=0;
                   candidate_hits=0;
                   quiet_samples=0;
+                  image_rms_reference=0.;
                   last_pcm_ms=monotonic_milliseconds();
                   printf("SSTV_BEGIN %lu %d %d %d %s\n",
                      serial,active->width,active->height,
@@ -424,6 +435,7 @@ int main(void) {
                      serial++;
                      emitted=0;
                      quiet_samples=0;
+                     image_rms_reference=0.;
                      printf("SSTV_BEGIN %lu %d %d %d %s\n",
                         serial,active->width,active->height,
                         active->vis,active->name);
