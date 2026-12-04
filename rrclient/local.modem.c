@@ -301,7 +301,7 @@ static void callsign_notify(const rr_local_modem_decode_t *d,const char *body,
       dict *raw=json2dict(d->line);
       if(raw) {
          const char *keys[]={"audio_hz","dt","sync_score","snr",
-            "baud","shift_hz","mark_hz"};
+            "baud","shift_hz","mark_hz","tune_hz","auto_tune"};
          for(guint i=0;i<G_N_ELEMENTS(keys);i++) {
             val_type_t type=dict_get_type(raw,keys[i]);
             if(type==VAL_STR) {
@@ -785,6 +785,16 @@ static bool rtty_mode_supported(const char *mode) {
       "100","100R","100-425","100-425R","100-850","100-850R"
    };
    if(!mode)return false;
+   char manual[24];
+   const size_t len=strlen(mode);
+   /* A is an optional RX-only acquisition suffix, not a separate modem.
+    * Strip exactly one trailing A and validate the remaining fixed preset. */
+   if(len && mode[len-1]=='A') {
+      if(len<=1 || len>=sizeof(manual))return false;
+      memcpy(manual,mode,len-1);
+      manual[len-1]=0;
+      mode=manual;
+   }
    for(size_t i=0;i<G_N_ELEMENTS(modes);i++)
       if(!strcmp(mode,modes[i]))return true;
    return false;
