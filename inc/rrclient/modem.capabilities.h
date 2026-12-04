@@ -27,9 +27,7 @@ typedef struct {
    unsigned capabilities;
 } rr_modem_descriptor_t;
 
-static inline size_t rr_modem_descriptor_count(void) { return 9u; }
-static inline const rr_modem_descriptor_t *rr_modem_descriptor_at(size_t i) {
-   static const rr_modem_descriptor_t descriptors[]={
+static const rr_modem_descriptor_t rr_modem_descriptors[]={
       {"psk","rrmodem-psk",RR_MODEM_CAP_RX|RR_MODEM_CAP_TX_AUDIO},
       {"olivia","rrmodem-olivia",RR_MODEM_CAP_RX|RR_MODEM_CAP_TX_AUDIO},
       {"ft8","rrmodem-ft8",RR_MODEM_CAP_RX},
@@ -40,8 +38,12 @@ static inline const rr_modem_descriptor_t *rr_modem_descriptor_at(size_t i) {
       {"rtty","rrmodem-rtty",RR_MODEM_CAP_RX|RR_MODEM_CAP_NATIVE_PCM},
       {"hell","rrmodem-hell",RR_MODEM_CAP_RX|RR_MODEM_CAP_NATIVE_PCM|
                                 RR_MODEM_CAP_RASTER}
-   };
-   return i<sizeof(descriptors)/sizeof(descriptors[0])?&descriptors[i]:NULL;
+};
+static inline size_t rr_modem_descriptor_count(void) {
+   return sizeof(rr_modem_descriptors)/sizeof(rr_modem_descriptors[0]);
+}
+static inline const rr_modem_descriptor_t *rr_modem_descriptor_at(size_t i) {
+   return i<rr_modem_descriptor_count()?&rr_modem_descriptors[i]:NULL;
 }
 static inline const rr_modem_descriptor_t *rr_modem_descriptor_find(
       const char *engine) {
