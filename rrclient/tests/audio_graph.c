@@ -362,6 +362,25 @@ int main(void) {
    assert(utility_view->links[1].dst_channels==RR_AG_CHANNEL_RIGHT);
    assert(utility_view->links[2].kind==RR_AG_NUMBER);
    assert(utility_view->links[2].control_pin==0);
+   /* Shared receiver provenance traversal must exclude numeric/PTT
+    * control edges when following PCM upstream. */
+   rr_ag_trace_visit_t hops[RR_AUDIO_GRAPH_MAX_NODES];
+   size_t count=rr_audio_graph_snapshot_walk(utility_view,"rx.mix",true,32,
+      (1u<<RR_AG_NORMAL)|(1u<<RR_AG_BYPASS),
+      hops,G_N_ELEMENTS(hops));
+   assert(count==4);
+   assert(!strcmp(utility_view->nodes[hops[0].node].id,"rx.mix"));
+   assert(!strcmp(utility_view->nodes[hops[1].node].id,"proc.utility.1"));
+   for(size_t i=0;i<count;i++)
+      assert(strcmp(utility_view->nodes[hops[i].node].id,"control.speech.1"));
+   count=rr_audio_graph_snapshot_walk(utility_view,"decoder.a",false,32,
+      (1u<<RR_AG_NORMAL)|(1u<<RR_AG_BYPASS),
+      hops,G_N_ELEMENTS(hops));
+   assert(count==3);
+   assert(!strcmp(utility_view->nodes[hops[2].node].id,"rx.mix"));
+   count=rr_audio_graph_snapshot_walk(utility_view,"missing",true,32,
+      (1u<<RR_AG_NORMAL),hops,G_N_ELEMENTS(hops));
+   assert(count==0);
    g_free(utility_view);
    rr_audio_graph_free(g);
    puts("audio graph bypass and direct modem TX routing passed");
