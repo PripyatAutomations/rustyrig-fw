@@ -469,8 +469,8 @@ static void decoded_watch_received(const rr_event_message_t *message,void *unuse
       dict *decoded=json2dict(item->line);
       if(decoded) {
          const char *type=dict_get(decoded,"type","");
-         if(!strcmp(type,"time.marker"))
-            event_emit("time.marker",NULL,item->line);
+         if(!strcmp(type,"time.marker") || !strcmp(type,"time.minute_marker"))
+            event_emit(type,NULL,item->line);
          dict_free(decoded);
       }
       return;
