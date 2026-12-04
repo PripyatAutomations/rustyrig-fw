@@ -2379,6 +2379,23 @@ static gpointer rr_gtk_frontend_thread(gpointer data) {
    return NULL;
 }
 
+/* Optional backend module config must never select the GTK frontend. */
+static const char *configured_client_frontend(void) {
+   static char frontend[128];
+   frontend[0]=0;
+   for(int i=0;;i++) {
+      const char *options=NULL;
+      const char *module=cfg_modules_get(i,&options);
+      if(!module)break;
+      if(g_str_has_prefix(module,"rrclient-") &&
+         g_strcmp0(options,"noload") &&
+         g_strcmp0(options,"disabled")) {
+         g_strlcpy(frontend,module,sizeof(frontend));
+         break;
+      }
+   }
+   return frontend[0]?frontend:NULL;
+}
 int main(int argc, char *argv[]) {
    char *display = getenv("DISPLAY");
    char *autoconnect_server = NULL; // -s: server profile to connect to on start
@@ -2620,7 +2637,7 @@ int main(int argc, char *argv[]) {
    rrclient_theme_apply();
 
    /* Choose the execution topology once, after loading configuration and before installing the core event domain, reactor and timer sources. */
-   const bool threaded_gtk = !force_tui && cfg_modules_get(0, NULL) != NULL;
+   const bool threaded_gtk = !force_tui && configured_client_frontend()!=NULL;
 
    if (threaded_gtk) {
       rr_core_context = g_main_context_new();
@@ -2707,12 +2724,14 @@ int main(int argc, char *argv[]) {
    // The [modules] config section decides what to load, e.g.:
    //    [modules]
    //    rrclient-gtk.so=
+   rr_autoload_optional_module("librustyaxe-pulse");
+   rr_autoload_optional_module("librustyaxe-alsa");
    rr_gtk_frontend_state_t gtk_frontend = {
       0
    };
    GThread *gtk_worker = NULL;
    const char *module_options = NULL;
-   const char *requested = force_tui ? NULL : cfg_modules_get(0, &module_options);
+   const char *requested = force_tui ? NULL : configured_client_frontend();
    const char *loaded_name = NULL;
 
    if (requested) {
