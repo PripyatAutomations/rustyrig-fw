@@ -9,6 +9,10 @@
 /* Aesthetic cable droop in logical canvas units, not part of DSP routing. */
 void rr_gtk_graph_set_wire_sag(double sag);
 double rr_gtk_graph_wire_sag(void);
+/* Optional Eurorack-inspired faceplates. Purely visual: same graph ports,
+ * hit testing, signal colors and permissions as the regular patchbay. */
+void rr_gtk_graph_set_rackbay_style(gboolean enabled);
+gboolean rr_gtk_graph_rackbay_style(void);
 typedef enum {
    RR_GTK_GRAPH_NORMAL,
    RR_GTK_GRAPH_BYPASS,
