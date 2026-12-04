@@ -47,6 +47,9 @@ typedef void (*rrserver_script_pcm_route_visit_fn)(const char *rig_uuid,void *us
 void rrserver_audio_routing_script_routes(const char *source,
                                           rrserver_script_pcm_route_visit_fn visit,
                                           void *user);
+void rrserver_audio_routing_script_status(const char *rig_uuid,
+                                          const char *source,
+                                          bool *network,bool *playback);
 /* Missing slice rows default to a complete RX chain. */
 bool rrserver_audio_routing_sdr_edge(const char *slice,unsigned edge);
 /* Returns the explicitly wired rig UUID, or false if unconnected. */
