@@ -254,12 +254,12 @@ def navtex(path):
         "Z": 0x63, "C": 0x1d, " ": 0x5c, "A": 0x47,
         "B": 0x72, "T": 0x74, "E": 0x56, "S": 0x4b,
         "N": 0x59, "V": 0x3c, "X": 0x3a, "M": 0x39,
-        "G": 0x35, "\\n": 0x6c
+        "G": 0x35, "\n": 0x6c
     }
     figures = {"0": 0x2d, "1": 0x2e}
     words = [0x5a]  # LTRS
     shift = False
-    for char in "ZCZC AB01\\nTEST NAVTEX MESSAGE\\nNNNN":
+    for char in "ZCZC AB01\nTEST NAVTEX MESSAGE\nNNNN":
         if char in figures:
             if not shift:
                 words.append(0x36)
