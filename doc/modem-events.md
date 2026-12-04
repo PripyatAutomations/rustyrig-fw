@@ -30,7 +30,7 @@ An event message includes:
 - `modem.cmd = "event"`
 - `modem.port`: worker export identity on this server
 - `modem.rig`: associated rig alias
-- `modem.engine`: `wefax`, `sstv`, `hell`, `ft8`, `psk`, `olivia`, `aprs`, `multimon`, `rtty`, `mfsk`, `navtex`, `contestia`, or `unknown`
+- `modem.engine`: `wefax`, `sstv`, `hell`, `ft8`, `psk`, `olivia`, `aprs`, `multimon`, `rtty`, `mfsk`, `navtex`, `contestia`, `domino`, or `unknown`
 - `modem.seq`: monotonic per-worker event sequence (uint32)
 - `modem.line`: one complete worker output record, without CR/LF
 
@@ -77,6 +77,16 @@ tracks modest clock and frequency drift; this is verified by synthetic
 audio and burst reacquisition tests at 16/44.1/48 kHz. It is **not**
 yet validated on live RF or on fldigi-captured external signals,
 and cannot acquire arbitrary message text without a preamble.
+
+MFSK32 and MFSK64 use the same `mfsk.decode` JSON field schema
+as MFSK16, but report `mode=MFSK32` or `mode=MFSK64`.
+These higher baud modes are validated on independently generated
+audio; their dedicated live AFC/timing recovery remains unfinished.
+
+DominoEX `domino.decode` records expose mode (`DOMINOEX5/11/16/22`),
+`center_hz`, `reverse`, `locked`, `sync_quality` and real
+decoded `text`. The native RX worker is GPL-3+-isolated due to
+the fldigi nibble Varicode reference table; TX/PTT is unavailable.
 
 NAVTEX `navtex.decode` records contain `mode=SITOR-B`,
 `station` (station ID), `subject` (message class), two-digit
