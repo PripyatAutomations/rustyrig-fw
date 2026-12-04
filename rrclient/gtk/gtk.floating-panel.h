@@ -18,6 +18,8 @@ void rr_floating_panel_show(RRFloatPanel *panel);
 void rr_floating_panel_present(RRFloatPanel *panel);
 /* Center the panel in the main overlay on its first show, ignoring saved positions. */
 void rr_floating_panel_set_initial_centered(RRFloatPanel *panel, gboolean centered);
+/* Recenter on the next show, even when old geometry was saved. */
+void rr_floating_panel_center_on_next_show(RRFloatPanel *panel);
 /* Preferred location for a new panel only; persisted user geometry wins. */
 void rr_floating_panel_set_initial_position(RRFloatPanel *panel, gint x, gint y);
 /* First-show bottom-right fallback; a saved user position always wins. */
