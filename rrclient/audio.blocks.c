@@ -43,8 +43,11 @@ unsigned rr_audio_utility_port_mask(char kind) {
    switch(kind) {
       case 'G': case 'S': case 'C':
          return RR_UTILITY_IN_A|RR_UTILITY_OUT_A|RR_UTILITY_CONTROL;
-      case 'L': case 'R': case 'M': case 'E':
+      case 'L': case 'R': case 'M':
          return RR_UTILITY_IN_A|RR_UTILITY_OUT_A;
+      case 'E':
+         return RR_UTILITY_IN_A|RR_UTILITY_IN_B|
+            RR_UTILITY_OUT_A|RR_UTILITY_OUT_B;
       case 'V':
          return RR_UTILITY_IN_A|RR_UTILITY_OUT_A|
             RR_UTILITY_THRESHOLD|RR_UTILITY_COS|RR_UTILITY_VALUE;
@@ -73,10 +76,10 @@ size_t rr_audio_utility_describe(unsigned slot,rr_audio_utility_port_t *out,
       unsigned bit;const char *name;rr_utility_signal_t signal;bool output;
       const char *unit;bool range;double low,high;
    } pins[]={
-      {RR_UTILITY_IN_A,"IN",RR_UTILITY_PCM,false,"PCM",false,0,0},
-      {RR_UTILITY_IN_B,"IN_B",RR_UTILITY_PCM,false,"PCM",false,0,0},
-      {RR_UTILITY_OUT_A,"OUT",RR_UTILITY_PCM,true,"PCM",false,0,0},
-      {RR_UTILITY_OUT_B,"OUT_B",RR_UTILITY_PCM,true,"PCM",false,0,0},
+      {RR_UTILITY_IN_A,"IN_L",RR_UTILITY_PCM,false,"PCM",false,0,0},
+      {RR_UTILITY_IN_B,"IN_R",RR_UTILITY_PCM,false,"PCM",false,0,0},
+      {RR_UTILITY_OUT_A,"OUT_L",RR_UTILITY_PCM,true,"PCM",false,0,0},
+      {RR_UTILITY_OUT_B,"OUT_R",RR_UTILITY_PCM,true,"PCM",false,0,0},
       {RR_UTILITY_CONTROL,"CONTROL",RR_UTILITY_NUMBER,false,"normalized",true,0,1},
       {RR_UTILITY_THRESHOLD,"THRESHOLD",RR_UTILITY_NUMBER,false,"normalized",true,0,1},
       {RR_UTILITY_COS,"COS",RR_UTILITY_BOOLEAN,true,"bool",true,0,1},
@@ -299,7 +302,7 @@ static void util_apply(const rr_audio_utility_request_t *r) {
          audio_local_rx_stop(id);
          return;
       }
-      if(r->kind=='D'||r->kind=='T') {
+      if(r->kind=='D'||r->kind=='T'||r->kind=='E') {
          char second[64];g_snprintf(second,sizeof(second),"%s.B",id);
          if(!audio_local_rx_start_format(second,&fmt) || !audio_utility_set_pcm_route(second,'M')) {
             audio_local_rx_stop(second);audio_local_rx_stop(id);return;
@@ -315,7 +318,7 @@ static void util_apply(const rr_audio_utility_request_t *r) {
             rr_audio_engine_free(u->mixer);
             g_mutex_clear(&u->mix_lock);
             audio_local_rx_stop(id);
-            if(r->kind=='T') { char second[64];g_snprintf(second,sizeof(second),"%s.B",id);audio_local_rx_stop(second); }
+            if(r->kind=='T'||r->kind=='E') { char second[64];g_snprintf(second,sizeof(second),"%s.B",id);audio_local_rx_stop(second); }
             memset(u,0,sizeof(*u));
             return;
          }
@@ -332,7 +335,7 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       util_mix_close(u);
       rr_logic_signal(id,false,false);
       audio_local_rx_stop(id);
-      if(u->info.kind=='D'||u->info.kind=='T') {
+      if(u->info.kind=='D'||u->info.kind=='T'||u->info.kind=='E') {
          char second[64];g_snprintf(second,sizeof(second),"%s.B",id);
          audio_local_rx_stop(second);
       }
@@ -404,7 +407,8 @@ static void util_apply(const rr_audio_utility_request_t *r) {
             util_save(slot,"mix.0","");
          }
       }
-      unsigned bit=(r->action=='J'||r->action=='Y') && u->info.kind=='T'?2u:1u;
+      unsigned bit=(r->action=='J'||r->action=='Y') &&
+         (u->info.kind=='T'||u->info.kind=='E')?2u:1u;
       bool add=r->action=='I'||r->action=='J';
       unsigned parent=0;
       if(add && sscanf(r->source,"proc.utility.%u",&parent)==1 &&
@@ -725,7 +729,7 @@ static unsigned util_feed_mixer(const char *source,const void *pcm,size_t frames
          if(!old.sample_rate_hz) {
             if(!rr_audio_engine_add_stream_format(u->mixer,source,format)) { break; }
             rr_audio_engine_route(u->mixer,source,
-               u->info.kind=='E'?'S':mask==3?'S':mask==2?'R':'L');
+               mask==3?'S':mask==2?'R':'L');
          }
          if(rr_audio_engine_push_pcm(u->mixer,source,pcm,frames)) { count++; }
          break;
@@ -803,7 +807,7 @@ static gboolean noise_tick(gpointer unused) {
          if(ready && !u->info.muted_pcm) {
             char id[64];util_id(s,id,sizeof(id));
             audio_local_rx_push_pcm(id,pcm[0],frames);
-            if(u->info.kind=='T') {
+            if(u->info.kind=='T'||u->info.kind=='E') {
                char second[64];g_snprintf(second,sizeof(second),"%s.B",id);
                audio_local_rx_push_pcm(second,pcm[1],frames);
             }
@@ -887,7 +891,8 @@ void rr_audio_utility_publish(rr_audio_graph_t *graph) {
             u->info.route=='L'?RR_AG_CHANNEL_LEFT:
             u->info.route=='R'?RR_AG_CHANNEL_RIGHT:RR_AG_CHANNEL_STEREO);
       }
-      if((u->info.kind=='D'||u->info.kind=='T') && u->info.route_b!='M') {
+      if((u->info.kind=='D'||u->info.kind=='T'||u->info.kind=='E') &&
+         u->info.route_b!='M') {
          rr_audio_graph_add_port_link(graph,id,
             u->info.rate_hz>16000?"hq.mix":"rx.mix",
             RR_AG_NORMAL,RR_AG_CHANNEL_RIGHT,
@@ -1026,7 +1031,8 @@ void rr_audio_utility_stop(void) {
          util_mix_close(&utilities[slot-1]);
          rr_logic_signal(id,false,false);
          audio_local_rx_stop(id);
-         if(utilities[slot-1].info.kind=='D'||utilities[slot-1].info.kind=='T') {
+         if(utilities[slot-1].info.kind=='D'||utilities[slot-1].info.kind=='T'||
+            utilities[slot-1].info.kind=='E') {
             char second[64];g_snprintf(second,sizeof(second),"%s.B",id);
             audio_local_rx_stop(second);
          }
