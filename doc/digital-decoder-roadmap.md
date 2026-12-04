@@ -10,6 +10,7 @@ See also [modem workers](../modems/README.md), [DSP worker contract](dsp-workers
 
 - Make remote public SDRs, cluster slices, local SDRs, physical rigs and recording.playback equally useful for **receive** exploration; neither a local rrserver nor a physical radio is required.
 - **Never support TX for proprietary modes**, including VARA or any other proprietary waveform/transport. Proprietary RX compatibility can only be evaluated later for legal, technical, and licensing feasibility. Do not add TX controls/PTT connections for such decoders.
+- **Enforced in client core:** modem TX selection is default-deny; currently only `psk` and `olivia` are approved engine names. Every new open TX implementation needs explicit code review and an allowlist change.
 - For open modes, TX remains an independently gated capability requiring genuine compatible hardware, explicit permissions, authorized rig/VFO/PTT connections, and RF testing. Never equate “upstream has an encoder” with “RustyRig TX ready”.
 - Decode third-party/potentially private messages with appropriate access controls: default local-only presentation for paging/private payloads; do not indiscriminately forward or log private message bodies to a cluster.
 - Prefer packaged system binaries with optional user-installed paths, while never allowing untrusted remote messages to supply executable paths.
