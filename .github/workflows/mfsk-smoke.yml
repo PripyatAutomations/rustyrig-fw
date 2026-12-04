@@ -5,12 +5,14 @@ on:
     paths:
       - 'modems/mfsk/**'
       - 'modems/tests/mfsk_worker.py'
+      - 'tools/generate-modem-testdata.py'
       - 'modems/Makefile'
       - '.github/workflows/mfsk-smoke.yml'
   pull_request:
     paths:
       - 'modems/mfsk/**'
       - 'modems/tests/mfsk_worker.py'
+      - 'tools/generate-modem-testdata.py'
       - 'modems/Makefile'
       - '.github/workflows/mfsk-smoke.yml'
 jobs:
