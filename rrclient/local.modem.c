@@ -929,15 +929,18 @@ static bool start_one(const rr_local_modem_request_t *req) {
       unsigned rate=audio_modem_capture_source_rate(req->source);
       if(!rate)rate=16000;
       g_snprintf(command,sizeof(command),"%s %s %u",exe,mode,rate);
-   } else if (!strcmp(engine,"navtex")) {
-      const char *mode=req->option[0]?req->option:"SITOR-B";
+   } else if (!strcmp(engine,"navtex") || !strcmp(engine,"amtor")) {
+      const bool amtor=!strcmp(engine,"amtor");
+      const char *mode=req->option[0]?req->option:
+         amtor?"AMTOR-B":"SITOR-B";
       unsigned mark=req->value?req->value:1615;
       unsigned rate=audio_modem_capture_source_rate(req->source);
       if(!rate)rate=16000;
-      if((strcmp(mode,"SITOR-B") && strcmp(mode,"SITOR-BR")) ||
+      if((amtor?(strcmp(mode,"AMTOR-B") && strcmp(mode,"AMTOR-BR")):
+                 (strcmp(mode,"SITOR-B") && strcmp(mode,"SITOR-BR"))) ||
          mark<300 || mark>5000 || mark+170>=rate/2-200) {
          g_strlcpy(last_status,
-            "NAVTEX: choose SITOR-B or SITOR-BR and 300..5000 Hz mark audio",
+            "NAVTEX/AMTOR-B FEC: choose normal/reverse and 300..5000 Hz mark",
             sizeof(last_status));
          return false;
       }
