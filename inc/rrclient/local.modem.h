@@ -88,6 +88,18 @@ void rr_local_modem_feed_rate(const char *source, const int16_t *pcm,
 bool rr_local_modem_source_wants(const char *source);
 void rr_local_modem_shutdown(void);
 void rr_local_modem_request(const rr_local_modem_request_t *request);
+/* Live registry, refreshed at startup and on core.rehash. Fields are copied
+ * across GTK/core threads; no borrowed mutable descriptor pointers.
+ * Unrecognized executable names are registered RX-only, never TX. */
+typedef struct {
+   char engine[16];
+   char executable[64];
+   unsigned capabilities;
+   bool available;
+} rr_local_modem_worker_t;
+size_t rr_local_modem_registry_count(void);
+bool rr_local_modem_registry_at(size_t index,rr_local_modem_worker_t *out);
+bool rr_local_modem_engine_cap(const char *engine,unsigned capability);
 /* True when an executable decoder worker is installed locally. */
 bool rr_local_modem_worker_available(const char *engine);
 /* Atomic signal: local modem owns the TX encoder, so mic PCM must be muted. */
