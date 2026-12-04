@@ -52,6 +52,9 @@ should be added to the registry as follow-up work. Existing
 |---|---|---|---|---|
 | P0 | Signaling | DTMF, EAS/SAME, ZVEI, CCIR/EEA/EIA, POCSAG, FLEX, GSC, CLIPFSK, FMSFSK, UFSK1200 | multimon-ng | Demodulated PCM / RX |
 | P0 | Packet | FX.25, IL2P, advanced AX.25 framing, KISS tools | extend existing Dire Wolf wrapper | PCM or native-rate HQ / RX first |
+| P1 | Legacy TOR / AMTOR | **AMTOR-B** (shared SITOR-B/CCIR476 RX, independent mode labeling), **AMTOR-A ARQ** (3-character block timing, selective repeat/ACK semantics, monitored RX only first) | `rrmodem-navtex` CCIR476 table and 100-baud/170-Hz FSK | 7-bit 4-of-7 and mode-specific framing; TX protocol only until explicit RF/PTT safety review |
+| P1 | Throb + ThrobX | THROB1/2/4, THROBX1/2/4; one/two simultaneous tones, 9-tone and extended variants; slower symbol timing and distinct character mapping | per-tone Goertzel/FFT blocks, sample-clock acquisition | RX-first with independent test waveforms, future TX shared symbol alphabet |
+| P1 | THOR | THOR5/8/11/16/22 first; IFK+ 18-tone differential mapping, **MFSK Varicode + convolutional FEC + interleaver**, separate from unprotected DominoEX | DominoEX IFK+ carrier, MFSK FEC/Varicode and interleaver | RX-first; independent fldigi interoperability before release as live-ready |
 | P1 | HF keyboard | CW (multimon available), PSK extensions, Olivia presets, Contestia extensions (initial RX implemented), MFSK extensions (MFSK16 RX baseline exists), DominoEX, THOR, MT63, Throb; **RTTY ITA2, FeldHell and MFSK16 text RX implemented separately** | fldigi DSP or independent worker APIs; check licensing | Narrow audio / open TX eventually |
 | P1 | Timed weak signal | FT4, WSPR, FST4/FST4W, JT65/JT9/JT4, Q65, MSK144 | WSJT-X / ft8_lib where possible | Timestamped audio / RX first |
 | P2 | Digital voice | FreeDV, M17, DMR, P25, D-STAR, YSF, NXDN, dPMR, TETRA | codec2/FreeDV, DSD-family | PCM or IQ/discriminator; RX first |
