@@ -75,6 +75,11 @@ typedef struct {
 size_t rr_local_modem_routes(rr_local_modem_route_t *routes, size_t capacity);
 void rr_local_modem_init(void);
 void rr_local_modem_feed(const char *source, const int16_t *pcm, size_t frames);
+/* Capture-clock-aware input: no implicit 16k-to-HQ upsampling. */
+void rr_local_modem_feed_rate(const char *source, const int16_t *pcm,
+                              size_t frames,unsigned rate_hz);
+/* Core-only: true when a live modem is wired to the named capture port. */
+bool rr_local_modem_source_wants(const char *source);
 void rr_local_modem_shutdown(void);
 void rr_local_modem_request(const rr_local_modem_request_t *request);
 /* True when an executable decoder worker is installed locally. */
