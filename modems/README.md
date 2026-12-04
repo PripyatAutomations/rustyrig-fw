@@ -239,6 +239,34 @@ yet passed an end-to-end local build or off-air RX test. Decodes are
 buffered until a complete image is received. No TX/PTT path is available.
 
 
+## AMTOR-B (SITOR Mode B) general FEC text receive
+
+AMTOR-B is closely related to the existing NAVTEX/SITOR-B Mode B
+100-baud, 170 Hz-shift, 7-bit CCIR 476 broadcast FEC channel.
+It can reuse the existing **rrmodem-navtex** executable without
+duplicating demodulation or time-diversity logic, but unlike a
+NAVTEX bulletin it must not require ZCZC headers or NNNN terminators.
+
+A distinct RX-only **amtor** engine launches the shared worker as
+AMTOR-B or AMTOR-BR (reverse), with default 1615 Hz audio mark,
+16/44.1/48 kHz FD4 input and bounded amtor.decode JSON carrying
+plain recovered text plus cumulative repaired-character count.
+The worker still requires recognized ALPHA/REP phasing; the ability
+to join halfway through a transmission and live RF accuracy need
+further tests. No CAT, FD5 waveform or PTT capability is exposed.
+
+Use **AMTOR-B / broadcast FEC RX** in Routing or Modem Manager
+or run /modem start amtor recording.playback AMTOR-B 1615.
+The optional testdata WAV **amtor-b-cq-test-599.wav** contains
+an original, header-free CCIR 476 broadcast FEC transmission.
+Its exact PCM is decoded by make -C modems test-navtex,
+which also checks reverse polarity and bad direct-symbol recovery.
+
+**AMTOR-A is not included here:** ARQ Mode A needs synchronized
+three-character transmission/acknowledgment blocks and selective
+retransmission; pretending its bursts are Mode B output would
+produce unreliable text and misleading duplex behavior.
+
 ## NAVTEX / SITOR-B maritime broadcast receiver
 
 `rrmodem-navtex` is a **native RX-only** CCIR 476 receiver for
