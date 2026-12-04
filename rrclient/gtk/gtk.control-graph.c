@@ -149,11 +149,41 @@ static gboolean pin_hit(double x,double y,gate_view_t **target,unsigned *pin) {
    }
    return found;
 }
+static gboolean solar_pin_name(const gate_view_t *b,unsigned pin,
+                                char id[RR_CONTROL_NAME_LEN]) {
+   if(!b || !b->timer || b->timer_mode<4 || pin>2)return FALSE;
+   if(pin==0)g_strlcpy(id,b->id,RR_CONTROL_NAME_LEN);
+   else g_snprintf(id,RR_CONTROL_NAME_LEN,"%s.%s",b->id,
+                   pin==1?"dusk":"dawn");
+   return TRUE;
+}
+static gboolean solar_pin_lookup(const char *id,const gate_view_t **out,
+                                  unsigned *pin) {
+   if(!id)return FALSE;
+   for(unsigned i=0;i<rr_logic_block_count;i++) {
+      const gate_view_t *b=&rr_logic_blocks[i];
+      if(!b->timer || b->timer_mode<4)continue;
+      char candidate[RR_CONTROL_NAME_LEN];
+      for(unsigned j=0;j<3;j++)
+         if(solar_pin_name(b,j,candidate) && !strcmp(candidate,id)) {
+            *out=b;*pin=j;return TRUE;
+         }
+   }
+   return FALSE;
+}
+static double solar_pin_y(const gate_view_t *b,unsigned pin) {
+   return b->y+(pin==0?56.:pin==1?28.:84.);
+}
 static gboolean output_hit(double x,double y,char out[RR_CONTROL_NAME_LEN]) {
    for (unsigned i=0;i<rr_logic_block_count;i++) {
       gate_view_t *b=&rr_logic_blocks[i];
       if(!logic_on_page(b->id))continue;
-      if (!b->sign && hypot(x-output_x(b),y-b->y-56.)<connection_snap_radius) {
+      if(b->timer && b->timer_mode>=4) {
+         for(unsigned pin=0;pin<3;pin++)
+            if(hypot(x-output_x(b),y-solar_pin_y(b,pin))<connection_snap_radius) {
+               solar_pin_name(b,pin,out);return TRUE;
+            }
+      } else if (!b->sign && hypot(x-output_x(b),y-b->y-56.)<connection_snap_radius) {
          g_strlcpy(out,b->id,RR_CONTROL_NAME_LEN);
          return TRUE;
       }
@@ -206,8 +236,16 @@ void rr_logic_canvas_init(rr_logic_source_position_cb position,
    rr_logic_timer_set_notify(logic_timer_redraw,NULL);
 }
 gboolean rr_logic_canvas_output_position(const char *name,double *x,double *y) {
+   if(!name || !x || !y)return FALSE;
+   const gate_view_t *solar=NULL;
+   unsigned pin=0;
+   if(solar_pin_lookup(name,&solar,&pin)) {
+      if(!logic_on_page(solar->id))return FALSE;
+      *x=output_x(solar);*y=solar_pin_y(solar,pin);
+      return TRUE;
+   }
    gate_view_t *b=rr_logic_find(name);
-   if (!b || b->sign || !logic_on_page(name) || !x || !y) { return FALSE; }
+   if (!b || b->sign || !logic_on_page(name)) { return FALSE; }
    *x=output_x(b);*y=b->y+56.;
    return TRUE;
 }
@@ -380,15 +418,22 @@ skip_preview:;
       }
       ports[b->inputs]=(rr_gtk_graph_port_t){"OUT",RR_GTK_GRAPH_SIGNAL_BOOLEAN,TRUE,
                                       output_x(b)-b->x,56.,FALSE};
+      if(b->timer && b->timer_mode>=4) {
+         ports[b->inputs+1]=(rr_gtk_graph_port_t){"DUSK",RR_GTK_GRAPH_SIGNAL_BOOLEAN,TRUE,
+                                        output_x(b)-b->x,28.,FALSE};
+         ports[b->inputs+2]=(rr_gtk_graph_port_t){"DAWN",RR_GTK_GRAPH_SIGNAL_BOOLEAN,TRUE,
+                                        output_x(b)-b->x,84.,FALSE};
+      }
       rr_gtk_graph_node_t view={.x=b->x,.y=b->y,
          .title=b->sign?b->label:b->timer ?
             (b->timer_mode==0?"Timer: Duration":
              b->timer_mode==1?"Timer: Delay":
              b->timer_mode==2?"Timer: Repeat":b->timer_mode==3?
-             "Timer: Daily":b->timer_mode==4?"Timer: Dawn":"Timer: Dusk") :
+             "Timer: Daily":"Solar Timer") :
             b->constant ? (b->level?"TRUE":"FALSE") : rr_gate_kind_name(b->kind),
          .shape=(b->constant || b->sign) ? RR_GTK_GRAPH_SHAPE_UTILITY : shape_for(b->kind),
-         .ports=ports,.port_count=b->note?0:b->inputs+(b->sign?0:1),
+         .ports=ports,.port_count=b->note?0:b->inputs+(b->sign?0:
+            (b->timer && b->timer_mode>=4?3:1)),
          .io=RR_GTK_GRAPH_IO_BOTH,.selected=selected_cb && selected_cb(b->id,selected_user)};
       rr_gtk_graph_draw(cr,&view,1,NULL,0);
       cairo_set_source_rgb(cr,.96,.20,.20);
@@ -437,9 +482,23 @@ skip_preview:;
          pango_font_description_free(font);g_object_unref(layout);cairo_restore(cr);
          continue;
       }
-      cairo_move_to(cr,output_x(b)-41.,b->y+43.);
-      cairo_show_text(cr,"OUT");
-      logic_status_light(cr,output_x(b)-13.,b->y+56.,valid,high);
+      if(b->timer && b->timer_mode>=4) {
+         const char *names[]={"OUT","DUSK","DAWN"};
+         for(unsigned pin=0;pin<3;pin++) {
+            char id[RR_CONTROL_NAME_LEN];
+            solar_pin_name(b,pin,id);
+            bool v=false,h=false;
+            rr_logic_output(id,&v,&h);
+            double y=solar_pin_y(b,pin);
+            cairo_move_to(cr,output_x(b)-53.,y-11.);
+            cairo_show_text(cr,names[pin]);
+            logic_status_light(cr,output_x(b)-13.,y,v,h);
+         }
+      } else {
+         cairo_move_to(cr,output_x(b)-41.,b->y+43.);
+         cairo_show_text(cr,"OUT");
+         logic_status_light(cr,output_x(b)-13.,b->y+56.,valid,high);
+      }
    }
    cairo_restore(cr);
 }
@@ -480,7 +539,13 @@ gboolean rr_logic_canvas_pin_at(double x,double y) {
    for (unsigned i=0;i<rr_logic_block_count;i++) {
       const gate_view_t *b=&rr_logic_blocks[i];
       if(!logic_on_page(b->id))continue;
-      if (!b->sign && hypot(x-output_x(b),y-b->y-56.)<connection_snap_radius) { return TRUE; }
+      if(b->timer && b->timer_mode>=4) {
+         for(unsigned j=0;j<3;j++)
+            if(hypot(x-output_x(b),y-solar_pin_y(b,j))<connection_snap_radius)
+               return TRUE;
+      } else if (!b->sign && hypot(x-output_x(b),y-b->y-56.)<connection_snap_radius) {
+         return TRUE;
+      }
       for (unsigned pin=0;pin<(b->note?0:b->inputs);pin++) {
          if (hypot(x-input_x(b,pin),y-pin_y(b,pin))<connection_snap_radius) { return TRUE; }
       }
