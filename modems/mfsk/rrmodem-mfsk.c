@@ -92,7 +92,10 @@ static bool setup(mfsk_t *m,int argc,char **argv) {
    if(argc==4 && (!number(argv[3],&m->sample_rate) ||
       (m->sample_rate!=16000 && m->sample_rate!=44100 &&
        m->sample_rate!=48000)))return false;
-   if(m->center<300 || m->center+300>=m->sample_rate/2)return false;
+   /* All sixteen bins must fit the actual rate and within Nyquist. */
+   double halfspan=7.5*m->mode_baud*0.9765625;
+   if(m->center-halfspan<180. ||
+      m->center+halfspan+180.>=m->sample_rate/2)return false;
    m->step_samples=m->sample_rate/(m->mode_baud*0.9765625);
    m->boundary=m->step_samples;
    m->preamble_target=(unsigned)ceil(m->step_samples*6.);
