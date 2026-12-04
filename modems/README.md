@@ -307,6 +307,57 @@ source into GPL-2-only RustyRig components. Only the existing Olivia
 worker retains its previous, independently gated experimental TX
 capability; Contestia remains RX-only.
 
+## MFSK32 / MFSK64 extended text reception
+
+The native rrmodem-mfsk process now recognizes **MFSK16, MFSK32 and
+MFSK64**, with an optional R suffix for reversed tone order. All use
+16 Gray-coded tones and the K7 rate-1/2 convolutional FEC,
+depth-10 deinterleaver and MFSK Varicode. The tone spacings/baud
+rates are 15.625, 31.25 and 62.5 Hz, respectively. Input is real
+16/44.1/48 kHz mono S16LE PCM on FD4, and output is mfsk.decode JSON
+with the selected mode.
+
+**Important:** MFSK16 preamble acquisition, continuous AFC and early/late
+clock recovery have synthetic stress-test coverage. MFSK32/64
+currently hold their preamble-acquired center and clock; the MFSK16
+AFC/clock-loop gains are deliberately *not* applied at the faster
+rates until separately verified. The current decoder requires a
+700–5000 Hz center and adequate room for all 16 tone bins.
+
+Routing and Modem Manager offer MFSK32/64 normal and reverse RX.
+The optional rustyrig-testdata package installs
+mfsk32-cq-test-599.wav and mfsk64-cq-test-599.wav for
+Recording Playback. Both are tested with independent real 16-tone
+FEC/Varicode synthetic audio at three sample clocks. TX is disabled.
+
+## DominoEX keyboard receive decoder
+
+The separate **rrmodem-domino** RX-only worker decodes 18-tone IFK+
+frequency-step modulation and DominoEX nibble Varicode characters.
+Select DOMINOEX5, DOMINOEX11, DOMINOEX16 or DOMINOEX22, with an optional
+R suffix for reverse polarity. Real 16/44.1/48 kHz mono S16LE FD4
+audio produces bounded domino.decode JSON text, mode, center, reverse,
+lock and signal-quality fields.
+
+The DominoEX varicode table comes from fldigi (GPL-3.0-or-later) with
+attribution, isolated in this **GPL-3+ standalone executable**; do
+not link or copy it into RustyRig GPL-2-only libraries. The table
+and IFK+ tone-step definitions can be reused for a future encoder,
+but the worker has no FD5 waveform or CAT/PTT control.
+
+The independent modem tests recover actual text for EX5/11/16/22
+and reverse mode; the optional test-data package installs the original
+dominoex16-cq-test.wav recording. Test with:
+
+    make -C modems test-domino
+    /modem start domino recording.playback DOMINOEX16 1500
+
+**Limits:** live HF reliability, frequency acquisition/AFC, clock
+tracking, fading and independent fldigi off-air cross-decoding are
+unverified. THOR is not simply another DominoEX mode: its IFK+
+symbols carry FEC-protected MFSK Varicode and require a separate
+interleaver/Viterbi decoder and secondary channel parser.
+
 ## MFSK16 text receive decoder (initial interoperable path)
 
 `rrmodem-mfsk` is a standalone C, **RX-only** MFSK16 worker. Its FD4
