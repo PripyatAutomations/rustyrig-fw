@@ -24,6 +24,14 @@ int main(void) {
    assert(rr_modem_hq_rate_from_command("rrmodem-rtty 45 NaN 48000")==0);
    assert(rr_modem_hq_rate_from_command("rrmodem-rtty 45 2125 48000 extra")==0);
    assert(rr_modem_hq_rate_from_command("badrrmodem-rtty 45 2125 48000")==0);
+   assert(rr_modem_hq_rate_from_command(
+      "/usr/libexec/rustyrig/modems/rrmodem-hell 980 44100")==44100);
+   assert(rr_modem_hq_rate_from_command("rrmodem-hell 1200 48000")==48000);
+   assert(rr_modem_hq_rate_from_command("rrmodem-hell 980 16000")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-hell 980")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-hell NaN 48000")==0);
+   assert(rr_modem_hq_rate_from_command("rrmodem-hell 980 48000 extra")==0);
+   assert(rr_modem_hq_rate_from_command("badrrmodem-hell 980 48000")==0);
    assert(rr_modem_hq_rate_from_command(NULL)==0);
    return 0;
 }
