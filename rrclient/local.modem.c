@@ -1336,7 +1336,16 @@ static void request_received(const rr_event_message_t *message, void *unused) {
    if (!message || !message->payload || message->length != sizeof(rr_local_modem_request_t)) {
       return;
    }
-   const rr_local_modem_request_t *req = message->payload;
+   rr_local_modem_request_t translated;
+   memcpy(&translated,message->payload,sizeof(translated));
+   /* Old client.db modem RX routes: preserve user wiring on rename. */
+   if(memchr(translated.source,0,sizeof(translated.source))) {
+      if(!strcmp(translated.source,"src.client.dsp0"))
+         g_strlcpy(translated.source,"local.src.dsp0",sizeof(translated.source));
+      else if(!strcmp(translated.source,"src.client.dsp0.hq"))
+         g_strlcpy(translated.source,"local.src.dsp0.hq",sizeof(translated.source));
+   }
+   const rr_local_modem_request_t *req=&translated;
 
    if (req->action == RR_LOCAL_MODEM_SET_TIME_OFFSET) {
       if(req->time_offset_ms < -30000 || req->time_offset_ms > 30000) {
