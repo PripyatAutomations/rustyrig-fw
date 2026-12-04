@@ -18,6 +18,7 @@ struct rr_floating_panel {
    GtkWidget *min_width_widget;
    GtkWidget *script_zoom_scale, *script_opacity_scale;
    gboolean fit_content, content_sized, floating_only, never_scroll;
+   unsigned property_mask, property_values;
    gint zoom;
    void (*zoom_callback)(double, gpointer);
    gpointer zoom_data;
@@ -1611,7 +1612,8 @@ static void panel_state_save(RRFloatPanel *p) {
       .width = p->saved_width, .height = p->saved_height,
       .zoom = p->zoom, .opacity = p->opacity, .rolled = p->rolled,
       .minimized = p->minimized, .pinned = p->pinned,
-      .hidden = p->explicitly_hidden
+      .hidden = p->explicitly_hidden,
+      .flag_mask=p->property_mask,.flag_values=p->property_values
    };
 
    if (p->last_saved_valid &&
@@ -1619,7 +1621,9 @@ static void panel_state_save(RRFloatPanel *p) {
       p->last_saved.width == state.width && p->last_saved.height == state.height &&
       p->last_saved.zoom == state.zoom && p->last_saved.opacity == state.opacity && p->last_saved.rolled == state.rolled &&
       p->last_saved.minimized == state.minimized && p->last_saved.pinned == state.pinned &&
-      p->last_saved.hidden == state.hidden) {
+      p->last_saved.hidden == state.hidden &&
+      p->last_saved.flag_mask == state.flag_mask &&
+      p->last_saved.flag_values == state.flag_values) {
       return;
    }
 
@@ -3317,6 +3321,8 @@ RRFloatPanel *rr_floating_panel_new(GtkOverlay *overlay, GtkNotebook *tabs, cons
       p->saved_hidden = stored.hidden;
       p->explicitly_hidden = stored.hidden;
       p->pinned = stored.pinned;
+      p->property_mask=stored.flag_mask & RR_WINDOW_FLAG_ALL;
+      p->property_values=stored.flag_values & RR_WINDOW_FLAG_ALL;
       panel_position_save(p, stored.x, stored.y);
       p->float_x = stored.x;
       p->float_y = stored.y;
@@ -3842,10 +3848,44 @@ void rr_floating_panel_set_initial_centered(RRFloatPanel *p, gboolean centered) 
    p->initial_center_pending = p->initial_centered;
 }
 
-void rr_floating_panel_show(RRFloatPanel *p) {
-   if (!p || p->minimized) {
-      return;
+/* Apply operator property overrides only after callers have configured
+ * their normal capability defaults. A clear mask bit inherits those defaults.
+ * Modal state remains owned by dialog control flow, never by this editor. */
+static void panel_property_overrides(RRFloatPanel *p) {
+   if(!p || !p->property_mask || p->modal)return;
+   unsigned mask=p->property_mask,values=p->property_values;
+   if(mask&RR_WINDOW_FLAG_FLOATING) {
+      if(values&RR_WINDOW_FLAG_FLOATING)
+         rr_floating_panel_set_floating_only(p);
+      else
+         p->floating_only=FALSE;
    }
+   if(mask&RR_WINDOW_FLAG_SHRINKWRAP) {
+      gboolean want=(values&RR_WINDOW_FLAG_SHRINKWRAP)!=0;
+      if(want && !p->content_sized)
+         rr_floating_panel_set_content_sized(p);
+      else if(!want && p->content_sized) {
+         gint w=MAX(240,p->saved_width),h=MAX(180,p->saved_height);
+         rr_floating_panel_set_dimensions(p,w,h);
+      }
+   }
+   if(mask&RR_WINDOW_FLAG_RESIZABLE)
+      rr_floating_panel_set_resizable(p,(values&RR_WINDOW_FLAG_RESIZABLE)!=0);
+   if(mask&RR_WINDOW_FLAG_CLOSABLE)
+      rr_floating_panel_set_closable(p,(values&RR_WINDOW_FLAG_CLOSABLE)!=0);
+   if(mask&RR_WINDOW_FLAG_MINIMIZABLE)
+      rr_floating_panel_set_minimizable(p,(values&RR_WINDOW_FLAG_MINIMIZABLE)!=0);
+   if(mask&RR_WINDOW_FLAG_SCROLLBARS && p->content_scroller && !p->content_sized) {
+      p->never_scroll=!(values&RR_WINDOW_FLAG_SCROLLBARS);
+      gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(p->content_scroller),
+         p->never_scroll?GTK_POLICY_NEVER:GTK_POLICY_AUTOMATIC,
+         p->never_scroll?GTK_POLICY_NEVER:GTK_POLICY_AUTOMATIC);
+   }
+}
+void rr_floating_panel_show(RRFloatPanel *p) {
+   if (!p) return;
+   panel_property_overrides(p);
+   if (p->minimized) return;
    /* Honor an explicitly hidden saved panel on its first automatic show.
     * Subsequent user-facing show/present requests reopen it normally. */
    if(p->saved_hidden) {
