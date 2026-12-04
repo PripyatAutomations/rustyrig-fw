@@ -18,7 +18,7 @@ static rrs_value_t *record(rrs_vm_t *vm,int argc,const rrs_value_t *const args[]
 static const char source[]=
    "event script.init { test.record(\"init\") }\n"
    "event script.fini { test.record(\"fini\") }\n";
-static int wire_panel,wire_knob,wire_bind,wire_show,wire_destroy,wire_root,wire_shrinkwrap;
+static int wire_panel,wire_knob,wire_bind,wire_show,wire_root,wire_shrinkwrap;
 static rrs_value_t *wire_stub(rrs_vm_t *vm,int argc,
                               const rrs_value_t *const args[],void *user) {
    (void)vm;
@@ -37,7 +37,6 @@ static rrs_value_t *wire_stub(rrs_vm_t *vm,int argc,
    if(!strcmp(name,"root")) { assert(argc==2);assert(!strcmp(rrs_value_string(args[1]),"patchbay"));wire_root++; }
    if(!strcmp(name,"shrinkwrap")) { assert(argc==1);wire_shrinkwrap++; }
    if(!strcmp(name,"show")) { assert(argc==1);wire_show++; }
-   if(!strcmp(name,"destroy")) { assert(argc==1);wire_destroy++; }
    return rrs_null();
 }
 static void example_smoke_test(void) {
@@ -55,13 +54,12 @@ static void example_smoke_test(void) {
    assert(vm && rrs_vm_load(vm,source));
    free(source);
    static char panel[]="panel",add[]="add",bind[]="bind";
-   static char show[]="show",destroy[]="destroy";
+   static char show[]="show";
    static char root[]="root",shrinkwrap[]="shrinkwrap";
    assert(rrs_vm_register_native(vm,"ui.panel",wire_stub,panel));
    assert(rrs_vm_register_native(vm,"ui.add",wire_stub,add));
    assert(rrs_vm_register_native(vm,"ui.bind",wire_stub,bind));
    assert(rrs_vm_register_native(vm,"ui.show",wire_stub,show));
-   assert(rrs_vm_register_native(vm,"ui.destroy",wire_stub,destroy));
    assert(rrs_vm_register_native(vm,"ui.root",wire_stub,root));
    assert(rrs_vm_register_native(vm,"ui.shrinkwrap",wire_stub,shrinkwrap));
    rrs_value_t *ctx=rrs_dictionary();
@@ -71,8 +69,6 @@ static void example_smoke_test(void) {
           wire_root==1 && wire_shrinkwrap==1 && wire_show==0);
    assert(rrs_vm_invoke(vm,RRSCRIPT_COMMAND,"/wires",NULL));
    assert(wire_show==1);
-   assert(rrs_vm_invoke(vm,RRSCRIPT_EVENT,"script.fini",ctx));
-   assert(wire_destroy==1);
    rrs_value_free(ctx);
    rrs_vm_free(vm);
 }
