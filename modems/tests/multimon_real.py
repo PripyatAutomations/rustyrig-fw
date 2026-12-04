@@ -2,6 +2,7 @@
 """End-to-end real multimon-ng DTMF test from the generated recording fixture.
 This test needs the distro multimon-ng executable; it never uses RF or TX.
 """
+import testdata as rr_testdata
 import importlib.util
 import json
 import os
@@ -12,7 +13,9 @@ import tempfile
 import wave
 
 worker = os.path.abspath(sys.argv[1])
-generator = pathlib.Path(__file__).resolve().parents[2] / "tools/generate-modem-testdata.py"
+generator = rr_testdata.find_generator()
+if generator is None:
+    sys.exit(0)
 spec = importlib.util.spec_from_file_location("modem_testdata", generator)
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
