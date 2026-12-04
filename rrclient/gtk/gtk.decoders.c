@@ -409,6 +409,33 @@ static gchar *decode_format_line(const rr_local_modem_decode_t *d, char **plain)
       g_free(hz_text);
       g_free(dt_text);
       g_free(sync_text);
+   } else if (!g_ascii_strcasecmp(d->engine,"mfsk") &&
+              type && !strcmp(type,"mfsk.decode")) {
+      gchar *message=decode_field(raw,"text");
+      gchar *afc_text=decode_field(raw,"afc_hz");
+      gchar *clock_text=decode_field(raw,"timing_adjust_samples");
+      gchar *locked_text=decode_field(raw,"locked");
+      char afc[32]="--",clock_delta[32]="--";
+      if(afc_text) {
+         char *tail=NULL;
+         double value=g_ascii_strtod(afc_text,&tail);
+         if(tail && tail!=afc_text && !*tail && isfinite(value))
+            g_snprintf(afc,sizeof(afc),"%+.1f Hz",value);
+      }
+      if(clock_text) {
+         char *tail=NULL;
+         double value=g_ascii_strtod(clock_text,&tail);
+         if(tail && tail!=clock_text && !*tail && isfinite(value))
+            g_snprintf(clock_delta,sizeof(clock_delta),"%+.1f smp",value);
+      }
+      GDateTime *utc=g_date_time_new_now_utc();
+      gchar *now=g_date_time_format(utc,"%H:%M:%S");
+      gboolean locked=locked_text && !g_ascii_strcasecmp(locked_text,"true");
+      prefix=g_strdup_printf("%s  AFC %s  Clock %s%s  ",now,afc,
+         clock_delta,locked?"":" (acquiring)");
+      *plain=message?message:g_strdup("");
+      g_free(now);g_date_time_unref(utc);
+      g_free(afc_text);g_free(clock_text);g_free(locked_text);
    } else {
       gchar *message = decode_field(raw, "text");
       *plain = message ? message : g_strdup(raw);
