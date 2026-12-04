@@ -383,7 +383,7 @@ static void publish_decode_event(const rr_local_modem_decode_t *d) {
       if(multimon)actual_mode=dict_get(multimon,"mode",actual_mode);
    }
    dict_add(fields,"mode",actual_mode);
-   dict_free(multimon);
+   if(multimon)dict_free(multimon);
    dict_add(fields,"source",d->source);
    dict_add(fields,"origin","modem");
    dict_add_bool(fields,"cq",rr_modem_callsign_in_text(plain,"CQ"));
