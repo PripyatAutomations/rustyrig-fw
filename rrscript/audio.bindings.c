@@ -136,7 +136,14 @@ static gboolean audio_tick(gpointer user) {
        * to the core PCM queue. Physical mixer drain remains asynchronous. */
       for(guint j=0;j<ncompleted;j++)finish(port,completed[j],false);
    }
-   return G_SOURCE_CONTINUE;
+   /* A completed/aborted sound must not leave a 50 Hz wakeup running
+    * forever. Restart the source only on the next enqueue. */
+   for(guint i=0;i<ctx->ports->len;i++) {
+      const port_t *port=g_ptr_array_index(ctx->ports,i);
+      if(port->voices->len)return G_SOURCE_CONTINUE;
+   }
+   ctx->tick=0;
+   return G_SOURCE_REMOVE;
 }
 rrscript_audio_t *rrscript_audio_new(void) {
    rrscript_audio_t *ctx=g_new0(rrscript_audio_t,1);
