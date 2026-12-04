@@ -238,6 +238,61 @@ optional PPM archive. This integration is experimental and has **not**
 yet passed an end-to-end local build or off-air RX test. Decodes are
 buffered until a complete image is received. No TX/PTT path is available.
 
+
+## multimon-ng receive-only signaling adapter
+
+`rrmodem-multimon` is an isolated C worker using the **system** `multimon-ng`
+executable. It accepts RustyRig's 16 kHz S16LE mono RX audio on FD4,
+converts it with a band-limited interpolator to multimon-ng's 22,050 Hz
+raw-input format, and sends bounded `multimon.decode` JSON lines on FD1.
+It does not open a sound card, radio serial port, PTT lease or TX PCM FD.
+
+Build and run the integration smoke test without hardware or the external
+decoder package:
+
+```sh
+make -C modems rrmodem-multimon test-multimon
+```
+
+For actual reception, install `multimon-ng` with your system package
+manager. In **Routing → Add → Digital / Modem**, select
+`multimon-ng / DTMF`, `multimon-ng / POCSAG`, `multimon-ng / FLEX`,
+etc., or use `multimon` as the generic worker and specify a mode in
+the existing **Mode** field. Connect the block's receive input to an
+SDR, rig, or `recording.playback` PCM source. The **Terminal** displays
+results; successful records also produce `modem.decode` events.
+
+Current modes accepted by the adapter include `DTMF`, `EAS`,
+`POCSAG512`, `POCSAG1200`, `POCSAG2400`, `FLEX`, `FLEX_NEXT`,
+`GSC`, `UFSK1200`, `CLIPFSK`, `FMSFSK`, `AFSK1200`,
+`AFSK2400`, `AFSK2400_2`, `AFSK2400_3`, `HAPN4800`,
+`ZVEI1/2/3`, `DZVEI`, `PZVEI`, `EEA`, `EIA`, `CCIR`, and
+`MORSE_CW`. `POCSAG` starts all three POCSAG baud rates in one
+process; `TONES` combines DTMF/ZVEI1/EEA/CCIR. The installed
+multimon-ng version must actually support the selected demodulator.
+`FSK9600` is deliberately **not** exposed: the standard modem input is
+16 kHz and cannot represent a native high-rate 9600-baud signal.
+
+Server-side, a configured `ttyMODEM` worker may use the same executable:
+
+```ini
+[serial]
+;ttyMODEM6=modem:/usr/libexec/rustyrig/modems/rrmodem-multimon DTMF
+;[serial:ttyMODEM6]
+;rig=rig0
+```
+
+Remote subscription continues to require server serial-export privileges.
+Avoid collecting or redistributing private paging payloads; the
+standalone client decode path is preferable for private monitoring.
+Multimon signaling text is not interpreted as callsign spots on the map
+and the code **never** exposes TX or PTT for this worker.
+
+A clean DTMF `123#` fixture is generated into `rustyrig-testdata` by
+`tools/generate-modem-testdata.py` and accessible from the Recordings
+window's **Test WAVs** folder. This confirms playback integration, not RF
+performance. See [digital decoder roadmap](../doc/digital-decoder-roadmap.md).
+
 ## Packaging
 
 Debian packaging includes SSTV alongside the other modem workers by default
