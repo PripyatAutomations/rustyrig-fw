@@ -3,6 +3,9 @@
  * unloading a script stops its timers and cannot leave a TX/PTT hold behind.
  */
 #include <rrscript/sequence.h>
+#include <rrscript/audio.h>
+#include <librustyaxe/event-bus.h>
+#include <math.h>
 #include <librustyaxe/control.sequence.h>
 #include <glib.h>
 #include <stdint.h>
@@ -13,8 +16,11 @@ typedef struct {
    char id[64];
    rr_seq_logic_t logic;
    rr_seq_state_t state;
-   bool source, event, valid, level;
+   bool source, event, playback, valid, level;
    bool fire, cancel, kick;
+   char melody[256],output[24];
+   unsigned playback_id;
+   float gain;
 } seq_node_t;
 typedef struct {
    seq_node_t *src,*dst;
@@ -25,6 +31,7 @@ struct rrscript_sequence {
    rrs_vm_t *vm;
    GPtrArray *nodes,*edges;
    guint timer;
+   rr_event_token_t completed,stopped;
 };
 static GHashTable *by_vm;
 enum { OUT_LEVEL=1,OUT_RISE,OUT_FALL,OUT_DONE,OUT_EXPIRED,OUT_EVENT };
@@ -122,20 +129,69 @@ static gboolean sequence_tick(gpointer data) {
          if(e->in==IN_CANCEL)cancel=true;
          if(e->in==IN_KICK)kick=true;
       }
+      if(n->playback) {
+         if(cancel && n->playback_id) {
+            unsigned id=n->playback_id;
+            n->playback_id=0;n->state.level=false;
+            rrscript_audio_stop_vm(g->vm,id);
+         }
+         if(fire && !n->playback_id) {
+            n->state.valid=true;
+            n->playback_id=rrscript_audio_play_vm(g->vm,
+               n->melody,n->output,n->gain);
+            if(n->playback_id) {
+               n->state.level=true;
+               n->state.rising++;
+            } else {
+               n->state.level=false;
+               n->state.expired++; /* ERROR: malformed or missing playback. */
+            }
+         }
+         continue;
+      }
       rr_seq_logic_step(&n->logic,now,valid,level,fire,cancel,kick);
       n->state=rr_seq_logic_state(&n->logic);
    }
    return G_SOURCE_CONTINUE;
 }
+/* Sound events include the qualified port name because operation IDs are
+ * local to each VM, and two scripts can both have operation #1. */
+static void playback_completed(const rr_event_message_t *message,void *user) {
+   rrscript_sequence_t *g=user;
+   if(!g || !message || !message->payload ||
+      message->length!=sizeof(rrscript_audio_finished_message_t))return;
+   const rrscript_audio_finished_message_t *event=message->payload;
+   for(guint i=0;i<g->nodes->len;i++) {
+      seq_node_t *n=g_ptr_array_index(g->nodes,i);
+      if(!n->playback || !n->playback_id ||
+         n->playback_id!=event->id ||
+         !rrscript_audio_port_matches_vm(g->vm,n->output,event->port))
+         continue;
+      n->playback_id=0;
+      if(n->state.level)n->state.falling++;
+      n->state.level=false;
+      if(event->stopped)n->state.expired++;
+      else n->state.done++;
+   }
+}
 rrscript_sequence_t *rrscript_sequence_new(void) {
    rrscript_sequence_t *g=g_new0(rrscript_sequence_t,1);
    g->nodes=g_ptr_array_new_with_free_func(g_free);
    g->edges=g_ptr_array_new_with_free_func(g_free);
+   g->completed=event_on_message_token("sound.finished",
+      playback_completed,g,NULL,NULL);
+   g->stopped=event_on_message_token("sound.stopped",
+      playback_completed,g,NULL,NULL);
+   if(!g->completed || !g->stopped) {
+      rrscript_sequence_free(g);return NULL;
+   }
    return g;
 }
 void rrscript_sequence_free(rrscript_sequence_t *g) {
    if(!g)return;
    if(g->timer)g_source_remove(g->timer);
+   if(g->completed)event_off_token(g->completed);
+   if(g->stopped)event_off_token(g->stopped);
    if(by_vm && g->vm) {
       g_hash_table_remove(by_vm,g->vm);
       if(g_hash_table_size(by_vm)==0)g_clear_pointer(&by_vm,g_hash_table_destroy);
@@ -170,10 +226,14 @@ static rrs_value_t *native(rrs_vm_t *vm,int argc,
       else if(!g_ascii_strcasecmp(kind,"WATCHDOG")){c.kind=RR_SEQ_WATCHDOG;c.timeout_ms=3000;}
       else if(!g_ascii_strcasecmp(kind,"LATCH"))c.kind=RR_SEQ_LATCH;
       else if(!g_ascii_strcasecmp(kind,"PULSE")){c.kind=RR_SEQ_PULSE;c.duration_ms=100;}
+      else if(!g_ascii_strcasecmp(kind,"PLAYBACK"))external=true;
       else goto invalid;
       seq_node_t *n=g_new0(seq_node_t,1);
       g_strlcpy(n->id,rrs_value_string(a[1]),sizeof(n->id));
-      n->source=external;n->event=!g_ascii_strcasecmp(kind,"EVENT");
+      n->source=external && g_ascii_strcasecmp(kind,"PLAYBACK")!=0;
+      n->event=!g_ascii_strcasecmp(kind,"EVENT");
+      n->playback=!g_ascii_strcasecmp(kind,"PLAYBACK");
+      n->gain=0.30f;
       if(!external && !rr_seq_logic_init(&n->logic,&c)) {
          g_free(n);goto invalid;
       }
@@ -189,6 +249,28 @@ static rrs_value_t *native(rrs_vm_t *vm,int argc,
    if(op==2) { /* set(name,property,value) */
       if(n->source || argc!=3 || rrs_value_type(a[1])!=RRS_STRING)goto invalid;
       const char *property=rrs_value_string(a[1]);
+      if(n->playback) {
+         if(!strcmp(property,"melody") || !strcmp(property,"output")) {
+            if(rrs_value_type(a[2])!=RRS_STRING)goto invalid;
+            const char *str=rrs_value_string(a[2]);
+            size_t capacity=!strcmp(property,"melody")?
+               sizeof(n->melody):sizeof(n->output);
+            if(!*str || strlen(str)>=capacity)goto invalid;
+            if(!strcmp(property,"melody"))g_strlcpy(n->melody,str,sizeof(n->melody));
+            else g_strlcpy(n->output,str,sizeof(n->output));
+            return rrs_boolean(true);
+         }
+         if(!strcmp(property,"gain")) {
+            double gain=rrs_value_type(a[2])==RRS_FLOAT?
+               rrs_value_float(a[2]):
+               rrs_value_type(a[2])==RRS_INT?
+               (double)rrs_value_int(a[2]):NAN;
+            if(!isfinite(gain) || gain<0 || gain>1)goto invalid;
+            n->gain=(float)gain;
+            return rrs_boolean(true);
+         }
+         goto invalid;
+      }
       rr_seq_config_t c=n->logic.config;
       uint32_t v=0;
       if(!strcmp(property,"retrigger")) {
@@ -224,8 +306,10 @@ static rrs_value_t *native(rrs_vm_t *vm,int argc,
          (out==OUT_LEVEL)!=(in==IN_BOOL) || path_to(g,dst,n,0) ||
          (in==IN_BOOL && dst->logic.config.kind!=RR_SEQ_EDGE &&
           dst->logic.config.kind!=RR_SEQ_DELAY_STRETCH) ||
-         (in!=IN_BOOL && (dst->logic.config.kind==RR_SEQ_EDGE ||
-          dst->logic.config.kind==RR_SEQ_DELAY_STRETCH)))goto invalid;
+         (in!=IN_BOOL && !dst->playback &&
+          (dst->logic.config.kind==RR_SEQ_EDGE ||
+           dst->logic.config.kind==RR_SEQ_DELAY_STRETCH)) ||
+         (dst->playback && in==IN_KICK))goto invalid;
       for(guint i=0;i<g->edges->len;i++) {
          seq_edge_t *w=g_ptr_array_index(g->edges,i);
          if(w->dst==dst && w->in==in)return rrs_boolean(false);
@@ -289,6 +373,7 @@ static rrs_value_t *native(rrs_vm_t *vm,int argc,
          if(w->src==n || w->dst==n)g_ptr_array_remove_index(g->edges,i);
          else i++;
       }
+      if(n->playback_id)rrscript_audio_stop_vm(vm,n->playback_id);
       g_ptr_array_remove(g->nodes,n);
       if(!g->nodes->len && g->timer) {
          g_source_remove(g->timer);g->timer=0;
