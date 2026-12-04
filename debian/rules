@@ -27,10 +27,10 @@ include mk/install-paths.mk
 
 # Follow the selected client/server build profiles unless overridden.
 WITH_MODEMS ?= auto
-# SSTV upstream lacks a declared redistribution license; never include it in
-# default Debian binary/source builds until rights have been reviewed.
-# Developer builds can opt in explicitly with WITH_SSTV=yes.
-WITH_SSTV ?= no
+# SSTV is enabled in normal builds (override with WITH_SSTV=no).
+# IMPORTANT: sstv-ref has no declared redistribution license. Do not publish
+# binary/source packages bundling its code without upstream permission.
+WITH_SSTV ?= yes
 CLIENT_PROFILE_MODEMS := $(if $(filter yes,$(RR_BUILD_CLIENT)),$(shell jq -r '(.components.modems // false) | tostring' "config/$(CLIENT_PROFILE).config.json"),false)
 SERVER_PROFILE_MODEMS := $(if $(filter yes,$(RR_BUILD_SERVER)),$(shell jq -r '(.components.modems // false) | tostring' "config/$(PROFILE).config.json"),false)
 MODEMS_ENABLED := $(if $(filter no false 0,$(WITH_MODEMS)),,$(if $(filter yes true 1,$(WITH_MODEMS)),yes,$(if $(filter true,$(CLIENT_PROFILE_MODEMS) $(SERVER_PROFILE_MODEMS)),yes,)))
