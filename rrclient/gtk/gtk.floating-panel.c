@@ -2353,7 +2353,8 @@ static void panel_raise_gesture(GtkGestureMultiPress *gesture, gint n_press, gdo
 
 static void panel_modal_release(RRFloatPanel *p) {
    if (p->modal_grabbed) {
-      gtk_grab_remove(p->frame);
+      if(p->frame && GTK_IS_WIDGET(p->frame))
+         gtk_grab_remove(p->frame);
       p->modal_grabbed = FALSE;
    }
 
@@ -2363,6 +2364,25 @@ static void panel_modal_release(RRFloatPanel *p) {
        * input-catching, effectively invisible full-window event box. */
       gtk_widget_set_no_show_all(p->scrim, TRUE);
       gtk_widget_hide(p->scrim);
+   }
+}
+
+/* A defensive check for callers that bypass rr_floating_panel_hide() and
+ * unmap/destroy a modal frame directly. Run only on the GTK thread; this
+ * preserves mapped legitimate modals and does not remove unrelated grabs. */
+void rr_floating_panels_repair_modal_input(void) {
+   for(GList *it=floating_panels;it;it=it->next) {
+      RRFloatPanel *p=it->data;
+      if(!p || !p->scrim)continue;
+      gboolean mapped=p->frame && gtk_widget_get_mapped(p->frame);
+      gboolean stuck_scrim=gtk_widget_get_visible(p->scrim) &&
+         (!p->modal || !mapped);
+      gboolean stuck_grab=p->modal_grabbed && !mapped;
+      if(!stuck_scrim && !stuck_grab)continue;
+      g_log("RustyRig-GTK",G_LOG_LEVEL_WARNING,
+         "Recovering orphaned modal input overlay: panel=%s scrim=%d grab=%d frame-mapped=%d",
+         p->id?p->id:"?",stuck_scrim,p->modal_grabbed,mapped);
+      panel_modal_release(p);
    }
 }
 
