@@ -902,7 +902,9 @@ static bool start_one(const rr_local_modem_request_t *req) {
             sizeof(last_status));
          return false;
       }
-      g_snprintf(command,sizeof(command),"%s %u %u",exe,tones,bandwidth);
+      unsigned rate=audio_modem_capture_source_rate(req->source);
+      if(!rate)rate=16000;
+      g_snprintf(command,sizeof(command),"%s %u %u %u",exe,tones,bandwidth,rate);
    } else if (!strcmp(engine,"aprs")) {
       const bool kiss=g_str_has_suffix(req->option,"-kiss");
       char baud[16];
