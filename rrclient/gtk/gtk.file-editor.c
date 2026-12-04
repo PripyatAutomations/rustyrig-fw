@@ -2537,7 +2537,10 @@ enum {
    WC_DELETE,WC_ID,WC_NAME,WC_X,WC_Y,WC_W,WC_H,WC_ZOOM,
    WC_OPACITY,WC_ROLLED,WC_MINIMIZED,WC_HIDDEN,WC_PINNED,
    WC_RESIZABLE,WC_CLOSABLE,WC_MINIMIZABLE,WC_FLOATING,
-   WC_SHRINKWRAP,WC_SCROLLBARS,WC_OPEN,WC_COUNT
+   WC_SHRINKWRAP,WC_SCROLLBARS,WC_OPEN,
+   WC_RESIZABLE_DEFAULT,WC_CLOSABLE_DEFAULT,WC_MINIMIZABLE_DEFAULT,
+   WC_FLOATING_DEFAULT,WC_SHRINKWRAP_DEFAULT,WC_SCROLLBARS_DEFAULT,
+   WC_COUNT
 };
 /* Capability columns are editable operator overrides. Existing windows
  * without an override inherit their current program-defined defaults. */
@@ -2598,7 +2601,13 @@ static void window_editor_append(const char *id,
       WC_FLOATING,(effective&RR_WINDOW_FLAG_FLOATING)!=0,
       WC_SHRINKWRAP,(effective&RR_WINDOW_FLAG_SHRINKWRAP)!=0,
       WC_SCROLLBARS,(effective&RR_WINDOW_FLAG_SCROLLBARS)!=0,
-      WC_OPEN,g_hash_table_contains(ui->open_ids,id),-1);
+      WC_OPEN,g_hash_table_contains(ui->open_ids,id),
+      WC_RESIZABLE_DEFAULT,!(s->flag_mask&RR_WINDOW_FLAG_RESIZABLE),
+      WC_CLOSABLE_DEFAULT,!(s->flag_mask&RR_WINDOW_FLAG_CLOSABLE),
+      WC_MINIMIZABLE_DEFAULT,!(s->flag_mask&RR_WINDOW_FLAG_MINIMIZABLE),
+      WC_FLOATING_DEFAULT,!(s->flag_mask&RR_WINDOW_FLAG_FLOATING),
+      WC_SHRINKWRAP_DEFAULT,!(s->flag_mask&RR_WINDOW_FLAG_SHRINKWRAP),
+      WC_SCROLLBARS_DEFAULT,!(s->flag_mask&RR_WINDOW_FLAG_SCROLLBARS),-1);
 }
 /* Show instantiated panels even before their first geometry save. They
  * have no persistent record yet, so only their identity/open status is shown. */
@@ -2624,7 +2633,10 @@ static void window_editor_live(const char *id,const char *title,
       WC_MINIMIZABLE,(flags&RR_WINDOW_FLAG_MINIMIZABLE)!=0,
       WC_FLOATING,(flags&RR_WINDOW_FLAG_FLOATING)!=0,
       WC_SHRINKWRAP,(flags&RR_WINDOW_FLAG_SHRINKWRAP)!=0,
-      WC_SCROLLBARS,(flags&RR_WINDOW_FLAG_SCROLLBARS)!=0,-1);
+      WC_SCROLLBARS,(flags&RR_WINDOW_FLAG_SCROLLBARS)!=0,
+      WC_RESIZABLE_DEFAULT,TRUE,WC_CLOSABLE_DEFAULT,TRUE,
+      WC_MINIMIZABLE_DEFAULT,TRUE,WC_FLOATING_DEFAULT,TRUE,
+      WC_SHRINKWRAP_DEFAULT,TRUE,WC_SCROLLBARS_DEFAULT,TRUE,-1);
 }
 static void window_editor_refresh(GtkEditable *unused,gpointer user) {
    (void)unused;
@@ -2713,9 +2725,28 @@ static void window_editor_toggle(GtkCellRendererToggle *cell,char *path,
       if(col==WC_PINNED)state->pinned=!checked;
       unsigned flag=window_editor_flag(col);
       if(flag) {
-         state->flag_mask|=flag;
-         if(!checked)state->flag_values|=flag;
-         else state->flag_values&=~flag;
+         /* Each capability cycles: Default -> On -> Off -> Default.
+          * GtkCellRendererToggle's inconsistent property makes inheritance
+          * visually distinct from an explicit disabled preference. */
+         int default_col=WC_RESIZABLE_DEFAULT+(col-WC_RESIZABLE);
+         gboolean inherited=!(state->flag_mask&flag);
+         if(inherited) {
+            state->flag_mask|=flag;
+            state->flag_values|=flag;
+            gtk_list_store_set(ui->store,&iter,col,TRUE,
+               default_col,FALSE,-1);
+         } else if(state->flag_values&flag) {
+            state->flag_values&=~flag;
+            gtk_list_store_set(ui->store,&iter,col,FALSE,
+               default_col,FALSE,-1);
+         } else {
+            state->flag_mask&=~flag;
+            state->flag_values&=~flag;
+            unsigned live=0;
+            gboolean present=rr_floating_panel_capabilities(id,&live);
+            gtk_list_store_set(ui->store,&iter,col,
+               present?(live&flag)!=0:FALSE,default_col,TRUE,-1);
+         }
       }
    }
    g_free(id);
@@ -2885,6 +2916,7 @@ static GtkWidget *window_state_editor_page(void) {
    GtkWidget *note=gtk_label_new(
       "All saved windows and currently instantiated panels are listed, including closed windows with saved state. Open is read-only. "
       "Edit saved geometry and window properties (double-click numbers or toggle checkboxes). "
+      "Capability cells cycle Default (dash) → On (checked) → Off (empty). "
       "Capability flags override each panel's defaults after Save Changes; modal grabs and temporary visibility remain system-managed. "
       "Zoom and opacity are percentages. Save Changes applies capabilities and visibility to open panels immediately; geometry applies on restart.");
    gtk_label_set_line_wrap(GTK_LABEL(note),TRUE);
@@ -2901,6 +2933,8 @@ static GtkWidget *window_state_editor_page(void) {
       G_TYPE_STRING,G_TYPE_INT,G_TYPE_INT,G_TYPE_INT,G_TYPE_INT,G_TYPE_INT,
       G_TYPE_INT,G_TYPE_BOOLEAN,G_TYPE_BOOLEAN,G_TYPE_BOOLEAN,G_TYPE_BOOLEAN,
       G_TYPE_BOOLEAN,G_TYPE_BOOLEAN,G_TYPE_BOOLEAN,G_TYPE_BOOLEAN,
+      G_TYPE_BOOLEAN,G_TYPE_BOOLEAN,G_TYPE_BOOLEAN,
+      G_TYPE_BOOLEAN,G_TYPE_BOOLEAN,G_TYPE_BOOLEAN,
       G_TYPE_BOOLEAN,G_TYPE_BOOLEAN,G_TYPE_BOOLEAN);
    GtkWidget *filter=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
    gtk_box_pack_start(GTK_BOX(filter),gtk_label_new("Regex (ID/name):"),FALSE,FALSE,0);
@@ -2934,6 +2968,7 @@ static GtkWidget *window_state_editor_page(void) {
             g_object_set(renderer,"activatable",FALSE,NULL);
          else
             g_signal_connect(renderer,"toggled",G_CALLBACK(window_editor_toggle),ui);
+
       } else {
          renderer=gtk_cell_renderer_text_new();
          if(col>=WC_X) {
@@ -2945,6 +2980,9 @@ static GtkWidget *window_state_editor_page(void) {
       GtkTreeViewColumn *column=gtk_tree_view_column_new_with_attributes(
          labels[col],renderer,col==WC_DELETE || col>=WC_ROLLED?"active":"text",
          col,NULL);
+      if(window_editor_flag(col))
+         gtk_tree_view_column_add_attribute(column,renderer,"inconsistent",
+            WC_RESIZABLE_DEFAULT+(col-WC_RESIZABLE));
       /* Autosize Window ID to its longest visible value and keep checkbox
        * columns as narrow as their labels. Name takes remaining width. */
       if(col==WC_NAME) {
