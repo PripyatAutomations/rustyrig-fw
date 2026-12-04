@@ -5,6 +5,19 @@ digital-mode support. The [amateur mode list](https://en.wikipedia.org/wiki/List
 is a discovery aid, not a declaration that every protocol can be sent
 legally or that every voice codec is open.
 
+## Licensing baseline: GPLv2-compatible code only
+
+RustyRig's project licensing baseline is GPLv2. New decoder source,
+tables and dependencies must be original GPLv2-compatible material or
+used under an expressly verified compatible license. **Do not copy GPLv3+
+source, character tables, tests or adaptations into the GPLv2 codebase.**
+Public protocol descriptions, standards and independently measured on-air
+behavior may guide original implementations, subject to applicable rights.
+A standalone GPLv3 helper is not an automatic exception to this project's
+licensing policy: obtain maintainer approval before proposing one.
+Review the existing DominoEX and Contestia standalone GPL-3+ workers
+separately for compliance with the project's intended distribution policy.
+
 ## Default-deny TX contract
 
 * Every new worker is receive-only by default. FD4 accepts PCM; FD1 emits
