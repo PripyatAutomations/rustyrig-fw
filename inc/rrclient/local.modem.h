@@ -43,7 +43,7 @@ typedef struct {
    rr_local_modem_action_t action;
    unsigned slot;               /* 1..8; 0 = first free slot on START */
    char source[64];
-   char engine[16];             /* psk / olivia / ft8 */
+   char engine[16];             /* psk / olivia / ft8 / rtty / etc. */
    char option[24];             /* BPSK31 or Olivia tones */
    unsigned value;              /* carrier Hz or Olivia bandwidth */
    bool tx_enabled;             /* Opt-in TX routing; does not authorize PTT */
