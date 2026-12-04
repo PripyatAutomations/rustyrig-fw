@@ -2519,13 +2519,14 @@ static void decoder_message(const rr_local_modem_decode_t *r) {
    GDateTime *now=g_date_time_new_now_utc();
    char *time=g_date_time_format(now,"%H:%M:%S");
    decoder_append(d,time,strlen(time));decoder_append(d,"  ",2);
-   /* RTTY and multimon workers emit structured JSON; show decoded
-    * characters in the TUI, while retaining the complete raw event
-    * for scripts, map and remote subscription consumers. */
+   /* RTTY, MFSK16 and multimon workers emit structured JSON; show
+    * printable decoded characters instead of raw worker records. AFC
+    * and timing metrics remain in the script-visible event payload. */
    const char *visible=r->line;
    dict *record=NULL;
    if(r->line[0]=='{' &&
-      (!strcmp(r->engine,"rtty") || !strcmp(r->engine,"multimon"))) {
+      (!strcmp(r->engine,"rtty") || !strcmp(r->engine,"multimon") ||
+       !strcmp(r->engine,"mfsk"))) {
       record=json2dict(r->line);
       if(record)visible=dict_get(record,"text",r->line);
    }
