@@ -255,6 +255,65 @@ static void editor_completion_show(EditorContext *ctx,gboolean explicit) {
    } else editor_completion_close(ctx);
    g_free(prefix);
 }
+/* Show the declaration signature while typing an argument list. This only
+ * recognizes user-defined function declarations, not arbitrary expressions. */
+static void editor_completion_signature(EditorContext *ctx) {
+   if(!ctx->signature_status || !ctx->syntax_rrs)return;
+   GtkTextIter first,last,caret;
+   gtk_text_buffer_get_bounds(ctx->buffer,&first,&last);
+   gtk_text_buffer_get_iter_at_mark(ctx->buffer,&caret,
+      gtk_text_buffer_get_insert(ctx->buffer));
+   gchar *source=gtk_text_buffer_get_text(ctx->buffer,&first,&last,FALSE);
+   if(!source)return;
+   gchar *masked=editor_completion_code_mask(source);
+   gsize pos=(gsize)(g_utf8_offset_to_pointer(source,
+      gtk_text_iter_get_offset(&caret))-source);
+   gssize opening=-1;
+   gint depth=0;
+   for(gssize i=(gssize)pos-1;i>=0;i--) {
+      if(masked[i]==')')depth++;
+      else if(masked[i]=='(') {
+         if(depth==0){opening=i;break;}
+         depth--;
+      }
+   }
+   gchar *name=NULL;
+   if(opening>0) {
+      gssize end=opening;
+      while(end>0 && g_ascii_isspace(masked[end-1]))end--;
+      gssize start=end;
+      while(start>0 && (g_ascii_isalnum(masked[start-1]) ||
+             masked[start-1]=='_'))start--;
+      if(start<end)name=g_strndup(masked+start,(gsize)(end-start));
+   }
+   gchar *signature=NULL;
+   if(name) {
+      GRegex *re=g_regex_new(
+         "\\b(?:void|auto|int|float|bool|char|string|dict|array)\\s+"
+         "([A-Za-z_][A-Za-z_0-9]*)\\s*\\(([^()\\n]*)\\)\\s*\\{",
+         G_REGEX_MULTILINE,0,NULL);
+      GMatchInfo *info=NULL;
+      g_regex_match(re,masked,0,&info);
+      while(g_match_info_matches(info)) {
+         gchar *symbol=g_match_info_fetch(info,1);
+         if(!g_strcmp0(symbol,name)) {
+            gint a=0,b=0;
+            g_match_info_fetch_pos(info,2,&a,&b);
+            gchar *parameters=g_strndup(source+a,(gsize)(b-a));
+            signature=g_strdup_printf("%s(%s)",name,parameters);
+            g_free(parameters);g_free(symbol);
+            break;
+         }
+         g_free(symbol);
+         if(!g_match_info_next(info,NULL))break;
+      }
+      g_match_info_free(info);
+      g_regex_unref(re);
+   }
+   gtk_label_set_text(GTK_LABEL(ctx->signature_status),
+      signature?signature:"");
+   g_free(signature);g_free(name);g_free(masked);g_free(source);
+}
 /* After typing a member separator, offer names without an extra shortcut. */
 static gboolean editor_completion_key_released(GtkWidget *view,
       GdkEventKey *event,gpointer data) {
@@ -263,6 +322,9 @@ static gboolean editor_completion_key_released(GtkWidget *view,
    if(ctx->syntax_rrs && event->keyval==GDK_KEY_period &&
       !(event->state&(GDK_CONTROL_MASK|GDK_MOD1_MASK)))
       editor_completion_show(ctx,FALSE);
+   if(ctx->syntax_rrs && (event->keyval==GDK_KEY_parenleft ||
+      event->keyval==GDK_KEY_parenright || event->keyval==GDK_KEY_comma))
+      editor_completion_signature(ctx);
    return FALSE;
 }
 static gboolean editor_completion_key(GtkWidget *view,GdkEventKey *event,
