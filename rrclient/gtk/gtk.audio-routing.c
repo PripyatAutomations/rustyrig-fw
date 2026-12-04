@@ -12,6 +12,7 @@
 #include <librustyaxe/event-bus.h>
 #include <librustyaxe/config.h>
 #include <rrclient/audio.h>
+#include <rrclient/logic.model.h>
 #include <rrclient/audio.logic.h>
 #include <rrclient/audio.graph.h>
 #include <rrclient/gtk/gtk.graph.h>
