@@ -506,7 +506,7 @@ static rrui_form_t *sdr_form,*sdr_detail,*sdr_mark_form;
 static rrui_form_t *sdr_add_form,*sdr_sources_form;
 static guint tui_sdr_sources=RR_SDR_SOURCE_ALL;
 static tui_window_t *sdr_tab;
-static bool tui_sdr_availability,tui_sdr_connected,tui_sdr_favorites,tui_sdr_proxy_bridge;
+static bool tui_sdr_show_unavailable,tui_sdr_connected,tui_sdr_favorites,tui_sdr_proxy_bridge;
 static char tui_sdr_search[128],tui_sdr_message[256];
 static char *sdr_signature,*sdr_target;
 static gint64 sdr_checked;
@@ -532,7 +532,8 @@ static bool tui_sdr_contains(const char *text, const char *needle) {
 }
 
 static bool tui_sdr_matches(const receiver_directory_entry_t *r) {
-   /* GTK shows deleted/stale catalog entries when Availability is off. Only the Availability predicate should hide them. */
+   /* Match GTK: the unchecked Show unavailable toggle hides API-limited,
+    * reported-offline/flagged, and locally marked inaccessible entries. */
    if (!r) {
       return false;
    }
@@ -540,7 +541,7 @@ static bool tui_sdr_matches(const receiver_directory_entry_t *r) {
       return false;
    }
 
-   if (tui_sdr_availability && !receiver_directory_entry_accessible(r)) {
+   if (!tui_sdr_show_unavailable && !receiver_directory_entry_listed_available(r)) {
       return false;
    }
 
@@ -707,6 +708,7 @@ static void sdr_rebuild(bool force){
             const char *state=r->favorite&&r->missing_upstream?"WARNING: Removed upstream":connected?"Connected":r->deleted?"Deleted":r->flagged?"Flagged":r->offline?"Reported offline":
                r->local_state&&strcmp(r->local_state,"unknown")&&strcmp(r->local_state,"good")?r->local_state:
                !r->driver||(strcmp(r->driver,"kiwi") && strcmp(r->driver,"openwebrx"))?"Unsupported":r->ext_api<=0?"No API access":
+               r->ext_api>0 && r->users_max>r->ext_api?"API limited":
                available?"Available":"Unavailable";
             label=g_strdup_printf(" %s [%-9s] %-28s  %-20s %d/%d  %s",
                r->favorite?"*":" ",rr_sdr_platform_label(r->driver),
@@ -949,7 +951,7 @@ static void sdr_action(rrui_form_t *f,const char *id,const char *action,void *un
       rrui_form_set_value(f,"search","");
       rrui_form_set_checked(f,"available",false);rrui_form_set_checked(f,"connected",false);rrui_form_set_checked(f,"favorites",false);
    }
-   tui_sdr_availability=rrui_form_checked(f,"available");
+   tui_sdr_show_unavailable=rrui_form_checked(f,"available");
    tui_sdr_connected=rrui_form_checked(f,"connected");
    tui_sdr_favorites=rrui_form_checked(f,"favorites");
    tui_sdr_proxy_bridge=rrui_form_checked(f,"proxy");
