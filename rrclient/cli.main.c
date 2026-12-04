@@ -73,6 +73,17 @@ struct ws_msg_routes {
    bool (*cb)(rrconn_t *cptr, dict *d);
 };
 
+/* A server-origin rehash is a notification, never a privileged request.
+ * Emit the local event so the core/UI inventories can refresh in place. */
+static bool ws_handle_rehash_notice(rrconn_t *cptr,dict *d) {
+   const char *reason=dict_get(d,"rehash.reason","/rehash issued");
+   if(strcmp(reason,"/rehash issued") && strcmp(reason,"SIGHUP received"))
+      reason="/rehash issued";
+   Log(LOG_INFO,"core","Server rehash notification: %s",reason);
+   event_emit("core.rehash",cptr,reason);
+   return true;
+}
+
 struct ws_msg_routes ws_routes_cli[] = {
    {
       .type = "serial", .cb = ws_handle_serial_cli_msg
@@ -107,6 +118,9 @@ struct ws_msg_routes ws_routes_cli[] = {
    },
    {
       .type = "notice", .cb = ws_handle_notice_msg
+   },
+   {
+      .type = "rehash", .cb = ws_handle_rehash_notice
    },
    {
       .type = "ping", .cb = ws_handle_ping_msg
