@@ -44,8 +44,7 @@ static const rr_modem_descriptor_t rr_modem_descriptors[]={
       {"domino","rrmodem-domino",RR_MODEM_CAP_RX|RR_MODEM_CAP_NATIVE_PCM},
       {"amtor","rrmodem-navtex",RR_MODEM_CAP_RX|RR_MODEM_CAP_NATIVE_PCM},
       {"thor","rrmodem-thor",RR_MODEM_CAP_RX|RR_MODEM_CAP_NATIVE_PCM},
-      {"cw","rrmodem-cw",RR_MODEM_CAP_RX|RR_MODEM_CAP_NATIVE_PCM},
-      {"throb","rrmodem-throb",RR_MODEM_CAP_RX|RR_MODEM_CAP_NATIVE_PCM}
+      {"cw","rrmodem-cw",RR_MODEM_CAP_RX|RR_MODEM_CAP_NATIVE_PCM}
 };
 static inline size_t rr_modem_descriptor_count(void) {
    return sizeof(rr_modem_descriptors)/sizeof(rr_modem_descriptors[0]);
