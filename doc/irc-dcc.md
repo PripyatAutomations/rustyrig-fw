@@ -27,7 +27,7 @@ and SEND entries have local numeric IDs; commands also accept `#ID`.
 ```
 
 Paths may contain spaces, optionally enclosed in double quotes. `/dcc get ID`
-accepts an incoming SEND into `~/Downloads/DCC/`, creating that directory if
+accepts an incoming SEND into `~/rrfiles/Downloads/DCC/`, creating that directory if
 missing and using the offered filename's final component. An optional bare
 filename overrides the name within that directory; an explicit path selects
 another destination. Offered paths cannot escape the download directory, and
