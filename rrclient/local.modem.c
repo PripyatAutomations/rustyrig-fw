@@ -15,6 +15,7 @@
 #include <rrclient/local.bridge.h>
 #include <rrclient/sdr.local.h>
 #include <rrclient/local.modem.h>
+#include <rrclient/time.offset.h>
 #include <rrclient/modem.capabilities.h>
 #include "../modems/aprs/kiss.h"
 #include <rrclient/sercom.h>
@@ -69,7 +70,6 @@ static rr_event_token_t request_token, serial_input_token;
 static char last_status[192];
 static volatile gint modem_tx_active;
 /* Client-local FT8 time correction: never modify system clock. */
-#include <rrclient/time.offset.h>
 static gint digimode_offset_ms;
 int rr_local_modem_time_offset_ms(void) {
    return g_atomic_int_get(&digimode_offset_ms);
