@@ -133,7 +133,7 @@ the playback speakers must not mute the decoder.**
 
 ### Installed, reproducible decoder fixtures
 
-Install optional `rustyrig-testdata` to get eight locally generated PCM16 WAV
+Install optional `rustyrig-testdata` to get eleven locally generated PCM16 WAV
 recordings under `/usr/share/rustyrig/testdata/recordings/`:
 
 - `sstv-martin-m1-bars.wav`: SSTV Martin M1 VIS 44, full 320x256
@@ -162,6 +162,18 @@ recordings under `/usr/share/rustyrig/testdata/recordings/`:
   1500 Hz center, and route `recording.playback` to the modem input.
   The initial receiver expects symbol alignment and accurate tuning.
 
+- `mfsk32-cq-test-599.wav`: 31.25-baud 16-tone MFSK32 using the
+  same K7 convolutional FEC and MFSK Varicode with doubled tone spacing.
+  Select **MFSK32 / Normal RX** with 1500 Hz center.
+
+- `mfsk64-cq-test-599.wav`: 62.5-baud 16-tone MFSK64
+  with FEC/Varicode and quadrupled tone spacing. Select
+  **MFSK64 / Normal RX**, 1500 Hz center.
+
+- `dominoex16-cq-test.wav`: real 18-tone DominoEX16 IFK+ differential
+  text waveform with original CQ TEST 599 repeated, at 1500 Hz center.
+  Select **DominoEX / 16 RX** and route Recording Playback to its input.
+
 - `navtex-sitor-b-ab01.wav`: 100-baud SITOR-B / NAVTEX
   170 Hz shift with a complete independent CCIR 476
   `ZCZC AB01 … NNNN` bulletin and repeated FEC characters.
@@ -186,6 +198,9 @@ modem first, then play the corresponding fixture. The codec input is
 WEFAX's line decoder uses configured IOC/LPM and does not require the
 broadcast synchronization preamble for this synthetic fixture. SSTV includes
 a full VIS leader and is intended to exercise automatic mode detection.
+The MFSK32/64 and DominoEX fixtures are decoded by
+`make -C modems test-mfsk` and `make -C modems test-domino`,
+respectively, with independent waveforms and decoded text checks.
 The NAVTEX fixture is decoded by `make -C modems test-navtex`
 along with its synthetic 16/44.1/48 kHz polarity and
 damaged-character repair scenarios.
