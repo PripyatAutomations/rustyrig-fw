@@ -312,7 +312,7 @@ static void sample_locked(mfsk_t *m,int16_t pcm) {
           * around the selected 15.625-Hz tone, smoothed by a bounded loop.
           * Skipped on ambiguous/noisy symbols to avoid chasing adjacent
           * Varicode carriers. */
-         if(strongest>second*1.6) {
+         if(m->mode_baud==16 && strongest>second*1.6) {
             double left=tone_power(symbol,count,m->sample_rate,center-4.);
             double right=tone_power(symbol,count,m->sample_rate,center+4.);
             double curvature=left-2.*strongest+right;
@@ -340,7 +340,7 @@ static void sample_locked(mfsk_t *m,int16_t pcm) {
          double error=(l-e)/(e+l+1e-8);
          /* Avoid a stationary fade/level bias becoming clock drift.
           * Bound instantaneous and integrated clock change per symbol. */
-         if(fabs(error)<0.9 && strongest>second*1.4) {
+         if(m->mode_baud==16 && fabs(error)<0.9 && strongest>second*1.4) {
             m->timing_velocity=fmax(-.0015*m->step_samples,
                fmin(.0015*m->step_samples,
                     m->timing_velocity*.985+.00035*m->step_samples*error));
