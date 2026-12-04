@@ -181,8 +181,10 @@ static void emit_text(rtty_t *r) {
    char line[640];
    int n=snprintf(line,sizeof(line),
       "{\"type\":\"rtty.decode\",\"mode\":\"RTTY%.2f\",\"baud\":%.5f,"
-      "\"shift_hz\":%u,\"mark_hz\":%u,\"reverse\":%s,\"text\":\"%s\"}\n",
-      r->baud,r->baud,r->shift_hz,r->mark_hz,r->reverse?"true":"false",escaped);
+      "\"shift_hz\":%u,\"mark_hz\":%u,\"tune_hz\":%d,"
+      "\"auto_tune\":%s,\"reverse\":%s,\"text\":\"%s\"}\n",
+      r->baud,r->baud,r->shift_hz,r->mark_hz+r->afc_hz,r->afc_hz,
+      r->auto_tune?"true":"false",r->reverse?"true":"false",escaped);
    if(n>0 && (size_t)n<sizeof(line)) {
       /* One bounded nonblocking record: a stalled UI cannot block FD4. */
       if(write(STDOUT_FILENO,line,(size_t)n)!=(ssize_t)n) { /* drop */ }
