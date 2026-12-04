@@ -9,7 +9,9 @@ on:
       - 'rrclient/local.modem.c'
       - 'inc/rrclient/local.modem.h'
       - 'inc/rrclient/time.offset.h'
+      - 'inc/rrclient/time.radio.h'
       - 'rrclient/tests/time_offset.c'
+      - 'rrclient/tests/time_radio.c'
       - 'inc/rrclient/modem.capabilities.h'
       - '.github/workflows/time-terminal.yml'
   pull_request:
@@ -57,3 +59,8 @@ jobs:
           cc -std=gnu11 -Wall -Wextra -Werror -Iinc \
             rrclient/tests/time_offset.c -o /tmp/rr-time-offset
           /tmp/rr-time-offset
+      - name: Verify WWV sample-clock tracking across minutes
+        run: |
+          cc -std=gnu11 -Wall -Wextra -Werror -Iinc \
+            rrclient/tests/time_radio.c -o /tmp/rr-time-radio
+          /tmp/rr-time-radio
