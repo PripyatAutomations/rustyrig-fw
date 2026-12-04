@@ -14,9 +14,193 @@
 #include <rrclient/connman.h>
 #include <rrclient/ui.h>
 #include <rrclient/irc.audio.session.h>
+#include <rrclient/voice.h>
+#include <librrprotocol/ws.binframe.h>
 #include <librrprotocol/rtp.h>
 #include <string.h>
 
+/* rrprotocol one-to-one calls use authenticated control sessions and private
+ * streams 192..255. Unlike rig media, these never key PTT. WebSocket audio is
+ * the initial fallback: future direct/home RTP grants use the same call ID. */
+#define VOICE_CLIENT_MAX 16
+typedef struct {
+   rrconn_t *control;
+   char id[33],peer[128];
+   unsigned tx_stream,rx_stream;
+   uint32_t sequence;
+   bool accepted,incoming;
+} voice_call_t;
+static voice_call_t voice_calls[VOICE_CLIENT_MAX];
+static voice_call_t *voice_find(rrconn_t *c,const char *id,bool create) {
+   voice_call_t *free_slot=NULL;
+   for(unsigned i=0;i<VOICE_CLIENT_MAX;i++) {
+      voice_call_t *call=&voice_calls[i];
+      if(call->control==c && id && !strcmp(call->id,id))return call;
+      if(!call->control && !free_slot)free_slot=call;
+   }
+   if(!create || !free_slot || !id || strlen(id)!=32)return NULL;
+   free_slot->control=c;
+   snprintf(free_slot->id,sizeof(free_slot->id),"%s",id);
+   return free_slot;
+}
+static void voice_release(voice_call_t *call) {
+   if(!call || !call->control)return;
+   if(call->accepted && call->rx_stream)
+      event_emit(IRC_AUDIO_CLOSED_EVENT,call->control,call->id);
+   memset(call,0,sizeof(*call));
+}
+bool rrclient_voice_send(rrconn_t *connection,const char *cmd,
+                         const char *target,const char *id) {
+   if(!connection || !connection->authenticated || !connection->is_ws ||
+      !cmd || !*cmd)return false;
+   dict *d=dict_new();
+   if(!d)return false;
+   dict_add(d,"msg.type","voice");
+   dict_add(d,"voice.cmd",cmd);
+   if(target && *target)dict_add(d,"voice.target",target);
+   if(id && *id)dict_add(d,"voice.call-id",id);
+   bool sent=ws_send_dict(NULL,connection,d,WEBSOCKET_OP_TEXT);
+   dict_free(d);
+   return sent;
+}
+static void voice_message(const char *event,const char *json,
+                          rrconn_t *control,void *unused) {
+   (void)event;(void)unused;
+   if(!control || !control->authenticated || !control->is_ws ||
+      !json)return;
+   dict *d=json2dict(json);
+   if(!d)return;
+   const char *cmd=dict_get(d,"voice.cmd","");
+   const char *id=dict_get(d,"voice.call-id","");
+   const char *peer=dict_get(d,"voice.peer","");
+   if(strlen(id)!=32 || strlen(peer)>=128) {dict_free(d);return;}
+   if(!strcmp(cmd,"ringing") || !strcmp(cmd,"offer") ||
+      !strcmp(cmd,"accepted")) {
+      voice_call_t *call=voice_find(control,id,true);
+      if(!call) {dict_free(d);return;}
+      snprintf(call->peer,sizeof(call->peer),"%s",peer);
+      if(!strcmp(cmd,"offer")) {
+         call->incoming=true;
+         rr_voice_offer_ui_t notice={0};
+         const char *profile=rrclient_connection_name(control);
+         snprintf(notice.profile,sizeof(notice.profile),"%s",
+            profile?profile:"");
+         snprintf(notice.peer,sizeof(notice.peer),"%s",peer);
+         snprintf(notice.id,sizeof(notice.id),"%s",id);
+         notice.rrprotocol=true;
+         event_emit_message(&(rr_event_message_t){
+            .name=RR_VOICE_OFFER_UI_EVENT,.sender="voice",
+            .payload=&notice,.length=sizeof(notice)});
+         ui_print(ui_active_window_name(),
+            "Voice call from %s: /voice accept %s or /voice decline %s",
+            peer,id,id);
+      } else if(!strcmp(cmd,"accepted")) {
+         unsigned tx=dict_get_uint(d,"voice.tx-stream",0);
+         unsigned rx=dict_get_uint(d,"voice.rx-stream",0);
+         if(tx>=192 && tx<=255 && rx>=192 && rx<=255 && tx!=rx) {
+            call->tx_stream=tx;call->rx_stream=rx;call->accepted=true;
+            ui_print(ui_active_window_name(),
+               "Voice call with %s connected via WebSocket audio",peer);
+         }
+      } else ui_print(ui_active_window_name(),
+         "Ringing %s (voice call %s)",peer,id);
+   } else if(!strcmp(cmd,"declined") || !strcmp(cmd,"ended")) {
+      voice_call_t *call=voice_find(control,id,false);
+      if(call)voice_release(call);
+      ui_print(ui_active_window_name(),"Voice call %s: %s",id,cmd);
+   }
+   dict_free(d);
+}
+static void voice_frame(const char *event,const void *data,size_t len,
+                        rrconn_t *control,void *unused) {
+   (void)event;(void)unused;
+   struct rr_binframe f;
+   if(!control || !control->authenticated || !data ||
+      rr_binframe_parse(data,len,&f) ||
+      f.hdr.direction!=RR_BINFRAME_DIR_RX ||
+      f.hdr.subsystem!=RR_BINFRAME_SUBSYS_AUDIO ||
+      f.hdr.rig!=RR_BINFRAME_RIG_NA ||
+      f.hdr.vfo!=RR_BINFRAME_VFO_NA ||
+      memcmp(f.hdr.codec,"s16l",4) ||
+      f.len==0 || f.len>640 || (f.len&1u) ||
+      len!=RR_BINFRAME_HDR_LEN+f.len)return;
+   for(unsigned i=0;i<VOICE_CLIENT_MAX;i++) {
+      voice_call_t *call=&voice_calls[i];
+      if(call->control!=control || !call->accepted ||
+         call->rx_stream!=f.hdr.stream)continue;
+      irc_audio_pcm_t received={
+         .attachment=call->id,.samples=f.data,.length=f.len
+      };
+      event_emit_binary(IRC_AUDIO_PCM_EVENT,control,&received,
+                        sizeof(received));
+      return;
+   }
+}
+static void voice_disconnected(const char *event,const char *data,
+                               rrconn_t *control,void *unused) {
+   (void)event;(void)data;(void)unused;
+   for(unsigned i=0;i<VOICE_CLIENT_MAX;i++)
+      if(voice_calls[i].control==control)voice_release(&voice_calls[i]);
+}
+void rrclient_voice_capture(const void *pcm,size_t len) {
+   if(!pcm || !len || (len&1u))return;
+   for(unsigned i=0;i<VOICE_CLIENT_MAX;i++) {
+      voice_call_t *call=&voice_calls[i];
+      if(!call->accepted || !call->control ||
+         !call->control->authenticated || !call->tx_stream)continue;
+      for(size_t off=0;off<len;off+=640) {
+         size_t n=MIN(len-off,640u);
+         uint8_t *packet=NULL;
+         int size=rr_binframe_frame(&packet,RR_BINFRAME_SUBSYS_AUDIO,
+            "s16l",RR_BINFRAME_DIR_TX,RR_BINFRAME_VFO_NA,
+            RR_BINFRAME_RIG_NA,(uint8_t)call->tx_stream,
+            call->sequence++,mono_us(),(const uint8_t *)pcm+off,n);
+         if(size>0 && packet)
+            rrclient_send_tx_audio_frame(call->control,packet,
+                                         (size_t)size,false);
+         free(packet);
+      }
+   }
+}
+bool cmd_voice(int argc,char **args) {
+   if(argc<2 || argc>3) {
+      ui_print(ui_active_window_name(),
+         "Usage: /voice call NICK | accept|decline|hangup ID | status");
+      return true;
+   }
+   rrconn_t *c=rrclient_connection_context();
+   if(!c || !c->authenticated || !c->is_ws) {
+      ui_print(ui_active_window_name(),
+         "rrprotocol voice requires an authenticated RustyRig server");
+      return true;
+   }
+   if(!strcasecmp(args[1],"status") && argc==2) {
+      for(unsigned i=0;i<VOICE_CLIENT_MAX;i++)
+         if(voice_calls[i].control==c)
+            ui_print(ui_active_window_name(),"%s: %s (%s) %s",
+               voice_calls[i].peer,voice_calls[i].id,
+               voice_calls[i].accepted?"WebSocket audio":"ringing",
+               voice_calls[i].incoming?"incoming":"outgoing");
+      return false;
+   }
+   if(argc!=3 || !*args[2])return true;
+   const char *cmd=!strcasecmp(args[1],"call")?"offer":
+      !strcasecmp(args[1],"accept")?"accept":
+      !strcasecmp(args[1],"decline")?"decline":
+      !strcasecmp(args[1],"hangup")?"hangup":NULL;
+   if(!cmd)return true;
+   if(strcmp(cmd,"offer") && !voice_find(c,args[2],false)) {
+      ui_print(ui_active_window_name(),"Unknown call ID %s",args[2]);
+      return true;
+   }
+   bool sent=rrclient_voice_send(c,cmd,
+      !strcmp(cmd,"offer")?args[2]:NULL,
+      strcmp(cmd,"offer")?args[2]:NULL);
+   if(sent && !strcmp(cmd,"hangup"))
+      voice_release(voice_find(c,args[2],false));
+   if(!sent)ui_print(ui_active_window_name(),"Unable to send voice %s",cmd);
+   return !sent;
+}
 /* Only window routing is client state; the library owns every DCC session. */
 static struct {
    rrconn_t *client;
@@ -557,6 +741,9 @@ void rrclient_dcc_register_events(void) {
    event_on(IRC_DCC_EVENT, dcc_output_event, NULL);
    event_on(IRC_DCC_CHAT_EVENT, dcc_output_event, NULL);
    event_on(IRC_AUDIO_OFFER_EVENT, dcc_output_event, NULL);
+   event_on("ws.msg.voice",voice_message,NULL);
+   event_on_binary("voice.frame",voice_frame,NULL);
+   event_on("disconnected",voice_disconnected,NULL);
 }
 
 void rrclient_dcc_poll(void) {
@@ -567,5 +754,6 @@ void rrclient_dcc_poll(void) {
 void rrclient_dcc_capture(const void *pcm, size_t length) {
    if (!cfg_get_bool("dcc.audio.mute", false)) {
       irc_audio_send_pcm(NULL, pcm, length);
+      rrclient_voice_capture(pcm,length);
    }
 }
