@@ -1,5 +1,9 @@
 rustyrig-fw (1.0.6) testing; urgency=medium
 
+  * Fix GTK intermittent click freezes: keep floating-panel modal scrims
+    excluded from ancestor show_all(), release GTK grabs when hiding a
+    modal, recover orphaned modal input overlays, and defer per-click
+    floating-panel restacking until input-event dispatch completes.
   * Keep the Debian source package name rustyrig-fw unchanged; Debian's
     Go/Rust limited-security-support heuristic is not evidence of Rust code.
   * Add read-only server-owned per-rig PCM graph snapshots, typed source
