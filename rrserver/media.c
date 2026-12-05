@@ -252,6 +252,19 @@ typedef struct {
    rr_audio_host_endpoint_t *native;
 } shared_rx_card_t;
 static GPtrArray *shared_rx_cards;
+/* Independent graph capture cards are unrelated to per-rig hardware
+ * backends. The card exists once, and its lanes feed selected HQ mixers. */
+typedef struct {
+   char rig_uuid[64],stream_id[48];
+   unsigned source_channel,target_channel,gain_percent;
+} rr_graph_capture_lane_t;
+typedef struct {
+   char name[256];
+   unsigned rate,channels;
+   GPtrArray *lanes; /* rr_graph_capture_lane_t */
+   rr_audio_host_endpoint_t *native;
+} rr_graph_capture_t;
+static GPtrArray *graph_captures;
 static rr_server_audio_host_t *server_audio_host_get_locked(rr_server_rig_t *);
 static void server_audio_sync_rx_gains(rr_server_audio_host_t *);
 static int shared_rx_side(rr_server_rig_t *radio) {
@@ -399,6 +412,129 @@ static bool shared_rx_start(void) {
    }
    return true;
 }
+/* The RustyAxe device worker never calls a mixer. Drain its bounded
+ * capture queue here on the server core context and fan out independent
+ * source channels into each explicitly wired rig's HQ L/R mixer lane. */
+static void graph_capture_pcm(const int16_t *pcm,size_t frames,void *userdata) {
+   rr_graph_capture_t *capture=userdata;
+   if(!capture || !pcm || !frames || frames>4096 ||
+      g_atomic_int_get(&server_audio_stopping))return;
+   int16_t *mono=g_new(int16_t,frames);
+   g_mutex_lock(&server_audio_lock);
+   for(guint i=0;i<capture->lanes->len;i++) {
+      const rr_graph_capture_lane_t *lane=g_ptr_array_index(capture->lanes,i);
+      rr_server_rig_t *radio=rr_rig_registry_find_uuid(rig.rigs,lane->rig_uuid);
+      if(!radio || (server_audio_detached &&
+          g_hash_table_contains(server_audio_detached,radio)))continue;
+      rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
+      if(!host || !host->rx_hq)continue;
+      for(size_t n=0;n<frames;n++) {
+         gint sample=(gint)pcm[n*capture->channels+lane->source_channel];
+         mono[n]=(int16_t)CLAMP(sample*(gint)lane->gain_percent/100,
+                               -32768,32767);
+      }
+      server_audio_sync_rx_gains(host);
+      rr_audio_engine_push_pcm(host->rx_hq,lane->stream_id,mono,frames);
+   }
+   g_mutex_unlock(&server_audio_lock);
+   g_free(mono);
+}
+static void graph_capture_stop(void) {
+   GPtrArray *old=graph_captures;
+   graph_captures=NULL;
+   if(!old)return;
+   for(guint i=0;i<old->len;i++) {
+      rr_graph_capture_t *card=g_ptr_array_index(old,i);
+      rr_audio_host_endpoint_close(card->native);
+      card->native=NULL;
+      g_mutex_lock(&server_audio_lock);
+      for(guint n=0;n<card->lanes->len;n++) {
+         rr_graph_capture_lane_t *edge=g_ptr_array_index(card->lanes,n);
+         rr_server_rig_t *radio=rr_rig_registry_find_uuid(
+            rig.rigs,edge->rig_uuid);
+         rr_server_audio_host_t *host=radio && server_audio_hosts?
+            g_hash_table_lookup(server_audio_hosts,radio):NULL;
+         if(host && host->rx_hq)
+            rr_audio_engine_remove_stream(host->rx_hq,edge->stream_id);
+      }
+      g_mutex_unlock(&server_audio_lock);
+      g_ptr_array_unref(card->lanes);
+      g_free(card);
+   }
+   g_ptr_array_unref(old);
+}
+static bool graph_capture_start(void) {
+   rr_audio_route_document_t *doc=g_new0(rr_audio_route_document_t,1);
+   if(!rrserver_audio_routing_sink_snapshot(doc)) {g_free(doc);return false;}
+   GPtrArray *fresh=g_ptr_array_new();
+   bool ok=true;
+   for(unsigned i=0;i<doc->capture_count && ok;i++) {
+      const rr_audio_route_capture_node_t *node=&doc->captures[i];
+      unsigned count=0;
+      for(unsigned e=0;e<doc->capture_edge_count;e++)
+         if(doc->capture_edges[e].capture_index==i)count++;
+      if(!count)continue; /* A saved but unwired card remains closed. */
+      if(!server_audio_use_engine){ok=false;break;}
+      rr_graph_capture_t *card=g_new0(rr_graph_capture_t,1);
+      g_strlcpy(card->name,node->name,sizeof(card->name));
+      card->rate=node->sample_rate_hz;
+      card->channels=node->channels;
+      card->lanes=g_ptr_array_new_with_free_func(g_free);
+      for(unsigned e=0;e<doc->capture_edge_count;e++) {
+         const rr_audio_route_capture_edge_t *source=&doc->capture_edges[e];
+         if(source->capture_index!=i)continue;
+         rr_server_rig_t *radio=rr_rig_registry_find_uuid(
+            rig.rigs,source->rig_uuid);
+         if(!radio) {
+            Log(LOG_WARN,"routing","Capture %s: rig %s is missing",
+                card->name,source->rig_uuid);
+            ok=false;break;
+         }
+         rr_graph_capture_lane_t *edge=g_new0(rr_graph_capture_lane_t,1);
+         g_strlcpy(edge->rig_uuid,source->rig_uuid,sizeof(edge->rig_uuid));
+         g_snprintf(edge->stream_id,sizeof(edge->stream_id),
+                    "graph.capture.%u.%u",i,e);
+         edge->source_channel=source->source_channel;
+         edge->target_channel=source->target_channel;
+         edge->gain_percent=source->gain_percent;
+         const rr_pcm_stream_format_t fmt={
+            .sample_rate_hz=card->rate,.channels=1,.format=RR_PCM_S16LE
+         };
+         g_mutex_lock(&server_audio_lock);
+         rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
+         const bool wired=host && host->rx_hq &&
+            rr_audio_engine_add_stream_format(host->rx_hq,edge->stream_id,&fmt) &&
+            rr_audio_engine_route(host->rx_hq,edge->stream_id,
+                                  edge->target_channel?'R':'L');
+         g_mutex_unlock(&server_audio_lock);
+         if(!wired) {
+            Log(LOG_WARN,"routing","Capture %s: cannot wire rig %s",
+                card->name,source->rig_uuid);
+            g_free(edge);ok=false;break;
+         }
+         g_ptr_array_add(card->lanes,edge);
+      }
+      if(ok) {
+         const bool alsa=g_str_has_prefix(card->name,"alsa:");
+         const char *device=alsa?card->name+5:card->name;
+         if(!strcmp(device,"default"))device=NULL;
+         const rr_audio_host_pcm_format_t fmt={
+            .sample_rate=card->rate,.channels=card->channels
+         };
+         card->native=rr_audio_host_endpoint_new(alsa?"alsa":"pulse",
+            device,RR_AUDIO_HOST_CAPTURE,&fmt);
+         if(!card->native) {
+            Log(LOG_WARN,"routing","Capture %s: no native backend",card->name);
+            ok=false;
+         }
+      }
+      g_ptr_array_add(fresh,card); /* also clean up partially wired cards */
+   }
+   g_free(doc);
+   graph_captures=fresh;
+   if(!ok)graph_capture_stop();
+   return ok;
+}
 static void server_audio_native_hosts_poll(void);
 static void native_shared_rx_pcm(const int16_t *pcm,size_t frames,void *user) {
    shared_rx_card_t *card=user;
@@ -406,6 +542,11 @@ static void native_shared_rx_pcm(const int16_t *pcm,size_t frames,void *user) {
 }
 void rrserver_media_host_audio_poll(void) {
    /* Called on the server core tick, never on a host device thread. */
+   for(guint i=0;graph_captures && i<graph_captures->len;i++) {
+      rr_graph_capture_t *card=g_ptr_array_index(graph_captures,i);
+      if(card->native)
+         rr_audio_host_endpoint_drain(card->native,graph_capture_pcm,card,8);
+   }
    for(guint i=0;shared_rx_cards && i<shared_rx_cards->len;i++) {
       shared_rx_card_t *card=g_ptr_array_index(shared_rx_cards,i);
       if(card->native)
@@ -1138,6 +1279,7 @@ void rrserver_media_audio_shutdown(void) {
    if(server_script_sources)g_hash_table_remove_all(server_script_sources);
    rrserver_serial_modem_pcm_set_output(NULL,NULL);
    shared_rx_stop();
+   graph_capture_stop();
    graph_sinks_stop();
    g_atomic_int_set(&server_audio_stopping,1);
    g_mutex_lock(&server_audio_lock);
@@ -1592,11 +1734,13 @@ bool rrserver_media_audio_reload_devices(void) {
    if(!rig.rigs || whos_talking() ||
       g_atomic_int_get(&server_audio_stopping)) { return false; }
    shared_rx_stop();
+   graph_capture_stop();
    const bool rigs_ok=!rr_rig_registry_foreach(rig.rigs,
                                                reload_rig_audio,NULL);
    const bool captures_ok=shared_rx_start();
+   const bool graph_caps_ok=graph_capture_start();
    const bool sinks_ok=graph_sinks_restart();
-   return rigs_ok && captures_ok && sinks_ok;
+   return rigs_ok && captures_ok && graph_caps_ok && sinks_ok;
 }
 void rrserver_media_audio_routing_init(void) {
    server_audio_use_engine=cfg_get_bool("audio.routing.use-engine",true);
@@ -1635,8 +1779,9 @@ bool rrserver_media_audio_init(void) {
    const bool rigs_ok=!rr_rig_registry_foreach(rig.rigs,
                                                 start_rig_audio,NULL);
    const bool captures_ok=shared_rx_start();
+   const bool graph_caps_ok=graph_capture_start();
    const bool sinks_ok=graph_sinks_start();
-   return rigs_ok && captures_ok && sinks_ok;
+   return rigs_ok && captures_ok && graph_caps_ok && sinks_ok;
 }
 
 static bool media_record_log_transition(const char *uuid, bool active) {
