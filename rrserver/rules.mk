@@ -12,15 +12,12 @@ LDFLAGS_RRSERVER += -pthread -lm $(SERVER_EXPORT_FLAGS) $(shell pkg-config --lib
 # Headless servers may operate radios/SDRs and serve audio without host
 # PulseAudio or ALSA device discovery (GStreamer/fwdsp remains separate).
 # Default preserves existing audio inventory and card profile behavior.
+# Optional Pulse/ALSA modules provide all host-audio discovery and profiles.
+# Preserve the old build knob for compatibility; server itself has no
+# libpulse or libasound SDK or link dependency in either configuration.
 RRSERVER_HOST_AUDIO ?= yes
-ifeq ($(RRSERVER_HOST_AUDIO),no)
-CFLAGS_RRSERVER += -DRRSERVER_NO_HOST_AUDIO
 CFLAGS_RRSERVER += $(shell pkg-config --cflags libudev)
 LDFLAGS_RRSERVER += $(shell pkg-config --libs libudev)
-else
-CFLAGS_RRSERVER += $(shell pkg-config --cflags libpulse alsa libudev)
-LDFLAGS_RRSERVER += $(shell pkg-config --libs libpulse alsa libudev)
-endif
 ${BUILD_DIR}/rrserver/receiver.directory.o: CFLAGS_RRSERVER += $(shell pkg-config --cflags libcurl sqlite3)
 ${BUILD_DIR}/rrserver/receiver.openwebrx.o: CFLAGS_RRSERVER += $(shell pkg-config --cflags libcurl sqlite3)
 ${BUILD_DIR}/rrserver/receiver.spyserver.o: CFLAGS_RRSERVER += $(shell pkg-config --cflags libcurl sqlite3)
@@ -230,7 +227,7 @@ ${BUILD_DIR}/rrserver/gpio.shared.o: rrgpio/line.c inc/rrgpio/line.h
 
 ${BUILD_DIR}/rrserver/graph.audio-pulse-profiles.o: rrclient/audio.pulse-profiles.c inc/rrclient/audio.pulse-profiles.h inc/rrclient/audio.route.model.h
 	@mkdir -p $(dir $@)
-	@$(CC) $(CFLAGS_RRSERVER) $(CFLAGS) $(CFLAGS_WARN) $(if $(filter no,$(RRSERVER_HOST_AUDIO)),,$(shell pkg-config --cflags libpulse)) -o $@ -c $<
+	@$(CC) $(CFLAGS_RRSERVER) $(CFLAGS) $(CFLAGS_WARN)  -o $@ -c $<
 
 ${BUILD_DIR}/rrserver/graph.audio-engine.o: rrclient/audio.engine.c inc/rrclient/audio.engine.h
 	@mkdir -p $(dir $@)
