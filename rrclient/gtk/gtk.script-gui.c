@@ -8,6 +8,7 @@
 #include "gtk.local-browser.h"
 #include "gtk.file-editor.h"
 #include "gtk.audio-routing.h"
+#include "gtk.control-graph.h"
 #include <glib/gstdio.h>
 #include <rrclient/gtk/gtk.core.h>
 #include <string.h>
@@ -21,6 +22,7 @@ typedef struct {
    GtkWidget *widget;
    RRFloatPanel *panel;
    gboolean root_patchbay, requested_visible;
+   uint32_t patchbay_page; /* 0 = global workspace preference panel */
    char bound_property[128];
    guint32 last_time, interval_ms, state, button, clicks;
 } script_widget_t;
@@ -822,7 +824,9 @@ void gtk_script_gui_patchbay_update(void) {
       if(!entry->root_patchbay || !entry->panel || !entry->widget)continue;
       if(overlay)
          rr_floating_panel_root_overlay(entry->panel,overlay);
-      if(!overlay || !active || !entry->requested_visible) {
+      if(!overlay || !active || !entry->requested_visible ||
+         (entry->patchbay_page &&
+          entry->patchbay_page!=rr_logic_canvas_get_page())) {
          gtk_widget_set_no_show_all(entry->widget,TRUE);
          gtk_widget_hide(entry->widget);
       } else {
@@ -900,6 +904,7 @@ static void script_gui_command(const rr_event_message_t *message,void *unused) {
          rr_floating_panel_set_resizable(panel,TRUE);
          if(wire_knob) {
             record->root_patchbay=TRUE;
+            record->patchbay_page=0; /* Global wire sag preference */
             /* First appearance only. Saved user placement always wins. */
             rr_floating_panel_set_initial_bottom_right(panel,18,120);
             gtk_script_gui_patchbay_update();
@@ -937,6 +942,8 @@ static void script_gui_command(const rr_event_message_t *message,void *unused) {
       char *panel_id=widget_key(cmd.owner,cmd.id);
       if(cmd.action==RR_GUI_ROOT) {
          if(!strcmp(cmd.value,"patchbay")) {
+            if(!entry->root_patchbay)
+               entry->patchbay_page=rr_logic_canvas_get_page();
             entry->root_patchbay=TRUE;
             gtk_script_gui_patchbay_update();
          }
