@@ -1152,12 +1152,12 @@ gboolean rr_logic_canvas_release(double x,double y,gboolean at_onair) {
    }
    return FALSE;
 }
-/* Clone only model-backed blocks with a real constructor. Timers and
- * external devices are deliberately excluded: duplicating a running timer
- * source or hardware endpoint must not copy live state or privileges. */
+/* Clone only blocks with a real constructor. Timer settings can be copied
+ * safely because the constructor creates an independent scheduler source;
+ * external devices cannot be cloned as ordinary graph instances. */
 gboolean rr_logic_canvas_can_duplicate(const char *id) {
    const gate_view_t *src=id?rr_logic_find(id):NULL;
-   return src && !src->timer && rr_logic_page_of(id)==active_logic_page;
+   return src && rr_logic_page_of(id)==active_logic_page;
 }
 gboolean rr_logic_canvas_duplicate(const char *id) {
    if(!rr_logic_canvas_can_duplicate(id))return FALSE;
@@ -1165,19 +1165,28 @@ gboolean rr_logic_canvas_duplicate(const char *id) {
    gate_view_t *dst=NULL;
    if(copy.note)dst=rr_logic_add_note(copy.label);
    else if(copy.sign)dst=rr_logic_add_sign(copy.label,copy.color);
+   else if(copy.timer)dst=rr_logic_add_timer(copy.timer_mode,
+      copy.timer_ms,copy.timer_seconds_of_day);
    else dst=rr_logic_add(copy.kind,copy.inputs,copy.constant,copy.level);
    if(!dst)return FALSE;
    /* Preserve user-authored appearance, not ID, wires, runtime sources,
     * timers or connections. New instances always have their own identity. */
    dst->x=CLAMP(copy.x+32.,0.,100000.);
    dst->y=CLAMP(copy.y+32.,0.,100000.);
-   if(copy.note) {
-      rr_logic_note_resize(dst->id,copy.width,copy.height);
-      g_strlcpy(dst->label,copy.label,sizeof(dst->label));
-   }
    if(copy.sign) {
+      if(copy.note)rr_logic_note_resize(dst->id,copy.width,copy.height);
       rr_logic_sign_style(dst->id,copy.label,copy.on_fg,copy.color,
                           copy.off_fg,copy.off_bg,copy.font,copy.border);
+   }
+   if(copy.timer) {
+      rr_logic_timer_solar_edge(dst->id,copy.timer_solar_dawn);
+      rr_logic_timer_solar_pair(dst->id,copy.timer_on_event,
+         copy.timer_on_offset_seconds,copy.timer_off_event,
+         copy.timer_off_offset_seconds);
+      rr_logic_timer_solar_configure(dst->id,copy.timer_location_set,
+         copy.timer_latitude,copy.timer_longitude,copy.timer_offset_seconds);
+      /* Scheduler starts independently through rr_logic_add_timer.
+       * Never copy its timer_source, signal state or observed timestamps. */
    }
    uint32_t page=rr_logic_page_of(copy.id);
    if(page && !rr_logic_page_move(dst->id,page)) {
