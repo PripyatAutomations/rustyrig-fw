@@ -123,7 +123,9 @@ void gtk_help_show(void) {
       rr_floating_panel_reset_saved_size(help_panel);
       rr_floating_panel_set_default_dimensions(help_panel,330,460);
       rr_floating_panel_cap_restored_size(help_panel,55);
-      rr_floating_panel_default_dock(help_panel,1 /* right */);
+      /* Keep context help independent of docks hidden by page policies. */
+      rr_floating_panel_set_floating_only(help_panel);
+      rr_floating_panel_set_initial_bottom_right(help_panel,12,48);
       rr_gtk_patchbay_help_css_install();
       g_signal_connect_after(main_notebook,"switch-page",
          G_CALLBACK(help_main_page_changed),NULL);
@@ -193,8 +195,8 @@ void gtk_help_show(void) {
    GtkTextIter start, end;
    gtk_text_buffer_get_bounds(help_buffer, &start, &end);
    gtk_text_buffer_apply_tag_by_name(help_buffer, "help-font", &start, &end);
-   rr_floating_panel_restore(help_panel);
-   rr_floating_panel_show(help_panel);
+   /* Explicit help requests must remain visible on uncluttered tabs. */
+   rr_floating_panel_present(help_panel);
 }
 
 void gtk_help_shutdown(void) {
