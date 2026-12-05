@@ -1171,8 +1171,7 @@ static void audio_block_position(guint rig_index,guint slot,double *x,double *y)
  * existing rig/modem/speaker/SDR indices and wiring remain stable. */
 static guint audio_capture_base(void) {
    guint count=(audio_rigs?audio_rigs->len:0)*SB_COUNT+
-               (audio_modems?audio_modems->len:0)+
-               (audio_document?audio_document->sink_count:0);
+               (audio_modems?audio_modems->len:0);
    for(guint i=0;audio_modems && i<audio_modems->len;i++) {
       const rr_server_audio_modem_view_t *worker=
          g_ptr_array_index(audio_modems,i);
@@ -1627,9 +1626,9 @@ static void server_audio_view_build(server_audio_view_t *v) {
       if(((const rr_server_audio_modem_view_t *)
           g_ptr_array_index(audio_modems,i))->is_sdr) { sdrs++; }
    }
-   v->count=rigs*SB_COUNT+modems+sinks+sdrs*3u+captures;
+   v->count=rigs*SB_COUNT+modems+sdrs*3u+captures;
    v->nodes=g_new0(rr_gtk_graph_node_t,MAX(v->count,1u));
-   v->ports=g_new0(rr_gtk_graph_port_t,MAX(v->count,1u)*8u);
+   v->ports=g_new0(rr_gtk_graph_port_t,MAX(v->count,1u)*12u);
    v->ids=g_new0(gchar *,MAX(v->count,1u));
    v->details=g_new0(gchar *,MAX(v->count,1u));
    v->edges=g_new0(rr_gtk_graph_edge_t,
@@ -1652,7 +1651,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
       for(guint slot=0;slot<SB_COUNT;slot++) {
          guint n=i*SB_COUNT+slot;
          rr_gtk_graph_node_t *node=&v->nodes[n];
-         rr_gtk_graph_port_t *pins=&v->ports[n*8u];
+         rr_gtk_graph_port_t *pins=&v->ports[n*12u];
          const server_block_spec_t *spec=&server_specs[slot];
          double x,y;
          audio_block_position(i,slot,&x,&y);
@@ -1924,7 +1923,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
          g_ptr_array_index(audio_modems,i);
       const guint n=rigs*SB_COUNT+i;
       rr_gtk_graph_node_t *node=&v->nodes[n];
-      rr_gtk_graph_port_t *pins=&v->ports[n*8u];
+      rr_gtk_graph_port_t *pins=&v->ports[n*12u];
       guint rig_index=0;
       double x=0.,y=0.;
       const gboolean known=audio_modem_position(i,&x,&y,&rig_index);
@@ -2084,37 +2083,13 @@ static void server_audio_view_build(server_audio_view_t *v) {
          };
       }
    }
-   /* Physical output devices are graph nodes independent of any rig.
-    * Each visible input corresponds to a real interleaved speaker lane. */
+   /* The physical card itself has one owner and one block. Native
+    * playback and capture endpoints remain independent execution streams,
+    * but their speaker inputs/microphone outputs share this graph node. */
    static const char *const speaker_names[8]={
       "FL","FR","FC","LFE","RL","RR","SL","SR"
    };
    const guint base=rigs*SB_COUNT+modems;
-   for(guint i=0;i<sinks;i++) {
-      const rr_audio_route_sink_node_t *sink=&audio_document->sinks[i];
-      const guint n=base+i;
-      rr_gtk_graph_port_t *pins=&v->ports[n*8u];
-      v->ids[n]=g_strdup(sink->name);
-      v->details[n]=g_strdup_printf(
-         "%u Hz · %u discrete physical channels · %s",
-         sink->sample_rate_hz,sink->channels,sink->name);
-      for(guint ch=0;ch<sink->channels;ch++) {
-         const unsigned label_index=sink->channels==4 && ch>=2?ch+2:ch;
-         pins[ch]=(rr_gtk_graph_port_t){
-            .name=speaker_names[label_index],
-            .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-            .output=FALSE,.x=14.4,.y=20.+ch*11.
-         };
-      }
-      v->nodes[n]=(rr_gtk_graph_node_t){
-         .x=sink->x,.y=sink->y,.title="Physical sound card",
-         .selected=audio_selected_nodes[n],
-         .subtitle=sink->name,.detail=v->details[n],
-         .shape=RR_GTK_GRAPH_SHAPE_RECT,
-         .io=RR_GTK_GRAPH_IO_SINK,.fwdsp=FALSE,
-         .ports=pins,.port_count=sink->channels
-      };
-   }
    /* One complete RX-only chain per slice. These nodes describe the live
     * independent mixer and UUID-bound fwdsp encoder, not a shared rig host. */
    guint sdr_row=0;
@@ -2123,7 +2098,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
          g_ptr_array_index(audio_modems,i);
       if(!receiver->is_sdr) { continue; }
       const guint from=rigs*SB_COUNT+i;
-      const guint first=base+sinks+sdr_row*3u;
+      const guint first=base+sdr_row*3u;
       static const char *const suffixes[]={
          "rx.mix","rx.codec","transport.rx"
       };
@@ -2132,7 +2107,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
       };
       for(guint j=0;j<3;j++) {
          const guint n=first+j;
-         rr_gtk_graph_port_t *pins=&v->ports[n*8u];
+         rr_gtk_graph_port_t *pins=&v->ports[n*12u];
          v->ids[n]=g_strdup_printf("%s.%s",receiver->name,suffixes[j]);
          v->details[n]=g_strdup_printf(
             "%s · independent SDR slice %s · RX only",
@@ -2169,29 +2144,46 @@ static void server_audio_view_build(server_audio_view_t *v) {
       }
       sdr_row++;
    }
-   /* Independent native capture blocks exist even when unwired. Only
-    * explicit capture-edge cables cause the server to open hardware. */
+   /* Every card appears exactly once. Selected speaker pins face left,
+    * microphone output pins face right; either direction may be absent.
+    * The underlying sink/capture indices preserve existing saved cables. */
    for(guint i=0;i<captures;i++) {
       const rr_audio_route_capture_node_t *card=&audio_document->captures[i];
-      const guint n=base+sinks+sdrs*3u+i;
-      rr_gtk_graph_port_t *pins=&v->ports[n*8u];
-      v->ids[n]=g_strdup_printf("capture:%s",card->name);
+      const rr_audio_route_sink_node_t *speaker=card->sink_ref?
+         &audio_document->sinks[card->sink_ref-1]:NULL;
+      const unsigned ins=speaker?speaker->channels:0;
+      const guint n=base+sdrs*3u+i;
+      rr_gtk_graph_port_t *pins=&v->ports[n*12u];
+      v->ids[n]=g_strdup_printf("soundcard:%s",card->name[0]?
+          card->name:speaker?speaker->name:"unavailable");
       v->details[n]=g_strdup_printf(
-         "%u Hz · %u input channel(s) · %s · native RustyAxe",
-         card->sample_rate_hz,card->channels,card->name);
-      for(guint ch=0;ch<card->channels;ch++) {
+          "Mic %s (%u ch) · Speaker %s (%u ch) · RustyAxe",
+          card->name[0]?card->name:"off",card->channels,
+          speaker?speaker->name:"off",ins);
+      for(guint ch=0;ch<ins;ch++) {
+         const unsigned speaker_label=speaker->channels==4 && ch>=2?ch+2:ch;
          pins[ch]=(rr_gtk_graph_port_t){
+            .name=speaker_names[speaker_label],
+            .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+            .output=FALSE,.x=14.4,.y=20.+ch*11.
+         };
+      }
+      for(guint ch=0;ch<card->channels;ch++) {
+         pins[ins+ch]=(rr_gtk_graph_port_t){
             .name=card->channels==1?"MONO OUT":ch?"R OUT":"L OUT",
             .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-            .output=TRUE,.x=145.6,.y=card->channels==1?56.:ch?72.:44.
+            .output=TRUE,.x=145.6,
+            .y=card->channels==1?56.:ch?72.:44.
          };
       }
       v->nodes[n]=(rr_gtk_graph_node_t){
-         .x=card->x,.y=card->y,.title="Physical microphone",
-         .selected=audio_selected_nodes[n],.subtitle=card->name,
+         .x=card->x,.y=card->y,.title="Sound card",
+         .selected=audio_selected_nodes[n],.subtitle=card->name[0]?
+                    card->name:speaker?speaker->name:"Sound card",
          .detail=v->details[n],.shape=RR_GTK_GRAPH_SHAPE_RECT,
-         .io=RR_GTK_GRAPH_IO_SOURCE,.fwdsp=FALSE,
-         .ports=pins,.port_count=card->channels
+         .io=ins&&card->channels?RR_GTK_GRAPH_IO_BOTH:
+             ins?RR_GTK_GRAPH_IO_SINK:RR_GTK_GRAPH_IO_SOURCE,
+         .fwdsp=FALSE,.ports=pins,.port_count=ins+card->channels
       };
    }
    for(guint i=0;audio_document && i<audio_document->capture_edge_count;i++) {
@@ -2200,10 +2192,11 @@ static void server_audio_view_build(server_audio_view_t *v) {
          const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,j);
          if(g_ascii_strcasecmp(rig->id,edge->rig_uuid))continue;
          v->edges[v->edge_count++]=(rr_gtk_graph_edge_t){
-            .from=base+sinks+sdrs*3u+edge->capture_index,
+            .from=base+sdrs*3u+edge->capture_index,
             .to=j*SB_COUNT+SB_RX_HQ,.kind=RR_GTK_GRAPH_NORMAL,
             .exact_ports=TRUE,
-            .from_port=(guint16)edge->source_channel,
+            .from_port=(guint16)((audio_document->captures[edge->capture_index].sink_ref?
+                 audio_document->sinks[audio_document->captures[edge->capture_index].sink_ref-1].channels:0)+edge->source_channel),
             .to_port=(guint16)(edge->target_channel?2:0)
          };
          break;
@@ -2217,7 +2210,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
          if(!g_ascii_strcasecmp(rig->id,edge->rig_uuid)) {
             v->edges[v->edge_count++]=(rr_gtk_graph_edge_t){
                .from=rig_index*SB_COUNT+SB_TX_HQ,
-               .to=base+edge->sink_index,
+               .to=base+sdrs*3u+audio_card_index_for_sink(edge->sink_index),
                .kind=RR_GTK_GRAPH_NORMAL,
                .exact_ports=TRUE,
                .from_port=(guint16)(edge->source_channel+1),
