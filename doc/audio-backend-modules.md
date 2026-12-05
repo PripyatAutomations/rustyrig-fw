@@ -15,12 +15,12 @@ DEB_BUILD_PROFILES='pkg.rustyrig.server-only pkg.rustyrig.headless-audio' \
   dpkg-buildpackage -b -us -uc
 ```
 
-This transitional build mode removes libpulse and ALSA **from rrserver's
-direct compiler/linker flags**. It leaves the existing host audio-device
-enumeration UI empty and makes Pulse card-profile restoration a no-op.
-It does not disable GStreamer/fwdsp itself, and does not guarantee that
-runtime GStreamer plugins or unrelated optional programs have no Pulse
-dependencies.
+Both ordinary and headless rrserver builds now omit libpulse and ALSA
+**from direct compiler/linker flags**. Audio device and card inventories
+are supplied by optional RustyAxe modules; without either module the
+catalog is simply empty. This does not disable GStreamer/fwdsp or their
+independently installed runtime plugins. The old RRSERVER_HOST_AUDIO
+switch remains accepted for compatibility.
 
 ## Shared module discovery
 
@@ -51,13 +51,22 @@ profile consumes that provider interface for the admin audio-device
 catalog. The core `librustyaxe1` library never links against libpulse
 or libasound.
 
-These modules currently implement **device discovery only**, not the
-complete PCM stream or card profile-control backend. The current
-non-headless client/server still use direct integrations for those
-functions, and installing either plugin does not replace those paths.
-Device enumeration can be probed after installing a module and
-**restarting** the client/server; no RustyRig rebuild is necessary when
-a compatible versioned module package is available.
+The optional modules implement device enumeration, bounded S16LE PCM
+open/transfer/close, and Pulse card-profile selection and virtual-device
+management. All inventories are **owned by RustyAxe** through
+`rr_audio_host_inventory_request/poll/foreach` and the cached profile
+enumerator. Refresh is asynchronous; client and server only display
+snapshots or schedule refreshes, without calling device SDKs from a
+UI/control callback.
+
+**Important remaining boundary:** fwdsp's existing GStreamer physical
+capture/playback pipelines still open `pulsesrc`, `alsasrc`,
+`pulsesink`, or `alsasink` directly. They have **not** been replaced
+with the optional `rr_audio_host_open` PCM providers; DSP, mixing and
+transport are unchanged. Runtime GStreamer host plugins remain necessary.
+Audio host hotplug is currently reconciled by server udev signals
+plus periodic nonblocking inventory requests; native provider push
+subscriptions and streaming-device reconnection are still pending.
 
 ## Next implementation boundary
 
@@ -68,11 +77,15 @@ bounded capture and playback streams with explicit PCM format/rate;
 and subscribing to hotplug updates. Each module registers one provider
 in `rr_module_init` and must refuse unload while it owns live streams.
 
-Move `rrserver/hardware.watch.c`'s ALSA/Pulse inventory and the Pulse
-admin-card enumeration out of rrserver into providers. Replace the direct
-`rr_audio_pulse_restore_profiles` call with a provider method. Then
-replace the client-side `vrig.audio.c` Pulse callbacks and GTK file
-editor's Pulse device handling with that same host-independent API.
+Completed: `rrserver/hardware.watch.c`, server admin audio inventory,
+and the GTK Audio Device Setup now consume cached RustyAxe enumeration,
+including card profiles. `rr_audio_pulse_restore_profiles` and
+`vrig.audio.c` already use the shared provider interface.
+
+Remaining: connect physical fwdsp capture/playback workers to
+`rr_audio_host_open` or an equivalent provider-owned stream, add
+provider-side hotplug subscriptions, and automatically recover failed
+microphone/speaker streams without modifying the routing graph.
 
 **Do not mix PCM routing with backend selection.** The existing audio
 engine and graph own fanout, mixers, resampling and routes. The backend
@@ -89,10 +102,9 @@ Target Debian packages:
   Pulse/ALSA headers
 
 The two independent packages and their device-discovery entry points
-are implemented in `PripyatAutomations/librustyaxe`. Native host PCM
-stream I/O, card-profile setting, hotplug notifications, and migration
-of all non-headless Pulse usages to the shared provider API remain
-separate follow-up work. Enumeration under a live PipeWire-Pulse daemon
+are implemented in `PripyatAutomations/librustyaxe`. Host PCM stream methods and card profiles exist; replacement of
+GStreamer physical endpoints and native hotplug callbacks remains
+follow-up work. Enumeration under a live PipeWire-Pulse daemon
 and physical ALSA hardware still needs on-machine validation.
 
 ## Install one now, add another later
