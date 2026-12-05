@@ -1795,6 +1795,13 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
       return local_bridge_start_failed(driver,"Missing SDR URL");
    }
 
+   /* Enforce published API opt-out even for direct /sdr commands,
+    * local connections and manually supplied receiver URLs. */
+   const receiver_directory_entry_t *published=receiver_directory_find_url(url);
+   if(receiver_directory_entry_web_only(published))
+      return local_bridge_start_failed(driver,
+         "Receiver is web-only (ext_api=0); API connections are not permitted");
+
    if (rrclient_local_bridge_connected(url)) {
       return true;
    }
