@@ -1695,8 +1695,9 @@ bool rrserver_media_audio_reload_devices(void) {
    return rigs_ok && captures_ok && graph_caps_ok && sinks_ok;
 }
 /* Convert legacy rig-owned physical selections to independent sound-card
- * nodes once at startup. Only automatic graphs without any existing card
- * objects are eligible; manual graphs and configured fwdsp pipelines are
+ * nodes once at startup. Only graphs without existing sound-card objects
+ * are eligible: their enabled RX/playback flags preserve explicit legacy
+ * choices, including manual graphs. Configured fwdsp pipelines are
  * preserved. A human Save persists the migrated document. */
 typedef struct {
    rr_audio_route_document_t *doc;
@@ -1823,8 +1824,11 @@ static bool migrate_physical_rig(rr_server_rig_t *radio,void *opaque) {
    }
    return false;
 }
-static void migrate_physical_devices(bool automatic) {
-   if(!automatic || !server_audio_use_engine || !rig.rigs)return;
+static void migrate_physical_devices(void) {
+   /* A legacy manual graph may have explicitly enabled physical rig
+    * routing too. Preserve those intentional routes; the migration only
+    * operates when there are no authoritative graph-owned sound cards. */
+   if(!server_audio_use_engine || !rig.rigs)return;
    char *snapshot=rrserver_audio_routing_snapshot();
    rr_audio_route_document_t *doc=g_new0(rr_audio_route_document_t,1);
    const bool valid=snapshot && rr_audio_route_document_parse(
@@ -1868,7 +1872,7 @@ void rrserver_media_audio_routing_init(void) {
           result==RR_SRV_AUDIO_ROUTE_SAVED?"restored from SQLite":
           automatic?"automatic first-boot RX routing":"manual first-boot RX routing");
    }
-   migrate_physical_devices(automatic);
+   migrate_physical_devices();
 }
 
 bool rrserver_media_audio_init(void) {
