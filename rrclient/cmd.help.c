@@ -306,15 +306,17 @@ void rrclient_help_render(rrclient_help_line_cb emit, void *data) {
       help_emit(emit, data, "\t\00309/%s%*s\00308%s%s\017", client_cmds[i].cmd, spaces, "", client_cmds[i].desc, client_cmds[i].admin ? " (admin/owner)" : "");
    }
 
+   help_emit(emit,data,"\00304*** SCRIPT COMMANDS ***\017");
 #ifdef RR_HAVE_RUSTYSCRIPT
    if(rrclient_script_host) {
       help_script_context_t scripts={.emit=emit,.data=data};
-      /* The callback is invoked only for active script registrations. */
-      help_emit(emit,data,"\00304*** SCRIPT COMMANDS ***\017");
       rrscript_host_commands(rrclient_script_host,help_script_command,&scripts);
       if(!scripts.count)
          help_emit(emit,data,"\t\00308(No script commands currently loaded)\017");
-   }
+   } else
+      help_emit(emit,data,"\t\00308(Script host unavailable)\017");
+#else
+   help_emit(emit,data,"\t\00308(RustyScript not built)\017");
 #endif
 
    // After-message
