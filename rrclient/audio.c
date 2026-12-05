@@ -1804,14 +1804,23 @@ static char *audio_client_pipeline_recipe(bool capture) {
          right=(unsigned)pin_right;
       }
    }
+   /* The device picker stores ALSA sources as alsa:<id>, avoiding
+    * collisions with Pulse names. Strip that UI prefix when invoking the
+    * ALSA GStreamer backend rather than passing it to pulsesrc. */
+   const char *configured_device=cfg_get(capture ?
+      "audio.capture-device":"audio.playback-device");
+   gboolean alsa=configured_device &&
+      g_str_has_prefix(configured_device,"alsa:");
+   const char *host_device=alsa?configured_device+5:configured_device;
    rr_pipeline_recipe_t recipe = {
+      .backend=alsa?RR_PIPELINE_BACKEND_ALSA:RR_PIPELINE_BACKEND_PULSE,
       .endpoint = capture ? RR_PIPELINE_CAPTURE_MONO :
          channels==2 ? RR_PIPELINE_PLAYBACK_STEREO :
                        RR_PIPELINE_PLAYBACK_MULTICHANNEL,
       .pcm_rate_hz = capture ? 16000u : audio_hq_output_rate(),
       .device_rate_hz = capture ? audio_hq_capture_rate() : audio_hq_device_rate(),
       .channels=channels,
-      .device = cfg_get(capture ? "audio.capture-device" : "audio.playback-device")
+      .device = host_device
    };
    char *description = rr_pipeline_recipe_compile(&recipe);
    if(!capture) {
