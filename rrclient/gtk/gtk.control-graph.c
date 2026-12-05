@@ -1157,7 +1157,8 @@ gboolean rr_logic_canvas_release(double x,double y,gboolean at_onair) {
  * external devices cannot be cloned as ordinary graph instances. */
 gboolean rr_logic_canvas_can_duplicate(const char *id) {
    const gate_view_t *src=id?rr_logic_find(id):NULL;
-   return src && rr_logic_page_of(id)==active_logic_page;
+   return src && rr_logic_block_count<MAX_UI_GATES &&
+      rr_logic_page_of(id)==active_logic_page;
 }
 gboolean rr_logic_canvas_duplicate(const char *id) {
    if(!rr_logic_canvas_can_duplicate(id))return FALSE;
@@ -1174,9 +1175,19 @@ gboolean rr_logic_canvas_duplicate(const char *id) {
    dst->x=CLAMP(copy.x+32.,0.,100000.);
    dst->y=CLAMP(copy.y+32.,0.,100000.);
    if(copy.sign) {
-      if(copy.note)rr_logic_note_resize(dst->id,copy.width,copy.height);
-      rr_logic_sign_style(dst->id,copy.label,copy.on_fg,copy.color,
-                          copy.off_fg,copy.off_bg,copy.font,copy.border);
+      if(copy.note) {
+         /* Note text can exceed the 63-char sign label limit. Copy its
+          * face properties directly; the newly allocated ID is retained. */
+         rr_logic_note_resize(dst->id,copy.width,copy.height);
+         g_strlcpy(dst->label,copy.label,sizeof(dst->label));
+         g_strlcpy(dst->font,copy.font,sizeof(dst->font));
+         dst->color=copy.color;
+         dst->on_fg=copy.on_fg;dst->off_fg=copy.off_fg;
+         dst->off_bg=copy.off_bg;dst->border=copy.border;
+      } else {
+         rr_logic_sign_style(dst->id,copy.label,copy.on_fg,copy.color,
+                             copy.off_fg,copy.off_bg,copy.font,copy.border);
+      }
    }
    if(copy.timer) {
       rr_logic_timer_solar_edge(dst->id,copy.timer_solar_dawn);
