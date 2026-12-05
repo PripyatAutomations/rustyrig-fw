@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <librustyui/patchbay.h>
+#include <librustyui/patchbay.menu.h>
 #include "gtk.toolbar-icons.h"
 /* Server-owned graph configuration editor. Uses the same validated neutral
  * graph snapshot as the client and the existing admin request transport.
@@ -27,6 +28,8 @@ static GtkWidget *control_preview;
 static const char *selected(void);
 static gboolean pipeline_result(const char *action,dict *row,const char *profile);
 static void set_status(const char *message);
+static void audio_append_wire_actions(GtkWidget *menu,guint node);
+
 /* Server PCM graph state is staged in the v5 document, not in local
  * audio-engine widgets. Only an authenticated, revisioned Save mutates rrserver. */
 static GtkWidget *audio_canvas,*audio_status,*audio_revision_label,*audio_save_button;
@@ -595,6 +598,7 @@ static void audio_size_canvas(void);
 static void audio_rigs_clear(void) {
    audio_modems_clear();
    memset(audio_selected_nodes,0,sizeof(audio_selected_nodes));
+   if(server_wire_highlights)g_hash_table_remove_all(server_wire_highlights);
    audio_marquee_active=FALSE;
    audio_panning=FALSE;
    if(!audio_rigs) { audio_rigs=g_ptr_array_new_with_free_func(g_free); }
@@ -2511,6 +2515,8 @@ static void audio_physical_sink_menu(GdkEventButton *event,guint index) {
    g_signal_connect(remove,"activate",
       G_CALLBACK(audio_remove_physical_sink),NULL);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),remove);
+   audio_append_wire_actions(menu,audio_rigs->len*SB_COUNT+
+      (audio_modems?audio_modems->len:0)+index);
    g_signal_connect_swapped(menu,"selection-done",
       G_CALLBACK(gtk_widget_destroy),menu);
    gtk_widget_show_all(menu);
@@ -2895,6 +2901,7 @@ static void audio_block_menu(GdkEventButton *event,guint rig_index,guint slot) {
    audio_menu_item_data(reset,rig_index,slot);
    g_signal_connect(reset,"activate",G_CALLBACK(audio_menu_reset),NULL);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),reset);
+   audio_append_wire_actions(menu,rig_index*SB_COUNT+slot);
    g_signal_connect_swapped(menu,"selection-done",
                             G_CALLBACK(gtk_widget_destroy),menu);
    gtk_widget_show_all(menu);
@@ -3027,6 +3034,7 @@ static void audio_modem_block_menu(GdkEventButton *event,guint index) {
    g_object_set_data(G_OBJECT(reset),"modem",GUINT_TO_POINTER(index+1));
    g_signal_connect(reset,"activate",G_CALLBACK(audio_modem_menu_reset),NULL);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),reset);
+   audio_append_wire_actions(menu,audio_rigs->len*SB_COUNT+index);
    g_signal_connect_swapped(menu,"selection-done",
                             G_CALLBACK(gtk_widget_destroy),menu);
    gtk_widget_show_all(menu);
@@ -3149,6 +3157,159 @@ static gboolean audio_wire_disconnect(const server_audio_view_t *v,
          edge->from%SB_COUNT,edge->to%SB_COUNT,FALSE);
    }
    return FALSE;
+}
+/* Server routing keeps an editable draft. A right-click wire operation
+ * must go through its existing permission-checked document editor, never
+ * through client PCM requests. Capture names, not graph-array addresses. */
+static GPtrArray *audio_wire_menu_roots(guint node) {
+   server_audio_view_t view;
+   server_audio_view_build(&view);
+   GPtrArray *ids=g_ptr_array_new_with_free_func(g_free);
+   gboolean group=node<view.count && node<G_N_ELEMENTS(audio_selected_nodes)
+      && audio_selected_nodes[node];
+   if(group) {
+      for(guint i=0;i<view.count && i<G_N_ELEMENTS(audio_selected_nodes);i++)
+         if(audio_selected_nodes[i] && view.ids[i])
+            g_ptr_array_add(ids,g_strdup(view.ids[i]));
+   } else if(node<view.count && view.ids[node])
+      g_ptr_array_add(ids,g_strdup(view.ids[node]));
+   server_audio_view_clear(&view);
+   return ids;
+}
+static guint audio_wire_menu_count(GPtrArray *roots,server_audio_view_t *view,
+                                   gboolean *can_disconnect) {
+   guint count=0;
+   GHashTable *set=g_hash_table_new(g_str_hash,g_str_equal);
+   for(guint j=0;j<roots->len;j++)
+      g_hash_table_add(set,g_ptr_array_index(roots,j));
+   for(guint i=0;i<view->edge_count;i++) {
+      const rr_gtk_graph_edge_t *e=&view->edges[i];
+      if(e->from>=view->count || e->to>=view->count)continue;
+      if(g_hash_table_contains(set,view->ids[e->from]) ||
+         g_hash_table_contains(set,view->ids[e->to]))count++;
+   }
+   g_hash_table_destroy(set);
+   if(can_disconnect)*can_disconnect=audio_editable && count>0;
+   return count;
+}
+static void audio_wire_menu_highlight(GtkCheckMenuItem *item,gpointer unused) {
+   (void)unused;
+   GPtrArray *ids=g_object_get_data(G_OBJECT(item),"rr-server-wire-ids");
+   if(!ids)return;
+   if(!server_wire_highlights)server_wire_highlights=g_hash_table_new_full(
+      g_str_hash,g_str_equal,g_free,NULL);
+   gboolean active=gtk_check_menu_item_get_active(item);
+   for(guint i=0;i<ids->len;i++) {
+      const char *id=g_ptr_array_index(ids,i);
+      if(active)g_hash_table_add(server_wire_highlights,g_strdup(id));
+      else g_hash_table_remove(server_wire_highlights,id);
+   }
+   if(audio_canvas)gtk_widget_queue_draw(audio_canvas);
+}
+static void audio_wire_menu_disconnect_all(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   if(!audio_editable || !audio_loaded || !audio_document)return;
+   GPtrArray *ids=g_object_get_data(G_OBJECT(item),"rr-server-wire-ids");
+   if(!ids||!ids->len)return;
+   server_audio_view_t graph;
+   server_audio_view_build(&graph);
+   gboolean can_disconnect=FALSE;
+   guint count=audio_wire_menu_count(ids,&graph,&can_disconnect);
+   if(!can_disconnect) {
+      server_audio_view_clear(&graph);
+      return;
+   }
+   GtkWidget *top=audio_canvas?gtk_widget_get_toplevel(audio_canvas):NULL;
+   GtkWidget *dialog=gtk_message_dialog_new(GTK_IS_WINDOW(top)?
+      GTK_WINDOW(top):NULL,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,
+      "Disconnect %u server routing wire%s?",count,count==1?"":"s");
+   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
+      "Only editable links will be disconnected in the current draft. "
+      "Fixed internal links remain unchanged. Use Apply Routing to commit.");
+   gtk_dialog_add_buttons(GTK_DIALOG(dialog),"_Cancel",GTK_RESPONSE_CANCEL,
+      "_Disconnect",GTK_RESPONSE_ACCEPT,NULL);
+   gint response=gtk_dialog_run(GTK_DIALOG(dialog));
+   gtk_widget_destroy(dialog);
+   if(response!=GTK_RESPONSE_ACCEPT) {
+      server_audio_view_clear(&graph);
+      return;
+   }
+   GHashTable *set=g_hash_table_new(g_str_hash,g_str_equal);
+   for(guint j=0;j<ids->len;j++)
+      g_hash_table_add(set,g_ptr_array_index(ids,j));
+   guint removed=0;
+   /* A reverse walk avoids skipping draft edges removed from contiguous
+    * arrays; the immutable view still identifies their original endpoints. */
+   for(gint i=(gint)graph.edge_count-1;i>=0;i--) {
+      const rr_gtk_graph_edge_t *e=&graph.edges[i];
+      if(e->from>=graph.count || e->to>=graph.count)continue;
+      if(!g_hash_table_contains(set,graph.ids[e->from]) &&
+         !g_hash_table_contains(set,graph.ids[e->to]))continue;
+      if(audio_wire_disconnect(&graph,(guint)i))removed++;
+   }
+   g_hash_table_unref(set);
+   server_audio_view_clear(&graph);
+   if(audio_status) {
+      char *status_text=g_strdup_printf(
+         "%u of %u selected server wires disconnected in draft. "
+         "Apply Routing to commit.",removed,count);
+      gtk_label_set_text(GTK_LABEL(audio_status),status_text);
+      g_free(status_text);
+   }
+   if(audio_canvas)gtk_widget_queue_draw(audio_canvas);
+}
+static void audio_append_wire_actions(GtkWidget *menu,guint node) {
+   GPtrArray *ids=audio_wire_menu_roots(node);
+   server_audio_view_t view;
+   server_audio_view_build(&view);
+   gboolean can_disconnect=FALSE;
+   guint count=audio_wire_menu_count(ids,&view,&can_disconnect);
+   server_audio_view_clear(&view);
+   rrui_patch_menu_state_t policy={
+      .selected_blocks=ids->len,.adjacent_links=count,
+      .editable=audio_editable,.all_clonable=FALSE,
+      .autorouter_available=FALSE
+   };
+   GtkWidget *parent=gtk_menu_item_new_with_label("Wires");
+   GtkWidget *sub=gtk_menu_new();
+   GtkWidget *automatic=gtk_menu_item_new_with_label("Auto-Connect");
+   gtk_widget_set_sensitive(automatic,
+      rrui_patch_menu_enabled(RRUI_PATCH_WIRE_AUTOCONNECT,policy));
+   gtk_widget_set_tooltip_text(automatic,"Disabled until a safe auto-router exists.");
+   gtk_menu_shell_append(GTK_MENU_SHELL(sub),automatic);
+   GtkWidget *disconnect=gtk_menu_item_new_with_label("Disconnect All");
+   gtk_widget_set_sensitive(disconnect,can_disconnect);
+   g_object_set_data_full(G_OBJECT(disconnect),"rr-server-wire-ids",
+      g_ptr_array_ref(ids),(GDestroyNotify)g_ptr_array_unref);
+   g_signal_connect(disconnect,"activate",
+      G_CALLBACK(audio_wire_menu_disconnect_all),NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(sub),disconnect);
+   GtkWidget *highlight=gtk_check_menu_item_new_with_label("Highlight");
+   gtk_widget_set_sensitive(highlight,
+      rrui_patch_menu_enabled(RRUI_PATCH_WIRE_HIGHLIGHT,policy));
+   gboolean active=ids->len>0 && server_wire_highlights;
+   for(guint i=0;active && i<ids->len;i++)
+      if(!g_hash_table_contains(server_wire_highlights,
+           g_ptr_array_index(ids,i)))active=FALSE;
+   gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(highlight),active);
+   g_object_set_data_full(G_OBJECT(highlight),"rr-server-wire-ids",
+      g_ptr_array_ref(ids),(GDestroyNotify)g_ptr_array_unref);
+   g_signal_connect(highlight,"toggled",
+      G_CALLBACK(audio_wire_menu_highlight),NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(sub),highlight);
+   gtk_menu_item_set_submenu(GTK_MENU_ITEM(parent),sub);
+   gtk_widget_set_sensitive(parent,ids->len>0);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),parent);
+   GtkWidget *duplicate=gtk_menu_item_new_with_label(
+      ids->len==1?"Duplicate Block":"Duplicate Selected Blocks");
+   gtk_widget_set_sensitive(duplicate,FALSE);
+   gtk_widget_set_tooltip_text(duplicate,
+      "Server-owned hardware, SDR and transport nodes cannot be duplicated "
+      "without a server-side instance factory.");
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),duplicate);
+   g_ptr_array_unref(ids);
 }
 static void audio_marquee_update(void) {
    if(!audio_marquee_active || !audio_rigs) { return; }
@@ -3352,6 +3513,7 @@ static void audio_sdr_block_menu(GdkEventButton *event,guint node) {
                        G_CALLBACK(audio_sdr_menu_action),NULL);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu),option);
    }
+   audio_append_wire_actions(menu,node);
    g_signal_connect_swapped(menu,"selection-done",
                             G_CALLBACK(gtk_widget_destroy),menu);
    gtk_widget_show_all(menu);
