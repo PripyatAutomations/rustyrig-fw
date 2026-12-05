@@ -128,6 +128,7 @@ package_rustyrig-modems() {
    depends=('glibc' 'gcc-libs')
    cd "$srcdir/rustyrig-fw"
    install -Dm755 modems/ft8/rrmodem-ft8 "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-ft8"
+   install -Dm755 modems/ft8/rrmodem-ft4 "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-ft4"
    install -Dm755 modems/rrmodem-wefax "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-wefax"
    install -Dm755 modems/rrmodem-aprs "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-aprs"
    install -Dm755 modems/rrmodem-multimon "$pkgdir/usr/libexec/rustyrig/modems/rrmodem-multimon"
