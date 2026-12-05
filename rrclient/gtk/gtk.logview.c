@@ -400,6 +400,24 @@ static void logview_start_session_file(GtkLogView *v,const char *path) {
    v->session_log=f;
    g_free(v->session_path);
    v->session_path=g_strdup(path);
+   /* The line below is intentionally after the exported backlog. It is a
+    * first-class CSV record, so readers can locate the live-capture boundary. */
+   time_t now=time(NULL);
+   struct tm local;
+   char timestamp[40]="";
+   if(localtime_r(&now,&local))
+      strftime(timestamp,sizeof(timestamp),"%Y-%m-%d %H:%M:%S",&local);
+   GString *marker=g_string_new(NULL);
+   csv_value(marker,timestamp);
+   g_string_append(marker,",\"Client\",\"INFO\",\"gtk.log\",");
+   csv_value(marker,"SESSION CAPTURE START — preceding rows are retained backlog; following rows were captured live");
+   g_string_append_c(marker,'\n');
+   fwrite(marker->str,1,marker->len,v->session_log);
+   fflush(v->session_log);
+   g_string_free(marker,TRUE);
+   /* Include the same boundary in the visible Log tab for support bundles. */
+   gtk_logview_append(v,FALSE,"Client",LOG_INFO,"gtk.log",
+      "SESSION CAPTURE START — preceding rows are retained backlog; following rows were captured live");
 }
 static void logview_message_width(GObject *column, GParamSpec *property, gpointer data) {
    (void)property;
