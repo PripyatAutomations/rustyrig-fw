@@ -173,57 +173,9 @@ static gboolean cluster_session_joined(const char *profile,
       rrclient_connection_state(profile)>0;
 }
 
-/* USB inventory is enumerated without claiming the device. This can show
- * the same serial under Local and Cluster when rrserver owns it. */
-typedef struct {char *serial,*model;} LocalSdrDevice;
-static GPtrArray *local_sdr_devices;
-static void local_sdr_device_free(gpointer data) {
-   LocalSdrDevice *d=data;
-   if(!d)return;
-   g_free(d->serial);g_free(d->model);g_free(d);
-}
-/* Local USB discovery is deliberately user-initiated. Neither opening the
- * Directory, refreshing public receivers, nor GTK's periodic redraw may
- * probe USB or execute rrsdr --list. The Local SDR toolbar dialog first
- * checks whether a connected local rrserver owns the receiver. */
-static void directory_scan_local_sdrs(void) {
-   if(rrclient_sdr_local_server_profile()) {
-      if(local_sdr_devices)g_ptr_array_set_size(local_sdr_devices,0);
-      return;
-   }
-   if(!local_sdr_devices)
-      local_sdr_devices=g_ptr_array_new_with_free_func(local_sdr_device_free);
-   g_ptr_array_set_size(local_sdr_devices,0);
-   const char *exe=g_file_test("bin/rrsdr",G_FILE_TEST_IS_EXECUTABLE)?
-      "bin/rrsdr":"/usr/libexec/rustyrig/rrsdr";
-   if(!g_file_test(exe,G_FILE_TEST_IS_EXECUTABLE))return;
-   gchar *output=NULL;
-   gchar *argv[]={(gchar *)exe,(gchar *)"--list",NULL};
-   gint status=0;
-   if(!g_spawn_sync(NULL,argv,NULL,G_SPAWN_SEARCH_PATH,
-                    NULL,NULL,&output,NULL,&status,NULL) ||
-      !g_spawn_check_wait_status(status,NULL)) {
-      g_free(output);
-      return;
-   }
-   gchar **lines=g_strsplit(output?output:"","\n",-1);
-   for(guint i=0;lines[i];i++) {
-      gchar **fields=g_strsplit(lines[i],"\t",4);
-      if(fields[0] && fields[1] && fields[2] && fields[3] &&
-         *fields[1] && strlen(fields[1])<128 &&
-         strspn(fields[1],
-            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
-         ==strlen(fields[1])) {
-         LocalSdrDevice *dev=g_new0(LocalSdrDevice,1);
-         dev->serial=g_strdup(fields[1]);
-         dev->model=g_strdup_printf("%s %s",fields[2],fields[3]);
-         g_ptr_array_add(local_sdr_devices,dev);
-      }
-      g_strfreev(fields);
-   }
-   g_strfreev(lines);
-   g_free(output);
-}
+/* Local USB discovery is intentionally *only* in gtk_local_sdr_dialog_show:
+ * it checks an authenticated on-machine rrserver before invoking rrsdr --list.
+ * The Directory itself never enumerates or loads RTL-SDR hardware. */
 extern void gtk_local_sdr_dialog_show(void);
 static GtkWidget *connect_button, *favorite_button, *cluster_tune_button;
 static GtkWidget *download_status, *download_spinner;
@@ -1773,19 +1725,17 @@ static void populate(void) {
    gtk_tree_store_append(directory_store,&local_group,NULL);
    gtk_tree_store_set(directory_store,&local_group,COL_INDEX,G_MAXUINT,
       COL_LOCATION,"Local SDRs",COL_GROUP,"2",-1);
-   for(guint j=0;local_sdr_devices && j<local_sdr_devices->len;j++) {
-      const LocalSdrDevice *dev=g_ptr_array_index(local_sdr_devices,j);
+   /* Show a local client SDR only while it actually owns a worker.
+    * Discovery/listing happens exclusively from the Local SDR button. */
+   if(rrclient_sdr_local_running()) {
+      const char *serial=rrclient_sdr_local_serial();
       GtkTreeIter item;
       gtk_tree_store_append(directory_store,&item,&local_group);
       gtk_tree_store_set(directory_store,&item,
-         COL_INDEX,G_MAXUINT-2,
-         COL_NAME,dev->serial,
-         COL_LOCATION,dev->model,
-         COL_COUNTRY,"Local",
-         COL_TYPE,"RTL-SDR",
-         COL_URL,dev->serial,
-         COL_STATE,"Available locally; rrserver takes priority",
-         COL_GROUP,"5",-1);
+         COL_INDEX,G_MAXUINT-2,COL_NAME,serial,
+         COL_LOCATION,"Client-owned RTL-SDR",
+         COL_COUNTRY,"Local",COL_TYPE,"RTL-SDR",COL_URL,serial,
+         COL_STATE,"Connected locally",COL_GROUP,"5",-1);
    }
    /* Cluster hardware comes from authenticated resource inventory, including
     * the directly connected rrserver and linked nodes. */
@@ -2066,7 +2016,7 @@ static void refresh_clicked(GtkButton *button, gpointer unused) {
    (void)unused;
    /* Public/catalog Refresh must not enumerate local USB dongles.
     * Local discovery occurs only from the Local SDR button/dialog. */
-   if(local_sdr_devices)g_ptr_array_set_size(local_sdr_devices,0);
+   /* Do not enumerate local USB from a directory refresh. */
    directory_connection_layout_count=0;
    gtk_resources_ensure_sdr_inventory();
    /* The explicit button bypasses the disk deadline. Passive periodic checks
@@ -4029,10 +3979,7 @@ void gtk_receiver_directory_shutdown(void) {
    download_status = download_spinner = NULL;
    cluster_tune_button = NULL;
 
-   if (local_sdr_devices) {
-      g_ptr_array_unref(local_sdr_devices);
-      local_sdr_devices=NULL;
-   }
+
    if (directory_page) {
       gtk_widget_destroy(directory_page);
    }
