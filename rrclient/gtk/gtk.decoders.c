@@ -466,7 +466,8 @@ static gchar *decode_format_line(const rr_local_modem_decode_t *d, char **plain)
    gchar *prefix = NULL;
    gchar *type = decode_field(raw, "type");
 
-   if (!g_ascii_strcasecmp(d->engine, "ft8") && type && !strcmp(type, "ft8.decode")) {
+   if ((!g_ascii_strcasecmp(d->engine, "ft8") || !g_ascii_strcasecmp(d->engine, "ft4")) &&
+       type && (!strcmp(type, "ft8.decode") || !strcmp(type, "ft4.decode"))) {
       gchar *message = decode_field(raw, "text");
       gchar *slot_text = decode_field(raw, "slot");
       gchar *hz_text = decode_field(raw, "audio_hz");
