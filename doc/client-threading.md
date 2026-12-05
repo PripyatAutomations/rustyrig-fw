@@ -390,6 +390,43 @@ This fixes chat destination identity and delivery ordering. The remaining
 shared roster-model and GTK input/control accesses listed above still require
 an ownership migration; this is not a complete threading migration.
 
+## Identifying GTK queue stalls (December 2026)
+
+A `gtk.event.timing` warning contains **two separate costs**:
+`queue_wait_us` is time spent waiting for the GTK main context to dispatch
+a callback; `duration_us` is time spent executing the handler. A delivery
+that waited 1.2 seconds and ran for 4 microseconds is a **victim of loop
+starvation**, not the source of a 1.2-second block. A callback actually
+running for 739 ms can stall GTK input and paint during that interval.
+
+Raw `callback_id` hashes identify only one of the event bus's **three
+shared trampolines** (message, text and binary), not the underlying
+listener. New logs also emit `event=` (sanitized event name, never payload)
+and `subscriber_id=` (hashed target subscriber function pointer) so
+repeated expensive callbacks can be assigned to an event/subscriber pair.
+Hashes are process-address-dependent and should **not** be compared across
+application launches.
+
+GTK event-bus dispatch now uses normal GLib source priority instead of idle
+priority, matching the core dispatcher. An idle-priority event delivery could
+wait indefinitely behind continuously ready GTK timers/IO even if each
+event itself needed only a few microseconds. This addresses a scheduling
+starvation class; it does not make a blocking GTK handler safe.
+
+The independent GTK watchdog now names the active event when a main-loop
+heartbeat is stalled for about 500 ms. If it prints
+`event=other-gtk-source`, the obstruction is probably in GTK's own draw,
+timer, I/O or signal handlers rather than an instrumented event-bus callback.
+Run `RR_GTK_PROFILE=1 rrclient` to additionally record per-thread CPU and
+wait-channel diagnostics in `~/rustyrig-gtk-profile-<PID>.log`. The
+independent core watchdog continues writing
+`~/rustyrig-core-stalls-<PID>.log` and stdout.
+
+The GTK and core executables support incremental upgrades: if the new
+librustyaxe event diagnostic API is absent, they still build and run, but
+logs show `event=unattributed subscriber_id=00000000` until the library
+and dev headers are rebuilt and installed.
+
 ## Core stall watchdog (December 2026)
 
 The client now starts an independent, low-overhead core-loop watchdog in both
