@@ -64,7 +64,9 @@ const int num_configs = sizeof(configs) / sizeof(configs[0]);
         ".conn-active { background: #0a7a0a; color: white; font-weight: bold; }\n" \
         ".conn-pending { background: #e6c200; color: black; font-weight: bold; }\n" \
         ".conn-idle { background: #b00000; color: white; font-weight: bold; }\n" \
-        "#userlist-tree, #userlist-tree.userlist-icon { font-family: " RR_UI_FONT "; font-size: 10pt; }"
+        "#userlist-tree, #userlist-tree.userlist-icon { font-family: " RR_UI_FONT "; font-size: 10pt; }\\n" \
+        "label.rr-script-labeler { font-family: " RR_MONO_FONT "; font-size: 11pt; background-color: #f1eac8; color: #182129; padding: 4px 9px; border-radius: 2px; }\\n" \
+        "label.rr-script-voltmeter { font-family: " RR_MONO_FONT "; font-weight: bold; background-color: #101c27; color: #a3ebfb; border: 1px solid #557587; border-radius: 3px; padding: 7px 10px; }"
 
 const char *default_css = DEFAULT_CSS;
 
