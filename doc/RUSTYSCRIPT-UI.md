@@ -142,7 +142,7 @@ widget to a container. Supported GTK3 types:
 - Containers: `row`, `column`, `frame` (captioned group), `separator`.
 - Display: `label`, `readonly` (scrollable multiline text),
   `progress` (0–100 percentage), `irc-preview` (colorized .mac artwork).
-- Input: `key-input` (focusable physical keyboard capture), `button`, `entry`, `password`, `multiline`, `check`
+- Input: `key-input` (focusable physical keyboard capture), `momentary` (hold/release without taking key focus), `button`, `entry`, `password`, `multiline`, `check`
   (checkbox), `switch`, `slider`, `spin`, `knob`, `combo`, `color`,
   `file` (file chooser), `folder` (directory chooser).
 - File/room selectors: `filelist` uses RustyRig's reusable local file browser;
