@@ -444,9 +444,10 @@ static gpointer core_observer_watch(gpointer data) {
          gap/1000,phase[0]?phase:"unattributed",
          began?(now-began)/1000:0,callback,pending,
          queued?(now-queued)/1000:0,beat);
-      /* Don't invoke Log() from the watchdog: the logger may be one of the
-       * blocked core resources. A separate file/stream remains diagnosable. */
-      fprintf(stderr,"%s\n",line);
+      /* Do not invoke Log() here: the logger can be blocked with the core.
+       * Direct stdout output is useful when launched from a terminal. */
+      fprintf(stdout,"%s\n",line);
+      fflush(stdout);
       if(core_observer.file) {
          fprintf(core_observer.file,"%s\n",line);
          fflush(core_observer.file);
@@ -463,7 +464,10 @@ static void core_observer_start(void) {
       g_get_home_dir(),(long)getpid());
    core_observer.file=fopen(path,"a");
    Log(LOG_INFO,"core.scheduler",
-      "Core watchdog started; independent stall log: %s",path);
+      "Core watchdog started; stdout and independent stall log: %s",path);
+   fprintf(stdout,"CORE WATCHDOG started pid=%ld file=%s%s\n",
+      (long)getpid(),path,core_observer.file?"":" (file unavailable)");
+   fflush(stdout);
    g_free(path);
    core_observer.timer=g_timeout_source_new(50);
    g_source_set_priority(core_observer.timer,G_PRIORITY_HIGH);
