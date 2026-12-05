@@ -201,6 +201,9 @@ static rrs_value_t *native_rackbay_midi(rrs_vm_t *vm,int argc,
    dict_add_uint(event,"velocity",on?(unsigned)velocity:0u);
    dict_add_uint(event,"channel",(unsigned)channel);
    dict_add(event,"source","rustyscript");
+   char owner[32]={0};
+   if(script_gui_owner(owner,vm))dict_add(event,"owner",owner);
+   dict_add_uint(event,"time_ms",(guint)(g_get_monotonic_time()/1000));
    event_emit_dict("client.rackbay.midi",NULL,event);
    dict_free(event);
    return rrs_boolean(TRUE);
