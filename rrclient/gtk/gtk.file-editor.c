@@ -2544,9 +2544,21 @@ static void client_audio_setup_refresh(GtkButton *button,gpointer userdata) {
    }
    g_free(scan.default_source);
    g_free(scan.default_sink);
-   gtk_label_set_text(GTK_LABEL(ui->status),ready?
-      "Installed audio backends refreshed. Apply selections to update fwdsp and Routing.":
-      "No optional audio backend loaded; synthetic/None and saved devices are shown.");
+   if(!ready) {
+      gtk_label_set_text(GTK_LABEL(ui->status),
+         "No audio discovery backend loaded. Install librustyaxe-pulseaudio "
+         "or librustyaxe-alsa and restart rrclient. Previously saved "
+         "devices appear as unavailable.");
+   } else if(!scan.default_source) {
+      gtk_label_set_text(GTK_LABEL(ui->status),
+         "Audio backend loaded, but no microphone sources were discovered. "
+         "Check that PipeWire/PulseAudio is running for your user, or use "
+         "ALSA discovery. Previously saved source names may be stale.");
+   } else {
+      gtk_label_set_text(GTK_LABEL(ui->status),
+         "Microphone sources discovered. Select the desired input and "
+         "Apply to activate the new device configuration.");
+   }
    g_free(prior_capture);g_free(prior_playback);
 }
 static void client_audio_store_modes(GtkWidget *list) {
