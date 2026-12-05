@@ -3422,6 +3422,16 @@ static gboolean audio_wire_disconnect(const server_audio_view_t *v,
    }
    if(audio_sdr_edge_edit(edge->from,edge->to,FALSE)) { return TRUE; }
    const guint fixed=audio_rigs->len*SB_COUNT;
+   const guint capture_base=audio_capture_base();
+   if(edge->exact_ports && audio_document &&
+      edge->from>=capture_base &&
+      edge->from<capture_base+audio_document->capture_count &&
+      edge->to<fixed && edge->to%SB_COUNT==SB_RX_HQ &&
+      (edge->to_port==0 || edge->to_port==2)) {
+      return audio_physical_capture_link(
+         edge->from-capture_base,edge->from_port,
+         edge->to/SB_COUNT,edge->to_port==2,FALSE);
+   }
    const guint modem_count=audio_modems?audio_modems->len:0;
    const guint sink_base=fixed+modem_count;
    if(edge->exact_ports && edge->from<fixed &&
@@ -3921,6 +3931,35 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
       }
       return FALSE;
    }
+   const guint capture_base=audio_capture_base();
+   const guint capture_count=audio_document?audio_document->capture_count:0;
+   if(hit.node>=capture_base && hit.node<capture_base+capture_count) {
+      const guint index=hit.node-capture_base;
+      if(event->button==GDK_BUTTON_PRIMARY && !hit.on_port &&
+         event->type==GDK_BUTTON_PRESS) {
+         const gboolean multi=(event->state&
+               (GDK_CONTROL_MASK|GDK_SHIFT_MASK))!=0;
+         (void)rrui_patch_selection_index(audio_selected_nodes,
+            MIN(v.count,G_N_ELEMENTS(audio_selected_nodes)),hit.node,
+            (event->state&GDK_SHIFT_MASK)!=0,
+            (event->state&GDK_CONTROL_MASK)!=0);
+         if(!multi && audio_editable) {
+            audio_drag_node=(gint)hit.node;
+            audio_drag_offset_x=x-v.nodes[hit.node].x;
+            audio_drag_offset_y=y-v.nodes[hit.node].y;
+         }
+      } else if(event->button==GDK_BUTTON_SECONDARY && !hit.on_port)
+         audio_physical_capture_menu(event,index);
+      else if(event->button==GDK_BUTTON_PRIMARY && hit.on_port &&
+              audio_editable && v.nodes[hit.node].ports[hit.port].output) {
+         audio_drag_source=(gint)hit.node;
+         audio_drag_source_pin=hit.port;
+      }
+      audio_drag_x=x;audio_drag_y=y;
+      server_audio_view_clear(&v);
+      gtk_widget_queue_draw(audio_canvas);
+      return TRUE;
+   }
    const guint device_base=audio_rigs->len*SB_COUNT+
       (audio_modems?audio_modems->len:0);
    if(hit.node>=device_base) {
@@ -4234,6 +4273,13 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
                sink->x=CLAMP(before_x[n]+dx,0.,audio_drag_limit_x);
                sink->y=CLAMP(before_y[n]+dy,0.,audio_drag_limit_y);
                audio_dirty=TRUE;
+            } else if(n>=audio_capture_base() &&
+               n<audio_capture_base()+audio_document->capture_count) {
+               rr_audio_route_capture_node_t *capture=
+                  &audio_document->captures[n-audio_capture_base()];
+               capture->x=CLAMP(before_x[n]+dx,0.,audio_drag_limit_x);
+               capture->y=CLAMP(before_y[n]+dy,0.,audio_drag_limit_y);
+               audio_dirty=TRUE;
             } else {
                guint modem_index=0,part=0;
                if(!audio_sdr_node(n,&modem_index,&part)) { continue; }
@@ -4315,6 +4361,15 @@ static gboolean audio_canvas_release(GtkWidget *widget,GdkEventButton *event,
                accepted=TRUE;
             } else if(audio_sdr_edge_edit((guint)from,(guint)to,enable)) {
                accepted=TRUE;
+            } else if(audio_document &&
+                      (guint)from>=audio_capture_base() &&
+                      (guint)from<audio_capture_base()+
+                                    audio_document->capture_count &&
+                      (guint)to<fixed && (guint)to%SB_COUNT==SB_RX_HQ &&
+                      (target_pin==0 || target_pin==2)) {
+               accepted=audio_physical_capture_link(
+                  (guint)from-audio_capture_base(),source_pin,
+                  (guint)to/SB_COUNT,target_pin==2,enable);
             } else if((guint)from<fixed && (guint)to<fixed &&
                from/SB_COUNT==to/SB_COUNT &&
                from%SB_COUNT==SB_AUTH_PTT && to%SB_COUNT==SB_RIG &&
