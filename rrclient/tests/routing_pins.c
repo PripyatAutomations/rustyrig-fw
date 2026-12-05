@@ -63,6 +63,13 @@ int main(void) {
    assert(rr_routing_pin_matches_link(g,&numeric,5,TRUE,2));
    assert(!rr_routing_pin_matches_link(g,&numeric,5,TRUE,1));
    assert(!rr_routing_pin_matches_link(g,&numeric,5,TRUE,0));
+   /* A voltage probe has exactly one green numeric input, not PCM or PTT. */
+   strcpy(g->nodes[5].id,"meter.voltage.1");
+   numeric.control_pin=0;
+   assert(rr_routing_pin_matches_link(g,&numeric,4,FALSE,0));
+   assert(rr_routing_pin_matches_link(g,&numeric,5,TRUE,0));
+   assert(!rr_routing_pin_matches_link(g,&numeric,5,TRUE,1));
+   assert(!rr_routing_pin_matches_link(g,&audio,5,TRUE,0));
    g_free(g);
    puts("PASS: modem and rig PTT pins remain distinct from audio; stereo mixer pins match");
    return 0;
