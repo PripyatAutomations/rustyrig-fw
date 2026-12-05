@@ -340,10 +340,33 @@ int cfg_ui_ptt_hold_delay = 500; // Milliseconds before a PTT shortcut is treate
 time_t now = 0;
 time_t poll_block_delay = 0;    // CAT polling suppression delay in seconds
 
+/* Last successfully opened logger destination, expanded to an absolute
+ * path. Updated only on a successful reopen. */
+static char *active_logfile;
 /* Keep all long-lived client configuration mirrors in one place.  This is called once after startup config has loaded and again after every complete config
  * reload. */
 static bool rrclient_config_refresh(const char *key) {
    (void)key;
+   /* Config reloads (including SIGHUP and DB overlays) may change log.file.
+    * Never reset the logger: preserve subscribers, event queues and filters. */
+   if(active_logfile) {
+      char *requested=cfg_get_path("log.file");
+      if(!requested || !*requested || !strcmp(requested,"-")) {
+         free(requested);
+         requested=g_build_filename(g_get_home_dir(),"rrclient.log",NULL);
+      }
+      if(requested && strcmp(requested,active_logfile)) {
+         if(logger_reopen(requested)) {
+            g_free(active_logfile);
+            active_logfile=g_strdup(requested);
+            Log(LOG_INFO,"client.log","Reloaded log.file: %s",requested);
+         } else {
+            Log(LOG_WARN,"client.log","Failed to reopen log.file: %s (previous file retained): %s",
+               requested,g_strerror(errno));
+         }
+      }
+      free(requested);
+   }
    const char *log_audio = cfg_get_exp("log.audio");
    free((void *)cfg_log_audio);
    cfg_log_audio = log_audio;
@@ -2929,7 +2952,13 @@ int main(int argc, char *argv[]) {
       default_logfile = g_build_filename(g_get_home_dir(), "rrclient.log", NULL);
       log_target = default_logfile;
    }
-   logger_init(log_target, (ui_mode == UI_MODE_TUI));
+   /* ui_mode is still TUI during bootstrap even for a selected GTK
+    * frontend: use the resolved topology so GUI stdout mirrors work. */
+   logger_init(log_target, !threaded_gtk);
+   active_logfile=g_strdup(log_target);
+   if(logfp==stdout) {
+      Log(LOG_WARN,"client.log","Log output '%s' could not be opened; check directory permissions",log_target);
+   }
    g_free(default_logfile);
 
    if (logfile) {
