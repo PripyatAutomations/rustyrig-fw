@@ -188,7 +188,7 @@ For example, in the client:
 ```sh
 mkdir -p ~/.config/rustyrig/scripts/autoload
 cat > ~/.config/rustyrig/scripts/autoload/hello.rrs <<'EOF'
-script("/hello", {
+script("/hello", "Run hello-world example", {
     log.info("Hello from RustyScript")
 });
 EOF
@@ -336,7 +336,7 @@ can wire every block family through the same generic interface.
 ## Initial registration syntax
 
 ```c
-script("/hello", {
+script("/hello", "Run hello-world example", {
     log.info("A user invoked /hello")
 });
 
@@ -554,7 +554,7 @@ arithmetic, comparisons, property access (`event.room`), synchronous
 native calls, and `if/else` blocks. Curly braces are mandatory for
 conditionals; semicolons are optional separators. Line comments may use
 `//` or `#`; block comments use `/* ... */`. Scripts register
-`script("/command", { ... })`, `hotkey ... { ... }`, or
+`script("/command", "Describe this command", { ... })`, `hotkey ... { ... }`, or
 `event name { ... }` handlers. Top-level registrations do not run
 their bodies until dispatched.
 
@@ -584,7 +584,7 @@ int square(const int value) {
     return value * value;
 }
 
-script("/counter", {
+script("/counter", "Increment demonstration counter", {
     int n = 4;
     increment(n);  // n is 5
     log.info(string.str(square(n)));
@@ -908,7 +908,7 @@ are implemented by the language runtime.
 Example — move the first RF spectrum panel into the east dock:
 
 ```c
-script("/spectrum-east", {
+script("/spectrum-east", "Move spectrum panel to east", {
     dict w = window.find("RF Spectrum|Waterfall", "*")
     if (w != null) {
         window.move(w.id, "E", 20, 40)
@@ -921,7 +921,7 @@ script("/spectrum-east", {
 Example — return an existing panel to the main area:
 
 ```c
-script("/spectrum-main", {
+script("/spectrum-main", "Move spectrum panel to main view", {
     dict w = window.find("RF Spectrum|Waterfall")
     if (w != null) {
         window.move(w.id, "M", 50, 40)
@@ -932,7 +932,7 @@ script("/spectrum-main", {
 Example — find a panel currently in the west dock by a substring:
 
 ```c
-script("/west-east", {
+script("/west-east", "Move panel between west and east", {
     dict w = panel.find("VFO", "W")
     if (w != null) {
         panel.move(w.id, "E", 10, 10)
