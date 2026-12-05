@@ -1218,6 +1218,13 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
    if(!mode) { mode=cfg_get("audio.pipeline-mode"); }
    const bool requested_generated=mode &&
       !g_ascii_strcasecmp(mode,"generated");
+   /* A named synthetic source is not a sound card. In particular, a
+    * generated device worker for src.pink would attempt to open
+    * processor-mic (pulsesrc), which fails on headless rrserver hosts. */
+   const bool synthetic_rx=rx &&
+      (!strcmp(rx,"src.pink") || !strcmp(rx,"src.tone") ||
+       !strcmp(rx,"src.tone660"));
+
    const char *backend_name=rr_rig_config_get(alias,"audio.device-backend");
    if(!backend_name || !*backend_name) {
       backend_name=cfg_get("audio.device-backend");
@@ -1311,9 +1318,18 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
       rr_pipeline_recipe_compile(&capture):NULL;
    char *playback_pipeline=tx && generated?
       rr_pipeline_recipe_compile(&playback):NULL;
-   const bool shared=rx && generated && shared_rx_enabled(radio);
+   /* Synthetic sources are 16 kHz mono already. Never inject a Pulse/ALSA
+    * capture recipe or send their PCM to the HQ callback. This is
+    * independent of generated playback and the server audio engine. */
+   const bool shared=rx && !synthetic_rx && generated && shared_rx_enabled(radio);
    const int capture_side=shared?shared_rx_side(radio):-1;
-   bool source_ok=!rx || shared || (generated?
+   if(synthetic_rx && generated)
+      Log(LOG_INFO,"audio.device",
+          "Rig %s: synthetic endpoint %s uses its own 16 kHz pipeline (no sound server required)",
+          alias,rx);
+   bool source_ok=!rx || shared || (synthetic_rx?
+      fwdsp_audio_capture_start(rx,NULL,rrserver_rig_rx_pcm,radio):
+      generated?
       (capture_pipeline && fwdsp_audio_capture_start_rate(rx,capture_pipeline,
           rate,rrserver_rig_rx_hq_pcm,radio)):
       fwdsp_audio_capture_start(rx,NULL,rrserver_rig_rx_pcm,radio));
