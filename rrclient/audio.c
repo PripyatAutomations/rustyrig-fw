@@ -178,6 +178,86 @@ bool audio_numeric_source_value(const char *name,double *value) {
    *value=source->value;
    return true;
 }
+
+/* Voltmeter sinks live in the core routing namespace. The face is supplied
+ * by scripts; this registry only owns a bounded persistent voltage tap. */
+typedef struct { bool active; char source[64]; } rr_voltage_meter_t;
+static rr_voltage_meter_t voltage_meters[RR_AUDIO_VOLT_METER_MAX];
+static gboolean voltage_meters_loaded;
+static void audio_voltage_meter_load(void) {
+   if(voltage_meters_loaded)return;
+   voltage_meters_loaded=TRUE;
+   for(unsigned i=0;i<RR_AUDIO_VOLT_METER_MAX;i++) {
+      char key[80];
+      g_snprintf(key,sizeof(key),"audio.voltmeter.%u.enabled",i+1);
+      char *enabled=rrclient_database_setting_get(key);
+      voltage_meters[i].active=enabled && !strcmp(enabled,"1");
+      g_free(enabled);
+      g_snprintf(key,sizeof(key),"audio.voltmeter.%u.source",i+1);
+      char *source=rrclient_database_setting_get(key);
+      if(source && strlen(source)<sizeof(voltage_meters[i].source))
+         g_strlcpy(voltage_meters[i].source,source,sizeof(voltage_meters[i].source));
+      g_free(source);
+   }
+}
+static bool audio_voltage_source_ok(const char *source) {
+   if(!source || !*source)return true; /* disconnected */
+   if(audio_osc_control_source(source))return true;
+   unsigned slot=0;int consumed=0;
+   return sscanf(source,"proc.utility.%u%n",&slot,&consumed)==1 &&
+          consumed>0 && !source[consumed] && slot>=1 &&
+          slot<=RR_AUDIO_UTILITY_MAX;
+}
+static void audio_voltage_meter_changed(unsigned slot) {
+   char key[80];
+   g_snprintf(key,sizeof(key),"audio.voltmeter.%u.enabled",slot);
+   rrclient_database_setting_set(key,voltage_meters[slot-1].active?"1":"0");
+   g_snprintf(key,sizeof(key),"audio.voltmeter.%u.source",slot);
+   rrclient_database_setting_set(key,voltage_meters[slot-1].source);
+   event_emit("client.audio.route.changed",NULL,NULL);
+}
+bool audio_voltage_meter_create(unsigned slot) {
+   if(!slot || slot>RR_AUDIO_VOLT_METER_MAX)return false;
+   audio_voltage_meter_load();
+   if(voltage_meters[slot-1].active)return false;
+   voltage_meters[slot-1].active=true;
+   voltage_meters[slot-1].source[0]=0;
+   audio_voltage_meter_changed(slot);
+   return true;
+}
+bool audio_voltage_meter_remove(unsigned slot) {
+   if(!slot || slot>RR_AUDIO_VOLT_METER_MAX)return false;
+   audio_voltage_meter_load();
+   if(!voltage_meters[slot-1].active)return false;
+   memset(&voltage_meters[slot-1],0,sizeof(voltage_meters[slot-1]));
+   audio_voltage_meter_changed(slot);
+   return true;
+}
+bool audio_voltage_meter_bind(unsigned slot,const char *source) {
+   if(!slot || slot>RR_AUDIO_VOLT_METER_MAX || !audio_voltage_source_ok(source))
+      return false;
+   audio_voltage_meter_load();
+   if(!voltage_meters[slot-1].active)return false;
+   g_strlcpy(voltage_meters[slot-1].source,source?source:"",
+             sizeof(voltage_meters[slot-1].source));
+   audio_voltage_meter_changed(slot);
+   return true;
+}
+bool audio_voltage_meter_info(unsigned slot,char source[64],
+                              bool *connected,bool *valid,double *volts) {
+   if(!slot || slot>RR_AUDIO_VOLT_METER_MAX)return false;
+   audio_voltage_meter_load();
+   const rr_voltage_meter_t *m=&voltage_meters[slot-1];
+   if(!m->active)return false;
+   if(source)g_strlcpy(source,m->source,64);
+   if(connected)*connected=!!m->source[0];
+   double value=0.;
+   bool present=m->source[0] &&
+      audio_numeric_source_value(m->source,&value) && isfinite(value);
+   if(valid)*valid=present;
+   if(volts)*volts=present?value:0.;
+   return true;
+}
 static void audio_osc_control_save_list(void) {
    GString *list=g_string_new(NULL);
    for(unsigned i=0;i<RR_OSC_CONTROL_SOURCES;i++) {
@@ -4549,6 +4629,22 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
             numeric && numeric->valid?RR_AG_HEALTHY:RR_AG_STOPPED);
          rr_audio_graph_add_numeric_link(graph,source,id,input);
       }
+   }
+   /* Read-only numeric voltage sinks use the same graph as other typed
+    * controls. Never treat PCM or PTT as an implicit voltage source. */
+   audio_voltage_meter_load();
+   for(unsigned i=0;i<RR_AUDIO_VOLT_METER_MAX;i++) {
+      const rr_voltage_meter_t *meter=&voltage_meters[i];
+      if(!meter->active)continue;
+      char id[64];
+      g_snprintf(id,sizeof(id),"meter.voltage.%u",i+1);
+      if(!rr_audio_graph_add_node(graph,id,RR_AG_SINK))continue;
+      rr_audio_graph_set_health(graph,id,RR_AG_HEALTHY);
+      if(!meter->source[0])continue;
+      rr_audio_graph_add_node(graph,meter->source,
+         g_str_has_prefix(meter->source,"proc.utility.")?
+         RR_AG_PROCESSOR:RR_AG_SOURCE);
+      rr_audio_graph_add_numeric_link(graph,meter->source,id,0);
    }
    /* User-created numeric control sources can exist before any connection. */
    for(unsigned i=0;i<RR_OSC_CONTROL_SOURCES;i++) {
