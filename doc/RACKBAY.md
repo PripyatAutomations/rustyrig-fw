@@ -1,3 +1,5 @@
+**New to scripting RackBay?** [RustyScript illustrated guide](RUSTYSCRIPT-START-HERE.md).
+
 # Rackbay (experimental visual view)
 
 Use the **Rackbay** toggle on the Routing toolbar to switch instantly
