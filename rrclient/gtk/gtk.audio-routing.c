@@ -944,6 +944,7 @@ static gboolean routing_is_touch_event(const GdkEvent *event) {
 #define GRAPH_CONNECTION_LOOSENESS_KEY "audio.graph.connection-looseness"
 #define GRAPH_WIRE_SAG_KEY "ui.patchbay.wire-sag"
 extern void gtk_script_gui_wire_sag_sync(double sag);
+extern void gtk_server_routing_wire_sag_sync(double sag);
 static GtkWidget *routing_wire_sag_spin;
 static gulong routing_wire_sag_handler;
 static void routing_wire_sag_changed(GtkSpinButton *spin,gpointer user);
@@ -966,6 +967,7 @@ void rr_gtk_routing_wire_sag_set(double sag) {
          g_signal_handler_unblock(routing_wire_sag_spin,routing_wire_sag_handler);
    }
    graph_canvas_update_size();
+   gtk_server_routing_wire_sag_sync(sag);
    gtk_script_gui_wire_sag_sync(sag);
 }
 static void routing_wire_sag_changed(GtkSpinButton *spin,gpointer user) {
