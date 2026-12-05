@@ -1,8 +1,10 @@
 # Optional audio host backends
 
-The server can be built **without PulseAudio/PipeWire-Pulse or ALSA
-development headers**, while retaining radio/SDR networking, USB discovery,
-and its GStreamer/fwdsp audio transport:
+Both client and server can be compiled **without directly linking against
+PulseAudio/PipeWire-Pulse or ALSA**, while retaining host-device access via
+optional RustyAxe backend modules and GStreamer/fwdsp. The server can also
+be built without those development headers, retaining radio/SDR networking,
+USB discovery, and its GStreamer/fwdsp audio transport:
 
 ```sh
 make RRSERVER_HOST_AUDIO=no BUILD_RRCLIENT=false
@@ -118,7 +120,7 @@ The two independent packages, device discovery and native PCM
 endpoint workers are implemented in `PripyatAutomations/librustyaxe`.
 A client can check multiple devices in Audio Device Setup; each checked
 device remains independently routable and is opened when a PCM route
-demands it. In Srv Routing, **Add → Devices → Sound Card…** creates a
+demands it. In Srv Routing, **Add → Audio → Sound Device…** creates a
 single graph-owned physical sound-card block with optional mic outputs,
 speaker inputs, or both. It uses the server's RustyAxe inventory and
 never assigns sound hardware to a rig. Legacy rig-owned generated device
@@ -153,3 +155,13 @@ optional packages are already installed. `both` requests both;
 ones. A subsequent process start performs fresh discovery, so package
 installation or removal does not permanently alter the RustyRig config.
 An explicit `[modules]` entry ending in `=noload` still wins.
+
+## macOS
+
+macOS uses fwdsp/GStreamer `osxaudiosrc` and `osxaudiosink` as its initial
+CoreAudio capture/playback backend. The shared pipeline recipe can generate
+CoreAudio launch strings using the default output or a numeric device ID.
+Linux Pulse/ALSA modules are not required for this path. Sound devices must
+be added and connected by hand in the patchbay; no new device implicitly
+joins a TX path or grants PTT. This is an unverified experimental macOS path,
+not a claim of working hardware support.
