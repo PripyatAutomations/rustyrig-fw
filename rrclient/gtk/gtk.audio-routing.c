@@ -3203,8 +3203,12 @@ static gboolean gain_drag_port;
  * endpoint on the outside wall. */
 static double graph_gain_x(const rr_ag_view_node_t *n) {
    double x=routing_node_x(n);
-   return n->type==RR_AG_SINK ? x+26. :
-      x+RR_GTK_GRAPH_NODE_W-GRAPH_GAIN_W-26.;
+   /* Processor input trims use their INPUT strip; source/output trims
+    * belong to the output strip. The graphical socket stays outside both. */
+   gboolean input=n->type==RR_AG_SINK ||
+      (n->type==RR_AG_PROCESSOR &&
+       !g_strcmp0(n->id,"rx16.resample"));
+   return input ? x+26. : x+RR_GTK_GRAPH_NODE_W-GRAPH_GAIN_W-26.;
 }
 static double graph_gain_y(double node_y,unsigned channel) {
    return node_y+(channel?RR_GTK_GRAPH_PIN_R_Y:RR_GTK_GRAPH_PIN_L_Y)-8.;
