@@ -134,6 +134,14 @@ modems/*/rrmodem-*
 /modems/rrmodem-olivia
 /modems/build/
 
+# Built modem executables (source .c files remain tracked).
+/modems/rrmodem-*
+
+# Generated Debian package staging trees; keep debian/control, *.install,
+# maintainer scripts, and other top-level source packaging metadata tracked.
+/debian/rustyrig-dev/
+/debian/rustyrig-testdata/
+
 # Python integration-test bytecode
 __pycache__/
 *.py[cod]
