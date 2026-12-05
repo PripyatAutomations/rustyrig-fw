@@ -14,11 +14,46 @@ extern GtkWidget *main_notebook;
 static RRFloatPanel *help_panel;
 static GtkTextBuffer *help_buffer;
 static GtkWidget *help_stack;
+static GtkWidget *help_topic_title,*help_topic_intro;
 
 
+/* Each ordinary tab gets its own short context header. Long-form
+ * reference remains below for discovery, even when a section has no
+ * dedicated provider yet. */
+static void help_general_context_update(void) {
+   if(!GTK_IS_NOTEBOOK(main_notebook) || !GTK_IS_LABEL(help_topic_title))
+      return;
+   GtkNotebook *book=GTK_NOTEBOOK(main_notebook);
+   GtkWidget *page=gtk_notebook_get_nth_page(book,
+      gtk_notebook_get_current_page(book));
+   const char *tab=page?gtk_notebook_get_tab_label_text(book,page):NULL;
+   if(!tab||!*tab)tab="RustyRig";
+   const char *description="Commands, navigation and common actions are listed below.";
+   if(g_strrstr(tab,"Log"))
+      description="Filter log levels in Settings; export all or selected lines as CSV. Watch stalls and timing warnings for regression reports.";
+   else if(g_strrstr(tab,"Receiver") || g_strrstr(tab,"SDR"))
+      description="Browse receiver types, favorites and availability; right-click for connection actions and directory controls.";
+   else if(g_strrstr(tab,"Terminal"))
+      description="Send raw CAT, GPS or modem input to the selected terminal. Check the active port before transmitting.";
+   else if(g_strrstr(tab,"Map"))
+      description="Explore spots and grid squares. Filter by mode, band and CQ status; use zoom to control displayed detail.";
+   else if(g_strrstr(tab,"Chat"))
+      description="Join rooms, read station activity, send messages and use slash commands shown below.";
+   else if(g_strrstr(tab,"Config"))
+      description="Review client settings and the current profile before applying changes.";
+   else if(g_strrstr(tab,"Admin"))
+      description="Server actions require permission. Select the authenticated server and review changes before saving.";
+   else if(g_strrstr(tab,"Status"))
+      description="Monitor active connections, stream state and receiver health. Open Routing for patchbay control.";
+   char *heading=g_strdup_printf("%s — Context Help",tab);
+   gtk_label_set_text(GTK_LABEL(help_topic_title),heading);
+   gtk_label_set_text(GTK_LABEL(help_topic_intro),description);
+   g_free(heading);
+}
 /* Keep modeless help tied to the page the user is actually viewing. */
 void gtk_help_context_refresh(void) {
    if(!help_stack || !gtk_help_is_open())return;
+   help_general_context_update();
    gtk_stack_set_visible_child_name(GTK_STACK(help_stack),
       gtk_audio_graph_patchbay_active()?"patchbay":"general");
 }
@@ -90,12 +125,29 @@ void gtk_help_show(void) {
       gtk_text_view_set_right_margin(GTK_TEXT_VIEW(view), 12);
       help_buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(view));
       gtk_text_buffer_create_tag(help_buffer, "help-font", "family", "Monospace", NULL);
-      gtk_container_add(GTK_CONTAINER(scroll), view);
+      GtkWidget *generic=gtk_box_new(GTK_ORIENTATION_VERTICAL,7);
+      gtk_container_set_border_width(GTK_CONTAINER(generic),12);
+      help_topic_title=gtk_label_new("RustyRig Help");
+      gtk_label_set_xalign(GTK_LABEL(help_topic_title),0.);
+      gtk_style_context_add_class(gtk_widget_get_style_context(help_topic_title),
+         "rr-patchhelp-heading");
+      help_topic_intro=gtk_label_new(NULL);
+      gtk_label_set_xalign(GTK_LABEL(help_topic_intro),0.);
+      gtk_label_set_line_wrap(GTK_LABEL(help_topic_intro),TRUE);
+      GtkWidget *intro_card=gtk_box_new(GTK_ORIENTATION_VERTICAL,6);
+      gtk_style_context_add_class(gtk_widget_get_style_context(intro_card),
+         "rr-patchhelp-card");
+      gtk_box_pack_start(GTK_BOX(intro_card),help_topic_title,FALSE,FALSE,0);
+      gtk_box_pack_start(GTK_BOX(intro_card),help_topic_intro,FALSE,FALSE,0);
+      gtk_box_pack_start(GTK_BOX(generic),intro_card,FALSE,FALSE,0);
+      gtk_box_pack_start(GTK_BOX(generic),view,TRUE,TRUE,0);
+      gtk_container_add(GTK_CONTAINER(scroll),generic);
       gtk_stack_add_named(GTK_STACK(help_stack),scroll,"general");
    }
    /* Choose help for the current UI context, without a second help window. */
    if(help_stack)gtk_stack_set_visible_child_name(GTK_STACK(help_stack),
       gtk_audio_graph_patchbay_active()?"patchbay":"general");
+   help_general_context_update();
    /* Refresh content/privileges on every open, without writing help into chat. */
    gtk_text_buffer_set_text(help_buffer, "", 0);
    rrclient_help_render(help_line, help_buffer);
@@ -113,4 +165,5 @@ void gtk_help_shutdown(void) {
    }
    help_buffer = NULL;
    help_stack = NULL;
+   help_topic_title = help_topic_intro = NULL;
 }
