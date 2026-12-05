@@ -322,6 +322,7 @@ extern bool tui_over_ssh;       // librustyaxe/tui.c
 // GTK (and any other graphical frontend) lives in a dynamically loaded
 // module; core rrclient never links a GUI toolkit.
 static bool force_tui = false;  // -T: never load a frontend module
+static bool profile_gtk_cli;
 static rr_module_t *frontend_module;   // set once the module loads
 struct timespec mono_now;
 bool rrclient_cleanup(void);
@@ -2747,7 +2748,7 @@ int main(int argc, char *argv[]) {
             break;
          }
          case 1006: {
-            g_setenv("RR_GTK_PROFILE","1",TRUE);
+            profile_gtk_cli=true;
             break;
          }
          case 1005: {
@@ -2895,6 +2896,7 @@ int main(int argc, char *argv[]) {
          Log(LOG_WARN, "db", "Unable to load saved themes");
       }
    }
+   if(profile_gtk_cli)dict_add(cfg,"profiling.gtk.detailed","true");
    rrclient_theme_apply();
 
    /* Choose the execution topology once, after loading configuration and before installing the core event domain, reactor and timer sources. */
