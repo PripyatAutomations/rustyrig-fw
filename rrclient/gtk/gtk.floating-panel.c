@@ -6,6 +6,7 @@
 #include "gtk.toolbar-icons.h"
 #include <stdio.h>
 #include "gtk.floating-panel.h"
+#include "gtk.profile.h"
 #include "gtk.tabs.h"
 #include "gtk.scale-container.h"
 #include <rrclient/database.h>
@@ -2010,6 +2011,19 @@ static void panel_enforce_viewport(RRFloatPanel *p) {
 }
 
 static void panel_overlay_allocation(GtkWidget *widget, GtkAllocation *allocation, gpointer data) {
+   static gint64 since_us;
+   static guint calls;
+   if(rr_gtk_profile_enabled()) {
+      gint64 now=g_get_monotonic_time();
+      if(!since_us)since_us=now;
+      calls++;
+      if(now-since_us>5000000) {
+         char summary[80];
+         g_snprintf(summary,sizeof(summary),"size_allocate_calls=%u per_5s",calls);
+         rr_gtk_profile_metric("floating-panels",summary);
+         calls=0;since_us=now;
+      }
+   }
    (void)widget;
    RRFloatPanel *p = data;
 
