@@ -73,7 +73,6 @@ GStreamer-based audio codec and pipeline service.
 
 %install
 install -Dpm0755 modems/ft8/rrmodem-ft8 %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-ft8
-%{_prefix}/libexec/rustyrig/modems/rrmodem-ft4
 install -Dpm0755 modems/ft8/rrmodem-ft4 %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-ft4
 install -Dpm0755 modems/rrmodem-wefax %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-wefax
 install -Dpm0755 modems/rrmodem-aprs %{buildroot}%{_prefix}/libexec/rustyrig/modems/rrmodem-aprs
@@ -135,6 +134,7 @@ getent passwd rustyrig-modems >/dev/null || useradd -r -g rustyrig-modems -d /va
 %files -n rustyrig-modems
 %{_prefix}/libexec/rustyrig/modems/rrmodem-multimon
 %{_prefix}/libexec/rustyrig/modems/rrmodem-ft8
+%{_prefix}/libexec/rustyrig/modems/rrmodem-ft4
 %{_prefix}/libexec/rustyrig/modems/rrmodem-wefax
 %{_prefix}/libexec/rustyrig/modems/rrmodem-aprs
 %{_prefix}/libexec/rustyrig/modems/rrmodem-rtty
