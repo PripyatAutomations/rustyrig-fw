@@ -750,14 +750,14 @@ typedef struct {
 } server_audio_view_t;
 typedef struct {
    char name[256],description[256];
-   char card_index[24],channel_map[256],backend[16];
+   char card_index[256],channel_map[256],backend[16];
    unsigned channels;
 } server_pulse_device_t;
 typedef struct {
    char name[256],description[256];
 } server_pulse_profile_t;
 typedef struct {
-   char index[24],name[256],description[256],active[256],saved[256];
+   char index[256],name[256],description[256],active[256],saved[256];
    gboolean selected;
    GPtrArray *profiles;
 } server_pulse_card_t;
@@ -793,10 +793,10 @@ static void audio_devices_fetch(GtkButton *button,gpointer user) {
        "audio-devices-list","",NULL,NULL)) {
       audio_devices_pending=FALSE;
       gtk_label_set_text(GTK_LABEL(audio_status),
-         "Unable to request the server's Pulse/PipeWire devices.");
+         "Unable to request the server's ALSA/Pulse/PipeWire devices.");
    } else {
       gtk_label_set_text(GTK_LABEL(audio_status),
-         "Requesting server Pulse/PipeWire source and sink names…");
+         "Requesting server ALSA/Pulse/PipeWire sound devices…");
    }
 }
 static server_pulse_card_t *audio_card_by_index(const char *index) {
@@ -852,7 +852,8 @@ static gboolean audio_devices_result(const char *action,dict *row,
       const char *kind=dict_get(row,"kind","");
       const char *card_index=dict_get(row,"card_index","");
       if(!strcmp(kind,"card")) {
-         if(strlen(card_index)<24 && !audio_card_by_index(card_index)) {
+         if(*card_index && strlen(card_index)<256 &&
+            !audio_card_by_index(card_index)) {
             if(!audio_cards) {
                audio_cards=g_ptr_array_new_with_free_func(
                   server_pulse_card_free);
