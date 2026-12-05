@@ -356,25 +356,70 @@ static void routing_marks_changed(gpointer unused) {
 }
 
 static void routing_marks_edit_text(RRMark *mark) {
-   GtkWidget *top = graph_canvas ? gtk_widget_get_toplevel(graph_canvas) : NULL;
-   GtkWidget *dialog = gtk_dialog_new_with_buttons(mark->kind == RR_MARK_GROUP ? "Section title" : "Text note", GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL,
-      GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "_Cancel", GTK_RESPONSE_CANCEL, "_Save", GTK_RESPONSE_ACCEPT, NULL);
-   GtkWidget *entry = gtk_entry_new();
-   gtk_entry_set_max_length(GTK_ENTRY(entry), 240);
-   gtk_entry_set_text(GTK_ENTRY(entry), mark->text ? mark->text : "");
-   gtk_widget_set_margin_start(entry, 16);
-   gtk_widget_set_margin_end(entry, 16);
-   gtk_widget_set_margin_top(entry, 12);
-   gtk_widget_set_margin_bottom(entry, 12);
-   gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dialog))), entry, TRUE, TRUE, 0);
+   GtkWidget *top=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
+   GtkWidget *dialog=gtk_dialog_new_with_buttons(
+      mark->kind==RR_MARK_GROUP?"Section title":"Edit label-maker tape",
+      GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Cancel",GTK_RESPONSE_CANCEL,"_Apply",GTK_RESPONSE_ACCEPT,NULL);
+   GtkWidget *body=gtk_box_new(GTK_ORIENTATION_VERTICAL,7);
+   gtk_container_set_border_width(GTK_CONTAINER(body),12);
+   gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dialog))),
+      body,TRUE,TRUE,0);
+   GtkWidget *hint=gtk_label_new("Text, pasted emojis and line breaks are supported.");
+   gtk_label_set_xalign(GTK_LABEL(hint),0.);
+   gtk_box_pack_start(GTK_BOX(body),hint,FALSE,FALSE,0);
+   GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
+   gtk_widget_set_size_request(scroll,450,130);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
+      GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
+   GtkWidget *view=gtk_text_view_new();
+   gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(view),GTK_WRAP_WORD_CHAR);
+   gtk_text_buffer_set_text(gtk_text_view_get_buffer(GTK_TEXT_VIEW(view)),
+      mark->text?mark->text:"",-1);
+   gtk_container_add(GTK_CONTAINER(scroll),view);
+   gtk_box_pack_start(GTK_BOX(body),scroll,TRUE,TRUE,0);
+   GtkWidget *row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
+   gtk_box_pack_start(GTK_BOX(body),row,FALSE,FALSE,0);
+   GtkWidget *font=gtk_font_button_new();
+   const char *fallback=routing_marks&&routing_marks->label_font?
+      routing_marks->label_font:"Sans Bold 11";
+   gtk_font_chooser_set_font(GTK_FONT_CHOOSER(font),
+      mark->font&&*mark->font?mark->font:fallback);
+   gtk_box_pack_start(GTK_BOX(row),gtk_label_new("Font / size / bold / italic"),
+      FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(row),font,TRUE,TRUE,0);
+   GtkWidget *underline=gtk_check_button_new_with_label("Underline");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(underline),mark->underline);
+   gtk_box_pack_start(GTK_BOX(body),underline,FALSE,FALSE,0);
+   GtkWidget *width=gtk_spin_button_new_with_range(80.,600.,10.);
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(width),mark->label_width>0.?
+      mark->label_width:routing_marks?routing_marks->label_width:220.);
+   GtkWidget *width_row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
+   gtk_box_pack_start(GTK_BOX(width_row),gtk_label_new("Wrap width (px)"),
+      FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(width_row),width,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(body),width_row,FALSE,FALSE,0);
    gtk_widget_show_all(dialog);
-
-   if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
-      rr_marks_checkpoint(routing_marks);
-      g_free(mark->text);
-      mark->text = g_strdup(gtk_entry_get_text(GTK_ENTRY(entry)));
-      routing_marks_changed(NULL);
-      routing_marks_save();
+   if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
+      GtkTextIter start,end;
+      GtkTextBuffer *buffer=gtk_text_view_get_buffer(GTK_TEXT_VIEW(view));
+      gtk_text_buffer_get_bounds(buffer,&start,&end);
+      char *text=gtk_text_buffer_get_text(buffer,&start,&end,FALSE);
+      /* Avoid unbounded annotation storage and pathological layouts. */
+      if(text && strlen(text)<=4096 && g_utf8_validate(text,-1,NULL)) {
+         char *selected=gtk_font_chooser_get_font(GTK_FONT_CHOOSER(font));
+         rr_marks_checkpoint(routing_marks);
+         g_free(mark->text);mark->text=g_strdup(text);
+         g_free(mark->font);mark->font=g_strdup(selected);
+         mark->underline=gtk_toggle_button_get_active(
+            GTK_TOGGLE_BUTTON(underline));
+         mark->label_width=gtk_spin_button_get_value(GTK_SPIN_BUTTON(width));
+         routing_marks_changed(NULL);
+         routing_marks_save();
+         g_free(selected);
+      }
+      g_free(text);
    }
    gtk_widget_destroy(dialog);
 }
@@ -3593,6 +3638,30 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
    cairo_scale(cr, graph_scale, graph_scale);
    if(routing_rackbay_view)
       routing_rackbay_rails(cr,g->node_count);
+   /* Theme changes affect tape on the next redraw; individual marks may
+    * override the font without changing the selected global theme. */
+   if(routing_marks) {
+      const char *prefix=routing_rackbay_view?"theme.rackbay.":"theme.patchbay.";
+      char key[96];
+      g_snprintf(key,sizeof(key),"%slabel.font",prefix);
+      const char *font=cfg_get(key);
+      if(font && *font && g_strcmp0(font,routing_marks->label_font)) {
+         g_free(routing_marks->label_font);
+         routing_marks->label_font=g_strdup(font);
+      }
+      g_snprintf(key,sizeof(key),"%slabel.tape",prefix);
+      const char *tape=cfg_get(key);
+      if(tape && *tape) {
+         GdkRGBA rgba;
+         if(gdk_rgba_parse(&rgba,tape))routing_marks->label_tape=rgba;
+      }
+      g_snprintf(key,sizeof(key),"%slabel.ink",prefix);
+      const char *ink=cfg_get(key);
+      if(ink && *ink) {
+         GdkRGBA rgba;
+         if(gdk_rgba_parse(&rgba,ink))routing_marks->label_ink=rgba;
+      }
+   }
    /* Section fills are behind signal paths and blocks. */
    rr_marks_draw(routing_marks, cr);
    /* Copies are per-node: a prefix template can match many independently
