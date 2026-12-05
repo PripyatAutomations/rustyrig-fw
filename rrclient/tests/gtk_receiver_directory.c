@@ -379,6 +379,45 @@ int main(int argc, char **argv) {
    assert(!g_strcmp0(favorite_name,"Favorites"));
    g_free(favorite_name);
    assert(gtk_tree_model_iter_n_children(favorite_model,&favorite_parent)==1);
+   GtkTreeIter ungrouped;
+   assert(gtk_tree_model_iter_children(favorite_model,&ungrouped,
+      &favorite_parent));
+   char *ungrouped_name=NULL,*ungrouped_kind=NULL;
+   gtk_tree_model_get(favorite_model,&ungrouped,
+      COL_LOCATION,&ungrouped_name,COL_GROUP,&ungrouped_kind,-1);
+   assert(!g_strcmp0(ungrouped_name,"Ungrouped"));
+   assert(!g_strcmp0(ungrouped_kind,"1.6"));
+   g_free(ungrouped_name);g_free(ungrouped_kind);
+   assert(gtk_tree_model_iter_n_children(favorite_model,&ungrouped)==1);
+   GtkTreeIter bare_favorite;
+   assert(gtk_tree_model_iter_children(favorite_model,&bare_favorite,
+      &ungrouped));
+   char *favorite_url=NULL;
+   gtk_tree_model_get(favorite_model,&bare_favorite,COL_URL,
+      &favorite_url,-1);
+   assert(!g_strcmp0(favorite_url,"http://a.invalid:8073"));
+   g_free(favorite_url);
+   GtkTreePath *ungrouped_path=gtk_tree_model_get_path(
+      favorite_model,&ungrouped);
+   assert(gtk_tree_view_row_expanded(GTK_TREE_VIEW(directory_tree),
+      ungrouped_path));
+   gtk_tree_path_free(ungrouped_path);
+   /* Named groups are siblings of Ungrouped, never parents of loose
+    * favorites. Filter and sort must preserve that tree depth. */
+   assert(rr_receiver_favorite_group_create("DX"));
+   populate();
+   assert(gtk_tree_model_iter_n_children(favorite_model,&favorite_parent)==2);
+   assert(gtk_tree_model_iter_children(favorite_model,&ungrouped,
+      &favorite_parent));
+   assert(gtk_tree_model_iter_next(favorite_model,&ungrouped));
+   gtk_tree_model_get(favorite_model,&ungrouped,
+      COL_LOCATION,&ungrouped_name,-1);
+   assert(!g_strcmp0(ungrouped_name,"Ungrouped"));
+   g_free(ungrouped_name);
+   assert(gtk_tree_model_iter_n_children(favorite_model,&ungrouped)==1);
+   assert(rr_receiver_favorite_group_delete("DX"));
+   populate();
+   assert(gtk_tree_model_iter_n_children(favorite_model,&favorite_parent)==1);
    /* Sorting by a leaf field must not move Favorites below a continent
     * or reverse the pinned top-level hierarchy. */
    GtkTreeViewColumn *by_name=gtk_tree_view_get_column(GTK_TREE_VIEW(directory_tree),3);
