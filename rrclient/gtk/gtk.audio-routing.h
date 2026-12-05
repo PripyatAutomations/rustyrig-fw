@@ -33,4 +33,7 @@ gboolean gtk_audio_routing_annotation_editor_active(bool active);
 /* Whitelisted script UI binding: persistent, redraws all wire canvases. */
 double rr_gtk_routing_wire_sag_get(void);
 void rr_gtk_routing_wire_sag_set(double sag);
+/* Client-wide preference shared by local and server Patchbay views. */
+gboolean rr_gtk_routing_auto_highlight_get(void);
+void rr_gtk_routing_auto_highlight_set(gboolean enabled);
 #endif
