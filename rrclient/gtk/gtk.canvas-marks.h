@@ -16,6 +16,9 @@ typedef enum {
 typedef struct {
    char *uuid, *text;
    char *font; /* Pango font description; null follows theme default */
+   char *anchor_node; /* Stable graph block ID, never a screen coordinate */
+   double anchor_dx,anchor_dy;
+   gboolean hidden; /* Transient while its attached block is filtered */
    gboolean underline;
    double label_width; /* text wrap limit in world pixels */
    RRMarkKind kind;
@@ -47,6 +50,7 @@ static void rr_mark_free(gpointer p) {
    g_free(s->uuid);
    g_free(s->text);
    g_free(s->font);
+   g_free(s->anchor_node);
    g_array_unref(s->xy);
    g_free(s);
 }
@@ -121,6 +125,11 @@ static char *rr_marks_dump(const RRMarks *m) {
       g_key_file_set_string(k, name, "uuid", s->uuid);
       g_key_file_set_string(k, name, "text", s->text ? s->text : "");
       if(s->font && *s->font)g_key_file_set_string(k,name,"font",s->font);
+      if(s->anchor_node && *s->anchor_node) {
+         g_key_file_set_string(k,name,"anchor-node",s->anchor_node);
+         g_key_file_set_double(k,name,"anchor-dx",s->anchor_dx);
+         g_key_file_set_double(k,name,"anchor-dy",s->anchor_dy);
+      }
       g_key_file_set_boolean(k,name,"underline",s->underline);
       if(s->label_width>0.)g_key_file_set_double(k,name,"label-width",s->label_width);
       g_key_file_set_integer(k, name, "kind", s->kind);
@@ -183,6 +192,16 @@ static gboolean rr_marks_load(RRMarks *m, const char *data) {
          }
          s->text = g_key_file_get_string(k, name, "text", NULL);
          s->font=g_key_file_get_string(k,name,"font",NULL);
+         s->anchor_node=g_key_file_get_string(k,name,"anchor-node",NULL);
+         if(s->anchor_node && strlen(s->anchor_node)>63)
+            g_clear_pointer(&s->anchor_node,g_free);
+         if(s->anchor_node) {
+            s->anchor_dx=g_key_file_get_double(k,name,"anchor-dx",NULL);
+            s->anchor_dy=g_key_file_get_double(k,name,"anchor-dy",NULL);
+            if(!isfinite(s->anchor_dx) || !isfinite(s->anchor_dy) ||
+               fabs(s->anchor_dx)>10000. || fabs(s->anchor_dy)>10000.)
+               g_clear_pointer(&s->anchor_node,g_free);
+         }
          s->underline=g_key_file_get_boolean(k,name,"underline",NULL);
          s->label_width=g_key_file_get_double(k,name,"label-width",NULL);
          if(!isfinite(s->label_width)||s->label_width<0.||s->label_width>1200.)s->label_width=0.;
@@ -278,6 +297,7 @@ static void rr_mark_label_measure(const RRMark *s,int *width,int *height) {
 }
 static gboolean rr_mark_hit(const RRMark *s, double x, double y, double tolerance) {
    const double *a = (double *)s->xy->data;
+   if(s->hidden)return FALSE;
 
    if (s->kind == RR_MARK_LABEL) {
       int width=0,height=0;
@@ -499,6 +519,7 @@ static void rr_marks_draw_layer(RRMarks *m, cairo_t *cr, int layer) {
 
    for (guint i = 0 ; i < m->items->len ; i++) {
       RRMark *s = g_ptr_array_index(m->items, i);
+      if(s->hidden)continue;
       if(layer==1 && s->kind==RR_MARK_LABEL)continue;
       if(layer==2 && s->kind!=RR_MARK_LABEL)continue;
       const double *p = (double *)s->xy->data;
