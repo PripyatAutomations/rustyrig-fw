@@ -3363,12 +3363,12 @@ static const rr_gtk_graph_port_t *routing_utility_ports(char kind,
       for(unsigned i=0;i<visible;i++) {
          p[i]=(rr_gtk_graph_port_t){
             .name=labels[i],.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-            .output=FALSE,.x=14.4,.y=30.+19.*i
+            .output=FALSE,.x=RR_GTK_GRAPH_NODE_W*.09,.y=30.+19.*i
          };
       }
       p[visible]=(rr_gtk_graph_port_t){
          .name="OUT",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-         .output=TRUE,.x=145.6,.y=65.
+         .output=TRUE,.x=RR_GTK_GRAPH_NODE_W*.91,.y=RR_GTK_GRAPH_PIN_MONO_Y
       };
       if(count)*count=visible+1;
       return p;
@@ -3388,18 +3388,18 @@ static const rr_gtk_graph_port_t *routing_utility_ports(char kind,
          unsigned index=2*i+side;
          out[index]=(rr_gtk_graph_port_t){
             .name=names[index],.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-            .output=FALSE,.x=14.4,.y=29.+22.*i+11.*side
+            .output=FALSE,.x=RR_GTK_GRAPH_NODE_W*.09,.y=29.+22.*i+11.*side
          };
       }
    }
    unsigned last=2*visible;
    out[last]=(rr_gtk_graph_port_t){
       .name="L",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-      .output=TRUE,.x=145.6,.y=RR_GTK_GRAPH_PIN_L_Y
+      .output=TRUE,.x=RR_GTK_GRAPH_NODE_W*.91,.y=RR_GTK_GRAPH_PIN_L_Y
    };
    out[last+1]=(rr_gtk_graph_port_t){
       .name="R",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-      .output=TRUE,.x=145.6,.y=RR_GTK_GRAPH_PIN_R_Y
+      .output=TRUE,.x=RR_GTK_GRAPH_NODE_W*.91,.y=RR_GTK_GRAPH_PIN_R_Y
    };
    if(count)*count=last+2;
    return out;
@@ -4409,15 +4409,12 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          cairo_set_source_rgb(cr, .31, .82, .97);
          cairo_arc(cr, gain_x + GRAPH_GAIN_W * ratio, y, 3.6, 0, 2 * G_PI);
          cairo_fill(cr);
-         /* Keep the complete label, dB value, slider and output pin in one compact horizontal row: L OUT +0dB [---*---] #. */
+         /* Port captions live on the base colored strip. Paint only the
+          * live dB readback here, beneath the slider and away from the
+          * edge-mounted cable chevrons. */
          cairo_set_source_rgb(cr, .90, .95, .98);
          cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
          cairo_set_font_size(cr, 8.4);
-         double label_x = node->type==RR_AG_SINK ?
-            routing_node_x(node)+10. :
-            routing_node_x(node)+RR_GTK_GRAPH_NODE_W-98.;
-         cairo_move_to(cr,label_x,y+17.);
-         cairo_show_text(cr, node->type == RR_AG_PROCESSOR ? (channel ? "R IN" : "L IN") : (channel ? "R OUT" : "L OUT"));
          char value[20];
          g_snprintf(value, sizeof(value), "%+.0fdB", db);
          cairo_text_extents_t label_size;
@@ -4444,7 +4441,6 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
           (node->type != RR_AG_MIXER && node->type != RR_AG_SINK)) {
          continue;
       }
-      double node_x = routing_node_x(node);
       double x = graph_gain_x(node);
 
       if (graph_missing_since[i] || !routing_gain_supported(node)) {
@@ -4468,10 +4464,6 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          cairo_set_font_size(cr, 8.4);
          char value[20];
          g_snprintf(value, sizeof(value), "%+.0fdB", db);
-         cairo_move_to(cr,
-            node->type==RR_AG_SINK?node_x+10.:
-               node_x+RR_GTK_GRAPH_NODE_W-98.,y+17.);
-         cairo_show_text(cr, node->type == RR_AG_SINK ? (channel ? "R IN" : "L IN") : (channel ? "R OUT" : "L OUT"));
          cairo_text_extents_t label_size;
          cairo_text_extents(cr, value, &label_size);
          cairo_move_to(cr,x+GRAPH_GAIN_W-label_size.width,y+17.);
