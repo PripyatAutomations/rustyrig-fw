@@ -1,3 +1,29 @@
+## Cluster/local SDR Connect semantics
+
+Local USB and cluster-managed RTL-SDR devices are **not** public Kiwi,
+OpenWebRX, or SpyServer receiver URLs. The Directory therefore gives
+these entries a single **Connect** / **Disconnect** action, without
+Connect Sequential or Connect Random.
+
+- **Cluster SDR room**: a server-advertised `#sdr-XXXXXXXX` row joins
+  that **exact** existing room through its authenticated server profile.
+  The standard JOIN confirmation and media subscription bring up RX;
+  no new slice or rrbridge is created. Disconnect sends PART.
+- **Cluster SDR hardware**: a physical RTL-SDR row uses the authorized
+  slice allocation/attach dialog. On allocation, the server supplies
+  the resulting room and the client joins it. The directory never
+  invents room hashes from USB serial numbers.
+- **Local RTL-SDR**: a standalone USB receiver uses the native
+  `rrsdr` local device dialog. Once running, it exposes the
+  `&local-sdr` UI room instead of attempting a remote URL connection.
+  A local rrserver retains hardware priority, in which case the
+  cluster slice path is used.
+
+Random/sequential fallback remains available for public SDR URL
+groups only. Connected and Cluster SDRs can also display the same
+live room as separate tree projections; these entries point at the
+same room and not duplicate media sessions.
+
 ## Editable directory source profiles and connection groups
 
 The GTK SDR Directory has **Edit Directories…** next to its source
