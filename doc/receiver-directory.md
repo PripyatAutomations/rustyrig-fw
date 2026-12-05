@@ -95,9 +95,11 @@ as **Not published**, without fetching a receiver's web page or `/status`.
 
 **Show unavailable** is unchecked by default. When unchecked, the
 Availability filter hides directory-reported offline/flagged/missing entries,
-web-only or unknown API policies, **API-limited** receivers (published external
-API channel count smaller than total capacity), and locally marked
-Unreachable/Restricted receivers. **Favorites are exempt:** saved receivers
+web-only or unknown API policies, and locally marked Unreachable/Restricted
+receivers. **API-limited** KiwiSDRs remain visible: a positive `ext_api`
+permits third-party clients even when the operator reserves some channels
+for browser listeners. The directory labels them `API limited` and the
+connection still respects that operator-defined channel limit. **Favorites are exempt:** saved receivers
 remain visible in the Favorites tree (including custom folders) regardless
 of their availability status. In the TUI's flat list, favorite entries are
 likewise never hidden by this toggle. Geographic and Connected copies still
