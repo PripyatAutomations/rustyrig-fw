@@ -125,6 +125,7 @@ typedef struct {
    GMutex sink_lock;
    bool sink_lock_ready;
    char *pipeline;
+   rr_audio_host_endpoint_t *native_endpoint,*native_hq;
    gint64 retry_at;
 } rr_client_extra_audio_t;
 /* Allocate a new stable array on each device reconciliation. fwdsp callback
@@ -2137,7 +2138,9 @@ static void audio_extra_mixer_pcm(const int16_t *pcm,size_t frames,void *user) {
    if (!ep || !ep->sink_lock_ready || !pcm || !frames) { return; }
    rr_recordings_push_source(ep->id,ep->mixer_rate_hz,pcm,frames);
    g_mutex_lock(&ep->sink_lock);
-   if (ep->sink_fd>=0 && !fwdsp_pcm_write_fd(ep->sink_fd,pcm,
+   if(ep->native_endpoint) {
+      (void)rr_audio_host_endpoint_submit(ep->native_endpoint,pcm,frames);
+   } else if (ep->sink_fd>=0 && !fwdsp_pcm_write_fd(ep->sink_fd,pcm,
          frames*2*sizeof(int16_t))) {
       close(ep->sink_fd);
       ep->sink_fd=-1;
@@ -2145,13 +2148,30 @@ static void audio_extra_mixer_pcm(const int16_t *pcm,size_t frames,void *user) {
    g_mutex_unlock(&ep->sink_lock);
 }
 static bool audio_extra_activate(rr_client_extra_audio_t *ep) {
-   if (!ep || !ep->pipeline || !*ep->pipeline) { return false; }
+   if (!ep) { return false; }
    bool connected=ep->capture ?
       (g_atomic_int_get(&ep->route_mask)!=0 ||
        rr_local_modem_source_wants(ep->id)) :
       (ep->mixer && ep->sources && g_hash_table_size(ep->sources)>0);
    if (!connected) { return false; }
    if (ep->started) { return true; }
+   const char *backend=NULL,*name=NULL;
+   if(audio_native_device(ep->device,&backend,&name)) {
+      if(!rr_audio_host_available(backend)) {
+         Log(LOG_WARN,"audio.device","Missing %s device backend for %s",
+            backend,ep->device);
+         return false;
+      }
+      const rr_audio_host_pcm_format_t fmt={
+         .sample_rate=ep->capture?16000:audio_device_mixer_rate(ep),
+         .channels=ep->capture?1:2
+      };
+      ep->native_endpoint=rr_audio_host_endpoint_new(backend,name,
+          ep->capture?RR_AUDIO_HOST_CAPTURE:RR_AUDIO_HOST_PLAYBACK,&fmt);
+      ep->started=ep->native_endpoint!=NULL;
+      return ep->started;
+   }
+   if(!ep->pipeline || !*ep->pipeline)return false;
    ep->started=ep->capture?
       fwdsp_audio_capture_start_rate(ep->id,ep->pipeline,audio_hq_capture_rate(),
          audio_extra_capture_pcm,ep):
@@ -2167,6 +2187,15 @@ static bool audio_extra_activate(rr_client_extra_audio_t *ep) {
 }
 static void audio_extra_deactivate(rr_client_extra_audio_t *ep) {
    if (!ep || !ep->started) { return; }
+   if(ep->native_endpoint) {
+      rr_audio_host_endpoint_t *endpoint=ep->native_endpoint;
+      if(ep->sink_lock_ready)g_mutex_lock(&ep->sink_lock);
+      ep->native_endpoint=NULL;
+      if(ep->sink_lock_ready)g_mutex_unlock(&ep->sink_lock);
+      rr_audio_host_endpoint_close(endpoint);
+      ep->started=false;
+      return;
+   }
    if (ep->sink_lock_ready) {
       g_mutex_lock(&ep->sink_lock);
       if (ep->sink_fd>=0) { close(ep->sink_fd);ep->sink_fd=-1; }
@@ -2333,6 +2362,7 @@ static void audio_extra_maintenance(void) {
       rr_client_extra_audio_t *ep=&extra_audio[i];
       if (ep->capture || !ep->mixer || !ep->sink_lock_ready ||
           !ep->sources || !g_hash_table_size(ep->sources)) { continue; }
+      if(ep->native_endpoint)continue; /* worker owns reopen */
       g_mutex_lock(&ep->sink_lock);
       bool missing=ep->sink_fd<0;
       g_mutex_unlock(&ep->sink_lock);
@@ -2372,10 +2402,16 @@ static void audio_extra_stop(void) {
          ep->sources=NULL;
       }
       if(ep->modem_hq_started) {
-         char name[64];g_snprintf(name,sizeof(name),"%s.hq",ep->id);
-         fwdsp_processor_stop(name);
+         if(ep->native_hq) {
+            rr_audio_host_endpoint_close(ep->native_hq);
+            ep->native_hq=NULL;
+         } else {
+            char name[64];g_snprintf(name,sizeof(name),"%s.hq",ep->id);
+            fwdsp_processor_stop(name);
+         }
          ep->modem_hq_started=false;
       }
+      audio_extra_deactivate(ep);
       fwdsp_processor_stop(ep->id);
       g_free(ep->pipeline);
       ep->pipeline=NULL;
