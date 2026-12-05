@@ -5,6 +5,9 @@ on:
     paths:
       - 'rrclient/vrig.audio.c'
       - 'rrclient/rules.mk'
+      - 'libfwdspmgr/pipeline.recipe.c'
+      - 'libfwdspmgr/pipeline.recipe.h'
+      - 'libfwdspmgr/tests/pipeline_recipe.c'
       - 'packaging/install-deps.sh'
       - 'rrclient/gtk/gtk.file-editor.c'
       - 'rrclient/audio.pulse-profiles.c'
@@ -57,3 +60,10 @@ jobs:
             echo 'Client dependency installer must not require libpulse-dev' >&2
             exit 1
           fi
+      - name: Compile and exercise Pulse, ALSA, and CoreAudio fwdsp recipes
+        run: |
+          cc -std=gnu11 -Wall -Wextra -Werror -I. -Iinc \
+            $(pkg-config --cflags glib-2.0) \
+            libfwdspmgr/pipeline.recipe.c libfwdspmgr/tests/pipeline_recipe.c \
+            $(pkg-config --libs glib-2.0) -o /tmp/rr-pipeline-recipe-test
+          /tmp/rr-pipeline-recipe-test
