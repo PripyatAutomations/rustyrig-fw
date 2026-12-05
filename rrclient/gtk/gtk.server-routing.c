@@ -2072,7 +2072,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
          .selected=audio_selected_nodes[n],
          .subtitle=sink->name,.detail=v->details[n],
          .shape=RR_GTK_GRAPH_SHAPE_RECT,
-         .io=RR_GTK_GRAPH_IO_SINK,.fwdsp=TRUE,
+         .io=RR_GTK_GRAPH_IO_SINK,.fwdsp=FALSE,
          .ports=pins,.port_count=sink->channels
       };
    }
