@@ -3081,16 +3081,19 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
          const rr_ag_view_node_t *node=&graph_snapshot->nodes[i];
          if(graph_missing_since[i] || (gint)i==origin)continue;
          if(from_numeric && !g_str_has_prefix(node->id,"osc.") &&
-            !g_str_has_prefix(node->id,"soundboard."))continue;
+            !g_str_has_prefix(node->id,"soundboard.") &&
+            !g_str_has_prefix(node->id,"meter.voltage."))continue;
          if(reverse_numeric && !g_str_has_prefix(node->id,"control."))continue;
+         const gboolean meter_target=g_str_has_prefix(node->id,"meter.voltage.");
          const gboolean soundboard_target=g_str_has_prefix(node->id,"soundboard.");
          guint ports_count=0;
-         const rr_gtk_graph_port_t *ports=soundboard_target?
+         const rr_gtk_graph_port_t *ports=meter_target?
+            routing_voltage_input_ports:soundboard_target?
             rr_gtk_graph_soundboard_ports(&ports_count):NULL;
          const double px=routing_node_x(node)+
             (reverse_numeric?RR_GTK_GRAPH_NODE_W:(ports?ports[0].x:0.));
          if(from_numeric) {
-            for(unsigned p=0;p<(soundboard_target?1u:3u);p++) {
+            for(unsigned p=0;p<(soundboard_target||meter_target?1u:3u);p++) {
                const double py=routing_node_y(node)+
                   (ports?ports[0].y:55.+19.*p);
                const double distance=hypot(x-px,y-py);
@@ -3304,6 +3307,7 @@ static gboolean routing_gain_supported(const rr_ag_view_node_t *n) {
     * not exist. */
    if (g_str_has_prefix(n->id,"osc.") ||
        g_str_has_prefix(n->id,"control.") ||
+       g_str_has_prefix(n->id,"meter.voltage.") ||
        g_str_has_prefix(n->id,"soundboard."))return FALSE;
    if (g_str_has_prefix(n->id, "modem") || !strcmp(n->id, "rig.sink") || (g_str_has_prefix(n->id, "rig.") && g_str_has_suffix(n->id, ".tx"))) {
       return FALSE;
@@ -3513,6 +3517,11 @@ static void routing_rackbay_rails(cairo_t *cr,guint ignored) {
    }
    cairo_restore(cr);
 }
+/* A voltage probe is a real number-only sink. Its script-created face
+ * may be placed independently; the socket follows this graph block. */
+static const rr_gtk_graph_port_t routing_voltage_input_ports[] = {
+   {"0-10 V",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,0.,68.,FALSE}
+};
 static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unused) {
    gint64 draw_started=rr_gtk_profile_enabled()?g_get_monotonic_time():0;
    (void)widget;
@@ -3549,7 +3558,9 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
       routing_rate_label(n->rate_hz, input, sizeof(input));
       routing_rate_label(n->downstream_rate_hz, output, sizeof(output));
 
-      if(g_str_has_prefix(n->id,"control.")) {
+      if(g_str_has_prefix(n->id,"meter.voltage.")) {
+         g_strlcpy(format_details[i],"0-10 V numeric input",sizeof(format_details[i]));
+      } else if(g_str_has_prefix(n->id,"control.")) {
          g_strlcpy(format_details[i],"Numeric signal",sizeof(format_details[i]));
       } else if(g_str_has_prefix(n->id,"osc.")) {
          g_strlcpy(format_details[i],"16 / 44.1 / 48 kHz",sizeof(format_details[i]));
@@ -3588,6 +3599,7 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
             g_str_has_prefix(n->id, "modem") ?
             "" :
             g_str_has_prefix(n->id, "rig.") ? "Rig TX audio / PTT" :
+            g_str_has_prefix(n->id,"meter.voltage.") ? "Scriptable voltmeter probe" :
             g_str_has_prefix(n->id,"control.") ? "Numeric control" :
             n->type == RR_AG_PROCESSOR ? "Audio processor" :
             n->type == RR_AG_SINK ? "GStreamer playback" :
@@ -3601,6 +3613,12 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
             && g_str_has_suffix(n->id, ".tx"), .ptt_input = g_str_has_prefix(n->id, "rig.") && (g_str_has_suffix(n->id, ".tx")
             || !strcmp(n->id, "rig.sink")), .fwdsp = (n->type == RR_AG_SINK && !strcmp(n->id, "sink.client.dsp0")) || g_str_has_prefix(n->id, "proc.lv2.")
       };
+      if(g_str_has_prefix(n->id,"meter.voltage.")) {
+         nodes[i].ports=routing_voltage_input_ports;
+         nodes[i].port_count=G_N_ELEMENTS(routing_voltage_input_ports);
+         nodes[i].stereo_pins=FALSE;
+         nodes[i].gain_pins=FALSE;
+      }
       if(g_str_has_prefix(n->id,"proc.utility.")) {
          nodes[i].shape=RR_GTK_GRAPH_SHAPE_UTILITY;
          unsigned slot=0;
@@ -4385,6 +4403,7 @@ static gboolean routing_block_removable(const char *id) {
     * numeric control. Physical/remote endpoints are never deleted here. */
    if(g_str_has_prefix(id,"control.speech.")) { return FALSE; }
    if(g_str_has_prefix(id,"control.")) { return TRUE; }
+   if(g_str_has_prefix(id,"meter.voltage.")) { return TRUE; }
    if(g_str_has_prefix(id,"mix.sink.client.")) { return TRUE; }
    if(sscanf(id,"osc.%u%c",&slot,&tail)==1 &&
       slot>=1 && slot<=RR_AUDIO_OSC_MAX) { return TRUE; }
@@ -4404,6 +4423,12 @@ static void routing_block_action(GtkMenuItem *item, gpointer unused) {
    }
 
    if (action==4 && routing_block_removable(id)) {
+      if(g_str_has_prefix(id,"meter.voltage.")) {
+         unsigned slot=0;char tail=0;
+         if(sscanf(id,"meter.voltage.%u%c",&slot,&tail)==1 &&
+            audio_voltage_meter_remove(slot))routing_queue();
+         return;
+      }
       if(g_str_has_prefix(id,"soundboard.")) {
          unsigned slot=0;char tail=0;
          if(sscanf(id,"soundboard.%u%c",&slot,&tail)==1 &&
@@ -8830,6 +8855,10 @@ static gboolean routing_disconnect_link(guint index, gint channel) {
       rr_audio_utility_request(&(rr_audio_utility_request_t){
          .slot=slot,.action=second?'Q':'O',.route=mask==3?'S':mask==1?'L':mask==2?'R':'M'
       });
+   } else if(link->kind==RR_AG_NUMBER && g_str_has_prefix(dst,"meter.voltage.")) {
+      unsigned meter=0;char tail=0;
+      if(sscanf(dst,"meter.voltage.%u%c",&meter,&tail)!=1 ||
+         !audio_voltage_meter_bind(meter,""))return FALSE;
    } else if(link->kind==RR_AG_NUMBER && g_str_has_prefix(dst,"soundboard.")) {
       unsigned board=0;
       if(sscanf(dst,"soundboard.%u",&board)!=1 ||
@@ -9873,6 +9902,12 @@ static void routing_canvas_add_action(GtkMenuItem *item,gpointer unused) {
       routing_add_oscillator((GtkButton *)item,NULL);
    } else if(!strcmp(kind,"numeric")) {
       routing_add_numeric_control((GtkButton *)item,NULL);
+   } else if(!strcmp(kind,"voltmeter")) {
+      for(unsigned slot=1;slot<=RR_AUDIO_VOLT_METER_MAX;slot++) {
+         if(audio_voltage_meter_info(slot,NULL,NULL,NULL,NULL))continue;
+         if(audio_voltage_meter_create(slot))routing_queue();
+         break;
+      }
    } else if(!strcmp(kind,"modem")) {
       routing_new_modem((GtkButton *)item,NULL);
    } else if(!strcmp(kind,"pulse-device")) {
@@ -10012,6 +10047,7 @@ static GtkWidget *routing_add_menu_items(void) {
       g_free(action);
    }
    routing_add_subitem(controls,"Numeric Value…","numeric");
+   routing_add_subitem(controls,"Voltmeter (0–10 V)","voltmeter");
    /* Timer blocks are global control graph sources; keep the palette visible
     * at the Add root instead of burying them in generic widgets. */
    GtkWidget *timers=routing_add_category(menu,"Timers");
@@ -11363,6 +11399,11 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
          const rr_ag_view_node_t *target=&graph_snapshot->nodes[graph_drag_numeric_target];
          unsigned slot=0;
          if(g_str_has_prefix(control->id,"control.") &&
+            g_str_has_prefix(target->id,"meter.voltage.")) {
+            unsigned slot=0;char tail=0;
+            if(sscanf(target->id,"meter.voltage.%u%c",&slot,&tail)==1 &&
+               audio_voltage_meter_bind(slot,control->id))routing_queue();
+         } else if(g_str_has_prefix(control->id,"control.") &&
             g_str_has_prefix(target->id,"soundboard.") &&
             sscanf(target->id,"soundboard.%u",&slot)==1 &&
             slot>=1 && slot<=RR_SOUNDBOARD_MAX) {
