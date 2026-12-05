@@ -369,7 +369,14 @@ const char *rrclient_sdr_local_server_profile(void) {
          rrclient_connection_state(profile)!=1)continue;
       const char *url=rrclient_connection_url(profile);
       rr_server_url_t endpoint;
-      if(!url || !rr_server_url_parse(url,&endpoint) || endpoint.irc)continue;
+      if(!url || !rr_server_url_parse(url,&endpoint))continue;
+      /* Only an authenticated rrprotocol WebSocket to THIS machine
+       * reserves its USB devices for rrserver. IRC/IRCS and public SDR
+       * integrations (Kiwi, SpyServer, OpenWebRX, bridges) must never
+       * disable the standalone RTL-SDR button. The connman WS transport
+       * negotiates RR_WS_SUBPROTOCOL before authentication. */
+      if(endpoint.transport!=RR_TRANSPORT_WS &&
+         endpoint.transport!=RR_TRANSPORT_WSS)continue;
       if(local_server_host(endpoint.host))return profile;
    }
    return NULL;
