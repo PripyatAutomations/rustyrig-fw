@@ -1213,8 +1213,8 @@ static rrs_value_t *native_routing_utility(rrs_vm_t *vm,int argc,
       }
       rr_audio_utility_info_t info={0};
       if(!rr_audio_utility_get(slot,&info) ||
-         (info.kind!='E' && info.kind!='M' && info.kind!='T' &&
-          info.kind!='R'))return rrs_array();
+         (info.kind!='E' && info.kind!='P' && info.kind!='M' &&
+          info.kind!='T' && info.kind!='R'))return rrs_array();
       rrs_value_t *list=rrs_array();
       for(unsigned i=0;i<RR_AUDIO_MIX_INPUT_MAX;i++) {
          char source[64]="";unsigned mask=0;
