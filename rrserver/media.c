@@ -267,6 +267,7 @@ typedef struct {
 static GPtrArray *graph_captures;
 static rr_server_audio_host_t *server_audio_host_get_locked(rr_server_rig_t *);
 static void server_audio_sync_rx_gains(rr_server_audio_host_t *);
+static bool graph_capture_connected(const char *uuid);
 static int shared_rx_side(rr_server_rig_t *radio) {
    int graph=rrserver_audio_routing_capture_channel(rr_server_rig_id(radio));
    if(graph>=0) { return graph; }
@@ -275,6 +276,7 @@ static int shared_rx_side(rr_server_rig_t *radio) {
 }
 static bool shared_rx_enabled(rr_server_rig_t *radio) {
    if(!radio || !server_audio_use_engine ||
+      graph_capture_connected(rr_server_rig_id(radio)) ||
       !strcmp(rr_server_rig_backend(radio)->type->name,"bridge")) {
       return false;
    }
@@ -769,6 +771,22 @@ static void graph_sinks_submit(const char *uuid,unsigned rate,
    g_mutex_unlock(&graph_sinks_lock);
 }
 
+/* An explicit graph capture cable supersedes the old rig-owned device
+ * worker. This is essential for exclusive ALSA hw: devices: the one
+ * Patchbay card worker must be the only opener for that input. Legacy
+ * fwdsp capture remains available for explicitly custom pipelines. */
+static bool graph_capture_connected(const char *uuid) {
+   if(!uuid || !*uuid || !server_audio_use_engine)return false;
+   rr_audio_route_document_t *doc=g_new0(rr_audio_route_document_t,1);
+   bool linked=false;
+   if(rrserver_audio_routing_sink_snapshot(doc))
+      for(unsigned i=0;i<doc->capture_edge_count;i++)
+         if(!g_ascii_strcasecmp(doc->capture_edges[i].rig_uuid,uuid)) {
+            linked=true;break;
+         }
+   g_free(doc);
+   return linked;
+}
 /* A wired physical speaker card supersedes rig-local playback. */
 static bool graph_playback_connected(const char *uuid) {
    if(!uuid || !*uuid || !server_audio_use_engine) { return false; }
@@ -1517,8 +1535,14 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
    /* Synthetic sources are 16 kHz mono already. Never inject a Pulse/ALSA
     * capture recipe or send their PCM to the HQ callback. This is
     * independent of generated playback and the server audio engine. */
-   const bool shared=rx && !synthetic_rx && generated && shared_rx_enabled(radio);
-   const bool native_rx=rx && generated && !synthetic_rx && !shared;
+   const bool graph_capture=generated &&
+      graph_capture_connected(rr_server_rig_id(radio));
+   const bool shared=rx && !synthetic_rx && generated &&
+      !graph_capture && shared_rx_enabled(radio);
+   const bool native_rx=rx && generated && !synthetic_rx && !shared &&
+      !graph_capture &&
+      rrserver_audio_routing_current_rig(
+         rr_server_rig_id(radio)).capture_to_rx;
    const bool native_tx=tx && generated && !graph_playback;
    bool native_rx_ok=!native_rx,native_tx_ok=!native_tx;
    if(native_rx || native_tx) {
@@ -1562,7 +1586,8 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
       Log(LOG_INFO,"audio.device",
           "Rig %s: synthetic endpoint %s uses its own 16 kHz pipeline (no sound server required)",
           alias,rx);
-   bool source_ok=!rx || shared || (synthetic_rx?
+   bool source_ok=!rx || shared || graph_capture ||
+      (generated && !synthetic_rx && !native_rx) || (synthetic_rx?
       fwdsp_audio_capture_start(rx,NULL,rrserver_rig_rx_pcm,radio):
       native_rx?native_rx_ok:
       fwdsp_audio_capture_start(rx,NULL,rrserver_rig_rx_pcm,radio));
