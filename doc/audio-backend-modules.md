@@ -117,11 +117,15 @@ Target Debian packages:
 The two independent packages, device discovery and native PCM
 endpoint workers are implemented in `PripyatAutomations/librustyaxe`.
 A client can check multiple devices in Audio Device Setup; each checked
-device remains an independently routable Patchbay block and can be
-opened when a route demands it. Srv Routing offers independent physical
-speaker blocks sourced from the selected server's ALSA/Pulse device
-inventory, plus per-rig microphone/speaker device selectors.
-Live PipeWire-Pulse and physical ALSA testing remains essential.
+device remains independently routable and is opened when a PCM route
+demands it. In Srv Routing, **Add → Devices → Sound Card…** creates a
+single graph-owned physical sound-card block with optional mic outputs,
+speaker inputs, or both. It uses the server's RustyAxe inventory and
+never assigns sound hardware to a rig. Legacy rig-owned generated device
+settings are converted to card-owned blocks on eligible automatic graphs;
+custom fwdsp recordings/playback, effects, codecs and explicitly configured
+pipelines are not removed. Live PipeWire-Pulse and ALSA hardware validation
+is still required.
 
 ## Install one now, add another later
 
