@@ -40,6 +40,11 @@ void rr_gtk_profile_slow(const char *name,gint64 started_us) {
          name,elapsed/1000.);
    }
 }
+void rr_gtk_profile_metric(const char *name,const char *message) {
+   if(!enabled || !name || !message || !report)return;
+   fprintf(report,"GTK METRIC %s %s\n",name,message);
+   fflush(report);
+}
 static double cpu_ms(void) {
    struct rusage usage;
    if(getrusage(RUSAGE_SELF,&usage))return 0.;
