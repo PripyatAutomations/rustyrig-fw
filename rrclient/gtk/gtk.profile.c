@@ -30,9 +30,15 @@ static gboolean profile_heartbeat(gpointer unused) {
 void rr_gtk_profile_slow(const char *name,gint64 started_us) {
    if(!enabled || !name)return;
    gint64 elapsed=g_get_monotonic_time()-started_us;
-   if(elapsed>=250000)
+   if(elapsed>=250000) {
+      if(report) {
+         fprintf(report,"GTK SLOW CALLBACK name=%s duration_ms=%.1f\n",
+            name,elapsed/1000.);
+         fflush(report);
+      }
       g_printerr("rrgtk-profile slow-callback name=%s duration_ms=%.1f\n",
          name,elapsed/1000.);
+   }
 }
 static double cpu_ms(void) {
    struct rusage usage;
@@ -54,7 +60,28 @@ static void profile_threads(FILE *out) {
       g_snprintf(path,sizeof(path),"/proc/self/task/%s/wchan",entry->d_name);
       f=fopen(path,"r");
       if(f) {if(fgets(wait,sizeof(wait),f))g_strchomp(wait);fclose(f);}
-      fprintf(out,"  thread tid=%s name=%s wait=%s\n",entry->d_name,name,wait);
+      double thread_cpu=-1.;
+      g_snprintf(path,sizeof(path),"/proc/self/task/%s/stat",entry->d_name);
+      f=fopen(path,"r");
+      if(f) {
+         char statline[4096];
+         if(fgets(statline,sizeof(statline),f)) {
+            char *end=strrchr(statline,')');
+            if(end && end[1]==' ') {
+               char **fields=g_strsplit(end+2," ",-1);
+               if(g_strv_length(fields)>12) {
+                  guint64 ticks=g_ascii_strtoull(fields[11],NULL,10)+
+                     g_ascii_strtoull(fields[12],NULL,10);
+                  long hz=sysconf(_SC_CLK_TCK);
+                  if(hz>0)thread_cpu=(double)ticks*1000./hz;
+               }
+               g_strfreev(fields);
+            }
+         }
+         fclose(f);
+      }
+      fprintf(out,"  thread tid=%s name=%s wait=%s cpu_total_ms=%.1f\n",
+         entry->d_name,name,wait,thread_cpu);
    }
    closedir(dir);
 }
