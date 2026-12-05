@@ -5742,13 +5742,18 @@ static void audio_devices_apply_core(const rr_event_message_t *message,void *unu
       }
       audio_extra_stop();
       if(primary_modem_hq_running) {
-         fwdsp_processor_stop("local.src.dsp0.hq");
+         if(primary_native_hq) {
+            rr_audio_host_endpoint_close(primary_native_hq);
+            primary_native_hq=NULL;
+         } else fwdsp_processor_stop("local.src.dsp0.hq");
          primary_modem_hq_running=false;
       }
       if (primary_capture_running) {
+         audio_primary_native_capture_stop();
          fwdsp_processor_stop("local.src.dsp0");
          primary_capture_running=false;
       }
+      audio_primary_native_playback_stop();
       rx_sink_set_fd(-1);
       fwdsp_processor_stop("sink.client.dsp0");
 
@@ -5766,8 +5771,10 @@ static void audio_devices_apply_core(const rr_event_message_t *message,void *unu
       bool capture_ok=audio_client_capture_start();
       bool playback_ok=audio_client_playback_start();
       if (playback_ok) {
-         fwdsp_processor_setvol("sink.client.dsp0",cfg_get_int("audio.volume.rx",30));
-         rx_sink_set_fd(fwdsp_processor_dup_input("sink.client.dsp0"));
+         if(!primary_native_playback) {
+            fwdsp_processor_setvol("sink.client.dsp0",cfg_get_int("audio.volume.rx",30));
+            rx_sink_set_fd(fwdsp_processor_dup_input("sink.client.dsp0"));
+         } else rr_audio_engine_set_idle_output(hq_engine,true);
       }
       audio_extra_start();
       audio_modem_hq_capture_reconcile();
@@ -6414,13 +6421,14 @@ bool audio_init(void) {
       Log(LOG_WARN, "audio.playback", "Speaker fwdsp endpoint did not start; RX will retry independently");
    }
 
-   if (speaker_ok) {
+   if (speaker_ok && !primary_native_playback) {
       fwdsp_processor_setvol("sink.client.dsp0", cfg_get_int("audio.volume.rx", 30));
    }
    rx_channel_volume[0] = CLAMP(cfg_get_int("audio.volume.rx.left", 100), 0, 100);
    rx_channel_volume[1] = CLAMP(cfg_get_int("audio.volume.rx.right", 100), 0, 100);
    g_mutex_init(&rx_sink_lock);
-   rx_sink_set_fd(speaker_ok ? fwdsp_processor_dup_input("sink.client.dsp0") : -1);
+   rx_sink_set_fd(speaker_ok && !primary_native_playback ?
+      fwdsp_processor_dup_input("sink.client.dsp0") : -1);
    /* Start the final sound-card bus first. The 16 kHz radio/AF bus feeds a single stereo 16->HQ converter at its input. HQ demodulators are admitted directly
     * to this bus without first losing bandwidth at 16k. */
    active_hq_output_rate=audio_hq_output_rate();
@@ -6446,13 +6454,18 @@ bool audio_init(void) {
          rr_audio_engine_free(hq_engine);
          hq_engine = NULL;
       }
+      audio_primary_native_playback_stop();
       rx_sink_set_fd(-1);
       g_mutex_clear(&rx_sink_lock);
       audio_extra_stop();
       if(primary_modem_hq_running) {
-         fwdsp_processor_stop("local.src.dsp0.hq");
+         if(primary_native_hq) {
+            rr_audio_host_endpoint_close(primary_native_hq);
+            primary_native_hq=NULL;
+         } else fwdsp_processor_stop("local.src.dsp0.hq");
          primary_modem_hq_running=false;
       }
+      audio_primary_native_capture_stop();
       fwdsp_processor_stop("local.src.dsp0");
       primary_capture_running=false;
       fwdsp_processor_stop("sink.client.dsp0");
@@ -6578,6 +6591,11 @@ bool audio_init(void) {
    rx_maintenance_source = maintenance;
    audio_enabled = true;
    gst_active = true;
+   if(!native_pcm_source) {
+      native_pcm_source=g_timeout_source_new(10);
+      g_source_set_callback(native_pcm_source,audio_native_pcm_tick,NULL,NULL);
+      g_source_attach(native_pcm_source,rrclient_core_context());
+   }
    audio_modem_capture_changed(NULL,NULL);
    rr_vrig_audio_init();
    rr_soundboard_init();
@@ -6805,6 +6823,11 @@ void ws_audio_shutdown(void) {
       g_source_unref(rx_maintenance_source);
       rx_maintenance_source = NULL;
    }
+   if(native_pcm_source) {
+      g_source_destroy(native_pcm_source);
+      g_source_unref(native_pcm_source);
+      native_pcm_source=NULL;
+   }
 
    /* Stop the producer bus before the HQ consumer to prevent a callback attempting to enqueue into an already freed output engine. */
    if (rx_engine) {
@@ -6816,6 +6839,7 @@ void ws_audio_shutdown(void) {
       rr_audio_engine_free(hq_engine);
       hq_engine = NULL;
    }
+   audio_primary_native_playback_stop();
    rx_sink_set_fd(-1);
    g_mutex_clear(&rx_sink_lock);
 
@@ -6842,9 +6866,13 @@ void ws_audio_shutdown(void) {
    audio_stop_codec(true);
    audio_extra_stop();
    if(primary_modem_hq_running) {
-      fwdsp_processor_stop("local.src.dsp0.hq");
+      if(primary_native_hq) {
+         rr_audio_host_endpoint_close(primary_native_hq);
+         primary_native_hq=NULL;
+      } else fwdsp_processor_stop("local.src.dsp0.hq");
       primary_modem_hq_running=false;
    }
+   audio_primary_native_capture_stop();
    fwdsp_processor_stop("local.src.dsp0");
    primary_capture_running=false;
    fwdsp_processor_stop("sink.client.dsp0");
