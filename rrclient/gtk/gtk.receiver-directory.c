@@ -2360,6 +2360,10 @@ static gboolean directory_context_menu(GtkWidget *widget, GdkEventButton *event,
       (!g_strcmp0(row_group,"2") || !g_strcmp0(row_group,"3"));
    g_free(row_group);
    if(hardware_or_room) {
+      /* A single-target room/device action must target the right-clicked
+       * row, not the first item in a previous multi-selection. */
+      gtk_tree_selection_unselect_all(selection);
+      gtk_tree_selection_select_path(selection,path);
       GtkWidget *menu=gtk_menu_new();
       gboolean connected=FALSE;
       if(row_index==DIRECTORY_CLUSTER_ROOM_INDEX) {
