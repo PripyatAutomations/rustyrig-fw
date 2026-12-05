@@ -169,6 +169,20 @@ int main(void) {
    assert(rr_audio_engine_push(engine, "receiver-a", pcm, G_N_ELEMENTS(pcm)));
    stream_t *stream = find_stream(engine, "receiver-a");
    assert(stream && stream->count == G_N_ELEMENTS(pcm));
+   /* Regression: an unrelated patchbay edit may reapply the same route,
+    * but MUST NOT flush PCM, reset FIR history, or re-prime the receiver. */
+   size_t queued_before=stream->count;
+   uint64_t received_before=stream->received;
+   bool primed_before=stream->primed;
+   assert(rr_audio_engine_route(engine,"receiver-a",'S'));
+   assert(stream->count==queued_before);
+   assert(stream->received==received_before);
+   assert(stream->primed==primed_before);
+   /* Deleting an unplumbed utility output must affect only its stream. */
+   assert(rr_audio_engine_add_stream(engine,"proc.utility.15"));
+   assert(rr_audio_engine_route(engine,"proc.utility.15",'M'));
+   rr_audio_engine_remove_stream(engine,"proc.utility.15");
+   assert(stream->count==queued_before);
    rr_audio_engine_stats(engine, &stats, false);
    assert(stats.overflow_samples == 0);
    assert(stats.max_push_samples == G_N_ELEMENTS(pcm));
