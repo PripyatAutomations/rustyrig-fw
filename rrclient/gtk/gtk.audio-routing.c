@@ -2362,11 +2362,13 @@ static void onair_disconnect(void) {
 }
 
 static gint onair_hit(double x, double y) {
-   if (!onair_visible && !ptt_visible) {
+   if ((!onair_visible || !routing_block_on_page("ui.onair")) &&
+       (!ptt_visible || !routing_block_on_page("ui.ptt"))) {
       return 0;
    }
 
-   if (onair_visible && x >= onair_x && x <= onair_x + ONAIR_W && y >= onair_y && y <= onair_y + ONAIR_H) {
+   if (onair_visible && routing_block_on_page("ui.onair") &&
+       x >= onair_x && x <= onair_x + ONAIR_W && y >= onair_y && y <= onair_y + ONAIR_H) {
       return 1;
    }
 
@@ -2513,7 +2515,8 @@ static void routing_logic_attach_onair(const char *source,gpointer user) {
    if (onair_panel_canvas) gtk_widget_queue_draw(onair_panel_canvas);
 }
 static void onair_draw(cairo_t *cr) {
-   if (!onair_visible && !ptt_visible) {
+   if ((!onair_visible || !routing_block_on_page("ui.onair")) &&
+       (!ptt_visible || !routing_block_on_page("ui.ptt"))) {
       return;
    }
    double sx = 0., sy = 0., dx = onair_x, dy = onair_y + ONAIR_H / 2.;
@@ -2531,7 +2534,8 @@ static void onair_draw(cairo_t *cr) {
       dy = onair_drag_dy;
    }
 
-   if (onair_visible && source_found && (onair_connected || onair_drag == 3)) {
+   if (onair_visible && routing_block_on_page("ui.onair") &&
+       source_found && (onair_connected || onair_drag == 3)) {
       cairo_save(cr);
       double dash[] = {
          6., 5.
@@ -2743,11 +2747,12 @@ static void routing_graph_bounds(double *width, double *height) {
       max_y = MAX(max_y, n->y + ROUTING_SERIAL_H + GRAPH_LAYOUT_MARGIN);
    }
 
-   if (onair_visible || ptt_visible) {
-      max_x = MAX(max_x, MAX(onair_visible ? onair_x + ONAIR_W : 0.,
-                             ptt_visible ? ptt_x + 150. : 0.) + GRAPH_LAYOUT_MARGIN);
-      max_y = MAX(max_y, MAX(onair_visible ? onair_y + ONAIR_H : 0.,
-                             ptt_visible ? ptt_y + 70. : 0.) + GRAPH_LAYOUT_MARGIN);
+   if ((onair_visible && routing_block_on_page("ui.onair")) ||
+       (ptt_visible && routing_block_on_page("ui.ptt"))) {
+      max_x = MAX(max_x, MAX(onair_visible && routing_block_on_page("ui.onair") ? onair_x + ONAIR_W : 0.,
+                             ptt_visible && routing_block_on_page("ui.ptt") ? ptt_x + 150. : 0.) + GRAPH_LAYOUT_MARGIN);
+      max_y = MAX(max_y, MAX(onair_visible && routing_block_on_page("ui.onair") ? onair_y + ONAIR_H : 0.,
+                             ptt_visible && routing_block_on_page("ui.ptt") ? ptt_y + 70. : 0.) + GRAPH_LAYOUT_MARGIN);
    }
    if(routing_logic_visible)rr_logic_canvas_bounds(&max_x, &max_y);
    routing_marks_sync_anchors();
@@ -10502,8 +10507,8 @@ static GPtrArray *group_collect(void) {
       }
    }
    if (routing_logic_visible) { rr_logic_canvas_foreach_block(group_logic_add,list); }
-   if (onair_visible) { group_add(list,"ui.onair",GROUP_ONAIR,onair_x,onair_y,ONAIR_W,ONAIR_H); }
-   if (ptt_visible) { group_add(list,"ui.ptt",GROUP_PTT,ptt_x,ptt_y,150.,70.); }
+   if (onair_visible && routing_block_on_page("ui.onair")) { group_add(list,"ui.onair",GROUP_ONAIR,onair_x,onair_y,ONAIR_W,ONAIR_H); }
+   if (ptt_visible && routing_block_on_page("ui.ptt")) { group_add(list,"ui.ptt",GROUP_PTT,ptt_x,ptt_y,150.,70.); }
    return list;
 }
 /* Includes PCM, serial, LV2, control widgets, logic blocks, notes,
