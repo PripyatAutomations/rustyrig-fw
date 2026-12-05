@@ -13,6 +13,7 @@
 #include "gtk.scripts.h"
 #include "gtk.help.h"
 #include "gtk.fm-mode.h"
+#include "gtk.channel-presets.h"
 #include "gtk.serverpick.h"
 #include "gtk.chat.h"
 #include "gtk.tabs.h"
@@ -413,6 +414,7 @@ static void main_panel_open_tool(GtkMenuItem *item,gpointer unused) {
    else if(!strcmp(action,"scripts-debugger")) { gtk_scripts_debug_open(); }
    else if(!strcmp(action,"serverpick")) { gtk_show_server_chooser(); }
    else if(!strcmp(action,"fm-mode")) { fm_dialog_show(); }
+   else if(!strcmp(action,"channel-memories")) { gtk_channel_presets_show(); }
    else if(!strcmp(action,"webcam")) { gtk_webcam_show(true); }
    else if(!strcmp(action,"explorer")) { event_emit("client.resources.open",NULL,NULL); }
    else if(!strcmp(action,"sdr-directory")) {
@@ -434,6 +436,7 @@ static void main_panels_popup(GtkButton *button,gpointer unused) {
    } launchers[]={
       {"audio","Routing / Patchbay",0},
       {"fm-mode","FM Settings",0},
+      {"channel-memories","Channel Memories",0},
       {"webcam","Webcam",0},
       {"scripts","Scripts Manager",1},
       {"scripts-debugger","Script Console",1},
