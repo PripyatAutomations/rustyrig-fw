@@ -15,8 +15,13 @@ coordinates. On first use, PCM nodes are packed into four-column
 equipment rows with 42-pixel horizontal and 62-pixel vertical aisles;
 each view can be rearranged independently. The Rails extend dynamically to
 cover the furthest module, including manually positioned modules, and reserve
-an extra empty row and column for expansion. Moving a block toward the edge
+**one completely empty rail row below** and **three empty module columns to the right**
+of the occupied modules. The reserve grows automatically when modules move;
+no user-managed row count is required. Moving a block toward the edge
 grows the available Rackbay drag range without affecting the Patchbay.
+RackBay deliberately shares the Patchbay's pan, zoom, multi-selection,
+patch-cord wiring, auto-pan and mouse/keyboard interaction handlers; only
+faceplates, rails and saved module positions are independent.
 Existing saved Rackbay placements are preserved; use **Auto** to repack an
 older cramped layout into the more spacious arrangement.
 The Rackbay paint has horizontal equipment rails, metallic faceplates,
