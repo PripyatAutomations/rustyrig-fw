@@ -368,6 +368,19 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       util_save(slot,"manual","");
       util_save(slot,"auto","");
       memset(u,0,sizeof(*u));
+   } else if(u->info.kind=='P' && r->action=='H') {
+      /* Explicitly silence the selector without destroying its cables. */
+      for(unsigned j=0;j<RR_AUDIO_MIX_INPUT_MAX;j++) {
+         if(!u->mix_masks[j])continue;
+         if(u->mix_checked[j])
+            rr_audio_engine_remove_stream(u->mixer,u->mix_sources[j]);
+         u->mix_checked[j]=false;
+         util_listener_save_checked(slot,u,j);
+      }
+      u->info.selected_source[0]=0;
+      u->info.manual_source[0]=0;
+      util_save(slot,"manual","");
+      event_emit("client.audio.route.changed",NULL,NULL);
    } else if((u->info.kind=='E'||u->info.kind=='P') && (r->action=='Z'||r->action=='K')) {
       /* Z solo (long press), K checks a stream without removing cables.
        * Manual state remains intact while Auto follows the active tab. */
