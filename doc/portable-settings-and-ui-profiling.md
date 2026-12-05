@@ -24,12 +24,20 @@ device IDs may not exist on another machine.
 
 ## GTK profiling for intermittent hangs
 
-Open **Config → Profile GTK**, or start the client with
-`RR_GTK_PROFILE=1`. Profiling defaults off and is session-only. The log lives at:
+Enable **Config → Profile GTK**, set `profiling.gtk.detailed=true` in
+`rrclient.cfg`, or launch with `rrclient --profile-gtk`. Detailed GTK
+profiling defaults off, while the lightweight stall watchdog remains on.
+Settings live under `profiling.gtk.*`, including thresholds and per-metric
+switches; see [TROUBLESHOOTING.md](../TROUBLESHOOTING.md) for the complete
+reference. The default profile log lives at:
 
 `~/rustyrig-gtk-profile-<PID>.log`
 
-The watchdog runs on a separate thread and writes the same profiling records to stdout, RustyRig's `Log()` under `gtk.profile`, and the home-directory profile file. It emits:
+The watchdog runs on a separate thread. By default its reports go to the
+home-directory file and stdout in GTK mode; detailed records can also go to
+RustyRig's `Log()` under `gtk.profile`. These outputs are independently
+controlled by `profiling.gtk.file`, `profiling.gtk.stdout`, and
+`profiling.gtk.log`. It can emit:
 
 - Main-loop heartbeat and process CPU percentage
 - GTK stalls longer than 750 ms
@@ -46,5 +54,6 @@ are no heartbeat stalls but CPU is high, inspect redraw rates and the busiest
 threads instead of assuming the main loop is blocked.
 
 The profile contains process/thread names and environment-dependent details;
-review it before sharing. Disable the checkbox or unset
-`RR_GTK_PROFILE` for normal use.
+review it before sharing. Disable the Profile GTK checkbox or set
+`profiling.gtk.detailed=false` for normal use. `profiling.gtk.window-focus`
+defaults off to suppress noisy focus-transition metrics.
