@@ -2962,7 +2962,12 @@ int main(int argc, char *argv[]) {
    }
 
    // apply some global configuration
+   const char *configured_logfile=cfg_get("log.file");
    char *logfile = cfg_get_path("log.file");
+   if(!logfile && configured_logfile && *configured_logfile)
+      fprintf(stderr,
+         "Cannot resolve log.file='%s' (HOME or path expansion invalid); "
+         "falling back to ~/rrclient.log\n",configured_logfile);
    /* Keep trace traffic on disk rather than stdout/the GTK console. An explicitly configured file path continues to take precedence. */
    char *default_logfile = NULL;
    const char *log_target = logfile;
@@ -2976,7 +2981,10 @@ int main(int argc, char *argv[]) {
    logger_init(log_target, !threaded_gtk);
    active_logfile=g_strdup(log_target);
    if(logfp && logfp!=stdout)
-      Log(LOG_INFO,"client.log","Runtime logger initialized at %s",log_target);
+      Log(LOG_INFO,"client.log",
+         "Runtime logger initialized at %s (configured=%s; source=%s)",
+         log_target,configured_logfile?configured_logfile:"(unset)",
+         rrclient_config_file_log_explicit()?"rrclient.cfg":"SQLite/default");
    if(logfp==stdout || !logfp) {
       Log(LOG_WARN,"client.log","Log output '%s' could not be opened; check directory permissions",log_target);
    }
