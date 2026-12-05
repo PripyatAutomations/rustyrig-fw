@@ -28,6 +28,7 @@ gboolean gtk_audio_routing_annotation_update(const char *uuid,const char *text,
    const char *font,double wrap,bool underline);
 gboolean gtk_audio_routing_annotation_move(const char *uuid,double x,double y);
 gboolean gtk_audio_routing_annotation_remove(const char *uuid);
+gboolean gtk_audio_routing_annotation_editor_active(bool active);
 
 /* Whitelisted script UI binding: persistent, redraws all wire canvases. */
 double rr_gtk_routing_wire_sag_get(void);
