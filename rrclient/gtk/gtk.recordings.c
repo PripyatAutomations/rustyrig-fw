@@ -20,7 +20,8 @@
 extern GtkWidget *main_window, *main_notebook, *freq_entry, *mode_combo;
 static struct {
    RRFloatPanel *panel;
-   GtkWidget *tree, *status, *format, *record_button;
+   GtkWidget *tree, *status, *format, *record_button, *record_status;
+   guint record_timer;
    GtkWidget *write_buttons[3]; /* rename, new folder, delete */
    GtkTreeStore *store;
    char *directory, *root;
@@ -571,6 +572,21 @@ static void locator_record_start(const char *event, const void *data, size_t siz
    g_date_time_unref(now);
 }
 
+static gboolean record_status_tick(gpointer unused) {
+   (void)unused;
+   if(!ui.record_status)return G_SOURCE_REMOVE;
+   rr_recording_status st;
+   rr_recordings_status(&st);
+   guint64 seconds=st.elapsed_us/G_USEC_PER_SEC;
+   char *label=g_strdup_printf("%s  %02" G_GUINT64_FORMAT ":%02" G_GUINT64_FORMAT ":%02" G_GUINT64_FORMAT "  |  Stereo 16 kHz  |  %.1f s PCM  |  %" G_GUINT64_FORMAT " dropped frames",
+      st.recording?"Recording":st.finalizing?"Finalizing":ui.waiting_locator?"Preparing":"Idle",
+      seconds/3600,(seconds/60)%60,seconds%60,st.frames/16000.,st.dropped);
+   gtk_label_set_text(GTK_LABEL(ui.record_status),label);
+   g_free(label);
+   gtk_widget_set_sensitive(ui.format,!st.recording && !st.finalizing && !ui.waiting_locator);
+   return G_SOURCE_CONTINUE;
+}
+
 static void record_clicked(GtkButton *button, gpointer data) {
    (void)data;
 
@@ -824,6 +840,8 @@ static void closed(gpointer unused) {
 static void destroyed(GtkWidget *widget, gpointer unused) {
    (void)widget;
    (void)unused;
+   if(ui.record_timer){g_source_remove(ui.record_timer);ui.record_timer=0;}
+   ui.record_status=NULL;
    ui.panel = NULL;
    ui.tree = ui.status = ui.format = ui.record_button = NULL;
    memset(ui.write_buttons,0,sizeof(ui.write_buttons));
@@ -878,6 +896,12 @@ static void open_browser(const char *event, const char *payload, rrconn_t *conne
    ui.record_button = gtk_button_new_with_label(rr_recordings_active() ? "STOP" : "RECORD");
    g_signal_connect(ui.record_button, "clicked", G_CALLBACK(record_clicked), NULL);
    gtk_box_pack_end(GTK_BOX(top), ui.record_button, FALSE, FALSE, 0);
+   ui.record_status=gtk_label_new("");
+   gtk_label_set_xalign(GTK_LABEL(ui.record_status),0);
+   gtk_label_set_ellipsize(GTK_LABEL(ui.record_status),PANGO_ELLIPSIZE_END);
+   gtk_box_pack_start(GTK_BOX(body),ui.record_status,FALSE,FALSE,0);
+   record_status_tick(NULL);
+   ui.record_timer=g_timeout_add(250,record_status_tick,NULL);
    ui.store = gtk_tree_store_new(N_COLS, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_BOOLEAN, G_TYPE_STRING);
    gtk_tree_sortable_set_sort_column_id(GTK_TREE_SORTABLE(ui.store), COL_NAME, GTK_SORT_ASCENDING);
    ui.tree = gtk_tree_view_new_with_model(GTK_TREE_MODEL(ui.store));
