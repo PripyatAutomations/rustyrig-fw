@@ -17,8 +17,6 @@ Build-Depends:
  librustyirc-dev,
  libcurl4-openssl-dev,
  libflac-dev,
- libpulse-dev <!pkg.rustyrig.headless-audio>,
- libasound2-dev <!pkg.rustyrig.headless-audio>,
  libudev-dev,
  libogg-dev,
  libvorbis-dev,
