@@ -7001,6 +7001,146 @@ static void routing_send_to_page_menu(GtkWidget *menu,const char *target) {
    gtk_menu_item_set_submenu(GTK_MENU_ITEM(move),pages);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),move);
 }
+
+/* All wire actions capture stable IDs, never transient snapshot indexes.
+ * Right-click on an unselected block targets only that block; right-click
+ * an already selected block acts on the entire selection. */
+static GPtrArray *routing_wire_action_targets(const char *target) {
+   GPtrArray *ids=g_ptr_array_new_with_free_func(g_free);
+   gboolean group=graph_selection && g_hash_table_size(graph_selection)>0 &&
+      (!target || routing_graph_is_selected(target));
+   if(group) {
+      GHashTableIter iter;gpointer key;
+      g_hash_table_iter_init(&iter,graph_selection);
+      while(g_hash_table_iter_next(&iter,&key,NULL))
+         g_ptr_array_add(ids,g_strdup(key));
+   } else if(target && *target)g_ptr_array_add(ids,g_strdup(target));
+   return ids;
+}
+static GHashTable *routing_wire_action_set(GPtrArray *ids) {
+   GHashTable *set=g_hash_table_new(g_str_hash,g_str_equal);
+   for(guint i=0;ids && i<ids->len;i++)
+      g_hash_table_add(set,g_ptr_array_index(ids,i));
+   return set;
+}
+static guint routing_wire_action_link_count(GHashTable *ids) {
+   guint count=0;
+   for(guint i=0;graph_snapshot && i<graph_snapshot->link_count;i++) {
+      const rr_ag_view_link_t *link=&graph_snapshot->links[i];
+      if(link->src>=graph_snapshot->node_count ||
+         link->dst>=graph_snapshot->node_count)continue;
+      const char *from=graph_snapshot->nodes[link->src].id;
+      const char *to=graph_snapshot->nodes[link->dst].id;
+      if(g_hash_table_contains(ids,from)||g_hash_table_contains(ids,to))
+         count++;
+   }
+   return count;
+}
+static void routing_wire_highlight_action(GtkCheckMenuItem *item,gpointer unused) {
+   (void)unused;
+   GPtrArray *ids=g_object_get_data(G_OBJECT(item),"routing-wire-action-ids");
+   if(!ids)return;
+   if(!routing_wire_highlights)
+      routing_wire_highlights=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+   gboolean active=gtk_check_menu_item_get_active(item);
+   for(guint i=0;i<ids->len;i++) {
+      const char *id=g_ptr_array_index(ids,i);
+      if(active)g_hash_table_add(routing_wire_highlights,g_strdup(id));
+      else g_hash_table_remove(routing_wire_highlights,id);
+   }
+   graph_canvas_update_size();
+}
+static void routing_wire_disconnect_all_action(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   GPtrArray *ids=g_object_get_data(G_OBJECT(item),"routing-wire-action-ids");
+   if(!ids||!graph_snapshot)return;
+   GHashTable *set=routing_wire_action_set(ids);
+   guint count=routing_wire_action_link_count(set);
+   if(!count) {g_hash_table_destroy(set);return;}
+   GtkWidget *top=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
+   GtkWidget *dialog=gtk_message_dialog_new(
+      GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,
+      "Disconnect %u audio connection%s?",count,count==1?"":"s");
+   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
+      "This disconnects all matching PCM/control links at the selected "
+      "blocks, including connections to other selected blocks. "
+      "Other devices and unrelated connections are unchanged.");
+   gtk_dialog_add_buttons(GTK_DIALOG(dialog),"_Cancel",GTK_RESPONSE_CANCEL,
+      "_Disconnect",GTK_RESPONSE_ACCEPT,NULL);
+   gint answer=gtk_dialog_run(GTK_DIALOG(dialog));
+   gtk_widget_destroy(dialog);
+   if(answer!=GTK_RESPONSE_ACCEPT) {g_hash_table_destroy(set);return;}
+   /* Requests are asynchronous, so use one immutable snapshot and issue
+    * each distinct physical channel exactly once. */
+   for(guint i=0;i<graph_snapshot->link_count;i++) {
+      const rr_ag_view_link_t *link=&graph_snapshot->links[i];
+      if(link->src>=graph_snapshot->node_count ||
+         link->dst>=graph_snapshot->node_count)continue;
+      const char *from=graph_snapshot->nodes[link->src].id;
+      const char *to=graph_snapshot->nodes[link->dst].id;
+      if(!g_hash_table_contains(set,from) && !g_hash_table_contains(set,to))
+         continue;
+      if(link->kind==RR_AG_NUMBER)
+         routing_disconnect_link(i,link->control_pin);
+      else if(link->kind==RR_AG_CONTROL)
+         routing_disconnect_link(i,0);
+      else {
+         if(link->dst_channels&RR_AG_CHANNEL_LEFT)
+            routing_disconnect_link(i,0);
+         if(link->dst_channels&RR_AG_CHANNEL_RIGHT)
+            routing_disconnect_link(i,1);
+      }
+   }
+   g_hash_table_destroy(set);
+   graph_canvas_update_size();
+}
+static void routing_wires_menu(GtkWidget *menu,const char *target) {
+   GPtrArray *ids=routing_wire_action_targets(target);
+   GHashTable *selected=routing_wire_action_set(ids);
+   guint links=routing_wire_action_link_count(selected);
+   GtkWidget *parent=gtk_menu_item_new_with_label("Wires");
+   GtkWidget *sub=gtk_menu_new();
+   GtkWidget *automatic=gtk_menu_item_new_with_label("Auto-Connect");
+   gtk_widget_set_sensitive(automatic,FALSE);
+   gtk_widget_set_tooltip_text(automatic,
+      "Disabled until a type-safe auto-router is available.");
+   gtk_menu_shell_append(GTK_MENU_SHELL(sub),automatic);
+   GtkWidget *disconnect=gtk_menu_item_new_with_label("Disconnect All");
+   gtk_widget_set_sensitive(disconnect,links>0);
+   gtk_widget_set_tooltip_text(disconnect,
+      "Disconnect all audio/control graph connections involving these blocks.");
+   g_object_set_data_full(G_OBJECT(disconnect),"routing-wire-action-ids",
+      g_ptr_array_ref(ids),(GDestroyNotify)g_ptr_array_unref);
+   g_signal_connect(disconnect,"activate",
+      G_CALLBACK(routing_wire_disconnect_all_action),NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(sub),disconnect);
+   GtkWidget *highlight=gtk_check_menu_item_new_with_label("Highlight");
+   gtk_widget_set_sensitive(highlight,links>0);
+   gboolean all=ids->len>0 && routing_wire_highlights;
+   for(guint i=0;all && i<ids->len;i++)
+      if(!g_hash_table_contains(routing_wire_highlights,
+                               g_ptr_array_index(ids,i)))all=FALSE;
+   gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(highlight),all);
+   g_object_set_data_full(G_OBJECT(highlight),"routing-wire-action-ids",
+      g_ptr_array_ref(ids),(GDestroyNotify)g_ptr_array_unref);
+   g_signal_connect(highlight,"toggled",
+      G_CALLBACK(routing_wire_highlight_action),NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(sub),highlight);
+   gtk_menu_item_set_submenu(GTK_MENU_ITEM(parent),sub);
+   gtk_widget_set_sensitive(parent,ids->len>0);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),parent);
+   GtkWidget *duplicate=gtk_menu_item_new_with_label("Duplicate Block");
+   /* Live devices, DSP streams, and graph control nodes need a real
+    * component factory to duplicate safely. Do not copy their view structs. */
+   gtk_widget_set_sensitive(duplicate,FALSE);
+   gtk_widget_set_tooltip_text(duplicate,
+      "Unavailable: only blocks with a safe component factory can be duplicated.");
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),duplicate);
+   g_hash_table_destroy(selected);
+   g_ptr_array_unref(ids);
+}
 static void routing_context_append_actions(GtkWidget *menu,const char *target) {
    GtkWidget *refresh=gtk_menu_item_new_with_label("Refresh Graph");
    g_signal_connect(refresh,"activate",G_CALLBACK(routing_refresh_menu),NULL);
@@ -7014,6 +7154,7 @@ static void routing_context_append_actions(GtkWidget *menu,const char *target) {
    g_signal_connect(none,"activate",G_CALLBACK(routing_context_unselect),NULL);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),none);
    routing_flows_append_menu(menu);
+   routing_wires_menu(menu,target);
    routing_send_to_page_menu(menu,target);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),gtk_separator_menu_item_new());
    GtkWidget *del=gtk_menu_item_new_with_label("Delete Block…");
