@@ -2215,12 +2215,12 @@ void rr_gtk_map_show(void) {
    gtk_widget_set_hexpand(v->dataset_label,TRUE);
    gtk_box_pack_start(GTK_BOX(v->dataset_notice),
       v->dataset_label,TRUE,TRUE,4);
-   GtkWidget *install=gtk_button_new_with_label("Install/Repair maps…");
+   GtkWidget *install=gtk_button_new_with_label("Install/Repair maps");
    gtk_widget_set_tooltip_text(install,
       "Download both Natural Earth scales system-wide or to your home directory");
    g_signal_connect(install,"clicked",G_CALLBACK(map_dataset_install_clicked),NULL);
    gtk_box_pack_end(GTK_BOX(v->dataset_notice),install,FALSE,FALSE,2);
-   GtkWidget *help=gtk_button_new_with_label("How to fix…");
+   GtkWidget *help=gtk_button_new_with_label("How to fix");
    g_signal_connect(help,"clicked",G_CALLBACK(map_dataset_help),NULL);
    gtk_box_pack_end(GTK_BOX(v->dataset_notice),help,FALSE,FALSE,2);
    GtkWidget *retry=gtk_button_new_with_label("Recheck map data");
@@ -2230,71 +2230,94 @@ void rr_gtk_map_show(void) {
    g_object_set_data(G_OBJECT(v->page),"rr-tab-hidden",GINT_TO_POINTER(1));
    g_object_set_data(G_OBJECT(v->page),"rr-main-zoom",GINT_TO_POINTER(1));
    g_signal_connect(v->page,"destroy",G_CALLBACK(map_page_destroyed),NULL);
-   GtkWidget *options=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
+   GtkWidget *options=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
+   gtk_container_set_border_width(GTK_CONTAINER(options),3);
+   GtkWidget *lookup=gtk_button_new_with_label("Grid Lookup");
+   gtk_widget_set_tooltip_text(lookup,
+      "Drop a persistent marker at the Maidenhead grid center and view nearby place details");
+   g_signal_connect(lookup,"clicked",G_CALLBACK(map_lookup_grid_clicked),NULL);
+   gtk_box_pack_start(GTK_BOX(options),lookup,FALSE,FALSE,1);
+   GtkWidget *station=gtk_button_new_with_label("Station");
+   gtk_widget_set_tooltip_text(station,
+      "Edit callsign and saved grid square; blank grid follows the active rig");
+   g_signal_connect(station,"clicked",G_CALLBACK(station_edit_clicked),NULL);
+   gtk_box_pack_start(GTK_BOX(options),station,FALSE,FALSE,1);
+   GtkWidget *history=gtk_button_new_with_label("History");
+   gtk_widget_set_tooltip_text(history,
+      "Configure retention of session-only APRS and decoder history");
+   g_signal_connect(history,"clicked",G_CALLBACK(map_history_clicked),NULL);
+   gtk_box_pack_start(GTK_BOX(options),history,FALSE,FALSE,1);
+   GtkWidget *legend=gtk_button_new_with_label("Legend");
+   gtk_widget_set_tooltip_text(legend,
+      "RF band colors, receiver symbols, and decoder mode shapes");
+   g_signal_connect(legend,"clicked",G_CALLBACK(map_legend_clicked),NULL);
+   gtk_box_pack_start(GTK_BOX(options),legend,FALSE,FALSE,1);
+   GtkWidget *install_options=gtk_button_new_with_label("Map Data");
+   g_signal_connect(install_options,"clicked",
+      G_CALLBACK(map_dataset_install_clicked),NULL);
+   gtk_box_pack_start(GTK_BOX(options),install_options,FALSE,FALSE,1);
+
+   GtkWidget *filters_button=gtk_menu_button_new();
+   gtk_button_set_label(GTK_BUTTON(filters_button),"Layers & Filters");
+   gtk_widget_set_tooltip_text(filters_button,
+      "Show and hide map layers, receiver overlays and decode filters");
+   GtkWidget *filters_popover=gtk_popover_new(filters_button);
+   GtkWidget *filters_box=gtk_box_new(GTK_ORIENTATION_VERTICAL,5);
+   gtk_container_set_border_width(GTK_CONTAINER(filters_box),10);
    const char *labels[]={"110m basemap","50m detail","Maidenhead grid"};
    for(unsigned i=0;i<3;i++) {
       GtkWidget *cb=gtk_check_button_new_with_label(labels[i]);
-      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(cb),TRUE);
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(cb),
+         i<2?v->enabled[i]:v->grid);
       g_signal_connect(cb,"toggled",G_CALLBACK(toggled),GUINT_TO_POINTER(i));
-      gtk_box_pack_start(GTK_BOX(options),cb,FALSE,FALSE,2);
+      gtk_box_pack_start(GTK_BOX(filters_box),cb,FALSE,FALSE,0);
    }
+   GtkWidget *divider1=gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
+   gtk_box_pack_start(GTK_BOX(filters_box),divider1,FALSE,FALSE,3);
    GtkWidget *aprs=gtk_check_button_new_with_label("APRS positions");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(aprs),v->aprs_positions);
    gtk_widget_set_tooltip_text(aprs,
       "Plot APRS packet coordinates as stars colored by RF band");
    g_signal_connect(aprs,"toggled",G_CALLBACK(aprs_toggled),NULL);
-   gtk_box_pack_start(GTK_BOX(options),aprs,FALSE,FALSE,2);
+   gtk_box_pack_start(GTK_BOX(filters_box),aprs,FALSE,FALSE,0);
    GtkWidget *sdr=gtk_check_button_new_with_label("SDR receivers");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(sdr),v->sdr_receivers);
    gtk_widget_set_tooltip_text(sdr,
-      "Show cached SDR receivers at approximate Maidenhead grid centers; right-click tower to Connect");
+      "Show SDR receivers at approximate Maidenhead grid centers");
    g_signal_connect(sdr,"toggled",G_CALLBACK(map_receiver_toggled),NULL);
-   gtk_box_pack_start(GTK_BOX(options),sdr,FALSE,FALSE,2);
+   gtk_box_pack_start(GTK_BOX(filters_box),sdr,FALSE,FALSE,0);
    GtkWidget *trails=gtk_check_button_new_with_label("APRS trails");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(trails),v->aprs_trails);
    gtk_widget_set_tooltip_text(trails,
-      "Connect recent APRS packet positions from the same station (last 24 hours)");
+      "Connect recent APRS positions from the same station");
    g_signal_connect(trails,"toggled",G_CALLBACK(aprs_trails_toggled),NULL);
-   gtk_box_pack_start(GTK_BOX(options),trails,FALSE,FALSE,2);
-   GtkWidget *legend=gtk_button_new_with_label("Legend…");
-   gtk_widget_set_tooltip_text(legend,
-      "Show receiver band colors and decoder mode marker shapes");
-   g_signal_connect(legend,"clicked",G_CALLBACK(map_legend_clicked),NULL);
-   gtk_box_pack_end(GTK_BOX(options),legend,FALSE,FALSE,2);
-   GtkWidget *install_options=gtk_button_new_with_label("Map data…");
-   g_signal_connect(install_options,"clicked",
-      G_CALLBACK(map_dataset_install_clicked),NULL);
-   gtk_box_pack_end(GTK_BOX(options),install_options,FALSE,FALSE,2);
-   GtkWidget *lookup=gtk_button_new_with_label("Grid lookup…");
-   gtk_widget_set_tooltip_text(lookup,
-      "Find an approximate nearby place and enclosing state/country using offline maps");
-   g_signal_connect(lookup,"clicked",G_CALLBACK(map_lookup_grid_clicked),NULL);
-   gtk_box_pack_end(GTK_BOX(options),lookup,FALSE,FALSE,2);
-   GtkWidget *station=gtk_button_new_with_label("Station…");
-   gtk_widget_set_tooltip_text(station,
-      "Edit the saved callsign and grid square; blank grid follows the active rig");
-   g_signal_connect(station,"clicked",G_CALLBACK(station_edit_clicked),NULL);
-   gtk_box_pack_end(GTK_BOX(options),station,FALSE,FALSE,2);
+   gtk_box_pack_start(GTK_BOX(filters_box),trails,FALSE,FALSE,0);
+   GtkWidget *divider2=gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
+   gtk_box_pack_start(GTK_BOX(filters_box),divider2,FALSE,FALSE,3);
+   GtkWidget *cq=gtk_check_button_new_with_label("CQ Only");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(cq),v->cq_only);
+   gtk_widget_set_tooltip_text(cq,
+      "Filter both map markers and recent decodes to CQ calls");
+   g_signal_connect(cq,"toggled",G_CALLBACK(cq_toggled),NULL);
+   gtk_box_pack_start(GTK_BOX(filters_box),cq,FALSE,FALSE,0);
+   GtkWidget *hide=gtk_check_button_new_with_label("Hide unlocated");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(hide),v->hide_unlocated);
+   gtk_widget_set_tooltip_text(hide,
+      "Hide decodes without an explicit grid or APRS position");
+   g_signal_connect(hide,"toggled",G_CALLBACK(hide_unlocated_toggled),NULL);
+   gtk_box_pack_start(GTK_BOX(filters_box),hide,FALSE,FALSE,0);
    GtkWidget *log=gtk_check_button_new_with_label("Log all decodes");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(log),
       rr_map_log_all_decodes(&v->store));
    gtk_widget_set_tooltip_text(log,
-      "Optional full decode log for this session only (never written to disk)");
+      "Full decode log for this session only (not persisted)");
    g_signal_connect(log,"toggled",G_CALLBACK(log_toggled),NULL);
-   gtk_box_pack_end(GTK_BOX(options),log,FALSE,FALSE,2);
-   GtkWidget *history=gtk_button_new_with_label("History…");
-   gtk_widget_set_tooltip_text(history,
-      "Limit session-only APRS/decoder spots and recent-decode history");
-   g_signal_connect(history,"clicked",G_CALLBACK(map_history_clicked),NULL);
-   gtk_box_pack_end(GTK_BOX(options),history,FALSE,FALSE,2);
-   /* Options can exceed a narrow window: scroll the controls, not the map. */
-   GtkWidget *options_scroll=gtk_scrolled_window_new(NULL,NULL);
-   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(options_scroll),
-      GTK_POLICY_AUTOMATIC,GTK_POLICY_NEVER);
-   gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(options_scroll),1);
-   gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(options_scroll),FALSE);
-   gtk_container_add(GTK_CONTAINER(options_scroll),options);
-   gtk_box_pack_start(GTK_BOX(v->page),options_scroll,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(filters_box),log,FALSE,FALSE,0);
+   gtk_container_add(GTK_CONTAINER(filters_popover),filters_box);
+   gtk_widget_show_all(filters_box);
+   gtk_menu_button_set_popover(GTK_MENU_BUTTON(filters_button),filters_popover);
+   gtk_box_pack_end(GTK_BOX(options),filters_button,FALSE,FALSE,1);
+   gtk_box_pack_start(GTK_BOX(v->page),options,FALSE,FALSE,0);
    v->canvas=gtk_drawing_area_new();
    gtk_widget_set_hexpand(v->canvas,TRUE);
    gtk_widget_set_vexpand(v->canvas,TRUE);
@@ -2327,21 +2350,6 @@ void rr_gtk_map_show(void) {
    GtkWidget *feed_title=gtk_label_new("Recent decodes · ● located  ○ unlocated");
    gtk_label_set_xalign(GTK_LABEL(feed_title),0.);
    gtk_box_pack_start(GTK_BOX(feed),feed_title,FALSE,FALSE,2);
-   GtkWidget *filters=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
-   GtkWidget *cq=gtk_check_button_new_with_label("CQ Only");
-   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(cq),v->cq_only);
-   gtk_widget_set_tooltip_text(cq,
-      "Filter both map markers and the recent-decodes list to CQ calls");
-   g_signal_connect(cq,"toggled",G_CALLBACK(cq_toggled),NULL);
-   gtk_box_pack_start(GTK_BOX(filters),cq,FALSE,FALSE,0);
-   GtkWidget *hide=gtk_check_button_new_with_label("Hide unlocated");
-   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(hide),v->hide_unlocated);
-   gtk_widget_set_tooltip_text(hide,
-      "Hide decodes without an explicit Maidenhead grid or APRS position; "
-      "other decodes remain in session memory");
-   g_signal_connect(hide,"toggled",G_CALLBACK(hide_unlocated_toggled),NULL);
-   gtk_box_pack_start(GTK_BOX(filters),hide,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(feed),filters,FALSE,FALSE,0);
    GtkWidget *feed_scroll=gtk_scrolled_window_new(NULL,NULL);
    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(feed_scroll),
       GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
