@@ -4,6 +4,7 @@
 #include "gtk.toolbar-icons.h"
 #include "gtk.note.h"
 #include "gtk.window.h"
+#include "gtk.profile.h"
 #include "gtk.core.h"
 #include "gtk.screensaver.h"
 #include "gtk.freqentry.h"
@@ -230,7 +231,14 @@ static gboolean on_focus_in(GtkWidget *widget, GdkEventFocus *event, gpointer us
       return FALSE;
    }
    gtk_window_set_urgency_hint(GTK_WINDOW(widget), FALSE);
+   rr_gtk_profile_metric("window-focus","in");
 
+   return FALSE;
+}
+
+static gboolean on_focus_out(GtkWidget *widget,GdkEventFocus *event,gpointer unused) {
+   (void)widget;(void)event;(void)unused;
+   rr_gtk_profile_metric("window-focus","out");
    return FALSE;
 }
 
@@ -1125,6 +1133,7 @@ bool gui_init(void) {
    g_signal_connect(main_window, "window-state-event", G_CALLBACK(on_window_state), NULL);
    g_signal_connect(main_window, "destroy", G_CALLBACK(frontend_gtk_main_window_destroy), NULL);
    g_signal_connect(main_window, "focus-in-event", G_CALLBACK(on_focus_in), NULL);
+   g_signal_connect(main_window, "focus-out-event", G_CALLBACK(on_focus_out), NULL);
    g_signal_connect(main_window, "delete-event", G_CALLBACK(on_window_delete), NULL);
 
    // bind our hotkeys
