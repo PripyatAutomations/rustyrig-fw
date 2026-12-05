@@ -32,6 +32,7 @@ static const rr_modem_descriptor_t rr_modem_descriptors[]={
       {"olivia","rrmodem-olivia",RR_MODEM_CAP_RX|RR_MODEM_CAP_TX_AUDIO},
       {"ft8","rrmodem-ft8",RR_MODEM_CAP_RX},
       {"ft4","rrmodem-ft4",RR_MODEM_CAP_RX},
+      {"wspr","rrmodem-wspr",RR_MODEM_CAP_RX},
       {"sstv","rrmodem-sstv",RR_MODEM_CAP_RX|RR_MODEM_CAP_RASTER},
       {"wefax","rrmodem-wefax",RR_MODEM_CAP_RX|RR_MODEM_CAP_RASTER},
       {"aprs","rrmodem-aprs",RR_MODEM_CAP_RX},
