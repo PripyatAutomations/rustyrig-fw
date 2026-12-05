@@ -98,3 +98,49 @@ repeating ad hoc dialogs.
 
 All appearances are presentation only. A Rackbay cable is never an
 independent authorization to transmit or access remote hardware.
+
+## Voltage and MIDI keyboard groundwork (RX-safe)
+
+**Voltage values are typed data, not radio frequencies or PCM transport
+samples.** The experimental core-free primitives live in
+`inc/rrclient/rack.voltage.h`, tested by
+`rrclient/tests/rack_voltage.c`. They model ±5 V peak Rack audio
+(10 Vpp), 10 V gates, 1 V/oct with C4 (MIDI 60) at 0 V, 1 ms triggers,
+0.1/1.0 V Schmitt hysteresis, and 16-voice polyphony. Numeric CAT
+controls and existing audio routing are **not** silently reinterpreted as
+voltages. CV and audio conversion is explicit: full-scale normalized PCM
+±1 maps to ±5 V, while 0 dBFS is 10 V by Rack convention.
+
+A first two-octave virtual piano now lives **entirely in RustyScript** at
+`doc/examples/scripts/rack-keyboard.rrs`, installed as an autoload client
+script. Open via `/piano`. Click its focusable input then use QWERTY
+and ZXCVB rows. Mouse-held note buttons, octave ±, repeats, all-notes-off,
+focus-loss and script-unload cleanup are script logic. The generic GTK
+`ui.add(...,"key-input",...)` surface publishes script-owned `ui.key`
+with `key` and `down` fields, plus `ui.blur`; all momentary buttons
+publish `ui.press` / `ui.release` with their existing owner/id/kind.
+
+`rackbay.midi.note(note, on, velocity, channel)` validates a MIDI note
+and publishes `client.rackbay.midi` with status/note/velocity/channel.
+This is presently a **virtual MIDI event**, not an ALSA device or a
+connectable RackBay MIDI OUT port. The instrument generates no audio
+and does not control PTT or a transmitter.
+
+### Backend and wiring still required
+
+A MIDI-to-CV RackBay module needs typed MIDI input and independent
+1V/oct, GATE, TRIG, and velocity CV outputs; optional polyphonic
+pitch/gate vectors are limited to 16 voices. Existing `RR_AG_NUMBER`
+represents arbitrary numbers (e.g. CAT Hz, dB or waveform selection),
+so it must not be interpreted as V/oct without a declared property and
+unit conversion. Trigger inputs should use Schmitt hysteresis and
+sequencer RESET should suppress CLOCK for 1 ms. Do not hard-clip
+intermediate voltage streams to ±1 PCM: saturate only when appropriate
+and convert at the final audio boundary. Nonfinite values become 0.
+
+Patch cords must remain bound to stable **source/destination socket
+IDs**, not whichever module happens to be nearest during a drag.
+A VCV-like piggyback/mult-cable branch is optional fan-out from the same
+source port: connect each sink explicitly, show branch handles when
+requested, and remove only the selected edge on disconnect. No
+uncontrolled pass-through or port reassignment.
