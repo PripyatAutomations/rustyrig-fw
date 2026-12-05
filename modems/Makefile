@@ -48,7 +48,7 @@ fetch:
 		fi; \
 	fi
 
-rrmodem-ft8 rrmodem-ft4:
+rrmodem-ft8:
 	@if test ! -f "$(FT8_LIB)/Makefile"; then \
 		if $(GIT) -C .. rev-parse --is-inside-work-tree >/dev/null 2>&1; then \
 			$(GIT) -C .. submodule update --init ext/ft8_lib; \
@@ -59,6 +59,9 @@ rrmodem-ft8 rrmodem-ft4:
 		fi; \
 	fi
 	$(MAKE) -C ft8 FT8_LIB="$(abspath $(FT8_LIB))"
+
+rrmodem-ft4: rrmodem-ft8
+	@test -x ft8/rrmodem-ft4
 
 # Fetch the external SSTV decoder only when enabled. Preserve an existing
 # checkout (including local changes) rather than replacing/updating it.
