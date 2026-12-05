@@ -352,6 +352,11 @@ defconfig_t defcfg[] = {
       "ui.gtk.zoom", "100", "GTK interface zoom percent (25-300); Alt/Ctrl +/- change UI scale without resizing window", DEFCONFIG_UINT, NULL
    },
    {
+      "ui.gtk.profile.window-focus", "false",
+      "Log GTK METRIC window-focus in/out messages while GTK profiling is running",
+      DEFCONFIG_BOOL, NULL
+   },
+   {
       "ui.gtk.widget-scale", "100", "GTK widget geometry and control size adjustment (50-200%); combined with desktop DPI and overall zoom", DEFCONFIG_UINT, NULL
    },
    {
