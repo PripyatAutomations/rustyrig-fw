@@ -1231,25 +1231,25 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
          }
       }
 
-      if (n->ptt_input) {
-         const double px = n->x;
-         const double py = n->y + RR_GTK_GRAPH_NODE_H - 16.;
-         cairo_set_source_rgb(cr, .96, .20, .20);
-         pin(cr, px, py, FALSE, TRUE);
-         cairo_set_source_rgb(cr, 1., 1., 1.);
-         cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-         cairo_set_font_size(cr, 9.);
-         cairo_move_to(cr, n->x + 9., py + 3.);
-         cairo_show_text(cr, "PTT");
+      if(n->ptt_input) {
+         rr_gtk_graph_port_t port={
+            .name="PTT",.signal=RR_GTK_GRAPH_SIGNAL_BOOLEAN,
+            .output=FALSE,.x=0.,.y=RR_GTK_GRAPH_NODE_H-16.
+         };
+         graph_port_tab(cr,&port,n->x,n->y);
       }
 
       if (n->bypass_pins) {
-         if (n->io != RR_GTK_GRAPH_IO_SOURCE) {
-            pin(cr, n->x, pin_y(n, RR_GTK_GRAPH_PIN_DEFAULT, TRUE), TRUE, TRUE);
+         if(n->io!=RR_GTK_GRAPH_IO_SOURCE) {
+            double y=pin_y(n,RR_GTK_GRAPH_PIN_DEFAULT,TRUE);
+            graph_pin_backing(cr,n->x,y,RRUI_PATCH_BYPASS,FALSE,TRUE);
+            pin(cr,n->x,y,TRUE,TRUE);
          }
-
-         if (n->io != RR_GTK_GRAPH_IO_SINK) {
-            pin(cr, n->x + RR_GTK_GRAPH_NODE_W, pin_y(n, RR_GTK_GRAPH_PIN_DEFAULT, TRUE), TRUE, FALSE);
+         if(n->io!=RR_GTK_GRAPH_IO_SINK) {
+            double y=pin_y(n,RR_GTK_GRAPH_PIN_DEFAULT,TRUE);
+            graph_pin_backing(cr,n->x+RR_GTK_GRAPH_NODE_W,y,
+                              RRUI_PATCH_BYPASS,TRUE,TRUE);
+            pin(cr,n->x+RR_GTK_GRAPH_NODE_W,y,TRUE,FALSE);
          }
          cairo_set_source_rgb(cr, .96, .65, .27);
          cairo_set_font_size(cr, 8);
