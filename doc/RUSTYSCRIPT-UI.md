@@ -73,7 +73,7 @@ variable inspection require further interpreter/debugger interfaces.
 ## Script API
 
 ```c
-script("/meter", {
+script("/meter", "Open signal meter example", {
     ui.panel("meter", "Signal meter")
     ui.add("meter", "column", "content", "")
     ui.add("content", "label", "status", "Monitor")
@@ -107,7 +107,7 @@ The optional `buttons` argument is `"ok"` (default) or `"yesno"`
 it **does not block** the RustyScript VM or return the user's answer.
 
 ```c
-script("/ask", {
+script("/ask", "Show confirmation dialog example", {
     ui.dialog("confirm", "Transmit?", "Enable transmitter?", "yesno")
 })
 
@@ -167,7 +167,7 @@ Routing and logic patchbay wires; opening the panel reads the current
 value, including edits made in Routing. Unapproved property names fail
 with an explicit runtime error. Example: `doc/examples/scripts/wire-sag.rrs`.
 The script can create this panel in `event script.init` and expose a
-`script("/wires", { ui.show("wires") })` command to reopen it.
+`script("/wires", "Open PatchBay wire sag controls", { ui.show("wires") })` command to reopen it.
 
 **Identifying widget events.** Each `ui.change`, `ui.click`,
 `ui.response` and `ui.close` contains `event.id` (the script-local
