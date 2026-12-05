@@ -617,11 +617,11 @@ static gboolean ws_poll_cb(gpointer user_data) {
       return G_SOURCE_REMOVE;
    }
    gint64 started = g_get_monotonic_time();
-   core_observer_begin("network-poll",NULL);
+   core_observer_begin("network-poll",0);
    rrclient_poll_events();
    gint64 polled = g_get_monotonic_time();
    // GTK and TUI share the nonblocking transport sweep and reconnect engine.
-   core_observer_begin("network-reconnect",NULL);
+   core_observer_begin("network-reconnect",0);
    rrclient_poll_events_reconnect();
    core_observer_end();
    gint64 finished = g_get_monotonic_time();
@@ -640,9 +640,9 @@ static gboolean fwdsp_maintenance_cb(gpointer user_data) {
    (void)user_data;
 
    gint64 started=g_get_monotonic_time();
-   core_observer_begin("fwdsp-reap",NULL);
+   core_observer_begin("fwdsp-reap",0);
    fwdsp_reap_children();
-   core_observer_begin("fwdsp-sweep",NULL);
+   core_observer_begin("fwdsp-sweep",0);
    fwdsp_sweep_expired();
    core_observer_end();
    gint64 elapsed=g_get_monotonic_time()-started;
