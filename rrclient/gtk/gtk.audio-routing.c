@@ -10804,6 +10804,18 @@ static gboolean routing_graph_motion(GtkWidget *widget, GdkEventMotion *event, g
       }
 
       if (pos && graph_node_moved) {
+         if(routing_rackbay_view) {
+            /* The rack grows while a module is dragged toward its edge.
+             * Unlike Patchbay, do not freeze the maximum at drag start. */
+            double w=0.,h=0.;
+            routing_graph_bounds(&w,&h);
+            graph_drag_limit_x=rrui_patch_drag_max(w,
+               gtk_widget_get_allocated_width(graph_canvas),
+               MAX(.01,graph_scale),RR_GTK_GRAPH_NODE_W,RACKBAY_PITCH_X);
+            graph_drag_limit_y=rrui_patch_drag_max(h,
+               gtk_widget_get_allocated_height(graph_canvas),
+               MAX(.01,graph_scale),RR_GTK_GRAPH_NODE_H,RACKBAY_PITCH_Y);
+         }
          double x = gx - graph_node_drag_x;
          double y = gy - graph_node_drag_y;
 
