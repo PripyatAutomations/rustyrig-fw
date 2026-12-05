@@ -42,6 +42,11 @@ event script.init {
 
 - `labeler` is a tape-like, wrapping Pango label; emojis and pasted Unicode
   use the system's font fallback.
+- `font-picker` provides a generic font chooser control:
+  `ui.add(parent, "font-picker", id, "Font", "Sans Bold 11")`. Use
+  `ui.val(id)` or `event ui.change` to obtain the font and feed it
+  to `ui.font(label_id, chosen_font)`. This is reusable for script-written
+  dialogs rather than a one-off hardcoded label editor.
 - `ui.font(id, "family [Bold] [Italic] size")` selects the Pango font description.
   `ui.text_style(id, "BIU")` toggles bold, italic and underline independently;
   an empty string clears these overrides. `ui.wrap(id, "true")` enables
