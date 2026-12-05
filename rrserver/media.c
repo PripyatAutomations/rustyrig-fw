@@ -231,6 +231,7 @@ typedef struct {
    int capture_side;
    char rx_endpoint[128],tx_endpoint[128];
    char capture_device[256],playback_device[256];
+   rr_audio_host_endpoint_t *native_rx,*native_tx;
    GMutex sink_lock;
    int sink_fd;
 } rr_server_audio_host_t;
@@ -397,6 +398,7 @@ static bool shared_rx_start(void) {
    }
    return true;
 }
+static void server_audio_native_hosts_poll(void);
 static void native_shared_rx_pcm(const int16_t *pcm,size_t frames,void *user) {
    shared_rx_card_t *card=user;
    shared_rx_pcm(NULL,pcm,frames*2*sizeof(*pcm),card);
@@ -409,6 +411,7 @@ void rrserver_media_host_audio_poll(void) {
          rr_audio_host_endpoint_drain(card->native,
              native_shared_rx_pcm,card,8);
    }
+   server_audio_native_hosts_poll();
 }
 typedef struct {
    char rig_uuid[64];
@@ -798,7 +801,9 @@ static void server_audio_tx_hq_output(const int16_t *stereo,size_t frames,
       }
       device_pcm=interleaved;
    }
-   if(host->sink_fd>=0 && !fwdsp_pcm_write_fd(host->sink_fd,device_pcm,
+   if(host->native_tx) {
+      (void)rr_audio_host_endpoint_submit(host->native_tx,device_pcm,frames);
+   } else if(host->sink_fd>=0 && !fwdsp_pcm_write_fd(host->sink_fd,device_pcm,
          frames*channels*sizeof(int16_t))) {
       close(host->sink_fd);
       host->sink_fd=-1;
@@ -820,6 +825,8 @@ static void server_audio_host_free(rr_server_audio_host_t *host) {
    if(host->aux_mix) { rr_audio_engine_free(host->aux_mix); }
    if(host->tx_hq) { rr_audio_engine_free(host->tx_hq); }
    if(host->sink_fd>=0) { close(host->sink_fd); }
+   rr_audio_host_endpoint_close(host->native_rx);
+   rr_audio_host_endpoint_close(host->native_tx);
    g_mutex_clear(&host->sink_lock);
    g_free(host);
 }
@@ -883,6 +890,30 @@ static rr_server_audio_host_t *server_audio_host_get_locked(rr_server_rig_t *rad
       }
    }
    return host;
+}
+/* Physical capture is copied from RustyAxe's bounded worker queue onto
+ * this core tick. Holding the host lock also guards rig hot-removal. */
+static void server_native_host_pcm(const int16_t *pcm,size_t frames,void *userdata) {
+   rr_server_audio_host_t *host=userdata;
+   if(!host || !host->radio || !host->rx_hq || !pcm || !frames ||
+      !rrserver_audio_routing_current_rig(
+         rr_server_rig_id(host->radio)).capture_to_rx)return;
+   server_audio_sync_rx_gains(host);
+   rr_audio_engine_push_pcm(host->rx_hq,"soundcard.rx",pcm,frames);
+}
+static void server_audio_native_hosts_poll(void) {
+   g_mutex_lock(&server_audio_lock);
+   if(server_audio_hosts && !g_atomic_int_get(&server_audio_stopping)) {
+      GHashTableIter iter;gpointer value;
+      g_hash_table_iter_init(&iter,server_audio_hosts);
+      while(g_hash_table_iter_next(&iter,NULL,&value)) {
+         rr_server_audio_host_t *host=value;
+         if(host->native_rx)
+            rr_audio_host_endpoint_drain(host->native_rx,
+               server_native_host_pcm,host,8);
+      }
+   }
+   g_mutex_unlock(&server_audio_lock);
 }
 /* Worker fd5 is an ordinary graph PCM producer. It may feed the
  * subscribed network transport only when an administrator connected that
