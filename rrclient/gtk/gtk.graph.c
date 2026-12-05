@@ -298,25 +298,6 @@ void rr_gtk_graph_typed_port_draw(cairo_t *cr, double x, double y,
    cairo_restore(cr);
 }
 
-/* Named sockets are visible on both graph orientations. */
-static void graph_typed_port_label(cairo_t *cr,const rr_gtk_graph_port_t *port,
-                                   double node_x,double node_y) {
-   if (!cr || !port || !port->name || !*port->name) { return; }
-   cairo_save(cr);
-   cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_NORMAL);
-   cairo_set_font_size(cr,8.);
-   if(port->disabled) cairo_set_source_rgb(cr,.48,.50,.53);
-   else cairo_set_source_rgb(cr,.86,.92,.94);
-   cairo_text_extents_t ext;
-   cairo_text_extents(cr,port->name,&ext);
-   double px=node_x+port->x;
-   double py=node_y+port->y;
-   double tx=port->output ? px-9.-ext.width-ext.x_bearing : px+9.-ext.x_bearing;
-   cairo_move_to(cr,tx,py-(ext.y_bearing+ext.height/2.));
-   cairo_show_text(cr,port->name);
-   cairo_restore(cr);
-}
-
 /* RustyRig socket tabs: the actual connection point stays at the original
  * coordinates, but the legible label belongs to the port, not the cable.
  * Color is inherited from the existing signal classes. */
@@ -725,9 +706,10 @@ static void graph_draw_edges(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       if(ap) { from_y=a->y+ap->y; }
       if(bp) { to_y=b->y+bp->y; }
       const double sx=a->x+(ap?ap->x:RR_GTK_GRAPH_NODE_W);
-      /* Terminate explicit wires at the receiving socket's outside
-       * rim, instead of offsetting them from an assumed default port. */
-      const double ex=b->x+(bp?bp->x-(e->exact_ports?6.:8.):-9.);
+      /* The endpoint and socket share one authoritative coordinate.
+       * The socket is repainted over the cable/arrow in foreground mode;
+       * an artificial 6-9px gap made connected wires look unplugged. */
+      const double ex=b->x+(bp?bp->x:0.);
       double cx,cy0,cy1;
       rr_patchbay_wire_controls(sx,from_y,ex,to_y,graph_wire_sag,
                                 &cx,&cy0,&cy1);
@@ -735,7 +717,8 @@ static void graph_draw_edges(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       cairo_curve_to(cr, cx, cy0, cx, cy1, ex, to_y);
       cairo_stroke(cr);
 
-      /* Point into the receiving ring, stopping short of its hollow core. */
+      /* Arrow tip reaches the true receiving socket; the socket face
+       * masks its center when redrawn, like a fitted plug. */
       if (!bypass) {
          cairo_set_dash(cr, NULL, 0, 0);
          graph_arrow(cr, ex, to_y, 1., 0., 8.);
@@ -1090,7 +1073,6 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
                rr_gtk_graph_typed_port_draw(cr,n->x+port->x,n->y+port->y,
                                             port->signal,port->output);
             }
-             graph_typed_port_label(cr,port,n->x,n->y);
          }
          continue;
       }
