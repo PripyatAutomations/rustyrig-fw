@@ -580,7 +580,7 @@ static void locator_record_start(const char *event, const void *data, size_t siz
    GDateTime *now = g_date_time_new_now_utc();
    char *start = g_date_time_format(now, "%Y-%m-%dT%H:%M:%SZ");
    rr_recording_tags tags = {
-      .title = "RustyRig stereo RX monitor",
+      .title = ui.requested_channel=='S'?"RustyRig stereo RX monitor":"RustyRig mono RX monitor",
       .user = snap && snap->recording_user[0] ? snap->recording_user : g_get_user_name(),
       .start_time = start, .site = site, .server = server,
       .rig = rig, .vfo = vfo, .frequency = freq, .mode = mode,
@@ -960,9 +960,9 @@ static void open_browser(const char *event, const char *payload, rrconn_t *conne
    gtk_box_pack_start(GTK_BOX(source_row),ui.source,TRUE,TRUE,0);
    ui.channels=gtk_combo_box_text_new();
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ui.channels),"S","Stereo");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ui.channels),"L","Left (dual mono)");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ui.channels),"R","Right (dual mono)");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ui.channels),"M","Mono mix (dual mono)");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ui.channels),"L","Left (mono)");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ui.channels),"R","Right (mono)");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ui.channels),"M","Mono mix");
    gtk_combo_box_set_active(GTK_COMBO_BOX(ui.channels),0);
    gtk_box_pack_start(GTK_BOX(source_row),ui.channels,FALSE,FALSE,0);
    rr_event_message_t request={.name=RRCLIENT_AUDIO_SNAPSHOT_REQUEST};
