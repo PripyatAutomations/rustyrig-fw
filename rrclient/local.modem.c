@@ -705,6 +705,7 @@ static bool modem_stream_flush(decoder_t *d) {
    return true;
 }
 
+static guint64 modem_reported_drops[RR_LOCAL_MODEM_MAX];
 static gboolean poll_decoders(gpointer unused) {
    (void)unused;
    gint64 tick_started=g_get_monotonic_time(),max_slot_us=0;
@@ -767,6 +768,11 @@ static gboolean poll_decoders(gpointer unused) {
       }
 
       if (ended) {
+         Log(LOG_WARN,"modem.worker",
+            "Decoder worker exited slot=%u engine=%s received_bytes=%u"
+            " dropped_pcm=%" G_GUINT64_FORMAT " tx_enabled=%s",
+            i+1,d->engine,d->received,(guint64)d->drops,
+            d->tx_enabled?"yes":"no");
          g_snprintf(last_status, sizeof(last_status), "Decoder %u exited", i + 1);
          stop_one(i);
       }
@@ -865,6 +871,31 @@ static gboolean poll_decoders(gpointer unused) {
       if(slot_us>max_slot_us){max_slot_us=slot_us;max_slot=i+1;}
    }
    gint64 total_us=g_get_monotonic_time()-tick_started;
+   /* Report loss only on change and at most once per ten seconds/slot;
+    * no per-packet logging on the realtime PCM ingress path. */
+   static gint64 last_drop_report[RR_LOCAL_MODEM_MAX];
+   for(unsigned i=0;i<RR_LOCAL_MODEM_MAX;i++) {
+      decoder_t *d=&decoders[i];
+      if(!d->active) {
+         modem_reported_drops[i]=0;
+         last_drop_report[i]=0;
+         continue;
+      }
+      g_mutex_lock(&decoder_lock);
+      guint64 drops=d->drops;
+      g_mutex_unlock(&decoder_lock);
+      if(drops<modem_reported_drops[i])
+         modem_reported_drops[i]=0;
+      if(drops>modem_reported_drops[i] &&
+         tick_started-last_drop_report[i]>=10000000) {
+         Log(LOG_WARN,"modem.worker",
+            "Decoder PCM drops slot=%u engine=%s total=%" G_GUINT64_FORMAT
+            " delta=%" G_GUINT64_FORMAT,
+            i+1,d->engine,drops,drops-modem_reported_drops[i]);
+         modem_reported_drops[i]=drops;
+         last_drop_report[i]=tick_started;
+      }
+   }
    static gint64 last_warning;
    if(total_us>20000 && tick_started-last_warning>5000000) {
       last_warning=tick_started;
