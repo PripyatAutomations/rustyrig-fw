@@ -1264,9 +1264,24 @@ static void theme_field_reset(GtkButton *button, gpointer data) {
 static void theme_field_pick(GtkButton *button, gpointer data) {
    theme_field_t *field = data;
    GtkWidget *top = gtk_widget_get_toplevel(GTK_WIDGET(button));
-   GtkWidget *dialog = gtk_color_chooser_dialog_new("Theme color", GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL);
+   GtkWindow *parent=GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL;
+   if(g_str_has_suffix(field->definition->key,".label.font")) {
+      GtkWidget *dialog=gtk_font_chooser_dialog_new("Choose label font",parent);
+      const char *current=gtk_entry_get_text(GTK_ENTRY(field->value));
+      if(current && *current)
+         gtk_font_chooser_set_font(GTK_FONT_CHOOSER(dialog),current);
+      if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_OK) {
+         char *font=gtk_font_chooser_get_font(GTK_FONT_CHOOSER(dialog));
+         if(font){gtk_entry_set_text(GTK_ENTRY(field->value),font);g_free(font);}
+      }
+      gtk_widget_destroy(dialog);
+      return;
+   }
+   GtkWidget *dialog = gtk_color_chooser_dialog_new("Theme color", parent);
 
-   gboolean map_color=g_str_has_prefix(field->definition->key,"theme.map.");
+   gboolean map_color=g_str_has_prefix(field->definition->key,"theme.map.") ||
+      g_str_has_suffix(field->definition->key,".label.tape") ||
+      g_str_has_suffix(field->definition->key,".label.ink");
    if(map_color) {
       GdkRGBA current;
       if(gdk_rgba_parse(&current,
@@ -1296,6 +1311,7 @@ static void theme_selected(GtkComboBox *combo, gpointer data) {
    }
    rrclient_theme_apply();
    rr_gtk_map_theme_refresh();
+   gtk_audio_routing_theme_refresh();
    rrclient_config_mark_dirty();
    GList *rows = gtk_container_get_children(GTK_CONTAINER(list));
 
@@ -1431,6 +1447,15 @@ static GtkWidget *cfg_theme_panel(void) {
       theme_field_t *field = g_new0(theme_field_t, 1);
       field->definition = def;
       GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+      if(!strcmp(def->key,"theme.patchbay.label.font") ||
+         !strcmp(def->key,"theme.rackbay.label.font")) {
+         GtkWidget *heading=gtk_label_new(
+            !strcmp(def->key,"theme.patchbay.label.font")?
+            "PatchBay — Label Maker":"RackBay — Label Maker");
+         gtk_label_set_xalign(GTK_LABEL(heading),0);
+         gtk_widget_set_margin_top(heading,12);
+         gtk_box_pack_start(GTK_BOX(list),heading,FALSE,FALSE,0);
+      }
       if(!strcmp(def->key,"theme.map.light.water") ||
          !strcmp(def->key,"theme.map.dark.water")) {
          gboolean is_dark=strstr(def->key,".dark.")!=NULL;
@@ -1463,7 +1488,10 @@ static GtkWidget *cfg_theme_panel(void) {
       gtk_box_pack_start(GTK_BOX(row), field->value, TRUE, TRUE, 0);
       g_object_set_data_full(G_OBJECT(row), "theme-field", field, theme_field_free);
       GtkWidget *pick = gtk_button_new_with_label(
-         g_str_has_prefix(def->key,"theme.map.")?"Choose…":"Palette…");
+         g_str_has_suffix(def->key,".label.font")?"Font…":
+         g_str_has_prefix(def->key,"theme.map.") ||
+         g_str_has_suffix(def->key,".label.tape") ||
+         g_str_has_suffix(def->key,".label.ink")?"Choose…":"Palette…");
       g_signal_connect(pick, "clicked", G_CALLBACK(theme_field_pick), field);
       gtk_box_pack_start(GTK_BOX(row), pick, FALSE, FALSE, 0);
       GtkWidget *reset = gtk_button_new_with_label(
