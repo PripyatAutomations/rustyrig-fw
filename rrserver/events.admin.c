@@ -1735,8 +1735,9 @@ static void admin_sdr_request_slice(rrconn_t *client,dict *request) {
             char *suffix=strstr(remove_name,".slice0");
             if(suffix && !suffix[7])*suffix=0;
             rrserver_sdr_local_remove(remove_name);
+            if(*room)(void)db_room_delete(masterdb,room,"server",true,false);
          }
-         g_strlcpy(error,"Unable to register the allocated slice listening room",sizeof(error));
+         g_strlcpy(error,"Allocated SDR slice room unavailable or JOIN not authorized",sizeof(error));
          valid=FALSE;
       }
    } else valid=FALSE;
