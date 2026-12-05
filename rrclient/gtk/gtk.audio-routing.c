@@ -408,6 +408,130 @@ static void routing_marks_changed(gpointer unused) {
    graph_canvas_update_size();
 }
 
+
+/* Keep persistent canvas marks independent of opening the graph window.
+ * Scripts can change them on the GTK owner thread, including at startup. */
+static void routing_marks_ensure(void) {
+   if(routing_marks)return;
+   routing_marks=rr_marks_new(routing_marks_changed,NULL);
+   char *saved=rrclient_database_setting_get("audio.graph.annotations");
+   if(saved) {
+      rr_marks_load(routing_marks,saved);
+      g_free(saved);
+   }
+}
+static RRMark *routing_annotation_find(const char *uuid) {
+   if(!uuid || !*uuid)return NULL;
+   routing_marks_ensure();
+   if(!routing_marks)return NULL;
+   for(guint i=0;i<routing_marks->items->len;i++) {
+      RRMark *mark=g_ptr_array_index(routing_marks->items,i);
+      if(!strcmp(mark->uuid,uuid) &&
+         (mark->kind==RR_MARK_LABEL || mark->kind==RR_MARK_GROUP))
+         return mark;
+   }
+   return NULL;
+}
+static gboolean routing_annotation_text_ok(const char *text) {
+   if(!text || strlen(text)>4096 || !g_utf8_validate(text,-1,NULL))
+      return FALSE;
+   for(const char *p=text;*p;p=g_utf8_next_char(p)) {
+      gunichar c=g_utf8_get_char(p);
+      if(g_unichar_iscntrl(c) && c!='\n' && c!='\t')return FALSE;
+   }
+   return TRUE;
+}
+char *gtk_audio_routing_annotation_list(void) {
+   routing_marks_ensure();
+   GString *ids=g_string_new(NULL);
+   if(routing_marks)for(guint i=0;i<routing_marks->items->len;i++) {
+      RRMark *m=g_ptr_array_index(routing_marks->items,i);
+      if(m->kind!=RR_MARK_LABEL && m->kind!=RR_MARK_GROUP)continue;
+      if(ids->len)g_string_append_c(ids,'\n');
+      g_string_append(ids,m->uuid);
+   }
+   return g_string_free(ids,FALSE);
+}
+gboolean gtk_audio_routing_annotation_get(const char *uuid,
+   char **text,char **font,double *x,double *y,double *wrap,bool *underline) {
+   RRMark *m=routing_annotation_find(uuid);
+   if(!m || m->xy->len<2)return FALSE;
+   if(text)*text=g_strdup(m->text?m->text:"");
+   if(font)*font=g_strdup(m->font?m->font:"");
+   if(x)*x=g_array_index(m->xy,double,0);
+   if(y)*y=g_array_index(m->xy,double,1);
+   if(wrap)*wrap=m->label_width;
+   if(underline)*underline=m->underline;
+   return TRUE;
+}
+char *gtk_audio_routing_annotation_create(const char *text,double x,double y) {
+   if(!routing_annotation_text_ok(text) || !isfinite(x) || !isfinite(y) ||
+      fabs(x)>1e7 || fabs(y)>1e7)return NULL;
+   routing_marks_ensure();
+   if(!routing_marks || routing_marks->items->len>=5000)return NULL;
+   RRMark *m=rr_mark_new(RR_MARK_LABEL,x,y);
+   if(!m)return NULL;
+   m->text=g_strdup(text);
+   rr_marks_checkpoint(routing_marks);
+   g_ptr_array_add(routing_marks->items,m);
+   char *uuid=g_strdup(m->uuid);
+   routing_marks_save();
+   routing_marks_changed(NULL);
+   return uuid;
+}
+gboolean gtk_audio_routing_annotation_update(const char *uuid,const char *text,
+   const char *font,double wrap,bool underline) {
+   RRMark *m=routing_annotation_find(uuid);
+   if(!m || !routing_annotation_text_ok(text) ||
+      !font || strlen(font)>160 || !g_utf8_validate(font,-1,NULL) ||
+      !isfinite(wrap) || wrap<0. || wrap>1200.)return FALSE;
+   for(const char *p=font;*p;p=g_utf8_next_char(p))
+      if(g_unichar_iscntrl(g_utf8_get_char(p)))return FALSE;
+   rr_marks_checkpoint(routing_marks);
+   g_free(m->text);m->text=g_strdup(text);
+   g_free(m->font);m->font=*font?g_strdup(font):NULL;
+   m->label_width=wrap;
+   m->underline=underline;
+   routing_marks_save();
+   routing_marks_changed(NULL);
+   return TRUE;
+}
+gboolean gtk_audio_routing_annotation_move(const char *uuid,double x,double y) {
+   RRMark *m=routing_annotation_find(uuid);
+   if(!m || m->xy->len<2 || !isfinite(x) || !isfinite(y) ||
+      fabs(x)>1e7 || fabs(y)>1e7)return FALSE;
+   double dx=x-g_array_index(m->xy,double,0);
+   double dy=y-g_array_index(m->xy,double,1);
+   for(guint i=0;i+1<m->xy->len;i+=2) {
+      if(fabs(g_array_index(m->xy,double,i)+dx)>1e7 ||
+         fabs(g_array_index(m->xy,double,i+1)+dy)>1e7)return FALSE;
+   }
+   rr_marks_checkpoint(routing_marks);
+   for(guint i=0;i+1<m->xy->len;i+=2) {
+      g_array_index(m->xy,double,i)+=dx;
+      g_array_index(m->xy,double,i+1)+=dy;
+   }
+   g_clear_pointer(&m->anchor_node,g_free);
+   m->hidden=FALSE;
+   routing_marks_save();
+   routing_marks_changed(NULL);
+   return TRUE;
+}
+gboolean gtk_audio_routing_annotation_remove(const char *uuid) {
+   RRMark *m=routing_annotation_find(uuid);
+   if(!m)return FALSE;
+   for(guint i=0;i<routing_marks->items->len;i++) {
+      if(g_ptr_array_index(routing_marks->items,i)!=m)continue;
+      rr_marks_checkpoint(routing_marks);
+      if(routing_marks->active==m)rr_marks_release(routing_marks);
+      g_ptr_array_remove_index(routing_marks->items,i);
+      routing_marks_save();
+      routing_marks_changed(NULL);
+      return TRUE;
+   }
+   return FALSE;
+}
+
 static void routing_marks_edit_text(RRMark *mark) {
    GtkWidget *top=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
    GtkWidget *dialog=gtk_dialog_new_with_buttons(
@@ -12235,15 +12359,7 @@ void gtk_audio_graph_present(void) {
       gtk_box_pack_start(GTK_BOX(profiles),layout_export,FALSE,FALSE,0);
       gtk_box_pack_start(GTK_BOX(profiles),layout_import,FALSE,FALSE,0);
 
-      if (!routing_marks) {
-         routing_marks = rr_marks_new(routing_marks_changed, NULL);
-         char *saved = rrclient_database_setting_get("audio.graph.annotations");
-
-         if (saved) {
-            rr_marks_load(routing_marks, saved);
-            g_free(saved);
-         }
-      }
+      routing_marks_ensure();
       /* A separate wrapping row keeps the preset selector usable and prevents a growing toolbar from setting the window's minimum width. */
       GtkWidget *tools = gtk_flow_box_new();
       gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(tools), GTK_SELECTION_NONE);
