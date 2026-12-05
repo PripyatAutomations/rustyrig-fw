@@ -2701,10 +2701,37 @@ static gint routing_mono_stereo_drop(double local_y) {
  * unconnected L/R pair is always visible; the scrollable selection list
  * remains the authoritative view of all 64 registered stream pairs. */
 #define RR_LISTENER_VISIBLE 3u
+#define RR_SELECTOR_VISIBLE 3u
 static const rr_gtk_graph_port_t *routing_utility_ports(char kind,
                                               unsigned slot,guint *count) {
-   if(kind!='E' || slot<1 || slot>RR_AUDIO_UTILITY_MAX)
+   if(slot<1 || slot>RR_AUDIO_UTILITY_MAX ||
+      (kind!='E' && kind!='P'))
       return rr_gtk_graph_utility_ports(kind,count);
+   if(kind=='P') {
+      static rr_gtk_graph_port_t pins[RR_AUDIO_UTILITY_MAX][RR_SELECTOR_VISIBLE+2];
+      static const char *labels[]={"IN1","IN2","IN3","IN+","OUT"};
+      unsigned connected=0;
+      for(unsigned i=0;i<RR_AUDIO_MIX_INPUT_MAX;i++) {
+         char source[64];unsigned mask=0;
+         if(rr_audio_utility_mix_input(slot,i,source,sizeof(source),&mask) && mask)
+            connected++;
+      }
+      /* One free input is always offered, just like a trunk end. */
+      unsigned visible=MIN(connected,RR_SELECTOR_VISIBLE)+1;
+      rr_gtk_graph_port_t *p=pins[slot-1];
+      for(unsigned i=0;i<visible;i++) {
+         p[i]=(rr_gtk_graph_port_t){
+            .name=labels[i],.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+            .output=FALSE,.x=14.4,.y=30.+19.*i
+         };
+      }
+      p[visible]=(rr_gtk_graph_port_t){
+         .name="OUT",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+         .output=TRUE,.x=145.6,.y=65.
+      };
+      if(count)*count=visible+1;
+      return p;
+   }
    static rr_gtk_graph_port_t ports[RR_AUDIO_UTILITY_MAX][(RR_LISTENER_VISIBLE+1)*2+2];
    static const char *names[]={"L1","R1","L2","R2","L3","R3","L+","R+","L","R"};
    unsigned connected=0;
@@ -2801,7 +2828,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
          !rr_audio_utility_get(slot,&info)) { continue; }
       gboolean numeric=g_str_has_prefix(other->id,"control.");
       gboolean mixer=info.kind=='M'||info.kind=='T'||info.kind=='R'||
-         info.kind=='E';
+         info.kind=='E'||info.kind=='P';
       gboolean pcm=rr_audio_graph_pcm_output(other) &&
          (mixer ? (other->rate_hz==16000 || other->rate_hz==44100 || other->rate_hz==48000) : other->rate_hz==16000) &&
          (other->channels==1 || (mixer && other->channels==2) || g_str_has_prefix(other->id,"soundboard."));
@@ -2816,7 +2843,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
             if(ports[j].output) { continue; }
             if(index++!=pin) { continue; }
             if(ports[j].signal==RR_GTK_GRAPH_SIGNAL_NUMBER && numeric) { action='C'; }
-            else if(ports[j].signal==RR_GTK_GRAPH_SIGNAL_AUDIO && pcm) { action=(info.kind=='E'?(pin%2!=0):(pin!=0))?'J':'I'; }
+            else if(ports[j].signal==RR_GTK_GRAPH_SIGNAL_AUDIO && pcm) { action=info.kind=='P'?'I':(info.kind=='E'?(pin%2!=0):(pin!=0))?'J':'I'; }
             break;
          }
          px=routing_node_x(other)+RR_GTK_GRAPH_NODE_W;
@@ -2837,7 +2864,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
             if(p->output) { continue; }
             char candidate=0;
             if(p->signal==RR_GTK_GRAPH_SIGNAL_AUDIO) {
-               if(pcm) { candidate=(info.kind=='E'?(audio_index%2!=0):(audio_index!=0))?'J':'I'; }
+               if(pcm) { candidate=info.kind=='P'?'I':(info.kind=='E'?(audio_index%2!=0):(audio_index!=0))?'J':'I'; }
                audio_index++;
             } else if(p->signal==RR_GTK_GRAPH_SIGNAL_NUMBER && numeric) { candidate='C'; }
             double xx=routing_node_x(u)+p->x, yy=routing_node_y(u)+p->y;
@@ -8484,7 +8511,7 @@ static gboolean routing_disconnect_link(guint index, gint channel) {
       rr_audio_utility_info_t info;
       if(!rr_audio_utility_get(slot,&info)) { return FALSE; }
       rr_audio_utility_request_t req={.slot=slot,.action=link->kind==RR_AG_NUMBER?'C':channel?'J':'I'};
-      if(link->kind==RR_AG_NORMAL && (info.kind=='M'||info.kind=='T'||info.kind=='R'||info.kind=='E')) {
+      if(link->kind==RR_AG_NORMAL && (info.kind=='M'||info.kind=='T'||info.kind=='R'||info.kind=='E'||info.kind=='P')) {
          req.action=channel?'Y':'X';
          const char *suffix="";
          if(g_str_has_prefix(src,"proc.utility.") && (link->src_channels&RR_AG_CHANNEL_RIGHT)) { suffix=".B"; }
@@ -9278,13 +9305,13 @@ static void routing_mixer_rate_dialog(void) {
  * existing block without changing its stable routing identity. */
 static gboolean routing_utility_dialog(char kind,unsigned existing) {
    if(existing && kind=='E')return routing_listener_dialog(existing);
-   if(!kind || !strchr("GSLVNWCDMTRE",kind)) { return FALSE; }
+   if(!kind || !strchr("GSLVNWCDMTREP",kind)) { return FALSE; }
    GtkWidget *parent=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
    const char *name=kind=='G'?"Noise Gate":kind=='S'?"Squelch + CNG":
       kind=='L'?"Limiter":kind=='V'?"Speech Detector":
       kind=='N'?"CNG":kind=='C'?"CNG":kind=='D'?"A/B Out":kind=='M'?"Mono Mixer":kind=='T'?"Stereo Mixer":kind=='R'?"Explicit Resampler":
-      kind=='E'?"Stereo Listener":"A/B In";
-   gboolean mixer=kind=='M'||kind=='T'||kind=='E';
+      kind=='E'?"Stereo Listener":kind=='P'?"Multi-input Selector":"A/B In";
+   gboolean mixer=kind=='M'||kind=='T'||kind=='E'||kind=='P';
    gboolean clocked=mixer||kind=='R';
    char *title=g_strdup_printf("%s %s",existing?"Configure":"Add",name);
    GtkWidget *dialog=gtk_dialog_new_with_buttons(title,
@@ -9671,6 +9698,7 @@ static GtkWidget *routing_add_menu_items(void) {
    routing_add_subitem(audio_routing,"Mono Mixer…","utility:M");
    routing_add_subitem(audio_routing,"Stereo Mixer…","utility:T");
     routing_add_subitem(audio_routing,"Stereo Listener (L/R)…","utility:E");
+    routing_add_subitem(audio_routing,"Multi-input Selector…","utility:P");
    routing_add_subitem(audio_routing,"Resampler…","utility:R");
    routing_add_subitem(audio_routing,"Input Switch (A/B)…","utility:W");
    routing_add_subitem(audio_routing,"Output Switch (A/B)…","utility:D");
