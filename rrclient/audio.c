@@ -1262,6 +1262,7 @@ static void rx_diag_report(uint64_t current) {
 
 static gboolean rx_engine_maintenance(gpointer unused) {
    (void)unused;
+   gint64 maintenance_started=g_get_monotonic_time();
 
    if (!rx_engine) {
       return G_SOURCE_REMOVE;
@@ -1332,8 +1333,12 @@ static gboolean rx_engine_maintenance(gpointer unused) {
 
    /* Recover stalled/died effect children outside the realtime callback;
     * when unavailable, their source automatically falls back to dry PCM. */
+   gint64 phase_started=g_get_monotonic_time();
    audio_lv2_restore();
+   gint64 lv2_us=g_get_monotonic_time()-phase_started;
+   phase_started=g_get_monotonic_time();
    audio_extra_maintenance();
+   gint64 extra_us=g_get_monotonic_time()-phase_started;
 
    if (failed && g_strcmp0(cfg_get("audio.playback-device"),"none")) {
       fwdsp_processor_stop("sink.client.dsp0");
@@ -1345,6 +1350,13 @@ static gboolean rx_engine_maintenance(gpointer unused) {
       }
    }
 
+   gint64 elapsed=g_get_monotonic_time()-maintenance_started;
+   if(elapsed>20000)
+      Log(LOG_WARN,"audio.maintenance",
+         "Slow audio maintenance total_us=%" G_GINT64_FORMAT
+         " lv2_us=%" G_GINT64_FORMAT " extra_devices_us=%" G_GINT64_FORMAT
+         " playback_missing=%s",
+         elapsed,lv2_us,extra_us,failed?"yes":"no");
    return G_SOURCE_CONTINUE;
 }
 
