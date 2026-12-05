@@ -616,6 +616,17 @@ static void composer_session_start(GtkButton *button,gpointer data) {
    const char *path=gtk_entry_get_text(GTK_ENTRY(c->session_file));
    logview_start_session_file(c->view,path);
 }
+static void composer_session_stop(GtkButton *button,gpointer data) {
+   (void)button;
+   LogComposer *c=data;
+   GtkLogView *v=c->view;
+   if(!v->session_log)return;
+   gtk_logview_append(v,FALSE,"Client",LOG_INFO,"gtk.log",
+      "SESSION CAPTURE STOP — live session recording ended");
+   fclose(v->session_log);
+   v->session_log=NULL;
+   g_clear_pointer(&v->session_path,g_free);
+}
 
 /* Filter the subsystem dropdown against text typed directly into its entry. Keep the entry editable so manually specified subsystem globs still work. */
 static gboolean composer_subsys_visible(GtkTreeModel *model, GtkTreeIter *iter, gpointer data) {
@@ -768,16 +779,19 @@ static void composer_open(GtkButton *button, gpointer data) {
       gtk_entry_set_text(GTK_ENTRY(c.session_file),view->session_path);
    GtkWidget *browse=gtk_button_new_with_label("Browse…");
    GtkWidget *capture=gtk_button_new_with_label("Start capture");
+   GtkWidget *stop_capture=gtk_button_new_with_label("Stop");
    gtk_box_pack_start(GTK_BOX(session_row),c.session_file,TRUE,TRUE,0);
    gtk_box_pack_start(GTK_BOX(session_row),browse,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(session_row),capture,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(session_row),stop_capture,FALSE,FALSE,0);
    gtk_grid_attach(GTK_GRID(layout),gtk_label_new("Session log file"),0,6,1,1);
    gtk_grid_attach(GTK_GRID(layout),session_row,1,6,2,1);
    g_signal_connect(browse,"clicked",G_CALLBACK(composer_session_browse),&c);
    g_signal_connect(capture,"clicked",G_CALLBACK(composer_session_start),&c);
+   g_signal_connect(stop_capture,"clicked",G_CALLBACK(composer_session_stop),&c);
    GtkWidget *session_help=gtk_label_new(
       "Capture starts with the retained backlog, adds a SESSION CAPTURE START marker, "
-      "then appends new entries until the client exits.");
+      "then appends new entries until Stop or client exit.");
    gtk_label_set_line_wrap(GTK_LABEL(session_help),TRUE);
    gtk_label_set_xalign(GTK_LABEL(session_help),0.);
    gtk_grid_attach(GTK_GRID(layout),session_help,0,7,3,1);
