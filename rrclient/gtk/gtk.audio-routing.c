@@ -248,6 +248,7 @@ static double graph_pan_x, graph_pan_y;
 
 static void graph_canvas_update_size(void);
 static void routing_marks_switch_page(uint32_t page);
+static void routing_marks_ensure(void);
 static void routing_graph_clear_selection(void);
 static GtkWidget *routing_logic_pages_combo;
 static gboolean routing_logic_pages_filling;
@@ -279,6 +280,7 @@ static void routing_logic_page_changed(GtkComboBox *combo,gpointer unused) {
    if(selected<0 || !rr_logic_page_at((size_t)selected,&page))return;
    routing_marks_switch_page(page.id);
    rr_logic_canvas_set_page(page.id);
+   routing_marks_ensure();
    routing_graph_clear_selection();
    routing_compact_page_update();
    gtk_script_gui_patchbay_update();
@@ -324,6 +326,7 @@ static void routing_logic_page_edit(GtkButton *button,gpointer user) {
          routing_logic_page_fill(id);
          routing_marks_switch_page(id);
          rr_logic_canvas_set_page(id);
+         routing_marks_ensure();
          routing_graph_clear_selection();
          routing_compact_page_update();
          gtk_script_gui_patchbay_update();
