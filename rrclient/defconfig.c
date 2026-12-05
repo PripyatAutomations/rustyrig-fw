@@ -376,6 +376,15 @@ defconfig_t defcfg[] = {
       "profiling.gtk.window-focus", "false", "Emit window-focus in/out metrics when detailed GTK profiling is enabled", DEFCONFIG_BOOL, NULL
    },
    {
+      "profiling.gtk.stdout", "true", "Write GTK watchdog/profile diagnostics to stdout", DEFCONFIG_BOOL, NULL
+   },
+   {
+      "profiling.gtk.file", "true", "Write GTK watchdog/profile diagnostics to home directory PID log", DEFCONFIG_BOOL, NULL
+   },
+   {
+      "profiling.gtk.log", "true", "Mirror detailed GTK profile records to the client log subsystem", DEFCONFIG_BOOL, NULL
+   },
+   {
       "ui.gtk.widget-scale", "100", "GTK widget geometry and control size adjustment (50-200%); combined with desktop DPI and overall zoom", DEFCONFIG_UINT, NULL
    },
    {
