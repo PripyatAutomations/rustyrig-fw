@@ -1560,7 +1560,9 @@ static void audio_size_canvas(void) {
       const rr_audio_route_rig_t *saved=audio_override(rig->id);
       if(!saved) { continue; }
       for(guint p=0;p<SB_COUNT;p++) {
-         if(!saved->placed[p]) { continue; }
+         /* Retired rig-owned hardware blocks are hidden and should not
+          * reserve empty canvas space merely because positions were saved. */
+         if(p==SB_CAPTURE || p==SB_PLAYBACK || !saved->placed[p])continue;
          width=MAX(width,saved->x[p]+RR_GTK_GRAPH_NODE_W+40.);
          height=MAX(height,saved->y[p]+RR_GTK_GRAPH_NODE_H+40.);
       }
