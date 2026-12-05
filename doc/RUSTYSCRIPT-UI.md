@@ -34,9 +34,8 @@ In addition to `routing.logic.note(text)`, `note_set(id,text)` and
 
 These operations intentionally cannot delete or inspect other logic blocks.
 Existing `routing.logic.move(id,x,y)` can reposition a note; the existing
-model's save path stores these changes. These APIs cover **logic notes only**,
-not freeform drawing annotations held by the GTK canvas-mark model. That
-separate annotation store and its GTK editor are not yet script-backed.
+model's save path stores these changes. These APIs cover **logic notes only**. Freeform GTK canvas annotations
+have separate `routing.annotation.*` bindings, described below.
 The note APIs are experimental and do not establish a stable ABI.
 
 ## Styled text, label maker and voltage displays
@@ -71,21 +70,51 @@ event script.init {
   `ui.text_style(id, "BIU")` toggles bold, italic and underline independently;
   an empty string clears these overrides. `ui.wrap(id, "true")` enables
   multiline word/character wrapping.
-- `voltmeter` accepts explicit signed volts via `ui.set(id, value)`; an
-  unset or invalid value shows `-- V`. Unlike the numeric CAT and audio
-  routing properties, it does **not** automatically calibrate any PCM or
-  RR_AG_NUMBER pin into volts. A future typed pin-tap adapter is needed
-  for a live probe; updating a widget at audio-sample frequency is unsupported.
+- `voltmeter` is a script-built display: `ui.set(id,volts)` changes
+  its reading, an invalid/unset value shows `-- V`, and values outside
+  0–10 V explicitly show LOW/HIGH (not silently clipped). The script may
+  style or replace the face. Updating at audio-sample frequency is unsupported.
 
-For annotations placed directly in PatchBay/RackBay, double-click a label
-while Select mode is active. The native editor now supports multiple lines,
-font chooser (face/size/bold/italic), underline and width for wrapping.
-Label-maker tape styles may follow the `theme.patchbay.label.*` or
-`theme.rackbay.label.*` settings under Config → Theme. These annotations
-are saved by the graph, rather than by a script's ephemeral widget tree.
-A script-driven label dialog can be built on the above controls after the
-saved annotation CRUD API is exposed; scripting cannot yet mutate arbitrary
-saved annotation UUIDs.
+### Real 0–10 V probe blocks
+
+Routing → Add → Controls → Voltmeter creates a persistent, passive
+`meter.voltage.N` block with **one green numeric input**. The GTK and
+TUI patchbays can connect a `control.*` VALUE output to it. A supported
+`proc.utility.N` numeric VALUE output can also be bound by ID.
+`routing.voltmeter.create(slot)`, `bind(slot,source_id)`,
+`get(slot)`, `list()` and `remove(slot)` expose 16 independent probes
+(slots 1–16). Empty `source_id` disconnects the probe.
+
+`get(slot)` returns `{id,slot,connected,valid,unit,minimum,maximum,value}`,
+where `value` is `null` without a live finite numeric sample. The
+bundled `doc/examples/scripts/voltmeter.rrs` renders probe 1 using
+`ui.add(...,"voltmeter",...)` and samples it at 250 ms, completely
+independently of the physical graph pin and wiring. The probe survives
+script unload and client restart.
+
+**Measurement caveat:** This is a numeric input interpreted as volts
+according to the source's declared convention, not a hardware-calibrated
+ADC and not a PCM/PTT/Boolean converter. An arbitrary numeric source that
+represents Hz, dB or an uncalibrated ratio must be converted into volts
+explicitly before wiring. 0–10 V is the meter's intended range, not a
+Eurorack absolute maximum.
+
+For annotations placed directly in PatchBay/RackBay, saved canvas
+labels and sections now expose `routing.annotation.list/get/create/update/
+move/remove` using the original stable UUIDs, serialization and undo
+history. `get(uuid)` returns `uuid,text,font,x,y,wrap,underline`; missing
+UUID returns `null`. Create accepts text and world coordinates; update
+accepts UUID, text, Pango font, wrap width and underline; move accepts
+UUID and new coordinates. These are **GTK frontend operations**, not the
+independent logic-note store.
+
+The installed `annotation-editor.rrs` is a script-built dialog. It
+registers itself using `routing.annotation.editor_active(true)` and
+receives `client.annotation.edit` on label double-click in Select mode.
+If the script is unloaded, the original native GTK editor remains the
+fallback. A script can also open the editor via `/annotations`.
+The same `theme.patchbay.label.*` / `theme.rackbay.label.*` settings
+still define default tape styling.
 
 
 ## Editor validation and indentation
