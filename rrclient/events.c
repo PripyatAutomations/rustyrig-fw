@@ -1347,7 +1347,7 @@ static void rrclient_handle_admin_command_request(const char *event, const char 
 
          if (!strncmp(command, "group-", 6) || !strncmp(command, "privset-", 8) || !strncmp(command, "resource-", 9) ||
             !strcmp(command, "rig-access") || !strcmp(command, "room-access") || !strcmp(command, "user-edit") ||
-            !strcmp(command, "room-remove") || !strcmp(command, "session-kick") || !strcmp(command, "session-kick-all") ||
+            !strcmp(command, "room-remove") || !strcmp(command, "room-purge-deleted") || !strcmp(command, "session-kick") || !strcmp(command, "session-kick-all") ||
             !strcmp(command,"routing-get") || !strcmp(command,"routing-put") ||
             !strcmp(command,"audio-routing-get") || !strcmp(command,"audio-routing-put") ||
             !strcmp(command,"pipeline-inventory") || access_action) {
