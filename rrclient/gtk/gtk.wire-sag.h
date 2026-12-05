@@ -2,6 +2,7 @@
 #ifndef RRCLIENT_GTK_WIRE_SAG_H
 #define RRCLIENT_GTK_WIRE_SAG_H
 #include <math.h>
+#include <librustyui/patchbay.style.h>
 
 /* Canvas units, independent of zoom. Sag 0 preserves the original
  * horizontal-tangent cubic; positive values lower both control points.
@@ -9,11 +10,7 @@
 static inline void rr_patchbay_wire_controls(double x0,double y0,
    double x1,double y1,double sag,double *cx,double *cy0,double *cy1)
 {
-   if (!isfinite(sag) || sag < 0.) sag=0.;
-   if (sag > 240.) sag=240.;
-   *cx=(x0+x1)*.5;
-   *cy0=y0+sag;
-   *cy1=y1+sag;
+   rrui_patch_wire_bezier(x0,y0,x1,y1,sag,cx,cy0,cy1);
 }
 static inline void rr_patchbay_wire_point(double x0,double y0,
    double x1,double y1,double sag,double t,double *x,double *y)
