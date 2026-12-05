@@ -14,7 +14,7 @@
  * rr_audio_utility_request_t, including stable slot and source identity. */
 #define RR_AUDIO_UTILITY_APPLIED_EVENT "client.audio.utility.applied"
 /* All requests are value-copied across the GTK/TUI -> core event boundary.
- * A: add (slot=0 next free), D: delete, I/J: input A/B, C: control
+ * A: add (slot=0 next free), B: clone properties to slot from source block ID (no wires),\n * D: delete, I/J: input A/B, C: control
  * O: output route L/R/S/M, P: property name/value.
  * Kinds: G noise gate, S squelch, L limiter, V speech analyzer,
  * N comfort noise generator, C inline silence replacement, W A/B input switch, D A/B output switch.
