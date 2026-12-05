@@ -2737,6 +2737,45 @@ static void audio_add_sdr_menu(GtkMenuItem *item,gpointer user) {
    (void)item;(void)user;
    audio_sdr_discover(NULL,NULL);
 }
+static void audio_add_capture_menu(GtkMenuItem *item,gpointer user) {
+   (void)item;(void)user;
+   if(!audio_loaded || !audio_editable || !audio_rigs || !audio_rigs->len) {
+      if(audio_status)
+         gtk_label_set_text(GTK_LABEL(audio_status),
+            "Load an editable server graph with a rig before assigning a microphone.");
+      return;
+   }
+   /* Rig capture already has a typed Patchbay node. Reuse that persistent
+    * block and its stereo lane policy instead of creating an unwired,
+    * non-executing duplicate microphone node. */
+   GtkWidget *dialog=gtk_dialog_new_with_buttons(
+      "Assign physical microphone to rig",NULL,GTK_DIALOG_MODAL,
+      "_Cancel",GTK_RESPONSE_CANCEL,"_Select Device",GTK_RESPONSE_ACCEPT,NULL);
+   GtkWidget *body=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   GtkWidget *label=gtk_label_new(
+      "Choose which rig's capture block should use a detected ALSA or "
+      "Pulse/PipeWire microphone. Multiple rigs can share one stereo card "
+      "by selecting separate Left/Right lanes.");
+   gtk_label_set_line_wrap(GTK_LABEL(label),TRUE);
+   gtk_box_pack_start(GTK_BOX(body),label,FALSE,FALSE,6);
+   GtkWidget *rigs=gtk_combo_box_text_new();
+   for(guint i=0;i<audio_rigs->len;i++) {
+      const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,i);
+      gchar *id=g_strdup_printf("%u",i);
+      gchar *name=g_strdup_printf("%s (%s)",rig->alias,rig->id);
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rigs),id,name);
+      g_free(id);g_free(name);
+   }
+   gtk_combo_box_set_active(GTK_COMBO_BOX(rigs),0);
+   gtk_box_pack_start(GTK_BOX(body),rigs,FALSE,FALSE,6);
+   gtk_widget_show_all(dialog);
+   gint which=-1;
+   if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT)
+      which=gtk_combo_box_get_active(GTK_COMBO_BOX(rigs));
+   gtk_widget_destroy(dialog);
+   if(which>=0 && (guint)which<audio_rigs->len)
+      audio_device_dialog((guint)which,SB_CAPTURE);
+}
 static void audio_add_sink_menu(GtkMenuItem *item,gpointer user) {
    (void)item;(void)user;
    audio_add_physical_sink(NULL,NULL);
@@ -2754,6 +2793,8 @@ static GtkWidget *audio_add_menu_items(void) {
       G_CALLBACK(audio_add_rig_menu),NULL);
    rr_gtk_graph_menu_item(devices,"Remote RTL-SDR…",
       G_CALLBACK(audio_add_sdr_menu),NULL);
+   rr_gtk_graph_menu_item(devices,"Microphone for Rig…",
+      G_CALLBACK(audio_add_capture_menu),NULL);
    rr_gtk_graph_menu_item(devices,"Speaker Sound Card…",
       G_CALLBACK(audio_add_sink_menu),NULL);
    rr_gtk_graph_menu_item(devices,"PulseAudio / PipeWire Devices…",
