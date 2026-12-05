@@ -31,29 +31,41 @@ void rr_gtk_graph_set_rackbay_style(gboolean enabled) {
 gboolean rr_gtk_graph_rackbay_style(void) { return graph_rackbay_enabled; }
 /* Decorative equipment rails and screw heads. Never move or cover sockets:
  * the wire/port hit geometry is unchanged in Rackbay view. */
+/* Hardware-like faceplate.  Draw only: socket coordinates are owned by
+ * the graph and must not move with paint or cosmetic cable routing. */
 static void graph_rackbay_hardware(cairo_t *cr,double x,double y,
                                   double width,double height) {
    cairo_save(cr);
-   for(guint i=0;i<2;i++) {
-      double yy=y+(i?height-8.:7.);
-      cairo_set_source_rgba(cr,.66,.76,.83,.24);
-      cairo_rectangle(cr,x+4.,yy,width-8.,1.);
-      cairo_fill(cr);
-   }
+   /* Engraved inset panel / mounting lip. */
+   cairo_set_source_rgba(cr,.01,.015,.02,.32);
+   cairo_rectangle(cr,x+3.,y+4.,width-6.,height-8.);
+   cairo_set_line_width(cr,1.);
+   cairo_stroke(cr);
+   cairo_set_source_rgba(cr,.95,.97,.98,.18);
+   cairo_move_to(cr,x+5.,y+5.);
+   cairo_line_to(cr,x+width-5.,y+5.);
+   cairo_stroke(cr);
    for(guint i=0;i<4;i++) {
-      double sx=x+(i&1?width-10.:10.);
-      double sy=y+(i&2?height-10.:10.);
-      cairo_arc(cr,sx,sy,3.2,0,2.*G_PI);
-      cairo_set_source_rgb(cr,.13,.18,.23);cairo_fill_preserve(cr);
-      cairo_set_source_rgba(cr,.76,.83,.86,.69);
-      cairo_set_line_width(cr,.85);cairo_stroke(cr);
-      cairo_move_to(cr,sx-1.5,sy+1.3);
-      cairo_line_to(cr,sx+1.5,sy-1.3);
-      cairo_set_source_rgba(cr,.76,.82,.85,.6);
-      cairo_stroke(cr);
+      double sx=x+(i&1?width-9.:9.);
+      double sy=y+(i&2?height-9.:9.);
+      cairo_arc(cr,sx,sy,3.8,0,2.*G_PI);
+      cairo_set_source_rgb(cr,.09,.11,.13);cairo_fill_preserve(cr);
+      cairo_set_source_rgba(cr,.80,.83,.85,.91);
+      cairo_set_line_width(cr,1.2);cairo_stroke(cr);
+      cairo_move_to(cr,sx-2.,sy-1.);
+      cairo_line_to(cr,sx+2.,sy+1.);
+      cairo_set_source_rgba(cr,.12,.13,.15,.9);
+      cairo_set_line_width(cr,1.1);cairo_stroke(cr);
    }
-   cairo_set_source_rgba(cr,.25,.82,.84,.52);
-   cairo_rectangle(cr,x+24.,y+8.,width-48.,2.);
+   /* VCV-style narrow top title band, lower instrument/control surface. */
+   cairo_set_source_rgba(cr,.02,.025,.035,.20);
+   cairo_rectangle(cr,x+15.,y+8.,width-30.,31.);
+   cairo_fill(cr);
+   cairo_set_source_rgba(cr,.11,.12,.14,.33);
+   cairo_rectangle(cr,x+17.,y+42.,width-34.,height-57.);
+   cairo_fill(cr);
+   cairo_set_source_rgba(cr,.92,.93,.94,.35);
+   cairo_rectangle(cr,x+17.,y+40.,width-34.,1.);
    cairo_fill(cr);
    cairo_restore(cr);
 }
@@ -835,10 +847,10 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
             n->x,n->y,n->x+RR_GTK_GRAPH_NODE_W,n->y);
          /* The script-defined finish affects paint only, never pin types. */
          static const double palette[4][3]={
-            {.15,.21,.26}, /* slate */
-            {.33,.37,.41}, /* silver */
-            {.34,.23,.19}, /* copper */
-            {.13,.23,.39}  /* blue */
+            {.25,.27,.29}, /* dark anodized slate */
+            {.79,.80,.79}, /* brushed silver */
+            {.59,.40,.28}, /* warm copper */
+            {.27,.40,.57}  /* blue enamel */
          };
          const double *base=palette[MIN((guint)n->rack_finish,3u)];
          for(unsigned k=0;k<5;k++) {
@@ -900,7 +912,13 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
       cairo_set_font_size(cr, 10);
       if (n->shape == RR_GTK_GRAPH_SHAPE_RECT) {
-         graph_node_caption(cr,n->subtitle,n->x+10,n->y+39,n->x);
+         if(graph_rackbay_enabled) {
+            gboolean light=n->rack_finish==1;
+            cairo_set_source_rgb(cr,light?.15:.82,light?.16:.86,light?.17:.89);
+            cairo_set_font_size(cr,8.5);
+            graph_node_caption(cr,n->subtitle,n->x+21,n->y+36,n->x);
+         } else
+            graph_node_caption(cr,n->subtitle,n->x+10,n->y+39,n->x);
       }
 
       if(graph_rackbay_enabled)
