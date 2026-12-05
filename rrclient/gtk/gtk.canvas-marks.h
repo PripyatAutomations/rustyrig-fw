@@ -585,10 +585,10 @@ static void rr_marks_draw_layer(RRMarks *m, cairo_t *cr, int layer) {
 static void rr_marks_draw(RRMarks *m,cairo_t *cr) {
    rr_marks_draw_layer(m,cr,0);
 }
-static void rr_marks_draw_background(RRMarks *m,cairo_t *cr) {
+static inline void rr_marks_draw_background(RRMarks *m,cairo_t *cr) {
    rr_marks_draw_layer(m,cr,1);
 }
-static void rr_marks_draw_labels(RRMarks *m,cairo_t *cr) {
+static inline void rr_marks_draw_labels(RRMarks *m,cairo_t *cr) {
    rr_marks_draw_layer(m,cr,2);
 }
 
