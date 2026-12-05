@@ -140,6 +140,8 @@ profiling.gtk.metrics=true
 profiling.gtk.threads=true
 profiling.gtk.heartbeat=true
 profiling.gtk.window-focus=false
+profiling.gtk.slow-callbacks=true
+profiling.gtk.events=true
 profiling.gtk.spectrum=true
 profiling.gtk.stdout=true
 profiling.gtk.file=true
@@ -157,7 +159,9 @@ profiling.core.stdout=true
 | `profiling.gtk.threads` | `true` | Include Linux per-thread CPU and wait-state snapshots during stalls in detailed mode |
 | `profiling.gtk.heartbeat` | `true` | Report periodic GTK heartbeat and CPU summaries in detailed mode |
 | `profiling.gtk.window-focus` | `false` | Include `GTK METRIC window-focus in/out` when detailed metrics are enabled |
-| `profiling.gtk.spectrum` | `true` | Collect AF/RF spectrum paint and sample-rate metrics in detailed mode |
+| `profiling.gtk.slow-callbacks` | `true` | Include slow GTK callback warnings when the profiler is active |
+| `profiling.gtk.events` | `true` | Attribute GTK stalls to the active event/subscriber when known |
+| `profiling.gtk.spectrum` | `true` | Collect AF/RF spectrum paint and sample-rate metrics when detailed metrics are on |
 | `profiling.gtk.stdout` | `true` | Mirror GTK profiler output to the GUI process's terminal |
 | `profiling.gtk.file` | `true` | Append GTK profiler output to a PID-specific file in the home directory |
 | `profiling.gtk.log` | `true` | Mirror detailed profiler messages to client `gtk.profile` logging |
