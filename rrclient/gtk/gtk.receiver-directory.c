@@ -1459,10 +1459,10 @@ static guint directory_recent_limit(void) {
 static guint directory_recent_rank(size_t index) {
    if(index>=snapshot_count || snapshot_entries[index].last_connected<=0)
       return G_MAXUINT;
-   const rr_receiver_directory_snapshot_row_t *r=&snapshot_entries[index];
+   const receiver_directory_entry_t *r=&snapshot_entries[index];
    guint rank=0;
    for(size_t j=0;j<snapshot_count;j++) {
-      const rr_receiver_directory_snapshot_row_t *other=&snapshot_entries[j];
+      const receiver_directory_entry_t *other=&snapshot_entries[j];
       if(other->last_connected>r->last_connected ||
          (other->last_connected==r->last_connected &&
           other->last_connected>0 && g_strcmp0(other->url,r->url)<0))
