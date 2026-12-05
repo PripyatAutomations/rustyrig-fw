@@ -182,7 +182,15 @@ static void local_sdr_device_free(gpointer data) {
    if(!d)return;
    g_free(d->serial);g_free(d->model);g_free(d);
 }
+/* Local USB discovery is deliberately user-initiated. Neither opening the
+ * Directory, refreshing public receivers, nor GTK's periodic redraw may
+ * probe USB or execute rrsdr --list. The Local SDR toolbar dialog first
+ * checks whether a connected local rrserver owns the receiver. */
 static void directory_scan_local_sdrs(void) {
+   if(rrclient_sdr_local_server_profile()) {
+      if(local_sdr_devices)g_ptr_array_set_size(local_sdr_devices,0);
+      return;
+   }
    if(!local_sdr_devices)
       local_sdr_devices=g_ptr_array_new_with_free_func(local_sdr_device_free);
    g_ptr_array_set_size(local_sdr_devices,0);
@@ -2056,7 +2064,9 @@ static void directory_catalog_changed(const char *event,const char *data,
 static void refresh_clicked(GtkButton *button, gpointer unused) {
    (void)button;
    (void)unused;
-   directory_scan_local_sdrs();
+   /* Public/catalog Refresh must not enumerate local USB dongles.
+    * Local discovery occurs only from the Local SDR button/dialog. */
+   if(local_sdr_devices)g_ptr_array_set_size(local_sdr_devices,0);
    directory_connection_layout_count=0;
    gtk_resources_ensure_sdr_inventory();
    /* The explicit button bypasses the disk deadline. Passive periodic checks
@@ -3463,7 +3473,7 @@ static gboolean directory_populate_idle(gpointer unused) {
    (void)unused;
 
    if (directory_page && directory_store) {
-      directory_scan_local_sdrs();
+      /* Opening the directory never invokes rrsdr. */
       directory_connection_layout_count=0;
       snapshot_request();
    }
