@@ -96,6 +96,16 @@ void audio_request_script_route(const char *id,unsigned bus,unsigned mask);
 bool audio_utility_set_pcm_route(const char *id,char route);
 /* Read a validated numeric source on the core event thread. */
 bool audio_numeric_source_value(const char *name,double *value);
+/* Persistent 0..10 V read-only probe. Numeric input uses an explicit
+ * volts interpretation; PCM/boolean ports require external conversion.
+ * Call from the client core event context, never from the audio thread. */
+#define RR_AUDIO_VOLT_METER_MAX 16u
+bool audio_voltage_meter_create(unsigned slot);
+bool audio_voltage_meter_remove(unsigned slot);
+bool audio_voltage_meter_bind(unsigned slot,const char *source);
+bool audio_voltage_meter_info(unsigned slot,char source[64],
+                              bool *connected,bool *valid,double *volts);
+
 void audio_soundboard_unregister(const char *id);
 bool audio_graph_auto_plumb(void);
 /* Current physical HQ playback clock; 0 if the HQ mixer is unavailable. */
