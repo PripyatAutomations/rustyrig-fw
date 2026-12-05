@@ -525,7 +525,7 @@ static void audio_modems_clear(void) {
    }
 }
 /* Local selection state only: never transmitted as a server graph edit. */
-#define AUDIO_SELECTION_CAPACITY (RR_AUDIO_ROUTE_MAX_RIGS*RR_AUDIO_ROUTE_RIG_BLOCKS + RR_SERVER_AUDIO_MODEMS_MAX*4u + RR_AUDIO_ROUTE_MAX_SINKS)
+#define AUDIO_SELECTION_CAPACITY (RR_AUDIO_ROUTE_MAX_RIGS*RR_AUDIO_ROUTE_RIG_BLOCKS + RR_SERVER_AUDIO_MODEMS_MAX*4u + RR_AUDIO_ROUTE_MAX_SINKS + RR_AUDIO_ROUTE_MAX_CAPTURES)
 static bool audio_selected_nodes[AUDIO_SELECTION_CAPACITY];
 static GHashTable *server_wire_highlights;
 static void server_auto_highlight_changed(GtkToggleButton *,gpointer);
@@ -1167,6 +1167,19 @@ static void audio_block_position(guint rig_index,guint slot,double *x,double *y)
       *y=server_specs[slot].y+rig_index*760.;
    }
 }
+/* Free-floating capture sources follow all SDR continuation nodes so
+ * existing rig/modem/speaker/SDR indices and wiring remain stable. */
+static guint audio_capture_base(void) {
+   guint count=(audio_rigs?audio_rigs->len:0)*SB_COUNT+
+               (audio_modems?audio_modems->len:0)+
+               (audio_document?audio_document->sink_count:0);
+   for(guint i=0;audio_modems && i<audio_modems->len;i++) {
+      const rr_server_audio_modem_view_t *worker=
+         g_ptr_array_index(audio_modems,i);
+      if(worker->is_sdr)count+=3;
+   }
+   return count;
+}
 /* SDR continuation nodes live after the physical sink nodes; map each
  * node back to its own slice and slot without borrowing a rig identity. */
 static gboolean audio_sdr_node(guint node,guint *modem_index,guint *part) {
@@ -1174,7 +1187,9 @@ static gboolean audio_sdr_node(guint node,guint *modem_index,guint *part) {
    const guint modems=audio_modems?audio_modems->len:0;
    const guint sinks=audio_document?audio_document->sink_count:0;
    const guint base=rigs*SB_COUNT+modems+sinks;
-   if(node<base || !audio_modems) { return FALSE; }
+   if(node<base || node>=audio_capture_base() || !audio_modems) {
+      return FALSE;
+   }
    guint ordinal=(node-base)/3u;
    for(guint i=0;i<modems;i++) {
       const rr_server_audio_modem_view_t *worker=
@@ -1547,6 +1562,11 @@ static void audio_size_canvas(void) {
          width=MAX(width,node->x+RR_GTK_GRAPH_NODE_W+40.);
          height=MAX(height,node->y+RR_GTK_GRAPH_NODE_H+40.);
       }
+      for(unsigned i=0;i<audio_document->capture_count;i++) {
+         const rr_audio_route_capture_node_t *node=&audio_document->captures[i];
+         width=MAX(width,node->x+RR_GTK_GRAPH_NODE_W+40.);
+         height=MAX(height,node->y+RR_GTK_GRAPH_NODE_H+40.);
+      }
    }
    if(audio_modems) {
       for(guint i=0;i<audio_modems->len;i++) {
@@ -1601,19 +1621,21 @@ static void server_audio_view_build(server_audio_view_t *v) {
    guint rigs=audio_rigs?audio_rigs->len:0;
    guint modems=audio_modems?audio_modems->len:0;
    const guint sinks=audio_document?audio_document->sink_count:0;
+   const guint captures=audio_document?audio_document->capture_count:0;
    guint sdrs=0;
    for(guint i=0;i<modems;i++) {
       if(((const rr_server_audio_modem_view_t *)
           g_ptr_array_index(audio_modems,i))->is_sdr) { sdrs++; }
    }
-   v->count=rigs*SB_COUNT+modems+sinks+sdrs*3u;
+   v->count=rigs*SB_COUNT+modems+sinks+sdrs*3u+captures;
    v->nodes=g_new0(rr_gtk_graph_node_t,MAX(v->count,1u));
    v->ports=g_new0(rr_gtk_graph_port_t,MAX(v->count,1u)*8u);
    v->ids=g_new0(gchar *,MAX(v->count,1u));
    v->details=g_new0(gchar *,MAX(v->count,1u));
    v->edges=g_new0(rr_gtk_graph_edge_t,
                    MAX(rigs*20u+modems*5u+sdrs*3u+
-                       (audio_document?audio_document->sink_edge_count:0),1u));
+                       (audio_document?audio_document->sink_edge_count:0)+
+                       (audio_document?audio_document->capture_edge_count:0),1u));
    static const guint topology[][2]={
       {SB_CAPTURE,SB_RX_HQ},{SB_RX_HQ,SB_RX_SRC},
       {SB_RX_SRC,SB_RX_16},{SB_RX_16,SB_GAIN_CODEC},
@@ -1750,6 +1772,23 @@ static void server_audio_view_build(server_audio_view_t *v) {
                   .y=55.+ordinal*22.
                };
             }
+         } else if(slot==SB_RX_HQ) {
+            /* Preserve existing PCM OUT at pin 1 for modem HQ cables.
+             * Independent capture sources can target distinct L/R lanes
+             * on pins 0 and 2 without shifting the old graph indexes. */
+            pins[0]=(rr_gtk_graph_port_t){
+               .name="L IN",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+               .output=FALSE,.x=14.4,.y=44.
+            };
+            pins[1]=(rr_gtk_graph_port_t){
+               .name="PCM OUT",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+               .output=TRUE,.x=145.6,.y=56.
+            };
+            pins[2]=(rr_gtk_graph_port_t){
+               .name="R IN",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+               .output=FALSE,.x=14.4,.y=72.
+            };
+            node->port_count=3;
          } else if(slot==SB_TX_HQ) {
             pins[0]=(rr_gtk_graph_port_t){
                .name="HQ PCM IN",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
@@ -2129,6 +2168,46 @@ static void server_audio_view_build(server_audio_view_t *v) {
          }
       }
       sdr_row++;
+   }
+   /* Independent native capture blocks exist even when unwired. Only
+    * explicit capture-edge cables cause the server to open hardware. */
+   for(guint i=0;i<captures;i++) {
+      const rr_audio_route_capture_node_t *card=&audio_document->captures[i];
+      const guint n=base+sinks+sdrs*3u+i;
+      rr_gtk_graph_port_t *pins=&v->ports[n*8u];
+      v->ids[n]=g_strdup_printf("capture:%s",card->name);
+      v->details[n]=g_strdup_printf(
+         "%u Hz · %u input channel(s) · %s · native RustyAxe",
+         card->sample_rate_hz,card->channels,card->name);
+      for(guint ch=0;ch<card->channels;ch++) {
+         pins[ch]=(rr_gtk_graph_port_t){
+            .name=card->channels==1?"MONO OUT":ch?"R OUT":"L OUT",
+            .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+            .output=TRUE,.x=145.6,.y=card->channels==1?56.:ch?72.:44.
+         };
+      }
+      v->nodes[n]=(rr_gtk_graph_node_t){
+         .x=card->x,.y=card->y,.title="Physical microphone",
+         .selected=audio_selected_nodes[n],.subtitle=card->name,
+         .detail=v->details[n],.shape=RR_GTK_GRAPH_SHAPE_RECT,
+         .io=RR_GTK_GRAPH_IO_SOURCE,.fwdsp=FALSE,
+         .ports=pins,.port_count=card->channels
+      };
+   }
+   for(guint i=0;audio_document && i<audio_document->capture_edge_count;i++) {
+      const rr_audio_route_capture_edge_t *edge=&audio_document->capture_edges[i];
+      for(guint j=0;j<rigs;j++) {
+         const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,j);
+         if(g_ascii_strcasecmp(rig->id,edge->rig_uuid))continue;
+         v->edges[v->edge_count++]=(rr_gtk_graph_edge_t){
+            .from=base+sinks+sdrs*3u+edge->capture_index,
+            .to=j*SB_COUNT+SB_RX_HQ,.kind=RR_GTK_GRAPH_NORMAL,
+            .exact_ports=TRUE,
+            .from_port=(guint16)edge->source_channel,
+            .to_port=(guint16)(edge->target_channel?2:0)
+         };
+         break;
+      }
    }
    for(guint i=0;audio_document && i<audio_document->sink_edge_count;i++) {
       const rr_audio_route_sink_edge_t *edge=&audio_document->sink_edges[i];
