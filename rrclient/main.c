@@ -2910,6 +2910,9 @@ int main(int argc, char *argv[]) {
          Log(LOG_WARN, "db", "Unable to load saved themes");
       }
    }
+   /* Saved DB snapshots previously masked explicit log.file entries in
+    * rrclient.cfg. Reapply only a file-specified path before logger_init. */
+   rrclient_config_restore_file_log(cfg);
    if(profile_gtk_cli)dict_add(cfg,"profiling.gtk.detailed","true");
    rrclient_theme_apply();
 
