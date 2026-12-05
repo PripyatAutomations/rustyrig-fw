@@ -5,6 +5,15 @@
 #include <rrscript/audio.h>
 #include <rrclient/script.gui.h>
 #include <librustyscript/runtime.h>
+/* Optional accessor: an installed older -dev header must not break the
+ * compilation of rrclient. The new runtime is still required to load the
+ * mandatory three-argument script() syntax. */
+#if defined(__GNUC__)
+extern const char *rrs_vm_binding_description(const rrs_vm_t *,size_t)
+   __attribute__((weak));
+#else
+extern const char *rrs_vm_binding_description(const rrs_vm_t *,size_t);
+#endif
 #include <librustyaxe/core.h>
 #include <librustyaxe/event-bus.h>
 #include <librustyaxe/json.h>
@@ -1282,6 +1291,10 @@ static bool activate_script(rrscript_host_t *host,const char *name,bool replacin
                             char **error) {
    if(error)*error=NULL;
    if(!host||!host->root){report_error(error,"Script host unavailable");return false;}
+   if(!rrs_vm_binding_description) {
+      report_error(error,"Installed librustyscript is outdated: rebuild/install librustyaxe and librustyscript-dev for documented command hooks");
+      return false;
+   }
    char *relative=resolve_name(host,name);
    if(!relative){report_error(error,"Expected name.rrs or autoload/name.rrs");return false;}
    guint old_index=0;
@@ -1557,7 +1570,9 @@ void rrscript_host_commands(rrscript_host_t *host,
       const script_file_t *file=g_ptr_array_index(host->scripts,i);
       for(size_t j=0;j<rrs_vm_binding_count(file->vm);j++) {
          const rrscript_binding_t *b=rrs_vm_binding(file->vm,j);
-         if(b->kind!=RRSCRIPT_COMMAND||!b->description)continue;
+         if(b->kind!=RRSCRIPT_COMMAND || !rrs_vm_binding_description)continue;
+         const char *description=rrs_vm_binding_description(file->vm,j);
+         if(!description || !*description)continue;
          /* A duplicate name is unreachable: the first registered binding
           * always wins. Display that same winner, not a misleading second. */
          bool shadowed=false;
@@ -1572,7 +1587,7 @@ void rrscript_host_commands(rrscript_host_t *host,
                }
             }
          }
-         if(!shadowed)visit(b->name,b->description,file->name,user);
+         if(!shadowed)visit(b->name,description,file->name,user);
       }
    }
 }
