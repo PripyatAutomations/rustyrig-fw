@@ -53,11 +53,16 @@ against **your home directory**, not necessarily the directory where the
 client was launched. Parent directories must exist and be writable. Files are
 opened in append mode, so previous log content is retained.
 
-The effective configuration at startup is assembled in this order:
-the packaged/system config, the user's config, then saved `client.db`
-config overrides (unless started with `--ignore-db-config`). An existing
-saved override may supersede an edited `rrclient.cfg`, even *before*
-startup. For a one-off diagnostic run:
+Most effective settings use packaged defaults, the system file, the
+user file, then saved `client.db` overrides. **`log.file` is the
+exception:** when explicitly set under `[general]` in a configuration
+file (system, user, or `-f`), that path wins over an older saved SQLite
+override both at startup and on reload. If no file explicitly sets
+`log.file`, the database-saved setting can still override its packaged
+default. This prevents previous **Save Config** snapshots from silently
+redirecting logs to stale locations.
+
+For a one-off diagnostic run that bypasses all database overrides:
 
 ```sh
 rrclient --ignore-db-config
@@ -68,8 +73,10 @@ real logger destination **without restarting**. This is not the Session
 capture path. A successful reopen retains the logging callbacks, log filters
 and queued worker logs. The Log tab shows a success or failure result;
 on failure the previous output file remains active. Use **Save Config** or
-`/save` to persist the new path. Reloading config (including SIGHUP) also
-reopens the log when the effective `log.file` changes.
+`/save` to persist the new path *when no explicit file setting exists*.
+If `rrclient.cfg` explicitly specifies `log.file`, edit that file instead
+to make the change persist across restarts. Reloading config (including
+SIGHUP) reopens the log when the effective `log.file` changes.
 
 **If a configured file appears empty or missing:** inspect the active
 `log.file` value in Config; check for saved DB overrides; check the
