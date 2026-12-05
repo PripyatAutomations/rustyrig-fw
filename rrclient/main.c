@@ -25,6 +25,7 @@
 #include <fnmatch.h>
 #include <stdbool.h>
 #include <fcntl.h>
+#include <errno.h>
 #include <ctype.h>
 #include <time.h>
 #include <termios.h>
