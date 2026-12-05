@@ -147,7 +147,9 @@ typedef struct {
 static GHashTable *cluster_sessions;
 /* Catalog-verified owner UUID, keyed by connection profile and USB serial. */
 static GHashTable *cluster_owners;
-static GtkWidget *cluster_slice_combo;
+static GtkWidget *cluster_slice_combo,*cluster_slice_kind,
+   *cluster_slice_frequency,*cluster_slice_mode;
+static gboolean cluster_slice_prefilled;
 static char *cluster_slice_profile,*cluster_slice_serial;
 static void cluster_session_free(gpointer data) {
    ClusterSdrSession *s=data;
@@ -2832,6 +2834,10 @@ static void directory_request_cluster_slice(void) {
    gtk_widget_set_tooltip_text(slice_entry,
       "Select an existing slice advertised by the owning server");
    cluster_slice_combo=slice_entry;
+   cluster_slice_kind=kind;
+   cluster_slice_frequency=freq;
+   cluster_slice_mode=mode;
+   cluster_slice_prefilled=FALSE;
    g_free(cluster_slice_profile);
    g_free(cluster_slice_serial);
    cluster_slice_profile=g_strdup(profile);
@@ -2888,6 +2894,7 @@ static void directory_request_cluster_slice(void) {
    }
 close_dialog:
    cluster_slice_combo=NULL;
+   cluster_slice_kind=cluster_slice_frequency=cluster_slice_mode=NULL;
    g_clear_pointer(&cluster_slice_profile,g_free);
    g_clear_pointer(&cluster_slice_serial,g_free);
    gtk_widget_destroy(dialog);
@@ -3855,6 +3862,24 @@ gboolean gtk_receiver_directory_sdr_result(const char *table,
          const char *freq=dict_get(row,"frequency","");
          const char *mode=dict_get(row,"mode","");
          if(*slice) {
+            if(!cluster_slice_prefilled) {
+               /* A configured server SDR may be centered at 146.520 MHz,
+                * not the old arbitrary 100 MHz default. Reuse its real
+                * slice by default; a newly allocated slice must stay
+                * inside the existing hardware center +/-1 MHz. */
+               cluster_slice_prefilled=TRUE;
+               if(cluster_slice_kind)
+                  gtk_combo_box_set_active_id(GTK_COMBO_BOX(cluster_slice_kind),
+                     "reuse");
+               if(cluster_slice_frequency)
+                  gtk_spin_button_set_value(GTK_SPIN_BUTTON(
+                     cluster_slice_frequency),
+                     g_ascii_strtod(freq,NULL)/1000000.0);
+               if(cluster_slice_mode && (!strcmp(mode,"AM") ||
+                  !strcmp(mode,"NFM")))
+                  gtk_combo_box_set_active_id(GTK_COMBO_BOX(
+                     cluster_slice_mode),mode);
+            }
             char *label=g_strdup_printf("%s · %.3f MHz · %s",
                slice,g_ascii_strtod(freq,NULL)/1000000.0,mode);
             gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(cluster_slice_combo),
