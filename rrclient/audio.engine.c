@@ -683,7 +683,13 @@ bool rr_audio_engine_push_pcm(rr_audio_engine_t *e, const char *id, const void *
    g_mutex_lock(&e->lock);
    stream_t *s = find_stream(e, id);
 
-   if (!s || s->finishing) {
+   /* No routed output: intentionally discard producer PCM, not an overrun.
+     * Avoid filling a queue that nobody consumes or charging drop counters. */
+    if (s && s->route == 'M') {
+       g_mutex_unlock(&e->lock);
+       return false;
+    }
+    if (!s || s->finishing) {
       g_mutex_unlock(&e->lock);
 
       return false;
@@ -753,7 +759,12 @@ bool rr_audio_engine_push(rr_audio_engine_t *e, const char *id, const int16_t *p
    g_mutex_lock(&e->lock);
    stream_t *s = find_stream(e, id);
 
-   if (!s || s->source_format.format != RR_PCM_S16LE || s->source_format.channels != 1 || s->fir || s->finishing) {
+   /* An unpatched output is idle, not congested or losing audio. */
+    if (s && s->route == 'M') {
+       g_mutex_unlock(&e->lock);
+       return false;
+    }
+    if (!s || s->source_format.format != RR_PCM_S16LE || s->source_format.channels != 1 || s->fir || s->finishing) {
       g_mutex_unlock(&e->lock);
 
       return false;
