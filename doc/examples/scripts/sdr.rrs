@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // /script load sdr.rrs
-script("/sdr", {
+script("/sdr", "Open SDR receiver controls", {
     dict request = sdr.parse(event.args)
     if (request.action == "open" && request.hz > 0) {
         char receiver = sdr.connect_favorite(request.hz, request.mode)
