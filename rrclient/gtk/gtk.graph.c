@@ -346,8 +346,10 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
    cairo_text_extents_t ext;
    cairo_text_extents(cr,p->name,&ext);
    /* Two opposed port tabs must fit within the same 160px block row. */
-   double w=CLAMP(ext.x_advance+29.,43.,78.),h=19.;
-   double x=ox+p->x+(p->output?-w+3.:-3.),y=oy+p->y-h/2.;
+   rrui_patch_port_layout_t tab=rrui_patch_port_layout(
+      ox+p->x,oy+p->y,ext.x_advance,type,p->output);
+   double x=tab.bounds.x,y=tab.bounds.y;
+   double w=tab.bounds.w,h=tab.bounds.h;
    cairo_rectangle(cr,x,y,w,h);
    cairo_set_source_rgba(cr,r,g,b,p->disabled?.13:.24);
    cairo_set_line_width(cr,4.);cairo_stroke(cr);
@@ -362,18 +364,18 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
    PangoLayout *layout=pango_cairo_create_layout(cr);
    PangoFontDescription *font=pango_font_description_from_string("Sans Bold 8");
    pango_layout_set_font_description(layout,font);
-   pango_layout_set_width(layout,(int)((w-26.)*PANGO_SCALE));
+   pango_layout_set_width(layout,(int)(tab.label_width*PANGO_SCALE));
    pango_layout_set_ellipsize(layout,PANGO_ELLIPSIZE_END);
    pango_layout_set_single_paragraph_mode(layout,TRUE);
    pango_layout_set_text(layout,p->name,-1);
-   cairo_move_to(cr,p->output?x+4.:x+20.,y+3.);
+   cairo_move_to(cr,tab.label_x,tab.label_y);
    pango_cairo_show_layout(cr,layout);
    pango_font_description_free(font);
    g_object_unref(layout);
    cairo_set_source_rgb(cr,.98,.99,1.);
    cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_BOLD);
    cairo_set_font_size(cr,8.);
-   cairo_move_to(cr,p->output?x+w-20.:x+3.,y+13.);
+   cairo_move_to(cr,tab.chevron_x,tab.chevron_y);
    cairo_show_text(cr,p->output?">>>":"<<<");
    /* Tiny outward/input notch makes direction visible without giant arrows. */
    cairo_set_source_rgb(cr,r,g,b);
