@@ -1,4 +1,4 @@
-# RustyRig FT8 receive-only modem worker
+# RustyRig FT8 and FT4 receive-only workers
 
 An external executable using [kgoba/ft8_lib](https://github.com/kgoba/ft8_lib)
 (MIT licensed). It is deliberately **not** linked into rrserver.
@@ -14,7 +14,7 @@ The standard modem build includes FT8 together with PSK and Olivia.\nDebian buil
 `dpkg-buildpackage -b -us -uc`.
 The `rustyrig-modems` package installs the worker to
 `/usr/libexec/rustyrig/modems/rrmodem-ft8`. Upstream ft8_lib builds with
-its normal Makefile, not CMake. It creates the receive-only FT8 worker executable.\n The FT8
+its normal Makefile, not CMake. It creates both `rrmodem-ft8` and `rrmodem-ft4` RX-only worker executables.\n The FT8/FT4
 worker can be copied to a known absolute path or launched from your build
 tree. Do not launch through an untrusted shell.
 
@@ -30,7 +30,7 @@ tree. Do not launch through an untrusted shell.
 returns to the default JSON-lines mode. These commands are case-sensitive
 and take effect immediately for subsequent decodes.
 
-Example JSON record (illustrative):
+Example FT8 JSON record (illustrative); the FT4 process emits `ft4.decode` and includes `slot_ms` for precise 7.5-second boundaries:
 
 ```json
 {"type":"ft8.decode","slot":1792245600,"audio_hz":1200.0,"dt":0.25,"sync_score":18,"text":"CQ K1ABC FN42"}
@@ -69,3 +69,18 @@ The current server RX fanout uses best-effort nonblocking writes without
 framed discontinuity markers; overload may corrupt a 15-second slot.
 No FT8 transmit capability exists. Test with known IQ/WAV fixtures and a
 live bridge before expecting reliable over-the-air decodes.
+
+## Offline FT4 RX check
+
+```sh
+make -C modems test-ft4
+```
+
+This generates a 7.5-second FT4 WAV with the pinned `ft8_lib` implementation,
+then decodes it without an SDR or transmitter. It checks message recovery
+rather than just process startup. This tests the upstream modem's waveform
+and decoder; the RustyRig live-worker timestamp and PCM-resampler path still
+require an additional end-to-end fixture and SDR recording validation.
+
+**Both workers remain RX-only.** No FD5 transmit audio or PTT is enabled;
+TX requires separate review and real attenuated RF testing later.
