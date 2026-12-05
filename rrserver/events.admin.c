@@ -1655,6 +1655,10 @@ static bool admin_sdr_find_slice(const struct rr_server_sdr_config *c,
 static void admin_sdr_request_slice(rrconn_t *client,dict *request) {
    if(!admin_actor_has_sdr_priv(client,
       "owner|admin|superadmin|websdr.connect|websdr.admin")) {
+      Log(LOG_WARN,"sdr.access",
+         "Cluster SDR allocation denied: user=%s source=%s reason=websdr.connect-grant",
+         client&&client->chatname[0]?client->chatname:"(none)",
+         client?rrserver_relay_client_server(client):"(none)");
       dict *denied=dict_new();
       if(denied) {
          dict_add(denied,"message","websdr.connect privilege required");
@@ -1742,6 +1746,10 @@ static void admin_sdr_request_slice(rrconn_t *client,dict *request) {
       }
    } else valid=FALSE;
    if(!valid) {
+      Log(LOG_WARN,"sdr.access",
+         "Cluster SDR allocation failed: user=%s serial=%s reason=%s",
+         client&&client->chatname[0]?client->chatname:"(none)",
+         serial?serial:"(none)",*error?error:"Invalid slice request");
       dict *reply=dict_new();
       if(reply) {
          dict_add(reply,"message",*error?error:"Invalid slice request");
