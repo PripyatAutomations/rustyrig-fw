@@ -458,6 +458,22 @@ static double pin_y(const rr_gtk_graph_node_t *n, rr_gtk_graph_pin_t channel, gb
    return n->y + 68;
 }
 
+/* The vertical pipeline editor uses the same mated-chevron geometry,
+ * rotated 90 degrees so the cable enters the receiving top socket. */
+static void graph_mating_chevrons_down(cairo_t *cr,double x,double y) {
+   cairo_save(cr);
+   cairo_set_line_width(cr,2.);
+   cairo_set_line_cap(cr,CAIRO_LINE_CAP_ROUND);
+   for(unsigned i=0;i<3;i++) {
+      double p[6];
+      rrui_patch_chevron_points(y,x,1,i,p);
+      cairo_move_to(cr,p[1],p[0]);
+      cairo_line_to(cr,p[3],p[2]);
+      cairo_line_to(cr,p[5],p[4]);
+   }
+   cairo_stroke(cr);
+   cairo_restore(cr);
+}
 /* Place top/bottom port labels outside their blocks, consistently to
  * the LEFT of the pin rather than centered inside the block silhouette. */
 static void graph_vertical_pin_label(cairo_t *cr,const char *label,
@@ -515,7 +531,8 @@ void rr_gtk_graph_draw_vertical(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
       cairo_curve_to(cr, sx, (sy + dy) / 2., dx, (sy + dy) / 2., dx, dy);
       cairo_stroke(cr);
       cairo_set_dash(cr, NULL, 0, 0);
-      graph_arrow(cr, dx, dy - 8, 0, 1, 8);
+      if(graph_rackbay_enabled)graph_arrow(cr,dx,dy,0,1,8);
+      else graph_mating_chevrons_down(cr,dx,dy);
    }
 
    cairo_set_dash(cr, NULL, 0, 0);
