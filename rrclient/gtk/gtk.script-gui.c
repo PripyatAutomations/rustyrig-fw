@@ -517,6 +517,44 @@ static void script_knob_adjusted(GtkAdjustment *adj,gpointer user) {
    (void)adj;
    gtk_widget_queue_draw(GTK_WIDGET(user));
 }
+/* Font and emphasis are toolkit-neutral script properties. GTK's Pango
+ * backend handles font fallback, Emoji, and combining Unicode glyphs. */
+static void script_gui_font_apply(GtkWidget *widget) {
+   GtkWidget *label=widget;
+   if(GTK_IS_BUTTON(widget))label=gtk_bin_get_child(GTK_BIN(widget));
+   if(!GTK_IS_LABEL(label))return;
+   const char *font=g_object_get_data(G_OBJECT(widget),"rr-script-font");
+   const char *style=g_object_get_data(G_OBJECT(widget),"rr-script-text-style");
+   PangoAttrList *attrs=pango_attr_list_new();
+   if(font && *font) {
+      PangoFontDescription *desc=pango_font_description_from_string(font);
+      if(desc) {
+         pango_attr_list_insert(attrs,pango_attr_font_desc_new(desc));
+         pango_font_description_free(desc);
+      }
+   }
+   if(style) {
+      if(strchr(style,'B'))
+         pango_attr_list_insert(attrs,pango_attr_weight_new(PANGO_WEIGHT_BOLD));
+      if(strchr(style,'I'))
+         pango_attr_list_insert(attrs,pango_attr_style_new(PANGO_STYLE_ITALIC));
+      if(strchr(style,'U'))
+         pango_attr_list_insert(attrs,pango_attr_underline_new(PANGO_UNDERLINE_SINGLE));
+   }
+   gtk_label_set_attributes(GTK_LABEL(label),attrs);
+   pango_attr_list_unref(attrs);
+}
+static void script_voltmeter_display(GtkWidget *widget,const char *label,
+                                     const char *value) {
+   char text[320];
+   char *end=NULL;
+   double volts=value?g_ascii_strtod(value,&end):0.;
+   if(!value || !*value || end==value || *end || !isfinite(volts))
+      g_snprintf(text,sizeof(text),"%s  -- V",label?label:"CV");
+   else
+      g_snprintf(text,sizeof(text),"%s  %+.2f V",label?label:"CV",volts);
+   gtk_label_set_text(GTK_LABEL(widget),text);
+}
 static void script_gui_add(const rr_script_gui_command_t *cmd) {
    script_widget_t *parent=widget_find(cmd->owner,cmd->parent);
    if(!parent||!parent->widget || widget_find(cmd->owner,cmd->id))return;
@@ -606,6 +644,26 @@ static void script_gui_add(const rr_script_gui_command_t *cmd) {
       gtk_widget_set_size_request(w,220,40);
       gtk_widget_add_events(w,GDK_KEY_PRESS_MASK|GDK_KEY_RELEASE_MASK|
          GDK_FOCUS_CHANGE_MASK|GDK_BUTTON_PRESS_MASK);
+   }
+   else if(!strcmp(cmd->kind,"voltmeter")) {
+      /* A pure display of explicit volts supplied by the script. The
+       * host must not reinterpret arbitrary RR_AG_NUMBER or PCM as CV. */
+      w=gtk_label_new(NULL);
+      gtk_widget_set_name(w,"rr-script-voltmeter");
+      g_object_set_data_full(G_OBJECT(w),"rr-script-meter-label",
+         g_strdup(cmd->text),g_free);
+      script_voltmeter_display(w,cmd->text,cmd->value);
+      gtk_widget_set_size_request(w,120,32);
+      GtkStyleContext *ctx=gtk_widget_get_style_context(w);
+      gtk_style_context_add_class(ctx,"rr-script-voltmeter");
+   }
+   else if(!strcmp(cmd->kind,"labeler")) {
+      w=gtk_label_new(cmd->text);
+      gtk_label_set_line_wrap(GTK_LABEL(w),TRUE);
+      gtk_label_set_line_wrap_mode(GTK_LABEL(w),PANGO_WRAP_WORD_CHAR);
+      gtk_label_set_max_width_chars(GTK_LABEL(w),26);
+      GtkStyleContext *ctx=gtk_widget_get_style_context(w);
+      gtk_style_context_add_class(ctx,"rr-script-labeler");
    }
    else if(!strcmp(cmd->kind,"button") ||
            !strcmp(cmd->kind,"momentary")) {
@@ -930,6 +988,28 @@ static void script_gui_command(const rr_event_message_t *message,void *unused) {
       return;
    }
    if(!entry||!entry->widget)return;
+   if(cmd.action==RR_GUI_FONT || cmd.action==RR_GUI_TEXT_STYLE ||
+      cmd.action==RR_GUI_WRAP) {
+      GtkWidget *w=entry->widget;
+      GtkWidget *label=GTK_IS_BUTTON(w)?gtk_bin_get_child(GTK_BIN(w)):w;
+      if(!GTK_IS_LABEL(label))return;
+      if(cmd.action==RR_GUI_FONT) {
+         if(strlen(cmd.value)>160 || !*cmd.value)return;
+         g_object_set_data_full(G_OBJECT(w),"rr-script-font",
+            g_strdup(cmd.value),g_free);
+      } else if(cmd.action==RR_GUI_TEXT_STYLE) {
+         if(strlen(cmd.value)>3 || strspn(cmd.value,"BIU")!=strlen(cmd.value))
+            return;
+         g_object_set_data_full(G_OBJECT(w),"rr-script-text-style",
+            g_strdup(cmd.value),g_free);
+      } else {
+         gboolean wrap=!strcmp(cmd.value,"true")||!strcmp(cmd.value,"1");
+         gtk_label_set_line_wrap(GTK_LABEL(label),wrap);
+         gtk_label_set_line_wrap_mode(GTK_LABEL(label),PANGO_WRAP_WORD_CHAR);
+      }
+      script_gui_font_apply(w);
+      return;
+   }
    if(cmd.action==RR_GUI_BACKGROUND) {
       if(!GTK_IS_BUTTON(entry->widget) || strlen(cmd.value)!=7 ||
          cmd.value[0]!='#' ||
@@ -961,7 +1041,11 @@ static void script_gui_command(const rr_event_message_t *message,void *unused) {
    }
    if(cmd.action==RR_GUI_SET) {
       GtkWidget *w=entry->widget;
-      if(!strcmp(entry->kind,"filelist"))rr_local_browser_refresh(w);
+      if(!strcmp(entry->kind,"voltmeter")) {
+         const char *label=g_object_get_data(G_OBJECT(w),"rr-script-meter-label");
+         script_voltmeter_display(w,label,cmd.value);
+      }
+      else if(!strcmp(entry->kind,"filelist"))rr_local_browser_refresh(w);
       else if(!strcmp(entry->kind,"irc-preview"))script_preview_file(w,cmd.value);
       else if(!strcmp(entry->kind,"roomlist") && !strcmp(cmd.value,"refresh")) {
          gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(w));
