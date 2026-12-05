@@ -122,7 +122,7 @@ static admin_table_t tables[] = {
    },
    {
       .name = "audio-devices", .fields = {
-         "direction", "name", "description", "state"
+         "backend", "direction", "name", "description", "state", "card"
       }
    },
 };
