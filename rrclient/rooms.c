@@ -239,6 +239,20 @@ typedef struct {
    const char *room;
    bool sent;
 } rr_room_join_request_t;
+static void rrclient_room_membership_in_context(void *userdata) {
+   rr_room_join_request_t *request=userdata;
+   request->sent=rrclient_room_is_joined(request->room);
+}
+bool rrclient_room_is_joined_on_server(const char *profile,const char *room) {
+   if(!profile || !*profile || !room || !*room)return false;
+   rrconn_t *connection=rrclient_connection_find(profile);
+   if(!connection || !connection->is_ws || !connection->authenticated ||
+      !rrclient_connection_is_connected(connection))return false;
+   rr_room_join_request_t request={.room=room,.sent=false};
+   rrclient_connection_dispatch(connection,
+      rrclient_room_membership_in_context,&request);
+   return request.sent;
+}
 static void rrclient_room_join_in_context(void *userdata) {
    rr_room_join_request_t *request=userdata;
    request->sent=rrclient_room_is_joined(request->room) ||
