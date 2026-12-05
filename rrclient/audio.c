@@ -5271,6 +5271,12 @@ static void audio_snapshot_request(const rr_event_message_t *unused_message, voi
  * lifecycle and engine edits happen here, on the core event domain.
  * Do not restart the RX codecs or radio transport: only local hardware
  * endpoints need to change. Secondary connection settings are in SQLite. */
+static void audio_recording_route_changed(const rr_event_message_t *message,void *unused) {
+   (void)message;
+   (void)unused;
+   if(rr_recordings_active())
+      rr_recordings_stop_reason("Audio routing changed; capture stopped to preserve its source and format");
+}
 static void audio_devices_apply_core(const rr_event_message_t *message,void *unused) {
    (void)message;
    (void)unused;
@@ -5281,6 +5287,8 @@ static void audio_devices_apply_core(const rr_event_message_t *message,void *unu
       g_strlcpy(result.status,"Audio devices not changed: release PTT and stop modem TX first",
                 sizeof(result.status));
    } else {
+      if(rr_recordings_active())
+         rr_recordings_stop_reason("Audio device configuration changed");
       /* Stop device callbacks before invalidating their stable endpoint
        * records; the individual PCM buses remain alive. */
       if (tx_engine) {
@@ -5920,6 +5928,8 @@ bool audio_init(void) {
    event_on_message_domain_token(RRCLIENT_AUDIO_DEVICES_APPLY, audio_devices_apply_core, NULL, "core");
    event_on_message_domain_token("client.audio.route.changed",
       audio_modem_capture_changed,NULL,"core");
+   event_on_message_domain_token("client.audio.route.changed",
+      audio_recording_route_changed,NULL,"core");
    event_on_message_domain_token(RRCLIENT_AF_SPECTRUM_REQUEST, audio_af_spectrum_request, NULL, "core");
    rr_local_modem_init();
    if(!osc_pump_source) {
