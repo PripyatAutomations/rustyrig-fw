@@ -7111,15 +7111,56 @@ static void routing_wire_disconnect_all_action(GtkMenuItem *item,gpointer unused
    g_hash_table_destroy(set);
    graph_canvas_update_size();
 }
+/* Utilities have a core-thread clone factory. It copies DSP parameters
+ * and rate, but does not replicate source, control, output, or mixer wiring. */
+static gboolean routing_can_duplicate_id(const char *id) {
+   if(rr_logic_canvas_can_duplicate(id))return TRUE;
+   unsigned slot=0;char trailing=0;
+   rr_audio_utility_info_t info;
+   return id && sscanf(id,"proc.utility.%u%c",&slot,&trailing)==1 &&
+      rr_audio_utility_get(slot,&info) && info.active;
+}
+static gboolean routing_duplicate_utility(const char *id,
+                                           gboolean reserved[RR_AUDIO_UTILITY_MAX+1]) {
+   unsigned source=0;char trailing=0;
+   rr_audio_utility_info_t original;
+   if(!id || sscanf(id,"proc.utility.%u%c",&source,&trailing)!=1 ||
+      !rr_audio_utility_get(source,&original))return FALSE;
+   unsigned dest=0;
+   for(unsigned i=1;i<=RR_AUDIO_UTILITY_MAX;i++) {
+      rr_audio_utility_info_t taken;
+      if(!reserved[i] && !rr_audio_utility_get(i,&taken)) {dest=i;break;}
+   }
+   if(!dest)return FALSE;
+   reserved[dest]=TRUE;
+   char created[64];
+   g_snprintf(created,sizeof(created),"proc.utility.%u",dest);
+   /* The core applies all properties in one event on its owning thread. */
+   rr_audio_utility_request_t request={.action='B',.slot=dest};
+   g_strlcpy(request.source,id,sizeof(request.source));
+   rr_audio_utility_request(&request);
+   routing_block_assign_page(created,rr_logic_canvas_get_page());
+   routing_position_t *src=routing_position(id),*dst=routing_position(created);
+   if(src && dst) {
+      dst->x=CLAMP(src->x+32.,0.,100000.);
+      dst->y=CLAMP(src->y+32.,0.,100000.);
+      dst->pinned=TRUE;
+      routing_position_save(created,dst);
+   }
+   routing_queue();
+   return TRUE;
+}
 static void routing_duplicate_action(GtkMenuItem *item,gpointer unused) {
    (void)unused;
    GPtrArray *ids=g_object_get_data(G_OBJECT(item),"routing-duplicate-ids");
    if(!ids)return;
    guint duplicated=0;
+   gboolean reserved[RR_AUDIO_UTILITY_MAX+1]={0};
    for(guint i=0;i<ids->len;i++) {
       const char *id=g_ptr_array_index(ids,i);
-      if(rr_logic_canvas_can_duplicate(id) && rr_logic_canvas_duplicate(id))
-         duplicated++;
+      if(rr_logic_canvas_can_duplicate(id)) {
+         if(rr_logic_canvas_duplicate(id))duplicated++;
+      } else if(routing_duplicate_utility(id,reserved))duplicated++;
    }
    if(duplicated)graph_canvas_update_size();
 }
@@ -7167,17 +7208,17 @@ static void routing_wires_menu(GtkWidget *menu,const char *target) {
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),parent);
    GtkWidget *duplicate=gtk_menu_item_new_with_label(
       ids->len==1?"Duplicate Block":"Duplicate Selected Blocks");
-   /* Only static logic gates, constants, signs and notes have audited
-    * factory-based cloning. Never duplicate live DSP, timers, or hardware. */
+   /* Factory-backed logic and DSP utility blocks can be instantiated without
+    * cloning connections or live runtime state. Hardware remains disabled. */
    gboolean can_clone=ids->len>0;
    for(guint i=0;can_clone && i<ids->len;i++)
-      if(!rr_logic_canvas_can_duplicate(g_ptr_array_index(ids,i)))
+      if(!routing_can_duplicate_id(g_ptr_array_index(ids,i)))
          can_clone=FALSE;
    policy.all_clonable=can_clone;
    gtk_widget_set_sensitive(duplicate,
       rrui_patch_menu_enabled(RRUI_PATCH_DUPLICATE_BLOCK,policy));
    if(!can_clone)gtk_widget_set_tooltip_text(duplicate,
-      "Only static logic gates, constants, signs and notes support duplication.");
+      "This block has no safe independent-instance factory.");
    g_object_set_data_full(G_OBJECT(duplicate),"routing-duplicate-ids",
       g_ptr_array_ref(ids),(GDestroyNotify)g_ptr_array_unref);
    g_signal_connect(duplicate,"activate",G_CALLBACK(routing_duplicate_action),NULL);
