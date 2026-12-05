@@ -361,7 +361,7 @@ static unsigned main_panel_category(const char *id) {
        !g_strcmp0(id,"volume") || g_str_has_prefix(id,"volume-") ||
       g_str_has_prefix(id,"af-") || g_str_has_prefix(id,"rf-") ||
       g_str_has_prefix(id,"rig-") || g_str_has_prefix(id,"fm-") ||
-      g_str_has_prefix(id,"kiwi")) { return 0; }
+      g_str_has_prefix(id,"kiwi") || !strcmp(id,"channel-memories")) { return 0; }
    if(g_str_has_prefix(id,"script")) { return 1; }
    if(g_str_has_prefix(id,"server") || g_str_has_prefix(id,"tls-") ||
       g_str_has_prefix(id,"connecting") || g_str_has_prefix(id,"supervision")) { return 2; }
