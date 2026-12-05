@@ -17,6 +17,8 @@ void gtk_volume_toggle_at(GtkWidget *anchor);
 GtkOverlay *gtk_audio_graph_patchbay_overlay(void);
 gboolean gtk_audio_graph_patchbay_active(void);
 void gtk_audio_graph_present_patchbay(void);
+/* Refresh app-owned routing themes immediately after Theme tab edits. */
+void gtk_audio_routing_theme_refresh(void);
 /* Whitelisted script UI binding: persistent, redraws all wire canvases. */
 double rr_gtk_routing_wire_sag_get(void);
 void rr_gtk_routing_wire_sag_set(double sag);
