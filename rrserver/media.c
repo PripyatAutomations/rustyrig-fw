@@ -1694,6 +1694,159 @@ bool rrserver_media_audio_reload_devices(void) {
    const bool sinks_ok=graph_sinks_restart();
    return rigs_ok && captures_ok && graph_caps_ok && sinks_ok;
 }
+/* Convert legacy rig-owned physical selections to independent sound-card
+ * nodes once at startup. Only automatic graphs without any existing card
+ * objects are eligible; manual graphs and configured fwdsp pipelines are
+ * preserved. A human Save persists the migrated document. */
+typedef struct {
+   rr_audio_route_document_t *doc;
+   unsigned migrated,failed;
+} physical_migration_t;
+static bool migrate_physical_rig(rr_server_rig_t *radio,void *opaque) {
+   physical_migration_t *ctx=opaque;
+   if(!radio || !ctx || !ctx->doc ||
+      !strcmp(rr_server_rig_backend(radio)->type->name,"bridge"))
+      return false;
+   const char *alias=rr_rig_registry_alias(rig.rigs,radio);
+   const char *uuid=rr_server_rig_id(radio);
+   const char *mode=rr_rig_config_get(alias,"audio.pipeline-mode");
+   if(!mode || !*mode)mode=cfg_get("audio.pipeline-mode");
+   if(mode && g_ascii_strcasecmp(mode,"generated"))return false;
+   const char *backend=rr_rig_config_get(alias,"audio.device-backend");
+   if(!backend || !*backend)backend=cfg_get("audio.device-backend");
+   const gboolean alsa=backend && !g_ascii_strcasecmp(backend,"alsa");
+   const rrserver_audio_route_t state=rrserver_audio_routing_current_rig(uuid);
+   const unsigned rate=server_audio_rate(radio);
+   for(unsigned direction=0;direction<2;direction++) {
+      const gboolean capture=direction==0;
+      char endpoint[128];
+      const char *configured=rig_endpoint(radio,!capture,endpoint,sizeof(endpoint));
+      if(!configured || (capture && !state.capture_to_rx) ||
+         (!capture && !state.tx_playback))continue;
+      if(capture && (!strcmp(configured,"src.pink") ||
+         !strcmp(configured,"src.tone") ||
+         !strcmp(configured,"src.tone660")))continue;
+      char chosen[256];
+      const char *device=rrserver_audio_routing_device_for_rig(
+         uuid,capture,chosen,sizeof(chosen))?chosen:
+         rr_rig_config_get(alias,capture?
+            "audio.capture-device":"audio.playback-device");
+      if(!device || !*device)device="default";
+      if(!g_ascii_strcasecmp(device,"none"))continue;
+      char id[256];
+      if(alsa && !g_str_has_prefix(device,"alsa:"))
+         g_snprintf(id,sizeof(id),"alsa:%s",device);
+      else g_strlcpy(id,device,sizeof(id));
+      unsigned card=ctx->doc->capture_count;
+      if(capture) {
+         for(unsigned i=0;i<ctx->doc->capture_count;i++)
+            if(!strcmp(ctx->doc->captures[i].name,id) &&
+               ctx->doc->captures[i].channels) {card=i;break;}
+      } else {
+         for(unsigned i=0;i<ctx->doc->capture_count;i++) {
+            const rr_audio_route_capture_node_t *node=&ctx->doc->captures[i];
+            if(node->sink_ref &&
+               !strcmp(ctx->doc->sinks[node->sink_ref-1].name,id)) {
+               card=i;break;
+            }
+            if(node->name[0] && !strcmp(node->name,id) &&
+               !node->sink_ref) {card=i;break;}
+         }
+      }
+      if(card==ctx->doc->capture_count) {
+         if(card>=RR_AUDIO_ROUTE_MAX_CAPTURES){ctx->failed++;continue;}
+         rr_audio_route_capture_node_t *node=&ctx->doc->captures[
+            ctx->doc->capture_count++];
+         memset(node,0,sizeof(*node));
+         node->x=capture?60.:1230.;
+         node->y=120.+card*140.;
+      }
+      rr_audio_route_capture_node_t *node=&ctx->doc->captures[card];
+      if(capture) {
+         if(ctx->doc->capture_edge_count+2>
+            RR_AUDIO_ROUTE_MAX_CAPTURE_EDGES){ctx->failed++;continue;}
+         g_strlcpy(node->name,id,sizeof(node->name));
+         if(!node->channels) {
+            node->channels=2;
+            node->sample_rate_hz=rate;
+         }
+         const int side=rrserver_audio_routing_capture_channel(uuid);
+         for(unsigned j=0;j<2;j++) {
+            rr_audio_route_capture_edge_t *e=&ctx->doc->capture_edges[
+               ctx->doc->capture_edge_count++];
+            memset(e,0,sizeof(*e));
+            e->capture_index=card;
+            e->source_channel=side>=0?(unsigned)side:j;
+            e->target_channel=j;
+            e->gain_percent=100;
+            g_strlcpy(e->rig_uuid,uuid,sizeof(e->rig_uuid));
+         }
+      } else {
+         if(ctx->doc->sink_edge_count+2>RR_AUDIO_ROUTE_MAX_SINK_EDGES ||
+            (!node->sink_ref && ctx->doc->sink_count>=RR_AUDIO_ROUTE_MAX_SINKS)) {
+            ctx->failed++;continue;
+         }
+         unsigned width=(unsigned)rr_rig_config_get_int(alias,
+            "audio.playback-channels",2);
+         unsigned left=(unsigned)rr_rig_config_get_int(alias,
+            "audio.playback-left-channel",0);
+         unsigned right=(unsigned)rr_rig_config_get_int(alias,
+            "audio.playback-right-channel",1);
+         if(width!=2 && width!=4 && width!=6 && width!=8)width=2;
+         if(left>=width || right>=width){left=0;right=1;}
+         if(!node->sink_ref) {
+            unsigned si=ctx->doc->sink_count++;
+            rr_audio_route_sink_node_t *sink=&ctx->doc->sinks[si];
+            memset(sink,0,sizeof(*sink));
+            g_strlcpy(sink->name,id,sizeof(sink->name));
+            sink->sample_rate_hz=rate;
+            sink->channels=width;
+            sink->x=node->x;sink->y=node->y;
+            node->sink_ref=si+1;
+         }
+         const unsigned si=node->sink_ref-1;
+         if(ctx->doc->sinks[si].sample_rate_hz!=rate ||
+            left>=ctx->doc->sinks[si].channels ||
+            right>=ctx->doc->sinks[si].channels) {
+            ctx->failed++;continue;
+         }
+         for(unsigned j=0;j<2;j++) {
+            rr_audio_route_sink_edge_t *e=&ctx->doc->sink_edges[
+               ctx->doc->sink_edge_count++];
+            memset(e,0,sizeof(*e));
+            e->sink_index=si;e->source_channel=j;
+            e->sink_channel=j?right:left;e->gain_percent=100;
+            g_strlcpy(e->rig_uuid,uuid,sizeof(e->rig_uuid));
+         }
+      }
+      ctx->migrated++;
+   }
+   return false;
+}
+static void migrate_physical_devices(bool automatic) {
+   if(!automatic || !server_audio_use_engine || !rig.rigs)return;
+   char *snapshot=rrserver_audio_routing_snapshot();
+   rr_audio_route_document_t *doc=g_new0(rr_audio_route_document_t,1);
+   const bool valid=snapshot && rr_audio_route_document_parse(
+      snapshot,doc,NULL,0);
+   g_free(snapshot);
+   if(!valid || doc->capture_count || doc->sink_count) {
+      g_free(doc);return;
+   }
+   physical_migration_t ctx={.doc=doc};
+   rr_rig_registry_foreach(rig.rigs,migrate_physical_rig,&ctx);
+   if(ctx.migrated) {
+      char *text=rr_audio_route_document_format(doc);
+      bool applied=text && rrserver_audio_routing_apply(text);
+      Log(applied?LOG_INFO:LOG_WARN,"routing",
+         "Legacy physical audio: %u routes migrated to %u sound-card blocks; "
+         "%u unavailable; %s",
+         ctx.migrated,doc->capture_count,ctx.failed,
+         applied?"save graph to persist":"migration rejected");
+      g_free(text);
+   }
+   g_free(doc);
+}
 void rrserver_media_audio_routing_init(void) {
    server_audio_use_engine=cfg_get_bool("audio.routing.use-engine",true);
    rrserver_serial_modem_pcm_set_output(server_audio_modem_source,NULL);
@@ -1715,6 +1868,7 @@ void rrserver_media_audio_routing_init(void) {
           result==RR_SRV_AUDIO_ROUTE_SAVED?"restored from SQLite":
           automatic?"automatic first-boot RX routing":"manual first-boot RX routing");
    }
+   migrate_physical_devices(automatic);
 }
 
 bool rrserver_media_audio_init(void) {
