@@ -3,7 +3,7 @@
 // Load this script, then type /routing-note in the client.
 // Unlike roger-beep.rrs, this example uses implemented bindings only.
 
-script("/routing-note", {
+script("/routing-note", "Create a routing note", {
     string note = routing.logic.note(
         "Signal flow\nYellow wires = triggers, cyan = PCM.\nUse explicit trunks to link future graph pages.")
     routing.logic.note_size(note, 360, 145)
