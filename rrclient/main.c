@@ -482,7 +482,8 @@ static void core_observer_stop(void) {
       core_observer.timer=NULL;
    }
    if(core_observer.file) {fclose(core_observer.file);core_observer.file=NULL;}
-   g_mutex_clear(&core_observer.lock);
+   /* Keep the lock initialized through shutdown: late cleanup callbacks can
+    * still enqueue a core event even after the main loop has stopped. */
 }
 
 /* The process main/default GLib context is the core domain. Messages from frontend workers enter here with owned envelopes, not rrconn_t pointers. The TUI and
@@ -568,10 +569,13 @@ static gboolean ws_poll_cb(gpointer user_data) {
       return G_SOURCE_REMOVE;
    }
    gint64 started = g_get_monotonic_time();
+   core_observer_begin("network-poll",NULL);
    rrclient_poll_events();
    gint64 polled = g_get_monotonic_time();
    // GTK and TUI share the nonblocking transport sweep and reconnect engine.
+   core_observer_begin("network-reconnect",NULL);
    rrclient_poll_events_reconnect();
+   core_observer_end();
    gint64 finished = g_get_monotonic_time();
    if (polled - started > 20000 || finished - polled > 20000) {
       Log(LOG_WARN, "core.scheduler", "Slow network sweep: events=%" G_GINT64_FORMAT "us reconnect=%" G_GINT64_FORMAT "us",
@@ -587,9 +591,16 @@ static gboolean ws_poll_cb(gpointer user_data) {
 static gboolean fwdsp_maintenance_cb(gpointer user_data) {
    (void)user_data;
 
+   gint64 started=g_get_monotonic_time();
+   core_observer_begin("fwdsp-reap",NULL);
    fwdsp_reap_children();
+   core_observer_begin("fwdsp-sweep",NULL);
    fwdsp_sweep_expired();
-
+   core_observer_end();
+   gint64 elapsed=g_get_monotonic_time()-started;
+   if(elapsed>20000)
+      Log(LOG_WARN,"core.scheduler",
+         "Slow fwdsp maintenance duration_us=%" G_GINT64_FORMAT,elapsed);
    return G_SOURCE_CONTINUE;
 }
 
@@ -2799,6 +2810,8 @@ int main(int argc, char *argv[]) {
    g_source_attach(sighup_source,rrclient_core_context());
    g_source_unref(sighup_source);
 #endif
+   /* Initialize before a cross-thread event can enqueue onto the core. */
+   core_observer_start();
    if (!event_domain_register("core", rrclient_core_dispatch_event, rr_core_context ? rr_core_context : g_main_context_default())) {
       Log(LOG_WARN, "core.event", "Unable to register core event delivery domain");
    }
@@ -3052,6 +3065,7 @@ int main(int argc, char *argv[]) {
          g_mutex_clear(&gtk_frontend.mutex);
       }
    }
+   core_observer_stop();
    rrclient_cleanup();
 
    return 0;
