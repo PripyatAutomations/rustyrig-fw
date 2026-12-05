@@ -132,7 +132,7 @@ static void admin_audio_devices_list(rrconn_t *client) {
       return;
    }
    rr_admin_audio_scan_t scan={.client=client};
-   rr_audio_host_enumerate(admin_host_audio_row,&scan);
+   rr_audio_host_inventory_foreach(admin_host_audio_row,&scan);
    if(rr_audio_host_available("pulse"))
       rr_audio_host_profiles("pulse",NULL,admin_host_audio_profile,&scan);
    dict *end=dict_new();
