@@ -99,6 +99,9 @@ void gtk_chat_room_add(const char *room) { (void)room; }
 void gtk_chat_room_vfos_changed(const char *room) { (void)room; }
 const char *rrclient_room_iter(unsigned int index) { (void)index; return NULL; }
 bool rrclient_room_is_joined(const char *room) { (void)room; return false; }
+bool rrclient_room_is_joined_on_server(const char *profile,const char *room) {
+   (void)profile;(void)room;return false;
+}
 bool ws_room_name_valid(const char *room) {
    return room && (room[0] == '#' || room[0] == '&') && room[1] && strlen(room) < 128;
 }
