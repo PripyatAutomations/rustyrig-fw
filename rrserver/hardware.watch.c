@@ -4,6 +4,7 @@
  * and virtual endpoint changes. No systemd dependency and no device opened. */
 #include "hardware.watch.h"
 #include "sdr.local.h"
+#include <rrserver/media.h>
 #include <rrserver/relay.internal.h>
 #include <rrserver/relay.h>
 #include <rrserver/srv.send.h>
@@ -209,6 +210,7 @@ static char *sdr_watch_fingerprint(void) {
    return g_string_free(inventory,FALSE);
 }
 void rrserver_hardware_watch_poll(void) {
+   rrserver_media_host_audio_poll();
    usb_events();
    gint64 now=g_get_monotonic_time();
    static gint64 fallback_at;
