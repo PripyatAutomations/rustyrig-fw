@@ -140,6 +140,7 @@ ifeq ($(USE_RTLSDR),true)
 endif
 ifneq ($(MODEMS_ENABLED),)
 	install -Dm755 modems/ft8/rrmodem-ft8 debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-ft8
+	install -Dm755 modems/ft8/rrmodem-ft4 debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-ft4
 	install -Dm755 modems/rrmodem-wefax debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-wefax
 	install -Dm755 modems/rrmodem-aprs debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-aprs
 	install -Dm755 modems/rrmodem-multimon debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-multimon
