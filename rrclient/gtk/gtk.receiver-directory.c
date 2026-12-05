@@ -1890,7 +1890,9 @@ static void directory_mutate(char action, const char *value, const char *state, 
    if (state) {
       g_strlcpy(req.state, state, sizeof(req.state));
    }
-   req.favorite = favorite ? 1 : 0;
+   req.favorite = (action=='E' || action=='J') ?
+      (favorite ? RR_SETTINGS_FAVORITES|RR_SETTINGS_FAVORITE_GROUPS :
+       RR_SETTINGS_FAVORITES) : (favorite ? 1 : 0);
    rr_event_message_t event = {
       .name = "client.receiver.directory.mutate", .payload = &req, .length = sizeof(req)
    };
