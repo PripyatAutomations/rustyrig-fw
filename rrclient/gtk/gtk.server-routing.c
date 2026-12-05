@@ -523,6 +523,29 @@ static void audio_modems_clear(void) {
 /* Local selection state only: never transmitted as a server graph edit. */
 #define AUDIO_SELECTION_CAPACITY (RR_AUDIO_ROUTE_MAX_RIGS*RR_AUDIO_ROUTE_RIG_BLOCKS + RR_SERVER_AUDIO_MODEMS_MAX*4u + RR_AUDIO_ROUTE_MAX_SINKS)
 static bool audio_selected_nodes[AUDIO_SELECTION_CAPACITY];
+static GHashTable *server_wire_highlights;
+static void server_auto_highlight_changed(GtkToggleButton *,gpointer);
+static GtkWidget *server_auto_highlight_check;
+static gboolean server_auto_highlight_enabled;
+void gtk_server_routing_auto_highlight_sync(gboolean enabled) {
+   server_auto_highlight_enabled=!!enabled;
+   if(GTK_IS_TOGGLE_BUTTON(server_auto_highlight_check) &&
+      gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(
+         server_auto_highlight_check))!=!!enabled) {
+      g_signal_handlers_block_by_func(server_auto_highlight_check,
+         G_CALLBACK(server_auto_highlight_changed),NULL);
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(
+         server_auto_highlight_check),!!enabled);
+      g_signal_handlers_unblock_by_func(server_auto_highlight_check,
+         G_CALLBACK(server_auto_highlight_changed),NULL);
+   }
+   if(audio_canvas)gtk_widget_queue_draw(audio_canvas);
+}
+static void server_auto_highlight_changed(GtkToggleButton *toggle,gpointer unused) {
+   (void)unused;
+   rr_gtk_routing_auto_highlight_set(gtk_toggle_button_get_active(toggle));
+}
+
 static GtkWidget *audio_scroller;
 
 /* Shift-drag selects blocks wholly enclosed by the marquee.
@@ -2125,6 +2148,36 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer user) {
    cairo_scale(cr,audio_zoom,audio_zoom);
    rr_marks_draw(server_marks,cr);
    rr_gtk_graph_draw_foreground(cr,graph.nodes,graph.count,graph.edges,graph.edge_count);
+   GHashTable *roots=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+   if(server_wire_highlights) {
+      GHashTableIter iter;gpointer key;
+      g_hash_table_iter_init(&iter,server_wire_highlights);
+      while(g_hash_table_iter_next(&iter,&key,NULL))
+         g_hash_table_add(roots,g_strdup(key));
+   }
+   if(server_auto_highlight_enabled) {
+      guint count=0,chosen=0;
+      for(guint i=0;i<graph.count && i<G_N_ELEMENTS(audio_selected_nodes);i++)
+         if(audio_selected_nodes[i] && !graph.nodes[i].hidden) {
+            chosen=i;count++;
+         }
+      if(count==1 && graph.ids[chosen])
+         g_hash_table_add(roots,g_strdup(graph.ids[chosen]));
+   }
+   if(g_hash_table_size(roots)) {
+      rr_gtk_graph_edge_t *marked=g_new(rr_gtk_graph_edge_t,graph.edge_count);
+      guint count=0;
+      for(guint i=0;i<graph.edge_count;i++) {
+         const rr_gtk_graph_edge_t *e=&graph.edges[i];
+         if(e->from>=graph.count || e->to>=graph.count)continue;
+         if(g_hash_table_contains(roots,graph.ids[e->from]) ||
+            g_hash_table_contains(roots,graph.ids[e->to]))
+            marked[count++]=*e;
+      }
+      if(count)rr_gtk_graph_draw_highlight(cr,graph.nodes,graph.count,marked,count);
+      g_free(marked);
+   }
+   g_hash_table_unref(roots);
    if(audio_marquee_active) {
       double left=MIN(audio_marquee_x0,audio_marquee_x1);
       double top=MIN(audio_marquee_y0,audio_marquee_y1);
@@ -4811,6 +4864,20 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_widget_set_tooltip_text(snap,"20px grid; hold Shift while dragging to move freely");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(snap),audio_snap_enabled);
    gtk_box_pack_start(GTK_BOX(settings_body),snap,FALSE,FALSE,0);
+   server_auto_highlight_enabled=rr_gtk_routing_auto_highlight_get();
+   GtkWidget *auto_highlight=gtk_check_button_new_with_label(
+      "Highlight cables of selected block");
+   server_auto_highlight_check=auto_highlight;
+   g_object_add_weak_pointer(G_OBJECT(auto_highlight),
+      (gpointer *)&server_auto_highlight_check);
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(auto_highlight),
+      server_auto_highlight_enabled);
+   gtk_widget_set_tooltip_text(auto_highlight,
+      "Uses the global client preference; only a single selection is "
+      "highlighted automatically. Groups use Wires > Highlight.");
+   g_signal_connect(auto_highlight,"toggled",
+      G_CALLBACK(server_auto_highlight_changed),NULL);
+   gtk_box_pack_start(GTK_BOX(settings_body),auto_highlight,FALSE,FALSE,0);
    GtkWidget *wire_sag=gtk_spin_button_new_with_range(0.,240.,10.);
    audio_wire_sag_spin=wire_sag;
    g_object_add_weak_pointer(G_OBJECT(wire_sag),(gpointer *)&audio_wire_sag_spin);
