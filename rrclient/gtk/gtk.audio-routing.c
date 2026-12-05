@@ -2380,11 +2380,13 @@ static gint onair_hit(double x, double y) {
       return 1;
    }
 
-   if (ptt_visible && x >= ptt_x && x <= ptt_x + 150. && y >= ptt_y && y <= ptt_y + 70.) {
+   if (ptt_visible && routing_block_on_page("ui.ptt") &&
+       x >= ptt_x && x <= ptt_x + 150. &&
+       y >= ptt_y && y <= ptt_y + 70.) {
       return 2;
    }
 
-   if (onair_wire_hit(x, y)) {
+   if (routing_block_on_page("ui.onair") && onair_wire_hit(x, y)) {
       return 3;
    }
 
