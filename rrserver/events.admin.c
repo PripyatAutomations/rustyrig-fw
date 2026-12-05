@@ -2607,7 +2607,12 @@ static void admin_routing_config(rrconn_t *client,dict *request,const char *acti
    if(row) {
       char num[32];g_snprintf(num,sizeof(num),"%"G_GINT64_FORMAT,revision);
       dict_add(row,"revision",num);
-      dict_add(row,"data",existing?existing:initial);
+      /* The running graph may have transparently converted old per-rig
+       * physical devices into card-owned PCM routes. Show that exact live
+       * graph, not the pre-migration SQLite snapshot; Save persists it. */
+      char *live_audio=audio?rrserver_audio_routing_snapshot():NULL;
+      dict_add(row,"data",live_audio?live_audio:existing?existing:initial);
+      g_free(live_audio);
       dict_add(row,"writable",editable?"true":"false");
       dict_add(row,"persistent",dynamic_config?"true":"false");
       dict_add(row,"live",audio?"true":"false");
