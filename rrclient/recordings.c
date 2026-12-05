@@ -40,6 +40,7 @@ typedef struct {
    guint64 dropped, frames;
    unsigned rate;
    char source[64], channel;
+   char stop_reason[128];
    gint64 started_us, stopped_us;
 } Recorder;
 /* Snapshot metadata before handing the request to the encoder thread. Never retain GTK-owned strings beyond the initiating callback. */
@@ -284,7 +285,7 @@ static gpointer recorder_worker(gpointer unused) {
    rec.stopping = FALSE;
    g_mutex_unlock(&rec.lock);
    // The event includes paths, status and drop count; the GTK subscriber owns its UI changes.
-   char *info = g_strdup_printf("%s\n%s\n%s\n%" G_GUINT64_FORMAT, ok ? "ok" : "error", rec.ogg ? rec.ogg : "", rec.flac ? rec.flac : "", rec.dropped);
+   char *info = g_strdup_printf("%s\n%s\n%s\n%" G_GUINT64_FORMAT "\n%s", ok ? "ok" : "error", rec.ogg ? rec.ogg : "", rec.flac ? rec.flac : "", rec.dropped,rec.stop_reason);
    event_emit("client.recordings.finished", NULL, info);
    g_free(info);
 
@@ -360,6 +361,7 @@ gboolean rr_recordings_start_source(rr_recording_format format,const rr_recordin
    g_strlcpy(rec.source,source,sizeof(rec.source));
    rec.started_us = g_get_monotonic_time();
    rec.stopped_us = 0;
+   rec.stop_reason[0]=0;
    rec.stopping = FALSE;
    rec.recording = TRUE;
    rec.worker = g_thread_new("rr-record-encoder", recorder_worker, NULL);
@@ -409,9 +411,15 @@ void rr_recordings_push_source(const char *source,unsigned rate,const int16_t *p
 }
 
 void rr_recordings_stop(void) {
+   rr_recordings_stop_reason(NULL);
+}
+void rr_recordings_stop_reason(const char *reason) {
    ensure_init();
    g_mutex_lock(&rec.lock);
-   if(rec.recording && !rec.stopping)rec.stopped_us=g_get_monotonic_time();
+   if(rec.recording && !rec.stopping) {
+      rec.stopped_us=g_get_monotonic_time();
+      if(reason)g_strlcpy(rec.stop_reason,reason,sizeof(rec.stop_reason));
+   }
    rec.stopping = TRUE;
    g_cond_signal(&rec.ready);
    g_mutex_unlock(&rec.lock);
