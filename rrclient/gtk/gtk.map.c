@@ -2039,6 +2039,7 @@ void rr_gtk_map_init(void) {
    v->receiver_sources_mask=rr_sdr_sources_load();
    v->hide_unlocated=TRUE;
    v->zoom=1.;
+   map_user_markers_load();
    rr_map_store_open(&v->store,NULL);
    if(v->store.spots) {
       retention_schedule(NULL);
@@ -2117,6 +2118,21 @@ static void map_lookup_grid_clicked(GtkButton *button,gpointer unused) {
          place.country[0]?place.country:"Uncertain");
       gtk_label_set_text(GTK_LABEL(result),details);
       g_free(details);
+      rr_map_bounds_t center;
+      if(map_user_marker_add(gtk_entry_get_text(GTK_ENTRY(entry)),&center)) {
+         char *summary=g_strdup_printf(
+            "%s\nMarker saved: %s at %.6f°, %.6f° (grid center).",
+            gtk_label_get_text(GTK_LABEL(result)),
+            gtk_entry_get_text(GTK_ENTRY(entry)),center.lat,center.lon);
+         gtk_label_set_text(GTK_LABEL(result),summary);
+         g_free(summary);
+      } else {
+         char *summary=g_strdup_printf(
+            "%s\nUnable to save marker. Check grid format or marker limit.",
+            gtk_label_get_text(GTK_LABEL(result)));
+         gtk_label_set_text(GTK_LABEL(result),summary);
+         g_free(summary);
+      }
    }
    gtk_widget_destroy(dlg);
 }
@@ -2290,6 +2306,11 @@ void rr_gtk_map_show(void) {
          "notify::gtk-application-prefer-dark-theme",
          G_CALLBACK(map_settings_changed),v->canvas,0);
    g_signal_connect(v->canvas,"scroll-event",G_CALLBACK(scroll_event),NULL);
+   gtk_widget_set_has_tooltip(v->canvas,TRUE);
+   g_signal_connect(v->canvas,"query-tooltip",
+      G_CALLBACK(map_user_marker_tooltip),NULL);
+   g_signal_connect(v->canvas,"button-press-event",
+      G_CALLBACK(map_user_marker_context),NULL);
    g_signal_connect(v->canvas,"button-press-event",G_CALLBACK(press),NULL);
    g_signal_connect(v->canvas,"button-press-event",
       G_CALLBACK(map_spot_details),NULL);
@@ -2361,5 +2382,6 @@ void rr_gtk_map_shutdown(void) {
    if(v->page)gtk_widget_destroy(v->page);
    for(unsigned i=0;i<2;i++)if(v->data[i])sqlite3_close(v->data[i]);
    rr_map_store_close(&v->store);
+   g_clear_pointer(&v->user_markers,g_ptr_array_unref);
    memset(v,0,sizeof(*v));
 }
