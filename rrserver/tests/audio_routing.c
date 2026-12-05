@@ -508,6 +508,7 @@ static void live_per_rig_routes(void) {
    assert(rrserver_audio_routing_apply(rrserver_audio_routing_default()));
 }
 int main(void) {
+   const char *first="8debe6b4-1b35-4101-904d-2e4e853d760b";
    selected_device_inventory();
    live_per_rig_routes();
    rrserver_audio_route_t state;
