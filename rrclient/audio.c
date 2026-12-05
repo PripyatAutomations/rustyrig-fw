@@ -30,6 +30,7 @@
 #include <stdbool.h>
 #include <string.h>
 #include <librustyaxe/core.h>
+#include <librustyaxe/audio.host.h>
 #include <librustyaxe/event-bus.h>
 #include <librrprotocol/rrprotocol.h>
 #include <librrprotocol/codecneg.h>
@@ -80,6 +81,28 @@ static char mic_tx_target[64] = "auto";
  * This route is core-domain owned, not accessed by the microphone callback. */
 static char mic_tx_channels = 'S';
 static bool primary_capture_running;
+static rr_audio_host_endpoint_t *primary_native_capture;
+static rr_audio_host_endpoint_t *primary_native_playback;
+static rr_audio_host_endpoint_t *primary_native_hq;
+static GSource *native_pcm_source;
+/* Only generated physical devices use native RustyAxe I/O. Explicit custom
+ * processing pipelines and synthetic test signals remain fwdsp effects. */
+static bool audio_native_device(const char *device,
+                                const char **backend,const char **name) {
+   if(!device || !*device || !strcmp(device,"none") ||
+      !strcmp(device,"src.pink") || !strcmp(device,"src.tone") ||
+      g_strcmp0(cfg_get("audio.pipeline-mode"),"generated"))return false;
+   const bool alsa=g_str_has_prefix(device,"alsa:");
+   *backend=alsa?"alsa":"pulse";
+   *name=alsa?device+5:device;
+   if(!strcmp(*name,"default"))*name=NULL;
+   return true;
+}
+static void audio_native_capture_feed(const int16_t *pcm,size_t frames,void *unused);
+static void audio_native_hq_feed(const int16_t *pcm,size_t frames,void *unused);
+static gboolean audio_native_pcm_tick(gpointer unused);
+static void audio_primary_native_capture_stop(void);
+static void audio_primary_native_playback_stop(void);
 static bool primary_modem_hq_running;
 static unsigned primary_modem_hq_rate_hz;
 static bool voice_capture_active;
@@ -2319,6 +2342,22 @@ static bool audio_client_capture_start(void) {
       return true;
    }
    if (primary_capture_running) { return true; }
+   const char *backend=NULL,*name=NULL;
+   if(audio_native_device(device,&backend,&name)) {
+      if(!rr_audio_host_available(backend)) {
+         Log(LOG_WARN,"audio.capture","Native %s microphone backend not loaded for %s",
+             backend,device);
+         return false;
+      }
+      const rr_audio_host_pcm_format_t format={.sample_rate=16000,.channels=1};
+      primary_native_capture=rr_audio_host_endpoint_new(backend,name,
+          RR_AUDIO_HOST_CAPTURE,&format);
+      primary_capture_running=primary_native_capture!=NULL;
+      Log(primary_capture_running?LOG_INFO:LOG_WARN,"audio.capture",
+          "Native microphone %s (%s): %s; waiting for PCM readiness",
+          device,backend,primary_capture_running?"worker started":"unavailable");
+      return primary_capture_running;
+   }
    char *generated=NULL;
    if (generated_mode && (!g_strcmp0(device,"src.pink") || !g_strcmp0(device,"src.tone"))) {
       generated=g_strdup_printf(
@@ -2354,6 +2393,7 @@ static bool audio_client_capture_start(void) {
 static void audio_primary_capture_reconcile(void) {
    if (!audio_primary_capture_connected()) {
       if (primary_capture_running) {
+         audio_primary_native_capture_stop();
          fwdsp_processor_stop("local.src.dsp0");
          primary_capture_running=false;
       }
@@ -2388,10 +2428,24 @@ static void audio_modem_hq_capture_reconcile(void) {
       rr_local_modem_source_wants("local.src.dsp0.hq");
    if(primary_modem_hq_running &&
       (!need_primary || primary_modem_hq_rate_hz!=rate)) {
-      fwdsp_processor_stop("local.src.dsp0.hq");
+      if(primary_native_hq) {
+         rr_audio_host_endpoint_close(primary_native_hq);
+         primary_native_hq=NULL;
+      } else fwdsp_processor_stop("local.src.dsp0.hq");
       primary_modem_hq_running=false;
    }
    if(need_primary && !primary_modem_hq_running) {
+      const char *backend=NULL,*name=NULL;
+      if(audio_native_device(cfg_get("audio.capture-device"),&backend,&name)) {
+         const rr_audio_host_pcm_format_t fmt={.sample_rate=rate,.channels=1};
+         primary_native_hq=rr_audio_host_endpoint_new(backend,name,
+                  RR_AUDIO_HOST_CAPTURE,&fmt);
+         primary_modem_hq_rate_hz=rate;
+         primary_modem_hq_running=primary_native_hq!=NULL;
+         if(!primary_modem_hq_running)
+            Log(LOG_WARN,"audio.modem","Cannot start native HQ microphone endpoint");
+         return;
+      }
       char *recipe=audio_modem_hq_capture_recipe(cfg_get("audio.capture-device"));
       if(recipe) {
          primary_modem_hq_rate_hz=rate;
