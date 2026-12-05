@@ -214,6 +214,7 @@ static gboolean widget_key_event(GtkWidget *w,GdkEventKey *ev,gpointer user) {
    dict *d=dict_new();
    event_fields(d,entry);
    dict_add(d,"key",(char *)key);
+   dict_add_uint(d,"hardware_keycode",ev->hardware_keycode);
    dict_add_bool(d,"down",ev->type==GDK_KEY_PRESS);
    event_emit_dict("ui.key",NULL,d);
    dict_free(d);
