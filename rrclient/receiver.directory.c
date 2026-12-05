@@ -1168,6 +1168,12 @@ static void merge_records(const char *refreshed_provider) {
       bool keep_local=sqlite3_step(is_manual)==SQLITE_ROW;
       sqlite3_reset(is_manual);
       sqlite3_clear_bindings(is_manual);
+      /* Provider API opt-out takes precedence over manually learned metadata.
+       * Preserve the operator's name and other details, but permanently
+       * carry forward explicit web-only policy even for older manual entries. */
+      if(receiver_directory_entry_web_only(r)) {
+         if(!detail_set(r->url,"ext_api","0",true,now))ok=false;
+      }
       if(keep_local) { continue; }
       const char *values[] = {
          r->name, r->location, r->contact, r->antenna, r->hardware, r->grid
