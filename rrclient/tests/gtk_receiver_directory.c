@@ -296,7 +296,7 @@ int main(int argc, char **argv) {
    gtk_receiver_directory_init();
    event_emit("client.receiver-directory.show", NULL, NULL);
    drain_directory();
-   assert(directory_page && visible_count() == 2 && !receiver_directory_busy());
+   assert(directory_page && visible_count() == 3 && !receiver_directory_busy());
    assert(!strcmp(directory_continent("Argentina"),"South America"));
    assert(!strcmp(directory_continent("Canada"),"North America"));
    /* Different catalog spellings must share one geographic group key. */
@@ -388,17 +388,17 @@ int main(int argc, char **argv) {
    g_free(text);
    assert(receiver_directory_set_state("http://a.invalid:8073/", "unreachable", "Test failure"));
    drain_directory();
-   assert(visible_count() == 1);
+   assert(visible_count() == 2);
    assert(favorite_visible_count() == 1); /* Still in Favorites. */
    assert(receiver_directory_set_state("http://a.invalid:8073/", "restricted", "Operator restriction"));
    drain_directory();
-   assert(visible_count() == 1);
+   assert(visible_count() == 2);
    assert(favorite_visible_count() == 1); /* A local restriction must not hide a favorite. */
    assert(receiver_directory_set_state("http://a.invalid:8073/", "unknown", "Cleared"));
    drain_directory();
-   assert(visible_count() == 2);
-   /* Unchecked hides API-limited, offline, web-only and marked receivers.
-    * Checked shows all rows for inspection without changing connect policy. */
+   assert(visible_count() == 3);
+   /* Unchecked retains API-limited receivers but hides offline, web-only,
+    * unknown-policy and marked entries. Checked shows all for inspection. */
    assert(!gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(show_unavailable)));
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(show_unavailable), TRUE);
    assert(visible_count() == 6);
