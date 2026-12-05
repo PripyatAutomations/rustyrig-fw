@@ -762,6 +762,11 @@ static void inventory_rooms(object_send_t *ctx, const char *base) {
    char *rooms = db_room_list(masterdb), *save = NULL;
 
    for (char *room = rooms ? strtok_r(rooms, " ", &save) : NULL ; room ; room = strtok_r(NULL, " ", &save)) {
+      /* A transient #sdr room without its receiver is a stale tombstone,
+       * not something the Cluster SDR chooser can successfully JOIN. */
+      if (!g_ascii_strncasecmp(room,"#sdr-",5) &&
+          !rrserver_media_sdr_room_active(room) &&
+          !rrserver_bridge_for_sdr_room(room))continue;
       if (base ? !ws_room_same_rig(room, base) : ws_room_rig_namespace(room)) {
          continue;
       }
