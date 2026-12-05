@@ -3,6 +3,18 @@
  * experimental: these names advertise callable client APIs, not support
  * for an installed optional DSP backend, live hardware or TX privileges. */
 static const char *const script_api_capabilities[]={
+   "routing.voltmeter.create",
+   "routing.voltmeter.bind",
+   "routing.voltmeter.get",
+   "routing.voltmeter.remove",
+   "routing.voltmeter.list",
+   "routing.annotation.list",
+   "routing.annotation.get",
+   "routing.annotation.create",
+   "routing.annotation.update",
+   "routing.annotation.move",
+   "routing.annotation.remove",
+   "routing.annotation.editor_active",
    "routing.graph.ready",
    "routing.graph.nodes",
    "routing.graph.links",
