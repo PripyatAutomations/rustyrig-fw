@@ -76,7 +76,7 @@ event script.init {
     ui.hide("channel_memories")
 }
 
-script("/memories", {
+script("/memories", "Manage saved channel memories", {
     ui.show("channel_memories")
 })
 
