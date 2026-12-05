@@ -102,7 +102,9 @@ case "$distro" in
             libstring-crc32-perl libmojolicious-perl)
       fi
       [[ "$rtlsdr_enabled" == true ]] && packages+=(librtlsdr-dev libliquid-dev libfftw3-dev)
-      enabled '.components.rrclient' && packages+=(libflac-dev libogg-dev libvorbis-dev libpulse-dev)
+      # Native audio SDKs belong to optional librustyaxe backend packages,
+      # not to rrclient or rrserver. Install them when building those modules.
+      enabled '.components.rrclient' && packages+=(libflac-dev libogg-dev libvorbis-dev)
       enabled '.backend.hamlib' && packages+=(libhamlib-dev)
       enabled '.features.gtk' && packages+=(libgtk-3-dev libvte-2.91-dev)
       enabled '.features.sqlite' && packages+=(sqlite3 libsqlite3-dev libspatialite-dev)
