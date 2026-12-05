@@ -741,11 +741,11 @@ static void receiver_directory_mutation(const rr_event_message_t *message, void 
       case 'E':
       case 'J': {
          bool ok=request.action=='E'?
-            receiver_directory_favorites_export(request.value,request.favorite!=0):
-            receiver_directory_favorites_import(request.value,request.favorite!=0);
+            receiver_directory_settings_export(request.value,(unsigned char)request.favorite):
+            receiver_directory_settings_import(request.value,(unsigned char)request.favorite);
          event_emit("client.receiver-directory.favorites-transfer",NULL,
-            ok?(request.action=='E'?"Favorites exported to JSON.":"Favorites imported from JSON."):
-               "Favorites transfer failed. Check file permissions, JSON schema and SDR URLs.");
+            ok?(request.action=='E'?"Portable settings exported to JSON.":"Portable settings imported from JSON. Restart if device or theme preferences changed."):
+               "Portable settings transfer failed. Check file permissions, JSON schema and values.");
          break;
       }
       case 'S': {
