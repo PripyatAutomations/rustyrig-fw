@@ -733,8 +733,13 @@ static GPtrArray *parse(const char *data, size_t length) {
    return parse_kiwi(data, length);
 }
 
+bool receiver_directory_entry_web_only(const receiver_directory_entry_t *r) {
+   return r && r->ext_api==0;
+}
+
 bool receiver_directory_entry_listed_available(const receiver_directory_entry_t *r) {
-   if(!r || !r->driver || r->flagged || r->offline || r->deleted ||
+   if(!r || !r->driver || receiver_directory_entry_web_only(r) ||
+      r->flagged || r->offline || r->deleted ||
       (r->local_state && strcmp(r->local_state,"unknown") &&
        strcmp(r->local_state,"good")))return false;
    /* A positive ext_api does not mean unrestricted access: a receiver
@@ -746,7 +751,8 @@ bool receiver_directory_entry_listed_available(const receiver_directory_entry_t 
 }
 
 bool receiver_directory_entry_can_retry(const receiver_directory_entry_t *r) {
-   return r && r->driver && (!strcmp(r->driver,"kiwi") ||
+   return r && !receiver_directory_entry_web_only(r) &&
+      r->driver && (!strcmp(r->driver,"kiwi") ||
           !strcmp(r->driver,"openwebrx") ||
           ((!strcmp(r->driver,"rtl_tcp") || !strcmp(r->driver,"spyserver")) &&
            r->manual)) && r->ext_api>0 && !r->flagged && !r->deleted &&
@@ -1535,6 +1541,15 @@ bool receiver_directory_add_manual(const rr_receiver_manual_add_t *request) {
       g_free(url);
       return false;
    }
+   /* A catalog's web-only declaration is a hard policy. Manual Add may
+    * create new entries but may not rewrite an existing opt-out as ext_api=1. */
+   const receiver_directory_entry_t *existing=receiver_directory_find_url(url);
+   if(receiver_directory_entry_web_only(existing)) {
+      Log(LOG_WARN,"receiver.directory",
+         "Refusing manual SDR add for web-only receiver %s",url);
+      g_free(url);
+      return false;
+   }
    /* Kiwi supports a password for the local bridge. Its user name is an
     * informational label, not HTTP basic authentication. */
    dict *fields=dict_new();
@@ -1574,7 +1589,7 @@ static void manual_add_request(const rr_event_message_t *message,void *unused) {
    const rr_receiver_manual_add_t *req=message->payload;
    if(!receiver_directory_add_manual(req)) {
       event_emit("client.receiver-directory.failed",NULL,
-         "Cannot add SDR. Check its URL, selected backend and profile; Kiwi credentials require the local bridge.");
+         "Cannot add SDR: invalid endpoint/credentials, or this receiver is listed as web-only (API access forbidden).");
       return;
    }
    if(req->connect) {
