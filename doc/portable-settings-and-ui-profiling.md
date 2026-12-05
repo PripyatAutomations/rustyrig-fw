@@ -27,9 +27,9 @@ device IDs may not exist on another machine.
 Open **Config → Profile GTK**, or start the client with
 `RR_GTK_PROFILE=1`. Profiling defaults off and is session-only. The log lives at:
 
-`~/.local/state/rustyrig/gtk-profile-<PID>.log`
+`~/rustyrig-gtk-profile-<PID>.log`
 
-The watchdog runs on a separate thread and emits:
+The watchdog runs on a separate thread and writes the same profiling records to stdout, RustyRig's `Log()` under `gtk.profile`, and the home-directory profile file. It emits:
 
 - Main-loop heartbeat and process CPU percentage
 - GTK stalls longer than 750 ms
