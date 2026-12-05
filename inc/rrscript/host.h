@@ -44,6 +44,11 @@ bool rrscript_host_reload(rrscript_host_t *host, const char *name, char **error)
 void rrscript_host_list(rrscript_host_t *host,
                         void (*visit)(const char *name, bool loaded, void *user),
                         void *user);
+/* Enumerate live command handlers in dispatch order, with registered
+ * description and relative .rrs filename. No uninstalled scripts. */
+void rrscript_host_commands(rrscript_host_t *host,
+    void (*visit)(const char *command,const char *description,
+                  const char *script,void *user),void *user);
 /* Return true if a script binding consumed the command or shortcut. */
 /* Lookup only, with no execution; allows local script commands while offline. */
 bool rrscript_host_has_command(rrscript_host_t *host, const char *line);
