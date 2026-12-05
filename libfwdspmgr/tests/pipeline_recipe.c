@@ -44,6 +44,26 @@ int main(void) {
    out.pcm_rate_hz = 44100;
    out.device = "foo\nbar";
    assert(!rr_pipeline_recipe_compile(&out));
+   rr_pipeline_recipe_t mac = {
+      .endpoint=RR_PIPELINE_CAPTURE_MONO,
+      .backend=RR_PIPELINE_BACKEND_COREAUDIO,
+      .device="default",.device_rate_hz=48000,.pcm_rate_hz=16000
+   };
+   text=rr_pipeline_recipe_compile(&mac);
+   assert(text && strstr(text,"osxaudiosrc  name=processor-mic"));
+   g_free(text);
+   mac.endpoint=RR_PIPELINE_PLAYBACK_STEREO;
+   mac.pcm_rate_hz=48000;
+   mac.device="1234";
+   text=rr_pipeline_recipe_compile(&mac);
+   assert(text && strstr(text,"osxaudiosink device=1234"));
+   g_free(text);
+   mac.device="USB DAC";
+   assert(!rr_pipeline_recipe_compile(&mac));
+   mac.device="1 ! fakesink";
+   assert(!rr_pipeline_recipe_compile(&mac));
+   mac.device="2147483648";
+   assert(!rr_pipeline_recipe_compile(&mac));
    g_print("pipeline recipes: PASS\n");
 
    return 0;
