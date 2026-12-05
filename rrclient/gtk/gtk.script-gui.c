@@ -557,8 +557,12 @@ static void script_voltmeter_display(GtkWidget *widget,const char *label,
    double volts=value?g_ascii_strtod(value,&end):0.;
    if(!value || !*value || end==value || *end || !isfinite(volts))
       g_snprintf(text,sizeof(text),"%s  -- V",label?label:"CV");
+   else if(volts<0.)
+      g_snprintf(text,sizeof(text),"%s  LOW (%.2f V)",label?label:"CV",volts);
+   else if(volts>10.)
+      g_snprintf(text,sizeof(text),"%s  HIGH (%.2f V)",label?label:"CV",volts);
    else
-      g_snprintf(text,sizeof(text),"%s  %+.2f V",label?label:"CV",volts);
+      g_snprintf(text,sizeof(text),"%s  %.2f V",label?label:"CV",volts);
    gtk_label_set_text(GTK_LABEL(widget),text);
 }
 static void script_gui_add(const rr_script_gui_command_t *cmd) {
