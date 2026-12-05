@@ -88,8 +88,14 @@ static void admin_host_audio_row(const rr_audio_host_device_t *device,
    dict_add(row,"name",device->name);
    dict_add(row,"description",device->description);
    dict_add(row,"state",device->state);
-   if(device->card[0])dict_add(row,"card",device->card);
+   if(device->card[0]) {
+      dict_add(row,"card",device->card);
+      dict_add(row,"card_index",device->card);
+   }
    if(!strcmp(device->direction,"card")) {
+      /* Treat the stable Pulse card name as the inventory key; numeric
+       * Pulse card indexes change across hotplug and PipeWire restarts. */
+      dict_add(row,"card_index",device->name);
       dict_add(row,"kind","card");
       bool selected=false;
       char saved_profile[256]={0};
@@ -111,6 +117,7 @@ static void admin_host_audio_profile(const rr_audio_host_profile_t *profile,
    if(!row)return;
    dict_add(row,"kind","profile");
    dict_add(row,"card",profile->card);
+   dict_add(row,"card_index",profile->card);
    dict_add(row,"name",profile->name);
    dict_add(row,"description",profile->description);
    dict_add_bool(row,"active",profile->active);
