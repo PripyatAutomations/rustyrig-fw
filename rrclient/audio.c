@@ -4255,6 +4255,64 @@ static guint32 audio_device_rate_request(bool capture) {
    return 0;
 }
 
+/* Capture continuity is based on the traced PCM ancestry of the selected
+ * recording bus, not on unrelated edits elsewhere in the patchbay. */
+static rr_audio_graph_snapshot_t *recording_last_graph;
+static void recording_graph_keys(const rr_audio_graph_snapshot_t *graph,
+      const char *source,GHashTable *keys) {
+   if(!graph || !source || !keys)return;
+   char target[64];
+   if(!strcmp(source,"auto"))g_strlcpy(target,"hq.mix",sizeof(target));
+   else if(!strcmp(source,"rx.mix"))g_strlcpy(target,source,sizeof(target));
+   else g_snprintf(target,sizeof(target),"mix.%s",source);
+   rr_ag_trace_visit_t visits[RR_AUDIO_GRAPH_MAX_NODES];
+   const size_t n=rr_audio_graph_snapshot_walk(graph,target,true,
+      RR_AUDIO_GRAPH_MAX_NODES,
+      (1u<<RR_AG_NORMAL)|(1u<<RR_AG_BYPASS),
+      visits,G_N_ELEMENTS(visits));
+   if(!n)return;
+   gboolean included[RR_AUDIO_GRAPH_MAX_NODES]={0};
+   for(size_t i=0;i<n;i++) {
+      guint32 index=visits[i].node;
+      if(index>=graph->node_count)continue;
+      included[index]=TRUE;
+      const rr_ag_view_node_t *node=&graph->nodes[index];
+      /* Structural PCM attributes, never dynamic levels, gains or health. */
+      char *key=g_strdup_printf("N:%s:%u:%u:%u:%u",node->id,
+         node->rate_hz,node->downstream_rate_hz,
+         node->channels,node->sample_format);
+      g_hash_table_add(keys,key);
+   }
+   for(guint i=0;i<graph->link_count;i++) {
+      const rr_ag_view_link_t *edge=&graph->links[i];
+      if(edge->src>=graph->node_count || edge->dst>=graph->node_count ||
+         !included[edge->src] || !included[edge->dst] ||
+         (edge->kind!=RR_AG_NORMAL && edge->kind!=RR_AG_BYPASS))continue;
+      char *key=g_strdup_printf("E:%s>%s:%u:%u:%u:%u",
+         graph->nodes[edge->src].id,graph->nodes[edge->dst].id,
+         (unsigned)edge->kind,(unsigned)edge->channels,
+         (unsigned)edge->src_channels,(unsigned)edge->dst_channels);
+      g_hash_table_add(keys,key);
+   }
+}
+static gboolean recording_graph_changed(const rr_audio_graph_snapshot_t *before,
+      const rr_audio_graph_snapshot_t *after,const char *source) {
+   GHashTable *a=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+   GHashTable *b=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+   recording_graph_keys(before,source,a);
+   recording_graph_keys(after,source,b);
+   gboolean changed=g_hash_table_size(a)!=g_hash_table_size(b);
+   if(!changed) {
+      GHashTableIter it;
+      gpointer key;
+      g_hash_table_iter_init(&it,a);
+      while(g_hash_table_iter_next(&it,&key,NULL))
+         if(!g_hash_table_contains(b,key)) {changed=TRUE;break;}
+   }
+   g_hash_table_destroy(a);
+   g_hash_table_destroy(b);
+   return changed;
+}
 static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t count) {
    rr_audio_graph_t *graph = rr_audio_graph_new();
 
@@ -5119,6 +5177,14 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
          }
       }
 
+      rr_recording_status recording={0};
+      rr_recordings_status(&recording);
+      if(recording.recording && recording_last_graph &&
+         recording_graph_changed(recording_last_graph,snapshot,recording.source))
+         rr_recordings_stop_reason("Recorded audio path was replumbed");
+      if(!recording_last_graph)
+         recording_last_graph=g_new(rr_audio_graph_snapshot_t,1);
+      *recording_last_graph=*snapshot;
       rr_event_message_t event = {
          .name = RRCLIENT_AUDIO_GRAPH_RESULT,
          .payload = snapshot, .length = sizeof(*snapshot)
@@ -5274,8 +5340,7 @@ static void audio_snapshot_request(const rr_event_message_t *unused_message, voi
 static void audio_recording_route_changed(const rr_event_message_t *message,void *unused) {
    (void)message;
    (void)unused;
-   if(rr_recordings_active())
-      rr_recordings_stop_reason("Audio routing changed; capture stopped to preserve its source and format");
+   if(rr_recordings_active())audio_snapshot_request(NULL,NULL);
 }
 static void audio_devices_apply_core(const rr_event_message_t *message,void *unused) {
    (void)message;
