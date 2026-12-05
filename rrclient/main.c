@@ -2347,12 +2347,13 @@ static int rrclient_reset_local(const char *option,bool factory) {
 }
 
 void show_arg_help(int argc, char **argv) {
-   printf("%s [-T] [-f config] [-s server] [-S] [--rrr URI] [--ignore-db-config] [--reset-db|--reset-certs|--factory-reset] [-h]\n", argv[0]);
+   printf("%s [-T] [-f config] [-s server] [-S] [--rrr URI] [--ignore-db-config] [--profile-gtk] [--reset-db|--reset-certs|--factory-reset] [-h]\n", argv[0]);
    printf("\t-S\t\tssh mode (implies -T; throttle screen updates)\n");
    printf("\t-T\t\tTUI only mode (no X11)\n");
    printf("\t-f config\tChose an alternative configuration file\n");
    printf("\t-s server\tServer profile to autoconnect to on start\n");
    printf("\t--ignore-db-config\tSkip saved configuration overrides (still load profiles and themes)\n");
+   printf("\t--profile-gtk\tEnable GTK stall/CPU profiling for this session\n");
    printf("\t--reset-db\tReset client SQLite database (interactive confirmation) and exit\n");
    printf("\t--reset-certs / --reset-identity\tDelete local client identity keys and exit\n");
    printf("\t--factory-reset\tDelete local configuration, databases, identities, caches and recordings and exit\n");
@@ -2485,6 +2486,7 @@ int main(int argc, char *argv[]) {
          {"reset-identity", no_argument, 0, 1003},
          {"factory-reset", no_argument, 0, 1004},
          {"rrr", required_argument, 0, 1005},
+         {"profile-gtk", no_argument, 0, 1006},
          {
             "help", no_argument, 0, 'h'
          },
@@ -2508,6 +2510,10 @@ int main(int argc, char *argv[]) {
                return EXIT_FAILURE;
             }
             reset_option=option;
+            break;
+         }
+         case 1006: {
+            g_setenv("RR_GTK_PROFILE","1",TRUE);
             break;
          }
          case 1005: {
