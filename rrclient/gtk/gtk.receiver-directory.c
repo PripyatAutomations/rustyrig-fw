@@ -1917,25 +1917,32 @@ static void directory_mutate(char action, const char *value, const char *state, 
 }
 
 static void favorites_transfer_clicked(GtkButton *button,gpointer unused) {
-   (void)unused;
-   gboolean importing=GPOINTER_TO_INT(g_object_get_data(G_OBJECT(button),
-      "favorites-import"))!=0;
-   GtkWidget *dialog=gtk_dialog_new_with_buttons(importing?
-      "Import SDR Favorites JSON":"Export SDR Favorites JSON",
+   (void)button;(void)unused;
+   enum { FAVORITES_EXPORT=1, FAVORITES_IMPORT=2 };
+   GtkWidget *dialog=gtk_dialog_new_with_buttons("SDR Favorites — Import / Export",
       GTK_WINDOW(main_window),GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
-      "_Cancel",GTK_RESPONSE_CANCEL,"_Continue",GTK_RESPONSE_ACCEPT,NULL);
+      "_Cancel",GTK_RESPONSE_CANCEL,"_Export…",FAVORITES_EXPORT,
+      "_Import…",FAVORITES_IMPORT,NULL);
+   GtkWidget *content=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   gtk_container_set_border_width(GTK_CONTAINER(content),12);
+   GtkWidget *hint=gtk_label_new(
+      "Export favorites to a portable JSON file, or merge favorites from one. "
+      "Existing favorites are preserved when importing.");
+   gtk_label_set_line_wrap(GTK_LABEL(hint),TRUE);
+   gtk_label_set_xalign(GTK_LABEL(hint),0.);
+   gtk_box_pack_start(GTK_BOX(content),hint,FALSE,FALSE,6);
    GtkWidget *groups=gtk_check_button_new_with_label(
       "Include Favorites folders and group assignments");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(groups),TRUE);
-   gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dialog))),
-      groups,FALSE,FALSE,10);
+   gtk_box_pack_start(GTK_BOX(content),groups,FALSE,FALSE,6);
    gtk_widget_show_all(dialog);
-   gboolean confirmed=gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT;
+   gint response=gtk_dialog_run(GTK_DIALOG(dialog));
    gboolean with_groups=gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(groups));
    gtk_widget_destroy(dialog);
-   if(!confirmed)return;
+   if(response!=FAVORITES_EXPORT && response!=FAVORITES_IMPORT)return;
+   gboolean importing=response==FAVORITES_IMPORT;
    GtkWidget *chooser=gtk_file_chooser_dialog_new(importing?
-      "Import Favorites":"Export Favorites",GTK_WINDOW(main_window),
+      "Import Favorites JSON":"Export Favorites JSON",GTK_WINDOW(main_window),
       importing?GTK_FILE_CHOOSER_ACTION_OPEN:GTK_FILE_CHOOSER_ACTION_SAVE,
       "_Cancel",GTK_RESPONSE_CANCEL,importing?"_Import":"_Export",
       GTK_RESPONSE_ACCEPT,NULL);
@@ -3500,13 +3507,12 @@ static gboolean directory_finish_show(gpointer unused) {
    gtk_box_pack_start(GTK_BOX(buttons),new_favorite_group,FALSE,FALSE,0);
    g_signal_connect(new_favorite_group,"clicked",
       G_CALLBACK(directory_favorite_group_create),NULL);
-   GtkWidget *fav_export=gtk_button_new_with_label("Export Favorites…");
-   GtkWidget *fav_import=gtk_button_new_with_label("Import Favorites…");
-   g_object_set_data(G_OBJECT(fav_import),"favorites-import",GINT_TO_POINTER(1));
-   gtk_box_pack_start(GTK_BOX(buttons),fav_export,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(buttons),fav_import,FALSE,FALSE,0);
-   g_signal_connect(fav_export,"clicked",G_CALLBACK(favorites_transfer_clicked),NULL);
-   g_signal_connect(fav_import,"clicked",G_CALLBACK(favorites_transfer_clicked),NULL);
+   GtkWidget *favorites_io=gtk_button_new_with_label("Favorites Import/Export…");
+   gtk_widget_set_tooltip_text(favorites_io,
+      "Import or export SDR favorites as JSON, optionally including folders");
+   gtk_box_pack_start(GTK_BOX(buttons),favorites_io,FALSE,FALSE,0);
+   g_signal_connect(favorites_io,"clicked",
+      G_CALLBACK(favorites_transfer_clicked),NULL);
    g_signal_connect(connect_button, "clicked", G_CALLBACK(connect_clicked), NULL);
    g_signal_connect(favorite_button, "clicked", G_CALLBACK(favorite_clicked), NULL);
    GtkWidget *import = gtk_button_new_with_label("Import JSON…");
