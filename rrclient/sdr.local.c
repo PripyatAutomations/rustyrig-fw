@@ -280,7 +280,8 @@ static gboolean local_poll(gpointer unused) {
     * USB capture. Release it before the server allocates its first slice. */
    gint64 now=g_get_monotonic_time();
    if(now>=local.server_check_at_us) {
-      local.server_check_at_us=now+500000;
+      /* Process inventory is a fallback safety check, not a realtime poll. */
+      local.server_check_at_us=now+15000000;
       if(rrclient_sdr_local_server_running()) {
          Log(LOG_INFO,"sdr.local",
          "Local rrserver process detected: releasing client USB ownership; request a Cluster SDR slice");
