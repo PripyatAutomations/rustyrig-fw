@@ -324,7 +324,7 @@ static gboolean gui_global_hotkey_cb(GtkWidget *widget, GdkEventKey *event, gpoi
 
    if (event->type == GDK_KEY_PRESS && event->keyval == GDK_KEY_F1 && !modifiers) {
       gtk_escape_prefix = FALSE;
-      gtk_help_toggle();
+      gtk_help_show_general();
 
       return TRUE;
    }
