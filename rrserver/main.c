@@ -57,6 +57,7 @@ void rrserver_script_shutdown(void);
 #include <rrserver/serial.h>
 #include <rrserver/gps.h>
 #include <librustyaxe/cfg.modules.h>
+#include <librustyaxe/audio.host.h>
 #include <rrserver/gpio.h>
 #include <rrserver/cfg.radio.h>
 #include <rrserver/si5351.h>
@@ -1038,8 +1039,14 @@ int main(int argc, char **argv) {
           "Local SDR supervisor unavailable; USB receiver configuration disabled");
    }
    /* Optional shared audio modules: absent is fine, noload means disabled. */
-   rr_autoload_optional_module("librustyaxe-pulse");
-   rr_autoload_optional_module("librustyaxe-alsa");
+   bool pulse_loaded=rr_autoload_optional_module("librustyaxe-pulse");
+   bool alsa_loaded=rr_autoload_optional_module("librustyaxe-alsa");
+   Log(pulse_loaded||alsa_loaded?LOG_INFO:LOG_WARN,"audio.device",
+       "Host audio discovery: pulse=%s alsa=%s; path.audio-modules=%s. "
+       "Install librustyaxe-pulseaudio / librustyaxe-alsa when missing",
+       rr_audio_host_available("pulse")?"loaded":"unavailable",
+       rr_audio_host_available("alsa")?"loaded":"unavailable",
+       cfg_get("path.audio-modules")?cfg_get("path.audio-modules"):"(default)");
    rrserver_hardware_watch_init();
 
    // Network connectivity
