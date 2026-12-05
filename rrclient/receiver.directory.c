@@ -14,6 +14,7 @@
 #include <librustyaxe/json.h>
 #include <librrprotocol/rrprotocol.h>
 #include <rrclient/receiver.directory.h>
+#include <rrclient/receiver.favorite-groups.h>
 #include <rrclient/receiver.sources.h>
 #include <rrclient/directory.sources.edit.h>
 #include <rrclient/receiver.catalog.h>
@@ -2487,6 +2488,91 @@ bool receiver_directory_import_snapshot(const char *data, size_t length, const c
    return true;
 }
 
+/* Portable, selective settings bundle. Never copies SQLite pages, credentials
+ * or provider snapshot state; favorites can be restored into a clean cache. */
+bool receiver_directory_favorites_export(const char *path,bool include_groups) {
+   ensure();
+   if(!path || !*path || !receivers)return false;
+   GString *json=g_string_new("{\n  \"schema\":\"rustyrig-settings-1\",\n  \"favorites\":{\n");
+   unsigned count=0;
+   for(guint i=0;i<receivers->len;i++) {
+      const receiver_directory_entry_t *r=g_ptr_array_index(receivers,i);
+      if(!r->favorite || !r->url || !*r->url)continue;
+      char *url=json_escape(r->url);
+      char *name=json_escape(r->name?r->name:"");
+      char *driver=json_escape(r->driver?r->driver:"kiwi");
+      char *group=include_groups?rr_receiver_favorite_group_of(r->url):NULL;
+      char *escaped_group=json_escape(group?group:"");
+      g_string_append_printf(json,"%s    \"%u\":{\"url\":\"%s\",\"name\":\"%s\",\"driver\":\"%s\",\"group\":\"%s\"}",
+         count?",\n":"",count,url?url:"",name?name:"",driver?driver:"kiwi",escaped_group?escaped_group:"");
+      free(url);free(name);free(driver);free(escaped_group);g_free(group);
+      count++;
+   }
+   g_string_append_printf(json,"\n  },\n  \"favorite_count\":\"%u\"\n}\n",count);
+   gboolean ok=g_file_set_contents(path,json->str,json->len,NULL);
+   if(ok)g_chmod(path,0600);
+   g_string_free(json,TRUE);
+   return ok;
+}
+bool receiver_directory_favorites_import(const char *path,bool include_groups) {
+   ensure();
+   if(!path || !*path)return false;
+   gchar *data=NULL;gsize length=0;
+   if(!g_file_get_contents(path,&data,&length,NULL))return false;
+   if(length>4*1024*1024 || !g_utf8_validate(data,length,NULL)) {
+      g_free(data);return false;
+   }
+   dict *doc=json2dict(data);
+   g_free(data);
+   if(!doc || g_strcmp0(dict_get(doc,"schema",""),"rustyrig-settings-1")) {
+      if(doc)dict_free(doc);
+      return false;
+   }
+   const char *count_text=dict_get(doc,"favorite_count","");
+   char *end=NULL;
+   guint64 count=g_ascii_strtoull(count_text,&end,10);
+   if(end==count_text || *end || count>10000) {dict_free(doc);return false;}
+   /* Validate every entry before modifying the local preferences. */
+   for(guint64 i=0;i<count;i++) {
+      char key[80];g_snprintf(key,sizeof(key),"favorites.%" G_GUINT64_FORMAT ".url",i);
+      const char *url=dict_get(doc,key,"");
+      if(!*url || strlen(url)>511 || !canonical_url(url)) {
+         dict_free(doc);return false;
+      }
+   }
+   bool ok=true;
+   for(guint64 i=0;i<count;i++) {
+      char key[80];g_snprintf(key,sizeof(key),"favorites.%" G_GUINT64_FORMAT ".url",i);
+      const char *url=dict_get(doc,key,"");
+      g_snprintf(key,sizeof(key),"favorites.%" G_GUINT64_FORMAT ".driver",i);
+      const char *driver=dict_get(doc,key,"kiwi");
+      g_snprintf(key,sizeof(key),"favorites.%" G_GUINT64_FORMAT ".name",i);
+      const char *name=dict_get(doc,key,"");
+      g_snprintf(key,sizeof(key),"favorites.%" G_GUINT64_FORMAT ".group",i);
+      const char *group=dict_get(doc,key,"");
+      if(!receiver_directory_find_url(url)) {
+         dict *fields=dict_new();
+         dict_add(fields,"driver",driver);
+         dict_add(fields,"manual","1");
+         dict_add(fields,"name",*name?name:url);
+         ok=receiver_directory_learn(url,fields) && ok;
+         dict_free(fields);
+      }
+      ok=receiver_directory_set_favorite(url,true) && ok;
+      if(include_groups && *group) {
+         GPtrArray *groups=rr_receiver_favorite_groups();
+         gboolean exists=FALSE;
+         for(guint g=0;g<groups->len;g++)
+            if(!g_strcmp0(g_ptr_array_index(groups,g),group))exists=TRUE;
+         g_ptr_array_unref(groups);
+         if(exists || rr_receiver_favorite_group_create(group))
+            ok=rr_receiver_favorite_group_assign(url,group) && ok;
+         else ok=false;
+      }
+   }
+   dict_free(doc);
+   return ok;
+}
 bool receiver_directory_import(const char *path) {
    ensure();
 
