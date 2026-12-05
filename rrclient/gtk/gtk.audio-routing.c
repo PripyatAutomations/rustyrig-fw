@@ -51,6 +51,9 @@ static GtkWidget *volume_popover, *volume_grid;
 /* Embedded tool page: deliberately omitted from the visible main tab strip. */
 static GtkWidget *graph_page;
 static GtkWidget *graph_canvas;
+/* Highlight roots are stable IDs, independent of selection and snapshots. */
+static GHashTable *routing_wire_highlights;
+
 static gboolean routing_rackbay_view;
 static GtkWidget *routing_rackbay_toolbar_toggle,*routing_rackbay_settings_toggle;
 typedef struct {
@@ -4218,6 +4221,26 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
       rr_gtk_graph_draw_foreground(cr,nodes,g->node_count,edges,edge_count);
    else rr_gtk_graph_draw(cr,nodes,g->node_count,edges,edge_count);
    rr_gtk_graph_set_rackbay_style(FALSE);
+   if(routing_wire_highlights && g_hash_table_size(routing_wire_highlights)) {
+      /* Exactly the next hop from each highlighted endpoint; never chase
+       * a whole signal path or recolor unrelated connections. */
+      rr_gtk_graph_edge_t marked[RR_AUDIO_GRAPH_MAX_LINKS*2];
+      guint n_marked=0;
+      for(guint i=0;i<edge_count;i++) {
+         const rr_gtk_graph_edge_t *wire=&edges[i];
+         if(wire->from>=g->node_count || wire->to>=g->node_count)continue;
+         const char *src=g->nodes[wire->from].id;
+         const char *dst=g->nodes[wire->to].id;
+         if(g_hash_table_contains(routing_wire_highlights,src) ||
+            g_hash_table_contains(routing_wire_highlights,dst))
+            marked[n_marked++]=*wire;
+      }
+      if(n_marked) {
+         rr_gtk_graph_set_rackbay_style(routing_rackbay_view);
+         rr_gtk_graph_draw_highlight(cr,nodes,g->node_count,marked,n_marked);
+         rr_gtk_graph_set_rackbay_style(FALSE);
+      }
+   }
 
    if(!routing_rackbay_view) {
    /* Five-state speech-likelihood readout. This is a *heuristic* score,
