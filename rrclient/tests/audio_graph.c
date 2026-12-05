@@ -454,6 +454,31 @@ int main(void) {
    g_free(mult_view);
    rr_audio_graph_free(mult);
    puts("PASS: explicit multi-destination wiring preserves source and pin masks");
+   /* A meter is a passive number-only sink. Numeric fan-out is allowed
+    * without modifying an oscillator or enabling any PCM/PTT path. */
+   rr_audio_graph_t *voltage=rr_audio_graph_new();
+   assert(voltage);
+   assert(rr_audio_graph_add_node(voltage,"control.test.cv",RR_AG_SOURCE));
+   assert(rr_audio_graph_add_node(voltage,"meter.voltage.1",RR_AG_SINK));
+   assert(rr_audio_graph_add_node(voltage,"meter.voltage.2",RR_AG_SINK));
+   assert(rr_audio_graph_add_node(voltage,"pcm.source",RR_AG_SOURCE));
+   assert(rr_audio_graph_add_numeric_link(voltage,"control.test.cv",
+      "meter.voltage.1",0));
+   assert(rr_audio_graph_add_numeric_link(voltage,"control.test.cv",
+      "meter.voltage.2",0));
+   assert(!rr_audio_graph_add_numeric_link(voltage,"control.test.cv",
+      "meter.voltage.1",0));
+   assert(!rr_audio_graph_add_numeric_link(voltage,"control.test.cv",
+      "meter.voltage.1",1));
+   assert(!rr_audio_graph_add_numeric_link(voltage,"pcm.source",
+      "meter.voltage.1",0));
+   rr_audio_graph_snapshot_t *voltage_view=g_new0(rr_audio_graph_snapshot_t,1);
+   assert(voltage_view && rr_audio_graph_snapshot(voltage,voltage_view));
+   assert(voltage_view->link_count==2);
+   assert(voltage_view->links[0].kind==RR_AG_NUMBER);
+   assert(voltage_view->links[0].control_pin==0);
+   g_free(voltage_view);
+   rr_audio_graph_free(voltage);
    puts("audio graph bypass and direct modem TX routing passed");
 
    return 0;
