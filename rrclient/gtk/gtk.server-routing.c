@@ -2511,158 +2511,237 @@ static void audio_device_dialog(guint rig_index,guint slot) {
    }
    gtk_widget_destroy(dialog);
 }
-static void audio_add_physical_sink(GtkButton *button,gpointer user) {
-   (void)button;(void)user;
-   if(!audio_loaded || !audio_editable || !audio_document ||
-      audio_document->sink_count>=RR_AUDIO_ROUTE_MAX_SINKS) { return; }
-   GtkWidget *dialog=gtk_dialog_new_with_buttons(
-      "Add physical sound card",NULL,GTK_DIALOG_MODAL,
-      "_Cancel",GTK_RESPONSE_CANCEL,"_Add",GTK_RESPONSE_ACCEPT,NULL);
-   GtkWidget *box=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
-   GtkWidget *intro=gtk_label_new(
-      "Add one independent speaker block for any ALSA or Pulse/PipeWire "
-      "device. Repeat for additional checked cards. Physical playback "
-      "starts only when a mixer cable is connected and routing is applied.");
-   gtk_label_set_line_wrap(GTK_LABEL(intro),TRUE);
-   gtk_box_pack_start(GTK_BOX(box),intro,FALSE,FALSE,6);
-   GtkWidget *device=gtk_combo_box_text_new();
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(device),
-      "default","PulseAudio / PipeWire default output");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(device),
-      "alsa:default","ALSA default output");
-   for(guint i=0;audio_playback_devices &&
-       i<audio_playback_devices->len;i++) {
-      const server_pulse_device_t *known=
-         g_ptr_array_index(audio_playback_devices,i);
-      const bool alsa=!strcmp(known->backend,"alsa");
-      gchar *id=alsa?g_strdup_printf("alsa:%s",known->name):
-                       g_strdup(known->name);
-      gchar *label=g_strdup_printf("[%s] %s — %s",
-         alsa?"ALSA":"Pulse/PipeWire",known->description[0]?
-         known->description:known->name,known->name);
-      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(device),id,label);
-      g_free(id);
+/* A single device block can expose inputs, outputs, or both. Device
+ * discovery is RustyAxe-owned; this dialog only edits an inert graph draft.
+ * Backing sink/capture arrays retain established PCM cable IDs. */
+static const server_pulse_device_t *audio_card_endpoint(const char *id,
+                                                        gboolean capture) {
+   GPtrArray *list=capture?audio_capture_devices:audio_playback_devices;
+   for(guint i=0;list && i<list->len;i++) {
+      const server_pulse_device_t *device=g_ptr_array_index(list,i);
+      gchar *full=!strcmp(device->backend,"alsa")?
+         g_strdup_printf("alsa:%s",device->name):g_strdup(device->name);
+      const gboolean match=!g_strcmp0(full,id);
+      g_free(full);
+      if(match)return device;
+   }
+   return NULL;
+}
+static void audio_card_device_options(GtkComboBoxText *combo,
+                                       gboolean capture,const char *active) {
+   gtk_combo_box_text_append(combo,"none",capture?
+      "No microphone on this block":"No speaker on this block");
+   gtk_combo_box_text_append(combo,"default",capture?
+      "Pulse/PipeWire default input":"Pulse/PipeWire default output");
+   gtk_combo_box_text_append(combo,"alsa:default",capture?
+      "ALSA default input":"ALSA default output");
+   GPtrArray *list=capture?audio_capture_devices:audio_playback_devices;
+   gboolean selected=FALSE;
+   for(guint i=0;list && i<list->len;i++) {
+      const server_pulse_device_t *dev=g_ptr_array_index(list,i);
+      const gboolean alsa=!strcmp(dev->backend,"alsa");
+      gchar *id=alsa?g_strdup_printf("alsa:%s",dev->name):
+                       g_strdup(dev->name);
+      gchar *label=g_strdup_printf("[%s] %s",alsa?"ALSA":"Pulse/PipeWire",
+                                    *dev->description?dev->description:dev->name);
+      gtk_combo_box_text_append(combo,id,label);
+      if(active && !strcmp(active,id))selected=TRUE;
+      g_free(id);g_free(label);
+   }
+   if(active && *active && strcmp(active,"none") &&
+      strcmp(active,"default") && strcmp(active,"alsa:default") && !selected) {
+      gchar *label=g_strdup_printf("%s (not currently detected)",active);
+      gtk_combo_box_text_append(combo,active,label);
       g_free(label);
    }
-   gtk_combo_box_set_active(GTK_COMBO_BOX(device),0);
-   if(!audio_devices_ready && audio_status)
-      gtk_label_set_text(GTK_LABEL(audio_status),
-         "Refresh server audio devices for ALSA and Pulse/PipeWire output choices.");
-   gtk_box_pack_start(GTK_BOX(box),device,FALSE,FALSE,6);
-   GtkWidget *rate=gtk_combo_box_text_new();
+   gtk_combo_box_set_active_id(GTK_COMBO_BOX(combo),
+      active && *active?active:"none");
+}
+static void audio_card_drop_sink(guint index) {
+   if(!audio_document || index>=audio_document->sink_count)return;
+   for(guint i=0;i<audio_document->sink_edge_count;) {
+      rr_audio_route_sink_edge_t *e=&audio_document->sink_edges[i];
+      if(e->sink_index==index) {
+         memmove(e,e+1,(--audio_document->sink_edge_count-i)*sizeof(*e));
+         continue;
+      }
+      if(e->sink_index>index)e->sink_index--;
+      i++;
+   }
+   memmove(&audio_document->sinks[index],&audio_document->sinks[index+1],
+         (audio_document->sink_count-index-1)*sizeof(audio_document->sinks[0]));
+   audio_document->sink_count--;
+   for(guint i=0;i<audio_document->capture_count;i++) {
+      guint *ref=&audio_document->captures[i].sink_ref;
+      if(*ref==index+1)*ref=0;
+      else if(*ref>index+1)(*ref)--;
+   }
+}
+static void audio_card_configure(gint edit_index) {
+   if(!audio_loaded || !audio_editable || !audio_document)return;
+   const gboolean editing=edit_index>=0 &&
+      (guint)edit_index<audio_document->capture_count;
+   if(!editing && audio_document->capture_count>=RR_AUDIO_ROUTE_MAX_CAPTURES)
+      return;
+   const rr_audio_route_capture_node_t *before=editing?
+      &audio_document->captures[edit_index]:NULL;
+   const rr_audio_route_sink_node_t *old_sink=before && before->sink_ref?
+      &audio_document->sinks[before->sink_ref-1]:NULL;
+   GtkWidget *dialog=gtk_dialog_new_with_buttons(
+      editing?"Configure sound card":"Add sound card",NULL,GTK_DIALOG_MODAL,
+      "_Cancel",GTK_RESPONSE_CANCEL,
+      editing?"_Apply":"_Add",GTK_RESPONSE_ACCEPT,NULL);
+   GtkWidget *body=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   GtkWidget *note=gtk_label_new(
+      "Choose microphone and speaker endpoints on the same physical card. "
+      "Either may be disabled. Each direction gets its own pins; PCM hardware "
+      "only opens when a cable is connected. No automatic PTT.");
+   gtk_label_set_line_wrap(GTK_LABEL(note),TRUE);
+   gtk_box_pack_start(GTK_BOX(body),note,FALSE,FALSE,6);
+   GtkWidget *source=gtk_combo_box_text_new();
+   GtkWidget *speaker=gtk_combo_box_text_new();
+   gtk_box_pack_start(GTK_BOX(body),gtk_label_new("Microphone input"),FALSE,FALSE,2);
+   audio_card_device_options(GTK_COMBO_BOX_TEXT(source),TRUE,
+      before && before->channels?before->name:"none");
+   gtk_box_pack_start(GTK_BOX(body),source,FALSE,FALSE,3);
+   gtk_box_pack_start(GTK_BOX(body),gtk_label_new("Speaker output"),FALSE,FALSE,2);
+   audio_card_device_options(GTK_COMBO_BOX_TEXT(speaker),FALSE,
+      old_sink?old_sink->name:"none");
+   gtk_box_pack_start(GTK_BOX(body),speaker,FALSE,FALSE,3);
+   GtkWidget *rate=gtk_combo_box_text_new(),*out_rate=gtk_combo_box_text_new();
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rate),"44100","44100 Hz");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rate),"48000","48000 Hz");
-   gtk_combo_box_set_active_id(GTK_COMBO_BOX(rate),"48000");
-   gtk_box_pack_start(GTK_BOX(box),rate,FALSE,FALSE,6);
-   GtkWidget *layout=gtk_combo_box_text_new();
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(layout),"2","Stereo (2)");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(layout),"4","Quad (4)");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(layout),"6","5.1 (6)");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(layout),"8","7.1 (8)");
-   gtk_combo_box_set_active_id(GTK_COMBO_BOX(layout),"2");
-   gtk_box_pack_start(GTK_BOX(box),layout,FALSE,FALSE,6);
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(out_rate),"44100","44100 Hz");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(out_rate),"48000","48000 Hz");
+   gchar hz[16],speaker_hz[16];
+   g_snprintf(hz,sizeof(hz),"%u",before && before->channels?
+                 before->sample_rate_hz:48000);
+   g_snprintf(speaker_hz,sizeof(speaker_hz),"%u",
+                 old_sink?old_sink->sample_rate_hz:48000);
+   gtk_combo_box_set_active_id(GTK_COMBO_BOX(rate),hz);
+   gtk_combo_box_set_active_id(GTK_COMBO_BOX(out_rate),speaker_hz);
+   gtk_box_pack_start(GTK_BOX(body),gtk_label_new("Microphone sample rate"),FALSE,FALSE,2);
+   gtk_box_pack_start(GTK_BOX(body),rate,FALSE,FALSE,3);
+   GtkWidget *channels=gtk_combo_box_text_new(),*layout=gtk_combo_box_text_new();
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(channels),"1","Mono");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(channels),"2","Stereo");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(layout),"2","Stereo");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(layout),"4","Quad");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(layout),"6","5.1");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(layout),"8","7.1");
+   char mic_width[8],out_width[8];
+   g_snprintf(mic_width,sizeof(mic_width),"%u",
+      before && before->channels?before->channels:2);
+   g_snprintf(out_width,sizeof(out_width),"%u",old_sink?old_sink->channels:2);
+   gtk_combo_box_set_active_id(GTK_COMBO_BOX(channels),mic_width);
+   gtk_combo_box_set_active_id(GTK_COMBO_BOX(layout),out_width);
+   gtk_box_pack_start(GTK_BOX(body),gtk_label_new("Microphone channels"),FALSE,FALSE,2);
+   gtk_box_pack_start(GTK_BOX(body),channels,FALSE,FALSE,3);
+   gtk_box_pack_start(GTK_BOX(body),gtk_label_new("Speaker sample rate"),FALSE,FALSE,2);
+   gtk_box_pack_start(GTK_BOX(body),out_rate,FALSE,FALSE,3);
+   gtk_box_pack_start(GTK_BOX(body),gtk_label_new("Speaker channels"),FALSE,FALSE,2);
+   gtk_box_pack_start(GTK_BOX(body),layout,FALSE,FALSE,3);
    gtk_widget_show_all(dialog);
    if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
-      const char *name=gtk_combo_box_get_active_id(GTK_COMBO_BOX(device));
-      const char *hz=gtk_combo_box_get_active_id(GTK_COMBO_BOX(rate));
-      const char *count=gtk_combo_box_get_active_id(GTK_COMBO_BOX(layout));
-      gboolean duplicate=FALSE;
-      for(unsigned i=0;name && i<audio_document->sink_count;i++) {
-         if(!strcmp(audio_document->sinks[i].name,name)) {
-            duplicate=TRUE;
-         }
+      const char *mic=gtk_combo_box_get_active_id(GTK_COMBO_BOX(source));
+      const char *out=gtk_combo_box_get_active_id(GTK_COMBO_BOX(speaker));
+      const gboolean mic_on=mic && strcmp(mic,"none");
+      const gboolean out_on=out && strcmp(out,"none");
+      const server_pulse_device_t *md=mic_on?audio_card_endpoint(mic,TRUE):NULL;
+      const server_pulse_device_t *sd=out_on?audio_card_endpoint(out,FALSE):NULL;
+      gboolean same_backend=TRUE;
+      if(mic_on && out_on) {
+         const gboolean ma=g_str_has_prefix(mic,"alsa:");
+         const gboolean sa=g_str_has_prefix(out,"alsa:");
+         same_backend=ma==sa &&
+            (!md || !sd || !md->card_index[0] || !sd->card_index[0] ||
+             !strcmp(md->card_index,sd->card_index));
       }
-      if(name && hz && count && !duplicate) {
-         const guint index=audio_document->sink_count++;
-         rr_audio_route_sink_node_t *sink=&audio_document->sinks[index];
-         memset(sink,0,sizeof(*sink));
-         g_strlcpy(sink->name,name,sizeof(sink->name));
-         sink->sample_rate_hz=(unsigned)g_ascii_strtoull(hz,NULL,10);
-         sink->channels=(unsigned)g_ascii_strtoull(count,NULL,10);
-         sink->x=1260.;
-         sink->y=40.+index*160.;
-         audio_dirty=TRUE;
-         audio_size_canvas();
-         if(audio_status) {
-            gtk_label_set_text(GTK_LABEL(audio_status),
-               "Sound-card block staged; connect HQ source pins, then Apply Routing.");
+      gboolean duplicate=FALSE;
+      for(guint i=0;i<audio_document->capture_count;i++) {
+         if(editing && i==(guint)edit_index)continue;
+         const rr_audio_route_capture_node_t *card=&audio_document->captures[i];
+         const rr_audio_route_sink_node_t *sink=card->sink_ref?
+            &audio_document->sinks[card->sink_ref-1]:NULL;
+         if((mic_on && card->name[0] && !strcmp(card->name,mic)) ||
+            (out_on && sink && !strcmp(sink->name,out)))duplicate=TRUE;
+      }
+      if(!mic_on && !out_on) {
+         if(audio_status)gtk_label_set_text(GTK_LABEL(audio_status),
+            "Select at least one input or output; use Remove to delete the card.");
+      } else if(!same_backend || duplicate) {
+         if(audio_status)gtk_label_set_text(GTK_LABEL(audio_status),
+            duplicate?"This sound card endpoint already has a block.":
+            "Capture and playback must belong to the same physical card/backend.");
+      } else if(out_on && !old_sink &&
+                audio_document->sink_count>=RR_AUDIO_ROUTE_MAX_SINKS) {
+         if(audio_status)gtk_label_set_text(GTK_LABEL(audio_status),
+            "Maximum speaker endpoints reached.");
+      } else {
+         const guint index=editing?(guint)edit_index:audio_document->capture_count++;
+         rr_audio_route_capture_node_t *card=&audio_document->captures[index];
+         if(!editing) {
+            memset(card,0,sizeof(*card));
+            card->x=110.+index*170.;card->y=700.+index*100.;
          }
-      } else if(audio_status) {
-         gtk_label_set_text(GTK_LABEL(audio_status),
-            duplicate?"That physical card is already in the graph.":
-                      "Select a valid sound card and layout.");
+         if(!mic_on || (editing && card->channels>
+                (unsigned)g_ascii_strtoull(
+                   gtk_combo_box_get_active_id(GTK_COMBO_BOX(channels)),NULL,10))) {
+            for(guint i=0;i<audio_document->capture_edge_count;) {
+               rr_audio_route_capture_edge_t *edge=&audio_document->capture_edges[i];
+               if(edge->capture_index==index &&
+                  (!mic_on || edge->source_channel>=
+                    (unsigned)g_ascii_strtoull(
+                     gtk_combo_box_get_active_id(GTK_COMBO_BOX(channels)),NULL,10))) {
+                  memmove(edge,edge+1,
+                    (--audio_document->capture_edge_count-i)*sizeof(*edge));
+                  continue;
+               }
+               i++;
+            }
+         }
+         g_strlcpy(card->name,mic_on?mic:"",sizeof(card->name));
+         card->sample_rate_hz=mic_on?(unsigned)g_ascii_strtoull(
+                  gtk_combo_box_get_active_id(GTK_COMBO_BOX(rate)),NULL,10):0;
+         card->channels=mic_on?(unsigned)g_ascii_strtoull(
+                  gtk_combo_box_get_active_id(GTK_COMBO_BOX(channels)),NULL,10):0;
+         if(out_on) {
+            guint sink_index=card->sink_ref?card->sink_ref-1:
+                            audio_document->sink_count++;
+            rr_audio_route_sink_node_t *sink=&audio_document->sinks[sink_index];
+            if(!card->sink_ref)memset(sink,0,sizeof(*sink));
+            const unsigned width=(unsigned)g_ascii_strtoull(
+               gtk_combo_box_get_active_id(GTK_COMBO_BOX(layout)),NULL,10);
+            for(guint i=0;i<audio_document->sink_edge_count;) {
+               rr_audio_route_sink_edge_t *edge=&audio_document->sink_edges[i];
+               if(edge->sink_index==sink_index && edge->sink_channel>=width) {
+                  memmove(edge,edge+1,
+                    (--audio_document->sink_edge_count-i)*sizeof(*edge));
+                  continue;
+               }
+               i++;
+            }
+            g_strlcpy(sink->name,out,sizeof(sink->name));
+            sink->sample_rate_hz=(unsigned)g_ascii_strtoull(
+               gtk_combo_box_get_active_id(GTK_COMBO_BOX(out_rate)),NULL,10);
+            sink->channels=width;
+            sink->x=card->x;sink->y=card->y;
+            card->sink_ref=sink_index+1;
+         } else if(card->sink_ref) {
+            audio_card_drop_sink(card->sink_ref-1);
+         }
+         audio_dirty=TRUE;audio_size_canvas();
+         if(audio_status)gtk_label_set_text(GTK_LABEL(audio_status),
+            "Sound card staged. Connect microphone outputs/speaker inputs and Apply Routing.");
       }
    }
    gtk_widget_destroy(dialog);
 }
-static void audio_add_physical_capture(GtkButton *button,gpointer unused) {
-   (void)button;(void)unused;
-   if(!audio_loaded || !audio_editable || !audio_document ||
-      audio_document->capture_count>=RR_AUDIO_ROUTE_MAX_CAPTURES)return;
-   GtkWidget *dialog=gtk_dialog_new_with_buttons(
-      "Add physical capture source",NULL,GTK_DIALOG_MODAL,
-      "_Cancel",GTK_RESPONSE_CANCEL,"_Add",GTK_RESPONSE_ACCEPT,NULL);
-   GtkWidget *body=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
-   GtkWidget *note=gtk_label_new(
-      "Choose an ALSA or PulseAudio/PipeWire input. The source stays closed "
-      "until wired to an HQ RX mixer. Capture never keys PTT.");
-   gtk_label_set_line_wrap(GTK_LABEL(note),TRUE);
-   gtk_box_pack_start(GTK_BOX(body),note,FALSE,FALSE,6);
-   GtkWidget *device=gtk_combo_box_text_new();
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(device),
-      "default","PulseAudio / PipeWire default microphone");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(device),
-      "alsa:default","ALSA default microphone");
-   for(guint i=0;audio_capture_devices && i<audio_capture_devices->len;i++) {
-      const server_pulse_device_t *known=
-         g_ptr_array_index(audio_capture_devices,i);
-      const gboolean alsa=!strcmp(known->backend,"alsa");
-      gchar *id=alsa?g_strdup_printf("alsa:%s",known->name):
-                       g_strdup(known->name);
-      gchar *label=g_strdup_printf("[%s] %s — %s",
-         alsa?"ALSA":"Pulse/PipeWire",
-         known->description[0]?known->description:known->name,known->name);
-      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(device),id,label);
-      g_free(label);g_free(id);
-   }
-   gtk_combo_box_set_active(GTK_COMBO_BOX(device),0);
-   gtk_box_pack_start(GTK_BOX(body),device,FALSE,FALSE,6);
-   GtkWidget *rate=gtk_combo_box_text_new();
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rate),"44100","44100 Hz");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rate),"48000","48000 Hz");
-   gtk_combo_box_set_active_id(GTK_COMBO_BOX(rate),"48000");
-   gtk_box_pack_start(GTK_BOX(body),rate,FALSE,FALSE,6);
-   GtkWidget *channels=gtk_combo_box_text_new();
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(channels),"1","Mono (1)");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(channels),"2","Stereo (2)");
-   gtk_combo_box_set_active_id(GTK_COMBO_BOX(channels),"2");
-   gtk_box_pack_start(GTK_BOX(body),channels,FALSE,FALSE,6);
-   gtk_widget_show_all(dialog);
-   if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
-      const char *id=gtk_combo_box_get_active_id(GTK_COMBO_BOX(device));
-      const char *hz=gtk_combo_box_get_active_id(GTK_COMBO_BOX(rate));
-      const char *width=gtk_combo_box_get_active_id(GTK_COMBO_BOX(channels));
-      gboolean duplicate=FALSE;
-      for(unsigned i=0;id && i<audio_document->capture_count;i++)
-         if(!strcmp(id,audio_document->captures[i].name))duplicate=TRUE;
-      if(id && strlen(id)<sizeof(audio_document->captures[0].name) &&
-         hz && width && !duplicate) {
-         const guint index=audio_document->capture_count++;
-         rr_audio_route_capture_node_t *node=&audio_document->captures[index];
-         memset(node,0,sizeof(*node));
-         g_strlcpy(node->name,id,sizeof(node->name));
-         node->sample_rate_hz=(unsigned)g_ascii_strtoull(hz,NULL,10);
-         node->channels=(unsigned)g_ascii_strtoull(width,NULL,10);
-         node->x=40.+index*200.;
-         node->y=790.+index*120.;
-         audio_dirty=TRUE;audio_size_canvas();
-         if(audio_status)gtk_label_set_text(GTK_LABEL(audio_status),
-            "Microphone block staged. Wire L/R outputs to a rig's HQ RX mixer, then Apply Routing.");
-      } else if(audio_status)gtk_label_set_text(GTK_LABEL(audio_status),
-            duplicate?"Microphone already exists as a graph source.":
-                      "Choose a valid capture device and format.");
-   }
-   gtk_widget_destroy(dialog);
+static void audio_add_physical_sink(GtkButton *button,gpointer user) {
+   (void)button;(void)user;audio_card_configure(-1);
+}
+static void audio_add_physical_capture(GtkButton *button,gpointer user) {
+   (void)button;(void)user;audio_card_configure(-1);
 }
 static void audio_remove_physical_capture(GtkMenuItem *item,gpointer unused) {
    (void)unused;
