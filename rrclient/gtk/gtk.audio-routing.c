@@ -3670,7 +3670,8 @@ static void soundboard_trigger_draw(cairo_t *cr) {
    for(guint i=0;i<graph_snapshot->node_count;i++) {
       const rr_ag_view_node_t *node=&graph_snapshot->nodes[i];
       unsigned slot=0;
-      if(sscanf(node->id,"soundboard.%u",&slot)!=1 ||
+      if(!routing_pcm_node_visible(node) ||
+         sscanf(node->id,"soundboard.%u",&slot)!=1 ||
          slot<1 || slot>RR_SOUNDBOARD_MAX) { continue; }
       const char *source=soundboard_trigger_sources[slot-1];
 
