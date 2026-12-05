@@ -1328,6 +1328,40 @@ static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointe
       g_free(name);g_free(location);g_free(haystack);g_free(fold);g_free(needle);
       return match;
    }
+   if (index == DIRECTORY_CLUSTER_ROOM_INDEX) {
+      if(!(directory_sources_mask & RR_SDR_SOURCE_CLUSTER))return FALSE;
+      GtkTreeIter parent;
+      gboolean in_connected=FALSE;
+      if(gtk_tree_model_iter_parent(model,&parent,iter)) {
+         char *group=NULL;
+         gtk_tree_model_get(model,&parent,COL_GROUP,&group,-1);
+         in_connected=!g_strcmp0(group,"0");
+         g_free(group);
+      }
+      char *room=NULL,*profile=NULL,*label=NULL;
+      gtk_tree_model_get(model,iter,COL_URL,&room,COL_PROFILE,&profile,
+         COL_NAME,&label,-1);
+      gboolean joined=room && rrclient_room_is_joined(room);
+      gboolean visible=(!in_connected || joined) &&
+         (!connected_only ||
+          !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(connected_only)) ||
+          joined);
+      if(favorites_only && gtk_toggle_button_get_active(
+          GTK_TOGGLE_BUTTON(favorites_only)))visible=FALSE;
+      if(visible && search_entry) {
+         const char *query=gtk_entry_get_text(GTK_ENTRY(search_entry));
+         if(query && *query) {
+            char *haystack=g_strdup_printf("%s %s %s",
+               label?label:"",room?room:"",profile?profile:"");
+            char *fold=g_utf8_casefold(haystack,-1);
+            char *needle=g_utf8_casefold(query,-1);
+            visible=strstr(fold,needle)!=NULL;
+            g_free(needle);g_free(fold);g_free(haystack);
+         }
+      }
+      g_free(label);g_free(room);g_free(profile);
+      return visible;
+   }
    if (index == G_MAXUINT-1) {
       if(!(directory_sources_mask & RR_SDR_SOURCE_CLUSTER))return FALSE;
       const char *query=gtk_entry_get_text(GTK_ENTRY(search_entry));
