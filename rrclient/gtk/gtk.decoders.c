@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // GTK decode output and callsign highlighting (separate from serial terminal).
 #include <gtk/gtk.h>
+#include "gtk.profile.h"
 #include <librustyaxe/core.h>
 #include <math.h>
 #include <errno.h>
@@ -776,6 +777,7 @@ static void decode_sstv_line(decode_tab_t *tab,const char *payload) {
       row>=tab->sstv_height || count<1 || count>32 ||
       offset>=width || count>width-offset ||
       strlen(hex)!=(size_t)count*6)return;
+   gint64 started=rr_gtk_profile_enabled()?g_get_monotonic_time():0;
    uint8_t rgb[32*3];
    for(unsigned i=0;i<count*3;i++) {
       int hi=decode_hex_digit(hex[2*i]);
@@ -809,6 +811,7 @@ static void decode_sstv_line(decode_tab_t *tab,const char *payload) {
       tab->sstv_rows=MAX(tab->sstv_rows,row+1);
       gtk_widget_queue_draw(tab->sstv_image);
    }
+   if(started)rr_gtk_profile_slow("sstv.decode-line",started);
 }
 
 /* Display radio time at the latest *received sample*, never free-run
