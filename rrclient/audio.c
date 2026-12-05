@@ -83,6 +83,7 @@ static char mic_tx_channels = 'S';
 static bool primary_capture_running;
 static rr_audio_host_endpoint_t *primary_native_capture;
 static rr_audio_host_endpoint_t *primary_native_playback;
+static volatile gint native_speaker_volume=30;
 static rr_audio_host_endpoint_t *primary_native_hq;
 static GSource *native_pcm_source;
 /* Only generated physical devices use native RustyAxe I/O. Explicit custom
@@ -687,6 +688,17 @@ static void rx_sink_output(const int16_t *pcm, size_t frames, void *user) {
       device_pcm=interleaved;
    }
    if(primary_native_playback) {
+      /* The old fwdsp speaker stage applied audio.volume.rx after HQ
+       * per-channel gains. Preserve that same master fader for native PCM.
+       * This buffer is private to the mixer callback, never the source. */
+      const gint master=CLAMP(g_atomic_int_get(&native_speaker_volume),0,100);
+      if(master!=100) {
+         if(device_pcm!=interleaved)
+            memcpy(interleaved,device_pcm,frames*channels*sizeof(int16_t));
+         for(size_t i=0;i<frames*channels;i++)
+            interleaved[i]=(int16_t)((int32_t)interleaved[i]*master/100);
+         device_pcm=interleaved;
+      }
       if(rr_audio_host_endpoint_submit(primary_native_playback,device_pcm,frames))
          g_atomic_int_inc(&rx_sink_written_blocks);
       else
@@ -6495,6 +6507,8 @@ bool audio_init(void) {
          "Pulse card profiles on startup: %u changed, %u failed",
          profiles_changed,profiles_failed);
    }
+   g_atomic_int_set(&native_speaker_volume,
+      CLAMP(cfg_get_int("audio.volume.rx",30),0,100));
    bool mic_ok = audio_client_capture_start();
    bool speaker_ok = audio_client_playback_start();
    audio_extra_start();
@@ -6812,6 +6826,7 @@ bool audio_set_rx_volume(int percent) {
    }
 
    dict_add_int(cfg, "audio.volume.rx", percent);
+   g_atomic_int_set(&native_speaker_volume,percent);
 
    for (unsigned i = 0 ; i < IRC_AUDIO_MAX_SESSIONS ; i++) {
       if (dcc_sinks[i].attachment[0]) {
@@ -6819,7 +6834,8 @@ bool audio_set_rx_volume(int percent) {
       }
    }
 
-   return fwdsp_processor_setvol("sink.client.dsp0", percent);
+   return primary_native_playback?false:
+      fwdsp_processor_setvol("sink.client.dsp0", percent);
 }
 
 bool audio_set_tx_volume(int percent) {
