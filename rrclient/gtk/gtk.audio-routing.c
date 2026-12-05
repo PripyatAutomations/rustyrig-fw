@@ -5673,7 +5673,8 @@ static gboolean routing_lv2_context_menu(GdkEventButton *event, double gx, doubl
    for (guint i = 0 ; i < graph_snapshot->node_count ; i++) {
       const rr_ag_view_node_t *node = &graph_snapshot->nodes[i];
 
-      if (!g_str_has_prefix(node->id, "proc.lv2.")) {
+      if (!g_str_has_prefix(node->id, "proc.lv2.") ||
+          !routing_pcm_node_visible(node)) {
          continue;
       }
       double x = routing_node_x(node), y = routing_node_y(node);
@@ -10918,6 +10919,7 @@ static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, 
    if(event->type==GDK_2BUTTON_PRESS && graph_snapshot) {
       for(guint i=0;i<graph_snapshot->node_count;i++) {
          const rr_ag_view_node_t *node=&graph_snapshot->nodes[i];
+         if(!routing_pcm_node_visible(node))continue;
          if(g_str_has_prefix(node->id,"proc.utility.")) {
             double x=routing_node_x(node),y=routing_node_y(node);
             if(gx>=x+14 && gx<x+RR_GTK_GRAPH_NODE_W-14 &&
