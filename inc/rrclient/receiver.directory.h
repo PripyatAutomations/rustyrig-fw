@@ -77,6 +77,8 @@ bool receiver_directory_favorites_import(const char *path,bool include_groups);
 bool receiver_directory_set_state(const char *url, const char *state, const char *reason);
 /* Directory availability differs from bridge support. SpyServer metadata can
  * be visible before its IQ connector is implemented. */
+/* A published ext_api=0 explicitly forbids programmatic receiver access. */
+bool receiver_directory_entry_web_only(const receiver_directory_entry_t *receiver);
 bool receiver_directory_entry_listed_available(const receiver_directory_entry_t *receiver);
 bool receiver_directory_entry_accessible(const receiver_directory_entry_t *receiver);
 /* Explicit Connect can retry an upstream-offline or locally unreachable
