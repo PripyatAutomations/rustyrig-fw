@@ -12,12 +12,12 @@ event script.init {
 
 // Type /courtesy to play an RTTTL melody through the first output.
 // The monitor output can be wired independently and given a different sound.
-script("/courtesy", {
+script("/courtesy", "Play or configure courtesy tone", {
     sound.play("roger:d=16,o=6,b=180:c,g", "courtesy")
 })
 
 // /tone demonstrates native synthesis and returns an operation ID.
-script("/tone", {
+script("/tone", "Generate a test tone", {
     int id = sound.beep(880, 180, "monitor")
     log.info("Started tone " + id)
 })
