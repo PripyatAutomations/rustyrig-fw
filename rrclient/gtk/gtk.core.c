@@ -977,6 +977,16 @@ static gboolean frontend_gtk_update_now(gpointer user_data) {
 static struct log_callback *frontend_gtk_log_callback = NULL;
 
 /* Event-bus dispatch bridge. This context is captured on the GTK owner thread rather than looked up from whichever thread emits an event. */
+/* Hash the object representation of a function-pointer variable instead of
+ * casting a function pointer to void * (not permitted by ISO C). */
+static guint event_callback_id(event_dispatch_fn_t fn) {
+   const unsigned char *bytes=(const unsigned char *)&fn;
+   guint hash=2166136261u;
+   for(size_t i=0;i<sizeof(fn);i++) {
+      hash=(hash^bytes[i])*16777619u;
+   }
+   return hash;
+}
 typedef struct {
    event_dispatch_fn_t fn;
    void *arg;
@@ -996,9 +1006,9 @@ static gboolean frontend_gtk_deliver_event(gpointer opaque) {
       started-gtk_event_last_warn>1000000) {
       gtk_event_last_warn=started;
       Log(LOG_WARN,"gtk.event.timing",
-         "GTK event callback=%p queue_wait_us=%" G_GINT64_FORMAT
+         "GTK event callback_id=%08x queue_wait_us=%" G_GINT64_FORMAT
          " duration_us=%" G_GINT64_FORMAT " pending=%d",
-         (void *)delivery->fn,waited,elapsed,pending);
+         event_callback_id(delivery->fn),waited,elapsed,pending);
    }
    return G_SOURCE_REMOVE;
 }
