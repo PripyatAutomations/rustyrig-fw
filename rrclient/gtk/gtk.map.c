@@ -784,6 +784,162 @@ static void map_receiver_toggled(GtkToggleButton *toggle,gpointer unused) {
 /* Normalize translation instead of allowing indefinite horizontal drift.
  * At zoom >= 1 a single world is at least one viewport wide; at most
  * two adjacent copies can be visible at any instant. */
+/* User markers are deliberately overlaid after the map's wrapped world
+ * copies, so each location is painted in each visible geographic tile. */
+static void map_user_markers_draw(MapView *v,cairo_t *cr,int width,int height) {
+   if(!v->user_markers)return;
+   double period=width*v->zoom;
+   for(guint i=0;i<v->user_markers->len;i++) {
+      const MapUserMarker *m=g_ptr_array_index(v->user_markers,i);
+      double x,y;project(v,m->lon,m->lat,width,height,&x,&y);
+      for(int copy=-1;copy<=1;copy++) {
+         double px=x+copy*period;
+         if(px< -110. || px>width+110. || y< -16. || y>height+16.)continue;
+         cairo_save(cr);
+         map_source(cr,m->color,.20);
+         cairo_arc(cr,px,y,11.,0.,2*M_PI);cairo_fill(cr);
+         map_source(cr,m->color,.98);
+         cairo_set_line_width(cr,2.);
+         cairo_move_to(cr,px,y-10.);
+         cairo_line_to(cr,px+7.,y);
+         cairo_line_to(cr,px,y+10.);
+         cairo_line_to(cr,px-7.,y);
+         cairo_close_path(cr);cairo_fill_preserve(cr);
+         cairo_set_source_rgba(cr,0.,0.,0.,.73);
+         cairo_set_line_width(cr,1.);cairo_stroke(cr);
+         cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,
+                               CAIRO_FONT_WEIGHT_BOLD);
+         cairo_set_font_size(cr,11.);
+         cairo_text_extents_t ext;
+         cairo_text_extents(cr,m->name,&ext);
+         double label_x=px-ext.x_bearing+12.;
+         if(label_x+ext.width>width-3.)label_x=px-ext.x_bearing-ext.width-14.;
+         double label_y=y+4.;
+         cairo_set_source_rgba(cr,0.,0.,0.,.75);
+         cairo_rectangle(cr,label_x+ext.x_bearing-3.,
+            label_y+ext.y_bearing-3.,ext.width+6.,ext.height+6.);
+         cairo_fill(cr);
+         cairo_set_source_rgba(cr,1.,1.,1.,.98);
+         cairo_move_to(cr,label_x,label_y);cairo_show_text(cr,m->name);
+         cairo_restore(cr);
+      }
+   }
+}
+static MapUserMarker *map_user_marker_at(GtkWidget *widget,double px,double py) {
+   MapView *v=&map_view;
+   if(!v->user_markers)return NULL;
+   int width=gtk_widget_get_allocated_width(widget);
+   int height=gtk_widget_get_allocated_height(widget);
+   if(width<=0 || height<=0)return NULL;
+   double period=width*v->zoom,nearest=13.*13.;
+   MapUserMarker *found=NULL;
+   for(guint i=0;i<v->user_markers->len;i++) {
+      MapUserMarker *m=g_ptr_array_index(v->user_markers,i);
+      double x,y;project(v,m->lon,m->lat,width,height,&x,&y);
+      double dx=period>0.?remainder(px-x,period):px-x;
+      double dy=py-y,dist=dx*dx+dy*dy;
+      if(dist<nearest) {nearest=dist;found=m;}
+   }
+   return found;
+}
+static gboolean map_user_marker_tooltip(GtkWidget *widget,
+   gint x,gint y,gboolean keyboard,GtkTooltip *tooltip,gpointer unused)
+{
+   (void)unused;
+   if(keyboard)return FALSE;
+   MapUserMarker *m=map_user_marker_at(widget,(double)x,(double)y);
+   if(!m)return FALSE;
+   char *body=g_strdup_printf("%s (%s)\nCenter: %.6f°, %.6f°\n"
+      "Approximate Maidenhead square center",m->name,m->grid,m->lat,m->lon);
+   gtk_tooltip_set_text(tooltip,body);
+   g_free(body);
+   return TRUE;
+}
+static void map_user_marker_rename(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   const char *uuid=g_object_get_data(G_OBJECT(item),"map-marker-id");
+   MapUserMarker *m=map_user_marker_find(uuid);
+   if(!m)return;
+   GtkWidget *parent=map_view.page?gtk_widget_get_toplevel(map_view.page):NULL;
+   GtkWidget *dlg=gtk_dialog_new_with_buttons("Rename marker",
+      GTK_IS_WINDOW(parent)?GTK_WINDOW(parent):NULL,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Cancel",GTK_RESPONSE_CANCEL,"_Save",GTK_RESPONSE_ACCEPT,NULL);
+   GtkWidget *entry=gtk_entry_new();
+   gtk_entry_set_max_length(GTK_ENTRY(entry),127);
+   gtk_entry_set_text(GTK_ENTRY(entry),m->name);
+   gtk_container_set_border_width(GTK_CONTAINER(
+      gtk_dialog_get_content_area(GTK_DIALOG(dlg))),12);
+   gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dlg))),
+      entry,FALSE,FALSE,0);
+   gtk_widget_show_all(dlg);
+   if(gtk_dialog_run(GTK_DIALOG(dlg))==GTK_RESPONSE_ACCEPT) {
+      char *text=g_strdup(gtk_entry_get_text(GTK_ENTRY(entry)));
+      g_strstrip(text);
+      if(*text && g_utf8_validate(text,-1,NULL)) {
+         g_strlcpy(m->name,text,sizeof(m->name));
+         map_user_markers_save();
+         if(map_view.canvas)gtk_widget_queue_draw(map_view.canvas);
+      }
+      g_free(text);
+   }
+   gtk_widget_destroy(dlg);
+}
+static void map_user_marker_delete(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   const char *uuid=g_object_get_data(G_OBJECT(item),"map-marker-id");
+   if(!uuid || !map_view.user_markers)return;
+   for(guint i=0;i<map_view.user_markers->len;i++) {
+      MapUserMarker *m=g_ptr_array_index(map_view.user_markers,i);
+      if(strcmp(m->uuid,uuid))continue;
+      g_ptr_array_remove_index(map_view.user_markers,i);
+      map_user_markers_save();
+      if(map_view.canvas)gtk_widget_queue_draw(map_view.canvas);
+      return;
+   }
+}
+static void map_user_marker_color(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   const char *uuid=g_object_get_data(G_OBJECT(item),"map-marker-id");
+   MapUserMarker *m=map_user_marker_find(uuid);
+   if(!m)return;
+   GtkWidget *parent=map_view.page?gtk_widget_get_toplevel(map_view.page):NULL;
+   GtkWidget *dlg=gtk_color_chooser_dialog_new("Marker color",
+      GTK_IS_WINDOW(parent)?GTK_WINDOW(parent):NULL);
+   gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(dlg),&m->color);
+   if(gtk_dialog_run(GTK_DIALOG(dlg))==GTK_RESPONSE_OK) {
+      gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(dlg),&m->color);
+      map_user_markers_save();
+      if(map_view.canvas)gtk_widget_queue_draw(map_view.canvas);
+   }
+   gtk_widget_destroy(dlg);
+}
+static gboolean map_user_marker_context(GtkWidget *widget,
+   GdkEventButton *event,gpointer unused)
+{
+   (void)unused;
+   if(event->button!=GDK_BUTTON_SECONDARY)return FALSE;
+   MapUserMarker *m=map_user_marker_at(widget,event->x,event->y);
+   if(!m)return FALSE;
+   GtkWidget *menu=gtk_menu_new();
+   const struct {const char *name;GCallback callback;} actions[]={
+      {"Rename",G_CALLBACK(map_user_marker_rename)},
+      {"Delete",G_CALLBACK(map_user_marker_delete)},
+      {"Change Color",G_CALLBACK(map_user_marker_color)}
+   };
+   for(guint i=0;i<G_N_ELEMENTS(actions);i++) {
+      GtkWidget *action=gtk_menu_item_new_with_label(actions[i].name);
+      g_object_set_data_full(G_OBJECT(action),"map-marker-id",
+         g_strdup(m->uuid),g_free);
+      g_signal_connect(action,"activate",actions[i].callback,NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),action);
+   }
+   g_signal_connect_swapped(menu,"selection-done",
+      G_CALLBACK(gtk_widget_destroy),menu);
+   gtk_widget_show_all(menu);
+   gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
+   return TRUE;
+}
 static gboolean draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
    (void)unused;
    MapView *v=&map_view;
@@ -815,6 +971,7 @@ static gboolean draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
       draw_world(v,cr,w,h);
       cairo_restore(cr);
    }
+   map_user_markers_draw(v,cr,w,h);
    cairo_restore(cr);
    return FALSE;
 }
