@@ -5017,6 +5017,7 @@ static void routing_utility_menu(GtkMenuItem *item,gpointer data) {
    if(!rr_audio_utility_get(slot,&info)) { return; }
    if(action==1) {
       if(info.kind=='E')routing_listener_dialog(slot);
+      else if(info.kind=='P')routing_selector_dialog(slot);
       else routing_utility_dialog(info.kind,slot);
    } else if(action==2) {
       rr_audio_utility_request(&(rr_audio_utility_request_t){
@@ -5054,7 +5055,11 @@ static gboolean routing_common_block_menu(GdkEventButton *event, double x, doubl
          unsigned slot=0;char tail=0;
          if(sscanf(n->id,"proc.utility.%u%c",&slot,&tail)==1 &&
             slot>=1 && slot<=RR_AUDIO_UTILITY_MAX) {
-            GtkWidget *mi=gtk_menu_item_new_with_label("Configure processor…");
+            rr_audio_utility_info_t detail={0};
+            rr_audio_utility_get(slot,&detail);
+            GtkWidget *mi=gtk_menu_item_new_with_label(
+               detail.kind=='P'?"Select active input…":
+               detail.kind=='E'?"Configure listener…":"Configure processor…");
             g_object_set_data(G_OBJECT(mi),"utility-slot",GUINT_TO_POINTER(slot));
             g_object_set_data(G_OBJECT(mi),"utility-action",GUINT_TO_POINTER(1));
             g_signal_connect(mi,"activate",G_CALLBACK(routing_utility_menu),NULL);
@@ -10141,6 +10146,9 @@ static GtkWidget *routing_add_category(GtkWidget *parent,const char *label) {
 }
 static GtkWidget *routing_add_menu_items(void) {
    GtkWidget *menu=gtk_menu_new();
+   /* Frequently used routing choices should not require navigating
+    * three nested menus to distinguish multi-input selection from A/B. */
+   routing_add_subitem(menu,"Multi-input Audio Selector (many → one)…","utility:P");
    GtkWidget *audio=routing_add_category(menu,"Audio");
    routing_add_subitem(audio,"LV2 Effect…","effect");
    GtkWidget *sources=routing_add_category(audio,"Sources");
@@ -10171,8 +10179,8 @@ static GtkWidget *routing_add_menu_items(void) {
    GtkWidget *audio_routing=routing_add_category(audio,"Routing");
    routing_add_subitem(audio_routing,"Mono Mixer…","utility:M");
    routing_add_subitem(audio_routing,"Stereo Mixer…","utility:T");
-    routing_add_subitem(audio_routing,"Stereo Listener (L/R)…","utility:E");
-    routing_add_subitem(audio_routing,"Multi-input Selector…","utility:P");
+   routing_add_subitem(audio_routing,"Stereo Listener (L/R)…","utility:E");
+   routing_add_subitem(audio_routing,"Multi-input Selector (64 → 1)…","utility:P");
    routing_add_subitem(audio_routing,"Resampler…","utility:R");
    routing_add_subitem(audio_routing,"Input Switch (A/B)…","utility:W");
    routing_add_subitem(audio_routing,"Output Switch (A/B)…","utility:D");
