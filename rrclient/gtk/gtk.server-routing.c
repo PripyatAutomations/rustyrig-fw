@@ -1169,6 +1169,18 @@ static void audio_block_position(guint rig_index,guint slot,double *x,double *y)
 }
 /* Free-floating capture sources follow all SDR continuation nodes so
  * existing rig/modem/speaker/SDR indices and wiring remain stable. */
+static guint audio_card_index_for_sink(guint sink_index) {
+   if(audio_document)
+      for(guint i=0;i<audio_document->capture_count;i++)
+         if(audio_document->captures[i].sink_ref==sink_index+1u)return i;
+   return G_MAXUINT;
+}
+static guint audio_card_speaker_channels(guint card_index) {
+   if(!audio_document || card_index>=audio_document->capture_count)return 0;
+   const guint ref=audio_document->captures[card_index].sink_ref;
+   return ref && ref<=audio_document->sink_count?
+      audio_document->sinks[ref-1].channels:0;
+}
 static guint audio_capture_base(void) {
    guint count=(audio_rigs?audio_rigs->len:0)*SB_COUNT+
                (audio_modems?audio_modems->len:0);
@@ -1619,7 +1631,6 @@ static void server_audio_view_build(server_audio_view_t *v) {
    memset(v,0,sizeof(*v));
    guint rigs=audio_rigs?audio_rigs->len:0;
    guint modems=audio_modems?audio_modems->len:0;
-   const guint sinks=audio_document?audio_document->sink_count:0;
    const guint captures=audio_document?audio_document->capture_count:0;
    guint sdrs=0;
    for(guint i=0;i<modems;i++) {
@@ -2208,9 +2219,11 @@ static void server_audio_view_build(server_audio_view_t *v) {
          const rr_server_audio_rig_view_t *rig=
             g_ptr_array_index(audio_rigs,rig_index);
          if(!g_ascii_strcasecmp(rig->id,edge->rig_uuid)) {
+            const guint card_index=audio_card_index_for_sink(edge->sink_index);
+            if(card_index==G_MAXUINT)break;
             v->edges[v->edge_count++]=(rr_gtk_graph_edge_t){
                .from=rig_index*SB_COUNT+SB_TX_HQ,
-               .to=base+sdrs*3u+audio_card_index_for_sink(edge->sink_index),
+               .to=base+sdrs*3u+card_index,
                .kind=RR_GTK_GRAPH_NORMAL,
                .exact_ports=TRUE,
                .from_port=(guint16)(edge->source_channel+1),
