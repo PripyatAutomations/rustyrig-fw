@@ -2314,7 +2314,8 @@ static bool audio_client_capture_start(void) {
    if (generated_mode && (!g_strcmp0(device,"src.pink") || !g_strcmp0(device,"src.tone"))) {
       generated=g_strdup_printf(
          "audiotestsrc is-live=true do-timestamp=true wave=%s %s ! "
-         "audioconvert ! audioresample ! "
+         "audioconvert ! capsfilter name=processor-device-caps caps=audio/x-raw ! "
+         "audioresample ! "
          "audio/x-raw,format=S16LE,rate=16000,channels=1,layout=interleaved ! "
          "queue max-size-buffers=8 max-size-time=100000000 leaky=downstream ! "
          "appsink name=processor-sink emit-signals=false sync=false max-buffers=5 drop=true",
@@ -2325,6 +2326,13 @@ static bool audio_client_capture_start(void) {
    }
    const char *pipeline = generated ? generated : cfg_get("pipeline:local.src.dsp0");
    bool ok = fwdsp_audio_capture_start_rate("local.src.dsp0", pipeline, audio_hq_capture_rate(), client_mic_pcm, NULL);
+   if(!ok) {
+      Log(LOG_WARN,"audio.capture",
+         "Microphone worker failed to start: device=%.96s mode=%s rate=%u pipeline=%s; "
+         "verify Audio Device Setup input and fwdsp worker logs",
+         device?device:"(unset)",generated_mode?"generated":"custom",
+         audio_hq_capture_rate(),pipeline&&*pipeline?"configured":"missing");
+   }
 
    if (ok) {
       primary_capture_running=true;
