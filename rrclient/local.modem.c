@@ -1502,9 +1502,6 @@ static void request_received(const rr_event_message_t *message, void *unused) {
             sizeof(last_status));
       } else {
          g_atomic_int_set(&digimode_offset_ms,req->time_offset_ms);
-         char value[24];
-         g_snprintf(value,sizeof(value),"%d",rr_local_modem_time_offset_ms());
-         rrclient_database_setting_set("digimode.time-offset-ms",value);
          g_mutex_lock(&decoder_lock);
          for(unsigned i=0;i<RR_LOCAL_MODEM_MAX;i++)
             apply_ft8_offset(&decoders[i]);
@@ -1727,15 +1724,8 @@ void rr_local_modem_init(void) {
       return;
    }
    initialized = true;
-   char *saved_offset=rrclient_database_setting_get("digimode.time-offset-ms");
-   if(saved_offset) {
-      char *end=NULL;
-      errno=0;
-      long ms=strtol(saved_offset,&end,10);
-      if(!errno && end!=saved_offset && *end==0 && ms>=-30000 && ms<=30000)
-         g_atomic_int_set(&digimode_offset_ms,(gint)ms);
-      g_free(saved_offset);
-   }
+   /* Radio-derived corrections belong to this client session only. */
+   g_atomic_int_set(&digimode_offset_ms,0);
 
    for (unsigned i = 0 ; i < RR_LOCAL_MODEM_MAX ; i++) {
       rr_dsp_worker_init(&decoders[i].worker);
