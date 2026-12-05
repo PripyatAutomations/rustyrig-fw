@@ -534,12 +534,12 @@ static void script_gui_font_apply(GtkWidget *widget) {
       }
    }
    if(style) {
-      if(strchr(style,'B'))
-         pango_attr_list_insert(attrs,pango_attr_weight_new(PANGO_WEIGHT_BOLD));
-      if(strchr(style,'I'))
-         pango_attr_list_insert(attrs,pango_attr_style_new(PANGO_STYLE_ITALIC));
-      if(strchr(style,'U'))
-         pango_attr_list_insert(attrs,pango_attr_underline_new(PANGO_UNDERLINE_SINGLE));
+      pango_attr_list_insert(attrs,pango_attr_weight_new(
+         strchr(style,'B')?PANGO_WEIGHT_BOLD:PANGO_WEIGHT_NORMAL));
+      pango_attr_list_insert(attrs,pango_attr_style_new(
+         strchr(style,'I')?PANGO_STYLE_ITALIC:PANGO_STYLE_NORMAL));
+      pango_attr_list_insert(attrs,pango_attr_underline_new(
+         strchr(style,'U')?PANGO_UNDERLINE_SINGLE:PANGO_UNDERLINE_NONE));
    }
    gtk_label_set_attributes(GTK_LABEL(label),attrs);
    pango_attr_list_unref(attrs);
