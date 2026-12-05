@@ -281,7 +281,7 @@ they do not authorize clients to submit unchecked endpoints to rrserver.
 ## GTK browser grouping
 
 Receiver Directory uses a fixed top-level hierarchy: **Connected SDRs**,
-**Favorites**, **Local SDRs** (when the host discovers any RTL-SDR devices),
+**Favorites**, **Recent SDRs** (successful connections, most recent first; `sdr.directory.recents` defaults to 10), **Local SDRs** (when the host discovers any RTL-SDR devices),
 **Cluster SDRs** (when authenticated server inventory lists SDR hardware),
 then alphabetical **Continents → Countries → Receivers**. Local SDRs uses
 `rrsdr --list` for non-claiming discovery; selecting a device opens the
