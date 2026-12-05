@@ -286,6 +286,56 @@ static void util_listener_autofollow(void) {
 static guint64 utility_graph_edit_revision;
 static void util_apply(const rr_audio_utility_request_t *r) {
    if(!r) { return; }
+   /* B = clone a utility's CONFIGURATION as an independent instance.
+    * The core thread validates and allocates it atomically. Never copy
+    * source_a/source_b/control, mixer memberships, output routes or timers. */
+   if(r->action=='B') {
+      unsigned source_slot=0;char tail=0;
+      if(sscanf(r->source,"proc.utility.%u%c",&source_slot,&tail)!=1 ||
+         !source_slot || source_slot>RR_AUDIO_UTILITY_MAX ||
+         !utilities[source_slot-1].info.active) return;
+      unsigned destination=r->slot;
+      if(!destination) {
+         for(unsigned i=1;i<=RR_AUDIO_UTILITY_MAX;i++)
+            if(!utilities[i-1].info.active) { destination=i;break; }
+      }
+      if(!destination || destination>RR_AUDIO_UTILITY_MAX ||
+         utilities[destination-1].info.active) return;
+      rr_audio_utility_info_t original=utilities[source_slot-1].info;
+      rr_audio_utility_request_t child={
+         .action='A',.slot=destination,.kind=original.kind,
+         .value=original.rate_auto?0.f:(float)original.rate_hz
+      };
+      util_apply(&child);
+      if(!utilities[destination-1].info.active) return;
+      /* Parameter updates all go through the normal validated setter so
+       * DSP state and persistence match; none can create a connection. */
+      rr_audio_utility_request_t prop={.action='P',.slot=destination};
+#define CLONE_PROP(name,val) do { \
+   g_strlcpy(prop.property,(name),sizeof(prop.property)); \
+   prop.value=(float)(val);util_apply(&prop); \
+} while(0)
+      if(original.kind=='L') {
+         CLONE_PROP("ceiling",original.threshold);
+         CLONE_PROP("mode",original.limiter_mode);
+      } else if(original.kind=='N'||original.kind=='C') {
+         CLONE_PROP("level",original.value);
+      } else if(original.kind=='W'||original.kind=='D') {
+         CLONE_PROP("select",original.value);
+      } else {
+         CLONE_PROP("threshold",original.threshold);
+      }
+      CLONE_PROP("offset",original.offset);
+      CLONE_PROP("adaptive",original.adaptive);
+      CLONE_PROP("comfort",original.comfort);
+#undef CLONE_PROP
+      if(original.muted_pcm)util_apply(&(rr_audio_utility_request_t){
+         .action='U',.slot=destination,.value=1.f});
+      if(original.kind=='E' && !original.auto_follow)
+         util_apply(&(rr_audio_utility_request_t){
+            .action='F',.slot=destination,.value=0.f});
+      return;
+   }
    gint64 edit_started=g_get_monotonic_time();
    unsigned slot=r->slot;
    if(r->action=='A' && slot==0) {
