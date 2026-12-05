@@ -1521,6 +1521,7 @@ static bool reload_rig_audio(rr_server_rig_t *radio,void *user) {
    const bool capture_graph_override=
       rrserver_audio_routing_capture_channel(rr_server_rig_id(radio))>=0;
    char old_rx[128]={0},old_tx[128]={0};
+   rr_audio_host_endpoint_t *old_native_rx=NULL,*old_native_tx=NULL;
    /* Never acquire the routing document mutex while holding the audio
     * host lock: the admin Apply path also uses these locks. */
    g_mutex_lock(&server_audio_lock);
@@ -1547,7 +1548,11 @@ static bool reload_rig_audio(rr_server_rig_t *radio,void *user) {
    if(host) {
       g_strlcpy(old_rx,host->rx_endpoint,sizeof(old_rx));
       g_strlcpy(old_tx,host->tx_endpoint,sizeof(old_tx));
+      old_native_rx=host->native_rx;
+      host->native_rx=NULL;
       g_mutex_lock(&host->sink_lock);
+      old_native_tx=host->native_tx;
+      host->native_tx=NULL;
       if(host->sink_fd>=0) { close(host->sink_fd); }
       host->sink_fd=-1;
       g_mutex_unlock(&host->sink_lock);
@@ -1558,6 +1563,8 @@ static bool reload_rig_audio(rr_server_rig_t *radio,void *user) {
       }
    }
    g_mutex_unlock(&server_audio_lock);
+   rr_audio_host_endpoint_close(old_native_rx);
+   rr_audio_host_endpoint_close(old_native_tx);
    /* Stop the *previous* endpoint identity (possibly a configured
     * legacy worker). Selecting a Pulse device now uses a private
     * src.<alias>/sink.<alias> worker, never overwrites shared src.pink. */
