@@ -29,6 +29,32 @@ host implementation**. They each register their own capabilities into the
 shared script loader, which contains no GTK/frontend dependencies.
 The RustyScript interpreter itself remains in `librustyaxe/rustyscript/`.
 
+## Mandatory documentation for slash commands
+
+Every RustyScript slash-command registration **must** include a short
+human-readable description between its command name and handler:
+
+```c
+script("/example", "Explain what this command does", {
+    log.info("Example invoked")
+})
+```
+
+The parser accepts **only** `script("/name", "Description", { ... })`
+for commands. The description is mandatory, nonblank, single-line,
+plain text, at most 160 bytes, and appears in the client's
+`/help` under `*** SCRIPT COMMANDS ***` with the script's
+relative filename. Omitting it causes a parser/validation error and
+prevents that script from loading; failed reloads preserve the
+currently working registration. The section reflects only active,
+reachable local script commands and updates after script load, reload
+and unload. Built-in commands take precedence if names conflict.
+
+Scripts that register only event handlers, typed functions, or hotkeys
+do **not** need command descriptions. Registering commands is not
+a way to reserve names: choose a unique slash command distinct from
+built-in client commands.
+
 ## Script directories and autoload
 
 `security.scripting.path` configures a **script root**, not the autoload
