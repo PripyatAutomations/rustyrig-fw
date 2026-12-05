@@ -1546,6 +1546,8 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
                  !g_ascii_strcasecmp(kind,"comfort") ||
                  !g_ascii_strcasecmp(kind,"generator") ||
                  !g_ascii_strcasecmp(kind,"switch") ||
+                 !g_ascii_strcasecmp(kind,"multi-selector") ||
+                 !g_ascii_strcasecmp(kind,"stereo-listener") ||
                  !g_ascii_strcasecmp(kind,"mono-mixer") ||
                  !g_ascii_strcasecmp(kind,"stereo-mixer") ||
                  !g_ascii_strcasecmp(kind,"resampler")) {
@@ -1555,10 +1557,12 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
             !g_ascii_strcasecmp(kind,"limiter")?'L':
             !g_ascii_strcasecmp(kind,"comfort")?'C':
             !g_ascii_strcasecmp(kind,"generator")?'N':
+            !g_ascii_strcasecmp(kind,"multi-selector")?'P':
+            !g_ascii_strcasecmp(kind,"stereo-listener")?'E':
             !g_ascii_strcasecmp(kind,"mono-mixer")?'M':
             !g_ascii_strcasecmp(kind,"stereo-mixer")?'T':
             !g_ascii_strcasecmp(kind,"resampler")?'R':'W';
-         bool mixer=type=='M'||type=='T';
+         bool mixer=type=='M'||type=='T'||type=='E'||type=='P';
          bool clocked=mixer||type=='R';
          double rate=16000.;
          if(clocked) {
@@ -2072,6 +2076,8 @@ static void patch_editor_open(bool add){
       {"speech","Audio / Speech Detector"},
       {"limiter","Audio / Limiter"},
       {"switch","Audio / A/B Switch"},
+      {"multi-selector","Audio / Multi-input Selector (64 to 1)"},
+      {"stereo-listener","Audio / Stereo Listener (L/R)"},
       {"mixer","Audio / Mixer"},
       {"mono-mixer","Audio / Mono Mixer"},
       {"stereo-mixer","Audio / Stereo Mixer"},
@@ -2173,8 +2179,9 @@ static void patch_editor_open(bool add){
             state.kind=='L'?"limiter":state.kind=='V'?"speech":
             state.kind=='N'?"generator":state.kind=='C'?"comfort":
             state.kind=='M'?"mono-mixer":state.kind=='T'?"stereo-mixer":
+            state.kind=='E'?"stereo-listener":state.kind=='P'?"multi-selector":
             state.kind=='R'?"resampler":"switch");
-         if(state.kind=='M'||state.kind=='T'||state.kind=='R') {
+         if(state.kind=='M'||state.kind=='T'||state.kind=='E'||state.kind=='P'||state.kind=='R') {
             char rate[16];g_snprintf(rate,sizeof(rate),"%u",state.rate_hz);
             rrui_form_set_value(patch_editor,"mix_rate",
                state.rate_auto?"auto":rate);
