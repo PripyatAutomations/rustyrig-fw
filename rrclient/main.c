@@ -357,7 +357,8 @@ static bool rrclient_config_refresh(const char *key) {
          free(requested);
          requested=g_build_filename(g_get_home_dir(),"rrclient.log",NULL);
       }
-      if(requested && strcmp(requested,active_logfile)) {
+      if(requested && (strcmp(requested,active_logfile) ||
+         !logfp || logfp==stdout)) {
          if(logger_reopen(requested)) {
             g_free(active_logfile);
             active_logfile=g_strdup(requested);
