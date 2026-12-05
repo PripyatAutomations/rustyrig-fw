@@ -923,6 +923,32 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       } else {
          cairo_rectangle(cr, n->x, n->y, RR_GTK_GRAPH_NODE_W, RR_GTK_GRAPH_NODE_H);
       }
+      if(graph_rackbay_enabled) {
+         cairo_pattern_t *face=cairo_pattern_create_linear(
+            n->x,n->y,n->x+RR_GTK_GRAPH_NODE_W,n->y);
+         /* The script-defined finish affects paint only, never pin types. */
+         static const double palette[4][3]={
+            {.25,.27,.29}, /* dark anodized slate */
+            {.79,.80,.79}, /* brushed silver */
+            {.59,.40,.28}, /* warm copper */
+            {.27,.40,.57}  /* blue enamel */
+         };
+         const double *base=palette[MIN((guint)n->rack_finish,3u)];
+         for(unsigned k=0;k<5;k++) {
+            const double positions[]={0.,.13,.5,.87,1.};
+            const double shading[]={.55,1.08,.91,1.18,.55};
+            cairo_pattern_add_color_stop_rgb(face,positions[k],
+               MIN(1.,base[0]*shading[k]),
+               MIN(1.,base[1]*shading[k]),
+               MIN(1.,base[2]*shading[k]));
+         }
+         cairo_set_source(cr,face);
+         cairo_pattern_destroy(face);
+      }
+      cairo_fill_preserve(cr);
+      cairo_set_source_rgb(cr, n->stale ? .42 : n->failed ? .95 : .53, n->stale ? .43 : n->failed ? .32 : .65, n->stale ? .46 : n->failed ? .28 : .75);
+      cairo_set_line_width(cr, n->selected ? 2.8 : 1.3);
+      cairo_stroke(cr);
       if(!graph_rackbay_enabled && !n->ports_only) {
          /* The silhouette still identifies the block kind. Two subdued
           * directional I/O strips live INSIDE its original shape. */
@@ -954,32 +980,6 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
          cairo_stroke(cr);
          cairo_restore(cr);
       }
-      if(graph_rackbay_enabled) {
-         cairo_pattern_t *face=cairo_pattern_create_linear(
-            n->x,n->y,n->x+RR_GTK_GRAPH_NODE_W,n->y);
-         /* The script-defined finish affects paint only, never pin types. */
-         static const double palette[4][3]={
-            {.25,.27,.29}, /* dark anodized slate */
-            {.79,.80,.79}, /* brushed silver */
-            {.59,.40,.28}, /* warm copper */
-            {.27,.40,.57}  /* blue enamel */
-         };
-         const double *base=palette[MIN((guint)n->rack_finish,3u)];
-         for(unsigned k=0;k<5;k++) {
-            const double positions[]={0.,.13,.5,.87,1.};
-            const double shading[]={.55,1.08,.91,1.18,.55};
-            cairo_pattern_add_color_stop_rgb(face,positions[k],
-               MIN(1.,base[0]*shading[k]),
-               MIN(1.,base[1]*shading[k]),
-               MIN(1.,base[2]*shading[k]));
-         }
-         cairo_set_source(cr,face);
-         cairo_pattern_destroy(face);
-      }
-      cairo_fill_preserve(cr);
-      cairo_set_source_rgb(cr, n->stale ? .42 : n->failed ? .95 : .53, n->stale ? .43 : n->failed ? .32 : .65, n->stale ? .46 : n->failed ? .28 : .75);
-      cairo_set_line_width(cr, n->selected ? 2.8 : 1.3);
-      cairo_stroke(cr);
       if(graph_rackbay_enabled)
          graph_rackbay_hardware(cr,n->x,n->y,
             RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
