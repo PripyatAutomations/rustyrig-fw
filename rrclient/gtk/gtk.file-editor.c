@@ -9,6 +9,7 @@
 //
 #define __RRCLI 1
 #include <rrclient/database.h>
+#include <rrclient/receiver.directory.h>
 #include <rrclient/audio.h>
 #include <rrclient/audio.route.model.h>
 #include <libfwdspmgr/pipeline.recipe.h>
@@ -1613,6 +1614,85 @@ static char *backup_choose_import_file(void) {
    return path;
 }
 
+/* Schema-versioned portable JSON only: no SQLite pages, private keys,
+ * passwords, session state or raw config dump. Imports merge selected sections. */
+typedef struct {
+   char action;
+   char value[1024],state[128];
+   char sections;
+} PortableDirectoryMutation;
+static void gtk_portable_json_action(GtkButton *button,gpointer unused) {
+   (void)unused;
+   gboolean importing=GPOINTER_TO_INT(g_object_get_data(
+      G_OBJECT(button),"portable-import"))!=0;
+   GtkWidget *dialog=gtk_dialog_new_with_buttons(importing?
+      "Import Settings JSON":"Export Settings JSON",GTK_WINDOW(main_window),
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Cancel",GTK_RESPONSE_CANCEL,"_Continue",GTK_RESPONSE_ACCEPT,NULL);
+   GtkWidget *box=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   GtkWidget *items[4];
+   const char *names[]={"SDR Favorites","Favorites folders and assignments",
+      "Audio device selection and sample rates","Theme preference"};
+   for(guint i=0;i<G_N_ELEMENTS(items);i++) {
+      items[i]=gtk_check_button_new_with_label(names[i]);
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(items[i]),i<2);
+      gtk_box_pack_start(GTK_BOX(box),items[i],FALSE,FALSE,4);
+   }
+   GtkWidget *notice=gtk_label_new(
+      "Portable settings JSON: merges selected categories without replacing client.db. "
+      "No private keys, passwords, or radio login credentials are exported. "
+      "Audio devices and theme may require a restart after import.");
+   gtk_label_set_line_wrap(GTK_LABEL(notice),TRUE);
+   gtk_box_pack_start(GTK_BOX(box),notice,FALSE,FALSE,8);
+   gtk_widget_show_all(dialog);
+   gboolean accepted=gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT;
+   unsigned sections=0;
+   if(accepted) {
+      if(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(items[0])))
+         sections|=RR_SETTINGS_FAVORITES;
+      if((sections & RR_SETTINGS_FAVORITES) &&
+         gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(items[1])))
+         sections|=RR_SETTINGS_FAVORITE_GROUPS;
+      if(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(items[2])))
+         sections|=RR_SETTINGS_AUDIO_DEVICES;
+      if(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(items[3])))
+         sections|=RR_SETTINGS_THEME;
+   }
+   gtk_widget_destroy(dialog);
+   if(!accepted)return;
+   if(!sections) {gtk_backup_alert("Select at least one category.");return;}
+   GtkWidget *chooser=gtk_file_chooser_dialog_new(importing?
+      "Import RustyRig JSON Settings":"Export RustyRig JSON Settings",
+      GTK_WINDOW(main_window),importing?GTK_FILE_CHOOSER_ACTION_OPEN:
+      GTK_FILE_CHOOSER_ACTION_SAVE,"_Cancel",GTK_RESPONSE_CANCEL,
+      importing?"_Import":"_Export",GTK_RESPONSE_ACCEPT,NULL);
+   if(!importing) {
+      gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(chooser),
+         "rustyrig-settings.json");
+      gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(chooser),TRUE);
+   }
+   if(gtk_dialog_run(GTK_DIALOG(chooser))==GTK_RESPONSE_ACCEPT) {
+      char *path=gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(chooser));
+      if(path && strlen(path)<sizeof(((PortableDirectoryMutation*)0)->value)) {
+         PortableDirectoryMutation req={0};
+         req.action=importing?'J':'E';
+         req.sections=(char)sections;
+         g_strlcpy(req.value,path,sizeof(req.value));
+         rr_event_message_t message={
+            .name="client.receiver.directory.mutate",
+            .payload=&req,.length=sizeof(req)
+         };
+         event_emit_message(&message);
+      } else gtk_backup_alert("JSON settings filename is too long.");
+      g_free(path);
+   }
+   gtk_widget_destroy(chooser);
+}
+static void gtk_portable_json_feedback(const char *event,const char *payload,
+      rrconn_t *conn,void *unused) {
+   (void)event;(void)conn;(void)unused;
+   if(payload)gtk_backup_alert(payload);
+}
 static void gtk_backup_action(GtkButton *unused, gpointer user_data) {
    (void)unused;
    bool importing = GPOINTER_TO_INT(user_data) != 0;
@@ -3293,6 +3373,26 @@ GtkWidget *init_config_tab(void) {
       config_action_button("Import", "document-open-symbolic", "Restore a password-protected RustyRig backup; restart afterwards");
    g_signal_connect(btn_import, "clicked", G_CALLBACK(gtk_backup_action), GINT_TO_POINTER(1));
    gtk_box_pack_start(GTK_BOX(buttons), btn_import, FALSE, FALSE, 0);
+   GtkWidget *json_export=config_action_button("Export JSON",
+      "document-save-as-symbolic","Export chosen settings without a database dump");
+   GtkWidget *json_import=config_action_button("Import JSON",
+      "document-open-symbolic","Merge chosen settings from portable JSON");
+   g_object_set_data(G_OBJECT(json_import),"portable-import",GINT_TO_POINTER(1));
+   g_signal_connect(json_export,"clicked",G_CALLBACK(gtk_portable_json_action),NULL);
+   g_signal_connect(json_import,"clicked",G_CALLBACK(gtk_portable_json_action),NULL);
+   gtk_box_pack_start(GTK_BOX(buttons),json_export,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(buttons),json_import,FALSE,FALSE,0);
+   static gboolean portable_feedback_registered=FALSE;
+   if(!portable_feedback_registered) {
+      rr_event_token_t token=event_on_domain_token(
+         "client.receiver-directory.favorites-transfer",
+         gtk_portable_json_feedback,NULL,"gtk");
+      if(token) {
+         extern bool rr_module_token_add(rr_event_token_t token);
+         rr_module_token_add(token);
+         portable_feedback_registered=TRUE;
+      }
+   }
 
    GtkWidget *btn_channels=config_action_button("Channel Memories",
       "view-list-symbolic","Edit, import and export channel memories; tune a chosen receiver");
