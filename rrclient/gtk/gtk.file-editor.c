@@ -3408,7 +3408,7 @@ GtkWidget *init_config_tab(void) {
 
    GtkWidget *profile_toggle=gtk_check_button_new_with_label("Profile GTK");
    gtk_widget_set_tooltip_text(profile_toggle,
-      "Log UI stalls, thread wait states and CPU usage to ~/.local/state/rustyrig/gtk-profile-PID.log (this session only)");
+      "Log UI stalls, thread wait states and CPU usage to ~/rustyrig-gtk-profile-PID.log (this session only)");
    const char *prof_env=g_getenv("RR_GTK_PROFILE");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(profile_toggle),
       prof_env && *prof_env && strcmp(prof_env,"0") &&
