@@ -971,8 +971,12 @@ static void composer_open(GtkButton *button, gpointer data) {
    gtk_grid_attach(GTK_GRID(layout),runtime_row,1,8,2,1);
    g_signal_connect(reopen,"clicked",G_CALLBACK(composer_runtime_reopen),&c);
    GtkWidget *runtime_hint=gtk_label_new(
-      "Reopens the actual client logger without restarting; supports ~ and $HOME. "
-      "Use Save Config or /save to keep the changed destination.");
+      rrclient_config_file_log_explicit()?
+      "Reopens the logger now; ~ and $HOME are supported. An explicit "
+      "log.file in rrclient.cfg takes precedence on the next startup/reload. "
+      "Edit rrclient.cfg to persist the path.":
+      "Reopens the logger without restarting; ~ and $HOME are supported. "
+      "Use Save Config or /save to keep this destination.");
    gtk_label_set_line_wrap(GTK_LABEL(runtime_hint),TRUE);
    gtk_label_set_xalign(GTK_LABEL(runtime_hint),0.);
    gtk_grid_attach(GTK_GRID(layout),runtime_hint,0,9,3,1);
