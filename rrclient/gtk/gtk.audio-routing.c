@@ -350,6 +350,9 @@ static void routing_marks_save(void) {
    g_free(text);
 }
 
+void gtk_audio_routing_theme_refresh(void) {
+   if(graph_canvas)gtk_widget_queue_draw(graph_canvas);
+}
 static void routing_marks_changed(gpointer unused) {
    (void)unused;
    graph_canvas_update_size();
