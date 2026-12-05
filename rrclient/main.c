@@ -41,6 +41,7 @@
 #include <librrprotocol/cfg.fwdsp.h>
 #include <librrprotocol/rtp.h>
 #include <librustyaxe/cfg.modules.h>
+#include <librustyaxe/audio.host.h>
 #include <libfwdspmgr/fwdsp-mgr.h>
 #include <glib.h>
 #ifndef _WIN32
@@ -3029,8 +3030,14 @@ int main(int argc, char *argv[]) {
    // The [modules] config section decides what to load, e.g.:
    //    [modules]
    //    rrclient-gtk.so=
-   rr_autoload_optional_module("librustyaxe-pulse");
-   rr_autoload_optional_module("librustyaxe-alsa");
+   bool pulse_loaded=rr_autoload_optional_module("librustyaxe-pulse");
+   bool alsa_loaded=rr_autoload_optional_module("librustyaxe-alsa");
+   Log(pulse_loaded||alsa_loaded?LOG_INFO:LOG_WARN,"audio.device",
+       "Host audio discovery: pulse=%s alsa=%s; path.audio-modules=%s. "
+       "Install librustyaxe-pulseaudio / librustyaxe-alsa when missing",
+       rr_audio_host_available("pulse")?"loaded":"unavailable",
+       rr_audio_host_available("alsa")?"loaded":"unavailable",
+       cfg_get("path.audio-modules")?cfg_get("path.audio-modules"):"(default)");
    rr_gtk_frontend_state_t gtk_frontend = {
       0
    };
