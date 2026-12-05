@@ -105,6 +105,12 @@ static const char *widget_value(script_widget_t *entry,char *buffer,size_t size)
       return buffer;
    }
    if(GTK_IS_SWITCH(w))return gtk_switch_get_active(GTK_SWITCH(w))?"true":"false";
+   if(GTK_IS_FONT_CHOOSER(w)) {
+      char *font=gtk_font_chooser_get_font(GTK_FONT_CHOOSER(w));
+      g_strlcpy(buffer,font?font:"",size);
+      g_free(font);
+      return buffer;
+   }
    if(GTK_IS_COLOR_BUTTON(w)) {
       GdkRGBA rgba;
       gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(w),&rgba);
@@ -609,6 +615,9 @@ static void script_gui_add(const rr_script_gui_command_t *cmd) {
       packing=gtk_scrolled_window_new(NULL,NULL);
       gtk_widget_set_size_request(packing,320,105);
       gtk_container_add(GTK_CONTAINER(packing),w);
+   } else if(!strcmp(cmd->kind,"font-picker")) {
+      w=gtk_font_button_new();
+      if(cmd->value[0])gtk_font_chooser_set_font(GTK_FONT_CHOOSER(w),cmd->value);
    } else if(!strcmp(cmd->kind,"file") || !strcmp(cmd->kind,"folder")) {
       w=gtk_file_chooser_button_new(cmd->text,
          !strcmp(cmd->kind,"file")?GTK_FILE_CHOOSER_ACTION_OPEN:GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER);
@@ -745,6 +754,8 @@ static void script_gui_add(const rr_script_gui_command_t *cmd) {
       g_signal_connect(w,"notify::active",G_CALLBACK(script_switch_changed),entry);
    if(GTK_IS_COLOR_BUTTON(w))
       g_signal_connect(w,"color-set",G_CALLBACK(script_color_changed),entry);
+   if(GTK_IS_FONT_BUTTON(w))
+      g_signal_connect(w,"font-set",G_CALLBACK(widget_changed),entry);
    if(!strcmp(cmd->kind,"knob")) {
       GtkAdjustment *adj=g_object_get_data(G_OBJECT(w),"rr-script-knob-adjustment");
       g_signal_connect(adj,"value-changed",G_CALLBACK(widget_changed),entry);
@@ -1059,6 +1070,9 @@ static void script_gui_command(const rr_event_message_t *message,void *unused) {
       else if(GTK_IS_FILE_CHOOSER(w))
          gtk_file_chooser_set_filename(GTK_FILE_CHOOSER(w),cmd.value);
       else if(GTK_IS_SWITCH(w))gtk_switch_set_active(GTK_SWITCH(w),!strcmp(cmd.value,"true")||!strcmp(cmd.value,"1"));
+      else if(GTK_IS_FONT_CHOOSER(w)) {
+         if(cmd.value[0])gtk_font_chooser_set_font(GTK_FONT_CHOOSER(w),cmd.value);
+      }
       else if(GTK_IS_COLOR_BUTTON(w)) {
          GdkRGBA color;
          if(gdk_rgba_parse(&color,cmd.value))gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(w),&color);
