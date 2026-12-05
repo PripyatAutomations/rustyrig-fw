@@ -4329,9 +4329,12 @@ static gboolean audio_canvas_release(GtkWidget *widget,GdkEventButton *event,
                                     audio_document->capture_count &&
                       (guint)to<fixed && (guint)to%SB_COUNT==SB_RX_HQ &&
                       (target_pin==0 || target_pin==2)) {
-               accepted=audio_physical_capture_link(
-                  (guint)from-audio_capture_base(),source_pin,
-                  (guint)to/SB_COUNT,target_pin==2,enable);
+               const guint ci=(guint)from-audio_capture_base();
+               const guint offset=audio_card_speaker_channels(ci);
+               if(source_pin>=offset)
+                  accepted=audio_physical_capture_link(ci,
+                     source_pin-offset,(guint)to/SB_COUNT,
+                     target_pin==2,enable);
             } else if((guint)from<fixed && (guint)to<fixed &&
                from/SB_COUNT==to/SB_COUNT &&
                from%SB_COUNT==SB_AUTH_PTT && to%SB_COUNT==SB_RIG &&
@@ -4363,16 +4366,19 @@ static gboolean audio_canvas_release(GtkWidget *widget,GdkEventButton *event,
                }
             } else if((guint)from<fixed &&
                (guint)from%SB_COUNT==SB_TX_HQ &&
-               (guint)to>=sink_base && audio_document &&
-               (guint)to-sink_base<audio_document->sink_count) {
+               (guint)to>=audio_capture_base() && audio_document &&
+               (guint)to<audio_capture_base()+audio_document->capture_count) {
                const guint from_pin=audio_drag_source>=0?
                   audio_drag_source_pin:hit.port;
                const guint to_pin=audio_drag_target>=0?
                   audio_drag_target_pin:hit.port;
-               if(from_pin==1 || from_pin==2) {
+               const guint ci=(guint)to-audio_capture_base();
+               const guint ref=audio_document->captures[ci].sink_ref;
+               if(ref && to_pin<audio_card_speaker_channels(ci) &&
+                  (from_pin==1 || from_pin==2)) {
                   accepted=audio_physical_sink_link(
                      (guint)from/SB_COUNT,from_pin-1,
-                     (guint)to-sink_base,to_pin,enable);
+                     ref-1,to_pin,enable);
                }
             } else if((guint)from>=fixed && (guint)to<fixed) {
                guint modem_index=(guint)from-fixed;
