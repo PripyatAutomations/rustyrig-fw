@@ -416,6 +416,24 @@ static void audio_osc_request(const rr_event_message_t *message,void *unused) {
    (void)unused;
    if(!message || !message->payload || message->length!=sizeof(rr_audio_osc_request_t))return;
    const rr_audio_osc_request_t *req=message->payload;
+   /* Duplicate a native oscillator on the engine-owning core thread.
+    * B uses port as source slot, slot as fresh destination. No PCM buses,
+    * LV2/modem consumers, or numeric control bindings are copied. */
+   if(req->action=='B') {
+      unsigned original=req->port,dest=req->slot;
+      if(original<1 || original>RR_AUDIO_OSC_MAX ||
+         dest<1 || dest>RR_AUDIO_OSC_MAX || original==dest ||
+         !oscillator_configs[original-1].active ||
+         oscillator_configs[dest-1].active)return;
+      rr_audio_osc_request_t clone={.action='A',.slot=dest,
+         .config=oscillator_configs[original-1]};
+      clone.config.route='M';
+      rr_event_message_t clone_msg={
+         .name=RRCLIENT_AUDIO_OSC_REQUEST,.payload=&clone,.length=sizeof(clone)
+      };
+      audio_osc_request(&clone_msg,NULL);
+      return;
+   }
    unsigned slot=req->slot;
    if(req->action=='A' && !slot)
       for(unsigned i=0;i<RR_AUDIO_OSC_MAX;i++)
