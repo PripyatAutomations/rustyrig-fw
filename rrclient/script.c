@@ -1682,6 +1682,54 @@ static rrs_value_t *native_routing_logic(rrs_vm_t *vm,int argc,
       return rrs_boolean(rr_logic_note_resize(rrs_value_string(args[0]),
          width,height));
    }
+   if(op==16 || op==17 || op==18) {
+      /* Note-only CRUD: never expose an unrelated gate through this API. */
+      if(op==16) {
+         if(argc!=0) {
+            rrs_vm_raise(vm,"routing.logic.note_list()");
+            return NULL;
+         }
+         rrs_value_t *list=rrs_array();
+         if(!list)return NULL;
+         for(unsigned i=0;i<rr_logic_block_count;i++) {
+            const gate_view_t *b=&rr_logic_blocks[i];
+            if(!b->note)continue;
+            rrs_value_t *id=rrs_string(b->id);
+            bool ok=id && rrs_array_append(list,id);
+            rrs_value_free(id);
+            if(!ok) { rrs_value_free(list);return NULL; }
+         }
+         return list;
+      }
+      if(argc!=1 || rrs_value_type(args[0])!=RRS_STRING) {
+         rrs_vm_raise(vm,op==17?"routing.logic.note_get(id)":"routing.logic.note_remove(id)");
+         return NULL;
+      }
+      const char *id=rrs_value_string(args[0]);
+      gate_view_t *b=rr_logic_find(id);
+      if(!b || !b->note)return op==17?rrs_null():rrs_boolean(false);
+      if(op==18)return rrs_boolean(rr_logic_remove(id));
+      rrs_value_t *out=rrs_dictionary();
+      if(!out)return NULL;
+#define NOTE_FIELD(name, expr) do { \
+         rrs_value_t *v=(expr); \
+         bool ok=v && rrs_dict_put(out,(name),v); \
+         rrs_value_free(v); \
+         if(!ok) { rrs_value_free(out);return NULL; } \
+      } while(0)
+      NOTE_FIELD("id",rrs_string(b->id));
+      NOTE_FIELD("text",rrs_string(b->label));
+      NOTE_FIELD("x",rrs_floating(b->x));
+      NOTE_FIELD("y",rrs_floating(b->y));
+      NOTE_FIELD("width",rrs_floating(b->width));
+      NOTE_FIELD("height",rrs_floating(b->height));
+      NOTE_FIELD("font",rrs_string(b->font));
+      NOTE_FIELD("foreground",rrs_integer(b->off_fg));
+      NOTE_FIELD("background",rrs_integer(b->off_bg));
+      NOTE_FIELD("page",rrs_integer(rr_logic_page_of(b->id)));
+#undef NOTE_FIELD
+      return out;
+   }
    if (op==12) {
       if (argc!=3 || rrs_value_type(args[0])!=RRS_STRING ||
           rrs_value_type(args[1])!=RRS_STRING ||
@@ -2089,6 +2137,9 @@ static bool register_window_api(rrs_vm_t *vm) {
       rrs_vm_register_native(vm,"routing.logic.note",native_routing_logic,GINT_TO_POINTER(13)) &&
       rrs_vm_register_native(vm,"routing.logic.note_set",native_routing_logic,GINT_TO_POINTER(14)) &&
       rrs_vm_register_native(vm,"routing.logic.note_size",native_routing_logic,GINT_TO_POINTER(15)) &&
+      rrs_vm_register_native(vm,"routing.logic.note_list",native_routing_logic,GINT_TO_POINTER(16)) &&
+      rrs_vm_register_native(vm,"routing.logic.note_get",native_routing_logic,GINT_TO_POINTER(17)) &&
+      rrs_vm_register_native(vm,"routing.logic.note_remove",native_routing_logic,GINT_TO_POINTER(18)) &&
       rrs_vm_register_native(vm,"routing.page.list",native_routing_page,GINT_TO_POINTER(1)) &&
       rrs_vm_register_native(vm,"routing.page.add",native_routing_page,GINT_TO_POINTER(2)) &&
       rrs_vm_register_native(vm,"routing.page.update",native_routing_page,GINT_TO_POINTER(3)) &&
