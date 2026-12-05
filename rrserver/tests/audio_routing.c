@@ -204,6 +204,23 @@ static void live_per_rig_routes(void) {
       edge->sink_channel=i?5:4;
       edge->gain_percent=100;
    }
+   /* Independent physical microphone feeds rig HQ mixer channel by cable;
+    * no implicit PTT, modem or TX connection. */
+   doc->capture_count=1;
+   rr_audio_route_capture_node_t *mic=&doc->captures[0];
+   g_strlcpy(mic->name,"alsa:hw:2,0",sizeof(mic->name));
+   mic->sample_rate_hz=48000;
+   mic->channels=2;
+   mic->x=80.;mic->y=720.;
+   doc->capture_edge_count=2;
+   for(unsigned i=0;i<2;i++) {
+      rr_audio_route_capture_edge_t *edge=&doc->capture_edges[i];
+      edge->capture_index=0;
+      edge->source_channel=i;
+      edge->target_channel=i;
+      edge->gain_percent=100;
+      g_strlcpy(edge->rig_uuid,first,sizeof(edge->rig_uuid));
+   }
    rig->placed[0]=true;
    rig->x[0]=271.5;
    rig->y[0]=116.25;
@@ -295,6 +312,11 @@ static void live_per_rig_routes(void) {
    assert(parsed->rigs[0].playback_channels==6 &&
           parsed->rigs[0].playback_left_channel==4 &&
           parsed->rigs[0].playback_right_channel==5);
+   assert(parsed->capture_count==1 && parsed->capture_edge_count==2);
+   assert(!strcmp(parsed->captures[0].name,"alsa:hw:2,0"));
+   assert(parsed->captures[0].channels==2);
+   assert(parsed->capture_edges[1].source_channel==1 &&
+          parsed->capture_edges[1].target_channel==1);
    assert(parsed->sink_count==1 && parsed->sink_edge_count==2);
    assert(!strcmp(parsed->sinks[0].name,"alsa_output.shared_51"));
    assert(parsed->sinks[0].channels==6 &&
@@ -355,6 +377,30 @@ static void live_per_rig_routes(void) {
    assert(rr_audio_route_document_format(parsed)==NULL);
    parsed->sink_edges[1].source_channel=1;
    parsed->sink_edges[1].sink_channel=5;
+   parsed->capture_edges[0].source_channel=2;
+   assert(rr_audio_route_document_format(parsed)==NULL);
+   parsed->capture_edges[0].source_channel=0;
+   parsed->capture_edges[0].gain_percent=201;
+   assert(rr_audio_route_document_format(parsed)==NULL);
+   parsed->capture_edges[0].gain_percent=100;
+   parsed->capture_edges[1].target_channel=0;
+   parsed->capture_edges[1].source_channel=0;
+   assert(rr_audio_route_document_format(parsed)==NULL); /* duplicate cable */
+   parsed->capture_edges[1].target_channel=1;
+   parsed->capture_edges[1].source_channel=1;
+   parsed->captures[0].channels=3;
+   assert(rr_audio_route_document_format(parsed)==NULL);
+   parsed->captures[0].channels=2;
+   parsed->captures[0].x=95.; /* layout does not reopen a device */
+   char *mic_moved=rr_audio_route_document_format(parsed);
+   assert(mic_moved && !rrserver_audio_routing_devices_changed(mic_moved));
+   g_free(mic_moved);
+   parsed->captures[0].x=80.;
+   parsed->capture_edges[1].gain_percent=80;
+   char *mic_gain=rr_audio_route_document_format(parsed);
+   assert(mic_gain && rrserver_audio_routing_devices_changed(mic_gain));
+   g_free(mic_gain);
+   parsed->capture_edges[1].gain_percent=100;
    char chosen[256];
    assert(rrserver_audio_routing_device_for_rig(first,true,chosen,sizeof(chosen)));
    assert(!strcmp(chosen,"alsa_input.rig0"));
