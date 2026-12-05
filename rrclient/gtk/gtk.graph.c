@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // See doc/LICENSE for the full GNU General Public License version 2 text.
 #include "gtk.graph.h"
+#include <pango/pangocairo.h>
 #include <librustyui/shape.h>
 #include "gtk.wire-sag.h"
 #include <math.h>
@@ -33,6 +34,32 @@ gboolean rr_gtk_graph_rackbay_style(void) { return graph_rackbay_enabled; }
  * the wire/port hit geometry is unchanged in Rackbay view. */
 /* Hardware-like faceplate.  Draw only: socket coordinates are owned by
  * the graph and must not move with paint or cosmetic cable routing. */
+/* RackBay module titles are printed as compact label-maker strips. Pango
+ * handles UTF-8, font fallback and Emoji better than cairo_show_text. */
+static void graph_rackbay_title(cairo_t *cr,double x,double y,const char *title) {
+   cairo_save(cr);
+   const double left=x+19.,top=y+10.,width=RR_GTK_GRAPH_NODE_W-38.;
+   cairo_set_source_rgb(cr,.94,.92,.80);
+   cairo_rectangle(cr,left,top,width,25.);
+   cairo_fill(cr);
+   cairo_set_source_rgba(cr,.02,.03,.05,.22);
+   cairo_rectangle(cr,left+1.,top+24.,width-2.,2.);
+   cairo_fill(cr);
+   PangoLayout *layout=pango_cairo_create_layout(cr);
+   PangoFontDescription *font=pango_font_description_from_string("Sans Bold 9");
+   pango_layout_set_font_description(layout,font);
+   pango_layout_set_width(layout,(int)((width-10.)*PANGO_SCALE));
+   pango_layout_set_height(layout,(int)(23.*PANGO_SCALE));
+   pango_layout_set_wrap(layout,PANGO_WRAP_WORD_CHAR);
+   pango_layout_set_ellipsize(layout,PANGO_ELLIPSIZE_END);
+   pango_layout_set_text(layout,title?title:"Module",-1);
+   cairo_set_source_rgb(cr,.09,.13,.17);
+   cairo_move_to(cr,left+5.,top+3.);
+   pango_cairo_show_layout(cr,layout);
+   pango_font_description_free(font);
+   g_object_unref(layout);
+   cairo_restore(cr);
+}
 static void graph_rackbay_hardware(cairo_t *cr,double x,double y,
                                   double width,double height) {
    cairo_save(cr);
@@ -883,7 +910,9 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       cairo_set_font_size(cr, 12);
       const char *title=n->title?n->title:"Node";
       const char *newline=strchr(title,'\n');
-      if(n->shape!=RR_GTK_GRAPH_SHAPE_RECT && newline) {
+      if(graph_rackbay_enabled) {
+         graph_rackbay_title(cr,n->x,n->y,title);
+      } else if(n->shape!=RR_GTK_GRAPH_SHAPE_RECT && newline) {
          /* Cairo cannot draw embedded newlines. Put a status on the first
           * line and its percentage below, centered inside the utility. */
          char *first=g_strndup(title,(gsize)(newline-title));
