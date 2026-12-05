@@ -1,7 +1,7 @@
 // This is part of RustyRig: https://github.com/PripyatAutomations/rustyrig-fw
 // SPDX-License-Identifier: GPL-2.0-only
 // See doc/LICENSE for the full GNU General Public License version 2 text.
-// Receive-only FT8 worker for RustyRig. No TX, rig control or GUI required.
+// Receive-only FT8/FT4 worker for RustyRig. No TX, rig control or GUI required.
 // Copyright RustyRig contributors, GPL-2.0-only.
 // External dependency: Karlis Goba's MIT licensed ft8_lib.
 #define _POSIX_C_SOURCE 200809L
@@ -23,11 +23,13 @@
 #define RADIO_PCM_FD 4
 #define RADIO_PCM_RATE 16000
 #define FT8_PCM_RATE 12000
-#define SLOT_SECONDS 15
+#define FT8_SLOT_MS 15000
+#define FT4_SLOT_MS 7500
 #define MAX_CANDIDATES 140
 #define MAX_DECODES 50
 
 static bool raw_output;
+static bool ft4_mode;
 static int64_t digimode_offset_ms;
 static char command[64];
 static size_t command_used;
@@ -67,18 +69,18 @@ static void json_string(const char *value) {
    putchar('"');
 }
 
-static void emit_decode(time_t slot, float audio_hz, float dt, int score, const char *message) {
+static void emit_decode(int64_t slot_ms, float audio_hz, float dt, int score, const char *message) {
    if (raw_output) {
       puts(message);
    } else {
-      printf("{\"type\":\"ft8.decode\",\"slot\":%lld," "\"audio_hz\":%.1f,\"dt\":%.2f,\"sync_score\":%d,\"text\":", (long long)slot, audio_hz, dt, score);
+      printf("{\"type\":\"%s.decode\",\"slot\":%lld,\"slot_ms\":%lld," "\"audio_hz\":%.1f,\"dt\":%.2f,\"sync_score\":%d,\"text\":", ft4_mode?"ft4":"ft8",(long long)(slot_ms/1000),(long long)slot_ms,audio_hz,dt,score);
       json_string(message);
       puts("}");
    }
    fflush(stdout);
 }
 
-static void decode_slot(const monitor_t *monitor, time_t slot) {
+static void decode_slot(const monitor_t *monitor, int64_t slot_ms) {
    const ftx_waterfall_t *wf = &monitor->wf;
    ftx_candidate_t candidates[MAX_CANDIDATES];
    int count = ftx_find_candidates(wf, MAX_CANDIDATES, candidates, 10);
@@ -118,7 +120,7 @@ static void decode_slot(const monitor_t *monitor, time_t slot) {
 
       float hz = (monitor->min_bin + candidate->freq_offset + (float)candidate->freq_sub / wf->freq_osr) / monitor->symbol_period;
       float dt = (candidate->time_offset + (float)candidate->time_sub / wf->time_osr) * monitor->symbol_period;
-      emit_decode(slot, hz, dt, candidate->score, decoded);
+      emit_decode(slot_ms, hz, dt, candidate->score, decoded);
    }
 }
 
@@ -133,7 +135,7 @@ static void handle_command(const char *line) {
       long v = strtol(line + 10, &end, 10);
       if (!errno && end != line + 10 && *end == 0 && v >= -30000 && v <= 30000) {
          digimode_offset_ms = v;
-         fprintf(stderr, "FT8 digimode offset set to %ld ms\n", v);
+         fprintf(stderr, "%s digimode offset set to %ld ms\n",ft4_mode?"FT4":"FT8",v);
       } else {
          fputs("OFFSET_MS requires an integer between -30000 and 30000\n", stderr);
       }
@@ -163,7 +165,11 @@ static void read_commands(void) {
    }
 }
 
-int main(void) {
+int main(int argc,char **argv) {
+   (void)argc;
+   const char *name=strrchr(argv[0],'/');
+   name=name?name+1:argv[0];
+   ft4_mode=!strcmp(name,"rrmodem-ft4");
    // Process-local application scheduling offset: do not change system UTC.
    const char *offset_env = getenv("RR_DIGIMODE_OFFSET_MS");
    if (offset_env && *offset_env) {
@@ -179,7 +185,8 @@ int main(void) {
    monitor_t monitor;
    monitor_config_t config = {
       .f_min = 200, .f_max = 3000, .sample_rate = FT8_PCM_RATE,
-      .time_osr = 2, .freq_osr = 2, .protocol = FTX_PROTOCOL_FT8
+      .time_osr = 2, .freq_osr = 2,
+      .protocol = ft4_mode?FTX_PROTOCOL_FT4:FTX_PROTOCOL_FT8
    };
    monitor_init(&monitor, &config);
    float *block = calloc((size_t)monitor.block_size, sizeof(float));
@@ -194,7 +201,7 @@ int main(void) {
    float previous = 0;
    uint8_t partial = 0;
    bool have_partial = false;
-   time_t slot = -1;
+   int64_t slot_ms = -1;
    struct pollfd fds[2] = {
       {
          .fd = RADIO_PCM_FD, .events = POLLIN
@@ -234,16 +241,17 @@ int main(void) {
       struct timespec now;
       clock_gettime(CLOCK_REALTIME, &now);
       int64_t corrected_ms = (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000 + digimode_offset_ms;
-      time_t this_slot = rr_ft8_slot_utc_ms(corrected_ms,SLOT_SECONDS);
+      int64_t this_slot = rr_ftx_slot_utc_ms(corrected_ms,
+         ft4_mode?FT4_SLOT_MS:FT8_SLOT_MS);
 
-      if (slot != this_slot) {
-         if (slot >= 0 && used) {
-            decode_slot(&monitor, slot);
+      if (slot_ms != this_slot) {
+         if (slot_ms >= 0 && used) {
+            decode_slot(&monitor, slot_ms);
          }
          monitor_reset(&monitor);
          used = 0;
          phase = 0;
-         slot = this_slot;
+         slot_ms = this_slot;
       }
 
       for (ssize_t i = 0 ; i < got ; i++) {
