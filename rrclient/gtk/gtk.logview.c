@@ -7,6 +7,7 @@
 #include <glib/gstdio.h>
 #include <stdio.h>
 #include <errno.h>
+#include <sys/stat.h>
 #include <librustyaxe/core.h>
 extern dict *cfg;
 #include <string.h>
@@ -464,7 +465,11 @@ static void logview_export_bundle(GtkLogView *v) {
       gchar *source=g_strdup_printf("%s/%s-%ld.log",g_get_home_dir(),
          optional[i].filename,(long)getpid());
       gchar *contents=NULL;gsize len=0;
-      if(g_file_get_contents(source,&contents,&len,NULL)) {
+      GStatBuf statbuf;
+      if(g_stat(source,&statbuf)==0 && S_ISREG(statbuf.st_mode) &&
+         statbuf.st_size>8*1024*1024) {
+         ok=FALSE;
+      } else if(g_file_get_contents(source,&contents,&len,NULL)) {
          ok=logzip_add(zip,items,optional[i].entry,
             (const guint8 *)contents,len);
       }
