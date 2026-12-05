@@ -260,6 +260,17 @@ rrserver_audio_route_t rrserver_audio_routing_current_rig(const char *uuid) {
    g_mutex_lock(&route_lock);
    rrserver_audio_route_t current=route_doc?
       rr_audio_route_document_state(route_doc,uuid):route_default_state();
+   /* Physical card cables are authoritative over retired rig-owned device
+    * flags. Enable the corresponding PCM input/output only for rigs whose
+    * graph actually contains a cable. No PTT state is changed. */
+   if(route_doc && uuid) {
+      for(unsigned i=0;i<route_doc->capture_edge_count;i++)
+         if(!g_ascii_strcasecmp(route_doc->capture_edges[i].rig_uuid,uuid))
+            current.capture_to_rx=true;
+      for(unsigned i=0;i<route_doc->sink_edge_count;i++)
+         if(!g_ascii_strcasecmp(route_doc->sink_edges[i].rig_uuid,uuid))
+            current.playback_to_device=true;
+   }
    g_mutex_unlock(&route_lock);
    return current;
 }
