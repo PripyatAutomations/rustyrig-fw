@@ -1832,6 +1832,33 @@ static void resource_changed(const char *event, const char *text, rrconn_t *conn
    g_free(owned_profile);
 }
 
+/* Project real server SDR rooms into the Directory instead of making
+ * users find them in Explorer. The server already advertises room identity
+ * in its authenticated resource inventory; no inferred receiver URL or
+ * synthetic slice name is involved. */
+void gtk_resources_foreach_sdr_room(GtkCatalogSdrRoomVisit visit,void *user) {
+   if(!visit || !browser || !browser->branches)return;
+   GHashTableIter it;
+   gpointer value;
+   g_hash_table_iter_init(&it,browser->branches);
+   while(g_hash_table_iter_next(&it,NULL,&value)) {
+      resource_branch *branch=value;
+      if(!branch || !branch->online || !branch->loaded ||
+         !branch->inventory)continue;
+      for(guint i=0;i<branch->inventory->len;i++) {
+         const char *wire=g_ptr_array_index(branch->inventory,i);
+         dict *row=wire?json2dict(wire):NULL;
+         if(!row)continue;
+         const char *kind=dict_get(row,"inventory.kind","");
+         const char *room=dict_get(row,"inventory.name","");
+         if(!strcmp(kind,"room") && g_str_has_prefix(room,"#sdr-") &&
+            ws_room_name_valid(room)) {
+            visit(branch->profile,room,branch->profile,user);
+         }
+         dict_free(row);
+      }
+   }
+}
 /* Receiver Directory may be opened without Explorer. Ask the existing
  * asynchronous resource pipeline for missing snapshots; never fetch public
  * SDR directories or synchronously block GTK here. */
