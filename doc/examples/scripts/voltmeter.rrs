@@ -23,17 +23,29 @@ void vm_open() {
     ui.add("vm_contents", "labeler", "vm_source", "No numeric cable")
     ui.font("vm_source", "Sans 9")
     ui.show("vm_panel")
+    state.set("vm.open", true)
+    timer.every("vm_refresh", 250)
     vm_refresh()
 }
 script("/voltmeter", "Show the customizable 0–10 V probe", {
     vm_open()
 })
 event script.init {
-    if (routing.voltmeter.get(1) == null) {
-        routing.voltmeter.create(1)
+    // Do not add unwanted meter blocks to a fresh patchbay.
+    state.set("vm.open", false)
+    if (routing.voltmeter.get(1) != null) { vm_open() }
+}
+event client.voltmeter.changed {
+    // Creating a graph probe opens its script-owned face automatically.
+    if (routing.voltmeter.get(1) != null && !state.get("vm.open")) {
+        vm_open()
     }
-    vm_open()
-    timer.every("vm_refresh", 250)
+}
+event ui.close {
+    if (event.id == "vm_panel") {
+        state.set("vm.open", false)
+        timer.cancel("vm_refresh")
+    }
 }
 event ui.timer {
     if (event.id == "vm_refresh") { vm_refresh() }
