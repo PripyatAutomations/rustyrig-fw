@@ -495,7 +495,9 @@ static rrs_value_t *script_gui_native(rrs_vm_t *vm,int argc,
    if(action==RR_GUI_DIALOG && argc>=3)action=RR_GUI_MESSAGE;
    int wanted=(action==RR_GUI_PANEL||action==RR_GUI_DIALOG||action==RR_GUI_UTILITY)?2:
               (action==RR_GUI_MESSAGE||action==RR_GUI_TAB)?3:
-              action==RR_GUI_ADD?4:(action==RR_GUI_SET||action==RR_GUI_BIND||action==RR_GUI_BACKGROUND)?2:1;
+              action==RR_GUI_ADD?4:(action==RR_GUI_SET||action==RR_GUI_BIND||
+              action==RR_GUI_BACKGROUND||action==RR_GUI_FONT||
+              action==RR_GUI_TEXT_STYLE||action==RR_GUI_WRAP)?2:1;
    if(argc!=wanted && !(action==RR_GUI_ADD && argc==5) &&
       !(action==RR_GUI_MESSAGE && argc==4)) {
       rrs_vm_raise(vm,"GUI arguments: panel/dialog(id,title), message(id,title,text[,ok|yesno]), add(parent,type,id,label[,value]), set(id,value), show/hide/destroy(id)");
