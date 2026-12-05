@@ -11,8 +11,14 @@ switching views. Neither view confers new TX privileges.
 
 **Layouts are separate:** Patchbay keeps its original stored
 node coordinates; Rackbay gets its own `audio.rackbay.layout.*`
-coordinates. On first use, PCM nodes are packed into five-column
-equipment rows; each view can be rearranged independently.
+coordinates. On first use, PCM nodes are packed into four-column
+equipment rows with 42-pixel horizontal and 62-pixel vertical aisles;
+each view can be rearranged independently. The Rails extend dynamically to
+cover the furthest module, including manually positioned modules, and reserve
+an extra empty row and column for expansion. Moving a block toward the edge
+grows the available Rackbay drag range without affecting the Patchbay.
+Existing saved Rackbay placements are preserved; use **Auto** to repack an
+older cramped layout into the more spacious arrangement.
 The Rackbay paint has horizontal equipment rails, metallic faceplates,
 colored jack sockets with dark centers, and restrained screw details.
 Ports keep their exact graph identities and hit targets. Existing
