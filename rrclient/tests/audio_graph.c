@@ -436,6 +436,24 @@ int main(void) {
    g_free(orphan);
    g_free(utility_view);
    rr_audio_graph_free(g);
+   /* VCV-like cable piggybacking is explicit source fan-out, never
+    * inferred from geometry. Moving a module cannot retarget these IDs. */
+   rr_audio_graph_t *mult=rr_audio_graph_new();
+   assert(rr_audio_graph_add_node(mult,"cv.source",RR_AG_SOURCE));
+   assert(rr_audio_graph_add_node(mult,"cv.destination.a",RR_AG_SINK));
+   assert(rr_audio_graph_add_node(mult,"cv.destination.b",RR_AG_SINK));
+   assert(rr_audio_graph_add_port_link(mult,"cv.source","cv.destination.a",
+      RR_AG_CONTROL,RR_AG_CHANNEL_LEFT,RR_AG_CHANNEL_LEFT));
+   assert(rr_audio_graph_add_port_link(mult,"cv.source","cv.destination.b",
+      RR_AG_CONTROL,RR_AG_CHANNEL_LEFT,RR_AG_CHANNEL_LEFT));
+   rr_audio_graph_snapshot_t *mult_view=g_new0(rr_audio_graph_snapshot_t,1);
+   assert(rr_audio_graph_snapshot(mult,mult_view));
+   assert(mult_view->link_count==2);
+   assert(mult_view->links[0].src==0 && mult_view->links[0].dst==1);
+   assert(mult_view->links[1].src==0 && mult_view->links[1].dst==2);
+   g_free(mult_view);
+   rr_audio_graph_free(mult);
+   puts("PASS: explicit multi-destination wiring preserves source and pin masks");
    puts("audio graph bypass and direct modem TX routing passed");
 
    return 0;
