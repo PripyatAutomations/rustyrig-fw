@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* Optional GTK responsiveness diagnostics. No GTK calls from watchdog thread.
+ * RR_GTK_PROFILE=1 writes ~/.local/state/rustyrig/gtk-profile-PID.log.
+ * GTK progress is measured by its own main-context timeout; a worker samples
+ * independently, even when the UI thread is blocked in a signal handler. */
+#include "gtk.profile.h"
+#include <glib/gstdio.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/resource.h>
+#include <unistd.h>
+#include <errno.h>
+#ifdef __linux__
+#include <dirent.h>
+#include <stdlib.h>
+#endif
+
+static volatile gint running, heartbeat;
+static GThread *watchdog;
+static guint heartbeat_timer;
+static FILE *report;
+static gboolean enabled;
+
+gboolean rr_gtk_profile_enabled(void) {return enabled;}
+static gboolean profile_heartbeat(gpointer unused) {
+   (void)unused;
+   g_atomic_int_inc(&heartbeat);
+   return G_SOURCE_CONTINUE;
+}
+void rr_gtk_profile_slow(const char *name,gint64 started_us) {
+   if(!enabled || !name)return;
+   gint64 elapsed=g_get_monotonic_time()-started_us;
+   if(elapsed>=250000)
+      g_printerr("rrgtk-profile slow-callback name=%s duration_ms=%.1f\n",
+         name,elapsed/1000.);
+}
+static double cpu_ms(void) {
+   struct rusage usage;
+   if(getrusage(RUSAGE_SELF,&usage))return 0.;
+   return usage.ru_utime.tv_sec*1000.+usage.ru_utime.tv_usec/1000.+
+      usage.ru_stime.tv_sec*1000.+usage.ru_stime.tv_usec/1000.;
+}
+#ifdef __linux__
+static void profile_threads(FILE *out) {
+   DIR *dir=opendir("/proc/self/task");
+   if(!dir)return;
+   struct dirent *entry;
+   while((entry=readdir(dir))) {
+      if(entry->d_name[0]=='.')continue;
+      char path[128],name[80]="?",wait[80]="?";
+      g_snprintf(path,sizeof(path),"/proc/self/task/%s/comm",entry->d_name);
+      FILE *f=fopen(path,"r");
+      if(f) {if(fgets(name,sizeof(name),f))g_strchomp(name);fclose(f);}
+      g_snprintf(path,sizeof(path),"/proc/self/task/%s/wchan",entry->d_name);
+      f=fopen(path,"r");
+      if(f) {if(fgets(wait,sizeof(wait),f))g_strchomp(wait);fclose(f);}
+      fprintf(out,"  thread tid=%s name=%s wait=%s\n",entry->d_name,name,wait);
+   }
+   closedir(dir);
+}
+#endif
+static gpointer profile_watch(gpointer unused) {
+   (void)unused;
+   gint last_beat=g_atomic_int_get(&heartbeat);
+   gint64 last_advance=g_get_monotonic_time(),last_report=0;
+   gint64 last_cpu_time=last_advance;
+   double last_cpu=cpu_ms();
+   while(g_atomic_int_get(&running)) {
+      g_usleep(200000);
+      gint64 now=g_get_monotonic_time();
+      gint count=g_atomic_int_get(&heartbeat);
+      if(count!=last_beat) {last_beat=count;last_advance=now;}
+      gint64 stalled=now-last_advance;
+      if(stalled>=750000 && now-last_report>=2000000) {
+         double cpu=cpu_ms();
+         double interval_ms=(now-last_cpu_time)/1000.;
+         double percent=interval_ms>0?100.*(cpu-last_cpu)/interval_ms:0.;
+         fprintf(report,"GTK STALL duration_ms=%.0f process_cpu_pct=%.1f heartbeat=%d\n",
+            stalled/1000.,percent,count);
+#ifdef __linux__
+         profile_threads(report);
+#endif
+         fflush(report);
+         g_printerr("rrgtk-profile GTK STALL %.0f ms, process CPU %.1f%%\n",
+            stalled/1000.,percent);
+         last_report=now;
+      } else if(now-last_report>=5000000) {
+         double cpu=cpu_ms();
+         double interval_ms=(now-last_cpu_time)/1000.;
+         fprintf(report,"GTK HEARTBEAT count=%d process_cpu_pct=%.1f\n",
+            count,interval_ms>0?100.*(cpu-last_cpu)/interval_ms:0.);
+         fflush(report);
+         last_report=now;
+      }
+      if(now-last_cpu_time>=1000000) {
+         last_cpu=cpu_ms();
+         last_cpu_time=now;
+      }
+   }
+   return NULL;
+}
+void rr_gtk_profile_start(void) {
+   const char *env=g_getenv("RR_GTK_PROFILE");
+   if(!env || (!strcmp(env,"0") || !g_ascii_strcasecmp(env,"false")))return;
+   if(enabled)return;
+   char *dir=g_build_filename(g_get_user_state_dir(),"rustyrig",NULL);
+   if(g_mkdir_with_parents(dir,0700)) {g_free(dir);return;}
+   char *path=g_strdup_printf("%s/gtk-profile-%ld.log",dir,(long)getpid());
+   g_free(dir);
+   report=g_fopen(path,"a");
+   if(!report) {g_free(path);return;}
+   setvbuf(report,NULL,_IOLBF,0);
+   fprintf(report,"PROFILE START pid=%ld file=%s\n",(long)getpid(),path);
+   g_printerr("rrgtk-profile enabled: %s\n",path);
+   g_free(path);
+   enabled=TRUE;
+   g_atomic_int_set(&running,1);
+   heartbeat_timer=g_timeout_add(50,profile_heartbeat,NULL);
+   watchdog=g_thread_new("rr-gtk-watchdog",profile_watch,NULL);
+}
+void rr_gtk_profile_stop(void) {
+   if(!enabled)return;
+   g_atomic_int_set(&running,0);
+   if(watchdog) {g_thread_join(watchdog);watchdog=NULL;}
+   if(heartbeat_timer) {g_source_remove(heartbeat_timer);heartbeat_timer=0;}
+   if(report) {fclose(report);report=NULL;}
+   enabled=FALSE;
+}
