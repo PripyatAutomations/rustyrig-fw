@@ -3948,79 +3948,49 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
       } else if(event->button==GDK_BUTTON_SECONDARY && !hit.on_port)
          audio_physical_capture_menu(event,index);
       else if(event->button==GDK_BUTTON_PRIMARY && hit.on_port &&
-              audio_editable && v.nodes[hit.node].ports[hit.port].output) {
-         audio_drag_source=(gint)hit.node;
-         audio_drag_source_pin=hit.port;
+              audio_editable) {
+         if(v.nodes[hit.node].ports[hit.port].output) {
+            audio_drag_source=(gint)hit.node;
+            audio_drag_source_pin=hit.port;
+         } else {
+            audio_drag_target=(gint)hit.node;
+            audio_drag_target_pin=hit.port;
+         }
       }
       audio_drag_x=x;audio_drag_y=y;
       server_audio_view_clear(&v);
       gtk_widget_queue_draw(audio_canvas);
       return TRUE;
    }
-   const guint device_base=audio_rigs->len*SB_COUNT+
-      (audio_modems?audio_modems->len:0);
-   if(hit.node>=device_base) {
-      const guint index=(guint)hit.node-device_base;
-      const guint sink_count=audio_document?audio_document->sink_count:0;
-      if(index>=sink_count) {
-         if(event->button==GDK_BUTTON_PRIMARY && !hit.on_port) {
-            (void)rrui_patch_selection_index(audio_selected_nodes,
-               MIN(v.count,G_N_ELEMENTS(audio_selected_nodes)),hit.node,
-               (event->state&GDK_SHIFT_MASK)!=0,
-               (event->state&GDK_CONTROL_MASK)!=0);
-            gtk_widget_queue_draw(audio_canvas);
-            if(audio_editable &&
-               !(event->state&(GDK_CONTROL_MASK|GDK_SHIFT_MASK))) {
-               audio_drag_node=(gint)hit.node;
-               audio_drag_offset_x=x-v.nodes[hit.node].x;
-               audio_drag_offset_y=y-v.nodes[hit.node].y;
-            }
-         } else if(event->button==GDK_BUTTON_SECONDARY &&
-                   !hit.on_port) {
-            audio_sdr_block_menu(event,hit.node);
-         } else if(event->button==GDK_BUTTON_PRIMARY &&
-                   hit.on_port && audio_editable) {
-            if(v.nodes[hit.node].ports[hit.port].output) {
-               audio_drag_source=(gint)hit.node;
-               audio_drag_source_pin=hit.port;
-            } else {
-               audio_drag_target=(gint)hit.node;
-               audio_drag_target_pin=hit.port;
-            }
-         }
-         server_audio_view_clear(&v);
-         return TRUE;
-      }
-      if(event->button==GDK_BUTTON_PRIMARY && !hit.on_port &&
-         event->type==GDK_BUTTON_PRESS) {
-         const gboolean multi=(event->state&
-            (GDK_CONTROL_MASK|GDK_SHIFT_MASK))!=0;
+   /* SDR continuation nodes live after the modem list and before
+    * independent sound cards; they have no sound-card sink indices. */
+   if(hit.node>=audio_rigs->len*SB_COUNT+
+         (audio_modems?audio_modems->len:0)) {
+      if(event->button==GDK_BUTTON_PRIMARY && !hit.on_port) {
          (void)rrui_patch_selection_index(audio_selected_nodes,
             MIN(v.count,G_N_ELEMENTS(audio_selected_nodes)),hit.node,
             (event->state&GDK_SHIFT_MASK)!=0,
             (event->state&GDK_CONTROL_MASK)!=0);
-         gtk_widget_queue_draw(audio_canvas);
-         if(multi) {
-            server_audio_view_clear(&v);
-            return TRUE;
-         }
-      }
-      if(event->button==GDK_BUTTON_SECONDARY) {
-         audio_physical_sink_menu(event,index);
-      } else if(event->type==GDK_BUTTON_PRESS &&
-         event->button==GDK_BUTTON_PRIMARY && audio_editable) {
-         if(hit.on_port && !v.nodes[hit.node].ports[hit.port].output) {
-            audio_drag_target=(gint)hit.node;
-            audio_drag_target_pin=hit.port;
-         } else if(!hit.on_port) {
+         if(audio_editable &&
+            !(event->state&(GDK_CONTROL_MASK|GDK_SHIFT_MASK))) {
             audio_drag_node=(gint)hit.node;
             audio_drag_offset_x=x-v.nodes[hit.node].x;
             audio_drag_offset_y=y-v.nodes[hit.node].y;
          }
-         audio_drag_x=x;
-         audio_drag_y=y;
+      } else if(event->button==GDK_BUTTON_SECONDARY && !hit.on_port)
+         audio_sdr_block_menu(event,hit.node);
+      else if(event->button==GDK_BUTTON_PRIMARY && hit.on_port && audio_editable) {
+         if(v.nodes[hit.node].ports[hit.port].output) {
+            audio_drag_source=(gint)hit.node;
+            audio_drag_source_pin=hit.port;
+         } else {
+            audio_drag_target=(gint)hit.node;
+            audio_drag_target_pin=hit.port;
+         }
       }
+      audio_drag_x=x;audio_drag_y=y;
       server_audio_view_clear(&v);
+      gtk_widget_queue_draw(audio_canvas);
       return TRUE;
    }
    /* Named modem outputs are independent sources. A drag from their
