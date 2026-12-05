@@ -1139,6 +1139,25 @@ bool rrclient_database_config_store(void) {
    return ok;
 }
 
+/* A user-driven UI preference should survive restart without saving every
+ * unrelated in-memory setting. Use the same table and precedence as Save Config. */
+bool rrclient_database_config_override_set(const char *key,const char *value) {
+   if(!client_db || !key || !*key || !value ||
+      rrclient_database_restart_required())return false;
+   sqlite3_stmt *stmt=NULL;
+   bool ok=false;
+   if(sqlite3_prepare_v2(client_db,
+      "INSERT INTO config_overrides(key,value) VALUES(?1,?2) "
+      "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+      -1,&stmt,NULL)==SQLITE_OK) {
+      sqlite3_bind_text(stmt,1,key,-1,SQLITE_TRANSIENT);
+      sqlite3_bind_text(stmt,2,value,-1,SQLITE_TRANSIENT);
+      ok=sqlite3_step(stmt)==SQLITE_DONE;
+   }
+   sqlite3_finalize(stmt);
+   return ok;
+}
+
 bool rrclient_database_config_overlay_into(dict *target) {
    if (!client_db || !target) {
       return false;
