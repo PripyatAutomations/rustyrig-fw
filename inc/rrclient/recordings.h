@@ -34,6 +34,12 @@ gboolean rr_recordings_start(rr_recording_format format, const rr_recording_tags
 void rr_recordings_push(const int16_t *stereo, size_t frames);
 void rr_recordings_stop(void);
 gboolean rr_recordings_active(void);
+typedef struct {
+   gboolean recording, finalizing;
+   gint64 elapsed_us;
+   guint64 frames, dropped;
+} rr_recording_status;
+void rr_recordings_status(rr_recording_status *status);
 /* Call on finished event, not on the audio callback. */
 void rr_recordings_collect(void);
 gboolean rr_recordings_play(const char *path, rr_recording_playback_fn output);
