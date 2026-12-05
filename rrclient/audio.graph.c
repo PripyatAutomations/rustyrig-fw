@@ -281,13 +281,16 @@ bool rr_audio_graph_add_numeric_link(rr_audio_graph_t *g,const char *source,
          g_str_has_prefix(oscillator,"proc.utility."))) ||
       !(g_str_has_prefix(oscillator,"osc.") ||
         (g_str_has_prefix(oscillator,"soundboard.") && input==0) ||
-        (g_str_has_prefix(oscillator,"proc.utility.") && input==0)) ||
+        (g_str_has_prefix(oscillator,"proc.utility.") && input==0) ||
+        (g_str_has_prefix(oscillator,"meter.voltage.") && input==0)) ||
       (g_array_index(g->nodes,rr_ag_node_t,(guint)a).type!=RR_AG_SOURCE &&
        !(g_str_has_prefix(source,"proc.utility.") &&
          g_array_index(g->nodes,rr_ag_node_t,(guint)a).type==RR_AG_PROCESSOR)) ||
       (g_array_index(g->nodes,rr_ag_node_t,(guint)b).type!=RR_AG_SOURCE &&
        !(g_str_has_prefix(oscillator,"proc.utility.") &&
-         g_array_index(g->nodes,rr_ag_node_t,(guint)b).type==RR_AG_PROCESSOR)))
+         g_array_index(g->nodes,rr_ag_node_t,(guint)b).type==RR_AG_PROCESSOR) &&
+       !(g_str_has_prefix(oscillator,"meter.voltage.") &&
+         g_array_index(g->nodes,rr_ag_node_t,(guint)b).type==RR_AG_SINK)))
       return false;
    for(guint i=0;i<g->edges->len;i++) {
       const rr_ag_edge_t *edge=&g_array_index(g->edges,rr_ag_edge_t,i);
