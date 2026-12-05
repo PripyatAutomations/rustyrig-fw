@@ -1538,68 +1538,28 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
     * independent of generated playback and the server audio engine. */
    const bool graph_capture=generated &&
       graph_capture_connected(rr_server_rig_id(radio));
-   /* Explicit configured fwdsp capture pipelines remain available even
-    * when an independent native microphone is wired into the same rig. */
-   const bool custom_capture=graph_capture && mode &&
+   const bool custom_pipeline=mode &&
       !g_ascii_strcasecmp(mode,"configured");
-   const bool shared=rx && !synthetic_rx && generated &&
-      !graph_capture && shared_rx_enabled(radio);
-   const bool native_rx=rx && generated && !synthetic_rx && !shared &&
-      !graph_capture && !custom_capture &&
-      rrserver_audio_routing_current_rig(
-         rr_server_rig_id(radio)).capture_to_rx;
-   const bool native_tx=tx && generated && !graph_playback;
-   bool native_rx_ok=!native_rx,native_tx_ok=!native_tx;
-   if(native_rx || native_tx) {
-      const char *backend=alsa_backend?"alsa":"pulse";
-      g_mutex_lock(&server_audio_lock);
-      rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
-      if(host) {
-         if(native_rx) {
-            const char *name=capture_device;
-            const char *selected=backend;
-            if(name && g_str_has_prefix(name,"alsa:")) {
-               selected="alsa";name+=5;
-            }
-            if(!name || !strcmp(name,"default"))name=NULL;
-            const rr_audio_host_pcm_format_t fmt={.sample_rate=rate,.channels=2};
-            if(!host->native_rx)
-               host->native_rx=rr_audio_host_endpoint_new(selected,name,
-                   RR_AUDIO_HOST_CAPTURE,&fmt);
-            native_rx_ok=host->native_rx!=NULL;
-         }
-         if(native_tx) {
-            const char *name=playback_device;
-            const char *selected=backend;
-            if(name && g_str_has_prefix(name,"alsa:")) {
-               selected="alsa";name+=5;
-            }
-            if(!name || !strcmp(name,"default"))name=NULL;
-            const rr_audio_host_pcm_format_t fmt={
-               .sample_rate=rate,.channels=(unsigned)requested_channels
-            };
-            if(!host->native_tx)
-               host->native_tx=rr_audio_host_endpoint_new(selected,name,
-                   RR_AUDIO_HOST_PLAYBACK,&fmt);
-            native_tx_ok=host->native_tx!=NULL;
-         }
-      }
-      g_mutex_unlock(&server_audio_lock);
-   }
+   /* Generated hardware is graph-owned; only sound-card blocks call
+    * rr_audio_host_endpoint_new(). A rig is a PCM consumer/producer, never
+    * the proprietor of an ALSA or PipeWire device. */
+   const bool shared=false;
+   const bool native_rx=false,native_tx=false;
+   const bool native_rx_ok=true,native_tx_ok=true;
    const int capture_side=shared?shared_rx_side(radio):-1;
    if(synthetic_rx && generated)
       Log(LOG_INFO,"audio.device",
           "Rig %s: synthetic endpoint %s uses its own 16 kHz pipeline (no sound server required)",
           alias,rx);
-   bool source_ok=!rx || shared || (graph_capture && !custom_capture) ||
-      (generated && !synthetic_rx && !native_rx && !custom_capture) ||
-      (synthetic_rx?
-      fwdsp_audio_capture_start(rx,NULL,rrserver_rig_rx_pcm,radio):
-      native_rx?native_rx_ok:
-      fwdsp_audio_capture_start(rx,NULL,rrserver_rig_rx_pcm,radio));
-   bool sink_ok=graph_playback || !tx || (native_tx?
-      native_tx_ok:fwdsp_audio_playback_start(tx,NULL));
-   if((tx || graph_playback) && sink_ok && generated &&
+   bool source_ok=!rx || graph_capture ||
+      (synthetic_rx?fwdsp_audio_capture_start(
+          rx,NULL,rrserver_rig_rx_pcm,radio):
+       custom_pipeline || !generated?
+          fwdsp_audio_capture_start(rx,NULL,rrserver_rig_rx_pcm,radio):true);
+   bool sink_ok=!tx || graph_playback ||
+      (custom_pipeline || !generated?
+         fwdsp_audio_playback_start(tx,NULL):true);
+   if(graph_playback && sink_ok && generated &&
       server_audio_use_engine) {
       g_mutex_lock(&server_audio_lock);
       rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
@@ -1630,9 +1590,12 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
       g_mutex_lock(&server_audio_lock);
       rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
       if(host) {
-         g_strlcpy(host->rx_endpoint,(rx && !shared)?rx:"",sizeof(host->rx_endpoint));
-         g_strlcpy(host->tx_endpoint,(tx && !graph_playback)?tx:"",
-                   sizeof(host->tx_endpoint));
+         g_strlcpy(host->rx_endpoint,
+            (rx && (custom_pipeline || synthetic_rx))?rx:"",
+            sizeof(host->rx_endpoint));
+         g_strlcpy(host->tx_endpoint,
+            (tx && custom_pipeline && !graph_playback)?tx:"",
+            sizeof(host->tx_endpoint));
          host->capture_side=capture_side;
          g_strlcpy(host->capture_device,generated?
             (capture_device&&*capture_device?capture_device:"default"):
