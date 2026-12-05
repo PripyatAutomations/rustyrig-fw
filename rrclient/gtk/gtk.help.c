@@ -119,7 +119,11 @@ void gtk_help_show(void) {
       if (!help_panel) {
          return;
       }
-      gtk_widget_set_size_request(rr_floating_panel_body(help_panel), 800, 500);
+      /* Narrow, scrollable right sidebar; invalidate old 800x500 geometry. */
+      rr_floating_panel_reset_saved_size(help_panel);
+      rr_floating_panel_set_default_dimensions(help_panel,330,460);
+      rr_floating_panel_cap_restored_size(help_panel,55);
+      rr_floating_panel_default_dock(help_panel,1 /* right */);
       rr_gtk_patchbay_help_css_install();
       g_signal_connect_after(main_notebook,"switch-page",
          G_CALLBACK(help_main_page_changed),NULL);
@@ -181,7 +185,7 @@ void gtk_help_show(void) {
    }
    /* Choose help for the current UI context, without a second help window. */
    if(help_stack)gtk_stack_set_visible_child_name(GTK_STACK(help_stack),
-      help_context_mode && gtk_audio_graph_patchbay_active()?"patchbay":"general");
+      help_context_mode?(gtk_audio_graph_patchbay_active()?"patchbay":"context"):"general");
    help_general_context_update();
    /* Refresh content/privileges on every open, without writing help into chat. */
    gtk_text_buffer_set_text(help_buffer, "", 0);
