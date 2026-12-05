@@ -504,10 +504,34 @@ static rrs_value_t *script_gui_native(rrs_vm_t *vm,int argc,
       return NULL;
    }
    for(int i=0;i<argc;i++) {
-      if(rrs_value_type(argv[i])!=RRS_STRING && !(action==RR_GUI_SET && i==1)) {
+      if(rrs_value_type(argv[i])!=RRS_STRING &&
+         !((action==RR_GUI_SET||action==RR_GUI_WRAP) && i==1 &&
+           (action==RR_GUI_SET||rrs_value_type(argv[i])==RRS_BOOL))) {
          rrs_vm_raise(vm,"GUI arguments must be strings (set also accepts numbers and booleans)");
          return NULL;
       }
+   }
+   if(action==RR_GUI_FONT) {
+      const char *font=rrs_value_string(argv[1]);
+      if(!font || !*font || strlen(font)>160 || !g_utf8_validate(font,-1,NULL)) {
+         rrs_vm_raise(vm,"ui.font(id,font) requires a valid Pango font name up to 160 bytes");
+         return NULL;
+      }
+   }
+   if(action==RR_GUI_TEXT_STYLE) {
+      const char *style=rrs_value_string(argv[1]);
+      if(!style || strlen(style)>3 || strspn(style,"BIU")!=strlen(style)) {
+         rrs_vm_raise(vm,"ui.text_style(id,flags) accepts B, I, U or empty text");
+         return NULL;
+      }
+   }
+   if(action==RR_GUI_WRAP && rrs_value_type(argv[1])==RRS_STRING &&
+      strcmp(rrs_value_string(argv[1]),"true") &&
+      strcmp(rrs_value_string(argv[1]),"false") &&
+      strcmp(rrs_value_string(argv[1]),"1") &&
+      strcmp(rrs_value_string(argv[1]),"0")) {
+      rrs_vm_raise(vm,"ui.wrap(id,on) accepts boolean true/false or 1/0");
+      return NULL;
    }
    if(action==RR_GUI_BACKGROUND) {
       const char *color=rrs_value_string(argv[1]);
@@ -584,7 +608,11 @@ static rrs_value_t *script_gui_native(rrs_vm_t *vm,int argc,
    } else if(action==RR_GUI_BIND || action==RR_GUI_BACKGROUND ||
              action==RR_GUI_FONT || action==RR_GUI_TEXT_STYLE ||
              action==RR_GUI_WRAP) {
-      g_strlcpy(command.value,rrs_value_string(argv[1]),sizeof(command.value));
+      if(action==RR_GUI_WRAP && rrs_value_type(argv[1])==RRS_BOOL)
+         g_strlcpy(command.value,rrs_value_bool(argv[1])?"true":"false",
+            sizeof(command.value));
+      else
+         g_strlcpy(command.value,rrs_value_string(argv[1]),sizeof(command.value));
    } else if(action==RR_GUI_SET) {
       switch(rrs_value_type(argv[1])) {
          case RRS_STRING:
