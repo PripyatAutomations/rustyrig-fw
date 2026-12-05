@@ -352,6 +352,12 @@ defconfig_t defcfg[] = {
       "ui.gtk.zoom", "100", "GTK interface zoom percent (25-300); Alt/Ctrl +/- change UI scale without resizing window", DEFCONFIG_UINT, NULL
    },
    {
+      "ui.gtk.patchbay.block-style", "hybrid", "Patchbay block face finish; classic=flat, hybrid=beveled", DEFCONFIG_ENUM, "hybrid|classic"
+   },
+   {
+      "ui.gtk.patchbay.block-decoration", "medium", "Patchbay highlight intensity without changing geometry", DEFCONFIG_ENUM, "none|subtle|medium|high"
+   },
+   {
       "profiling.core.stdout", "true", "Mirror core watchdog diagnostics to terminal in GUI mode only", DEFCONFIG_BOOL, NULL
    },
    {
