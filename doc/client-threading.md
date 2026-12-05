@@ -389,3 +389,26 @@ Query-open notifications and highlight counters return to core through
 This fixes chat destination identity and delivery ordering. The remaining
 shared roster-model and GTK input/control accesses listed above still require
 an ownership migration; this is not a complete threading migration.
+
+## Core stall watchdog (December 2026)
+
+The client now starts an independent, low-overhead core-loop watchdog in both
+GTK and TUI modes. A 50 ms core-context heartbeat is checked from a separate
+thread. When progress stops for at least 500 ms, the watchdog reports at most
+once per two seconds to stderr and to
+`~/rustyrig-core-stalls-<PID>.log`, even if the core cannot run its logger.
+
+Reports include `gap_ms`, `phase`, `phase_ms`, `callback`,
+`pending`, `oldest_queue_ms`, and the heartbeat counter. Instrumented
+phases include event-domain delivery, network polling/reconnect and fwdsp
+reap/sweep. `unattributed` indicates a different GLib source or a stalled
+main-context dispatch. Event-domain callbacks additionally emit a core log
+warning for execution over 20 ms or queue wait over 100 ms, including their
+function pointer (use a matching binary with debugger/symbols for resolution).
+The pending age is an approximate backlog age; precise per-delivery
+`queue_wait_us` is reported when a callback returns.
+
+Normal-priority core event delivery replaces the previous idle-priority
+scheduling, which could starve behind frequent high-priority network polls.
+This prevents one scheduler starvation class, but not blocking I/O or lengthy
+callbacks; the diagnostic identifies where to investigate those.
