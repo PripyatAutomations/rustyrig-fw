@@ -30,9 +30,36 @@ centers. Local and server views use the same renderer. A global wire-sag
 preference affects both. `Alt+?` toggles the existing modeless contextual
 help panel; the patchbay view displays shape, port and cable legends.
 
-**Verification pending:** The GTK client has not yet been compiled and
-visually inspected in this editing environment. The shared RustyUI tests
-have been added to its Makefile but require a configured native build.
+## Context actions and cable highlighting
+
+The **Settings** dropdown in both Client and Srv Routing includes a saved,
+client-wide **Highlight cables of selected block** checkbox. It brightens only
+the immediate links touching **exactly one selected block**. Selecting two
+or more blocks suppresses automatic highlighting, but does not change
+manual highlights.
+
+Block and selection context menus provide **Wires → Auto-Connect** (disabled
+until type-safe routing is implemented), **Disconnect All** (with confirmation)
+and **Highlight** (manual toggle). Manual highlights persist across selection
+changes, use bright lime lines, and do not recolor underlying signal types.
+Client routing supports PCM, control, logic and CAT/GPS/serial links.
+Srv Routing uses its own staged, permission-checked routing document:
+**Disconnect All** makes draft changes only; **Apply Routing** is required.
+
+**Duplicate Block** constructs a fresh instance from its owning backend.
+Configurable properties are copied (including DSP utility rate/threshold,
+oscillator waveform/frequency/level, timer configuration, and note/sign
+appearance); inputs, outputs, numeric-control bindings and wires are not
+copied. Hardware and LV2 blocks remain disabled until the owning backend
+can create an independent instance and copy all relevant plugin state.
+
+F1 and `/help` remain general help. **Alt+?** is the contextual
+legend/usage/statistics panel.
+
+**Verification:** The repository's routing integration workflow has passed
+for the earlier Wires changes. Subsequent commits require their own CI
+results. The GTK client has not been compiled or visually inspected in this
+editing environment; native RustyUI tests are registered in its Makefile.
 
 ## Data model
 
