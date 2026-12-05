@@ -1739,6 +1739,9 @@ static void populate(void) {
          COL_COUNTRY,"Local",COL_TYPE,"RTL-SDR",COL_URL,serial,
          COL_STATE,"Connected locally",COL_GROUP,"5",-1);
    }
+   /* Do not retain owner UUIDs from a removed USB device or an offline
+    * server: every action must be backed by the current signed inventory. */
+   if(cluster_owners)g_hash_table_remove_all(cluster_owners);
    /* Cluster hardware comes from authenticated resource inventory, including
     * the directly connected rrserver and linked nodes. */
    gtk_tree_store_append(directory_store,&cluster_group,NULL);
