@@ -223,6 +223,7 @@ typedef struct {
    rr_audio_engine_t *transport_mix; /* capture and ordinary 16k sources -> one fwdsp feed */
    rr_audio_engine_t *aux_mix;   /* ordinary 16k PCM consumer/mixer; modem adapter is one endpoint */
    rr_audio_engine_t *rx_hq;        /* Native-rate RX sound-card mixer */
+   volatile gint graph_capture_mask; /* Active graph microphone destination L/R */
    rr_audio_engine_t *tx_hq;        /* 16k TX sources -> native sound-card rate */
    unsigned hq_rate;
    unsigned playback_channels; /* Native device output width, 2/4/6/8 */
@@ -446,6 +447,18 @@ static void graph_capture_stop(void) {
       g_ptr_array_unref(card->lanes);
       g_free(card);
    }
+   /* One wired mic lane should be full-level, not half-level. Reset the
+    * lane mask when graph sources leave, before new streams are added. */
+   g_mutex_lock(&server_audio_lock);
+   if(server_audio_hosts) {
+      GHashTableIter iter;gpointer value;
+      g_hash_table_iter_init(&iter,server_audio_hosts);
+      while(g_hash_table_iter_next(&iter,NULL,&value)) {
+         rr_server_audio_host_t *host=value;
+         g_atomic_int_set(&host->graph_capture_mask,0);
+      }
+   }
+   g_mutex_unlock(&server_audio_lock);
    g_ptr_array_unref(old);
 }
 static bool graph_capture_start(void) {
@@ -491,6 +504,8 @@ static bool graph_capture_start(void) {
             rr_audio_engine_add_stream_format(host->rx_hq,edge->stream_id,&fmt) &&
             rr_audio_engine_route(host->rx_hq,edge->stream_id,
                                   edge->target_channel?'R':'L');
+         if(wired)g_atomic_int_or(&host->graph_capture_mask,
+                                  (gint)(1u<<edge->target_channel));
          g_mutex_unlock(&server_audio_lock);
          if(!wired) {
             Log(LOG_WARN,"routing","Capture %s: cannot wire rig %s",
@@ -889,8 +904,13 @@ static void server_audio_rx_hq_output(const int16_t *stereo,size_t frames,
     * native clock, then the 16k bus performs its single SRC. */
    int16_t mono[960];
    if(frames>G_N_ELEMENTS(mono)) { return; }
+   const gint graph_mask=g_atomic_int_get(&host->graph_capture_mask);
    for(size_t i=0;i<frames;i++) {
-      mono[i]=(int16_t)(((int32_t)stereo[2*i]+stereo[2*i+1])/2);
+      /* A single wired channel is not inherently 6 dB quieter. When
+       * two graph input lanes are wired, average their stereo sum. */
+      mono[i]=(int16_t)(graph_mask==1?stereo[2*i]:
+                graph_mask==2?stereo[2*i+1]:
+                ((int32_t)stereo[2*i]+stereo[2*i+1])/2);
    }
    rr_audio_engine_push_pcm(host->engine,"rig.rx.hq",mono,frames);
    /* High-rate modem inputs (APRS9600 or multimon-ng) consume genuine
