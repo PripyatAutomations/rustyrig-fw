@@ -1571,6 +1571,15 @@ static rrs_value_t *native_vrig_audio(rrs_vm_t *vm,int argc,const rrs_value_t *c
 static rrs_value_t *native_routing_annotation(rrs_vm_t *vm,int argc,
    const rrs_value_t *const argv[],void *userdata) {
    unsigned op=GPOINTER_TO_UINT(userdata);
+   if(op==7) {
+      if(argc!=1 || rrs_value_type(argv[0])!=RRS_BOOL) {
+         rrs_vm_raise(vm,"routing.annotation.editor_active(boolean)");
+         return NULL;
+      }
+      const rr_frontend_ops_t *frontend=frontend_ops();
+      return rrs_boolean(frontend && frontend->annotation_editor_active &&
+         frontend->annotation_editor_active(rrs_value_bool(argv[0])));
+   }
    if(!script_frontend_context(vm))return NULL;
    const rr_frontend_ops_t *ops=frontend_ops();
    if(!ops || !ops->annotation_list || !ops->annotation_get ||
@@ -2302,6 +2311,7 @@ static bool register_window_api(rrs_vm_t *vm) {
       rrs_vm_register_native(vm,"routing.annotation.update",native_routing_annotation,GINT_TO_POINTER(4)) &&
       rrs_vm_register_native(vm,"routing.annotation.move",native_routing_annotation,GINT_TO_POINTER(5)) &&
       rrs_vm_register_native(vm,"routing.annotation.remove",native_routing_annotation,GINT_TO_POINTER(6)) &&
+      rrs_vm_register_native(vm,"routing.annotation.editor_active",native_routing_annotation,GINT_TO_POINTER(7)) &&
       rrs_vm_register_native(vm,"routing.logic.note",native_routing_logic,GINT_TO_POINTER(13)) &&
       rrs_vm_register_native(vm,"routing.logic.note_set",native_routing_logic,GINT_TO_POINTER(14)) &&
       rrs_vm_register_native(vm,"routing.logic.note_size",native_routing_logic,GINT_TO_POINTER(15)) &&
