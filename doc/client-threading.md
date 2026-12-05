@@ -417,10 +417,10 @@ The independent GTK watchdog now names the active event when a main-loop
 heartbeat is stalled for about 500 ms. If it prints
 `event=other-gtk-source`, the obstruction is probably in GTK's own draw,
 timer, I/O or signal handlers rather than an instrumented event-bus callback.
-Run `RR_GTK_PROFILE=1 rrclient` to additionally record per-thread CPU and
+Run `rrclient --profile-gtk` or set `profiling.gtk.detailed=true` in configuration to additionally record per-thread CPU and
 wait-channel diagnostics in `~/rustyrig-gtk-profile-<PID>.log`. The
 independent core watchdog continues writing
-`~/rustyrig-core-stalls-<PID>.log` and stdout.
+`~/rustyrig-core-stalls-<PID>.log` and, in GUI mode only, stdout. The TUI keeps stdout reserved for its terminal interface.
 
 The GTK and core executables support incremental upgrades: if the new
 librustyaxe event diagnostic API is absent, they still build and run, but
