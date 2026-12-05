@@ -814,6 +814,14 @@ static double routing_snap_coordinate(double value) {
 
 #define GRAPH_LAYOUT_GAP_X 355.0
 #define GRAPH_LAYOUT_GAP_Y 200.0
+/* Rackbay uses wider Eurorack-style aisles and taller rails than Patchbay. */
+#define RACKBAY_COLUMNS 4u
+#define RACKBAY_START_X 42.0
+#define RACKBAY_START_Y 64.0
+#define RACKBAY_GAP_X 42.0
+#define RACKBAY_GAP_Y 62.0
+#define RACKBAY_PITCH_X (RR_GTK_GRAPH_NODE_W+RACKBAY_GAP_X)
+#define RACKBAY_PITCH_Y (RR_GTK_GRAPH_NODE_H+RACKBAY_GAP_Y)
 
 /* The RX endpoint owns the one visual position for a modem. */
 static unsigned routing_modem_slot_id(const char *id) {
@@ -906,9 +914,9 @@ static routing_position_t *routing_position(const char *id) {
          if(!strcmp(candidate_id,id))break;
          order++;
       }
-      const guint cols=5;
-      pos->x=30.+(order%cols)*(RR_GTK_GRAPH_NODE_W+8.);
-      pos->y=52.+(order/cols)*(RR_GTK_GRAPH_NODE_H+38.);
+      const guint cols=RACKBAY_COLUMNS;
+      pos->x=RACKBAY_START_X+(order%cols)*RACKBAY_PITCH_X;
+      pos->y=RACKBAY_START_Y+(order/cols)*RACKBAY_PITCH_Y;
    }
    g_hash_table_insert(graph_positions,g_strdup(id),pos);
 
@@ -1051,8 +1059,10 @@ static void routing_layout_auto(gboolean reset) {
                      previous))) {duplicate=TRUE;break;}
             }
             if(duplicate)continue;
-            routing_layout_set(node,30.+(order%5)*(RR_GTK_GRAPH_NODE_W+8.),
-               52.+(order/5)*(RR_GTK_GRAPH_NODE_H+38.),TRUE);
+            routing_layout_set(node,
+               RACKBAY_START_X+(order%RACKBAY_COLUMNS)*RACKBAY_PITCH_X,
+               RACKBAY_START_Y+(order/RACKBAY_COLUMNS)*RACKBAY_PITCH_Y,
+               TRUE);
             order++;
          }
       }
@@ -2382,6 +2392,14 @@ static void routing_graph_bounds(double *width, double *height) {
    }
    if(routing_logic_visible)rr_logic_canvas_bounds(&max_x, &max_y);
    rr_marks_bounds(routing_marks, &max_x, &max_y);
+   if(routing_rackbay_view) {
+      /* Leave an empty physical bay beyond the furthest module so users
+       * can pan toward it before adding or moving more hardware. */
+      max_x=MAX(max_x,RACKBAY_START_X+(RACKBAY_COLUMNS+1)*RACKBAY_PITCH_X);
+      max_y=MAX(max_y,RACKBAY_START_Y+2*RACKBAY_PITCH_Y);
+      max_x+=RACKBAY_PITCH_X;
+      max_y+=RACKBAY_PITCH_Y;
+   }
    *width = max_x;
    *height = max_y;
 }
@@ -3321,14 +3339,37 @@ static gint soundboard_trigger_hit(double x,double y) {
 }
 /* VCV-inspired rails behind compact modules; decoration only. Their
  * existence doesn't imply ownership of any block, socket or connection. */
-static void routing_rackbay_rails(cairo_t *cr,guint nodes) {
-   const guint rows=MAX(1,(nodes+4)/5);
-   const double width=5.*(RR_GTK_GRAPH_NODE_W+8.)+34.;
+static void routing_rackbay_rails(cairo_t *cr,guint ignored) {
+   (void)ignored;
+   /* Grow the physical cabinet from actual visible module positions, not
+    * snapshot length: pinning or moving a block can add rows/columns.
+    * Keep a free bay to the right and below the occupied area. */
+   double right=RACKBAY_START_X+RACKBAY_COLUMNS*RACKBAY_PITCH_X;
+   double bottom=RACKBAY_START_Y+RACKBAY_PITCH_Y;
+   if(graph_snapshot)for(guint i=0;i<graph_snapshot->node_count;i++) {
+      const rr_ag_view_node_t *n=&graph_snapshot->nodes[i];
+      if(!routing_pcm_node_visible(n))continue;
+      right=MAX(right,routing_node_x(n)+RR_GTK_GRAPH_NODE_W+RACKBAY_PITCH_X);
+      bottom=MAX(bottom,routing_node_y(n)+RR_GTK_GRAPH_NODE_H+RACKBAY_PITCH_Y);
+   }
+   /* Rails are decoration, so they must never expand without bound when
+    * restoring a damaged layout. Cairo clips the rails to the viewport. */
+   const guint rows=(guint)CLAMP(ceil((bottom-RACKBAY_START_Y)/
+      RACKBAY_PITCH_Y),2.,1000.);
+   const double width=CLAMP(right+RACKBAY_START_X,900.,100000.);
+   double clip_x1,clip_y1,clip_x2,clip_y2;
+   cairo_clip_extents(cr,&clip_x1,&clip_y1,&clip_x2,&clip_y2);
    cairo_save(cr);
    for(guint row=0;row<rows;row++) {
-      double y=52.+row*(RR_GTK_GRAPH_NODE_H+38.);
+      double y=RACKBAY_START_Y+row*RACKBAY_PITCH_Y;
+      if(y+RR_GTK_GRAPH_NODE_H+20.<clip_y1 || y-20.>clip_y2)
+         continue;
+      /* A recess behind every rail pair makes unoccupied slots readable. */
+      cairo_set_source_rgba(cr,.055,.070,.085,.62);
+      cairo_rectangle(cr,12.,y-5.,width,RR_GTK_GRAPH_NODE_H+16.);
+      cairo_fill(cr);
       for(guint bar=0;bar<2;bar++) {
-         double rail=y+(bar?RR_GTK_GRAPH_NODE_H+5.:-16.);
+         double rail=y+(bar?RR_GTK_GRAPH_NODE_H+6.:-17.);
          cairo_pattern_t *metal=cairo_pattern_create_linear(0,rail,0,rail+12.);
          cairo_pattern_add_color_stop_rgb(metal,0.,.075,.10,.13);
          cairo_pattern_add_color_stop_rgb(metal,.35,.23,.28,.33);
@@ -3339,8 +3380,8 @@ static void routing_rackbay_rails(cairo_t *cr,guint nodes) {
          cairo_set_source_rgba(cr,.75,.81,.84,.22);
          cairo_rectangle(cr,12.,rail,width,1.);
          cairo_fill(cr);
-         for(guint screw=0;screw<6;screw++) {
-            double x=22.+screw*(RR_GTK_GRAPH_NODE_W+8.);
+         for(double x=RACKBAY_START_X-19.;x<width+12.;x+=RACKBAY_PITCH_X) {
+            if(x<clip_x1-10.||x>clip_x2+10.)continue;
             cairo_arc(cr,x,rail+6.,2.3,0.,G_PI*2.);
             cairo_set_source_rgba(cr,.86,.89,.9,.5);cairo_fill(cr);
          }
