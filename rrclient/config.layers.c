@@ -20,12 +20,21 @@ static bool config_dirty;
 static bool ignore_db_config;
 /* Only an explicitly supplied [general] log.file outranks the historic
  * whole-config SQLite snapshot. Packaged defaults do not count. */
-static bool file_log_explicit;
+static char *file_log_value;
 bool rrclient_config_file_log_explicit(void) {
-   return file_log_explicit;
+   return file_log_value!=NULL;
 }
 static void rrclient_config_note_file_log(const dict *loaded) {
-   file_log_explicit=loaded && dict_get((dict *)loaded,"log.file",NULL)!=NULL;
+   free(file_log_value);
+   const char *value=loaded?dict_get((dict *)loaded,"log.file",NULL):NULL;
+   file_log_value=value?strdup(value):NULL;
+}
+/* Config-file log.file is explicit intent; restore it after a general
+ * DB snapshot overlays all settings. No-op if only packaged defaults
+ * provided log.file, so a GUI-saved destination still works in that case. */
+void rrclient_config_restore_file_log(dict *target) {
+   if(target && file_log_value)
+      dict_add(target,"log.file",file_log_value);
 }
 void rrclient_config_set_ignore_db(bool ignore) {
    ignore_db_config = ignore;
@@ -284,6 +293,7 @@ bool rrclient_config_reload_mode(const char *path, bool include_db_overrides) {
 
       return false;
    }
+   rrclient_config_restore_file_log(replacement);
    bool ok = cfg_apply_new(cfg, replacement);
 
    if (ok) {
