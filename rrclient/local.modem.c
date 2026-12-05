@@ -707,13 +707,16 @@ static bool modem_stream_flush(decoder_t *d) {
 
 static gboolean poll_decoders(gpointer unused) {
    (void)unused;
-
+   gint64 tick_started=g_get_monotonic_time(),max_slot_us=0;
+   unsigned max_slot=0,active_slots=0;
    for (unsigned i = 0 ; i < RR_LOCAL_MODEM_MAX ; i++) {
       decoder_t *d = &decoders[i];
 
       if (!d->active) {
          continue;
       }
+      active_slots++;
+      gint64 slot_started=g_get_monotonic_time();
       bool ended = false;
       char bytes[256];
 
@@ -858,8 +861,18 @@ static gboolean poll_decoders(gpointer unused) {
             }
          }
       }
+      gint64 slot_us=g_get_monotonic_time()-slot_started;
+      if(slot_us>max_slot_us){max_slot_us=slot_us;max_slot=i+1;}
    }
-
+   gint64 total_us=g_get_monotonic_time()-tick_started;
+   static gint64 last_warning;
+   if(total_us>20000 && tick_started-last_warning>5000000) {
+      last_warning=tick_started;
+      Log(LOG_WARN,"modem.scheduler",
+         "Slow modem poll total_us=%" G_GINT64_FORMAT
+         " active=%u slowest_slot=%u slowest_us=%" G_GINT64_FORMAT,
+         total_us,active_slots,max_slot,max_slot_us);
+   }
    return G_SOURCE_CONTINUE;
 }
 
