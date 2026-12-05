@@ -115,7 +115,9 @@ typedef struct {
 #define RR_GTK_GRAPH_PIN_MONO_Y 98.
 /* Raised port rows for shaped/utility blocks. Leave a readable header
  * above the first socket even on a 5-input comparator. */
-#define RR_GTK_GRAPH_PORT_Y(legacy_y) (30. + (legacy_y)*1.15)
+/* Match the 23%-77% straight side of the Utility silhouette:
+ * legacy rows 20..92 map to 38..116 within the 152px face. */
+#define RR_GTK_GRAPH_PORT_Y(legacy_y) (38. + ((legacy_y)-20.)*1.08)
 /* Draw a shape-independent block silhouette and reusable typed pins.
  * Shape helpers do not infer wiring or mutate processing/control state. */
 void rr_gtk_graph_shape_path(cairo_t *cr, rr_gtk_graph_shape_t shape,
