@@ -301,6 +301,7 @@ void rr_gtk_graph_typed_port_draw(cairo_t *cr, double x, double y,
    cairo_restore(cr);
 }
 
+static void graph_node_body_path(cairo_t *cr,const rr_gtk_graph_node_t *n);
 /* RustyRig socket tabs: the actual connection point stays at the original
  * coordinates, but the legible label belongs to the port, not the cable.
  * Color is inherited from the existing signal classes. */
@@ -352,20 +353,6 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
       ox+p->x,oy+p->y,ext.x_advance,type,p->output);
    double x=tab.bounds.x,y=tab.bounds.y;
    double w=tab.bounds.w,h=tab.bounds.h;
-   if(!p->disabled) {
-      /* Signal-colored bloom stays under the tab and never changes the
-       * interactive pin position or its hit silhouette. */
-      cairo_save(cr);
-      cairo_pattern_t *halo=cairo_pattern_create_radial(
-         ox+p->x,oy+p->y,2.,ox+p->x,oy+p->y,24.);
-      cairo_pattern_add_color_stop_rgba(halo,0.,r,g,b,.36);
-      cairo_pattern_add_color_stop_rgba(halo,.50,r,g,b,.14);
-      cairo_pattern_add_color_stop_rgba(halo,1.,r,g,b,0.);
-      cairo_set_source(cr,halo);
-      cairo_arc(cr,ox+p->x,oy+p->y,24.,0.,2.*G_PI);
-      cairo_fill(cr);
-      cairo_pattern_destroy(halo);
-   }
    cairo_rectangle(cr,x,y,w,h);
    cairo_set_source_rgba(cr,r,g,b,p->disabled?.13:.24);
    cairo_set_line_width(cr,4.);cairo_stroke(cr);
@@ -399,9 +386,11 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
    cairo_line_to(cr,ox+p->x+(p->output?-2.:2.),oy+p->y-3.);
    cairo_line_to(cr,ox+p->x+(p->output?-2.:2.),oy+p->y+3.);
    cairo_close_path(cr);cairo_fill(cr);
-   /* Paint the actual socket last so the typed backing never masks it. */
-   cairo_set_source_rgb(cr,r,g,b);
-   pin(cr,ox+p->x,oy+p->y,FALSE,!p->output);
+   /* No circular socket over the shaped faceplate: a fine terminal bar
+    * marks the unchanged cable endpoint, without a disc over the tab. */
+   cairo_set_source_rgba(cr,r,g,b,p->disabled?.35:.96);
+   cairo_rectangle(cr,ox+p->x-1.25,oy+p->y-4.,2.5,8.);
+   cairo_fill(cr);
    cairo_restore(cr);
 }
 
@@ -434,10 +423,9 @@ static void pin(cairo_t *cr, double x, double y, gboolean bypass, gboolean input
       cairo_restore(cr);
       return;
    }
-   cairo_new_path(cr);
-   cairo_arc(cr,x,y,input?6.0:5.2,0.,2.*G_PI);
-   if(input) {cairo_set_line_width(cr,3.2);cairo_stroke(cr);}
-   else cairo_fill(cr);
+   /* Flat terminal instead of a circle; hit-testing stays at (x,y). */
+   cairo_rectangle(cr,x-1.5,y-4.,3.,8.);
+   cairo_fill(cr);
 }
 
 static void graph_arrow(cairo_t *cr, double x, double y, double dx, double dy, double size) {
@@ -590,7 +578,14 @@ void rr_gtk_graph_draw_vertical(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             if (port->x < 0 || port->x > RR_GTK_GRAPH_NODE_W ||
                 port->y < 0 || port->y > RR_GTK_GRAPH_NODE_H)
                continue;
-            graph_port_tab(cr,port,n->x,n->y);
+            if(graph_rackbay_enabled)graph_port_tab(cr,port,n->x,n->y);
+            else {
+               cairo_save(cr);
+               graph_node_body_path(cr,n);
+               cairo_clip(cr);
+               graph_port_tab(cr,port,n->x,n->y);
+               cairo_restore(cr);
+            }
          }
          continue;
       }
@@ -1039,15 +1034,12 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       cairo_set_line_width(cr, n->selected ? 2.8 : 1.3);
       cairo_stroke(cr);
       if(!graph_rackbay_enabled && !n->ports_only) {
-         /* Layered rim illumination: soft outer halo, fine luminous edge.
-          * Keep the actual shape path, including capsule/DSP outlines. */
+         /* Keep all illumination INSIDE the original silhouette. */
          cairo_save(cr);
-         cairo_set_source_rgba(cr,.22,.72,1.,n->selected?.22:.095);
-         cairo_set_line_width(cr,n->selected?16.:11.);
          graph_node_body_path(cr,n);
-         cairo_stroke(cr);
-         cairo_set_source_rgba(cr,.45,.88,1.,n->selected?.55:.25);
-         cairo_set_line_width(cr,n->selected?4.:2.);
+         cairo_clip(cr);
+         cairo_set_source_rgba(cr,.25,.77,1.,n->selected?.40:.17);
+         cairo_set_line_width(cr,n->selected?9.:5.);
          graph_node_body_path(cr,n);
          cairo_stroke(cr);
          cairo_restore(cr);
@@ -1070,8 +1062,10 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
          cairo_fill(cr);
          cairo_restore(cr);
          cairo_save(cr);
-         cairo_set_source_rgba(cr,.30,.83,1.,n->selected?.31:.15);
-         cairo_set_line_width(cr,n->selected?10.:6.);
+         graph_node_body_path(cr,n);
+         cairo_clip(cr);
+         cairo_set_source_rgba(cr,.30,.83,1.,n->selected?.23:.10);
+         cairo_set_line_width(cr,n->selected?7.:4.);
          graph_node_body_path(cr,n);
          cairo_stroke(cr);
          cairo_restore(cr);
@@ -1111,10 +1105,16 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
          g_free(first);
       } else {
          if(n->shape!=RR_GTK_GRAPH_SHAPE_RECT && !graph_rackbay_enabled) {
-            cairo_text_extents_t ext;
-            cairo_text_extents(cr,title,&ext);
-            cairo_move_to(cr,n->x+RR_GTK_GRAPH_NODE_W*.54-ext.width/2.,
-                          n->y+RR_GTK_GRAPH_NODE_H*.50);
+            /* Named ports occupy the center row of shaped modules. Keep
+             * the module title in its own header row, not across sockets. */
+            if(n->ports && n->port_count)
+               cairo_move_to(cr,n->x+16.,n->y+23.);
+            else {
+               cairo_text_extents_t ext;
+               cairo_text_extents(cr,title,&ext);
+               cairo_move_to(cr,n->x+RR_GTK_GRAPH_NODE_W*.54-ext.width/2.,
+                             n->y+RR_GTK_GRAPH_NODE_H*.50);
+            }
          } else {
             cairo_move_to(cr,n->x+(graph_rackbay_enabled?20.:10.),
                n->y+23.);
