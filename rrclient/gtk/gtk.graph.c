@@ -210,10 +210,10 @@ const rr_gtk_graph_port_t *rr_gtk_graph_soundboard_ports(guint *count) {
     * between 23%..77% of height. Match sockets to that real wall,
     * not the outer rectangular bounds (which made pins float). */
    static const rr_gtk_graph_port_t ports[]={
-      {"SELECT",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,14.4,54.,FALSE},
-      {"TRIGGER",RR_GTK_GRAPH_SIGNAL_BOOLEAN,FALSE,14.4,77.,FALSE},
-      {"L",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,54.,FALSE},
-      {"R",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,77.,FALSE}
+      {"SELECT",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,(RR_GTK_GRAPH_NODE_W*.09),(54.*RR_GTK_GRAPH_NODE_H/112.),FALSE},
+      {"TRIGGER",RR_GTK_GRAPH_SIGNAL_BOOLEAN,FALSE,(RR_GTK_GRAPH_NODE_W*.09),(77.*RR_GTK_GRAPH_NODE_H/112.),FALSE},
+      {"L",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,(RR_GTK_GRAPH_NODE_W*.91),(54.*RR_GTK_GRAPH_NODE_H/112.),FALSE},
+      {"R",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,(RR_GTK_GRAPH_NODE_W*.91),(77.*RR_GTK_GRAPH_NODE_H/112.),FALSE}
    };
    if(count) { *count=G_N_ELEMENTS(ports); }
    return ports;
@@ -223,40 +223,40 @@ const rr_gtk_graph_port_t *rr_gtk_graph_soundboard_ports(guint *count) {
  * Utility silhouettes have their vertical walls inset by 9 percent. */
 const rr_gtk_graph_port_t *rr_gtk_graph_utility_ports(char kind,guint *count) {
    static const rr_gtk_graph_port_t basic[]={
-      {"IN",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,50,FALSE},
-      {"CTRL",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,14.4,83,FALSE},
-      {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,65,FALSE}
+      {"IN",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,(RR_GTK_GRAPH_NODE_W*.09),(50*RR_GTK_GRAPH_NODE_H/112.),FALSE},
+      {"CTRL",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,(RR_GTK_GRAPH_NODE_W*.09),(83*RR_GTK_GRAPH_NODE_H/112.),FALSE},
+      {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,(RR_GTK_GRAPH_NODE_W*.91),(65*RR_GTK_GRAPH_NODE_H/112.),FALSE}
    }, speech[]={
-      {"IN",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,37,FALSE},
-      {"THRESHOLD",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,14.4,84,FALSE},
-      {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,40,FALSE},
-      {"COS",RR_GTK_GRAPH_SIGNAL_BOOLEAN,TRUE,145.6,86,FALSE}
+      {"IN",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,(RR_GTK_GRAPH_NODE_W*.09),(37*RR_GTK_GRAPH_NODE_H/112.),FALSE},
+      {"THRESHOLD",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,(RR_GTK_GRAPH_NODE_W*.09),(84*RR_GTK_GRAPH_NODE_H/112.),FALSE},
+      {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,(RR_GTK_GRAPH_NODE_W*.91),(40*RR_GTK_GRAPH_NODE_H/112.),FALSE},
+      {"COS",RR_GTK_GRAPH_SIGNAL_BOOLEAN,TRUE,(RR_GTK_GRAPH_NODE_W*.91),(86*RR_GTK_GRAPH_NODE_H/112.),FALSE}
    }, simple[]={
-      {"IN",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,50,FALSE},
-      {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,65,FALSE}
+      {"IN",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,(RR_GTK_GRAPH_NODE_W*.09),(50*RR_GTK_GRAPH_NODE_H/112.),FALSE},
+      {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,(RR_GTK_GRAPH_NODE_W*.91),(65*RR_GTK_GRAPH_NODE_H/112.),FALSE}
    }, noise[]={
-      {"ENABLE",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,14.4,83,FALSE},
-      {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,65,FALSE}
+      {"ENABLE",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,(RR_GTK_GRAPH_NODE_W*.09),(83*RR_GTK_GRAPH_NODE_H/112.),FALSE},
+      {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,(RR_GTK_GRAPH_NODE_W*.91),(65*RR_GTK_GRAPH_NODE_H/112.),FALSE}
    }, mux[]={
-      {"A",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,40,FALSE},
-      {"B",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,65,FALSE},
-      {"SELECT",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,14.4,86,FALSE},
-      {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,65,FALSE}
+      {"A",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,(RR_GTK_GRAPH_NODE_W*.09),(40*RR_GTK_GRAPH_NODE_H/112.),FALSE},
+      {"B",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,(RR_GTK_GRAPH_NODE_W*.09),(65*RR_GTK_GRAPH_NODE_H/112.),FALSE},
+      {"SELECT",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,(RR_GTK_GRAPH_NODE_W*.09),(86*RR_GTK_GRAPH_NODE_H/112.),FALSE},
+      {"OUT",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,(RR_GTK_GRAPH_NODE_W*.91),(65*RR_GTK_GRAPH_NODE_H/112.),FALSE}
    }, mixer[]={
-      {"L",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,40,FALSE},
-      {"R",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,79,FALSE},
-      {"L",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,40,FALSE},
-      {"R",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,79,FALSE}
+      {"L",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,(RR_GTK_GRAPH_NODE_W*.09),(40*RR_GTK_GRAPH_NODE_H/112.),FALSE},
+      {"R",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,(RR_GTK_GRAPH_NODE_W*.09),(79*RR_GTK_GRAPH_NODE_H/112.),FALSE},
+      {"L",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,(RR_GTK_GRAPH_NODE_W*.91),(40*RR_GTK_GRAPH_NODE_H/112.),FALSE},
+      {"R",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,(RR_GTK_GRAPH_NODE_W*.91),(79*RR_GTK_GRAPH_NODE_H/112.),FALSE}
    }, listener[]={
-      {"L",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,58,FALSE},
-      {"R",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,77,FALSE},
-      {"L",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,58,FALSE},
-      {"R",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,77,FALSE}
+      {"L",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,(RR_GTK_GRAPH_NODE_W*.09),(58*RR_GTK_GRAPH_NODE_H/112.),FALSE},
+      {"R",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,(RR_GTK_GRAPH_NODE_W*.09),(77*RR_GTK_GRAPH_NODE_H/112.),FALSE},
+      {"L",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,(RR_GTK_GRAPH_NODE_W*.91),(58*RR_GTK_GRAPH_NODE_H/112.),FALSE},
+      {"R",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,(RR_GTK_GRAPH_NODE_W*.91),(77*RR_GTK_GRAPH_NODE_H/112.),FALSE}
    }, demux[]={
-      {"IN",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,14.4,50,FALSE},
-      {"SELECT",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,14.4,83,FALSE},
-      {"A",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,40,FALSE},
-      {"B",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,145.6,79,FALSE}
+      {"IN",RR_GTK_GRAPH_SIGNAL_AUDIO,FALSE,(RR_GTK_GRAPH_NODE_W*.09),(50*RR_GTK_GRAPH_NODE_H/112.),FALSE},
+      {"SELECT",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,(RR_GTK_GRAPH_NODE_W*.09),(83*RR_GTK_GRAPH_NODE_H/112.),FALSE},
+      {"A",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,(RR_GTK_GRAPH_NODE_W*.91),(40*RR_GTK_GRAPH_NODE_H/112.),FALSE},
+      {"B",RR_GTK_GRAPH_SIGNAL_AUDIO,TRUE,(RR_GTK_GRAPH_NODE_W*.91),(79*RR_GTK_GRAPH_NODE_H/112.),FALSE}
    };
    const rr_gtk_graph_port_t *p=basic;
    guint n=G_N_ELEMENTS(basic);
@@ -1009,6 +1009,15 @@ static void graph_pin_backing(cairo_t *cr,double x,double y,
    cairo_set_line_width(cr,1.);
    cairo_stroke(cr);
    if(!compact) {
+      /* Inset caption below the rail. The gain readback is painted by the
+       * routing view alongside this caption; no text crosses the wirehead. */
+      cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_BOLD);
+      cairo_set_font_size(cr,9.);
+      cairo_set_source_rgba(cr,.98,.99,1.,.94);
+      const char *name=type==RRUI_PATCH_AUDIO_R?
+         (output?"R OUT":"R IN"):(output?"L OUT":"L IN");
+      cairo_move_to(cr,output?x-w+9.:x+23.,y+11.);
+      cairo_show_text(cr,name);
       /* The exposed terminal bar is at the exact logical wire endpoint. */
       cairo_set_source_rgba(cr,.98,.99,1.,.86);
       cairo_set_line_width(cr,1.5);
@@ -1063,6 +1072,17 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
          cairo_set_source(cr,face);
          cairo_pattern_destroy(face);
       }
+      if(!graph_rackbay_enabled) {
+         /* Soft enamel face, a bevel rather than a glow outside the
+          * geometry; Cairo keeps every effect inside the shape. */
+         cairo_pattern_t *enamel=cairo_pattern_create_linear(
+            n->x,n->y,n->x,n->y+RR_GTK_GRAPH_NODE_H);
+         cairo_pattern_add_color_stop_rgb(enamel,0.,.18,.30,.42);
+         cairo_pattern_add_color_stop_rgb(enamel,.35,.11,.21,.31);
+         cairo_pattern_add_color_stop_rgb(enamel,1.,.08,.17,.26);
+         cairo_set_source(cr,enamel);
+         cairo_pattern_destroy(enamel);
+      }
       cairo_fill_preserve(cr);
       cairo_set_source_rgb(cr, n->stale ? .42 : n->failed ? .95 : .53, n->stale ? .43 : n->failed ? .32 : .65, n->stale ? .46 : n->failed ? .28 : .75);
       cairo_set_line_width(cr, n->selected ? 2.8 : 1.3);
@@ -1072,7 +1092,7 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
          cairo_save(cr);
          graph_node_body_path(cr,n);
          cairo_clip(cr);
-         cairo_set_source_rgba(cr,.25,.77,1.,n->selected?.40:.17);
+         cairo_set_source_rgba(cr,.25,.77,1.,n->selected?.32:.11);
          cairo_set_line_width(cr,n->selected?9.:5.);
          graph_node_body_path(cr,n);
          cairo_stroke(cr);
@@ -1098,7 +1118,7 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
          cairo_save(cr);
          graph_node_body_path(cr,n);
          cairo_clip(cr);
-         cairo_set_source_rgba(cr,.30,.83,1.,n->selected?.23:.10);
+         cairo_set_source_rgba(cr,.30,.83,1.,n->selected?.20:.07);
          cairo_set_line_width(cr,n->selected?7.:4.);
          graph_node_body_path(cr,n);
          cairo_stroke(cr);
@@ -1107,6 +1127,20 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       if(graph_rackbay_enabled)
          graph_rackbay_hardware(cr,n->x,n->y,
             RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
+      if(!graph_rackbay_enabled) {
+         cairo_save(cr);
+         graph_node_body_path(cr,n);
+         cairo_clip(cr);
+         cairo_pattern_t *shine=cairo_pattern_create_linear(
+            n->x,n->y,n->x,n->y+34.);
+         cairo_pattern_add_color_stop_rgba(shine,0.,1.,1.,1.,.12);
+         cairo_pattern_add_color_stop_rgba(shine,1.,1.,1.,1.,0.);
+         cairo_rectangle(cr,n->x,n->y,RR_GTK_GRAPH_NODE_W,34.);
+         cairo_set_source(cr,shine);
+         cairo_fill(cr);
+         cairo_pattern_destroy(shine);
+         cairo_restore(cr);
+      }
       if (!graph_rackbay_enabled && n->shape != RR_GTK_GRAPH_SHAPE_RECT) {
          graph_shape_decoration(cr,n->shape,n->x,n->y,
                                 RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
@@ -1221,7 +1255,7 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       if (n->fwdsp) {
          cairo_set_source_rgb(cr, .98, .77, .43);
          cairo_set_font_size(cr, 9);
-         cairo_move_to(cr, n->x + 116, n->y + 102);
+         cairo_move_to(cr, n->x + RR_GTK_GRAPH_NODE_W - 44., n->y + RR_GTK_GRAPH_NODE_H - 7.);
          cairo_show_text(cr, "fwdsp");
       }
       cairo_set_font_size(cr, 10);
