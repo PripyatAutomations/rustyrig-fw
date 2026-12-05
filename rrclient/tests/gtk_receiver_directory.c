@@ -406,6 +406,9 @@ int main(int argc, char **argv) {
     * favorites. Filter and sort must preserve that tree depth. */
    assert(rr_receiver_favorite_group_create("DX"));
    populate();
+   /* populate() rebuilds the GtkTreeStore; refresh iterators before use. */
+   assert(gtk_tree_model_get_iter_first(favorite_model,&favorite_parent));
+   assert(gtk_tree_model_iter_next(favorite_model,&favorite_parent));
    assert(gtk_tree_model_iter_n_children(favorite_model,&favorite_parent)==2);
    assert(gtk_tree_model_iter_children(favorite_model,&ungrouped,
       &favorite_parent));
@@ -417,6 +420,8 @@ int main(int argc, char **argv) {
    assert(gtk_tree_model_iter_n_children(favorite_model,&ungrouped)==1);
    assert(rr_receiver_favorite_group_delete("DX"));
    populate();
+   assert(gtk_tree_model_get_iter_first(favorite_model,&favorite_parent));
+   assert(gtk_tree_model_iter_next(favorite_model,&favorite_parent));
    assert(gtk_tree_model_iter_n_children(favorite_model,&favorite_parent)==1);
    /* Sorting by a leaf field must not move Favorites below a continent
     * or reverse the pinned top-level hierarchy. */
