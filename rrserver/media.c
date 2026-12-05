@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <librustyaxe/core.h>
+#include <librustyaxe/audio.host.h>
 #include <librustyaxe/transport.h>
 #include <librrprotocol/media.health.h>
 #include <librrprotocol/rrprotocol.h>
@@ -247,6 +248,7 @@ typedef struct {
    unsigned rate;
    rr_pipeline_backend_t backend;
    GPtrArray *lanes;
+   rr_audio_host_endpoint_t *native;
 } shared_rx_card_t;
 static GPtrArray *shared_rx_cards;
 static rr_server_audio_host_t *server_audio_host_get_locked(rr_server_rig_t *);
@@ -316,7 +318,10 @@ static void shared_rx_stop(void) {
    if(!cards) { return; }
    for(guint i=0;i<cards->len;i++) {
       shared_rx_card_t *card=g_ptr_array_index(cards,i);
-      if(card->worker[0]) { fwdsp_processor_stop(card->worker); }
+      if(card->native) {
+         rr_audio_host_endpoint_close(card->native);
+         card->native=NULL;
+      } else if(card->worker[0])fwdsp_processor_stop(card->worker);
       g_ptr_array_free(card->lanes,TRUE);
       g_free(card);
    }
@@ -371,15 +376,18 @@ static bool shared_rx_start(void) {
                  digest);
       g_free(id);
       g_free(digest);
-      const rr_pipeline_recipe_t recipe={
-         .endpoint=RR_PIPELINE_CAPTURE_STEREO,
-         .device_rate_hz=card->rate,.pcm_rate_hz=card->rate,
-         .device=card->device,.backend=card->backend
+      const char *backend=card->backend==RR_PIPELINE_BACKEND_ALSA?
+         "alsa":"pulse";
+      const char *name=card->device;
+      if(card->backend==RR_PIPELINE_BACKEND_ALSA &&
+         g_str_has_prefix(name,"alsa:"))name+=5;
+      if(!strcmp(name,"default"))name=NULL;
+      const rr_audio_host_pcm_format_t format={
+         .sample_rate=card->rate,.channels=2
       };
-      char *pipeline=rr_pipeline_recipe_compile(&recipe);
-      const bool ok=pipeline && fwdsp_audio_capture_start_rate(
-         card->worker,pipeline,card->rate,shared_rx_pcm,card);
-      g_free(pipeline);
+      card->native=rr_audio_host_endpoint_new(backend,name,
+         RR_AUDIO_HOST_CAPTURE,&format);
+      const bool ok=card->native!=NULL;
       if(!ok) {
          Log(LOG_WARN,"routing","Unable to start shared capture %s",
              card->device);
@@ -388,6 +396,19 @@ static bool shared_rx_start(void) {
       }
    }
    return true;
+}
+static void native_shared_rx_pcm(const int16_t *pcm,size_t frames,void *user) {
+   shared_rx_card_t *card=user;
+   shared_rx_pcm(NULL,pcm,frames*2*sizeof(*pcm),card);
+}
+void rrserver_media_host_audio_poll(void) {
+   /* Called on the server core tick, never on a host device thread. */
+   for(guint i=0;shared_rx_cards && i<shared_rx_cards->len;i++) {
+      shared_rx_card_t *card=g_ptr_array_index(shared_rx_cards,i);
+      if(card->native)
+         rr_audio_host_endpoint_drain(card->native,
+             native_shared_rx_pcm,card,8);
+   }
 }
 typedef struct {
    char rig_uuid[64];
@@ -401,6 +422,7 @@ typedef struct {
    bool stopping;
    unsigned rate,channels,frames,lane_count;
    int fd;
+   rr_audio_host_endpoint_t *native;
    char worker[80];
    rr_graph_sink_lane_t *lanes;
 } rr_graph_sink_t;
@@ -440,9 +462,10 @@ static gpointer graph_sink_clock(gpointer data) {
       const bool mixed=rr_audio_channels_mix_s16(output,sink->frames,
                            sink->channels,edges,sink->lane_count);
       g_mutex_unlock(&sink->lock);
-      if(!mixed || sink->fd<0 ||
-         !fwdsp_pcm_write_fd(sink->fd,output,
-                            samples*sizeof(int16_t))) {
+      if(!mixed || (sink->native?
+         !rr_audio_host_endpoint_submit(sink->native,output,sink->frames):
+         (sink->fd<0 || !fwdsp_pcm_write_fd(sink->fd,output,
+                             samples*sizeof(int16_t))))) {
          if(sink->fd>=0) {
             close(sink->fd);
             sink->fd=-1;
@@ -462,7 +485,9 @@ static void graph_sink_stop(rr_graph_sink_t *sink) {
    g_mutex_unlock(&sink->lock);
    if(sink->thread) { g_thread_join(sink->thread); }
    if(sink->fd>=0) { close(sink->fd); }
-   if(sink->worker[0]) { fwdsp_processor_stop(sink->worker); }
+   rr_audio_host_endpoint_close(sink->native);
+   sink->native=NULL;
+   if(sink->worker[0] && sink->fd>=0) { fwdsp_processor_stop(sink->worker); }
    for(unsigned i=0;i<sink->lane_count;i++) {
       g_free(sink->lanes[i].samples);
    }
@@ -540,18 +565,15 @@ static bool graph_sinks_start(void) {
       g_snprintf(sink->worker,sizeof(sink->worker),"sink.graph.%.16s",
                  digest?digest:"unknown");
       g_free(digest);
-      rr_pipeline_recipe_t recipe={
-         .endpoint=sink->channels==2?RR_PIPELINE_PLAYBACK_STEREO:
-                   RR_PIPELINE_PLAYBACK_MULTICHANNEL,
-         .pcm_rate_hz=sink->rate,.device_rate_hz=sink->rate,
-         .channels=sink->channels,.device=node->name
+      const bool alsa=g_str_has_prefix(node->name,"alsa:");
+      const char *device=alsa?node->name+5:node->name;
+      if(!strcmp(device,"default"))device=NULL;
+      const rr_audio_host_pcm_format_t format={
+         .sample_rate=sink->rate,.channels=sink->channels
       };
-      char *pipeline=rr_pipeline_recipe_compile(&recipe);
-      bool started=pipeline && fwdsp_audio_playback_start_rate(
-         sink->worker,pipeline,sink->rate);
-      g_free(pipeline);
-      if(started) { sink->fd=fwdsp_processor_dup_input(sink->worker); }
-      if(sink->fd<0) {
+      sink->native=rr_audio_host_endpoint_new(alsa?"alsa":"pulse",
+         device,RR_AUDIO_HOST_PLAYBACK,&format);
+      if(!sink->native) {
          Log(LOG_WARN,"routing","Unable to start graph sound card %s",
              node->name);
          graph_sink_stop(sink);
