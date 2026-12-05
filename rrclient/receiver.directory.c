@@ -2506,7 +2506,7 @@ bool receiver_directory_settings_export(const char *path,unsigned sections) {
       char *driver=json_escape(r->driver?r->driver:"kiwi");
       char *group=include_groups?rr_receiver_favorite_group_of(r->url):NULL;
       char *escaped_group=json_escape(group?group:"");
-      g_string_append_printf(json,"%s    \"%u\":{\"url\":\"%s\",\"name\":\"%s\",\"driver\":\"%s\",\"group\":\"%s\"}",
+      g_string_append_printf(json,"%s    \"%u\":{\"url\":%s,\"name\":%s,\"driver\":%s,\"group\":%s}",
          count?",\n":"",count,url?url:"",name?name:"",driver?driver:"kiwi",escaped_group?escaped_group:"");
       free(url);free(name);free(driver);free(escaped_group);g_free(group);
       count++;
@@ -2517,7 +2517,7 @@ bool receiver_directory_settings_export(const char *path,unsigned sections) {
       g_string_append(json,",\n  \"favorite_groups\":{");
       for(guint i=0;i<names->len;i++) {
          char *name=json_escape(g_ptr_array_index(names,i));
-         g_string_append_printf(json,"%s\n    \"%u\":\"%s\"",
+         g_string_append_printf(json,"%s\n    \"%u\":%s",
             i?",":"",i,name?name:"");
          free(name);
       }
@@ -2535,7 +2535,7 @@ bool receiver_directory_settings_export(const char *path,unsigned sections) {
       for(guint i=0;i<G_N_ELEMENTS(audio_keys);i++) {
          const char *value=cfg_get(audio_keys[i]);
          char *escaped=json_escape(value?value:"");
-         g_string_append_printf(json,"%s\n    \"%s\":\"%s\"",
+         g_string_append_printf(json,"%s\n    \"%s\":%s",
             i?",":"",audio_keys[i]+6,escaped?escaped:"");
          free(escaped);
       }
@@ -2544,7 +2544,7 @@ bool receiver_directory_settings_export(const char *path,unsigned sections) {
    if(sections & RR_SETTINGS_THEME) {
       const char *value=cfg_get("theme");
       char *escaped=json_escape(value?value:"");
-      g_string_append_printf(json,",\n  \"theme\":\"%s\"",
+      g_string_append_printf(json,",\n  \"theme\":%s",
          escaped?escaped:"");
       free(escaped);
    }
