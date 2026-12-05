@@ -88,15 +88,25 @@ static rr_audio_host_endpoint_t *primary_native_hq;
 static GSource *native_pcm_source;
 /* Only generated physical devices use native RustyAxe I/O. Explicit custom
  * processing pipelines and synthetic test signals remain fwdsp effects. */
+static bool audio_synthetic_source(const char *device) {
+   return device && (!strcmp(device,"src.pink") ||
+      !strcmp(device,"src.tone") || !strcmp(device,"src.tone660"));
+}
+/* Only genuine sound devices go through RustyAxe. Synthetic endpoints keep
+ * their fwdsp/GStreamer recipes, even when pipeline-mode=generated. */
 static bool audio_native_device(const char *device,
                                 const char **backend,const char **name) {
    if(!device || !*device || !strcmp(device,"none") ||
-      !strcmp(device,"src.pink") || !strcmp(device,"src.tone") ||
+      audio_synthetic_source(device) ||
+      g_str_has_prefix(device,"src.") ||
+      g_str_has_prefix(device,"fwdsp:") ||
+      g_str_has_prefix(device,"gst:") ||
       g_strcmp0(cfg_get("audio.pipeline-mode"),"generated"))return false;
    const bool alsa=g_str_has_prefix(device,"alsa:");
+   const bool pulse=g_str_has_prefix(device,"pulse:");
    *backend=alsa?"alsa":"pulse";
-   *name=alsa?device+5:device;
-   if(!strcmp(*name,"default"))*name=NULL;
+   *name=alsa?device+5:pulse?device+6:device;
+   if(!**name || !strcmp(*name,"default"))*name=NULL;
    return true;
 }
 static void audio_native_capture_feed(const int16_t *pcm,size_t frames,void *unused);
@@ -2070,7 +2080,7 @@ size_t audio_modem_capture_sources(char out[][64],size_t capacity) {
 static char *audio_modem_hq_capture_recipe(const char *device) {
    if(!device || !*device || !strcmp(device,"none"))return NULL;
    unsigned rate=audio_hq_capture_rate();
-   if(!strcmp(device,"src.pink") || !strcmp(device,"src.tone"))
+   if(audio_synthetic_source(device))
       return g_strdup_printf(
          "audiotestsrc is-live=true do-timestamp=true wave=%s %s ! "
          "audioconvert ! audioresample ! "
@@ -2078,6 +2088,7 @@ static char *audio_modem_hq_capture_recipe(const char *device) {
          "queue max-size-buffers=8 max-size-time=100000000 leaky=downstream ! "
          "appsink name=processor-sink emit-signals=false sync=false max-buffers=5 drop=true",
          !strcmp(device,"src.pink")?"pink-noise":"sine",
+         !strcmp(device,"src.tone660")?"freq=660":
          !strcmp(device,"src.tone")?"freq=600":"",rate);
    const rr_pipeline_recipe_t spec={
       .endpoint=RR_PIPELINE_CAPTURE_MONO,
@@ -2358,14 +2369,15 @@ static void audio_extra_start(void) {
             g_free(key);
          }
          char *recipe=NULL;
-         if (ep->capture && (!strcmp(device,"src.pink") || !strcmp(device,"src.tone"))) {
+         if (ep->capture && audio_synthetic_source(device)) {
             recipe=g_strdup_printf(
                "audiotestsrc is-live=true do-timestamp=true wave=%s %s ! "
                "audioconvert ! audioresample ! "
                "audio/x-raw,format=S16LE,rate=16000,channels=1,layout=interleaved ! "
                "queue max-size-buffers=8 leaky=downstream ! "
                "appsink name=processor-sink emit-signals=false sync=false max-buffers=5 drop=true",
-               !strcmp(device,"src.tone")?"sine":"pink-noise",
+               !strcmp(device,"src.pink")?"pink-noise":"sine",
+               !strcmp(device,"src.tone660")?"freq=660":
                !strcmp(device,"src.tone")?"freq=600":"");
          } else {
             rr_pipeline_recipe_t spec={
@@ -2504,7 +2516,7 @@ static bool audio_client_capture_start(void) {
       return primary_capture_running;
    }
    char *generated=NULL;
-   if (generated_mode && (!g_strcmp0(device,"src.pink") || !g_strcmp0(device,"src.tone"))) {
+   if (generated_mode && audio_synthetic_source(device)) {
       generated=g_strdup_printf(
          "audiotestsrc is-live=true do-timestamp=true wave=%s %s ! "
          "audioconvert ! capsfilter name=processor-device-caps caps=audio/x-raw ! "
@@ -2513,6 +2525,7 @@ static bool audio_client_capture_start(void) {
          "queue max-size-buffers=8 max-size-time=100000000 leaky=downstream ! "
          "appsink name=processor-sink emit-signals=false sync=false max-buffers=5 drop=true",
          !strcmp(device,"src.pink")?"pink-noise":"sine",
+         !strcmp(device,"src.tone660")?"freq=660":
          !strcmp(device,"src.tone")?"freq=600":"");
    } else {
       generated=audio_client_pipeline_recipe(true);
