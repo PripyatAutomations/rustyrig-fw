@@ -1466,6 +1466,7 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
    const bool graph_playback=graph_playback_connected(rr_server_rig_id(radio));
    const bool generated=(requested_generated || alsa_backend || device_override ||
                          layout_override || graph_playback ||
+                         graph_capture_connected(rr_server_rig_id(radio)) ||
                          rrserver_audio_routing_capture_channel(
                             rr_server_rig_id(radio))>=0) &&
                          server_audio_use_engine;
