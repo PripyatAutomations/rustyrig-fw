@@ -8,23 +8,29 @@ as two independent *mono* rig audio interfaces. A practical mapping is:
 | Left / channel 0 | rig0 | stereo mic **L** → 16 kHz mono RX | 16 kHz mono TX → stereo speaker **L** |
 | Right / channel 1 | rig1 | stereo mic **R** → 16 kHz mono RX | 16 kHz mono TX → stereo speaker **R** |
 
-For a single external fwdsp capture worker shared by two mono rigs, use
-[the shared-capture example](../config/examples/stereo-two-rigs-shared-capture.cfg).
-Set `audio.pipeline-mode=generated` on each rig, choose the same
-`audio.capture-device` and `audio.rate`, then assign
-`audio.capture-channel=0` (left) or `1` (right).
-The server groups those assignments into one `src.graph.*` fwdsp worker
-per source-device/rate combination. Each rig receives only its selected
-channel, duplicated internally for the existing HQ stereo mixer, then
-resampled into that rig's own 16 kHz RX bus. fwdsp alone opens the
-PulseAudio/PipeWire source; device enumeration and profile selection still
-use libpulse. A rig with no `audio.capture-channel` retains its
-existing per-rig worker. The server-side GTK patchbay now stages this selection in the
-capture-device dialog (Inherit / Left / Right), using the same strict v5
-routing snapshot and revision-checked Apply as other device settings.
-A physical capture node with separately draggable L/R cables is still a
-future visual enhancement; the selected per-rig channel is an executable
-routing assignment, not an extra per-rig Pulse source.
+For native sound-card routing, open **Srv Routing → Add → Devices →
+Sound Card…** and select a stereo microphone (and optionally the speakers
+on that same card). You get **one graph block for the physical interface**:
+microphone `L OUT`/`R OUT` on the right and speaker inputs on the left.
+Wire `L OUT` to rig0's HQ RX `L IN` and/or `R IN`; wire `R OUT`
+to rig1's HQ RX mixer inputs. Two source cables can feed separate
+mixer channels of the same rig, or each channel can feed different rigs.
+The native RustyAxe capture stream opens only once, regardless of how many
+rigs consume its channels. Each rig still gets its own independent 16 kHz
+network/serial mixer after the existing HQ resampler. For transmit
+monitoring or authorized playback, wire the rig HQ TX outputs to the
+same card's appropriate speaker input pins. Such cables do not grant PTT.
+
+Old `audio.capture-channel` and rig-level device settings are accepted as
+upgrade inputs: on an automatic graph without explicit sound-card blocks,
+they are translated into native device blocks and cables at startup.
+Open the graph and **Apply Routing** to persist that conversion. They no
+longer own the physical input worker at runtime.
+
+The historical [shared-capture example](../config/examples/stereo-two-rigs-shared-capture.cfg)
+documents the former per-rig configuration syntax and is useful when
+migrating existing sites. For new setups, connect the graph pins rather
+than assigning a device to each rig.
 
 For the older, fully configured independent-pipeline alternative, see
 [the original example](../config/examples/stereo-two-rigs.cfg).
