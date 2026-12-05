@@ -12279,6 +12279,32 @@ static gboolean patchbay_has_server(void) {
    }
    return FALSE;
 }
+/* GTK notebook tab labels are ordinary widgets: making a label insensitive
+ * greys it out, but does not prevent GtkNotebook from selecting the page.
+ * Consume button presses over disabled labels before GTK handles selection. */
+static gboolean patchbay_disabled_tab_press(GtkWidget *widget,
+                                            GdkEventButton *event,
+                                            gpointer unused) {
+   (void)unused;
+   if(event->type!=GDK_BUTTON_PRESS || !GTK_IS_NOTEBOOK(widget))
+      return FALSE;
+   GtkNotebook *book=GTK_NOTEBOOK(widget);
+   for(gint i=0;i<gtk_notebook_get_n_pages(book);i++) {
+      GtkWidget *page=gtk_notebook_get_nth_page(book,i);
+      GtkWidget *tab=page?gtk_notebook_get_tab_label(book,page):NULL;
+      if(!tab || gtk_widget_get_sensitive(tab) || !gtk_widget_get_visible(tab))
+         continue;
+      gint x=0,y=0;
+      if(!gtk_widget_translate_coordinates(tab,widget,0,0,&x,&y))
+         continue;
+      GtkAllocation allocation;
+      gtk_widget_get_allocation(tab,&allocation);
+      if(event->x>=x && event->x<x+allocation.width &&
+         event->y>=y && event->y<y+allocation.height)
+         return TRUE;
+   }
+   return FALSE;
+}
 static void patchbay_server_tabs_update(void) {
    if(!GTK_IS_NOTEBOOK(audio_tabs))return;
    GtkNotebook *book=GTK_NOTEBOOK(audio_tabs);
@@ -12327,6 +12353,9 @@ void gtk_audio_graph_present(void) {
       gtk_widget_set_no_show_all(label, TRUE);
       gtk_widget_hide(label);
       audio_tabs = gtk_notebook_new();
+      gtk_widget_add_events(audio_tabs,GDK_BUTTON_PRESS_MASK);
+      g_signal_connect(audio_tabs,"button-press-event",
+         G_CALLBACK(patchbay_disabled_tab_press),NULL);
       gtk_box_pack_start(GTK_BOX(graph_content), audio_tabs, TRUE, TRUE, 0);
       g_signal_connect_after(audio_tabs,"switch-page",G_CALLBACK(patchbay_subpage_changed),NULL);
       GtkWidget *routing_page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 1);
