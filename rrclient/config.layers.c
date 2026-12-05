@@ -8,6 +8,8 @@
 #include <rrclient/config.layers.h>
 #include <rrclient/database.h>
 #include <librustyaxe/logger.h>
+#include <librustyaxe/util.file.h>
+#include <errno.h>
 /* The runtime logger exposes its config loader; changes run in the core domain. */
 extern void load_log_filters_from_config(void);
 #ifndef RRCLIENT_SYSTEM_CONFIG_PATH
@@ -66,8 +68,32 @@ static void log_level_apply_request(const rr_event_message_t *message, void *use
    Log(LOG_INFO, "client.log", "Applied local client log.level filter (config marked dirty)");
 }
 
+static void log_file_apply_request(const rr_event_message_t *message,void *unused) {
+   (void)unused;
+   if(!message || !message->payload ||
+      message->length!=sizeof(rrclient_log_file_request_t))return;
+   const rrclient_log_file_request_t *request=message->payload;
+   if(!memchr(request->path,0,sizeof(request->path)))return;
+   const char *input=request->path;
+   rrclient_log_file_applied_t result={0};
+   g_strlcpy(result.path,input,sizeof(result.path));
+   if(*input && strcmp(input,"-")) {
+      char *path=expand_path(input);
+      if(path && *path && logger_reopen(path)) {
+         dict_add(cfg,"log.file",input);
+         rrclient_config_mark_dirty();
+         result.success=true;
+         Log(LOG_INFO,"client.log","Reopened log.file at %s",path);
+      }
+      g_free(path);
+   }
+   rr_event_message_t reply={.name=RRCLIENT_LOG_FILE_APPLIED,
+      .payload=&result,.length=sizeof(result)};
+   event_emit_message(&reply);
+}
 void rrclient_log_level_register(void) {
    event_on_message_domain_token(RRCLIENT_LOG_LEVEL_REQUEST, log_level_apply_request, NULL, "core");
+   event_on_message_domain_token(RRCLIENT_LOG_FILE_REQUEST,log_file_apply_request,NULL,"core");
 }
 
 /* The host builds default_cfg before loading any file. Preserve it as the lowest-precedence layer without mutating the shared defaults table. */
