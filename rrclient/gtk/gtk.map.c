@@ -125,6 +125,20 @@ static gboolean map_user_marker_add(const char *grid,rr_map_bounds_t *out) {
    rr_map_bounds_t bounds;
    if(!rr_map_grid_bounds(grid,&bounds))return FALSE;
    if(!map_view.user_markers)map_user_markers_load();
+   /* A second lookup recenters the existing marker instead of silently
+    * stacking visually identical pins. Rename remains independent of grid. */
+   for(guint i=0;i<map_view.user_markers->len;i++) {
+      MapUserMarker *existing=g_ptr_array_index(map_view.user_markers,i);
+      if(g_ascii_strcasecmp(existing->grid,grid))continue;
+      if(out)*out=bounds;
+      map_view.center_lat=bounds.lat;
+      map_view.center_lon=bounds.lon;
+      map_view.center_pending=TRUE;
+      map_view.manual_pan=FALSE;
+      map_view.zoom=MAX(map_view.zoom,3.);
+      if(map_view.canvas)gtk_widget_queue_draw(map_view.canvas);
+      return TRUE;
+   }
    if(map_view.user_markers->len>=MAP_USER_MARKER_LIMIT)return FALSE;
    MapUserMarker *m=g_new0(MapUserMarker,1);
    char *uuid=g_uuid_string_random();
@@ -810,8 +824,11 @@ static void map_user_markers_draw(MapView *v,cairo_t *cr,int width,int height) {
          cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,
                                CAIRO_FONT_WEIGHT_BOLD);
          cairo_set_font_size(cr,11.);
+         char *caption=g_utf8_strlen(m->name,-1)>28?
+            g_strconcat(g_utf8_substring(m->name,0,27),"…",NULL):
+            g_strdup(m->name);
          cairo_text_extents_t ext;
-         cairo_text_extents(cr,m->name,&ext);
+         cairo_text_extents(cr,caption,&ext);
          double label_x=px-ext.x_bearing+12.;
          if(label_x+ext.width>width-3.)label_x=px-ext.x_bearing-ext.width-14.;
          double label_y=y+4.;
@@ -820,7 +837,8 @@ static void map_user_markers_draw(MapView *v,cairo_t *cr,int width,int height) {
             label_y+ext.y_bearing-3.,ext.width+6.,ext.height+6.);
          cairo_fill(cr);
          cairo_set_source_rgba(cr,1.,1.,1.,.98);
-         cairo_move_to(cr,label_x,label_y);cairo_show_text(cr,m->name);
+         cairo_move_to(cr,label_x,label_y);cairo_show_text(cr,caption);
+         g_free(caption);
          cairo_restore(cr);
       }
    }
