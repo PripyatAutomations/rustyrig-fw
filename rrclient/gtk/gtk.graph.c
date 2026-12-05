@@ -1214,9 +1214,15 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
             if (port->x < 0 || port->x > RR_GTK_GRAPH_NODE_W ||
                 port->y < 0 || port->y > RR_GTK_GRAPH_NODE_H)
                continue;
-            /* One painter for named pins: signal-colored label,
-             * direction backing, chevron and physical socket. */
-            graph_port_tab(cr,port,n->x,n->y);
+            /* Decorative port tabs must not extend beyond shaped blocks. */
+            if(graph_rackbay_enabled)graph_port_tab(cr,port,n->x,n->y);
+            else {
+               cairo_save(cr);
+               graph_node_body_path(cr,n);
+               cairo_clip(cr);
+               graph_port_tab(cr,port,n->x,n->y);
+               cairo_restore(cr);
+            }
          }
          continue;
       }
