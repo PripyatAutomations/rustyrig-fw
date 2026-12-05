@@ -88,6 +88,10 @@ event ui.click {
 event client.annotation.edit {
     if (event.uuid != null) { ann_open(event.uuid) }
 }
+event script.init {
+    routing.annotation.editor_active(true)
+}
 event script.fini {
+    routing.annotation.editor_active(false)
     ui.destroy("ann_panel")
 }
