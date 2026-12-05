@@ -8148,7 +8148,10 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
             for(guint j=0;j<count;j++) {
                const rr_gtk_graph_port_t *pin=&ports[j];
                unsigned index=pin->output?output++:input++;
-               /* COS and VALUE are patchable outputs too. */
+               /* COS is a boolean patch source; VALUE remains reserved until
+                 * dedicated numeric-output routing is supported. */
+                if(pin->output && pin->signal==RR_GTK_GRAPH_SIGNAL_NUMBER)
+                   continue;
                if(hypot(x-routing_node_x(u)-pin->x,y-routing_node_y(u)-pin->y)<=radius) {
                   *source=pin->output?(gint)i:-(gint)i-1;
                   *channel=(gint)index;
