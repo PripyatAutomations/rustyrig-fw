@@ -562,10 +562,15 @@ static bool document_sink_edge_valid(const rr_audio_route_document_t *doc,
       edge->sink_channel<doc->sinks[edge->sink_index].channels &&
       edge->gain_percent<=200;
 }
-static bool document_capture_node_valid(const rr_audio_route_capture_node_t *node) {
-   return node && document_device_valid(node->name) && *node->name &&
-      (node->sample_rate_hz==44100 || node->sample_rate_hz==48000) &&
-      (node->channels==1 || node->channels==2) &&
+static bool document_capture_node_valid(const rr_audio_route_document_t *doc,
+                                         const rr_audio_route_capture_node_t *node) {
+   return doc && node &&
+      ((node->channels==0 && !node->name[0] && !node->sample_rate_hz) ||
+       (document_device_valid(node->name) && *node->name &&
+        (node->sample_rate_hz==44100 || node->sample_rate_hz==48000) &&
+        (node->channels==1 || node->channels==2))) &&
+      (!node->sink_ref || node->sink_ref<=doc->sink_count) &&
+      (node->channels!=0 || node->sink_ref!=0) &&
       isfinite(node->x) && isfinite(node->y) &&
       node->x>=0 && node->x<=100000 &&
       node->y>=0 && node->y<=100000;
@@ -1059,9 +1064,11 @@ char *rr_audio_route_document_format(const rr_audio_route_document_t *doc) {
       doc->capture_edge_count>RR_AUDIO_ROUTE_MAX_CAPTURE_EDGES)valid=false;
    for(unsigned i=0;i<doc->capture_count && valid;i++) {
       const rr_audio_route_capture_node_t *node=&doc->captures[i];
-      if(!document_capture_node_valid(node)) {valid=false;break;}
+      if(!document_capture_node_valid(doc,node)) {valid=false;break;}
       for(unsigned j=0;j<i;j++)
-         if(!strcmp(node->name,doc->captures[j].name))valid=false;
+         if((node->name[0] && !strcmp(node->name,doc->captures[j].name)) ||
+            (node->sink_ref && node->sink_ref==doc->captures[j].sink_ref))
+            valid=false;
       if(!valid)break;
       char group[32];g_snprintf(group,sizeof(group),"capture.%u",i);
       g_key_file_set_string(kf,group,"name",node->name);
@@ -1069,6 +1076,8 @@ char *rr_audio_route_document_format(const rr_audio_route_document_t *doc) {
       g_key_file_set_integer(kf,group,"channels",(int)node->channels);
       g_key_file_set_double(kf,group,"x",node->x);
       g_key_file_set_double(kf,group,"y",node->y);
+      if(node->sink_ref)
+         g_key_file_set_integer(kf,group,"sink_ref",(int)node->sink_ref);
    }
    for(unsigned i=0;i<doc->capture_edge_count && valid;i++) {
       const rr_audio_route_capture_edge_t *edge=&doc->capture_edges[i];
@@ -1247,7 +1256,7 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
          }
          if(g_str_has_prefix(group,"capture.")) {
             unsigned index=0;
-            static const char *const keys[]={"name","rate","channels","x","y"};
+            static const char *const keys[]={"name","rate","channels","x","y","sink_ref"};
             if(!document_group_index(group,"capture.",
                   RR_AUDIO_ROUTE_MAX_CAPTURES,&index) ||
                !document_group_keys(kf,group,keys,G_N_ELEMENTS(keys))) {
@@ -1260,11 +1269,15 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
             if(!e)channels=g_key_file_get_integer(kf,group,"channels",&e);
             if(!e)x=g_key_file_get_double(kf,group,"x",&e);
             if(!e)y=g_key_file_get_double(kf,group,"y",&e);
+            gint sink_ref=0;
+            if(!e && g_key_file_has_key(kf,group,"sink_ref",NULL))
+               sink_ref=g_key_file_get_integer(kf,group,"sink_ref",&e);
             if(!e && name && strlen(name)<sizeof(node->name) &&
-               rate>0 && channels>0) {
+               rate>=0 && channels>=0 && sink_ref>=0) {
                g_strlcpy(node->name,name,sizeof(node->name));
                node->sample_rate_hz=(unsigned)rate;
                node->channels=(unsigned)channels;
+               node->sink_ref=(unsigned)sink_ref;
                node->x=x;node->y=y;
                staged->capture_count=MAX(staged->capture_count,index+1);
             } else ok=false;
@@ -1536,6 +1549,25 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
          }
       }
       g_strfreev(groups);
+      /* Migration for v5 documents with standalone speaker nodes: each
+       * becomes a sound-card block unless already represented by a
+       * bidirectional capture entry. The backing PCM sink stays unchanged.
+       * Saved cables retain their old sink indices and remain executable. */
+      if(ok)for(unsigned s=0;s<staged->sink_count;s++) {
+         bool attached=false;
+         for(unsigned i=0;i<staged->capture_count;i++)
+            if(staged->captures[i].sink_ref==s+1)attached=true;
+         if(!attached) {
+            if(staged->capture_count>=RR_AUDIO_ROUTE_MAX_CAPTURES) {
+               ok=false;break;
+            }
+            rr_audio_route_capture_node_t *node=
+               &staged->captures[staged->capture_count++];
+            node->sink_ref=s+1;
+            node->x=staged->sinks[s].x;
+            node->y=staged->sinks[s].y;
+         }
+      }
       if(ok) {
          for(unsigned i=0;i<staged->sink_count;i++) {
             if(!document_sink_node_valid(&staged->sinks[i])) {
@@ -1566,11 +1598,14 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
       }
       if(ok) {
          for(unsigned i=0;i<staged->capture_count && ok;i++) {
-            if(!document_capture_node_valid(&staged->captures[i])) {
+            if(!document_capture_node_valid(staged,&staged->captures[i])) {
                ok=false;break;
             }
             for(unsigned j=0;j<i;j++)
-               if(!strcmp(staged->captures[i].name,staged->captures[j].name))
+               if((staged->captures[i].name[0] &&
+                   !strcmp(staged->captures[i].name,staged->captures[j].name)) ||
+                  (staged->captures[i].sink_ref &&
+                   staged->captures[i].sink_ref==staged->captures[j].sink_ref))
                   ok=false;
          }
          for(unsigned i=0;i<staged->capture_edge_count && ok;i++) {
