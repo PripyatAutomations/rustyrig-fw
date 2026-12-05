@@ -404,7 +404,7 @@ static void recording_finished(const char *event, const char *payload, rrconn_t 
    if (!payload) {
       return;
    }
-   char **fields = g_strsplit(payload, "\n", 4);
+   char **fields = g_strsplit(payload, "\n", 5);
 
    if (g_strcmp0(fields[0], "ok")) {
       show_error("Recording encoder failed. Check the codec logs and free disk space.");
@@ -413,7 +413,11 @@ static void recording_finished(const char *event, const char *payload, rrconn_t 
       guint64 dropped = fields[3] ? g_ascii_strtoull(fields[3], NULL, 10) : 0;
 
       if (ui.status) {
-         if (dropped) {
+         if(fields[4] && *fields[4]) {
+            char *message=g_strdup_printf("Recording finalized: %s",fields[4]);
+            gtk_label_set_text(GTK_LABEL(ui.status),message);
+            g_free(message);
+         } else if (dropped) {
             char *message = g_strdup_printf("Recording saved with %" G_GUINT64_FORMAT " dropped PCM frames", dropped);
             gtk_label_set_text(GTK_LABEL(ui.status), message);
             g_free(message);
