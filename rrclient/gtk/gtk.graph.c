@@ -946,6 +946,25 @@ static void graph_node_body_path(cairo_t *cr,const rr_gtk_graph_node_t *n) {
       cairo_rectangle(cr,n->x,n->y,RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
    }
 }
+/* Legacy stereo PCM blocks have gain controls inside the label row.
+ * Give the sockets a type-colored backing without overwriting the dynamic
+ * dB readouts painted by the routing view. */
+static void graph_pin_backing(cairo_t *cr,double x,double y,
+                              rrui_patch_signal_t type,gboolean output,
+                              gboolean compact) {
+   if(graph_rackbay_enabled)return;
+   rrui_patch_rgb_t rgb=rrui_patch_signal_rgb(type);
+   double w=compact?23.:56.,h=18.;
+   double left=output?x-w+2.:x-2.;
+   cairo_save(cr);
+   cairo_rectangle(cr,left,y-h*.5,w,h);
+   cairo_set_source_rgba(cr,rgb.r,rgb.g,rgb.b,.46);
+   cairo_fill_preserve(cr);
+   cairo_set_source_rgba(cr,rgb.r,rgb.g,rgb.b,.87);
+   cairo_set_line_width(cr,1.);
+   cairo_stroke(cr);
+   cairo_restore(cr);
+}
 static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
                                guint n_nodes,const rr_gtk_graph_edge_t *edges,
                                guint n_edges,gboolean foreground) {
