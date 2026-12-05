@@ -72,6 +72,10 @@ jobs:
           cc $flags $include $sdk rrscript/host.c
           cc $flags $include $sdk rrclient/logic.model.c
           cc $flags $include $sdk rrclient/control.graph.codec.c
+          # Validate physical capture/sink document structures, optional
+          # v5 snapshot fields and negative regression fixtures.
+          cc $flags $include $sdk rrclient/audio.route.model.c
+          cc $flags $include $sdk rrserver/tests/audio_routing.c
       - name: Syntax-check client script PCM event integration
         run: |
           cc -std=gnu2x -fsyntax-only -Wno-unused-parameter \
