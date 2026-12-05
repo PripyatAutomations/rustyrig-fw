@@ -383,7 +383,9 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
    cairo_set_line_join(cr,CAIRO_LINE_JOIN_ROUND);
    cairo_set_line_cap(cr,CAIRO_LINE_CAP_ROUND);
    const double direction=p->output?1.:-1.;
-   const double tip_x=tab.chevron_x+direction*3.;
+   /* Keep receive chevrons INSIDE the actual left wall. Their tip
+    * remains in the socket while the cable end lands exactly on the wall. */
+   const double tip_x=p->output?tab.chevron_x+3.:ox+p->x+5.;
    const double mid_y=tab.chevron_y-3.;
    for(unsigned i=0;i<3;i++) {
       const double tip=tip_x-direction*i*2.8;
@@ -837,7 +839,7 @@ static void graph_mating_chevrons(cairo_t *cr,double x,double y) {
    cairo_set_line_join(cr,CAIRO_LINE_JOIN_ROUND);
    for(unsigned i=0;i<3;i++) {
       double pts[6];
-      rrui_patch_chevron_points(x,y,1,i,pts);
+      rrui_patch_chevron_points(x+3.,y,1,i,pts);
       cairo_move_to(cr,pts[0],pts[1]);
       cairo_line_to(cr,pts[2],pts[3]);
       cairo_line_to(cr,pts[4],pts[5]);
