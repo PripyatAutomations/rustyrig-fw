@@ -1,3 +1,5 @@
+**Getting started:** [RustyScript illustrated guide](RUSTYSCRIPT-START-HERE.md).
+
 # RustyScript script-defined user interfaces
 
 The RustyScript UI API describes **logical controls**, not GTK widgets.
