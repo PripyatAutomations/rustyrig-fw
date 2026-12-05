@@ -2193,6 +2193,41 @@ static const char *routing_serial_full_path(const routing_serial_node_t *n) {
    return "";
 }
 
+static gboolean routing_serial_wire_connected(
+   const routing_serial_node_t *src,const routing_serial_node_t *dst,guint pin)
+{
+   if(!src || !dst || !src->virtual || dst->virtual || pin>=4 ||
+      !routing_serial_pin_valid(dst,pin))return FALSE;
+   if(pin>=2)return dst->modem && src->modem_wire[pin-2]==dst->modem;
+   return src->pin_profile[pin][0] && src->pin_rig[pin][0] &&
+      !strcmp(src->pin_profile[pin],dst->profile) &&
+      !strcmp(src->pin_rig[pin],dst->rig);
+}
+static gboolean routing_serial_wire_highlighted(const char *from,
+                                                 const char *to) {
+   if(routing_wire_highlights &&
+      (g_hash_table_contains(routing_wire_highlights,from) ||
+       g_hash_table_contains(routing_wire_highlights,to)))return TRUE;
+   if(!rrui_patch_auto_highlight(rr_gtk_routing_auto_highlight_get(),
+      graph_selection?g_hash_table_size(graph_selection):0))return FALSE;
+   return routing_graph_is_selected(from) || routing_graph_is_selected(to);
+}
+static void routing_serial_highlight_line(cairo_t *cr,
+   double x0,double y0,double x1,double y1)
+{
+   double cx,cy0,cy1;
+   rr_patchbay_wire_controls(x0,y0,x1,y1,rr_gtk_graph_wire_sag(),
+                             &cx,&cy0,&cy1);
+   cairo_save(cr);
+   cairo_set_dash(cr,NULL,0,0);
+   cairo_set_source_rgba(cr,.91,1.,.12,.98);
+   cairo_set_line_width(cr,5.);
+   cairo_set_line_cap(cr,CAIRO_LINE_CAP_ROUND);
+   cairo_move_to(cr,x0,y0);
+   cairo_curve_to(cr,cx,cy0,cx,cy1,x1,y1);
+   cairo_stroke(cr);
+   cairo_restore(cr);
+}
 static void routing_serial_draw(cairo_t *cr) {
    for (guint i = 0 ; i < routing_serial_count ; i++) {
       const routing_serial_node_t *n = &routing_serial_nodes[i];
@@ -2221,6 +2256,10 @@ static void routing_serial_draw(cairo_t *cr) {
             routing_serial_pin_position(dst,k,&x1,&y1);
             if (k==3) { routing_serial_line(cr,x1,y1,x0,y0); }
             else { routing_serial_line(cr,x0,y0,x1,y1); }
+            if(routing_serial_wire_highlighted(n->id,dst->id)) {
+               if(k==3)routing_serial_highlight_line(cr,x1,y1,x0,y0);
+               else routing_serial_highlight_line(cr,x0,y0,x1,y1);
+            }
          }
       }
    }
@@ -7098,6 +7137,19 @@ static guint routing_wire_action_link_count(GHashTable *ids) {
    for(unsigned i=0;i<rr_logic_wire_count;i++)
       if(g_hash_table_contains(ids,rr_logic_wires[i].from) ||
          g_hash_table_contains(ids,rr_logic_wires[i].to))count++;
+   for(guint i=0;i<routing_serial_count;i++) {
+      const routing_serial_node_t *src=&routing_serial_nodes[i];
+      if(!src->virtual || !routing_block_on_page(src->id))continue;
+      for(guint k=0;k<4;k++) {
+         for(guint j=0;j<routing_serial_count;j++) {
+            const routing_serial_node_t *dst=&routing_serial_nodes[j];
+            if(!routing_block_on_page(dst->id) ||
+               !routing_serial_wire_connected(src,dst,k))continue;
+            if(g_hash_table_contains(ids,src->id) ||
+               g_hash_table_contains(ids,dst->id)) {count++;break;}
+         }
+      }
+   }
    return count;
 }
 static void routing_wire_highlight_action(GtkCheckMenuItem *item,gpointer unused) {
@@ -7126,16 +7178,33 @@ static void routing_wire_disconnect_all_action(GtkMenuItem *item,gpointer unused
       GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,
       GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
       GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,
-      "Disconnect %u audio connection%s?",count,count==1?"":"s");
+      "Disconnect %u patchbay connection%s?",count,count==1?"":"s");
    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
-      "This disconnects all matching PCM/control links at the selected "
-      "blocks, including connections to other selected blocks. "
-      "Other devices and unrelated connections are unchanged.");
+      "This disconnects matching PCM, control, logic, and serial links, "
+      "including links between selected blocks. Unrelated connections remain unchanged.");
    gtk_dialog_add_buttons(GTK_DIALOG(dialog),"_Cancel",GTK_RESPONSE_CANCEL,
       "_Disconnect",GTK_RESPONSE_ACCEPT,NULL);
    gint answer=gtk_dialog_run(GTK_DIALOG(dialog));
    gtk_widget_destroy(dialog);
    if(answer!=GTK_RESPONSE_ACCEPT) {g_hash_table_destroy(set);return;}
+   /* CAT/GPS/modem serial connections have independent binding commands.
+    * Unbind each source port once, even if inventory duplicates a target. */
+   for(guint i=0;i<routing_serial_count;i++) {
+      const routing_serial_node_t *src=&routing_serial_nodes[i];
+      if(!src->virtual || !routing_block_on_page(src->id))continue;
+      for(guint k=0;k<4;k++) {
+         for(guint j=0;j<routing_serial_count;j++) {
+            const routing_serial_node_t *dst=&routing_serial_nodes[j];
+            if(!routing_block_on_page(dst->id) ||
+               !routing_serial_wire_connected(src,dst,k))continue;
+            if(g_hash_table_contains(set,src->id) ||
+               g_hash_table_contains(set,dst->id)) {
+               routing_serial_unbind(src->slot*4u+k);
+               break;
+            }
+         }
+      }
+   }
    /* Remove logic wires in reverse index order; they use their own
     * evaluator-owned connection table, not the audio graph snapshot. */
    for(gint i=(gint)rr_logic_wire_count-1;i>=0;i--)
@@ -7239,7 +7308,7 @@ static void routing_wires_menu(GtkWidget *menu,const char *target) {
    gtk_widget_set_sensitive(disconnect,
       rrui_patch_menu_enabled(RRUI_PATCH_WIRE_DISCONNECT_ALL,policy));
    gtk_widget_set_tooltip_text(disconnect,
-      "Disconnect all audio/control graph connections involving these blocks.");
+      "Disconnect all supported PCM, control, logic, and serial links to these blocks.");
    g_object_set_data_full(G_OBJECT(disconnect),"routing-wire-action-ids",
       g_ptr_array_ref(ids),(GDestroyNotify)g_ptr_array_unref);
    g_signal_connect(disconnect,"activate",
