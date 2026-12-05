@@ -37,7 +37,8 @@ typedef struct {
    GThread *worker;
    rr_recording_tags tags;
    char *ogg, *flac, *id;
-   guint64 dropped;
+   guint64 dropped, frames;
+   gint64 started_us, stopped_us;
 } Recorder;
 /* Snapshot metadata before handing the request to the encoder thread. Never retain GTK-owned strings beyond the initiating callback. */
 static void recording_tags_copy(rr_recording_tags *dst, const rr_recording_tags *src) {
@@ -276,6 +277,7 @@ static gpointer recorder_worker(gpointer unused) {
       g_date_time_unref(end_time);
    }
    g_mutex_lock(&rec.lock);
+   if(!rec.stopped_us)rec.stopped_us=g_get_monotonic_time();
    rec.recording = FALSE;
    rec.stopping = FALSE;
    g_mutex_unlock(&rec.lock);
@@ -345,6 +347,9 @@ gboolean rr_recordings_start(rr_recording_format format, const rr_recording_tags
    recording_tags_copy(&rec.tags, tags);
    rec.head = rec.used = 0;
    rec.dropped = 0;
+   rec.frames = 0;
+   rec.started_us = g_get_monotonic_time();
+   rec.stopped_us = 0;
    rec.stopping = FALSE;
    rec.recording = TRUE;
    rec.worker = g_thread_new("rr-record-encoder", recorder_worker, NULL);
@@ -372,6 +377,7 @@ void rr_recordings_push(const int16_t *pcm, size_t frames) {
             memcpy(rec.ring, pcm + first * 2, (frames - first) * 2 * sizeof(int16_t));
          }
          rec.used += frames;
+         rec.frames += frames;
          g_cond_signal(&rec.ready);
       } else {
          rec.dropped += frames;
@@ -383,6 +389,7 @@ void rr_recordings_push(const int16_t *pcm, size_t frames) {
 void rr_recordings_stop(void) {
    ensure_init();
    g_mutex_lock(&rec.lock);
+   if(rec.recording && !rec.stopping)rec.stopped_us=g_get_monotonic_time();
    rec.stopping = TRUE;
    g_cond_signal(&rec.ready);
    g_mutex_unlock(&rec.lock);
@@ -395,6 +402,19 @@ gboolean rr_recordings_active(void) {
    g_mutex_unlock(&rec.lock);
 
    return active;
+}
+
+void rr_recordings_status(rr_recording_status *status) {
+   if(!status)return;
+   ensure_init();
+   g_mutex_lock(&rec.lock);
+   *status=(rr_recording_status){
+      .recording=rec.recording && !rec.stopping,
+      .finalizing=rec.recording && rec.stopping,
+      .elapsed_us=rec.started_us?MAX((gint64)0,(rec.stopped_us?rec.stopped_us:g_get_monotonic_time())-rec.started_us):0,
+      .frames=rec.frames,.dropped=rec.dropped
+   };
+   g_mutex_unlock(&rec.lock);
 }
 
 void rr_recordings_collect(void) {
