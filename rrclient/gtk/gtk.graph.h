@@ -13,6 +13,10 @@ double rr_gtk_graph_wire_sag(void);
  * hit testing, signal colors and permissions as the regular patchbay. */
 void rr_gtk_graph_set_rackbay_style(gboolean enabled);
 gboolean rr_gtk_graph_rackbay_style(void);
+/* Canvas theme is explicit and independent of GTK's global CSS theme. */
+void rr_gtk_graph_set_rackbay_label_theme(const char *font,
+                                           const char *tape_hex,
+                                           const char *ink_hex);
 typedef enum {
    RR_GTK_GRAPH_NORMAL,
    RR_GTK_GRAPH_BYPASS,
