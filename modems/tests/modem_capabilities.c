@@ -5,7 +5,7 @@
 #include <rrclient/modem.capabilities.h>
 
 int main(void) {
-   assert(rr_modem_descriptor_count()==22);
+   assert(rr_modem_descriptor_count()==23);
    for(size_t i=0;i<rr_modem_descriptor_count();i++) {
       const rr_modem_descriptor_t *d=rr_modem_descriptor_at(i);
       assert(d && d->engine && *d->engine && d->executable);
@@ -79,5 +79,7 @@ int main(void) {
    assert(rr_modem_has_cap("time",RR_MODEM_CAP_NATIVE_PCM));
    assert(!rr_modem_has_cap("time",RR_MODEM_CAP_TX_AUDIO));
    assert(!rr_modem_has_cap("ft8",RR_MODEM_CAP_NATIVE_PCM));
+   assert(rr_modem_has_cap("ft4",RR_MODEM_CAP_RX));
+   assert(!rr_modem_has_cap("ft4",RR_MODEM_CAP_TX_AUDIO));
    return 0;
 }
