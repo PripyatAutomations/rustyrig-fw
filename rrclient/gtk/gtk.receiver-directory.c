@@ -55,6 +55,12 @@ static void rr_list_zebra_cell(GtkTreeViewColumn *column, GtkCellRenderer *cell,
    int depth=path?gtk_tree_path_get_depth(path):0;
    gboolean odd=index && depth>0 && (index[depth-1] & 1);
    gboolean selected = view && path && gtk_tree_selection_path_is_selected(gtk_tree_view_get_selection(GTK_TREE_VIEW(view)), path);
+   guint row_index=G_MAXUINT;
+   gtk_tree_model_get(model,iter,COL_INDEX,&row_index,-1);
+   /* Category/folder headings have no SDR index. Keep their shading
+    * independent of sibling positions and expansion/collapse state. */
+   gboolean header=row_index==G_MAXUINT;
+   g_object_set(cell,"weight",header?PANGO_WEIGHT_SEMIBOLD:PANGO_WEIGHT_NORMAL,NULL);
 
    char *connected_color = NULL;
    gtk_tree_model_get(model, iter, COL_CONNECTED_COLOR, &connected_color, -1);
@@ -63,16 +69,21 @@ static void rr_list_zebra_cell(GtkTreeViewColumn *column, GtkCellRenderer *cell,
    gboolean pending = connected_color && !strcmp(connected_color,"pending");
    g_free(connected_color);
 
-   if ((connected || missing || pending || odd) && !selected && view) {
+   if ((header || connected || missing || pending || odd) && !selected && view) {
       GtkStyleContext *style = gtk_widget_get_style_context(view);
       GdkRGBA base, ink, shade;
       gtk_style_context_get_background_color(style, GTK_STATE_FLAG_NORMAL, &base);
       gtk_style_context_get_color(style, GTK_STATE_FLAG_NORMAL, &ink);
-      shade.red = missing ? 0.78 : pending ? 0.94 :
+      /* Headers use one stable theme-derived background, never zebra
+       * striping or receiver availability colors. Selection still wins. */
+      shade.red = header ? base.red * 0.76 + ink.red * 0.24 :
+         missing ? 0.78 : pending ? 0.94 :
          connected ? base.red * 0.82 + 0.10 : base.red * 0.915 + ink.red * 0.085;
-      shade.green = missing ? 0.39 : pending ? 0.82 :
+      shade.green = header ? base.green * 0.76 + ink.green * 0.24 :
+         missing ? 0.39 : pending ? 0.82 :
          connected ? base.green * 0.82 + 0.18 : base.green * 0.915 + ink.green * 0.085;
-      shade.blue = missing ? 0.10 : pending ? 0.26 :
+      shade.blue = header ? base.blue * 0.76 + ink.blue * 0.24 :
+         missing ? 0.10 : pending ? 0.26 :
          connected ? base.blue * 0.82 + 0.10 : base.blue * 0.915 + ink.blue * 0.085;
       shade.alpha = 1.0;
       g_object_set(cell, "cell-background-rgba", &shade, "cell-background-set", TRUE, NULL);
