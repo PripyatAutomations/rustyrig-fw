@@ -352,9 +352,28 @@ defconfig_t defcfg[] = {
       "ui.gtk.zoom", "100", "GTK interface zoom percent (25-300); Alt/Ctrl +/- change UI scale without resizing window", DEFCONFIG_UINT, NULL
    },
    {
-      "ui.gtk.profile.window-focus", "false",
-      "Log GTK METRIC window-focus in/out messages while GTK profiling is running",
-      DEFCONFIG_BOOL, NULL
+      "profiling.gtk.watchdog", "true", "Keep lightweight GTK stall watchdog enabled", DEFCONFIG_BOOL, NULL
+   },
+   {
+      "profiling.gtk.detailed", "false", "Enable verbose GTK profiling; Config Profile GTK toggle", DEFCONFIG_BOOL, NULL
+   },
+   {
+      "profiling.gtk.stall-ms", "500", "UI heartbeat stall threshold in milliseconds (100-60000)", DEFCONFIG_UINT, NULL
+   },
+   {
+      "profiling.gtk.slow-ms", "250", "Slow GTK callback threshold in milliseconds (10-60000)", DEFCONFIG_UINT, NULL
+   },
+   {
+      "profiling.gtk.metrics", "true", "Include GTK METRIC records in detailed profiling", DEFCONFIG_BOOL, NULL
+   },
+   {
+      "profiling.gtk.threads", "true", "Include Linux per-thread CPU and wait state on GTK stalls in detailed mode", DEFCONFIG_BOOL, NULL
+   },
+   {
+      "profiling.gtk.heartbeat", "true", "Include periodic CPU and GTK heartbeat summaries in detailed mode", DEFCONFIG_BOOL, NULL
+   },
+   {
+      "profiling.gtk.window-focus", "false", "Emit window-focus in/out metrics when detailed GTK profiling is enabled", DEFCONFIG_BOOL, NULL
    },
    {
       "ui.gtk.widget-scale", "100", "GTK widget geometry and control size adjustment (50-200%); combined with desktop DPI and overall zoom", DEFCONFIG_UINT, NULL
