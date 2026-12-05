@@ -2206,6 +2206,8 @@ static GtkWidget *watched_calls_panel(void) {
 typedef struct {
    GtkWidget *capture,*playback,*capture_rate,*playback_rate,*status;
    rr_event_token_t result_token;
+   guint inventory_timer;
+   uint64_t inventory_revision;
 } client_audio_setup_t;
 typedef struct {
    char *name,*active;
@@ -2237,6 +2239,10 @@ typedef struct {
 } client_audio_scan_t;
 static void client_audio_setup_free(gpointer data) {
    client_audio_setup_t *ui=data;
+   if(ui && ui->inventory_timer) {
+      g_source_remove(ui->inventory_timer);
+      ui->inventory_timer=0;
+   }
    if (ui && ui->result_token) {
       event_off_token(ui->result_token);
    }
@@ -2509,9 +2515,7 @@ static void client_audio_keep_missing(GtkWidget *list,const char *saved) {
    }
    g_strfreev(names);
 }
-static void client_audio_setup_refresh(GtkButton *button,gpointer userdata) {
-   (void)button;
-   client_audio_setup_t *ui=userdata;
+static void client_audio_setup_render(client_audio_setup_t *ui) {
    gchar *prior_capture=client_audio_collect(ui->capture);
    gchar *prior_playback=client_audio_collect(ui->playback);
    const char *saved_cap=*prior_capture?prior_capture:cfg_get("audio.capture-devices");
@@ -2529,7 +2533,7 @@ static void client_audio_setup_refresh(GtkButton *button,gpointer userdata) {
               rr_audio_host_available("alsa");
    if(rr_audio_host_available("pulse"))
       rr_audio_host_profiles("pulse",NULL,client_audio_profile_info,&scan);
-   rr_audio_host_enumerate(client_audio_device_info,&scan);
+   rr_audio_host_inventory_foreach(client_audio_device_info,&scan);
    client_audio_keep_missing(ui->capture,saved_cap);
    client_audio_keep_missing(ui->playback,saved_play);
    client_audio_install_modes(ui->capture,&scan,ui);
@@ -2570,6 +2574,33 @@ static void client_audio_setup_refresh(GtkButton *button,gpointer userdata) {
       gtk_label_set_text(GTK_LABEL(ui->status),status);
    }
    g_free(prior_capture);g_free(prior_playback);
+}
+/* The UI only paints cached results. RustyAxe owns the blocking probes,
+ * coalescing and worker lifetime, so device refresh never stalls GTK. */
+static gboolean client_audio_inventory_tick(gpointer userdata) {
+   client_audio_setup_t *ui=userdata;
+   (void)rr_audio_host_inventory_poll();
+   if(rr_audio_host_inventory_revision()==ui->inventory_revision)
+      return G_SOURCE_CONTINUE;
+   ui->inventory_timer=0;
+   client_audio_setup_render(ui);
+   return G_SOURCE_REMOVE;
+}
+static void client_audio_setup_refresh(GtkButton *button,gpointer userdata) {
+   (void)button;
+   client_audio_setup_t *ui=userdata;
+   if(!ui)return;
+   client_audio_setup_render(ui);
+   ui->inventory_revision=rr_audio_host_inventory_revision();
+   if(!rr_audio_host_inventory_request()) {
+      gtk_label_set_text(GTK_LABEL(ui->status),
+         "Audio discovery could not start; inspect audio.device logs.");
+      return;
+   }
+   if(!ui->inventory_timer)
+      ui->inventory_timer=g_timeout_add(100,client_audio_inventory_tick,ui);
+   gtk_label_set_text(GTK_LABEL(ui->status),
+      "Refreshing host audio devices in RustyAxe (nonblocking)…");
 }
 static void client_audio_store_modes(GtkWidget *list) {
    GList *rows=gtk_container_get_children(GTK_CONTAINER(list));
