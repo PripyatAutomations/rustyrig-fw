@@ -15,6 +15,8 @@
 #include <librustyaxe/core.h>
 #include <glib.h>
 #include <errno.h>
+#include <dirent.h>
+#include <ctype.h>
 #include <ifaddrs.h>
 #include <arpa/inet.h>
 #include <signal.h>
@@ -279,9 +281,9 @@ static gboolean local_poll(gpointer unused) {
    gint64 now=g_get_monotonic_time();
    if(now>=local.server_check_at_us) {
       local.server_check_at_us=now+500000;
-      if(rrclient_sdr_local_server_profile()) {
+      if(rrclient_sdr_local_server_running()) {
          Log(LOG_INFO,"sdr.local",
-         "Authenticated local rrserver available: releasing client USB ownership; reconnect through Cluster SDRs");
+         "Local rrserver process detected: releasing client USB ownership; request a Cluster SDR slice");
          local.timer=0;
          rrclient_sdr_local_stop();
          return G_SOURCE_REMOVE;
@@ -357,6 +359,35 @@ static bool local_server_host(const char *host) {
    return found;
 }
 
+/* Linux process presence is independent of rrclient connections. A local
+ * rrserver owns USB SDR devices even when the client is on IRC or a remote
+ * receiver. /proc/<pid>/comm is available without attaching to the server. */
+bool rrclient_sdr_local_server_running(void) {
+   DIR *proc=opendir("/proc");
+   if(!proc) {
+      Log(LOG_WARN,"sdr.local","Cannot inspect /proc for local rrserver: %s",strerror(errno));
+      return true; /* Never attach USB if ownership cannot be established. */
+   }
+   bool running=false;
+   struct dirent *entry;
+   while((entry=readdir(proc))) {
+      const char *p=entry->d_name;
+      if(!*p)continue;
+      for(;*p && isdigit((unsigned char)*p);p++);
+      if(*p)continue;
+      char path[96],name[48]={0};
+      g_snprintf(path,sizeof(path),"/proc/%s/comm",entry->d_name);
+      FILE *file=fopen(path,"r");
+      if(!file)continue;
+      bool match=fgets(name,sizeof(name),file) &&
+         (!strcmp(name,"rrserver\\n") || !strcmp(name,"rrserver"));
+      fclose(file);
+      if(match) { running=true;break; }
+   }
+   closedir(proc);
+   return running;
+}
+
 /* When the client is authenticated to a local rrserver, requests for USB
  * receivers belong on its cluster-slice path. Do not spawn a competing
  * rrsdr worker. This check also covers direct /sdr commands (not just GTK). */
@@ -386,10 +417,9 @@ bool rrclient_sdr_local_start(const char *serial,uint32_t center_hz) {
       center_hz<1000000u || center_hz>UINT32_MAX-1000000u) {
       return false;
    }
-   const char *server=rrclient_sdr_local_server_profile();
-   if(server) {
+   if(rrclient_sdr_local_server_running()) {
       Log(LOG_WARN,"sdr.local",
-         "Local rrserver profile %s owns RTL-SDR access; request a cluster slice instead of starting client rrsdr",server);
+         "Local rrserver is running; client RTL-SDR attachment refused (use Cluster SDRs)");
       return false;
    }
    rrclient_sdr_local_stop();
