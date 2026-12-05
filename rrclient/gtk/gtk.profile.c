@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* Optional GTK responsiveness diagnostics. No GTK calls from watchdog thread.
- * RR_GTK_PROFILE=1 writes ~/.local/state/rustyrig/gtk-profile-PID.log.
+ * RR_GTK_PROFILE=1 writes ~/rustyrig-gtk-profile-PID.log.
  * GTK progress is measured by its own main-context timeout; a worker samples
  * independently, even when the UI thread is blocked in a signal handler. */
 #include "gtk.profile.h"
 #include <glib/gstdio.h>
 #include <stdio.h>
+#include <stdarg.h>
+#include <librustyaxe/logger.h>
 #include <string.h>
 #include <sys/resource.h>
 #include <unistd.h>
@@ -20,6 +22,24 @@ static GThread *watchdog;
 static guint heartbeat_timer;
 static FILE *report;
 static gboolean enabled;
+static GMutex output_lock;
+
+/* Emit one identical record to the easy-to-find file, stdout and Log().
+ * Never call GTK APIs from the independent watchdog thread. */
+static void profile_emit(const char *format, ...) {
+   va_list args;
+   va_start(args,format);
+   char *line=g_strdup_vprintf(format,args);
+   va_end(args);
+   if(!line)return;
+   g_mutex_lock(&output_lock);
+   if(report) {fprintf(report,"%s\n",line);fflush(report);}
+   fprintf(stdout,"%s\n",line);
+   fflush(stdout);
+   g_mutex_unlock(&output_lock);
+   Log(LOG_INFO,"gtk.profile","%s",line);
+   g_free(line);
+}
 
 gboolean rr_gtk_profile_enabled(void) {return enabled;}
 static gboolean profile_heartbeat(gpointer unused) {
@@ -30,20 +50,13 @@ static gboolean profile_heartbeat(gpointer unused) {
 void rr_gtk_profile_slow(const char *name,gint64 started_us) {
    if(!enabled || !name)return;
    gint64 elapsed=g_get_monotonic_time()-started_us;
-   if(elapsed>=250000) {
-      if(report) {
-         fprintf(report,"GTK SLOW CALLBACK name=%s duration_ms=%.1f\n",
-            name,elapsed/1000.);
-         fflush(report);
-      }
-      g_printerr("rrgtk-profile slow-callback name=%s duration_ms=%.1f\n",
+   if(elapsed>=250000)
+      profile_emit("GTK SLOW CALLBACK name=%s duration_ms=%.1f",
          name,elapsed/1000.);
-   }
 }
 void rr_gtk_profile_metric(const char *name,const char *message) {
    if(!enabled || !name || !message || !report)return;
-   fprintf(report,"GTK METRIC %s %s\n",name,message);
-   fflush(report);
+   profile_emit("GTK METRIC %s %s",name,message);
 }
 static double cpu_ms(void) {
    struct rusage usage;
@@ -52,7 +65,7 @@ static double cpu_ms(void) {
       usage.ru_stime.tv_sec*1000.+usage.ru_stime.tv_usec/1000.;
 }
 #ifdef __linux__
-static void profile_threads(FILE *out) {
+static void profile_threads(void) {
    DIR *dir=opendir("/proc/self/task");
    if(!dir)return;
    struct dirent *entry;
@@ -85,7 +98,7 @@ static void profile_threads(FILE *out) {
          }
          fclose(f);
       }
-      fprintf(out,"  thread tid=%s name=%s wait=%s cpu_total_ms=%.1f\n",
+      profile_emit("  thread tid=%s name=%s wait=%s cpu_total_ms=%.1f",
          entry->d_name,name,wait,thread_cpu);
    }
    closedir(dir);
@@ -107,21 +120,17 @@ static gpointer profile_watch(gpointer unused) {
          double cpu=cpu_ms();
          double interval_ms=(now-last_cpu_time)/1000.;
          double percent=interval_ms>0?100.*(cpu-last_cpu)/interval_ms:0.;
-         fprintf(report,"GTK STALL duration_ms=%.0f process_cpu_pct=%.1f heartbeat=%d\n",
+         profile_emit("GTK STALL duration_ms=%.0f process_cpu_pct=%.1f heartbeat=%d",
             stalled/1000.,percent,count);
 #ifdef __linux__
-         profile_threads(report);
+         profile_threads();
 #endif
-         fflush(report);
-         g_printerr("rrgtk-profile GTK STALL %.0f ms, process CPU %.1f%%\n",
-            stalled/1000.,percent);
          last_report=now;
       } else if(now-last_report>=5000000) {
          double cpu=cpu_ms();
          double interval_ms=(now-last_cpu_time)/1000.;
-         fprintf(report,"GTK HEARTBEAT count=%d process_cpu_pct=%.1f\n",
+         profile_emit("GTK HEARTBEAT count=%d process_cpu_pct=%.1f",
             count,interval_ms>0?100.*(cpu-last_cpu)/interval_ms:0.);
-         fflush(report);
          last_report=now;
       }
       if(now-last_cpu_time>=1000000) {
@@ -135,15 +144,16 @@ void rr_gtk_profile_start(void) {
    const char *env=g_getenv("RR_GTK_PROFILE");
    if(!env || (!strcmp(env,"0") || !g_ascii_strcasecmp(env,"false")))return;
    if(enabled)return;
-   char *dir=g_build_filename(g_get_user_state_dir(),"rustyrig",NULL);
-   if(g_mkdir_with_parents(dir,0700)) {g_free(dir);return;}
-   char *path=g_strdup_printf("%s/gtk-profile-%ld.log",dir,(long)getpid());
-   g_free(dir);
+   char *path=g_strdup_printf("%s/rustyrig-gtk-profile-%ld.log",
+      g_get_home_dir(),(long)getpid());
    report=g_fopen(path,"a");
-   if(!report) {g_free(path);return;}
+   if(!report) {
+      fprintf(stderr,"GTK profiling: unable to open %s\n",path);
+      g_free(path);
+      return;
+   }
    setvbuf(report,NULL,_IOLBF,0);
-   fprintf(report,"PROFILE START pid=%ld file=%s\n",(long)getpid(),path);
-   g_printerr("rrgtk-profile enabled: %s\n",path);
+   profile_emit("PROFILE START pid=%ld file=%s",(long)getpid(),path);
    g_free(path);
    enabled=TRUE;
    g_atomic_int_set(&running,1);
@@ -155,6 +165,8 @@ void rr_gtk_profile_stop(void) {
    g_atomic_int_set(&running,0);
    if(watchdog) {g_thread_join(watchdog);watchdog=NULL;}
    if(heartbeat_timer) {g_source_remove(heartbeat_timer);heartbeat_timer=0;}
+   g_mutex_lock(&output_lock);
    if(report) {fclose(report);report=NULL;}
+   g_mutex_unlock(&output_lock);
    enabled=FALSE;
 }
