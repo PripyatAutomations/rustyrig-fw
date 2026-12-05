@@ -817,21 +817,40 @@ gboolean rr_logic_page_update(uint32_t id,const char *name,const char *descripti
    if(!rr_pages_update(logic_pages,id,name?name:"",description?description:""))return FALSE;
    rr_logic_save();return TRUE;
 }
-gboolean rr_logic_page_move(const char *node,uint32_t page) {
+/* Validate a full multiselection against a temporary page map.
+ * Moving two wired gates together is legal, unlike moving them one-by-one
+ * (which would reject the first move as a transient cross-page cable). */
+gboolean rr_logic_page_move_many(const char *const *nodes,size_t count,
+                                  uint32_t page) {
    rr_logic_model_init();
-   if(!node || !rr_logic_find(node))return FALSE;
-   uint32_t previous=rr_pages_node(logic_pages,node);
-   if(previous==page)return TRUE;
-   if(!rr_pages_move(logic_pages,node,page))return FALSE;
-   for(unsigned i=0;i<rr_logic_wire_count;i++) {
+   if(!nodes || !count || !logic_pages)return FALSE;
+   char *serialized=rr_pages_export(logic_pages);
+   if(!serialized)return FALSE;
+   rr_pages_t *candidate=rr_pages_import(serialized);
+   g_free(serialized);
+   if(!candidate)return FALSE;
+   gboolean ok=TRUE;
+   for(size_t i=0;i<count;i++) {
+      if(!nodes[i] || !rr_logic_find(nodes[i]) ||
+         !rr_pages_move(candidate,nodes[i],page)) {ok=FALSE;break;}
+   }
+   for(unsigned i=0;ok && i<rr_logic_wire_count;i++) {
       char parent[RR_CONTROL_NAME_LEN];
       logic_pin_parent(rr_logic_wires[i].from,parent);
-      if(!rr_pages_wire_allowed(logic_pages,parent,rr_logic_wires[i].to)) {
-         rr_pages_move(logic_pages,node,previous);
-         return FALSE;
-      }
+      if(!rr_pages_wire_allowed(candidate,parent,rr_logic_wires[i].to))
+         ok=FALSE;
    }
-   rr_logic_save();return TRUE;
+   if(ok) {
+      rr_pages_t *old=logic_pages;
+      logic_pages=candidate;
+      candidate=old;
+      rr_logic_save();
+   }
+   rr_pages_free(candidate);
+   return ok;
+}
+gboolean rr_logic_page_move(const char *node,uint32_t page) {
+   return rr_logic_page_move_many(&node,1,page);
 }
 gboolean rr_logic_page_remove(uint32_t id) {
    rr_logic_model_init();
