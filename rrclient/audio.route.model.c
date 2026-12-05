@@ -562,6 +562,21 @@ static bool document_sink_edge_valid(const rr_audio_route_document_t *doc,
       edge->sink_channel<doc->sinks[edge->sink_index].channels &&
       edge->gain_percent<=200;
 }
+static bool document_capture_node_valid(const rr_audio_route_capture_node_t *node) {
+   return node && document_device_valid(node->name) && *node->name &&
+      (node->sample_rate_hz==44100 || node->sample_rate_hz==48000) &&
+      (node->channels==1 || node->channels==2) &&
+      isfinite(node->x) && isfinite(node->y) &&
+      node->x>=0 && node->x<=100000 &&
+      node->y>=0 && node->y<=100000;
+}
+static bool document_capture_edge_valid(const rr_audio_route_document_t *doc,
+                                       const rr_audio_route_capture_edge_t *edge) {
+   return doc && edge && edge->capture_index<doc->capture_count &&
+      edge->source_channel<doc->captures[edge->capture_index].channels &&
+      edge->target_channel<2 && edge->gain_percent<=200 &&
+      document_uuid_valid(edge->rig_uuid);
+}
 static bool document_modem_name_valid(const char *name) {
    if(!name || !*name || strlen(name)>=96 ||
       !g_utf8_validate(name,-1,NULL)) { return false; }
@@ -1040,6 +1055,39 @@ char *rr_audio_route_document_format(const rr_audio_route_document_t *doc) {
       g_key_file_set_integer(kf,group,"sink_channel",(gint)edge->sink_channel);
       g_key_file_set_integer(kf,group,"gain_percent",(gint)edge->gain_percent);
    }
+   if(doc->capture_count>RR_AUDIO_ROUTE_MAX_CAPTURES ||
+      doc->capture_edge_count>RR_AUDIO_ROUTE_MAX_CAPTURE_EDGES)valid=false;
+   for(unsigned i=0;i<doc->capture_count && valid;i++) {
+      const rr_audio_route_capture_node_t *node=&doc->captures[i];
+      if(!document_capture_node_valid(node)) {valid=false;break;}
+      for(unsigned j=0;j<i;j++)
+         if(!strcmp(node->name,doc->captures[j].name))valid=false;
+      if(!valid)break;
+      char group[32];g_snprintf(group,sizeof(group),"capture.%u",i);
+      g_key_file_set_string(kf,group,"name",node->name);
+      g_key_file_set_integer(kf,group,"rate",(int)node->sample_rate_hz);
+      g_key_file_set_integer(kf,group,"channels",(int)node->channels);
+      g_key_file_set_double(kf,group,"x",node->x);
+      g_key_file_set_double(kf,group,"y",node->y);
+   }
+   for(unsigned i=0;i<doc->capture_edge_count && valid;i++) {
+      const rr_audio_route_capture_edge_t *edge=&doc->capture_edges[i];
+      if(!document_capture_edge_valid(doc,edge)){valid=false;break;}
+      for(unsigned j=0;j<i;j++) {
+         const rr_audio_route_capture_edge_t *old=&doc->capture_edges[j];
+         if(old->capture_index==edge->capture_index &&
+            old->source_channel==edge->source_channel &&
+            !g_ascii_strcasecmp(old->rig_uuid,edge->rig_uuid) &&
+            old->target_channel==edge->target_channel)valid=false;
+      }
+      if(!valid)break;
+      char group[32];g_snprintf(group,sizeof(group),"capture-edge.%u",i);
+      g_key_file_set_integer(kf,group,"capture_index",(int)edge->capture_index);
+      g_key_file_set_integer(kf,group,"source_channel",(int)edge->source_channel);
+      g_key_file_set_string(kf,group,"rig_uuid",edge->rig_uuid);
+      g_key_file_set_integer(kf,group,"target_channel",(int)edge->target_channel);
+      g_key_file_set_integer(kf,group,"gain_percent",(int)edge->gain_percent);
+   }
    if(doc->modem_count>RR_AUDIO_ROUTE_MAX_MODEMS) { valid=false; }
    for(unsigned i=0;i<doc->modem_count && valid;i++) {
       const rr_audio_route_modem_t *modem=&doc->modems[i];
@@ -1105,6 +1153,7 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
       gchar **groups=g_key_file_get_groups(kf,&count);
       if(count>RR_AUDIO_ROUTE_MAX_RIGS+RR_AUDIO_ROUTE_MAX_MODEMS+
                RR_AUDIO_ROUTE_MAX_SINKS+RR_AUDIO_ROUTE_MAX_SINK_EDGES+
+               RR_AUDIO_ROUTE_MAX_CAPTURES+RR_AUDIO_ROUTE_MAX_CAPTURE_EDGES+
                RR_AUDIO_ROUTE_MAX_SDR_SLICES+1) {
          ok=false;
       }
@@ -1194,6 +1243,63 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
                slice->placed[node]=true;
             }
             g_free(name);
+            continue;
+         }
+         if(g_str_has_prefix(group,"capture.")) {
+            unsigned index=0;
+            static const char *const keys[]={"name","rate","channels","x","y"};
+            if(!document_group_index(group,"capture.",
+                  RR_AUDIO_ROUTE_MAX_CAPTURES,&index) ||
+               !document_group_keys(kf,group,keys,G_N_ELEMENTS(keys))) {
+               ok=false;break;
+            }
+            rr_audio_route_capture_node_t *node=&staged->captures[index];
+            gchar *name=g_key_file_get_string(kf,group,"name",&e);
+            gint rate=0,channels=0;double x=0.,y=0.;
+            if(!e)rate=g_key_file_get_integer(kf,group,"rate",&e);
+            if(!e)channels=g_key_file_get_integer(kf,group,"channels",&e);
+            if(!e)x=g_key_file_get_double(kf,group,"x",&e);
+            if(!e)y=g_key_file_get_double(kf,group,"y",&e);
+            if(!e && name && strlen(name)<sizeof(node->name) &&
+               rate>0 && channels>0) {
+               g_strlcpy(node->name,name,sizeof(node->name));
+               node->sample_rate_hz=(unsigned)rate;
+               node->channels=(unsigned)channels;
+               node->x=x;node->y=y;
+               staged->capture_count=MAX(staged->capture_count,index+1);
+            } else ok=false;
+            g_free(name);g_clear_error(&e);
+            continue;
+         }
+         if(g_str_has_prefix(group,"capture-edge.")) {
+            unsigned index=0;
+            static const char *const keys[]={
+               "capture_index","source_channel","rig_uuid",
+               "target_channel","gain_percent"
+            };
+            if(!document_group_index(group,"capture-edge.",
+                  RR_AUDIO_ROUTE_MAX_CAPTURE_EDGES,&index) ||
+               !document_group_keys(kf,group,keys,G_N_ELEMENTS(keys))) {
+               ok=false;break;
+            }
+            rr_audio_route_capture_edge_t *edge=&staged->capture_edges[index];
+            gint src=-1,lane=-1,dst=-1,gain=-1;
+            gchar *uuid=NULL;
+            src=g_key_file_get_integer(kf,group,"capture_index",&e);
+            if(!e)lane=g_key_file_get_integer(kf,group,"source_channel",&e);
+            if(!e)uuid=g_key_file_get_string(kf,group,"rig_uuid",&e);
+            if(!e)dst=g_key_file_get_integer(kf,group,"target_channel",&e);
+            if(!e)gain=g_key_file_get_integer(kf,group,"gain_percent",&e);
+            if(!e && src>=0 && lane>=0 && dst>=0 && gain>=0 &&
+               document_uuid_valid(uuid)) {
+               edge->capture_index=(unsigned)src;
+               edge->source_channel=(unsigned)lane;
+               edge->target_channel=(unsigned)dst;
+               edge->gain_percent=(unsigned)gain;
+               g_strlcpy(edge->rig_uuid,uuid,sizeof(edge->rig_uuid));
+               staged->capture_edge_count=MAX(staged->capture_edge_count,index+1);
+            } else ok=false;
+            g_free(uuid);g_clear_error(&e);
             continue;
          }
          if(g_str_has_prefix(group,"sink.")) {
@@ -1455,6 +1561,28 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
                   edge->sink_channel==prior->sink_channel) {
                   ok=false;break;
                }
+            }
+         }
+      }
+      if(ok) {
+         for(unsigned i=0;i<staged->capture_count && ok;i++) {
+            if(!document_capture_node_valid(&staged->captures[i])) {
+               ok=false;break;
+            }
+            for(unsigned j=0;j<i;j++)
+               if(!strcmp(staged->captures[i].name,staged->captures[j].name))
+                  ok=false;
+         }
+         for(unsigned i=0;i<staged->capture_edge_count && ok;i++) {
+            const rr_audio_route_capture_edge_t *edge=&staged->capture_edges[i];
+            if(!document_capture_edge_valid(staged,edge)){ok=false;break;}
+            for(unsigned j=0;j<i;j++) {
+               const rr_audio_route_capture_edge_t *old=&staged->capture_edges[j];
+               if(edge->capture_index==old->capture_index &&
+                  edge->source_channel==old->source_channel &&
+                  !g_ascii_strcasecmp(edge->rig_uuid,old->rig_uuid) &&
+                  edge->target_channel==old->target_channel)
+                  ok=false;
             }
          }
       }
