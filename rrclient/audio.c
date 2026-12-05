@@ -685,7 +685,12 @@ static void rx_sink_output(const int16_t *pcm, size_t frames, void *user) {
       }
       device_pcm=interleaved;
    }
-   if (rx_sink_fd >= 0) {
+   if(primary_native_playback) {
+      if(rr_audio_host_endpoint_submit(primary_native_playback,device_pcm,frames))
+         g_atomic_int_inc(&rx_sink_written_blocks);
+      else
+         g_atomic_int_inc(&rx_sink_failed_blocks);
+   } else if (rx_sink_fd >= 0) {
       if (fwdsp_pcm_write_fd(rx_sink_fd, device_pcm,
                              frames * channels * sizeof(int16_t))) {
          g_atomic_int_inc(&rx_sink_written_blocks);
@@ -709,9 +714,17 @@ static void rx_sink_set_fd(int new_fd) {
    /* The fwdsp/Pulse/PipeWire playback appsrc needs a steady native HQ
     * clock only while an actual sink descriptor is attached. Keep the
     * 16 kHz radio/codec buses activity-driven. No PTT is implied. */
-   rr_audio_engine_set_idle_output(hq_engine,new_fd>=0);
+   rr_audio_engine_set_idle_output(hq_engine,new_fd>=0 || primary_native_playback!=NULL);
 }
 
+static void audio_primary_native_playback_stop(void) {
+   g_mutex_lock(&rx_sink_lock);
+   rr_audio_host_endpoint_t *endpoint=primary_native_playback;
+   primary_native_playback=NULL;
+   g_mutex_unlock(&rx_sink_lock);
+   rr_audio_host_endpoint_close(endpoint);
+   rr_audio_engine_set_idle_output(hq_engine,rx_sink_fd>=0);
+}
 /* Used by local SDR setup before its definition below. */
 static void audio_input_gain_load(rr_audio_engine_t *engine, const char *id);
 static gboolean audio_lv2_feed(const char *source, const void *samples, size_t bytes);
@@ -1423,7 +1436,7 @@ static gboolean rx_engine_maintenance(gpointer unused) {
       audio_diag_record(&audio_diag_hq,&hq_bucket);
    }
    g_mutex_lock(&rx_sink_lock);
-   bool failed=rx_sink_fd<0;
+   bool failed=rx_sink_fd<0 && !primary_native_playback;
    g_mutex_unlock(&rx_sink_lock);
    const gint decoded=g_atomic_int_get(&rx_legacy_pcm_blocks);
    const gint muted=g_atomic_int_get(&rx_muted_pcm_blocks);
@@ -1464,11 +1477,13 @@ static gboolean rx_engine_maintenance(gpointer unused) {
 
    if (failed && g_strcmp0(cfg_get("audio.playback-device"),"none")) {
       fwdsp_processor_stop("sink.client.dsp0");
-
-      if (audio_client_playback_start()) {
-         fwdsp_processor_setvol("sink.client.dsp0", cfg_get_int("audio.volume.rx", 30));
-         rx_sink_set_fd(fwdsp_processor_dup_input("sink.client.dsp0"));
-         Log(LOG_INFO, "audio", "RX worker reattached to fwdsp playback subprocess");
+      if(audio_client_playback_start()) {
+         if(!primary_native_playback) {
+            fwdsp_processor_setvol("sink.client.dsp0",
+               cfg_get_int("audio.volume.rx",30));
+            rx_sink_set_fd(fwdsp_processor_dup_input("sink.client.dsp0"));
+         } else rr_audio_engine_set_idle_output(hq_engine,true);
+         Log(LOG_INFO,"audio","RX hardware playback endpoint restored");
       }
    }
 
@@ -1760,6 +1775,32 @@ static void client_mic_pcm(const char *name, const void *samples, size_t len, vo
    }
 }
 
+/* Native device workers own only PCM. Capture is drained on core, where
+ * mixer routes, modem policy and PTT state are already serialized. */
+static void audio_native_capture_feed(const int16_t *pcm,size_t frames,void *unused) {
+   (void)unused;
+   client_mic_pcm("local.src.dsp0",pcm,frames*sizeof(*pcm),NULL);
+}
+static void audio_native_hq_feed(const int16_t *pcm,size_t frames,void *unused) {
+   (void)unused;
+   if(frames)rr_local_modem_feed_rate("local.src.dsp0.hq",
+      pcm,frames,primary_modem_hq_rate_hz);
+}
+static gboolean audio_native_pcm_tick(gpointer unused) {
+   (void)unused;
+   if(primary_native_capture)
+      rr_audio_host_endpoint_drain(primary_native_capture,
+         audio_native_capture_feed,NULL,8);
+   if(primary_native_hq)
+      rr_audio_host_endpoint_drain(primary_native_hq,
+         audio_native_hq_feed,NULL,8);
+   return G_SOURCE_CONTINUE;
+}
+static void audio_primary_native_capture_stop(void) {
+   rr_audio_host_endpoint_t *endpoint=primary_native_capture;
+   primary_native_capture=NULL;
+   rr_audio_host_endpoint_close(endpoint);
+}
 /* Native playback uses the selected device clock where possible:
  * 16k sources then need one SRC directly to 44.1 or 48k, not a redundant
  * 16->48->44.1 chain. An already-running mixer keeps its immutable rate
@@ -2001,6 +2042,25 @@ static bool audio_client_playback_start(void) {
    }
    char *generated = audio_client_pipeline_recipe(false);
    const char *pipeline = generated ? generated : cfg_get("pipeline:sink.client.mix");
+   const char *backend=NULL,*name=NULL;
+   if(audio_native_device(cfg_get("audio.playback-device"),&backend,&name)) {
+      g_free(generated);
+      if(!rr_audio_host_available(backend)) {
+         Log(LOG_WARN,"audio.playback",
+             "Native %s speaker backend unavailable for %s",backend,
+             cfg_get("audio.playback-device"));
+         return false;
+      }
+      const rr_audio_host_pcm_format_t format={
+         .sample_rate=audio_hq_output_rate(),.channels=rx_sink_channels
+      };
+      primary_native_playback=rr_audio_host_endpoint_new(backend,name,
+          RR_AUDIO_HOST_PLAYBACK,&format);
+      Log(primary_native_playback?LOG_INFO:LOG_WARN,"audio.playback",
+          "Native speaker %s: %s",cfg_get("audio.playback-device"),
+          primary_native_playback?"worker started":"unavailable");
+      return primary_native_playback!=NULL;
+   }
    bool ok = fwdsp_audio_playback_start_rate("sink.client.dsp0", pipeline, audio_hq_output_rate());
 
    if (ok) {
