@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Script-customizable meter face for the real meter.voltage.1 routing sink.
+// Connect a green VALUE output to the block's 0-10 V input in PatchBay.
+// A source must intentionally publish volts; PCM/PTT aren't auto-converted.
+
+void vm_refresh() {
+    auto probe = routing.voltmeter.get(1)
+    if (probe == null || !probe.valid) {
+        ui.set("vm_voltage", "")
+        ui.set("vm_source", "Disconnected / no valid sample")
+        return
+    }
+    ui.set("vm_voltage", string.str(probe.value))
+    ui.set("vm_source", probe.id)
+}
+void vm_open() {
+    ui.destroy("vm_panel")
+    ui.panel("vm_panel", "RackBay 0–10 V Voltmeter")
+    ui.root("vm_panel", "patchbay")
+    ui.size("vm_panel", 255, 115)
+    ui.add("vm_panel", "column", "vm_contents", "")
+    ui.add("vm_contents", "voltmeter", "vm_voltage", "CV")
+    ui.add("vm_contents", "labeler", "vm_source", "No numeric cable")
+    ui.font("vm_source", "Sans 9")
+    ui.show("vm_panel")
+    vm_refresh()
+}
+script("/voltmeter", "Show the customizable 0–10 V probe", {
+    vm_open()
+})
+event script.init {
+    if (routing.voltmeter.get(1) == null) {
+        routing.voltmeter.create(1)
+    }
+    vm_open()
+    timer.every("vm_refresh", 250)
+}
+event ui.timer {
+    if (event.id == "vm_refresh") { vm_refresh() }
+}
+event script.fini {
+    timer.cancel("vm_refresh")
+    ui.destroy("vm_panel")
+    // The routing probe and its cable persist after the face is unloaded.
+}
