@@ -232,14 +232,16 @@ static gboolean on_focus_in(GtkWidget *widget, GdkEventFocus *event, gpointer us
       return FALSE;
    }
    gtk_window_set_urgency_hint(GTK_WINDOW(widget), FALSE);
-   rr_gtk_profile_metric("window-focus","in");
+   if(cfg_get_bool("ui.gtk.profile.window-focus",false))
+      rr_gtk_profile_metric("window-focus","in");
 
    return FALSE;
 }
 
 static gboolean on_focus_out(GtkWidget *widget,GdkEventFocus *event,gpointer unused) {
    (void)widget;(void)event;(void)unused;
-   rr_gtk_profile_metric("window-focus","out");
+   if(cfg_get_bool("ui.gtk.profile.window-focus",false))
+      rr_gtk_profile_metric("window-focus","out");
    return FALSE;
 }
 
