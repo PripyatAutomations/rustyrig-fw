@@ -27,7 +27,7 @@ struct GtkLogView {
    GtkTreeModel *filtered;
    GtkAdjustment *vadj;
    guint scroll_idle;
-   rr_event_token_t level_token;
+   rr_event_token_t level_token,file_token;
    gboolean follow_end;
    unsigned limit;
    FILE *session_log;
@@ -121,6 +121,7 @@ static void logview_destroy(GtkWidget *widget, gpointer data) {
    if (v->level_token) {
       event_off_token(v->level_token);
    }
+   if(v->file_token)event_off_token(v->file_token);
    if(v->session_log)fclose(v->session_log);
    g_free(v->session_path);
    g_free(v);
@@ -197,6 +198,19 @@ static void log_levels_applied(const rr_event_message_t *message, void *data) {
    refresh(NULL, data);
 }
 
+static void log_file_applied(const rr_event_message_t *message,void *user) {
+   GtkLogView *v=user;
+   if(!message || !message->payload ||
+      message->length!=sizeof(rrclient_log_file_applied_t))return;
+   const rrclient_log_file_applied_t *result=message->payload;
+   gchar *text=g_strdup_printf(result->success?
+      "Runtime log.file reopened: %s":
+      "Unable to open log.file: %s (previous destination retained)",
+      result->path);
+   gtk_logview_append(v,FALSE,"Client",
+      result->success?LOG_INFO:LOG_WARN,"client.log",text);
+   g_free(text);
+}
 static gchar *logview_selected_text(GtkLogView *v, gboolean csv);
 static void copy_item(GtkMenuItem *item, gpointer data) {
    GtkLogView *v = data;
@@ -624,7 +638,7 @@ static gboolean context(GtkWidget *widget, GdkEventButton *event, gpointer data)
 /* The server side is a template only. Never send a log.level command. */
 typedef struct {
    GtkWidget *dialog, *target, *spec, *subsys, *level, *apply;
-   GtkWidget *profile, *session_file;
+   GtkWidget *profile, *session_file, *runtime_file;
    GtkLogView *view;
    gchar *client_draft, *server_draft;
    int current_target;
@@ -732,6 +746,22 @@ static void composer_profile_save(GtkButton *button,gpointer data) {
       g_free(name);
    }
    gtk_widget_destroy(d);
+}
+static void composer_runtime_reopen(GtkButton *button,gpointer data) {
+   (void)button;
+   LogComposer *c=data;
+   const char *path=gtk_entry_get_text(GTK_ENTRY(c->runtime_file));
+   if(!path || !*path || !strcmp(path,"-") ||
+      strlen(path)>=sizeof(((rrclient_log_file_request_t *)0)->path)) {
+      logview_io_error(c->view,"Invalid log.file",
+         "Specify a nonempty writable path (up to 1023 bytes).");
+      return;
+   }
+   rrclient_log_file_request_t request={0};
+   g_strlcpy(request.path,path,sizeof(request.path));
+   rr_event_message_t msg={.name=RRCLIENT_LOG_FILE_REQUEST,
+      .payload=&request,.length=sizeof(request)};
+   event_emit_message(&msg);
 }
 static void composer_session_browse(GtkButton *button,gpointer data) {
    (void)button;
@@ -927,6 +957,26 @@ static void composer_open(GtkButton *button, gpointer data) {
    gtk_label_set_xalign(GTK_LABEL(session_help),0.);
    gtk_grid_attach(GTK_GRID(layout),session_help,0,7,3,1);
 
+   GtkWidget *runtime_row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,5);
+   c.runtime_file=gtk_entry_new();
+   gtk_widget_set_hexpand(c.runtime_file,TRUE);
+   gtk_entry_set_placeholder_text(GTK_ENTRY(c.runtime_file),
+      "~/rrclient.log or /absolute/path/rrclient.log");
+   gtk_entry_set_text(GTK_ENTRY(c.runtime_file),
+      cfg_get("log.file")?cfg_get("log.file"):"~/rrclient.log");
+   GtkWidget *reopen=gtk_button_new_with_label("Apply / Reopen");
+   gtk_box_pack_start(GTK_BOX(runtime_row),c.runtime_file,TRUE,TRUE,0);
+   gtk_box_pack_start(GTK_BOX(runtime_row),reopen,FALSE,FALSE,0);
+   gtk_grid_attach(GTK_GRID(layout),gtk_label_new("Runtime log.file"),0,8,1,1);
+   gtk_grid_attach(GTK_GRID(layout),runtime_row,1,8,2,1);
+   g_signal_connect(reopen,"clicked",G_CALLBACK(composer_runtime_reopen),&c);
+   GtkWidget *runtime_hint=gtk_label_new(
+      "Reopens the actual client logger without restarting; supports ~ and $HOME. "
+      "Use Save Config or /save to keep the changed destination.");
+   gtk_label_set_line_wrap(GTK_LABEL(runtime_hint),TRUE);
+   gtk_label_set_xalign(GTK_LABEL(runtime_hint),0.);
+   gtk_grid_attach(GTK_GRID(layout),runtime_hint,0,9,3,1);
+
    c.client_draft = g_strdup(cfg_get("log.level") ? cfg_get("log.level") : "*:info");
    c.server_draft = g_strdup("*:info");
    gtk_combo_box_set_active(GTK_COMBO_BOX(c.target), 0);
@@ -1043,6 +1093,8 @@ GtkLogView *gtk_logview_new(unsigned limit) {
    g_signal_connect(v->tree, "button-press-event", G_CALLBACK(context), v);
    g_signal_connect(v->page, "destroy", G_CALLBACK(logview_destroy), v);
    v->level_token = event_on_message_domain_token(RRCLIENT_LOG_LEVEL_APPLIED, log_levels_applied, v, "gtk");
+   v->file_token = event_on_message_domain_token(RRCLIENT_LOG_FILE_APPLIED,
+      log_file_applied,v,"gtk");
    g_object_unref(v->filtered);
    g_object_unref(v->store);
 
