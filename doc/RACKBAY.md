@@ -226,3 +226,9 @@ ui.gtk.patchbay.block-decoration=medium
 Style is `hybrid` or `classic`; decoration is `none`, `subtle`,
 `medium` or `high`. Both preferences are cosmetic: they never change
 stored routing, block positions, pin types, permissions, or audio behavior.
+
+Dragging a block or selected group across occupied space now meets a short
+18-pixel resistance zone, then hops the entire rigid selection beyond the
+obstacle. Unselected blocks and graph connections remain unchanged. The
+existing edge auto-pan continues to follow the pointer at viewport edges;
+Shift temporarily disables grid snapping during a drag.
