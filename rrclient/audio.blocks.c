@@ -281,8 +281,10 @@ static void util_listener_autofollow(void) {
       util_listener_choose(u,util_listener_has(u,active)?active:"");
    }
 }
+static guint64 utility_graph_edit_revision;
 static void util_apply(const rr_audio_utility_request_t *r) {
    if(!r) { return; }
+   gint64 edit_started=g_get_monotonic_time();
    unsigned slot=r->slot;
    if(r->action=='A' && slot==0) {
       for(unsigned i=1;i<=RR_AUDIO_UTILITY_MAX;i++) {
@@ -346,6 +348,16 @@ static void util_apply(const rr_audio_utility_request_t *r) {
    } else if(!u->info.active) {
       return;
    } else if(r->action=='D') {
+      unsigned incoming=0;
+      for(unsigned j=0;j<RR_AUDIO_MIX_INPUT_MAX;j++)
+         if(u->mix_masks[j])incoming++;
+      if(!utility_restoring)
+         Log(LOG_INFO,"audio.graph.edit",
+            "revision=%" G_GUINT64_FORMAT " action=delete"
+            " block=%s kind=%c connected-inputs=%u route=%c"
+            " scoped-output=utility (other streams are not explicitly reset)",
+            ++utility_graph_edit_revision,id,u->info.kind,incoming,
+            u->info.route);
       util_mix_close(u);
       rr_logic_signal(id,false,false);
       audio_local_rx_stop(id);
@@ -584,6 +596,20 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       return;
    }
    if(!utility_restoring) {
+      if(r->action=='A'||r->action=='I'||r->action=='J'||
+         r->action=='X'||r->action=='Y'||r->action=='O'||
+         r->action=='Q') {
+         Log(LOG_INFO,"audio.graph.edit",
+            "revision=%" G_GUINT64_FORMAT
+            " action=%c block=%s kind=%c source=%s route=%c",
+            ++utility_graph_edit_revision,r->action,id,
+            u->info.kind,r->source[0]?r->source:"(none)",u->info.route);
+      }
+      gint64 elapsed=g_get_monotonic_time()-edit_started;
+      if(elapsed>20000)
+         Log(LOG_WARN,"audio.graph.edit",
+            "slow graph operation action=%c block=%s elapsed_us=%"
+            G_GINT64_FORMAT,r->action,id,elapsed);
       event_emit_message(&(rr_event_message_t){
          .name=RR_AUDIO_UTILITY_APPLIED_EVENT,.payload=r,.length=sizeof(*r)
       });
