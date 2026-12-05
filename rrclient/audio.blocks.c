@@ -47,6 +47,8 @@ unsigned rr_audio_utility_port_mask(char kind) {
          return RR_UTILITY_IN_A|RR_UTILITY_OUT_A|RR_UTILITY_CONTROL;
       case 'L': case 'R': case 'M':
          return RR_UTILITY_IN_A|RR_UTILITY_OUT_A;
+      case 'P':
+         return RR_UTILITY_IN_A|RR_UTILITY_OUT_A;
       case 'E':
          return RR_UTILITY_IN_A|RR_UTILITY_IN_B|
             RR_UTILITY_OUT_A|RR_UTILITY_OUT_B;
@@ -98,7 +100,7 @@ size_t rr_audio_utility_describe(unsigned slot,rr_audio_utility_port_t *out,
          p->output=pins[i].output;
          p->multiplicity=pins[i].bit==RR_UTILITY_IN_A ||
             pins[i].bit==RR_UTILITY_IN_B ?
-            ((u->info.kind=='M'||u->info.kind=='T'||u->info.kind=='E')?
+            ((u->info.kind=='M'||u->info.kind=='T'||u->info.kind=='E'||u->info.kind=='P')?
                RR_AUDIO_MIX_INPUT_MAX:1u):1u;
          g_strlcpy(p->unit,pins[i].unit,sizeof(p->unit));
          p->has_range=pins[i].range;
@@ -128,7 +130,7 @@ size_t rr_audio_utility_describe(unsigned slot,rr_audio_utility_port_t *out,
    return MIN(total,capacity);
 }
 static gboolean valid_kind(char kind) {
-   return kind!=0 && strchr("GSLVNWCDMTRE",kind)!=NULL;
+   return kind!=0 && strchr("GSLVNWCDMTREP",kind)!=NULL;
 }
 static void util_key(char *out,size_t size,unsigned slot,const char *name) {
    g_snprintf(out,size,"audio.utility.%u.%s",slot,name);
@@ -231,7 +233,7 @@ static void util_listener_flush(utility_t *u) {
          rr_audio_engine_remove_stream(u->mixer,u->mix_sources[i]);
 }
 static bool util_listener_choose(utility_t *u,const char *id) {
-   if(!u || u->info.kind!='E' || !util_listener_has(u,id))return false;
+   if(!u || (u->info.kind!='E' && u->info.kind!='P') || !util_listener_has(u,id))return false;
    if(!strcmp(u->info.selected_source,id))return false;
    util_listener_flush(u);
    g_strlcpy(u->info.selected_source,id,sizeof(u->info.selected_source));
@@ -295,7 +297,7 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       unsigned rate=16000;
       bool auto_rate=r->kind=='R' && r->value==0.f;
       if(auto_rate) { rate=audio_hq_rate_hz(); }
-      else if((r->kind=='M'||r->kind=='T'||r->kind=='R'||r->kind=='E') &&
+      else if((r->kind=='M'||r->kind=='T'||r->kind=='R'||r->kind=='E'||r->kind=='P') &&
          (r->value==44100.f || r->value==48000.f)) { rate=(unsigned)r->value; }
       if(!rate || (r->kind=='R' && rate!=16000 &&
          rate!=audio_hq_rate_hz())) {
@@ -320,12 +322,12 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       util_init_slot(slot,r->kind);
       u->info.rate_hz=rate;
       u->info.rate_auto=auto_rate;
-      if(r->kind=='M'||r->kind=='T'||r->kind=='R'||r->kind=='E') {
+      if(r->kind=='M'||r->kind=='T'||r->kind=='R'||r->kind=='E'||r->kind=='P') {
          g_mutex_init(&u->mix_lock);
          u->mixer=rr_audio_engine_new_rate(rate,util_mix_output,u);
          /* The autoloaded listener starts disconnected. Do not spawn a
           * 50Hz mixer thread until selected PCM actually arrives. */
-         if(!u->mixer || (r->kind!='E' && !rr_audio_engine_start(u->mixer))) {
+         if(!u->mixer || (r->kind!='E' && r->kind!='P' && !rr_audio_engine_start(u->mixer))) {
             rr_audio_engine_free(u->mixer);
             g_mutex_clear(&u->mix_lock);
             audio_local_rx_stop(id);
@@ -333,7 +335,7 @@ static void util_apply(const rr_audio_utility_request_t *r) {
             memset(u,0,sizeof(*u));
             return;
          }
-         u->mixer_running=r->kind!='E';
+         u->mixer_running=r->kind!='E' && r->kind!='P';
       }
       if(r->slot==0 || !r->property[0]) {
          util_save(slot,"kind",(char[]){r->kind,0});
@@ -366,7 +368,7 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       util_save(slot,"manual","");
       util_save(slot,"auto","");
       memset(u,0,sizeof(*u));
-   } else if(u->info.kind=='E' && (r->action=='Z'||r->action=='K')) {
+   } else if((u->info.kind=='E'||u->info.kind=='P') && (r->action=='Z'||r->action=='K')) {
       /* Z solo (long press), K checks a stream without removing cables.
        * Manual state remains intact while Auto follows the active tab. */
       if(!memchr(r->source,0,sizeof(r->source)) || !r->source[0] ||
@@ -376,7 +378,7 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       if(u->info.auto_follow)util_listener_flush(u);
       u->info.auto_follow=false;
       util_save(slot,"auto","0");
-      if(r->action=='Z') {
+      if(r->action=='Z' || u->info.kind=='P') {
          for(unsigned j=0;j<RR_AUDIO_MIX_INPUT_MAX;j++) {
             if(!u->mix_masks[j])continue;
             bool enabled=j==(unsigned)picked;
@@ -446,9 +448,9 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       }
       bool was_empty=!u->mix_masks[index];
       u->mix_masks[index]=mask;
-      if(u->info.kind=='E') {
+      if((u->info.kind=='E'||u->info.kind=='P')) {
          if(!mask)u->mix_checked[index]=false;
-         else if(was_empty)u->mix_checked[index]=true;
+         else if(was_empty)u->mix_checked[index]=u->info.kind=='E';
          util_listener_save_checked(slot,u,index);
          if(!mask && !strcmp(u->info.selected_source,r->source))
             util_listener_choose(u,"");
@@ -724,7 +726,7 @@ static unsigned util_feed_mixer(const char *source,const void *pcm,size_t frames
       for(unsigned j=0;j<RR_AUDIO_MIX_INPUT_MAX;j++) {
          unsigned mask=u->mix_masks[j];
          if(!mask || strcmp(u->mix_sources[j],source)) { continue; }
-         if(u->info.kind=='E' &&
+         if((u->info.kind=='E'||u->info.kind=='P') &&
             (u->info.auto_follow ?
                strcmp(u->info.selected_source,source)!=0 :
                !u->mix_checked[j]))
@@ -745,13 +747,13 @@ static unsigned util_feed_mixer(const char *source,const void *pcm,size_t frames
             rr_audio_engine_route(u->mixer,source,
                mask==3?'S':mask==2?'R':'L');
          }
-         if(u->info.kind=='E' && !u->mixer_running) {
+         if((u->info.kind=='E'||u->info.kind=='P') && !u->mixer_running) {
             if(!rr_audio_engine_start(u->mixer))break;
             u->mixer_running=true;
          }
          if(rr_audio_engine_push_pcm(u->mixer,source,pcm,frames)) {
             count++;
-            if(u->info.kind=='E')u->last_mix_input_us=g_get_monotonic_time();
+            if(u->info.kind=='E'||u->info.kind=='P')u->last_mix_input_us=g_get_monotonic_time();
          }
          break;
       }
@@ -821,7 +823,7 @@ static gboolean noise_tick(gpointer unused) {
       if(u->mixer) {
          /* Inactive listeners have no live PCM clock. An abandoned or
           * disconnected input must not leave its thread burning CPU. */
-         if(u->info.kind=='E' && u->mixer_running &&
+         if((u->info.kind=='E'||u->info.kind=='P') && u->mixer_running &&
             g_get_monotonic_time()-u->last_mix_input_us>2000000) {
             rr_audio_engine_stop(u->mixer);
             u->mixer_running=false;
@@ -993,7 +995,7 @@ void rr_audio_utility_init(void) {
             g_free(value);
          }
       }
-      if(utilities[slot-1].info.kind=='E') {
+      if(utilities[slot-1].info.kind=='E' || utilities[slot-1].info.kind=='P') {
          for(unsigned j=0;j<RR_AUDIO_MIX_INPUT_MAX;j++) {
             utility_t *listener=&utilities[slot-1];
             if(!listener->mix_masks[j])continue;
