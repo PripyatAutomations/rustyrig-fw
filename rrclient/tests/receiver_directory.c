@@ -447,6 +447,24 @@ int main(int argc, char **argv) {
    assert(other && other->favorite && !strcmp(other->driver,"openwebrx"));
    assert(other->profile && !strcmp(other->profile,"sdr1|hf"));
    receiver_directory_shutdown();
+   /* Provider opt-out arriving after manual registration must override
+    * the locally pinned record without deleting its name or Favorites. */
+   const char *late_web_only=
+      "{\"schema\":1,\"provider\":\"kiwi\",\"receivers\":[{"
+      "\"url\":\"http://manual.invalid:8073/\",\"ext_api\":0}]}";
+   assert(receiver_directory_import_snapshot(late_web_only,
+      strlen(late_web_only),"rrserver"));
+   const receiver_directory_entry_t *late=
+      receiver_directory_find_url(manual.url);
+   assert(late && late->manual && late->favorite &&
+      !strcmp(late->name,"Manual test Kiwi"));
+   assert(receiver_directory_entry_web_only(late));
+   assert(!receiver_directory_entry_can_retry(late));
+   assert(!receiver_directory_entry_listed_available(late));
+   receiver_directory_shutdown();
+   late=receiver_directory_find_url(manual.url);
+   assert(late && receiver_directory_entry_web_only(late));
+   assert(!receiver_directory_add_manual(&manual));
    char *preferences_file = test_preferences_path();
    g_unlink(preferences_file);
    g_free(preferences_file);
