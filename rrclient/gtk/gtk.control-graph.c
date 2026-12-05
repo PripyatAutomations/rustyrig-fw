@@ -1123,6 +1123,42 @@ gboolean rr_logic_canvas_release(double x,double y,gboolean at_onair) {
    }
    return FALSE;
 }
+/* Clone only model-backed blocks with a real constructor. Timers and
+ * external devices are deliberately excluded: duplicating a running timer
+ * source or hardware endpoint must not copy live state or privileges. */
+gboolean rr_logic_canvas_can_duplicate(const char *id) {
+   const gate_view_t *src=id?rr_logic_find(id):NULL;
+   return src && !src->timer && rr_logic_page_of(id)==active_logic_page;
+}
+gboolean rr_logic_canvas_duplicate(const char *id) {
+   if(!rr_logic_canvas_can_duplicate(id))return FALSE;
+   const gate_view_t copy=*rr_logic_find(id);
+   gate_view_t *dst=NULL;
+   if(copy.note)dst=rr_logic_add_note(copy.label);
+   else if(copy.sign)dst=rr_logic_add_sign(copy.label,copy.color);
+   else dst=rr_logic_add(copy.kind,copy.inputs,copy.constant,copy.level);
+   if(!dst)return FALSE;
+   /* Preserve user-authored appearance, not ID, wires, runtime sources,
+    * timers or connections. New instances always have their own identity. */
+   dst->x=CLAMP(copy.x+32.,0.,100000.);
+   dst->y=CLAMP(copy.y+32.,0.,100000.);
+   if(copy.note) {
+      rr_logic_note_resize(dst->id,copy.width,copy.height);
+      g_strlcpy(dst->label,copy.label,sizeof(dst->label));
+   }
+   if(copy.sign) {
+      rr_logic_sign_style(dst->id,copy.label,copy.on_fg,copy.color,
+                          copy.off_fg,copy.off_bg,copy.font,copy.border);
+   }
+   uint32_t page=rr_logic_page_of(copy.id);
+   if(page && !rr_logic_page_move(dst->id,page)) {
+      rr_logic_remove(dst->id);
+      return FALSE;
+   }
+   g_strlcpy(last_created,dst->id,sizeof(last_created));
+   save_model();
+   return TRUE;
+}
 void rr_logic_canvas_add_kind(unsigned kind) {
    last_created[0]=0;
    if (kind>(unsigned)RR_GATE_XNOR) { place_pending=FALSE;return; }
