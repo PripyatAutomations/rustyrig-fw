@@ -561,16 +561,18 @@ static void local_sdr_gain_changed(GtkRange *range,gpointer unused) {
 }
 static void local_sdr_dialog(void) {
    const char *server=rrclient_sdr_local_server_profile();
-   if(server) {
-      /* Reuse the real server-authorized slice allocation UI. */
+   if(rrclient_sdr_local_server_running()) {
+      /* Server process ownership is independent of rrclient connection. */
       GtkWidget *notice=gtk_message_dialog_new(
          GTK_IS_WINDOW(main_window)?GTK_WINDOW(main_window):NULL,
          GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
          GTK_MESSAGE_INFO,GTK_BUTTONS_OK,
-         "RTL-SDRs on this computer are managed by rrserver (%s).",server);
+         "RTL-SDRs on this computer are managed by the local rrserver.");
       gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(notice),
-         "Open Remote SDRs → Cluster SDRs, select the dongle and Request Slice. "
-         "The server retains hardware ownership and supplies the client RX stream.");
+         server ? "Open Remote SDRs → Cluster SDRs and Request Slice. "
+                  "The local server supplies the RX stream."
+                : "Connect to the local rrserver and use Remote SDRs → "
+                  "Cluster SDRs → Request Slice. Direct USB access is disabled.");
       gtk_dialog_run(GTK_DIALOG(notice));
       gtk_widget_destroy(notice);
       event_emit("client.receiver-directory.show",NULL,NULL);
