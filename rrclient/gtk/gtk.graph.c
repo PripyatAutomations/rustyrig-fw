@@ -305,15 +305,16 @@ void rr_gtk_graph_typed_port_draw(cairo_t *cr, double x, double y,
 static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
                            double ox,double oy) {
    if(!p || !p->name)return;
-   double r=.32,g=.76,b=.89;
-   if(p->disabled) {r=g=b=.43;}
-   else if(p->signal==RR_GTK_GRAPH_SIGNAL_NUMBER) {r=.29;g=.84;b=.46;}
-   else if(p->signal==RR_GTK_GRAPH_SIGNAL_IQ) {r=.80;g=.52;b=.98;}
-   else if(p->signal==RR_GTK_GRAPH_SIGNAL_BOOLEAN) {
-      r=.96;g=.20;b=.20;
-      if(!strcmp(p->name,"COS")) {r=1.;g=.87;b=.13;}
-   } else if(p->name[0]=='R' &&
-      p->signal==RR_GTK_GRAPH_SIGNAL_AUDIO) {r=.73;g=.48;b=1.;}
+   rrui_patch_signal_t type=RRUI_PATCH_AUDIO_L;
+   if(p->disabled)type=RRUI_PATCH_DISABLED;
+   else if(p->signal==RR_GTK_GRAPH_SIGNAL_NUMBER)type=RRUI_PATCH_NUMBER;
+   else if(p->signal==RR_GTK_GRAPH_SIGNAL_IQ)type=RRUI_PATCH_IQ;
+   else if(p->signal==RR_GTK_GRAPH_SIGNAL_BOOLEAN)
+      type=!strcmp(p->name,"COS")?RRUI_PATCH_COS:RRUI_PATCH_PTT;
+   else if(p->name[0]=='R' && p->signal==RR_GTK_GRAPH_SIGNAL_AUDIO)
+      type=RRUI_PATCH_AUDIO_R;
+   rrui_patch_rgb_t color=rrui_patch_signal_rgb(type);
+   double r=color.r,g=color.g,b=color.b;
    if(graph_rackbay_enabled) {
       /* Rackbay jacks remain exactly at the patchbay's original pin
        * coordinates. Colored metal sockets replace rectangular tabs;
@@ -341,29 +342,39 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
    }
    cairo_save(cr);
    cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_BOLD);
-   cairo_set_font_size(cr,9.);
-   cairo_text_extents_t e;
-   cairo_text_extents(cr,p->name,&e);
-   double w=CLAMP(e.x_advance+16.,32.,94.),h=17.;
+   cairo_set_font_size(cr,8.);
+   cairo_text_extents_t ext;
+   cairo_text_extents(cr,p->name,&ext);
+   /* Two opposed port tabs must fit within the same 160px block row. */
+   double w=CLAMP(ext.x_advance+29.,43.,78.),h=19.;
    double x=ox+p->x+(p->output?-w+3.:-3.),y=oy+p->y-h/2.;
-   cairo_new_path(cr);
    cairo_rectangle(cr,x,y,w,h);
-   cairo_set_source_rgba(cr,r,g,b,p->disabled?.12:.52);
+   cairo_set_source_rgba(cr,r,g,b,p->disabled?.13:.24);
+   cairo_set_line_width(cr,4.);cairo_stroke(cr);
+   cairo_rectangle(cr,x,y,w,h);
+   cairo_set_source_rgba(cr,r,g,b,p->disabled?.12:.58);
    cairo_fill_preserve(cr);
-   cairo_set_source_rgba(cr,r,g,b,p->disabled?.38:.95);
-   cairo_set_line_width(cr,1.);
-   cairo_stroke(cr);
-   cairo_set_source_rgba(cr,.96,.98,1.,p->disabled?.48:.95);
-   cairo_move_to(cr,x+(w-e.x_advance)/2.-e.x_bearing,
-                 y+(h-e.height)/2.-e.y_bearing);
-   cairo_show_text(cr,p->name);
-   /* Compact mating chevrons use the signal color and leave the label
-    * readable. Never alter hit-test or physical socket coordinates. */
-   cairo_set_source_rgba(cr,r,g,b,p->disabled?.45:1.);
-   cairo_set_font_size(cr,7.);
+   cairo_set_source_rgba(cr,r,g,b,p->disabled?.36:.94);
+   cairo_set_line_width(cr,1.);cairo_stroke(cr);
+   /* Direction is shown by triple-chevron sockets while signal type is
+    * always represented by the colored backing. Ellipsize long names. */
+   cairo_set_source_rgba(cr,.98,.99,1.,p->disabled?.48:.98);
+   PangoLayout *layout=pango_cairo_create_layout(cr);
+   PangoFontDescription *font=pango_font_description_from_string("Sans Bold 8");
+   pango_layout_set_font_description(layout,font);
+   pango_layout_set_width(layout,(int)((w-26.)*PANGO_SCALE));
+   pango_layout_set_ellipsize(layout,PANGO_ELLIPSIZE_END);
+   pango_layout_set_single_paragraph_mode(layout,TRUE);
+   pango_layout_set_text(layout,p->name,-1);
+   cairo_move_to(cr,p->output?x+4.:x+20.,y+3.);
+   pango_cairo_show_layout(cr,layout);
+   pango_font_description_free(font);
+   g_object_unref(layout);
+   cairo_set_source_rgb(cr,.98,.99,1.);
    cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_BOLD);
-   cairo_move_to(cr,p->output?x+w-12.:x+3.,y+12.);
-   cairo_show_text(cr,p->output?"»":"«");
+   cairo_set_font_size(cr,8.);
+   cairo_move_to(cr,p->output?x+w-20.:x+3.,y+13.);
+   cairo_show_text(cr,p->output?">>>":"<<<");
    /* Tiny outward/input notch makes direction visible without giant arrows. */
    cairo_set_source_rgb(cr,r,g,b);
    cairo_move_to(cr,ox+p->x+(p->output?4.:-4.),oy+p->y);
