@@ -11320,6 +11320,7 @@ static gboolean group_motion(double x,double y,guint modifiers) {
     * Last accepted offset supplies hysteresis so a leap cannot chatter
     * backward while the pointer is still passing over the obstacle. */
    const double resistance=18./MAX(.25,graph_scale);
+   gboolean jumped=FALSE;
    for(guint pass=0;pass<group_blocks->len*2;pass++) {
       gboolean collision=FALSE;
       for(guint i=0;i<group_blocks->len && !collision;i++) {
@@ -11360,11 +11361,13 @@ static gboolean group_motion(double x,double y,guint modifiers) {
                gboolean crossed=forward ?
                   dx>=near_x+resistance || group_last_dx>=far_x :
                   dx<=near_x-resistance || group_last_dx<=far_x;
+               if(crossed)jumped=TRUE;
                dx=crossed?far_x:near_x;
             } else {
                gboolean crossed=forward ?
                   dy>=near_y+resistance || group_last_dy>=far_y :
                   dy<=near_y-resistance || group_last_dy<=far_y;
+               if(crossed)jumped=TRUE;
                dy=crossed?far_y:near_y;
             }
             collision=TRUE;
@@ -11373,6 +11376,40 @@ static gboolean group_motion(double x,double y,guint modifiers) {
       }
       if(!collision)break;
       if(pass+1==group_blocks->len*2)return TRUE;
+   }
+   /* A hop may land past the visible edge even when the pointer itself
+    * is not in the auto-pan zone. Reveal the landing area immediately.
+    * Shift the drag reference with the viewport to prevent a follow-up
+    * motion event from moving the group a second time. */
+   if(jumped && graph_canvas && graph_scale>0.) {
+      double left=G_MAXDOUBLE,top=G_MAXDOUBLE;
+      double right=-G_MAXDOUBLE,bottom=-G_MAXDOUBLE;
+      for(guint i=0;i<group_blocks->len;i++) {
+         const group_block_t *b=g_ptr_array_index(group_blocks,i);
+         if(!routing_graph_is_selected(b->id))continue;
+         left=MIN(left,b->x+dx);top=MIN(top,b->y+dy);
+         right=MAX(right,b->x+dx+b->w);
+         bottom=MAX(bottom,b->y+dy+b->h);
+      }
+      double vw=gtk_widget_get_allocated_width(graph_canvas);
+      double vh=gtk_widget_get_allocated_height(graph_canvas);
+      double old_pan_x=graph_pan_x,old_pan_y=graph_pan_y;
+      if(right>=left && vw>80.) {
+         double screen_right=right*graph_scale+graph_pan_x;
+         double screen_left=left*graph_scale+graph_pan_x;
+         if(screen_right>vw-24.)graph_pan_x-=screen_right-(vw-24.);
+         else if(screen_left<24.)graph_pan_x+=24.-screen_left;
+         graph_pan_x=MIN(0.,graph_pan_x);
+      }
+      if(bottom>=top && vh>80.) {
+         double screen_bottom=bottom*graph_scale+graph_pan_y;
+         double screen_top=top*graph_scale+graph_pan_y;
+         if(screen_bottom>vh-24.)graph_pan_y-=screen_bottom-(vh-24.);
+         else if(screen_top<24.)graph_pan_y+=24.-screen_top;
+         graph_pan_y=MIN(0.,graph_pan_y);
+      }
+      group_press_x-=(graph_pan_x-old_pan_x)/graph_scale;
+      group_press_y-=(graph_pan_y-old_pan_y)/graph_scale;
    }
    group_last_dx=dx; group_last_dy=dy; group_moved=TRUE;
    for (guint i=0;i<group_blocks->len;i++) {
