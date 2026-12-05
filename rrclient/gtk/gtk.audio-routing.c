@@ -2016,14 +2016,14 @@ static void routing_serial_draw(cairo_t *cr) {
    for (guint i = 0 ; i < routing_serial_count ; i++) {
       const routing_serial_node_t *n = &routing_serial_nodes[i];
 
-      if (!n->virtual) {
+      if (!n->virtual || !routing_block_on_page(n->id)) {
          continue;
       }
 
       for (guint j = 0 ; j < routing_serial_count ; j++) {
          const routing_serial_node_t *dst = &routing_serial_nodes[j];
 
-         if (dst->virtual) {
+         if (dst->virtual || !routing_block_on_page(dst->id)) {
             continue;
          }
 
@@ -2044,7 +2044,8 @@ static void routing_serial_draw(cairo_t *cr) {
       }
    }
 
-   if (routing_serial_drag >= 0 && (guint) routing_serial_drag < routing_serial_count) {
+   if (routing_serial_drag >= 0 && (guint) routing_serial_drag < routing_serial_count &&
+       routing_block_on_page(routing_serial_nodes[routing_serial_drag].id)) {
       const routing_serial_node_t *n = &routing_serial_nodes[routing_serial_drag];
       double sx,sy;
       routing_serial_pin_position(n,routing_serial_kind,&sx,&sy);
