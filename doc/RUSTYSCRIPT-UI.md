@@ -19,6 +19,26 @@ TUI, or another native frontend. Event aliases `gui.click`, `gui.change`,
 and `gui.response` remain available; prefer `ui.click`, `ui.change`,
 and `ui.response` for new scripts.
 
+## Persistent logic-note introspection (experimental)
+
+Logic notes are persistent, pinless graph objects, not script-widget instances.
+In addition to `routing.logic.note(text)`, `note_set(id,text)` and
+`note_size(id,width,height)`, scripts can now use:
+
+- `routing.logic.note_list()`: array of stable note IDs in the active logic graph.
+- `routing.logic.note_get(id)`: snapshot dictionary with `id`, `text`,
+  `x`, `y`, `width`, `height`, `font`, `foreground`, `background`,
+  and `page`; unknown/non-note IDs return `null`.
+- `routing.logic.note_remove(id)`: delete a note by ID and persist the
+  change, returning `false` for unknown/non-note IDs.
+
+These operations intentionally cannot delete or inspect other logic blocks.
+Existing `routing.logic.move(id,x,y)` can reposition a note; the existing
+model's save path stores these changes. These APIs cover **logic notes only**,
+not freeform drawing annotations held by the GTK canvas-mark model. That
+separate annotation store and its GTK editor are not yet script-backed.
+The note APIs are experimental and do not establish a stable ABI.
+
 ## Styled text, label maker and voltage displays
 
 RustyRig's canonical scripting namespace for widgets is `ui.*`. 
