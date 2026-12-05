@@ -580,7 +580,9 @@ static rrs_value_t *script_gui_native(rrs_vm_t *vm,int argc,
             g_free(choice);
          } else script_gui_save(command.owner,command.id,command.kind,command.value);
       }
-   } else if(action==RR_GUI_BIND || action==RR_GUI_BACKGROUND) {
+   } else if(action==RR_GUI_BIND || action==RR_GUI_BACKGROUND ||
+             action==RR_GUI_FONT || action==RR_GUI_TEXT_STYLE ||
+             action==RR_GUI_WRAP) {
       g_strlcpy(command.value,rrs_value_string(argv[1]),sizeof(command.value));
    } else if(action==RR_GUI_SET) {
       switch(rrs_value_type(argv[1])) {
