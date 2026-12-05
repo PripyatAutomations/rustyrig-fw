@@ -16,6 +16,12 @@ static const char *const script_api_capabilities[]={
    "rackbay.control",
    "rackbay.modules",
    "rackbay.get",
+   "ui.add",
+   "ui.set",
+   "ui.val",
+   "ui.font",
+   "ui.text_style",
+   "ui.wrap",
    "rackbay.midi.note"
 };
 static rrs_value_t *native_script_api(rrs_vm_t *vm,int argc,
