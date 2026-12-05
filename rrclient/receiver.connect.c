@@ -738,6 +738,16 @@ static void receiver_directory_mutation(const rr_event_message_t *message, void 
          }
          break;
       }
+      case 'E':
+      case 'J': {
+         bool ok=request.action=='E'?
+            receiver_directory_favorites_export(request.value,request.favorite!=0):
+            receiver_directory_favorites_import(request.value,request.favorite!=0);
+         event_emit("client.receiver-directory.favorites-transfer",NULL,
+            ok?(request.action=='E'?"Favorites exported to JSON.":"Favorites imported from JSON."):
+               "Favorites transfer failed. Check file permissions, JSON schema and SDR URLs.");
+         break;
+      }
       case 'S': {
          if (!receiver_directory_set_state(request.value, request.state, !strcmp(request.state, "unknown") ? "" : "User report; receiver was not probed")) {
             event_emit("client.receiver-directory.failed", NULL, "Unable to save SDR mark to the local database.");
