@@ -824,9 +824,12 @@ static void map_user_markers_draw(MapView *v,cairo_t *cr,int width,int height) {
          cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,
                                CAIRO_FONT_WEIGHT_BOLD);
          cairo_set_font_size(cr,11.);
-         char *caption=g_utf8_strlen(m->name,-1)>28?
-            g_strconcat(g_utf8_substring(m->name,0,27),"…",NULL):
-            g_strdup(m->name);
+         char *caption=NULL;
+         if(g_utf8_strlen(m->name,-1)>28) {
+            char *prefix=g_utf8_substring(m->name,0,27);
+            caption=g_strconcat(prefix,"…",NULL);
+            g_free(prefix);
+         } else caption=g_strdup(m->name);
          cairo_text_extents_t ext;
          cairo_text_extents(cr,caption,&ext);
          double label_x=px-ext.x_bearing+12.;
