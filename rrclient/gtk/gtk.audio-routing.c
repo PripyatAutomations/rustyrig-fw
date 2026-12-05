@@ -172,6 +172,11 @@ static gboolean routing_effects_visible = TRUE;
 static gboolean routing_modems_visible = TRUE;
 static gboolean routing_logic_visible = TRUE;
 /* Hide only the view representation. Underlying DSP/modem graph stays intact. */
+/* A voltage probe is a real number-only sink. Its script-created face
+ * may be placed independently; the socket follows this graph block. */
+static const rr_gtk_graph_port_t routing_voltage_input_ports[] = {
+   {"0-10 V",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,0.,68.,FALSE}
+};
 static gboolean routing_pcm_node_visible(const rr_ag_view_node_t *node) {
    if(!node)return FALSE;
    /* "None" is not an audio device. Keep disconnected but selected cards
@@ -3517,11 +3522,6 @@ static void routing_rackbay_rails(cairo_t *cr,guint ignored) {
    }
    cairo_restore(cr);
 }
-/* A voltage probe is a real number-only sink. Its script-created face
- * may be placed independently; the socket follows this graph block. */
-static const rr_gtk_graph_port_t routing_voltage_input_ports[] = {
-   {"0-10 V",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,0.,68.,FALSE}
-};
 static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unused) {
    gint64 draw_started=rr_gtk_profile_enabled()?g_get_monotonic_time():0;
    (void)widget;
