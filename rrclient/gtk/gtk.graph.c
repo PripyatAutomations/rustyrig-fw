@@ -4,6 +4,7 @@
 #include "gtk.graph.h"
 #include <pango/pangocairo.h>
 #include <librustyui/shape.h>
+#include <librustyui/patchbay.style.h>
 #include "gtk.wire-sag.h"
 #include <math.h>
 #include <string.h>
@@ -347,15 +348,22 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
    double x=ox+p->x+(p->output?-w+3.:-3.),y=oy+p->y-h/2.;
    cairo_new_path(cr);
    cairo_rectangle(cr,x,y,w,h);
-   cairo_set_source_rgba(cr,r,g,b,p->disabled?.10:.23);
+   cairo_set_source_rgba(cr,r,g,b,p->disabled?.12:.52);
    cairo_fill_preserve(cr);
-   cairo_set_source_rgba(cr,r,g,b,p->disabled?.38:.85);
+   cairo_set_source_rgba(cr,r,g,b,p->disabled?.38:.95);
    cairo_set_line_width(cr,1.);
    cairo_stroke(cr);
    cairo_set_source_rgba(cr,.96,.98,1.,p->disabled?.48:.95);
    cairo_move_to(cr,x+(w-e.x_advance)/2.-e.x_bearing,
                  y+(h-e.height)/2.-e.y_bearing);
    cairo_show_text(cr,p->name);
+   /* Compact mating chevrons use the signal color and leave the label
+    * readable. Never alter hit-test or physical socket coordinates. */
+   cairo_set_source_rgba(cr,r,g,b,p->disabled?.45:1.);
+   cairo_set_font_size(cr,7.);
+   cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_BOLD);
+   cairo_move_to(cr,p->output?x+w-12.:x+3.,y+12.);
+   cairo_show_text(cr,p->output?"»":"«");
    /* Tiny outward/input notch makes direction visible without giant arrows. */
    cairo_set_source_rgb(cr,r,g,b);
    cairo_move_to(cr,ox+p->x+(p->output?4.:-4.),oy+p->y);
@@ -914,6 +922,37 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
          cairo_close_path(cr);
       } else {
          cairo_rectangle(cr, n->x, n->y, RR_GTK_GRAPH_NODE_W, RR_GTK_GRAPH_NODE_H);
+      }
+      if(!graph_rackbay_enabled && !n->ports_only) {
+         /* The silhouette still identifies the block kind. Two subdued
+          * directional I/O strips live INSIDE its original shape. */
+         cairo_save(cr);
+         if(n->shape!=RR_GTK_GRAPH_SHAPE_RECT)
+            rr_gtk_graph_shape_path(cr,n->shape,n->x,n->y,
+               RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
+         else cairo_rectangle(cr,n->x,n->y,RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
+         cairo_clip(cr);
+         rrui_patch_rgb_t in=rrui_patch_direction_rgb(false);
+         rrui_patch_rgb_t out=rrui_patch_direction_rgb(true);
+         double start=n->y+RR_GTK_GRAPH_NODE_H*.52;
+         double h=RR_GTK_GRAPH_NODE_H*.48;
+         cairo_set_source_rgba(cr,in.r,in.g,in.b,.39);
+         cairo_rectangle(cr,n->x,start,RR_GTK_GRAPH_NODE_W*.5,h);
+         cairo_fill(cr);
+         cairo_set_source_rgba(cr,out.r,out.g,out.b,.43);
+         cairo_rectangle(cr,n->x+RR_GTK_GRAPH_NODE_W*.5,start,
+            RR_GTK_GRAPH_NODE_W*.5,h);
+         cairo_fill(cr);
+         cairo_restore(cr);
+         cairo_save(cr);
+         cairo_set_source_rgba(cr,.30,.83,1.,n->selected?.19:.07);
+         cairo_set_line_width(cr,n->selected?8.:5.);
+         if(n->shape!=RR_GTK_GRAPH_SHAPE_RECT)
+            rr_gtk_graph_shape_path(cr,n->shape,n->x,n->y,
+               RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
+         else cairo_rectangle(cr,n->x,n->y,RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
+         cairo_stroke(cr);
+         cairo_restore(cr);
       }
       if(graph_rackbay_enabled) {
          cairo_pattern_t *face=cairo_pattern_create_linear(
