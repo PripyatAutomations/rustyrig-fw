@@ -1846,6 +1846,7 @@ static gboolean routing_serial_pin_hit(double x, double y, gint *index, guint *k
 
    for (guint i = 0 ; i < routing_serial_count ; i++) {
       const routing_serial_node_t *n = &routing_serial_nodes[i];
+      if(!routing_block_on_page(n->id))continue;
       for (guint k = 0 ; k < 7 ; k++) {
          if (!routing_serial_pin_valid(n, k)) { continue; }
          double px,py;
@@ -4267,10 +4268,8 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          double ex = graph_drag_mixer ? ox : snap_x;
          double ey = graph_drag_mixer ? oy : snap_y;
 
-         /* Leave the ring empty so an arrow cannot obscure the socket. */
-         if (snap) {
-            ex -= 9.;
-         }
+         /* The preview, hit-test and final connection share the same socket
+          * center. A visual 9px subtraction made snapped cables look loose. */
          gboolean ptt_preview = !graph_drag_mixer && g_str_has_prefix(n->id, "modem") && g_str_has_suffix(n->id, ".tx") && graph_drag_channel;
          cairo_set_source_rgba(cr, ptt_preview ? .96 : snap ? .45 : (graph_drag_channel ? .73 : .34), ptt_preview ? .20 : snap ? .95 : (graph_drag_channel ? .48
                : .78), ptt_preview ? .20 : snap ? .65 : (graph_drag_channel ? 1. : .93), .95);
