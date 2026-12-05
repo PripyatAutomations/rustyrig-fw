@@ -205,6 +205,7 @@ const rr_gtk_graph_port_t *rr_gtk_graph_utility_ports(char kind,guint *count) {
       case 'R': p=simple;n=G_N_ELEMENTS(simple);break;
       case 'T': p=mixer;n=G_N_ELEMENTS(mixer);break;
       case 'E': p=listener;n=G_N_ELEMENTS(listener);break;
+      case 'P': p=simple;n=G_N_ELEMENTS(simple);break;
       case 'W': p=mux;n=G_N_ELEMENTS(mux);break;
       case 'D': p=demux;n=G_N_ELEMENTS(demux);break;
       default: break;
