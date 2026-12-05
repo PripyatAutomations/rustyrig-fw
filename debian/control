@@ -9,7 +9,7 @@ Build-Depends:
  python3,
  pkg-config,
  libbsd-dev,
- librustyaxe-dev (>= 0.2.0-1),
+ librustyaxe-dev (>= 0.2.4),
  librustyui-dev,
  librustyui-curses-dev,
  librustyscript-dev,
@@ -77,7 +77,7 @@ Package: rustyrig-server
 Build-Profiles: <!pkg.rustyrig.client-only>
 Architecture: any
 Pre-Depends: adduser
-Depends: rustyrig-common (= ${binary:Version}), acl, debconf, jq, sqlite3, python3, rustyrig-fwdsp (= ${binary:Version}), ${shlibs:Depends}, ${misc:Depends}
+Depends: rustyrig-common (= ${binary:Version}), acl, debconf, jq, sqlite3, python3, rustyrig-fwdsp (= ${binary:Version}), librustyaxe1 (>= 0.2.4), ${shlibs:Depends}, ${misc:Depends}
 Recommends: rustyrig-rrbridge (= ${binary:Version}), rustyrig-callsign-lookup (>= 1.0.3), rustyrig-modems (= ${binary:Version})
 Suggests: rustyrig-server-hamlib, librustyaxe-pulseaudio, librustyaxe-alsa
 Description: RustyRig server
@@ -88,7 +88,7 @@ Package: rustyrig-client
 Build-Profiles: <!pkg.rustyrig.server-only>
 Architecture: any
 Pre-Depends: adduser
-Depends: hamradio-files, rustyrig-common (= ${binary:Version}), acl, debconf, rustyrig-fwdsp (= ${binary:Version}), ${shlibs:Depends}, ${misc:Depends}
+Depends: hamradio-files, rustyrig-common (= ${binary:Version}), acl, debconf, rustyrig-fwdsp (= ${binary:Version}), librustyaxe1 (>= 0.2.4), ${shlibs:Depends}, ${misc:Depends}
 Recommends: rustyrig-rrbridge (= ${binary:Version}), rustyrig-callsign-lookup (>= 1.0.3), rustyrig-modems (= ${binary:Version})
 Suggests: rrclient-screensaver, rustyrig-testdata, librustyaxe-pulseaudio, librustyaxe-alsa
 Description: RustyRig client
