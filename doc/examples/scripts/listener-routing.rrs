@@ -9,12 +9,12 @@ event script.init {
 
 // /listener opens the checkboxes in GTK; the TUI can use
 // routing.utility.inputs(id) and routing.utility.set(id,"checked","rx-id:1").
-script("/listener", {
+script("/listener", "Open listener routing controls", {
     routing.utility.open(routing.utility.listener())
 })
-script("/listener-auto", {
+script("/listener-auto", "Enable automatic listener routing", {
     routing.utility.set(routing.utility.listener(), "auto", true)
 })
-script("/listener-manual", {
+script("/listener-manual", "Configure manual listener routing", {
     routing.utility.set(routing.utility.listener(), "auto", false)
 })
