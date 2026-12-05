@@ -143,6 +143,8 @@ typedef struct rr_frontend_ops {
                              const char *font,double wrap,bool underline);
    bool (*annotation_move)(const char *uuid,double x,double y);
    bool (*annotation_remove)(const char *uuid);
+   /* Optional script editor handshake; native GTK remains fallback. */
+   bool (*annotation_editor_active)(bool active);
 
    /* Frontend capability, not toolkit identity: GTK implements it today;
     * the TUI can opt into the same abstract script-control protocol. */
