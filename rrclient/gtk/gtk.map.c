@@ -39,7 +39,7 @@ typedef struct {
    char dataset_progress[256];
    sqlite3 *data[2];
    gboolean enabled[2],grid,cq_only,hide_unlocated,aprs_positions,aprs_trails;
-   gboolean sdr_receivers;
+   gboolean sdr_receivers,modem_decodes;
    GPtrArray *user_markers; /* Persisted in client.db, never session spot DB. */
    rr_receiver_directory_snapshot_row_t *receivers;
    size_t receiver_count;
@@ -641,6 +641,7 @@ static void draw_world(MapView *v,cairo_t *cr,int w,int h) {
             const char *call=(const char *)sqlite3_column_text(q,2);
             const gboolean aprs=mode && !g_ascii_strcasecmp(mode,"aprs") &&
                sqlite3_column_bytes(q,3)==0;
+            if(!aprs && !v->modem_decodes)continue;
             if(aprs && (!v->aprs_positions || !call ||
                g_hash_table_contains(aprs_seen,call)))continue;
             if(aprs)g_hash_table_add(aprs_seen,g_strdup(call));
@@ -778,6 +779,19 @@ static void map_draw_receivers(MapView *v,cairo_t *cr,int w,int h) {
       project(v,bounds.lon,bounds.lat,w,h,&x,&y);
       if(x+v->render_offset_x<-8 || x+v->render_offset_x>w+8 ||
          y<-12 || y>h+8)continue;
+      gboolean connected=rrclient_local_bridge_ui_connected(r->url) ||
+         rrclient_receiver_is_connected_any(r->url);
+      gboolean connecting=!connected &&
+         rrclient_local_bridge_ui_connecting(r->url);
+      if(connected || connecting) {
+         /* A translucent status background keeps the tower recognizable. */
+         cairo_save(cr);
+         if(connected)cairo_set_source_rgba(cr,.14,.78,.28,.68);
+         else cairo_set_source_rgba(cr,1.,.82,.12,.75);
+         cairo_arc(cr,x,y-3.,12.,0.,2*M_PI);
+         cairo_fill(cr);
+         cairo_restore(cr);
+      }
       map_receiver_tower(cr,x,y);
    }
 }
@@ -788,6 +802,11 @@ static void map_receiver_catalog_changed(const rr_event_message_t *msg,void *unu
 static void map_receiver_sources_changed(const rr_event_message_t *msg,void *unused) {
    (void)msg;(void)unused;
    map_view.receiver_sources_mask=rr_sdr_sources_load();
+   if(map_view.canvas)gtk_widget_queue_draw(map_view.canvas);
+}
+static void map_modem_decodes_toggled(GtkToggleButton *toggle,gpointer unused) {
+   (void)unused;
+   map_view.modem_decodes=gtk_toggle_button_get_active(toggle);
    if(map_view.canvas)gtk_widget_queue_draw(map_view.canvas);
 }
 static void map_receiver_toggled(GtkToggleButton *toggle,gpointer unused) {
@@ -1402,6 +1421,7 @@ static gboolean map_spot_details(GtkWidget *widget,GdkEventButton *event,
       gboolean aprs=!g_ascii_strcasecmp(mode,"aprs") &&
                      (!grid || !*grid);
       if(aprs && !map_view.aprs_positions)continue;
+      if(!aprs && !map_view.modem_decodes)continue;
       if(map_view.cq_only) {
          const char *msg=(const char *)sqlite3_column_text(q,5);
          if(!rr_map_message_is_cq(msg))continue;
@@ -2059,6 +2079,7 @@ void rr_gtk_map_init(void) {
    v->aprs_positions=TRUE;
    v->aprs_trails=TRUE;
    v->sdr_receivers=TRUE;
+   v->modem_decodes=TRUE;
    v->receiver_sources_mask=rr_sdr_sources_load();
    v->hide_unlocated=TRUE;
    v->zoom=1.;
@@ -2303,6 +2324,13 @@ void rr_gtk_map_show(void) {
       "Plot APRS packet coordinates as stars colored by RF band");
    g_signal_connect(aprs,"toggled",G_CALLBACK(aprs_toggled),NULL);
    gtk_box_pack_start(GTK_BOX(filters_box),aprs,FALSE,FALSE,0);
+   GtkWidget *modem=gtk_check_button_new_with_label("Modem Decodes");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(modem),v->modem_decodes);
+   gtk_widget_set_tooltip_text(modem,
+      "Show decoded modem station markers; APRS positions have their own toggle");
+   g_signal_connect(modem,"toggled",
+      G_CALLBACK(map_modem_decodes_toggled),NULL);
+   gtk_box_pack_start(GTK_BOX(filters_box),modem,FALSE,FALSE,0);
    GtkWidget *sdr=gtk_check_button_new_with_label("SDR receivers");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(sdr),v->sdr_receivers);
    gtk_widget_set_tooltip_text(sdr,
@@ -2361,6 +2389,8 @@ void rr_gtk_map_show(void) {
       G_CALLBACK(map_user_marker_tooltip),NULL);
    g_signal_connect(v->canvas,"button-press-event",
       G_CALLBACK(map_user_marker_context),NULL);
+   g_signal_connect(v->canvas,"button-press-event",
+      G_CALLBACK(map_receiver_context),NULL);
    g_signal_connect(v->canvas,"button-press-event",G_CALLBACK(press),NULL);
    g_signal_connect(v->canvas,"button-press-event",
       G_CALLBACK(map_spot_details),NULL);
