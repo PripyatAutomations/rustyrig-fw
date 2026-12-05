@@ -1141,31 +1141,123 @@ static int rx_channel_volume[2] = {
 };
 
 static uint64_t mixer_next_us;
-/* Ten-second RX diagnostics; counters only, no per-frame logging. */
+/* Audio diagnostics: collect ten-second buckets, log at most once/minute.
+ * Each tuple is [10s,30s,60s,300s]. Counters are averaged per 10 seconds
+ * (normalizing partial startup history); peak fields retain true maxima. */
+#define AUDIO_DIAG_BUCKETS 30u
+#define AUDIO_DIAG_FIELDS 16u
+enum { AD_BLOCKS,AD_LATE,AD_MAX_LATE,AD_SKIPPED,AD_UNDERRUN,
+   AD_REBUFFER,AD_STARVE,AD_OVERFLOW,AD_PUSHES,AD_SAMPLES,AD_MAX_PUSH,
+   AD_MAX_QUEUE,AD_EXTRA_A,AD_EXTRA_B,AD_EXTRA_C,AD_EXTRA_D };
+typedef struct {
+   uint64_t values[AUDIO_DIAG_FIELDS];
+} audio_diag_bucket_t;
+typedef struct {
+   audio_diag_bucket_t buckets[AUDIO_DIAG_BUCKETS];
+   unsigned next,count;
+} audio_diag_history_t;
+static audio_diag_history_t audio_diag_hq,audio_diag_rx,audio_diag_play,audio_diag_legacy;
+static unsigned audio_diag_elapsed;
+static void audio_diag_record(audio_diag_history_t *history,
+                              const audio_diag_bucket_t *bucket) {
+   history->buckets[history->next]=*bucket;
+   history->next=(history->next+1)%AUDIO_DIAG_BUCKETS;
+   if(history->count<AUDIO_DIAG_BUCKETS)history->count++;
+}
+static char *audio_diag_values(const audio_diag_history_t *history,
+                               unsigned metric,bool peak) {
+   const unsigned windows[]={1,3,6,30};
+   uint64_t values[4]={0};
+   for(unsigned w=0;w<4;w++) {
+      unsigned n=MIN(windows[w],history->count);
+      for(unsigned i=0;i<n;i++) {
+         const audio_diag_bucket_t *b=
+            &history->buckets[(history->next+AUDIO_DIAG_BUCKETS-1-i)%
+               AUDIO_DIAG_BUCKETS];
+         uint64_t v=b->values[metric];
+         if(peak)values[w]=MAX(values[w],v);
+         else values[w]+=v;
+      }
+      if(!peak && n)values[w]=(values[w]+n/2)/n;
+   }
+   return g_strdup_printf("(%llu,%llu,%llu,%llu)",
+      (unsigned long long)values[0],(unsigned long long)values[1],
+      (unsigned long long)values[2],(unsigned long long)values[3]);
+}
+static void audio_diag_summary(const char *label,
+                               const audio_diag_history_t *history,
+                               const char *const names[],
+                               const unsigned indices[],
+                               unsigned fields,unsigned peak_mask) {
+   if(!history->count)return;
+   GString *line=g_string_new(NULL);
+   for(unsigned i=0;i<fields;i++) {
+      char *values=audio_diag_values(history,indices[i],
+         (peak_mask&(1u<<i))!=0);
+      g_string_append_printf(line,"%s%s=%s",i?" ":"",names[i],values);
+      g_free(values);
+   }
+   Log(LOG_INFO,"audio.timing",
+      "%s/60s windows=(10,30,60,300)s avg-counts/10s peaks=max %s",
+      label,line->str);
+   g_string_free(line,TRUE);
+}
+static void audio_diag_publish(void) {
+   static const char *const timing_names[]={
+      "blocks","late","max-late-us","skipped","underrun","rebuffer",
+      "starve","overflow","pushes","samples","max-push","max-queue"
+   };
+   static const unsigned timing_indices[]={
+      AD_BLOCKS,AD_LATE,AD_MAX_LATE,AD_SKIPPED,AD_UNDERRUN,
+      AD_REBUFFER,AD_STARVE,AD_OVERFLOW,AD_PUSHES,AD_SAMPLES,
+      AD_MAX_PUSH,AD_MAX_QUEUE
+   };
+   static const char *const play_names[]={
+      "decoded","muted","non-silent-16k","non-silent-HQ",
+      "speaker-writes","write-failures"
+   };
+   static const unsigned play_indices[]={
+      AD_BLOCKS,AD_LATE,AD_SKIPPED,AD_UNDERRUN,AD_REBUFFER,AD_STARVE
+   };
+   static const char *const legacy_names[]={
+      "mixed","late","max-late-us","skipped","underrun",
+      "missing-samples","overflow","decoder-fail","speaker-fail"
+   };
+   static const unsigned legacy_indices[]={
+      AD_BLOCKS,AD_LATE,AD_MAX_LATE,AD_SKIPPED,AD_UNDERRUN,
+      AD_REBUFFER,AD_OVERFLOW,AD_EXTRA_A,AD_EXTRA_B
+   };
+   audio_diag_summary("HQ",&audio_diag_hq,timing_names,timing_indices,8,
+      1u<<2);
+   audio_diag_summary("RX worker",&audio_diag_rx,timing_names,timing_indices,
+      G_N_ELEMENTS(timing_indices),(1u<<2)|(1u<<10)|(1u<<11));
+   audio_diag_summary("RX mixer",&audio_diag_legacy,legacy_names,
+      legacy_indices,G_N_ELEMENTS(legacy_indices),1u<<2);
+   audio_diag_summary("Playback",&audio_diag_play,play_names,play_indices,
+      G_N_ELEMENTS(play_indices),0);
+}
 static bool audio_client_playback_start(void);
-static uint64_t rx_diag_at, rx_late_ticks, rx_late_max_us, rx_skipped_blocks;
-static uint64_t rx_underrun_blocks, rx_underrun_samples, rx_overflow_samples;
-static uint64_t rx_decoder_write_fail, rx_speaker_write_fail, rx_mixed_blocks;
+static uint64_t rx_diag_at,rx_late_ticks,rx_late_max_us,rx_skipped_blocks;
+static uint64_t rx_underrun_blocks,rx_underrun_samples,rx_overflow_samples;
+static uint64_t rx_decoder_write_fail,rx_speaker_write_fail,rx_mixed_blocks;
 static void rx_diag_report(uint64_t current) {
-   if (!rx_diag_at) {
-      rx_diag_at = current;
-   }
-
-   if (current - rx_diag_at < 10000000) {
-      return;
-   }
-
-   if (rx_mixed_blocks || rx_overflow_samples || rx_decoder_write_fail || rx_speaker_write_fail) {
-      Log(LOG_INFO, "audio.timing",
-         "RX/10s mixed=%llu late-ticks=%llu max-late=%lluus skipped-blocks=%llu underrun-blocks=%llu missing-samples=%llu overflow-samples=%llu decoder-write-fail=%llu speaker-write-fail=%llu",
-         (unsigned long long)rx_mixed_blocks, (unsigned long long)rx_late_ticks, (unsigned long long)rx_late_max_us, (unsigned long long)rx_skipped_blocks, (
-            unsigned long long)rx_underrun_blocks, (unsigned long long)rx_underrun_samples, (unsigned long long)rx_overflow_samples, (unsigned long long)
-         rx_decoder_write_fail, (unsigned long long)rx_speaker_write_fail);
-   }
-   rx_late_ticks = rx_late_max_us = rx_skipped_blocks = 0;
-   rx_underrun_blocks = rx_underrun_samples = rx_overflow_samples = 0;
-   rx_decoder_write_fail = rx_speaker_write_fail = rx_mixed_blocks = 0;
-   rx_diag_at = current;
+   if(!rx_diag_at)rx_diag_at=current;
+   if(current-rx_diag_at<10000000)return;
+   audio_diag_bucket_t b={0};
+   b.values[AD_BLOCKS]=rx_mixed_blocks;
+   b.values[AD_LATE]=rx_late_ticks;
+   b.values[AD_MAX_LATE]=rx_late_max_us;
+   b.values[AD_SKIPPED]=rx_skipped_blocks;
+   b.values[AD_UNDERRUN]=rx_underrun_blocks;
+   b.values[AD_REBUFFER]=rx_underrun_samples;
+   b.values[AD_OVERFLOW]=rx_overflow_samples;
+   b.values[AD_EXTRA_A]=rx_decoder_write_fail;
+   b.values[AD_EXTRA_B]=rx_speaker_write_fail;
+   audio_diag_record(&audio_diag_legacy,&b);
+   rx_late_ticks=rx_late_max_us=rx_skipped_blocks=0;
+   rx_underrun_blocks=rx_underrun_samples=rx_overflow_samples=0;
+   rx_decoder_write_fail=rx_speaker_write_fail=rx_mixed_blocks=0;
+   rx_diag_at=current;
 }
 
 static gboolean rx_engine_maintenance(gpointer unused) {
@@ -1179,55 +1271,64 @@ static gboolean rx_engine_maintenance(gpointer unused) {
    };
    rr_audio_engine_stats(rx_engine, &stats, true);
 
-   if (hq_engine) {
-      rr_audio_engine_stats_t hq_stats = {
-         0
-      };
-      rr_audio_engine_stats(hq_engine, &hq_stats, true);
-
-      if (hq_stats.blocks || hq_stats.overflow_samples || hq_stats.underrun_blocks || hq_stats.late_ticks) {
-         Log(LOG_INFO, "audio.timing", "HQ/10s rate=%u blocks=%llu late-ticks=%llu max-late=%lluus "
-            "skipped=%llu underruns=%llu rebuffer=%llu starvations=%llu "
-            "dropped=%llu max-queue=%llu", rr_audio_engine_sample_rate(hq_engine), (unsigned long long)hq_stats.blocks, (unsigned long long)hq_stats.late_ticks,
-            (unsigned long long)hq_stats.max_late_us, (unsigned long long)hq_stats.skipped_blocks, (unsigned long long)hq_stats.underrun_blocks, (unsigned long
-               long)hq_stats.rebuffer_blocks, (unsigned long long)hq_stats.starvation_events, (unsigned long long)hq_stats.overflow_samples, (unsigned long
-               long)hq_stats.max_queued_samples);
-      }
-   }
-
-   if (stats.blocks || stats.overflow_samples || stats.late_ticks) {
-      Log(LOG_INFO, "audio.timing",
-         "RX worker/10s blocks=%llu late-ticks=%llu max-late=%lluus skipped-blocks=%llu underrun-blocks=%llu startup-blocks=%llu rebuffer-blocks=%llu starvation-events=%llu overflow-samples=%llu pcm-pushes=%llu pcm-samples=%llu max-push=%llu max-queue=%llu",
-         (unsigned long long)stats.blocks, (unsigned long long)stats.late_ticks, (unsigned long long)stats.max_late_us, (unsigned long long)stats.skipped_blocks
-         , (unsigned long long)stats.underrun_blocks, (unsigned long long)stats.startup_blocks, (unsigned long long)stats.rebuffer_blocks, (unsigned long long)
-         stats.starvation_events, (unsigned long long)stats.overflow_samples, (unsigned long long)stats.push_calls, (unsigned long long)stats.pushed_samples, (
-            unsigned long long)stats.max_push_samples, (unsigned long long)stats.max_queued_samples);
+   audio_diag_bucket_t rx_bucket={0},hq_bucket={0},play_bucket={0};
+   rx_bucket.values[AD_BLOCKS]=stats.blocks;
+   rx_bucket.values[AD_LATE]=stats.late_ticks;
+   rx_bucket.values[AD_MAX_LATE]=stats.max_late_us;
+   rx_bucket.values[AD_SKIPPED]=stats.skipped_blocks;
+   rx_bucket.values[AD_UNDERRUN]=stats.underrun_blocks;
+   rx_bucket.values[AD_REBUFFER]=stats.rebuffer_blocks;
+   rx_bucket.values[AD_STARVE]=stats.starvation_events;
+   rx_bucket.values[AD_OVERFLOW]=stats.overflow_samples;
+   rx_bucket.values[AD_PUSHES]=stats.push_calls;
+   rx_bucket.values[AD_SAMPLES]=stats.pushed_samples;
+   rx_bucket.values[AD_MAX_PUSH]=stats.max_push_samples;
+   rx_bucket.values[AD_MAX_QUEUE]=stats.max_queued_samples;
+   audio_diag_record(&audio_diag_rx,&rx_bucket);
+   if(hq_engine) {
+      rr_audio_engine_stats_t hq_stats={0};
+      rr_audio_engine_stats(hq_engine,&hq_stats,true);
+      hq_bucket.values[AD_BLOCKS]=hq_stats.blocks;
+      hq_bucket.values[AD_LATE]=hq_stats.late_ticks;
+      hq_bucket.values[AD_MAX_LATE]=hq_stats.max_late_us;
+      hq_bucket.values[AD_SKIPPED]=hq_stats.skipped_blocks;
+      hq_bucket.values[AD_UNDERRUN]=hq_stats.underrun_blocks;
+      hq_bucket.values[AD_REBUFFER]=hq_stats.rebuffer_blocks;
+      hq_bucket.values[AD_STARVE]=hq_stats.starvation_events;
+      hq_bucket.values[AD_OVERFLOW]=hq_stats.overflow_samples;
+      hq_bucket.values[AD_MAX_QUEUE]=hq_stats.max_queued_samples;
+      audio_diag_record(&audio_diag_hq,&hq_bucket);
    }
    g_mutex_lock(&rx_sink_lock);
-   bool failed = rx_sink_fd < 0;
+   bool failed=rx_sink_fd<0;
    g_mutex_unlock(&rx_sink_lock);
-
-   const gint decoded = g_atomic_int_get(&rx_legacy_pcm_blocks);
-   const gint muted = g_atomic_int_get(&rx_muted_pcm_blocks);
-   const gint narrow = g_atomic_int_get(&rx_bridge_pcm_blocks);
-   const gint hq = g_atomic_int_get(&rx_hq_pcm_blocks);
-   const gint written = g_atomic_int_get(&rx_sink_written_blocks);
-   const gint errors = g_atomic_int_get(&rx_sink_failed_blocks);
-
-   /* Only emit additional logs when signal actually arrives or the speaker endpoint is disconnected. The existing mixer statistics remain intact. */
-   if (decoded || muted || narrow || hq || errors || failed) {
-      Log(failed || errors || muted || (decoded && !narrow) || (narrow && !hq) ?
-         LOG_WARN : LOG_INFO, "audio.playback", "RX/10s decoded=%d muted=%d non-silent-16k=%d non-silent-HQ=%d "
-         "speaker-writes=%d write-failures=%d speaker-fd=%s "
-         "ear-volumes=%d/%d fwdsp-gain=%d%%", decoded, muted, narrow, hq, written, errors, failed ? "missing" : "attached", rx_channel_volume[0],
-         rx_channel_volume[1], cfg_get_int("audio.volume.rx", 30));
+   const gint decoded=g_atomic_int_get(&rx_legacy_pcm_blocks);
+   const gint muted=g_atomic_int_get(&rx_muted_pcm_blocks);
+   const gint narrow=g_atomic_int_get(&rx_bridge_pcm_blocks);
+   const gint hq=g_atomic_int_get(&rx_hq_pcm_blocks);
+   const gint written=g_atomic_int_get(&rx_sink_written_blocks);
+   const gint errors=g_atomic_int_get(&rx_sink_failed_blocks);
+   play_bucket.values[AD_BLOCKS]=MAX(0,decoded);
+   play_bucket.values[AD_LATE]=MAX(0,muted);
+   play_bucket.values[AD_SKIPPED]=MAX(0,narrow);
+   play_bucket.values[AD_UNDERRUN]=MAX(0,hq);
+   play_bucket.values[AD_REBUFFER]=MAX(0,written);
+   play_bucket.values[AD_STARVE]=MAX(0,errors);
+   audio_diag_record(&audio_diag_play,&play_bucket);
+   g_atomic_int_set(&rx_legacy_pcm_blocks,0);
+   g_atomic_int_set(&rx_muted_pcm_blocks,0);
+   g_atomic_int_set(&rx_bridge_pcm_blocks,0);
+   g_atomic_int_set(&rx_hq_pcm_blocks,0);
+   g_atomic_int_set(&rx_sink_written_blocks,0);
+   g_atomic_int_set(&rx_sink_failed_blocks,0);
+   if(++audio_diag_elapsed>=6) {
+      audio_diag_elapsed=0;
+      audio_diag_publish();
+      Log(LOG_INFO,"audio.playback",
+         "RX endpoint speaker-fd=%s ear-volumes=%d/%d fwdsp-gain=%d%%",
+         failed?"missing":"attached",rx_channel_volume[0],
+         rx_channel_volume[1],cfg_get_int("audio.volume.rx",30));
    }
-   g_atomic_int_set(&rx_legacy_pcm_blocks, 0);
-   g_atomic_int_set(&rx_muted_pcm_blocks, 0);
-   g_atomic_int_set(&rx_bridge_pcm_blocks, 0);
-   g_atomic_int_set(&rx_hq_pcm_blocks, 0);
-   g_atomic_int_set(&rx_sink_written_blocks, 0);
-   g_atomic_int_set(&rx_sink_failed_blocks, 0);
 
    /* Recover stalled/died effect children outside the realtime callback;
     * when unavailable, their source automatically falls back to dry PCM. */
