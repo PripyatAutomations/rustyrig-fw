@@ -2915,8 +2915,35 @@ static void connect_clicked(GtkButton *button, gpointer save) {
       guint index=G_MAXUINT;
       if(directory_primary_iter(&model,&iter))
          gtk_tree_model_get(model,&iter,COL_INDEX,&index,-1);
-      if(index==G_MAXUINT-2)gtk_local_sdr_dialog_show();
-      else if(index==G_MAXUINT-1)directory_request_cluster_slice();
+      if(index==G_MAXUINT-2) {
+         /* A local USB receiver is opened by rrsdr, never by rrbridge.
+          * Its local room is UI-local and has no remote JOIN target. */
+         gtk_local_sdr_dialog_show();
+         if(rrclient_sdr_local_running())gtk_chat_room_add("&local-sdr");
+         selection_changed(NULL,NULL);
+      } else if(index==G_MAXUINT-1) {
+         directory_request_cluster_slice();
+      } else if(index==DIRECTORY_CLUSTER_ROOM_INDEX) {
+         char *profile=NULL,*room=NULL;
+         gtk_tree_model_get(model,&iter,COL_PROFILE,&profile,
+            COL_URL,&room,-1);
+         if(profile && *profile && room && g_str_has_prefix(room,"#sdr-")) {
+            gboolean joined=rrclient_room_is_joined(room);
+            gboolean ok=joined?
+               rrclient_room_request_part_on_server(profile,room):
+               rrclient_room_request_join_on_server(profile,room);
+            if(directory_status) {
+               char *message=ok?
+                  g_strdup_printf(joined?"Leaving %s on %s…":
+                     "Joining %s on %s…",room,profile):
+                  g_strdup_printf("Unable to %s %s on %s; check server access.",
+                     joined?"leave":"join",room,profile);
+               gtk_label_set_text(GTK_LABEL(directory_status),message);
+               g_free(message);
+            }
+         }
+         g_free(profile);g_free(room);
+      }
       return;
    }
 
