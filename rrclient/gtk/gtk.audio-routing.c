@@ -153,6 +153,8 @@ static rr_audio_graph_snapshot_t *graph_snapshot;
 static rr_audio_stream_snapshot_t *routing_rx_snapshot;
 struct routing_compact_control;
 static void routing_compact_sync(void);
+static void routing_compact_page_update(void);
+extern void gtk_script_gui_patchbay_update(void);
 static void routing_compact_draw(cairo_t *cr);
 static gboolean routing_compact_hit(double x, double y, gboolean double_click);
 static gboolean routing_delete_selected(void);
@@ -243,6 +245,8 @@ static void routing_logic_page_changed(GtkComboBox *combo,gpointer unused) {
    rr_page_info_t page;
    if(selected<0 || !rr_logic_page_at((size_t)selected,&page))return;
    rr_logic_canvas_set_page(page.id);
+   routing_compact_page_update();
+   gtk_script_gui_patchbay_update();
    char number[24];g_snprintf(number,sizeof(number),"%u",page.id);
    rrclient_database_setting_set("audio.graph.logic.active-page",number);
    if(graph_canvas)graph_canvas_update_size();
@@ -284,6 +288,8 @@ static void routing_logic_page_edit(GtkButton *button,gpointer user) {
       if(ok) {
          routing_logic_page_fill(id);
          rr_logic_canvas_set_page(id);
+         routing_compact_page_update();
+         gtk_script_gui_patchbay_update();
          graph_canvas_update_size();
       }
    }
@@ -3567,7 +3573,9 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
       }
    }
    rr_gtk_graph_set_rackbay_style(routing_rackbay_view);
-   rr_gtk_graph_draw(cr, nodes, g->node_count, edges, edge_count);
+   if(routing_rackbay_view)
+      rr_gtk_graph_draw_foreground(cr,nodes,g->node_count,edges,edge_count);
+   else rr_gtk_graph_draw(cr,nodes,g->node_count,edges,edge_count);
    rr_gtk_graph_set_rackbay_style(FALSE);
 
    if(!routing_rackbay_view) {
@@ -5392,6 +5400,7 @@ typedef struct routing_compact_control {
    double start_x, start_y, pointer_x, pointer_y;
    gboolean position_dirty, hidden;
    guint save_source;
+   uint32_t page;
    unsigned channel;
    gboolean port;
    gboolean updating, knob_dragging;
@@ -5617,6 +5626,20 @@ static double routing_compact_current(const routing_compact_control_t *control) 
    return 0.;
 }
 
+static gboolean routing_compact_on_page(const routing_compact_control_t *c) {
+   return c->page==rr_logic_canvas_get_page();
+}
+static void routing_compact_page_update(void) {
+   if(!routing_compact_controls)return;
+   routing_control_drag_index=-1;
+   for(guint i=0;i<routing_compact_controls->len;i++) {
+      routing_compact_control_t *c=g_ptr_array_index(routing_compact_controls,i);
+      GtkWidget *w=rr_floating_panel_widget(c->panel);
+      gboolean visible=routing_controls_visible && routing_compact_on_page(c) && !c->hidden;
+      if(visible)rr_floating_panel_show(c->panel);
+      else { gtk_widget_set_no_show_all(w,TRUE); gtk_widget_hide(w); }
+   }
+}
 static void routing_compact_sync(void) {
    if (!routing_compact_controls) {
       return;
@@ -6111,6 +6134,13 @@ static void routing_compact_menu_action(GtkMenuItem *item, gpointer data) {
    }
 }
 
+static void routing_compact_move_page(GtkMenuItem *item,gpointer data) {
+   routing_compact_control_t *c=data;
+   c->page=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"rr-page"));
+   routing_compact_save(c);
+   routing_compact_page_update();
+   graph_canvas_update_size();
+}
 static gboolean routing_compact_context(GtkWidget *widget, GdkEventButton *event, gpointer data) {
    (void)widget;
    routing_compact_control_t *control = data;
@@ -6134,6 +6164,19 @@ static gboolean routing_compact_context(GtkWidget *widget, GdkEventButton *event
    }
 
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),gtk_separator_menu_item_new());
+   GtkWidget *move=gtk_menu_item_new_with_label("Move to Page"),*pages=gtk_menu_new();
+   gtk_menu_item_set_submenu(GTK_MENU_ITEM(move),pages);
+   for(size_t i=0;i<rr_logic_page_count();i++) {
+      rr_page_info_t p;
+      if(!rr_logic_page_at(i,&p))continue;
+      char *label=g_strdup_printf("Page %u%s%s",p.id,p.name[0]?": ":"",p.name);
+      GtkWidget *entry=gtk_menu_item_new_with_label(label);g_free(label);
+      g_object_set_data(G_OBJECT(entry),"rr-page",GUINT_TO_POINTER(p.id));
+      gtk_widget_set_sensitive(entry,p.id!=control->page);
+      g_signal_connect(entry,"activate",G_CALLBACK(routing_compact_move_page),control);
+      gtk_menu_shell_append(GTK_MENU_SHELL(pages),entry);
+   }
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),move);
    routing_context_append_actions(menu,control->uuid);
    g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
    gtk_widget_show_all(menu);
@@ -6186,6 +6229,7 @@ static void routing_compact_add(const char *node_id, unsigned channel, gboolean 
       routing_compact_controls = g_ptr_array_new_with_free_func(routing_compact_destroy);
    }
    routing_compact_control_t *control = g_new0(routing_compact_control_t, 1);
+   control->page=saved_uuid?1:rr_logic_canvas_get_page();
    char *uuid = saved_uuid ? NULL : g_uuid_string_random();
    g_strlcpy(control->uuid, saved_uuid ? saved_uuid : uuid, sizeof(control->uuid));
    g_free(uuid);
@@ -6343,7 +6387,7 @@ static void routing_compact_save(const routing_compact_control_t *control) {
       "target", "label", "kind", "port", "channel",
       "x", "y", "min", "max", "step", "unit",
       "worker", "element", "property", "hint-min",
-      "hint-max", "hint-step", "value", "default", "hidden", "choices", "selected-string"
+      "hint-max", "hint-step", "value", "default", "hidden", "choices", "selected-string", "page"
    };
    char port[4], channel[4], x[G_ASCII_DTOSTR_BUF_SIZE], y[G_ASCII_DTOSTR_BUF_SIZE];
    char min[G_ASCII_DTOSTR_BUF_SIZE], max[G_ASCII_DTOSTR_BUF_SIZE], step[G_ASCII_DTOSTR_BUF_SIZE];
@@ -6361,6 +6405,7 @@ static void routing_compact_save(const routing_compact_control_t *control) {
    g_ascii_formatd(current, sizeof(current), "%.8g", control->effect_value);
    char default_text[G_ASCII_DTOSTR_BUF_SIZE];
    g_ascii_formatd(default_text, sizeof(default_text), "%.8g", control->effect_default);
+   char page[24];g_snprintf(page,sizeof(page),"%u",control->page);
    const char *hidden = control->hidden ? "true" : "false";
    const char *values[] = {
       control->id,
@@ -6368,7 +6413,7 @@ static void routing_compact_save(const routing_compact_control_t *control) {
       x, y, control->has_minimum ? min : "", control->has_maximum ? max : "",
       control->has_step ? step : "", control->has_unit ? control->unit : "",
       control->effect_worker, control->effect_element, control->effect_property,
-      hmin, hmax, hstep, current, default_text, hidden, control->choices, control->enum_value
+      hmin, hmax, hstep, current, default_text, hidden, control->choices, control->enum_value, page
    };
 
    for (guint i = 0 ; i < G_N_ELEMENTS(fields) ; i++) {
@@ -6438,6 +6483,7 @@ static void routing_compact_restore(void) {
       char *value = routing_compact_field(parts[i], "value");
       char *default_text = routing_compact_field(parts[i], "default");
       char *hidden = routing_compact_field(parts[i], "hidden");
+      char *page = routing_compact_field(parts[i], "page");
       char *choices = routing_compact_field(parts[i], "choices");
       char *enum_value = routing_compact_field(parts[i], "selected-string");
       double px = 0., py = 0., mn = 0., mx = 0., st = 0.;
@@ -6454,7 +6500,14 @@ static void routing_compact_restore(void) {
 
          if (routing_compact_controls && routing_compact_controls->len > before) {
             routing_compact_control_t *item = g_ptr_array_index(routing_compact_controls, routing_compact_controls->len - 1);
-            gboolean has_mn = routing_compact_parse_number(minimum, &mn);
+            if(page) {
+                guint64 id=g_ascii_strtoull(page,NULL,10);
+                for(size_t j=0;j<rr_logic_page_count();j++) {
+                   rr_page_info_t info;
+                   if(rr_logic_page_at(j,&info) && info.id==id) {item->page=info.id;break;}
+                }
+             }
+             gboolean has_mn = routing_compact_parse_number(minimum, &mn);
             gboolean has_mx = routing_compact_parse_number(maximum, &mx);
             gboolean has_st = routing_compact_parse_number(step, &st);
 
@@ -6529,12 +6582,14 @@ static void routing_compact_restore(void) {
       g_free(value);
       g_free(default_text);
       g_free(hidden);
+      g_free(page);
       g_free(choices);
       g_free(enum_value);
    }
 
    g_strfreev(parts);
    g_free(ids);
+   routing_compact_page_update();
    routing_compact_sync();
 }
 
@@ -6567,6 +6622,7 @@ static void routing_visibility_checkbox_toggled(GtkToggleButton *toggle,gpointer
       default:return;
    }
    rrclient_database_setting_set(key,visible?"true":"false");
+   routing_compact_page_update();
    graph_canvas_update_size();
 }
 static void routing_snap_checkbox_toggled(GtkToggleButton *button,gpointer unused) {
@@ -6585,6 +6641,7 @@ static void routing_compact_bounds(double *width, double *height) {
 
    for (guint i = 0 ; i < routing_compact_controls->len ; i++) {
       const routing_compact_control_t *item = g_ptr_array_index(routing_compact_controls, i);
+      if(!routing_compact_on_page(item))continue;
       *width = MAX(*width, item->x + ROUTING_CONTROL_WIDTH + GRAPH_LAYOUT_MARGIN);
       *height = MAX(*height, item->y + ROUTING_CONTROL_HEIGHT + GRAPH_LAYOUT_MARGIN);
    }
@@ -6654,6 +6711,7 @@ static void routing_compact_draw(cairo_t *cr) {
 
    for (guint i = 0 ; i < routing_compact_controls->len ; i++) {
       const routing_compact_control_t *item = g_ptr_array_index(routing_compact_controls, i);
+      if(!routing_compact_on_page(item))continue;
       const double cx = item->x + ROUTING_CONTROL_WIDTH / 2.;
       const double cy = item->y + ROUTING_CONTROL_HEIGHT / 2.;
       double tx, ty;
@@ -6824,6 +6882,7 @@ static gboolean routing_compact_graph_menu(GdkEventButton *event,double x,double
    if (!event || !routing_controls_visible || !routing_compact_controls) { return FALSE; }
    for (gint i=(gint)routing_compact_controls->len-1;i>=0;i--) {
       routing_compact_control_t *item=g_ptr_array_index(routing_compact_controls,i);
+      if(!routing_compact_on_page(item))continue;
       double cx=item->x+ROUTING_CONTROL_WIDTH/2.,cy=item->y+ROUTING_CONTROL_HEIGHT/2.;
       if (fabs(x-cx)/(ROUTING_CONTROL_WIDTH/2.)+fabs(y-cy)/(ROUTING_CONTROL_HEIGHT/2.)>1.15) { continue; }
       return routing_compact_context(graph_canvas,event,item);
@@ -6838,6 +6897,7 @@ static gboolean routing_compact_hit(double x, double y, gboolean dbl) {
 
    for (gint i = (gint) routing_compact_controls->len - 1 ; i >= 0 ; i--) {
       routing_compact_control_t *item = g_ptr_array_index(routing_compact_controls, i);
+      if(!routing_compact_on_page(item))continue;
       double cy = item->y + ROUTING_CONTROL_HEIGHT / 2.;
       double cx = item->x + ROUTING_CONTROL_WIDTH / 2.;
 
@@ -8735,6 +8795,7 @@ static void routing_marquee_update(void) {
    if(routing_controls_visible && routing_compact_controls) {
       for(guint i=0;i<routing_compact_controls->len;i++) {
          const routing_compact_control_t *c=g_ptr_array_index(routing_compact_controls,i);
+         if(!routing_compact_on_page(c))continue;
          if(routing_marquee_contains(c->x,c->y,
                                       ROUTING_CONTROL_WIDTH,ROUTING_CONTROL_HEIGHT))
             routing_graph_select(c->uuid,TRUE);
@@ -8892,6 +8953,7 @@ static void routing_marquee_draw(cairo_t *cr) {
    if (routing_controls_visible && routing_compact_controls) {
       for (guint i=0;i<routing_compact_controls->len;i++) {
          const routing_compact_control_t *c=g_ptr_array_index(routing_compact_controls,i);
+         if(!routing_compact_on_page(c))continue;
          if (routing_graph_is_selected(c->uuid))
             cairo_rectangle(cr,c->x-3.,c->y-3.,ROUTING_CONTROL_WIDTH+6.,ROUTING_CONTROL_HEIGHT+6.);
       }
@@ -9733,6 +9795,7 @@ static GPtrArray *group_collect(void) {
    if (routing_controls_visible && routing_compact_controls) {
       for (guint i=0;i<routing_compact_controls->len;i++) {
          const routing_compact_control_t *b=g_ptr_array_index(routing_compact_controls,i);
+         if(!routing_compact_on_page(b))continue;
          group_add(list,b->uuid,GROUP_CONTROL,b->x,b->y,ROUTING_CONTROL_WIDTH,ROUTING_CONTROL_HEIGHT);
       }
    }
