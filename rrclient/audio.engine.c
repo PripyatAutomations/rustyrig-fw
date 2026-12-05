@@ -786,7 +786,10 @@ bool rr_audio_engine_route(rr_audio_engine_t *e, const char *id, char route) {
    g_mutex_lock(&e->lock);
    stream_t *s = find_stream(e, id);
 
-   if (s) {
+   /* Routing a stream to the same destination is a no-op. Previously
+    * it flushed live PCM/FIR state and sounded like a reconnect whenever
+    * an unrelated graph edit redundantly reapplied the saved route. */
+   if (s && s->route != route) {
       s->route = route;
       s->count = s->head = 0;
       s->primed = s->ever_primed = s->starved = false;
