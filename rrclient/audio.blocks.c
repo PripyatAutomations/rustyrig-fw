@@ -621,7 +621,7 @@ bool rr_audio_utility_listener_checked(unsigned slot,unsigned index) {
    if(!slot || slot>RR_AUDIO_UTILITY_MAX ||
       index>=RR_AUDIO_MIX_INPUT_MAX)return false;
    utility_t *u=&utilities[slot-1];
-   return u->info.active && u->info.kind=='E' &&
+   return u->info.active && (u->info.kind=='E'||u->info.kind=='P') &&
       u->mix_masks[index] && u->mix_checked[index];
 }
 bool rr_audio_utility_mix_input(unsigned slot,unsigned index,
