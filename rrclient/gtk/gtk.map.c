@@ -25,6 +25,11 @@
 #include <time.h>
 
 typedef struct {
+   char uuid[40],grid[9],name[128];
+   double lat,lon;
+   GdkRGBA color;
+} MapUserMarker;
+typedef struct {
    GtkWidget *page,*canvas,*decodes_view;
    gboolean initialized;
    rr_map_store_t store;
@@ -35,6 +40,7 @@ typedef struct {
    sqlite3 *data[2];
    gboolean enabled[2],grid,cq_only,hide_unlocated,aprs_positions,aprs_trails;
    gboolean sdr_receivers;
+   GPtrArray *user_markers; /* Persisted in client.db, never session spot DB. */
    rr_receiver_directory_snapshot_row_t *receivers;
    size_t receiver_count;
    rr_event_token_t receiver_token,receiver_sources_token;
@@ -55,6 +61,92 @@ typedef struct {
    } palette;
 } MapView;
 static MapView map_view;
+#define MAP_USER_MARKERS_KEY "map.user-markers.v1"
+#define MAP_USER_MARKER_LIMIT 512
+static void map_user_markers_save(void) {
+   MapView *v=&map_view;
+   if(!v->user_markers)return;
+   GKeyFile *key=g_key_file_new();
+   for(guint i=0;i<v->user_markers->len;i++) {
+      const MapUserMarker *m=g_ptr_array_index(v->user_markers,i);
+      g_key_file_set_string(key,m->uuid,"grid",m->grid);
+      g_key_file_set_string(key,m->uuid,"name",m->name);
+      g_key_file_set_double(key,m->uuid,"lat",m->lat);
+      g_key_file_set_double(key,m->uuid,"lon",m->lon);
+      char *color=gdk_rgba_to_string(&m->color);
+      g_key_file_set_string(key,m->uuid,"color",color);
+      g_free(color);
+   }
+   char *data=g_key_file_to_data(key,NULL,NULL);
+   if(data)rrclient_database_setting_set(MAP_USER_MARKERS_KEY,data);
+   g_free(data);g_key_file_unref(key);
+}
+static void map_user_markers_load(void) {
+   MapView *v=&map_view;
+   if(v->user_markers)return;
+   v->user_markers=g_ptr_array_new_with_free_func(g_free);
+   char *data=rrclient_database_setting_get(MAP_USER_MARKERS_KEY);
+   GKeyFile *key=g_key_file_new();
+   if(data && g_key_file_load_from_data(key,data,-1,G_KEY_FILE_NONE,NULL)) {
+      gsize count=0;
+      gchar **groups=g_key_file_get_groups(key,&count);
+      for(gsize i=0;i<count && v->user_markers->len<MAP_USER_MARKER_LIMIT;i++) {
+         MapUserMarker *m=g_new0(MapUserMarker,1);
+         char *grid=g_key_file_get_string(key,groups[i],"grid",NULL);
+         char *name=g_key_file_get_string(key,groups[i],"name",NULL);
+         char *color=g_key_file_get_string(key,groups[i],"color",NULL);
+         rr_map_bounds_t bounds;
+         if(grid && strlen(grid)<sizeof(m->grid) &&
+            rr_map_grid_bounds(grid,&bounds) &&
+            g_uuid_string_is_valid(groups[i])) {
+            g_strlcpy(m->uuid,groups[i],sizeof(m->uuid));
+            g_strlcpy(m->grid,grid,sizeof(m->grid));
+            g_strlcpy(m->name,name&&*name?name:grid,sizeof(m->name));
+            m->lat=bounds.lat;m->lon=bounds.lon;
+            if(!color || !gdk_rgba_parse(&m->color,color))
+               gdk_rgba_parse(&m->color,"#ffcc44");
+            g_ptr_array_add(v->user_markers,m);
+         } else g_free(m);
+         g_free(grid);g_free(name);g_free(color);
+      }
+      g_strfreev(groups);
+   }
+   g_key_file_unref(key);g_free(data);
+}
+static MapUserMarker *map_user_marker_find(const char *uuid) {
+   if(!uuid || !map_view.user_markers)return NULL;
+   for(guint i=0;i<map_view.user_markers->len;i++) {
+      MapUserMarker *m=g_ptr_array_index(map_view.user_markers,i);
+      if(!strcmp(m->uuid,uuid))return m;
+   }
+   return NULL;
+}
+static gboolean map_user_marker_add(const char *grid,rr_map_bounds_t *out) {
+   rr_map_bounds_t bounds;
+   if(!rr_map_grid_bounds(grid,&bounds))return FALSE;
+   if(!map_view.user_markers)map_user_markers_load();
+   if(map_view.user_markers->len>=MAP_USER_MARKER_LIMIT)return FALSE;
+   MapUserMarker *m=g_new0(MapUserMarker,1);
+   char *uuid=g_uuid_string_random();
+   g_strlcpy(m->uuid,uuid,sizeof(m->uuid));
+   g_free(uuid);
+   g_strlcpy(m->grid,grid,sizeof(m->grid));
+   for(char *p=m->grid;*p;p++)*p=g_ascii_toupper(*p);
+   g_strlcpy(m->name,m->grid,sizeof(m->name));
+   m->lat=bounds.lat;m->lon=bounds.lon;
+   gdk_rgba_parse(&m->color,"#ffcc44");
+   g_ptr_array_add(map_view.user_markers,m);
+   map_user_markers_save();
+   if(out)*out=bounds;
+   map_view.center_lat=bounds.lat;
+   map_view.center_lon=bounds.lon;
+   map_view.center_pending=TRUE;
+   map_view.manual_pan=FALSE;
+   map_view.zoom=MAX(map_view.zoom,3.);
+   if(map_view.canvas)gtk_widget_queue_draw(map_view.canvas);
+   return TRUE;
+}
+
 
 /* Keep map colors coherent with GTK (including user-customized themes).
  * GtkSettings alone is insufficient: XFCE themes may be dark even when
