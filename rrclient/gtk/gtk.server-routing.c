@@ -1196,8 +1196,7 @@ static guint audio_capture_base(void) {
 static gboolean audio_sdr_node(guint node,guint *modem_index,guint *part) {
    const guint rigs=audio_rigs?audio_rigs->len:0;
    const guint modems=audio_modems?audio_modems->len:0;
-   const guint sinks=audio_document?audio_document->sink_count:0;
-   const guint base=rigs*SB_COUNT+modems+sinks;
+   const guint base=rigs*SB_COUNT+modems;
    if(node<base || node>=audio_capture_base() || !audio_modems) {
       return FALSE;
    }
