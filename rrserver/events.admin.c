@@ -1694,7 +1694,13 @@ static void admin_sdr_request_slice(rrconn_t *client,dict *request) {
    if(valid && allocated) {
       char room[32]={0};
       if(rrserver_media_sdr_room(slice,room,sizeof(room)) &&
-         db_room_ensure(masterdb,room,false,0,"server")) {
+         db_room_ensure(masterdb,room,false,0,"server") &&
+         ws_client_join_room(client,room)) {
+         /* Reserve the creator's room membership before responding. On a
+          * linked cluster, the routed JOIN can otherwise overtake catalog
+          * propagation; its later JOIN remains idempotent and emits the
+          * normal JOIN/media subscription confirmation. */
+
          /* Publish the just-created signed room before returning its JOIN
           * address; the relay already knows how to proxy RX media. */
          if(!reuse)rr_relay_refresh_catalog();
