@@ -1538,10 +1538,14 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
     * independent of generated playback and the server audio engine. */
    const bool graph_capture=generated &&
       graph_capture_connected(rr_server_rig_id(radio));
+   /* Explicit configured fwdsp capture pipelines remain available even
+    * when an independent native microphone is wired into the same rig. */
+   const bool custom_capture=graph_capture && mode &&
+      !g_ascii_strcasecmp(mode,"configured");
    const bool shared=rx && !synthetic_rx && generated &&
       !graph_capture && shared_rx_enabled(radio);
    const bool native_rx=rx && generated && !synthetic_rx && !shared &&
-      !graph_capture &&
+      !graph_capture && !custom_capture &&
       rrserver_audio_routing_current_rig(
          rr_server_rig_id(radio)).capture_to_rx;
    const bool native_tx=tx && generated && !graph_playback;
@@ -1587,8 +1591,9 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
       Log(LOG_INFO,"audio.device",
           "Rig %s: synthetic endpoint %s uses its own 16 kHz pipeline (no sound server required)",
           alias,rx);
-   bool source_ok=!rx || shared || graph_capture ||
-      (generated && !synthetic_rx && !native_rx) || (synthetic_rx?
+   bool source_ok=!rx || shared || (graph_capture && !custom_capture) ||
+      (generated && !synthetic_rx && !native_rx && !custom_capture) ||
+      (synthetic_rx?
       fwdsp_audio_capture_start(rx,NULL,rrserver_rig_rx_pcm,radio):
       native_rx?native_rx_ok:
       fwdsp_audio_capture_start(rx,NULL,rrserver_rig_rx_pcm,radio));
