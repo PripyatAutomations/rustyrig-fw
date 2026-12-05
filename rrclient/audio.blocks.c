@@ -33,6 +33,7 @@ typedef struct {
    bool mix_ready;
    float other[320];
    bool other_valid;
+   bool control_missing_reported;
    gint64 other_updated_us;
    gint64 speech_updated_us;
 } utility_t;
@@ -519,11 +520,26 @@ static void util_apply(const rr_audio_utility_request_t *r) {
          if(sscanf(r->source,"proc.utility.%u%c",&parent,&extra)!=1 ||
             !parent || parent>RR_AUDIO_UTILITY_MAX ||
             !utilities[parent-1].info.active ||
-            utilities[parent-1].info.kind!='V' ||
-            util_reaches(slot,parent,0)) { return; }
+            utilities[parent-1].info.kind!='V') {
+            Log(LOG_WARN,"audio.graph.edit",
+               "Cannot bind %s CONTROL to %s: source is not a Speech Detector COS",
+               id,r->source);
+            return;
+         }
+         if(util_reaches(slot,parent,0)) {
+            Log(LOG_WARN,"audio.graph.edit",
+               "Cannot bind %s CONTROL to %s COS: feedback loop. "
+               "Feed Speech Detector and Squelch from the same pre-squelch RX source.",
+               id,r->source);
+            return;
+         }
       }
       g_strlcpy(u->info.control,r->source,64);
+      u->control_missing_reported=false;
       util_save(slot,"control",u->info.control);
+      if(!utility_restoring && u->info.control[0])
+         Log(LOG_INFO,"audio.graph.edit","Bound %s CONTROL <- %s COS/numeric",
+             id,u->info.control);
    } else if(r->action=='O' || r->action=='Q') {
       if(!r->route || !strchr("LRSM",r->route)) { return; }
       /* Generic source registration uses this same PCM hub. */
@@ -677,8 +693,21 @@ bool rr_audio_utility_score(const char *id,double *out) {
 }
 static float util_control(utility_t *u) {
    double value=0.;
-   if(u->info.control[0] && audio_numeric_source_value(u->info.control,&value)) {
-      return constrain((float)value,0.f,1.f);
+   if(u->info.control[0]) {
+      if(audio_numeric_source_value(u->info.control,&value) && isfinite(value)) {
+         u->control_missing_reported=false;
+         return constrain((float)value,0.f,1.f);
+      }
+      /* A wired squelch must never silently fall back to audio-level
+       * detection when its COS source stops publishing valid data. */
+      if(u->info.kind=='S') {
+         if(!u->control_missing_reported && !utility_restoring)
+            Log(LOG_WARN,"audio.squelch",
+               "Squelch CONTROL source %s has no valid COS value; holding closed",
+               u->info.control);
+         u->control_missing_reported=true;
+         return 0.f;
+      }
    }
    return u->info.kind=='S'?-1.f:
       u->info.kind=='V'?u->info.threshold:u->info.value;
