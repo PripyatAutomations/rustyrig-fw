@@ -1314,7 +1314,7 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
       .device=playback_device,
       .backend=alsa_backend?RR_PIPELINE_BACKEND_ALSA:RR_PIPELINE_BACKEND_PULSE
    };
-   char *capture_pipeline=rx && generated?
+   char *capture_pipeline=rx && generated && !synthetic_rx?
       rr_pipeline_recipe_compile(&capture):NULL;
    char *playback_pipeline=tx && generated?
       rr_pipeline_recipe_compile(&playback):NULL;
