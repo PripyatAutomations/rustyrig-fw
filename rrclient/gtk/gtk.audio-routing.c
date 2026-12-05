@@ -4102,8 +4102,7 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
    for (guint i = 0 ; i < g->node_count ; i++) {
       const rr_ag_view_node_t *node = &g->nodes[i];
 
-      if ((!routing_modems_visible && g_str_has_prefix(node->id,"modem")) ||
-          (!routing_effects_visible && g_str_has_prefix(node->id,"proc.lv2.")) ||
+      if (!routing_pcm_node_visible(node) ||
           !routing_gain_input(node) || !routing_gain_supported(node)) {
          continue;
       }
@@ -4153,7 +4152,8 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
    for (guint i = 0 ; i < g->node_count ; i++) {
       const rr_ag_view_node_t *node = &g->nodes[i];
 
-      if (node->type != RR_AG_MIXER && node->type != RR_AG_SINK) {
+      if (!routing_pcm_node_visible(node) ||
+          (node->type != RR_AG_MIXER && node->type != RR_AG_SINK)) {
          continue;
       }
       double node_x = routing_node_x(node);
