@@ -64,6 +64,7 @@ void gtk_resources_foreach_sdr_device(GtkCatalogSdrVisit visit,void *user) {
 void gtk_resources_ensure_sdr_inventory(void) {}
 void gtk_local_sdr_dialog_show(void) {}
 bool rrclient_sdr_local_running(void) { return false; }
+const char *rrclient_sdr_local_serial(void) { return "0000TEST"; }
 bool rrclient_receiver_is_connected(const char *url) { (void)url; return false; }
 bool rrclient_receiver_is_connected_any(const char *url) { (void)url; return false; }
 bool rrclient_receiver_disconnect(const char *url) { (void)url; return false; }
