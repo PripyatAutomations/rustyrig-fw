@@ -38,6 +38,7 @@ typedef struct {
 static spectrum_perf_t spectrum_af_perf,spectrum_rf_perf;
 static gboolean spectrum_profile_enabled(void) {
    return rr_gtk_profile_enabled() &&
+      cfg_get_bool("profiling.gtk.metrics",true) &&
       cfg_get_bool("profiling.gtk.spectrum",true);
 }
 static void spectrum_profile_draw(const char *kind,
