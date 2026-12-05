@@ -45,7 +45,7 @@ librustyaxe-alsa=noload
 
 The runtime modules (`librustyaxe-pulse.so` and `librustyaxe-alsa.so`) are now packaged separately by the `librustyaxe` source as
 `librustyaxe-pulseaudio` and `librustyaxe-alsa`. Each registers an
-`RR_AUDIO_HOST_ABI=1` device-enumeration provider when loaded, and
+`RR_AUDIO_HOST_ABI=4` device-enumeration provider when loaded, and
 unregisters before it is unloaded. The server's **headless-audio**
 profile consumes that provider interface for the admin audio-device
 catalog. The core `librustyaxe1` library never links against libpulse
@@ -59,14 +59,26 @@ enumerator. Refresh is asynchronous; client and server only display
 snapshots or schedule refreshes, without calling device SDKs from a
 UI/control callback.
 
-**Important remaining boundary:** fwdsp's existing GStreamer physical
-capture/playback pipelines still open `pulsesrc`, `alsasrc`,
-`pulsesink`, or `alsasink` directly. They have **not** been replaced
-with the optional `rr_audio_host_open` PCM providers; DSP, mixing and
-transport are unchanged. Runtime GStreamer host plugins remain necessary.
-Audio host hotplug is currently reconciled by server udev signals
-plus periodic nonblocking inventory requests; native provider push
-subscriptions and streaming-device reconnection are still pending.
+**Native physical audio now bypasses fwdsp:** RustyAxe 0.2.5 adds
+`rr_audio_host_endpoint_new/submit/drain/close`, each using a bounded
+PCM queue and a dedicated host-device worker. A native capture source
+is drained on the client/server core context; playback mixer callbacks
+only enqueue interleaved S16LE. The device worker retries unavailable
+or unplugged devices without breaking saved Patchbay cables.
+
+The client supports independently selected primary and secondary
+microphones/speakers (selected but unwired secondaries stay closed).
+The server supports direct physical input and output on rig graphs,
+shared stereo capture cards serving separate rig lanes, and independent
+graph-owned speaker blocks. Virtual rig monitors/sinks also use native
+Pulse streams. Generated physical endpoints no longer need GStreamer
+device plugins; explicit custom GStreamer pipelines, synthetic signals,
+modems and codecs continue using fwdsp.
+
+Remaining validation: on-machine ALSA/PipeWire PCM, capture/playback
+hotplug under load, backend module unloading, and failover diagnostics.
+Provider-push hotplug subscriptions are not yet implemented; the server
+uses udev plus cached inventory scans.
 
 ## Next implementation boundary
 
@@ -82,10 +94,11 @@ and the GTK Audio Device Setup now consume cached RustyAxe enumeration,
 including card profiles. `rr_audio_pulse_restore_profiles` and
 `vrig.audio.c` already use the shared provider interface.
 
-Remaining: connect physical fwdsp capture/playback workers to
-`rr_audio_host_open` or an equivalent provider-owned stream, add
-provider-side hotplug subscriptions, and automatically recover failed
-microphone/speaker streams without modifying the routing graph.
+Completed: ordinary native host-device capture/playback now flows
+through provider-owned bounded workers, with reconnect attempts and
+stable Patchbay node identities. Remaining: native provider-push
+hotplug notifications, detailed health/UI diagnostics, and hardware
+loopback validation; custom GStreamer pipelines still require fwdsp.
 
 **Do not mix PCM routing with backend selection.** The existing audio
 engine and graph own fanout, mixers, resampling and routes. The backend
@@ -101,11 +114,14 @@ Target Debian packages:
 - `librustyaxe-dev`: owns the versioned provider ABI, *not* private
   Pulse/ALSA headers
 
-The two independent packages and their device-discovery entry points
-are implemented in `PripyatAutomations/librustyaxe`. Host PCM stream methods and card profiles exist; replacement of
-GStreamer physical endpoints and native hotplug callbacks remains
-follow-up work. Enumeration under a live PipeWire-Pulse daemon
-and physical ALSA hardware still needs on-machine validation.
+The two independent packages, device discovery and native PCM
+endpoint workers are implemented in `PripyatAutomations/librustyaxe`.
+A client can check multiple devices in Audio Device Setup; each checked
+device remains an independently routable Patchbay block and can be
+opened when a route demands it. Srv Routing offers independent physical
+speaker blocks sourced from the selected server's ALSA/Pulse device
+inventory, plus per-rig microphone/speaker device selectors.
+Live PipeWire-Pulse and physical ALSA testing remains essential.
 
 ## Install one now, add another later
 
