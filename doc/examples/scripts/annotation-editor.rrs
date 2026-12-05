@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Script-built persistent canvas label editor. Uses the same UUIDs and
+// undo/persistence store as GTK's existing annotation tools.
+
+void ann_status(string message) {
+    ui.set("ann_status", message)
+}
+void ann_read() {
+    string id = ui.val("ann_uuid")
+    auto note = routing.annotation.get(id)
+    if (note == null) {
+        ann_status("Unknown saved annotation UUID")
+        return
+    }
+    ui.set("ann_text", note.text)
+    ui.set("ann_font", note.font)
+    ui.set("ann_wrap", note.wrap)
+    ui.set("ann_underline", note.underline)
+    ui.set("ann_x", note.x)
+    ui.set("ann_y", note.y)
+    ann_status("Loaded " + id)
+}
+void ann_create() {
+    auto id = routing.annotation.create(ui.val("ann_text"),
+                                       ui.val("ann_x"), ui.val("ann_y"))
+    if (id == null) {
+        ann_status("Cannot create annotation")
+        return
+    }
+    ui.set("ann_uuid", id)
+    ann_status("Created " + id)
+}
+void ann_save() {
+    string id = ui.val("ann_uuid")
+    bool ok = routing.annotation.update(id, ui.val("ann_text"),
+        ui.val("ann_font"), ui.val("ann_wrap"), ui.val("ann_underline"))
+    if (ok) {
+        ok = routing.annotation.move(id, ui.val("ann_x"), ui.val("ann_y"))
+    }
+    ann_status(ok ? "Saved " + id : "Save failed (check UUID and values)")
+}
+void ann_remove() {
+    string id = ui.val("ann_uuid")
+    if (routing.annotation.remove(id)) {
+        ui.set("ann_uuid", "")
+        ui.set("ann_text", "")
+        ann_status("Removed saved annotation")
+    } else {
+        ann_status("Delete failed (unknown UUID)")
+    }
+}
+void ann_open(string id) {
+    ui.destroy("ann_panel")
+    ui.panel("ann_panel", "Routing Annotation Editor")
+    ui.root("ann_panel", "patchbay")
+    ui.size("ann_panel", 460, 435)
+    ui.add("ann_panel", "column", "ann_form", "")
+    ui.add("ann_form", "entry", "ann_uuid", "UUID of saved annotation")
+    ui.add("ann_form", "multiline", "ann_text", "Label or section text")
+    ui.add("ann_form", "font-picker", "ann_font", "Font")
+    ui.add("ann_form", "row", "ann_style", "")
+    ui.add("ann_style", "spin", "ann_wrap", "Wrap width", "0:1200:5:220")
+    ui.add("ann_style", "check", "ann_underline", "Underline")
+    ui.add("ann_form", "row", "ann_position", "")
+    ui.add("ann_position", "spin", "ann_x", "X", "0:100000:5:100")
+    ui.add("ann_position", "spin", "ann_y", "Y", "0:100000:5:100")
+    ui.add("ann_form", "row", "ann_actions", "")
+    ui.add("ann_actions", "button", "ann_load", "Load")
+    ui.add("ann_actions", "button", "ann_new", "Create")
+    ui.add("ann_actions", "button", "ann_save", "Save")
+    ui.add("ann_actions", "button", "ann_delete", "Delete")
+    ui.add("ann_form", "labeler", "ann_status", "")
+    ui.show("ann_panel")
+    if (id != "") {
+        ui.set("ann_uuid", id)
+        ann_read()
+    }
+}
+script("/annotations", "Open saved canvas annotation editor", {
+    ann_open("")
+})
+event ui.click {
+    if (event.id == "ann_load") { ann_read() }
+    if (event.id == "ann_new") { ann_create() }
+    if (event.id == "ann_save") { ann_save() }
+    if (event.id == "ann_delete") { ann_remove() }
+}
+event client.annotation.edit {
+    if (event.uuid != null) { ann_open(event.uuid) }
+}
+event script.fini {
+    ui.destroy("ann_panel")
+}
