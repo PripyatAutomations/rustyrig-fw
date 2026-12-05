@@ -392,9 +392,11 @@ static bool start_worker(sdr_worker_t *w) {
                   center,ppm,gain,NULL};
    /* The physical worker announces server priority before opening USB.
     * An already-running client worker yields its serial-specific lock. */
-   gchar **env=g_get_environ();
-   gchar **server_env=g_environ_setenv(env,"RRSDR_OWNER_ROLE","server",TRUE);
-   g_strfreev(env);
+   /* g_environ_setenv() takes ownership of env, including when it
+    * reallocates the vector. Only the returned vector may be freed.
+    * Freeing env here aborts on RTL-SDR hotplug/restart (invalid pointer). */
+   gchar **server_env=g_environ_setenv(g_get_environ(),
+                                      "RRSDR_OWNER_ROLE","server",TRUE);
    GError *error=NULL;
    bool ok=g_spawn_async(NULL,argv,server_env,
       G_SPAWN_SEARCH_PATH|G_SPAWN_DO_NOT_REAP_CHILD,
