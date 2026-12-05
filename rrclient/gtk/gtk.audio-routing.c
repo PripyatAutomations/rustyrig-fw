@@ -4374,7 +4374,11 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
    routing_compact_draw(cr);
    routing_effect_draw(cr);
    routing_serial_draw(cr);
-   if(routing_logic_visible)rr_logic_canvas_draw(cr);
+   if(routing_logic_visible) {
+      rr_logic_canvas_draw(cr);
+      if(routing_wire_highlights && g_hash_table_size(routing_wire_highlights))
+         rr_logic_canvas_highlight_wires(cr,routing_wire_highlights);
+   }
    routing_flows_draw_labels(cr);
    soundboard_trigger_draw(cr);
    onair_draw(cr);
@@ -7035,6 +7039,9 @@ static guint routing_wire_action_link_count(GHashTable *ids) {
       if(g_hash_table_contains(ids,from)||g_hash_table_contains(ids,to))
          count++;
    }
+   for(unsigned i=0;i<rr_logic_wire_count;i++)
+      if(g_hash_table_contains(ids,rr_logic_wires[i].from) ||
+         g_hash_table_contains(ids,rr_logic_wires[i].to))count++;
    return count;
 }
 static void routing_wire_highlight_action(GtkCheckMenuItem *item,gpointer unused) {
@@ -7073,6 +7080,12 @@ static void routing_wire_disconnect_all_action(GtkMenuItem *item,gpointer unused
    gint answer=gtk_dialog_run(GTK_DIALOG(dialog));
    gtk_widget_destroy(dialog);
    if(answer!=GTK_RESPONSE_ACCEPT) {g_hash_table_destroy(set);return;}
+   /* Remove logic wires in reverse index order; they use their own
+    * evaluator-owned connection table, not the audio graph snapshot. */
+   for(gint i=(gint)rr_logic_wire_count-1;i>=0;i--)
+      if(g_hash_table_contains(set,rr_logic_wires[i].from) ||
+         g_hash_table_contains(set,rr_logic_wires[i].to))
+         rr_logic_disconnect_index((unsigned)i);
    /* Requests are asynchronous, so use one immutable snapshot and issue
     * each distinct physical channel exactly once. */
    for(guint i=0;i<graph_snapshot->link_count;i++) {
@@ -7096,6 +7109,18 @@ static void routing_wire_disconnect_all_action(GtkMenuItem *item,gpointer unused
    }
    g_hash_table_destroy(set);
    graph_canvas_update_size();
+}
+static void routing_duplicate_action(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   GPtrArray *ids=g_object_get_data(G_OBJECT(item),"routing-duplicate-ids");
+   if(!ids)return;
+   guint duplicated=0;
+   for(guint i=0;i<ids->len;i++) {
+      const char *id=g_ptr_array_index(ids,i);
+      if(rr_logic_canvas_can_duplicate(id) && rr_logic_canvas_duplicate(id))
+         duplicated++;
+   }
+   if(duplicated)graph_canvas_update_size();
 }
 static void routing_wires_menu(GtkWidget *menu,const char *target) {
    GPtrArray *ids=routing_wire_action_targets(target);
@@ -7132,12 +7157,20 @@ static void routing_wires_menu(GtkWidget *menu,const char *target) {
    gtk_menu_item_set_submenu(GTK_MENU_ITEM(parent),sub);
    gtk_widget_set_sensitive(parent,ids->len>0);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),parent);
-   GtkWidget *duplicate=gtk_menu_item_new_with_label("Duplicate Block");
-   /* Live devices, DSP streams, and graph control nodes need a real
-    * component factory to duplicate safely. Do not copy their view structs. */
-   gtk_widget_set_sensitive(duplicate,FALSE);
-   gtk_widget_set_tooltip_text(duplicate,
-      "Unavailable: only blocks with a safe component factory can be duplicated.");
+   GtkWidget *duplicate=gtk_menu_item_new_with_label(
+      ids->len==1?"Duplicate Block":"Duplicate Selected Blocks");
+   /* Only static logic gates, constants, signs and notes have audited
+    * factory-based cloning. Never duplicate live DSP, timers, or hardware. */
+   gboolean can_clone=ids->len>0;
+   for(guint i=0;can_clone && i<ids->len;i++)
+      if(!rr_logic_canvas_can_duplicate(g_ptr_array_index(ids,i)))
+         can_clone=FALSE;
+   gtk_widget_set_sensitive(duplicate,can_clone);
+   if(!can_clone)gtk_widget_set_tooltip_text(duplicate,
+      "Only static logic gates, constants, signs and notes support duplication.");
+   g_object_set_data_full(G_OBJECT(duplicate),"routing-duplicate-ids",
+      g_ptr_array_ref(ids),(GDestroyNotify)g_ptr_array_unref);
+   g_signal_connect(duplicate,"activate",G_CALLBACK(routing_duplicate_action),NULL);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),duplicate);
    g_hash_table_destroy(selected);
    g_ptr_array_unref(ids);
