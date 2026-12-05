@@ -78,7 +78,7 @@ int64_t rr_local_modem_corrected_time_us(void) {
    return rr_client_corrected_utc_us(g_get_real_time(),rr_local_modem_time_offset_ms());
 }
 static void apply_ft8_offset(decoder_t *d) {
-   if (!d->active || (strcmp(d->engine,"ft8") && strcmp(d->engine,"ft4")) || d->worker.serial_fd<0) return;
+   if (!d->active || (strcmp(d->engine,"ft8") && strcmp(d->engine,"ft4") && strcmp(d->engine,"wspr")) || d->worker.serial_fd<0) return;
    char command[48];
    int len=g_snprintf(command,sizeof(command),"OFFSET_MS %d\n",rr_local_modem_time_offset_ms());
    if(len>0 && (size_t)len<sizeof(command))
