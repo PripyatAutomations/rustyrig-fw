@@ -2165,7 +2165,8 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer user) {
          if(audio_selected_nodes[i] && !graph.nodes[i].hidden) {
             chosen=i;count++;
          }
-      if(count==1 && graph.ids[chosen])
+      if(rrui_patch_auto_highlight(server_auto_highlight_enabled,count) &&
+         graph.ids[chosen])
          g_hash_table_add(roots,g_strdup(graph.ids[chosen]));
    }
    if(g_hash_table_size(roots)) {
