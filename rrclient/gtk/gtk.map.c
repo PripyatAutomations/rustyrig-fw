@@ -2310,7 +2310,14 @@ void rr_gtk_map_show(void) {
    gtk_box_pack_start(GTK_BOX(options),install_options,FALSE,FALSE,1);
 
    GtkWidget *filters_button=gtk_menu_button_new();
-   gtk_button_set_label(GTK_BUTTON(filters_button),"Layers & Filters");
+   GtkWidget *filters_label=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,5);
+   GtkWidget *filters_gear=gtk_image_new_from_icon_name(
+      "emblem-system-symbolic",GTK_ICON_SIZE_BUTTON);
+   GtkWidget *filters_text=gtk_label_new("Layers & Filters");
+   gtk_box_pack_start(GTK_BOX(filters_label),filters_gear,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(filters_label),filters_text,FALSE,FALSE,0);
+   gtk_container_add(GTK_CONTAINER(filters_button),filters_label);
+   gtk_widget_show_all(filters_label);
    gtk_widget_set_tooltip_text(filters_button,
       "Show and hide map layers, receiver overlays and decode filters");
    GtkWidget *filters_popover=gtk_popover_new(filters_button);
