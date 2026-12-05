@@ -83,6 +83,35 @@ ordinary logger messages or core-watchdog reports to stdout; use log files
 or the in-application log instead. GUI mode may mirror logs to the launching
 terminal. Explicit startup errors may still appear on stderr.
 
+## Fullscreen startup and persistence
+
+`ui.full-screen` sets the default GTK startup window state:
+
+```ini
+[general]
+ui.full-screen=true
+```
+
+Use `false` to start in normal windowed mode. The client requests the
+configured state before the window is displayed and reasserts fullscreen
+after restoring the window geometry.
+
+**A fullscreen change made inside the client takes precedence over the
+configuration file.** The fullscreen toggle immediately writes the new
+`ui.full-screen` value to the `config_overrides` table in `client.db`.
+The effective configuration is assembled from packaged defaults, the
+system configuration, the user's configuration, and finally these saved
+database overrides. Therefore a subsequent restart or normal config
+reload respects the saved user choice even if `rrclient.cfg` still says
+the opposite. The setting persists independently of `ui.save-on-exit`.
+
+To diagnose a conflicting `rrclient.cfg`, start once with
+`rrclient --ignore-db-config` to bypass saved overrides; this does not
+delete them. Changing the effective `ui.full-screen` setting during a
+normal config reload also updates the visible GTK window. The window
+manager may reject fullscreen requests, so examine GTK's startup window
+state log if the configured preference and actual state disagree.
+
 ## Log levels and subsystem filters
 
 The `log.level` filter accepts a default level and subsystem patterns,
