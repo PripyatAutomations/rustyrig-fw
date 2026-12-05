@@ -4262,8 +4262,8 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          if(routing_block_on_page((const char *)key))
             g_hash_table_add(effective,g_strdup((const char *)key));
    }
-   if(routing_auto_highlight_enabled && graph_selection &&
-      g_hash_table_size(graph_selection)==1) {
+   if(rrui_patch_auto_highlight(routing_auto_highlight_enabled,
+      graph_selection?g_hash_table_size(graph_selection):0)) {
       GHashTableIter iter;gpointer key;
       g_hash_table_iter_init(&iter,graph_selection);
       if(g_hash_table_iter_next(&iter,&key,NULL) &&
