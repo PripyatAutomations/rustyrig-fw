@@ -866,19 +866,37 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       cairo_set_source_rgb(cr, n->stale ? .66 : 1, n->stale ? .68 : 1, n->stale ? .70 : 1);
       cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
       cairo_set_font_size(cr, 12);
-      if (n->shape != RR_GTK_GRAPH_SHAPE_RECT) {
-         const char *title=n->title ? n->title : "Gate";
+      const char *title=n->title?n->title:"Node";
+      const char *newline=strchr(title,'\n');
+      if(n->shape!=RR_GTK_GRAPH_SHAPE_RECT && newline) {
+         /* Cairo cannot draw embedded newlines. Put a status on the first
+          * line and its percentage below, centered inside the utility. */
+         char *first=g_strndup(title,(gsize)(newline-title));
+         const char *second=newline+1;
          cairo_text_extents_t ext;
-         cairo_text_extents(cr,title,&ext);
-         cairo_move_to(cr,n->x+RR_GTK_GRAPH_NODE_W*.54-ext.width/2.,
-                       n->y+RR_GTK_GRAPH_NODE_H*.50);
+         cairo_text_extents(cr,first,&ext);
+         double center=n->x+RR_GTK_GRAPH_NODE_W*.54;
+         graph_node_caption(cr,first,center-ext.width/2.,
+            n->y+RR_GTK_GRAPH_NODE_H*.43,n->x);
+         cairo_set_font_size(cr,11.);
+         cairo_text_extents(cr,second,&ext);
+         graph_node_caption(cr,second,center-ext.width/2.,
+            n->y+RR_GTK_GRAPH_NODE_H*.61,n->x);
+         cairo_set_font_size(cr,12.);
+         g_free(first);
       } else {
-         cairo_move_to(cr, n->x + 10, n->y + 23);
+         if(n->shape!=RR_GTK_GRAPH_SHAPE_RECT) {
+            cairo_text_extents_t ext;
+            cairo_text_extents(cr,title,&ext);
+            cairo_move_to(cr,n->x+RR_GTK_GRAPH_NODE_W*.54-ext.width/2.,
+                          n->y+RR_GTK_GRAPH_NODE_H*.50);
+         } else {
+            cairo_move_to(cr,n->x+10,n->y+23);
+         }
+         double caption_x,caption_y;
+         cairo_get_current_point(cr,&caption_x,&caption_y);
+         graph_node_caption(cr,title,caption_x,caption_y,n->x);
       }
-      double caption_x,caption_y;
-      cairo_get_current_point(cr,&caption_x,&caption_y);
-      graph_node_caption(cr,n->title?n->title:"Node",
-                         caption_x,caption_y,n->x);
       cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
       cairo_set_font_size(cr, 10);
       if (n->shape == RR_GTK_GRAPH_SHAPE_RECT) {
