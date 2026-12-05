@@ -171,7 +171,7 @@ static ClusterSdrSession *cluster_session_find(const char *profile,
 static gboolean cluster_session_joined(const char *profile,
    const char *serial) {
    ClusterSdrSession *s=cluster_session_find(profile,serial);
-   return s && s->room && rrclient_room_is_joined(s->room) &&
+   return s && s->room && rrclient_room_is_joined_on_server(profile,s->room) &&
       rrclient_connection_state(profile)>0;
 }
 
@@ -1572,7 +1572,7 @@ static void directory_add_cluster_room(const char *profile,const char *room,
       g_free(key);return;
    }
    g_hash_table_add(build->seen,key);
-   const gboolean joined=rrclient_room_is_joined(room);
+   const gboolean joined=rrclient_room_is_joined_on_server(profile,room);
    char *label=g_strdup_printf("%s · %s",
       site_name && *site_name?site_name:profile,room);
    GtkTreeIter item;
@@ -2981,7 +2981,7 @@ static void connect_clicked(GtkButton *button, gpointer save) {
          gtk_tree_model_get(model,&iter,COL_PROFILE,&profile,
             COL_URL,&room,-1);
          if(profile && *profile && room && g_str_has_prefix(room,"#sdr-")) {
-            gboolean joined=rrclient_room_is_joined(room);
+            gboolean joined=rrclient_room_is_joined_on_server(profile,room);
             gboolean ok=joined?
                rrclient_room_request_part_on_server(profile,room):
                rrclient_room_request_join_on_server(profile,room);
