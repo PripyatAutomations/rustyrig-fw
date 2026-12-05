@@ -299,6 +299,8 @@ VTE_CFLAGS := $(shell pkg-config --cflags vte-2.91) -DRR_HAVE_VTE=1
 VTE_LIBS := $(shell pkg-config --libs vte-2.91)
 endif
 GTK_CFLAGS := ${GTK_MODULE_CFLAGS} ${VTE_CFLAGS} $(shell pkg-config --cflags libpulse)
+# Embed the canonical .version at compile time, not a separately maintained UI string.
+GTK_CFLAGS += -DRR_CLIENT_VERSION=\\\"$(VERSION)\\\"
 GTK_LDFLAGS := $(shell pkg-config --libs gtk+-3.0 libpulse sqlite3) ${VTE_LIBS} $(RRCLIENT_UI_LIBS) -lm
 ifeq (${USE_GSTREAMER},true)
 GTK_CFLAGS += $(shell pkg-config --cflags gstreamer-1.0 gstreamer-pbutils-1.0) -DRR_HAVE_GSTREAMER=1
