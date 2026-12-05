@@ -9535,7 +9535,7 @@ static gboolean graph_gain_at(double x, double y, gint *source, gint *channel, g
          continue;
       }
 
-      if (!routing_gain_supported(n) || graph_missing_since[i] || x < left - 8 || x > left + GRAPH_GAIN_W + 8) {
+      if (!routing_gain_supported(n) || graph_missing_since[i] || x < left - 4 || x > left + GRAPH_GAIN_W + 4) {
          continue;
       }
 
