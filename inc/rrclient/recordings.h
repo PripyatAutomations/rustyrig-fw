@@ -31,6 +31,10 @@ void rr_recordings_waveform_request(const char *path);
 typedef void (*rr_recording_playback_fn)(const int16_t *stereo, size_t frames);
 char *rr_recordings_directory(void);
 gboolean rr_recordings_start(rr_recording_format format, const rr_recording_tags *tags);
+/* Source is auto (primary HQ), rx.mix or a stable playback endpoint ID.
+ * Channel mode S/L/R/M selects stereo, left, right or downmix. */
+gboolean rr_recordings_start_source(rr_recording_format format,const rr_recording_tags *tags,const char *source,unsigned rate,char channel);
+void rr_recordings_push_source(const char *source,unsigned rate,const int16_t *stereo,size_t frames);
 void rr_recordings_push(const int16_t *stereo, size_t frames);
 void rr_recordings_stop(void);
 gboolean rr_recordings_active(void);
@@ -38,6 +42,8 @@ typedef struct {
    gboolean recording, finalizing;
    gint64 elapsed_us;
    guint64 frames, dropped;
+   unsigned rate;
+   char source[64], channel;
 } rr_recording_status;
 void rr_recordings_status(rr_recording_status *status);
 /* Call on finished event, not on the audio callback. */
