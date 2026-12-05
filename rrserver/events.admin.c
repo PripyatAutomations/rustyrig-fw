@@ -3385,6 +3385,46 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
       return;
    }
 
+   if (!strcmp(action, "room-purge-deleted")) {
+      if (!masterdb || sqlite3_exec(masterdb, "SAVEPOINT admin_room_purge;", NULL, NULL, NULL) != SQLITE_OK) {
+         ws_send_error(client, "Cannot begin deleted-room purge");
+         dict_free(request);
+         return;
+      }
+      const char *queries[] = {
+         "DELETE FROM chat_log WHERE msg_dest COLLATE NOCASE IN (SELECT name FROM rooms WHERE deleted=1);",
+         "DELETE FROM room_vfos WHERE room COLLATE NOCASE IN (SELECT name FROM rooms WHERE deleted=1);",
+         "DELETE FROM rooms WHERE deleted=1;"
+      };
+      bool ok=true;
+      int purged=0;
+      for(size_t i=0;i<G_N_ELEMENTS(queries) && ok;i++) {
+         ok=sqlite3_exec(masterdb,queries[i],NULL,NULL,NULL)==SQLITE_OK;
+         if(ok && i==2)purged=sqlite3_changes(masterdb);
+      }
+      if(ok) {
+         char detail[64];
+         g_snprintf(detail,sizeof(detail),"rooms=%d",purged);
+         ok=db_add_audit_event(masterdb,client->chatname,"room.purged-deleted",detail);
+      }
+      if(ok)ok=sqlite3_exec(masterdb,"RELEASE admin_room_purge;",NULL,NULL,NULL)==SQLITE_OK;
+      if(!ok) {
+         Log(LOG_WARN,"admin","Deleted-room purge failed: %s",sqlite3_errmsg(masterdb));
+         sqlite3_exec(masterdb,"ROLLBACK TO admin_room_purge; RELEASE admin_room_purge;",NULL,NULL,NULL);
+         ws_send_error(client,"Deleted-room purge failed; no changes committed");
+      } else {
+         dict *result=dict_new();
+         if(result) {
+            dict_add_int(result,"count",purged);
+            rrserver_admin_send(client,"rooms","purged",result);
+            dict_free(result);
+         }
+         Log(LOG_AUDIT,"admin","%s permanently purged %d deleted rooms",client->chatname,purged);
+      }
+      dict_free(request);
+      return;
+   }
+
    if (!strcmp(action, "room-remove")) {
       const char *room = dict_get(request, "talk.target", "");
       bool exists, deleted;
