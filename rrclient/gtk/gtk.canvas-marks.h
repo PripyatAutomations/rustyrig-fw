@@ -256,14 +256,34 @@ static gboolean rr_marks_history(RRMarks *m, gboolean redo) {
    return TRUE;
 }
 
+static void rr_mark_label_measure(const RRMark *s,int *width,int *height) {
+   if(width)*width=0;
+   if(height)*height=0;
+   if(!s || s->kind!=RR_MARK_LABEL)return;
+   PangoContext *context=pango_font_map_create_context(
+      pango_cairo_font_map_get_default());
+   if(!context)return;
+   PangoLayout *layout=pango_layout_new(context);
+   PangoFontDescription *font=pango_font_description_from_string(
+      s->font&&*s->font?s->font:"Sans Bold 11");
+   pango_layout_set_font_description(layout,font);
+   pango_layout_set_width(layout,(int)((s->label_width>0.?
+      s->label_width:220.)*PANGO_SCALE));
+   pango_layout_set_wrap(layout,PANGO_WRAP_WORD_CHAR);
+   pango_layout_set_text(layout,s->text?s->text:"",-1);
+   pango_layout_get_pixel_size(layout,width,height);
+   pango_font_description_free(font);
+   g_object_unref(layout);
+   g_object_unref(context);
+}
 static gboolean rr_mark_hit(const RRMark *s, double x, double y, double tolerance) {
    const double *a = (double *)s->xy->data;
 
    if (s->kind == RR_MARK_LABEL) {
-      double width=s->label_width>0.?s->label_width:220.;
-      /* Labels are top-left anchored; tolerate multi-line wraps. */
+      int width=0,height=0;
+      rr_mark_label_measure(s,&width,&height);
       return x>=a[0]-tolerance && x<=a[0]+width+16.+tolerance &&
-         y>=a[1]-tolerance && y<=a[1]+180.+tolerance;
+         y>=a[1]-tolerance && y<=a[1]+MAX(22,height+10)+tolerance;
    }
 
    if (s->kind == RR_MARK_BOX || s->kind == RR_MARK_GROUP) {
@@ -463,16 +483,24 @@ static void rr_marks_bounds(RRMarks *m, double *width, double *height) {
          *width = MAX(*width, a[j] + 40);
          *height = MAX(*height, a[j + 1] + 40);
       }
+      if(s->kind==RR_MARK_LABEL) {
+         int tw=0,th=0;
+         rr_mark_label_measure(s,&tw,&th);
+         *width=MAX(*width,a[0]+tw+30.);
+         *height=MAX(*height,a[1]+th+24.);
+      }
    }
 }
 
-static void rr_marks_draw(RRMarks *m, cairo_t *cr) {
+static void rr_marks_draw_layer(RRMarks *m, cairo_t *cr, int layer) {
    if (!m) {
       return;
    }
 
    for (guint i = 0 ; i < m->items->len ; i++) {
       RRMark *s = g_ptr_array_index(m->items, i);
+      if(layer==1 && s->kind==RR_MARK_LABEL)continue;
+      if(layer==2 && s->kind!=RR_MARK_LABEL)continue;
       const double *p = (double *)s->xy->data;
       cairo_save(cr);
       cairo_set_source_rgba(cr, s->color.red, s->color.green, s->color.blue, s->color.alpha);
@@ -553,6 +581,15 @@ static void rr_marks_draw(RRMarks *m, cairo_t *cr) {
       }
       cairo_restore(cr);
    }
+}
+static void rr_marks_draw(RRMarks *m,cairo_t *cr) {
+   rr_marks_draw_layer(m,cr,0);
+}
+static void rr_marks_draw_background(RRMarks *m,cairo_t *cr) {
+   rr_marks_draw_layer(m,cr,1);
+}
+static void rr_marks_draw_labels(RRMarks *m,cairo_t *cr) {
+   rr_marks_draw_layer(m,cr,2);
 }
 
 #endif
