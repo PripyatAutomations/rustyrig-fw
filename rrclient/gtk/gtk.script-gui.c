@@ -607,7 +607,11 @@ static void script_gui_add(const rr_script_gui_command_t *cmd) {
       gtk_widget_add_events(w,GDK_KEY_PRESS_MASK|GDK_KEY_RELEASE_MASK|
          GDK_FOCUS_CHANGE_MASK|GDK_BUTTON_PRESS_MASK);
    }
-   else if(!strcmp(cmd->kind,"button"))w=gtk_button_new_with_label(cmd->text);
+   else if(!strcmp(cmd->kind,"button") ||
+           !strcmp(cmd->kind,"momentary")) {
+      w=gtk_button_new_with_label(cmd->text);
+      if(!strcmp(cmd->kind,"momentary"))gtk_widget_set_can_focus(w,FALSE);
+   }
    else if(!strcmp(cmd->kind,"entry") || !strcmp(cmd->kind,"password")) {
       w=gtk_entry_new();
       gtk_entry_set_text(GTK_ENTRY(w),cmd->value);
