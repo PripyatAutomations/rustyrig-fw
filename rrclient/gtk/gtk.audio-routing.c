@@ -221,7 +221,7 @@ static gboolean routing_logic_visible = TRUE;
 /* A voltage probe is a real number-only sink. Its script-created face
  * may be placed independently; the socket follows this graph block. */
 static const rr_gtk_graph_port_t routing_voltage_input_ports[] = {
-   {"0-10 V",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,0.,68.,FALSE}
+   {"0-10 V",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,0.,RR_GTK_GRAPH_PIN_MONO_Y,FALSE}
 };
 /* PCM and device nodes share the logic graph's stable page IDs, but
  * their placement is presentation metadata: moving a block never changes
@@ -2288,7 +2288,7 @@ static void routing_serial_draw(cairo_t *cr) {
                   if (strcmp(node->id,id) && !(rx->active_rx && rx->active_tx && !strcmp(node->id,"rig.sink"))) { continue; }
                   double px,py;
                   routing_serial_pin_position(n,6,&px,&py);
-                  double x=routing_node_x(node),y=routing_node_y(node)+68.;
+                  double x=routing_node_x(node),y=routing_node_y(node)+RR_GTK_GRAPH_PIN_MONO_Y;
                   cairo_set_source_rgb(cr,.30,.77,.92);
                   cairo_set_line_width(cr,2.);
                   cairo_move_to(cr,px,py);cairo_curve_to(cr,(x+px)/2,py,(x+px)/2,y,x,y);cairo_stroke(cr);
@@ -2308,7 +2308,7 @@ static void routing_serial_draw(cairo_t *cr) {
                double px,py;routing_serial_pin_position(n,4+direction,&px,&py);
                cairo_set_source_rgb(cr,.30,.77,.92);
                cairo_set_line_width(cr,2.);
-               double x=routing_node_x(node)+RR_GTK_GRAPH_NODE_W,y=routing_node_y(node)+(!strcmp(node->id,"src.client.dsp0")?68.:60.);
+               double x=routing_node_x(node)+RR_GTK_GRAPH_NODE_W,y=routing_node_y(node)+(!strcmp(node->id,"src.client.dsp0")?RR_GTK_GRAPH_PIN_MONO_Y:RR_GTK_GRAPH_PIN_L_Y);
                cairo_move_to(cr,x,y);cairo_curve_to(cr,(x+px)/2,y,(x+px)/2,py,px,py);cairo_stroke(cr);
                break;
             }
@@ -3197,7 +3197,18 @@ static gint gain_drag_source = -1, gain_drag_channel = -1;
 static gboolean gain_drag_port;
 /* Shared source/mixer/sink slider geometry; leave 12px between tracks and pins, so the port remains separately draggable. */
 /* Compact L/R output trims reside inside each source block by its pins. */
-#define GRAPH_GAIN_W 56.0
+#define GRAPH_GAIN_W 60.0
+/* The slider is physically IN its signal-color terminal strip. Its hitbox,
+ * text and visual rail use this same origin, with no overlap at the cable
+ * endpoint on the outside wall. */
+static double graph_gain_x(const rr_ag_view_node_t *n) {
+   double x=routing_node_x(n);
+   return n->type==RR_AG_SINK ? x+26. :
+      x+RR_GTK_GRAPH_NODE_W-GRAPH_GAIN_W-26.;
+}
+static double graph_gain_y(double node_y,unsigned channel) {
+   return node_y+(channel?RR_GTK_GRAPH_PIN_R_Y:RR_GTK_GRAPH_PIN_L_Y)-8.;
+}
 #define GRAPH_GAIN_MIN (-60.0)
 #define GRAPH_GAIN_MAX 12.0
 static void graph_gain_drag(double x);
@@ -3384,17 +3395,17 @@ static const rr_gtk_graph_port_t *routing_utility_ports(char kind,
    unsigned last=2*visible;
    out[last]=(rr_gtk_graph_port_t){
       .name="L",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-      .output=TRUE,.x=145.6,.y=60.
+      .output=TRUE,.x=145.6,.y=RR_GTK_GRAPH_PIN_L_Y
    };
    out[last+1]=(rr_gtk_graph_port_t){
       .name="R",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-      .output=TRUE,.x=145.6,.y=79.
+      .output=TRUE,.x=145.6,.y=RR_GTK_GRAPH_PIN_R_Y
    };
    if(count)*count=last+2;
    return out;
 }
 static double routing_stereo_drop_y(gint channel) {
-   return channel==2?69.5:channel==1?79.:60.;
+   return channel==2?(RR_GTK_GRAPH_PIN_L_Y+RR_GTK_GRAPH_PIN_R_Y)*.5:channel==1?RR_GTK_GRAPH_PIN_R_Y:RR_GTK_GRAPH_PIN_L_Y;
 }
 static gboolean routing_drag_target(double x, double y, gint *source_index, double *snap_x, double *snap_y) {
    if (!graph_snapshot || graph_drag_channel < 0) {
@@ -3485,7 +3496,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
             break;
          }
          px=routing_node_x(other)+RR_GTK_GRAPH_NODE_W;
-         py=routing_node_y(other)+68.;
+         py=routing_node_y(other)+RR_GTK_GRAPH_PIN_MONO_Y;
          unsigned upstream=0;
          rr_audio_utility_info_t upstream_info;
          if(sscanf(other->id,"proc.utility.%u",&upstream)==1 && rr_audio_utility_get(upstream,&upstream_info)) {
@@ -3530,9 +3541,9 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
          const char *bus=info.rate_hz>16000?"hq.mix":"rx.mix";
          if(strcmp(target->id,bus)) { continue; }
          const double px=routing_node_x(target);
-         unsigned right=fabs(y-routing_node_y(target)-79.)<
-            fabs(y-routing_node_y(target)-60.);
-         const double py=routing_node_y(target)+(right?79.:60.);
+         unsigned right=fabs(y-routing_node_y(target)-RR_GTK_GRAPH_PIN_R_Y)<
+            fabs(y-routing_node_y(target)-RR_GTK_GRAPH_PIN_L_Y);
+         const double py=routing_node_y(target)+(right?RR_GTK_GRAPH_PIN_R_Y:RR_GTK_GRAPH_PIN_L_Y);
          if(hypot(x-px,y-py)<best) {
             graph_drag_utility_slot=(unsigned)g_ascii_strtoull(
                origin_node->id+13,NULL,10);
@@ -3581,7 +3592,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
                }
             }
          } else {
-            const double py=routing_node_y(node)+68.;
+            const double py=routing_node_y(node)+RR_GTK_GRAPH_PIN_MONO_Y;
             const double distance=hypot(x-px,y-py);
             if(distance<closest) {
                closest=distance;graph_drag_numeric_target=origin;
@@ -3655,7 +3666,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
          /* The microphone is mono but each TX mixer destination ear is
           * independently patchable. Choose the nearest hollow socket. */
          double ny0 = routing_node_y(n);
-         dest_channel = fabs(y - ny0 - 79.) < fabs(y - ny0 - 60.) ? 1 : 0;
+         dest_channel = fabs(y - ny0 - RR_GTK_GRAPH_PIN_R_Y) < fabs(y - ny0 - RR_GTK_GRAPH_PIN_L_Y) ? 1 : 0;
       }
       if (lv2_reverse_output) {
          dest_channel=graph_drag_channel;
@@ -3664,7 +3675,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
           * the center to patch both independent destination inputs. */
          if(!mono_stereo_drop) {
             double ny0 = routing_node_y(n);
-            dest_channel = fabs(y - ny0 - 79.) < fabs(y - ny0 - 60.) ? 1 : 0;
+            dest_channel = fabs(y - ny0 - RR_GTK_GRAPH_PIN_R_Y) < fabs(y - ny0 - RR_GTK_GRAPH_PIN_L_Y) ? 1 : 0;
          }
       } else if (to_lv2 && n->channels == 1) {
          /* A mono processor can explicitly accept L, R or BOTH outputs
@@ -3674,29 +3685,29 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       }
       gint source_channel = 0;
       if (lv2_reverse_output && n->channels==2) {
-         source_channel=fabs(y-routing_node_y(n)-79.)<fabs(y-routing_node_y(n)-60.)?1:0;
+         source_channel=fabs(y-routing_node_y(n)-RR_GTK_GRAPH_PIN_R_Y)<fabs(y-routing_node_y(n)-RR_GTK_GRAPH_PIN_L_Y)?1:0;
       }
       if(lv2_reverse_input && (g_str_has_prefix(n->id,"osc.") ||
          g_str_has_prefix(n->id,"soundboard."))) {
          const double ny0=routing_node_y(n);
-         source_channel=fabs(y-ny0-79.)<fabs(y-ny0-60.)?1:0;
+         source_channel=fabs(y-ny0-RR_GTK_GRAPH_PIN_R_Y)<fabs(y-ny0-RR_GTK_GRAPH_PIN_L_Y)?1:0;
       }
       if (lv2_reverse_input && reverse_from_effect && n->channels == 2) {
          double ny0 = routing_node_y(n);
-         source_channel = fabs(y - ny0 - 79.) < fabs(y - ny0 - 60.) ? 1 : 0;
+         source_channel = fabs(y - ny0 - RR_GTK_GRAPH_PIN_R_Y) < fabs(y - ny0 - RR_GTK_GRAPH_PIN_L_Y) ? 1 : 0;
          if (origin_node->channels == 1)
             dest_channel=source_channel;
       }
       double nx = routing_node_x(n) + (graph_drag_mixer ? RR_GTK_GRAPH_NODE_W : 0.);
       double ny = routing_node_y(n) + (tx_input ?
-         (from_tx_mix ? 68. : ((from_mic || from_soundboard) ? (dest_channel ? 79. : 60.) : 60.)) : (rig_target || rig_reverse) ?
-         (graph_drag_channel ? RR_GTK_GRAPH_NODE_H - 16. : 68.) :
-         lv2_connection ? (lv2_reverse_output ? (n->channels==2 ? (source_channel?79.:60.) : 68.) : lv2_output ? routing_stereo_drop_y(dest_channel) :
+         (from_tx_mix ? RR_GTK_GRAPH_PIN_MONO_Y : ((from_mic || from_soundboard) ? (dest_channel ? RR_GTK_GRAPH_PIN_R_Y : RR_GTK_GRAPH_PIN_L_Y) : RR_GTK_GRAPH_PIN_L_Y)) : (rig_target || rig_reverse) ?
+         (graph_drag_channel ? RR_GTK_GRAPH_NODE_H - 16. : RR_GTK_GRAPH_PIN_MONO_Y) :
+         lv2_connection ? (lv2_reverse_output ? (n->channels==2 ? (source_channel?RR_GTK_GRAPH_PIN_R_Y:RR_GTK_GRAPH_PIN_L_Y) : RR_GTK_GRAPH_PIN_MONO_Y) : lv2_output ? routing_stereo_drop_y(dest_channel) :
             (to_lv2 && n->channels == 2) ?
             routing_stereo_drop_y(dest_channel) :
             (lv2_reverse_input && n->channels == 2) ?
-            (source_channel ? 79. : 60.) : 68.) : modem_connection ? (from_modem ? 60. : 68.) :
-            (mono_stereo_drop?routing_stereo_drop_y(dest_channel):(graph_drag_channel ? 79. : 60.)));
+            (source_channel ? RR_GTK_GRAPH_PIN_R_Y : RR_GTK_GRAPH_PIN_L_Y) : RR_GTK_GRAPH_PIN_MONO_Y) : modem_connection ? (from_modem ? RR_GTK_GRAPH_PIN_L_Y : RR_GTK_GRAPH_PIN_MONO_Y) :
+            (mono_stereo_drop?routing_stereo_drop_y(dest_channel):(graph_drag_channel ? RR_GTK_GRAPH_PIN_R_Y : RR_GTK_GRAPH_PIN_L_Y)));
       const gboolean reverse_board=graph_drag_mixer && g_str_has_prefix(n->id,"soundboard.");
       if(graph_drag_mixer && g_str_has_prefix(n->id,"proc.utility.")) {
          rr_audio_utility_info_t info;
@@ -4386,12 +4397,12 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
       }
 
       for (unsigned channel = 0 ; channel < 2 ; channel++) {
-         double y = y0 + (channel ? 79 : 60);
+         double y = graph_gain_y(y0,channel);
          double db = CLAMP(node->input_gain_db[channel], GRAPH_GAIN_MIN, GRAPH_GAIN_MAX);
          double ratio = (db - GRAPH_GAIN_MIN) / (GRAPH_GAIN_MAX - GRAPH_GAIN_MIN);
          cairo_set_line_width(cr, 1.8);
          cairo_set_source_rgba(cr, .55, .67, .76, .85);
-         double gain_x = routing_node_x(node) + RR_GTK_GRAPH_NODE_W - GRAPH_GAIN_W - 12.;
+         double gain_x = graph_gain_x(node);
          cairo_move_to(cr, gain_x, y);
          cairo_line_to(cr, gain_x + GRAPH_GAIN_W, y);
          cairo_stroke(cr);
@@ -4402,13 +4413,16 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          cairo_set_source_rgb(cr, .90, .95, .98);
          cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
          cairo_set_font_size(cr, 8.4);
-         cairo_move_to(cr, routing_node_x(node) + 15, y + 3);
+         double label_x = node->type==RR_AG_SINK ?
+            routing_node_x(node)+10. :
+            routing_node_x(node)+RR_GTK_GRAPH_NODE_W-98.;
+         cairo_move_to(cr,label_x,y+17.);
          cairo_show_text(cr, node->type == RR_AG_PROCESSOR ? (channel ? "R IN" : "L IN") : (channel ? "R OUT" : "L OUT"));
          char value[20];
          g_snprintf(value, sizeof(value), "%+.0fdB", db);
          cairo_text_extents_t label_size;
          cairo_text_extents(cr, value, &label_size);
-         cairo_move_to(cr, gain_x - 6. - label_size.width, y + 3);
+         cairo_move_to(cr, gain_x+GRAPH_GAIN_W-label_size.width,y+17.);
          cairo_show_text(cr, value);
       }
 
@@ -4417,7 +4431,8 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
       g_snprintf(status, sizeof(status), "Q:%ums D:%" G_GUINT64_FORMAT " U:%" G_GUINT64_FORMAT, node->queued_ms, node->dropped_frames, node->starvation_events);
       cairo_set_source_rgb(cr, .72, .80, .84);
       cairo_set_font_size(cr, 8);
-      cairo_move_to(cr, routing_node_x(node) + 7, y0 + 101);
+      cairo_move_to(cr, routing_node_x(node) + 9,
+         y0 + RR_GTK_GRAPH_NODE_H - 7.);
       cairo_show_text(cr, status);
    }
 
@@ -4430,14 +4445,14 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          continue;
       }
       double node_x = routing_node_x(node);
-      double x = node_x + RR_GTK_GRAPH_NODE_W - GRAPH_GAIN_W - 12.;
+      double x = graph_gain_x(node);
 
       if (graph_missing_since[i] || !routing_gain_supported(node)) {
          continue;
       }
 
       for (unsigned channel = 0 ; channel < 2 ; channel++) {
-         double y = routing_node_y(node) + (channel ? 79 : 60);
+         double y = graph_gain_y(routing_node_y(node),channel);
          double db = CLAMP(node->port_gain_db[channel], GRAPH_GAIN_MIN, GRAPH_GAIN_MAX);
          double ratio = (db - GRAPH_GAIN_MIN) / (GRAPH_GAIN_MAX - GRAPH_GAIN_MIN);
          cairo_set_line_width(cr, 1.8);
@@ -4453,11 +4468,13 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          cairo_set_font_size(cr, 8.4);
          char value[20];
          g_snprintf(value, sizeof(value), "%+.0fdB", db);
-         cairo_move_to(cr, node_x + 15, y + 3);
+         cairo_move_to(cr,
+            node->type==RR_AG_SINK?node_x+10.:
+               node_x+RR_GTK_GRAPH_NODE_W-98.,y+17.);
          cairo_show_text(cr, node->type == RR_AG_SINK ? (channel ? "R IN" : "L IN") : (channel ? "R OUT" : "L OUT"));
          cairo_text_extents_t label_size;
          cairo_text_extents(cr, value, &label_size);
-         cairo_move_to(cr, x - 6. - label_size.width, y + 3);
+         cairo_move_to(cr,x+GRAPH_GAIN_W-label_size.width,y+17.);
          cairo_show_text(cr, value);
       }
    }
@@ -4490,11 +4507,11 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          const rr_ag_view_node_t *n = &g->nodes[idx];
          double ox = routing_node_x(n) + (graph_drag_mixer ? 0. : RR_GTK_GRAPH_NODE_W);
          double oy = routing_node_y(n) +
-            (g_str_has_prefix(n->id, "proc.lv2.") && n->channels != 2 ? 68. :
+            (g_str_has_prefix(n->id, "proc.lv2.") && n->channels != 2 ? RR_GTK_GRAPH_PIN_MONO_Y :
                (!graph_drag_mixer && g_str_has_prefix(n->id, "modem") &&
                   g_str_has_suffix(n->id, ".tx") ?
-                  (graph_drag_channel ? RR_GTK_GRAPH_NODE_H - 16 : 68.) :
-                  graph_drag_mixer && g_str_has_prefix(n->id, "modem") ? 68. : graph_drag_channel ? 79. : 60.));
+                  (graph_drag_channel ? RR_GTK_GRAPH_NODE_H - 16 : RR_GTK_GRAPH_PIN_MONO_Y) :
+                  graph_drag_mixer && g_str_has_prefix(n->id, "modem") ? RR_GTK_GRAPH_PIN_MONO_Y : graph_drag_channel ? RR_GTK_GRAPH_PIN_R_Y : RR_GTK_GRAPH_PIN_L_Y));
          if(g_str_has_prefix(n->id,"soundboard.") || g_str_has_prefix(n->id,"proc.utility.")) {
             guint count=0;
             const rr_gtk_graph_port_t *pins=NULL;
@@ -7980,8 +7997,8 @@ static gboolean routing_compact_target(const routing_compact_control_t *item, do
          continue;
       }
       /* The target socket is painted over the L/R trim's actual slider. Keep that control pin visually separate from the PCM connector. */
-      *x = routing_node_x(node) + RR_GTK_GRAPH_NODE_W - GRAPH_GAIN_W - 12.;
-      *y = routing_node_y(node) + (item->channel ? 79. : 60.);
+      *x = graph_gain_x(node);
+      *y = graph_gain_y(routing_node_y(node),item->channel);
 
       return TRUE;
    }
@@ -9307,9 +9324,9 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
          double px = routing_node_x(modem) + RR_GTK_GRAPH_NODE_W;
          double py = routing_node_y(modem);
 
-         if (hypot(x - px, y - py - (RR_GTK_GRAPH_NODE_H - 16)) <= radius || hypot(x - px, y - py - 68.) <= radius) {
+         if (hypot(x - px, y - py - (RR_GTK_GRAPH_NODE_H - 16)) <= radius || hypot(x - px, y - py - RR_GTK_GRAPH_PIN_MONO_Y) <= radius) {
             *source = (gint) i;
-            *channel = fabs(y - py - 68.) < fabs(y - py - (RR_GTK_GRAPH_NODE_H - 16)) ? 0 : 1;
+            *channel = fabs(y - py - RR_GTK_GRAPH_PIN_MONO_Y) < fabs(y - py - (RR_GTK_GRAPH_NODE_H - 16)) ? 0 : 1;
             *mixer = FALSE;
 
             return TRUE;
@@ -9320,7 +9337,7 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
          const rr_ag_view_node_t *fx = &graph_snapshot->nodes[i];
 
          for (gint ch = 0 ; ch < (fx->channels == 2 ? 2 : 1) ; ch++) {
-            if (hypot(x - routing_node_x(fx) - RR_GTK_GRAPH_NODE_W, y - routing_node_y(fx) - (fx->channels == 2 ? (ch ? 79. : 60.) : 68.)) <= radius) {
+            if (hypot(x - routing_node_x(fx) - RR_GTK_GRAPH_NODE_W, y - routing_node_y(fx) - (fx->channels == 2 ? (ch ? RR_GTK_GRAPH_PIN_R_Y : RR_GTK_GRAPH_PIN_L_Y) : RR_GTK_GRAPH_PIN_MONO_Y)) <= radius) {
                *source = (gint) i;
                *channel = ch;
                *mixer = FALSE;
@@ -9386,7 +9403,7 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
       if(!graph_missing_since[i] &&
          g_str_has_prefix(graph_snapshot->nodes[i].id,"control.")) {
          double px=routing_node_x(&graph_snapshot->nodes[i])+RR_GTK_GRAPH_NODE_W;
-         double py=routing_node_y(&graph_snapshot->nodes[i])+68.;
+         double py=routing_node_y(&graph_snapshot->nodes[i])+RR_GTK_GRAPH_PIN_MONO_Y;
          if(hypot(x-px,y-py)<=radius) {
             *source=(gint)i;*channel=0;*mixer=FALSE;return TRUE;
          }
@@ -9410,7 +9427,7 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
       gboolean hardware_mono=(g_str_has_prefix(n->id,"src.client.") ||
          g_str_has_prefix(n->id,"soundboard.")) && n->channels==1;
       for (gint ch = 0 ; ch < (hardware_mono ? 1 : 2) ; ch++) {
-         double port_y = hardware_mono ? 68. : (ch ? 79. : 60.);
+         double port_y = hardware_mono ? RR_GTK_GRAPH_PIN_MONO_Y : (ch ? RR_GTK_GRAPH_PIN_R_Y : RR_GTK_GRAPH_PIN_L_Y);
          double distance = hypot(x - px, y - py - port_y);
 
          if (!inactive && distance <= best) {
@@ -9434,10 +9451,10 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
       if (!graph_missing_since[i] && node->type == RR_AG_SINK &&
           !strcmp(node->id,"rig.sink")) {
          double px=routing_node_x(node), py=routing_node_y(node);
-         if (hypot(x-px,y-py-68.) <= radius ||
+         if (hypot(x-px,y-py-RR_GTK_GRAPH_PIN_MONO_Y) <= radius ||
              hypot(x-px,y-py-(RR_GTK_GRAPH_NODE_H-16)) <= radius) {
             *source=-(gint)i-1;
-            *channel=fabs(y-py-68.) < fabs(y-py-(RR_GTK_GRAPH_NODE_H-16)) ? 0 : 1;
+            *channel=fabs(y-py-RR_GTK_GRAPH_PIN_MONO_Y) < fabs(y-py-(RR_GTK_GRAPH_NODE_H-16)) ? 0 : 1;
             *mixer=TRUE;
             return TRUE;
          }
@@ -9452,7 +9469,7 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
 
       if (lv2_input) {
          for (gint ch = 0 ; ch < (node->channels == 2 ? 2 : 1) ; ch++) {
-            if (hypot(x - routing_node_x(node), y - routing_node_y(node) - (node->channels == 2 ? (ch ? 79. : 60.) : 68.)) <= radius) {
+            if (hypot(x - routing_node_x(node), y - routing_node_y(node) - (node->channels == 2 ? (ch ? RR_GTK_GRAPH_PIN_R_Y : RR_GTK_GRAPH_PIN_L_Y) : RR_GTK_GRAPH_PIN_MONO_Y)) <= radius) {
                *source = -(gint) i - 1;
                *channel = ch;
                *mixer = TRUE;
@@ -9465,7 +9482,7 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
       }
 
       if (modem_input) {
-         if (hypot(x - routing_node_x(node), y - routing_node_y(node) - 68.) <= radius) {
+         if (hypot(x - routing_node_x(node), y - routing_node_y(node) - RR_GTK_GRAPH_PIN_MONO_Y) <= radius) {
             *source = -(gint) i - 1;
             *channel = 0;
             *mixer = TRUE;
@@ -9479,7 +9496,7 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
       double best = radius;
 
       for (gint ch = 0 ; ch < 2 ; ch++) {
-         double distance = hypot(x - routing_node_x(node), y - routing_node_y(node) - (ch ? 79. : 60.));
+         double distance = hypot(x - routing_node_x(node), y - routing_node_y(node) - (ch ? RR_GTK_GRAPH_PIN_R_Y : RR_GTK_GRAPH_PIN_L_Y));
 
          if (distance <= best) {
             best = distance;
@@ -9511,11 +9528,11 @@ static gboolean graph_gain_at(double x, double y, gint *source, gint *channel, g
       double left = 0., y0 = routing_node_y(n);
 
       if (routing_gain_input(n)) {
-         left = routing_node_x(n) + RR_GTK_GRAPH_NODE_W - GRAPH_GAIN_W - 12.;
+         left = graph_gain_x(n);
       } else if (n->type == RR_AG_MIXER) {
-         left = routing_node_x(n) + RR_GTK_GRAPH_NODE_W - GRAPH_GAIN_W - 12.;
+         left = graph_gain_x(n);
       } else if (n->type == RR_AG_SINK) {
-         left = routing_node_x(n) + RR_GTK_GRAPH_NODE_W - GRAPH_GAIN_W - 12.;
+         left = graph_gain_x(n);
       } else {
          continue;
       }
@@ -9525,7 +9542,7 @@ static gboolean graph_gain_at(double x, double y, gint *source, gint *channel, g
       }
 
       for (gint ch = 0 ; ch < 2 ; ch++) {
-         if (fabs(y - y0 - (ch ? 79 : 60)) <= 8) {
+         if (fabs(y - graph_gain_y(y0,ch)) <= 8) {
             *source = (gint) i;
             *channel = ch;
             *port = !routing_gain_input(n);
@@ -9543,7 +9560,7 @@ static void graph_gain_drag(double x) {
       return;
    }
    rr_ag_view_node_t *node = &graph_snapshot->nodes[gain_drag_source];
-   double left = routing_node_x(node) + RR_GTK_GRAPH_NODE_W - GRAPH_GAIN_W - 12.;
+   double left = graph_gain_x(node);
    double ratio = CLAMP((x - left) / GRAPH_GAIN_W, 0., 1.);
    double db = round(GRAPH_GAIN_MIN + ratio * (GRAPH_GAIN_MAX - GRAPH_GAIN_MIN));
    float *current = gain_drag_port ? &node->port_gain_db[gain_drag_channel] : &node->input_gain_db[gain_drag_channel];
@@ -9734,8 +9751,8 @@ static gboolean graph_link_at(double x, double y, guint *link_index, gint *chann
             (g_str_has_prefix(dst->id, "modem") || g_str_has_prefix(dst->id, "proc.lv2.") || g_str_has_prefix(dst->id, "rig."));
          double x0 = routing_node_x(src) + RR_GTK_GRAPH_NODE_W;
          double x1 = routing_node_x(dst) - 9.;
-         double y0 = routing_node_y(src) + (link->kind==RR_AG_NUMBER ? 68. :
-            link->kind == RR_AG_CONTROL ? RR_GTK_GRAPH_NODE_H - 16. : mono_src ? 68. : ch ? 79. : 60.);
+         double y0 = routing_node_y(src) + (link->kind==RR_AG_NUMBER ? RR_GTK_GRAPH_PIN_MONO_Y :
+            link->kind == RR_AG_CONTROL ? RR_GTK_GRAPH_NODE_H - 16. : mono_src ? RR_GTK_GRAPH_PIN_MONO_Y : ch ? RR_GTK_GRAPH_PIN_R_Y : RR_GTK_GRAPH_PIN_L_Y);
          if(g_str_has_prefix(src->id,"soundboard.") && link->kind==RR_AG_NORMAL) {
             guint count=0;
             const rr_gtk_graph_port_t *p=rr_gtk_graph_soundboard_ports(&count);
@@ -9746,7 +9763,7 @@ static gboolean graph_link_at(double x, double y, guint *link_index, gint *chann
             }
          }
          double y1 = routing_node_y(dst) + (link->kind==RR_AG_NUMBER ? 55.+19.*link->control_pin :
-            link->kind == RR_AG_CONTROL ? RR_GTK_GRAPH_NODE_H - 16. : mono_dst ? 68. : ch ? 79. : 60.);
+            link->kind == RR_AG_CONTROL ? RR_GTK_GRAPH_NODE_H - 16. : mono_dst ? RR_GTK_GRAPH_PIN_MONO_Y : ch ? RR_GTK_GRAPH_PIN_R_Y : RR_GTK_GRAPH_PIN_L_Y);
          guint ac=0,bc=0;
          const rr_gtk_graph_port_t *ap=routing_typed_ports(src,&ac);
          const rr_gtk_graph_port_t *bp=routing_typed_ports(dst,&bc);
@@ -12176,7 +12193,7 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
          if (routing_serial_kind==6 && graph_snapshot && routing_rx_snapshot) {
             for (guint j=0;j<graph_snapshot->node_count;j++) {
                const rr_ag_view_node_t *node=&graph_snapshot->nodes[j];
-               if (node->type!=RR_AG_SINK || hypot(gx-routing_node_x(node),gy-routing_node_y(node)-68.)>routing_pin_radius()*2.) { continue; }
+               if (node->type!=RR_AG_SINK || hypot(gx-routing_node_x(node),gy-routing_node_y(node)-RR_GTK_GRAPH_PIN_MONO_Y)>routing_pin_radius()*2.) { continue; }
                for (guint k=0;k<routing_rx_snapshot->count;k++) {
                   const struct rrclient_rx_stream *rx=&routing_rx_snapshot->streams[k];
                   char id[64];
