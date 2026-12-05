@@ -1093,6 +1093,66 @@ static rrs_value_t *native_server_audio(rrs_vm_t *vm,int argc,
    return rrs_boolean(true);
 }
 
+/* The numeric probe is a core routing object; the meter face remains
+ * entirely script-owned (ui.add(...,"voltmeter",...) + ui.set()). */
+static rrs_value_t *native_voltage_meter(rrs_vm_t *vm,int argc,
+                                         const rrs_value_t *const argv[],void *user) {
+   unsigned op=GPOINTER_TO_UINT(user);
+   if(op==5) {
+      if(argc) { rrs_vm_raise(vm,"routing.voltmeter.list()");return NULL; }
+      rrs_value_t *list=rrs_array();
+      if(!list)return NULL;
+      for(unsigned i=1;i<=RR_AUDIO_VOLT_METER_MAX;i++) {
+         if(!audio_voltage_meter_info(i,NULL,NULL,NULL,NULL))continue;
+         rrs_value_t *v=rrs_integer(i);
+         bool ok=v&&rrs_array_append(list,v);
+         rrs_value_free(v);
+         if(!ok) { rrs_value_free(list);return NULL; }
+      }
+      return list;
+   }
+   if((op==2 && argc!=2) || (op!=2 && argc!=1) ||
+      rrs_value_type(argv[0])!=RRS_INT ||
+      rrs_value_int(argv[0])<1 ||
+      rrs_value_int(argv[0])>RR_AUDIO_VOLT_METER_MAX ||
+      (op==2 && rrs_value_type(argv[1])!=RRS_STRING)) {
+      rrs_vm_raise(vm,"routing.voltmeter: slot must be 1..16; bind(slot,source_id)");
+      return NULL;
+   }
+   unsigned slot=(unsigned)rrs_value_int(argv[0]);
+   if(op==1)return rrs_boolean(audio_voltage_meter_create(slot));
+   if(op==2)return rrs_boolean(audio_voltage_meter_bind(slot,rrs_value_string(argv[1])));
+   if(op==3)return rrs_boolean(audio_voltage_meter_remove(slot));
+   if(op==4) {
+      char source[64]={0};
+      bool connected=false,valid=false;
+      double volts=0.;
+      if(!audio_voltage_meter_info(slot,source,&connected,&valid,&volts))
+         return rrs_null();
+      rrs_value_t *result=rrs_dictionary();
+      if(!result)return NULL;
+#define METER_FIELD(name,expr) do { \
+         rrs_value_t *v=(expr); \
+         bool ok=v&&rrs_dict_put(result,(name),v); \
+         rrs_value_free(v); \
+         if(!ok) { rrs_value_free(result);return NULL; } \
+      } while(0)
+      METER_FIELD("id",rrs_string(source));
+      METER_FIELD("slot",rrs_integer(slot));
+      METER_FIELD("connected",rrs_boolean(connected));
+      METER_FIELD("valid",rrs_boolean(valid));
+      METER_FIELD("unit",rrs_string("V"));
+      METER_FIELD("minimum",rrs_floating(0.));
+      METER_FIELD("maximum",rrs_floating(10.));
+      if(valid)METER_FIELD("value",rrs_floating(volts));
+      else METER_FIELD("value",rrs_null());
+#undef METER_FIELD
+      return result;
+   }
+   rrs_vm_raise(vm,"Unknown voltage meter operation");
+   return NULL;
+}
+
 static rrs_value_t *native_routing_utility(rrs_vm_t *vm,int argc,
                           const rrs_value_t *const args[],void *userdata) {
    unsigned op=GPOINTER_TO_UINT(userdata);
@@ -2147,6 +2207,11 @@ static bool register_window_api(rrs_vm_t *vm) {
       rrs_vm_register_native(vm,"routing.page.remove",native_routing_page,GINT_TO_POINTER(5)) &&
       rrs_vm_register_native(vm,"routing.page.of",native_routing_page,GINT_TO_POINTER(6)) &&
       rrs_vm_register_native(vm,"routing.vrig.audio",native_vrig_audio,NULL) &&
+      rrs_vm_register_native(vm,"routing.voltmeter.create",native_voltage_meter,GINT_TO_POINTER(1)) &&
+      rrs_vm_register_native(vm,"routing.voltmeter.bind",native_voltage_meter,GINT_TO_POINTER(2)) &&
+      rrs_vm_register_native(vm,"routing.voltmeter.remove",native_voltage_meter,GINT_TO_POINTER(3)) &&
+      rrs_vm_register_native(vm,"routing.voltmeter.get",native_voltage_meter,GINT_TO_POINTER(4)) &&
+      rrs_vm_register_native(vm,"routing.voltmeter.list",native_voltage_meter,GINT_TO_POINTER(5)) &&
       rrs_vm_register_native(vm,"routing.utility.create",native_routing_utility,GINT_TO_POINTER(1)) &&
       rrs_vm_register_native(vm,"routing.utility.set",native_routing_utility,GINT_TO_POINTER(2)) &&
       rrs_vm_register_native(vm,"routing.utility.wire",native_routing_utility,GINT_TO_POINTER(3)) &&
