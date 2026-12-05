@@ -4543,6 +4543,92 @@ static gboolean routing_listener_dialog(unsigned slot) {
    gtk_widget_destroy(dialog);
    return TRUE;
 }
+/* One checked input at a time. Unlike a mixer, selecting a source does
+ * not add PCM together; inactive connections remain wired and silent. */
+typedef struct {
+   unsigned slot;
+   gboolean updating;
+   GtkWidget *rows;
+} routing_selector_form_t;
+typedef struct {
+   routing_selector_form_t *form;
+   char source[64];
+} routing_selector_row_t;
+static void routing_selector_changed(GtkToggleButton *button,gpointer data) {
+   routing_selector_row_t *row=data;
+   routing_selector_form_t *form=row->form;
+   if(form->updating)return;
+   gboolean active=gtk_toggle_button_get_active(button);
+   if(active) {
+      form->updating=TRUE;
+      GList *children=gtk_container_get_children(GTK_CONTAINER(form->rows));
+      for(GList *it=children;it;it=it->next) {
+         if(GTK_WIDGET(it->data)==GTK_WIDGET(button) ||
+            !GTK_IS_TOGGLE_BUTTON(it->data))continue;
+         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(it->data),FALSE);
+      }
+      g_list_free(children);
+      form->updating=FALSE;
+   }
+   routing_listener_command(form->slot,active?'Z':'H',
+      active?row->source:NULL,active?1.f:0.f);
+}
+static gboolean routing_selector_dialog(unsigned slot) {
+   rr_audio_utility_info_t info={0};
+   if(!rr_audio_utility_get(slot,&info) || info.kind!='P')return FALSE;
+   GtkWidget *top=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
+   GtkWidget *dialog=gtk_dialog_new_with_buttons("Multi-input Audio Selector",
+      GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Close",GTK_RESPONSE_CLOSE,NULL);
+   GtkWidget *body=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   gtk_container_set_border_width(GTK_CONTAINER(body),12);
+   routing_selector_form_t *form=g_new0(routing_selector_form_t,1);
+   form->slot=slot;
+   g_object_set_data_full(G_OBJECT(dialog),"selector-form",form,g_free);
+   GtkWidget *dropdown=gtk_menu_button_new();
+   gtk_button_set_label(GTK_BUTTON(dropdown),"Select input  ▾");
+   gtk_box_pack_start(GTK_BOX(body),dropdown,FALSE,FALSE,5);
+   GtkWidget *popover=gtk_popover_new(dropdown);
+   GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
+      GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);
+   gtk_widget_set_size_request(scroll,350,280);
+   form->rows=gtk_box_new(GTK_ORIENTATION_VERTICAL,2);
+   gtk_container_add(GTK_CONTAINER(scroll),form->rows);
+   gtk_container_add(GTK_CONTAINER(popover),scroll);
+   gtk_menu_button_set_popover(GTK_MENU_BUTTON(dropdown),popover);
+   unsigned count=0;
+   for(unsigned i=0;i<RR_AUDIO_MIX_INPUT_MAX;i++) {
+      char source[64]={0};unsigned mask=0;
+      if(!rr_audio_utility_mix_input(slot,i,source,sizeof(source),&mask) ||
+         !mask)continue;
+      GtkWidget *check=gtk_check_button_new_with_label(source);
+      routing_selector_row_t *row=g_new0(routing_selector_row_t,1);
+      row->form=form;
+      g_strlcpy(row->source,source,sizeof(row->source));
+      g_object_set_data_full(G_OBJECT(check),"selector-row",row,g_free);
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(check),
+         rr_audio_utility_listener_checked(slot,i));
+      g_signal_connect(check,"toggled",G_CALLBACK(routing_selector_changed),row);
+      gtk_box_pack_start(GTK_BOX(form->rows),check,FALSE,FALSE,2);
+      count++;
+   }
+   if(!count)
+      gtk_box_pack_start(GTK_BOX(form->rows),
+         gtk_label_new("No inputs connected. Wire a spare IN pin in the graph."),
+         FALSE,FALSE,4);
+   GtkWidget *note=gtk_label_new(
+      "Check one source to hear it. Uncheck it to silence the output. "
+      "Connections remain attached when switching.");
+   gtk_label_set_line_wrap(GTK_LABEL(note),TRUE);
+   gtk_label_set_xalign(GTK_LABEL(note),0.);
+   gtk_box_pack_start(GTK_BOX(body),note,FALSE,FALSE,6);
+   gtk_widget_show_all(dialog);
+   gtk_dialog_run(GTK_DIALOG(dialog));
+   gtk_widget_destroy(dialog);
+   return TRUE;
+}
 static void routing_listener_open_event(const rr_event_message_t *event,
                                         void *user) {
    (void)user;
@@ -9305,6 +9391,7 @@ static void routing_mixer_rate_dialog(void) {
  * existing block without changing its stable routing identity. */
 static gboolean routing_utility_dialog(char kind,unsigned existing) {
    if(existing && kind=='E')return routing_listener_dialog(existing);
+   if(existing && kind=='P')return routing_selector_dialog(existing);
    if(!kind || !strchr("GSLVNWCDMTREP",kind)) { return FALSE; }
    GtkWidget *parent=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
    const char *name=kind=='G'?"Noise Gate":kind=='S'?"Squelch + CNG":
@@ -10205,6 +10292,7 @@ static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, 
                if(sscanf(node->id,"proc.utility.%u%c",&slot,&tail)==1 &&
                   rr_audio_utility_get(slot,&info)) {
                   if(info.kind=='E')routing_listener_dialog(slot);
+       else if(info.kind=='P')routing_selector_dialog(slot);
                   else routing_utility_dialog(info.kind,slot);
                   return TRUE;
                }
