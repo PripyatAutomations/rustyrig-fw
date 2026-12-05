@@ -979,6 +979,18 @@ static struct log_callback *frontend_gtk_log_callback = NULL;
 /* Event-bus dispatch bridge. This context is captured on the GTK owner thread rather than looked up from whichever thread emits an event. */
 /* Hash the object representation of a function-pointer variable instead of
  * casting a function pointer to void * (not permitted by ISO C). */
+/* Weak linkage allows incremental rrpk upgrades: old librustyaxe simply
+ * gives the legacy callback ID until rebuilt/installed. */
+#if defined(__GNUC__)
+extern bool event_delivery_diagnostic(event_dispatch_fn_t fn,const void *arg,
+                                      char *event_name,size_t event_name_size,
+                                      unsigned *subscriber_id)
+                                      __attribute__((weak));
+#else
+extern bool event_delivery_diagnostic(event_dispatch_fn_t fn,const void *arg,
+                                      char *event_name,size_t event_name_size,
+                                      unsigned *subscriber_id);
+#endif
 static guint event_callback_id(event_dispatch_fn_t fn) {
    const unsigned char *bytes=(const unsigned char *)&fn;
    guint hash=2166136261u;
@@ -991,6 +1003,8 @@ typedef struct {
    event_dispatch_fn_t fn;
    void *arg;
    gint64 queued_us;
+   char event_name[96]; /* event type only, never payload */
+   unsigned subscriber_id;
 } GtkEventDelivery;
 static volatile gint gtk_event_pending;
 static gint64 gtk_event_last_warn;
@@ -1007,8 +1021,11 @@ static gboolean frontend_gtk_deliver_event(gpointer opaque) {
       gtk_event_last_warn=started;
       Log(LOG_WARN,"gtk.event.timing",
          "GTK event callback_id=%08x queue_wait_us=%" G_GINT64_FORMAT
-         " duration_us=%" G_GINT64_FORMAT " pending=%d",
-         event_callback_id(delivery->fn),waited,elapsed,pending);
+         " duration_us=%" G_GINT64_FORMAT
+         " pending=%d event=%s subscriber_id=%08x",
+         event_callback_id(delivery->fn),waited,elapsed,pending,
+         delivery->event_name[0]?delivery->event_name:"unattributed",
+         delivery->subscriber_id);
    }
    return G_SOURCE_REMOVE;
 }
@@ -1018,6 +1035,9 @@ static void frontend_gtk_dispatch_event(event_dispatch_fn_t fn, void *arg,
    GtkEventDelivery *delivery=g_new(GtkEventDelivery,1);
    *delivery=(GtkEventDelivery){.fn=fn,.arg=arg,
       .queued_us=g_get_monotonic_time()};
+   if(event_delivery_diagnostic)
+      event_delivery_diagnostic(fn,arg,delivery->event_name,
+         sizeof(delivery->event_name),&delivery->subscriber_id);
    g_atomic_int_inc(&gtk_event_pending);
    GSource *source=g_idle_source_new();
    g_source_set_callback(source,frontend_gtk_deliver_event,delivery,g_free);
