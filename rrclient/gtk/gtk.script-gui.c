@@ -215,6 +215,12 @@ static gboolean widget_key_event(GtkWidget *w,GdkEventKey *ev,gpointer user) {
    dict_free(d);
    return TRUE;
 }
+static gboolean widget_key_focus_click(GtkWidget *widget,
+                                       GdkEventButton *event,gpointer unused) {
+   (void)event;(void)unused;
+   gtk_widget_grab_focus(widget);
+   return FALSE;
+}
 static gboolean widget_key_blur(GtkWidget *w,GdkEventFocus *ev,gpointer user) {
    (void)w;(void)ev;
    widget_momentary_event(user,"ui.blur");
@@ -658,8 +664,8 @@ static void script_gui_add(const rr_script_gui_command_t *cmd) {
       g_signal_connect(w,"key-press-event",G_CALLBACK(widget_key_event),entry);
       g_signal_connect(w,"key-release-event",G_CALLBACK(widget_key_event),entry);
       g_signal_connect(w,"focus-out-event",G_CALLBACK(widget_key_blur),entry);
-      g_signal_connect_swapped(w,"button-press-event",
-         G_CALLBACK(gtk_widget_grab_focus),w);
+      g_signal_connect(w,"button-press-event",
+         G_CALLBACK(widget_key_focus_click),NULL);
    }
    if(!strcmp(cmd->kind,"filelist"))
       rr_local_browser_on_selection(w,script_files_selected,entry);
