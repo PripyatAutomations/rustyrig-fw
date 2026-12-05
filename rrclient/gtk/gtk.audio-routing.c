@@ -34,6 +34,7 @@
 #include "gtk.routing-pins.h"
 #include "gtk.wire-sag.h"
 #include "gtk.server-routing.h"
+#include "gtk.help.h"
 #include "gtk.pipeline-editor.h"
 #ifdef RR_HAVE_GSTREAMER
 #include <gst/gst.h>
@@ -12563,6 +12564,7 @@ static void patchbay_server_tabs_update(void) {
 static void patchbay_subpage_changed(GtkNotebook *book,GtkWidget *page,guint index,gpointer user) {
    (void)book;(void)page;(void)index;(void)user;
    gtk_script_gui_patchbay_update();
+   gtk_help_context_refresh();
 }
 void gtk_audio_graph_present_patchbay(void) {
    gtk_audio_graph_present();
