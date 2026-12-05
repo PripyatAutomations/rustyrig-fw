@@ -875,7 +875,10 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
          graph_shape_decoration(cr,n->shape,n->x,n->y,
                                 RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
       }
-      cairo_set_source_rgb(cr, n->stale ? .66 : 1, n->stale ? .68 : 1, n->stale ? .70 : 1);
+      if(graph_rackbay_enabled && n->rack_finish==1)
+         cairo_set_source_rgb(cr,.10,.12,.14);
+      else
+         cairo_set_source_rgb(cr,n->stale?.66:1.,n->stale?.68:1.,n->stale?.70:1.);
       cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
       cairo_set_font_size(cr, 12);
       const char *title=n->title?n->title:"Node";
@@ -897,13 +900,14 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
          cairo_set_font_size(cr,12.);
          g_free(first);
       } else {
-         if(n->shape!=RR_GTK_GRAPH_SHAPE_RECT) {
+         if(n->shape!=RR_GTK_GRAPH_SHAPE_RECT && !graph_rackbay_enabled) {
             cairo_text_extents_t ext;
             cairo_text_extents(cr,title,&ext);
             cairo_move_to(cr,n->x+RR_GTK_GRAPH_NODE_W*.54-ext.width/2.,
                           n->y+RR_GTK_GRAPH_NODE_H*.50);
          } else {
-            cairo_move_to(cr,n->x+10,n->y+23);
+            cairo_move_to(cr,n->x+(graph_rackbay_enabled?20.:10.),
+               n->y+23.);
          }
          double caption_x,caption_y;
          cairo_get_current_point(cr,&caption_x,&caption_y);
