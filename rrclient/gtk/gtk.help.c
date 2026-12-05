@@ -14,6 +14,7 @@ extern GtkWidget *main_notebook;
 static RRFloatPanel *help_panel;
 static GtkTextBuffer *help_buffer;
 static GtkWidget *help_stack;
+static gboolean help_context_mode=TRUE;
 static GtkWidget *help_topic_title,*help_topic_intro;
 
 
@@ -55,7 +56,7 @@ void gtk_help_context_refresh(void) {
    if(!help_stack || !gtk_help_is_open())return;
    help_general_context_update();
    gtk_stack_set_visible_child_name(GTK_STACK(help_stack),
-      gtk_audio_graph_patchbay_active()?"patchbay":"general");
+      help_context_mode && gtk_audio_graph_patchbay_active()?"patchbay":"general");
 }
 static void help_main_page_changed(GtkNotebook *notebook,GtkWidget *page,
                                     guint index,gpointer unused) {
@@ -87,11 +88,18 @@ void gtk_help_hide(void) {
 }
 
 void gtk_help_toggle(void) {
+   help_context_mode=TRUE;
    if (gtk_help_is_open()) {
       gtk_help_hide();
    } else {
       gtk_help_show();
    }
+}
+
+void gtk_help_show_general(void) {
+   help_context_mode=FALSE;
+   if(gtk_help_is_open())gtk_help_hide();
+   gtk_help_show();
 }
 
 void gtk_help_show(void) {
@@ -146,7 +154,7 @@ void gtk_help_show(void) {
    }
    /* Choose help for the current UI context, without a second help window. */
    if(help_stack)gtk_stack_set_visible_child_name(GTK_STACK(help_stack),
-      gtk_audio_graph_patchbay_active()?"patchbay":"general");
+      help_context_mode && gtk_audio_graph_patchbay_active()?"patchbay":"general");
    help_general_context_update();
    /* Refresh content/privileges on every open, without writing help into chat. */
    gtk_text_buffer_set_text(help_buffer, "", 0);
