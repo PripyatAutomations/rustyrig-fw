@@ -66,6 +66,8 @@ const char *receiver_directory_manual_username(const char *url);
 bool receiver_directory_learn(const char *url, dict *fields);
 bool receiver_directory_record_connection(const char *url);
 bool receiver_directory_set_favorite(const char *url, bool favorite);
+bool receiver_directory_favorites_export(const char *path,bool include_groups);
+bool receiver_directory_favorites_import(const char *path,bool include_groups);
 bool receiver_directory_set_state(const char *url, const char *state, const char *reason);
 /* Directory availability differs from bridge support. SpyServer metadata can
  * be visible before its IQ connector is implemented. */
