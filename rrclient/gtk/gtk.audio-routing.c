@@ -165,6 +165,7 @@ static gboolean routing_compact_hit(double x, double y, gboolean double_click);
 static gboolean routing_delete_selected(void);
 static gboolean routing_auto_plumb(void);
 static void routing_context_append_actions(GtkWidget *menu,const char *target);
+static gboolean routing_disconnect_link(guint index,gint channel);
 static void routing_refresh_menu(GtkMenuItem *item,gpointer unused);
 static gboolean routing_compact_drag_motion(double x, double y);
 static gboolean routing_compact_drag_release(double x, double y);
