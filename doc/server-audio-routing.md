@@ -283,30 +283,39 @@ currently discovered devices on the owning node through `audio-devices-list`
 even if not yet selected. Catalog presence neither shares PCM nor bypasses
 the normal authenticated room/subscription mechanisms.
 
-Graph-owned playback and capture devices now use native RustyAxe
-endpoints, independent of rigs and fwdsp codecs. Under **Srv Routing →
-Add → Devices**, choose **Speaker Sound Card…** (2/4/6/8 playback channels)
-or **Independent Microphone Source…** (1/2 capture channels). Both use the
-authoritative server ALSA/PulseAudio/PipeWire inventory; ALSA identifiers
-are saved with `alsa:` prefixes so restored snapshots choose the right
-backend. The inventory is fetched automatically when the graph loads.
+**One physical sound card = one graph-owned block.** In **Srv Routing →
+Add → Devices → Sound Card…**, independently select a microphone input
+(1/2 channels), speaker output (2/4/6/8 channels), or both on the same
+detected ALSA/PulseAudio/PipeWire card. The block displays only the chosen
+ports: PCM speaker inputs on the left, microphone outputs on the right.
+Physical inputs/outputs are never rig-owned. A saved card is independent of
+how many rigs use it; opening either direction still requires PCM cables.
+ALSA device IDs retain the `alsa:` prefix. Graph loading automatically
+fetches that server's RustyAxe inventory.
 
 Drag an HQ mixer L/R output to any speaker input pin to save a playback
 cable. Drag a microphone MONO/L/R output to a rig HQ RX mixer's L/R input
 to save a capture cable. A single physical microphone worker may feed
 multiple rigs with distinct channels and gains. The source's actual
 PCM rate (44.1 or 48 kHz) is registered with the rig mixer, whose existing
-bounded input SRC converts when its clock differs. Saved blocks and
-cables use the routing document's optional `capture.N` and
-`capture-edge.N` sections; previous version-5 documents remain valid.
+bounded input SRC converts when its clock differs. Unified card
+metadata uses the existing optional `capture.N` records with a 1-based
+`sink_ref` pointing to the underlying speaker endpoint. `capture-edge.N`
+and `sink-edge.N` preserve their independent PCM cable identities.
+Older version-5 documents are converted in memory without discarding
+connections; existing speaker-only records become output-only card blocks.
 
 **Only wired cards open.** Saving or checking a card in device setup does
 not implicitly key PTT, play audio, or record audio. Native worker queues
 are bounded, and detached/hot-unplugged devices retry while the saved graph
-remains intact. A rig fed by an explicit capture source does not open a
-duplicate rig-owned physical capture stream (important for exclusive
-ALSA `hw:` devices); explicitly configured custom fwdsp pipelines are
-still available independently.
+remains intact. Generated physical capture/playback has **no
+rig-owned stream at all** (important for exclusive ALSA `hw:` devices).
+On automatic graphs with no existing sound-card blocks, older rig-level
+generated device settings are translated into card-owned blocks and PCM
+cables at startup. This is a non-destructive in-memory migration: use
+**Apply Routing** to persist the converted graph. Existing manually
+defined cards are authoritative and never implicitly gain new cables.
+Explicitly configured custom fwdsp pipelines remain available independently.
 
 Graph-owned speaker cards mix multiple rigs at their physical output
 channels. Native playback requires source and sink HQ clock equality
