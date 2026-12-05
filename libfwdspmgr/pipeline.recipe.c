@@ -36,7 +36,8 @@ static char *device_argument(const char *device) {
 
 char *rr_pipeline_recipe_compile(const rr_pipeline_recipe_t *recipe) {
    if (!recipe || (recipe->backend != RR_PIPELINE_BACKEND_PULSE &&
-                   recipe->backend != RR_PIPELINE_BACKEND_ALSA) ||
+                   recipe->backend != RR_PIPELINE_BACKEND_ALSA &&
+                   recipe->backend != RR_PIPELINE_BACKEND_COREAUDIO) ||
        (recipe->device_rate_hz != 44100 && recipe->device_rate_hz != 48000)) {
       return NULL;
    }
@@ -57,18 +58,33 @@ char *rr_pipeline_recipe_compile(const rr_pipeline_recipe_t *recipe) {
    if (recipe->pcm_rate_hz != (capture_mono ? 16000u : recipe->device_rate_hz)) {
       return NULL;
    }
-   char *device = device_argument(recipe->device);
+   const bool coreaudio=recipe->backend==RR_PIPELINE_BACKEND_COREAUDIO;
+   /* osxaudio's device property is an integer AudioDeviceID; zero means
+    * the default. Never pass Pulse/ALSA device names to CoreAudio. */
+   if(coreaudio && recipe->device && *recipe->device &&
+      strcmp(recipe->device,"default")) {
+      size_t len=strlen(recipe->device);
+      if(len>10)return NULL;
+      for(const char *p=recipe->device;*p;p++)
+         if(*p<'0' || *p>'9')return NULL;
+      if(g_ascii_strtoull(recipe->device,NULL,10)>G_MAXINT)return NULL;
+   }
+   char *device=coreaudio?
+      ((!recipe->device || !*recipe->device ||
+        !strcmp(recipe->device,"default"))?g_strdup(""):
+          g_strdup_printf("device=%s",recipe->device)):
+      device_argument(recipe->device);
 
    if (!device) {
       return NULL;
    }
    char *description;
    const bool alsa=recipe->backend==RR_PIPELINE_BACKEND_ALSA;
-   const char *source=alsa?"alsasrc":"pulsesrc";
-   const char *sink=alsa?"alsasink":"pulsesink";
-   const char *source_properties=alsa?"do-timestamp=true":
+   const char *source=coreaudio?"osxaudiosrc":alsa?"alsasrc":"pulsesrc";
+   const char *sink=coreaudio?"osxaudiosink":alsa?"alsasink":"pulsesink";
+   const char *source_properties=(alsa || coreaudio)?"do-timestamp=true":
       "client-name=rustyrig-capture do-timestamp=true";
-   const char *sink_properties=alsa?"sync=false":
+   const char *sink_properties=(alsa || coreaudio)?"sync=false":
       "client-name=rustyrig-playback sync=false";
 
    if (capture) {
