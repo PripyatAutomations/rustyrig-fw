@@ -4,6 +4,9 @@
 #include "gtk.tree-style.h"
 /* Reusable, bounded, structured GTK3 log view. TUI keeps its own tabs. */
 #include <gtk/gtk.h>
+#include <glib/gstdio.h>
+#include <stdio.h>
+#include <errno.h>
 #include <librustyaxe/core.h>
 extern dict *cfg;
 #include <string.h>
@@ -26,6 +29,8 @@ struct GtkLogView {
    rr_event_token_t level_token;
    gboolean follow_end;
    unsigned limit;
+   FILE *session_log;
+   gchar *session_path;
 };
 /* Keep the newest visible entry in view until the user scrolls away. */
 static gboolean logview_at_end(GtkLogView *v) {
@@ -115,6 +120,8 @@ static void logview_destroy(GtkWidget *widget, gpointer data) {
    if (v->level_token) {
       event_off_token(v->level_token);
    }
+   if(v->session_log)fclose(v->session_log);
+   g_free(v->session_path);
    g_free(v);
 }
 
@@ -287,6 +294,113 @@ static gchar *logview_selected_text(GtkLogView *v, gboolean csv) {
    return g_string_free(state.output, FALSE);
 }
 
+/* CSV exports are snapshots of the retained model, independent of text,
+ * source, or level filters. Selected exports use the visible selection. */
+static void logview_csv_row(GString *out,GtkTreeModel *model,GtkTreeIter *iter) {
+   for(int i=0;i<5;i++) {
+      gchar *value=NULL;
+      gtk_tree_model_get(model,iter,i,&value,-1);
+      if(i)g_string_append_c(out,',');
+      csv_value(out,value);
+      g_free(value);
+   }
+   g_string_append_c(out,'\n');
+}
+static gchar *logview_csv(GtkLogView *v,gboolean selected) {
+   GString *out=g_string_new("Time,Source,Level,Subsystem,Message\n");
+   if(selected) {
+      gchar *rows=logview_selected_text(v,TRUE);
+      if(rows && *rows) {
+         g_string_append(out,rows);
+         g_string_append_c(out,'\n');
+      }
+      g_free(rows);
+   } else {
+      GtkTreeModel *model=GTK_TREE_MODEL(v->store);
+      GtkTreeIter iter;
+      if(gtk_tree_model_get_iter_first(model,&iter))do {
+         logview_csv_row(out,model,&iter);
+      }while(gtk_tree_model_iter_next(model,&iter));
+   }
+   return g_string_free(out,FALSE);
+}
+static void logview_io_error(GtkLogView *v,const char *title,const char *details) {
+   GtkWidget *dialog=gtk_message_dialog_new(
+      GTK_WINDOW(gtk_widget_get_toplevel(v->page)),GTK_DIALOG_MODAL,
+      GTK_MESSAGE_ERROR,GTK_BUTTONS_CLOSE,"%s",title);
+   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
+      "%s",details?details:"Unknown error");
+   gtk_dialog_run(GTK_DIALOG(dialog));
+   gtk_widget_destroy(dialog);
+}
+static gchar *logview_choose_csv(GtkLogView *v,const char *title,
+                                 const char *filename) {
+   GtkWidget *chooser=gtk_file_chooser_dialog_new(title,
+      GTK_WINDOW(gtk_widget_get_toplevel(v->page)),GTK_FILE_CHOOSER_ACTION_SAVE,
+      "_Cancel",GTK_RESPONSE_CANCEL,"_Save",GTK_RESPONSE_ACCEPT,NULL);
+   gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(chooser),TRUE);
+   gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(chooser),filename);
+   gchar *path=NULL;
+   if(gtk_dialog_run(GTK_DIALOG(chooser))==GTK_RESPONSE_ACCEPT)
+      path=gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(chooser));
+   gtk_widget_destroy(chooser);
+   return path;
+}
+static void logview_export_menu_item(GtkMenuItem *item,gpointer user) {
+   GtkLogView *v=user;
+   gboolean selected=GPOINTER_TO_INT(
+      g_object_get_data(G_OBJECT(item),"selected-only"));
+   gchar *path=logview_choose_csv(v,selected?
+      "Export Selected Logs (CSV)":"Export All Logs (CSV)",
+      selected?"rustyrig-selected-logs.csv":"rustyrig-logs.csv");
+   if(!path)return;
+   gchar *csv=logview_csv(v,selected);
+   GError *error=NULL;
+   if(!g_file_set_contents(path,csv,-1,&error)) {
+      logview_io_error(v,"Cannot export logs",error?error->message:NULL);
+      g_clear_error(&error);
+   }
+   g_free(csv);
+   g_free(path);
+}
+static void logview_export_clicked(GtkButton *button,gpointer user) {
+   GtkLogView *v=user;
+   GtkWidget *menu=gtk_menu_new();
+   const char *names[]={"Export All (CSV)","Export Selected (CSV)"};
+   for(unsigned i=0;i<G_N_ELEMENTS(names);i++) {
+      GtkWidget *item=gtk_menu_item_new_with_label(names[i]);
+      g_object_set_data(G_OBJECT(item),"selected-only",GINT_TO_POINTER(i));
+      g_signal_connect(item,"activate",G_CALLBACK(logview_export_menu_item),v);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
+   }
+   gtk_widget_show_all(menu);
+   g_signal_connect_swapped(menu,"selection-done",
+      G_CALLBACK(gtk_widget_destroy),menu);
+   gtk_menu_popup_at_widget(GTK_MENU(menu),GTK_WIDGET(button),
+      GDK_GRAVITY_SOUTH_WEST,GDK_GRAVITY_NORTH_WEST,NULL);
+}
+/* Session capture writes the same structured, escaped CSV as Export All.
+ * It includes all retained entries (including rows currently filtered out). */
+static void logview_start_session_file(GtkLogView *v,const char *path) {
+   if(!path || !*path)return;
+   gchar *csv=logview_csv(v,FALSE);
+   FILE *f=g_fopen(path,"wb");
+   if(!f) {
+      logview_io_error(v,"Cannot start session log",g_strerror(errno));
+      g_free(csv);
+      return;
+   }
+   size_t len=strlen(csv);
+   if(fwrite(csv,1,len,f)!=len || fflush(f)!=0) {
+      logview_io_error(v,"Cannot write session log",g_strerror(errno));
+      fclose(f);g_free(csv);return;
+   }
+   g_free(csv);
+   if(v->session_log)fclose(v->session_log);
+   v->session_log=f;
+   g_free(v->session_path);
+   v->session_path=g_strdup(path);
+}
 static void logview_message_width(GObject *column, GParamSpec *property, gpointer data) {
    (void)property;
    int width = gtk_tree_view_column_get_width(GTK_TREE_VIEW_COLUMN(column));
@@ -556,6 +670,8 @@ GtkLogView *gtk_logview_new(unsigned limit) {
    g_free(client_setting);
    g_free(host_setting);
    GtkWidget *levels_button = gtk_button_new_with_label("Log levels…");
+   GtkWidget *export_button=gtk_button_new_with_label("Export ▾");
+   g_signal_connect(export_button,"clicked",G_CALLBACK(logview_export_clicked),v);
    g_signal_connect(levels_button, "clicked", G_CALLBACK(composer_open), v);
    v->filter = gtk_search_entry_new();
    gtk_entry_set_placeholder_text(GTK_ENTRY(v->filter), "Filter logs…");
@@ -564,6 +680,7 @@ GtkLogView *gtk_logview_new(unsigned limit) {
    gtk_box_pack_start(GTK_BOX(top), v->host, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(top), v->filter, TRUE, TRUE, 0);
    gtk_box_pack_start(GTK_BOX(top), levels_button, FALSE, FALSE, 0);
+   gtk_box_pack_start(GTK_BOX(top), export_button, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(v->page), top, FALSE, FALSE, 0);
    v->store = gtk_list_store_new(COL_COUNT, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_BOOLEAN);
    v->filtered = gtk_tree_model_filter_new(GTK_TREE_MODEL(v->store), NULL);
@@ -649,6 +766,18 @@ void gtk_logview_append(GtkLogView *v, gboolean host, const char *source, logpri
    gchar *safe = g_utf8_make_valid(message ? message : "", -1);
    gtk_list_store_set(v->store, &row, COL_TIME, timestamp, COL_SOURCE, source ? source : (host ? "host" : "client"), COL_LEVEL, log_priority_to_str(level),
       COL_SUBSYS, subsys ? subsys : "", COL_MESSAGE, safe, COL_HOST, host, -1);
+   if(v->session_log) {
+      GString *line=g_string_new(NULL);
+      logview_csv_row(line,GTK_TREE_MODEL(v->store),&row);
+      if(fwrite(line->str,1,line->len,v->session_log)!=line->len ||
+         fflush(v->session_log)!=0) {
+         /* Keep the tab operational even if disk fills or is removed. */
+         fclose(v->session_log);
+         v->session_log=NULL;
+         g_clear_pointer(&v->session_path,g_free);
+      }
+      g_string_free(line,TRUE);
+   }
    g_free(safe);
 
    if (gtk_tree_model_iter_n_children(GTK_TREE_MODEL(v->store), NULL) > (gint) v->limit) {
