@@ -19,6 +19,10 @@
 #include <rrclient/cmd.h>
 #include <rrclient/cmd.help.h>
 #include <rrclient/ui.h>
+#include <rrscript/host.h>
+#ifdef RR_HAVE_RUSTYSCRIPT
+extern rrscript_host_t *rrclient_script_host;
+#endif
 
 #define HELP_DESC_COL 18
 
@@ -241,6 +245,22 @@ static void help_emit(rrclient_help_line_cb emit, void *data, const char *format
    va_end(ap);
 }
 
+#ifdef RR_HAVE_RUSTYSCRIPT
+typedef struct {
+   rrclient_help_line_cb emit;
+   void *data;
+   unsigned count;
+} help_script_context_t;
+static void help_script_command(const char *command,const char *description,
+                                const char *script,void *userdata) {
+   help_script_context_t *ctx=userdata;
+   /* Use the regular help emitter so GTK and TUI see the same content.
+    * Each command gets the owning relative script path, not an opaque VM. */
+   help_emit(ctx->emit,ctx->data,"\t\00309%-16s\00308%s \00314[%s]\017",
+      command,description,script);
+   ctx->count++;
+}
+#endif
 void rrclient_help_render(rrclient_help_line_cb emit, void *data) {
    if (!emit) {
       return;
@@ -285,6 +305,17 @@ void rrclient_help_render(rrclient_help_line_cb emit, void *data) {
 
       help_emit(emit, data, "\t\00309/%s%*s\00308%s%s\017", client_cmds[i].cmd, spaces, "", client_cmds[i].desc, client_cmds[i].admin ? " (admin/owner)" : "");
    }
+
+#ifdef RR_HAVE_RUSTYSCRIPT
+   if(rrclient_script_host) {
+      help_script_context_t scripts={.emit=emit,.data=data};
+      /* The callback is invoked only for active script registrations. */
+      help_emit(emit,data,"\00304*** SCRIPT COMMANDS ***\017");
+      rrscript_host_commands(rrclient_script_host,help_script_command,&scripts);
+      if(!scripts.count)
+         help_emit(emit,data,"\t\00308(No script commands currently loaded)\017");
+   }
+#endif
 
    // After-message
    for (int i = 0 ; help_msg_after[i].line ; i++) {
