@@ -20,6 +20,7 @@
 #include <rrserver/supervision.h>
 #include <rrserver/relay.h>
 #include <rrserver/media.direct.h>
+#include <rrserver/media.h>
 #include <rrserver/relay.h>
 #include <rrserver/link.h>
 #include <rrserver/identity.h>
@@ -826,8 +827,8 @@ void rr_relay_execute(const char *origin, const char *id, const char *username, 
       /* File paths are roomless. The file handler enforces per-share and
        * per-operation destination grants, including root-list filtering. */
       scoped = true;
-   } else if (r && room && !g_ascii_strncasecmp(room,"#sdr-",5) &&
-              c && rr_relay_local_owner(c->owner)) {
+   } else if (r && room && rrserver_media_sdr_room_active(room) &&
+              (!c || rr_relay_local_owner(c->owner))) {
       /* Transient SDR media rooms do not exist in db_room_list().
        * Their site-scoped RX grant is checked by the hardware owner. */
       const char *host=rrserver_relay_client_server(&r->client);
@@ -860,7 +861,21 @@ void rr_relay_execute(const char *origin, const char *id, const char *username, 
    }
 #endif
 
-   if (!r || !scoped || (!administration && !files && !sdr && (!c || !rr_relay_local_owner(c->owner))) || (!administration && !rr_relay_permitted_message(d))) {
+   /* The first JOIN can overtake signed catalog refresh. A live locally
+    * registered slice is authoritative during this narrow window; remote
+    * principals still require an explicit owning-site websdr grant. */
+   bool live_sdr_room=room && rrserver_media_sdr_room_active(room) &&
+      (!c || rr_relay_local_owner(c->owner));
+   if (!r || !scoped || (!administration && !files && !sdr &&
+      !live_sdr_room && (!c || !rr_relay_local_owner(c->owner))) ||
+      (!administration && !rr_relay_permitted_message(d))) {
+      if(room && !g_ascii_strncasecmp(room,"#sdr-",5))
+         Log(LOG_WARN,"relay.join",
+            "Cluster SDR request rejected before JOIN: room=%s user=%s origin=%s catalog=%s active_slice=%s scope_granted=%s permitted=%s",
+            room,username?username:"",origin?origin:"",
+            c?(rr_relay_local_owner(c->owner)?"local":"remote"):"missing",
+            live_sdr_room?"yes":"no",scoped?"yes":"no",
+            rr_relay_permitted_message(d)?"yes":"no");
       dict *error = dict_new();
 
       if (error && files) {
