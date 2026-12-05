@@ -652,9 +652,14 @@ static rrs_value_t *script_gui_value(rrs_vm_t *vm,int argc,
    rrs_value_t *value=NULL;
    if(entry) {
       if(!strcmp(entry->kind,"check")||!strcmp(entry->kind,"switch"))value=rrs_boolean(!strcmp(entry->text,"true")||!strcmp(entry->text,"1"));
-      else if(!strcmp(entry->kind,"slider")||!strcmp(entry->kind,"spin")||
-              !strcmp(entry->kind,"voltmeter"))
+      else if(!strcmp(entry->kind,"slider")||!strcmp(entry->kind,"spin"))
          value=rrs_floating(g_ascii_strtod(entry->text,NULL));
+      else if(!strcmp(entry->kind,"voltmeter")) {
+         char *end=NULL;
+         double reading=g_ascii_strtod(entry->text,&end);
+         value=(end!=entry->text && end && !*end && isfinite(reading))?
+            rrs_floating(reading):rrs_null();
+      }
       else value=rrs_string(entry->text);
    }
    g_free(key);
