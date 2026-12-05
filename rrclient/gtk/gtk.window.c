@@ -975,7 +975,11 @@ bool gui_init(void) {
    rr_floating_panels_set_hidden(RR_FLOATING_HIDE_TAB, FALSE);
    main_window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
    gui_window_t *main_window_t = ui_new_window(main_window, "main");
-   gtk_window_set_title(GTK_WINDOW(main_window), "rustyrig remote client");
+#ifndef RR_CLIENT_VERSION
+#define RR_CLIENT_VERSION "development"
+#endif
+   gtk_window_set_title(GTK_WINDOW(main_window),
+      "RustyRig Remote Client v" RR_CLIENT_VERSION);
    /* Give xfwm4 a standard top-level, with normal borders and WM tiling. It must remain resizable even with the routing editor selected. */
    gtk_window_set_type_hint(GTK_WINDOW(main_window), GDK_WINDOW_TYPE_HINT_NORMAL);
    gtk_window_set_skip_taskbar_hint(GTK_WINDOW(main_window), FALSE);
