@@ -24,7 +24,6 @@
 #include "gtk.map.h"
 
 static GtkWidget *decode_notebook;
-static GtkWidget *decoder_offset_spin;
 static void decoder_time_sync_clicked(GtkButton *button,gpointer data);
 /* Decoded messages are not serial bytes. Keep this event-driven view separate from VTE so a noisy worker cannot overwrite or reflow an interactive PTY. */
 typedef struct {
@@ -1241,11 +1240,9 @@ static void decode_snapshot_received(const rr_event_message_t *message, void *un
 
 
 /* Explicit operator adjustment; unverified radio ticks never set this value. */
-static void decoder_time_offset_apply(GtkButton *button,gpointer user) {
-   (void)button;
-   GtkSpinButton *spin=GTK_SPIN_BUTTON(user);
+static void decoder_time_offset_apply(int offset_ms) {
    rr_local_modem_request_t request={.action=RR_LOCAL_MODEM_SET_TIME_OFFSET};
-   request.time_offset_ms=gtk_spin_button_get_value_as_int(spin);
+   request.time_offset_ms=offset_ms;
    rr_local_modem_request(&request);
 }
 
@@ -1254,8 +1251,7 @@ static void decoder_time_offset_apply(GtkButton *button,gpointer user) {
 static void decoder_time_sync_clicked(GtkButton *button,gpointer data) {
    (void)button;
    decode_tab_t *tab=data;
-   if(!tab || !tab->time_have_utc || tab->time_consecutive_frames<2 ||
-      !decoder_offset_spin)return;
+   if(!tab || !tab->time_have_utc || tab->time_consecutive_frames<2)return;
    gint64 offset_us=0;
    if(!rr_radio_time_estimate_offset_us(
          tab->time_utc_anchor_us,tab->time_anchor_sample,
@@ -1276,9 +1272,7 @@ static void decoder_time_sync_clicked(GtkButton *button,gpointer data) {
       gtk_label_set_text(GTK_LABEL(tab->time_status),message);
       return;
    }
-   gtk_spin_button_set_value(GTK_SPIN_BUTTON(decoder_offset_spin),
-      (double)offset_ms);
-   decoder_time_offset_apply(NULL,decoder_offset_spin);
+   decoder_time_offset_apply((int)offset_ms);
    char message[224];
    g_snprintf(message,sizeof(message),
       "Applied approximate client offset %+" G_GINT64_FORMAT
@@ -1286,12 +1280,6 @@ static void decoder_time_sync_clicked(GtkButton *button,gpointer data) {
    gtk_label_set_text(GTK_LABEL(tab->time_status),message);
 }
 
-static void decoder_time_offset_reset(GtkButton *button,gpointer user) {
-   (void)button;
-   GtkSpinButton *spin=GTK_SPIN_BUTTON(user);
-   gtk_spin_button_set_value(spin,0.);
-   decoder_time_offset_apply(NULL,user);
-}
 void gtk_decoder_view_init(GtkWidget *notebook,GtkWidget *toolbar) {
    decode_notebook=notebook;
    rr_gtk_map_init();
@@ -1307,37 +1295,6 @@ void gtk_decoder_view_init(GtkWidget *notebook,GtkWidget *toolbar) {
    gtk_widget_set_tooltip_text(highlight_call, "Highlight this callsign and emit watch.callsign events for scripts; saved across restarts");
    g_signal_connect(highlight_call, "changed", G_CALLBACK(decode_set_call), NULL);
    gtk_box_pack_start(GTK_BOX(toolbar), highlight_call, FALSE, FALSE, 0);
-   GtkWidget *offset_title=gtk_label_new("UTC correction (ms)");
-   gtk_widget_set_tooltip_text(offset_title,
-      "Shared client decoder clock and FT8 scheduling correction; does not change OS time.");
-   gtk_box_pack_start(GTK_BOX(toolbar),offset_title,FALSE,FALSE,4);
-   GtkWidget *offset_spin=gtk_spin_button_new_with_range(-30000.,30000.,1.);
-   gtk_spin_button_set_digits(GTK_SPIN_BUTTON(offset_spin),0);
-   /* gtk_spin_button_new_with_range() starts at the lower bound on
-    * some GTK versions: no persisted correction means exactly 0 ms. */
-   gtk_spin_button_set_value(GTK_SPIN_BUTTON(offset_spin),0.);
-   gtk_widget_set_size_request(offset_spin,95,-1);
-   char *saved_offset=rrclient_database_setting_get("digimode.time-offset-ms");
-   if(saved_offset) {
-      char *end=NULL;
-      long v=strtol(saved_offset,&end,10);
-      if(end!=saved_offset && *end==0 && v>=-30000 && v<=30000)
-         gtk_spin_button_set_value(GTK_SPIN_BUTTON(offset_spin),(double)v);
-      g_free(saved_offset);
-   }
-   gtk_box_pack_start(GTK_BOX(toolbar),offset_spin,FALSE,FALSE,0);
-   decoder_offset_spin=offset_spin;
-   GtkWidget *apply=gtk_button_new_with_label("Apply offset");
-   gtk_widget_set_tooltip_text(apply,
-      "Apply and save UTC correction for client clock, all decoder timestamps, spots and FT8 slots. "
-      "Automatic radio sync requires verified UTC and calibrated receive latency.");
-   g_signal_connect(apply,"clicked",G_CALLBACK(decoder_time_offset_apply),offset_spin);
-   gtk_box_pack_start(GTK_BOX(toolbar),apply,FALSE,FALSE,0);
-   GtkWidget *reset=gtk_button_new_with_label("Zero");
-   gtk_widget_set_tooltip_text(reset,
-      "Clear the saved client UTC correction to 0 ms.");
-   g_signal_connect(reset,"clicked",G_CALLBACK(decoder_time_offset_reset),offset_spin);
-   gtk_box_pack_start(GTK_BOX(toolbar),reset,FALSE,FALSE,0);
    /* Each decoder creates its own decode subtab on its first event. */
    decode_token = event_on_message_domain_token(RR_LOCAL_MODEM_DECODE, decode_received, NULL, "gtk");
    decoder_graph_token=event_on_message_domain_token(
@@ -1386,7 +1343,6 @@ void gtk_decoder_view_shutdown(void) {
    }
    memset(decode_tabs, 0, sizeof(decode_tabs));
    decode_notebook = NULL;
-   decoder_offset_spin = NULL;
 
 }
 
