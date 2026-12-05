@@ -122,7 +122,7 @@ demands it. In Srv Routing, **Add → Devices → Sound Card…** creates a
 single graph-owned physical sound-card block with optional mic outputs,
 speaker inputs, or both. It uses the server's RustyAxe inventory and
 never assigns sound hardware to a rig. Legacy rig-owned generated device
-settings are converted to card-owned blocks on eligible automatic graphs;
+settings are converted to card-owned blocks on eligible graphs without card blocks;
 custom fwdsp recordings/playback, effects, codecs and explicitly configured
 pipelines are not removed. Live PipeWire-Pulse and ALSA hardware validation
 is still required.
