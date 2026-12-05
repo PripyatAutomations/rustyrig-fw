@@ -7,6 +7,7 @@
 #include <rrclient/gtk/gtk.audio-routing.c>
 GtkWidget *main_window, *main_notebook, *rx_vol_slider, *rx_rig_vol_slider;
 void gtk_help_context_refresh(void) { /* Test has no help window. */ }
+void gtk_server_routing_auto_highlight_sync(gboolean enabled) { (void)enabled; }
 
 GtkWidget *create_volbox(void) {
    return gtk_label_new("Volume");
