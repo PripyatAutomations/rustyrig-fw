@@ -743,6 +743,45 @@ static void composer_open(GtkButton *button, gpointer data) {
    GtkWidget *help = gtk_label_new("Client applies locally; server can only be copied. No network changes.");
    gtk_grid_attach(GTK_GRID(layout), help, 0, 4, 3, 1);
 
+   /* Reusable diagnostic profiles, saved in the client settings DB. */
+   GtkWidget *profile_row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,5);
+   c.profile=gtk_combo_box_text_new();
+   gtk_widget_set_hexpand(c.profile,TRUE);
+   GtkWidget *load=gtk_button_new_with_label("Load");
+   GtkWidget *save=gtk_button_new_with_label("Save as…");
+   gtk_box_pack_start(GTK_BOX(profile_row),c.profile,TRUE,TRUE,0);
+   gtk_box_pack_start(GTK_BOX(profile_row),load,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(profile_row),save,FALSE,FALSE,0);
+   gtk_grid_attach(GTK_GRID(layout),gtk_label_new("Debug profile"),0,5,1,1);
+   gtk_grid_attach(GTK_GRID(layout),profile_row,1,5,2,1);
+   c.view=view;
+   composer_profiles_refresh(&c,"Normal");
+   g_signal_connect(load,"clicked",G_CALLBACK(composer_profile_load),&c);
+   g_signal_connect(save,"clicked",G_CALLBACK(composer_profile_save),&c);
+
+   GtkWidget *session_row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,5);
+   c.session_file=gtk_entry_new();
+   gtk_widget_set_hexpand(c.session_file,TRUE);
+   gtk_entry_set_placeholder_text(GTK_ENTRY(c.session_file),
+      "Choose a CSV file for retained history + live session events");
+   if(view->session_path)
+      gtk_entry_set_text(GTK_ENTRY(c.session_file),view->session_path);
+   GtkWidget *browse=gtk_button_new_with_label("Browse…");
+   GtkWidget *capture=gtk_button_new_with_label("Start capture");
+   gtk_box_pack_start(GTK_BOX(session_row),c.session_file,TRUE,TRUE,0);
+   gtk_box_pack_start(GTK_BOX(session_row),browse,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(session_row),capture,FALSE,FALSE,0);
+   gtk_grid_attach(GTK_GRID(layout),gtk_label_new("Session log file"),0,6,1,1);
+   gtk_grid_attach(GTK_GRID(layout),session_row,1,6,2,1);
+   g_signal_connect(browse,"clicked",G_CALLBACK(composer_session_browse),&c);
+   g_signal_connect(capture,"clicked",G_CALLBACK(composer_session_start),&c);
+   GtkWidget *session_help=gtk_label_new(
+      "Capture starts with the retained backlog, adds a SESSION CAPTURE START marker, "
+      "then appends new entries until the client exits.");
+   gtk_label_set_line_wrap(GTK_LABEL(session_help),TRUE);
+   gtk_label_set_xalign(GTK_LABEL(session_help),0.);
+   gtk_grid_attach(GTK_GRID(layout),session_help,0,7,3,1);
+
    c.client_draft = g_strdup(cfg_get("log.level") ? cfg_get("log.level") : "*:info");
    c.server_draft = g_strdup("*:info");
    gtk_combo_box_set_active(GTK_COMBO_BOX(c.target), 0);
