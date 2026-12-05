@@ -382,7 +382,9 @@ static bool shared_rx_start(void) {
       const char *name=card->device;
       if(card->backend==RR_PIPELINE_BACKEND_ALSA &&
          g_str_has_prefix(name,"alsa:"))name+=5;
-      if(!strcmp(name,"default"))name=NULL;
+      else if(card->backend==RR_PIPELINE_BACKEND_PULSE &&
+              g_str_has_prefix(name,"pulse:"))name+=6;
+      if(!*name || !strcmp(name,"default"))name=NULL;
       const rr_audio_host_pcm_format_t format={
          .sample_rate=card->rate,.channels=2
       };
@@ -516,8 +518,9 @@ static bool graph_capture_start(void) {
       }
       if(ok) {
          const bool alsa=g_str_has_prefix(card->name,"alsa:");
-         const char *device=alsa?card->name+5:card->name;
-         if(!strcmp(device,"default"))device=NULL;
+         const char *device=alsa?card->name+5:
+            g_str_has_prefix(card->name,"pulse:")?card->name+6:card->name;
+         if(!*device || !strcmp(device,"default"))device=NULL;
          const rr_audio_host_pcm_format_t fmt={
             .sample_rate=card->rate,.channels=card->channels
          };
@@ -711,8 +714,9 @@ static bool graph_sinks_start(void) {
                  digest?digest:"unknown");
       g_free(digest);
       const bool alsa=g_str_has_prefix(node->name,"alsa:");
-      const char *device=alsa?node->name+5:node->name;
-      if(!strcmp(device,"default"))device=NULL;
+      const char *device=alsa?node->name+5:
+         g_str_has_prefix(node->name,"pulse:")?node->name+6:node->name;
+      if(!*device || !strcmp(device,"default"))device=NULL;
       const rr_audio_host_pcm_format_t format={
          .sample_rate=sink->rate,.channels=sink->channels
       };
