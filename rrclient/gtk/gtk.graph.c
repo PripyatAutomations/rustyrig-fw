@@ -1109,54 +1109,38 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       if(n->title && !strncmp(n->title,"osc.",4)) {
          const char *names[]={"FREQ","LEVEL","WAVE"};
          for(unsigned p=0;p<3;p++) {
-            const double y=n->y+55.+19.*p;
-            cairo_set_source_rgb(cr,.29,.84,.46);
-            pin(cr,n->x,y,FALSE,TRUE);
-            cairo_set_source_rgb(cr,.85,.94,.87);
-            cairo_set_font_size(cr,8.);
-            cairo_move_to(cr,n->x+13,y+3);
-            cairo_show_text(cr,names[p]);
+            rr_gtk_graph_port_t port={
+               .name=names[p],.signal=RR_GTK_GRAPH_SIGNAL_NUMBER,
+               .output=FALSE,.x=0.,.y=55.+19.*p
+            };
+            graph_port_tab(cr,&port,n->x,n->y);
          }
       } else if(n->title && !strncmp(n->title,"control.",8)) {
-         cairo_set_source_rgb(cr,.29,.84,.46);
-         pin(cr,n->x+RR_GTK_GRAPH_NODE_W,n->y+68.,FALSE,FALSE);
-         cairo_set_source_rgb(cr,.85,.94,.87);
-         cairo_set_font_size(cr,8.);
-         cairo_move_to(cr,n->x+RR_GTK_GRAPH_NODE_W-51,n->y+71.);
-         cairo_show_text(cr,"VALUE");
+         rr_gtk_graph_port_t port={
+            .name="VALUE",.signal=RR_GTK_GRAPH_SIGNAL_NUMBER,
+            .output=TRUE,.x=RR_GTK_GRAPH_NODE_W,.y=68.
+         };
+         graph_port_tab(cr,&port,n->x,n->y);
       }
-      if (n->cos_input) {
-         const double px = n->x, py = n->y + 14.;
-         cairo_set_source_rgb(cr, 1., .87, .13);
-         pin(cr, px, py, FALSE, TRUE);
+      if(n->cos_input) {
+         const double px=n->x,py=n->y+14.;
+         graph_pin_backing(cr,px,py,RRUI_PATCH_COS,FALSE,TRUE);
+         cairo_set_source_rgb(cr,1.,.87,.13);
+         pin(cr,px,py,FALSE,TRUE);
       }
-
-      if (n->cos_pin) {
-         /* Carrier/synchronization detector output; never guessed from the selected AM/FM mode or inferred from the radio's TX flag. */
-         const double px = n->x + RR_GTK_GRAPH_NODE_W;
-         const double py = n->y + 14.;
-         cairo_set_source_rgb(cr, 1., .87, .13);
-         pin(cr, px, py, FALSE, FALSE);
-         cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-         cairo_set_font_size(cr, 9.);
-         cairo_text_extents_t ext;
-         cairo_text_extents(cr, "COS", &ext);
-         cairo_move_to(cr, px - 11. - ext.width, py - ext.y_bearing - ext.height / 2.);
-         cairo_show_text(cr, "COS");
+      if(n->cos_pin) {
+         const double px=n->x+RR_GTK_GRAPH_NODE_W,py=n->y+14.;
+         graph_pin_backing(cr,px,py,RRUI_PATCH_COS,TRUE,TRUE);
+         cairo_set_source_rgb(cr,1.,.87,.13);
+         pin(cr,px,py,FALSE,FALSE);
       }
-
-      if (n->ptt_pin) {
-         /* Red identifies the dedicated PTT control pin, separate from PCM. */
-         const double px = n->x + RR_GTK_GRAPH_NODE_W;
-         const double py = n->y + RR_GTK_GRAPH_NODE_H - 16;
-         cairo_set_source_rgb(cr, .96, .20, .20);
-         pin(cr, px, py, FALSE, FALSE);
-         cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-         cairo_set_font_size(cr, 9);
-         cairo_text_extents_t extents;
-         cairo_text_extents(cr, "PTT", &extents);
-         cairo_move_to(cr, px - 11 - extents.width, py - extents.y_bearing - extents.height / 2.);
-         cairo_show_text(cr, "PTT");
+      if(n->ptt_pin) {
+         rr_gtk_graph_port_t port={
+            .name="PTT",.signal=RR_GTK_GRAPH_SIGNAL_BOOLEAN,
+            .output=TRUE,
+            .x=RR_GTK_GRAPH_NODE_W,.y=RR_GTK_GRAPH_NODE_H-16.
+         };
+         graph_port_tab(cr,&port,n->x,n->y);
       }
 
       if (n->fwdsp) {
