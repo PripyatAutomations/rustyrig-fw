@@ -2,12 +2,12 @@
 // Copy to ~/.config/rustyrig/scripts/ and /script load message-dialog.rrs
 // Commands: /confirm-demo and /info-demo
 
-script("/confirm-demo", {
+script("/confirm-demo", "Show a scripted confirmation dialog", {
     ui.message("confirm-demo", "Confirm action",
                "Do you want to continue?", "yesno")
 });
 
-script("/info-demo", {
+script("/info-demo", "Show a scripted information dialog", {
     // The fourth argument defaults to "ok".
     ui.dialog("info-demo", "Information", "RustyScript dialogs work!")
 });
