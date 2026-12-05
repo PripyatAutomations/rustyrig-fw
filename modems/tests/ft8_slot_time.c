@@ -25,6 +25,11 @@ int main(void) {
       assert(slot==t/1000);
       assert((slot/15)%2==(t/15000)%2);
    }
-   puts("PASS: corrected FT8 slot boundaries and even/odd parity");
+   assert(rr_ftx_slot_utc_ms(7500,7500)==7500);
+   assert(rr_ftx_slot_utc_ms(7499,7500)==0);
+   assert(rr_ftx_slot_utc_ms(15000,7500)==15000);
+   assert(rr_ftx_slot_utc_ms(-1,7500)==-7500);
+   assert(rr_ftx_slot_utc_ms(-7501,7500)==-15000);
+   puts("PASS: corrected FT8/FT4 UTC slot boundaries");
    return 0;
 }
