@@ -2526,6 +2526,7 @@ bool rrclient_cleanup(void) {
    rrclient_script_shutdown();
 #endif
    rr_channel_preset_events_shutdown();
+   rr_audio_host_inventory_shutdown();
    /* Unload optional backend modules after audio consumers have stopped. */
    if(rr_find_loaded_module("librustyaxe-pulse"))
       rr_unload_module("librustyaxe-pulse");
