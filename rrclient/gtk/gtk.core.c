@@ -980,24 +980,38 @@ static struct log_callback *frontend_gtk_log_callback = NULL;
 typedef struct {
    event_dispatch_fn_t fn;
    void *arg;
+   gint64 queued_us;
 } GtkEventDelivery;
+static volatile gint gtk_event_pending;
+static gint64 gtk_event_last_warn;
 static gboolean frontend_gtk_deliver_event(gpointer opaque) {
-   GtkEventDelivery *delivery = opaque;
+   GtkEventDelivery *delivery=opaque;
    frontend_gtk_assert_owner();
+   gint64 started=g_get_monotonic_time();
+   gint64 waited=started-delivery->queued_us;
    delivery->fn(delivery->arg);
-
+   gint64 elapsed=g_get_monotonic_time()-started;
+   gint pending=g_atomic_int_add(&gtk_event_pending,-1)-1;
+   if((waited>100000 || elapsed>20000) &&
+      started-gtk_event_last_warn>1000000) {
+      gtk_event_last_warn=started;
+      Log(LOG_WARN,"gtk.event.timing",
+         "GTK event callback=%p queue_wait_us=%" G_GINT64_FORMAT
+         " duration_us=%" G_GINT64_FORMAT " pending=%d",
+         (void *)delivery->fn,waited,elapsed,pending);
+   }
    return G_SOURCE_REMOVE;
 }
-
-static void frontend_gtk_dispatch_event(event_dispatch_fn_t fn, void *arg, void *user) {
-   GMainContext *context = user;
-   GtkEventDelivery *delivery = g_new(GtkEventDelivery, 1);
-   *delivery = (GtkEventDelivery) {
-      fn, arg
-   };
-   GSource *source = g_idle_source_new();
-   g_source_set_callback(source, frontend_gtk_deliver_event, delivery, g_free);
-   g_source_attach(source, context);
+static void frontend_gtk_dispatch_event(event_dispatch_fn_t fn, void *arg,
+                                        void *user) {
+   GMainContext *context=user;
+   GtkEventDelivery *delivery=g_new(GtkEventDelivery,1);
+   *delivery=(GtkEventDelivery){.fn=fn,.arg=arg,
+      .queued_us=g_get_monotonic_time()};
+   g_atomic_int_inc(&gtk_event_pending);
+   GSource *source=g_idle_source_new();
+   g_source_set_callback(source,frontend_gtk_deliver_event,delivery,g_free);
+   g_source_attach(source,context);
    g_source_unref(source);
 }
 
