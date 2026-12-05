@@ -2880,9 +2880,10 @@ static GtkWidget *audio_add_menu_items(void) {
       G_CALLBACK(audio_add_rig_menu),NULL);
    rr_gtk_graph_menu_item(devices,"Remote RTL-SDR…",
       G_CALLBACK(audio_add_sdr_menu),NULL);
-   rr_gtk_graph_menu_item(devices,"Sound Card…",
+   GtkWidget *audio=rr_gtk_graph_menu_category(menu,"Audio");
+   rr_gtk_graph_menu_item(audio,"Sound Device…",
       G_CALLBACK(audio_add_soundcard_menu),NULL);
-   rr_gtk_graph_menu_item(devices,"PulseAudio / PipeWire Devices…",
+   rr_gtk_graph_menu_item(audio,"Manage Sound Devices…",
       G_CALLBACK(audio_add_devices_menu),NULL);
    return menu;
 }
