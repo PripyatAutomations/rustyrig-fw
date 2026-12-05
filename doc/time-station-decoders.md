@@ -82,13 +82,12 @@ No radio-time event modifies the OS clock.
 The FT8 worker separately supports a **manual**, process-local UTC
 slot offset with `RR_DIGIMODE_OFFSET_MS` or `OFFSET_MS +185` on the
 worker's stdin control channel. Bounds are ±30,000 milliseconds.
-The client Decoder toolbar's **UTC correction (ms)** applies to the
+The time decoder's **Sync Digimode Time Offset (approx.)** applies a session-only correction to the
 GTK status clock (local and UTC, marked with `*` and the signed
 offset when non-zero), local GTK/TUI decoder timestamps, script
 watch/spot event `time_ms`, and local FT8 scheduling. The shared
-correction is stored as `digimode.time-offset-ms` in `client.db`,
-defaults to **0 ms** when unset, and remains between -30,000 and
-+30,000 ms. Setting it changes the shared clock immediately: corrected
+correction is held in memory, resets to **0 ms** at startup, ignores
+legacy saved offsets, and remains between -30,000 and +30,000 ms. Setting it changes the shared clock immediately: corrected
 UTC = system UTC + operator offset. `time_offset_ms` is attached to
 spot/watch event objects for provenance. FT8 already reports corrected
 UTC slot labels, so the UI deliberately doesn't add the correction
