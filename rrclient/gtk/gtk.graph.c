@@ -759,7 +759,8 @@ static void graph_draw_edges(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       /* The endpoint and socket share one authoritative coordinate.
        * The socket is repainted over the cable/arrow in foreground mode;
        * an artificial 6-9px gap made connected wires look unplugged. */
-      const double ex=b->x+(bp?bp->x:0.);
+      double ex;
+      rrui_patch_wire_mate(b->x,0.,bp?bp->x:0.,0.,&ex,NULL);
       double cx,cy0,cy1;
       rr_patchbay_wire_controls(sx,from_y,ex,to_y,graph_wire_sag,
                                 &cx,&cy0,&cy1);
@@ -771,11 +772,29 @@ static void graph_draw_edges(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
        * masks its center when redrawn, like a fitted plug. */
       if (!bypass) {
          cairo_set_dash(cr, NULL, 0, 0);
-         graph_arrow(cr, ex, to_y, 1., 0., 8.);
+         if(graph_rackbay_enabled)graph_arrow(cr,ex,to_y,1.,0.,8.);
+         else graph_mating_chevrons(cr,ex,to_y);
       }
    }
 
    cairo_set_dash(cr,NULL,0,0);
+}
+/* A cable's three chevrons fit the receiving pin, rather than being
+ * decorative triangles offset from the actual connection point. */
+static void graph_mating_chevrons(cairo_t *cr,double x,double y) {
+   cairo_save(cr);
+   cairo_set_line_width(cr,2.);
+   cairo_set_line_cap(cr,CAIRO_LINE_CAP_ROUND);
+   cairo_set_line_join(cr,CAIRO_LINE_JOIN_ROUND);
+   for(unsigned i=0;i<3;i++) {
+      double pts[6];
+      rrui_patch_chevron_points(x,y,1,i,pts);
+      cairo_move_to(cr,pts[0],pts[1]);
+      cairo_line_to(cr,pts[2],pts[3]);
+      cairo_line_to(cr,pts[4],pts[5]);
+   }
+   cairo_stroke(cr);
+   cairo_restore(cr);
 }
 static void graph_redraw_sockets(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
                                   guint n_nodes) {
