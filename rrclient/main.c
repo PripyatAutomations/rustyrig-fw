@@ -2967,6 +2967,8 @@ int main(int argc, char *argv[]) {
     * frontend: use the resolved topology so GUI stdout mirrors work. */
    logger_init(log_target, !threaded_gtk);
    active_logfile=g_strdup(log_target);
+   if(logfp && logfp!=stdout)
+      Log(LOG_INFO,"client.log","Runtime logger initialized at %s",log_target);
    if(logfp==stdout || !logfp) {
       Log(LOG_WARN,"client.log","Log output '%s' could not be opened; check directory permissions",log_target);
    }
