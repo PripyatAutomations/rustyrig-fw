@@ -352,6 +352,9 @@ defconfig_t defcfg[] = {
       "ui.gtk.zoom", "100", "GTK interface zoom percent (25-300); Alt/Ctrl +/- change UI scale without resizing window", DEFCONFIG_UINT, NULL
    },
    {
+      "profiling.core.stdout", "true", "Mirror core watchdog diagnostics to terminal in GUI mode only", DEFCONFIG_BOOL, NULL
+   },
+   {
       "profiling.gtk.watchdog", "true", "Keep lightweight GTK stall watchdog enabled", DEFCONFIG_BOOL, NULL
    },
    {
