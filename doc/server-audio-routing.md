@@ -310,7 +310,7 @@ not implicitly key PTT, play audio, or record audio. Native worker queues
 are bounded, and detached/hot-unplugged devices retry while the saved graph
 remains intact. Generated physical capture/playback has **no
 rig-owned stream at all** (important for exclusive ALSA `hw:` devices).
-On automatic graphs with no existing sound-card blocks, older rig-level
+On graphs with no existing sound-card blocks, enabled older rig-level
 generated device settings are translated into card-owned blocks and PCM
 cables at startup. This is a non-destructive in-memory migration: use
 **Apply Routing** to persist the converted graph. Existing manually
