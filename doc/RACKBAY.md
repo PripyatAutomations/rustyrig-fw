@@ -196,3 +196,33 @@ Freeform saved annotations have a separate script API at
 Pango font, wrap, underline and position while retaining stable UUIDs,
 persistence, and native undo history. Unloading it restores the
 previous GTK editor.
+
+
+## Larger Hybrid Patchbay blocks (GTK3/Cairo)
+
+The normal Routing view uses larger **216×152** graph cells (previously
+160×112). The enlarged geometry is shared by Cairo painting, canvas
+placement, pointer hits, and wire endpoints. Ordinary stereo L/R
+connections are at 80/116 canvas units down from the block top, and
+mono sockets at 98. Explicit utility/control ports are spaced below
+the header. The cable/socket join remains on the **outermost electrical
+terminal coordinate**, while the visual three-chevron face is recessed
+inside the colored port region. A wirehead meets that coordinate rather
+than an offset cosmetic anchor.
+
+Mixer and sink gains have their slider rails above the port captions
+within the signal-colored I/O area; the active dB value is beneath
+the rail. Double-click/reset and slider dragging use the same
+coordinates as rendering. Rackbay is still a separate view with its
+own hardware finish.
+
+The finish may be configured in `[general]`:
+
+```ini
+ui.gtk.patchbay.block-style=hybrid
+ui.gtk.patchbay.block-decoration=medium
+```
+
+Style is `hybrid` or `classic`; decoration is `none`, `subtle`,
+`medium` or `high`. Both preferences are cosmetic: they never change
+stored routing, block positions, pin types, permissions, or audio behavior.
