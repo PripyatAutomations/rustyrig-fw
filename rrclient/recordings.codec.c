@@ -114,6 +114,7 @@ struct rr_recording_encoder {
    vorbis_block block;
    gboolean ogg_stream_ok, info_ok, dsp_ok, block_ok, flac_ok, failed;
    gboolean ogg_created, flac_created;
+   unsigned rate;
 };
 
 static gboolean ogg_pages(rr_recording_encoder *e, gboolean flush) {
@@ -153,7 +154,7 @@ static gboolean vorbis_open(rr_recording_encoder *e, const char *path, const rr_
    vorbis_info_init(&e->info);
    e->info_ok = TRUE;
 
-   if (vorbis_encode_init_vbr(&e->info, 2, RECORD_RATE, 0.4f)) {
+   if (vorbis_encode_init_vbr(&e->info, 2, e->rate, 0.4f)) {
       return FALSE;
    }
 
@@ -202,7 +203,7 @@ static gboolean flac_open(rr_recording_encoder *e, const char *path, const rr_re
 
    if (!FLAC__stream_encoder_set_channels(e->flac, 2) ||
       !FLAC__stream_encoder_set_bits_per_sample(e->flac, 16) ||
-      !FLAC__stream_encoder_set_sample_rate(e->flac, RECORD_RATE) || !FLAC__stream_encoder_set_compression_level(e->flac, 5)) {
+      !FLAC__stream_encoder_set_sample_rate(e->flac, e->rate) || !FLAC__stream_encoder_set_compression_level(e->flac, 5)) {
       return FALSE;
    }
    e->flac_comments = FLAC__metadata_object_new(FLAC__METADATA_TYPE_VORBIS_COMMENT);
@@ -250,10 +251,14 @@ static gboolean flac_open(rr_recording_encoder *e, const char *path, const rr_re
 }
 
 rr_recording_encoder *rr_recording_encoder_open(const char *ogg_path, const char *flac_path, const rr_recording_tags *tags, const char *id) {
-   if ((!ogg_path && !flac_path) || !tags || !id) {
+   return rr_recording_encoder_open_rate(ogg_path,flac_path,tags,id,RECORD_RATE);
+}
+rr_recording_encoder *rr_recording_encoder_open_rate(const char *ogg_path,const char *flac_path,const rr_recording_tags *tags,const char *id,unsigned rate) {
+   if ((!ogg_path && !flac_path) || !tags || !id || (rate!=16000 && rate!=44100 && rate!=48000)) {
       return NULL;
    }
    rr_recording_encoder *e = g_new0(rr_recording_encoder, 1);
+   e->rate=rate;
 
    if ((ogg_path && !vorbis_open(e, ogg_path, tags, id)) || (flac_path && !flac_open(e, flac_path, tags, id))) {
       /* Never remove a pre-existing file if exclusive creation failed. */
