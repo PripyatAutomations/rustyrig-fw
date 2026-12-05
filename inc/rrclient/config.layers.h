@@ -27,4 +27,9 @@ void rrclient_log_level_register(void);
 typedef struct {
    char spec[2048];
 } rrclient_log_level_request_t;
+/* GTK request -> core logger owner. Never reinitialize the logger to change files. */
+#define RRCLIENT_LOG_FILE_REQUEST "client.log.file.apply"
+#define RRCLIENT_LOG_FILE_APPLIED "client.log.file.applied"
+typedef struct { char path[1024]; } rrclient_log_file_request_t;
+typedef struct { bool success; char path[1024]; } rrclient_log_file_applied_t;
 #endif
