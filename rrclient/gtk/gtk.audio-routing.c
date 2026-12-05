@@ -2336,8 +2336,11 @@ static void onair_connection_lost(const char *event, const char *data, rrconn_t 
 }
 
 static gboolean onair_source_position(const char *source, double *x, double *y);
+static gboolean routing_onair_source_on_page(const char *source);
 static gboolean onair_wire_hit(double x, double y) {
-   if (!onair_visible || !onair_connected) {
+   if (!onair_visible || !onair_connected ||
+       !routing_block_on_page("ui.onair") ||
+       !routing_onair_source_on_page(onair_source)) {
       return FALSE;
    }
    double sx, sy;
@@ -2508,6 +2511,19 @@ static gboolean onair_source_position(const char *source, double *x, double *y) 
    return FALSE;
 }
 
+/* A valid wire is not visible merely because the sink is on this page.
+ * Its source must also belong to the page; interpage routes need trunks. */
+static gboolean routing_onair_source_on_page(const char *source) {
+   if(!source || !*source)return FALSE;
+   if(!strcmp(source,RRCLIENT_ROUTING_PTT_LOCAL))
+      return routing_block_on_page("ui.ptt");
+   unsigned slot=0;char tail=0;
+   if(sscanf(source,"modem%u.ptt%c",&slot,&tail)==1 && slot) {
+      char id[64];g_snprintf(id,sizeof(id),"modem%u.tx",slot);
+      return routing_block_on_page(id);
+   }
+   return routing_block_on_page(source);
+}
 /* Logic gate outputs are generic boolean sources. ON AIR is only a
  * visual sink; it never keys hardware. */
 /* Preserve the existing ON AIR position helper's 3-argument interface;
@@ -2535,7 +2551,8 @@ static void onair_draw(cairo_t *cr) {
    }
    double sx = 0., sy = 0., dx = onair_x, dy = onair_y + ONAIR_H / 2.;
    const char *source = onair_drag == 3 && !onair_drag_reverse ? onair_drag_source : onair_source;
-   gboolean source_found = onair_source_position(source, &sx, &sy);
+   gboolean source_found = routing_onair_source_on_page(source) &&
+      onair_source_position(source,&sx,&sy);
 
    if (onair_drag == 3 && onair_drag_reverse) {
       sx = onair_x;
