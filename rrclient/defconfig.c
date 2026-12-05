@@ -376,6 +376,9 @@ defconfig_t defcfg[] = {
       "profiling.gtk.heartbeat", "true", "Include periodic CPU and GTK heartbeat summaries in detailed mode", DEFCONFIG_BOOL, NULL
    },
    {
+      "profiling.gtk.spectrum", "true", "Emit AF/RF redraw and input-rate diagnostics during detailed GTK profiling", DEFCONFIG_BOOL, NULL
+   },
+   {
       "profiling.gtk.window-focus", "false", "Emit window-focus in/out metrics when detailed GTK profiling is enabled", DEFCONFIG_BOOL, NULL
    },
    {
