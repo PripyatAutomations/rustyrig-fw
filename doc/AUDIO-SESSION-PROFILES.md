@@ -76,7 +76,7 @@ Suggested export *intent* (syntax and host bindings must be implemented before g
 
 ```c
 // Generated session profile (example; NOT YET EXECUTABLE)
-script("/profile-load-workbench", {
+script("/profile-load-workbench", "Load audio session workbench profile", {
     profile.begin("workbench", 1)
     ui.ensure("radio.spectrum.main", "spectrum")
     ui.panel.set("radio.spectrum.main", "dock", "E")
