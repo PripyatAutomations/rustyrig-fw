@@ -2527,6 +2527,7 @@ static void routing_graph_bounds(double *width, double *height) {
                              ptt_visible ? ptt_y + 70. : 0.) + GRAPH_LAYOUT_MARGIN);
    }
    if(routing_logic_visible)rr_logic_canvas_bounds(&max_x, &max_y);
+   routing_marks_sync_anchors();
    rr_marks_bounds(routing_marks, &max_x, &max_y);
    if(routing_rackbay_view) {
       double rack_width=0.,rack_height=0.;
