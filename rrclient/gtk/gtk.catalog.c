@@ -32,7 +32,7 @@ resource_browser *browser;
 extern GtkWidget *main_notebook;
 extern void gtk_admin_open_control_on_server(const char *profile, const char *name);
 extern void gtk_admin_open_resource(const char *profile, const char *kind, const char *name);
-static rr_event_token_t show_token, row_token, open_token, changed_tokens[4], action_reply_token, detail_reply_token, property_token, status_token;
+static rr_event_token_t show_token, row_token, open_token, changed_tokens[5], action_reply_token, detail_reply_token, property_token, status_token;
 static rr_event_token_t irc_row_token, irc_complete_token;
 static void resource_selection(GtkTreeSelection *selection, gpointer data);
 static gboolean resource_tick(gpointer data);
@@ -1767,6 +1767,24 @@ static void resource_changed(const char *event, const char *text, rrconn_t *conn
       return;
    }
 
+   if (!strcmp(event,"client.resources.sdr-hardware-changed")) {
+      /* Invalidate stale hardware from all online authenticated profiles,
+       * including linked nodes. The completed signed snapshot will replace
+       * the cache. Cluster Directory is notified immediately to drop old
+       * entries while a fresh inventory is in flight. */
+      GHashTableIter it;
+      gpointer value;
+      g_hash_table_iter_init(&it,browser->branches);
+      while(g_hash_table_iter_next(&it,NULL,&value)) {
+         resource_branch *branch=value;
+         if(!branch || !branch->online || branch->irc)continue;
+         branch->loaded=false;
+         resource_refresh(branch);
+      }
+      event_emit("client.resources.inventory-updated",NULL,NULL);
+      return;
+   }
+
    if (!strcmp(event, "client.resources.request-failed")) {
       resource_branch *failed = text ? g_hash_table_lookup(browser->branches, text) : NULL;
 
@@ -1885,7 +1903,8 @@ void gtk_resources_foreach_sdr_device(GtkCatalogSdrVisit visit,void *user) {
    g_hash_table_iter_init(&iter,browser->branches);
    while(g_hash_table_iter_next(&iter,NULL,&value)) {
       resource_branch *branch=value;
-      if(!branch || !branch->loaded || !branch->inventory)continue;
+      if(!branch || !branch->online || !branch->loaded ||
+         !branch->inventory)continue;
       for(guint i=0;i<branch->inventory->len;i++) {
          const char *wire=g_ptr_array_index(branch->inventory,i);
          dict *row=wire?json2dict(wire):NULL;
@@ -1935,7 +1954,8 @@ void gtk_resources_init(void) {
    irc_complete_token = event_on_domain_token("client.resources.irc.complete", resource_irc_complete, NULL, "gtk");
    const char *events[] = {
       "client.resources.connection-state", "client.objects.changed",
-      "client.explorer.control.result", "client.resources.request-failed"
+      "client.explorer.control.result", "client.resources.request-failed",
+      "client.resources.sdr-hardware-changed"
    };
 
    for (unsigned i = 0 ; i < G_N_ELEMENTS(events) ; i++) {
