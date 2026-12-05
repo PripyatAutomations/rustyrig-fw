@@ -22,7 +22,9 @@ bool rrclient_sdr_local_open(const char *serial,uint32_t center_hz,
                              uint32_t tune_hz,const char *mode);
 void rrclient_sdr_local_stop(void);
 bool rrclient_sdr_local_running(void);
-/* A connected, authenticated loopback rrserver takes precedence over direct USB. */
+/* Any local rrserver process owns USB SDRs, regardless of client connection. */
+bool rrclient_sdr_local_server_running(void);
+/* Return a connected local rrprotocol profile for the Cluster SDRs UI. */
 const char *rrclient_sdr_local_server_profile(void);
 /* One RF stream per physical USB receiver, independent of all local slices. */
 #define RRCLIENT_LOCAL_SDR_RF_ROW "client.local-sdr.rf.row"
