@@ -394,12 +394,12 @@ an ownership migration; this is not a complete threading migration.
 
 The client now starts an independent, low-overhead core-loop watchdog in both
 GTK and TUI modes. A 50 ms core-context heartbeat is checked from a separate
-thread. When progress stops for at least 500 ms, the watchdog reports at most
-once per two seconds to stderr and to
+thread. A high-priority and a normal-priority 50 ms heartbeat distinguish a truly\nblocked core from starvation of ordinary callbacks. When either stops advancing\nfor at least 500 ms, the watchdog reports at most
+once per two seconds to stdout and to
 `~/rustyrig-core-stalls-<PID>.log`, even if the core cannot run its logger.
 
 Reports include `gap_ms`, `phase`, `phase_ms`, `callback`,
-`pending`, `oldest_queue_ms`, and the heartbeat counter. Instrumented
+`pending`, `oldest_queue_ms`, both heartbeat counters, `normal_gap_ms`, and a\n`cause=core-blocked|priority-starvation` classification. Instrumented
 phases include event-domain delivery, network polling/reconnect and fwdsp
 reap/sweep. `unattributed` indicates a different GLib source or a stalled
 main-context dispatch. Event-domain callbacks additionally emit a core log
