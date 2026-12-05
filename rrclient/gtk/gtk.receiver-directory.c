@@ -22,6 +22,7 @@
 #include <librrprotocol/rrprotocol.h>
 #include <librustyaxe/core.h>
 #include "gtk.receiver-directory.h"
+#include "gtk.profile.h"
 #include "gtk.directory-sources.h"
 #include "gtk.chat.h"
 #include "gtk.catalog.h"
@@ -1549,6 +1550,7 @@ static void populate(void) {
    if (!directory_page) {
       return;
    }
+   gint64 started=rr_gtk_profile_enabled()?g_get_monotonic_time():0;
    GtkAdjustment *scroll=gtk_scrollable_get_vadjustment(
       GTK_SCROLLABLE(directory_tree));
    double scroll_position=scroll?gtk_adjustment_get_value(scroll):0.;
@@ -1777,6 +1779,7 @@ static void populate(void) {
       g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, directory_restore_viewport_idle,
          restore,NULL);
    }
+   if(started)rr_gtk_profile_slow("sdr-directory.populate",started);
 }
 
 /* Inline, nonmodal loading state: users can see the tab immediately. */
