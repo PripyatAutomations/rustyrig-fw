@@ -215,6 +215,7 @@ static void audio_voltage_meter_changed(unsigned slot) {
    g_snprintf(key,sizeof(key),"audio.voltmeter.%u.source",slot);
    rrclient_database_setting_set(key,voltage_meters[slot-1].source);
    event_emit("client.audio.route.changed",NULL,NULL);
+   event_emit("client.voltmeter.changed",NULL,NULL);
 }
 bool audio_voltage_meter_create(unsigned slot) {
    if(!slot || slot>RR_AUDIO_VOLT_METER_MAX)return false;
