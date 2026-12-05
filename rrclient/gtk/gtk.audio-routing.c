@@ -746,6 +746,90 @@ static void routing_marks_edit_text(RRMark *mark) {
    gtk_widget_destroy(dialog);
 }
 
+/* Annotation selection is independent of block selection. Move actual
+ * owned mark objects between page stores; never clone them into both pages. */
+static void routing_annotation_send_page(GtkMenuItem *item,gpointer user) {
+   (void)user;
+   uint32_t target=GPOINTER_TO_UINT(
+      g_object_get_data(G_OBJECT(item),"routing-annotation-page"));
+   if(!target || target==rr_logic_canvas_get_page() || !routing_marks)return;
+   GPtrArray *source=routing_marks->items;
+   guint selected=0;
+   for(guint i=0;i<source->len;i++)
+      if(((RRMark *)g_ptr_array_index(source,i))->selected)selected++;
+   if(!selected)return;
+   RRMarks *destination=rr_marks_new(NULL,NULL);
+   char *key=g_strdup_printf("audio.graph.annotations.page.%u",target);
+   char *saved=rrclient_database_setting_get(key);
+   if(saved && !rr_marks_load(destination,saved)) {
+      g_warning("Patchbay: failed to load annotations for page %u",target);
+      g_free(saved);g_free(key);rr_marks_free(destination);
+      return;
+   }
+   g_free(saved);
+   rr_marks_checkpoint(routing_marks);
+   for(gint i=(gint)source->len-1;i>=0;i--) {
+      RRMark *mark=g_ptr_array_index(source,(guint)i);
+      if(!mark->selected)continue;
+      mark=g_ptr_array_steal_index(source,(guint)i);
+      mark->selected=FALSE;
+      /* An attachment is only valid while the referenced block is on the
+       * new page. Detached annotations keep their world coordinates. */
+      if(mark->anchor_node && routing_block_page(mark->anchor_node)!=target)
+         g_clear_pointer(&mark->anchor_node,g_free);
+      g_ptr_array_add(destination->items,mark);
+   }
+   char *data=rr_marks_dump(destination);
+   rrclient_database_setting_set(key,data);
+   g_free(data);g_free(key);
+   routing_marks->active=NULL;
+   routing_marks->dragging=FALSE;
+   routing_marks_save();
+   rr_marks_free(destination);
+   graph_canvas_update_size();
+}
+static gboolean routing_annotation_context(GdkEventButton *event,double x,double y) {
+   if(!routing_annotation_tools_visible || !routing_marks ||
+      routing_marks->tool!=RR_MARK_SELECT)return FALSE;
+   routing_marks_sync_anchors();
+   RRMark *hit=NULL;
+   for(gint i=(gint)routing_marks->items->len-1;i>=0;i--) {
+      RRMark *mark=g_ptr_array_index(routing_marks->items,(guint)i);
+      if(rr_mark_hit(mark,x,y,8.)) {hit=mark;break;}
+   }
+   if(!hit)return FALSE;
+   if(!hit->selected) {
+      for(guint i=0;i<routing_marks->items->len;i++)
+         ((RRMark *)g_ptr_array_index(routing_marks->items,i))->selected=FALSE;
+      hit->selected=TRUE;
+   }
+   GtkWidget *menu=gtk_menu_new();
+   GtkWidget *move=gtk_menu_item_new_with_label("Send to Page");
+   GtkWidget *pages=gtk_menu_new();
+   for(size_t i=0;i<rr_logic_page_count();i++) {
+      rr_page_info_t page;
+      if(!rr_logic_page_at(i,&page))continue;
+      char *title=page.name[0]?
+         g_strdup_printf("Page %u: %s",page.id,page.name):
+         g_strdup_printf("Page %u",page.id);
+      GtkWidget *choice=gtk_menu_item_new_with_label(title);
+      g_free(title);
+      gtk_widget_set_sensitive(choice,page.id!=rr_logic_canvas_get_page());
+      g_object_set_data(G_OBJECT(choice),"routing-annotation-page",
+         GUINT_TO_POINTER(page.id));
+      g_signal_connect(choice,"activate",
+         G_CALLBACK(routing_annotation_send_page),NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(pages),choice);
+   }
+   gtk_menu_item_set_submenu(GTK_MENU_ITEM(move),pages);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),move);
+   g_signal_connect_swapped(menu,"selection-done",
+      G_CALLBACK(gtk_widget_destroy),menu);
+   gtk_widget_show_all(menu);
+   gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
+   graph_canvas_update_size();
+   return TRUE;
+}
 static gboolean routing_marks_press_event(GdkEventButton *e) {
    if (!routing_annotation_tools_visible || !routing_marks || e->button != 1) {
       return FALSE;
@@ -10955,7 +11039,8 @@ static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, 
    if (event->type == GDK_BUTTON_PRESS && event->button == GDK_BUTTON_SECONDARY) {
       double gx,gy;
       if(!graph_pointer(event->x,event->y,&gx,&gy))return FALSE;
-      if((routing_logic_visible && rr_logic_canvas_press(gx,gy,event)) ||
+      if(routing_annotation_context(event,gx,gy) ||
+         (routing_logic_visible && rr_logic_canvas_press(gx,gy,event)) ||
          onair_context_menu(event,gx,gy) ||
          routing_serial_context_menu(event,gx,gy) ||
          routing_lv2_context_menu(event,gx,gy) ||
