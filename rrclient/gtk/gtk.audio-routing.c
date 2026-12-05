@@ -532,7 +532,23 @@ gboolean gtk_audio_routing_annotation_remove(const char *uuid) {
    return FALSE;
 }
 
+static gint routing_script_annotation_editor;
+gboolean gtk_audio_routing_annotation_editor_active(bool active) {
+   g_atomic_int_set(&routing_script_annotation_editor,active);
+   return TRUE;
+}
 static void routing_marks_edit_text(RRMark *mark) {
+   /* An autoloaded script can replace the native dialog while retaining
+    * native undo/persistence. When unloaded, use the old GTK editor. */
+   if(mark && g_atomic_int_get(&routing_script_annotation_editor)) {
+      dict *payload=dict_new();
+      if(payload) {
+         dict_add(payload,"uuid",mark->uuid);
+         event_emit_dict("client.annotation.edit",NULL,payload);
+         dict_free(payload);
+         return;
+      }
+   }
    GtkWidget *top=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
    GtkWidget *dialog=gtk_dialog_new_with_buttons(
       mark->kind==RR_MARK_GROUP?"Section title":"Edit label-maker tape",
