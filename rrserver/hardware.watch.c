@@ -187,14 +187,9 @@ static void usb_events(void) {
             relevant=count>0;
          }
          if(relevant) { usb_scan_due=g_get_monotonic_time()+450000; }
-#ifndef RRSERVER_NO_HOST_AUDIO
-         alsa_dirty=TRUE;
-#endif
-      } else if(changed && subsystem && !strcmp(subsystem,"sound")) {
-#ifndef RRSERVER_NO_HOST_AUDIO
          audio_scan_due=g_get_monotonic_time()+450000;
-         alsa_dirty=TRUE;
-#endif
+      } else if(changed && subsystem && !strcmp(subsystem,"sound")) {
+         audio_scan_due=g_get_monotonic_time()+450000;
       }
       udev_device_unref(device);
    }
@@ -227,10 +222,7 @@ void rrserver_hardware_watch_poll(void) {
 #else
       usb_scan_due=now;
 #endif
-#ifndef RRSERVER_NO_HOST_AUDIO
       audio_scan_due=now;
-      alsa_dirty=TRUE;
-#endif
    }
    if(usb_scan_due && now>=usb_scan_due) {
       usb_scan_due=0;
