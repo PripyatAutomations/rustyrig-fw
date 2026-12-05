@@ -6,16 +6,33 @@ editing, and atomic group moves are implemented. The client Routing canvas
 now persists page assignments for PCM, serial, effect and local ON AIR/PTT
 blocks and hides their other-page renderings. Its annotation layer is stored
 independently by page (legacy marks load on Page 1). The right-click menu
-provides **Send to Page** for blocks and selections; PCM moves reject direct
-cross-page audio-graph links. Newly created utility DSP processors inherit
-the active page. The generic RustyScript C patchbay has paired trunk ends,
-with interpage delivery covered by native tests.
+provides **Send to Page** for blocks and selections, including independently
+selected annotations; PCM moves reject direct cross-page audio-graph links.
+New utility DSP processors inherit the active page. Annotations, rooted
+script panels (except global preference controls), and the visual viewport
+are page-local. Serial wires and trigger overlays are hidden unless their
+endpoints belong to the selected page. The generic RustyScript C patchbay
+has paired trunk ends, with interpage delivery covered by native tests.
 
 **Outstanding:** connect the live client/server PCM routing engines to typed
 paired page trunks with authoritative cross-page validation for *all* wire
 families (including serial/control/virtual endpoints); extend page ownership
-to every block creation path; add server/TUI page controls and per-page
-pan/zoom. Do not claim that PCM trunks or server graph paging are functional.
+to every block creation path; add server/TUI page controls. Do not claim that PCM trunks or server graph paging are functional.
+
+## Shared UI styling (December 5, 2026)
+
+The Hybrid patchbay visuals now use the **toolkit-neutral**
+`librustyui/patchbay.style.h` and `librustyui/patchbay.legend.h`, with
+shared silhouettes in `librustyui/shape.h`. The GTK adapter in
+`rrclient/gtk/gtk.graph.c` renders input/output strips, type-colored
+pin backgrounds, triple-chevron labels, and cable tips at exact socket
+centers. Local and server views use the same renderer. A global wire-sag
+preference affects both. `Alt+?` toggles the existing modeless contextual
+help panel; the patchbay view displays shape, port and cable legends.
+
+**Verification pending:** The GTK client has not yet been compiled and
+visually inspected in this editing environment. The shared RustyUI tests
+have been added to its Makefile but require a configured native build.
 
 ## Data model
 
