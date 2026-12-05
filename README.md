@@ -88,6 +88,7 @@ The dependency helper prints the installation command for your selected build pr
 | --- | --- |
 | [Quickstart](QUICKSTART.txt) | First installation, login, and connection |
 | [Operator guide](doc/operator-guide.md) | Tuning, audio, rooms, SDRs and troubleshooting |
+| [Troubleshooting & diagnostics](TROUBLESHOOTING.md) | Logging, profiling, diagnostic exports and actionable bug reports |
 | [Installation and packaging](doc/INSTALLING) | Package and service installation |
 | [Radio rooms](doc/rig-rooms.md) | Multiple rigs, room access, and VFO/audio behavior |
 | [Client Channel Memories](doc/channel-presets.md) | Receiver-independent presets, server-compatible JSON, GTK manager and RustyScript |
