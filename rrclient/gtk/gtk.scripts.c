@@ -833,7 +833,9 @@ void gtk_scripts_open(void) {
       {"Unload", "media-playback-stop", selected_loaded, script_unload},
       {"Reload", "view-refresh", selected_reload, script_reload},
       {"Edit", "document-edit", selected_any, script_edit},
-      {"Debug", "utilities-terminal", selected_any, script_debug},
+      /* The debugger is useful even before choosing a script; when one is
+       * selected script_debug also primes its trace command. */
+      {"Debugger", "utilities-terminal", always_enabled, script_debug},
       {"Move / Rename", "document-save-as", selected_local, script_move},
       {"Delete", "edit-delete", selected_local, script_delete}
    };
