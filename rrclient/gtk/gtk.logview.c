@@ -846,7 +846,14 @@ GtkLogView *gtk_logview_new(unsigned limit) {
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(v->host), host_setting ? !g_ascii_strcasecmp(host_setting, "true") : cfg_get_bool("ui.gtk.log.host", false));
    g_free(client_setting);
    g_free(host_setting);
-   GtkWidget *levels_button = gtk_button_new_with_label("Log levels…");
+   GtkWidget *levels_button = gtk_button_new();
+   GtkWidget *settings_label = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+   GtkWidget *settings_icon = gtk_image_new_from_icon_name("preferences-system",
+      GTK_ICON_SIZE_BUTTON);
+   gtk_box_pack_start(GTK_BOX(settings_label),settings_icon,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(settings_label),gtk_label_new("Settings"),FALSE,FALSE,0);
+   gtk_container_add(GTK_CONTAINER(levels_button),settings_label);
+   gtk_widget_show_all(settings_label);
    GtkWidget *export_button=gtk_button_new_with_label("Export ▾");
    g_signal_connect(export_button,"clicked",G_CALLBACK(logview_export_clicked),v);
    g_signal_connect(levels_button, "clicked", G_CALLBACK(composer_open), v);
