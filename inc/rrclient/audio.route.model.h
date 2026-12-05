@@ -123,6 +123,24 @@ typedef struct {
    unsigned sink_channel;   /* Physical channel index */
    unsigned gain_percent;   /* 0..200 */
 } rr_audio_route_sink_edge_t;
+/* Standalone physical capture sources. Keep existing sink and rig fields
+ * unmodified so v5 snapshots remain valid when no capture nodes are present.
+ * An explicit cable feeds one HQ RX mixer channel; no TX/PTT implication. */
+#define RR_AUDIO_ROUTE_MAX_CAPTURES 32u
+#define RR_AUDIO_ROUTE_MAX_CAPTURE_EDGES 256u
+typedef struct {
+   char name[256];            /* Pulse name or backend-qualified alsa:ID */
+   unsigned sample_rate_hz;   /* 44100 / 48000 */
+   unsigned channels;         /* 1 or 2 PCM input channels */
+   double x,y;
+} rr_audio_route_capture_node_t;
+typedef struct {
+   unsigned capture_index;    /* Stable document index */
+   unsigned source_channel;   /* Hardware channel 0/1 */
+   char rig_uuid[64];         /* Destination rig HQ RX mixer */
+   unsigned target_channel;   /* HQ mixer L/R */
+   unsigned gain_percent;     /* 0..200 */
+} rr_audio_route_capture_edge_t;
 #define RR_AUDIO_ROUTE_MAX_SDR_SLICES 64u
 #define RR_AUDIO_ROUTE_SDR_BLOCKS 4u
 typedef struct {
@@ -147,6 +165,9 @@ typedef struct {
    unsigned sink_count,sink_edge_count;
    rr_audio_route_sink_node_t sinks[RR_AUDIO_ROUTE_MAX_SINKS];
    rr_audio_route_sink_edge_t sink_edges[RR_AUDIO_ROUTE_MAX_SINK_EDGES];
+   unsigned capture_count,capture_edge_count;
+   rr_audio_route_capture_node_t captures[RR_AUDIO_ROUTE_MAX_CAPTURES];
+   rr_audio_route_capture_edge_t capture_edges[RR_AUDIO_ROUTE_MAX_CAPTURE_EDGES];
 } rr_audio_route_document_t;
 /* Name is the serial/PCM worker name, not its display label or an fd.
  * This never conveys permission for PTT or physical rig transmission. */
