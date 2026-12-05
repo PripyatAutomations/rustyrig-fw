@@ -94,8 +94,30 @@ static bool audio_synthetic_source(const char *device) {
 }
 /* Only genuine sound devices go through RustyAxe. Synthetic endpoints keep
  * their fwdsp/GStreamer recipes, even when pipeline-mode=generated. */
+static rr_pipeline_backend_t audio_fwdsp_backend(const char *device) {
+#ifdef __APPLE__
+   (void)device;
+   return RR_PIPELINE_BACKEND_COREAUDIO;
+#else
+   return device && g_str_has_prefix(device,"alsa:")?
+      RR_PIPELINE_BACKEND_ALSA:RR_PIPELINE_BACKEND_PULSE;
+#endif
+}
+static const char *audio_fwdsp_device(const char *device) {
+   if(!device)return NULL;
+   if(g_str_has_prefix(device,"alsa:"))return device+5;
+   if(g_str_has_prefix(device,"pulse:"))return device+6;
+   if(g_str_has_prefix(device,"coreaudio:"))return device+10;
+   return device;
+}
 static bool audio_native_device(const char *device,
                                 const char **backend,const char **name) {
+#ifdef __APPLE__
+   /* Until a native CoreAudio module exists, hardware I/O stays with fwdsp.
+    * This also preserves existing custom GStreamer pipelines. */
+   (void)device;(void)backend;(void)name;
+   return false;
+#endif
    if(!device || !*device || !strcmp(device,"none") ||
       audio_synthetic_source(device) ||
       g_str_has_prefix(device,"src.") ||
@@ -1933,11 +1955,9 @@ static char *audio_client_pipeline_recipe(bool capture) {
     * ALSA GStreamer backend rather than passing it to pulsesrc. */
    const char *configured_device=cfg_get(capture ?
       "audio.capture-device":"audio.playback-device");
-   gboolean alsa=configured_device &&
-      g_str_has_prefix(configured_device,"alsa:");
-   const char *host_device=alsa?configured_device+5:configured_device;
+   const char *host_device=audio_fwdsp_device(configured_device);
    rr_pipeline_recipe_t recipe = {
-      .backend=alsa?RR_PIPELINE_BACKEND_ALSA:RR_PIPELINE_BACKEND_PULSE,
+      .backend=audio_fwdsp_backend(configured_device),
       .endpoint = capture ? RR_PIPELINE_CAPTURE_MONO :
          channels==2 ? RR_PIPELINE_PLAYBACK_STEREO :
                        RR_PIPELINE_PLAYBACK_MULTICHANNEL,
@@ -2092,7 +2112,9 @@ static char *audio_modem_hq_capture_recipe(const char *device) {
          !strcmp(device,"src.tone")?"freq=600":"",rate);
    const rr_pipeline_recipe_t spec={
       .endpoint=RR_PIPELINE_CAPTURE_MONO,
-      .pcm_rate_hz=rate,.device_rate_hz=rate,.device=device
+      .pcm_rate_hz=rate,.device_rate_hz=rate,
+      .backend=audio_fwdsp_backend(device),
+      .device=audio_fwdsp_device(device)
    };
    return rr_pipeline_recipe_compile(&spec);
 }
@@ -2384,7 +2406,8 @@ static void audio_extra_start(void) {
                .endpoint=ep->capture?RR_PIPELINE_CAPTURE_MONO:RR_PIPELINE_PLAYBACK_STEREO,
                .device_rate_hz=ep->capture?audio_hq_capture_rate():audio_hq_device_rate(),
                .pcm_rate_hz=ep->capture?16000:audio_hq_output_rate(),
-               .device=device
+               .backend=audio_fwdsp_backend(device),
+               .device=audio_fwdsp_device(device)
             };
             recipe=rr_pipeline_recipe_compile(&spec);
          }
