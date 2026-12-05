@@ -9,7 +9,7 @@ int twice(const int value) {
     return value * 2;    // Cannot modify 'value'
 }
 
-script("/references", {
+script("/references", "Demonstrate RustyScript references", {
     int counter = 5;
     int snapshot = counter;
     int alias := counter;
