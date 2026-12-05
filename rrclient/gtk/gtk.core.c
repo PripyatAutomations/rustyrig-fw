@@ -1040,6 +1040,11 @@ static void frontend_gtk_dispatch_event(event_dispatch_fn_t fn, void *arg,
          sizeof(delivery->event_name),&delivery->subscriber_id);
    g_atomic_int_inc(&gtk_event_pending);
    GSource *source=g_idle_source_new();
+   /* Event-domain work is not background housekeeping. At idle priority
+    * (200), ready GTK timers/IO could starve it for >1 second, even though
+    * each deferred callback needed only a few microseconds. Use normal
+    * priority, as the core dispatcher already does. */
+   g_source_set_priority(source,G_PRIORITY_DEFAULT);
    g_source_set_callback(source,frontend_gtk_deliver_event,delivery,g_free);
    g_source_attach(source,context);
    g_source_unref(source);
