@@ -13,6 +13,8 @@
 #include <rrserver/cfg.rig.h>
 #include <rrserver/objects.h>
 #include <rrserver/relay.h>
+#include <rrserver/media.h>
+#include <rrserver/bridge.manager.h>
 #include <librrprotocol/server.events.h>
 #include <rrserver/rig.rooms.h>
 #include <rrserver/bridge.access.h>
