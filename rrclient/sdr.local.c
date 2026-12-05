@@ -380,7 +380,7 @@ bool rrclient_sdr_local_server_running(void) {
       FILE *file=fopen(path,"r");
       if(!file)continue;
       bool match=fgets(name,sizeof(name),file) &&
-         (!strcmp(name,"rrserver\\n") || !strcmp(name,"rrserver"));
+         (!strcmp(name,"rrserver\n") || !strcmp(name,"rrserver"));
       fclose(file);
       if(match) { running=true;break; }
    }
@@ -388,9 +388,8 @@ bool rrclient_sdr_local_server_running(void) {
    return running;
 }
 
-/* When the client is authenticated to a local rrserver, requests for USB
- * receivers belong on its cluster-slice path. Do not spawn a competing
- * rrsdr worker. This check also covers direct /sdr commands (not just GTK). */
+/* Connected local rrprotocol profiles are only for Cluster SDR navigation.
+ * Direct USB ownership is governed by process detection above, not login. */
 const char *rrclient_sdr_local_server_profile(void) {
    for(unsigned i=0;;i++) {
       const char *profile=rrclient_connection_iter(i);
@@ -401,11 +400,8 @@ const char *rrclient_sdr_local_server_profile(void) {
       const char *url=rrclient_connection_url(profile);
       rr_server_url_t endpoint;
       if(!url || !rr_server_url_parse(url,&endpoint))continue;
-      /* Only an authenticated rrprotocol WebSocket to THIS machine
-       * reserves its USB devices for rrserver. IRC/IRCS and public SDR
-       * integrations (Kiwi, SpyServer, OpenWebRX, bridges) must never
-       * disable the standalone RTL-SDR button. The connman WS transport
-       * negotiates RR_WS_SUBPROTOCOL before authentication. */
+      /* Identify a usable local rrprotocol profile for requesting slices;
+       * external transports must never be mistaken for this profile. */
       if(endpoint.transport!=RR_TRANSPORT_WS &&
          endpoint.transport!=RR_TRANSPORT_WSS)continue;
       if(local_server_host(endpoint.host))return profile;
