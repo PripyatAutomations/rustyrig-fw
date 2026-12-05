@@ -432,6 +432,22 @@ int main(int argc, char **argv) {
    GtkTreeIter top;
    assert(gtk_tree_model_get_iter_first(ordered,&top));
    assert(gtk_tree_model_iter_next(ordered,&top)); /* Favorites */
+   /* Only a successful connection should populate Recent SDRs. */
+   assert(receiver_directory_record_connection("http://a.invalid:8073/"));
+   drain_directory();
+   assert(gtk_tree_model_get_iter_first(ordered,&top));
+   assert(gtk_tree_model_iter_next(ordered,&top)); /* Favorites */
+   assert(gtk_tree_model_iter_next(ordered,&top)); /* Recent SDRs */
+   char *recent_title=NULL;
+   gtk_tree_model_get(ordered,&top,COL_LOCATION,&recent_title,-1);
+   assert(!g_strcmp0(recent_title,"Recent SDRs"));
+   g_free(recent_title);
+   GtkTreeIter recent_entry;
+   assert(gtk_tree_model_iter_children(ordered,&recent_entry,&top));
+   char *recent_url=NULL;
+   gtk_tree_model_get(ordered,&recent_entry,COL_URL,&recent_url,-1);
+   assert(!g_strcmp0(recent_url,"http://a.invalid:8073"));
+   g_free(recent_url);
    assert(gtk_tree_model_iter_next(ordered,&top)); /* Local SDRs */
    char *title=NULL;
    gtk_tree_model_get(ordered,&top,COL_LOCATION,&title,-1);
