@@ -6,4 +6,5 @@ void rr_gtk_profile_start(void);
 void rr_gtk_profile_stop(void);
 gboolean rr_gtk_profile_enabled(void);
 void rr_gtk_profile_slow(const char *name,gint64 started_us);
+void rr_gtk_profile_metric(const char *name,const char *message);
 #endif
