@@ -1013,7 +1013,9 @@ static gboolean frontend_gtk_deliver_event(gpointer opaque) {
    frontend_gtk_assert_owner();
    gint64 started=g_get_monotonic_time();
    gint64 waited=started-delivery->queued_us;
+   rr_gtk_profile_event_begin(delivery->event_name,delivery->subscriber_id);
    delivery->fn(delivery->arg);
+   rr_gtk_profile_event_end();
    gint64 elapsed=g_get_monotonic_time()-started;
    gint pending=g_atomic_int_add(&gtk_event_pending,-1)-1;
    if((waited>100000 || elapsed>20000) &&
