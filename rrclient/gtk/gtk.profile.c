@@ -23,6 +23,7 @@ static GThread *watchdog;
 static guint heartbeat_timer;
 static FILE *report;
 static gboolean enabled,detailed,metric_records,thread_records,heartbeat_records;
+static gboolean write_stdout=TRUE,write_file=TRUE,write_logger=TRUE;
 static gint64 stall_threshold_us=500000,slow_threshold_us=250000;
 static GMutex output_lock;
 /* An independent watchdog must not inspect GTK widgets or the event bus
@@ -63,11 +64,10 @@ static void profile_emit(const char *format, ...) {
    if(!line)return;
    g_mutex_lock(&output_lock);
    if(report) {fprintf(report,"%s\n",line);fflush(report);}
-   fprintf(stdout,"%s\n",line);
-   fflush(stdout);
+   if(write_stdout) {fprintf(stdout,"%s\n",line);fflush(stdout);}
    g_mutex_unlock(&output_lock);
    /* In lightweight mode avoid the potentially blocked core logger. */
-   if(detailed)Log(LOG_INFO,"gtk.profile","%s",line);
+   if(detailed && write_logger)Log(LOG_INFO,"gtk.profile","%s",line);
    g_free(line);
 }
 
@@ -193,13 +193,16 @@ void rr_gtk_profile_start(void) {
    metric_records=detailed && cfg_get_bool("profiling.gtk.metrics",true);
    thread_records=detailed && cfg_get_bool("profiling.gtk.threads",true);
    heartbeat_records=detailed && cfg_get_bool("profiling.gtk.heartbeat",true);
+   write_stdout=cfg_get_bool("profiling.gtk.stdout",true);
+   write_file=cfg_get_bool("profiling.gtk.file",true);
+   write_logger=cfg_get_bool("profiling.gtk.log",true);
    stall_threshold_us=(gint64)CLAMP(
       cfg_get_int("profiling.gtk.stall-ms",500),100,60000)*1000;
    slow_threshold_us=(gint64)CLAMP(
       cfg_get_int("profiling.gtk.slow-ms",250),10,60000)*1000;
    char *path=g_strdup_printf("%s/rustyrig-gtk-profile-%ld.log",
       g_get_home_dir(),(long)getpid());
-   report=g_fopen(path,"a");
+   if(write_file)report=g_fopen(path,"a");
    if(report)setvbuf(report,NULL,_IOLBF,0);
    enabled=TRUE;
    if(detailed)profile_emit("PROFILE START pid=%ld file=%s",
