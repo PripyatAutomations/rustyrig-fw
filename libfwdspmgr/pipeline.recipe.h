@@ -12,7 +12,8 @@ typedef enum {
 } rr_pipeline_endpoint_t;
 typedef enum {
    RR_PIPELINE_BACKEND_PULSE = 0,
-   RR_PIPELINE_BACKEND_ALSA = 1
+   RR_PIPELINE_BACKEND_ALSA = 1,
+   RR_PIPELINE_BACKEND_COREAUDIO = 2 /* GStreamer osxaudio on macOS */
 } rr_pipeline_backend_t;
 typedef struct {
    rr_pipeline_endpoint_t endpoint;
