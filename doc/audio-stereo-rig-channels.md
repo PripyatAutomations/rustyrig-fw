@@ -22,7 +22,7 @@ monitoring or authorized playback, wire the rig HQ TX outputs to the
 same card's appropriate speaker input pins. Such cables do not grant PTT.
 
 Old `audio.capture-channel` and rig-level device settings are accepted as
-upgrade inputs: on an automatic graph without explicit sound-card blocks,
+upgrade inputs: on a graph without existing sound-card blocks,
 they are translated into native device blocks and cables at startup.
 Open the graph and **Apply Routing** to persist that conversion. They no
 longer own the physical input worker at runtime.
