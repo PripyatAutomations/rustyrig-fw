@@ -48,7 +48,13 @@ void rk_note(auto key, bool down) {
         if (previous == null) { return }
         rackbay.midi.note(previous, 0, 0, 1)
         state.set(id, null)
-        ui.background("rk_" + key, "#313b47")
+        if (step == 1 || step == 3 || step == 6 || step == 8 ||
+            step == 10 || step == 13 || step == 15 || step == 18 ||
+            step == 20 || step == 22) {
+            ui.background("rk_" + key, "#20252c")
+        } else {
+            ui.background("rk_" + key, "#c7cdd3")
+        }
     }
 }
 void rk_stop() {
