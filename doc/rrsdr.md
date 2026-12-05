@@ -9,6 +9,26 @@ on the host. The diagram includes planned spectrum and rig integration.
 
 ![Independent digital tuning](images/rrsdr-slices.svg)
 
+## USB discovery policy and connected-server priority
+
+The GTK client does **not** enumerate RTL-SDRs during startup, passive
+Receiver Directory refreshes, or public SDR browsing. `rrsdr --list` runs
+on the client only after the user opens **Local RTL-SDR**. That action
+first checks for an **authenticated rrprotocol WS/WSS connection to an
+rrserver on this computer**. When such a connection exists, the button
+redirects to **Cluster SDRs** instead of probing USB or starting a competing
+client worker. Connections to KiwiSDR, OpenWebRX, SpyServer, IRC/IRCS or
+any other non-rrprotocol receiver **do not** disable standalone local USB.
+
+The Directory's Local SDRs category represents a running client-owned
+receiver, not an automatically maintained local USB catalog. The server
+still performs USB hotplug monitoring independently, and is the
+authoritative source for Cluster SDRs. Server hotplug notifications
+invalidate cached cluster devices and request an updated signed inventory,
+so physically removed hardware is no longer presented as available.
+Existing server slices are offered for reuse at their real tuning
+frequency instead of the unrelated 100 MHz dialog default.
+
 ## Client access to RTL-SDRs
 
 The main GTK toolbar now has two distinct SDR entry points:
