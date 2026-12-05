@@ -390,9 +390,11 @@ typedef struct {
    gint64 phase_started,oldest_queued;
    guint pending;
    gint heartbeat;
+   gint normal_heartbeat;
    gint running;
    GThread *thread;
    GSource *timer;
+   GSource *normal_timer;
    FILE *file;
 } rr_core_observer_t;
 static rr_core_observer_t core_observer;
@@ -415,17 +417,27 @@ static gboolean core_observer_heartbeat(gpointer data) {
    g_atomic_int_inc(&core_observer.heartbeat);
    return G_SOURCE_CONTINUE;
 }
+static gboolean core_observer_normal_heartbeat(gpointer data) {
+   (void)data;
+   g_atomic_int_inc(&core_observer.normal_heartbeat);
+   return G_SOURCE_CONTINUE;
+}
 static gpointer core_observer_watch(gpointer data) {
    (void)data;
    gint last=g_atomic_int_get(&core_observer.heartbeat);
-   gint64 last_beat=g_get_monotonic_time(),last_report=0;
+   gint normal_last=g_atomic_int_get(&core_observer.normal_heartbeat);
+   gint64 last_beat=g_get_monotonic_time(),last_normal=last_beat,last_report=0;
    while(g_atomic_int_get(&core_observer.running)) {
       g_usleep(100000);
       gint64 now=g_get_monotonic_time();
       gint beat=g_atomic_int_get(&core_observer.heartbeat);
       if(beat!=last) {last=beat;last_beat=now;}
+      gint normal=g_atomic_int_get(&core_observer.normal_heartbeat);
+      if(normal!=normal_last) {normal_last=normal;last_normal=now;}
       gint64 gap=now-last_beat;
-      if(gap<500000 || now-last_report<2000000)continue;
+      gint64 normal_gap=now-last_normal;
+      if((gap<500000 && normal_gap<500000) ||
+         now-last_report<2000000)continue;
       char phase[80];
       gpointer callback;
       gint64 began,queued;
@@ -440,10 +452,13 @@ static gpointer core_observer_watch(gpointer data) {
       char line[384];
       g_snprintf(line,sizeof(line),
          "CORE STALL gap_ms=%" G_GINT64_FORMAT " phase=%s phase_ms=%" G_GINT64_FORMAT
-         " callback=%p pending=%u oldest_queue_ms=%" G_GINT64_FORMAT " heartbeat=%d",
+         " callback=%p pending=%u oldest_queue_ms=%" G_GINT64_FORMAT
+         " heartbeat=%d normal_gap_ms=%" G_GINT64_FORMAT
+         " normal_heartbeat=%d cause=%s",
          gap/1000,phase[0]?phase:"unattributed",
          began?(now-began)/1000:0,callback,pending,
-         queued?(now-queued)/1000:0,beat);
+         queued?(now-queued)/1000:0,beat,normal_gap/1000,normal,
+         gap>=500000?"core-blocked":"priority-starvation");
       /* Do not invoke Log() here: the logger can be blocked with the core.
        * Direct stdout output is useful when launched from a terminal. */
       fprintf(stdout,"%s\n",line);
@@ -473,6 +488,13 @@ static void core_observer_start(void) {
    g_source_set_priority(core_observer.timer,G_PRIORITY_HIGH);
    g_source_set_callback(core_observer.timer,core_observer_heartbeat,NULL,NULL);
    g_source_attach(core_observer.timer,rrclient_core_context());
+   /* A second normal-priority heartbeat catches starvation hidden from a
+    * high-priority heartbeat by frequently-ready transport sources. */
+   core_observer.normal_timer=g_timeout_source_new(50);
+   g_source_set_priority(core_observer.normal_timer,G_PRIORITY_DEFAULT);
+   g_source_set_callback(core_observer.normal_timer,
+      core_observer_normal_heartbeat,NULL,NULL);
+   g_source_attach(core_observer.normal_timer,rrclient_core_context());
    g_atomic_int_set(&core_observer.running,1);
    core_observer.thread=g_thread_new("rr-core-watchdog",
       core_observer_watch,NULL);
@@ -487,6 +509,11 @@ static void core_observer_stop(void) {
       g_source_destroy(core_observer.timer);
       g_source_unref(core_observer.timer);
       core_observer.timer=NULL;
+   }
+   if(core_observer.normal_timer) {
+      g_source_destroy(core_observer.normal_timer);
+      g_source_unref(core_observer.normal_timer);
+      core_observer.normal_timer=NULL;
    }
    if(core_observer.file) {fclose(core_observer.file);core_observer.file=NULL;}
    /* Keep the lock initialized through shutdown: late cleanup callbacks can
