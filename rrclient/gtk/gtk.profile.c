@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* Optional GTK responsiveness diagnostics. No GTK calls from watchdog thread.
- * RR_GTK_PROFILE=1 writes ~/rustyrig-gtk-profile-PID.log.
+ * profiling.gtk.* options control ~/rustyrig-gtk-profile-PID.log.
  * GTK progress is measured by its own main-context timeout; a worker samples
  * independently, even when the UI thread is blocked in a signal handler. */
 #include "gtk.profile.h"
+#include <librustyaxe/config.h>
 #include <glib/gstdio.h>
 #include <stdio.h>
 #include <stdarg.h>
@@ -21,7 +22,8 @@ static volatile gint running, heartbeat;
 static GThread *watchdog;
 static guint heartbeat_timer;
 static FILE *report;
-static gboolean enabled,detailed;
+static gboolean enabled,detailed,metric_records,thread_records,heartbeat_records;
+static gint64 stall_threshold_us=500000,slow_threshold_us=250000;
 static GMutex output_lock;
 /* An independent watchdog must not inspect GTK widgets or the event bus
  * while GTK is stuck. Capture only bounded names and timestamps here. */
@@ -78,12 +80,12 @@ static gboolean profile_heartbeat(gpointer unused) {
 void rr_gtk_profile_slow(const char *name,gint64 started_us) {
    if(!enabled || !name)return;
    gint64 elapsed=g_get_monotonic_time()-started_us;
-   if(elapsed>=250000)
+   if(elapsed>=slow_threshold_us)
       profile_emit("GTK SLOW CALLBACK name=%s duration_ms=%.1f",
          name,elapsed/1000.);
 }
 void rr_gtk_profile_metric(const char *name,const char *message) {
-   if(!enabled || !name || !message || !report)return;
+   if(!enabled || !metric_records || !name || !message)return;
    profile_emit("GTK METRIC %s %s",name,message);
 }
 static double cpu_ms(void) {
@@ -144,7 +146,7 @@ static gpointer profile_watch(gpointer unused) {
       gint count=g_atomic_int_get(&heartbeat);
       if(count!=last_beat) {last_beat=count;last_advance=now;}
       gint64 stalled=now-last_advance;
-      if(stalled>=500000 && now-last_report>=2000000) {
+      if(stalled>=stall_threshold_us && now-last_report>=2000000) {
          double cpu=cpu_ms();
          double interval_ms=(now-last_cpu_time)/1000.;
          double percent=interval_ms>0?100.*(cpu-last_cpu)/interval_ms:0.;
@@ -162,10 +164,10 @@ static gpointer profile_watch(gpointer unused) {
             active.subscriber_id,
             active.started_us?(now-active.started_us)/1000:0);
 #ifdef __linux__
-         if(detailed)profile_threads();
+         if(thread_records)profile_threads();
 #endif
          last_report=now;
-      } else if(detailed && now-last_report>=5000000) {
+      } else if(heartbeat_records && now-last_report>=5000000) {
          double cpu=cpu_ms();
          double interval_ms=(now-last_cpu_time)/1000.;
          profile_emit("GTK HEARTBEAT count=%d process_cpu_pct=%.1f",
@@ -181,8 +183,20 @@ static gpointer profile_watch(gpointer unused) {
 }
 void rr_gtk_profile_start(void) {
    if(enabled)return;
+   /* Snapshot all settings on the GTK owner thread; the watchdog only
+    * reads these immutable values and never touches configuration/GTK. */
    const char *env=g_getenv("RR_GTK_PROFILE");
-   detailed=env && strcmp(env,"0") && g_ascii_strcasecmp(env,"false");
+   gboolean legacy=env && *env && strcmp(env,"0") &&
+      g_ascii_strcasecmp(env,"false");
+   detailed=cfg_get_bool("profiling.gtk.detailed",false) || legacy;
+   if(!cfg_get_bool("profiling.gtk.watchdog",true) && !detailed)return;
+   metric_records=detailed && cfg_get_bool("profiling.gtk.metrics",true);
+   thread_records=detailed && cfg_get_bool("profiling.gtk.threads",true);
+   heartbeat_records=detailed && cfg_get_bool("profiling.gtk.heartbeat",true);
+   stall_threshold_us=(gint64)CLAMP(
+      cfg_get_int("profiling.gtk.stall-ms",500),100,60000)*1000;
+   slow_threshold_us=(gint64)CLAMP(
+      cfg_get_int("profiling.gtk.slow-ms",250),10,60000)*1000;
    char *path=g_strdup_printf("%s/rustyrig-gtk-profile-%ld.log",
       g_get_home_dir(),(long)getpid());
    report=g_fopen(path,"a");
@@ -205,4 +219,5 @@ void rr_gtk_profile_stop(void) {
    g_mutex_unlock(&output_lock);
    enabled=FALSE;
    detailed=FALSE;
+   metric_records=thread_records=heartbeat_records=FALSE;
 }
