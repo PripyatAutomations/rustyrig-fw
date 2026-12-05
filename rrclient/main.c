@@ -525,6 +525,10 @@ static void rrclient_core_dispatch_event(event_dispatch_fn_t fn, void *arg, void
    core_observer.pending++;
    g_mutex_unlock(&core_observer.lock);
    GSource *source = g_idle_source_new();
+   /* Idle priority (200) let sustained 10ms high-priority transport polls
+    * indefinitely postpone domain delivery. Run queued core work at normal
+    * priority; GLib still interleaves other ready sources. */
+   g_source_set_priority(source,G_PRIORITY_DEFAULT);
    g_source_set_callback(source, rrclient_core_deliver_event, delivery, g_free);
    g_source_attach(source, context);
    g_source_unref(source);
