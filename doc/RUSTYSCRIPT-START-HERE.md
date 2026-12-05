@@ -197,6 +197,31 @@ RackBay `rackbay.module` and `rackbay.control` define visual faceplates and allo
 
 ## 8. CV, the virtual keyboard and voltmeters
 
+### Live patchbay voltmeter (experimental)
+
+In PatchBay or RackBay, use **Add → Controls → Voltmeter (0–10 V)**.
+A persistent `meter.voltage.N` block appears with a single green voltage
+input. Wire a numeric `control.*` VALUE output to it; the bundled
+`voltmeter.rrs` script builds a separate customizable face for slot 1.
+This script uses `routing.voltmeter.get(1)` and `ui.set` every 250 ms,
+not a GTK-specific hardcoded panel. No reading shows `-- V`; an
+out-of-range reading is labeled LOW/HIGH.
+
+Other scripts may create up to 16 probes with
+`routing.voltmeter.create(slot)`, connect by
+`routing.voltmeter.bind(slot,"control.example")`, and query the value
+with `routing.voltmeter.get(slot)`. Empty source disconnects.
+Numeric values must actually represent **volts**; PCM, frequencies,
+Boolean/PTT signals, and uncalibrated numeric outputs require a
+deliberate converter rather than an implicit cast.
+
+The installed script `annotation-editor.rrs` likewise provides
+`/annotations` and automatically edits existing saved canvas labels
+by stable UUID on double-click. It uses `routing.annotation.*` CRUD,
+and the original GTK editor remains available if the script unloads.
+
+
+
 VCV-style signal conventions are useful **only for signals explicitly marked as volts**: typical audio ±5 V (10 Vpp), unipolar CV 0–10 V, bipolar CV ±5 V, MIDI C4 (note 60) at **0 V** for 1 V/oct, gates at 10 V and triggers at 10 V for ~1 ms. The modeled supply rails are near ±12 V. So **0–10 V is not a universal maximum**, and arbitrary CAT numbers or normalized PCM samples must not be silently treated as volts.
 
 The script-controlled voltage *display* is:
