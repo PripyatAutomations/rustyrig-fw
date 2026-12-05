@@ -17,6 +17,8 @@ static gboolean rr_gtk_help_sample_draw(GtkWidget *widget,cairo_t *cr,gpointer u
          case RRUI_SHAPE_AND: shape=RR_GTK_GRAPH_SHAPE_AND; break;
          case RRUI_SHAPE_THRESHOLD: shape=RR_GTK_GRAPH_SHAPE_THRESHOLD; break;
          case RRUI_SHAPE_UTILITY: shape=RR_GTK_GRAPH_SHAPE_UTILITY; break;
+         case RRUI_SHAPE_CAPSULE: shape=RR_GTK_GRAPH_SHAPE_CAPSULE; break;
+         case RRUI_SHAPE_MODEM: shape=RR_GTK_GRAPH_SHAPE_MODEM; break;
          default: break;
       }
       cairo_set_source_rgb(cr,.12,.24,.35);
