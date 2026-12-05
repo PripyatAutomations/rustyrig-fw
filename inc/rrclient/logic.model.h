@@ -88,6 +88,8 @@ gboolean rr_logic_page_update(uint32_t id,const char *name,const char *descripti
 gboolean rr_logic_page_remove(uint32_t id);
 uint32_t rr_logic_page_of(const char *node);
 gboolean rr_logic_page_move(const char *node,uint32_t id);
+gboolean rr_logic_page_move_many(const char *const *nodes,size_t count,
+                                 uint32_t id);
 gchar *rr_logic_export(void);
 gboolean rr_logic_import(const char *serialized);
 #endif
