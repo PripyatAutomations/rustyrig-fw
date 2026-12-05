@@ -11315,47 +11315,64 @@ static gboolean group_motion(double x,double y,guint modifiers) {
       }
    }
    dx=CLAMP(dx,minx,maxx); dy=CLAMP(dy,miny,maxy);
-   /* Modular patchbay dragging must not stall against another module.
-    * Keep the selected group rigid and slide its destination past obstacles;
-    * never move an unselected module or change its cables. */
-   for (guint pass=0;pass<group_blocks->len;pass++) {
+   /* Push against a neighboring block briefly, then vault over it.
+    * Prefer the axis of pointer travel, never shuffle stationary modules.
+    * Last accepted offset supplies hysteresis so a leap cannot chatter
+    * backward while the pointer is still passing over the obstacle. */
+   const double resistance=18./MAX(.25,graph_scale);
+   for(guint pass=0;pass<group_blocks->len*2;pass++) {
       gboolean collision=FALSE;
-      for (guint i=0;i<group_blocks->len && !collision;i++) {
+      for(guint i=0;i<group_blocks->len && !collision;i++) {
          group_block_t *b=g_ptr_array_index(group_blocks,i);
-         if (!routing_graph_is_selected(b->id)) { continue; }
-         for (guint j=0;j<group_blocks->len;j++) {
+         if(!routing_graph_is_selected(b->id))continue;
+         for(guint j=0;j<group_blocks->len;j++) {
             group_block_t *o=g_ptr_array_index(group_blocks,j);
-            if (routing_graph_is_selected(o->id) ||
-                routing_rect_overlap(b->x,b->y,b->w,b->h,o->x,o->y,o->w,o->h) ||
-                !routing_rect_overlap(b->x+dx,b->y+dy,b->w,b->h,o->x,o->y,o->w,o->h)) {
-               continue;
+            if(routing_graph_is_selected(o->id) ||
+               routing_rect_overlap(b->x,b->y,b->w,b->h,
+                                    o->x,o->y,o->w,o->h) ||
+               !routing_rect_overlap(b->x+dx,b->y+dy,b->w,b->h,
+                                     o->x,o->y,o->w,o->h))continue;
+            double near_x,far_x,near_y,far_y;
+            double sx=dx-group_last_dx,sy=dy-group_last_dy;
+            /* When only one axis is obstructed, resolve that axis first.
+             * Otherwise travel direction gives the least surprising hop. */
+            gboolean horizontal=fabs(sx)>=fabs(sy);
+            gboolean forward;
+            if(horizontal) {
+               forward=sx>0. || (sx==0. && dx>=group_last_dx);
+               near_x=forward?o->x-b->w-b->x-2.:
+                              o->x+o->w-b->x+2.;
+               far_x=forward?o->x+o->w-b->x+2.:
+                             o->x-b->w-b->x-2.;
+               if(near_x<minx || near_x>maxx ||
+                  far_x<minx || far_x>maxx)horizontal=FALSE;
             }
-            double right=o->x+o->w-b->x+1.;
-            double left=o->x-b->w-b->x-1.;
-            double down=o->y+o->h-b->y+1.;
-            double up=o->y-b->h-b->y-1.;
-            /* Pick the shortest permitted displacement from pointer target. */
-            double best=G_MAXDOUBLE,next_dx=dx,next_dy=dy;
-            if (right<=maxx && right>=minx && fabs(right-dx)<best) {
-               best=fabs(right-dx); next_dx=right; next_dy=dy;
+            if(!horizontal) {
+               forward=sy>0. || (sy==0. && dy>=group_last_dy);
+               near_y=forward?o->y-b->h-b->y-2.:
+                              o->y+o->h-b->y+2.;
+               far_y=forward?o->y+o->h-b->y+2.:
+                             o->y-b->h-b->y-2.;
+               if(near_y<miny || near_y>maxy ||
+                  far_y<miny || far_y>maxy)return TRUE;
             }
-            if (left<=maxx && left>=minx && fabs(left-dx)<best) {
-               best=fabs(left-dx); next_dx=left; next_dy=dy;
+            if(horizontal) {
+               gboolean crossed=forward ?
+                  dx>=near_x+resistance || group_last_dx>=far_x :
+                  dx<=near_x-resistance || group_last_dx<=far_x;
+               dx=crossed?far_x:near_x;
+            } else {
+               gboolean crossed=forward ?
+                  dy>=near_y+resistance || group_last_dy>=far_y :
+                  dy<=near_y-resistance || group_last_dy<=far_y;
+               dy=crossed?far_y:near_y;
             }
-            if (down<=maxy && down>=miny && fabs(down-dy)<best) {
-               best=fabs(down-dy); next_dx=dx; next_dy=down;
-            }
-            if (up<=maxy && up>=miny && fabs(up-dy)<best) {
-               best=fabs(up-dy); next_dx=dx; next_dy=up;
-            }
-            if (best==G_MAXDOUBLE) { return TRUE; }
-            dx=next_dx; dy=next_dy;
             collision=TRUE;
             break;
          }
       }
-      if (!collision) { break; }
-      if (pass+1==group_blocks->len) { return TRUE; }
+      if(!collision)break;
+      if(pass+1==group_blocks->len*2)return TRUE;
    }
    group_last_dx=dx; group_last_dy=dy; group_moved=TRUE;
    for (guint i=0;i<group_blocks->len;i++) {
