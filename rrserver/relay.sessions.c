@@ -888,7 +888,15 @@ void rr_relay_execute(const char *origin, const char *id, const char *username, 
          dict_add(error, "msg.type", "error");
 #ifdef USE_SQLITE
 
-         if (r && room && *room && c && rr_relay_local_owner(c->owner) && rr_relay_permitted_message(d) && !scoped) {
+         if (r && live_sdr_room && !scoped) {
+            const char *host=rrserver_relay_client_server(&r->client);
+            char reason[512];
+            snprintf(reason,sizeof(reason),
+               "Cluster SDR JOIN %s denied: owning server requires an explicit "
+               "websdr.connect or websdr.admin site grant for %s@%s",
+               room,username?username:"",host?host:"unknown");
+            dict_add(error,"error.msg",reason);
+         } else if (r && room && *room && c && rr_relay_local_owner(c->owner) && rr_relay_permitted_message(d) && !scoped) {
             const char *host = rrserver_relay_client_server(&r->client);
             rr_server_rig_t *radio = rrserver_rig_for_room(room);
             char *room_uuid = radio ? NULL : db_room_uuid(masterdb, room);
