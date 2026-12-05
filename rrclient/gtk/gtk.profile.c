@@ -21,7 +21,7 @@ static volatile gint running, heartbeat;
 static GThread *watchdog;
 static guint heartbeat_timer;
 static FILE *report;
-static gboolean enabled;
+static gboolean enabled,detailed;
 static GMutex output_lock;
 
 /* Emit one identical record to the easy-to-find file, stdout and Log().
@@ -37,11 +37,12 @@ static void profile_emit(const char *format, ...) {
    fprintf(stdout,"%s\n",line);
    fflush(stdout);
    g_mutex_unlock(&output_lock);
-   Log(LOG_INFO,"gtk.profile","%s",line);
+   /* In lightweight mode avoid the potentially blocked core logger. */
+   if(detailed)Log(LOG_INFO,"gtk.profile","%s",line);
    g_free(line);
 }
 
-gboolean rr_gtk_profile_enabled(void) {return enabled;}
+gboolean rr_gtk_profile_enabled(void) {return enabled && detailed;}
 static gboolean profile_heartbeat(gpointer unused) {
    (void)unused;
    g_atomic_int_inc(&heartbeat);
@@ -123,10 +124,10 @@ static gpointer profile_watch(gpointer unused) {
          profile_emit("GTK STALL duration_ms=%.0f process_cpu_pct=%.1f heartbeat=%d",
             stalled/1000.,percent,count);
 #ifdef __linux__
-         profile_threads();
+         if(detailed)profile_threads();
 #endif
          last_report=now;
-      } else if(now-last_report>=5000000) {
+      } else if(detailed && now-last_report>=5000000) {
          double cpu=cpu_ms();
          double interval_ms=(now-last_cpu_time)/1000.;
          profile_emit("GTK HEARTBEAT count=%d process_cpu_pct=%.1f",
@@ -141,21 +142,17 @@ static gpointer profile_watch(gpointer unused) {
    return NULL;
 }
 void rr_gtk_profile_start(void) {
-   const char *env=g_getenv("RR_GTK_PROFILE");
-   if(!env || (!strcmp(env,"0") || !g_ascii_strcasecmp(env,"false")))return;
    if(enabled)return;
+   const char *env=g_getenv("RR_GTK_PROFILE");
+   detailed=env && strcmp(env,"0") && g_ascii_strcasecmp(env,"false");
    char *path=g_strdup_printf("%s/rustyrig-gtk-profile-%ld.log",
       g_get_home_dir(),(long)getpid());
    report=g_fopen(path,"a");
-   if(!report) {
-      fprintf(stderr,"GTK profiling: unable to open %s\n",path);
-      g_free(path);
-      return;
-   }
-   setvbuf(report,NULL,_IOLBF,0);
-   profile_emit("PROFILE START pid=%ld file=%s",(long)getpid(),path);
-   g_free(path);
+   if(report)setvbuf(report,NULL,_IOLBF,0);
    enabled=TRUE;
+   if(detailed)profile_emit("PROFILE START pid=%ld file=%s",
+      (long)getpid(),path);
+   g_free(path);
    g_atomic_int_set(&running,1);
    heartbeat_timer=g_timeout_add(50,profile_heartbeat,NULL);
    watchdog=g_thread_new("rr-gtk-watchdog",profile_watch,NULL);
@@ -169,4 +166,5 @@ void rr_gtk_profile_stop(void) {
    if(report) {fclose(report);report=NULL;}
    g_mutex_unlock(&output_lock);
    enabled=FALSE;
+   detailed=FALSE;
 }
