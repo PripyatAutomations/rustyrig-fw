@@ -6707,8 +6707,21 @@ static void routing_send_to_page(GtkMenuItem *item,gpointer unused) {
    if(success) {
       for(guint i=0;i<ids->len;i++) {
          const char *id=g_ptr_array_index(ids,i);
-         if(!rr_logic_find(id))routing_block_assign_page(id,destination);
+         if(rr_logic_find(id))continue;
+         gboolean compact=FALSE;
+         for(guint j=0;routing_compact_controls &&
+             j<routing_compact_controls->len;j++) {
+            routing_compact_control_t *c=
+               g_ptr_array_index(routing_compact_controls,j);
+            if(strcmp(c->uuid,id))continue;
+            c->page=destination;
+            routing_compact_save(c);
+            compact=TRUE;
+            break;
+         }
+         if(!compact)routing_block_assign_page(id,destination);
       }
+      routing_compact_page_update();
       routing_graph_clear_selection();
       graph_canvas_update_size();
    }
