@@ -2512,6 +2512,19 @@ bool receiver_directory_settings_export(const char *path,unsigned sections) {
       count++;
    }
    g_string_append_printf(json,"\n  },\n  \"favorite_count\":\"%u\"",count);
+   if(include_groups) {
+      GPtrArray *names=rr_receiver_favorite_groups();
+      g_string_append(json,",\n  \"favorite_groups\":{");
+      for(guint i=0;i<names->len;i++) {
+         char *name=json_escape(g_ptr_array_index(names,i));
+         g_string_append_printf(json,"%s\n    \"%u\":\"%s\"",
+            i?",":"",i,name?name:"");
+         free(name);
+      }
+      g_string_append_printf(json,"\n  },\n  \"favorite_group_count\":\"%u\"",
+         names->len);
+      g_ptr_array_unref(names);
+   }
    static const char *audio_keys[]={
       "audio.playback-rate","audio.capture-rate",
       "audio.playback-device","audio.capture-device",
@@ -2561,6 +2574,35 @@ bool receiver_directory_settings_import(const char *path,unsigned sections) {
    guint64 count=g_ascii_strtoull(count_text,&end,10);
    if(end==count_text || *end || count>10000) {dict_free(doc);return false;}
    if(!(sections & RR_SETTINGS_FAVORITES))count=0;
+   if(include_groups) {
+      const char *groups_text=dict_get(doc,"favorite_group_count","0");
+      char *last=NULL;
+      guint64 groups=g_ascii_strtoull(groups_text,&last,10);
+      if(last==groups_text || *last || groups>64) {
+         dict_free(doc);return false;
+      }
+      for(guint64 i=0;i<groups;i++) {
+         char key[80];g_snprintf(key,sizeof(key),
+            "favorite_groups.%" G_GUINT64_FORMAT,i);
+         const char *name=dict_get(doc,key,"");
+         if(!*name || strlen(name)>80 || !g_utf8_validate(name,-1,NULL)) {
+            dict_free(doc);return false;
+         }
+      }
+      for(guint64 i=0;i<groups;i++) {
+         char key[80];g_snprintf(key,sizeof(key),
+            "favorite_groups.%" G_GUINT64_FORMAT,i);
+         const char *name=dict_get(doc,key,"");
+         GPtrArray *existing=rr_receiver_favorite_groups();
+         gboolean found=FALSE;
+         for(guint k=0;k<existing->len;k++)
+            if(!g_strcmp0(g_ptr_array_index(existing,k),name))found=TRUE;
+         g_ptr_array_unref(existing);
+         if(!found && !rr_receiver_favorite_group_create(name)) {
+            dict_free(doc);return false;
+         }
+      }
+   }
    /* Validate every entry before modifying the local preferences. */
    for(guint64 i=0;i<count;i++) {
       char key[80];g_snprintf(key,sizeof(key),"favorites.%" G_GUINT64_FORMAT ".url",i);
