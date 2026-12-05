@@ -5,6 +5,7 @@
 #include <pango/pangocairo.h>
 #include <librustyui/shape.h>
 #include <librustyui/patchbay.style.h>
+#include <librustyaxe/config.h>
 #include "gtk.wire-sag.h"
 #include <math.h>
 #include <string.h>
@@ -27,6 +28,19 @@ GtkWidget *rr_gtk_graph_menu_item(GtkWidget *parent,const char *label,
 }
 static double graph_wire_sag;
 static gboolean graph_rackbay_enabled;
+/* Changes affect paint only; socket positions and hitboxes stay the same.
+ * Read effective config on the GTK thread at the start of each repaint. */
+static gboolean graph_hybrid_enabled(void) {
+   const char *style=cfg?cfg_get("ui.gtk.patchbay.block-style"):NULL;
+   return !style || g_strcmp0(style,"classic")!=0;
+}
+static double graph_decoration_strength(void) {
+   const char *level=cfg?cfg_get("ui.gtk.patchbay.block-decoration"):NULL;
+   if(level && !g_strcmp0(level,"none"))return 0.;
+   if(level && !g_strcmp0(level,"subtle"))return .45;
+   if(level && !g_strcmp0(level,"high"))return 1.5;
+   return 1.;
+}
 static char *graph_rackbay_label_font;
 static GdkRGBA graph_rackbay_tape={.red=.94,.green=.92,.blue=.80,.alpha=1.};
 static GdkRGBA graph_rackbay_ink={.red=.09,.green=.13,.blue=.17,.alpha=1.};
@@ -1039,7 +1053,8 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
                                guint n_edges,gboolean foreground) {
    if ((!nodes && n_nodes) || (!edges && n_edges))return;
    if(!foreground)graph_draw_edges(cr,nodes,n_nodes,edges,n_edges);
-
+   const gboolean hybrid=graph_hybrid_enabled();
+   const double decoration=graph_decoration_strength();
    cairo_set_dash(cr, NULL, 0, 0);
 
    /* Paint the primary face before any supplemental ports, regardless of snapshot order. */
@@ -1074,7 +1089,8 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
          cairo_set_source(cr,face);
          cairo_pattern_destroy(face);
       }
-      if(!graph_rackbay_enabled) {
+      if(!graph_rackbay_enabled && hybrid && decoration>0. &&
+         !n->failed && !n->stale) {
          /* Soft enamel face, a bevel rather than a glow outside the
           * geometry; Cairo keeps every effect inside the shape. */
          cairo_pattern_t *enamel=cairo_pattern_create_linear(
@@ -1094,7 +1110,8 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
          cairo_save(cr);
          graph_node_body_path(cr,n);
          cairo_clip(cr);
-         cairo_set_source_rgba(cr,.25,.77,1.,n->selected?.32:.11);
+         cairo_set_source_rgba(cr,.25,.77,1.,
+            MIN(.65,decoration*(n->selected?.32:.11)));
          cairo_set_line_width(cr,n->selected?9.:5.);
          graph_node_body_path(cr,n);
          cairo_stroke(cr);
@@ -1120,7 +1137,8 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
          cairo_save(cr);
          graph_node_body_path(cr,n);
          cairo_clip(cr);
-         cairo_set_source_rgba(cr,.30,.83,1.,n->selected?.20:.07);
+         cairo_set_source_rgba(cr,.30,.83,1.,
+            MIN(.38,decoration*(n->selected?.20:.07)));
          cairo_set_line_width(cr,n->selected?7.:4.);
          graph_node_body_path(cr,n);
          cairo_stroke(cr);
@@ -1129,13 +1147,13 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       if(graph_rackbay_enabled)
          graph_rackbay_hardware(cr,n->x,n->y,
             RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
-      if(!graph_rackbay_enabled) {
+      if(!graph_rackbay_enabled && hybrid && decoration>0.) {
          cairo_save(cr);
          graph_node_body_path(cr,n);
          cairo_clip(cr);
          cairo_pattern_t *shine=cairo_pattern_create_linear(
             n->x,n->y,n->x,n->y+34.);
-         cairo_pattern_add_color_stop_rgba(shine,0.,1.,1.,1.,.12);
+         cairo_pattern_add_color_stop_rgba(shine,0.,1.,1.,1.,MIN(.22,.12*decoration));
          cairo_pattern_add_color_stop_rgba(shine,1.,1.,1.,1.,0.);
          cairo_rectangle(cr,n->x,n->y,RR_GTK_GRAPH_NODE_W,34.);
          cairo_set_source(cr,shine);
