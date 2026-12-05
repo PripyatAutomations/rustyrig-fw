@@ -2287,16 +2287,21 @@ static void audio_device_dialog(guint rig_index,guint slot) {
       "inherit:","Use rig configuration (inherit)");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo),
       "default","Default device (selected rig backend)");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo),
+      "alsa:default","ALSA default device");
    GPtrArray *devices=capture?audio_capture_devices:audio_playback_devices;
    gboolean found=FALSE;
    for(guint i=0;devices && i<devices->len;i++) {
       server_pulse_device_t *device=g_ptr_array_index(devices,i);
+      const bool alsa=!strcmp(device->backend,"alsa");
+      gchar *id=alsa?g_strdup_printf("alsa:%s",device->name):
+                       g_strdup(device->name);
       gchar *label=g_strdup_printf("[%s] %s — %s",
-                                   device->backend[0]?device->backend:"pulse",
+                                   alsa?"ALSA":"Pulse/PipeWire",
                                    device->name,device->description);
-      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo),
-         device->name,label);
-      if(!strcmp(current,device->name)) { found=TRUE; }
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo),id,label);
+      if(!strcmp(current,id)) { found=TRUE; }
+      g_free(id);
       g_free(label);
    }
    if(*current && strcmp(current,"default") && !found) {
@@ -2311,7 +2316,7 @@ static void audio_device_dialog(guint rig_index,guint slot) {
    GtkWidget *capture_combo=NULL;
    if(capture) {
       GtkWidget *hint=gtk_label_new(
-         "Stereo capture: one external fwdsp source can feed two mono rigs. "
+         "Stereo capture: one native sound-card stream can feed two mono rigs. "
          "Choose Left or Right independently; inherit preserves the "
          "existing rig capture setting.");
       gtk_label_set_line_wrap(GTK_LABEL(hint),TRUE);
