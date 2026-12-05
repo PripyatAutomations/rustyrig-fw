@@ -7237,9 +7237,19 @@ static void routing_wire_disconnect_all_action(GtkMenuItem *item,gpointer unused
 }
 /* Utilities have a core-thread clone factory. It copies DSP parameters
  * and rate, but does not replicate source, control, output, or mixer wiring. */
+static gboolean routing_oscillator_exists(unsigned slot) {
+   if(slot<1 || slot>RR_AUDIO_OSC_MAX)return FALSE;
+   char key[64];g_snprintf(key,sizeof(key),"audio.osc.%u",slot);
+   char *saved=rrclient_database_setting_get(key);
+   gboolean exists=saved && *saved;
+   g_free(saved);
+   return exists;
+}
 static gboolean routing_can_duplicate_id(const char *id) {
    if(rr_logic_canvas_can_duplicate(id))return TRUE;
    unsigned slot=0;char trailing=0;
+   if(id && sscanf(id,"osc.%u%c",&slot,&trailing)==1 &&
+      routing_oscillator_exists(slot))return TRUE;
    rr_audio_utility_info_t info;
    return id && sscanf(id,"proc.utility.%u%c",&slot,&trailing)==1 &&
       rr_audio_utility_get(slot,&info) && info.active;
@@ -7274,17 +7284,47 @@ static gboolean routing_duplicate_utility(const char *id,
    routing_queue();
    return TRUE;
 }
+static gboolean routing_duplicate_oscillator(const char *id,
+   gboolean reserved[RR_AUDIO_OSC_MAX+1])
+{
+   unsigned source=0;char trailing=0;
+   if(!id || sscanf(id,"osc.%u%c",&source,&trailing)!=1 ||
+      !routing_oscillator_exists(source))return FALSE;
+   unsigned dest=0;
+   for(unsigned i=1;i<=RR_AUDIO_OSC_MAX;i++)
+      if(!reserved[i] && !routing_oscillator_exists(i)) {dest=i;break;}
+   if(!dest)return FALSE;
+   reserved[dest]=TRUE;
+   rr_audio_osc_request_t request={
+      .action='B',.slot=dest,.port=source
+   };
+   audio_request_oscillator(&request);
+   char created[64];
+   g_snprintf(created,sizeof(created),"osc.%u",dest);
+   routing_block_assign_page(created,rr_logic_canvas_get_page());
+   routing_position_t *src=routing_position(id),*dst=routing_position(created);
+   if(src && dst) {
+      dst->x=CLAMP(src->x+32.,0.,100000.);
+      dst->y=CLAMP(src->y+32.,0.,100000.);
+      dst->pinned=TRUE;
+      routing_position_save(created,dst);
+   }
+   routing_queue();
+   return TRUE;
+}
 static void routing_duplicate_action(GtkMenuItem *item,gpointer unused) {
    (void)unused;
    GPtrArray *ids=g_object_get_data(G_OBJECT(item),"routing-duplicate-ids");
    if(!ids)return;
    guint duplicated=0;
    gboolean reserved[RR_AUDIO_UTILITY_MAX+1]={0};
+   gboolean oscillator_reserved[RR_AUDIO_OSC_MAX+1]={0};
    for(guint i=0;i<ids->len;i++) {
       const char *id=g_ptr_array_index(ids,i);
       if(rr_logic_canvas_can_duplicate(id)) {
          if(rr_logic_canvas_duplicate(id))duplicated++;
-      } else if(routing_duplicate_utility(id,reserved))duplicated++;
+      } else if(routing_duplicate_utility(id,reserved) ||
+                routing_duplicate_oscillator(id,oscillator_reserved))duplicated++;
    }
    if(duplicated)graph_canvas_update_size();
 }
