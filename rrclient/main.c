@@ -387,6 +387,8 @@ typedef struct {
    GMutex lock;
    char phase[80];
    guint callback_id;
+   char event_name[96];
+   unsigned subscriber_id;
    gint64 phase_started,oldest_queued;
    guint pending;
    gint heartbeat;
@@ -398,9 +400,13 @@ typedef struct {
    FILE *file;
 } rr_core_observer_t;
 static rr_core_observer_t core_observer;
-static void core_observer_begin(const char *phase,guint callback_id) {
+static void core_observer_begin(const char *phase,guint callback_id,
+                                const char *event_name,unsigned subscriber_id) {
    g_mutex_lock(&core_observer.lock);
    g_strlcpy(core_observer.phase,phase,sizeof(core_observer.phase));
+   g_strlcpy(core_observer.event_name,event_name?event_name:"",
+      sizeof(core_observer.event_name));
+   core_observer.subscriber_id=subscriber_id;
    core_observer.callback_id=callback_id;
    core_observer.phase_started=g_get_monotonic_time();
    g_mutex_unlock(&core_observer.lock);
@@ -409,6 +415,8 @@ static void core_observer_end(void) {
    g_mutex_lock(&core_observer.lock);
    core_observer.phase[0]=0;
    core_observer.callback_id=0;
+   core_observer.event_name[0]=0;
+   core_observer.subscriber_id=0;
    core_observer.phase_started=0;
    g_mutex_unlock(&core_observer.lock);
 }
@@ -439,24 +447,29 @@ static gpointer core_observer_watch(gpointer data) {
       if((gap<500000 && normal_gap<500000) ||
          now-last_report<2000000)continue;
       char phase[80];
-      guint callback_id;
+      guint callback_id,subscriber_id;
+      char event_name[96];
       gint64 began,queued;
       guint pending;
       g_mutex_lock(&core_observer.lock);
       g_strlcpy(phase,core_observer.phase,sizeof(phase));
       callback_id=core_observer.callback_id;
+      subscriber_id=core_observer.subscriber_id;
+      g_strlcpy(event_name,core_observer.event_name,sizeof(event_name));
       began=core_observer.phase_started;
       queued=core_observer.oldest_queued;
       pending=core_observer.pending;
       g_mutex_unlock(&core_observer.lock);
-      char line[384];
+      char line[512];
       g_snprintf(line,sizeof(line),
          "CORE STALL gap_ms=%" G_GINT64_FORMAT " phase=%s phase_ms=%" G_GINT64_FORMAT
-         " callback_id=%08x pending=%u oldest_queue_ms=%" G_GINT64_FORMAT
+         " callback_id=%08x subscriber_id=%08x event=%s"
+         " pending=%u oldest_queue_ms=%" G_GINT64_FORMAT
          " heartbeat=%d normal_gap_ms=%" G_GINT64_FORMAT
          " normal_heartbeat=%d cause=%s",
          gap/1000,phase[0]?phase:"unattributed",
-         began?(now-began)/1000:0,callback_id,pending,
+         began?(now-began)/1000:0,callback_id,subscriber_id,
+         event_name[0]?event_name:"unattributed",pending,
          queued?(now-queued)/1000:0,beat,normal_gap/1000,normal,
          gap>=500000?"core-blocked":"priority-starvation");
       /* Do not invoke Log() here: the logger can be blocked with the core.
@@ -524,6 +537,16 @@ static void core_observer_stop(void) {
  * GTK configurations share this destination. */
 /* Hash the object representation of a function-pointer variable instead of
  * casting a function pointer to void * (not permitted by ISO C). */
+#if defined(__GNUC__)
+extern bool event_delivery_diagnostic(event_dispatch_fn_t fn,const void *arg,
+                                      char *event_name,size_t event_name_size,
+                                      unsigned *subscriber_id)
+                                      __attribute__((weak));
+#else
+extern bool event_delivery_diagnostic(event_dispatch_fn_t fn,const void *arg,
+                                      char *event_name,size_t event_name_size,
+                                      unsigned *subscriber_id);
+#endif
 static guint event_callback_id(event_dispatch_fn_t fn) {
    const unsigned char *bytes=(const unsigned char *)&fn;
    guint hash=2166136261u;
@@ -536,12 +559,15 @@ typedef struct {
    event_dispatch_fn_t fn;
    void *arg;
    gint64 queued_us;
+   char event_name[96];
+   unsigned subscriber_id;
 } CoreEventDelivery;
 static gboolean rrclient_core_deliver_event(gpointer opaque) {
    CoreEventDelivery *delivery = opaque;
    gint64 started=g_get_monotonic_time();
    gint64 waited=started-delivery->queued_us;
-   core_observer_begin("event-delivery",event_callback_id(delivery->fn));
+   core_observer_begin("event-delivery",event_callback_id(delivery->fn),
+      delivery->event_name,delivery->subscriber_id);
    delivery->fn(delivery->arg);
    core_observer_end();
    gint64 elapsed=g_get_monotonic_time()-started;
@@ -553,8 +579,11 @@ static gboolean rrclient_core_deliver_event(gpointer opaque) {
    if(elapsed>20000 || waited>100000) {
       Log(LOG_WARN,"core.scheduler",
          "Core event callback_id=%08x duration_us=%" G_GINT64_FORMAT
-         " queue_wait_us=%" G_GINT64_FORMAT " pending=%u",
-         event_callback_id(delivery->fn),elapsed,waited,pending);
+         " queue_wait_us=%" G_GINT64_FORMAT
+         " pending=%u event=%s subscriber_id=%08x",
+         event_callback_id(delivery->fn),elapsed,waited,pending,
+         delivery->event_name[0]?delivery->event_name:"unattributed",
+         delivery->subscriber_id);
    }
    return G_SOURCE_REMOVE;
 }
@@ -564,6 +593,9 @@ static void rrclient_core_dispatch_event(event_dispatch_fn_t fn, void *arg, void
    CoreEventDelivery *delivery = g_new(CoreEventDelivery, 1);
    gint64 queued=g_get_monotonic_time();
    *delivery=(CoreEventDelivery){.fn=fn,.arg=arg,.queued_us=queued};
+   if(event_delivery_diagnostic)
+      event_delivery_diagnostic(fn,arg,delivery->event_name,
+         sizeof(delivery->event_name),&delivery->subscriber_id);
    g_mutex_lock(&core_observer.lock);
    if(!core_observer.pending)core_observer.oldest_queued=queued;
    core_observer.pending++;
@@ -617,11 +649,11 @@ static gboolean ws_poll_cb(gpointer user_data) {
       return G_SOURCE_REMOVE;
    }
    gint64 started = g_get_monotonic_time();
-   core_observer_begin("network-poll",0);
+   core_observer_begin("network-poll",0,NULL,0);
    rrclient_poll_events();
    gint64 polled = g_get_monotonic_time();
    // GTK and TUI share the nonblocking transport sweep and reconnect engine.
-   core_observer_begin("network-reconnect",0);
+   core_observer_begin("network-reconnect",0,NULL,0);
    rrclient_poll_events_reconnect();
    core_observer_end();
    gint64 finished = g_get_monotonic_time();
@@ -640,9 +672,9 @@ static gboolean fwdsp_maintenance_cb(gpointer user_data) {
    (void)user_data;
 
    gint64 started=g_get_monotonic_time();
-   core_observer_begin("fwdsp-reap",0);
+   core_observer_begin("fwdsp-reap",0,NULL,0);
    fwdsp_reap_children();
-   core_observer_begin("fwdsp-sweep",0);
+   core_observer_begin("fwdsp-sweep",0,NULL,0);
    fwdsp_sweep_expired();
    core_observer_end();
    gint64 elapsed=g_get_monotonic_time()-started;
