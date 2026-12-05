@@ -363,6 +363,128 @@ static void logview_export_menu_item(GtkMenuItem *item,gpointer user) {
    g_free(csv);
    g_free(path);
 }
+/* A tiny uncompressed ZIP writer keeps diagnostic bundles available on
+ * minimal Devuan installs without shelling out to an optional zip utility. */
+typedef struct {
+   const char *name;
+   guint32 crc,size,offset;
+} LogZipItem;
+static void logzip_u16(GByteArray *b,guint16 x) {
+   guint8 p[2]={(guint8)x,(guint8)(x>>8)};
+   g_byte_array_append(b,p,2);
+}
+static void logzip_u32(GByteArray *b,guint32 x) {
+   guint8 p[4]={(guint8)x,(guint8)(x>>8),(guint8)(x>>16),(guint8)(x>>24)};
+   g_byte_array_append(b,p,4);
+}
+static guint32 logzip_crc(const guint8 *p,gsize size) {
+   guint32 crc=0xffffffffu;
+   for(gsize i=0;i<size;i++) {
+      crc^=p[i];
+      for(unsigned bit=0;bit<8;bit++)
+         crc=(crc>>1)^((crc&1u)?0xedb88320u:0u);
+   }
+   return ~crc;
+}
+static gboolean logzip_add(GByteArray *zip,GArray *items,
+                           const char *name,const guint8 *data,gsize len) {
+   if(len>8*1024*1024 || zip->len>24*1024*1024 ||
+      items->len>=64 || strlen(name)>250)return FALSE;
+   LogZipItem item={name,logzip_crc(data,len),(guint32)len,(guint32)zip->len};
+   logzip_u32(zip,0x04034b50u);
+   logzip_u16(zip,20);logzip_u16(zip,0);logzip_u16(zip,0);
+   logzip_u16(zip,0);logzip_u16(zip,0);
+   logzip_u32(zip,item.crc);logzip_u32(zip,item.size);
+   logzip_u32(zip,item.size);
+   logzip_u16(zip,(guint16)strlen(name));logzip_u16(zip,0);
+   g_byte_array_append(zip,(const guint8 *)name,strlen(name));
+   if(len)g_byte_array_append(zip,data,len);
+   g_array_append_val(items,item);
+   return TRUE;
+}
+static gboolean logzip_finish(GByteArray *zip,GArray *items) {
+   guint32 start=zip->len;
+   for(guint i=0;i<items->len;i++) {
+      LogZipItem *it=&g_array_index(items,LogZipItem,i);
+      logzip_u32(zip,0x02014b50u);
+      logzip_u16(zip,20);logzip_u16(zip,20);
+      logzip_u16(zip,0);logzip_u16(zip,0);
+      logzip_u16(zip,0);logzip_u16(zip,0);
+      logzip_u32(zip,it->crc);logzip_u32(zip,it->size);
+      logzip_u32(zip,it->size);
+      logzip_u16(zip,(guint16)strlen(it->name));
+      logzip_u16(zip,0);logzip_u16(zip,0);
+      logzip_u16(zip,0);logzip_u16(zip,0);
+      logzip_u32(zip,0);logzip_u32(zip,it->offset);
+      g_byte_array_append(zip,(const guint8 *)it->name,strlen(it->name));
+   }
+   guint32 length=zip->len-start;
+   logzip_u32(zip,0x06054b50u);
+   logzip_u16(zip,0);logzip_u16(zip,0);
+   logzip_u16(zip,(guint16)items->len);
+   logzip_u16(zip,(guint16)items->len);
+   logzip_u32(zip,length);logzip_u32(zip,start);logzip_u16(zip,0);
+   return TRUE;
+}
+static void logview_export_bundle(GtkLogView *v) {
+   GtkWidget *warning=gtk_message_dialog_new(
+      GTK_WINDOW(gtk_widget_get_toplevel(v->page)),
+      GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_OK_CANCEL,
+      "Create diagnostic bundle?");
+   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(warning),
+      "Log messages and watchdog files may contain callsigns, server addresses,"
+      " chat content, or other private details. Review the ZIP before sharing."
+      " Credentials and full configuration files are not collected.");
+   gint decision=gtk_dialog_run(GTK_DIALOG(warning));
+   gtk_widget_destroy(warning);
+   if(decision!=GTK_RESPONSE_OK)return;
+   gchar *path=logview_choose_csv(v,"Export Diagnostic Bundle (ZIP)",
+      "rustyrig-diagnostics.zip");
+   if(!path)return;
+   GByteArray *zip=g_byte_array_new();
+   GArray *items=g_array_new(FALSE,FALSE,sizeof(LogZipItem));
+   gchar *logs=logview_csv(v,FALSE);
+   gboolean ok=logzip_add(zip,items,"logs.csv",(guint8 *)logs,strlen(logs));
+   g_free(logs);
+   gchar *readme=g_strdup_printf(
+      "RustyRig diagnostic bundle (client PID %ld)\n"
+      "Contains the retained Log tab rows, not the full runtime history.\n"
+      "Active log.level: %s\n"
+      "No private keys, passwords, or full configuration database are bundled.\n"
+      "NOTE: individual log messages may contain private station data.\n"
+      "Review before sharing.\n",
+      (long)getpid(),cfg_get("log.level")?cfg_get("log.level"):"(unset)");
+   if(ok)ok=logzip_add(zip,items,"README.txt",(guint8 *)readme,strlen(readme));
+   g_free(readme);
+   const struct {const char *filename,*entry;} optional[]={
+      {"rustyrig-core-stalls","core-stalls.log"},
+      {"rustyrig-gtk-profile","gtk-profile.log"}
+   };
+   for(unsigned i=0;ok && i<G_N_ELEMENTS(optional);i++) {
+      gchar *source=g_strdup_printf("%s/%s-%ld.log",g_get_home_dir(),
+         optional[i].filename,(long)getpid());
+      gchar *contents=NULL;gsize len=0;
+      if(g_file_get_contents(source,&contents,&len,NULL)) {
+         ok=logzip_add(zip,items,optional[i].entry,
+            (const guint8 *)contents,len);
+      }
+      g_free(contents);g_free(source);
+   }
+   if(ok)ok=logzip_finish(zip,items);
+   if(ok) {
+      GError *error=NULL;
+      ok=g_file_set_contents(path,(const gchar *)zip->data,zip->len,&error);
+      if(!ok)logview_io_error(v,"Cannot write diagnostic ZIP",
+         error?error->message:"Write failed");
+      g_clear_error(&error);
+   }else logview_io_error(v,"Diagnostic bundle too large",
+      "The retained logs or a watchdog file exceed the 8 MB per-file limit.");
+   g_array_unref(items);g_byte_array_unref(zip);g_free(path);
+}
+static void logview_export_bundle_menu(GtkMenuItem *item,gpointer user) {
+   (void)item;
+   logview_export_bundle(user);
+}
 static void logview_export_clicked(GtkButton *button,gpointer user) {
    GtkLogView *v=user;
    GtkWidget *menu=gtk_menu_new();
@@ -373,6 +495,10 @@ static void logview_export_clicked(GtkButton *button,gpointer user) {
       g_signal_connect(item,"activate",G_CALLBACK(logview_export_menu_item),v);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
    }
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),gtk_separator_menu_item_new());
+   GtkWidget *bundle=gtk_menu_item_new_with_label("Diagnostic Bundle (ZIP)…");
+   g_signal_connect(bundle,"activate",G_CALLBACK(logview_export_bundle_menu),v);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),bundle);
    gtk_widget_show_all(menu);
    g_signal_connect_swapped(menu,"selection-done",
       G_CALLBACK(gtk_widget_destroy),menu);
