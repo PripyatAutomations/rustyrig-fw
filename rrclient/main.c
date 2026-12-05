@@ -379,30 +379,150 @@ static bool rrclient_config_refresh(const char *key) {
    return true;
 }
 
+/* Independent core stall observer: the core never waits for this thread.
+ * The watchdog reports while the loop is blocked (not only after recovery).
+ * State mutex protects tiny snapshots only; never held across core work or Log. */
+typedef struct {
+   GMutex lock;
+   char phase[80];
+   gpointer callback;
+   gint64 phase_started,oldest_queued;
+   guint pending;
+   gint heartbeat;
+   gint running;
+   GThread *thread;
+   GSource *timer;
+   FILE *file;
+} rr_core_observer_t;
+static rr_core_observer_t core_observer;
+static void core_observer_begin(const char *phase,gpointer callback) {
+   g_mutex_lock(&core_observer.lock);
+   g_strlcpy(core_observer.phase,phase,sizeof(core_observer.phase));
+   core_observer.callback=callback;
+   core_observer.phase_started=g_get_monotonic_time();
+   g_mutex_unlock(&core_observer.lock);
+}
+static void core_observer_end(void) {
+   g_mutex_lock(&core_observer.lock);
+   core_observer.phase[0]=0;
+   core_observer.callback=NULL;
+   core_observer.phase_started=0;
+   g_mutex_unlock(&core_observer.lock);
+}
+static gboolean core_observer_heartbeat(gpointer data) {
+   (void)data;
+   g_atomic_int_inc(&core_observer.heartbeat);
+   return G_SOURCE_CONTINUE;
+}
+static gpointer core_observer_watch(gpointer data) {
+   (void)data;
+   gint last=g_atomic_int_get(&core_observer.heartbeat);
+   gint64 last_beat=g_get_monotonic_time(),last_report=0;
+   while(g_atomic_int_get(&core_observer.running)) {
+      g_usleep(100000);
+      gint64 now=g_get_monotonic_time();
+      gint beat=g_atomic_int_get(&core_observer.heartbeat);
+      if(beat!=last) {last=beat;last_beat=now;}
+      gint64 gap=now-last_beat;
+      if(gap<500000 || now-last_report<2000000)continue;
+      char phase[80];
+      gpointer callback;
+      gint64 began,queued;
+      guint pending;
+      g_mutex_lock(&core_observer.lock);
+      g_strlcpy(phase,core_observer.phase,sizeof(phase));
+      callback=core_observer.callback;
+      began=core_observer.phase_started;
+      queued=core_observer.oldest_queued;
+      pending=core_observer.pending;
+      g_mutex_unlock(&core_observer.lock);
+      char line[384];
+      g_snprintf(line,sizeof(line),
+         "CORE STALL gap_ms=%" G_GINT64_FORMAT " phase=%s phase_ms=%" G_GINT64_FORMAT
+         " callback=%p pending=%u oldest_queue_ms=%" G_GINT64_FORMAT " heartbeat=%d",
+         gap/1000,phase[0]?phase:"unattributed",
+         began?(now-began)/1000:0,callback,pending,
+         queued?(now-queued)/1000:0,beat);
+      /* Don't invoke Log() from the watchdog: the logger may be one of the
+       * blocked core resources. A separate file/stream remains diagnosable. */
+      fprintf(stderr,"%s\n",line);
+      if(core_observer.file) {
+         fprintf(core_observer.file,"%s\n",line);
+         fflush(core_observer.file);
+      }
+      last_report=now;
+   }
+   return NULL;
+}
+static void core_observer_start(void) {
+   g_mutex_init(&core_observer.lock);
+   char *path=g_strdup_printf("%s/rustyrig-core-stalls-%ld.log",
+      g_get_home_dir(),(long)getpid());
+   core_observer.file=fopen(path,"a");
+   Log(LOG_INFO,"core.scheduler",
+      "Core watchdog started; independent stall log: %s",path);
+   g_free(path);
+   core_observer.timer=g_timeout_source_new(50);
+   g_source_set_priority(core_observer.timer,G_PRIORITY_HIGH);
+   g_source_set_callback(core_observer.timer,core_observer_heartbeat,NULL,NULL);
+   g_source_attach(core_observer.timer,rrclient_core_context());
+   g_atomic_int_set(&core_observer.running,1);
+   core_observer.thread=g_thread_new("rr-core-watchdog",
+      core_observer_watch,NULL);
+}
+static void core_observer_stop(void) {
+   g_atomic_int_set(&core_observer.running,0);
+   if(core_observer.thread) {
+      g_thread_join(core_observer.thread);
+      core_observer.thread=NULL;
+   }
+   if(core_observer.timer) {
+      g_source_destroy(core_observer.timer);
+      g_source_unref(core_observer.timer);
+      core_observer.timer=NULL;
+   }
+   if(core_observer.file) {fclose(core_observer.file);core_observer.file=NULL;}
+   g_mutex_clear(&core_observer.lock);
+}
+
 /* The process main/default GLib context is the core domain. Messages from frontend workers enter here with owned envelopes, not rrconn_t pointers. The TUI and
  * GTK configurations share this destination. */
 typedef struct {
    event_dispatch_fn_t fn;
    void *arg;
+   gint64 queued_us;
 } CoreEventDelivery;
 static gboolean rrclient_core_deliver_event(gpointer opaque) {
    CoreEventDelivery *delivery = opaque;
-   gint64 started = g_get_monotonic_time();
+   gint64 started=g_get_monotonic_time();
+   gint64 waited=started-delivery->queued_us;
+   core_observer_begin("event-delivery",(gpointer)delivery->fn);
    delivery->fn(delivery->arg);
-   gint64 elapsed = g_get_monotonic_time() - started;
-   if (elapsed > 20000) {
-      Log(LOG_WARN, "core.scheduler", "Core event delivery took %" G_GINT64_FORMAT "us", elapsed);
+   core_observer_end();
+   gint64 elapsed=g_get_monotonic_time()-started;
+   g_mutex_lock(&core_observer.lock);
+   if(core_observer.pending)core_observer.pending--;
+   if(!core_observer.pending)core_observer.oldest_queued=0;
+   guint pending=core_observer.pending;
+   g_mutex_unlock(&core_observer.lock);
+   if(elapsed>20000 || waited>100000) {
+      Log(LOG_WARN,"core.scheduler",
+         "Core event callback=%p duration_us=%" G_GINT64_FORMAT
+         " queue_wait_us=%" G_GINT64_FORMAT " pending=%u",
+         (gpointer)delivery->fn,elapsed,waited,pending);
    }
-
    return G_SOURCE_REMOVE;
 }
 
 static void rrclient_core_dispatch_event(event_dispatch_fn_t fn, void *arg, void *user) {
    GMainContext *context = user;
    CoreEventDelivery *delivery = g_new(CoreEventDelivery, 1);
-   *delivery = (CoreEventDelivery) {
-      fn, arg
-   };
+   gint64 queued=g_get_monotonic_time();
+   *delivery=(CoreEventDelivery){.fn=fn,.arg=arg,.queued_us=queued};
+   g_mutex_lock(&core_observer.lock);
+   if(!core_observer.pending)core_observer.oldest_queued=queued;
+   core_observer.pending++;
+   g_mutex_unlock(&core_observer.lock);
    GSource *source = g_idle_source_new();
    g_source_set_callback(source, rrclient_core_deliver_event, delivery, g_free);
    g_source_attach(source, context);
