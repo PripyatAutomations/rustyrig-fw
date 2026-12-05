@@ -1280,6 +1280,18 @@ static void rrclient_handle_sdr_result(const char *event,
    (void)event;
    (void)user;
    if(!data) { return; }
+   /* The owning rrserver reports USB hotplug as an SDR inventory change.
+    * Ask the GTK resource browser to invalidate its cached hardware rows
+    * immediately. Otherwise a removed dongle stays listed until the next
+    * periodic signed inventory refresh. This is metadata only: no local
+    * USB probing or rrsdr invocation happens in the client. */
+   dict *notice=json2dict(data);
+   if(notice) {
+      if(!strcmp(dict_get(notice,"sdr.action",""),"changed") &&
+         !strcmp(dict_get(notice,"sdr.target",""),"server-sdr-devices"))
+         event_emit("client.resources.sdr-hardware-changed",NULL,NULL);
+      dict_free(notice);
+   }
    if(frontend_present() && frontend_ops()->admin_result) {
       frontend_ops()->admin_result(data,connection);
    }
