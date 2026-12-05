@@ -14,8 +14,10 @@ channel file; **applying a preset never keys PTT or changes TX power**.
 
 ## GTK editor
 
-Open **Config → Settings → Channel Memories**. This opens the normal
-dockable RustyRig floating panel.
+Open **Config → Settings → Channel Memories**, or use the main
+**Panels (Windows) → Radio & Audio → Channel Memories** launcher. The latter
+remains available before the panel has been opened for the first time.
+This opens the normal dockable RustyRig floating panel.
 
 - Select a memory to populate its fields. Choose group and slot to create
   or overwrite a channel, then use **Save** or **Delete**.
