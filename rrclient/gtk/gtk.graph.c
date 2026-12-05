@@ -26,6 +26,24 @@ GtkWidget *rr_gtk_graph_menu_item(GtkWidget *parent,const char *label,
 }
 static double graph_wire_sag;
 static gboolean graph_rackbay_enabled;
+static char *graph_rackbay_label_font;
+static GdkRGBA graph_rackbay_tape={.red=.94,.green=.92,.blue=.80,.alpha=1.};
+static GdkRGBA graph_rackbay_ink={.red=.09,.green=.13,.blue=.17,.alpha=1.};
+void rr_gtk_graph_set_rackbay_label_theme(const char *font,
+                                           const char *tape_hex,
+                                           const char *ink_hex) {
+   if(!font||!*font||strlen(font)>160||!g_utf8_validate(font,-1,NULL))
+      font="Sans Bold 9";
+   if(g_strcmp0(font,graph_rackbay_label_font)) {
+      g_free(graph_rackbay_label_font);
+      graph_rackbay_label_font=g_strdup(font);
+   }
+   GdkRGBA rgba;
+   if(tape_hex && gdk_rgba_parse(&rgba,tape_hex))
+      graph_rackbay_tape=rgba;
+   if(ink_hex && gdk_rgba_parse(&rgba,ink_hex))
+      graph_rackbay_ink=rgba;
+}
 void rr_gtk_graph_set_rackbay_style(gboolean enabled) {
    graph_rackbay_enabled=!!enabled;
 }
@@ -39,21 +57,24 @@ gboolean rr_gtk_graph_rackbay_style(void) { return graph_rackbay_enabled; }
 static void graph_rackbay_title(cairo_t *cr,double x,double y,const char *title) {
    cairo_save(cr);
    const double left=x+19.,top=y+10.,width=RR_GTK_GRAPH_NODE_W-38.;
-   cairo_set_source_rgb(cr,.94,.92,.80);
+   cairo_set_source_rgba(cr,graph_rackbay_tape.red,graph_rackbay_tape.green,
+      graph_rackbay_tape.blue,graph_rackbay_tape.alpha);
    cairo_rectangle(cr,left,top,width,25.);
    cairo_fill(cr);
    cairo_set_source_rgba(cr,.02,.03,.05,.22);
    cairo_rectangle(cr,left+1.,top+24.,width-2.,2.);
    cairo_fill(cr);
    PangoLayout *layout=pango_cairo_create_layout(cr);
-   PangoFontDescription *font=pango_font_description_from_string("Sans Bold 9");
+   PangoFontDescription *font=pango_font_description_from_string(
+      graph_rackbay_label_font?graph_rackbay_label_font:"Sans Bold 9");
    pango_layout_set_font_description(layout,font);
    pango_layout_set_width(layout,(int)((width-10.)*PANGO_SCALE));
    pango_layout_set_height(layout,(int)(23.*PANGO_SCALE));
    pango_layout_set_wrap(layout,PANGO_WRAP_WORD_CHAR);
    pango_layout_set_ellipsize(layout,PANGO_ELLIPSIZE_END);
    pango_layout_set_text(layout,title?title:"Module",-1);
-   cairo_set_source_rgb(cr,.09,.13,.17);
+   cairo_set_source_rgba(cr,graph_rackbay_ink.red,graph_rackbay_ink.green,
+      graph_rackbay_ink.blue,graph_rackbay_ink.alpha);
    cairo_move_to(cr,left+5.,top+3.);
    pango_cairo_show_layout(cr,layout);
    pango_font_description_free(font);
