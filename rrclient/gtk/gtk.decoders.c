@@ -178,8 +178,13 @@ static decode_tab_t *decode_tab_for(const rr_local_modem_decode_t *d) {
    tab->page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
    tab->follow = TRUE;
 
-   if (!g_ascii_strcasecmp(d->engine, "ft8")) {
-      GtkWidget *header = gtk_label_new("UTC       DT       Audio Hz   Sync   Message");
+   if (!g_ascii_strcasecmp(d->engine, "ft8") ||
+       !g_ascii_strcasecmp(d->engine, "ft4") ||
+       !g_ascii_strcasecmp(d->engine, "wspr")) {
+      GtkWidget *header = gtk_label_new(
+         !g_ascii_strcasecmp(d->engine,"wspr")?
+         "UTC       DT       Audio Hz   SNR    Message":
+         "UTC       DT       Audio Hz   Sync   Message");
       gtk_widget_set_halign(header, GTK_ALIGN_START);
       gtk_widget_set_margin_start(header, 8);
       gtk_widget_set_margin_top(header, 3);
@@ -508,6 +513,25 @@ static gchar *decode_format_line(const rr_local_modem_decode_t *d, char **plain)
       g_free(hz_text);
       g_free(dt_text);
       g_free(sync_text);
+   } else if (!g_ascii_strcasecmp(d->engine,"wspr") &&
+              type && !strcmp(type,"wspr.decode")) {
+      gchar *message=decode_field(raw,"text");
+      gchar *slot_text=decode_field(raw,"slot");
+      gchar *snr_text=decode_field(raw,"snr");
+      gchar *dt_text=decode_field(raw,"dt");
+      gchar *hz_text=decode_field(raw,"audio_hz");
+      gint64 slot=slot_text?g_ascii_strtoll(slot_text,NULL,10):0;
+      GDateTime *utc=slot>0?g_date_time_new_from_unix_utc(slot):NULL;
+      gchar *clock=utc?g_date_time_format(utc,"%H:%M:%S"):g_strdup("--:--:--");
+      if(utc)g_date_time_unref(utc);
+      char hz[24]="--",dt[24]="--",snr[24]="--";
+      if(hz_text)g_snprintf(hz,sizeof(hz),"%.0f",g_ascii_strtod(hz_text,NULL));
+      if(dt_text)g_snprintf(dt,sizeof(dt),"%+.1f",g_ascii_strtod(dt_text,NULL));
+      if(snr_text)g_snprintf(snr,sizeof(snr),"%s",snr_text);
+      prefix=g_strdup_printf("%-8s %7s %10s %6s  ",clock,dt,hz,snr);
+      *plain=message?message:g_strdup("");
+      g_free(clock);g_free(slot_text);g_free(snr_text);
+      g_free(dt_text);g_free(hz_text);
    } else if (!g_ascii_strcasecmp(d->engine,"mfsk") &&
               type && !strcmp(type,"mfsk.decode")) {
       gchar *message=decode_field(raw,"text");
