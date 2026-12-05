@@ -126,14 +126,18 @@ typedef struct {
 /* Standalone physical capture sources. Keep existing sink and rig fields
  * unmodified so v5 snapshots remain valid when no capture nodes are present.
  * An explicit cable feeds one HQ RX mixer channel; no TX/PTT implication. */
-#define RR_AUDIO_ROUTE_MAX_CAPTURES 32u
+#define RR_AUDIO_ROUTE_MAX_CAPTURES 64u
 #define RR_AUDIO_ROUTE_MAX_CAPTURE_EDGES 256u
 typedef struct {
-   char name[256];            /* Pulse name or backend-qualified alsa:ID */
-   unsigned sample_rate_hz;   /* 44100 / 48000 */
-   unsigned channels;         /* 1 or 2 PCM input channels */
+   char name[256];            /* Input PCM device; empty for output-only card */
+   unsigned sample_rate_hz;   /* 44100/48000 input, 0 when input disabled */
+   unsigned channels;         /* 0/1/2 input channels */
+   unsigned sink_ref;         /* 1-based optional backing output sink index */
    double x,y;
 } rr_audio_route_capture_node_t;
+/* The capture array is the unified physical card block inventory. Each
+ * source has optional capture pins and/or sink_ref's playback pins;
+ * existing sink arrays remain execution data for backwards compatibility. */
 typedef struct {
    unsigned capture_index;    /* Stable document index */
    unsigned source_channel;   /* Hardware channel 0/1 */
