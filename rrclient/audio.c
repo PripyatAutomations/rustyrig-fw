@@ -1227,8 +1227,8 @@ static void audio_diag_publish(void) {
       AD_BLOCKS,AD_LATE,AD_MAX_LATE,AD_SKIPPED,AD_UNDERRUN,
       AD_REBUFFER,AD_OVERFLOW,AD_EXTRA_A,AD_EXTRA_B
    };
-   audio_diag_summary("HQ",&audio_diag_hq,timing_names,timing_indices,8,
-      1u<<2);
+   audio_diag_summary("HQ",&audio_diag_hq,timing_names,timing_indices,
+      G_N_ELEMENTS(timing_indices),(1u<<2)|(1u<<11));
    audio_diag_summary("RX worker",&audio_diag_rx,timing_names,timing_indices,
       G_N_ELEMENTS(timing_indices),(1u<<2)|(1u<<10)|(1u<<11));
    audio_diag_summary("RX mixer",&audio_diag_legacy,legacy_names,
@@ -6291,6 +6291,16 @@ bool audio_init(void) {
 
    rr_audio_engine_gain(hq_engine, 0, rx_channel_volume[0]);
    rr_audio_engine_gain(hq_engine, 1, rx_channel_volume[1]);
+   /* New engine lifetime gets a fresh set of diagnostic windows. */
+   memset(&audio_diag_hq,0,sizeof(audio_diag_hq));
+   memset(&audio_diag_rx,0,sizeof(audio_diag_rx));
+   memset(&audio_diag_play,0,sizeof(audio_diag_play));
+   memset(&audio_diag_legacy,0,sizeof(audio_diag_legacy));
+   audio_diag_elapsed=0;
+   rx_diag_at=0;
+   rx_late_ticks=rx_late_max_us=rx_skipped_blocks=0;
+   rx_underrun_blocks=rx_underrun_samples=rx_overflow_samples=0;
+   rx_decoder_write_fail=rx_speaker_write_fail=rx_mixed_blocks=0;
    GSource *maintenance = g_timeout_source_new_seconds(10);
    g_source_set_callback(maintenance, rx_engine_maintenance, NULL, NULL);
    g_source_attach(maintenance, rrclient_core_context());
