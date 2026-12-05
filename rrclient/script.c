@@ -595,7 +595,8 @@ static rrs_value_t *script_gui_native(rrs_vm_t *vm,int argc,
       if(!g_strcmp0(command.kind,"check")||!g_strcmp0(command.kind,"switch")||
          !g_strcmp0(command.kind,"entry")||!g_strcmp0(command.kind,"password")||
          !g_strcmp0(command.kind,"multiline")||!g_strcmp0(command.kind,"readonly")||
-         !g_strcmp0(command.kind,"color")||!g_strcmp0(command.kind,"voltmeter")||
+         !g_strcmp0(command.kind,"color")||!g_strcmp0(command.kind,"font-picker")||
+         !g_strcmp0(command.kind,"voltmeter")||
          !g_strcmp0(command.kind,"slider")||
          !g_strcmp0(command.kind,"spin")||!g_strcmp0(command.kind,"knob")||!g_strcmp0(command.kind,"combo")) {
          if(!strcmp(command.kind,"combo")) {
