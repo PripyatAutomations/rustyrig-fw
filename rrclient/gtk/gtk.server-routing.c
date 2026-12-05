@@ -2497,6 +2497,22 @@ static void audio_card_configure(gint edit_index) {
             &audio_document->sinks[card->sink_ref-1]:NULL;
          if((mic_on && card->name[0] && !strcmp(card->name,mic)) ||
             (out_on && sink && !strcmp(sink->name,out)))duplicate=TRUE;
+         const server_pulse_device_t *existing_mic=card->channels?
+            audio_card_endpoint(card->name,TRUE):NULL;
+         const server_pulse_device_t *existing_spk=sink?
+            audio_card_endpoint(sink->name,FALSE):NULL;
+         const char *key=md && md->card_index[0]?md->card_index:
+                         sd && sd->card_index[0]?sd->card_index:NULL;
+         const char *old_key=existing_mic && existing_mic->card_index[0]?
+             existing_mic->card_index:
+             existing_spk && existing_spk->card_index[0]?
+                existing_spk->card_index:NULL;
+         if(key && old_key && !strcmp(key,old_key) &&
+            (mic_on?g_str_has_prefix(mic,"alsa:"):
+                    g_str_has_prefix(out,"alsa:"))==
+            (card->channels?g_str_has_prefix(card->name,"alsa:"):
+               sink && g_str_has_prefix(sink->name,"alsa:")))
+            duplicate=TRUE;
       }
       if(!mic_on && !out_on) {
          if(audio_status)gtk_label_set_text(GTK_LABEL(audio_status),
