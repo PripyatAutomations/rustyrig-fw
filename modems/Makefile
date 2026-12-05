@@ -30,7 +30,7 @@ SSTV_COMMON := waveform ppm wav vis color utils dsp sstv_decode
 SSTV_SOURCES := $(addprefix $(SSTV_SRC)/src/,$(addsuffix .c,$(SSTV_COMMON)))
 
 
-.PHONY: all test test-snr ft8-snr test-ft8 test-sstv test-wefax test-aprs test-aprs-kiss test-aprs-real test-multimon test-rtty test-hell test-mfsk test-navtex test-thor test-cw test-time test-ft8-clock test-sstv-recovery install clean fetch fetch-sstv
+.PHONY: all test test-snr ft8-snr test-ft8 test-ft4 test-sstv test-wefax test-aprs test-aprs-kiss test-aprs-real test-multimon test-rtty test-hell test-mfsk test-navtex test-thor test-cw test-time test-ft8-clock test-sstv-recovery install clean fetch fetch-sstv
 all: fetch rrmodem-ft8 rrmodem-ft4 rrmodem-wefax rrmodem-aprs rrmodem-multimon rrmodem-rtty rrmodem-hell rrmodem-mfsk rrmodem-navtex rrmodem-thor rrmodem-cw rrmodem-time $(SSTV_TARGET)
 # Fetch once, before any parallel compile. CMake is not used by this build.
 # Preserve existing files and user modifications; restore only *missing*
@@ -188,6 +188,12 @@ test-sstv: rrmodem-sstv
 test-ft8: rrmodem-ft8
 	@echo "FT8 worker built successfully"
 
+# The pinned FT8 library is also the FT4 modem implementation. Exercise the
+# full 4-FSK waveform/decoder path using a generated WAV, never RF/PTT.
+test-ft4: rrmodem-ft4
+	$(MAKE) -C "$(FT8_LIB)" gen_ft8 decode_ft8
+	python3 tests/ft4_roundtrip.py "$(FT8_LIB)"
+
 test: all
 	@python3 tests/registry_manifest.py
 	@python3 tests/wefax_lines.py ./rrmodem-wefax
@@ -201,6 +207,7 @@ test: all
 	@$(MAKE) test-cw
 	@$(MAKE) test-time
 	@$(MAKE) test-ft8-clock
+	@$(MAKE) test-ft4
 	@$(MAKE) test-aprs-kiss
 ifneq ($(SSTV_TARGET),)
 	@./rrmodem-sstv 4</dev/null >/dev/null
