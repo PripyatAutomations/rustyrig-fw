@@ -112,23 +112,11 @@ static void rr_list_zebra_cell(GtkTreeViewColumn *column, GtkCellRenderer *cell,
       g_free(kind);
       g_free(label_text);
    }
-   /* Direct Favorites leaves have no expander triangle. Reserve its
-    * visual gutter so their type text lines up with folder headings,
-    * rather than looking like a misindented group row. Other trees keep
-    * the default padding; this does not alter parentage or sorting. */
-   if(g_object_get_data(G_OBJECT(column),"rr-favorites-align")) {
-      GtkTreeIter parent;
-      gboolean ungrouped=FALSE;
-      if(gtk_tree_model_iter_parent(model,&parent,iter)) {
-         char *kind=NULL;
-         guint index=G_MAXUINT;
-         gtk_tree_model_get(model,&parent,COL_GROUP,&kind,-1);
-         gtk_tree_model_get(model,iter,COL_INDEX,&index,-1);
-         ungrouped=!g_strcmp0(kind,"1") && index<G_MAXUINT-2;
-         g_free(kind);
-      }
-      g_object_set(cell,"xpad",ungrouped?22:8,NULL);
-   }
+   /* Every favorite receiver is now a child of a named folder, including
+    * Ungrouped. Do not fake a tree indentation with cell padding: GTK's
+    * expander gutter is determined by real parentage. */
+   if(g_object_get_data(G_OBJECT(column),"rr-favorites-align"))
+      g_object_set(cell,"xpad",8,NULL);
    if (path) {
       gtk_tree_path_free(path);
    }
@@ -247,6 +235,9 @@ static guint8 *directory_connection_layout;
 static gint directory_leaf_sort_column = COL_LOCATION;
 static gboolean directory_leaf_sort_descending;
 static gboolean directory_restoring_expansion;
+/* Auto-expand the new Ungrouped folder once; afterwards preserve an
+ * operator's collapse/expand state across snapshot rebuilds. */
+static gboolean directory_ungrouped_initialized;
 /* Explicit bulk navigation must not invoke the one-branch accordion rule. */
 static gboolean directory_bulk_expansion;
 /* Stable label paths, not row numbers: refresh/sorting may rebuild the tree. */
@@ -1380,7 +1371,8 @@ static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointe
        * Everything else must have a visible descendant after filtering. */
       char *kind=NULL;
       gtk_tree_model_get(model,iter,COL_GROUP,&kind,-1);
-      gboolean pinned=kind && (!strcmp(kind,"0") || !strcmp(kind,"1") || !strcmp(kind,"1.5"));
+      gboolean pinned=kind && (!strcmp(kind,"0") || !strcmp(kind,"1") ||
+         !strcmp(kind,"1.5"));
       g_free(kind);
       if(pinned)return TRUE;
       GtkTreeIter child;
@@ -1414,7 +1406,8 @@ static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointe
    if (gtk_tree_model_iter_parent(model, &parent, iter)) {
       char *kind=NULL;
       gtk_tree_model_get(model,&parent,COL_GROUP,&kind,-1);
-      favorite_branch=kind && (!strcmp(kind,"1") || !strcmp(kind,"1.5"));
+      favorite_branch=kind && (!strcmp(kind,"1") ||
+         !strcmp(kind,"1.5") || !strcmp(kind,"1.6"));
       connected_branch=kind && !strcmp(kind,"0");
       g_free(kind);
       if(favorite_branch && !r->favorite)return FALSE;
@@ -1731,7 +1724,8 @@ static void populate(void) {
    GHashTable *groups = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
    GHashTable *subdivisions = g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
    GHashTable *continents = g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
-   GtkTreeIter connected_group, favorite_group, recent_group, local_group, cluster_group;
+   GtkTreeIter connected_group, favorite_group, ungrouped_group;
+   GtkTreeIter recent_group, local_group, cluster_group;
    gtk_tree_store_append(directory_store, &connected_group, NULL);
    gtk_tree_store_set(directory_store, &connected_group, COL_INDEX, G_MAXUINT, COL_LOCATION, "Connected SDRs", COL_GROUP, "0", -1);
    gtk_tree_store_append(directory_store, &favorite_group, NULL);
@@ -1746,6 +1740,22 @@ static void populate(void) {
       gtk_tree_store_set(directory_store,node,
          COL_INDEX,G_MAXUINT,COL_LOCATION,name,COL_GROUP,"1.5",-1);
       g_hash_table_insert(favorite_group_nodes,g_strdup(name),node);
+   }
+   /* Actual tree folder, not an alignment workaround. Create it in the
+    * presentation only if at least one favorite has no matching group. */
+   gboolean has_ungrouped=FALSE;
+   for(size_t i=0;i<count && !has_ungrouped;i++) {
+      const receiver_directory_entry_t *entry=snapshot_receiver(i);
+      if(!entry || !entry->favorite)continue;
+      char *folder=rr_receiver_favorite_group_of(entry->url);
+      has_ungrouped=!folder ||
+         !g_hash_table_contains(favorite_group_nodes,folder);
+      g_free(folder);
+   }
+   if(has_ungrouped) {
+      gtk_tree_store_append(directory_store,&ungrouped_group,&favorite_group);
+      gtk_tree_store_set(directory_store,&ungrouped_group,
+         COL_INDEX,G_MAXUINT,COL_LOCATION,"Ungrouped",COL_GROUP,"1.6",-1);
    }
    gtk_tree_store_append(directory_store,&recent_group,NULL);
    gtk_tree_store_set(directory_store,&recent_group,COL_INDEX,G_MAXUINT,
@@ -1858,7 +1868,8 @@ static void populate(void) {
 
       /* The same favorite may be filed into a user-created folder.
        * Public catalog updates never modify this local membership. */
-      GtkTreeIter *favorite_parent=&favorite_group;
+      GtkTreeIter *favorite_parent=has_ungrouped?
+         &ungrouped_group:&favorite_group;
       if(r->favorite) {
          char *folder=rr_receiver_favorite_group_of(r->url);
          GtkTreeIter *custom=folder?
@@ -1903,6 +1914,26 @@ static void populate(void) {
    /* Replay every saved geographic depth; Connected is special because its
     * state is persisted independently, including across restarts. */
    directory_expansion_walk(view,NULL,NULL,expanded,TRUE);
+   /* The first creation of Ungrouped should reveal its contents without
+    * overriding later manual collapses on every periodic refresh. */
+   if(has_ungrouped && !directory_ungrouped_initialized) {
+      GtkTreePath *ungrouped_path=gtk_tree_model_get_path(
+         GTK_TREE_MODEL(directory_store),&ungrouped_group);
+      GtkTreePath *filtered_path=gtk_tree_model_filter_convert_child_path_to_path(
+         directory_filter,ungrouped_path);
+      if(filtered_path) {
+         GtkTreePath *sorted_path=gtk_tree_model_sort_convert_child_path_to_path(
+            GTK_TREE_MODEL_SORT(view),filtered_path);
+         if(sorted_path) {
+            gtk_tree_view_expand_to_path(GTK_TREE_VIEW(directory_tree),
+               sorted_path);
+            gtk_tree_path_free(sorted_path);
+            directory_ungrouped_initialized=TRUE;
+         }
+         gtk_tree_path_free(filtered_path);
+      }
+      gtk_tree_path_free(ungrouped_path);
+   }
    GtkTreeIter top;
    for(gboolean valid=gtk_tree_model_get_iter_first(view,&top);valid;
        valid=gtk_tree_model_iter_next(view,&top)) {
@@ -3269,7 +3300,8 @@ static gboolean directory_drop_destination(GtkTreeModel *model,GtkTreeIter *row,
    char *kind=NULL;
    gtk_tree_model_get(model,&iter,COL_INDEX,&index,COL_GROUP,&kind,-1);
    if(index==G_MAXUINT) {
-      *favorite=!g_strcmp0(kind,"1")||!g_strcmp0(kind,"1.5");
+      *favorite=!g_strcmp0(kind,"1")||!g_strcmp0(kind,"1.5")||
+         !g_strcmp0(kind,"1.6");
       *connect=!g_strcmp0(kind,"0");
       if(group && *favorite && !g_strcmp0(kind,"1.5"))
          gtk_tree_model_get(model,&iter,COL_LOCATION,group,-1);
