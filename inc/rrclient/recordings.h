@@ -37,6 +37,8 @@ gboolean rr_recordings_start_source(rr_recording_format format,const rr_recordin
 void rr_recordings_push_source(const char *source,unsigned rate,const int16_t *stereo,size_t frames);
 void rr_recordings_push(const int16_t *stereo, size_t frames);
 void rr_recordings_stop(void);
+/* Finalize the current file when its routing or audio device is reconfigured. */
+void rr_recordings_stop_reason(const char *reason);
 gboolean rr_recordings_active(void);
 typedef struct {
    gboolean recording, finalizing;
