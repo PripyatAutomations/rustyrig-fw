@@ -101,6 +101,10 @@ defconfig_t defcfg[] = {
       "receiver-directory.cache", "", "Local directory cache file; empty uses the user cache directory"
    },
    {
+      "sdr.directory.recents", "10",
+      "Maximum successful SDR connections shown under Recent SDRs (0-100, 0 disables list)", DEFCONFIG_UINT, NULL
+   },
+   {
       "dcc.bind", "0.0.0.0", "DCC CHAT/SEND TCP bind address"
    },
    {
