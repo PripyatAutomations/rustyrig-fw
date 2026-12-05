@@ -207,13 +207,13 @@ gboolean rr_gtk_graph_shape_contains(rr_gtk_graph_shape_t shape,
 
 const rr_gtk_graph_port_t *rr_gtk_graph_threshold_ports(guint *count) {
    static const rr_gtk_graph_port_t ports[] = {
-      {"VALUE",  RR_GTK_GRAPH_SIGNAL_NUMBER,  FALSE, 0,  20,FALSE},
-      {"MIN",    RR_GTK_GRAPH_SIGNAL_NUMBER,  FALSE, 0,  38,FALSE},
-      {"MAX",    RR_GTK_GRAPH_SIGNAL_NUMBER,  FALSE, 0,  56,FALSE},
-      {"SIGNAL", RR_GTK_GRAPH_SIGNAL_BOOLEAN, FALSE, 0,  74,FALSE},
-      {"INVERT", RR_GTK_GRAPH_SIGNAL_BOOLEAN, FALSE, 0,  92,FALSE},
-      {"OUT",    RR_GTK_GRAPH_SIGNAL_BOOLEAN, TRUE,  RR_GTK_GRAPH_NODE_W, 42,FALSE},
-      {"TRUE",   RR_GTK_GRAPH_SIGNAL_BOOLEAN, TRUE,  RR_GTK_GRAPH_NODE_W, 80,FALSE}
+      {"VALUE",  RR_GTK_GRAPH_SIGNAL_NUMBER,  FALSE, 0,RR_GTK_GRAPH_PORT_Y(20),FALSE},
+      {"MIN",    RR_GTK_GRAPH_SIGNAL_NUMBER,  FALSE, 0,RR_GTK_GRAPH_PORT_Y(38),FALSE},
+      {"MAX",    RR_GTK_GRAPH_SIGNAL_NUMBER,  FALSE, 0,RR_GTK_GRAPH_PORT_Y(56),FALSE},
+      {"SIGNAL", RR_GTK_GRAPH_SIGNAL_BOOLEAN, FALSE, 0,RR_GTK_GRAPH_PORT_Y(74),FALSE},
+      {"INVERT", RR_GTK_GRAPH_SIGNAL_BOOLEAN, FALSE, 0,RR_GTK_GRAPH_PORT_Y(92),FALSE},
+      {"OUT",    RR_GTK_GRAPH_SIGNAL_BOOLEAN, TRUE,  RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_PORT_Y(42),FALSE},
+      {"TRUE",   RR_GTK_GRAPH_SIGNAL_BOOLEAN, TRUE,  RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_PORT_Y(80),FALSE}
    };
    if (count) *count=G_N_ELEMENTS(ports);
    return ports;
@@ -362,7 +362,7 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
    cairo_set_font_size(cr,8.);
    cairo_text_extents_t ext;
    cairo_text_extents(cr,p->name,&ext);
-   /* Two opposed port tabs must fit within the same 160px block row. */
+   /* Opposed port tabs fit the enlarged block without moving socket centers. */
    rrui_patch_port_layout_t tab=rrui_patch_port_layout(
       ox+p->x,oy+p->y,ext.x_advance,type,p->output);
    double x=tab.bounds.x,y=tab.bounds.y;
@@ -999,7 +999,7 @@ static void graph_node_body_path(cairo_t *cr,const rr_gtk_graph_node_t *n) {
       cairo_rectangle(cr,n->x,n->y,RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
    }
 }
-/* Legacy stereo PCM blocks have gain controls inside the label row.
+/* Stereo PCM blocks have gain controls above the label row.
  * Give the sockets a type-colored backing without overwriting the dynamic
  * dB readouts painted by the routing view. */
 static void graph_pin_backing(cairo_t *cr,double x,double y,
