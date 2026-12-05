@@ -31,7 +31,7 @@ SSTV_SOURCES := $(addprefix $(SSTV_SRC)/src/,$(addsuffix .c,$(SSTV_COMMON)))
 
 
 .PHONY: all test test-snr ft8-snr test-ft8 test-sstv test-wefax test-aprs test-aprs-kiss test-aprs-real test-multimon test-rtty test-hell test-mfsk test-navtex test-thor test-cw test-time test-ft8-clock test-sstv-recovery install clean fetch fetch-sstv
-all: fetch rrmodem-ft8 rrmodem-wefax rrmodem-aprs rrmodem-multimon rrmodem-rtty rrmodem-hell rrmodem-mfsk rrmodem-navtex rrmodem-thor rrmodem-cw rrmodem-time $(SSTV_TARGET)
+all: fetch rrmodem-ft8 rrmodem-ft4 rrmodem-wefax rrmodem-aprs rrmodem-multimon rrmodem-rtty rrmodem-hell rrmodem-mfsk rrmodem-navtex rrmodem-thor rrmodem-cw rrmodem-time $(SSTV_TARGET)
 # Fetch once, before any parallel compile. CMake is not used by this build.
 # Preserve existing files and user modifications; restore only *missing*
 # files when the checkout's own HEAD tracks them.
@@ -48,7 +48,7 @@ fetch:
 		fi; \
 	fi
 
-rrmodem-ft8:
+rrmodem-ft8 rrmodem-ft4:
 	@if test ! -f "$(FT8_LIB)/Makefile"; then \
 		if $(GIT) -C .. rev-parse --is-inside-work-tree >/dev/null 2>&1; then \
 			$(GIT) -C .. submodule update --init ext/ft8_lib; \
@@ -215,7 +215,7 @@ ft8-snr:
 
 install: all
 	install -d "$(DESTDIR)$(MODEMDIR)"
-	install -m 0755 ft8/rrmodem-ft8 "$(DESTDIR)$(MODEMDIR)/"
+	install -m 0755 ft8/rrmodem-ft8 ft8/rrmodem-ft4 "$(DESTDIR)$(MODEMDIR)/"
 	install -m 0755 rrmodem-wefax rrmodem-aprs rrmodem-multimon rrmodem-rtty rrmodem-hell rrmodem-mfsk rrmodem-navtex rrmodem-thor rrmodem-cw rrmodem-time "$(DESTDIR)$(MODEMDIR)/"
 ifneq ($(SSTV_TARGET),)
 	install -m 0755 rrmodem-sstv "$(DESTDIR)$(MODEMDIR)/"
