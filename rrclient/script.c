@@ -644,6 +644,9 @@ static bool register_gui_api(rrs_vm_t *vm) {
       rrs_vm_register_native(vm,"ui.set",script_gui_native,GINT_TO_POINTER(RR_GUI_SET)) &&
       rrs_vm_register_native(vm,"ui.bind",script_gui_native,GINT_TO_POINTER(RR_GUI_BIND)) &&
       rrs_vm_register_native(vm,"ui.background",script_gui_native,GINT_TO_POINTER(RR_GUI_BACKGROUND)) &&
+      rrs_vm_register_native(vm,"ui.font",script_gui_native,GINT_TO_POINTER(RR_GUI_FONT)) &&
+      rrs_vm_register_native(vm,"ui.text_style",script_gui_native,GINT_TO_POINTER(RR_GUI_TEXT_STYLE)) &&
+      rrs_vm_register_native(vm,"ui.wrap",script_gui_native,GINT_TO_POINTER(RR_GUI_WRAP)) &&
       rrs_vm_register_native(vm,"ui.root",script_gui_geometry,GINT_TO_POINTER(RR_GUI_ROOT)) &&
       rrs_vm_register_native(vm,"ui.shrinkwrap",script_gui_geometry,GINT_TO_POINTER(RR_GUI_SHRINKWRAP)) &&
       rrs_vm_register_native(vm,"ui.size",script_gui_geometry,GINT_TO_POINTER(RR_GUI_SIZE)) &&
