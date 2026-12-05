@@ -275,27 +275,10 @@ static int shared_rx_side(rr_server_rig_t *radio) {
                                  "audio.capture-channel",-1);
 }
 static bool shared_rx_enabled(rr_server_rig_t *radio) {
-   if(!radio || !server_audio_use_engine ||
-      graph_capture_connected(rr_server_rig_id(radio)) ||
-      !strcmp(rr_server_rig_backend(radio)->type->name,"bridge")) {
-      return false;
-   }
-   const int side=shared_rx_side(radio);
-   if(side!=0 && side!=1) { return false; }
-   /* Preserve audio.source=none: an explicit channel does not create
-    * an otherwise disabled physical capture endpoint. */
-   char endpoint[128];
-   if(!rig_endpoint(radio,false,endpoint,sizeof(endpoint))) {
-      return false;
-   }
-   const char *alias=rr_rig_registry_alias(rig.rigs,radio);
-   const char *mode=rr_rig_config_get(alias,"audio.pipeline-mode");
-   if(!mode) { mode=cfg_get("audio.pipeline-mode"); }
-   char device[256];
-   return rrserver_audio_routing_capture_channel(rr_server_rig_id(radio))>=0 ||
-      (mode && !g_ascii_strcasecmp(mode,"generated")) ||
-      rrserver_audio_routing_device_for_rig(rr_server_rig_id(radio),true,
-                                             device,sizeof(device));
+   /* The old rig-owned card fan-out is retired. Independently wired
+    * graph cards provide the same stereo fan-out through native PCM. */
+   (void)radio;
+   return false;
 }
 static void shared_rx_pcm(const char *name,const void *pcm,size_t bytes,
                           void *user) {
@@ -1483,14 +1466,6 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
    const char *playback_device=rrserver_audio_routing_device_for_rig(
       rr_server_rig_id(radio),false,played_device,sizeof(played_device))?
       played_device:rr_rig_config_get(alias,"audio.playback-device");
-   /* Same host-neutral Pulse/PipeWire recipe and fwdsp endpoint adapter
-    * used by rrclient. Device rate and PCM bus rate are distinct. */
-   rr_pipeline_recipe_t capture={
-      .endpoint=RR_PIPELINE_CAPTURE_STEREO,
-      .device_rate_hz=rate,.pcm_rate_hz=rate,
-      .device=capture_device,
-      .backend=alsa_backend?RR_PIPELINE_BACKEND_ALSA:RR_PIPELINE_BACKEND_PULSE
-   };
    /* A rig may select discrete physical speakers in a shared surround
     * sink. Different rigs can therefore feed different channels of the
     * SAME Pulse device without mixing their program material in software.
@@ -1521,18 +1496,6 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
          alias);
       return true;
    }
-   rr_pipeline_recipe_t playback={
-      .endpoint=surround?RR_PIPELINE_PLAYBACK_MULTICHANNEL:
-         RR_PIPELINE_PLAYBACK_STEREO,
-      .device_rate_hz=rate,.pcm_rate_hz=rate,
-      .channels=(unsigned)requested_channels,
-      .device=playback_device,
-      .backend=alsa_backend?RR_PIPELINE_BACKEND_ALSA:RR_PIPELINE_BACKEND_PULSE
-   };
-   char *capture_pipeline=rx && generated && !synthetic_rx?
-      rr_pipeline_recipe_compile(&capture):NULL;
-   char *playback_pipeline=tx && generated?
-      rr_pipeline_recipe_compile(&playback):NULL;
    /* Synthetic sources are 16 kHz mono already. Never inject a Pulse/ALSA
     * capture recipe or send their PCM to the HQ callback. This is
     * independent of generated playback and the server audio engine. */
@@ -1543,10 +1506,7 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
    /* Generated hardware is graph-owned; only sound-card blocks call
     * rr_audio_host_endpoint_new(). A rig is a PCM consumer/producer, never
     * the proprietor of an ALSA or PipeWire device. */
-   const bool shared=false;
-   const bool native_rx=false,native_tx=false;
-   const bool native_rx_ok=true,native_tx_ok=true;
-   const int capture_side=shared?shared_rx_side(radio):-1;
+   const int capture_side=-1;
    if(synthetic_rx && generated)
       Log(LOG_INFO,"audio.device",
           "Rig %s: synthetic endpoint %s uses its own 16 kHz pipeline (no sound server required)",
@@ -1606,9 +1566,7 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
       }
       g_mutex_unlock(&server_audio_lock);
    }
-   g_free(capture_pipeline);
-   g_free(playback_pipeline);
-
+ 
    Log(source_ok && sink_ok ? LOG_INFO : LOG_WARN, "Rig %s PCM endpoints: RX=%s (%s), TX=%s (%s)", rr_rig_registry_alias(rig.rigs, radio), rx ? rx :
       "none", !rx ? "disabled" : source_ok ? "ready" : "unavailable", tx ? tx : "none", !tx ? "disabled" : sink_ok ? "ready" : "unavailable");
 
