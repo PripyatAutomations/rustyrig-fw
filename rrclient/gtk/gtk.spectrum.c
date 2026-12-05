@@ -20,6 +20,7 @@
 #include <rrclient/remote.spectrum.h>
 #include <librrprotocol/rrprotocol.h>
 #include <librustyaxe/event-bus.h>
+#include "gtk.profile.h"
 
 #define HISTORY 48
 #define SPECTRUM_AXIS_FONT 20
@@ -35,10 +36,8 @@ typedef struct {
 } spectrum_perf_t;
 static spectrum_perf_t spectrum_af_perf,spectrum_rf_perf;
 static gboolean spectrum_profile_enabled(void) {
-   static gint enabled=-1;
-   if(enabled<0)
-      enabled=g_strcmp0(g_getenv("RR_GTK_SPECTRUM_PROFILE"),"1")==0;
-   return enabled>0;
+   return rr_gtk_profile_enabled() ||
+      g_strcmp0(g_getenv("RR_GTK_SPECTRUM_PROFILE"),"1")==0;
 }
 static void spectrum_profile_draw(const char *kind,
                                   spectrum_perf_t *perf,gint64 started_us) {
@@ -58,6 +57,15 @@ static void spectrum_profile_draw(const char *kind,
       (unsigned long long)perf->paints,
       perf->paints?(double)perf->total_us/perf->paints/1000.:0.,
       (double)perf->max_us/1000.);
+   if(rr_gtk_profile_enabled()) {
+      char summary[180];
+      g_snprintf(summary,sizeof(summary),
+         "samples=%llu paints=%llu mean_draw_ms=%.2f max_draw_ms=%.2f",
+         (unsigned long long)incoming,(unsigned long long)perf->paints,
+         perf->paints?(double)perf->total_us/perf->paints/1000.:0.,
+         (double)perf->max_us/1000.);
+      rr_gtk_profile_metric(kind[0]=='R'?"RF-spectrum":"AF-spectrum",summary);
+   }
    if(kind[0]=='R')spectrum_rf_received=0;
    else spectrum_af_received=0;
    *perf=(spectrum_perf_t){.since_us=now};
