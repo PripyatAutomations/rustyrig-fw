@@ -117,6 +117,16 @@ int main(void) {
    assert(!stream_state.resampling && stream_state.source.channels == 1);
    assert(rr_audio_engine_route(engine, "wide-am", 'M'));
    assert(!rr_audio_engine_push(engine, "wide-am", (const int16_t[]) { 1 }, 1));
+   /* No output pin/route must not be reported as lost PCM. */
+   int16_t unpatched_pcm[3200]={0};
+   for(unsigned n=0;n<16;n++) {
+      assert(!rr_audio_engine_push_pcm(engine,"wide-am",unpatched_pcm,3200));
+   }
+   assert(rr_audio_engine_stream_status(engine,"wide-am",&stream_state));
+   assert(stream_state.queued_frames==0 && stream_state.dropped_frames==0);
+   rr_audio_engine_stats_t unpatched_stats={0};
+   rr_audio_engine_stats(engine,&unpatched_stats,false);
+   assert(unpatched_stats.overflow_samples==0);
    assert(!rr_audio_engine_add_stream_format(engine, "receiver-a", &wide));
    assert(rr_audio_engine_add_stream_format(engine, "receiver-a", &native));
    assert(rr_audio_engine_route(engine, "receiver-a", 'S'));
