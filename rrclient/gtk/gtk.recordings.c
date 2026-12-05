@@ -6,6 +6,7 @@
 #include <gio/gio.h>
 #include <glib/gstdio.h>
 #include <rrclient/audio.h>
+#include <rrclient/audio.graph.h>
 #include <rrclient/vfo.snapshot.h>
 #include <rrclient/recordings.h>
 #include <rrclient/gtk/gtk.core.h>
@@ -20,7 +21,12 @@
 extern GtkWidget *main_window, *main_notebook, *freq_entry, *mode_combo;
 static struct {
    RRFloatPanel *panel;
-   GtkWidget *tree, *status, *format, *record_button, *record_status;
+   GtkWidget *tree, *status, *format, *record_button, *record_status, *source, *channels;
+   rr_event_token_t graph_token;
+   char requested_source[64];
+   unsigned requested_rate;
+   char requested_channel;
+   rr_audio_graph_snapshot_t *graph;
    guint record_timer;
    GtkWidget *write_buttons[3]; /* rename, new folder, delete */
    GtkTreeStore *store;
@@ -489,6 +495,30 @@ static gboolean grid_center(const char *grid, double *lat, double *lon) {
    return TRUE;
 }
 
+static void recording_graph_received(const rr_event_message_t *event,void *unused) {
+   (void)unused;
+   if(!event || !event->payload || event->length!=sizeof(rr_audio_graph_snapshot_t))return;
+   const rr_audio_graph_snapshot_t *g=event->payload;
+   if(g->node_count>RR_AUDIO_GRAPH_MAX_NODES || g->link_count>RR_AUDIO_GRAPH_MAX_LINKS)return;
+   if(!ui.graph)ui.graph=g_new(rr_audio_graph_snapshot_t,1);
+   *ui.graph=*g;
+   if(!ui.source || ui.waiting_locator || rr_recordings_active())return;
+   GtkComboBox *combo=GTK_COMBO_BOX(ui.source);
+   char *selected=g_strdup(gtk_combo_box_get_active_id(combo));
+   gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(combo));
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo),"auto","AUTO (primary ears)");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo),"rx.mix","RX Mix (16 kHz)");
+   for(guint i=0;i<g->link_count;i++) {
+      const rr_ag_view_link_t *edge=&g->links[i];
+      if(edge->src>=g->node_count || edge->dst>=g->node_count)continue;
+      const rr_ag_view_node_t *src=&g->nodes[edge->src],*dst=&g->nodes[edge->dst];
+      if(dst->type!=RR_AG_SINK || !g_str_has_prefix(src->id,"mix.") || strcmp(src->id+4,dst->id))continue;
+      char *label=g_strdup_printf("%s (%u Hz)",dst->id,src->rate_hz);
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo),dst->id,label);g_free(label);
+   }
+   if(!selected || !gtk_combo_box_set_active_id(combo,selected))gtk_combo_box_set_active_id(combo,"auto");
+   g_free(selected);
+}
 static void locator_record_start(const char *event, const void *data, size_t size, rrconn_t *conn, void *unused) {
    (void)event;
    (void)conn;
@@ -559,9 +589,15 @@ static void locator_record_start(const char *event, const void *data, size_t siz
       .sources = snap ? snap->recording_sources : ""
    };
 
-   if (rr_recordings_start(ui.requested_format, &tags)) {
+   if(strcmp(ui.requested_source,"rx.mix")) {
+      /* The selected rig is not necessarily the source of an output mix. */
+      tags.site="local";tags.rig="receiver";tags.frequency="";tags.mode="";tags.server="";tags.grid="";
+      tags.latitude=tags.longitude=tags.location_source=tags.vfo="";
+      tags.sources=ui.requested_source;
+   }
+   if (rr_recordings_start_source(ui.requested_format,&tags,ui.requested_source,ui.requested_rate,ui.requested_channel)) {
       gtk_button_set_label(GTK_BUTTON(ui.record_button), "STOP");
-      gtk_label_set_text(GTK_LABEL(ui.status), "Recording the stereo monitor...");
+      gtk_label_set_text(GTK_LABEL(ui.status), "Recording selected output...");
    } else {
       show_error("Unable to start recording. Check permissions, disk space, and codec logs.");
    }
@@ -578,12 +614,15 @@ static gboolean record_status_tick(gpointer unused) {
    rr_recording_status st;
    rr_recordings_status(&st);
    guint64 seconds=st.elapsed_us/G_USEC_PER_SEC;
-   char *label=g_strdup_printf("%s  %02" G_GUINT64_FORMAT ":%02" G_GUINT64_FORMAT ":%02" G_GUINT64_FORMAT "  |  Stereo 16 kHz  |  %.1f s PCM  |  %" G_GUINT64_FORMAT " dropped frames",
+   char *label=g_strdup_printf("%s  %02" G_GUINT64_FORMAT ":%02" G_GUINT64_FORMAT ":%02" G_GUINT64_FORMAT "  |  %s / %u Hz  |  %.1f s PCM  |  %" G_GUINT64_FORMAT " dropped frames",
       st.recording?"Recording":st.finalizing?"Finalizing":ui.waiting_locator?"Preparing":"Idle",
-      seconds/3600,(seconds/60)%60,seconds%60,st.frames/16000.,st.dropped);
+      seconds/3600,(seconds/60)%60,seconds%60,st.source[0]?st.source:"—",st.rate,st.rate?st.frames/(double)st.rate:0.,st.dropped);
    gtk_label_set_text(GTK_LABEL(ui.record_status),label);
    g_free(label);
-   gtk_widget_set_sensitive(ui.format,!st.recording && !st.finalizing && !ui.waiting_locator);
+   gboolean editable=!st.recording && !st.finalizing && !ui.waiting_locator;
+   gtk_widget_set_sensitive(ui.format,editable);
+   gtk_widget_set_sensitive(ui.source,editable);
+   gtk_widget_set_sensitive(ui.channels,editable);
    return G_SOURCE_CONTINUE;
 }
 
@@ -601,6 +640,19 @@ static void record_clicked(GtkButton *button, gpointer data) {
    if (ui.waiting_locator || !gtk_widget_get_sensitive(GTK_WIDGET(button))) {
       return;
    }
+   const char *source=gtk_combo_box_get_active_id(GTK_COMBO_BOX(ui.source));
+   if(!source)return;
+   g_strlcpy(ui.requested_source,source,sizeof(ui.requested_source));
+   ui.requested_rate=0;
+   if(!strcmp(source,"rx.mix"))ui.requested_rate=16000;
+   else if(ui.graph)for(guint i=0;i<ui.graph->node_count;i++) {
+      const rr_ag_view_node_t *n=&ui.graph->nodes[i];
+      if((!strcmp(source,"auto") && !strcmp(n->id,"hq.mix")) ||
+         (g_str_has_prefix(n->id,"mix.") && !strcmp(n->id+4,source))) {ui.requested_rate=n->rate_hz;break;}
+   }
+   if(!ui.requested_rate){show_error("Recording output unavailable; refresh or select RX Mix.");return;}
+   const char *channel=gtk_combo_box_get_active_id(GTK_COMBO_BOX(ui.channels));
+   ui.requested_channel=channel?channel[0]:'S';
    ui.requested_format = (rr_recording_format) gtk_combo_box_get_active(GTK_COMBO_BOX(ui.format));
    ui.waiting_locator = TRUE;
    gtk_button_set_label(button, "Preparing...");
@@ -842,6 +894,8 @@ static void destroyed(GtkWidget *widget, gpointer unused) {
    (void)unused;
    if(ui.record_timer){g_source_remove(ui.record_timer);ui.record_timer=0;}
    ui.record_status=NULL;
+   ui.source=ui.channels=NULL;
+   ui.waiting_locator=FALSE;
    ui.panel = NULL;
    ui.tree = ui.status = ui.format = ui.record_button = NULL;
    memset(ui.write_buttons,0,sizeof(ui.write_buttons));
@@ -896,6 +950,23 @@ static void open_browser(const char *event, const char *payload, rrconn_t *conne
    ui.record_button = gtk_button_new_with_label(rr_recordings_active() ? "STOP" : "RECORD");
    g_signal_connect(ui.record_button, "clicked", G_CALLBACK(record_clicked), NULL);
    gtk_box_pack_end(GTK_BOX(top), ui.record_button, FALSE, FALSE, 0);
+   GtkWidget *source_row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
+   gtk_box_pack_start(GTK_BOX(body),source_row,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(source_row),gtk_label_new("Source:"),FALSE,FALSE,0);
+   ui.source=gtk_combo_box_text_new();
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ui.source),"auto","AUTO (primary ears)");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ui.source),"rx.mix","RX Mix (16 kHz)");
+   gtk_combo_box_set_active(GTK_COMBO_BOX(ui.source),0);
+   gtk_box_pack_start(GTK_BOX(source_row),ui.source,TRUE,TRUE,0);
+   ui.channels=gtk_combo_box_text_new();
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ui.channels),"S","Stereo");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ui.channels),"L","Left (dual mono)");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ui.channels),"R","Right (dual mono)");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ui.channels),"M","Mono mix (dual mono)");
+   gtk_combo_box_set_active(GTK_COMBO_BOX(ui.channels),0);
+   gtk_box_pack_start(GTK_BOX(source_row),ui.channels,FALSE,FALSE,0);
+   rr_event_message_t request={.name=RRCLIENT_AUDIO_SNAPSHOT_REQUEST};
+   event_emit_message(&request);
    ui.record_status=gtk_label_new("");
    gtk_label_set_xalign(GTK_LABEL(ui.record_status),0);
    gtk_label_set_ellipsize(GTK_LABEL(ui.record_status),PANGO_ELLIPSIZE_END);
@@ -974,6 +1045,7 @@ static void open_test_browser(const char *event,const char *payload,
 }
 
 void gtk_recordings_init(void) {
+   ui.graph_token=event_on_message_domain_token(RRCLIENT_AUDIO_GRAPH_RESULT,recording_graph_received,NULL,"gtk");
    ui.open_token = event_on_domain_token("client.recordings.open", open_browser, NULL, "gtk");
    ui.test_token=event_on_domain_token("client.recordings.open-testdata",open_test_browser,NULL,"gtk");
    ui.finished_token = event_on_domain_token("client.recordings.finished", recording_finished, NULL, "gtk");
@@ -983,6 +1055,8 @@ void gtk_recordings_init(void) {
 }
 
 void gtk_recordings_shutdown(void) {
+   event_off_token(ui.graph_token);
+   g_clear_pointer(&ui.graph,g_free);
    event_off_token(ui.open_token);
    event_off_token(ui.test_token);
    event_off_token(ui.finished_token);
