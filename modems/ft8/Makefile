@@ -7,7 +7,7 @@ CPPFLAGS += -I$(FT8_LIB)
 LIBS = $(FT8_LIB)/libft8.a $(FT8_LIB)/.build/fft/kiss_fft.o $(FT8_LIB)/.build/fft/kiss_fftr.o -lm
 
 .PHONY: all clean ft8-upstream
-all: rrmodem-ft8
+all: rrmodem-ft8 rrmodem-ft4
 
 # One recursive make owns all upstream outputs, including under make -j.
 # Force a rebuild once when migrating from the old racing recipes.
@@ -19,8 +19,8 @@ ft8-upstream:
 	+$(MAKE) -C "$(FT8_LIB)" $(if $(wildcard $(FT8_STAMP)),,-B) $(FT8_TARGETS)
 	@touch "$(FT8_STAMP)"
 
-rrmodem-ft8: ft8-worker.c slot-time.h ft8-upstream
+rrmodem-ft8 rrmodem-ft4: ft8-worker.c slot-time.h ft8-upstream
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -o $@ ft8-worker.c $(LIBS)
 
 clean:
-	rm -f rrmodem-ft8
+	rm -f rrmodem-ft8 rrmodem-ft4
