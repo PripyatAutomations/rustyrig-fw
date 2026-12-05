@@ -1,5 +1,7 @@
 # RustyScript reference — RustyRig integration
 
+**New to RustyScript?** Start with the illustrated, chapter-by-chapter [RustyScript beginner guide](RUSTYSCRIPT-START-HERE.md). This page is the detailed language/API reference.
+
 *Reviewed against RustyRig and librustyaxe source on November 22, 2026.*
 This document describes the implemented interface, including known limits; it
 does not imply every code path has been build- or runtime-tested.
