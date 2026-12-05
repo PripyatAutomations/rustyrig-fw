@@ -1778,6 +1778,16 @@ static void client_mic_pcm(const char *name, const void *samples, size_t len, vo
 
 /* Native device workers own only PCM. Capture is drained on core, where
  * mixer routes, modem policy and PTT state are already serialized. */
+static void audio_extra_capture_pcm(const char *name,const void *samples,
+                                     size_t length,void *user);
+static void audio_extra_modem_hq_pcm(const char *name,const void *pcm,
+                                    size_t bytes,void *userdata);
+static void audio_native_extra_feed(const int16_t *pcm,size_t frames,void *user) {
+   audio_extra_capture_pcm(NULL,pcm,frames*sizeof(*pcm),user);
+}
+static void audio_native_extra_hq_feed(const int16_t *pcm,size_t frames,void *user) {
+   audio_extra_modem_hq_pcm(NULL,pcm,frames*sizeof(*pcm),user);
+}
 static void audio_native_capture_feed(const int16_t *pcm,size_t frames,void *unused) {
    (void)unused;
    client_mic_pcm("local.src.dsp0",pcm,frames*sizeof(*pcm),NULL);
@@ -1795,6 +1805,15 @@ static gboolean audio_native_pcm_tick(gpointer unused) {
    if(primary_native_hq)
       rr_audio_host_endpoint_drain(primary_native_hq,
          audio_native_hq_feed,NULL,8);
+   for(unsigned i=0;i<extra_audio_count;i++) {
+      rr_client_extra_audio_t *ep=&extra_audio[i];
+      if(ep->capture && ep->native_endpoint)
+         rr_audio_host_endpoint_drain(ep->native_endpoint,
+            audio_native_extra_feed,ep,8);
+      if(ep->native_hq)
+         rr_audio_host_endpoint_drain(ep->native_hq,
+            audio_native_extra_hq_feed,ep,8);
+   }
    return G_SOURCE_CONTINUE;
 }
 static void audio_primary_native_capture_stop(void) {
@@ -2560,10 +2579,25 @@ static void audio_modem_hq_capture_reconcile(void) {
       bool wanted=rr_local_modem_source_wants(name);
       if(ep->modem_hq_started &&
          (!wanted || ep->modem_hq_rate_hz!=rate)) {
-         fwdsp_processor_stop(name);
+         if(ep->native_hq) {
+            rr_audio_host_endpoint_close(ep->native_hq);
+            ep->native_hq=NULL;
+         } else fwdsp_processor_stop(name);
          ep->modem_hq_started=false;
       }
       if(wanted && !ep->modem_hq_started) {
+         const char *backend=NULL,*device=NULL;
+         if(audio_native_device(ep->device,&backend,&device)) {
+            const rr_audio_host_pcm_format_t fmt={.sample_rate=rate,.channels=1};
+            ep->native_hq=rr_audio_host_endpoint_new(backend,device,
+               RR_AUDIO_HOST_CAPTURE,&fmt);
+            ep->modem_hq_rate_hz=rate;
+            ep->modem_hq_started=ep->native_hq!=NULL;
+            if(!ep->modem_hq_started)
+               Log(LOG_WARN,"audio.modem","Native HQ capture unavailable for %s",
+                   ep->device);
+            continue;
+         }
          char *recipe=audio_modem_hq_capture_recipe(ep->device);
          if(recipe) {
             ep->modem_hq_rate_hz=rate;
