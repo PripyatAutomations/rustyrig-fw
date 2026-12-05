@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* Persistent client settings and network database. SQL lives in sql/. */
 #include <rrclient/database.h>
-#include <rrclient/config.layers.h>
 #include <rrclient/channel.presets.h>
 #include <sqlite3.h>
 #include <glib.h>
@@ -1182,11 +1181,7 @@ bool rrclient_database_config_overlay_into(dict *target) {
       const char *key = (const char *)sqlite3_column_text(stmt, 0);
       const char *value = (const char *)sqlite3_column_text(stmt, 1);
 
-      if (key && !g_str_has_prefix(key, "server:") &&
-          !g_str_has_prefix(key, "network:") &&
-          !g_str_has_prefix(key, "theme:") &&
-          !(rrclient_config_file_log_explicit() &&
-            !strcmp(key,"log.file"))) {
+      if (key && !g_str_has_prefix(key, "server:") && !g_str_has_prefix(key, "network:") && !g_str_has_prefix(key, "theme:")) {
          dict_add(pending, key, value ? value : "");
       }
    }
