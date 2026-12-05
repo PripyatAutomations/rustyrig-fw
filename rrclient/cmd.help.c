@@ -258,7 +258,7 @@ static void help_script_command(const char *command,const char *description,
     * binding that the user cannot actually invoke. */
    if(command[0]=='/') {
       for(int i=0;client_cmds[i].cmd;i++) {
-         if(!g_ascii_strcasecmp(client_cmds[i].cmd,command+1))
+         if(client_cmds[i].cb && !g_ascii_strcasecmp(client_cmds[i].cmd,command+1))
             return;
       }
    }
