@@ -1,13 +1,21 @@
 # Patchbay pages and inter-page trunks
 
-Status: stable page metadata, the shared logic graph's persisted page IDs,
-same-page cable validation (including import), GTK logic-page selection,
-editing and Move to Page are implemented. The generic RustyScript C
-patchbay also enforces page-local cables and allows physically separated,
-paired trunk ends, with actual interpage delivery covered by native tests.
-**Outstanding:** full client/server PCM routing graphs still need page
-integration, page-aware physical trunk rendering and editing, and server/TUI
-page controls. Do not claim all Routing tabs are paged yet.
+Status (December 2026): stable page metadata, persisted logic page
+IDs, same-page logic cable validation (including import), GTK page selection,
+editing, and atomic group moves are implemented. The client Routing canvas
+now persists page assignments for PCM, serial, effect and local ON AIR/PTT
+blocks and hides their other-page renderings. Its annotation layer is stored
+independently by page (legacy marks load on Page 1). The right-click menu
+provides **Send to Page** for blocks and selections; PCM moves reject direct
+cross-page audio-graph links. Newly created utility DSP processors inherit
+the active page. The generic RustyScript C patchbay has paired trunk ends,
+with interpage delivery covered by native tests.
+
+**Outstanding:** connect the live client/server PCM routing engines to typed
+paired page trunks with authoritative cross-page validation for *all* wire
+families (including serial/control/virtual endpoints); extend page ownership
+to every block creation path; add server/TUI page controls and per-page
+pan/zoom. Do not claim that PCM trunks or server graph paging are functional.
 
 ## Data model
 
