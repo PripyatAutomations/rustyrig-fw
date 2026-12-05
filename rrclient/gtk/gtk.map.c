@@ -2100,13 +2100,17 @@ static void map_lookup_grid_clicked(GtkButton *button,gpointer unused) {
    gtk_dialog_set_default_response(GTK_DIALOG(dlg),GTK_RESPONSE_ACCEPT);
    gtk_widget_show_all(dlg);
    while(gtk_dialog_run(GTK_DIALOG(dlg))==GTK_RESPONSE_ACCEPT) {
-      rr_map_grid_place_t place;
-      if(!rr_map_grid_place_lookup(gtk_entry_get_text(GTK_ENTRY(entry)),&place)) {
+      const char *grid=gtk_entry_get_text(GTK_ENTRY(entry));
+      rr_map_bounds_t bounds;
+      if(!rr_map_grid_bounds(grid,&bounds)) {
          gtk_label_set_text(GTK_LABEL(result),
-            "No reliable local place data found. Check the grid and install "
-            "a map dataset using dpkg-reconfigure rustyrig-common.");
+            "Enter a valid 2, 4, 6, or 8-character Maidenhead grid.");
          continue;
       }
+      /* A valid grid does not require either optional Natural Earth dataset.
+       * Offline place lookup is supplemental, never a marker prerequisite. */
+      rr_map_grid_place_t place={0};
+      (void)rr_map_grid_place_lookup(grid,&place);
       char distance[48]="";
       if(place.place[0])
          g_snprintf(distance,sizeof(distance)," (%.0f km)",place.place_distance_km);
