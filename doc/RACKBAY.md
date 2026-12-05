@@ -172,10 +172,27 @@ Font chooser; tape/ink accept #RRGGBB in the color chooser.
 Script-created `labeler` widgets have an independent
 `ui.font / ui.text_style / ui.wrap` styling interface.
 
-A script-created `voltmeter` widget displays **explicit** signed
-volt values with `ui.set(id,value)`. 0–10 V is customary for
-unipolar control voltages, but **not** an absolute Eurorack limit:
-bipolar CV is often ±5 V and supply rails are roughly ±12 V.
-Live voltage probes on arbitrary graph pins remain pending a
-typed, calibrated per-pin measurement API; generic `RR_AG_NUMBER`
-and PCM wires must not be silently displayed as volts.
+A persistent **`meter.voltage.N` routing block** (16 slots) now exposes
+one green numeric input in GTK and TUI PatchBay. Add it from
+Controls → Voltmeter (0–10 V), then connect a live numeric VALUE output.
+The block's connection survives script reloads and client restarts.
+The face remains entirely script-defined: the autoloaded
+`doc/examples/scripts/voltmeter.rrs` reads `routing.voltmeter.get(1)`
+and updates a customizable `ui.add(...,"voltmeter",...)` display.
+Disconnected/invalid data show `-- V`; readings outside 0–10 V show
+LOW/HIGH rather than silently clipping. Other faces can format the same
+readback differently.
+
+This is **not** a calibrated hardware voltage measurement from every
+arbitrary PCM/Boolean/number pin. A numeric producer is interpreted in
+volts by an explicit contract; sources reporting frequency, decibels or
+unitless fractions need a deliberate converter before binding.
+0–10 V is a common unipolar CV display range, not a Eurorack maximum:
+bipolar CV is often ±5 V, and supply rails are around ±12 V.
+
+Freeform saved annotations have a separate script API at
+`routing.annotation.list/get/create/update/move/remove`. The autoloaded
+`annotation-editor.rrs` takes over label double-click with editable
+Pango font, wrap, underline and position while retaining stable UUIDs,
+persistence, and native undo history. Unloading it restores the
+previous GTK editor.
