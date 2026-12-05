@@ -15,9 +15,6 @@
 #include <ctype.h>
 #include <stdio.h>
 #include <glib.h>
-#ifndef RRSERVER_NO_HOST_AUDIO
-#include <pulse/pulseaudio.h>
-#endif
 #include <errno.h>
 
 #include <librustyaxe/core.h>
@@ -74,229 +71,16 @@ extern rrscript_host_t *rrserver_script_host;
 /* Shared admin reply serializer is defined below in this module. */
 bool rrserver_admin_send(rrconn_t *client,const char *table,
                          const char *action,dict *row);
-#ifndef RRSERVER_NO_HOST_AUDIO
-typedef struct {
-   rrconn_t *client;
-   unsigned pending, count;
-   gboolean failed;
-   char error[160];
-} rr_admin_pa_scan_t;
-static void admin_pa_source(pa_context *ctx,const pa_source_info *info,
-                            int eol,void *userdata) {
-   (void)ctx;
-   rr_admin_pa_scan_t *scan=userdata;
-   if (eol) {
-      if (eol<0) { scan->failed=TRUE; }
-      if (scan->pending) { scan->pending--; }
-      return;
-   }
-   if (!info || info->monitor_of_sink!=PA_INVALID_INDEX) { return; }
-   dict *row=dict_new();
-   if (!row) { return; }
-   dict_add(row,"direction","capture");
-   dict_add(row,"name",info->name?info->name:"");
-   dict_add(row,"description",info->description?info->description:"");
-   char card_index[24],channels[24],map[PA_CHANNEL_MAP_SNPRINT_MAX];
-   g_snprintf(card_index,sizeof(card_index),"%u",info->card);
-   g_snprintf(channels,sizeof(channels),"%u",info->sample_spec.channels);
-   pa_channel_map_snprint(map,sizeof(map),&info->channel_map);
-   dict_add(row,"card_index",card_index);
-   dict_add(row,"channels",channels);
-   dict_add(row,"channel_map",map);
-   dict_add(row,"state",info->state==PA_SOURCE_RUNNING?"running":
-      info->state==PA_SOURCE_SUSPENDED?"suspended":"idle");
-   if (rrserver_admin_send(scan->client,"audio-devices","row",row)) {
-      scan->count++;
-   }
-   dict_free(row);
-}
-static void admin_pa_sink(pa_context *ctx,const pa_sink_info *info,
-                          int eol,void *userdata) {
-   (void)ctx;
-   rr_admin_pa_scan_t *scan=userdata;
-   if (eol) {
-      if (eol<0) { scan->failed=TRUE; }
-      if (scan->pending) { scan->pending--; }
-      return;
-   }
-   if (!info) { return; }
-   dict *row=dict_new();
-   if (!row) { return; }
-   dict_add(row,"direction","playback");
-   dict_add(row,"name",info->name?info->name:"");
-   dict_add(row,"description",info->description?info->description:"");
-   char card_index[24],channels[24],map[PA_CHANNEL_MAP_SNPRINT_MAX];
-   g_snprintf(card_index,sizeof(card_index),"%u",info->card);
-   g_snprintf(channels,sizeof(channels),"%u",info->sample_spec.channels);
-   pa_channel_map_snprint(map,sizeof(map),&info->channel_map);
-   dict_add(row,"card_index",card_index);
-   dict_add(row,"channels",channels);
-   dict_add(row,"channel_map",map);
-   dict_add(row,"state",info->state==PA_SINK_RUNNING?"running":
-      info->state==PA_SINK_SUSPENDED?"suspended":"idle");
-   if (rrserver_admin_send(scan->client,"audio-devices","row",row)) {
-      scan->count++;
-   }
-   dict_free(row);
-}
-/* Publish the physical card and every profile supported by Pulse.
- * Card/profile catalog metadata does not activate or share audio. */
-static void admin_pa_card(pa_context *ctx,const pa_card_info *info,
-                          int eol,void *userdata) {
-   (void)ctx;
-   rr_admin_pa_scan_t *scan=userdata;
-   if(eol) {
-      if(eol<0) { scan->failed=TRUE; }
-      if(scan->pending) { scan->pending--; }
-      return;
-   }
-   if(!info) { return; }
-   dict *row=dict_new();
-   if(!row) { return; }
-   char index[24];
-   g_snprintf(index,sizeof(index),"%u",info->index);
-   dict_add(row,"kind","card");
-   dict_add(row,"card_index",index);
-   dict_add(row,"name",info->name?info->name:"");
-   const char *description=info->proplist?
-      pa_proplist_gets(info->proplist,PA_PROP_DEVICE_DESCRIPTION):NULL;
-   dict_add(row,"description",description?description:info->name);
-   dict_add(row,"active_profile",info->active_profile?
-      info->active_profile->name:"");
-   bool selected=false;
-   char saved_profile[256];
-   rrserver_audio_card_get(info->name,&selected,saved_profile,
-                           sizeof(saved_profile));
-   dict_add(row,"selected",selected?"true":"false");
-   dict_add(row,"saved_profile",saved_profile);
-   if(rrserver_admin_send(scan->client,"audio-devices","row",row)) {
-      scan->count++;
-   }
-   dict_free(row);
-   for(uint32_t i=0;i<info->n_profiles;i++) {
-      const pa_card_profile_info *profile=&info->profiles[i];
-      dict *profile_row=dict_new();
-      if(!profile_row) { continue; }
-      char sources[24],sinks[24];
-      g_snprintf(sources,sizeof(sources),"%u",profile->n_sources);
-      g_snprintf(sinks,sizeof(sinks),"%u",profile->n_sinks);
-      dict_add(profile_row,"kind","profile");
-      dict_add(profile_row,"card_index",index);
-      dict_add(profile_row,"name",profile->name?profile->name:"");
-      dict_add(profile_row,"description",
-         profile->description?profile->description:"");
-      dict_add(profile_row,"sources",sources);
-      dict_add(profile_row,"sinks",sinks);
-      if(rrserver_admin_send(scan->client,"audio-devices","row",
-                             profile_row)) {
-         scan->count++;
-      }
-      dict_free(profile_row);
-   }
-}
-static void admin_alsa_audio_device(const rrserver_audio_hardware_t *device,
-                                     void *userdata) {
-   rr_admin_pa_scan_t *scan=userdata;
-   if(strcmp(device->kind,"alsa-capture") &&
-      strcmp(device->kind,"alsa-playback")) { return; }
-   dict *row=dict_new();
-   if(!row) { return; }
-   dict_add(row,"backend","alsa");
-   dict_add(row,"direction",!strcmp(device->kind,"alsa-capture")?
-            "capture":"playback");
-   dict_add(row,"name",device->name);
-   dict_add(row,"description",device->description);
-   dict_add(row,"state",device->state);
-   if(rrserver_admin_send(scan->client,"audio-devices","row",row)) {
-      scan->count++;
-   }
-   dict_free(row);
-}
-static void admin_audio_devices_list(rrconn_t *client) {
-   /* The protocol event thread also services radio controls. Never stall
-    * an active transmission while probing the host Pulse socket. */
-   if (whos_talking()) {
-      dict *busy=dict_new();
-      rrserver_admin_send(client,"audio-devices","begin",NULL);
-      if (busy) {
-         dict_add(busy,"message","Device enumeration deferred while a radio is transmitting");
-         dict_add_bool(busy,"complete",false);
-         rrserver_admin_send(client,"audio-devices","end",busy);
-         dict_free(busy);
-      }
-      return;
-   }
-   rr_admin_pa_scan_t scan={.client=client};
-   pa_mainloop *loop=pa_mainloop_new();
-   pa_context *context=loop?pa_context_new(pa_mainloop_get_api(loop),
-                                            "RustyRig server audio discovery"):NULL;
-   gboolean ready=FALSE;
-   /* No autospawn: root/system daemons must not create an unexpected
-    * per-user PulseAudio daemon merely because an admin opened the tab. */
-   if(context && pa_context_connect(context,NULL,PA_CONTEXT_NOAUTOSPAWN,NULL)>=0) {
-      gint64 deadline=g_get_monotonic_time()+500000;
-      while(g_get_monotonic_time()<deadline) {
-         pa_mainloop_iterate(loop,0,NULL);
-         pa_context_state_t state=pa_context_get_state(context);
-         if(state==PA_CONTEXT_READY) { ready=TRUE;break; }
-         if(state==PA_CONTEXT_FAILED || state==PA_CONTEXT_TERMINATED) { break; }
-         g_usleep(10000);
-      }
-   }
-   rrserver_admin_send(client,"audio-devices","begin",NULL);
-   rrserver_hardware_audio_foreach(admin_alsa_audio_device,&scan);
-   const unsigned alsa_count=scan.count;
-   if(ready) {
-      pa_operation *sources=pa_context_get_source_info_list(context,admin_pa_source,&scan);
-      pa_operation *sinks=pa_context_get_sink_info_list(context,admin_pa_sink,&scan);
-      pa_operation *cards=pa_context_get_card_info_list(context,admin_pa_card,&scan);
-      if(sources) { scan.pending++;pa_operation_unref(sources); }
-      else { scan.failed=TRUE; }
-      if(sinks) { scan.pending++;pa_operation_unref(sinks); }
-      else { scan.failed=TRUE; }
-      if(cards) { scan.pending++;pa_operation_unref(cards); }
-      else { scan.failed=TRUE; }
-      gint64 deadline=g_get_monotonic_time()+500000;
-      while(scan.pending && g_get_monotonic_time()<deadline) {
-         pa_mainloop_iterate(loop,0,NULL);
-         if(pa_context_get_state(context)!=PA_CONTEXT_READY) {
-            scan.failed=TRUE;
-            break;
-         }
-         g_usleep(10000);
-      }
-      if(scan.pending) { scan.failed=TRUE; }
-   } else {
-      scan.failed=alsa_count==0;
-      g_strlcpy(scan.error,
-         "PulseAudio/PipeWire-Pulse is unavailable to the rrserver account",
-         sizeof(scan.error));
-   }
-   /* Cancel pending callbacks by disconnecting their context before the
-    * stack-allocated scan is released. */
-   if(context) { pa_context_disconnect(context);pa_context_unref(context); }
-   if(loop) { pa_mainloop_free(loop); }
-   dict *end=dict_new();
-   if(end) {
-      dict_add_uint(end,"count",scan.count);
-      dict_add_bool(end,"complete",!scan.failed);
-      if(scan.failed) {
-         dict_add(end,"message",*scan.error?scan.error:
-                  "Audio device enumeration failed or timed out");
-      }
-      rrserver_admin_send(client,"audio-devices","end",end);
-      dict_free(end);
-   }
-} 
-#else
+/* Both normal and headless builds use the identical optional backends.
+ * No Pulse/ALSA headers or account-specific discovery path in rrserver. */
 typedef struct {
    rrconn_t *client;
    unsigned count;
-} rr_headless_admin_scan_t;
-static void admin_optional_host_audio_row(const rr_audio_host_device_t *device,
-                                          void *userdata) {
-   rr_headless_admin_scan_t *scan=userdata;
-   if(!scan || !device || scan->count>=512)return;
+} rr_admin_audio_scan_t;
+static void admin_host_audio_row(const rr_audio_host_device_t *device,
+                                  void *userdata) {
+   rr_admin_audio_scan_t *scan=userdata;
+   if(!device || !scan || scan->count>=512)return;
    dict *row=dict_new();
    if(!row)return;
    dict_add(row,"backend",device->backend);
@@ -304,41 +88,66 @@ static void admin_optional_host_audio_row(const rr_audio_host_device_t *device,
    dict_add(row,"name",device->name);
    dict_add(row,"description",device->description);
    dict_add(row,"state",device->state);
-   if(!strcmp(device->direction,"card"))
+   if(device->card[0])dict_add(row,"card",device->card);
+   if(!strcmp(device->direction,"card")) {
       dict_add(row,"kind","card");
+      bool selected=false;
+      char saved_profile[256]={0};
+      rrserver_audio_card_get(device->name,&selected,saved_profile,
+                              sizeof(saved_profile));
+      dict_add(row,"selected",selected?"true":"false");
+      dict_add(row,"saved_profile",saved_profile);
+      dict_add(row,"active_profile",device->state);
+   }
+   if(rrserver_admin_send(scan->client,"audio-devices","row",row))
+      scan->count++;
+   dict_free(row);
+}
+static void admin_host_audio_profile(const rr_audio_host_profile_t *profile,
+                                     void *userdata) {
+   rr_admin_audio_scan_t *scan=userdata;
+   if(!profile || !scan || scan->count>=512)return;
+   dict *row=dict_new();
+   if(!row)return;
+   dict_add(row,"kind","profile");
+   dict_add(row,"card",profile->card);
+   dict_add(row,"name",profile->name);
+   dict_add(row,"description",profile->description);
+   dict_add_bool(row,"active",profile->active);
    if(rrserver_admin_send(scan->client,"audio-devices","row",row))
       scan->count++;
    dict_free(row);
 }
 static void admin_audio_devices_list(rrconn_t *client) {
-   /* Prevent a local audio catalog request from delaying on-air TX. */
+   rrserver_admin_send(client,"audio-devices","begin",NULL);
    if(whos_talking()) {
-      rrserver_admin_send(client,"audio-devices","begin",NULL);
       dict *end=dict_new();
       if(end) {
          dict_add_uint(end,"count",0);
          dict_add_bool(end,"complete",false);
-         dict_add(end,"message","Device enumeration deferred during radio transmission");
+         dict_add(end,"message","Device enumeration deferred during transmission");
          rrserver_admin_send(client,"audio-devices","end",end);
          dict_free(end);
       }
       return;
    }
-   rr_headless_admin_scan_t scan={.client=client};
-   rrserver_admin_send(client,"audio-devices","begin",NULL);
-   rr_audio_host_enumerate(admin_optional_host_audio_row,&scan);
+   rr_admin_audio_scan_t scan={.client=client};
+   rr_audio_host_enumerate(admin_host_audio_row,&scan);
+   if(rr_audio_host_available("pulse"))
+      rr_audio_host_profiles("pulse",NULL,admin_host_audio_profile,&scan);
    dict *end=dict_new();
    if(end) {
       dict_add_uint(end,"count",scan.count);
       dict_add_bool(end,"complete",true);
       if(!rr_audio_host_available("pulse") &&
          !rr_audio_host_available("alsa"))
-         dict_add(end,"message","Install librustyaxe-pulseaudio or librustyaxe-alsa to discover host devices");
+         dict_add(end,"message",
+            "Install librustyaxe-pulseaudio or librustyaxe-alsa to discover audio");
       rrserver_admin_send(client,"audio-devices","end",end);
       dict_free(end);
    }
 }
-#endif /* RRSERVER_NO_HOST_AUDIO */
+
 #endif
 
 /* PARITY: rrclient/gtk/gtk.admin.c and www/js/webui.admin.js admin results. SQLite and access control stay in the server; no credential fields leave it. */
