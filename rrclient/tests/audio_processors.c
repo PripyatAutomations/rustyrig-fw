@@ -31,6 +31,25 @@ static void gate_test(void) {
    }
    assert(!g.open);
 }
+/* Speech Detector COS is a boolean decision, not the raw speech score.
+ * The squelch must open for COS=1 and remain closed for COS=0 even if
+ * the audio itself is loud enough to defeat an ordinary noise gate. */
+static void squelch_cos_test(void) {
+   rr_audio_inline_gate_t sq;
+   rr_audio_inline_gate_init(&sq,16000,1,1234u);
+   rr_audio_squelch_set(&sq.gate,.6f,.4f);
+   float input[320],output[320];
+   for(unsigned i=0;i<320;i++)input[i]=.3f;
+   for(unsigned frame=0;frame<30;frame++)
+      rr_audio_inline_gate_process(&sq,input,output,320,0.f);
+   assert(!sq.gate.open && sq.gate.gain<.01f);
+   for(unsigned frame=0;frame<10;frame++)
+      rr_audio_inline_gate_process(&sq,input,output,320,1.f);
+   assert(sq.gate.open && sq.gate.gain>.95f && output[319]>.25f);
+   for(unsigned frame=0;frame<30;frame++)
+      rr_audio_inline_gate_process(&sq,input,output,320,0.f);
+   assert(!sq.gate.open && sq.gate.gain<.01f);
+}
 static void switch_test(void) {
    rr_audio_switch_t s;
    rr_audio_switch_init(&s,48000,2);
@@ -304,6 +323,7 @@ static void limiter_test(void) {
 }
 int main(void) {
    gate_test();
+   squelch_cos_test();
    switch_test();
    speech_test();
    comfort_test();
