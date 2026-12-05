@@ -185,10 +185,7 @@ void rr_gtk_profile_start(void) {
    if(enabled)return;
    /* Snapshot all settings on the GTK owner thread; the watchdog only
     * reads these immutable values and never touches configuration/GTK. */
-   const char *env=g_getenv("RR_GTK_PROFILE");
-   gboolean legacy=env && *env && strcmp(env,"0") &&
-      g_ascii_strcasecmp(env,"false");
-   detailed=cfg_get_bool("profiling.gtk.detailed",false) || legacy;
+   detailed=cfg_get_bool("profiling.gtk.detailed",false);
    if(!cfg_get_bool("profiling.gtk.watchdog",true) && !detailed)return;
    metric_records=detailed && cfg_get_bool("profiling.gtk.metrics",true);
    thread_records=detailed && cfg_get_bool("profiling.gtk.threads",true);
