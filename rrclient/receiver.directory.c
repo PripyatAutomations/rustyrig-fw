@@ -1454,8 +1454,6 @@ bool receiver_directory_learn(const char *endpoint, dict *fields) {
    if (stamp <= 0 || stamp > now) {
       stamp = now;
    }
-   bool ok = sqlite3_exec(cache_db, "BEGIN IMMEDIATE", NULL, NULL, NULL) == SQLITE_OK;
-   sqlite3_stmt *statement = NULL;
    bool manual=fields && !g_strcmp0(dict_get(fields,"manual",""),"1");
    if(manual && receiver_directory_entry_web_only(receiver_directory_find_url(url))) {
       Log(LOG_WARN,"receiver.directory",
@@ -1463,6 +1461,8 @@ bool receiver_directory_learn(const char *endpoint, dict *fields) {
       g_free(url);
       return false;
    }
+   bool ok = sqlite3_exec(cache_db, "BEGIN IMMEDIATE", NULL, NULL, NULL) == SQLITE_OK;
+   sqlite3_stmt *statement = NULL;
    char *escaped = json_escape(url);
    char *record = escaped ? (manual ?
       g_strdup_printf("{\"url\":\"%s\",\"name\":\"Manual SDR\",\"driver\":\"%s\",\"ext_api\":1}",escaped,driver) :
