@@ -1291,10 +1291,6 @@ static bool activate_script(rrscript_host_t *host,const char *name,bool replacin
                             char **error) {
    if(error)*error=NULL;
    if(!host||!host->root){report_error(error,"Script host unavailable");return false;}
-   if(!rrs_vm_binding_description) {
-      report_error(error,"Installed librustyscript is outdated: rebuild/install librustyaxe and librustyscript-dev for documented command hooks");
-      return false;
-   }
    char *relative=resolve_name(host,name);
    if(!relative){report_error(error,"Expected name.rrs or autoload/name.rrs");return false;}
    guint old_index=0;
@@ -1328,6 +1324,17 @@ static bool activate_script(rrscript_host_t *host,const char *name,bool replacin
       script_diagnostic(path,"load",reason,3);
       report_error(error,reason);
       g_free(source);release_script(script);return false;
+   }
+   /* Event-only scripts must remain compatible with older runtimes,
+    * but never activate undocumented command hooks from an old parser. */
+   if(!rrs_vm_binding_description) {
+      for(size_t i=0;i<rrs_vm_binding_count(script->vm);i++) {
+         const rrscript_binding_t *binding=rrs_vm_binding(script->vm,i);
+         if(binding->kind==RRSCRIPT_COMMAND) {
+            report_error(error,"Installed librustyscript is outdated; rebuild/install librustyaxe before loading slash-command scripts");
+            g_free(source);release_script(script);return false;
+         }
+      }
    }
    g_free(source);
    g_mutex_lock(&script_vm_owners_mutex);
