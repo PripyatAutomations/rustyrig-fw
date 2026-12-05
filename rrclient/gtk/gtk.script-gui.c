@@ -180,6 +180,46 @@ static void widget_click(script_widget_t *entry,guint button,guint count,
    event_emit_dict("gui.click",NULL,d);
    dict_free(d);
 }
+/* Generic script-owned key surfaces and momentary buttons. No MIDI mapping
+ * belongs in GTK: scripts receive the raw key or press/release event. */
+static void widget_momentary_event(script_widget_t *entry,const char *name) {
+   dict *d=dict_new();
+   event_fields(d,entry);
+   event_emit_dict(name,NULL,d);
+   dict_free(d);
+}
+static gboolean widget_momentary_press(GtkWidget *w,GdkEventButton *ev,gpointer user) {
+   (void)w;
+   if(ev->button==1 && ev->type==GDK_BUTTON_PRESS)
+      widget_momentary_event(user,"ui.press");
+   return FALSE;
+}
+static gboolean widget_momentary_release(GtkWidget *w,GdkEventButton *ev,gpointer user) {
+   (void)w;
+   if(ev->button==1)widget_momentary_event(user,"ui.release");
+   return FALSE;
+}
+static gboolean widget_key_event(GtkWidget *w,GdkEventKey *ev,gpointer user) {
+   (void)w;
+   if(ev->state&(GDK_CONTROL_MASK|GDK_MOD1_MASK|GDK_SUPER_MASK))
+      return FALSE; /* Never steal application shortcuts or PTT bindings. */
+   guint value=gdk_keyval_to_lower(ev->keyval);
+   const char *key=gdk_keyval_name(value);
+   if(!key||strlen(key)>32)return FALSE;
+   script_widget_t *entry=user;
+   dict *d=dict_new();
+   event_fields(d,entry);
+   dict_add(d,"key",(char *)key);
+   dict_add_bool(d,"down",ev->type==GDK_KEY_PRESS);
+   event_emit_dict("ui.key",NULL,d);
+   dict_free(d);
+   return TRUE;
+}
+static gboolean widget_key_blur(GtkWidget *w,GdkEventFocus *ev,gpointer user) {
+   (void)w;(void)ev;
+   widget_momentary_event(user,"ui.blur");
+   return FALSE;
+}
 static gboolean widget_pressed(GtkWidget *widget,GdkEventButton *ev,gpointer data) {
    (void)widget;
    script_widget_t *entry=data;
@@ -546,6 +586,16 @@ static void script_gui_add(const rr_script_gui_command_t *cmd) {
       gtk_widget_set_vexpand(w,TRUE);
       g_signal_connect(w,"draw",G_CALLBACK(script_preview_draw),NULL);
    }
+   else if(!strcmp(cmd->kind,"key-input")) {
+      /* Reusable focusable key sink; instrument mapping is script owned. */
+      w=gtk_event_box_new();
+      GtkWidget *label=gtk_label_new(cmd->text);
+      gtk_container_add(GTK_CONTAINER(w),label);
+      gtk_widget_set_can_focus(w,TRUE);
+      gtk_widget_set_size_request(w,220,40);
+      gtk_widget_add_events(w,GDK_KEY_PRESS_MASK|GDK_KEY_RELEASE_MASK|
+         GDK_FOCUS_CHANGE_MASK|GDK_BUTTON_PRESS_MASK);
+   }
    else if(!strcmp(cmd->kind,"button"))w=gtk_button_new_with_label(cmd->text);
    else if(!strcmp(cmd->kind,"entry") || !strcmp(cmd->kind,"password")) {
       w=gtk_entry_new();
@@ -597,7 +647,20 @@ static void script_gui_add(const rr_script_gui_command_t *cmd) {
    if(!entry){gtk_widget_destroy(w);return;}
    gtk_widget_add_events(w,GDK_BUTTON_PRESS_MASK);
    g_signal_connect(w,"button-press-event",G_CALLBACK(widget_pressed),entry);
-   if(GTK_IS_BUTTON(w))g_signal_connect(w,"clicked",G_CALLBACK(button_activated),entry);
+   if(GTK_IS_BUTTON(w)) {
+      g_signal_connect(w,"clicked",G_CALLBACK(button_activated),entry);
+      g_signal_connect(w,"button-press-event",
+         G_CALLBACK(widget_momentary_press),entry);
+      g_signal_connect(w,"button-release-event",
+         G_CALLBACK(widget_momentary_release),entry);
+   }
+   if(!strcmp(cmd->kind,"key-input")) {
+      g_signal_connect(w,"key-press-event",G_CALLBACK(widget_key_event),entry);
+      g_signal_connect(w,"key-release-event",G_CALLBACK(widget_key_event),entry);
+      g_signal_connect(w,"focus-out-event",G_CALLBACK(widget_key_blur),entry);
+      g_signal_connect_swapped(w,"button-press-event",
+         G_CALLBACK(gtk_widget_grab_focus),w);
+   }
    if(!strcmp(cmd->kind,"filelist"))
       rr_local_browser_on_selection(w,script_files_selected,entry);
    if(GTK_IS_TEXT_VIEW(w))
