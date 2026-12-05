@@ -386,7 +386,7 @@ static bool rrclient_config_refresh(const char *key) {
 typedef struct {
    GMutex lock;
    char phase[80];
-   gpointer callback;
+   guint callback_id;
    gint64 phase_started,oldest_queued;
    guint pending;
    gint heartbeat;
@@ -398,17 +398,17 @@ typedef struct {
    FILE *file;
 } rr_core_observer_t;
 static rr_core_observer_t core_observer;
-static void core_observer_begin(const char *phase,gpointer callback) {
+static void core_observer_begin(const char *phase,guint callback_id) {
    g_mutex_lock(&core_observer.lock);
    g_strlcpy(core_observer.phase,phase,sizeof(core_observer.phase));
-   core_observer.callback=callback;
+   core_observer.callback_id=callback_id;
    core_observer.phase_started=g_get_monotonic_time();
    g_mutex_unlock(&core_observer.lock);
 }
 static void core_observer_end(void) {
    g_mutex_lock(&core_observer.lock);
    core_observer.phase[0]=0;
-   core_observer.callback=NULL;
+   core_observer.callback_id=0;
    core_observer.phase_started=0;
    g_mutex_unlock(&core_observer.lock);
 }
@@ -439,12 +439,12 @@ static gpointer core_observer_watch(gpointer data) {
       if((gap<500000 && normal_gap<500000) ||
          now-last_report<2000000)continue;
       char phase[80];
-      gpointer callback;
+      guint callback_id;
       gint64 began,queued;
       guint pending;
       g_mutex_lock(&core_observer.lock);
       g_strlcpy(phase,core_observer.phase,sizeof(phase));
-      callback=core_observer.callback;
+      callback_id=core_observer.callback_id;
       began=core_observer.phase_started;
       queued=core_observer.oldest_queued;
       pending=core_observer.pending;
@@ -452,11 +452,11 @@ static gpointer core_observer_watch(gpointer data) {
       char line[384];
       g_snprintf(line,sizeof(line),
          "CORE STALL gap_ms=%" G_GINT64_FORMAT " phase=%s phase_ms=%" G_GINT64_FORMAT
-         " callback=%p pending=%u oldest_queue_ms=%" G_GINT64_FORMAT
+         " callback_id=%08x pending=%u oldest_queue_ms=%" G_GINT64_FORMAT
          " heartbeat=%d normal_gap_ms=%" G_GINT64_FORMAT
          " normal_heartbeat=%d cause=%s",
          gap/1000,phase[0]?phase:"unattributed",
-         began?(now-began)/1000:0,callback,pending,
+         began?(now-began)/1000:0,callback_id,pending,
          queued?(now-queued)/1000:0,beat,normal_gap/1000,normal,
          gap>=500000?"core-blocked":"priority-starvation");
       /* Do not invoke Log() here: the logger can be blocked with the core.
@@ -522,6 +522,16 @@ static void core_observer_stop(void) {
 
 /* The process main/default GLib context is the core domain. Messages from frontend workers enter here with owned envelopes, not rrconn_t pointers. The TUI and
  * GTK configurations share this destination. */
+/* Hash the object representation of a function-pointer variable instead of
+ * casting a function pointer to void * (not permitted by ISO C). */
+static guint event_callback_id(event_dispatch_fn_t fn) {
+   const unsigned char *bytes=(const unsigned char *)&fn;
+   guint hash=2166136261u;
+   for(size_t i=0;i<sizeof(fn);i++) {
+      hash=(hash^bytes[i])*16777619u;
+   }
+   return hash;
+}
 typedef struct {
    event_dispatch_fn_t fn;
    void *arg;
@@ -531,7 +541,7 @@ static gboolean rrclient_core_deliver_event(gpointer opaque) {
    CoreEventDelivery *delivery = opaque;
    gint64 started=g_get_monotonic_time();
    gint64 waited=started-delivery->queued_us;
-   core_observer_begin("event-delivery",(gpointer)delivery->fn);
+   core_observer_begin("event-delivery",event_callback_id(delivery->fn));
    delivery->fn(delivery->arg);
    core_observer_end();
    gint64 elapsed=g_get_monotonic_time()-started;
@@ -542,9 +552,9 @@ static gboolean rrclient_core_deliver_event(gpointer opaque) {
    g_mutex_unlock(&core_observer.lock);
    if(elapsed>20000 || waited>100000) {
       Log(LOG_WARN,"core.scheduler",
-         "Core event callback=%p duration_us=%" G_GINT64_FORMAT
+         "Core event callback_id=%08x duration_us=%" G_GINT64_FORMAT
          " queue_wait_us=%" G_GINT64_FORMAT " pending=%u",
-         (gpointer)delivery->fn,elapsed,waited,pending);
+         event_callback_id(delivery->fn),elapsed,waited,pending);
    }
    return G_SOURCE_REMOVE;
 }
