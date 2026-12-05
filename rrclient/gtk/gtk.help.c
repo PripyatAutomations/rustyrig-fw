@@ -16,6 +16,7 @@ static GtkTextBuffer *help_buffer;
 static GtkWidget *help_stack;
 static gboolean help_context_mode=TRUE;
 static GtkWidget *help_topic_title,*help_topic_intro;
+static GtkWidget *help_context_title,*help_context_intro;
 
 
 /* Each ordinary tab gets its own short context header. Long-form
@@ -49,6 +50,10 @@ static void help_general_context_update(void) {
    char *heading=g_strdup_printf("%s — Context Help",tab);
    gtk_label_set_text(GTK_LABEL(help_topic_title),heading);
    gtk_label_set_text(GTK_LABEL(help_topic_intro),description);
+   if(GTK_IS_LABEL(help_context_title))
+      gtk_label_set_text(GTK_LABEL(help_context_title),heading);
+   if(GTK_IS_LABEL(help_context_intro))
+      gtk_label_set_text(GTK_LABEL(help_context_intro),description);
    g_free(heading);
 }
 /* Keep modeless help tied to the page the user is actually viewing. */
@@ -56,7 +61,7 @@ void gtk_help_context_refresh(void) {
    if(!help_stack || !gtk_help_is_open())return;
    help_general_context_update();
    gtk_stack_set_visible_child_name(GTK_STACK(help_stack),
-      help_context_mode && gtk_audio_graph_patchbay_active()?"patchbay":"general");
+      help_context_mode?(gtk_audio_graph_patchbay_active()?"patchbay":"context"):"general");
 }
 static void help_main_page_changed(GtkNotebook *notebook,GtkWidget *page,
                                     guint index,gpointer unused) {
@@ -122,6 +127,28 @@ void gtk_help_show(void) {
       gtk_stack_set_transition_type(GTK_STACK(help_stack),GTK_STACK_TRANSITION_TYPE_CROSSFADE);
       gtk_box_pack_start(GTK_BOX(rr_floating_panel_body(help_panel)),help_stack,TRUE,TRUE,0);
       gtk_stack_add_named(GTK_STACK(help_stack),rr_gtk_patchbay_help_build(),"patchbay");
+      GtkWidget *context=gtk_box_new(GTK_ORIENTATION_VERTICAL,9);
+      gtk_container_set_border_width(GTK_CONTAINER(context),16);
+      GtkWidget *context_card=gtk_box_new(GTK_ORIENTATION_VERTICAL,10);
+      gtk_style_context_add_class(gtk_widget_get_style_context(context_card),
+         "rr-patchhelp-card");
+      help_context_title=gtk_label_new("Context Help");
+      gtk_label_set_xalign(GTK_LABEL(help_context_title),0.);
+      gtk_style_context_add_class(gtk_widget_get_style_context(help_context_title),
+         "rr-patchhelp-heading");
+      help_context_intro=gtk_label_new(NULL);
+      gtk_label_set_xalign(GTK_LABEL(help_context_intro),0.);
+      gtk_label_set_line_wrap(GTK_LABEL(help_context_intro),TRUE);
+      gtk_box_pack_start(GTK_BOX(context_card),help_context_title,FALSE,FALSE,0);
+      gtk_box_pack_start(GTK_BOX(context_card),help_context_intro,FALSE,FALSE,0);
+      gtk_box_pack_start(GTK_BOX(context),context_card,FALSE,FALSE,0);
+      GtkWidget *hint=gtk_label_new(
+         "Alt+? toggles this contextual panel. F1 or /help opens the general reference.");
+      gtk_label_set_xalign(GTK_LABEL(hint),0.);
+      gtk_label_set_line_wrap(GTK_LABEL(hint),TRUE);
+      gtk_box_pack_start(GTK_BOX(context),hint,FALSE,FALSE,0);
+      gtk_stack_add_named(GTK_STACK(help_stack),context,"context");
+
       GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
       gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
       GtkWidget *view = gtk_text_view_new();
@@ -174,4 +201,5 @@ void gtk_help_shutdown(void) {
    help_buffer = NULL;
    help_stack = NULL;
    help_topic_title = help_topic_intro = NULL;
+   help_context_title = help_context_intro = NULL;
 }
