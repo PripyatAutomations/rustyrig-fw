@@ -211,6 +211,7 @@ static void live_per_rig_routes(void) {
    g_strlcpy(mic->name,"alsa:hw:2,0",sizeof(mic->name));
    mic->sample_rate_hz=48000;
    mic->channels=2;
+   mic->sink_ref=1; /* One card block exposes both capture and playback. */
    mic->x=80.;mic->y=720.;
    doc->capture_edge_count=2;
    for(unsigned i=0;i<2;i++) {
