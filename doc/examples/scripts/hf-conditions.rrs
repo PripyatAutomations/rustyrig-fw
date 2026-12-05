@@ -62,7 +62,7 @@ void hf_display(char xml) {
     hf_row(xml, "hf_b17", "17m-15m")
     hf_row(xml, "hf_b12", "12m-10m")
 }
-script("/hf", {
+script("/hf", "Show HF propagation conditions", {
     ui.panel("hf_conditions", "HF Conditions")
     ui.add("hf_conditions", "row", "hf_indices", "")
     ui.add("hf_indices", "label", "hf_sfi", "SFI --")
