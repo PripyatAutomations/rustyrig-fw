@@ -148,7 +148,7 @@ void rk_open() {
     ui.background("rk_m", "#c7cdd3")
     ui.show("rk_panel")
 }
-script("/piano", {
+script("/piano", "Open virtual MIDI piano keyboard", {
     rk_open()
 })
 event script.init {
