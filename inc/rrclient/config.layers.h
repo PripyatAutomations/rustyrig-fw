@@ -6,6 +6,9 @@
 #include <librustyaxe/core.h>
 char *rrclient_user_config_path(void);
 bool rrclient_config_load(void);
+/* An explicit [general] log.file in the system/user/-f config overrides
+ * stale saved DB snapshots. Packaged defaults do not. */
+bool rrclient_config_file_log_explicit(void);
 void rrclient_theme_apply(void);
 void rrclient_config_mark_dirty(void);
 bool rrclient_config_is_dirty(void);
