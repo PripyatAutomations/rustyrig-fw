@@ -9,6 +9,8 @@ bool rrclient_config_load(void);
 /* An explicit [general] log.file in the system/user/-f config overrides
  * stale saved DB snapshots. Packaged defaults do not. */
 bool rrclient_config_file_log_explicit(void);
+/* Reapply an explicit file log.file after a generic saved DB overlay. */
+void rrclient_config_restore_file_log(dict *target);
 void rrclient_theme_apply(void);
 void rrclient_config_mark_dirty(void);
 bool rrclient_config_is_dirty(void);
