@@ -66,6 +66,12 @@ const char *receiver_directory_manual_username(const char *url);
 bool receiver_directory_learn(const char *url, dict *fields);
 bool receiver_directory_record_connection(const char *url);
 bool receiver_directory_set_favorite(const char *url, bool favorite);
+#define RR_SETTINGS_FAVORITES 1u
+#define RR_SETTINGS_FAVORITE_GROUPS 2u
+#define RR_SETTINGS_AUDIO_DEVICES 4u
+#define RR_SETTINGS_THEME 8u
+bool receiver_directory_settings_export(const char *path,unsigned sections);
+bool receiver_directory_settings_import(const char *path,unsigned sections);
 bool receiver_directory_favorites_export(const char *path,bool include_groups);
 bool receiver_directory_favorites_import(const char *path,bool include_groups);
 bool receiver_directory_set_state(const char *url, const char *state, const char *reason);
