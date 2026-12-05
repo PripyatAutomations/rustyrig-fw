@@ -1409,6 +1409,7 @@ static void routing_layout_auto(gboolean reset) {
    gboolean new_downstream[RR_AUDIO_GRAPH_MAX_NODES]={FALSE};
    for (guint i=0;i<count;i++) {
       new_neighbor[i]=-1;
+      if(!routing_pcm_node_visible(&graph_snapshot->nodes[i]))continue;
       char visual[64];
       const char *id=routing_visual_id(graph_snapshot->nodes[i].id,visual);
       if (reset || ((graph_positions && g_hash_table_contains(graph_positions,id)) &&
@@ -1420,7 +1421,9 @@ static void routing_layout_auto(gboolean reset) {
       }
       for (guint j=0;j<graph_snapshot->link_count;j++) {
          const rr_ag_view_link_t *edge=&graph_snapshot->links[j];
-         if (edge->src>=count || edge->dst>=count) { continue; }
+         if (edge->src>=count || edge->dst>=count ||
+             !routing_pcm_node_visible(&graph_snapshot->nodes[edge->src]) ||
+             !routing_pcm_node_visible(&graph_snapshot->nodes[edge->dst])) { continue; }
          gboolean downstream=edge->dst==i;
          if (!downstream && edge->src!=i) { continue; }
          guint other=downstream?edge->src:edge->dst;
@@ -1459,7 +1462,9 @@ static void routing_layout_auto(gboolean reset) {
       for (guint j = 0 ; j < graph_snapshot->link_count ; j++) {
          const rr_ag_view_link_t *edge = &graph_snapshot->links[j];
 
-         if (edge->src >= count || edge->dst >= count) {
+         if (edge->src >= count || edge->dst >= count ||
+             !routing_pcm_node_visible(&graph_snapshot->nodes[edge->src]) ||
+             !routing_pcm_node_visible(&graph_snapshot->nodes[edge->dst])) {
             continue;
          }
          const guint next = MIN(count - 1, depth[edge->src] + 1);
@@ -1478,6 +1483,7 @@ static void routing_layout_auto(gboolean reset) {
    guint max_band = 0;
 
    for (guint i = 0 ; i < count ; i++) {
+      if(!routing_pcm_node_visible(&graph_snapshot->nodes[i]))continue;
       guint layer = depth[i], band = layer / columns;
       rows[layer]++;
       band_height[band] = MAX(band_height[band], rows[layer]);
@@ -1493,6 +1499,7 @@ static void routing_layout_auto(gboolean reset) {
 
    for (guint i = 0 ; i < count ; i++) {
       const rr_ag_view_node_t *node = &graph_snapshot->nodes[i];
+      if(!routing_pcm_node_visible(node))continue;
       const guint layer = depth[i], band = layer / columns;
       const guint col = layer % columns;
       const double x = GRAPH_LAYOUT_MARGIN + col * GRAPH_LAYOUT_GAP_X;
@@ -1505,13 +1512,14 @@ static void routing_layout_auto(gboolean reset) {
     * automatic placements without placing a block over an earlier one. */
    for (unsigned pass=0;pass<2;pass++) {
       for (guint i=0;i<count;i++) {
+         if(!routing_pcm_node_visible(&graph_snapshot->nodes[i]))continue;
          routing_position_t *p=routing_position(graph_snapshot->nodes[i].id);
          if (!p || (!!p->pinned)!=(pass==0)) { continue; }
          gboolean collision;
          do {
             collision=FALSE;
             for (guint j=0;j<count;j++) {
-               if (i==j) { continue; }
+               if (i==j || !routing_pcm_node_visible(&graph_snapshot->nodes[j])) { continue; }
                routing_position_t *q=routing_position(graph_snapshot->nodes[j].id);
                if (p==q) { continue; }
                if (!q || (!q->pinned && (pass==0 || j>i)) || (pass==0 && j>i)) { continue; }
@@ -1527,7 +1535,7 @@ static void routing_layout_auto(gboolean reset) {
    /* On first appearance, put wired blocks beside the block they connect to,
     * not at the end of a type-based lane. Existing manual positions win. */
    for (guint i=0;i<count;i++) {
-      if (new_neighbor[i]<0) { continue; }
+      if (new_neighbor[i]<0 || !routing_pcm_node_visible(&graph_snapshot->nodes[i])) { continue; }
       const rr_ag_view_node_t *node=&graph_snapshot->nodes[i];
       routing_position_t *pos=routing_position(node->id);
       const rr_ag_view_node_t *neighbor=&graph_snapshot->nodes[new_neighbor[i]];
@@ -1545,7 +1553,7 @@ static void routing_layout_auto(gboolean reset) {
             if (cx<GRAPH_LAYOUT_MARGIN || cx>99000. || cy>99000.) { continue; }
             clear=TRUE;
             for (guint j=0;j<count;j++) {
-               if (i==j) { continue; }
+               if (i==j || !routing_pcm_node_visible(&graph_snapshot->nodes[j])) { continue; }
                routing_position_t *other=routing_position(graph_snapshot->nodes[j].id);
                if (!other || other==pos) { continue; }
                if (routing_rect_overlap(cx,cy,RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H,
