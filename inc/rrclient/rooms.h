@@ -18,6 +18,8 @@ bool rrclient_room_offline(const char *room);
 void rrclient_room_set_offline(const char *room, bool offline);
 bool rrclient_chat_input_blocked(const char *text);
 bool rrclient_room_is_joined(const char *room);
+/* Query membership on a specific connected server, not the active tab. */
+bool rrclient_room_is_joined_on_server(const char *profile,const char *room);
 void rrclient_rooms_clear(void);
 void rrclient_rooms_disconnect(void);
 void rrclient_rooms_rejoin_available(void);
