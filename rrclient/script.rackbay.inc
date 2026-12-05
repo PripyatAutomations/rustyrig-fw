@@ -172,3 +172,36 @@ static rrs_value_t *native_rackbay(rrs_vm_t *vm,int argc,
    rrs_vm_raise(vm,"Unsupported Rackbay operation");
    return NULL;
 }
+
+/* Toolkit-independent MIDI message producer for RustyScript instruments.
+ * Emits only the local virtual MIDI event; it never opens an external
+ * MIDI device, sends CAT commands or manipulates PTT. A dedicated RackBay
+ * MIDI routing endpoint will subscribe to this same event contract. */
+static rrs_value_t *native_rackbay_midi(rrs_vm_t *vm,int argc,
+      const rrs_value_t *const argv[],void *unused) {
+   (void)unused;
+   if(argc!=4 ||
+      rrs_value_type(argv[0])!=RRS_INT ||
+      rrs_value_type(argv[1])!=RRS_INT ||
+      rrs_value_type(argv[2])!=RRS_INT ||
+      rrs_value_type(argv[3])!=RRS_INT) {
+      rrs_vm_raise(vm,"rackbay.midi.note(note, on, velocity, channel): integer args");
+      return NULL;
+   }
+   gint64 note=rrs_value_int(argv[0]),on=rrs_value_int(argv[1]);
+   gint64 velocity=rrs_value_int(argv[2]),channel=rrs_value_int(argv[3]);
+   if(note<0||note>127 || (on!=0 && on!=1) ||
+      velocity<0||velocity>127 || channel<1||channel>16) {
+      rrs_vm_raise(vm,"MIDI note 0..127, on 0/1, velocity 0..127, channel 1..16");
+      return NULL;
+   }
+   dict *event=dict_new();
+   dict_add_uint(event,"status",(on?0x90u:0x80u)+(unsigned)channel-1);
+   dict_add_uint(event,"note",(unsigned)note);
+   dict_add_uint(event,"velocity",on?(unsigned)velocity:0u);
+   dict_add_uint(event,"channel",(unsigned)channel);
+   dict_add(event,"source","rustyscript");
+   event_emit_dict("client.rackbay.midi",NULL,event);
+   dict_free(event);
+   return rrs_boolean(TRUE);
+}
