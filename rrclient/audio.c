@@ -5025,6 +5025,18 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
                node->sample_format=RR_PCM_S16LE;
                node->read_only=FALSE;
                node->pcm_output=TRUE;
+               if(state.kind=='S' && state.control[0]) {
+                  /* A wire alone doesn't establish a live COS signal.
+                   * Display the actual core value alongside the binding. */
+                  double cos=0.;
+                  bool valid=audio_numeric_source_value(state.control,&cos) &&
+                     isfinite(cos);
+                  g_snprintf(node->rig,sizeof(node->rig),
+                     "Squelch + CNG\nCOS: %s",
+                     !valid?"NO SIGNAL":cos>=.5?"HIGH":"LOW");
+                  node->signal_valid=valid;
+                  node->signal_level=valid?CLAMP(cos,0.,1.):0.;
+               }
                if(state.kind=='V') {
                   /* Show a meaningful qualitative state on the block.
                    * The raw heuristic score is not calibrated probability. */
