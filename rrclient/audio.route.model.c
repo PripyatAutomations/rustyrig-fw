@@ -1257,9 +1257,11 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
          if(g_str_has_prefix(group,"capture.")) {
             unsigned index=0;
             static const char *const keys[]={"name","rate","channels","x","y","sink_ref"};
+            const bool has_ref=g_key_file_has_key(kf,group,"sink_ref",NULL);
             if(!document_group_index(group,"capture.",
                   RR_AUDIO_ROUTE_MAX_CAPTURES,&index) ||
-               !document_group_keys(kf,group,keys,G_N_ELEMENTS(keys))) {
+               !document_group_keys(kf,group,keys,
+                                    G_N_ELEMENTS(keys)-(has_ref?0u:1u))) {
                ok=false;break;
             }
             rr_audio_route_capture_node_t *node=&staged->captures[index];
