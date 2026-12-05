@@ -15,6 +15,19 @@ static RRFloatPanel *help_panel;
 static GtkTextBuffer *help_buffer;
 static GtkWidget *help_stack;
 
+
+/* Keep modeless help tied to the page the user is actually viewing. */
+void gtk_help_context_refresh(void) {
+   if(!help_stack || !gtk_help_is_open())return;
+   gtk_stack_set_visible_child_name(GTK_STACK(help_stack),
+      gtk_audio_graph_patchbay_active()?"patchbay":"general");
+}
+static void help_main_page_changed(GtkNotebook *notebook,GtkWidget *page,
+                                    guint index,gpointer unused) {
+   (void)notebook;(void)page;(void)index;(void)unused;
+   gtk_help_context_refresh();
+}
+
 static void help_line(const char *line, void *data) {
    GtkTextBuffer *buffer = data;
    char *markup = gtk_colorize_string(line);
@@ -60,6 +73,8 @@ void gtk_help_show(void) {
       }
       gtk_widget_set_size_request(rr_floating_panel_body(help_panel), 800, 500);
       rr_gtk_patchbay_help_css_install();
+      g_signal_connect_after(main_notebook,"switch-page",
+         G_CALLBACK(help_main_page_changed),NULL);
       help_stack=gtk_stack_new();
       gtk_stack_set_transition_type(GTK_STACK(help_stack),GTK_STACK_TRANSITION_TYPE_CROSSFADE);
       gtk_box_pack_start(GTK_BOX(rr_floating_panel_body(help_panel)),help_stack,TRUE,TRUE,0);
