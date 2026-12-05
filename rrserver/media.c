@@ -340,8 +340,9 @@ static bool shared_rx_collect(rr_server_rig_t *radio,void *userdata) {
    const unsigned rate=server_audio_rate(radio);
    const char *backend=rr_rig_config_get(alias,"audio.device-backend");
    if(!backend || !*backend) { backend=cfg_get("audio.device-backend"); }
-   const rr_pipeline_backend_t backend_type=backend &&
-      !g_ascii_strcasecmp(backend,"alsa")?
+   const rr_pipeline_backend_t backend_type=
+      g_str_has_prefix(device,"alsa:") ||
+      (backend && !g_ascii_strcasecmp(backend,"alsa"))?
       RR_PIPELINE_BACKEND_ALSA:RR_PIPELINE_BACKEND_PULSE;
    shared_rx_card_t *card=NULL;
    for(guint i=0;i<cards->len;i++) {
