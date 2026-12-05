@@ -177,8 +177,33 @@ static gboolean routing_logic_visible = TRUE;
 static const rr_gtk_graph_port_t routing_voltage_input_ports[] = {
    {"0-10 V",RR_GTK_GRAPH_SIGNAL_NUMBER,FALSE,0.,68.,FALSE}
 };
+/* PCM and device nodes share the logic graph's stable page IDs, but
+ * their placement is presentation metadata: moving a block never changes
+ * the running DSP pipeline. Older layouts default to Page 1. */
+static uint32_t routing_block_page(const char *id) {
+   if(!id || !*id)return 1;
+   if(rr_logic_find(id))return rr_logic_page_of(id);
+   char *hash=g_compute_checksum_for_string(G_CHECKSUM_SHA256,id,-1);
+   char *key=g_strdup_printf("audio.graph.node-page.%s",hash);
+   char *saved=rrclient_database_setting_get(key);
+   guint64 page=saved?g_ascii_strtoull(saved,NULL,10):1;
+   g_free(saved);g_free(key);g_free(hash);
+   return page>0 && page<=UINT32_MAX?(uint32_t)page:1;
+}
+static gboolean routing_block_on_page(const char *id) {
+   return routing_block_page(id)==rr_logic_canvas_get_page();
+}
+static void routing_block_assign_page(const char *id,uint32_t page) {
+   if(!id || !*id || !page)return;
+   char *hash=g_compute_checksum_for_string(G_CHECKSUM_SHA256,id,-1);
+   char *key=g_strdup_printf("audio.graph.node-page.%s",hash);
+   char value[24];g_snprintf(value,sizeof(value),"%u",page);
+   rrclient_database_setting_set(key,value);
+   g_free(key);g_free(hash);
+}
 static gboolean routing_pcm_node_visible(const rr_ag_view_node_t *node) {
    if(!node)return FALSE;
+   if(!routing_block_on_page(node->id))return FALSE;
    /* "None" is not an audio device. Keep disconnected but selected cards
     * visible; hide only the implicit legacy ports when their direction is
     * explicitly disabled. */
@@ -222,6 +247,8 @@ static double graph_scale = 1.0, graph_offset_x, graph_offset_y;
 static double graph_pan_x, graph_pan_y;
 
 static void graph_canvas_update_size(void);
+static void routing_marks_switch_page(uint32_t page);
+static void routing_graph_clear_selection(void);
 static GtkWidget *routing_logic_pages_combo;
 static gboolean routing_logic_pages_filling;
 static void routing_logic_page_fill(uint32_t select_id) {
@@ -250,7 +277,9 @@ static void routing_logic_page_changed(GtkComboBox *combo,gpointer unused) {
    gint selected=gtk_combo_box_get_active(combo);
    rr_page_info_t page;
    if(selected<0 || !rr_logic_page_at((size_t)selected,&page))return;
+   routing_marks_switch_page(page.id);
    rr_logic_canvas_set_page(page.id);
+   routing_graph_clear_selection();
    routing_compact_page_update();
    gtk_script_gui_patchbay_update();
    char number[24];g_snprintf(number,sizeof(number),"%u",page.id);
@@ -293,7 +322,9 @@ static void routing_logic_page_edit(GtkButton *button,gpointer user) {
             gtk_entry_get_text(GTK_ENTRY(description)));
       if(ok) {
          routing_logic_page_fill(id);
+         routing_marks_switch_page(id);
          rr_logic_canvas_set_page(id);
+         routing_graph_clear_selection();
          routing_compact_page_update();
          gtk_script_gui_patchbay_update();
          graph_canvas_update_size();
@@ -396,7 +427,10 @@ static void routing_marks_save(void) {
       return;
    }
    char *text = rr_marks_dump(routing_marks);
-   rrclient_database_setting_set("audio.graph.annotations", text);
+   char *key=g_strdup_printf("audio.graph.annotations.page.%u",
+      rr_logic_canvas_get_page());
+   rrclient_database_setting_set(key,text);
+   g_free(key);
    g_free(text);
 }
 
@@ -414,11 +448,28 @@ static void routing_marks_changed(gpointer unused) {
 static void routing_marks_ensure(void) {
    if(routing_marks)return;
    routing_marks=rr_marks_new(routing_marks_changed,NULL);
-   char *saved=rrclient_database_setting_get("audio.graph.annotations");
+   uint32_t page=rr_logic_canvas_get_page();
+   char *key=g_strdup_printf("audio.graph.annotations.page.%u",page);
+   char *saved=rrclient_database_setting_get(key);
+   /* One-time backward compatibility: legacy marks belong to Page 1. */
+   if(!saved && page==1)
+      saved=rrclient_database_setting_get("audio.graph.annotations");
    if(saved) {
       rr_marks_load(routing_marks,saved);
       g_free(saved);
    }
+   g_free(key);
+}
+static void routing_marks_switch_page(uint32_t page) {
+   (void)page;
+   /* The current page's marks have already been persisted by every edit.
+    * Reopen the corresponding page's own annotation layer. */
+   if(routing_marks) {
+      rr_marks_free(routing_marks);
+      routing_marks=NULL;
+   }
+   /* Called before rr_logic_canvas_set_page(), so defer loading until
+    * the new page is active (drawing/interaction invokes ensure). */
 }
 static RRMark *routing_annotation_find(const char *uuid) {
    if(!uuid || !*uuid)return NULL;
