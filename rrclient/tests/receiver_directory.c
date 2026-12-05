@@ -132,6 +132,29 @@ int main(int argc, char **argv) {
    sqlite3_close(legacy);
    assert(receiver_directory_import(path));
    assert(receiver_directory_count() == 6);
+   const receiver_directory_entry_t *web_only=
+      receiver_directory_find_url("http://web.invalid/");
+   assert(web_only && receiver_directory_entry_web_only(web_only));
+   assert(!receiver_directory_entry_listed_available(web_only));
+   assert(!receiver_directory_entry_can_retry(web_only));
+   assert(!receiver_directory_entry_accessible(web_only));
+   /* Even a favorited listing stays prohibited, and manual Add / imported
+    * manual metadata may not upgrade a published ext_api=0 to 1. */
+   assert(receiver_directory_set_favorite("http://web.invalid/",true));
+   assert(!receiver_directory_entry_listed_available(
+      receiver_directory_find_url("http://web.invalid/")));
+   rr_receiver_manual_add_t web_manual={0};
+   g_strlcpy(web_manual.url,"http://web.invalid/",sizeof(web_manual.url));
+   g_strlcpy(web_manual.driver,"kiwi",sizeof(web_manual.driver));
+   assert(!receiver_directory_add_manual(&web_manual));
+   dict *manual_override=dict_new();
+   dict_add(manual_override,"driver","kiwi");
+   dict_add(manual_override,"manual","1");
+   assert(!receiver_directory_learn("http://web.invalid/",manual_override));
+   dict_free(manual_override);
+   assert(receiver_directory_entry_web_only(
+      receiver_directory_find_url("http://web.invalid/")));
+   assert(receiver_directory_set_favorite("http://web.invalid/",false));
    assert(receiver_directory_find_url("http://allowed.invalid:8073")->favorite);
    assert(!strcmp(receiver_directory_find_url("http://allowed.invalid:8073")->local_state,"good"));
    /* Repeated identical server catalog snapshots must not move the daily mirror-check deadline and indefinitely preserve stale metadata. */
