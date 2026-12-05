@@ -1018,8 +1018,11 @@ static gboolean frontend_gtk_deliver_event(gpointer opaque) {
    rr_gtk_profile_event_end();
    gint64 elapsed=g_get_monotonic_time()-started;
    gint pending=g_atomic_int_add(&gtk_event_pending,-1)-1;
+   /* Severe stalls must never be suppressed by a preceding minor warning
+    * inside the 1-second log rate limit. */
    if((waited>100000 || elapsed>20000) &&
-      started-gtk_event_last_warn>1000000) {
+      (elapsed>=250000 || waited>=1000000 ||
+       started-gtk_event_last_warn>1000000)) {
       gtk_event_last_warn=started;
       Log(LOG_WARN,"gtk.event.timing",
          "GTK event callback_id=%08x queue_wait_us=%" G_GINT64_FORMAT
