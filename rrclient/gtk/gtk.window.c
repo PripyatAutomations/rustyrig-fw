@@ -709,6 +709,10 @@ static void local_sdr_dialog(void) {
       }
    }
    gtk_widget_destroy(dialog);
+   /* The SDR Directory is a projection of current local state. Refresh it
+    * after an explicitly requested connect/disconnect, never by scanning
+    * USB periodically or on normal Directory startup. */
+   event_emit("client.resources.inventory-updated",NULL,NULL);
    g_free(stdout_text);
    g_free(stderr_text);
    g_clear_error(&error);
