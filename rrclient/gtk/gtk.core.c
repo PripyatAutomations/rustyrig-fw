@@ -2037,6 +2037,9 @@ static bool gtk_script_annotation_move(const char *uuid,double x,double y) {
 static bool gtk_script_annotation_remove(const char *uuid) {
    return gtk_audio_routing_annotation_remove(uuid)!=FALSE;
 }
+static bool gtk_script_annotation_editor_active(bool active) {
+   return gtk_audio_routing_annotation_editor_active(active)!=FALSE;
+}
 static bool gtk_script_gui_available(void) { return TRUE; }
 
 const rr_frontend_ops_t gtk_frontend_ops = {
@@ -2051,6 +2054,7 @@ const rr_frontend_ops_t gtk_frontend_ops = {
    .annotation_update = gtk_script_annotation_update,
    .annotation_move = gtk_script_annotation_move,
    .annotation_remove = gtk_script_annotation_remove,
+   .annotation_editor_active = gtk_script_annotation_editor_active,
    .show_decoders = gtk_decoders_show,
    .supervision_result = frontend_gtk_supervision_result,
    .admin_result = frontend_gtk_admin_result,
