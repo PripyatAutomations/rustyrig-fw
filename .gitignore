@@ -139,8 +139,9 @@ modems/*/rrmodem-*
 
 # Generated Debian package staging trees; keep debian/control, *.install,
 # maintainer scripts, and other top-level source packaging metadata tracked.
-/debian/rustyrig-dev/
-/debian/rustyrig-testdata/
+/debian/rustyrig-*/
+# The trailing slash matters: package metadata such as
+# debian/rustyrig-client.postinst and *.install remains trackable.
 
 # Python integration-test bytecode
 __pycache__/
