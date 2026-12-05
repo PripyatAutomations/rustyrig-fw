@@ -1657,6 +1657,7 @@ static void gtk_profile_toggle(GtkToggleButton *toggle,gpointer unused) {
    (void)unused;
    gboolean on=gtk_toggle_button_get_active(toggle);
    cfg_set_value("profiling.gtk.detailed",on?"true":"false");
+   rrclient_config_mark_dirty();
    /* Re-read all profiler switches on the GTK owner thread. */
    rr_gtk_profile_stop();
    rr_gtk_profile_start();
