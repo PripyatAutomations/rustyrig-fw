@@ -204,6 +204,10 @@ static gboolean widget_key_event(GtkWidget *w,GdkEventKey *ev,gpointer user) {
    if(ev->state&(GDK_CONTROL_MASK|GDK_MOD1_MASK|GDK_SUPER_MASK))
       return FALSE; /* Never steal application shortcuts or PTT bindings. */
    guint value=gdk_keyval_to_lower(ev->keyval);
+   /* Only printable note/control keys belong to this surface. GTK keeps
+    * Escape, Tab, arrows and regular focus navigation. */
+   if(!((value>=GDK_KEY_a && value<=GDK_KEY_z) ||
+        (value>=GDK_KEY_0 && value<=GDK_KEY_9)))return FALSE;
    const char *key=gdk_keyval_name(value);
    if(!key||strlen(key)>32)return FALSE;
    script_widget_t *entry=user;
