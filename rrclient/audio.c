@@ -1475,6 +1475,24 @@ static gboolean rx_engine_maintenance(gpointer unused) {
    phase_started=g_get_monotonic_time();
    audio_extra_maintenance();
    gint64 extra_us=g_get_monotonic_time()-phase_started;
+   /* Endpoint creation is asynchronous; do not call a physical mic
+    * "available" just because the worker thread was allocated. */
+   if(primary_native_capture &&
+      !rr_audio_host_endpoint_ready(primary_native_capture))
+      Log(LOG_WARN,"audio.capture",
+         "Selected microphone %s is not open; RustyAxe will retry without changing TX/PTT",
+         cfg_get("audio.capture-device")?cfg_get("audio.capture-device"):"(unset)");
+   if(primary_native_playback &&
+      !rr_audio_host_endpoint_ready(primary_native_playback))
+      Log(LOG_WARN,"audio.playback",
+         "Selected speaker %s is not open; RustyAxe retrying independently of RX mixer",
+         cfg_get("audio.playback-device")?cfg_get("audio.playback-device"):"(unset)");
+   for(unsigned i=0;i<extra_audio_count;i++) {
+      rr_client_extra_audio_t *ep=&extra_audio[i];
+      if(ep->native_endpoint && !rr_audio_host_endpoint_ready(ep->native_endpoint))
+         Log(LOG_WARN,"audio.device","%s %s not open; retrying",
+            ep->capture?"Microphone":"Speaker",ep->device);
+   }
 
    if (failed && g_strcmp0(cfg_get("audio.playback-device"),"none")) {
       fwdsp_processor_stop("sink.client.dsp0");
