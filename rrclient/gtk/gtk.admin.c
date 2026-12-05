@@ -409,6 +409,29 @@ static void admin_copy_audio_device(GtkButton *button,gpointer userdata) {
    g_free(name);
    g_free(direction);
 }
+/* Purge is deliberately separate from per-room Remove/Restore and operates
+ * against the selected server, including deleted rows outside pagination. */
+static void admin_purge_deleted_rooms(GtkButton *button,gpointer data) {
+   (void)button;
+   admin_table_t *table=data;
+   if(!table || !*table->profile) {
+      if(table)gtk_label_set_text(GTK_LABEL(table->status),"Select a server first");
+      return;
+   }
+   GtkWidget *dialog=gtk_message_dialog_new(
+      GTK_WINDOW(main_window),GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      GTK_MESSAGE_WARNING,GTK_BUTTONS_OK_CANCEL,
+      "Permanently purge all deleted rooms on %s?",table->profile);
+   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
+      "This deletes every soft-deleted room, its VFO bindings and chat history, "
+      "including deleted rooms not currently loaded in this list. "
+      "Active rooms are unaffected. This cannot be undone.");
+   gboolean yes=gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_OK;
+   gtk_widget_destroy(dialog);
+   if(yes && admin_command(table,"room-purge-deleted","",NULL))
+      gtk_label_set_text(GTK_LABEL(table->status),"Purging deleted rooms…");
+}
+
 static void admin_refresh(GtkButton *button, gpointer data) {
    (void)button;
    admin_refresh_profile(data, admin_selected_profile);
@@ -1580,6 +1603,13 @@ void gtk_admin_result_profile(const char *data, const char *profile) {
       } else if (!strcmp(action, "updated") && !strcmp(table->name, "privsets")) {
          /* A set-entry mutation changes this group's displayed privilege list. */
          admin_command(table, "admin", "privsets", NULL);
+      } else if (!strcmp(action,"purged") && !strcmp(table->name,"rooms")) {
+         guint count=dict_get_uint(row,"count",0);
+         char note[100];
+         g_snprintf(note,sizeof(note),"Permanently purged %u deleted room%s",
+            count,count==1?"":"s");
+         gtk_label_set_text(GTK_LABEL(table->status),note);
+         admin_command(table,"admin","rooms",NULL);
       } else if (!strcmp(action, "changed")) {
          gtk_label_set_text(GTK_LABEL(table->status), !strcmp(table->name, "rooms") ? "Room updated" : "Account saved");
          admin_command(table, "admin", table->name, NULL);
@@ -1921,6 +1951,11 @@ GtkWidget *init_admin_tab(void) {
          admin_toolbar_viewport(buttons),FALSE,FALSE,0);
 
       if (room_actions) {
+         GtkWidget *purge=gtk_button_new_with_label("Purge Deleted…");
+         gtk_widget_set_tooltip_text(purge,
+            "Permanently erase all deleted rooms and their chat history on the selected server");
+         g_signal_connect(purge,"clicked",G_CALLBACK(admin_purge_deleted_rooms),table);
+         gtk_box_pack_start(GTK_BOX(room_actions),purge,FALSE,FALSE,0);
          gtk_box_pack_start(GTK_BOX(box),
             admin_toolbar_viewport(room_actions),FALSE,FALSE,0);
       }
@@ -2050,8 +2085,14 @@ GtkWidget *init_admin_tab(void) {
          }
          gtk_tree_view_column_set_cell_data_func(column, renderer, admin_log_stripe_cell, GINT_TO_POINTER(field), NULL);
 
+         /* Keep room inventory rows compact; long topics are available
+          * through the edit dialog and do not determine row height. */
+         if(rooms && GTK_IS_CELL_RENDERER_TEXT(renderer))
+            g_object_set(renderer,"wrap-mode",PANGO_WRAP_NONE,
+               "wrap-width",-1,"ellipsize",PANGO_ELLIPSIZE_END,
+               "single-paragraph-mode",TRUE,NULL);
          /* Fixed column requisitions prevent long database values from widening the notebook. Text wraps and GTK sizes rows naturally. */
-         if (GTK_IS_CELL_RENDERER_TEXT(renderer)) {
+         if (GTK_IS_CELL_RENDERER_TEXT(renderer) && !rooms) {
             g_object_set(renderer, "wrap-mode", PANGO_WRAP_WORD_CHAR, "wrap-width", 112, "ellipsize", PANGO_ELLIPSIZE_NONE, "single-paragraph-mode", FALSE, NULL
                );
          }
@@ -2067,8 +2108,8 @@ GtkWidget *init_admin_tab(void) {
             (users && field == 9) ? 112 :
             (users && field == 0) ? 165 :
             (users && field == 3) ? 180 : quotas ? 110 :
-            rooms ? (field == 0 ? 205 : field == 3 ? 290 : field == 1 ? 108 :
-               field == 2 ? 82 : field == 4 ? 85 : 78) :
+            rooms ? (field == 0 ? 180 : field == 3 ? 220 : field == 1 ? 96 :
+               field == 2 ? 75 : field == 4 ? 70 : 68) :
             privilege_remote ? 68 :
             ((!strcmp(table->name, "assignments") && field == 5) || (!strcmp(table->name, "grants") && field == 6)) ? 176 :
             (!strcmp(table->name, "ptt") && field == 0) ? 72 :
@@ -2085,7 +2126,7 @@ GtkWidget *init_admin_tab(void) {
             (!strcmp(table->name, "audit") && field == 4) || (!strcmp(table->name, "privsets") && field == 1) ||
             (!strcmp(table->name, "assignments") && field != 6 && field != 5) || (!strcmp(table->name, "grants") && field != 7 && field != 6));
 
-         if (GTK_IS_CELL_RENDERER_TEXT(renderer)) {
+         if (GTK_IS_CELL_RENDERER_TEXT(renderer) && !rooms) {
             g_signal_connect(column, "notify::width", G_CALLBACK(admin_column_wrap_width), renderer);
             admin_column_wrap_width(G_OBJECT(column), NULL, renderer);
          }
