@@ -1025,8 +1025,8 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
          cairo_fill(cr);
          cairo_restore(cr);
          cairo_save(cr);
-         cairo_set_source_rgba(cr,.30,.83,1.,n->selected?.19:.07);
-         cairo_set_line_width(cr,n->selected?8.:5.);
+         cairo_set_source_rgba(cr,.30,.83,1.,n->selected?.31:.15);
+         cairo_set_line_width(cr,n->selected?10.:6.);
          graph_node_body_path(cr,n);
          cairo_stroke(cr);
          cairo_restore(cr);
