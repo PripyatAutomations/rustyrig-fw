@@ -885,9 +885,18 @@ void gui_file_editor_open(const char *filepath) {
    /* Size only on first use: saved geometry takes precedence. */
    gint view_w = gtk_widget_get_allocated_width(root);
    gint view_h = gtk_widget_get_allocated_height(root);
-   GdkScreen *screen = gtk_widget_get_screen(root);
-   if (view_w < 200) view_w = gdk_screen_get_width(screen);
-   if (view_h < 200) view_h = gdk_screen_get_height(screen);
+   GdkDisplay *display=gtk_widget_get_display(root);
+   GdkMonitor *monitor=display?gdk_display_get_primary_monitor(display):NULL;
+   if(!monitor && display && gdk_display_get_n_monitors(display)>0)
+      monitor=gdk_display_get_monitor(display,0);
+   if(monitor && (view_w<200 || view_h<200)) {
+      GdkRectangle workarea={0};
+      gdk_monitor_get_workarea(monitor,&workarea);
+      if(view_w<200)view_w=workarea.width;
+      if(view_h<200)view_h=workarea.height;
+   }
+   if(view_w<200)view_w=1024;
+   if(view_h<200)view_h=768;
    rr_floating_panel_set_default_dimensions(ctx->panel,
       MAX(320, (view_w * 80) / 100), MAX(240, (view_h * 80) / 100));
    GtkWidget *window = rr_floating_panel_widget(ctx->panel);
