@@ -653,42 +653,37 @@ gboolean rr_gtk_graph_hit(const rr_gtk_graph_node_t *nodes,guint count,
  * Full metadata remains accessible to the caller for tooltips/details. */
 static void graph_node_caption(cairo_t *cr,const char *text,
                                double text_x,double baseline,double node_x) {
+   const char *value=text?text:"";
+   const double left=MAX(text_x,node_x+5.);
+   const double right=node_x+RR_GTK_GRAPH_NODE_W-6.;
+   if(right<=left || !*value)return;
    cairo_save(cr);
    cairo_rectangle(cr,node_x+5.,baseline-15.,RR_GTK_GRAPH_NODE_W-10.,19.);
    cairo_clip(cr);
-   const char *value=text?text:"";
-   const double available=node_x+RR_GTK_GRAPH_NODE_W-6.-text_x;
-   if(available>1.) {
-      cairo_text_extents_t ext;
-      cairo_text_extents(cr,value,&ext);
-      if(ext.x_advance<=available) {
-         cairo_move_to(cr,text_x,baseline);
-         cairo_show_text(cr,value);
-      } else {
-         /* Cairo clips abruptly at the block edge. Fit UTF-8 safely and
-          * indicate that the title/subtitle continues in its tooltip. */
-         const glong count=g_utf8_strlen(value,-1);
-         glong low=0,high=count;
-         char *best=NULL;
-         while(low<=high) {
-            glong mid=low+(high-low)/2;
-            char *part=g_utf8_substring(value,0,mid);
-            char *candidate=g_strconcat(part,"…",NULL);
-            g_free(part);
-            cairo_text_extents(cr,candidate,&ext);
-            if(ext.x_advance<=available) {
-               g_free(best);best=candidate;low=mid+1;
-            } else {
-               g_free(candidate);high=mid-1;
-            }
-         }
-         if(best) {
-            cairo_move_to(cr,text_x,baseline);
-            cairo_show_text(cr,best);
-            g_free(best);
-         }
-      }
-   }
+   cairo_matrix_t matrix;
+   cairo_get_font_matrix(cr,&matrix);
+   double size=hypot(matrix.xx,matrix.yx);
+   if(!isfinite(size) || size<5. || size>40.)size=10.;
+   /* Pango supplies proper UTF-8 shaping, font fallback and readable
+    * ellipses; Cairo's toy text API clipped glyphs at random positions. */
+   PangoLayout *layout=pango_cairo_create_layout(cr);
+   PangoFontDescription *font=pango_font_description_new();
+   pango_font_description_set_family(font,"Sans");
+   pango_font_description_set_weight(font,
+      size>=11.?PANGO_WEIGHT_BOLD:PANGO_WEIGHT_NORMAL);
+   pango_font_description_set_absolute_size(font,size*PANGO_SCALE);
+   pango_layout_set_font_description(layout,font);
+   pango_layout_set_width(layout,(int)((right-left)*PANGO_SCALE));
+   pango_layout_set_height(layout,-1);
+   pango_layout_set_single_paragraph_mode(layout,TRUE);
+   pango_layout_set_ellipsize(layout,PANGO_ELLIPSIZE_END);
+   pango_layout_set_text(layout,value,-1);
+   int lw=0,lh=0;
+   pango_layout_get_pixel_size(layout,&lw,&lh);
+   cairo_move_to(cr,left,baseline-MIN((double)lh,17.)+2.);
+   pango_cairo_show_layout(cr,layout);
+   pango_font_description_free(font);
+   g_object_unref(layout);
    cairo_restore(cr);
 }
 static gboolean graph_highlight_paint;
