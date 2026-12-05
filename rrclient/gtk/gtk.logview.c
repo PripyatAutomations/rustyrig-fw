@@ -493,9 +493,130 @@ static gboolean context(GtkWidget *widget, GdkEventButton *event, gpointer data)
 /* The server side is a template only. Never send a log.level command. */
 typedef struct {
    GtkWidget *dialog, *target, *spec, *subsys, *level, *apply;
+   GtkWidget *profile, *session_file;
+   GtkLogView *view;
    gchar *client_draft, *server_draft;
    int current_target;
 } LogComposer;
+/* Debugging recipes are intentionally narrow: keep the default noise low
+ * and opt into the subsystem implicated by a user's bug report. */
+typedef struct {const char *name,*rules;} LogPreset;
+static const LogPreset log_presets[]={
+   {"Normal","*:info"},
+   {"Core stalls / freezes","*:warn,core.scheduler:debug,core.thread:debug,core.event:debug,gtk.profile:debug"},
+   {"SDR connection / directory","*:warn,receiver.*:debug,sdr.*:debug,local.bridge.*:debug,bridge:debug"},
+   {"Audio / underruns","*:warn,audio.*:debug,core.scheduler:debug,fwdsp.*:debug,media.rtp.timing:debug"},
+   {"Patchbay / DSP","*:warn,audio.*:debug,routing.*:debug,gtk.routing:debug,core.scheduler:debug"},
+   {"Modems / decoders","*:warn,modem.*:debug,decoder.*:debug,audio.*:info"},
+   {"Network / cluster","*:warn,connman.*:debug,media.*:debug,mesh.*:debug,ws.*:debug"},
+   {"GTK UI / windows","*:warn,gtk.*:debug,core.scheduler:debug"},
+   {"Everything (very verbose)","*:debug"}
+};
+static gchar *composer_profile_key(const char *name) {
+   gchar *encoded=g_uri_escape_string(name,NULL,TRUE);
+   gchar *key=g_strconcat("ui.gtk.log.profile.",encoded,NULL);
+   g_free(encoded);
+   return key;
+}
+static void composer_profiles_refresh(LogComposer *c,const char *selected) {
+   gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(c->profile));
+   for(unsigned i=0;i<G_N_ELEMENTS(log_presets);i++)
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(c->profile),
+         log_presets[i].name,log_presets[i].name);
+   char *list=rrclient_database_setting_get("ui.gtk.log.profile.names");
+   if(list && *list) {
+      gchar **names=g_strsplit(list,"\n",-1);
+      for(unsigned i=0;names[i];i++)if(*names[i])
+         gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(c->profile),
+            names[i],names[i]);
+      g_strfreev(names);
+   }
+   g_free(list);
+   if(!selected ||
+      !gtk_combo_box_set_active_id(GTK_COMBO_BOX(c->profile),selected))
+      gtk_combo_box_set_active(GTK_COMBO_BOX(c->profile),0);
+}
+static void composer_profile_load(GtkButton *button,gpointer data) {
+   (void)button;
+   LogComposer *c=data;
+   const char *name=gtk_combo_box_get_active_id(GTK_COMBO_BOX(c->profile));
+   if(!name)return;
+   const char *spec=NULL;
+   for(unsigned i=0;i<G_N_ELEMENTS(log_presets);i++)
+      if(!strcmp(name,log_presets[i].name)) {
+         spec=log_presets[i].rules;break;
+      }
+   gchar *saved=NULL;
+   if(!spec) {
+      gchar *key=composer_profile_key(name);
+      saved=rrclient_database_setting_get(key);
+      g_free(key);
+      spec=saved;
+   }
+   if(spec)gtk_entry_set_text(GTK_ENTRY(c->spec),spec);
+   g_free(saved);
+}
+static void composer_profile_save(GtkButton *button,gpointer data) {
+   (void)button;
+   LogComposer *c=data;
+   GtkWidget *d=gtk_dialog_new_with_buttons("Save log-level profile",
+      GTK_WINDOW(c->dialog),GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Cancel",GTK_RESPONSE_CANCEL,"_Save",GTK_RESPONSE_ACCEPT,NULL);
+   GtkWidget *entry=gtk_entry_new();
+   gtk_entry_set_placeholder_text(GTK_ENTRY(entry),"Profile name");
+   gtk_container_set_border_width(GTK_CONTAINER(gtk_dialog_get_content_area(GTK_DIALOG(d))),12);
+   gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(d))),
+      entry,FALSE,FALSE,0);
+   gtk_widget_show_all(d);
+   if(gtk_dialog_run(GTK_DIALOG(d))==GTK_RESPONSE_ACCEPT) {
+      const char *input=gtk_entry_get_text(GTK_ENTRY(entry));
+      gchar *name=g_strdup(input);
+      g_strstrip(name);
+      gboolean valid=*name && strlen(name)<=80 &&
+         !strchr(name,'\n') && !strchr(name,'\r');
+      for(unsigned i=0;i<G_N_ELEMENTS(log_presets);i++)
+         if(!strcmp(name,log_presets[i].name))valid=FALSE;
+      if(valid) {
+         gchar *key=composer_profile_key(name);
+         if(rrclient_database_setting_set(key,
+            gtk_entry_get_text(GTK_ENTRY(c->spec)))) {
+            gchar *old=rrclient_database_setting_get(
+               "ui.gtk.log.profile.names");
+            gchar **names=g_strsplit(old?old:"","\n",-1);
+            gboolean found=FALSE;
+            for(unsigned i=0;names[i];i++)
+               if(!strcmp(names[i],name))found=TRUE;
+            if(!found) {
+               gchar *list=g_strdup_printf("%s%s%s",old?old:"",
+                  old&&*old?"\n":"",name);
+               rrclient_database_setting_set("ui.gtk.log.profile.names",list);
+               g_free(list);
+            }
+            g_strfreev(names);g_free(old);
+            composer_profiles_refresh(c,name);
+         }
+         g_free(key);
+      } else logview_io_error(c->view,"Invalid profile name",
+         "Choose a unique name (up to 80 characters) other than a built-in preset.");
+      g_free(name);
+   }
+   gtk_widget_destroy(d);
+}
+static void composer_session_browse(GtkButton *button,gpointer data) {
+   (void)button;
+   LogComposer *c=data;
+   gchar *path=logview_choose_csv(c->view,"Capture Session Log (CSV)",
+      "rustyrig-session-log.csv");
+   if(path)gtk_entry_set_text(GTK_ENTRY(c->session_file),path);
+   g_free(path);
+}
+static void composer_session_start(GtkButton *button,gpointer data) {
+   (void)button;
+   LogComposer *c=data;
+   const char *path=gtk_entry_get_text(GTK_ENTRY(c->session_file));
+   logview_start_session_file(c->view,path);
+}
+
 /* Filter the subsystem dropdown against text typed directly into its entry. Keep the entry editable so manually specified subsystem globs still work. */
 static gboolean composer_subsys_visible(GtkTreeModel *model, GtkTreeIter *iter, gpointer data) {
    GtkEntry *entry = GTK_ENTRY(data);
