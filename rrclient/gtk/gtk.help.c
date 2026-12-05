@@ -6,11 +6,14 @@
 #include <rrclient/gtk/gtk.help.h>
 #include <rrclient/gtk/gtk.core.h>
 #include "gtk.floating-panel.h"
+#include "gtk.patchbay-help.h"
+#include "gtk.audio-routing.h"
 
 extern GtkWidget *main_window;
 extern GtkWidget *main_notebook;
 static RRFloatPanel *help_panel;
 static GtkTextBuffer *help_buffer;
+static GtkWidget *help_stack;
 
 static void help_line(const char *line, void *data) {
    GtkTextBuffer *buffer = data;
@@ -56,6 +59,11 @@ void gtk_help_show(void) {
          return;
       }
       gtk_widget_set_size_request(rr_floating_panel_body(help_panel), 800, 500);
+      rr_gtk_patchbay_help_css_install();
+      help_stack=gtk_stack_new();
+      gtk_stack_set_transition_type(GTK_STACK(help_stack),GTK_STACK_TRANSITION_TYPE_CROSSFADE);
+      gtk_box_pack_start(GTK_BOX(rr_floating_panel_body(help_panel)),help_stack,TRUE,TRUE,0);
+      gtk_stack_add_named(GTK_STACK(help_stack),rr_gtk_patchbay_help_build(),"patchbay");
       GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
       gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
       GtkWidget *view = gtk_text_view_new();
@@ -68,8 +76,11 @@ void gtk_help_show(void) {
       help_buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(view));
       gtk_text_buffer_create_tag(help_buffer, "help-font", "family", "Monospace", NULL);
       gtk_container_add(GTK_CONTAINER(scroll), view);
-      gtk_box_pack_start(GTK_BOX(rr_floating_panel_body(help_panel)), scroll, TRUE, TRUE, 0);
+      gtk_stack_add_named(GTK_STACK(help_stack),scroll,"general");
    }
+   /* Choose help for the current UI context, without a second help window. */
+   if(help_stack)gtk_stack_set_visible_child_name(GTK_STACK(help_stack),
+      gtk_audio_graph_patchbay_active()?"patchbay":"general");
    /* Refresh content/privileges on every open, without writing help into chat. */
    gtk_text_buffer_set_text(help_buffer, "", 0);
    rrclient_help_render(help_line, help_buffer);
@@ -86,4 +97,5 @@ void gtk_help_shutdown(void) {
       help_panel = NULL;
    }
    help_buffer = NULL;
+   help_stack = NULL;
 }
