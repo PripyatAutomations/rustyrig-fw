@@ -6847,6 +6847,33 @@ static void routing_send_to_page(GtkMenuItem *item,gpointer unused) {
       uint32_t right=move_dst?destination:routing_block_page(dst);
       if(left!=right) {problem=src;break;}
    }
+   /* Page moves must also preserve serial/CAT/GPS connections. They are
+    * not PCM snapshot links, so validate their actual binding table too. */
+   for(guint v=0;v<routing_serial_count && !problem;v++) {
+      const routing_serial_node_t *src=&routing_serial_nodes[v];
+      if(!src->virtual)continue;
+      for(guint d=0;d<routing_serial_count && !problem;d++) {
+         const routing_serial_node_t *dst=&routing_serial_nodes[d];
+         if(dst->virtual)continue;
+         gboolean connected=FALSE;
+         for(guint k=0;k<4;k++) {
+            if(!routing_serial_pin_valid(dst,k))continue;
+            if(k>=2) {
+               if(dst->modem && src->modem_wire[k-2]==dst->modem)
+                  connected=TRUE;
+            } else if(src->pin_profile[k][0] && src->pin_rig[k][0] &&
+                      !strcmp(src->pin_profile[k],dst->profile) &&
+                      !strcmp(src->pin_rig[k],dst->rig))connected=TRUE;
+         }
+         if(!connected)continue;
+         gboolean a=g_hash_table_contains(moving,src->id);
+         gboolean b=g_hash_table_contains(moving,dst->id);
+         if(!a && !b)continue;
+         uint32_t page_a=a?destination:routing_block_page(src->id);
+         uint32_t page_b=b?destination:routing_block_page(dst->id);
+         if(page_a!=page_b)problem=src->id;
+      }
+   }
    if(problem) {
       GtkWidget *top=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
       GtkWidget *dialog=gtk_message_dialog_new(
