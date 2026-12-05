@@ -292,6 +292,8 @@ static bool patch_pin_valid(const rr_ag_view_node_t *n,int pin){
       return false;
    }
    gate_view_t *gate=rr_logic_find(n->id);
+   if(g_str_has_prefix(n->id,"meter.voltage."))
+      return pin==PIN_THRESHOLD;
    if (!strcmp(n->id,RRCLIENT_ROUTING_PTT_LOCAL)) { return pin==PIN_PTT_OUT; }
    if (gate && gate->note) { return false; }
    if (gate && gate->sign) { return pin==PIN_PTT_IN; }
@@ -784,9 +786,12 @@ static void patch_draw(tui_window_t *w,int rows,int cols,void *unused){
             unsigned target_slot=patch_slot(route_snapshot.nodes[l->dst].id,
                                               "proc.utility.%u%n",RR_AUDIO_UTILITY_MAX);
             rr_audio_utility_info_t target_info;
-            if(l->control_pin==0 && target_slot &&
+            if((l->control_pin==0 && target_slot &&
                rr_audio_utility_get(target_slot,&target_info) &&
-               target_info.kind=='V') { dp=PIN_THRESHOLD; }
+               target_info.kind=='V') ||
+               g_str_has_prefix(route_snapshot.nodes[l->dst].id,"meter.voltage.")) {
+               dp=PIN_THRESHOLD;
+            }
          } else if (l->kind==RR_AG_CONTROL) {
             sp=PIN_PTT_OUT; dp=PIN_PTT_IN;
          }
@@ -901,6 +906,22 @@ static void patch_draw(tui_window_t *w,int rows,int cols,void *unused){
          rrui_canvas_text(c,x+1,y+2,PATCH_W-2,p->id,color);
          rrui_canvas_text(c,x+1,y+3,PATCH_W-2,"                 PTT",0xf06060);
          rrui_canvas_text(c,x+1,y+4,PATCH_W-2,"SER RX        SER TX",0xc0c0c0);
+      } else if(g_str_has_prefix(p->id,"meter.voltage.")) {
+         unsigned slot=0;
+         sscanf(p->id,"meter.voltage.%u",&slot);
+         char source[64]={0};
+         bool connected=false,valid=false;
+         double volts=0.;
+         char display[80];
+         if(!audio_voltage_meter_info(slot,source,&connected,&valid,&volts) ||
+            !connected || !valid)
+            g_snprintf(display,sizeof(display),"-- V");
+         else if(volts<0. || volts>10.)
+            g_snprintf(display,sizeof(display),"OUT OF RANGE %.2f V",volts);
+         else g_snprintf(display,sizeof(display),"%.2f V",volts);
+         rrui_canvas_text(c,x+1,y+2,PATCH_W-2,display,
+            valid && volts>=0. && volts<=10.?0x55cc66:0xffff70);
+         rrui_canvas_text(c,x+1,y+3,PATCH_W-2,"VOLT IN (0-10 V)",0x55cc66);
       } else if (patch_serial_slot(p->id,true)>=0) {
          rrui_canvas_text(c,x+1,y+1,PATCH_W-2,"PCM RX",0x53cbd5);
          rrui_canvas_text(c,x+1,y+2,PATCH_W-2,"PCM TX",0x53cbd5);
@@ -964,8 +985,10 @@ static void patch_draw(tui_window_t *w,int rows,int cols,void *unused){
          patch_ports[patch_pin].type==PATCH_NUMBER?"numeric":
          patch_ports[patch_pin].type==PATCH_BOOLEAN?"boolean":"serial";
       const char *direction=patch_output(patch_pin)?"OUT":"IN";
-      g_snprintf(pin_details,sizeof(pin_details),"%s %s (%s)",
-         patch_ports[patch_pin].id,direction,type);
+      g_snprintf(pin_details,sizeof(pin_details),"%s %s (%s)", 
+         g_str_has_prefix(patch_selected,"meter.voltage.") &&
+         patch_pin==PIN_THRESHOLD?"voltage [0..10 V]":patch_ports[patch_pin].id,
+         direction,type);
       unsigned slot=patch_slot(patch_selected,"proc.utility.%u%n",
                                RR_AUDIO_UTILITY_MAX);
       rr_audio_utility_info_t utility;
@@ -1100,6 +1123,14 @@ static bool patch_connect(const char *source,const char *target,int out,int in){
    if (patch_serial_slot(source,false)>0) { g_snprintf(src_backend,sizeof(src_backend),"%s.tx",source);source=src_backend; }
    if (patch_serial_slot(target,false)>0) { g_snprintf(dst_backend,sizeof(dst_backend),"%s.rx",target);target=dst_backend; }
    if (patch_ports[out].type==PATCH_NUMBER) {
+      unsigned meter=patch_slot(target,"meter.voltage.%u%n",RR_AUDIO_VOLT_METER_MAX);
+      if(meter && in==PIN_THRESHOLD && out==PIN_VALUE &&
+         (g_str_has_prefix(source,"control.") ||
+          g_str_has_prefix(source,"proc.utility."))) {
+         if(!audio_voltage_meter_bind(meter,source))return false;
+         routing_request();
+         return true;
+      }
       unsigned utility=patch_slot(target,"proc.utility.%u%n",RR_AUDIO_UTILITY_MAX);
       if(utility && (in==PIN_FREQ || in==PIN_THRESHOLD) &&
          (g_str_has_prefix(source,"control.") ||
@@ -1254,6 +1285,9 @@ static bool patch_connect(const char *source,const char *target,int out,int in){
 /* Disconnect exactly the chosen graph edge, never an entire mixer by
  * accident. The immutable snapshot is revalidated against stable IDs. */
 static bool patch_disconnect(const char *source,const char *target,unsigned out,unsigned in,rr_ag_link_type_t kind,unsigned property){
+   unsigned meter=patch_slot(target,"meter.voltage.%u%n",RR_AUDIO_VOLT_METER_MAX);
+   if(meter && kind==RR_AG_NUMBER && property==0 && 
+      audio_voltage_meter_bind(meter,""))return true;
    if(kind==RR_AG_NORMAL && g_str_has_prefix(target,"mix.sink.client.")) {
       return patch_device_wire(patch_node(source),target,out,in,false);
    }
@@ -1477,6 +1511,8 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
       patch_pending_delete[0]=0;
       if (patch_serial_slot(n,true)>=0) {
          rr_vrig_block_request(&(rr_vrig_block_request_t){.slot=(unsigned)patch_serial_slot(n,true),.create=false});
+      } else if((slot=patch_slot(n,"meter.voltage.%u%n",RR_AUDIO_VOLT_METER_MAX))) {
+         if(!audio_voltage_meter_remove(slot)) { view_notice(f,"Meter removal failed.");return; }
       } else if (g_str_has_prefix(n,"mix.sink.client.")) {
          audio_request_device_mixer(n,NULL,'D');
       } else if (rr_logic_find(n)) {
@@ -1667,6 +1703,18 @@ static void patch_editor_action(rrui_form_t *f,const char *id,const char *action
             if (constant || !rr_logic_configure(existing->id,type,(unsigned)value)) { view_notice(f,"Cannot change this gate or remove wired inputs.");return; }
          } else if (!rr_logic_add(type,(unsigned)value,constant,value!=0)) { view_notice(f,"Cannot add gate.");return; }
          patch_layout(false);
+      } else if(!strcmp(kind,"voltmeter")) {
+         slot=patch_slot(patch_edit_id,"meter.voltage.%u%n",RR_AUDIO_VOLT_METER_MAX);
+         if(!slot)for(unsigned j=1;j<=RR_AUDIO_VOLT_METER_MAX;j++) {
+            if(!audio_voltage_meter_info(j,NULL,NULL,NULL,NULL)){slot=j;break;}
+         }
+         if(!slot || (!audio_voltage_meter_info(slot,NULL,NULL,NULL,NULL) &&
+                       !audio_voltage_meter_create(slot))) {
+            view_notice(f,"No free voltmeter probe slots.");return;
+         }
+         if(source && *source && !audio_voltage_meter_bind(slot,source)) {
+            view_notice(f,"Use a numeric control.* or proc.utility.N output.");return;
+         }
       } else if(!strcmp(kind,"oscillator")){
          if(!patch_number(f,"value",0,21000,&value)||!patch_number(f,"level",-90,0,&level)||
             !patch_number(f,"wave",0,3,&wave)||wave!=(unsigned)wave){
@@ -2033,6 +2081,7 @@ static void patch_editor_open(bool add){
       {"modem","Digital / Modem"},
       {"speech-select","Control / Speech Threshold Dropdown"},
       {"control","Control / Numeric Source"},
+      {"voltmeter","Control / Voltmeter (0-10 V)"},
       {"gate","Logic / Gate"},
       {"constant","Logic / Constant"},
       {"sign","Control / ON AIR Sign"},
@@ -2111,6 +2160,11 @@ static void patch_editor_open(bool add){
          g_snprintf(size,sizeof(size),"%.0f",gate->height);
          rrui_form_set_value(patch_editor,"wave",size);
       }
+   }else if((slot=patch_slot(patch_edit_id,"meter.voltage.%u%n",RR_AUDIO_VOLT_METER_MAX))){
+      char binding[64]={0};
+      audio_voltage_meter_info(slot,binding,NULL,NULL,NULL);
+      rrui_form_set_value(patch_editor,"kind","voltmeter");
+      rrui_form_set_value(patch_editor,"source",binding);
    }else if((slot=patch_slot(patch_edit_id,"proc.utility.%u%n",RR_AUDIO_UTILITY_MAX))){
       rr_audio_utility_info_t state;
       if(rr_audio_utility_get(slot,&state)) {
