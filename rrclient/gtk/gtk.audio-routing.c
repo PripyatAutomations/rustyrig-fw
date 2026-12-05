@@ -6703,14 +6703,28 @@ static void routing_send_to_page(GtkMenuItem *item,gpointer unused) {
       g_hash_table_destroy(moving);
       return;
    }
-   /* The logic graph validates its own links; process it before writing
-    * presentation-only PCM placements. */
-   gboolean success=TRUE;
+   /* The logic graph validates all selected nodes in one transaction.
+    * A connected group can move together without intermediate invalid wires. */
+   GPtrArray *logic_ids=g_ptr_array_new();
    for(guint i=0;i<ids->len;i++) {
       const char *id=g_ptr_array_index(ids,i);
-      if(rr_logic_find(id) && !rr_logic_page_move(id,destination)) {
-         success=FALSE;break;
-      }
+      if(rr_logic_find(id))g_ptr_array_add(logic_ids,(gpointer)id);
+   }
+   gboolean success=!logic_ids->len ||
+      rr_logic_page_move_many((const char *const *)logic_ids->pdata,
+                              logic_ids->len,destination);
+   g_ptr_array_unref(logic_ids);
+   if(!success) {
+      GtkWidget *top=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
+      GtkWidget *dialog=gtk_message_dialog_new(
+         GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,
+         GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_CLOSE,
+         "Cannot move selection to Page %u",destination);
+      gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
+         "A logic/control wire would cross a page boundary. "
+         "Move both endpoints together or connect through a trunk.");
+      gtk_dialog_run(GTK_DIALOG(dialog));
+      gtk_widget_destroy(dialog);
    }
    if(success) {
       for(guint i=0;i<ids->len;i++) {
