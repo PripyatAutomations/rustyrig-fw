@@ -3666,7 +3666,7 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
       }
    }
    /* Section fills are behind signal paths and blocks. */
-   rr_marks_draw(routing_marks, cr);
+   rr_marks_draw_background(routing_marks, cr);
    /* Copies are per-node: a prefix template can match many independently
     * controlled instances, and their live values must never alias. */
    rr_gtk_rack_control_t rack_live[RR_AUDIO_GRAPH_MAX_NODES][24];
@@ -3881,6 +3881,9 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
    soundboard_trigger_draw(cr);
    onair_draw(cr);
    routing_marquee_draw(cr);
+   /* Label-maker tape belongs in front of module faceplates and cables.
+    * Only text labels are raised; section fills remain behind nodes. */
+   rr_marks_draw_labels(routing_marks,cr);
 
    /* The preview always ends in a filled arrowhead. As it approaches a valid receiving ring the endpoint snaps to that exact pin. */
    if (graph_drag_channel >= 0) {
