@@ -1656,13 +1656,10 @@ typedef struct {
 static void gtk_profile_toggle(GtkToggleButton *toggle,gpointer unused) {
    (void)unused;
    gboolean on=gtk_toggle_button_get_active(toggle);
-   if(on) {
-      g_setenv("RR_GTK_PROFILE","1",TRUE);
-      rr_gtk_profile_start();
-   } else {
-      rr_gtk_profile_stop();
-      g_unsetenv("RR_GTK_PROFILE");
-   }
+   cfg_set_value("profiling.gtk.detailed",on?"true":"false");
+   /* Re-read all profiler switches on the GTK owner thread. */
+   rr_gtk_profile_stop();
+   rr_gtk_profile_start();
 }
 static void gtk_portable_json_action(GtkButton *button,gpointer unused) {
    (void)unused;
@@ -3439,11 +3436,9 @@ GtkWidget *init_config_tab(void) {
 
    GtkWidget *profile_toggle=gtk_check_button_new_with_label("Profile GTK");
    gtk_widget_set_tooltip_text(profile_toggle,
-      "Log UI stalls, thread wait states and CPU usage to ~/rustyrig-gtk-profile-PID.log (this session only)");
-   const char *prof_env=g_getenv("RR_GTK_PROFILE");
+      "Toggle detailed GTK diagnostics (profiling.gtk.detailed); see TROUBLESHOOTING.md for other profiling switches");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(profile_toggle),
-      prof_env && *prof_env && strcmp(prof_env,"0") &&
-      g_ascii_strcasecmp(prof_env,"false"));
+      cfg_get_bool("profiling.gtk.detailed",false));
    g_signal_connect(profile_toggle,"toggled",G_CALLBACK(gtk_profile_toggle),NULL);
    gtk_box_pack_start(GTK_BOX(buttons),profile_toggle,FALSE,FALSE,0);
 
