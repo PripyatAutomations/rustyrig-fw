@@ -10175,6 +10175,14 @@ static gboolean routing_utility_dialog(char kind,unsigned existing) {
                .action='A',.kind=kind,.slot=slot,
                .value=clocked?(float)g_ascii_strtod(gtk_combo_box_get_active_id(GTK_COMBO_BOX(rate)),NULL):0.f
             });
+            /* A new processor belongs to the page where Add was used.
+             * Never wait for the asynchronous snapshot to guess ownership. */
+            rr_audio_utility_info_t created;
+            if(rr_audio_utility_get(slot,&created)) {
+               char node_id[64];
+               g_snprintf(node_id,sizeof(node_id),"proc.utility.%u",slot);
+               routing_block_assign_page(node_id,rr_logic_canvas_get_page());
+            }
          }
          GtkWidget *w=gtk_bin_get_child(GTK_BIN(source));
          const char *a=gtk_entry_get_text(GTK_ENTRY(w));
