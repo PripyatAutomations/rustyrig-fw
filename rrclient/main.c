@@ -424,6 +424,7 @@ typedef struct {
    FILE *file;
 } rr_core_observer_t;
 static rr_core_observer_t core_observer;
+static gboolean core_observer_stdout; /* Immutable while watcher thread runs. */
 static void core_observer_begin(const char *phase,guint callback_id,
                                 const char *event_name,unsigned subscriber_id) {
    g_mutex_lock(&core_observer.lock);
@@ -498,8 +499,10 @@ static gpointer core_observer_watch(gpointer data) {
          gap>=500000?"core-blocked":"priority-starvation");
       /* Do not invoke Log() here: the logger can be blocked with the core.
        * Direct stdout output is useful when launched from a terminal. */
-      fprintf(stdout,"%s\n",line);
-      fflush(stdout);
+      if(core_observer_stdout) {
+         fprintf(stdout,"%s\n",line);
+         fflush(stdout);
+      }
       if(core_observer.file) {
          fprintf(core_observer.file,"%s\n",line);
          fflush(core_observer.file);
@@ -512,14 +515,19 @@ static void core_observer_prepare(void) {
    g_mutex_init(&core_observer.lock);
 }
 static void core_observer_start(void) {
+   /* Never corrupt a curses terminal with unsolicited watchdog output. */
+   core_observer_stdout=ui_mode!=UI_MODE_TUI &&
+      cfg_get_bool("profiling.core.stdout",true);
    char *path=g_strdup_printf("%s/rustyrig-core-stalls-%ld.log",
       g_get_home_dir(),(long)getpid());
    core_observer.file=fopen(path,"a");
    Log(LOG_INFO,"core.scheduler",
-      "Core watchdog started; stdout and independent stall log: %s",path);
-   fprintf(stdout,"CORE WATCHDOG started pid=%ld file=%s%s\n",
-      (long)getpid(),path,core_observer.file?"":" (file unavailable)");
-   fflush(stdout);
+      "Core watchdog started; independent stall log: %s",path);
+   if(core_observer_stdout) {
+      fprintf(stdout,"CORE WATCHDOG started pid=%ld file=%s%s\n",
+         (long)getpid(),path,core_observer.file?"":" (file unavailable)");
+      fflush(stdout);
+   }
    g_free(path);
    core_observer.timer=g_timeout_source_new(50);
    g_source_set_priority(core_observer.timer,G_PRIORITY_HIGH);
