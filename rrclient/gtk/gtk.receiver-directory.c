@@ -1897,6 +1897,52 @@ static void directory_mutate(char action, const char *value, const char *state, 
    event_emit_message(&event);
 }
 
+static void favorites_transfer_clicked(GtkButton *button,gpointer unused) {
+   (void)unused;
+   gboolean importing=GPOINTER_TO_INT(g_object_get_data(G_OBJECT(button),
+      "favorites-import"))!=0;
+   GtkWidget *dialog=gtk_dialog_new_with_buttons(importing?
+      "Import SDR Favorites JSON":"Export SDR Favorites JSON",
+      GTK_WINDOW(main_window),GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Cancel",GTK_RESPONSE_CANCEL,"_Continue",GTK_RESPONSE_ACCEPT,NULL);
+   GtkWidget *groups=gtk_check_button_new_with_label(
+      "Include Favorites folders and group assignments");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(groups),TRUE);
+   gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dialog))),
+      groups,FALSE,FALSE,10);
+   gtk_widget_show_all(dialog);
+   gboolean confirmed=gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT;
+   gboolean with_groups=gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(groups));
+   gtk_widget_destroy(dialog);
+   if(!confirmed)return;
+   GtkWidget *chooser=gtk_file_chooser_dialog_new(importing?
+      "Import Favorites":"Export Favorites",GTK_WINDOW(main_window),
+      importing?GTK_FILE_CHOOSER_ACTION_OPEN:GTK_FILE_CHOOSER_ACTION_SAVE,
+      "_Cancel",GTK_RESPONSE_CANCEL,importing?"_Import":"_Export",
+      GTK_RESPONSE_ACCEPT,NULL);
+   if(!importing) {
+      gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(chooser),
+         "rustyrig-favorites.json");
+      gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(chooser),TRUE);
+   }
+   if(gtk_dialog_run(GTK_DIALOG(chooser))==GTK_RESPONSE_ACCEPT) {
+      char *path=gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(chooser));
+      if(path && strlen(path)<1024) {
+         directory_mutate(importing?'J':'E',path,NULL,with_groups);
+         if(directory_status)gtk_label_set_text(GTK_LABEL(directory_status),
+            "Favorites JSON transfer requested…");
+      } else if(directory_status)gtk_label_set_text(GTK_LABEL(directory_status),
+         "Favorites path is too long.");
+      g_free(path);
+   }
+   gtk_widget_destroy(chooser);
+}
+static void favorites_transfer_feedback(const char *event,const char *payload,
+      rrconn_t *conn,void *user) {
+   (void)event;(void)conn;(void)user;
+   if(directory_status && payload)
+      gtk_label_set_text(GTK_LABEL(directory_status),payload);
+}
 static void import_clicked(GtkButton *button, gpointer unused) {
    (void)button;
    (void)unused;
@@ -3435,6 +3481,13 @@ static gboolean directory_finish_show(gpointer unused) {
    gtk_box_pack_start(GTK_BOX(buttons),new_favorite_group,FALSE,FALSE,0);
    g_signal_connect(new_favorite_group,"clicked",
       G_CALLBACK(directory_favorite_group_create),NULL);
+   GtkWidget *fav_export=gtk_button_new_with_label("Export Favorites…");
+   GtkWidget *fav_import=gtk_button_new_with_label("Import Favorites…");
+   g_object_set_data(G_OBJECT(fav_import),"favorites-import",GINT_TO_POINTER(1));
+   gtk_box_pack_start(GTK_BOX(buttons),fav_export,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(buttons),fav_import,FALSE,FALSE,0);
+   g_signal_connect(fav_export,"clicked",G_CALLBACK(favorites_transfer_clicked),NULL);
+   g_signal_connect(fav_import,"clicked",G_CALLBACK(favorites_transfer_clicked),NULL);
    g_signal_connect(connect_button, "clicked", G_CALLBACK(connect_clicked), NULL);
    g_signal_connect(favorite_button, "clicked", G_CALLBACK(favorite_clicked), NULL);
    GtkWidget *import = gtk_button_new_with_label("Import JSON…");
@@ -3636,6 +3689,10 @@ void gtk_receiver_directory_init(void) {
    }
    show_token = event_on_domain_token("client.receiver-directory.show", show_directory, NULL, "gtk");
    failure_token = event_on_domain_token("client.receiver-directory.failed", receiver_failed, NULL, "gtk");
+   rr_event_token_t transfer_token=event_on_domain_token(
+      "client.receiver-directory.favorites-transfer",
+      favorites_transfer_feedback,NULL,"gtk");
+   if(transfer_token)rr_module_token_add(transfer_token);
 }
 
 void gtk_receiver_directory_shutdown(void) {
