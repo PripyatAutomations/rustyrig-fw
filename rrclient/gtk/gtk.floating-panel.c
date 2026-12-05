@@ -2298,9 +2298,9 @@ static void panel_raise(RRFloatPanel *p) {
       }
    }
 
-   /* An active utility stays above other pinned utilities, rather than
-    * older ones unexpectedly covering the newly opened editor. */
-   if (p->pinned && !p->modal && gtk_widget_get_parent(p->frame) == GTK_WIDGET(p->overlay))
+   /* Explicit activation wins over nonmodal peers, including pinned ones.
+    * Pinning still influences the ordering of inactive panels. */
+   if (!p->modal && gtk_widget_get_parent(p->frame) == GTK_WIDGET(p->overlay))
       gtk_overlay_reorder_overlay(p->overlay, p->frame, -1);
 
    for (GList *it = floating_panels ; it ; it = it->next) {
@@ -2806,6 +2806,7 @@ static gboolean drag_press(GtkWidget *widget, GdkEventButton *event, gpointer da
    (void)widget;
    RRFloatPanel *p = data;
 
+   if(event->type==GDK_BUTTON_PRESS)panel_raise_later(p);
    if (widget == p->header && panel_header_control_hit(p, widget, event))
       return FALSE; /* Let GTK's actual button handle the press. */
 
@@ -3479,6 +3480,7 @@ RRFloatPanel *rr_floating_panel_new(GtkOverlay *overlay, GtkNotebook *tabs, cons
    g_signal_connect(p->frame, "size-allocate", G_CALLBACK(panel_initial_allocation), p);
    /* Capture clicks from all descendants, including sliders, buttons, lists and scrolled content. A bubbling frame handler misses consumed events. */
    GtkGesture *raise_gesture = gtk_gesture_multi_press_new(p->frame);
+   gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(raise_gesture),0);
    gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(raise_gesture), GTK_PHASE_CAPTURE);
    g_signal_connect(raise_gesture, "pressed", G_CALLBACK(panel_raise_gesture), p);
    g_object_set_data_full(G_OBJECT(p->frame), "rr-panel-raise-gesture", raise_gesture, g_object_unref);
@@ -3906,7 +3908,7 @@ static gboolean panel_title_press(GtkWidget *widget, GdkEventButton *event, gpoi
 
       return drag_press(widget, event, p);
    }
-   panel_raise(p);
+   panel_raise_later(p);
    p->title_press_time = event->time;
    p->title_moved = FALSE;
 
