@@ -2,7 +2,7 @@
 // Copy to ~/.config/rustyrig/scripts/autoload/panel-layout.rrs or load
 // using /script load panel-layout.rrs if placed in the scripts root.
 
-script("/spectrum-east", {
+script("/spectrum-east", "Move spectrum panel to east", {
     dict w = window.find("Spectrum|Waterfall", "*")
     if (w != null) {
         window.move(w.id, "E", 20, 40)
@@ -11,14 +11,14 @@ script("/spectrum-east", {
     }
 });
 
-script("/spectrum-main", {
+script("/spectrum-main", "Move spectrum panel to main view", {
     dict w = window.find("Spectrum|Waterfall")
     if (w != null) {
         window.move(w.id, "M", 60, 40)
     }
 });
 
-script("/vfo-west", {
+script("/vfo-west", "Move VFO panel to west", {
     dict w = panel.find("VFO", "*")
     if (w != null) {
         panel.move(w.id, "W", 10, 10)
