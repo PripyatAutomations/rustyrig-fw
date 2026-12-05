@@ -8,7 +8,7 @@ event script.init {
     ui.shrinkwrap("wires")
 }
 
-script("/wires", {
+script("/wires", "Open PatchBay wire sag controls", {
     ui.show("wires")
 })
 
