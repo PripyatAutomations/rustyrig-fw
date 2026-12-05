@@ -180,21 +180,44 @@ static const rr_gtk_graph_port_t routing_voltage_input_ports[] = {
 /* PCM and device nodes share the logic graph's stable page IDs, but
  * their placement is presentation metadata: moving a block never changes
  * the running DSP pipeline. Older layouts default to Page 1. */
+static GHashTable *routing_block_pages;
+static const char *routing_page_identity(const char *id,char canonical[64]) {
+   unsigned slot=0;char tail=0;
+   if(sscanf(id,"modem%u.tx%c",&slot,&tail)==1 && slot) {
+      g_snprintf(canonical,64,"modem%u.rx",slot);
+      return canonical;
+   }
+   return id;
+}
 static uint32_t routing_block_page(const char *id) {
    if(!id || !*id)return 1;
    if(rr_logic_find(id))return rr_logic_page_of(id);
+   char canonical[64];
+   id=routing_page_identity(id,canonical);
+   if(!routing_block_pages)
+      routing_block_pages=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+   gpointer value=NULL;
+   if(g_hash_table_lookup_extended(routing_block_pages,id,NULL,&value))
+      return GPOINTER_TO_UINT(value);
    char *hash=g_compute_checksum_for_string(G_CHECKSUM_SHA256,id,-1);
    char *key=g_strdup_printf("audio.graph.node-page.%s",hash);
    char *saved=rrclient_database_setting_get(key);
    guint64 page=saved?g_ascii_strtoull(saved,NULL,10):1;
    g_free(saved);g_free(key);g_free(hash);
-   return page>0 && page<=UINT32_MAX?(uint32_t)page:1;
+   uint32_t result=page>0 && page<=UINT32_MAX?(uint32_t)page:1;
+   g_hash_table_insert(routing_block_pages,g_strdup(id),GUINT_TO_POINTER(result));
+   return result;
 }
 static gboolean routing_block_on_page(const char *id) {
    return routing_block_page(id)==rr_logic_canvas_get_page();
 }
 static void routing_block_assign_page(const char *id,uint32_t page) {
    if(!id || !*id || !page)return;
+   char canonical[64];
+   id=routing_page_identity(id,canonical);
+   if(!routing_block_pages)
+      routing_block_pages=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+   g_hash_table_replace(routing_block_pages,g_strdup(id),GUINT_TO_POINTER(page));
    char *hash=g_compute_checksum_for_string(G_CHECKSUM_SHA256,id,-1);
    char *key=g_strdup_printf("audio.graph.node-page.%s",hash);
    char value[24];g_snprintf(value,sizeof(value),"%u",page);
@@ -13235,6 +13258,7 @@ void gtk_audio_routing_shutdown(void) {
       listener_open_token=0;
    }
    g_clear_pointer(&graph_snapshot, g_free);
+   g_clear_pointer(&routing_block_pages,g_hash_table_destroy);
    routing_control_drag_index = -1;
 
    if (routing_marks) {
