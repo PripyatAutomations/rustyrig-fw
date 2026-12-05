@@ -97,6 +97,9 @@ bool rrclient_receiver_connect(const char *url, bool save) {
 const char *cfg_get(const char *key) {
    return !strcmp(key, "receiver-directory.cache") ? test_db : "";
 }
+int cfg_get_int(const char *key,int fallback) {
+   return !strcmp(key,"sdr.directory.recents")?10:fallback;
+}
 
 void Log(logpriority_t priority, const char *subsystem, const char *format, ...) {
 }
