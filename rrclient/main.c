@@ -2869,9 +2869,6 @@ int main(int argc, char *argv[]) {
 
    // Register all of our core event handlers
    rrclient_register_events();
-#ifdef RR_HAVE_RUSTYSCRIPT
-   rrclient_script_init();
-#endif
 
    if (!event_on_message_domain_token("client.supervision.reply", rrclient_supervision_reply_event, NULL, "core")) {
       Log(LOG_WARN, "supervision", "Unable to register supervision reply event");
@@ -2893,6 +2890,13 @@ int main(int argc, char *argv[]) {
    // GStreamer audio paths (RX pipeline feeds from media.frame.audio events;
    // TX pipeline pushes mic samples to the server)
    audio_init();
+
+#ifdef RR_HAVE_RUSTYSCRIPT
+   /* Autoload scripts can create live routing utilities (notably the stereo
+    * Listener). Audio must register its core event handlers and restore
+    * persisted utility slots before script.init sends those requests. */
+   rrclient_script_init();
+#endif
 
    if(rrr_startup_uri) {
       if(!rrclient_rrr_open(rrr_startup_uri))
