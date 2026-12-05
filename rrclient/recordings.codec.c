@@ -114,7 +114,7 @@ struct rr_recording_encoder {
    vorbis_block block;
    gboolean ogg_stream_ok, info_ok, dsp_ok, block_ok, flac_ok, failed;
    gboolean ogg_created, flac_created;
-   unsigned rate;
+   unsigned rate, channels;
 };
 
 static gboolean ogg_pages(rr_recording_encoder *e, gboolean flush) {
@@ -154,7 +154,7 @@ static gboolean vorbis_open(rr_recording_encoder *e, const char *path, const rr_
    vorbis_info_init(&e->info);
    e->info_ok = TRUE;
 
-   if (vorbis_encode_init_vbr(&e->info, 2, e->rate, 0.4f)) {
+   if (vorbis_encode_init_vbr(&e->info, e->channels, e->rate, 0.4f)) {
       return FALSE;
    }
 
@@ -176,7 +176,7 @@ static gboolean vorbis_open(rr_recording_encoder *e, const char *path, const rr_
    vorbis_comment_init(&vc);
    vorbis_comment_add_tag(&vc, "ENCODER", "RustyRig");
    vorbis_comment_add_tag(&vc, "RECORDING_ID", (char *)id);
-   vorbis_comment_add_tag(&vc, "COMMENT", "Recorded by RustyRig client from stereo monitor PCM");
+   vorbis_comment_add_tag(&vc, "COMMENT", "Recorded by RustyRig client from monitor PCM");
 
    for (size_t i = 0 ; i < G_N_ELEMENTS(tag_names) ; ++i) {
       const char *value = tag_value(tags, tag_names[i].offset);
@@ -201,7 +201,7 @@ static gboolean flac_open(rr_recording_encoder *e, const char *path, const rr_re
       return FALSE;
    }
 
-   if (!FLAC__stream_encoder_set_channels(e->flac, 2) ||
+   if (!FLAC__stream_encoder_set_channels(e->flac, e->channels) ||
       !FLAC__stream_encoder_set_bits_per_sample(e->flac, 16) ||
       !FLAC__stream_encoder_set_sample_rate(e->flac, e->rate) || !FLAC__stream_encoder_set_compression_level(e->flac, 5)) {
       return FALSE;
@@ -254,11 +254,15 @@ rr_recording_encoder *rr_recording_encoder_open(const char *ogg_path, const char
    return rr_recording_encoder_open_rate(ogg_path,flac_path,tags,id,RECORD_RATE);
 }
 rr_recording_encoder *rr_recording_encoder_open_rate(const char *ogg_path,const char *flac_path,const rr_recording_tags *tags,const char *id,unsigned rate) {
-   if ((!ogg_path && !flac_path) || !tags || !id || (rate!=16000 && rate!=44100 && rate!=48000)) {
+   return rr_recording_encoder_open_format(ogg_path,flac_path,tags,id,rate,2);
+}
+rr_recording_encoder *rr_recording_encoder_open_format(const char *ogg_path,const char *flac_path,const rr_recording_tags *tags,const char *id,unsigned rate,unsigned channels) {
+   if ((!ogg_path && !flac_path) || !tags || !id || (channels!=1 && channels!=2) || (rate!=16000 && rate!=44100 && rate!=48000)) {
       return NULL;
    }
    rr_recording_encoder *e = g_new0(rr_recording_encoder, 1);
    e->rate=rate;
+   e->channels=channels;
 
    if ((ogg_path && !vorbis_open(e, ogg_path, tags, id)) || (flac_path && !flac_open(e, flac_path, tags, id))) {
       /* Never remove a pre-existing file if exclusive creation failed. */
@@ -290,9 +294,8 @@ gboolean rr_recording_encoder_write(rr_recording_encoder *e, const int16_t *pcm,
       while (pos < frames) {
          size_t n = MIN(frames - pos, (size_t)READ_BLOCK);
 
-         for (size_t i = 0 ; i < n * 2 ; ++i) {
-            planar[i] = pcm[pos * 2 + i];
-         }
+         for(size_t i=0;i<n;i++)for(unsigned ch=0;ch<e->channels;ch++)
+            planar[i*e->channels+ch]=pcm[(pos+i)*2+ch];
 
          if (!FLAC__stream_encoder_process_interleaved(e->flac, planar, (unsigned)n)) {
             return !(e->failed = TRUE);
@@ -313,7 +316,7 @@ gboolean rr_recording_encoder_write(rr_recording_encoder *e, const int16_t *pcm,
 
          for (int i = 0 ; i < n ; i++) {
             buffer[0][i] = pcm[(pos + i) * 2] / 32768.0f;
-            buffer[1][i] = pcm[(pos + i) * 2 + 1] / 32768.0f;
+            if(e->channels==2)buffer[1][i] = pcm[(pos + i) * 2 + 1] / 32768.0f;
          }
 
          if (vorbis_analysis_wrote(&e->dsp, n) || !ogg_drain(e, FALSE)) {
