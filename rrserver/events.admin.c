@@ -1693,7 +1693,8 @@ static void admin_sdr_request_slice(rrconn_t *client,dict *request) {
    }
    if(valid && allocated) {
       char room[32]={0};
-      if(rrserver_media_sdr_room(slice,room,sizeof(room))) {
+      if(rrserver_media_sdr_room(slice,room,sizeof(room)) &&
+         db_room_ensure(masterdb,room,false,0,"server")) {
          /* Publish the just-created signed room before returning its JOIN
           * address; the relay already knows how to proxy RX media. */
          if(!reuse)rr_relay_refresh_catalog();
@@ -1729,7 +1730,7 @@ static void admin_sdr_request_slice(rrconn_t *client,dict *request) {
             if(suffix && !suffix[7])*suffix=0;
             rrserver_sdr_local_remove(remove_name);
          }
-         g_strlcpy(error,"Unable to obtain slice listening room",sizeof(error));
+         g_strlcpy(error,"Unable to register the allocated slice listening room",sizeof(error));
          valid=FALSE;
       }
    } else valid=FALSE;
