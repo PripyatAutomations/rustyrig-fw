@@ -23,6 +23,33 @@ static guint heartbeat_timer;
 static FILE *report;
 static gboolean enabled,detailed;
 static GMutex output_lock;
+/* An independent watchdog must not inspect GTK widgets or the event bus
+ * while GTK is stuck. Capture only bounded names and timestamps here. */
+typedef struct {
+   char name[96];
+   unsigned subscriber_id;
+   gint64 started_us;
+} GtkProfileEvent;
+static GMutex event_lock;
+static GtkProfileEvent active_events[16];
+static unsigned active_depth;
+void rr_gtk_profile_event_begin(const char *event,unsigned subscriber_id) {
+   g_mutex_lock(&event_lock);
+   if(active_depth<G_N_ELEMENTS(active_events)) {
+      GtkProfileEvent *slot=&active_events[active_depth];
+      g_strlcpy(slot->name,event?event:"unattributed",sizeof(slot->name));
+      slot->subscriber_id=subscriber_id;
+      slot->started_us=g_get_monotonic_time();
+   }
+   if(active_depth<1024)active_depth++;
+   g_mutex_unlock(&event_lock);
+}
+void rr_gtk_profile_event_end(void) {
+   g_mutex_lock(&event_lock);
+   if(active_depth)active_depth--;
+   g_mutex_unlock(&event_lock);
+}
+
 
 /* Emit one identical record to the easy-to-find file, stdout and Log().
  * Never call GTK APIs from the independent watchdog thread. */
@@ -117,12 +144,23 @@ static gpointer profile_watch(gpointer unused) {
       gint count=g_atomic_int_get(&heartbeat);
       if(count!=last_beat) {last_beat=count;last_advance=now;}
       gint64 stalled=now-last_advance;
-      if(stalled>=750000 && now-last_report>=2000000) {
+      if(stalled>=500000 && now-last_report>=2000000) {
          double cpu=cpu_ms();
          double interval_ms=(now-last_cpu_time)/1000.;
          double percent=interval_ms>0?100.*(cpu-last_cpu)/interval_ms:0.;
-         profile_emit("GTK STALL duration_ms=%.0f process_cpu_pct=%.1f heartbeat=%d",
-            stalled/1000.,percent,count);
+         GtkProfileEvent active={0};
+         g_mutex_lock(&event_lock);
+         if(active_depth) {
+            unsigned index=MIN(active_depth,(unsigned)G_N_ELEMENTS(active_events))-1;
+            active=active_events[index];
+         }
+         g_mutex_unlock(&event_lock);
+         profile_emit("GTK STALL duration_ms=%.0f process_cpu_pct=%.1f"
+            " heartbeat=%d event=%s subscriber_id=%08x active_ms=%" G_GINT64_FORMAT,
+            stalled/1000.,percent,count,
+            active.name[0]?active.name:"other-gtk-source",
+            active.subscriber_id,
+            active.started_us?(now-active.started_us)/1000:0);
 #ifdef __linux__
          if(detailed)profile_threads();
 #endif
