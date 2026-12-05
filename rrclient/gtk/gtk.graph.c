@@ -352,6 +352,20 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
       ox+p->x,oy+p->y,ext.x_advance,type,p->output);
    double x=tab.bounds.x,y=tab.bounds.y;
    double w=tab.bounds.w,h=tab.bounds.h;
+   if(!p->disabled) {
+      /* Signal-colored bloom stays under the tab and never changes the
+       * interactive pin position or its hit silhouette. */
+      cairo_save(cr);
+      cairo_pattern_t *halo=cairo_pattern_create_radial(
+         ox+p->x,oy+p->y,2.,ox+p->x,oy+p->y,24.);
+      cairo_pattern_add_color_stop_rgba(halo,0.,r,g,b,.36);
+      cairo_pattern_add_color_stop_rgba(halo,.50,r,g,b,.14);
+      cairo_pattern_add_color_stop_rgba(halo,1.,r,g,b,0.);
+      cairo_set_source(cr,halo);
+      cairo_arc(cr,ox+p->x,oy+p->y,24.,0.,2.*G_PI);
+      cairo_fill(cr);
+      cairo_pattern_destroy(halo);
+   }
    cairo_rectangle(cr,x,y,w,h);
    cairo_set_source_rgba(cr,r,g,b,p->disabled?.13:.24);
    cairo_set_line_width(cr,4.);cairo_stroke(cr);
@@ -1030,6 +1044,18 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       cairo_set_line_width(cr, n->selected ? 2.8 : 1.3);
       cairo_stroke(cr);
       if(!graph_rackbay_enabled && !n->ports_only) {
+         /* Layered rim illumination: soft outer halo, fine luminous edge.
+          * Keep the actual shape path, including capsule/DSP outlines. */
+         cairo_save(cr);
+         cairo_set_source_rgba(cr,.22,.72,1.,n->selected?.22:.095);
+         cairo_set_line_width(cr,n->selected?16.:11.);
+         graph_node_body_path(cr,n);
+         cairo_stroke(cr);
+         cairo_set_source_rgba(cr,.45,.88,1.,n->selected?.55:.25);
+         cairo_set_line_width(cr,n->selected?4.:2.);
+         graph_node_body_path(cr,n);
+         cairo_stroke(cr);
+         cairo_restore(cr);
          /* The silhouette still identifies the block kind. Two subdued
           * directional I/O strips live INSIDE its original shape. */
          cairo_save(cr);
