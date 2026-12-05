@@ -139,6 +139,8 @@ static rrui_shape_t shared_shape(rr_gtk_graph_shape_t shape) {
       case RR_GTK_GRAPH_SHAPE_NOT: return RRUI_SHAPE_NOT;
       case RR_GTK_GRAPH_SHAPE_THRESHOLD: return RRUI_SHAPE_THRESHOLD;
       case RR_GTK_GRAPH_SHAPE_UTILITY: return RRUI_SHAPE_UTILITY;
+      case RR_GTK_GRAPH_SHAPE_CAPSULE: return RRUI_SHAPE_CAPSULE;
+      case RR_GTK_GRAPH_SHAPE_MODEM: return RRUI_SHAPE_MODEM;
       default: return RRUI_SHAPE_RECT;
    }
 }
@@ -934,16 +936,8 @@ static void graph_node_body_path(cairo_t *cr,const rr_gtk_graph_node_t *n) {
       rr_gtk_graph_shape_path(cr,n->shape,n->x,n->y,
          RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
    } else if(n->fwdsp) {
-      const double radius=18., x=n->x, y=n->y;
-      cairo_new_sub_path(cr);
-      cairo_arc(cr,x+RR_GTK_GRAPH_NODE_W-radius,y+radius,
-                 radius,-G_PI/2.,0.);
-      cairo_arc(cr,x+RR_GTK_GRAPH_NODE_W-radius,
-                 y+RR_GTK_GRAPH_NODE_H-radius,radius,0.,G_PI/2.);
-      cairo_arc(cr,x+radius,y+RR_GTK_GRAPH_NODE_H-radius,
-                 radius,G_PI/2.,G_PI);
-      cairo_arc(cr,x+radius,y+radius,radius,G_PI,3.*G_PI/2.);
-      cairo_close_path(cr);
+      rr_gtk_graph_shape_path(cr,RR_GTK_GRAPH_SHAPE_CAPSULE,n->x,n->y,
+         RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
    } else {
       cairo_rectangle(cr,n->x,n->y,RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
    }
