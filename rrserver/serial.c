@@ -759,6 +759,8 @@ static void modem_reply(rrconn_t *client,const char *cmd,
                strstr(p->command,"rrmodem-rtty") ? "rtty" :
                strstr(p->command,"rrmodem-multimon") ? "multimon" :
                strstr(p->command,"rrmodem-ft8") ? "ft8" :
+                strstr(p->command,"rrmodem-ft4") ? "ft4" :
+                strstr(p->command,"rrmodem-wspr") ? "wspr" :
                strstr(p->command,"rrmodem-psk") ? "psk" :
                strstr(p->command,"rrmodem-olivia") ? "olivia" : "unknown");
    }
@@ -849,6 +851,8 @@ static void modem_publish_line(struct serial_export *p) {
                strstr(p->command,"rrmodem-rtty") ? "rtty" :
                strstr(p->command,"rrmodem-multimon") ? "multimon" :
                strstr(p->command,"rrmodem-ft8") ? "ft8" :
+                strstr(p->command,"rrmodem-ft4") ? "ft4" :
+                strstr(p->command,"rrmodem-wspr") ? "wspr" :
                strstr(p->command,"rrmodem-psk") ? "psk" :
                strstr(p->command,"rrmodem-olivia") ? "olivia" : "unknown");
       dict_add(d,"modem.line",p->decode_line);
