@@ -1566,6 +1566,108 @@ static rrs_value_t *native_vrig_audio(rrs_vm_t *vm,int argc,const rrs_value_t *c
    rr_vrig_audio_request(&req);
    return rrs_boolean(true);
 }
+/* Saved canvas marks belong to the frontend and share GTK's native
+ * annotation persistence, UUIDs, undo stack, and hit targets. */
+static rrs_value_t *native_routing_annotation(rrs_vm_t *vm,int argc,
+   const rrs_value_t *const argv[],void *userdata) {
+   unsigned op=GPOINTER_TO_UINT(userdata);
+   if(!script_frontend_context(vm))return NULL;
+   const rr_frontend_ops_t *ops=frontend_ops();
+   if(!ops || !ops->annotation_list || !ops->annotation_get ||
+      !ops->annotation_create || !ops->annotation_update ||
+      !ops->annotation_move || !ops->annotation_remove) {
+      rrs_vm_raise(vm,"Saved canvas annotations require GTK frontend");
+      return NULL;
+   }
+   if(op==1) {
+      if(argc) { rrs_vm_raise(vm,"routing.annotation.list()");return NULL; }
+      char *joined=ops->annotation_list();
+      rrs_value_t *list=rrs_array();
+      if(!list) {g_free(joined);return NULL;}
+      gchar **parts=g_strsplit(joined?joined:"","\n",-1);
+      for(unsigned i=0;parts[i];i++) {
+         if(!*parts[i])continue;
+         rrs_value_t *v=rrs_string(parts[i]);
+         bool ok=v && rrs_array_append(list,v);
+         rrs_value_free(v);
+         if(!ok) {g_strfreev(parts);g_free(joined);rrs_value_free(list);return NULL;}
+      }
+      g_strfreev(parts);g_free(joined);
+      return list;
+   }
+   if(op==2 || op==6) {
+      if(argc!=1 || rrs_value_type(argv[0])!=RRS_STRING) {
+         rrs_vm_raise(vm,op==2?"routing.annotation.get(uuid)":
+                                   "routing.annotation.remove(uuid)");
+         return NULL;
+      }
+      const char *uuid=rrs_value_string(argv[0]);
+      if(op==6)return rrs_boolean(ops->annotation_remove(uuid));
+      char *text=NULL,*font=NULL;
+      double x=0.,y=0.,wrap=0.;
+      bool underline=false;
+      bool found=ops->annotation_get(uuid,&text,&font,&x,&y,&wrap,&underline);
+      if(!found) {g_free(text);g_free(font);return rrs_null();}
+      rrs_value_t *result=rrs_dictionary();
+      if(!result) {g_free(text);g_free(font);return NULL;}
+#define ANN_FIELD(name,expr) do { \
+         rrs_value_t *v=(expr); \
+         bool ok=v&&rrs_dict_put(result,(name),v); \
+         rrs_value_free(v); \
+         if(!ok) {g_free(text);g_free(font);rrs_value_free(result);return NULL;} \
+      } while(0)
+      ANN_FIELD("uuid",rrs_string(uuid));
+      ANN_FIELD("text",rrs_string(text?text:""));
+      ANN_FIELD("font",rrs_string(font?font:""));
+      ANN_FIELD("x",rrs_floating(x));
+      ANN_FIELD("y",rrs_floating(y));
+      ANN_FIELD("wrap",rrs_floating(wrap));
+      ANN_FIELD("underline",rrs_boolean(underline));
+#undef ANN_FIELD
+      g_free(text);g_free(font);
+      return result;
+   }
+   if(op==3) {
+      double x=0.,y=0.;
+      if(argc!=3 || rrs_value_type(argv[0])!=RRS_STRING ||
+         !native_routing_number(argv[1],&x) ||
+         !native_routing_number(argv[2],&y)) {
+         rrs_vm_raise(vm,"routing.annotation.create(text,x,y)");
+         return NULL;
+      }
+      char *uuid=ops->annotation_create(rrs_value_string(argv[0]),x,y);
+      rrs_value_t *result=uuid?rrs_string(uuid):rrs_null();
+      g_free(uuid);
+      return result;
+   }
+   if(op==4) {
+      double wrap=0.;
+      if(argc!=5 || rrs_value_type(argv[0])!=RRS_STRING ||
+         rrs_value_type(argv[1])!=RRS_STRING ||
+         rrs_value_type(argv[2])!=RRS_STRING ||
+         !native_routing_number(argv[3],&wrap) ||
+         rrs_value_type(argv[4])!=RRS_BOOL) {
+         rrs_vm_raise(vm,"routing.annotation.update(uuid,text,font,wrap,underline)");
+         return NULL;
+      }
+      return rrs_boolean(ops->annotation_update(rrs_value_string(argv[0]),
+         rrs_value_string(argv[1]),rrs_value_string(argv[2]),wrap,
+         rrs_value_bool(argv[4])));
+   }
+   if(op==5) {
+      double x=0.,y=0.;
+      if(argc!=3 || rrs_value_type(argv[0])!=RRS_STRING ||
+         !native_routing_number(argv[1],&x) ||
+         !native_routing_number(argv[2],&y)) {
+         rrs_vm_raise(vm,"routing.annotation.move(uuid,x,y)");
+         return NULL;
+      }
+      return rrs_boolean(ops->annotation_move(rrs_value_string(argv[0]),x,y));
+   }
+   rrs_vm_raise(vm,"Unsupported annotation API operation");
+   return NULL;
+}
+
 /* Script operations share the exact Boolean graph edited by GTK and TUI.
  * These functions do not create a second script-owned graph. */
 static rrs_value_t *native_routing_logic(rrs_vm_t *vm,int argc,
@@ -2194,6 +2296,12 @@ static bool register_window_api(rrs_vm_t *vm) {
       rrs_vm_register_native(vm,"routing.logic.connect_ports",native_routing_logic,GINT_TO_POINTER(10)) &&
       rrs_vm_register_native(vm,"routing.logic.disconnect_ports",native_routing_logic,GINT_TO_POINTER(11)) &&
       rrs_vm_register_native(vm,"routing.logic.configure",native_routing_logic,GINT_TO_POINTER(12)) &&
+      rrs_vm_register_native(vm,"routing.annotation.list",native_routing_annotation,GINT_TO_POINTER(1)) &&
+      rrs_vm_register_native(vm,"routing.annotation.get",native_routing_annotation,GINT_TO_POINTER(2)) &&
+      rrs_vm_register_native(vm,"routing.annotation.create",native_routing_annotation,GINT_TO_POINTER(3)) &&
+      rrs_vm_register_native(vm,"routing.annotation.update",native_routing_annotation,GINT_TO_POINTER(4)) &&
+      rrs_vm_register_native(vm,"routing.annotation.move",native_routing_annotation,GINT_TO_POINTER(5)) &&
+      rrs_vm_register_native(vm,"routing.annotation.remove",native_routing_annotation,GINT_TO_POINTER(6)) &&
       rrs_vm_register_native(vm,"routing.logic.note",native_routing_logic,GINT_TO_POINTER(13)) &&
       rrs_vm_register_native(vm,"routing.logic.note_set",native_routing_logic,GINT_TO_POINTER(14)) &&
       rrs_vm_register_native(vm,"routing.logic.note_size",native_routing_logic,GINT_TO_POINTER(15)) &&
