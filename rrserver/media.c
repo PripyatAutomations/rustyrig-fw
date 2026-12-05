@@ -1202,10 +1202,10 @@ static void server_codec_rx_pcm(rr_server_rig_t *radio,
          bool ready=graph_output;
          if(!graph_output) {
             g_mutex_lock(&host->sink_lock);
-            if(host->sink_fd<0) {
+            if(host->sink_fd<0 && !host->native_tx) {
                host->sink_fd=fwdsp_processor_dup_input(host->tx_endpoint);
             }
-            ready=host->sink_fd>=0;
+            ready=host->native_tx!=NULL || host->sink_fd>=0;
             g_mutex_unlock(&host->sink_lock);
          }
          if(ready) {
@@ -1375,6 +1375,45 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
     * capture recipe or send their PCM to the HQ callback. This is
     * independent of generated playback and the server audio engine. */
    const bool shared=rx && !synthetic_rx && generated && shared_rx_enabled(radio);
+   const bool native_rx=rx && generated && !synthetic_rx && !shared;
+   const bool native_tx=tx && generated && !graph_playback;
+   bool native_rx_ok=!native_rx,native_tx_ok=!native_tx;
+   if(native_rx || native_tx) {
+      const char *backend=alsa_backend?"alsa":"pulse";
+      g_mutex_lock(&server_audio_lock);
+      rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
+      if(host) {
+         if(native_rx) {
+            const char *name=capture_device;
+            const char *selected=backend;
+            if(name && g_str_has_prefix(name,"alsa:")) {
+               selected="alsa";name+=5;
+            }
+            if(!name || !strcmp(name,"default"))name=NULL;
+            const rr_audio_host_pcm_format_t fmt={.sample_rate=rate,.channels=2};
+            if(!host->native_rx)
+               host->native_rx=rr_audio_host_endpoint_new(selected,name,
+                   RR_AUDIO_HOST_CAPTURE,&fmt);
+            native_rx_ok=host->native_rx!=NULL;
+         }
+         if(native_tx) {
+            const char *name=playback_device;
+            const char *selected=backend;
+            if(name && g_str_has_prefix(name,"alsa:")) {
+               selected="alsa";name+=5;
+            }
+            if(!name || !strcmp(name,"default"))name=NULL;
+            const rr_audio_host_pcm_format_t fmt={
+               .sample_rate=rate,.channels=(unsigned)requested_channels
+            };
+            if(!host->native_tx)
+               host->native_tx=rr_audio_host_endpoint_new(selected,name,
+                   RR_AUDIO_HOST_PLAYBACK,&fmt);
+            native_tx_ok=host->native_tx!=NULL;
+         }
+      }
+      g_mutex_unlock(&server_audio_lock);
+   }
    const int capture_side=shared?shared_rx_side(radio):-1;
    if(synthetic_rx && generated)
       Log(LOG_INFO,"audio.device",
@@ -1382,14 +1421,10 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
           alias,rx);
    bool source_ok=!rx || shared || (synthetic_rx?
       fwdsp_audio_capture_start(rx,NULL,rrserver_rig_rx_pcm,radio):
-      generated?
-      (capture_pipeline && fwdsp_audio_capture_start_rate(rx,capture_pipeline,
-          rate,rrserver_rig_rx_hq_pcm,radio)):
+      native_rx?native_rx_ok:
       fwdsp_audio_capture_start(rx,NULL,rrserver_rig_rx_pcm,radio));
-   bool sink_ok=graph_playback || !tx || (generated?
-      (playback_pipeline && fwdsp_audio_playback_start_rate(tx,
-          playback_pipeline,rate)):
-      fwdsp_audio_playback_start(tx,NULL));
+   bool sink_ok=graph_playback || !tx || (native_tx?
+      native_tx_ok:fwdsp_audio_playback_start(tx,NULL));
    if((tx || graph_playback) && sink_ok && generated &&
       server_audio_use_engine) {
       g_mutex_lock(&server_audio_lock);
@@ -1406,7 +1441,7 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
                    sizeof(host->tx_endpoint));
          /* A graph card owns the physical clock and external fwdsp worker. */
          rr_audio_engine_set_idle_output(host->tx_hq,!graph_playback);
-         if(!graph_playback) {
+         if(!graph_playback && !host->native_tx) {
             g_mutex_lock(&host->sink_lock);
             host->sink_fd=fwdsp_processor_dup_input(tx);
             g_mutex_unlock(&host->sink_lock);
