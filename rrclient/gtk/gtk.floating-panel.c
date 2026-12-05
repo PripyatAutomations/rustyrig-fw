@@ -1381,8 +1381,12 @@ static void panel_temporary_visibility(RRFloatPanel *p) {
    /* Recordings remain accessible across all main tabs; explicit Panels hiding still applies. */
    guint effective_hide = g_strcmp0(p->id, "client-recordings") ? panel_hide_reasons :
       (panel_hide_reasons & ~RR_FLOATING_HIDE_TAB);
-   gboolean view_hidden=!rr_floating_panel_visible_in_view(p->id);
-   if (view_hidden || (effective_hide && !p->temporary_override && !p->rooted_workspace)) {
+   /* Context help is a user-invoked overlay, not an ordinary workspace
+    * widget. Pages that hide panels must still permit Alt+? to open it. */
+   gboolean is_help=!g_strcmp0(p->id,"client-help");
+   gboolean view_hidden=!is_help && !rr_floating_panel_visible_in_view(p->id);
+   if (view_hidden || (!is_help && effective_hide &&
+       !p->temporary_override && !p->rooted_workspace)) {
       if (!p->minimized && gtk_widget_get_visible(p->frame)) {
          p->temporarily_hidden = TRUE;
       }
