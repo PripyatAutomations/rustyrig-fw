@@ -1865,6 +1865,18 @@ bool rrserver_media_sdr_room(const char *slice_name,char *room,size_t capacity) 
    }
    return false;
 }
+bool rrserver_media_sdr_room_active(const char *room) {
+   if(!room || strlen(room)!=13 || g_ascii_strncasecmp(room,"#sdr-",5))
+      return false;
+   char candidate[32];
+   for(unsigned i=0;i<RR_SERVER_SDR_MEDIA_MAX;i++) {
+      if(!sdr_media[i].name[0])continue;
+      g_snprintf(candidate,sizeof(candidate),"#sdr-%08x",
+         g_str_hash(sdr_media[i].name));
+      if(!g_ascii_strcasecmp(room,candidate))return true;
+   }
+   return false;
+}
 bool rrserver_media_sdr_register(const char *slice_name) {
    if(!slice_name || !*slice_name || strlen(slice_name)>=64) { return false; }
    for(unsigned i=0;i<RR_SERVER_SDR_MEDIA_MAX;i++) {
