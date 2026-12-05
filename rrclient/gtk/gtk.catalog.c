@@ -10,6 +10,7 @@
 #include <sys/stat.h>
 #include <librustyaxe/maidenhead.h>
 #include <librustyaxe/transport.h>
+#include <librrprotocol/rrprotocol.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <rrclient/objects.h>
