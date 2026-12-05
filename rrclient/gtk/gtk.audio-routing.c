@@ -3799,6 +3799,11 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          }
       }
    }
+   if(routing_rackbay_view)
+      rr_gtk_graph_set_rackbay_label_theme(
+         cfg_get("theme.rackbay.label.font"),
+         cfg_get("theme.rackbay.label.tape"),
+         cfg_get("theme.rackbay.label.ink"));
    rr_gtk_graph_set_rackbay_style(routing_rackbay_view);
    if(routing_rackbay_view)
       rr_gtk_graph_draw_foreground(cr,nodes,g->node_count,edges,edge_count);
