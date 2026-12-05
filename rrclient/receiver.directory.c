@@ -2536,9 +2536,10 @@ bool receiver_directory_favorites_import(const char *path,bool include_groups) {
    for(guint64 i=0;i<count;i++) {
       char key[80];g_snprintf(key,sizeof(key),"favorites.%" G_GUINT64_FORMAT ".url",i);
       const char *url=dict_get(doc,key,"");
-      if(!*url || strlen(url)>511 || !canonical_url(url)) {
-         dict_free(doc);return false;
-      }
+      char *canonical=canonical_url(url);
+      bool valid=*url && strlen(url)<=511 && canonical!=NULL;
+      g_free(canonical);
+      if(!valid) {dict_free(doc);return false;}
    }
    bool ok=true;
    for(guint64 i=0;i<count;i++) {
