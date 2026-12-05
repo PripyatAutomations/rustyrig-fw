@@ -59,7 +59,7 @@ typedef struct {
    const char *name;
    rr_gtk_graph_signal_t signal;
    gboolean output;
-   double x, y; /* offsets from node's top-left, within 160x112 cell */
+   double x, y; /* offsets from node's top-left; use shared node geometry */
    gboolean disabled; /* Grey socket, ignored by hits and typed links.
                        * Appended to preserve existing positional initializers. */
 } rr_gtk_graph_port_t;
@@ -106,8 +106,13 @@ typedef struct {
    gboolean exact_ports; /* Explicit physical PCM port indexes, not stereo defaults */
    guint16 from_port,to_port;
 } rr_gtk_graph_edge_t;
-#define RR_GTK_GRAPH_NODE_W 160
-#define RR_GTK_GRAPH_NODE_H 112
+/* Enlarged Hybrid faceplate. All topology and pointer consumers share these
+ * logical dimensions; the drawn wire still ends at the actual socket. */
+#define RR_GTK_GRAPH_NODE_W 216
+#define RR_GTK_GRAPH_NODE_H 152
+#define RR_GTK_GRAPH_PIN_L_Y 80.
+#define RR_GTK_GRAPH_PIN_R_Y 116.
+#define RR_GTK_GRAPH_PIN_MONO_Y 98.
 /* Draw a shape-independent block silhouette and reusable typed pins.
  * Shape helpers do not infer wiring or mutate processing/control state. */
 void rr_gtk_graph_shape_path(cairo_t *cr, rr_gtk_graph_shape_t shape,
