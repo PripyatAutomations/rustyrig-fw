@@ -2426,6 +2426,14 @@ static gboolean panel_modal_key(GtkWidget *widget, GdkEventKey *event, gpointer 
  * GtkOverlay's GdkWindow stacking can differ from widget paint order on
  * some GTK3 backends; a solid CSS scrim may otherwise shade the dialog
  * itself. Keep the event box fullscreen to block background interaction. */
+static void panel_scrim_modal_moved(GtkWidget *widget,GtkAllocation *allocation,
+                                    gpointer data) {
+   (void)widget;(void)allocation;
+   RRFloatPanel *p=data;
+   if(p && p->modal && p->scrim && gtk_widget_get_visible(p->scrim))
+      gtk_widget_queue_draw(p->scrim);
+}
+
 static gboolean panel_scrim_draw(GtkWidget *widget,cairo_t *cr,gpointer data) {
    RRFloatPanel *p=data;
    GtkAllocation area;
@@ -3523,6 +3531,8 @@ RRFloatPanel *rr_floating_panel_new(GtkOverlay *overlay, GtkNotebook *tabs, cons
    gtk_overlay_add_overlay(overlay, p->frame);
    p->overlay_allocate_handler = g_signal_connect(overlay, "size-allocate", G_CALLBACK(panel_overlay_allocation), p);
    g_signal_connect(p->frame, "size-allocate", G_CALLBACK(panel_initial_allocation), p);
+   g_signal_connect(p->frame, "size-allocate",
+      G_CALLBACK(panel_scrim_modal_moved),p);
    /* Capture clicks from all descendants, including sliders, buttons, lists and scrolled content. A bubbling frame handler misses consumed events. */
    GtkGesture *raise_gesture = gtk_gesture_multi_press_new(p->frame);
    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(raise_gesture),0);
