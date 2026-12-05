@@ -254,6 +254,14 @@ typedef struct {
 static void help_script_command(const char *command,const char *description,
                                 const char *script,void *userdata) {
    help_script_context_t *ctx=userdata;
+   /* Built-ins win at command dispatch, so don't advertise a script
+    * binding that the user cannot actually invoke. */
+   if(command[0]=='/') {
+      for(int i=0;client_cmds[i].cmd;i++) {
+         if(!g_ascii_strcasecmp(client_cmds[i].cmd,command+1))
+            return;
+      }
+   }
    /* Use the regular help emitter so GTK and TUI see the same content.
     * Each command gets the owning relative script path, not an opaque VM. */
    help_emit(ctx->emit,ctx->data,"\t\00309%-16s\00308%s \00314[%s]\017",
