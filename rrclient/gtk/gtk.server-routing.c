@@ -4593,6 +4593,12 @@ static gboolean audio_result(dict *row,const char *profile) {
       audio_persistent?
          "Live server routing loaded. Drag pins; Apply Routing persists to SQLite.":
          "File-managed server: live routing edits are temporary and will reset at restart.");
+   /* Every successful server graph load also requests that same server's
+    * RustyAxe device inventory. Add → Sound Card must not require opening
+    * a separate admin dialog first, and disconnected profiles must not leak
+    * previously discovered device names into the picker. */
+   if(!audio_devices_pending && !audio_devices_ready)
+      audio_devices_fetch(NULL,NULL);
    return TRUE;
 }
 
