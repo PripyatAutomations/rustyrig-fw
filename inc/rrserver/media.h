@@ -43,6 +43,8 @@ extern bool rrserver_media_sdr_waterfall_push(const char *base,
 
 /* Resolve the canonical RX room for an already provisioned slice. */
 extern bool rrserver_media_sdr_room(const char *slice_name,char *room,size_t capacity);
+/* True only while a real RTL-SDR RX slice has this listening room. */
+extern bool rrserver_media_sdr_room_active(const char *room);
 extern void rrserver_media_sdr_remove(const char *slice_name);
 extern bool rrserver_media_sdr_push(const char *slice_name,const void *pcm,size_t bytes);
 extern bool rrserver_media_rx_requested(struct rr_server_rig *radio);
