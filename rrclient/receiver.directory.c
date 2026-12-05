@@ -742,10 +742,9 @@ bool receiver_directory_entry_listed_available(const receiver_directory_entry_t 
       r->flagged || r->offline || r->deleted ||
       (r->local_state && strcmp(r->local_state,"unknown") &&
        strcmp(r->local_state,"good")))return false;
-   /* A positive ext_api does not mean unrestricted access: a receiver
-    * advertising fewer API slots than total channels is "API limited".
-    * Keep explicit Connect/retry policy separate from list visibility. */
-   if(r->ext_api>0 && r->users_max>r->ext_api)return false;
+   /* ext_api>0 authorizes third-party access even when only a subset
+    * of channels is allocated to APIs. Limited != unavailable. The
+    * connection layer still enforces operator opt-outs and restrictions. */
    if(!strcmp(r->driver,"spyserver"))return true; /* Public metadata. */
    return receiver_directory_entry_accessible(r);
 }
