@@ -169,6 +169,7 @@ gtk_module_objs += gtk/gtk.codecpicker.o # codec picker widget
 gtk_module_objs += gtk/gtk.connect-button.o
 gtk_module_objs += gtk/gtk.connecting.o # Retro sign-on dialog
 gtk_module_objs += gtk/gtk.clock.o # Amber VFD-style local/UTC floating clock
+gtk_module_objs += gtk/gtk.profile.o # Optional GTK stall watchdog and callback timing
 gtk_module_objs += gtk/gtk.core.o            # Support for a GTK user interface
 gtk_module_objs += gtk/gtk.local-browser.o # Reusable local file manager with injectable toolbars
 gtk_module_objs += gtk/gtk.scripts.o # Client RustyScript manager
