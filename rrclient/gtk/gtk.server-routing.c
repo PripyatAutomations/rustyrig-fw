@@ -3425,18 +3425,25 @@ static gboolean audio_wire_disconnect(const server_audio_view_t *v,
       edge->from<capture_base+audio_document->capture_count &&
       edge->to<fixed && edge->to%SB_COUNT==SB_RX_HQ &&
       (edge->to_port==0 || edge->to_port==2)) {
+      const guint ci=edge->from-capture_base;
+      const guint offset=audio_card_speaker_channels(ci);
+      if(edge->from_port<offset)return FALSE;
       return audio_physical_capture_link(
-         edge->from-capture_base,edge->from_port,
+         ci,edge->from_port-offset,
          edge->to/SB_COUNT,edge->to_port==2,FALSE);
    }
    const guint modem_count=audio_modems?audio_modems->len:0;
    const guint sink_base=fixed+modem_count;
    if(edge->exact_ports && edge->from<fixed &&
-      edge->to>=sink_base && edge->to<v->count) {
+      edge->to>=capture_base && audio_document &&
+      edge->to<capture_base+audio_document->capture_count) {
       const guint src=edge->from%SB_COUNT;
-      if(src!=SB_TX_HQ || edge->from_port<1) { return FALSE; }
+      const guint ci=edge->to-capture_base;
+      const guint ref=audio_document->captures[ci].sink_ref;
+      if(src!=SB_TX_HQ || edge->from_port<1 || !ref ||
+         edge->to_port>=audio_card_speaker_channels(ci))return FALSE;
       return audio_physical_sink_link(edge->from/SB_COUNT,
-         edge->from_port-1,edge->to-sink_base,edge->to_port,FALSE);
+         edge->from_port-1,ref-1,edge->to_port,FALSE);
    }
    if(edge->from>=fixed && edge->from<sink_base &&
       edge->to<fixed) {
