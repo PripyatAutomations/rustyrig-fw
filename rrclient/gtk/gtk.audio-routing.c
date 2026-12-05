@@ -2551,7 +2551,7 @@ static void onair_draw(cairo_t *cr) {
       cairo_stroke(cr);
       cairo_restore(cr);
    }
-   if (ptt_visible) {
+   if (ptt_visible && routing_block_on_page("ui.ptt")) {
    cairo_set_source_rgb(cr, .15, .20, .25);
    cairo_rectangle(cr, ptt_x, ptt_y, 150., 70.);
    cairo_fill(cr);
@@ -2575,7 +2575,7 @@ static void onair_draw(cairo_t *cr) {
    cairo_fill(cr);
    cairo_restore(cr);
    }
-   if (onair_visible) {
+   if (onair_visible && routing_block_on_page("ui.onair")) {
    /* This is the *input* endpoint. The real illuminated display lives in a floating panel; there is no second output PTT pin on the sign. */
    cairo_save(cr);
    cairo_translate(cr, onair_x, onair_y);
@@ -9497,11 +9497,11 @@ static void routing_marquee_update(void) {
       }
    }
    if (onair_visible || ptt_visible) {
-      if (onair_visible && routing_marquee_contains(onair_x, onair_y, ONAIR_W, ONAIR_H)) {
+      if (onair_visible && routing_block_on_page("ui.onair") && routing_marquee_contains(onair_x, onair_y, ONAIR_W, ONAIR_H)) {
          routing_graph_select("ui.onair", TRUE);
       }
 
-      if (ptt_visible && routing_marquee_contains(ptt_x, ptt_y, 150., 70.)) {
+      if (ptt_visible && routing_block_on_page("ui.ptt") && routing_marquee_contains(ptt_x, ptt_y, 150., 70.)) {
          routing_graph_select("ui.ptt", TRUE);
       }
    }
@@ -10488,7 +10488,7 @@ static GPtrArray *group_collect(void) {
    }
    for (guint i=0;i<routing_serial_count;i++) {
       const routing_serial_node_t *n=&routing_serial_nodes[i];
-      if (!n->modem) { group_add(list,n->id,GROUP_SERIAL,n->x,n->y,ROUTING_SERIAL_W,ROUTING_SERIAL_H); }
+      if (!n->modem && routing_block_on_page(n->id)) { group_add(list,n->id,GROUP_SERIAL,n->x,n->y,ROUTING_SERIAL_W,ROUTING_SERIAL_H); }
    }
    if (routing_effects_visible && routing_effect_blocks) {
       for (guint i=0;i<routing_effect_blocks->len;i++) {
