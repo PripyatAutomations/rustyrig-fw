@@ -110,7 +110,8 @@ size_t rr_audio_utility_describe(unsigned slot,rr_audio_utility_port_t *out,
          if(pins[i].bit==RR_UTILITY_COS ||
             pins[i].bit==RR_UTILITY_VALUE) {
             p->valid=u->speech_updated_us>0;
-            p->current=u->info.speech_detected?1.:0.;
+            p->current=pins[i].bit==RR_UTILITY_COS?
+               (u->info.speech_detected?1.:0.):u->info.score;
          } else if(pins[i].bit==RR_UTILITY_THRESHOLD) {
             p->valid=true;p->current=u->info.threshold;
          } else if(pins[i].bit==RR_UTILITY_CONTROL) {
