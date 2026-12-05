@@ -10,6 +10,7 @@
 #include "gtk.control-graph.h"
 #include "gtk.freqentry.h"
 #include "gtk.graph.h"
+#include "gtk.audio-routing.h"
 #include "gtk.wire-sag.h"
 #include "gtk.canvas-marks.h"
 #include <rrclient/database.h>
@@ -189,7 +190,21 @@ static gboolean server_mark_release(GdkEventButton *event) {
    return TRUE;
 }
 
-static double audio_wire_sag;
+static GtkWidget *audio_wire_sag_spin;
+static void audio_wire_sag_changed(GtkSpinButton *,gpointer);
+void gtk_server_routing_wire_sag_sync(double sag) {
+   if(!isfinite(sag))return;
+   sag=CLAMP(sag,0.,240.);
+   if(GTK_IS_SPIN_BUTTON(audio_wire_sag_spin) &&
+      fabs(gtk_spin_button_get_value(GTK_SPIN_BUTTON(audio_wire_sag_spin))-sag)>0.0001) {
+      g_signal_handlers_block_by_func(audio_wire_sag_spin,
+         G_CALLBACK(audio_wire_sag_changed),NULL);
+      gtk_spin_button_set_value(GTK_SPIN_BUTTON(audio_wire_sag_spin),sag);
+      g_signal_handlers_unblock_by_func(audio_wire_sag_spin,
+         G_CALLBACK(audio_wire_sag_changed),NULL);
+   }
+   if(audio_canvas)gtk_widget_queue_draw(audio_canvas);
+}
 static gint64 audio_revision;
 static gboolean audio_loaded,audio_editable,audio_persistent;
 typedef struct {
@@ -2108,13 +2123,8 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer user) {
    server_audio_view_build(&graph);
    cairo_save(cr);
    cairo_scale(cr,audio_zoom,audio_zoom);
-   /* The two canvases share rendering code, but a per-server view option
-    * must not silently overwrite local Routing's wire-sag preference. */
-   double previous_sag=rr_gtk_graph_wire_sag();
-   rr_gtk_graph_set_wire_sag(audio_wire_sag);
    rr_marks_draw(server_marks,cr);
    rr_gtk_graph_draw_foreground(cr,graph.nodes,graph.count,graph.edges,graph.edge_count);
-   rr_gtk_graph_set_wire_sag(previous_sag);
    if(audio_marquee_active) {
       double left=MIN(audio_marquee_x0,audio_marquee_x1);
       double top=MIN(audio_marquee_y0,audio_marquee_y1);
@@ -3018,7 +3028,7 @@ static gint audio_wire_hit(const server_audio_view_t *v,
       double px=x0,py=y0;
       for(unsigned step=1;step<=64;step++) {
          double nx,ny;
-         rr_patchbay_wire_point(x0,y0,x1,y1,audio_wire_sag,
+         rr_patchbay_wire_point(x0,y0,x1,y1,rr_gtk_graph_wire_sag(),
                                 (double)step/64.,&nx,&ny);
          double dx=nx-px,dy=ny-py;
          double denom=dx*dx+dy*dy;
@@ -4013,8 +4023,7 @@ static void audio_snap_toggled(GtkToggleButton *button,gpointer unused) {
 }
 static void audio_wire_sag_changed(GtkSpinButton *spin,gpointer unused) {
    (void)unused;
-   audio_wire_sag=gtk_spin_button_get_value(spin);
-   if(audio_canvas) { gtk_widget_queue_draw(audio_canvas); }
+   rr_gtk_routing_wire_sag_set(gtk_spin_button_get_value(spin));
 }
 static void audio_auto_layout(GtkButton *button,gpointer unused) {
    (void)button;(void)unused;
@@ -4776,7 +4785,6 @@ GtkWidget *gtk_server_routing_page(void) {
    server_annotations_visible=!annotation_saved ||
       strcmp(annotation_saved,"false");
    g_free(annotation_saved);
-   audio_wire_sag=rr_gtk_graph_wire_sag();
    GtkWidget *page=gtk_box_new(GTK_ORIENTATION_VERTICAL,1);
    gtk_style_context_add_class(gtk_widget_get_style_context(page),"rr-routing-page");
    /* One toolbar, with the remote selector where Routing has its profile
@@ -4804,7 +4812,9 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(snap),audio_snap_enabled);
    gtk_box_pack_start(GTK_BOX(settings_body),snap,FALSE,FALSE,0);
    GtkWidget *wire_sag=gtk_spin_button_new_with_range(0.,240.,10.);
-   gtk_spin_button_set_value(GTK_SPIN_BUTTON(wire_sag),audio_wire_sag);
+   audio_wire_sag_spin=wire_sag;
+   g_object_add_weak_pointer(G_OBJECT(wire_sag),(gpointer *)&audio_wire_sag_spin);
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(wire_sag),rr_gtk_graph_wire_sag());
    GtkWidget *wire_label=gtk_label_new("Wire sag");
    gtk_label_set_xalign(GTK_LABEL(wire_label),0.);
    gtk_box_pack_start(GTK_BOX(settings_body),wire_label,FALSE,FALSE,0);
