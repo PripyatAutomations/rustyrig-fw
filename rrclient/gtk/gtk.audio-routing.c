@@ -3367,7 +3367,8 @@ static const rr_gtk_graph_port_t *routing_utility_ports(char kind,
       for(unsigned i=0;i<visible;i++) {
          p[i]=(rr_gtk_graph_port_t){
             .name=labels[i],.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-            .output=FALSE,.x=RR_GTK_GRAPH_NODE_W*.09,.y=30.+19.*i
+            .output=FALSE,.x=RR_GTK_GRAPH_NODE_W*.09,
+            .y=RR_GTK_GRAPH_PORT_Y(30.+19.*i)
          };
       }
       p[visible]=(rr_gtk_graph_port_t){
@@ -3392,7 +3393,8 @@ static const rr_gtk_graph_port_t *routing_utility_ports(char kind,
          unsigned index=2*i+side;
          out[index]=(rr_gtk_graph_port_t){
             .name=names[index],.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-            .output=FALSE,.x=RR_GTK_GRAPH_NODE_W*.09,.y=29.+22.*i+11.*side
+            .output=FALSE,.x=RR_GTK_GRAPH_NODE_W*.09,
+            .y=RR_GTK_GRAPH_PORT_Y(29.+22.*i+11.*side)
          };
       }
    }
