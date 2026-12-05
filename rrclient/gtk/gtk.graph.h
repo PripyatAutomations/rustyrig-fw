@@ -42,7 +42,9 @@ typedef enum {
    RR_GTK_GRAPH_SHAPE_XNOR,
    RR_GTK_GRAPH_SHAPE_NOT,
    RR_GTK_GRAPH_SHAPE_THRESHOLD,
-   RR_GTK_GRAPH_SHAPE_UTILITY
+   RR_GTK_GRAPH_SHAPE_UTILITY,
+   RR_GTK_GRAPH_SHAPE_CAPSULE,
+   RR_GTK_GRAPH_SHAPE_MODEM
 } rr_gtk_graph_shape_t;
 
 /* Named pin placement for forthcoming typed control nodes. The legacy
