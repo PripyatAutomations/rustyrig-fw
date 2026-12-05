@@ -816,6 +816,8 @@ static double routing_snap_coordinate(double value) {
 #define GRAPH_LAYOUT_GAP_Y 200.0
 /* Rackbay uses wider Eurorack-style aisles and taller rails than Patchbay. */
 #define RACKBAY_COLUMNS 4u
+#define RACKBAY_SPARE_COLUMNS 3u
+#define RACKBAY_SPARE_ROWS 1u
 #define RACKBAY_START_X 42.0
 #define RACKBAY_START_Y 64.0
 #define RACKBAY_GAP_X 42.0
@@ -2356,6 +2358,34 @@ static gboolean onair_context_menu(GdkEventButton *event, double x, double y) {
    return TRUE;
 }
 
+/* Rackbay expansion is a view-only extent calculation. Its extra empty
+ * slots belong to the same pan/zoom/drag coordinate space as Patchbay;
+ * no separate input handling or adjustment model is needed. */
+static void routing_rackbay_extent(double *width,double *height,
+                                   guint *rail_rows) {
+   double right=RACKBAY_START_X+RACKBAY_COLUMNS*RACKBAY_PITCH_X;
+   double bottom=RACKBAY_START_Y;
+   if(graph_snapshot) {
+      for(guint i=0;i<graph_snapshot->node_count;i++) {
+         const rr_ag_view_node_t *node=&graph_snapshot->nodes[i];
+         if(!routing_pcm_node_visible(node))continue;
+         right=MAX(right,routing_node_x(node)+RR_GTK_GRAPH_NODE_W);
+         bottom=MAX(bottom,routing_node_y(node)+RR_GTK_GRAPH_NODE_H);
+      }
+   }
+   /* Three spare full-width module pitches at right, one complete
+    * additional rack row below even when the furthest block is pinned. */
+   double w=MAX(RACKBAY_START_X+
+         (RACKBAY_COLUMNS+RACKBAY_SPARE_COLUMNS)*RACKBAY_PITCH_X,
+         right+RACKBAY_SPARE_COLUMNS*RACKBAY_PITCH_X);
+   guint occupied=(guint)CLAMP(
+      ceil(MAX(0.,bottom-RACKBAY_START_Y)/RACKBAY_PITCH_Y),1.,999.);
+   guint rows=occupied+RACKBAY_SPARE_ROWS;
+   if(width)*width=MIN(w+GRAPH_LAYOUT_MARGIN,100000.);
+   if(height)*height=MIN(RACKBAY_START_Y+
+      rows*RACKBAY_PITCH_Y+GRAPH_LAYOUT_MARGIN,100000.);
+   if(rail_rows)*rail_rows=rows;
+}
 static void routing_graph_bounds(double *width, double *height) {
    double max_x = 1080, max_y = 280;
 
@@ -2393,12 +2423,10 @@ static void routing_graph_bounds(double *width, double *height) {
    if(routing_logic_visible)rr_logic_canvas_bounds(&max_x, &max_y);
    rr_marks_bounds(routing_marks, &max_x, &max_y);
    if(routing_rackbay_view) {
-      /* Leave an empty physical bay beyond the furthest module so users
-       * can pan toward it before adding or moving more hardware. */
-      max_x=MAX(max_x,RACKBAY_START_X+(RACKBAY_COLUMNS+1)*RACKBAY_PITCH_X);
-      max_y=MAX(max_y,RACKBAY_START_Y+2*RACKBAY_PITCH_Y);
-      max_x+=RACKBAY_PITCH_X;
-      max_y+=RACKBAY_PITCH_Y;
+      double rack_width=0.,rack_height=0.;
+      routing_rackbay_extent(&rack_width,&rack_height,NULL);
+      max_x=MAX(max_x,rack_width);
+      max_y=MAX(max_y,rack_height);
    }
    *width = max_x;
    *height = max_y;
@@ -3341,22 +3369,11 @@ static gint soundboard_trigger_hit(double x,double y) {
  * existence doesn't imply ownership of any block, socket or connection. */
 static void routing_rackbay_rails(cairo_t *cr,guint ignored) {
    (void)ignored;
-   /* Grow the physical cabinet from actual visible module positions, not
-    * snapshot length: pinning or moving a block can add rows/columns.
-    * Keep a free bay to the right and below the occupied area. */
-   double right=RACKBAY_START_X+RACKBAY_COLUMNS*RACKBAY_PITCH_X;
-   double bottom=RACKBAY_START_Y+RACKBAY_PITCH_Y;
-   if(graph_snapshot)for(guint i=0;i<graph_snapshot->node_count;i++) {
-      const rr_ag_view_node_t *n=&graph_snapshot->nodes[i];
-      if(!routing_pcm_node_visible(n))continue;
-      right=MAX(right,routing_node_x(n)+RR_GTK_GRAPH_NODE_W+RACKBAY_PITCH_X);
-      bottom=MAX(bottom,routing_node_y(n)+RR_GTK_GRAPH_NODE_H+RACKBAY_PITCH_Y);
-   }
-   /* Rails are decoration, so they must never expand without bound when
-    * restoring a damaged layout. Cairo clips the rails to the viewport. */
-   const guint rows=(guint)CLAMP(ceil((bottom-RACKBAY_START_Y)/
-      RACKBAY_PITCH_Y),2.,1000.);
-   const double width=CLAMP(right+RACKBAY_START_X,900.,100000.);
+   /* Exactly the same growing bounds used by pan, fit and drag. */
+   double extent_width=0.;
+   guint rows=0;
+   routing_rackbay_extent(&extent_width,NULL,&rows);
+   const double width=MAX(0.,extent_width-GRAPH_LAYOUT_MARGIN-12.);
    double clip_x1,clip_y1,clip_x2,clip_y2;
    cairo_clip_extents(cr,&clip_x1,&clip_y1,&clip_x2,&clip_y2);
    cairo_save(cr);
