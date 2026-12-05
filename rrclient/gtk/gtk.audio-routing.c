@@ -2826,10 +2826,18 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       rr_audio_utility_info_t info;
       if(sscanf(u->id,"proc.utility.%u%c",&slot,&tail)!=1 ||
          !rr_audio_utility_get(slot,&info)) { continue; }
-      gboolean numeric=g_str_has_prefix(other->id,"control.");
+      /* A speech detector's COS is a boolean 0/1 control source. */
+      unsigned speech_slot=0;char speech_tail=0;
+      rr_audio_utility_info_t speech_info;
+      gboolean speech_cos=sscanf(other->id,"proc.utility.%u%c",
+         &speech_slot,&speech_tail)==1 &&
+         rr_audio_utility_get(speech_slot,&speech_info) &&
+         speech_info.kind=='V' &&
+         (graph_drag_mixer || graph_drag_channel==1);
+      gboolean numeric=g_str_has_prefix(other->id,"control.") || speech_cos;
       gboolean mixer=info.kind=='M'||info.kind=='T'||info.kind=='R'||
          info.kind=='E'||info.kind=='P';
-      gboolean pcm=rr_audio_graph_pcm_output(other) &&
+      gboolean pcm=!speech_cos && rr_audio_graph_pcm_output(other) &&
          (mixer ? (other->rate_hz==16000 || other->rate_hz==44100 || other->rate_hz==48000) : other->rate_hz==16000) &&
          (other->channels==1 || (mixer && other->channels==2) || g_str_has_prefix(other->id,"soundboard."));
       unsigned pin=graph_drag_mixer?(unsigned)graph_drag_channel:0;
@@ -2853,7 +2861,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
          if(sscanf(other->id,"proc.utility.%u",&upstream)==1 && rr_audio_utility_get(upstream,&upstream_info)) {
             guint n=0;
             const rr_gtk_graph_port_t *p=routing_utility_ports(upstream_info.kind,upstream,&n);
-            const rr_gtk_graph_port_t *out=rr_gtk_graph_find_port(p,n,TRUE,RR_GTK_GRAPH_SIGNAL_AUDIO,0);
+            const rr_gtk_graph_port_t *out=rr_gtk_graph_find_port(p,n,TRUE,speech_cos?RR_GTK_GRAPH_SIGNAL_BOOLEAN:RR_GTK_GRAPH_SIGNAL_AUDIO,0);
             if(out) { px=routing_node_x(other)+out->x; py=routing_node_y(other)+out->y; }
          }
       } else {
@@ -8140,7 +8148,7 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
             for(guint j=0;j<count;j++) {
                const rr_gtk_graph_port_t *pin=&ports[j];
                unsigned index=pin->output?output++:input++;
-               if(pin->output && pin->signal!=RR_GTK_GRAPH_SIGNAL_AUDIO) { continue; }
+               /* COS and VALUE are patchable outputs too. */
                if(hypot(x-routing_node_x(u)-pin->x,y-routing_node_y(u)-pin->y)<=radius) {
                   *source=pin->output?(gint)i:-(gint)i-1;
                   *channel=(gint)index;
@@ -8546,12 +8554,15 @@ static gboolean graph_link_at(double x, double y, guint *link_index, gint *chann
          const rr_gtk_graph_port_t *bp=routing_typed_ports(dst,&bc);
          rr_gtk_graph_signal_t signal=link->kind==RR_AG_NUMBER?RR_GTK_GRAPH_SIGNAL_NUMBER:
             link->kind==RR_AG_CONTROL?RR_GTK_GRAPH_SIGNAL_BOOLEAN:RR_GTK_GRAPH_SIGNAL_AUDIO;
+         rr_gtk_graph_signal_t source_signal=link->kind==RR_AG_NUMBER &&
+            g_str_has_prefix(src->id,"proc.utility.")?
+            RR_GTK_GRAPH_SIGNAL_BOOLEAN:signal;
          unsigned source_pin=link->src_channels==RR_AG_CHANNEL_RIGHT ||
             (link->src_channels==RR_AG_CHANNEL_STEREO && ch);
-         const rr_gtk_graph_port_t *a=rr_gtk_graph_find_port(ap,ac,TRUE,signal,source_pin);
+         const rr_gtk_graph_port_t *a=rr_gtk_graph_find_port(ap,ac,TRUE,source_signal,source_pin);
          const rr_gtk_graph_port_t *b=rr_gtk_graph_find_port(bp,bc,FALSE,signal,
             link->kind==RR_AG_NUMBER?link->control_pin:link->kind==RR_AG_CONTROL?0:ch);
-         if(!a) { a=rr_gtk_graph_find_port(ap,ac,TRUE,signal,0); }
+         if(!a) { a=rr_gtk_graph_find_port(ap,ac,TRUE,source_signal,0); }
          if(!b) { b=rr_gtk_graph_find_port(bp,bc,FALSE,signal,0); }
          if(a) { x0=routing_node_x(src)+a->x; y0=routing_node_y(src)+a->y; }
          if(b) { x1=routing_node_x(dst)+b->x-8.; y1=routing_node_y(dst)+b->y; }
