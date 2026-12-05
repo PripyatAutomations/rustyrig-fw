@@ -1240,6 +1240,9 @@ static void theme_field_changed(GtkEditable *editable, gpointer data) {
    }
    if (g_str_has_prefix(field->definition->key,"theme.map."))
       rr_gtk_map_theme_refresh();
+   if (g_str_has_prefix(field->definition->key,"theme.patchbay.") ||
+       g_str_has_prefix(field->definition->key,"theme.rackbay."))
+      gtk_audio_routing_theme_refresh();
    const char *selected = cfg_get("theme");
 
    if (selected && *selected && strcmp(selected, "Stock")) {
