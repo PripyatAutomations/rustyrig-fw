@@ -1549,6 +1549,33 @@ static bool invoke_named(rrscript_host_t *host,rrscript_binding_kind_t kind,
    }
    return false;
 }
+void rrscript_host_commands(rrscript_host_t *host,
+    void (*visit)(const char *command,const char *description,
+                  const char *script,void *user),void *user) {
+   if(!host||!visit)return;
+   for(guint i=0;i<host->scripts->len;i++) {
+      const script_file_t *file=g_ptr_array_index(host->scripts,i);
+      for(size_t j=0;j<rrs_vm_binding_count(file->vm);j++) {
+         const rrscript_binding_t *b=rrs_vm_binding(file->vm,j);
+         if(b->kind!=RRSCRIPT_COMMAND||!b->description)continue;
+         /* A duplicate name is unreachable: the first registered binding
+          * always wins. Display that same winner, not a misleading second. */
+         bool shadowed=false;
+         for(guint x=0;x<=i&&!shadowed;x++) {
+            const script_file_t *prior=g_ptr_array_index(host->scripts,x);
+            size_t stop=x==i?j:rrs_vm_binding_count(prior->vm);
+            for(size_t y=0;y<stop;y++) {
+               const rrscript_binding_t *previous=rrs_vm_binding(prior->vm,y);
+               if(previous->kind==RRSCRIPT_COMMAND &&
+                  !g_ascii_strcasecmp(previous->name,b->name)) {
+                  shadowed=true;break;
+               }
+            }
+         }
+         if(!shadowed)visit(b->name,b->description,file->name,user);
+      }
+   }
+}
 bool rrscript_host_has_command(rrscript_host_t *host,const char *line) {
    if(!host||!line||line[0]!='/')return false;
    size_t length=strcspn(line," \t\r\n");
