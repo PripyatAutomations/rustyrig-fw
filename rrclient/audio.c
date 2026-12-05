@@ -520,7 +520,7 @@ static void rx_analysis_output(const int16_t *pcm, size_t frames, void *user) {
       rr_af_spectrum_push("output:right", right, frames);
       rr_af_spectrum_push("output:mixed", mixed, frames);
    }
-   rr_recordings_push(pcm, frames);
+   rr_recordings_push_source("rx.mix",16000,pcm,frames);
 }
 
 /* The low-rate bus is upsampled once at the boundary of the final HQ bus. In particular, no network codec, modem or narrowband AF analyzer should inherit the
@@ -540,6 +540,7 @@ static void rx_low_bus_output(const int16_t *pcm, size_t frames, void *user) {
 /* Post-fader HQ PCM goes exclusively to the speaker's fwdsp sink. */
 static void rx_sink_output(const int16_t *pcm, size_t frames, void *user) {
    (void)user;
+   rr_recordings_push_source("hq.mix",active_hq_output_rate,pcm,frames);
 
    if (frames && rx_pcm_audible(pcm, frames * 2)) {
       g_atomic_int_inc(&rx_hq_pcm_blocks);
@@ -1830,6 +1831,7 @@ static void audio_extra_route_restore(const char *key,const char *value,void *us
 static void audio_extra_mixer_pcm(const int16_t *pcm,size_t frames,void *user) {
    rr_client_extra_audio_t *ep=user;
    if (!ep || !ep->sink_lock_ready || !pcm || !frames) { return; }
+   rr_recordings_push_source(ep->id,ep->mixer_rate_hz,pcm,frames);
    g_mutex_lock(&ep->sink_lock);
    if (ep->sink_fd>=0 && !fwdsp_pcm_write_fd(ep->sink_fd,pcm,
          frames*2*sizeof(int16_t))) {
