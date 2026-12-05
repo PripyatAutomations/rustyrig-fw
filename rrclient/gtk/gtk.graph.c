@@ -677,12 +677,13 @@ static void graph_node_caption(cairo_t *cr,const char *text,
    }
    cairo_restore(cr);
 }
+static gboolean graph_highlight_paint;
 static void graph_mating_chevrons(cairo_t *cr,double x,double y);
 /* Single cable painter shared by the local and remote render order. */
 static void graph_draw_edges(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
                              guint n_nodes,const rr_gtk_graph_edge_t *edges,
                              guint n_edges) {
-   cairo_set_line_width(cr,2.);
+   cairo_set_line_width(cr,graph_highlight_paint?5.:2.);
    for (guint i = 0 ; i < n_edges ; i++) {
       const rr_gtk_graph_edge_t *e = &edges[i];
 
@@ -777,6 +778,12 @@ static void graph_draw_edges(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
                                    RR_GTK_GRAPH_SIGNAL_NUMBER,0);
       if(!bp && signal==RR_GTK_GRAPH_SIGNAL_AUDIO) {
          bp=rr_gtk_graph_find_port(b->ports,b->port_count,FALSE,signal,0);
+      }
+      /* An explicit highlight is an overlay, not a replacement for the
+       * signal-type wire. The bright lime path covers only one hop. */
+      if(graph_highlight_paint) {
+         cairo_set_dash(cr,NULL,0,0);
+         cairo_set_source_rgb(cr,.88,1.,.18);
       }
       if(ap) { from_y=a->y+ap->y; }
       if(bp) { to_y=b->y+bp->y; }
@@ -1275,6 +1282,18 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       graph_draw_edges(cr,nodes,n_nodes,edges,n_edges);
       graph_redraw_sockets(cr,nodes,n_nodes);
    }
+}
+/* Draw only the requested hops with the same socket/curve code used by
+ * normal wires. A separate overlay ensures unselected paths are unchanged. */
+void rr_gtk_graph_draw_highlight(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
+   guint n_nodes,const rr_gtk_graph_edge_t *edges,guint n_edges)
+{
+   if(!cr||!nodes||!edges||!n_edges)return;
+   cairo_save(cr);
+   graph_highlight_paint=TRUE;
+   graph_draw_edges(cr,nodes,n_nodes,edges,n_edges);
+   graph_highlight_paint=FALSE;
+   cairo_restore(cr);
 }
 void rr_gtk_graph_draw(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
                        guint n_nodes,const rr_gtk_graph_edge_t *edges,
