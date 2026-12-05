@@ -17,7 +17,7 @@ primary tested platform. No Windows tools or Wine are required.
 2. Install [Homebrew](https://brew.sh/), then in a Terminal:
 
        brew install make pkgconf jq glib ncurses openssl gtk+3 gstreamer \
-           sqlite curl wslay libusb
+           gst-plugins-base gst-plugins-good sqlite curl wslay libusb
 
    Optional later: `brew install hamlib srtp`. The first Darwin profile
    disables Hamlib modules and Linux-specific hardware bring-up.
@@ -67,6 +67,24 @@ primary tested platform. No Windows tools or Wine are required.
    database and help paths are user-writable. Use the project's supported
    config-file option to select it. Do not create a real transmitter backend
    or key an attached rig in this early smoke test.
+
+## Audio backend
+
+The experimental macOS audio path uses **fwdsp/GStreamer CoreAudio**:
+`osxaudiosrc` for capture and `osxaudiosink` for playback. The optional
+Linux-only `librustyaxe-alsa` and `librustyaxe-pulse` modules are not
+needed. Check `gst-inspect-1.0 osxaudiosrc` and
+`gst-inspect-1.0 osxaudiosink` before testing hardware.
+
+Sound devices should be inserted manually in the patchbay using
+**Add → Audio → Sound Device**, then connected to the desired mixers and
+destinations. A device must never automatically route into TX or authorize
+PTT. Use explicit GStreamer pipelines in configured mode if the selected
+CoreAudio device cannot be expressed by a numeric device ID. The generated
+CoreAudio recipe accepts `default` or a numeric ID, not a Pulse device name.
+
+Native `librustyaxe` hardware backend modules can be added later without
+changing the routing graph. This path is not yet tested on macOS hardware.
 
 ## Known porting work still needed
 
