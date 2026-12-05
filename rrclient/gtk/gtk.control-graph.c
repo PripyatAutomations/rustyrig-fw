@@ -354,6 +354,35 @@ static void draw_note(cairo_t *cr,const gate_view_t *b) {
    }
    cairo_restore(cr);
 }
+/* Highlight direct boolean hops from the selected graph roots, using
+ * precisely the same pin positions and sag as ordinary logic cables. */
+void rr_logic_canvas_highlight_wires(cairo_t *cr,GHashTable *roots) {
+   if(!cr||!roots||!rr_logic_model)return;
+   cairo_save(cr);
+   cairo_set_source_rgba(cr,.9,1.,.12,.98);
+   cairo_set_line_width(cr,5.);
+   cairo_set_line_cap(cr,CAIRO_LINE_CAP_ROUND);
+   for(unsigned i=0;i<rr_logic_wire_count;i++) {
+      const wire_view_t *wire=&rr_logic_wires[i];
+      if(!g_hash_table_contains(roots,wire->from) &&
+         !g_hash_table_contains(roots,wire->to))continue;
+      if(!logic_on_page(wire->from)||!logic_on_page(wire->to))continue;
+      gate_view_t *dest=rr_logic_find(wire->to);
+      if(!dest||wire->pin>=dest->inputs)continue;
+      double sx,sy;
+      if(!rr_logic_canvas_output_position(wire->from,&sx,&sy) &&
+         (!source_position ||
+          !source_position(wire->from,&sx,&sy,callback_user)))continue;
+      double dx=input_x(dest,wire->pin),dy=pin_y(dest,wire->pin);
+      double cx,cy0,cy1;
+      rr_patchbay_wire_controls(sx,sy,dx,dy,rr_gtk_graph_wire_sag(),
+                                &cx,&cy0,&cy1);
+      cairo_move_to(cr,sx,sy);
+      cairo_curve_to(cr,cx,cy0,cx,cy1,dx,dy);
+      cairo_stroke(cr);
+   }
+   cairo_restore(cr);
+}
 void rr_logic_canvas_draw(cairo_t *cr) {
    if (!rr_logic_model) return;
    cairo_save(cr);
