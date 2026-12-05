@@ -18,6 +18,15 @@ extern void load_log_filters_from_config(void);
 static bool layered;
 static bool config_dirty;
 static bool ignore_db_config;
+/* Only an explicitly supplied [general] log.file outranks the historic
+ * whole-config SQLite snapshot. Packaged defaults do not count. */
+static bool file_log_explicit;
+bool rrclient_config_file_log_explicit(void) {
+   return file_log_explicit;
+}
+static void rrclient_config_note_file_log(const dict *loaded) {
+   file_log_explicit=loaded && dict_get((dict *)loaded,"log.file",NULL)!=NULL;
+}
 void rrclient_config_set_ignore_db(bool ignore) {
    ignore_db_config = ignore;
 }
@@ -204,6 +213,7 @@ static dict *read_layers(const char *system_path, const char *user_path) {
       dict_free(override);
    }
 
+   if(combined)rrclient_config_note_file_log(combined);
    return with_defaults(combined);
 }
 
@@ -211,7 +221,9 @@ bool rrclient_config_load(void) {
    layered = false;
 
    if (config_file) {
-      cfg = with_defaults(cfg_load(config_file));
+      dict *loaded=cfg_load(config_file);
+      rrclient_config_note_file_log(loaded);
+      cfg = with_defaults(loaded);
 
       if (cfg) {
          rrclient_theme_apply();
@@ -229,7 +241,9 @@ bool rrclient_config_load(void) {
       return false;
    }
    config_file = path;
-   cfg = with_defaults(cfg_load(path));
+   dict *loaded=cfg_load(path);
+   rrclient_config_note_file_log(loaded);
+   cfg = with_defaults(loaded);
 
    return cfg != NULL;
 #endif
@@ -256,7 +270,9 @@ bool rrclient_config_reload_mode(const char *path, bool include_db_overrides) {
       replacement = read_layers(RRCLIENT_SYSTEM_CONFIG_PATH, config_file);
    } else {
       const char *source = path ? path : config_file;
-      replacement = source ? with_defaults(cfg_load(source)) : NULL;
+      dict *loaded=source?cfg_load(source):NULL;
+      rrclient_config_note_file_log(loaded);
+      replacement=with_defaults(loaded);
    }
 
    if (!replacement) {
