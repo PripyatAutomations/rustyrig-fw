@@ -1186,7 +1186,7 @@ static void selection_changed(GtkTreeSelection *selection, gpointer unused) {
       r && !g_strcmp0(r->driver,"spyserver") ?
       (r->manual ?
          "Connect using the experimental native SpyServer IQ bridge." :
-         "Public listing only. Add this endpoint manually to authorize an experimental connection.") :
+         "Public listing only: this entry has no published API permission.") :
       "Connect to an available supported SDR");
    if(cluster_tune_button)
       gtk_widget_set_visible(cluster_tune_button,cluster_joined);
@@ -1317,6 +1317,9 @@ static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointe
    if (!r) {
       return FALSE;
    }
+   /* A published web-only/API opt-out is never a usable SDR entry.
+    * This exclusion precedes Favorites and Show unavailable, deliberately. */
+   if(receiver_directory_entry_web_only(r))return FALSE;
    if(!rr_sdr_source_visible(r->driver,r->manual,directory_sources_mask)) {
       return FALSE;
    }
