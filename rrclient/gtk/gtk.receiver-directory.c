@@ -1514,11 +1514,9 @@ static gboolean directory_update_row(GtkTreeModel *model,GtkTreePath *path,
    DirectoryUpdateWalk *walk=data;
    guint index=G_MAXUINT;
    gtk_tree_model_get(model,iter,COL_INDEX,&index,-1);
-   if(index==G_MAXUINT || index==G_MAXUINT-1)return FALSE;
-   if(index>=snapshot_count) {
-      walk->valid=FALSE;
-      return TRUE;
-   }
+   /* All synthetic catalog rows are refreshed by their inventory signal,
+    * not by the public-receiver snapshot's in-place update pass. */
+   if(index>=snapshot_count)return FALSE;
    const receiver_directory_entry_t *r=snapshot_receiver(index);
    if(!r){walk->valid=FALSE;return TRUE;}
    walk->seen++;
@@ -1572,6 +1570,44 @@ typedef struct {
    GHashTable *seen;
    guint count;
 } ClusterSdrBuild;
+/* A server-owned SDR room is already an allocated RX stream. Expose its
+ * exact server-announced room rather than trying to reconnect its hardware
+ * URL or guessing a #sdr hash. The profile is the authenticated join route. */
+static void directory_add_cluster_room(const char *profile,const char *room,
+   const char *site_name,void *user) {
+   ClusterSdrBuild *build=user;
+   if(!profile || !*profile || !room || !g_str_has_prefix(room,"#sdr-"))
+      return;
+   char *key=g_strdup_printf("room:%s:%s",profile,room);
+   if(g_hash_table_contains(build->seen,key)) {
+      g_free(key);return;
+   }
+   g_hash_table_add(build->seen,key);
+   const gboolean joined=rrclient_room_is_joined(room);
+   char *label=g_strdup_printf("%s · %s",
+      site_name && *site_name?site_name:profile,room);
+   GtkTreeIter item;
+   gtk_tree_store_append(directory_store,&item,&build->root);
+   gtk_tree_store_set(directory_store,&item,
+      COL_INDEX,DIRECTORY_CLUSTER_ROOM_INDEX,
+      COL_NAME,label,COL_LOCATION,room,COL_COUNTRY,"Cluster",
+      COL_TYPE,"SDR Room",COL_URL,room,COL_PROFILE,profile,
+      COL_STATE,joined?"Connected":"Available",
+      COL_CONNECTED_COLOR,joined?"connected":NULL,
+      COL_GROUP,"5",-1);
+   if(joined) {
+      GtkTreeIter connected;
+      gtk_tree_store_append(directory_store,&connected,&build->connected);
+      gtk_tree_store_set(directory_store,&connected,
+         COL_INDEX,DIRECTORY_CLUSTER_ROOM_INDEX,
+         COL_NAME,label,COL_LOCATION,room,COL_COUNTRY,"Cluster",
+         COL_TYPE,"SDR Room",COL_URL,room,COL_PROFILE,profile,
+         COL_STATE,"Connected",COL_CONNECTED_COLOR,"connected",
+         COL_GROUP,"5",-1);
+   }
+   ++build->count;
+   g_free(label);
+}
 static void directory_add_cluster_sdr(const char *profile,const char *name,
    const char *serial,const char *model,const char *identity,
    const char *site_name,void *user) {
@@ -1706,6 +1742,10 @@ static void populate(void) {
       COL_LOCATION,"Cluster SDRs",COL_GROUP,"3",-1);
    ClusterSdrBuild hardware={.root=cluster_group,.connected=connected_group,
       .seen=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL)};
+   /* First-class room rows are directly joinable using Resource Explorer's
+    * authenticated room path. Hardware rows remain available for requesting
+    * a new or shared slice when there is no room to join. */
+   gtk_resources_foreach_sdr_room(directory_add_cluster_room,&hardware);
    gtk_resources_foreach_sdr_device(directory_add_cluster_sdr,&hardware);
    g_hash_table_destroy(hardware.seen);
    for (size_t i = 0 ; i < count ; i++) {
