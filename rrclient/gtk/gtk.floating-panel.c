@@ -2422,6 +2422,31 @@ static gboolean panel_modal_key(GtkWidget *widget, GdkEventKey *event, gpointer 
    return FALSE;
 }
 
+/* Paint the backdrop with a clear cutout for the associated modal.
+ * GtkOverlay's GdkWindow stacking can differ from widget paint order on
+ * some GTK3 backends; a solid CSS scrim may otherwise shade the dialog
+ * itself. Keep the event box fullscreen to block background interaction. */
+static gboolean panel_scrim_draw(GtkWidget *widget,cairo_t *cr,gpointer data) {
+   RRFloatPanel *p=data;
+   GtkAllocation area;
+   gtk_widget_get_allocation(widget,&area);
+   cairo_save(cr);
+   cairo_set_source_rgba(cr,0.,0.,0.,.45);
+   cairo_rectangle(cr,0.,0.,area.width,area.height);
+   if(p && p->modal && p->frame && gtk_widget_get_mapped(p->frame)) {
+      gint x=0,y=0;
+      if(gtk_widget_translate_coordinates(p->frame,widget,0,0,&x,&y)) {
+         cairo_rectangle(cr,x,y,
+            gtk_widget_get_allocated_width(p->frame),
+            gtk_widget_get_allocated_height(p->frame));
+         cairo_set_fill_rule(cr,CAIRO_FILL_RULE_EVEN_ODD);
+      }
+   }
+   cairo_fill(cr);
+   cairo_restore(cr);
+   return FALSE;
+}
+
 static gboolean panel_scrim_press(GtkWidget *widget, GdkEventButton *event, gpointer data) {
    (void)widget;
    (void)event;
@@ -3471,10 +3496,12 @@ RRFloatPanel *rr_floating_panel_new(GtkOverlay *overlay, GtkNotebook *tabs, cons
    gtk_widget_set_vexpand(p->scrim, TRUE);
    gtk_widget_add_events(p->scrim, GDK_BUTTON_PRESS_MASK);
    GtkCssProvider *scrim_css = gtk_css_provider_new();
-   gtk_css_provider_load_from_data(scrim_css, ".rr-modal-scrim { background-color: rgba(0,0,0,0.45); }", -1, NULL);
+   /* The scrim draw handler clips out the modal faceplate. */
+   gtk_css_provider_load_from_data(scrim_css, ".rr-modal-scrim { background-color: transparent; }", -1, NULL);
    gtk_style_context_add_class(gtk_widget_get_style_context(p->scrim), "rr-modal-scrim");
    gtk_style_context_add_provider(gtk_widget_get_style_context(p->scrim), GTK_STYLE_PROVIDER(scrim_css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
    g_object_unref(scrim_css);
+   g_signal_connect(p->scrim, "draw", G_CALLBACK(panel_scrim_draw), p);
    g_signal_connect(p->scrim, "button-press-event", G_CALLBACK(panel_scrim_press), p);
    gtk_overlay_add_overlay(overlay, p->scrim);
    gtk_widget_hide(p->scrim);
@@ -4182,6 +4209,8 @@ void rr_floating_panel_show(RRFloatPanel *p) {
       gtk_widget_show(p->scrim);
       gtk_overlay_reorder_overlay(p->overlay,p->scrim,-1);
       gtk_overlay_reorder_overlay(p->overlay,p->frame,-1);
+      /* Ensure the scrim cutout is recalculated after centering/resizing. */
+      gtk_widget_queue_draw(p->scrim);
       if(!p->modal_grabbed) {
          gtk_grab_add(p->frame);
          p->modal_grabbed=TRUE;
