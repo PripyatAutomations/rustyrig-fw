@@ -5352,8 +5352,12 @@ static void audio_devices_apply_core(const rr_event_message_t *message,void *unu
       g_strlcpy(result.status,"Audio devices not changed: release PTT and stop modem TX first",
                 sizeof(result.status));
    } else {
-      if(rr_recordings_active())
-         rr_recordings_stop_reason("Audio device configuration changed");
+      /* Replacing playback endpoints interrupts a recording of those
+       * endpoints; the independent 16 kHz RX mix is unaffected. */
+      rr_recording_status recording={0};
+      rr_recordings_status(&recording);
+      if(recording.recording && strcmp(recording.source,"rx.mix"))
+         rr_recordings_stop_reason("Recorded playback device was reconfigured");
       /* Stop device callbacks before invalidating their stable endpoint
        * records; the individual PCM buses remain alive. */
       if (tx_engine) {
