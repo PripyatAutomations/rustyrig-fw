@@ -112,6 +112,9 @@ static int cfg_ui_gtk_main_tabstrip = GTK_POS_BOTTOM; // module-local
 /* Ignore transient WM state notifications while the initial fullscreen
  * request and window placement are being negotiated. */
 static gboolean fullscreen_startup_settled;
+static gboolean fullscreen_request_pending;
+static gboolean fullscreen_window_state(GtkWidget *widget,
+   GdkEventWindowState *event,gpointer unused);
 extern bool cfg_ui_gtk_vfo_on_top;  // Defined by the rrclient host.
 extern bool cfg_fullscreen;
 
@@ -144,7 +147,8 @@ bool frontend_gtk_config_refresh_cb(const char *key) {
 
    if (GTK_IS_WINDOW(main_window)) {
       if(previous!=cfg_fullscreen) {
-         /* Reload updates the visible window as well as the cached flag. */
+         /* Don't let a late WM event overwrite this newly requested value. */
+         fullscreen_request_pending=TRUE;
          if(cfg_fullscreen)gtk_window_fullscreen(GTK_WINDOW(main_window));
          else gtk_window_unfullscreen(GTK_WINDOW(main_window));
       }
@@ -959,6 +963,7 @@ bool gui_init(void) {
    toolbar_action_viewport = NULL;
    panels_button = NULL;
    fullscreen_startup_settled=FALSE;
+   fullscreen_request_pending=FALSE;
    /* Rebuilt UIs must not inherit a stale previous window's manual mask. */
    rr_floating_panels_set_hidden(RR_FLOATING_HIDE_MANUAL, FALSE);
    rr_floating_panels_set_hidden(RR_FLOATING_HIDE_TAB, FALSE);
@@ -1250,6 +1255,10 @@ static gboolean fullscreen_window_state(GtkWidget *widget,
    if(!fullscreen_startup_settled || widget!=main_window ||
       !(event->changed_mask&GDK_WINDOW_STATE_FULLSCREEN))return FALSE;
    gboolean actual=(event->new_window_state&GDK_WINDOW_STATE_FULLSCREEN)!=0;
+   if(fullscreen_request_pending) {
+      if(actual==cfg_fullscreen)fullscreen_request_pending=FALSE;
+      return FALSE;
+   }
    if(actual!=cfg_fullscreen) {
       /* Includes WM-driven fullscreen changes outside RustyRig hotkeys. */
       fullscreen_save_preference(actual);
@@ -1265,11 +1274,13 @@ bool gui_fullscreen_toggle(void) {
    gboolean actual_fullscreen = gdk && (gdk_window_get_state(gdk) & GDK_WINDOW_STATE_FULLSCREEN);
 
    if (actual_fullscreen || cfg_fullscreen) {
+      fullscreen_request_pending=TRUE;
       gtk_window_unfullscreen(GTK_WINDOW(main_window));
       gtk_window_set_resizable(GTK_WINDOW(main_window), TRUE);
       fullscreen_save_preference(FALSE);
    } else {
       /* Fullscreen suppresses the decorations itself. Do not disable them explicitly, or they can remain missing after returning to normal. */
+      fullscreen_request_pending=TRUE;
       gtk_window_fullscreen(GTK_WINDOW(main_window));
       fullscreen_save_preference(TRUE);
    }
