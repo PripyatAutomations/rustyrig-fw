@@ -2429,17 +2429,35 @@ static void audio_add_physical_sink(GtkButton *button,gpointer user) {
       "Add physical sound card",NULL,GTK_DIALOG_MODAL,
       "_Cancel",GTK_RESPONSE_CANCEL,"_Add",GTK_RESPONSE_ACCEPT,NULL);
    GtkWidget *box=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   GtkWidget *intro=gtk_label_new(
+      "Add one independent speaker block for any ALSA or Pulse/PipeWire "
+      "device. Repeat for additional checked cards. Physical playback "
+      "starts only when a mixer cable is connected and routing is applied.");
+   gtk_label_set_line_wrap(GTK_LABEL(intro),TRUE);
+   gtk_box_pack_start(GTK_BOX(box),intro,FALSE,FALSE,6);
    GtkWidget *device=gtk_combo_box_text_new();
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(device),
-      "default","Pulse/PipeWire default sound card");
+      "default","PulseAudio / PipeWire default output");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(device),
+      "alsa:default","ALSA default output");
    for(guint i=0;audio_playback_devices &&
        i<audio_playback_devices->len;i++) {
       const server_pulse_device_t *known=
          g_ptr_array_index(audio_playback_devices,i);
-      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(device),
-         known->name,known->description);
+      const bool alsa=!strcmp(known->backend,"alsa");
+      gchar *id=alsa?g_strdup_printf("alsa:%s",known->name):
+                       g_strdup(known->name);
+      gchar *label=g_strdup_printf("[%s] %s — %s",
+         alsa?"ALSA":"Pulse/PipeWire",known->description[0]?
+         known->description:known->name,known->name);
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(device),id,label);
+      g_free(id);
+      g_free(label);
    }
    gtk_combo_box_set_active(GTK_COMBO_BOX(device),0);
+   if(!audio_devices_ready && audio_status)
+      gtk_label_set_text(GTK_LABEL(audio_status),
+         "Refresh server audio devices for ALSA and Pulse/PipeWire output choices.");
    gtk_box_pack_start(GTK_BOX(box),device,FALSE,FALSE,6);
    GtkWidget *rate=gtk_combo_box_text_new();
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rate),"44100","44100 Hz");
@@ -2731,7 +2749,7 @@ static GtkWidget *audio_add_menu_items(void) {
       G_CALLBACK(audio_add_rig_menu),NULL);
    rr_gtk_graph_menu_item(devices,"Remote RTL-SDR…",
       G_CALLBACK(audio_add_sdr_menu),NULL);
-   rr_gtk_graph_menu_item(devices,"Sound Card…",
+   rr_gtk_graph_menu_item(devices,"Speaker Sound Card…",
       G_CALLBACK(audio_add_sink_menu),NULL);
    rr_gtk_graph_menu_item(devices,"PulseAudio / PipeWire Devices…",
       G_CALLBACK(audio_add_devices_menu),NULL);
