@@ -341,6 +341,51 @@ static gboolean routing_toolbar_button_press(GtkWidget *widget,
    return TRUE;
 }
 
+/* Graph blocks are identified by stable node IDs; annotation attachments
+ * are explicit and never inferred while graph/wires are being redrawn. */
+static double routing_node_x(const rr_ag_view_node_t *node);
+static double routing_node_y(const rr_ag_view_node_t *node);
+static void routing_marks_sync_anchors(void) {
+   if(!routing_marks||!graph_snapshot)return;
+   for(guint i=0;i<routing_marks->items->len;i++) {
+      RRMark *mark=g_ptr_array_index(routing_marks->items,i);
+      if(!mark->anchor_node||mark->kind!=RR_MARK_LABEL)continue;
+      if(routing_marks->dragging &&
+         (routing_marks->active==mark || mark->selected))continue;
+      mark->hidden=TRUE;
+      for(guint n=0;n<graph_snapshot->node_count;n++) {
+         const rr_ag_view_node_t *node=&graph_snapshot->nodes[n];
+         if(strcmp(node->id,mark->anchor_node))continue;
+         if(routing_pcm_node_visible(node)) {
+            double *xy=(double *)mark->xy->data;
+            xy[0]=routing_node_x(node)+mark->anchor_dx;
+            xy[1]=routing_node_y(node)+mark->anchor_dy;
+            mark->hidden=FALSE;
+         }
+         break;
+      }
+   }
+}
+static void routing_marks_attach(RRMark *mark) {
+   if(!graph_snapshot || !mark || mark->kind!=RR_MARK_LABEL)return;
+   const double *xy=(const double *)mark->xy->data;
+   for(guint n=0;n<graph_snapshot->node_count;n++) {
+      const rr_ag_view_node_t *node=&graph_snapshot->nodes[n];
+      if(!routing_pcm_node_visible(node))continue;
+      double left=routing_node_x(node),top=routing_node_y(node);
+      if(xy[0]<left || xy[0]>=left+RR_GTK_GRAPH_NODE_W ||
+         xy[1]<top || xy[1]>=top+RR_GTK_GRAPH_NODE_H)continue;
+      g_free(mark->anchor_node);
+      mark->anchor_node=g_strdup(node->id);
+      mark->anchor_dx=xy[0]-left;
+      mark->anchor_dy=xy[1]-top;
+      mark->hidden=FALSE;
+      return;
+   }
+   /* Dragging onto empty rail space intentionally detaches the label. */
+   g_clear_pointer(&mark->anchor_node,g_free);
+   mark->hidden=FALSE;
+}
 static void routing_marks_save(void) {
    if (!routing_marks) {
       return;
@@ -432,6 +477,7 @@ static gboolean routing_marks_press_event(GdkEventButton *e) {
       return FALSE;
    }
 
+   routing_marks_sync_anchors();
    if (e->type == GDK_2BUTTON_PRESS && routing_marks->tool == RR_MARK_SELECT) {
       double tx = (e->x - graph_offset_x) / MAX(.01, graph_scale);
       double ty = (e->y - graph_offset_y) / MAX(.01, graph_scale);
@@ -481,6 +527,18 @@ static gboolean routing_marks_motion_event(GdkEventMotion *e) {
 static gboolean routing_marks_release_event(GdkEventButton *e) {
    if (!routing_annotation_tools_visible || !routing_marks || !routing_marks->dragging || e->button != 1) {
       return FALSE;
+   }
+   /* A freshly placed or moved sticker attaches to the block directly
+    * under its origin, if any. Existing wires are never touched. */
+   if(routing_marks->active &&
+      routing_marks->active->kind==RR_MARK_LABEL)
+      routing_marks_attach(routing_marks->active);
+   if(routing_marks->tool==RR_MARK_SELECT) {
+      for(guint i=0;i<routing_marks->items->len;i++) {
+         RRMark *mark=g_ptr_array_index(routing_marks->items,i);
+         if(mark->selected && mark->kind==RR_MARK_LABEL)
+            routing_marks_attach(mark);
+      }
    }
    rr_marks_release(routing_marks);
    routing_marks_save();
@@ -3641,6 +3699,7 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
    cairo_scale(cr, graph_scale, graph_scale);
    if(routing_rackbay_view)
       routing_rackbay_rails(cr,g->node_count);
+   routing_marks_sync_anchors();
    /* Theme changes affect tape on the next redraw; individual marks may
     * override the font without changing the selected global theme. */
    if(routing_marks) {
