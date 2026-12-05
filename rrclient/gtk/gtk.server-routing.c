@@ -194,17 +194,18 @@ static gboolean server_mark_release(GdkEventButton *event) {
 }
 
 static GtkWidget *audio_wire_sag_spin;
+static gulong audio_wire_sag_handler;
 static void audio_wire_sag_changed(GtkSpinButton *,gpointer);
 void gtk_server_routing_wire_sag_sync(double sag) {
    if(!isfinite(sag))return;
    sag=CLAMP(sag,0.,240.);
    if(GTK_IS_SPIN_BUTTON(audio_wire_sag_spin) &&
       fabs(gtk_spin_button_get_value(GTK_SPIN_BUTTON(audio_wire_sag_spin))-sag)>0.0001) {
-      g_signal_handlers_block_by_func(audio_wire_sag_spin,
-         G_CALLBACK(audio_wire_sag_changed),NULL);
+      if(audio_wire_sag_handler)
+         g_signal_handler_block(audio_wire_sag_spin,audio_wire_sag_handler);
       gtk_spin_button_set_value(GTK_SPIN_BUTTON(audio_wire_sag_spin),sag);
-      g_signal_handlers_unblock_by_func(audio_wire_sag_spin,
-         G_CALLBACK(audio_wire_sag_changed),NULL);
+      if(audio_wire_sag_handler)
+         g_signal_handler_unblock(audio_wire_sag_spin,audio_wire_sag_handler);
    }
    if(audio_canvas)gtk_widget_queue_draw(audio_canvas);
 }
@@ -529,18 +530,21 @@ static bool audio_selected_nodes[AUDIO_SELECTION_CAPACITY];
 static GHashTable *server_wire_highlights;
 static void server_auto_highlight_changed(GtkToggleButton *,gpointer);
 static GtkWidget *server_auto_highlight_check;
+static gulong server_auto_highlight_handler;
 static gboolean server_auto_highlight_enabled;
 void gtk_server_routing_auto_highlight_sync(gboolean enabled) {
    server_auto_highlight_enabled=!!enabled;
    if(GTK_IS_TOGGLE_BUTTON(server_auto_highlight_check) &&
       gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(
          server_auto_highlight_check))!=!!enabled) {
-      g_signal_handlers_block_by_func(server_auto_highlight_check,
-         G_CALLBACK(server_auto_highlight_changed),NULL);
+      if(server_auto_highlight_handler)
+         g_signal_handler_block(server_auto_highlight_check,
+                                server_auto_highlight_handler);
       gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(
          server_auto_highlight_check),!!enabled);
-      g_signal_handlers_unblock_by_func(server_auto_highlight_check,
-         G_CALLBACK(server_auto_highlight_changed),NULL);
+      if(server_auto_highlight_handler)
+         g_signal_handler_unblock(server_auto_highlight_check,
+                                  server_auto_highlight_handler);
    }
    if(audio_canvas)gtk_widget_queue_draw(audio_canvas);
 }
@@ -5038,7 +5042,7 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_widget_set_tooltip_text(auto_highlight,
       "Uses the global client preference; only a single selection is "
       "highlighted automatically. Groups use Wires > Highlight.");
-   g_signal_connect(auto_highlight,"toggled",
+   server_auto_highlight_handler=g_signal_connect(auto_highlight,"toggled",
       G_CALLBACK(server_auto_highlight_changed),NULL);
    gtk_box_pack_start(GTK_BOX(settings_body),auto_highlight,FALSE,FALSE,0);
    GtkWidget *wire_sag=gtk_spin_button_new_with_range(0.,240.,10.);
@@ -5210,7 +5214,7 @@ GtkWidget *gtk_server_routing_page(void) {
    g_signal_connect(page,"map",G_CALLBACK(audio_page_mapped),NULL);
    g_signal_connect(auto_button,"clicked",G_CALLBACK(audio_auto_layout),NULL);
    g_signal_connect(snap,"toggled",G_CALLBACK(audio_snap_toggled),NULL);
-   g_signal_connect(wire_sag,"value-changed",
+   audio_wire_sag_handler=g_signal_connect(wire_sag,"value-changed",
                     G_CALLBACK(audio_wire_sag_changed),NULL);
    g_signal_connect(refresh,"clicked",G_CALLBACK(audio_fetch),NULL);
    g_signal_connect(audio_save_button,"clicked",G_CALLBACK(audio_save),NULL);
