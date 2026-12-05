@@ -375,11 +375,24 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
    pango_cairo_show_layout(cr,layout);
    pango_font_description_free(font);
    g_object_unref(layout);
-   cairo_set_source_rgb(cr,.98,.99,1.);
-   cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_BOLD);
-   cairo_set_font_size(cr,8.);
-   cairo_move_to(cr,tab.chevron_x,tab.chevron_y);
-   cairo_show_text(cr,p->output?">>>":"<<<");
+   /* Three tightly nested drawn chevrons: unlike ">>>" text they
+    * remain compact at every zoom and never depend on the system font. */
+   cairo_save(cr);
+   cairo_set_source_rgba(cr,.98,.99,1.,p->disabled?.48:.98);
+   cairo_set_line_width(cr,1.35);
+   cairo_set_line_join(cr,CAIRO_LINE_JOIN_ROUND);
+   cairo_set_line_cap(cr,CAIRO_LINE_CAP_ROUND);
+   const double direction=p->output?1.:-1.;
+   const double tip_x=tab.chevron_x+direction*3.;
+   const double mid_y=tab.chevron_y-3.;
+   for(unsigned i=0;i<3;i++) {
+      const double tip=tip_x-direction*i*2.8;
+      cairo_move_to(cr,tip-direction*3.,mid_y-3.5);
+      cairo_line_to(cr,tip,mid_y);
+      cairo_line_to(cr,tip-direction*3.,mid_y+3.5);
+   }
+   cairo_stroke(cr);
+   cairo_restore(cr);
    /* Tiny outward/input notch makes direction visible without giant arrows. */
    cairo_set_source_rgb(cr,r,g,b);
    cairo_move_to(cr,ox+p->x+(p->output?4.:-4.),oy+p->y);
