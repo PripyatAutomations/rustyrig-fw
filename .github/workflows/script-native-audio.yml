@@ -76,6 +76,8 @@ jobs:
           # v5 snapshot fields and negative regression fixtures.
           cc $flags $include $sdk rrclient/audio.route.model.c
           cc $flags $include $sdk rrserver/tests/audio_routing.c
+      - name: Execute headless server audio graph and sound-card regressions
+        run: bash rrserver/tests/test_audio_routing.sh
       - name: Syntax-check client script PCM event integration
         run: |
           cc -std=gnu2x -fsyntax-only -Wno-unused-parameter \
