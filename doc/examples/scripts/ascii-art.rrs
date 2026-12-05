@@ -123,7 +123,7 @@ event ui.timer {
     }
 }
 
-script("/artwork", {
+script("/artwork", "Open ASCII and color-art manager", {
     ui.utility("artwork", "IRC Artwork / Macros")
     ui.add("artwork", "column", "artwork_layout", "")
     ui.add("artwork_layout", "row", "artwork_content", "")
