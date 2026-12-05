@@ -2511,7 +2511,31 @@ bool receiver_directory_settings_export(const char *path,unsigned sections) {
       free(url);free(name);free(driver);free(escaped_group);g_free(group);
       count++;
    }
-   g_string_append_printf(json,"\n  },\n  \"favorite_count\":\"%u\"\n}\n",count);
+   g_string_append_printf(json,"\n  },\n  \"favorite_count\":\"%u\"",count);
+   static const char *audio_keys[]={
+      "audio.playback-rate","audio.capture-rate",
+      "audio.playback-device","audio.capture-device",
+      "audio.playback-devices","audio.capture-devices"
+   };
+   if(sections & RR_SETTINGS_AUDIO_DEVICES) {
+      g_string_append(json,",\n  \"audio\":{");
+      for(guint i=0;i<G_N_ELEMENTS(audio_keys);i++) {
+         const char *value=cfg_get(audio_keys[i]);
+         char *escaped=json_escape(value?value:"");
+         g_string_append_printf(json,"%s\n    \"%s\":\"%s\"",
+            i?",":"",audio_keys[i]+6,escaped?escaped:"");
+         free(escaped);
+      }
+      g_string_append(json,"\n  }");
+   }
+   if(sections & RR_SETTINGS_THEME) {
+      const char *value=cfg_get("theme");
+      char *escaped=json_escape(value?value:"");
+      g_string_append_printf(json,",\n  \"theme\":\"%s\"",
+         escaped?escaped:"");
+      free(escaped);
+   }
+   g_string_append(json,"\n}\n");
    gboolean ok=g_file_set_contents(path,json->str,json->len,NULL);
    if(ok)g_chmod(path,0600);
    g_string_free(json,TRUE);
@@ -2588,7 +2612,7 @@ bool receiver_directory_settings_import(const char *path,unsigned sections) {
          g_snprintf(field,sizeof(field),"audio.%s",audio_keys[i]+6);
          const char *value=dict_get(doc,field,NULL);
          if(!value)continue;
-         if(strlen(value)>2048 || strpbrk(value,"\\r\\n")) {ok=false;continue;}
+         if(strlen(value)>2048 || strpbrk(value,"\r\n")) {ok=false;continue;}
          if((i<2) && strcmp(value,"auto") &&
             strcmp(value,"16000") && strcmp(value,"44100") && strcmp(value,"48000")) {
             ok=false;continue;
@@ -2599,7 +2623,7 @@ bool receiver_directory_settings_import(const char *path,unsigned sections) {
    }
    if(sections & RR_SETTINGS_THEME) {
       const char *theme=dict_get(doc,"theme",NULL);
-      if(theme && strlen(theme)<128 && !strpbrk(theme,"\\r\\n")) {
+      if(theme && strlen(theme)<128 && !strpbrk(theme,"\r\n")) {
          if(cfg_set_value("theme",theme))config_changed=true;
          else ok=false;
       }
