@@ -2343,169 +2343,6 @@ static void audio_menu_toggle(GtkMenuItem *item,gpointer user) {
    rr_audio_route_state_t state=audio_rig_state(rig->id);
    audio_link_edit(rig_index,src,dst,!audio_link_on(&state,src,dst));
 }
-static void audio_device_dialog(guint rig_index,guint slot) {
-   if(!audio_loaded || !audio_editable || !audio_rigs ||
-      rig_index>=audio_rigs->len ||
-      (slot!=SB_CAPTURE && slot!=SB_PLAYBACK)) { return; }
-   const gboolean capture=slot==SB_CAPTURE;
-   const rr_server_audio_rig_view_t *view=g_ptr_array_index(audio_rigs,rig_index);
-   const rr_audio_route_rig_t *saved=audio_override(view->id);
-   const char *current=saved?
-      (capture?saved->capture_device:saved->playback_device):"";
-   GtkWidget *dialog=gtk_dialog_new_with_buttons(
-      capture?"Choose server capture source":"Choose server playback sink",NULL,
-      GTK_DIALOG_MODAL,"_Cancel",GTK_RESPONSE_CANCEL,
-      "_Stage Selection",GTK_RESPONSE_ACCEPT,NULL);
-   GtkWidget *body=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
-   GtkWidget *note=gtk_label_new(
-      "Device changes are applied on the server after confirmation. "
-      "Active transmissions block device reloads.");
-   gtk_label_set_line_wrap(GTK_LABEL(note),TRUE);
-   gtk_box_pack_start(GTK_BOX(body),note,FALSE,FALSE,6);
-   GtkWidget *combo=gtk_combo_box_text_new();
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo),
-      "inherit:","Use rig configuration (inherit)");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo),
-      "default","Default device (selected rig backend)");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo),
-      "alsa:default","ALSA default device");
-   GPtrArray *devices=capture?audio_capture_devices:audio_playback_devices;
-   gboolean found=FALSE;
-   for(guint i=0;devices && i<devices->len;i++) {
-      server_pulse_device_t *device=g_ptr_array_index(devices,i);
-      const bool alsa=!strcmp(device->backend,"alsa");
-      gchar *id=alsa?g_strdup_printf("alsa:%s",device->name):
-                       g_strdup(device->name);
-      gchar *label=g_strdup_printf("[%s] %s — %s",
-                                   alsa?"ALSA":"Pulse/PipeWire",
-                                   device->name,device->description);
-      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo),id,label);
-      if(!strcmp(current,id)) { found=TRUE; }
-      g_free(id);
-      g_free(label);
-   }
-   if(*current && strcmp(current,"default") && !found) {
-      gchar *label=g_strdup_printf("%s (configured; not discovered)",current);
-      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo),current,label);
-      g_free(label);
-   }
-   gtk_combo_box_set_active_id(GTK_COMBO_BOX(combo),
-      *current?current:"inherit:");
-   gtk_box_pack_start(GTK_BOX(body),combo,FALSE,FALSE,8);
-   GtkWidget *layout_combo=NULL,*left_combo=NULL,*right_combo=NULL;
-   GtkWidget *capture_combo=NULL;
-   if(capture) {
-      GtkWidget *hint=gtk_label_new(
-         "Stereo capture: one native sound-card stream can feed two mono rigs. "
-         "Choose Left or Right independently; inherit preserves the "
-         "existing rig capture setting.");
-      gtk_label_set_line_wrap(GTK_LABEL(hint),TRUE);
-      gtk_box_pack_start(GTK_BOX(body),hint,FALSE,FALSE,4);
-      capture_combo=gtk_combo_box_text_new();
-      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(capture_combo),
-                                "inherit","Inherit rig capture");
-      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(capture_combo),
-                                "0","Left (channel 0)");
-      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(capture_combo),
-                                "1","Right (channel 1)");
-      gtk_combo_box_set_active_id(GTK_COMBO_BOX(capture_combo),
-         saved&&saved->capture_channel?
-         saved->capture_channel==1?"0":"1":"inherit");
-      gtk_box_pack_start(GTK_BOX(body),capture_combo,FALSE,FALSE,4);
-   }
-   if(!capture) {
-      GtkWidget *hint=gtk_label_new(
-         "Physical speaker pins (0-based GStreamer channel positions): "
-         "stereo FL/FR; 5.1 adds FC, LFE, RL, RR; 7.1 adds SL, SR.");
-      gtk_label_set_line_wrap(GTK_LABEL(hint),TRUE);
-      gtk_box_pack_start(GTK_BOX(body),hint,FALSE,FALSE,4);
-      layout_combo=gtk_combo_box_text_new();
-      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(layout_combo),
-                                "inherit","Inherit rig speaker layout");
-      for(unsigned n=2;n<=8;n+=2) {
-         char id[8];
-         g_snprintf(id,sizeof(id),"%u",n);
-         gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(layout_combo),
-                                   id,n==2?"Stereo (2 channels)":
-                                   n==4?"Quad (4 channels)":
-                                   n==6?"5.1 (6 channels)":
-                                        "7.1 (8 channels)");
-      }
-      char active_id[8];
-      g_snprintf(active_id,sizeof(active_id),"%u",
-                 saved?saved->playback_channels:0);
-      gtk_combo_box_set_active_id(GTK_COMBO_BOX(layout_combo),
-         saved && saved->playback_channels?active_id:"inherit");
-      gtk_box_pack_start(GTK_BOX(body),layout_combo,FALSE,FALSE,4);
-      GtkWidget *channels_box=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
-      left_combo=gtk_combo_box_text_new();
-      right_combo=gtk_combo_box_text_new();
-      gtk_box_pack_start(GTK_BOX(channels_box),
-         gtk_label_new("Mixer L →"),FALSE,FALSE,0);
-      gtk_box_pack_start(GTK_BOX(channels_box),left_combo,TRUE,TRUE,0);
-      gtk_box_pack_start(GTK_BOX(channels_box),
-         gtk_label_new("Mixer R →"),FALSE,FALSE,0);
-      gtk_box_pack_start(GTK_BOX(channels_box),right_combo,TRUE,TRUE,0);
-      for(unsigned n=0;n<8;n++) {
-         char id[8];
-         g_snprintf(id,sizeof(id),"%u",n);
-         gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(left_combo),id,id);
-         gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(right_combo),id,id);
-      }
-      char left_id[8],right_id[8];
-      g_snprintf(left_id,sizeof(left_id),"%u",
-         saved&&saved->playback_channels?saved->playback_left_channel:0);
-      g_snprintf(right_id,sizeof(right_id),"%u",
-         saved&&saved->playback_channels?saved->playback_right_channel:1);
-      gtk_combo_box_set_active_id(GTK_COMBO_BOX(left_combo),left_id);
-      gtk_combo_box_set_active_id(GTK_COMBO_BOX(right_combo),right_id);
-      gtk_box_pack_start(GTK_BOX(body),channels_box,FALSE,FALSE,4);
-   }
-   if(!audio_devices_ready) {
-      gtk_box_pack_start(GTK_BOX(body),
-         gtk_label_new("Refresh Devices in the toolbar to list available hardware."),
-         FALSE,FALSE,4);
-   }
-   gtk_widget_show_all(dialog);
-   if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
-      const char *chosen=gtk_combo_box_get_active_id(GTK_COMBO_BOX(combo));
-      if(chosen) {
-         rr_audio_route_rig_t *rig=audio_edit_override(view->id);
-         if(rig) {
-            const char *mode=layout_combo?
-               gtk_combo_box_get_active_id(GTK_COMBO_BOX(layout_combo)):NULL;
-            unsigned width=mode&&strcmp(mode,"inherit")?
-               (unsigned)g_ascii_strtoull(mode,NULL,10):0;
-            unsigned left=left_combo?(unsigned)gtk_combo_box_get_active(
-               GTK_COMBO_BOX(left_combo)):0;
-            unsigned right=right_combo?(unsigned)gtk_combo_box_get_active(
-               GTK_COMBO_BOX(right_combo)):1;
-            if(!capture && width && (left>=width || right>=width)) {
-               gtk_label_set_text(GTK_LABEL(audio_status),
-                  "Invalid speaker pins for this layout; selection not staged.");
-            } else {
-               char *dest=capture?rig->capture_device:rig->playback_device;
-               g_strlcpy(dest,!strcmp(chosen,"inherit:")?"":chosen,256);
-               if(capture) {
-                  const char *side=gtk_combo_box_get_active_id(
-                     GTK_COMBO_BOX(capture_combo));
-                  rig->capture_channel=!side || !strcmp(side,"inherit")?
-                     0u:(unsigned)g_ascii_strtoull(side,NULL,10)+1u;
-               } else {
-                  rig->playback_channels=width;
-                  rig->playback_left_channel=width?left:0;
-                  rig->playback_right_channel=width?right:0;
-               }
-               audio_dirty=TRUE;
-               gtk_widget_queue_draw(audio_canvas);
-               gtk_label_set_text(GTK_LABEL(audio_status),
-                  "Audio device channels staged. Apply Routing when PTT is inactive.");
-            }
-         }
-      }
-   }
-   gtk_widget_destroy(dialog);
-}
 /* A single device block can expose inputs, outputs, or both. Device
  * discovery is RustyAxe-owned; this dialog only edits an inert graph draft.
  * Backing sink/capture arrays retain established PCM cable IDs. */
@@ -2731,12 +2568,6 @@ static void audio_card_configure(gint edit_index) {
       }
    }
    gtk_widget_destroy(dialog);
-}
-static void audio_add_physical_sink(GtkButton *button,gpointer user) {
-   (void)button;(void)user;audio_card_configure(-1);
-}
-static void audio_add_physical_capture(GtkButton *button,gpointer user) {
-   (void)button;(void)user;audio_card_configure(-1);
 }
 static void audio_card_edit_menu(GtkMenuItem *item,gpointer unused) {
    (void)unused;
@@ -3062,12 +2893,6 @@ static void audio_add_canvas_menu(GdkEventButton *event) {
    gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
 }
 
-static void audio_menu_device(GtkMenuItem *item,gpointer user) {
-   (void)user;
-   guint rig_index=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"rig"))-1;
-   guint slot=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"slot"))-1;
-   audio_device_dialog(rig_index,slot);
-}
 static void audio_menu_talkback(GtkMenuItem *item,gpointer user) {
    (void)user;
    guint index=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"rig"))-1;
