@@ -2233,6 +2233,7 @@ typedef struct {
    GtkWidget *capture,*playback;
    GHashTable *cards; /* stable physical card name -> profile metadata */
    char *default_source,*default_sink;
+   unsigned pulse_inputs,pulse_outputs,alsa_inputs,alsa_outputs;
 } client_audio_scan_t;
 static void client_audio_setup_free(gpointer data) {
    client_audio_setup_t *ui=data;
@@ -2473,6 +2474,13 @@ static void client_audio_device_info(const rr_audio_host_device_t *device,
    bool capture=!strcmp(device->direction,"capture");
    bool playback=!strcmp(device->direction,"playback");
    if(!capture && !playback)return;
+   if(!strcmp(device->backend,"pulse")) {
+      if(capture)scan->pulse_inputs++;
+      else scan->pulse_outputs++;
+   } else if(!strcmp(device->backend,"alsa")) {
+      if(capture)scan->alsa_inputs++;
+      else scan->alsa_outputs++;
+   }
    /* Existing Pulse names remain unchanged in saved profiles. ALSA devices
     * carry a prefix to prevent clashing with Pulse device names. */
    char *id=!strcmp(device->backend,"alsa")?
@@ -2549,15 +2557,17 @@ static void client_audio_setup_refresh(GtkButton *button,gpointer userdata) {
          "No audio discovery backend loaded. Install librustyaxe-pulseaudio "
          "or librustyaxe-alsa and restart rrclient. Previously saved "
          "devices appear as unavailable.");
-   } else if(!scan.default_source) {
-      gtk_label_set_text(GTK_LABEL(ui->status),
-         "Audio backend loaded, but no microphone sources were discovered. "
-         "Check that PipeWire/PulseAudio is running for your user, or use "
-         "ALSA discovery. Previously saved source names may be stale.");
    } else {
-      gtk_label_set_text(GTK_LABEL(ui->status),
-         "Microphone sources discovered. Select the desired input and "
-         "Apply to activate the new device configuration.");
+      char status[320];
+      g_snprintf(status,sizeof(status),
+         "Discovery: Pulse %u inputs / %u outputs; ALSA %u inputs / %u outputs. "
+         "%s%s",
+         scan.pulse_inputs,scan.pulse_outputs,
+         scan.alsa_inputs,scan.alsa_outputs,
+         !scan.default_source?"No microphone detected. ":"Select microphone and Apply. ",
+         rr_audio_host_available("pulse") && !scan.pulse_inputs && !scan.pulse_outputs?
+         "Pulse backend loaded but returned no endpoints; check pactl info/list sources.":"");
+      gtk_label_set_text(GTK_LABEL(ui->status),status);
    }
    g_free(prior_capture);g_free(prior_playback);
 }
