@@ -6621,6 +6621,110 @@ static void routing_context_delete(GtkMenuItem *item,gpointer unused) {
    routing_delete_id(id);
    g_free(id);
 }
+/* Move the selected visual blocks, not their live DSP connections. Reject
+ * a move that would leave a cross-page cable; the user can disconnect and
+ * reconnect through an explicit trunk instead. */
+static void routing_send_to_page(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   uint32_t destination=GPOINTER_TO_UINT(
+      g_object_get_data(G_OBJECT(item),"routing-destination-page"));
+   GPtrArray *ids=g_object_get_data(G_OBJECT(item),"routing-move-ids");
+   if(!destination || !ids || !ids->len)return;
+   GHashTable *moving=g_hash_table_new(g_str_hash,g_str_equal);
+   for(guint i=0;i<ids->len;i++)
+      g_hash_table_add(moving,g_ptr_array_index(ids,i));
+   const char *problem=NULL;
+   /* Use the graph snapshot as the authoritative list of live PCM wires.
+    * All external endpoints must end up on the same page after the move. */
+   for(guint i=0;graph_snapshot && i<graph_snapshot->link_count;i++) {
+      const rr_ag_view_link_t *wire=&graph_snapshot->links[i];
+      if(wire->src>=graph_snapshot->node_count ||
+         wire->dst>=graph_snapshot->node_count)continue;
+      const char *src=graph_snapshot->nodes[wire->src].id;
+      const char *dst=graph_snapshot->nodes[wire->dst].id;
+      gboolean move_src=g_hash_table_contains(moving,src);
+      gboolean move_dst=g_hash_table_contains(moving,dst);
+      if(!move_src && !move_dst)continue;
+      uint32_t left=move_src?destination:routing_block_page(src);
+      uint32_t right=move_dst?destination:routing_block_page(dst);
+      if(left!=right) {problem=src;break;}
+   }
+   if(problem) {
+      GtkWidget *top=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
+      GtkWidget *dialog=gtk_message_dialog_new(
+         GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,
+         GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_CLOSE,
+         "Cannot send connected blocks to another page");
+      gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
+         "Moving %s would leave a direct cable across pages. "
+         "Disconnect it first and connect the pages through a paired trunk.",
+         problem);
+      gtk_dialog_run(GTK_DIALOG(dialog));
+      gtk_widget_destroy(dialog);
+      g_hash_table_destroy(moving);
+      return;
+   }
+   /* The logic graph validates its own links; process it before writing
+    * presentation-only PCM placements. */
+   gboolean success=TRUE;
+   for(guint i=0;i<ids->len;i++) {
+      const char *id=g_ptr_array_index(ids,i);
+      if(rr_logic_find(id) && !rr_logic_page_move(id,destination)) {
+         success=FALSE;break;
+      }
+   }
+   if(success) {
+      for(guint i=0;i<ids->len;i++) {
+         const char *id=g_ptr_array_index(ids,i);
+         if(!rr_logic_find(id))routing_block_assign_page(id,destination);
+      }
+      routing_graph_clear_selection();
+      graph_canvas_update_size();
+   }
+   g_hash_table_destroy(moving);
+}
+static void routing_send_to_page_menu(GtkWidget *menu,const char *target) {
+   GPtrArray *ids=g_ptr_array_new_with_free_func(g_free);
+   gboolean selection=graph_selection && g_hash_table_size(graph_selection)>0;
+   if(selection) {
+      GHashTableIter it;gpointer key;
+      g_hash_table_iter_init(&it,graph_selection);
+      while(g_hash_table_iter_next(&it,&key,NULL))
+         g_ptr_array_add(ids,g_strdup(key));
+   }
+   /* Right-clicking an unselected block acts on that block only. */
+   if(target && *target && (!selection || !routing_graph_is_selected(target))) {
+      g_ptr_array_set_size(ids,0);
+      g_ptr_array_add(ids,g_strdup(target));
+   }
+   GtkWidget *move=gtk_menu_item_new_with_label("Send to Page");
+   GtkWidget *pages=gtk_menu_new();
+   for(size_t i=0;i<rr_logic_page_count();i++) {
+      rr_page_info_t page;
+      if(!rr_logic_page_at(i,&page))continue;
+      char *title=page.name[0]?
+         g_strdup_printf("Page %u: %s",page.id,page.name):
+         g_strdup_printf("Page %u",page.id);
+      GtkWidget *choice=gtk_menu_item_new_with_label(title);
+      g_free(title);
+      gtk_widget_set_sensitive(choice,ids->len>0 &&
+         page.id!=rr_logic_canvas_get_page());
+      g_object_set_data(G_OBJECT(choice),"routing-destination-page",
+                        GUINT_TO_POINTER(page.id));
+      GPtrArray *copy=g_ptr_array_new_with_free_func(g_free);
+      for(guint j=0;j<ids->len;j++)
+         g_ptr_array_add(copy,g_strdup(g_ptr_array_index(ids,j)));
+      g_object_set_data_full(G_OBJECT(choice),"routing-move-ids",
+                             copy,(GDestroyNotify)g_ptr_array_unref);
+      if(page.description[0])gtk_widget_set_tooltip_text(choice,page.description);
+      g_signal_connect(choice,"activate",G_CALLBACK(routing_send_to_page),NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(pages),choice);
+   }
+   g_ptr_array_unref(ids);
+   gtk_widget_set_sensitive(move,gtk_container_get_children(GTK_CONTAINER(pages))!=NULL);
+   gtk_menu_item_set_submenu(GTK_MENU_ITEM(move),pages);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),move);
+}
 static void routing_context_append_actions(GtkWidget *menu,const char *target) {
    GtkWidget *refresh=gtk_menu_item_new_with_label("Refresh Graph");
    g_signal_connect(refresh,"activate",G_CALLBACK(routing_refresh_menu),NULL);
@@ -6634,6 +6738,7 @@ static void routing_context_append_actions(GtkWidget *menu,const char *target) {
    g_signal_connect(none,"activate",G_CALLBACK(routing_context_unselect),NULL);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),none);
    routing_flows_append_menu(menu);
+   routing_send_to_page_menu(menu,target);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),gtk_separator_menu_item_new());
    GtkWidget *del=gtk_menu_item_new_with_label("Delete Block…");
    guint selected=graph_selection?g_hash_table_size(graph_selection):0;
