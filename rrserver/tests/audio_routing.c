@@ -409,7 +409,10 @@ static void live_per_rig_routes(void) {
    assert(!strcmp(chosen,"alsa_output.rig0"));
    assert(!rrserver_audio_routing_device_for_rig(second,true,chosen,sizeof(chosen)));
    rrserver_audio_route_t actual=rrserver_audio_routing_current_rig(first);
-   assert(!actual.capture_to_rx && !actual.remote_rx && actual.serial_rx);
+   /* A graph-owned microphone cable enables its RX PCM leg even if the
+    * obsolete rig-owned capture flag is disabled. Other route flags,
+    * especially TX/PTT, remain unchanged. */
+   assert(actual.capture_to_rx && !actual.remote_rx && actual.serial_rx);
    assert(!actual.tx_playback && actual.serial_gain_percent==145);
    assert(!actual.talkback_to_codec && actual.talkback_to_serial);
    assert(actual.capture_monitor && actual.aux_to_playback);
