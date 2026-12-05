@@ -15,7 +15,8 @@ static const char *const script_api_capabilities[]={
    "rackbay.module",
    "rackbay.control",
    "rackbay.modules",
-   "rackbay.get"
+   "rackbay.get",
+   "rackbay.midi.note"
 };
 static rrs_value_t *native_script_api(rrs_vm_t *vm,int argc,
    const rrs_value_t *const argv[],void *user) {
