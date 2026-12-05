@@ -393,6 +393,24 @@ defconfig_t defcfg[] = {
       "theme", "Stock", "Selected named theme (Stock uses built-in defaults)"
    },
    {
+      "theme.patchbay.label.font", "Sans Bold 11", "PatchBay label tape font (Pango face, size, Bold/Italic; overridden per label)"
+   },
+   {
+      "theme.patchbay.label.tape", "#f1eac8", "PatchBay label tape color (#RRGGBB)"
+   },
+   {
+      "theme.patchbay.label.ink", "#182129", "PatchBay label ink color (#RRGGBB)"
+   },
+   {
+      "theme.rackbay.label.font", "Sans Bold 11", "RackBay label tape font (Pango face, size, Bold/Italic; overridden per label)"
+   },
+   {
+      "theme.rackbay.label.tape", "#d4d9dc", "RackBay label tape color (#RRGGBB)"
+   },
+   {
+      "theme.rackbay.label.ink", "#19212a", "RackBay label ink color (#RRGGBB)"
+   },
+   {
       "theme.map.light.water", "", "Map light palette: Ocean / background (#RRGGBB; blank uses GTK theme)"
    },
    {
