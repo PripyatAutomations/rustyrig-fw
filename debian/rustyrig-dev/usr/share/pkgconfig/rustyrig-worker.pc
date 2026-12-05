@@ -1,0 +1,7 @@
+prefix=/usr
+includedir=${prefix}/include
+
+Name: rustyrig-worker
+Description: Public process ABI for independent RustyRig modem workers
+Version: 1.0.0
+Cflags: -I${includedir}
