@@ -1121,28 +1121,9 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
             if (port->x < 0 || port->x > RR_GTK_GRAPH_NODE_W ||
                 port->y < 0 || port->y > RR_GTK_GRAPH_NODE_H)
                continue;
-            if(port->disabled) {
-               cairo_save(cr);
-               cairo_set_source_rgb(cr,.43,.45,.48);
-               pin(cr,n->x+port->x,n->y+port->y,FALSE,!port->output);
-               cairo_restore(cr);
-            } else if(port->signal==RR_GTK_GRAPH_SIGNAL_AUDIO && (port->name && port->name[0]=='R')) {
-               cairo_save(cr);
-               cairo_set_source_rgb(cr,.73,.48,1.);
-               pin(cr,n->x+port->x,n->y+port->y,FALSE,!port->output);
-               cairo_restore(cr);
-            } else if(port->signal==RR_GTK_GRAPH_SIGNAL_BOOLEAN &&
-                      !g_strcmp0(port->name,"COS")) {
-               /* Carrier detection is yellow, distinct from a red PTT or
-                * other boolean control, in either graph orientation. */
-               cairo_save(cr);
-               cairo_set_source_rgb(cr,1.,.87,.13);
-               pin(cr,n->x+port->x,n->y+port->y,FALSE,!port->output);
-               cairo_restore(cr);
-            } else {
-               rr_gtk_graph_typed_port_draw(cr,n->x+port->x,n->y+port->y,
-                                            port->signal,port->output);
-            }
+            /* One painter for named pins: signal-colored label,
+             * direction backing, chevron and physical socket. */
+            graph_port_tab(cr,port,n->x,n->y);
          }
          continue;
       }
