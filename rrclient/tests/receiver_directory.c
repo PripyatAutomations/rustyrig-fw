@@ -93,11 +93,10 @@ int main(int argc, char **argv) {
    receiver_directory_entry_t *first = g_ptr_array_index(list, 0);
    assert(receiver_directory_entry_accessible(first));
    assert(receiver_directory_entry_can_retry(first));
-   /* The fixture has 4 total channels but only 2 API slots: the
-    * discovery filter must hide it even though explicit Connect can
-    * still be attempted. */
+   /* Positive ext_api permits API clients even if some receiver
+    * channels are reserved for the browser. */
    assert(first->users_max == 4 && first->ext_api == 2);
-   assert(!receiver_directory_entry_listed_available(first));
+   assert(receiver_directory_entry_listed_available(first));
    /* Explicit operator retries must not be blocked by stale availability,
     * while published API opt-outs and flagged listings remain protected. */
    assert(receiver_directory_entry_can_retry(g_ptr_array_index(list,3)));
