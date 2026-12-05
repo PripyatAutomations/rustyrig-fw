@@ -20,6 +20,7 @@
 #include <rrclient/remote.spectrum.h>
 #include <librrprotocol/rrprotocol.h>
 #include <librustyaxe/event-bus.h>
+#include <librustyaxe/config.h>
 #include "gtk.profile.h"
 
 #define HISTORY 48
@@ -36,8 +37,8 @@ typedef struct {
 } spectrum_perf_t;
 static spectrum_perf_t spectrum_af_perf,spectrum_rf_perf;
 static gboolean spectrum_profile_enabled(void) {
-   return rr_gtk_profile_enabled() ||
-      g_strcmp0(g_getenv("RR_GTK_SPECTRUM_PROFILE"),"1")==0;
+   return rr_gtk_profile_enabled() &&
+      cfg_get_bool("profiling.gtk.spectrum",true);
 }
 static void spectrum_profile_draw(const char *kind,
                                   spectrum_perf_t *perf,gint64 started_us) {
