@@ -12,6 +12,9 @@
 extern GtkWidget *main_window;
 extern GtkWidget *main_notebook;
 static RRFloatPanel *help_panel;
+/* General command reference is a separate window, never the Alt+? overlay. */
+static GtkWidget *help_general_window;
+static GtkTextBuffer *help_general_buffer;
 static GtkTextBuffer *help_buffer;
 static GtkWidget *help_stack;
 static gboolean help_context_mode=TRUE;
@@ -101,10 +104,45 @@ void gtk_help_toggle(void) {
    }
 }
 
+static void help_general_closed(GtkWidget *widget,gpointer unused) {
+   (void)widget;(void)unused;
+   help_general_window=NULL;
+   help_general_buffer=NULL;
+}
 void gtk_help_show_general(void) {
-   help_context_mode=FALSE;
-   if(gtk_help_is_open())gtk_help_hide();
-   gtk_help_show();
+   if(!help_general_window) {
+      help_general_window=gtk_window_new(GTK_WINDOW_TOPLEVEL);
+      gtk_window_set_title(GTK_WINDOW(help_general_window),
+         "RustyRig — Command Reference");
+      gtk_window_set_default_size(GTK_WINDOW(help_general_window),650,560);
+      if(GTK_IS_WINDOW(main_window))
+         gtk_window_set_transient_for(GTK_WINDOW(help_general_window),
+                                      GTK_WINDOW(main_window));
+      g_signal_connect(help_general_window,"destroy",
+                       G_CALLBACK(help_general_closed),NULL);
+      GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
+      gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
+         GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
+      GtkWidget *view=gtk_text_view_new();
+      gtk_text_view_set_editable(GTK_TEXT_VIEW(view),FALSE);
+      gtk_text_view_set_cursor_visible(GTK_TEXT_VIEW(view),FALSE);
+      gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(view),GTK_WRAP_WORD_CHAR);
+      gtk_text_view_set_left_margin(GTK_TEXT_VIEW(view),16);
+      gtk_text_view_set_right_margin(GTK_TEXT_VIEW(view),16);
+      help_general_buffer=gtk_text_view_get_buffer(GTK_TEXT_VIEW(view));
+      gtk_text_buffer_create_tag(help_general_buffer,"help-font",
+         "family","Monospace",NULL);
+      gtk_container_add(GTK_CONTAINER(scroll),view);
+      gtk_container_add(GTK_CONTAINER(help_general_window),scroll);
+   }
+   gtk_text_buffer_set_text(help_general_buffer,"",0);
+   rrclient_help_render(help_line,help_general_buffer);
+   GtkTextIter begin,end;
+   gtk_text_buffer_get_bounds(help_general_buffer,&begin,&end);
+   gtk_text_buffer_apply_tag_by_name(help_general_buffer,
+      "help-font",&begin,&end);
+   gtk_widget_show_all(help_general_window);
+   gtk_window_present(GTK_WINDOW(help_general_window));
 }
 
 void gtk_help_show(void) {
@@ -200,6 +238,7 @@ void gtk_help_show(void) {
 }
 
 void gtk_help_shutdown(void) {
+   if(help_general_window)gtk_widget_destroy(help_general_window);
    if (help_panel) {
       rr_floating_panel_destroy(help_panel);
       help_panel = NULL;
