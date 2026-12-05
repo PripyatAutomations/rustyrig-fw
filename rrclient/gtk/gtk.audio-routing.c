@@ -270,6 +270,52 @@ static double graph_scale = 1.0, graph_offset_x, graph_offset_y;
 /* Horizontal panning cannot expose space before the graph's left edge. Zero is the auto-centered starting position when the graph fits. */
 static double graph_pan_x, graph_pan_y;
 
+static GtkWidget *routing_zoom_slider;
+static gboolean routing_zoom_sync;
+/* Each page is its own visual workspace. Persist viewport independently
+ * of the shared DSP/logic graph and never inherit another page's pan. */
+static void routing_page_view_save(uint32_t page) {
+   if(!page)return;
+   char zoom[G_ASCII_DTOSTR_BUF_SIZE],panx[G_ASCII_DTOSTR_BUF_SIZE],
+        pany[G_ASCII_DTOSTR_BUF_SIZE];
+   g_ascii_dtostr(zoom,sizeof(zoom),graph_wheel_zoom);
+   g_ascii_dtostr(panx,sizeof(panx),graph_pan_x);
+   g_ascii_dtostr(pany,sizeof(pany),graph_pan_y);
+   char *key=g_strdup_printf("audio.graph.page.%u.viewport",page);
+   char *value=g_strdup_printf("%s;%s;%s",zoom,panx,pany);
+   rrclient_database_setting_set(key,value);
+   g_free(value);g_free(key);
+}
+static void routing_page_view_restore(uint32_t page) {
+   graph_wheel_zoom=1.;
+   graph_pan_x=graph_pan_y=0.;
+   char *key=g_strdup_printf("audio.graph.page.%u.viewport",page);
+   char *value=rrclient_database_setting_get(key);
+   if(value) {
+      gchar **parts=g_strsplit(value,";",4);
+      if(g_strv_length(parts)==3) {
+         char *end=NULL;
+         double zoom=g_ascii_strtod(parts[0],&end);
+         if(end && !*end && isfinite(zoom))
+            graph_wheel_zoom=CLAMP(zoom,.10,6.);
+         double panx=g_ascii_strtod(parts[1],&end);
+         if(end && !*end && isfinite(panx))
+            graph_pan_x=CLAMP(panx,-100000.,0.);
+         double pany=g_ascii_strtod(parts[2],&end);
+         if(end && !*end && isfinite(pany))
+            graph_pan_y=CLAMP(pany,-100000.,0.);
+      }
+      g_strfreev(parts);
+   }
+   g_free(value);g_free(key);
+   if(GTK_IS_RANGE(routing_zoom_slider)) {
+      routing_zoom_sync=TRUE;
+      gtk_range_set_value(GTK_RANGE(routing_zoom_slider),graph_wheel_zoom);
+      routing_zoom_sync=FALSE;
+   }
+}
+
+
 static void graph_canvas_update_size(void);
 static void routing_marks_switch_page(uint32_t page);
 static void routing_marks_ensure(void);
@@ -302,8 +348,11 @@ static void routing_logic_page_changed(GtkComboBox *combo,gpointer unused) {
    gint selected=gtk_combo_box_get_active(combo);
    rr_page_info_t page;
    if(selected<0 || !rr_logic_page_at((size_t)selected,&page))return;
+   if(page.id==rr_logic_canvas_get_page())return;
+   routing_page_view_save(rr_logic_canvas_get_page());
    routing_marks_switch_page(page.id);
    rr_logic_canvas_set_page(page.id);
+   routing_page_view_restore(page.id);
    routing_marks_ensure();
    routing_graph_clear_selection();
    routing_compact_page_update();
@@ -347,9 +396,11 @@ static void routing_logic_page_edit(GtkButton *button,gpointer user) {
          rr_logic_page_update(id,gtk_entry_get_text(GTK_ENTRY(name)),
             gtk_entry_get_text(GTK_ENTRY(description)));
       if(ok) {
+         routing_page_view_save(rr_logic_canvas_get_page());
          routing_logic_page_fill(id);
          routing_marks_switch_page(id);
          rr_logic_canvas_set_page(id);
+         routing_page_view_restore(id);
          routing_marks_ensure();
          routing_graph_clear_selection();
          routing_compact_page_update();
@@ -2872,8 +2923,6 @@ static gboolean routing_graph_scroll(GtkWidget *widget, GdkEventScroll *event, g
 }
 
 /* Wheel, touch, and popup share one zoom multiplier. */
-static GtkWidget *routing_zoom_slider;
-static gboolean routing_zoom_sync;
 static void routing_zoom_set(double factor) {
    graph_wheel_zoom = CLAMP(factor, .10, 6.);
 
@@ -12846,6 +12895,7 @@ void gtk_audio_graph_present(void) {
       routing_logic_pages_combo=gtk_combo_box_text_new();
       gtk_widget_set_tooltip_text(routing_logic_pages_combo,
          "Patchbay page (blocks, wires and annotations are page-local)");
+      routing_page_view_restore(rr_logic_canvas_get_page());
       routing_logic_page_fill(rr_logic_canvas_get_page());
       g_signal_connect(routing_logic_pages_combo,"changed",
          G_CALLBACK(routing_logic_page_changed),NULL);
@@ -13400,6 +13450,7 @@ void gtk_audio_routing_shutdown(void) {
       onair_disconnect_token = 0;
    }
    onair_active = FALSE;
+   routing_page_view_save(rr_logic_canvas_get_page());
    routing_zoom_slider = NULL;
 
    if (routing_modem_result_token) {
