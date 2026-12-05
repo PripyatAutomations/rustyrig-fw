@@ -12820,11 +12820,11 @@ void gtk_audio_graph_present(void) {
       g_signal_connect(refresh_button,"clicked",
          G_CALLBACK(routing_refresh_clicked),NULL);
       gtk_flow_box_insert(GTK_FLOW_BOX(tools),refresh_button,-1);
-      /* Page selector currently partitions logic/annotation blocks. The PCM
-       * graph will use the same core page metadata after backend integration. */
+      /* One page selector partitions PCM, logic, serial and annotations.
+       * Only paired trunks may intentionally link separate pages. */
       routing_logic_pages_combo=gtk_combo_box_text_new();
       gtk_widget_set_tooltip_text(routing_logic_pages_combo,
-         "Logic graph page (names and descriptions are editable)");
+         "Patchbay page (blocks, wires and annotations are page-local)");
       routing_logic_page_fill(rr_logic_canvas_get_page());
       g_signal_connect(routing_logic_pages_combo,"changed",
          G_CALLBACK(routing_logic_page_changed),NULL);
