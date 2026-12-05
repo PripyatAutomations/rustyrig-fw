@@ -21,6 +21,7 @@
 #include <rrclient/gtk/gtk.core.h>
 #include <rrclient/database.h>
 #include "gtk.audio-routing.h"
+#include "gtk.profile.h"
 #include "gtk.soundboard.h"
 #include "gtk.file-editor.h"
 #include <rrclient/soundboard.h>
@@ -3313,6 +3314,7 @@ static void routing_rackbay_rails(cairo_t *cr,guint nodes) {
    cairo_restore(cr);
 }
 static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unused) {
+   gint64 draw_started=rr_gtk_profile_enabled()?g_get_monotonic_time():0;
    (void)widget;
    (void)unused;
 
@@ -3793,6 +3795,7 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
       }
    }
    cairo_restore(cr);
+   if(draw_started)rr_gtk_profile_slow("routing-graph.draw",draw_started);
 
    return FALSE;
 }
