@@ -11,6 +11,7 @@
 #include <rrclient/gtk/gtk.graph.h>
 static unsigned graph_draw_calls,graph_draw_nodes,graph_draw_edges;
 static double graph_wire_sag;
+void rr_gtk_routing_wire_sag_set(double sag) { graph_wire_sag=sag; }
 void rr_gtk_graph_set_wire_sag(double sag) { graph_wire_sag=sag; }
 double rr_gtk_graph_wire_sag(void) { return graph_wire_sag; }
 void rr_gtk_graph_draw(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
