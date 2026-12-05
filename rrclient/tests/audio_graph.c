@@ -335,6 +335,18 @@ int main(void) {
    assert(devices->link_count==3);
    g_free(devices);
    rr_audio_graph_free(g);
+   /* COS boolean signal is represented by a normalized control edge. */
+   rr_audio_graph_t *cos_graph=rr_audio_graph_new();
+   assert(cos_graph);
+   assert(rr_audio_graph_add_node(cos_graph,"proc.utility.2",RR_AG_PROCESSOR));
+   assert(rr_audio_graph_add_node(cos_graph,"proc.utility.3",RR_AG_PROCESSOR));
+   assert(rr_audio_graph_add_numeric_link(cos_graph,"proc.utility.2","proc.utility.3",0));
+   assert(!rr_audio_graph_add_numeric_link(cos_graph,"proc.utility.2","proc.utility.3",0));
+   rr_audio_graph_snapshot_t *cos_view=g_new0(rr_audio_graph_snapshot_t,1);
+   assert(rr_audio_graph_snapshot(cos_graph,cos_view));
+   assert(cos_view->link_count==1 && cos_view->links[0].kind==RR_AG_NUMBER);
+   g_free(cos_view);
+   rr_audio_graph_free(cos_graph);
    /* Utility A/B and normalized control pins must be genuine graph edges.
     * Crossed inputs and control values are distinct from audio routing. */
    g=rr_audio_graph_new();
