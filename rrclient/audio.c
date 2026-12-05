@@ -4931,9 +4931,10 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
                if(state.kind=='V') {
                   /* Show a meaningful qualitative state on the block.
                    * The raw heuristic score is not calibrated probability. */
-                  g_snprintf(node->rig,sizeof(node->rig),"Speech: %s%s",
+                  g_snprintf(node->rig,sizeof(node->rig),"%s%s\n%.0f%%",
                      rr_speech_level_name(rr_speech_level(state.score)),
-                     state.speech_detected?" [ON]":"");
+                     state.speech_detected?" [ON]":"",
+                     CLAMP(state.score,0.f,1.f)*100.f);
                   node->signal_valid=TRUE;
                   node->signal_level=CLAMP(state.score,0.f,1.f);
                }
