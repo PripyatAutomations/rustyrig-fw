@@ -2114,7 +2114,7 @@ static void map_lookup_grid_clicked(GtkButton *button,gpointer unused) {
    if(grid)gtk_entry_set_text(GTK_ENTRY(entry),grid);
    g_free(grid);
    GtkWidget *result=gtk_label_new(
-      "Enter a 4, 6 or 8-character grid square, then press Look up.");
+      "Enter a 2, 4, 6, or 8-character grid square, then press Look up.");
    gtk_label_set_xalign(GTK_LABEL(result),0);
    gtk_label_set_line_wrap(GTK_LABEL(result),TRUE);
    gtk_box_pack_start(GTK_BOX(box),entry,FALSE,FALSE,8);
