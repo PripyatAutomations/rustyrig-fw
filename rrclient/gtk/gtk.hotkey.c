@@ -214,6 +214,20 @@ static gboolean gui_global_hotkey_cb(GtkWidget *widget, GdkEventKey *event, gpoi
       return FALSE;
    }
 
+   /* Dispatch contextual help BEFORE page-local handlers (notably
+    * graph zoom and chat history), which may consume punctuation keys. */
+   GdkModifierType help_modifiers=event->state &
+      gtk_accelerator_get_default_mod_mask();
+   if(event->type==GDK_KEY_PRESS &&
+      (help_modifiers&GDK_MOD1_MASK) &&
+      !(help_modifiers&(GDK_CONTROL_MASK|GDK_SUPER_MASK)) &&
+      (event->keyval==GDK_KEY_question ||
+       event->keyval==GDK_KEY_slash)) {
+      gtk_escape_prefix=FALSE;
+      gtk_help_toggle();
+      return TRUE;
+   }
+
    if (event->type == GDK_KEY_PRESS &&
        (event->keyval == GDK_KEY_Tab || event->keyval == GDK_KEY_KP_Tab) &&
        (event->state & GDK_CONTROL_MASK) && !(event->state & (GDK_MOD1_MASK | GDK_SHIFT_MASK))) {
@@ -311,16 +325,6 @@ static gboolean gui_global_hotkey_cb(GtkWidget *widget, GdkEventKey *event, gpoi
       return ptt_button_hotkey_release();
    }
 
-   /* Alt+? is context help, whether GDK reports '?' directly or
-    * shifted slash on a US layout. F1 remains available for help. */
-   if(event->type==GDK_KEY_PRESS && (modifiers&GDK_MOD1_MASK) &&
-      !(modifiers&(GDK_CONTROL_MASK|GDK_SUPER_MASK)) &&
-      (event->keyval==GDK_KEY_question ||
-       (event->keyval==GDK_KEY_slash && (modifiers&GDK_SHIFT_MASK)))) {
-      gtk_escape_prefix=FALSE;
-      gtk_help_toggle();
-      return TRUE;
-   }
 
    if (event->type == GDK_KEY_PRESS && event->keyval == GDK_KEY_F1 && !modifiers) {
       gtk_escape_prefix = FALSE;
