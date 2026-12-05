@@ -2956,7 +2956,7 @@ int main(int argc, char *argv[]) {
     * frontend: use the resolved topology so GUI stdout mirrors work. */
    logger_init(log_target, !threaded_gtk);
    active_logfile=g_strdup(log_target);
-   if(logfp==stdout) {
+   if(logfp==stdout || !logfp) {
       Log(LOG_WARN,"client.log","Log output '%s' could not be opened; check directory permissions",log_target);
    }
    g_free(default_logfile);
@@ -3062,6 +3062,9 @@ int main(int argc, char *argv[]) {
    (void)loaded_name;
 
    if (ui_mode == UI_MODE_TUI) {
+      /* A requested graphical frontend may have failed during startup.
+       * The curses terminal must not receive mirrored logger stdout. */
+      logger_set_tui_mode(true);
       tui_set_completion_handler(rrclient_tui_chat_completion);
       tui_set_completion_describer(client_cmd_completion_describe);
       /* Terminal-portable server switching: Alt+S next, Shift+Alt+S previous. */
