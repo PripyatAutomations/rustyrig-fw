@@ -78,11 +78,11 @@ void az_create() {
     state.set("az.created", true)
 }
 
-script("/az", {
+script("/az", "Open callsign azimuth and distance workbench", {
     az_create()
     ui.show("az_workbench")
 })
-script("/callbook", {
+script("/callbook", "Open callsign lookup workbench", {
     az_create()
     ui.show("az_workbench")
 })
