@@ -653,6 +653,7 @@ static void graph_node_caption(cairo_t *cr,const char *text,
    }
    cairo_restore(cr);
 }
+static void graph_mating_chevrons(cairo_t *cr,double x,double y);
 /* Single cable painter shared by the local and remote render order. */
 static void graph_draw_edges(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
                              guint n_nodes,const rr_gtk_graph_edge_t *edges,
