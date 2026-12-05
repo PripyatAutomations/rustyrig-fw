@@ -385,7 +385,10 @@ void rr_recordings_push_source(const char *source,unsigned rate,const int16_t *p
    if (rec.recording && !rec.stopping &&
        (!strcmp(rec.source,source) || (!strcmp(rec.source,"auto") && !strcmp(source,"hq.mix")))) {
       if(rate!=rec.rate) {
-         rec.dropped+=frames;
+         rec.stopped_us=g_get_monotonic_time();
+         rec.stopping=TRUE;
+         g_strlcpy(rec.stop_reason,"Recording source sample rate changed",sizeof(rec.stop_reason));
+         g_cond_signal(&rec.ready);
          g_mutex_unlock(&rec.lock);
          return;
       }
