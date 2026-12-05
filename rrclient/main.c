@@ -54,6 +54,7 @@ extern defconfig_t defcfg[];
 #define MAX_WINDOWS 32
 #define INPUT_HISTORY_MAX 64
 #include <rrclient/ui.h>
+#include <rrclient/rrclient.h>
 #include <rrclient/media.h>
 #include <rrclient/audio.h>
 #include <rrclient/frontend.h>
@@ -454,8 +455,10 @@ static gpointer core_observer_watch(gpointer data) {
    }
    return NULL;
 }
-static void core_observer_start(void) {
+static void core_observer_prepare(void) {
    g_mutex_init(&core_observer.lock);
+}
+static void core_observer_start(void) {
    char *path=g_strdup_printf("%s/rustyrig-core-stalls-%ld.log",
       g_get_home_dir(),(long)getpid());
    core_observer.file=fopen(path,"a");
@@ -2815,7 +2818,7 @@ int main(int argc, char *argv[]) {
    g_source_unref(sighup_source);
 #endif
    /* Initialize before a cross-thread event can enqueue onto the core. */
-   core_observer_start();
+   core_observer_prepare();
    if (!event_domain_register("core", rrclient_core_dispatch_event, rr_core_context ? rr_core_context : g_main_context_default())) {
       Log(LOG_WARN, "core.event", "Unable to register core event delivery domain");
    }
@@ -3046,6 +3049,9 @@ int main(int argc, char *argv[]) {
    if(ui_mode==UI_MODE_TUI)rrclient_tui_security_init();
    if(ui_mode!=UI_MODE_TUI||!rrclient_tui_identity_first_run())connman_autoconnect();
 
+   /* Start monitoring only when startup has finished: initialization can
+    * legitimately spend seconds without iterating the core context. */
+   core_observer_start();
    // start the main loop (both modes now run on GLib)
    if (ui_mode == UI_MODE_TUI) {
       // TUI: run the GLib main loop. The keyboard, clock, and reconnect
