@@ -23,6 +23,7 @@ typedef struct {
    bool enabled, pcm_started;
    rr_audio_engine_t *rx_mix;
    int rx_fd;
+   rr_audio_host_endpoint_t *native_capture,*native_playback;
    char rx_sources[RR_VRIG_PCM_INPUT_MAX][64];
    char tx_sources[RR_VRIG_PCM_INPUT_MAX][64];
    rr_pcm_stream_format_t tx_formats[RR_VRIG_PCM_INPUT_MAX];
@@ -91,10 +92,8 @@ static void capture_pcm(const char *name,const void *pcm,size_t bytes,void *user
 }
 static void rx_output(const int16_t *pcm,size_t frames,void *user) {
    device_t *d=user;
-   /* fd belongs to this worker until its mixer thread joins. */
-   if (d->rx_fd>=0) {
-      fwdsp_pcm_write_fd(d->rx_fd,pcm,frames*2*sizeof(int16_t));
-   }
+   if(d->native_playback)
+      (void)rr_audio_host_endpoint_submit(d->native_playback,pcm,frames);
 }
 size_t rr_vrig_rx_sources(unsigned slot,char (*sources)[64],size_t capacity) {
    if (slot>=RR_SERCOM_VRIG_MAX) { return 0; }
@@ -218,34 +217,41 @@ static void pcm_stop(device_t *d) {
    g_mutex_unlock(&rx_lock);
    snprintf(name,sizeof(name),"sink.vrig%u",slot);
    fwdsp_processor_stop(name);
+   rr_audio_host_endpoint_close(d->native_capture);
+   rr_audio_host_endpoint_close(d->native_playback);
+   d->native_capture=d->native_playback=NULL;
 }
 static bool pcm_start(device_t *d) {
    if (d->pcm_started) { return true; }
-   unsigned slot=(unsigned)(d-devices);
-   char name[64],pipeline[512];
-   snprintf(name,sizeof(name),"src.vrig%u",slot);
-   snprintf(pipeline,sizeof(pipeline),
-      "pulsesrc device=%s.monitor ! audioconvert ! audioresample ! audio/x-raw,format=S16LE,rate=16000,channels=1 ! appsink name=processor-sink sync=false",d->tx);
-   const rr_pcm_stream_format_t format={16000,1,RR_PCM_S16LE};
-   if (!rr_vrig_mix_open(slot,tx_mix_output,NULL) ||
-       !rr_vrig_mix_connect(slot,"external.tx",&format) ||
-       !fwdsp_audio_capture_start_rate(name,pipeline,48000,capture_pcm,d)) {
+   const unsigned slot=(unsigned)(d-devices);
+   const rr_pcm_stream_format_t narrow={16000,1,RR_PCM_S16LE};
+   const rr_audio_host_pcm_format_t input={.sample_rate=16000,.channels=1};
+   const rr_audio_host_pcm_format_t output={.sample_rate=48000,.channels=2};
+   if(!rr_audio_host_available("pulse") ||
+      !rr_vrig_mix_open(slot,tx_mix_output,NULL) ||
+      !rr_vrig_mix_connect(slot,"external.tx",&narrow)) {
       pcm_stop(d);
       return false;
    }
-   snprintf(name,sizeof(name),"sink.vrig%u",slot);
-   snprintf(pipeline,sizeof(pipeline),
-      "appsrc name=processor-src is-live=true format=time ! audio/x-raw,format=S16LE,rate=48000,channels=2 ! audioconvert ! audioresample ! pulsesink device=%s sync=false",d->rx);
-   if (!fwdsp_audio_playback_start_rate(name,pipeline,48000)) { pcm_stop(d);return false; }
+   char source[128];
+   g_snprintf(source,sizeof(source),"%s.monitor",d->tx);
+   d->native_capture=rr_audio_host_endpoint_new("pulse",source,
+       RR_AUDIO_HOST_CAPTURE,&input);
+   d->native_playback=rr_audio_host_endpoint_new("pulse",d->rx,
+       RR_AUDIO_HOST_PLAYBACK,&output);
    g_mutex_lock(&rx_lock);
-   d->rx_fd=fwdsp_processor_dup_input(name);
    d->rx_mix=rr_audio_engine_new_rate(48000,rx_output,d);
-   bool ok=d->rx_fd>=0 && d->rx_mix && rr_audio_engine_start(d->rx_mix);
+   bool ok=d->native_capture && d->native_playback &&
+      d->rx_mix && rr_audio_engine_start(d->rx_mix);
    g_mutex_unlock(&rx_lock);
-   if (!ok) { pcm_stop(d);return false; }
+   if(!ok){pcm_stop(d);return false;}
    d->pcm_started=true;
    return true;
 }
+static void native_vrig_capture(const int16_t *pcm,size_t frames,void *user) {
+   capture_pcm(NULL,pcm,frames*sizeof(*pcm),user);
+}
+
 static void publish(device_t *d,bool success) {
    rr_vrig_audio_result_t result={
       .request={.slot=(unsigned)(d-devices),.enabled=d->enabled},.success=success
@@ -315,6 +321,9 @@ static gboolean poll_pulse(gpointer unused) {
       g_mutex_unlock(&tx_lock);
       bool fresh=at && g_get_monotonic_time()-at<=40000;
       audio_vrig_tx_tick(i,fresh?mono:NULL,fresh?G_N_ELEMENTS(mono):0);
+      if(d->pcm_started && d->native_capture)
+         rr_audio_host_endpoint_drain(d->native_capture,
+             native_vrig_capture,d,8);
       if((d->enabled && !d->pcm_started) ||
          (!d->enabled && (d->modules[0]!=UINT32_MAX ||
                           d->modules[1]!=UINT32_MAX ||
