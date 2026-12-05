@@ -27,7 +27,7 @@
 #include <stdio.h>
 
 #define RATE 16000
-#define QUEUE_FRAMES (RATE * 4)
+#define QUEUE_FRAMES (48000u * 4u)
 typedef struct {
    GMutex lock;
    GCond ready;
@@ -38,6 +38,8 @@ typedef struct {
    rr_recording_tags tags;
    char *ogg, *flac, *id;
    guint64 dropped, frames;
+   unsigned rate;
+   char source[64], channel;
    gint64 started_us, stopped_us;
 } Recorder;
 /* Snapshot metadata before handing the request to the encoder thread. Never retain GTK-owned strings beyond the initiating callback. */
@@ -220,7 +222,7 @@ static char *rename_with_end(const char *oldpath, const char *stamp) {
 static gpointer recorder_worker(gpointer unused) {
    (void)unused;
    int16_t block[1024 * 2];
-   rr_recording_encoder *encoder = rr_recording_encoder_open(rec.ogg, rec.flac, &rec.tags, rec.id);
+   rr_recording_encoder *encoder = rr_recording_encoder_open_rate(rec.ogg, rec.flac, &rec.tags, rec.id,rec.rate);
    recording_tags_clear(&rec.tags);
    gboolean ok = encoder != NULL;
 
@@ -290,9 +292,14 @@ static gpointer recorder_worker(gpointer unused) {
 }
 
 gboolean rr_recordings_start(rr_recording_format format, const rr_recording_tags *tags) {
+   return rr_recordings_start_source(format,tags,"rx.mix",16000,'S');
+}
+gboolean rr_recordings_start_source(rr_recording_format format,const rr_recording_tags *tags,const char *source,unsigned rate,char channel) {
    ensure_init();
 
-   if (!tags || format < RR_RECORD_OGG || format > RR_RECORD_BOTH) {
+   if (!tags || !source || !*source || strlen(source)>=sizeof(rec.source) ||
+       (rate!=16000 && rate!=44100 && rate!=48000) || !channel || !strchr("SLRM",channel) ||
+       format < RR_RECORD_OGG || format > RR_RECORD_BOTH) {
       return FALSE;
    }
    g_mutex_lock(&rec.lock);
@@ -348,6 +355,9 @@ gboolean rr_recordings_start(rr_recording_format format, const rr_recording_tags
    rec.head = rec.used = 0;
    rec.dropped = 0;
    rec.frames = 0;
+   rec.rate=rate;
+   rec.channel=channel;
+   g_strlcpy(rec.source,source,sizeof(rec.source));
    rec.started_us = g_get_monotonic_time();
    rec.stopped_us = 0;
    rec.stopping = FALSE;
@@ -359,7 +369,10 @@ gboolean rr_recordings_start(rr_recording_format format, const rr_recording_tags
 }
 
 void rr_recordings_push(const int16_t *pcm, size_t frames) {
-   if (!initialized || !pcm || !frames || frames > QUEUE_FRAMES) {
+   rr_recordings_push_source("rx.mix",16000,pcm,frames);
+}
+void rr_recordings_push_source(const char *source,unsigned rate,const int16_t *pcm,size_t frames) {
+   if (!initialized || !source || !pcm || !frames || frames > QUEUE_FRAMES) {
       return;
    }
 
@@ -367,14 +380,23 @@ void rr_recordings_push(const int16_t *pcm, size_t frames) {
       return;
    }
 
-   if (rec.recording && !rec.stopping) {
+   if (rec.recording && !rec.stopping &&
+       (!strcmp(rec.source,source) || (!strcmp(rec.source,"auto") && !strcmp(source,"hq.mix")))) {
+      if(rate!=rec.rate) {
+         rec.dropped+=frames;
+         g_mutex_unlock(&rec.lock);
+         return;
+      }
       if (frames <= QUEUE_FRAMES - rec.used) {
          size_t tail = (rec.head + rec.used) % QUEUE_FRAMES;
          size_t first = MIN(frames, (size_t)(QUEUE_FRAMES - tail));
-         memcpy(rec.ring + tail * 2, pcm, first * 2 * sizeof(int16_t));
-
-         if (frames > first) {
-            memcpy(rec.ring, pcm + first * 2, (frames - first) * 2 * sizeof(int16_t));
+         if(rec.channel=='S') {
+            memcpy(rec.ring + tail * 2, pcm, first * 2 * sizeof(int16_t));
+            if(frames>first)memcpy(rec.ring,pcm+first*2,(frames-first)*2*sizeof(int16_t));
+         } else for(size_t i=0;i<frames;i++) {
+            int16_t value=rec.channel=='L'?pcm[2*i]:rec.channel=='R'?pcm[2*i+1]:(int16_t)(((int32_t)pcm[2*i]+pcm[2*i+1])/2);
+            size_t out=((tail+i)%QUEUE_FRAMES)*2;
+            rec.ring[out]=rec.ring[out+1]=value;
          }
          rec.used += frames;
          rec.frames += frames;
@@ -412,8 +434,9 @@ void rr_recordings_status(rr_recording_status *status) {
       .recording=rec.recording && !rec.stopping,
       .finalizing=rec.recording && rec.stopping,
       .elapsed_us=rec.started_us?MAX((gint64)0,(rec.stopped_us?rec.stopped_us:g_get_monotonic_time())-rec.started_us):0,
-      .frames=rec.frames,.dropped=rec.dropped
+      .frames=rec.frames,.dropped=rec.dropped,.rate=rec.rate,.channel=rec.channel
    };
+   g_strlcpy(status->source,rec.source,sizeof(status->source));
    g_mutex_unlock(&rec.lock);
 }
 
