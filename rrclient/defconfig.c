@@ -376,6 +376,12 @@ defconfig_t defcfg[] = {
       "profiling.gtk.heartbeat", "true", "Include periodic CPU and GTK heartbeat summaries in detailed mode", DEFCONFIG_BOOL, NULL
    },
    {
+      "profiling.gtk.slow-callbacks", "true", "Report slow GTK callbacks while the profiler is running", DEFCONFIG_BOOL, NULL
+   },
+   {
+      "profiling.gtk.events", "true", "Track active GTK event callbacks for independent stall attribution", DEFCONFIG_BOOL, NULL
+   },
+   {
       "profiling.gtk.spectrum", "true", "Emit AF/RF redraw and input-rate diagnostics during detailed GTK profiling", DEFCONFIG_BOOL, NULL
    },
    {
