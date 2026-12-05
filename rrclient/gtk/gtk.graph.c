@@ -381,6 +381,9 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
    cairo_line_to(cr,ox+p->x+(p->output?-2.:2.),oy+p->y-3.);
    cairo_line_to(cr,ox+p->x+(p->output?-2.:2.),oy+p->y+3.);
    cairo_close_path(cr);cairo_fill(cr);
+   /* Paint the actual socket last so the typed backing never masks it. */
+   cairo_set_source_rgb(cr,r,g,b);
+   pin(cr,ox+p->x,oy+p->y,FALSE,!p->output);
    cairo_restore(cr);
 }
 
