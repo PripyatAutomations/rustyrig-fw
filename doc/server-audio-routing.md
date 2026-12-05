@@ -283,20 +283,38 @@ currently discovered devices on the owning node through `audio-devices-list`
 even if not yet selected. Catalog presence neither shares PCM nor bypasses
 the normal authenticated room/subscription mechanisms.
 
-Graph-owned playback devices are now independent worker instances. Use
-**+ Sound Card** in Srv Routing to add one physical sink (2/4/6/8 channels),
-then connect a rig's HQ mixer L/R output pins to its speaker channel pins.
-One fwdsp playback worker and one native 20 ms clock belong to each connected
-card, with multiple rig sources mixed at the physical output channel.
-Unwired cards remain closed. Saved edits are revision checked and recompile
-the physical worker. When a rig has at least one graph-owned speaker cable, its native TX mixer
-feeds the graph card and no redundant per-rig playback fwdsp worker starts.
-Unwired rigs retain their configured playback endpoint. Playback remains
-gated by the existing talker/PTT authorization.
+Graph-owned playback and capture devices now use native RustyAxe
+endpoints, independent of rigs and fwdsp codecs. Under **Srv Routing →
+Add → Devices**, choose **Speaker Sound Card…** (2/4/6/8 playback channels)
+or **Independent Microphone Source…** (1/2 capture channels). Both use the
+authoritative server ALSA/PulseAudio/PipeWire inventory; ALSA identifiers
+are saved with `alsa:` prefixes so restored snapshots choose the right
+backend. The inventory is fetched automatically when the graph loads.
 
-A source's HQ clock must currently match the selected sink's clock
-(44.1 kHz or 48 kHz). Mixed-rate graph SRC, generic SDR sources and
-independent physical capture blocks are next stages.
+Drag an HQ mixer L/R output to any speaker input pin to save a playback
+cable. Drag a microphone MONO/L/R output to a rig HQ RX mixer's L/R input
+to save a capture cable. A single physical microphone worker may feed
+multiple rigs with distinct channels and gains. The source's actual
+PCM rate (44.1 or 48 kHz) is registered with the rig mixer, whose existing
+bounded input SRC converts when its clock differs. Saved blocks and
+cables use the routing document's optional `capture.N` and
+`capture-edge.N` sections; previous version-5 documents remain valid.
+
+**Only wired cards open.** Saving or checking a card in device setup does
+not implicitly key PTT, play audio, or record audio. Native worker queues
+are bounded, and detached/hot-unplugged devices retry while the saved graph
+remains intact. A rig fed by an explicit capture source does not open a
+duplicate rig-owned physical capture stream (important for exclusive
+ALSA `hw:` devices); explicitly configured custom fwdsp pipelines are
+still available independently.
+
+Graph-owned speaker cards mix multiple rigs at their physical output
+channels. Native playback requires source and sink HQ clock equality
+(currently 44.1 or 48 kHz). TX and remote-talker authorization are
+unchanged; a capture cable does not grant or trigger transmission.
+The legacy fwdsp recording/playback and custom pipeline capabilities
+are untouched. Keep using fwdsp for effects, modem/DSP/codecs, and any
+explicitly selected GStreamer custom pipeline.
 
 ## Hardware discovery through libudev
 
