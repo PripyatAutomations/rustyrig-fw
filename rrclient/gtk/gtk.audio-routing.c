@@ -11,6 +11,7 @@
 #include <rrclient/connman.h>
 #include <librustyaxe/json.h>
 #include <librustyui/patchbay.h>
+#include <librustyui/patchbay.menu.h>
 #include <librustyaxe/event-bus.h>
 #include <librustyaxe/config.h>
 #include <rrclient/audio.h>
@@ -7126,15 +7127,21 @@ static void routing_wires_menu(GtkWidget *menu,const char *target) {
    GPtrArray *ids=routing_wire_action_targets(target);
    GHashTable *selected=routing_wire_action_set(ids);
    guint links=routing_wire_action_link_count(selected);
+   rrui_patch_menu_state_t policy={
+      .selected_blocks=ids->len,.adjacent_links=links,
+      .editable=TRUE,.autorouter_available=FALSE,.all_clonable=FALSE
+   };
    GtkWidget *parent=gtk_menu_item_new_with_label("Wires");
    GtkWidget *sub=gtk_menu_new();
    GtkWidget *automatic=gtk_menu_item_new_with_label("Auto-Connect");
-   gtk_widget_set_sensitive(automatic,FALSE);
+   gtk_widget_set_sensitive(automatic,
+      rrui_patch_menu_enabled(RRUI_PATCH_WIRE_AUTOCONNECT,policy));
    gtk_widget_set_tooltip_text(automatic,
       "Disabled until a type-safe auto-router is available.");
    gtk_menu_shell_append(GTK_MENU_SHELL(sub),automatic);
    GtkWidget *disconnect=gtk_menu_item_new_with_label("Disconnect All");
-   gtk_widget_set_sensitive(disconnect,links>0);
+   gtk_widget_set_sensitive(disconnect,
+      rrui_patch_menu_enabled(RRUI_PATCH_WIRE_DISCONNECT_ALL,policy));
    gtk_widget_set_tooltip_text(disconnect,
       "Disconnect all audio/control graph connections involving these blocks.");
    g_object_set_data_full(G_OBJECT(disconnect),"routing-wire-action-ids",
@@ -7143,7 +7150,8 @@ static void routing_wires_menu(GtkWidget *menu,const char *target) {
       G_CALLBACK(routing_wire_disconnect_all_action),NULL);
    gtk_menu_shell_append(GTK_MENU_SHELL(sub),disconnect);
    GtkWidget *highlight=gtk_check_menu_item_new_with_label("Highlight");
-   gtk_widget_set_sensitive(highlight,links>0);
+   gtk_widget_set_sensitive(highlight,
+      rrui_patch_menu_enabled(RRUI_PATCH_WIRE_HIGHLIGHT,policy));
    gboolean all=ids->len>0 && routing_wire_highlights;
    for(guint i=0;all && i<ids->len;i++)
       if(!g_hash_table_contains(routing_wire_highlights,
@@ -7165,7 +7173,9 @@ static void routing_wires_menu(GtkWidget *menu,const char *target) {
    for(guint i=0;can_clone && i<ids->len;i++)
       if(!rr_logic_canvas_can_duplicate(g_ptr_array_index(ids,i)))
          can_clone=FALSE;
-   gtk_widget_set_sensitive(duplicate,can_clone);
+   policy.all_clonable=can_clone;
+   gtk_widget_set_sensitive(duplicate,
+      rrui_patch_menu_enabled(RRUI_PATCH_DUPLICATE_BLOCK,policy));
    if(!can_clone)gtk_widget_set_tooltip_text(duplicate,
       "Only static logic gates, constants, signs and notes support duplication.");
    g_object_set_data_full(G_OBJECT(duplicate),"routing-duplicate-ids",
