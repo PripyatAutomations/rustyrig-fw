@@ -645,6 +645,28 @@ bool rrserver_audio_routing_devices_changed(const char *snapshot) {
             changed=true;
          }
       }
+      /* Independent capture cards share the same native endpoint reload
+       * lifetime as graph-owned playback. Position edits are purely visual. */
+      const unsigned previous_caps=route_doc?route_doc->capture_count:0;
+      const unsigned previous_cap_edges=route_doc?route_doc->capture_edge_count:0;
+      if(previous_caps!=next->capture_count ||
+         previous_cap_edges!=next->capture_edge_count)changed=true;
+      for(unsigned i=0;!changed && i<next->capture_count;i++) {
+         const rr_audio_route_capture_node_t *a=&route_doc->captures[i];
+         const rr_audio_route_capture_node_t *b=&next->captures[i];
+         if(strcmp(a->name,b->name) ||
+            a->sample_rate_hz!=b->sample_rate_hz ||
+            a->channels!=b->channels)changed=true;
+      }
+      for(unsigned i=0;!changed && i<next->capture_edge_count;i++) {
+         const rr_audio_route_capture_edge_t *a=&route_doc->capture_edges[i];
+         const rr_audio_route_capture_edge_t *b=&next->capture_edges[i];
+         if(a->capture_index!=b->capture_index ||
+            a->source_channel!=b->source_channel ||
+            g_ascii_strcasecmp(a->rig_uuid,b->rig_uuid) ||
+            a->target_channel!=b->target_channel ||
+            a->gain_percent!=b->gain_percent)changed=true;
+      }
       if(route_doc) {
          for(unsigned i=0;i<route_doc->rig_count && !changed;i++) {
             const char *uuid=route_doc->rigs[i].uuid;
