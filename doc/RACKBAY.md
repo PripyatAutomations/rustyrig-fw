@@ -146,3 +146,36 @@ A VCV-like piggyback/mult-cable branch is optional fan-out from the same
 source port: connect each sink explicitly, show branch handles when
 requested, and remove only the selected edge on disconnect. No
 uncontrolled pass-through or port reassignment.
+
+## Label-maker tape and themed typography
+
+RackBay module titles now render on a compact label-maker strip using
+Pango (including Unicode/emoji fallback). Moveable text annotations
+also render on a tape backing above the module/cable layer, wrap their
+text, and accept individual Pango fonts plus underline. Double-click
+an annotation in Select mode for the multi-line editor, font chooser
+and width adjustment; Paste works for emoji and multi-line text.
+
+An annotation whose top-left corner is placed **inside a module**
+attaches to that module's stable routing node ID with a saved offset,
+so the sticker follows the module when its layout moves. Drag the
+sticker out into empty rail space to detach it. This affects **only
+the annotation**, not any wire endpoints or graph permissions.
+Annotations attached to filtered-out blocks hide until their owner
+is visible again.
+
+The Theme tab contains:
+`theme.patchbay.label.font`, `theme.patchbay.label.tape`,
+`theme.patchbay.label.ink`, and corresponding
+`theme.rackbay.label.*` settings. Fonts have a dedicated
+Font chooser; tape/ink accept #RRGGBB in the color chooser.
+Script-created `labeler` widgets have an independent
+`ui.font / ui.text_style / ui.wrap` styling interface.
+
+A script-created `voltmeter` widget displays **explicit** signed
+volt values with `ui.set(id,value)`. 0–10 V is customary for
+unipolar control voltages, but **not** an absolute Eurorack limit:
+bipolar CV is often ±5 V and supply rails are roughly ±12 V.
+Live voltage probes on arbitrary graph pins remain pending a
+typed, calibrated per-pin measurement API; generic `RR_AG_NUMBER`
+and PCM wires must not be silently displayed as volts.
