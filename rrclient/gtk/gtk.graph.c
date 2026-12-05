@@ -1186,60 +1186,64 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       if(n->title && !strncmp(n->title,"control.",8))
          continue; /* Numeric source has no PCM L/R ports. */
       if (n->stereo_pins) {
-         /* Both ends have independent L/R ports. Label them at both edges, not just the left, so ear-specific routes are legible. */
-         for (unsigned channel = 0 ; channel < 2 ; channel++) {
-            rr_gtk_graph_pin_t side = channel ? RR_GTK_GRAPH_PIN_RIGHT : RR_GTK_GRAPH_PIN_LEFT;
-            double py = pin_y(n, side, FALSE);
-
-            if (n->stale) {
-               cairo_set_source_rgb(cr, .46, .48, .51);
-            } else if (channel) {
-               cairo_set_source_rgb(cr, .73, .48, 1.0);
-            } else {
-               cairo_set_source_rgb(cr, .34, .78, .93);
+         for (unsigned channel=0;channel<2;channel++) {
+            rr_gtk_graph_pin_t side=channel?
+               RR_GTK_GRAPH_PIN_RIGHT:RR_GTK_GRAPH_PIN_LEFT;
+            double py=pin_y(n,side,FALSE);
+            rrui_patch_signal_t type=channel?
+               RRUI_PATCH_AUDIO_R:RRUI_PATCH_AUDIO_L;
+            if(n->io!=RR_GTK_GRAPH_IO_SOURCE) {
+               if(n->gain_pins) {
+                  graph_pin_backing(cr,n->x,py,type,FALSE,FALSE);
+                  cairo_set_source_rgb(cr,channel?.73:.34,channel?.48:.78,
+                                          channel?1.:.93);
+                  pin(cr,n->x,py,FALSE,TRUE);
+               } else {
+                  rr_gtk_graph_port_t port={
+                     .name=channel?"R IN":"L IN",
+                     .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+                     .output=FALSE,.x=0.,.y=py-n->y
+                  };
+                  graph_port_tab(cr,&port,n->x,n->y);
+               }
             }
-
-            if (n->io != RR_GTK_GRAPH_IO_SOURCE) {
-               pin(cr, n->x, py, FALSE, TRUE);
-            }
-
-            if (n->io != RR_GTK_GRAPH_IO_SINK) {
-               pin(cr, n->x + RR_GTK_GRAPH_NODE_W, py, FALSE, FALSE);
-            }
-            cairo_set_source_rgb(cr, 1, 1, 1);
-            cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-
-            if (n->io != RR_GTK_GRAPH_IO_SOURCE && !n->gain_pins) {
-               cairo_move_to(cr, n->x + 17, py + 3.5);
-               cairo_show_text(cr, channel ? "R IN" : "L IN");
-            }
-
-            if (n->io != RR_GTK_GRAPH_IO_SINK && !n->gain_pins) {
-               cairo_move_to(cr, n->x + RR_GTK_GRAPH_NODE_W - 51, py + 3.5);
-               cairo_show_text(cr, n->title && !strncmp(n->title,"osc.",4) ?
-                  (channel ? "Q OUT" : "I OUT") : (channel ? "R OUT" : "L OUT"));
+            if(n->io!=RR_GTK_GRAPH_IO_SINK) {
+               if(n->gain_pins) {
+                  graph_pin_backing(cr,n->x+RR_GTK_GRAPH_NODE_W,py,type,TRUE,FALSE);
+                  cairo_set_source_rgb(cr,channel?.73:.34,channel?.48:.78,
+                                          channel?1.:.93);
+                  pin(cr,n->x+RR_GTK_GRAPH_NODE_W,py,FALSE,FALSE);
+               } else {
+                  rr_gtk_graph_port_t port={
+                     .name=n->title && !strncmp(n->title,"osc.",4)?
+                        (channel?"Q OUT":"I OUT"):
+                        (channel?"R OUT":"L OUT"),
+                     .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+                     .output=TRUE,
+                     .x=RR_GTK_GRAPH_NODE_W,.y=py-n->y
+                  };
+                  graph_port_tab(cr,&port,n->x,n->y);
+               }
             }
          }
       } else {
-         /* The regular PCM input remains on the block edge at mono pin_y. PTT is an additional socket, not a replacement for audio. */
-         cairo_set_source_rgb(cr, .30, .77, .92);
-
-         if (n->io != RR_GTK_GRAPH_IO_SOURCE) {
-            pin(cr, n->x, pin_y(n, RR_GTK_GRAPH_PIN_DEFAULT, FALSE), FALSE, TRUE);
+         double py=pin_y(n,RR_GTK_GRAPH_PIN_DEFAULT,FALSE);
+         gboolean lv2=n->title && !strncmp(n->title,"proc.lv2.",9);
+         if(n->io!=RR_GTK_GRAPH_IO_SOURCE) {
+            rr_gtk_graph_port_t port={
+               .name=lv2?"MONO IN":"IN",
+               .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+               .output=FALSE,.x=0.,.y=py-n->y
+            };
+            graph_port_tab(cr,&port,n->x,n->y);
          }
-
-         if (n->io != RR_GTK_GRAPH_IO_SINK) {
-            pin(cr, n->x + RR_GTK_GRAPH_NODE_W, pin_y(n, RR_GTK_GRAPH_PIN_DEFAULT, FALSE), FALSE, FALSE);
-         }
-
-         if (n->title && strncmp(n->title, "proc.lv2.", 9) == 0) {
-            cairo_set_source_rgb(cr, .95, .95, .98);
-            cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-            cairo_set_font_size(cr, 9);
-            cairo_move_to(cr, n->x + 14, n->y + 71);
-            cairo_show_text(cr, "MONO IN");
-            cairo_move_to(cr, n->x + RR_GTK_GRAPH_NODE_W - 70, n->y + 71);
-            cairo_show_text(cr, "MONO OUT");
+         if(n->io!=RR_GTK_GRAPH_IO_SINK) {
+            rr_gtk_graph_port_t port={
+               .name=lv2?"MONO OUT":"OUT",
+               .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+               .output=TRUE,.x=RR_GTK_GRAPH_NODE_W,.y=py-n->y
+            };
+            graph_port_tab(cr,&port,n->x,n->y);
          }
       }
 
