@@ -15,6 +15,8 @@
 #include <librrprotocol/rrprotocol.h>
 #include <rrclient/receiver.directory.h>
 #include <rrclient/receiver.favorite-groups.h>
+#include <rrclient/config.layers.h>
+#include <librustyaxe/config.h>
 #include <rrclient/receiver.sources.h>
 #include <rrclient/directory.sources.edit.h>
 #include <rrclient/receiver.catalog.h>
@@ -2490,14 +2492,15 @@ bool receiver_directory_import_snapshot(const char *data, size_t length, const c
 
 /* Portable, selective settings bundle. Never copies SQLite pages, credentials
  * or provider snapshot state; favorites can be restored into a clean cache. */
-bool receiver_directory_favorites_export(const char *path,bool include_groups) {
+bool receiver_directory_settings_export(const char *path,unsigned sections) {
+   bool include_groups=(sections & RR_SETTINGS_FAVORITE_GROUPS)!=0;
    ensure();
    if(!path || !*path || !receivers)return false;
    GString *json=g_string_new("{\n  \"schema\":\"rustyrig-settings-1\",\n  \"favorites\":{\n");
    unsigned count=0;
    for(guint i=0;i<receivers->len;i++) {
       const receiver_directory_entry_t *r=g_ptr_array_index(receivers,i);
-      if(!r->favorite || !r->url || !*r->url)continue;
+      if(!(sections & RR_SETTINGS_FAVORITES) || !r->favorite || !r->url || !*r->url)continue;
       char *url=json_escape(r->url);
       char *name=json_escape(r->name?r->name:"");
       char *driver=json_escape(r->driver?r->driver:"kiwi");
@@ -2514,7 +2517,8 @@ bool receiver_directory_favorites_export(const char *path,bool include_groups) {
    g_string_free(json,TRUE);
    return ok;
 }
-bool receiver_directory_favorites_import(const char *path,bool include_groups) {
+bool receiver_directory_settings_import(const char *path,unsigned sections) {
+   bool include_groups=(sections & RR_SETTINGS_FAVORITE_GROUPS)!=0;
    ensure();
    if(!path || !*path)return false;
    gchar *data=NULL;gsize length=0;
@@ -2532,6 +2536,7 @@ bool receiver_directory_favorites_import(const char *path,bool include_groups) {
    char *end=NULL;
    guint64 count=g_ascii_strtoull(count_text,&end,10);
    if(end==count_text || *end || count>10000) {dict_free(doc);return false;}
+   if(!(sections & RR_SETTINGS_FAVORITES))count=0;
    /* Validate every entry before modifying the local preferences. */
    for(guint64 i=0;i<count;i++) {
       char key[80];g_snprintf(key,sizeof(key),"favorites.%" G_GUINT64_FORMAT ".url",i);
@@ -2571,8 +2576,45 @@ bool receiver_directory_favorites_import(const char *path,bool include_groups) {
          else ok=false;
       }
    }
+   static const char *audio_keys[]={
+      "audio.playback-rate","audio.capture-rate",
+      "audio.playback-device","audio.capture-device",
+      "audio.playback-devices","audio.capture-devices"
+   };
+   bool config_changed=false;
+   if(sections & RR_SETTINGS_AUDIO_DEVICES) {
+      for(guint i=0;i<G_N_ELEMENTS(audio_keys);i++) {
+         char field[80];
+         g_snprintf(field,sizeof(field),"audio.%s",audio_keys[i]+6);
+         const char *value=dict_get(doc,field,NULL);
+         if(!value)continue;
+         if(strlen(value)>2048 || strpbrk(value,"\\r\\n")) {ok=false;continue;}
+         if((i<2) && strcmp(value,"auto") &&
+            strcmp(value,"16000") && strcmp(value,"44100") && strcmp(value,"48000")) {
+            ok=false;continue;
+         }
+         if(cfg_set_value(audio_keys[i],value))config_changed=true;
+         else ok=false;
+      }
+   }
+   if(sections & RR_SETTINGS_THEME) {
+      const char *theme=dict_get(doc,"theme",NULL);
+      if(theme && strlen(theme)<128 && !strpbrk(theme,"\\r\\n")) {
+         if(cfg_set_value("theme",theme))config_changed=true;
+         else ok=false;
+      }
+   }
+   if(config_changed && !rrclient_config_save())ok=false;
    dict_free(doc);
    return ok;
+}
+bool receiver_directory_favorites_export(const char *path,bool include_groups) {
+   return receiver_directory_settings_export(path,RR_SETTINGS_FAVORITES|
+      (include_groups?RR_SETTINGS_FAVORITE_GROUPS:0));
+}
+bool receiver_directory_favorites_import(const char *path,bool include_groups) {
+   return receiver_directory_settings_import(path,RR_SETTINGS_FAVORITES|
+      (include_groups?RR_SETTINGS_FAVORITE_GROUPS:0));
 }
 bool receiver_directory_import(const char *path) {
    ensure();
