@@ -17,6 +17,32 @@ extern dict *cfg;
 static sqlite3 *client_db;
 static int startup_schema_version = -1;
 static bool startup_db_existed;
+/* SQLite's profile callback fires after execution without requiring callers
+ * to sprinkle stopwatches through hundreds of prepared statements. Never
+ * log SQL text or bound parameter values (they can contain user secrets). */
+static int client_sql_profile(unsigned type,void *user,void *statement,void *duration) {
+   (void)user;
+   if(type!=SQLITE_TRACE_PROFILE || !statement || !duration)return 0;
+   sqlite3_uint64 ns=*(sqlite3_uint64 *)duration;
+   if(ns<20000000)return 0;
+   static gint64 last_report;
+   gint64 now=g_get_monotonic_time();
+   if(now-last_report<250000)return 0;
+   last_report=now;
+   sqlite3_stmt *stmt=statement;
+   const char *sql=sqlite3_sql(stmt);
+   while(sql && g_ascii_isspace(*sql))sql++;
+   char verb[20]={0};
+   unsigned n=0;
+   while(sql && *sql && n<sizeof(verb)-1 &&
+         g_ascii_isalpha(*sql))verb[n++]=g_ascii_toupper(*sql++);
+   Log(LOG_WARN,"db.timing",
+      "Slow client DB statement duration_ms=%" G_GUINT64_FORMAT
+      " operation=%s readonly=%s busy_ms=2000 (SQL and parameters omitted)",
+      (guint64)(ns/1000000),n?verb:"OTHER",
+      sqlite3_stmt_readonly(stmt)?"yes":"no");
+   return 0;
+}
 
 static int database_schema_version(void) {
    sqlite3_stmt *stmt = NULL;
@@ -314,6 +340,7 @@ bool rrclient_database_init(void) {
    }
    g_chmod(path, 0600);
    sqlite3_busy_timeout(client_db, 2000);
+   sqlite3_trace_v2(client_db,SQLITE_TRACE_PROFILE,client_sql_profile,NULL);
 
    /* Migrates existing v4 databases without changing their user_version. */
    if (sqlite3_exec(client_db, "CREATE TABLE IF NOT EXISTS config_overrides (key TEXT PRIMARY KEY, value TEXT NOT NULL)", NULL, NULL, NULL) != SQLITE_OK) {
