@@ -1705,15 +1705,10 @@ static void server_audio_view_build(server_audio_view_t *v) {
                                       rig->playback_device);
             }
          } else if(slot==SB_RIG) {
-            const rr_audio_route_rig_t *configured=audio_override(rig->id);
             v->details[n]=g_strdup_printf(
-               "Backend %s · rig %s · RX sound device: %s · "
-               "TX sound device: %s · control only; no implicit PTT/PCM",
-               rig->backend_type,rig->alias,
-               configured && configured->capture_device[0]?
-                  configured->capture_device:rig->capture_device,
-               configured && configured->playback_device[0]?
-                  configured->playback_device:rig->playback_device);
+               "Backend %s · rig %s · control only. Physical microphone "
+               "and speaker PCM are owned by independent sound-card blocks.",
+               rig->backend_type,rig->alias);
          } else if(slot==SB_NET_RX) {
             v->details[n]=g_strdup(
                "Outbound RX PCM: fwdsp encodes server RX audio for subscribed "
@@ -1743,10 +1738,10 @@ static void server_audio_view_build(server_audio_view_t *v) {
             .detail=slot==SB_RIG?NULL:v->details[n],
             .io=spec->io,
             .shape=RR_GTK_GRAPH_SHAPE_RECT,
-            .fwdsp=slot==SB_NET_RX || slot==SB_NET_TX ||
-                   slot==SB_CAPTURE || slot==SB_PLAYBACK,
-            .stale=(slot==SB_CAPTURE && !rig->has_rx) ||
-                   (slot==SB_PLAYBACK && !rig->has_tx),
+            .fwdsp=slot==SB_NET_RX || slot==SB_NET_TX,
+            /* Hide obsolete rig-owned hardware devices; keep their slot
+             * indices reserved for backward-compatible v5 graph layouts. */
+            .hidden=slot==SB_CAPTURE || slot==SB_PLAYBACK,
             .ports=pins
          };
          if(slot==SB_AUTH_PTT) {
@@ -1873,7 +1868,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
       }
       for(guint link=0;link<G_N_ELEMENTS(topology);link++) {
          guint src=topology[link][0],dst=topology[link][1];
-         if((src==SB_CAPTURE && !rig->has_rx) ||
+         if(src==SB_CAPTURE || dst==SB_PLAYBACK ||
             (src==SB_RX_HQ && dst==SB_TX_HQ &&
              (!rig->has_rx || !rig->has_tx))) { continue; }
          if(audio_link_on(&state,src,dst)) {
