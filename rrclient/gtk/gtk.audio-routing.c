@@ -54,6 +54,36 @@ static GtkWidget *graph_page;
 static GtkWidget *graph_canvas;
 /* Highlight roots are stable IDs, independent of selection and snapshots. */
 static GHashTable *routing_wire_highlights;
+/* A client preference, shared with Srv Routing. Auto mode is intentionally
+ * limited to one selected block; explicit Highlight supports groups. */
+#define ROUTING_AUTO_HIGHLIGHT_KEY "audio.graph.highlight-selected-cables"
+static gboolean routing_auto_highlight_enabled;
+static GtkWidget *routing_auto_highlight_checkbox;
+extern void gtk_server_routing_auto_highlight_sync(gboolean enabled);
+gboolean rr_gtk_routing_auto_highlight_get(void) {
+   return routing_auto_highlight_enabled;
+}
+static void routing_auto_highlight_changed(GtkToggleButton *toggle,gpointer unused) {
+   (void)unused;
+   routing_auto_highlight_enabled=gtk_toggle_button_get_active(toggle);
+   rrclient_database_setting_set(ROUTING_AUTO_HIGHLIGHT_KEY,
+      routing_auto_highlight_enabled?"1":"0");
+   gtk_server_routing_auto_highlight_sync(routing_auto_highlight_enabled);
+   if(graph_canvas)gtk_widget_queue_draw(graph_canvas);
+}
+void rr_gtk_routing_auto_highlight_set(gboolean enabled) {
+   routing_auto_highlight_enabled=!!enabled;
+   rrclient_database_setting_set(ROUTING_AUTO_HIGHLIGHT_KEY,
+      enabled?"1":"0");
+   if(GTK_IS_TOGGLE_BUTTON(routing_auto_highlight_checkbox) &&
+      gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(
+         routing_auto_highlight_checkbox))!=!!enabled)
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(
+         routing_auto_highlight_checkbox),!!enabled);
+   gtk_server_routing_auto_highlight_sync(!!enabled);
+   if(graph_canvas)gtk_widget_queue_draw(graph_canvas);
+}
+
 
 static gboolean routing_rackbay_view;
 static GtkWidget *routing_rackbay_toolbar_toggle,*routing_rackbay_settings_toggle;
@@ -4223,9 +4253,24 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
       rr_gtk_graph_draw_foreground(cr,nodes,g->node_count,edges,edge_count);
    else rr_gtk_graph_draw(cr,nodes,g->node_count,edges,edge_count);
    rr_gtk_graph_set_rackbay_style(FALSE);
-   if(routing_wire_highlights && g_hash_table_size(routing_wire_highlights)) {
-      /* Exactly the next hop from each highlighted endpoint; never chase
-       * a whole signal path or recolor unrelated connections. */
+   GHashTable *effective=g_hash_table_new_full(
+      g_str_hash,g_str_equal,g_free,NULL);
+   if(routing_wire_highlights) {
+      GHashTableIter iter;gpointer key;
+      g_hash_table_iter_init(&iter,routing_wire_highlights);
+      while(g_hash_table_iter_next(&iter,&key,NULL))
+         if(routing_block_on_page((const char *)key))
+            g_hash_table_add(effective,g_strdup((const char *)key));
+   }
+   if(routing_auto_highlight_enabled && graph_selection &&
+      g_hash_table_size(graph_selection)==1) {
+      GHashTableIter iter;gpointer key;
+      g_hash_table_iter_init(&iter,graph_selection);
+      if(g_hash_table_iter_next(&iter,&key,NULL) &&
+         routing_block_on_page((const char *)key))
+         g_hash_table_add(effective,g_strdup((const char *)key));
+   }
+   if(g_hash_table_size(effective)) {
       rr_gtk_graph_edge_t marked[RR_AUDIO_GRAPH_MAX_LINKS*2];
       guint n_marked=0;
       for(guint i=0;i<edge_count;i++) {
@@ -4233,8 +4278,8 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          if(wire->from>=g->node_count || wire->to>=g->node_count)continue;
          const char *src=g->nodes[wire->from].id;
          const char *dst=g->nodes[wire->to].id;
-         if(g_hash_table_contains(routing_wire_highlights,src) ||
-            g_hash_table_contains(routing_wire_highlights,dst))
+         if(g_hash_table_contains(effective,src) ||
+            g_hash_table_contains(effective,dst))
             marked[n_marked++]=*wire;
       }
       if(n_marked) {
@@ -4243,7 +4288,6 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          rr_gtk_graph_set_rackbay_style(FALSE);
       }
    }
-
    if(!routing_rackbay_view) {
    /* Five-state speech-likelihood readout. This is a *heuristic* score,
     * not speech recognition and not a calibrated probability. Read only
@@ -4377,12 +4421,13 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
    routing_serial_draw(cr);
    if(routing_logic_visible) {
       rr_logic_canvas_draw(cr);
-      if(routing_wire_highlights && g_hash_table_size(routing_wire_highlights))
-         rr_logic_canvas_highlight_wires(cr,routing_wire_highlights);
+      if(g_hash_table_size(effective))
+         rr_logic_canvas_highlight_wires(cr,effective);
    }
    routing_flows_draw_labels(cr);
    soundboard_trigger_draw(cr);
    onair_draw(cr);
+   g_hash_table_unref(effective);
    routing_marquee_draw(cr);
    /* Label-maker tape belongs in front of module faceplates and cables.
     * Only text labels are raised; section fills remain behind nodes. */
@@ -13165,6 +13210,25 @@ void gtk_audio_graph_present(void) {
       gtk_grid_attach(GTK_GRID(settings_grid),wire_sag,1,1,1,1);
       gtk_box_pack_start(GTK_BOX(settings_box),settings_grid,FALSE,FALSE,0);
 
+      char *highlight_saved=rrclient_database_setting_get(
+         ROUTING_AUTO_HIGHLIGHT_KEY);
+      routing_auto_highlight_enabled=highlight_saved &&
+         (!strcmp(highlight_saved,"1") ||
+          !g_ascii_strcasecmp(highlight_saved,"true"));
+      g_free(highlight_saved);
+      GtkWidget *highlight_check=gtk_check_button_new_with_label(
+         "Highlight cables of selected block");
+      routing_auto_highlight_checkbox=highlight_check;
+      g_object_add_weak_pointer(G_OBJECT(highlight_check),
+         (gpointer *)&routing_auto_highlight_checkbox);
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(highlight_check),
+         routing_auto_highlight_enabled);
+      gtk_widget_set_tooltip_text(highlight_check,
+         "Temporarily brighten directly connected wires when exactly one "
+         "block is selected. Multi-select stays manual via Wires > Highlight.");
+      g_signal_connect(highlight_check,"toggled",
+         G_CALLBACK(routing_auto_highlight_changed),NULL);
+      gtk_box_pack_start(GTK_BOX(settings_box),highlight_check,FALSE,FALSE,0);
       GtkWidget *snap_item=gtk_check_button_new_with_label("Snap to grid");
       gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(snap_item),graph_snap_enabled);
       gtk_widget_set_tooltip_text(snap_item,
