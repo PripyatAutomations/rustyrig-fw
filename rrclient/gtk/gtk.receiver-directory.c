@@ -15,6 +15,7 @@
 #include <rrclient/directory.sources.edit.h>
 #include <rrclient/receiver.favorite-groups.h>
 #include <rrclient/local.bridge.h>
+#include <rrclient/sdr.local.h>
 #include <rrclient/connman.h>
 #include <rrclient/cmd.h>
 #include <rrclient/rooms.h>
@@ -29,6 +30,8 @@
 #include "gtk.admin.command.h"
 #include <librustyaxe/event-bus.h>
 
+/* Special rows never enter the upstream receiver connect/failover path. */
+#define DIRECTORY_CLUSTER_ROOM_INDEX (G_MAXUINT-3)
 enum {
    COL_INDEX, COL_NAME, COL_LOCATION, COL_COUNTRY, COL_CONTINENT, COL_USERS, COL_API, COL_STATE, COL_URL, COL_TYPE, COL_CONNECTED_COLOR, COL_GROUP, COL_PROFILE, COL_COUNT
 };
@@ -1167,7 +1170,8 @@ static void selection_changed(GtkTreeSelection *selection, gpointer unused) {
       gtk_button_set_label(GTK_BUTTON(favorite_button), r && r->favorite ? "Remove from favorites" : "Add to favorites");
    }
    gtk_widget_set_sensitive(url_button, r != NULL);
-   gboolean cluster=FALSE, local_device=FALSE;
+   gboolean cluster=FALSE, local_device=FALSE, cluster_room=FALSE;
+   gboolean room_joined=FALSE;
    if(!r && directory_tree) {
       GtkTreeIter selected;
       GtkTreeModel *selected_model=NULL;
@@ -1176,6 +1180,13 @@ static void selection_changed(GtkTreeSelection *selection, gpointer unused) {
          gtk_tree_model_get(selected_model,&selected,COL_INDEX,&kind_index,-1);
          cluster=kind_index==G_MAXUINT-1;
          local_device=kind_index==G_MAXUINT-2;
+         cluster_room=kind_index==DIRECTORY_CLUSTER_ROOM_INDEX;
+         if(cluster_room) {
+            char *room=NULL;
+            gtk_tree_model_get(selected_model,&selected,COL_URL,&room,-1);
+            room_joined=room && rrclient_room_is_joined(room);
+            g_free(room);
+         }
       }
    }
    gboolean cluster_joined=FALSE;
@@ -1194,11 +1205,12 @@ static void selection_changed(GtkTreeSelection *selection, gpointer unused) {
    bool connecting = r && !pending && rrclient_local_bridge_ui_connecting(r->url);
    bool connected = r && !pending && (directory_connected_local(r->url) || directory_connected_remote(r->url));
    gtk_button_set_label(GTK_BUTTON(connect_button),
-      local_device?"Configure Local SDR…":cluster ?
-      (cluster_joined?"Disconnect":"Request Slice…") :
+      local_device?(rrclient_sdr_local_running()?"Disconnect":"Connect"):
+      cluster_room?(room_joined?"Disconnect":"Connect"):
+      cluster?(cluster_joined?"Disconnect":"Connect") :
       pending ? "Disconnecting…" :
       connected ? "Disconnect" : connecting ? "Cancel Connection" : "Connect");
-   gtk_widget_set_sensitive(connect_button,local_device || cluster || (r && !pending &&
+   gtk_widget_set_sensitive(connect_button,local_device || cluster || cluster_room || (r && !pending &&
       (connected || connecting || receiver_directory_entry_can_retry(r))));
    gtk_widget_set_tooltip_text(connect_button,
       r && !g_strcmp0(r->driver,"spyserver") ?
@@ -1208,6 +1220,24 @@ static void selection_changed(GtkTreeSelection *selection, gpointer unused) {
       "Connect to an available supported SDR");
    if(cluster_tune_button)
       gtk_widget_set_visible(cluster_tune_button,cluster_joined);
+   if(cluster_room && directory_details) {
+      GtkTreeModel *model=NULL;GtkTreeIter item;
+      if(directory_primary_iter(&model,&item)) {
+         char *room=NULL,*profile=NULL;
+         gtk_tree_model_get(model,&item,COL_URL,&room,
+            COL_PROFILE,&profile,-1);
+         char *info=g_strdup_printf(
+            "Cluster SDR listening room: %s\nOwning connection: %s\n"
+            "Connect joins the existing server room for normal RX media "
+            "subscription; it does not create an upstream receiver bridge "
+            "or allocate another slice.",
+            room?room:"",profile?profile:"");
+         gtk_text_buffer_set_text(gtk_text_view_get_buffer(
+            GTK_TEXT_VIEW(directory_details)),info,-1);
+         g_free(info);g_free(room);g_free(profile);
+         return;
+      }
+   }
 
    /* Physical rrsdr devices are catalog hardware, not public Kiwi
     * endpoints. Show the identifying metadata without pretending that a
@@ -1224,8 +1254,9 @@ static void selection_changed(GtkTreeSelection *selection, gpointer unused) {
                COL_LOCATION,&details,COL_URL,&serial,-1);
             char *info=g_strdup_printf(
                "Cluster RTL-SDR hardware: %s\n%s\nSerial: %s\n"
-               "Create or select an rrsdr slice in Server Routing to expose "
-               "an individually tunable RX stream.",
+               "Use Connect to allocate or attach to a receiver slice. "
+               "Existing #sdr-* listening rooms appear as separate rows "
+               "under Cluster SDRs and can be joined directly.",
                name?name:"",details?details:"",serial?serial:"");
             gtk_text_buffer_set_text(gtk_text_view_get_buffer(
                GTK_TEXT_VIEW(directory_details)),info,-1);
