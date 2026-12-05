@@ -1907,14 +1907,14 @@ static gboolean routing_serial_link_at(double x, double y, guint *slot) {
    for (guint i = 0 ; i < routing_serial_count ; i++) {
       const routing_serial_node_t *n = &routing_serial_nodes[i];
 
-      if (!n->virtual) {
+      if (!n->virtual || !routing_block_on_page(n->id)) {
          continue;
       }
 
       for (guint j = 0 ; j < routing_serial_count ; j++) {
          const routing_serial_node_t *dst = &routing_serial_nodes[j];
 
-         if (dst->virtual) {
+         if (dst->virtual || !routing_block_on_page(dst->id)) {
             continue;
          }
 
@@ -2042,6 +2042,7 @@ static void routing_serial_draw(cairo_t *cr) {
 
    for (guint i = 0 ; i < routing_serial_count ; i++) {
       const routing_serial_node_t *n = &routing_serial_nodes[i];
+      if(!routing_block_on_page(n->id))continue;
       if (n->virtual && graph_snapshot) {
          rr_vrig_tx_destination_t destination;
          if (rr_vrig_tx_destination(n->slot,&destination) && routing_rx_snapshot) {
@@ -2737,7 +2738,7 @@ static void routing_graph_bounds(double *width, double *height) {
 
    for (guint i = 0 ; i < routing_serial_count ; i++) {
       const routing_serial_node_t *n = &routing_serial_nodes[i];
-      if (n->modem) { continue; }
+      if (n->modem || !routing_block_on_page(n->id)) { continue; }
       max_x = MAX(max_x, n->x + ROUTING_SERIAL_W + GRAPH_LAYOUT_MARGIN);
       max_y = MAX(max_y, n->y + ROUTING_SERIAL_H + GRAPH_LAYOUT_MARGIN);
    }
@@ -5238,7 +5239,9 @@ static gboolean routing_serial_context_menu(GdkEventButton *event, double x, dou
    for (guint i = 0 ; i < routing_serial_count ; i++) {
       const routing_serial_node_t *n = &routing_serial_nodes[i];
 
-      if (n->modem || x < n->x || x > n->x + ROUTING_SERIAL_W || y < n->y || y > n->y + ROUTING_SERIAL_H) {
+      if (!routing_block_on_page(n->id) || n->modem ||
+          x < n->x || x > n->x + ROUTING_SERIAL_W ||
+          y < n->y || y > n->y + ROUTING_SERIAL_H) {
          continue;
       }
       GtkWidget *menu = gtk_menu_new();
@@ -6744,7 +6747,8 @@ static void routing_send_to_page_menu(GtkWidget *menu,const char *target) {
       gtk_menu_shell_append(GTK_MENU_SHELL(pages),choice);
    }
    g_ptr_array_unref(ids);
-   gtk_widget_set_sensitive(move,gtk_container_get_children(GTK_CONTAINER(pages))!=NULL);
+   gtk_widget_set_sensitive(move,rr_logic_page_count()>1 &&
+      (target || (graph_selection && g_hash_table_size(graph_selection)>0)));
    gtk_menu_item_set_submenu(GTK_MENU_ITEM(move),pages);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),move);
 }
@@ -8038,8 +8042,8 @@ static void routing_effect_bounds(double *width, double *height) {
       const routing_effect_block_t *b = g_ptr_array_index(routing_effect_blocks, i);
       const routing_position_t *pos = routing_position(b->id);
 
-      if (b->standalone) {
-         continue;              /* Already measured as a real PCM node. */
+      if (b->standalone || !routing_block_on_page(b->id)) {
+         continue;              /* Already measured or on another page. */
       }
       *width = MAX(*width, pos->x + routing_effect_width(b) + GRAPH_LAYOUT_MARGIN);
       *height = MAX(*height, pos->y + routing_effect_height(b) + GRAPH_LAYOUT_MARGIN);
@@ -8082,6 +8086,7 @@ static gboolean routing_effect_pin_at(double x, double y, routing_effect_port_t 
 
    for (guint i = 0 ; i < routing_effect_blocks->len ; i++) {
       const routing_effect_block_t *b = g_ptr_array_index(routing_effect_blocks, i);
+      if(!routing_block_on_page(b->id))continue;
       const routing_position_t *pos = routing_position(b->id);
 
       for (guint j = 0 ; j < b->ports->len ; j++) {
@@ -8107,6 +8112,7 @@ static void routing_effect_draw(cairo_t *cr) {
 
    for (guint i = 0 ; i < routing_effect_blocks->len ; i++) {
       const routing_effect_block_t *b = g_ptr_array_index(routing_effect_blocks, i);
+      if(!routing_block_on_page(b->id))continue;
       const routing_position_t *pos = routing_position(b->id);
       double h = routing_effect_height(b);
       /* The PCM graph draws standalone LV2 blocks when their worker is present in its snapshot. If a worker has not appeared yet, render a complete placeholder
@@ -10482,7 +10488,7 @@ static GPtrArray *group_collect(void) {
    if (routing_effects_visible && routing_effect_blocks) {
       for (guint i=0;i<routing_effect_blocks->len;i++) {
          const routing_effect_block_t *b=g_ptr_array_index(routing_effect_blocks,i);
-         if (!b->standalone) {
+         if (!b->standalone && routing_block_on_page(b->id)) {
             routing_position_t *p=routing_position(b->id);
             if (p) { group_add(list,b->id,GROUP_EFFECT,p->x,p->y,routing_effect_width(b),routing_effect_height(b)); }
          }
