@@ -2555,6 +2555,7 @@ bool rrclient_cleanup(void) {
    }
 
    logger_end();
+   g_clear_pointer(&active_logfile,g_free);
    exit(0);
 
    return false;
@@ -2702,6 +2703,9 @@ int main(int argc, char *argv[]) {
    // The [modules] config section (after cfg_load) decides which frontend
    // modules to load; until then assume TUI.
    ui_mode = UI_MODE_TUI;
+   /* Until the frontend is resolved, never mirror bootstrap log records
+    * into a terminal which may become the curses interface. */
+   logger_set_tui_mode(true);
 
    // Let's do commandline parsing here
    // -T: Always force TUI (no X11)
