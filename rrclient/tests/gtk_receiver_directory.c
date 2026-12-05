@@ -49,6 +49,13 @@ bool rrclient_local_bridge_ui_connected(const char *url) { (void)url; return fal
 bool rrclient_local_bridge_ui_connecting(const char *url) { (void)url; return false; }
 bool rrclient_local_bridge_ui_reconnecting(const char *url) { (void)url; return false; }
 static gboolean test_cluster_sdr;
+static gboolean test_cluster_room;
+static unsigned room_join_requests,room_part_requests;
+static char joined_profile[128],joined_room[128];
+void gtk_resources_foreach_sdr_room(GtkCatalogSdrRoomVisit visit,void *user) {
+   if(test_cluster_room && visit)
+      visit("localhost","#sdr-7d07e92c","N0CALL Radio Server",user);
+}
 void gtk_resources_foreach_sdr_device(GtkCatalogSdrVisit visit,void *user) {
    if(test_cluster_sdr && visit)
       visit("localhost","rtl0","0000TEST","RTL2832",
@@ -56,6 +63,7 @@ void gtk_resources_foreach_sdr_device(GtkCatalogSdrVisit visit,void *user) {
 }
 void gtk_resources_ensure_sdr_inventory(void) {}
 void gtk_local_sdr_dialog_show(void) {}
+bool rrclient_sdr_local_running(void) { return false; }
 bool rrclient_receiver_is_connected(const char *url) { (void)url; return false; }
 bool rrclient_receiver_is_connected_any(const char *url) { (void)url; return false; }
 bool rrclient_receiver_disconnect(const char *url) { (void)url; return false; }
@@ -69,11 +77,19 @@ bool gtk_admin_command_event(GtkWidget *status,const char *profile,
 }
 bool rrclient_room_request_join_on_server(const char *profile,
    const char *room) {
-   (void)profile;(void)room;return false;
+   assert(!strcmp(profile,"localhost"));
+   assert(!strcmp(room,"#sdr-7d07e92c"));
+   g_strlcpy(joined_profile,profile,sizeof(joined_profile));
+   g_strlcpy(joined_room,room,sizeof(joined_room));
+   ++room_join_requests;
+   return true;
 }
 bool rrclient_room_request_part_on_server(const char *profile,
    const char *room) {
-   (void)profile;(void)room;return false;
+   assert(!strcmp(profile,"localhost"));
+   assert(!strcmp(room,"#sdr-7d07e92c"));
+   ++room_part_requests;
+   return true;
 }
 rrconn_t *rrclient_active_connection(void) { return NULL; }
 const char *rrclient_connection_name(const rrconn_t *connection) { (void)connection; return NULL; }
@@ -423,6 +439,7 @@ int main(int argc, char **argv) {
    // The server's advertised name, not its localhost connection profile,
    // must be displayed while requests still route through localhost.
    test_cluster_sdr=TRUE;
+   test_cluster_room=TRUE;
    if(!local_sdr_devices)
       local_sdr_devices=g_ptr_array_new_with_free_func(local_sdr_device_free);
    LocalSdrDevice *usb=g_new0(LocalSdrDevice,1);
@@ -460,14 +477,34 @@ int main(int argc, char **argv) {
    gtk_tree_model_get(ordered,&top,COL_LOCATION,&title,-1);
    assert(!g_strcmp0(title,"Cluster SDRs"));
    g_free(title);
-   GtkTreeIter hardware;
-   assert(gtk_tree_model_iter_children(ordered,&hardware,&top));
+   GtkTreeIter room_row;
+   assert(gtk_tree_model_iter_children(ordered,&room_row,&top));
+   guint room_kind=G_MAXUINT;
+   char *advertised_room=NULL,*advertised_profile=NULL;
+   gtk_tree_model_get(ordered,&room_row,COL_INDEX,&room_kind,
+      COL_URL,&advertised_room,COL_PROFILE,&advertised_profile,-1);
+   assert(room_kind==DIRECTORY_CLUSTER_ROOM_INDEX);
+   assert(!g_strcmp0(advertised_room,"#sdr-7d07e92c"));
+   assert(!g_strcmp0(advertised_profile,"localhost"));
+   GtkTreeSelection *room_selection=gtk_tree_view_get_selection(
+      GTK_TREE_VIEW(directory_tree));
+   gtk_tree_selection_unselect_all(room_selection);
+   gtk_tree_selection_select_iter(room_selection,&room_row);
+   connect_clicked(NULL,NULL);
+   assert(room_join_requests==1 && room_part_requests==0);
+   assert(!strcmp(joined_profile,"localhost"));
+   assert(!strcmp(joined_room,"#sdr-7d07e92c"));
+   assert(local_connects==1 && connects==0);
+   g_free(advertised_room);g_free(advertised_profile);
+   GtkTreeIter hardware=room_row;
+   assert(gtk_tree_model_iter_next(ordered,&hardware));
    char *label=NULL,*route=NULL;
    gtk_tree_model_get(ordered,&hardware,COL_NAME,&label,COL_PROFILE,&route,-1);
    assert(strstr(label,"N0CALL Radio Server"));
    assert(!g_strcmp0(route,"localhost"));
    g_free(label);g_free(route);
    test_cluster_sdr=FALSE;
+   test_cluster_room=FALSE;
    // No URL configured: repeated opening/filtering causes zero fetches.
    event_emit("client.receiver-directory.show", NULL, NULL);
    assert(!receiver_directory_busy());
