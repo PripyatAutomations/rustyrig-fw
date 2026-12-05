@@ -57,6 +57,7 @@ extern void gtk_script_gui_shutdown(void);
 #include <rrclient/gtk/gtk.resources.h>
 #include <rrclient/gtk/gtk.files.h>
 #include <rrclient/gtk/gtk.recordings.h>
+#include "gtk.profile.h"
 #include <rrclient/gtk/gtk.recording-player.h>
 #include <rrclient/gtk/gtk.file-editor.h>
 #include <rrclient/gtk/gtk.tabs.h>
@@ -1487,6 +1488,7 @@ static bool frontend_gtk_init(int *argc, char ***argv) {
    gtk_resources_init();
    gtk_files_init();
    gtk_recordings_init();
+   rr_gtk_profile_start();
    gtk_recording_player_init();
    // Local client log pane (GTK log tab) mirrors client logs.
    frontend_gtk_log_callback = log_add_callback_token(log_print_va, LOG_CALLBACK_FILTERED);
@@ -1651,6 +1653,7 @@ static void frontend_gtk_run(void) {
    frontend_gtk_assert_owner();
    guint grab_watchdog = g_timeout_add_seconds(2, frontend_gtk_grab_watchdog, NULL);
    gtk_main();
+   rr_gtk_profile_stop();
    g_source_remove(grab_watchdog);
 }
 
