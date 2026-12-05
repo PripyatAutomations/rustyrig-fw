@@ -19,6 +19,50 @@ TUI, or another native frontend. Event aliases `gui.click`, `gui.change`,
 and `gui.response` remain available; prefer `ui.click`, `ui.change`,
 and `ui.response` for new scripts.
 
+## Styled text, label maker and voltage displays
+
+RustyRig's canonical scripting namespace for widgets is `ui.*`. 
+`gui.*` and `control.val/set` remain compatibility aliases; new scripts
+should use `ui.add`, `ui.set`, `ui.val`, `ui.font`, `ui.text_style`, and
+`ui.wrap`. None of these functions expose GTK pointers or raw CSS.
+
+```c
+event script.init {
+    ui.panel("readouts", "Signal indicators")
+    ui.add("readouts", "column", "stack", "")
+    ui.add("stack", "labeler", "warning", "🎧 RX only — monitor")
+    ui.font("warning", "DejaVu Sans Bold 12")
+    ui.text_style("warning", "BIU")
+    ui.wrap("warning", "true")
+    ui.add("stack", "voltmeter", "pitch_cv", "Pitch")
+    ui.set("pitch_cv", -0.5)
+    ui.show("readouts")
+}
+```
+
+- `labeler` is a tape-like, wrapping Pango label; emojis and pasted Unicode
+  use the system's font fallback.
+- `ui.font(id, "family [Bold] [Italic] size")` selects the Pango font description.
+  `ui.text_style(id, "BIU")` toggles bold, italic and underline independently;
+  an empty string clears these overrides. `ui.wrap(id, "true")` enables
+  multiline word/character wrapping.
+- `voltmeter` accepts explicit signed volts via `ui.set(id, value)`; an
+  unset or invalid value shows `-- V`. Unlike the numeric CAT and audio
+  routing properties, it does **not** automatically calibrate any PCM or
+  RR_AG_NUMBER pin into volts. A future typed pin-tap adapter is needed
+  for a live probe; updating a widget at audio-sample frequency is unsupported.
+
+For annotations placed directly in PatchBay/RackBay, double-click a label
+while Select mode is active. The native editor now supports multiple lines,
+font chooser (face/size/bold/italic), underline and width for wrapping.
+Label-maker tape styles may follow the `theme.patchbay.label.*` or
+`theme.rackbay.label.*` settings under Config → Theme. These annotations
+are saved by the graph, rather than by a script's ephemeral widget tree.
+A script-driven label dialog can be built on the above controls after the
+saved annotation CRUD API is exposed; scripting cannot yet mutate arbitrary
+saved annotation UUIDs.
+
+
 ## Editor validation and indentation
 
 The GTK file editor has a **Validate** button for `.rrs` and `.cfg` files.
