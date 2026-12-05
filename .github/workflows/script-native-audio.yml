@@ -31,6 +31,7 @@ on:
       - 'rrserver/audio.routing.c'
       - 'rrserver/audio.routing.h'
       - 'rrserver/tests/audio_routing.c'
+      - 'rrserver/tests/test_audio_routing.sh'
       - 'rrclient/audio.route.model.c'
       - 'inc/rrclient/audio.route.model.h'
       - 'rrserver/media.c'
