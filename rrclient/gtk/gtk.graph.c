@@ -918,6 +918,31 @@ static void graph_rackbay_controls(cairo_t *cr,const rr_gtk_graph_node_t *n) {
    }
    cairo_restore(cr);
 }
+/* The same kind-specific outline is used for fill, I/O clipping,
+ * glow, and hit silhouettes. In particular, fwdsp capsules must not
+ * become rectangular when Hybrid lighting is enabled. */
+static void graph_node_body_path(cairo_t *cr,const rr_gtk_graph_node_t *n) {
+   cairo_new_path(cr);
+   if(graph_rackbay_enabled) {
+      cairo_rectangle(cr,n->x,n->y,RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
+   } else if(n->shape!=RR_GTK_GRAPH_SHAPE_RECT) {
+      rr_gtk_graph_shape_path(cr,n->shape,n->x,n->y,
+         RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
+   } else if(n->fwdsp) {
+      const double radius=18., x=n->x, y=n->y;
+      cairo_new_sub_path(cr);
+      cairo_arc(cr,x+RR_GTK_GRAPH_NODE_W-radius,y+radius,
+                 radius,-G_PI/2.,0.);
+      cairo_arc(cr,x+RR_GTK_GRAPH_NODE_W-radius,
+                 y+RR_GTK_GRAPH_NODE_H-radius,radius,0.,G_PI/2.);
+      cairo_arc(cr,x+radius,y+RR_GTK_GRAPH_NODE_H-radius,
+                 radius,G_PI/2.,G_PI);
+      cairo_arc(cr,x+radius,y+radius,radius,G_PI,3.*G_PI/2.);
+      cairo_close_path(cr);
+   } else {
+      cairo_rectangle(cr,n->x,n->y,RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
+   }
+}
 static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
                                guint n_nodes,const rr_gtk_graph_edge_t *edges,
                                guint n_edges,gboolean foreground) {
@@ -935,25 +960,7 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       cairo_set_source_rgb(cr, n->stale ? .23 : n->failed ? .40 : n->selected ? .20 : .15, n->stale ? .24 : n->failed ? .18 : n->selected ? .38 : .25, n->stale
          ? .26 : n->failed ? .18 : n->selected ? .56 : .34);
 
-      if (graph_rackbay_enabled) {
-         /* Compact rack face, independently of underlying node kind. */
-         cairo_rectangle(cr,n->x,n->y,
-            RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
-      } else if (n->shape != RR_GTK_GRAPH_SHAPE_RECT) {
-         rr_gtk_graph_shape_path(cr,n->shape,n->x,n->y,
-                                 RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
-      } else if (n->fwdsp) {
-         /* Capsule silhouette distinguishes an external fwdsp/GStreamer process from the in-process mixer and source nodes. */
-         double r = 18, x = n->x, y = n->y;
-         cairo_new_sub_path(cr);
-         cairo_arc(cr, x + RR_GTK_GRAPH_NODE_W - r, y + r, r, -G_PI / 2, 0);
-         cairo_arc(cr, x + RR_GTK_GRAPH_NODE_W - r, y + RR_GTK_GRAPH_NODE_H - r, r, 0, G_PI / 2);
-         cairo_arc(cr, x + r, y + RR_GTK_GRAPH_NODE_H - r, r, G_PI / 2, G_PI);
-         cairo_arc(cr, x + r, y + r, r, G_PI, 3 * G_PI / 2);
-         cairo_close_path(cr);
-      } else {
-         cairo_rectangle(cr, n->x, n->y, RR_GTK_GRAPH_NODE_W, RR_GTK_GRAPH_NODE_H);
-      }
+      graph_node_body_path(cr,n);
       if(graph_rackbay_enabled) {
          cairo_pattern_t *face=cairo_pattern_create_linear(
             n->x,n->y,n->x+RR_GTK_GRAPH_NODE_W,n->y);
@@ -984,30 +991,25 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
          /* The silhouette still identifies the block kind. Two subdued
           * directional I/O strips live INSIDE its original shape. */
          cairo_save(cr);
-         if(n->shape!=RR_GTK_GRAPH_SHAPE_RECT)
-            rr_gtk_graph_shape_path(cr,n->shape,n->x,n->y,
-               RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
-         else cairo_rectangle(cr,n->x,n->y,RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
+         graph_node_body_path(cr,n);
          cairo_clip(cr);
          rrui_patch_rgb_t in=rrui_patch_direction_rgb(false);
          rrui_patch_rgb_t out=rrui_patch_direction_rgb(true);
-         double start=n->y+RR_GTK_GRAPH_NODE_H*.52;
-         double h=RR_GTK_GRAPH_NODE_H*.48;
+         rrui_patch_rect_t left=rrui_patch_io_band(
+            n->x,n->y,RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H,false);
+         rrui_patch_rect_t right=rrui_patch_io_band(
+            n->x,n->y,RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H,true);
          cairo_set_source_rgba(cr,in.r,in.g,in.b,.39);
-         cairo_rectangle(cr,n->x,start,RR_GTK_GRAPH_NODE_W*.5,h);
+         cairo_rectangle(cr,left.x,left.y,left.w,left.h);
          cairo_fill(cr);
          cairo_set_source_rgba(cr,out.r,out.g,out.b,.43);
-         cairo_rectangle(cr,n->x+RR_GTK_GRAPH_NODE_W*.5,start,
-            RR_GTK_GRAPH_NODE_W*.5,h);
+         cairo_rectangle(cr,right.x,right.y,right.w,right.h);
          cairo_fill(cr);
          cairo_restore(cr);
          cairo_save(cr);
          cairo_set_source_rgba(cr,.30,.83,1.,n->selected?.19:.07);
          cairo_set_line_width(cr,n->selected?8.:5.);
-         if(n->shape!=RR_GTK_GRAPH_SHAPE_RECT)
-            rr_gtk_graph_shape_path(cr,n->shape,n->x,n->y,
-               RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
-         else cairo_rectangle(cr,n->x,n->y,RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
+         graph_node_body_path(cr,n);
          cairo_stroke(cr);
          cairo_restore(cr);
       }
