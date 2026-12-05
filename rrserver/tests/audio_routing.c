@@ -314,6 +314,7 @@ static void live_per_rig_routes(void) {
           parsed->rigs[0].playback_left_channel==4 &&
           parsed->rigs[0].playback_right_channel==5);
    assert(parsed->capture_count==1 && parsed->capture_edge_count==2);
+   assert(parsed->captures[0].sink_ref==1); /* single bidirectional block */
    assert(!strcmp(parsed->captures[0].name,"alsa:hw:2,0"));
    assert(parsed->captures[0].channels==2);
    assert(parsed->capture_edges[1].source_channel==1 &&
@@ -324,6 +325,54 @@ static void live_per_rig_routes(void) {
           parsed->sinks[0].sample_rate_hz==48000);
    assert(parsed->sink_edges[0].sink_channel==4 &&
           parsed->sink_edges[1].sink_channel==5);
+   /* Old v5 snapshots with speaker-only nodes should gain one output-only
+    * unified sound-card node without losing any existing PCM sink cables. */
+   rr_audio_route_document_t *old_speaker=g_new0(rr_audio_route_document_t,1);
+   rr_audio_route_document_init(old_speaker);
+   old_speaker->sink_count=old_speaker->sink_edge_count=1;
+   old_speaker->sinks[0]=doc->sinks[0];
+   old_speaker->sink_edges[0]=doc->sink_edges[0];
+   char *old_speaker_text=rr_audio_route_document_format(old_speaker);
+   assert(old_speaker_text && !strstr(old_speaker_text,"[capture.0]"));
+   rr_audio_route_document_t *upgraded=g_new0(rr_audio_route_document_t,1);
+   assert(rr_audio_route_document_parse(old_speaker_text,upgraded,
+                                        error,sizeof(error)));
+   assert(upgraded->capture_count==1 && upgraded->sink_count==1 &&
+          upgraded->sink_edge_count==1 &&
+          upgraded->captures[0].sink_ref==1 &&
+          upgraded->captures[0].channels==0 &&
+          !upgraded->captures[0].name[0] &&
+          upgraded->sink_edges[0].sink_index==0);
+   char *upgraded_text=rr_audio_route_document_format(upgraded);
+   assert(upgraded_text);
+   rr_audio_route_document_t *upgraded_twice=g_new0(rr_audio_route_document_t,1);
+   assert(rr_audio_route_document_parse(upgraded_text,upgraded_twice,
+                                        error,sizeof(error)));
+   assert(upgraded_twice->capture_count==1 &&
+          upgraded_twice->sink_edge_count==1);
+   g_free(upgraded_twice);
+   g_free(upgraded_text);
+   g_free(upgraded);
+   g_free(old_speaker_text);
+   g_free(old_speaker);
+   /* Standalone input-only cards also roundtrip without a dummy speaker. */
+   rr_audio_route_document_t *mic_only=g_new0(rr_audio_route_document_t,1);
+   rr_audio_route_document_init(mic_only);
+   mic_only->capture_count=mic_only->capture_edge_count=1;
+   mic_only->captures[0]=doc->captures[0];
+   mic_only->captures[0].sink_ref=0;
+   mic_only->capture_edges[0]=doc->capture_edges[0];
+   char *mic_only_text=rr_audio_route_document_format(mic_only);
+   assert(mic_only_text);
+   rr_audio_route_document_t *mic_only_parsed=g_new0(rr_audio_route_document_t,1);
+   assert(rr_audio_route_document_parse(mic_only_text,mic_only_parsed,
+                                        error,sizeof(error)));
+   assert(mic_only_parsed->capture_count==1 &&
+          !mic_only_parsed->captures[0].sink_ref &&
+          mic_only_parsed->captures[0].channels==2);
+   g_free(mic_only_parsed);
+   g_free(mic_only_text);
+   g_free(mic_only);
    assert(rrserver_audio_routing_devices_changed(text));
    assert(rrserver_audio_routing_apply(text));
    /* An authorized PTT edge may only inhibit TX. Disconnecting the
@@ -392,6 +441,9 @@ static void live_per_rig_routes(void) {
    parsed->captures[0].channels=3;
    assert(rr_audio_route_document_format(parsed)==NULL);
    parsed->captures[0].channels=2;
+   parsed->captures[0].sink_ref=2;
+   assert(rr_audio_route_document_format(parsed)==NULL);
+   parsed->captures[0].sink_ref=1;
    parsed->captures[0].x=95.; /* layout does not reopen a device */
    char *mic_moved=rr_audio_route_document_format(parsed);
    assert(mic_moved && !rrserver_audio_routing_devices_changed(mic_moved));
