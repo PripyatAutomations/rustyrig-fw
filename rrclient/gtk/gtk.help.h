@@ -7,5 +7,6 @@ void gtk_help_show(void);
 gboolean gtk_help_is_open(void);
 void gtk_help_hide(void);
 void gtk_help_toggle(void);
+void gtk_help_context_refresh(void);
 void gtk_help_shutdown(void);
 #endif
