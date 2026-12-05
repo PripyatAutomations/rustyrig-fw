@@ -599,8 +599,39 @@ static void graph_node_caption(cairo_t *cr,const char *text,
    cairo_save(cr);
    cairo_rectangle(cr,node_x+5.,baseline-15.,RR_GTK_GRAPH_NODE_W-10.,19.);
    cairo_clip(cr);
-   cairo_move_to(cr,text_x,baseline);
-   cairo_show_text(cr,text?text:"");
+   const char *value=text?text:"";
+   const double available=node_x+RR_GTK_GRAPH_NODE_W-6.-text_x;
+   if(available>1.) {
+      cairo_text_extents_t ext;
+      cairo_text_extents(cr,value,&ext);
+      if(ext.x_advance<=available) {
+         cairo_move_to(cr,text_x,baseline);
+         cairo_show_text(cr,value);
+      } else {
+         /* Cairo clips abruptly at the block edge. Fit UTF-8 safely and
+          * indicate that the title/subtitle continues in its tooltip. */
+         const glong count=g_utf8_strlen(value,-1);
+         glong low=0,high=count;
+         char *best=NULL;
+         while(low<=high) {
+            glong mid=low+(high-low)/2;
+            char *part=g_utf8_substring(value,0,mid);
+            char *candidate=g_strconcat(part,"…",NULL);
+            g_free(part);
+            cairo_text_extents(cr,candidate,&ext);
+            if(ext.x_advance<=available) {
+               g_free(best);best=candidate;low=mid+1;
+            } else {
+               g_free(candidate);high=mid-1;
+            }
+         }
+         if(best) {
+            cairo_move_to(cr,text_x,baseline);
+            cairo_show_text(cr,best);
+            g_free(best);
+         }
+      }
+   }
    cairo_restore(cr);
 }
 /* Single cable painter shared by the local and remote render order. */
