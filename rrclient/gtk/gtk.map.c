@@ -722,8 +722,10 @@ static void map_receiver_snapshot(const rr_event_message_t *msg,void *unused) {
       msg->length<sizeof(rr_receiver_directory_snapshot_header_t))return;
    rr_receiver_directory_snapshot_header_t header;
    memcpy(&header,msg->payload,sizeof(header));
+   /* The 10k-row cap also bounds byte multiplication for this fixed
+    * receiver row type; comparing uint32_t count with SIZE_MAX on 64-bit
+    * is provably false and fails -Werror=type-limits. */
    if(header.count>10000 ||
-      header.count>(SIZE_MAX-sizeof(header))/sizeof(rr_receiver_directory_snapshot_row_t) ||
       msg->length!=sizeof(header)+(size_t)header.count*sizeof(rr_receiver_directory_snapshot_row_t))
       return;
    rr_receiver_directory_snapshot_row_t *rows=NULL;
