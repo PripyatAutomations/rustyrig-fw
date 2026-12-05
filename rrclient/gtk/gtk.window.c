@@ -109,6 +109,9 @@ static void toolbar_viewport_size_allocate(GtkWidget *widget, GtkAllocation *all
 }
 
 static int cfg_ui_gtk_main_tabstrip = GTK_POS_BOTTOM; // module-local
+/* Ignore transient WM state notifications while the initial fullscreen
+ * request and window placement are being negotiated. */
+static gboolean fullscreen_startup_settled;
 extern bool cfg_ui_gtk_vfo_on_top;  // Defined by the rrclient host.
 extern bool cfg_fullscreen;
 
@@ -136,9 +139,15 @@ void frontend_gtk_config_refresh(const char *key) {
 }
 
 bool frontend_gtk_config_refresh_cb(const char *key) {
+   gboolean previous=cfg_fullscreen;
    frontend_gtk_config_refresh(key);
 
-   if (main_window) {
+   if (GTK_IS_WINDOW(main_window)) {
+      if(previous!=cfg_fullscreen) {
+         /* Reload updates the visible window as well as the cached flag. */
+         if(cfg_fullscreen)gtk_window_fullscreen(GTK_WINDOW(main_window));
+         else gtk_window_unfullscreen(GTK_WINDOW(main_window));
+      }
       gtk_css_apply_cfg();
       gtk_ui_zoom_recheck();
    }
@@ -223,7 +232,7 @@ static gboolean fullscreen_startup_check(gpointer unused) {
    g_log("RustyRig-GTK", cfg_fullscreen
       && !actual ? G_LOG_LEVEL_WARNING : G_LOG_LEVEL_MESSAGE, "Startup window state: requested_fullscreen=%s actual_fullscreen=%s maximized=%s", cfg_fullscreen
       ? "yes" : "no", actual ? "yes" : "no", (state & GDK_WINDOW_STATE_MAXIMIZED) ? "yes" : "no");
-
+   fullscreen_startup_settled=TRUE;
    return G_SOURCE_REMOVE;
 }
 
@@ -949,6 +958,7 @@ bool gui_init(void) {
    toolbar_titles_visible = false;
    toolbar_action_viewport = NULL;
    panels_button = NULL;
+   fullscreen_startup_settled=FALSE;
    /* Rebuilt UIs must not inherit a stale previous window's manual mask. */
    rr_floating_panels_set_hidden(RR_FLOATING_HIDE_MANUAL, FALSE);
    rr_floating_panels_set_hidden(RR_FLOATING_HIDE_TAB, FALSE);
@@ -1136,6 +1146,8 @@ bool gui_init(void) {
 
    // GTK Signals
    g_signal_connect(main_window, "window-state-event", G_CALLBACK(on_window_state), NULL);
+   g_signal_connect(main_window, "window-state-event",
+      G_CALLBACK(fullscreen_window_state),NULL);
    g_signal_connect(main_window, "destroy", G_CALLBACK(frontend_gtk_main_window_destroy), NULL);
    g_signal_connect(main_window, "focus-in-event", G_CALLBACK(on_focus_in), NULL);
    g_signal_connect(main_window, "focus-out-event", G_CALLBACK(on_focus_out), NULL);
@@ -1223,6 +1235,28 @@ gboolean is_widget_or_descendant_focused(GtkWidget *ancestor) {
    return FALSE;
 }
 
+static void fullscreen_save_preference(gboolean fullscreen) {
+   cfg_fullscreen=fullscreen!=FALSE;
+   dict_add_bool(cfg,"ui.full-screen",cfg_fullscreen);
+   if(!rrclient_database_config_override_set("ui.full-screen",
+      cfg_fullscreen?"true":"false")) {
+      g_warning("Could not persist ui.full-screen in client.db");
+   }
+}
+
+static gboolean fullscreen_window_state(GtkWidget *widget,
+   GdkEventWindowState *event,gpointer unused) {
+   (void)unused;
+   if(!fullscreen_startup_settled || widget!=main_window ||
+      !(event->changed_mask&GDK_WINDOW_STATE_FULLSCREEN))return FALSE;
+   gboolean actual=(event->new_window_state&GDK_WINDOW_STATE_FULLSCREEN)!=0;
+   if(actual!=cfg_fullscreen) {
+      /* Includes WM-driven fullscreen changes outside RustyRig hotkeys. */
+      fullscreen_save_preference(actual);
+   }
+   return FALSE;
+}
+
 bool gui_fullscreen_toggle(void) {
    if (!GTK_IS_WINDOW(main_window)) {
       return false;
@@ -1232,13 +1266,12 @@ bool gui_fullscreen_toggle(void) {
 
    if (actual_fullscreen || cfg_fullscreen) {
       gtk_window_unfullscreen(GTK_WINDOW(main_window));
-      gtk_window_set_decorated(GTK_WINDOW(main_window), FALSE);
       gtk_window_set_resizable(GTK_WINDOW(main_window), TRUE);
-      cfg_fullscreen = false;
+      fullscreen_save_preference(FALSE);
    } else {
       /* Fullscreen suppresses the decorations itself. Do not disable them explicitly, or they can remain missing after returning to normal. */
       gtk_window_fullscreen(GTK_WINDOW(main_window));
-      cfg_fullscreen = true;
+      fullscreen_save_preference(TRUE);
    }
    gtk_ui_zoom_recheck();
 
