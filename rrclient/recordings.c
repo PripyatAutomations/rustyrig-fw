@@ -222,7 +222,7 @@ static char *rename_with_end(const char *oldpath, const char *stamp) {
 static gpointer recorder_worker(gpointer unused) {
    (void)unused;
    int16_t block[1024 * 2];
-   rr_recording_encoder *encoder = rr_recording_encoder_open_rate(rec.ogg, rec.flac, &rec.tags, rec.id,rec.rate);
+   rr_recording_encoder *encoder = rr_recording_encoder_open_format(rec.ogg, rec.flac, &rec.tags, rec.id,rec.rate,rec.channel=='S'?2:1);
    recording_tags_clear(&rec.tags);
    gboolean ok = encoder != NULL;
 
