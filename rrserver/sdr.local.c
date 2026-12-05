@@ -1140,8 +1140,16 @@ bool rrserver_sdr_local_remove(const char *name) {
    }
    char removed_base[32];
    sdr_device_base(workers[index].config.name,removed_base);
+   char removed_room[32]={0};
+   bool had_room=rrserver_media_sdr_room(workers[index].source_name,
+                                         removed_room,sizeof(removed_room));
    stop_worker(&workers[index]);
    rrserver_media_sdr_remove(workers[index].source_name);
+   /* Client-allocated rooms are session-scoped. Removing the last PCM
+    * source must also remove its transient room identity; otherwise the
+    * directory can advertise an orphan room that rejects JOIN. */
+   if(had_room && !rrserver_media_sdr_room_active(removed_room) && masterdb)
+      (void)db_room_delete(masterdb,removed_room,"server",true,false);
    rr_relay_catalog_dirty=true;
    if(index+1<worker_count) {
       memmove(&workers[index],&workers[index+1],
