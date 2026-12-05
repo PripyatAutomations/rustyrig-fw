@@ -2346,7 +2346,46 @@ static gboolean directory_context_menu(GtkWidget *widget, GdkEventButton *event,
       gtk_tree_selection_select_path(selection,path);
    }
    const receiver_directory_entry_t *r = selected_receiver();
-
+   GtkTreeModel *row_model=gtk_tree_view_get_model(GTK_TREE_VIEW(widget));
+   GtkTreeIter row_iter;
+   guint row_index=G_MAXUINT;
+   char *row_group=NULL;
+   if(row_model && gtk_tree_model_get_iter(row_model,&row_iter,path))
+      gtk_tree_model_get(row_model,&row_iter,COL_INDEX,&row_index,
+         COL_GROUP,&row_group,-1);
+   gboolean hardware_or_room=row_index==G_MAXUINT-2 ||
+      row_index==G_MAXUINT-1 ||
+      row_index==DIRECTORY_CLUSTER_ROOM_INDEX;
+   gboolean local_or_cluster_group=row_index==G_MAXUINT &&
+      (!g_strcmp0(row_group,"2") || !g_strcmp0(row_group,"3"));
+   g_free(row_group);
+   if(hardware_or_room) {
+      GtkWidget *menu=gtk_menu_new();
+      gboolean connected=FALSE;
+      if(row_index==DIRECTORY_CLUSTER_ROOM_INDEX) {
+         char *room=NULL;
+         gtk_tree_model_get(row_model,&row_iter,COL_URL,&room,-1);
+         connected=room && rrclient_room_is_joined(room);
+         g_free(room);
+      } else if(row_index==G_MAXUINT-1) {
+         char *profile=NULL,*serial=NULL;
+         gtk_tree_model_get(row_model,&row_iter,COL_PROFILE,&profile,
+            COL_URL,&serial,-1);
+         connected=cluster_session_joined(profile,serial);
+         g_free(profile);g_free(serial);
+      } else connected=rrclient_sdr_local_running();
+      GtkWidget *action=gtk_menu_item_new_with_label(
+         connected?"Disconnect":"Connect");
+      g_signal_connect(action,"activate",
+         G_CALLBACK(directory_menu_command),(gpointer)"connect");
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),action);
+      gtk_tree_path_free(path);
+      gtk_widget_show_all(menu);
+      g_signal_connect_swapped(menu,"selection-done",
+         G_CALLBACK(gtk_widget_destroy),menu);
+      gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
+      return TRUE;
+   }
    if (!r) {
       GtkWidget *menu=gtk_menu_new();
       directory_append_children_actions(menu,path);
@@ -2372,6 +2411,15 @@ static gboolean directory_context_menu(GtkWidget *widget, GdkEventButton *event,
             gtk_menu_shell_append(GTK_MENU_SHELL(menu),remove);
          }
          g_free(kind);g_free(name);
+      }
+      if(local_or_cluster_group) {
+         /* A physical SDR or an existing server room isn't a public URL
+          * candidate; there is no meaningful random/sequential fallback. */
+         gtk_widget_show_all(menu);
+         g_signal_connect_swapped(menu,"selection-done",
+            G_CALLBACK(gtk_widget_destroy),menu);
+         gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
+         return TRUE;
       }
       const char *labels[]={"Connect Sequential","Connect Random",
                             "Cancel Connection Attempts"};
