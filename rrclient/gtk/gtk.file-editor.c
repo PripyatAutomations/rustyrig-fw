@@ -2531,8 +2531,7 @@ static void client_audio_setup_render(client_audio_setup_t *ui) {
                                     client_audio_card_free);
    bool ready=rr_audio_host_available("pulse") ||
               rr_audio_host_available("alsa");
-   if(rr_audio_host_available("pulse"))
-      rr_audio_host_profiles("pulse",NULL,client_audio_profile_info,&scan);
+   rr_audio_host_inventory_profiles(client_audio_profile_info,&scan);
    rr_audio_host_inventory_foreach(client_audio_device_info,&scan);
    client_audio_keep_missing(ui->capture,saved_cap);
    client_audio_keep_missing(ui->playback,saved_play);
