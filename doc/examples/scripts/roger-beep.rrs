@@ -61,16 +61,16 @@ event script.init {
 }
 
 // Manual simulation commands; there is no implicit PTT connection.
-script("/roger-ptt-on", {
+script("/roger-ptt-on", "Enable roger beep on PTT", {
     routing.sequence.drive("roger.ptt", true)
 })
-script("/roger-ptt-off", {
+script("/roger-ptt-off", "Disable roger beep on PTT", {
     routing.sequence.drive("roger.ptt", false)
 })
-script("/roger-test", {
+script("/roger-test", "Play a roger beep test", {
     routing.sequence.fire("roger.quiet")
 })
-script("/roger-status", {
+script("/roger-status", "Show roger beep status", {
     log.info("Playback state: " + routing.sequence.state("roger.player"))
 })
 
@@ -78,7 +78,7 @@ script("/roger-status", {
 // explanatory note to the client's logic canvas. Use its Move to Page menu
 // to place it beside the other controls when the global control block
 // representations land. No annotation is duplicated at script startup.
-script("/roger-annotation", {
+script("/roger-annotation", "Manage roger beep routing annotation", {
     string note = routing.logic.note(
        "ROGER BEEP / COURTESY\nRequested PTT -> Delay/Stretch (150ms) -> Edge.FALL\n-> One-shot (250ms) -> RTTTL playback\nDONE cancels watchdog; EXPIRED stops player\nNo implicit PTT or audio destinations")
     routing.logic.note_size(note, 440, 180)
