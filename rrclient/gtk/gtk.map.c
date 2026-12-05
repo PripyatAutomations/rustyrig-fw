@@ -44,7 +44,7 @@ typedef struct {
    rr_receiver_directory_snapshot_row_t *receivers;
    size_t receiver_count;
    rr_event_token_t receiver_token,receiver_sources_token;
-   guint receiver_refresh,receiver_sources_mask;
+   guint receiver_refresh,receiver_status_tick,receiver_sources_mask;
    rr_event_token_t receiver_catalog_token;
    guint aging_tick,locator_tick,retention_tick;
    guint decode_refresh_source;
@@ -711,6 +711,12 @@ static void draw_world(MapView *v,cairo_t *cr,int w,int h) {
 static void map_receiver_request(void) {
    rr_event_message_t request={.name="client.receiver.snapshot.request"};
    event_emit_message(&request);
+}
+static gboolean map_receiver_status_tick(gpointer unused) {
+   (void)unused;
+   if(map_view.canvas && gtk_widget_get_mapped(map_view.canvas) &&
+      map_view.sdr_receivers)gtk_widget_queue_draw(map_view.canvas);
+   return G_SOURCE_CONTINUE;
 }
 static gboolean map_receiver_refresh(gpointer unused) {
    (void)unused;
@@ -2098,6 +2104,8 @@ void rr_gtk_map_init(void) {
    v->receiver_sources_token=event_on_message_domain_token(
       "client.receiver.sources.changed",map_receiver_sources_changed,NULL,"gtk");
    v->receiver_refresh=g_timeout_add_seconds(120,map_receiver_refresh,NULL);
+   /* Connection state changes are not necessarily directory catalog changes. */
+   v->receiver_status_tick=g_timeout_add_seconds(1,map_receiver_status_tick,NULL);
    map_receiver_request();
    v->locator_token=event_on_binary_domain_token(RRCLIENT_LOCATOR_SNAPSHOT_EVENT,
       map_locator_snapshot,NULL,"gtk");
@@ -2443,6 +2451,7 @@ void rr_gtk_map_shutdown(void) {
    if(v->receiver_sources_token)event_off_token(v->receiver_sources_token);
    if(v->receiver_catalog_token)event_off_token(v->receiver_catalog_token);
    if(v->receiver_refresh)g_source_remove(v->receiver_refresh);
+   if(v->receiver_status_tick)g_source_remove(v->receiver_status_tick);
    g_free(v->receivers);
    if(v->page)gtk_widget_destroy(v->page);
    for(unsigned i=0;i<2;i++)if(v->data[i])sqlite3_close(v->data[i]);
