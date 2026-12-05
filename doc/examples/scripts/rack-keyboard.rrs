@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Script-owned two-octave virtual keyboard. Only key delivery and the
+// validated virtual MIDI event transport are implemented in the host.
+// No ALSA MIDI device, PTT, CAT, audio-thread work or transmitter access.
+
+int rk_step(auto key) {
+    if (key == "z") { return 0 }
+    if (key == "s") { return 1 }
+    if (key == "x") { return 2 }
+    if (key == "d") { return 3 }
+    if (key == "c") { return 4 }
+    if (key == "v") { return 5 }
+    if (key == "g") { return 6 }
+    if (key == "b") { return 7 }
+    if (key == "h") { return 8 }
+    if (key == "n") { return 9 }
+    if (key == "j") { return 10 }
+    if (key == "m") { return 11 }
+    if (key == "q") { return 12 }
+    if (key == "2") { return 13 }
+    if (key == "w") { return 14 }
+    if (key == "3") { return 15 }
+    if (key == "e") { return 16 }
+    if (key == "r") { return 17 }
+    if (key == "5") { return 18 }
+    if (key == "t") { return 19 }
+    if (key == "6") { return 20 }
+    if (key == "y") { return 21 }
+    if (key == "7") { return 22 }
+    if (key == "u") { return 23 }
+    return -1
+}
+void rk_note(auto key, bool down) {
+    int step = rk_step(key)
+    if (step < 0) { return }
+    auto id = "rk.down." + key
+    auto previous = state.get(id)
+    if (down) {
+        if (previous != null) { return } // OS key repeat
+        int base = state.get("rk.base")
+        int note = base + step
+        if (note > 127 || note < 0) { return }
+        state.set(id, note)
+        rackbay.midi.note(note, 1, 100, 1)
+        ui.set("rk_status", "MIDI ON " + string.str(note))
+        ui.background("rk_" + key, "#4cba91")
+    } else {
+        if (previous == null) { return }
+        rackbay.midi.note(previous, 0, 0, 1)
+        state.set(id, null)
+        ui.background("rk_" + key, "#313b47")
+    }
+}
+void rk_stop() {
+    rk_note("z", false)
+    rk_note("s", false)
+    rk_note("x", false)
+    rk_note("d", false)
+    rk_note("c", false)
+    rk_note("v", false)
+    rk_note("g", false)
+    rk_note("b", false)
+    rk_note("h", false)
+    rk_note("n", false)
+    rk_note("j", false)
+    rk_note("m", false)
+    rk_note("q", false)
+    rk_note("2", false)
+    rk_note("w", false)
+    rk_note("3", false)
+    rk_note("e", false)
+    rk_note("r", false)
+    rk_note("5", false)
+    rk_note("t", false)
+    rk_note("6", false)
+    rk_note("y", false)
+    rk_note("7", false)
+    rk_note("u", false)
+    ui.set("rk_status", "All notes released")
+}
+void rk_open() {
+    ui.destroy("rk_panel")
+    ui.panel("rk_panel", "RackBay Virtual MIDI Keyboard")
+    ui.root("rk_panel", "patchbay")
+    ui.size("rk_panel", 870, 245)
+    ui.add("rk_panel", "column", "rk_layout", "")
+    ui.add("rk_layout", "row", "rk_controls", "")
+    ui.add("rk_controls", "button", "rk_down", "Octave -")
+    ui.add("rk_controls", "button", "rk_up", "Octave +")
+    ui.add("rk_controls", "button", "rk_panic", "All Notes Off")
+    ui.add("rk_layout", "label", "rk_status", "Virtual MIDI (no hardware output yet)")
+    ui.add("rk_layout", "key-input", "rk_input", "Click here, then play QWERTY / ZXCVB keys")
+    ui.add("rk_layout", "row", "rk_row0", "")
+    ui.add("rk_row0", "button", "rk_q", "Q")
+    ui.background("rk_q", "#c7cdd3")
+    ui.add("rk_row0", "button", "rk_2", "2")
+    ui.background("rk_2", "#20252c")
+    ui.add("rk_row0", "button", "rk_w", "W")
+    ui.background("rk_w", "#c7cdd3")
+    ui.add("rk_row0", "button", "rk_3", "3")
+    ui.background("rk_3", "#20252c")
+    ui.add("rk_row0", "button", "rk_e", "E")
+    ui.background("rk_e", "#c7cdd3")
+    ui.add("rk_row0", "button", "rk_r", "R")
+    ui.background("rk_r", "#c7cdd3")
+    ui.add("rk_row0", "button", "rk_5", "5")
+    ui.background("rk_5", "#20252c")
+    ui.add("rk_row0", "button", "rk_t", "T")
+    ui.background("rk_t", "#c7cdd3")
+    ui.add("rk_row0", "button", "rk_6", "6")
+    ui.background("rk_6", "#20252c")
+    ui.add("rk_row0", "button", "rk_y", "Y")
+    ui.background("rk_y", "#c7cdd3")
+    ui.add("rk_row0", "button", "rk_7", "7")
+    ui.background("rk_7", "#20252c")
+    ui.add("rk_row0", "button", "rk_u", "U")
+    ui.background("rk_u", "#c7cdd3")
+    ui.add("rk_layout", "row", "rk_row1", "")
+    ui.add("rk_row1", "button", "rk_z", "Z")
+    ui.background("rk_z", "#c7cdd3")
+    ui.add("rk_row1", "button", "rk_s", "S")
+    ui.background("rk_s", "#20252c")
+    ui.add("rk_row1", "button", "rk_x", "X")
+    ui.background("rk_x", "#c7cdd3")
+    ui.add("rk_row1", "button", "rk_d", "D")
+    ui.background("rk_d", "#20252c")
+    ui.add("rk_row1", "button", "rk_c", "C")
+    ui.background("rk_c", "#c7cdd3")
+    ui.add("rk_row1", "button", "rk_v", "V")
+    ui.background("rk_v", "#c7cdd3")
+    ui.add("rk_row1", "button", "rk_g", "G")
+    ui.background("rk_g", "#20252c")
+    ui.add("rk_row1", "button", "rk_b", "B")
+    ui.background("rk_b", "#c7cdd3")
+    ui.add("rk_row1", "button", "rk_h", "H")
+    ui.background("rk_h", "#20252c")
+    ui.add("rk_row1", "button", "rk_n", "N")
+    ui.background("rk_n", "#c7cdd3")
+    ui.add("rk_row1", "button", "rk_j", "J")
+    ui.background("rk_j", "#20252c")
+    ui.add("rk_row1", "button", "rk_m", "M")
+    ui.background("rk_m", "#c7cdd3")
+    ui.show("rk_panel")
+}
+script("/piano", {
+    rk_open()
+})
+event script.init {
+    state.set("rk.base", 60)
+    rk_open()
+}
+event ui.key {
+    if (event.id == "rk_input") {
+        rk_note(event.key, event.down)
+    }
+}
+event ui.press {
+    if (string.regex(event.id, "^rk_[a-z2-7]$")) {
+        rk_note(string.slice(event.id, 3), true)
+    }
+}
+event ui.release {
+    if (string.regex(event.id, "^rk_[a-z2-7]$")) {
+        rk_note(string.slice(event.id, 3), false)
+    }
+}
+event ui.click {
+    if (event.id == "rk_panic") { rk_stop() }
+    if (event.id == "rk_up") {
+        rk_stop()
+        int base = state.get("rk.base")
+        if (base < 96) { state.set("rk.base", base + 12) }
+    }
+    if (event.id == "rk_down") {
+        rk_stop()
+        int base = state.get("rk.base")
+        if (base > 12) { state.set("rk.base", base - 12) }
+    }
+}
+event ui.blur {
+    if (event.id == "rk_input") { rk_stop() }
+}
+event ui.close {
+    if (event.id == "rk_panel") { rk_stop() }
+}
+event script.fini {
+    rk_stop()
+    ui.destroy("rk_panel")
+}
