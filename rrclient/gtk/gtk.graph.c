@@ -459,18 +459,18 @@ static void graph_arrow(cairo_t *cr, double x, double y, double dx, double dy, d
 
 static double pin_y(const rr_gtk_graph_node_t *n, rr_gtk_graph_pin_t channel, gboolean bypass) {
    if (bypass) {
-      return n->y + 99;
+      return n->y + RR_GTK_GRAPH_NODE_H - 13.;
    }
 
    if (n->stereo_pins) {
       if (channel == RR_GTK_GRAPH_PIN_RIGHT) {
-         return n->y + 79;
+         return n->y + RR_GTK_GRAPH_PIN_R_Y;
       }
 
-      return n->y + 60;
+      return n->y + RR_GTK_GRAPH_PIN_L_Y;
    }
 
-   return n->y + 68;
+   return n->y + RR_GTK_GRAPH_PIN_MONO_Y;
 }
 
 /* The vertical pipeline editor uses the same mated-chevron geometry,
@@ -713,7 +713,7 @@ static void graph_draw_edges(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       gboolean control = e->kind == RR_GTK_GRAPH_CONTROL;
       gboolean cos = e->kind == RR_GTK_GRAPH_COS;
       gboolean number = e->kind == RR_GTK_GRAPH_NUMBER;
-      double from_y = number ? a->y + 68. : cos ? a->y + 14 : control ? a->y + RR_GTK_GRAPH_NODE_H - 16 : pin_y(a, e->src_pin, bypass);
+      double from_y = number ? a->y + RR_GTK_GRAPH_PIN_MONO_Y : cos ? a->y + 14 : control ? a->y + RR_GTK_GRAPH_NODE_H - 16 : pin_y(a, e->src_pin, bypass);
       double to_y = number ?
          b->y + (b->ports && b->port_count &&
                  b->ports[0].signal==RR_GTK_GRAPH_SIGNAL_NUMBER ?
@@ -991,15 +991,36 @@ static void graph_pin_backing(cairo_t *cr,double x,double y,
                               gboolean compact) {
    if(graph_rackbay_enabled)return;
    rrui_patch_rgb_t rgb=rrui_patch_signal_rgb(type);
-   double w=compact?23.:56.,h=18.;
-   double left=output?x-w+2.:x-2.;
+   double w=compact?28.:105.,h=compact?21.:34.;
+   /* Pin centers are on the OUTER edge of the faceplate. All of the
+    * chevrons and slider furniture are inset; cables mate at x, not at
+    * an imaginary point in the middle of the colored socket label. */
+   double left=output?x-w:x;
    cairo_save(cr);
    cairo_rectangle(cr,left,y-h*.5,w,h);
-   cairo_set_source_rgba(cr,rgb.r,rgb.g,rgb.b,.46);
+   cairo_pattern_t *finish=cairo_pattern_create_linear(left,y-h*.5,left,y+h*.5);
+   cairo_pattern_add_color_stop_rgba(finish,0.,rgb.r,rgb.g,rgb.b,.30);
+   cairo_pattern_add_color_stop_rgba(finish,.48,rgb.r,rgb.g,rgb.b,.60);
+   cairo_pattern_add_color_stop_rgba(finish,1.,rgb.r*.64,rgb.g*.64,rgb.b*.64,.53);
+   cairo_set_source(cr,finish);
    cairo_fill_preserve(cr);
-   cairo_set_source_rgba(cr,rgb.r,rgb.g,rgb.b,.87);
+   cairo_pattern_destroy(finish);
+   cairo_set_source_rgba(cr,rgb.r,rgb.g,rgb.b,.92);
    cairo_set_line_width(cr,1.);
    cairo_stroke(cr);
+   if(!compact) {
+      /* The exposed terminal bar is at the exact logical wire endpoint. */
+      cairo_set_source_rgba(cr,.98,.99,1.,.86);
+      cairo_set_line_width(cr,1.5);
+      for(int i=0;i<3;i++) {
+         double tip=output?x-5.-i*4.:x+5.+i*4.;
+         double back=output?tip-4.:tip+4.;
+         cairo_move_to(cr,back,y-4.);
+         cairo_line_to(cr,tip,y);
+         cairo_line_to(cr,back,y+4.);
+      }
+      cairo_stroke(cr);
+   }
    cairo_restore(cr);
 }
 static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
@@ -1067,10 +1088,10 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
             n->x,n->y,RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H,false);
          rrui_patch_rect_t right=rrui_patch_io_band(
             n->x,n->y,RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H,true);
-         cairo_set_source_rgba(cr,in.r,in.g,in.b,.39);
+         cairo_set_source_rgba(cr,in.r,in.g,in.b,.46);
          cairo_rectangle(cr,left.x,left.y,left.w,left.h);
          cairo_fill(cr);
-         cairo_set_source_rgba(cr,out.r,out.g,out.b,.43);
+         cairo_set_source_rgba(cr,out.r,out.g,out.b,.50);
          cairo_rectangle(cr,right.x,right.y,right.w,right.h);
          cairo_fill(cr);
          cairo_restore(cr);
@@ -1172,7 +1193,7 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       } else if(n->title && !strncmp(n->title,"control.",8)) {
          rr_gtk_graph_port_t port={
             .name="VALUE",.signal=RR_GTK_GRAPH_SIGNAL_NUMBER,
-            .output=TRUE,.x=RR_GTK_GRAPH_NODE_W,.y=68.
+            .output=TRUE,.x=RR_GTK_GRAPH_NODE_W,.y=RR_GTK_GRAPH_PIN_MONO_Y
          };
          graph_port_tab(cr,&port,n->x,n->y);
       }
