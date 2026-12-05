@@ -23,6 +23,7 @@ static GThread *watchdog;
 static guint heartbeat_timer;
 static FILE *report;
 static gboolean enabled,detailed,metric_records,thread_records,heartbeat_records;
+static gboolean slow_records=TRUE,event_records=TRUE;
 static gboolean write_stdout=TRUE,write_file=TRUE,write_logger=TRUE;
 static gint64 stall_threshold_us=500000,slow_threshold_us=250000;
 static GMutex output_lock;
@@ -37,6 +38,7 @@ static GMutex event_lock;
 static GtkProfileEvent active_events[16];
 static unsigned active_depth;
 void rr_gtk_profile_event_begin(const char *event,unsigned subscriber_id) {
+   if(!enabled || !event_records)return;
    g_mutex_lock(&event_lock);
    if(active_depth<G_N_ELEMENTS(active_events)) {
       GtkProfileEvent *slot=&active_events[active_depth];
@@ -48,6 +50,7 @@ void rr_gtk_profile_event_begin(const char *event,unsigned subscriber_id) {
    g_mutex_unlock(&event_lock);
 }
 void rr_gtk_profile_event_end(void) {
+   if(!enabled || !event_records)return;
    g_mutex_lock(&event_lock);
    if(active_depth)active_depth--;
    g_mutex_unlock(&event_lock);
@@ -78,7 +81,7 @@ static gboolean profile_heartbeat(gpointer unused) {
    return G_SOURCE_CONTINUE;
 }
 void rr_gtk_profile_slow(const char *name,gint64 started_us) {
-   if(!enabled || !name)return;
+   if(!enabled || !slow_records || !name)return;
    gint64 elapsed=g_get_monotonic_time()-started_us;
    if(elapsed>=slow_threshold_us)
       profile_emit("GTK SLOW CALLBACK name=%s duration_ms=%.1f",
@@ -188,6 +191,8 @@ void rr_gtk_profile_start(void) {
    detailed=cfg_get_bool("profiling.gtk.detailed",false);
    if(!cfg_get_bool("profiling.gtk.watchdog",true) && !detailed)return;
    metric_records=detailed && cfg_get_bool("profiling.gtk.metrics",true);
+   slow_records=cfg_get_bool("profiling.gtk.slow-callbacks",true);
+   event_records=cfg_get_bool("profiling.gtk.events",true);
    thread_records=detailed && cfg_get_bool("profiling.gtk.threads",true);
    heartbeat_records=detailed && cfg_get_bool("profiling.gtk.heartbeat",true);
    write_stdout=cfg_get_bool("profiling.gtk.stdout",true);
