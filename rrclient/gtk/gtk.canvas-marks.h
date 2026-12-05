@@ -3,6 +3,7 @@
 #ifndef RR_CANVAS_MARKS_H
 #define RR_CANVAS_MARKS_H
 #include <gtk/gtk.h>
+#include <pango/pangocairo.h>
 #include <math.h>
 typedef enum {
    RR_MARK_SELECT, RR_MARK_PEN, RR_MARK_DIVIDER, RR_MARK_RECT,
@@ -14,6 +15,9 @@ typedef enum {
 } RRMarkKind;
 typedef struct {
    char *uuid, *text;
+   char *font; /* Pango font description; null follows theme default */
+   gboolean underline;
+   double label_width; /* text wrap limit in world pixels */
    RRMarkKind kind;
    GArray *xy;                  /* array of doubles: x0,y0,x1,y1,... */
    GdkRGBA color;
@@ -28,6 +32,9 @@ typedef struct {
    GPtrArray *items, *undo, *redo;
    RRMarkTool tool;
    GdkRGBA default_color;
+   GdkRGBA label_tape, label_ink;
+   char *label_font;
+   double label_width;
    double default_width;
    RRMark *active;
    gboolean dragging;
@@ -39,6 +46,7 @@ static void rr_mark_free(gpointer p) {
    RRMark *s = p;
    g_free(s->uuid);
    g_free(s->text);
+   g_free(s->font);
    g_array_unref(s->xy);
    g_free(s);
 }
@@ -57,6 +65,10 @@ static RRMarks *rr_marks_new(void (*notify) (gpointer), gpointer owner) {
    m->notify = notify;
    m->owner = owner;
    gdk_rgba_parse(&m->default_color, "#56b9e8");
+   gdk_rgba_parse(&m->label_tape, "#f1eac8");
+   gdk_rgba_parse(&m->label_ink, "#182129");
+   m->label_font=g_strdup("Sans Bold 11");
+   m->label_width=220.;
    m->default_width = 2.5;
 
    return m;
@@ -69,6 +81,7 @@ static void rr_marks_free(RRMarks *m) {
    g_ptr_array_unref(m->items);
    g_ptr_array_unref(m->undo);
    g_ptr_array_unref(m->redo);
+   g_free(m->label_font);
    g_free(m);
 }
 
@@ -85,6 +98,7 @@ static RRMark *rr_mark_new(RRMarkKind kind, double x, double y) {
    s->kind = kind;
    s->xy = g_array_new(FALSE, FALSE, sizeof(double));
    s->width = 2.5;
+   s->label_width=0.; /* inherit annotation theme */
    gdk_rgba_parse(&s->color, "#56b9e8");
    rr_mark_add_xy(s, x, y);
 
@@ -106,6 +120,9 @@ static char *rr_marks_dump(const RRMarks *m) {
       char *color = gdk_rgba_to_string(&s->color);
       g_key_file_set_string(k, name, "uuid", s->uuid);
       g_key_file_set_string(k, name, "text", s->text ? s->text : "");
+      if(s->font && *s->font)g_key_file_set_string(k,name,"font",s->font);
+      g_key_file_set_boolean(k,name,"underline",s->underline);
+      if(s->label_width>0.)g_key_file_set_double(k,name,"label-width",s->label_width);
       g_key_file_set_integer(k, name, "kind", s->kind);
       g_key_file_set_double(k, name, "width", s->width);
       g_key_file_set_string(k, name, "color", color);
@@ -165,6 +182,11 @@ static gboolean rr_marks_load(RRMarks *m, const char *data) {
             s->uuid = g_uuid_string_random();
          }
          s->text = g_key_file_get_string(k, name, "text", NULL);
+         s->font=g_key_file_get_string(k,name,"font",NULL);
+         s->underline=g_key_file_get_boolean(k,name,"underline",NULL);
+         s->label_width=g_key_file_get_double(k,name,"label-width",NULL);
+         if(!isfinite(s->label_width)||s->label_width<0.||s->label_width>1200.)s->label_width=0.;
+         if(s->font && strlen(s->font)>160)g_clear_pointer(&s->font,g_free);
          s->width = g_key_file_get_double(k, name, "width", NULL);
 
          if (!isfinite(s->width) || s->width < .5 || s->width > 30) {
@@ -238,7 +260,10 @@ static gboolean rr_mark_hit(const RRMark *s, double x, double y, double toleranc
    const double *a = (double *)s->xy->data;
 
    if (s->kind == RR_MARK_LABEL) {
-      return fabs(x - a[0]) < MAX(90., s->text ? strlen(s->text) * 8. : 0.) && y >= a[1] - 20 && y <= a[1] + 12;
+      double width=s->label_width>0.?s->label_width:220.;
+      /* Labels are top-left anchored; tolerate multi-line wraps. */
+      return x>=a[0]-tolerance && x<=a[0]+width+16.+tolerance &&
+         y>=a[1]-tolerance && y<=a[1]+180.+tolerance;
    }
 
    if (s->kind == RR_MARK_BOX || s->kind == RR_MARK_GROUP) {
@@ -469,9 +494,42 @@ static void rr_marks_draw(RRMarks *m, cairo_t *cr) {
             cairo_stroke(cr);
          }
       } else if (s->kind == RR_MARK_LABEL) {
-         cairo_move_to(cr, p[0], p[1]);
-         cairo_set_font_size(cr, 17.);
-         cairo_show_text(cr, s->text ? s->text : "");
+         /* Pango handles pasted Unicode, combining marks and emoji glyphs
+          * and wraps text before it reaches another module's label. */
+         const double wrap=CLAMP(s->label_width>0.?s->label_width:
+            m->label_width,70.,1200.);
+         PangoLayout *layout=pango_cairo_create_layout(cr);
+         PangoFontDescription *font=pango_font_description_from_string(
+            s->font&&*s->font?s->font:
+            m->label_font&&*m->label_font?m->label_font:"Sans Bold 11");
+         pango_layout_set_font_description(layout,font);
+         pango_layout_set_width(layout,(int)(wrap*PANGO_SCALE));
+         pango_layout_set_wrap(layout,PANGO_WRAP_WORD_CHAR);
+         pango_layout_set_text(layout,s->text?s->text:"",-1);
+         if(s->underline) {
+            PangoAttrList *attrs=pango_attr_list_new();
+            pango_attr_list_insert(attrs,pango_attr_underline_new(PANGO_UNDERLINE_SINGLE));
+            pango_layout_set_attributes(layout,attrs);
+            pango_attr_list_unref(attrs);
+         }
+         int text_w=0,text_h=0;
+         pango_layout_get_pixel_size(layout,&text_w,&text_h);
+         double bw=CLAMP((double)text_w+16.,44.,wrap+16.);
+         double bh=MAX(22.,(double)text_h+10.);
+         /* Embossed label-maker tape, with a slight peeled-edge shadow. */
+         cairo_set_source_rgba(cr,.0,.0,.0,.26);
+         cairo_rectangle(cr,p[0]+2.,p[1]+3.,bw,bh);
+         cairo_fill(cr);
+         cairo_set_source_rgba(cr,m->label_tape.red,m->label_tape.green,
+            m->label_tape.blue,m->label_tape.alpha);
+         cairo_rectangle(cr,p[0],p[1],bw,bh);
+         cairo_fill(cr);
+         cairo_set_source_rgba(cr,m->label_ink.red,m->label_ink.green,
+            m->label_ink.blue,m->label_ink.alpha);
+         cairo_move_to(cr,p[0]+8.,p[1]+5.);
+         pango_cairo_show_layout(cr,layout);
+         pango_font_description_free(font);
+         g_object_unref(layout);
       } else {
          cairo_move_to(cr, p[0], p[1]);
 
