@@ -1128,6 +1128,16 @@ static bool fwdsp_endpoint_identity(const char *name, const char *default_namesp
    if (!name || !*name || !namespace_out || !name_out) {
       return false;
    }
+   /* Public client graph identities are local.src.*, but fwdsp's worker
+    * namespace remains src. Normalise both spellings to the SAME worker
+    * identity so start/find/stop/volume/parameter calls all agree. */
+   if (!strncmp(name,"local.src.",10) && name[10]) {
+      const char *suffix=name+10;
+      if(strlen(suffix)+strlen("local.")>=64)return false;
+      g_strlcpy(namespace_out,"src",8);
+      g_snprintf(name_out,64,"local.%s",suffix);
+      return true;
+   }
    const char *dot = strchr(name, '.');
    const char *base = name;
    const char *namespace = default_namespace;
