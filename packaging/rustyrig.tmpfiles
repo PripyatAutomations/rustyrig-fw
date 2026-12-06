@@ -1,7 +1,9 @@
-# Keep runtime state directories available for the rrserver service.
-d /var/lib/rustyrig 0775 rustyrig rustyrig -
-d /var/lib/rustyrig/db 0775 rustyrig rustyrig -
-d /var/lib/rustyrig/recordings 0775 rustyrig rustyrig -
+# Persistent state ownership is selected by postinst (system or desktop user).
+# Do not reset that owner at boot; only ensure directories exist.
+# Runtime /run remains system-service-owned.
+d /var/lib/rustyrig - - - -
+d /var/lib/rustyrig/db - - - -
+d /var/lib/rustyrig/recordings - - - -
 d /var/lib/rustyrig/modems 0775 rustyrig rustyrig -
-d /var/log/rustyrig 0775 rustyrig rustyrig -
+d /var/log/rustyrig - - - -
 d /run/rustyrig 0775 rustyrig rustyrig -
