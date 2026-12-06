@@ -91,13 +91,55 @@ The server—not the client—owns all DSP, PCM worker, routing and authorizatio
 state. Saving a graph **does not** grant PTT, change CAT permissions or permit
 an unauthorized talker to transmit.
 
+## Physical sound cards versus exported virtual sound devices
+
+The two Audio blocks are **not interchangeable**:
+
+- **Physical Sound Device** opens an *existing*, selected capture/playback
+  endpoint from the rrserver host's ALSA or Pulse/PipeWire inventory.
+  Its graph title is `Sound Card N`; its Pulse application stream label is
+  `rrserver-cardN`. No new selectable card is created by this block.
+- **Virtual Sound Device** creates a *server-owned* 48 kHz stereo Pulse
+  sink/source pair and exposes it to other programs on **rrserver's** audio
+  server. Stable slot `N` yields a playback sink `rrserver-dspN-tx`
+  (other programs play audio into the patchbay's capture L/R pins)
+  and a recording source `rrserver-dspN-rx` (the patchbay's playback
+  FL/FR pins supply audio for applications to record).
+  The private backing sink is `rrserver-dspN-rx-internal`.
+  These are Pulse virtual endpoints, **not ALSA kernel hardware cards**.
+
+Creating a virtual block only stages it locally. **Apply Routing** persists
+the block, loads the Pulse virtual modules, and connects their PCM adapters
+to the existing server graph; graph edges remain entirely user-controlled.
+There is no automatic TX/PTT connection, no PTT assertion, and no fallback
+to rrclient devices. Removing the block and applying unloads the modules
+it owns. A Pulse-only virtual export may be unavailable on an ALSA-only rig
+server; physical ALSA routing remains independently usable.
+
+The exported sink and source can be verified **on the server machine**:
+
+```sh
+pactl list short sinks | grep rrserver-dsp
+pactl list short sources | grep rrserver-dsp
+```
+
+pavucontrol displays these under **Output Devices** (playback sink) and
+**Input Devices** (recording source); application streams appear separately
+under Playback/Recording. For a split deployment, the devices appear on the
+remote server's Pulse instance, not on the client workstation. The same
+RustyUI physical/virtual distinction is reusable across editors; local
+rrclient virtual *rig* exports presently use `rrclient-vrigN` names,
+whereas `rrclient-dspN` has historically been a client *stream label*
+rather than a general-purpose virtual sound-card export.
+
 ## Add menu parity
 
 Srv Routing has the same two entry points as Client Routing: the toolbar
 **Add** button and **right-click on empty canvas → Add**. Both construct
 the same category menu through the shared GTK graph menu helpers. Under
 **Devices** are **Rig…** and **Remote RTL-SDR…**. Under **Audio**,
-**Sound Device…** and **Manage Sound Devices…** both use server-owned
+**Physical Sound Device**, **Virtual Sound Device** and
+**Manage Sound Devices…** use server-owned
 configuration/discovery and never open a USB receiver locally. The old
 row of separate `+ Rig`, `RTL-SDRs`, and `+ Sound Card` buttons
 has been removed to leave more room for the graph.
