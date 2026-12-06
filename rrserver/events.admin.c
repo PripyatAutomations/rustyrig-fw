@@ -1401,16 +1401,45 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
       /* The worker's physical key-up path is serialized by its shutdown.
        * Do not start a replacement while any talker is active. */
       gboolean restarted = live_hamlib && !whos_talking() && rr_backend_restart_hamlib(alias);
+      /* A NEW rig is provisioned now, not on the next server startup:
+       * stable UUID + one shared graph page + isolated backend/VFO/room.
+       * Existing type/VFO swaps remain restart-applied for TX safety. */
+      const gboolean newly_added = current_rig == NULL;
+      char *new_uuid = NULL;
+      unsigned new_page = 0;
+      gboolean graph_ready = FALSE, live_added = FALSE;
+      if (newly_added) {
+         const char *station = cfg_get("station.name");
+         new_uuid = station && *station ? db_rig_uuid_get_or_create(masterdb, station, alias) : NULL;
+         graph_ready = new_uuid && admin_backend_graph_provision(alias, new_uuid, &new_page);
+         if (graph_ready)
+            live_added = rr_backend_add_rig_live(alias);
+      }
+      const gboolean active = restarted || live_added;
       dict *reply = dict_new();
       if (reply) {
          dict_add(reply, "alias", alias);
          dict_add(reply, "type", type);
-         dict_add(reply, "restart_required", restarted ? "false" : "true");
+         dict_add_bool(reply, "new_rig", newly_added);
+         dict_add_bool(reply, "graph_ready", graph_ready);
+         dict_add_bool(reply, "live", active);
+         if (new_uuid)
+            dict_add(reply, "id", new_uuid);
+         if (graph_ready)
+            dict_add_uint(reply, "page", new_page);
+         dict_add(reply, "restart_required", active ? "false" : "true");
          dict_add(reply, "worker_restarted", restarted ? "true" : "false");
+         if (newly_added && !graph_ready)
+            dict_add(reply, "warning", "Backend saved, but default graph provisioning failed. Check routing logs; rig not activated.");
+         else if (newly_added && !live_added)
+            dict_add(reply, "warning", "Rig graph saved, but live VFO/room/worker startup failed. The new rig may require server restart.");
          rrserver_admin_send(client, "server-audio-routing", "backend-staged", reply);
          dict_free(reply);
       }
-      char *audit = g_strdup_printf("rig=%s backend=%s %s", alias, type, restarted ? "hamlib-worker-restarted" : "server-restart-required");
+      char *audit = g_strdup_printf("rig=%s backend=%s %s", alias, type,
+                                    live_added ? "hot-added-with-default-graph" :
+                                    restarted ? "hamlib-worker-restarted" : "server-restart-required");
+      free(new_uuid);
       if (audit) {
          db_add_audit_event(masterdb, client->chatname, "rig.backend.stage", audit);
          g_free(audit);
