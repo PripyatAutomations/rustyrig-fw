@@ -47,6 +47,8 @@ static GtkWidget *audio_zoom_slider;
 static gboolean audio_snap_enabled;
 static gboolean server_auto_place_enabled = TRUE;
 static gboolean server_auto_route_enabled = FALSE;
+static gboolean server_show_inactive_blocks = TRUE;
+#define SERVER_SHOW_INACTIVE_KEY "server.audio.show-inactive-blocks"
 #define SERVER_AUTO_PLACE_KEY "server.audio.auto-placement"
 #define SERVER_AUTO_ROUTE_KEY "server.audio.auto-route-new-rx"
 /* Keep unsaved local graph edits when a new SDR is added/removed remotely. */
@@ -2538,6 +2540,12 @@ static void server_audio_view_build(server_audio_view_t *v) {
          v->nodes[n].hidden = TRUE;
       }
    }
+   /* Stale graph objects are retained as repairable configuration, but
+    * their red faces and dashed wires are optional on this client UI. */
+   if (!server_show_inactive_blocks)
+      for (guint n = 0; n < v->count; n++)
+         if (v->nodes[n].stale || v->nodes[n].failed)
+            v->nodes[n].hidden = TRUE;
 }
 static gboolean audio_draw(GtkWidget *widget, cairo_t *cr, gpointer user) {
    (void)widget;
@@ -5690,6 +5698,13 @@ static void server_rackbay_changed(GtkToggleButton *button, gpointer unused) {
       gtk_widget_queue_draw(audio_canvas);
    }
 }
+static void server_show_inactive_changed(GtkToggleButton *button, gpointer unused) {
+   (void)unused;
+   server_show_inactive_blocks = gtk_toggle_button_get_active(button);
+   rrclient_database_setting_set(SERVER_SHOW_INACTIVE_KEY, server_show_inactive_blocks ? "true" : "false");
+   if (audio_canvas)
+      gtk_widget_queue_draw(audio_canvas);
+}
 static void audio_auto_layout(GtkButton *button, gpointer unused) {
    (void)button;
    (void)unused;
@@ -6611,6 +6626,9 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_widget_set_size_request(server_entry, 170, -1);
    gtk_widget_set_hexpand(server_entry, FALSE);
    gtk_widget_set_tooltip_text(server_entry, "Choose the connected server whose audio graph you want to edit.");
+   char *inactive_saved = rrclient_database_setting_get(SERVER_SHOW_INACTIVE_KEY);
+   server_show_inactive_blocks = !inactive_saved || strcmp(inactive_saved, "false");
+   g_free(inactive_saved);
    char *rack_saved = rrclient_database_setting_get("server.audio.rackbay-view");
    server_rackbay_view = rack_saved && !strcmp(rack_saved, "true");
    g_free(rack_saved);
@@ -6710,6 +6728,12 @@ GtkWidget *gtk_server_routing_page(void) {
                                                "highlighted automatically. Groups use Wires > Highlight.");
    server_auto_highlight_handler = g_signal_connect(auto_highlight, "toggled", G_CALLBACK(server_auto_highlight_changed), NULL);
    gtk_box_pack_start(GTK_BOX(settings_body), auto_highlight, FALSE, FALSE, 0);
+   GtkWidget *inactive_check = gtk_check_button_new_with_label("Show inactive blocks?");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(inactive_check), server_show_inactive_blocks);
+   gtk_widget_set_tooltip_text(inactive_check, "Show saved offline/failed server blocks with red outlines and dashed cables. "
+                                               "Hiding is local to the editor, not a server routing change.");
+   g_signal_connect(inactive_check, "toggled", G_CALLBACK(server_show_inactive_changed), NULL);
+   gtk_box_pack_start(GTK_BOX(settings_body), inactive_check, FALSE, FALSE, 0);
    GtkWidget *wire_sag = gtk_spin_button_new_with_range(0., 240., 10.);
    audio_wire_sag_spin = wire_sag;
    g_object_add_weak_pointer(G_OBJECT(wire_sag), (gpointer *)&audio_wire_sag_spin);
