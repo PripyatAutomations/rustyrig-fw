@@ -601,6 +601,15 @@ static void server_page_roundtrip(void) {
           copy->trunks[0].page[1]==1);
    assert(copy->trunks[0].circuits==1 &&
           !strcmp(copy->trunks[0].channel[0].source,"radio.rx"));
+   /* An imported page-crossing physical cable cannot bypass trunks. */
+   copy->trunks[0].page[0]=1;
+   char *bad_trunk=rr_audio_route_document_format(copy);
+   assert(bad_trunk);
+   rr_audio_route_document_t *invalid=g_new0(rr_audio_route_document_t,1);
+   assert(!rr_audio_route_document_parse(bad_trunk,invalid,error,
+                                         sizeof(error)));
+   g_free(invalid);g_free(bad_trunk);
+   copy->trunks[0].page[0]=page;
    assert(rr_audio_route_trunk_remove(copy,0));
    assert(copy->trunk_count==0);
    g_free(snapshot);
