@@ -42,6 +42,11 @@ bool rrserver_audio_routing_has_physical_cards(void);
  * rig UUID against the registry; this function never grants rig/room access.
  * Both result and origin query use caller-owned value snapshots. */
 bool rrserver_audio_routing_graph_snapshot_rig(const char *rig_uuid, rr_audio_graph_snapshot_t *out);
+/* One namespaced PCM topology for all currently registered server rigs,
+ * composed from the same shared graph model as the client. It includes
+ * default-inherited rigs with no saved per-rig routing override.
+ * This is a read-only topology snapshot, not a new DSP executor. */
+bool rrserver_audio_routing_graph_snapshot_all(rr_audio_graph_snapshot_t *out);
 bool rrserver_audio_routing_graph_origins_rig(const char *rig_uuid, const char *endpoint, unsigned channel_mask, rr_ag_origins_t *out);
 /* Explicit, administrator-saved auxiliary source connections only. A script
  * does not inherit generic modem/rig defaults or obtain PTT privileges. */
