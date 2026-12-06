@@ -2073,6 +2073,10 @@ static void migrate_physical_devices(rrserver_audio_load_result_t result) {
       return;
    }
    if (result!=RR_SRV_AUDIO_ROUTE_DEFAULT || !server_audio_use_engine || !rig.rigs) return;
+   if (!cfg_get_bool("core.dynamic-config",true)) {
+      Log(LOG_WARN,"routing","Config-to-graph import needs persistent core.dynamic-config=true; legacy file endpoints remain authoritative");
+      return;
+   }
    /* An explicit file graph is authoritative. Never silently create a
     * competing SQLite revision or rewrite an operator's manual layout. */
    const char *file=cfg_get("audio.routing.file");
