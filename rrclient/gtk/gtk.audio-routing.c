@@ -4362,6 +4362,13 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
       const rr_ag_view_node_t *node=&g->nodes[i];
       if(!node->signal_valid || graph_missing_since[i] ||
          !routing_pcm_node_visible(node)) { continue; }
+      /* Speech confidence belongs to VAD blocks only. Do not paint the
+       * five-state confidence bar over other signal-capable processors. */
+      unsigned utility_slot=0;char tail=0;
+      rr_audio_utility_info_t info;
+      if(sscanf(node->id,"proc.utility.%u%c",&utility_slot,&tail)!=1 ||
+         !rr_audio_utility_get(utility_slot,&info) || info.kind!='V')
+         continue;
       const float value=CLAMP(node->signal_level,0.f,1.f);
       const unsigned level=value<.2f?0:value<.5f?1:
          value<.65f?2:value<.85f?3:4;
@@ -4372,20 +4379,27 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
       const char *labels[]={
          "NOT SPEECH","MAYBE","PROBABLY","SPEECH","DEFINITELY"
       };
-      double x=routing_node_x(node)+15.;
-      double y=routing_node_y(node)+RR_GTK_GRAPH_NODE_H-25.;
+      /* Footer stays inside the clipped utility silhouette, next to the
+       * lower input label and clear of its full-width threshold tag. */
+      const double nx=routing_node_x(node),ny=routing_node_y(node);
+      const double x=nx+115.,y=ny+126.;
+      cairo_save(cr);
+      rr_gtk_graph_shape_path(cr,RR_GTK_GRAPH_SHAPE_UTILITY,nx,ny,
+                              RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
+      cairo_clip(cr);
       for(unsigned step=0;step<5;step++) {
          cairo_set_source_rgba(cr,colors[step][0],colors[step][1],
             colors[step][2],step<=level?.95:.20);
-         cairo_rectangle(cr,x+step*27.,y,22.,7.);
+         cairo_rectangle(cr,x+step*14.,y,11.,6.);
          cairo_fill(cr);
       }
       cairo_set_source_rgb(cr,.94,.94,.95);
       cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,
          CAIRO_FONT_WEIGHT_BOLD);
       cairo_set_font_size(cr,9.);
-      cairo_move_to(cr,x,y+18.);
+      cairo_move_to(cr,x,y+17.);
       cairo_show_text(cr,labels[level]);
+      cairo_restore(cr);
    }
 
    /* Output trims inside each source block; backed by the existing per-stream L/R gains rather than by speaker/master volume. */
