@@ -366,6 +366,37 @@ const rr_gtk_graph_port_t *rr_gtk_graph_find_port(const rr_gtk_graph_port_t *por
    }
    return NULL;
 }
+/* One adapter for trunk presentation in local and server graph views.
+ * No local GTK route state: both views consume the same RustyUI snapshot. */
+gboolean rr_gtk_graph_trunk_node(const rrui_trunk_block_t *trunk,
+   rr_gtk_graph_node_t *node,rr_gtk_graph_port_t *ports,guint capacity)
+{
+   if(!trunk || !node || !ports || !trunk->count ||
+      trunk->count>capacity || trunk->count>RRS_PATCH_MAX_PORTS)return FALSE;
+   *node=(rr_gtk_graph_node_t){0};
+   node->x=trunk->x;node->y=trunk->y;
+   node->title=trunk->is_a?"Trunk A":"Trunk B";
+   node->subtitle=trunk->peer;
+   node->shape=RR_GTK_GRAPH_SHAPE_RECT;
+   node->ports=ports;node->port_count=(guint)trunk->count;
+   node->trunk_rows=(guint)trunk->count;
+   for(guint i=0;i<trunk->count;i++) {
+      const rrui_trunk_pin_t *p=&trunk->pins[i];
+      rr_gtk_graph_signal_t signal=RR_GTK_GRAPH_SIGNAL_NUMBER;
+      switch(p->type) {
+         case RR_SIGNAL_PCM: signal=RR_GTK_GRAPH_SIGNAL_AUDIO;break;
+         case RR_SIGNAL_BOOL: signal=RR_GTK_GRAPH_SIGNAL_BOOLEAN;break;
+         case RR_SIGNAL_NUMBER: signal=RR_GTK_GRAPH_SIGNAL_NUMBER;break;
+         default: break;
+      }
+      ports[i]=(rr_gtk_graph_port_t){
+         .name=p->label,.signal=signal,
+         .output=p->direction==RRS_PATCH_OUTPUT,
+         .x=p->x,.y=p->y,.unbound=p->spare
+      };
+   }
+   return TRUE;
+}
 void rr_gtk_graph_typed_port_draw(cairo_t *cr, double x, double y,
                                   rr_gtk_graph_signal_t signal, gboolean output) {
    if (!cr) return;
@@ -409,6 +440,17 @@ static void graph_connector_chevrons(cairo_t *cr,double x,double y,
 static void graph_port_tab_ex(cairo_t *cr,const rr_gtk_graph_port_t *p,
                               double ox,double oy,gboolean full_height) {
    if(!p || !p->name)return;
+   if(p->unbound) {
+      /* A neutral and usable spare, not a misleading fixed-direction
+       * chevron or a disabled hit target. */
+      cairo_save(cr);
+      cairo_set_source_rgba(cr,.52,.56,.61,.9);
+      cairo_set_line_width(cr,1.6);
+      cairo_arc(cr,ox+p->x,oy+p->y,6.,0.,2.*G_PI);
+      cairo_stroke(cr);
+      cairo_restore(cr);
+      return;
+   }
    rrui_patch_signal_t type=RRUI_PATCH_AUDIO_L;
    if(p->disabled)type=RRUI_PATCH_DISABLED;
    else if(p->signal==RR_GTK_GRAPH_SIGNAL_NUMBER)type=RRUI_PATCH_NUMBER;
