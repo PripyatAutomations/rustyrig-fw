@@ -2474,6 +2474,7 @@ static void audio_card_configure(gint edit_index) {
    GtkWidget *dialog=gtk_dialog_new_with_buttons(
       editing?"Configure sound card":"Add sound card",NULL,GTK_DIALOG_MODAL,
       "_Cancel",GTK_RESPONSE_CANCEL,
+      "_Refresh Devices",GTK_RESPONSE_APPLY,
       editing?"_Apply":"_Add",GTK_RESPONSE_ACCEPT,NULL);
    GtkWidget *body=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    GtkWidget *note=gtk_label_new(
@@ -2492,6 +2493,15 @@ static void audio_card_configure(gint edit_index) {
    audio_card_device_options(GTK_COMBO_BOX_TEXT(speaker),FALSE,
       old_sink?old_sink->name:"none");
    gtk_box_pack_start(GTK_BOX(body),speaker,FALSE,FALSE,3);
+   GtkWidget *inventory_note=gtk_label_new(
+      "These are sound devices on the selected server, not on this client.");
+   gtk_label_set_xalign(GTK_LABEL(inventory_note),0.);
+   gtk_label_set_line_wrap(GTK_LABEL(inventory_note),TRUE);
+   gtk_box_pack_start(GTK_BOX(body),inventory_note,FALSE,FALSE,4);
+   audio_picker_source=source;
+   audio_picker_speaker=speaker;
+   audio_picker_notice=inventory_note;
+   audio_devices_picker_refresh(NULL);
    GtkWidget *rate=gtk_combo_box_text_new(),*out_rate=gtk_combo_box_text_new();
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rate),"44100","44100 Hz");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rate),"48000","48000 Hz");
@@ -2526,7 +2536,14 @@ static void audio_card_configure(gint edit_index) {
    gtk_box_pack_start(GTK_BOX(body),gtk_label_new("Speaker channels"),FALSE,FALSE,2);
    gtk_box_pack_start(GTK_BOX(body),layout,FALSE,FALSE,3);
    gtk_widget_show_all(dialog);
-   if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
+   /* Enumeration runs on the server asynchronously; the device picker
+    * updates in place when the remote inventory response arrives. */
+   if(!audio_devices_pending)
+      audio_devices_fetch(NULL,GINT_TO_POINTER(1));
+   gint response;
+   while((response=gtk_dialog_run(GTK_DIALOG(dialog)))==GTK_RESPONSE_APPLY)
+      audio_devices_fetch(NULL,GINT_TO_POINTER(1));
+   if(response==GTK_RESPONSE_ACCEPT) {
       const char *mic=gtk_combo_box_get_active_id(GTK_COMBO_BOX(source));
       const char *out=gtk_combo_box_get_active_id(GTK_COMBO_BOX(speaker));
       const gboolean mic_on=mic && strcmp(mic,"none");
@@ -2635,6 +2652,9 @@ static void audio_card_configure(gint edit_index) {
             "Sound card staged. Connect microphone outputs/speaker inputs and Apply Routing.");
       }
    }
+   audio_picker_source=NULL;
+   audio_picker_speaker=NULL;
+   audio_picker_notice=NULL;
    gtk_widget_destroy(dialog);
 }
 static void audio_card_edit_menu(GtkMenuItem *item,gpointer unused) {
