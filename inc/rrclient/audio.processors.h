@@ -103,4 +103,19 @@ float rr_speech_detector_process(rr_speech_detector_t *vad, const float *mono, s
 rr_speech_level_t rr_speech_level(float score);
 const char *rr_speech_level_name(rr_speech_level_t level);
 
+/* Mono 16 kHz adaptive narrowband interferer suppressor.
+ * A sustained, spectrally isolated tone is tracked with Goertzel bins;
+ * the resulting biquad notch is blended with dry PCM to give a controlled
+ * 0..60 dB reduction at its center frequency. No PCM allocation/FFT/locks. */
+typedef struct {
+   float window[320];
+   unsigned window_count;
+   unsigned candidate_bin, candidate_frames;
+   unsigned hold_frames;
+   float frequency_hz, blend;
+   float b0, b1, b2, a1, a2, z1, z2;
+} rr_audio_autonotch_t;
+void rr_audio_autonotch_init(rr_audio_autonotch_t *notch);
+void rr_audio_autonotch_process(rr_audio_autonotch_t *notch, const float *in, float *out, size_t frames, float reduction_db);
+
 #endif
