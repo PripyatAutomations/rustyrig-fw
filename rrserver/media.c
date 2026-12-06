@@ -430,7 +430,7 @@ static bool shared_rx_start(void) {
       }
       const rr_audio_host_pcm_format_t format = {.sample_rate = card->rate, .channels = 2};
       char dsp_name[32];
-      g_snprintf(dsp_name, sizeof(dsp_name), "rrserver-dsp%u", i);
+      g_snprintf(dsp_name, sizeof(dsp_name), "rrserver-card%u", i);
       card->native = rr_audio_host_endpoint_new_named(backend, name, RR_AUDIO_HOST_CAPTURE, &format, dsp_name);
       const bool ok = card->native != NULL;
       if (!ok) {
@@ -579,7 +579,7 @@ static bool graph_capture_start(void) {
          }
          const rr_audio_host_pcm_format_t fmt = {.sample_rate = card->rate, .channels = card->channels};
          char dsp_name[32];
-         g_snprintf(dsp_name, sizeof(dsp_name), "rrserver-dsp%u", i);
+         g_snprintf(dsp_name, sizeof(dsp_name), "rrserver-card%u", i);
          card->native = rr_audio_host_endpoint_new_named(alsa ? "alsa" : "pulse", device, RR_AUDIO_HOST_CAPTURE, &fmt, dsp_name);
          if (!card->native) {
             Log(LOG_WARN, "routing", "Capture %s: no native backend", card->name);
@@ -882,7 +882,7 @@ static bool graph_sinks_start(void) {
       }
       const rr_audio_host_pcm_format_t format = {.sample_rate = sink->rate, .channels = sink->channels};
       char dsp_name[32];
-      g_snprintf(dsp_name, sizeof(dsp_name), "rrserver-dsp%u", i);
+      g_snprintf(dsp_name, sizeof(dsp_name), "rrserver-card%u", i);
       sink->native = rr_audio_host_endpoint_new_named(alsa ? "alsa" : "pulse", device, RR_AUDIO_HOST_PLAYBACK, &format, dsp_name);
       if (!sink->native) {
          Log(LOG_WARN, "routing", "Unable to start graph sound card %s", node->name);
@@ -905,11 +905,6 @@ static bool graph_sinks_start(void) {
       g_ptr_array_unref(fresh);
    }
    return ok;
-}
-
-static bool graph_sinks_restart(void) {
-   graph_sinks_stop();
-   return graph_sinks_start();
 }
 
 /* Revisions and rig detach cannot free a worker while a callback submits. */
