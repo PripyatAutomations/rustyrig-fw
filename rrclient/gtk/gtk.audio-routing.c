@@ -460,18 +460,9 @@ static void routing_visibility_checkbox_toggled(GtkToggleButton *toggle,gpointer
 /* Reusable annotation layer: viewport transformations stay with the host. */
 static RRMarks *routing_marks;
 static gboolean routing_annotation_tools_visible=TRUE;
-static GPtrArray *routing_annotation_widgets;
 /* The tools can be hidden without hiding the ordinary Routing toolbar. */
 static void routing_annotation_tools_set_visible(gboolean visible) {
    routing_annotation_tools_visible=visible;
-   if(routing_annotation_widgets) {
-      for(guint i=0;i<routing_annotation_widgets->len;i++) {
-         GtkWidget *w=g_ptr_array_index(routing_annotation_widgets,i);
-         gtk_widget_set_no_show_all(w,!visible);
-         if(visible) { gtk_widget_show(w); }
-         else { gtk_widget_hide(w); }
-      }
-   }
    if(!visible && routing_marks) {
       rr_marks_release(routing_marks);
       routing_marks->tool=RR_MARK_SELECT;
@@ -479,27 +470,6 @@ static void routing_annotation_tools_set_visible(gboolean visible) {
    rrclient_database_setting_set("audio.graph.annotation-tools-visible",
       visible?"true":"false");
 }
-static void routing_annotation_menu_toggled(GtkCheckMenuItem *item,gpointer unused) {
-   (void)unused;
-   routing_annotation_tools_set_visible(
-      gtk_check_menu_item_get_active(item));
-}
-static gboolean routing_toolbar_button_press(GtkWidget *widget,
-                                             GdkEventButton *event,gpointer unused) {
-   (void)unused;
-   if(event->button!=GDK_BUTTON_SECONDARY) { return FALSE; }
-   GtkWidget *menu=gtk_menu_new();
-   GtkWidget *toggle=gtk_check_menu_item_new_with_label("Show Annotation Tools");
-   gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(toggle),
-      routing_annotation_tools_visible);
-   g_signal_connect(toggle,"toggled",G_CALLBACK(routing_annotation_menu_toggled),NULL);
-   gtk_menu_shell_append(GTK_MENU_SHELL(menu),toggle);
-   gtk_widget_show_all(menu);
-   gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
-   g_signal_connect_swapped(menu,"selection-done",G_CALLBACK(gtk_widget_destroy),menu);
-   return TRUE;
-}
-
 /* Graph blocks are identified by stable node IDs; annotation attachments
  * are explicit and never inferred while graph/wires are being redrawn. */
 static double routing_node_x(const rr_ag_view_node_t *node);
@@ -984,98 +954,6 @@ static gboolean routing_marks_key(GtkWidget *w, GdkEventKey *e, gpointer unused)
    }
 
    return handled;
-}
-
-static void routing_marks_tool_toggled(GtkToggleButton *b, gpointer unused) {
-   (void)unused;
-
-   if (!routing_marks || !gtk_toggle_button_get_active(b)) {
-      return;
-   }
-   routing_marks->tool = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(b), "mark-tool"));
-
-   if (graph_canvas) {
-      gtk_widget_grab_focus(graph_canvas);
-   }
-}
-
-static void routing_marks_color(GtkColorButton *button, gpointer unused) {
-   (void)unused;
-
-   if (!routing_marks) {
-      return;
-   }
-   GdkRGBA color;
-   gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(button), &color);
-   gboolean changes = FALSE;
-
-   for (guint i = 0 ; i < routing_marks->items->len ; i++) {
-      if (((RRMark *) g_ptr_array_index(routing_marks->items, i))->selected) {
-         changes = TRUE;
-      }
-   }
-
-   if (changes) {
-      rr_marks_checkpoint(routing_marks);
-   }
-   routing_marks->default_color = color;
-
-   for (guint i = 0 ; i < routing_marks->items->len ; i++) {
-      RRMark *s = g_ptr_array_index(routing_marks->items, i);
-
-      if (s->selected) {
-         s->color = color;
-      }
-   }
-
-   if (changes) {
-      routing_marks_changed(NULL);
-      routing_marks_save();
-   }
-}
-
-static void routing_marks_width(GtkSpinButton *button, gpointer unused) {
-   (void)unused;
-
-   if (!routing_marks) {
-      return;
-   }
-   double width = gtk_spin_button_get_value(button);
-   gboolean changes = FALSE;
-
-   for (guint i = 0 ; i < routing_marks->items->len ; i++) {
-      if (((RRMark *) g_ptr_array_index(routing_marks->items, i))->selected) {
-         changes = TRUE;
-      }
-   }
-
-   if (changes) {
-      rr_marks_checkpoint(routing_marks);
-   }
-   routing_marks->default_width = width;
-
-   for (guint i = 0 ; i < routing_marks->items->len ; i++) {
-      RRMark *s = g_ptr_array_index(routing_marks->items, i);
-
-      if (s->selected) {
-         s->width = width;
-      }
-   }
-
-   if (changes) {
-      routing_marks_changed(NULL);
-      routing_marks_save();
-   }
-}
-
-static void routing_marks_toolbar(GtkFlowBox *flow) {
-   if(!routing_annotation_widgets)
-      routing_annotation_widgets=g_ptr_array_new();
-   rr_gtk_graph_annotation_toolbar(flow,&routing_marks->default_color,
-      routing_marks->default_width,
-      G_CALLBACK(routing_marks_tool_toggled),
-      G_CALLBACK(routing_marks_color),
-      G_CALLBACK(routing_marks_width),routing_annotation_widgets);
 }
 
 static void routing_pan_clamp_left(void) {
@@ -13698,13 +13576,6 @@ void gtk_audio_graph_present(void) {
       gtk_box_pack_start(GTK_BOX(routing_page), profiles, FALSE, FALSE, 0);
       gtk_box_pack_start(GTK_BOX(routing_page), tools, FALSE, FALSE, 0);
 
-      if(!routing_annotation_tools_visible && routing_annotation_widgets) {
-         for(guint i=0;i<routing_annotation_widgets->len;i++) {
-            gtk_widget_set_no_show_all(
-               g_ptr_array_index(routing_annotation_widgets,i),TRUE);
-            gtk_widget_hide(g_ptr_array_index(routing_annotation_widgets,i));
-         }
-      }
       graph_profile_refresh(NULL);
       /* Routing gesture help is available on the toolbar tooltip, without consuming another full-height line above the canvas. */
       GtkWidget *scroller = gtk_scrolled_window_new(NULL, NULL);
