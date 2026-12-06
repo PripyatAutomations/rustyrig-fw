@@ -4559,21 +4559,70 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
     * node->cable->socket compositor. Only their view data differ. */
    rr_gtk_graph_draw_foreground(cr,nodes,g->node_count,edges,edge_count);
    routing_trunks_ensure();
+   /* The trunk circuit is drawn with the same cable compositor as the
+    * ordinary graph. Only real local cables appear; the paired A/B
+    * connection is implicit and may cross pages. */
+   const guint capacity=g->node_count+RRS_PATCH_MAX_NODES;
+   rr_gtk_graph_node_t *all=g_new0(rr_gtk_graph_node_t,capacity);
+   rr_gtk_graph_port_t *ports=g_new0(rr_gtk_graph_port_t,
+                                     RRS_PATCH_MAX_NODES*RRS_PATCH_MAX_PORTS);
+   rrui_trunk_block_t *shapes=g_new0(rrui_trunk_block_t,RRS_PATCH_MAX_NODES);
+   const char **names=g_new0(const char *,RRS_PATCH_MAX_NODES);
+   memcpy(all,nodes,g->node_count*sizeof(*all));
+   guint shown=0;
    for(size_t i=0;routing_trunk_graph &&
-       i<rrs_patch_node_count(routing_trunk_graph);i++) {
+       i<rrs_patch_node_count(routing_trunk_graph) &&
+       shown<RRS_PATCH_MAX_NODES;i++) {
       const rrs_patch_node_t *n=rrs_patch_node_at(routing_trunk_graph,i);
       if(!n || n->page_id!=rr_logic_canvas_get_page() ||
          !rrs_patch_trunk_peer(routing_trunk_graph,n->id))continue;
-      rrui_trunk_block_t block;
-      if(!rrui_trunk_block(routing_trunk_graph,n->id,&block))continue;
-      rr_gtk_graph_node_t visual;
-      rr_gtk_graph_port_t ports[RRS_PATCH_MAX_PORTS]={0};
-      if(!rr_gtk_graph_trunk_node(&block,&visual,ports,RRS_PATCH_MAX_PORTS))
-         continue;
-      visual.selected=!strcmp(routing_trunk_selected,n->id);
-      rr_gtk_graph_edge_t no_links={0};
-      rr_gtk_graph_draw_foreground(cr,&visual,1,&no_links,0);
+      if(!rrui_trunk_block(routing_trunk_graph,n->id,&shapes[shown]))continue;
+      if(!rr_gtk_graph_trunk_node(&shapes[shown],
+         &all[g->node_count+shown],&ports[shown*RRS_PATCH_MAX_PORTS],
+         RRS_PATCH_MAX_PORTS))continue;
+      all[g->node_count+shown].selected=
+         !strcmp(routing_trunk_selected,n->id);
+      names[shown]=n->id;
+      shown++;
    }
+   guint wires=0;
+   rr_gtk_graph_edge_t *links=g_new0(rr_gtk_graph_edge_t,
+      MAX(1u,routing_trunk_wires?routing_trunk_wires->len:0));
+   for(guint j=0;routing_trunk_wires &&
+       j<routing_trunk_wires->len;j++) {
+      const routing_trunk_wire_t *w=g_ptr_array_index(routing_trunk_wires,j);
+      if(!routing_trunk_wire_exists(w))continue;
+      guint host=g->node_count,endpoint=shown;
+      for(guint i=0;i<g->node_count;i++)
+         if(!strcmp(g->nodes[i].id,w->terminal) &&
+            routing_pcm_node_visible(&g->nodes[i])) {host=i;break;}
+      for(guint k=0;k<shown;k++)
+         if(names[k] && !strcmp(names[k],w->trunk)) {endpoint=k;break;}
+      if(host==g->node_count || endpoint==shown)continue;
+      unsigned pin=(unsigned)g_ascii_strtoull(w->pin+1,NULL,10);
+      if(!pin || pin>shapes[endpoint].count)continue;
+      rr_gtk_graph_edge_t *e=&links[wires++];
+      *e=(rr_gtk_graph_edge_t){
+         .from=w->output?host:g->node_count+endpoint,
+         .to=w->output?g->node_count+endpoint:host,
+         .src_pin=w->channel?RR_GTK_GRAPH_PIN_RIGHT:RR_GTK_GRAPH_PIN_LEFT,
+         .dst_pin=w->channel?RR_GTK_GRAPH_PIN_RIGHT:RR_GTK_GRAPH_PIN_LEFT,
+         .kind=w->signal==RR_SIGNAL_NUMBER?RR_GTK_GRAPH_NUMBER:
+               w->signal==RR_SIGNAL_BOOL?
+                  (w->role==RR_SIGNAL_ROLE_COS?
+                     RR_GTK_GRAPH_COS:RR_GTK_GRAPH_CONTROL):
+                     RR_GTK_GRAPH_NORMAL,
+         .exact_from=!w->output,.exact_to=w->output,
+         .from_port=w->output?0:pin-1,
+         .to_port=w->output?pin-1:0
+      };
+   }
+   if(wires)rr_gtk_graph_draw_cables(cr,all,g->node_count+shown,links,wires);
+   for(guint i=0;i<shown;i++) {
+      rr_gtk_graph_edge_t no_links={0};
+      rr_gtk_graph_draw_foreground(cr,&all[g->node_count+i],1,&no_links,0);
+   }
+   g_free(links);g_free(names);g_free(shapes);g_free(ports);g_free(all);
    rr_gtk_graph_set_rackbay_style(FALSE);
    GHashTable *effective=g_hash_table_new_full(
       g_str_hash,g_str_equal,g_free,NULL);
