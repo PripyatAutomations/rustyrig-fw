@@ -526,12 +526,12 @@ static void autonotch_seen(rr_audio_autonotch_t *n,float hz,bool strong,float pe
    }
 }
 static void autonotch_detect(rr_audio_autonotch_t *n) {
-   float powers[35]={0.f};
+   float powers[61]={0.f};
    float total=0.f;
    float weighted[AN_WIN];
    for(unsigned i=0;i<AN_WIN;i++)
       weighted[i]=n->window[i]*(.5f-.5f*cosf(6.283185307179586f*i/(AN_WIN-1)));
-   for(unsigned bin=7;bin<=34;bin++) {
+   for(unsigned bin=7;bin<=60;bin++) {
       const float coeff=2.f*cosf(6.283185307179586f*bin/AN_WIN);
       float q0=0.f,q1=0.f,q2=0.f;
       for(unsigned i=0;i<AN_WIN;i++) {
@@ -548,17 +548,17 @@ static void autonotch_detect(rr_audio_autonotch_t *n) {
    /* Local maxima allow several simultaneous carriers. Adjacent Goertzel
     * bins are one spectral lobe, never separate notches. */
    if(total>.00001f) {
-      for(unsigned bin=7;bin<=34;bin++) {
+      for(unsigned bin=7;bin<=60;bin++) {
          const float peak=powers[bin];
          const float left=bin>7 ? powers[bin-1] : 0.f;
-         const float right=bin<34 ? powers[bin+1] : 0.f;
+         const float right=bin<60 ? powers[bin+1] : 0.f;
          if(peak<=left || peak<right || peak<.07f*total || peak<.001f)
             continue;
          const float main=peak+left+right;
          const float background=fmaxf(0.f,total-main);
          if(main<.18f*total || peak<.16f*background) continue;
          float offset=0.f;
-         if(bin>7 && bin<34) {
+         if(bin>7 && bin<60) {
             const float curvature=left-2.f*peak+right;
             if(fabsf(curvature)>1e-6f)
                offset=bounded(.5f*(left-right)/curvature,-.5f,.5f);
