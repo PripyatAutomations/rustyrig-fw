@@ -1544,9 +1544,10 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
    if ((!nodes && n_nodes) || (!edges && n_edges)) {
       return;
    }
-   if (!foreground) {
-      graph_draw_edges(cr, nodes, n_nodes, edges, n_edges);
-   }
+   /* The same graph may be drawn in either one pass or as part of a
+    * composite editor. Cables belong BEHIND faceplates in both cases:
+    * foreground drawing must not put a wire across status text/LEDs. */
+   graph_draw_edges(cr, nodes, n_nodes, edges, n_edges);
    const gboolean hybrid = graph_hybrid_enabled();
    const double decoration = graph_decoration_strength();
    cairo_set_dash(cr, NULL, 0, 0);
@@ -1927,7 +1928,6 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
       }
    }
    if (foreground) {
-      graph_draw_edges(cr, nodes, n_nodes, edges, n_edges);
       graph_redraw_sockets(cr, nodes, n_nodes);
       graph_draw_wire_markers(cr, nodes, n_nodes, edges, n_edges);
    }
