@@ -35,6 +35,7 @@ struct kiwi_instance {
    uint64_t snd_last_rx, snd_last_tx, wf_last_rx, wf_last_tx;
    unsigned waterfall_zoom, waterfall_failures;
    uint64_t waterfall_deadline;
+   uint64_t last_poll_warning;
    bool waterfall_gave_up;
    int agc, hang, thresh, slope, decay, man_gain, squelch, squelch_max;
    int nb, nb_gate, nb_thresh, nb_click, de_emp;
@@ -935,7 +936,17 @@ static void kiwi_poll(void *instance) {
    }
 
    if (k->connection) {
+      uint64_t snd_poll_started=mono_us();
       rr_transport_poll(k->connection, 0);
+      uint64_t snd_poll_elapsed=mono_us()-snd_poll_started;
+      if(snd_poll_elapsed>=50000 && current-k->last_poll_warning>=1000000) {
+         k->last_poll_warning=current;
+         char detail[160];
+         snprintf(detail,sizeof(detail),
+            "Kiwi SND poll stalled %" PRIu64 " ms (W/F=%s)",
+            snd_poll_elapsed/1000,k->waterfall?"active":"off");
+         note(k,detail);
+      }
       kiwi_traffic(k, k->connection, false);
 
       if (rr_transport_state(k->connection) == RR_TRANSPORT_CLOSED) {
@@ -945,7 +956,17 @@ static void kiwi_poll(void *instance) {
    }
 
    if (k->waterfall) {
+      uint64_t wf_poll_started=mono_us();
       rr_transport_poll(k->waterfall, 0);
+      uint64_t wf_poll_elapsed=mono_us()-wf_poll_started;
+      if(wf_poll_elapsed>=50000 && current-k->last_poll_warning>=1000000) {
+         k->last_poll_warning=current;
+         char detail[160];
+         snprintf(detail,sizeof(detail),
+            "Kiwi W/F poll stalled %" PRIu64 " ms (may delay SND)",
+            wf_poll_elapsed/1000);
+         note(k,detail);
+      }
       kiwi_traffic(k, k->waterfall, true);
 
       if (rr_transport_state(k->waterfall) == RR_TRANSPORT_CLOSED) {
@@ -1029,8 +1050,13 @@ static void kiwi_poll(void *instance) {
    }
 
    if ((rr_transport_state(k->connection) == RR_TRANSPORT_OPEN) && current - k->keepalive >= 1000000) {
-      if (!send_command(k, "SET keepalive")) {
-         fail(k, "Cannot send Kiwi keepalive");
+      /* A full outgoing queue is transient backpressure, not proof that
+       * the SND receiver has disconnected. Don't tear down audio merely
+       * because a routine keepalive cannot be queued this tick. */
+      if (rr_transport_queued_bytes(k->connection) < KIWI_QUEUE_MAX) {
+         if (!send_command(k, "SET keepalive")) {
+            note(k, "Kiwi SND keepalive send failed; waiting for transport error or audio timeout");
+         }
       }
       k->keepalive = current;
    }
