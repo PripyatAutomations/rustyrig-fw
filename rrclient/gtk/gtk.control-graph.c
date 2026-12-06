@@ -49,15 +49,51 @@ void rr_logic_canvas_place_next(double x,double y) {
 const char *rr_logic_canvas_last_created(void) { return last_created; }
 static void placement(gate_view_t *b) {
    if(!place_pending) return;
-   b->x=CLAMP(place_x-(b->note?b->width:RR_GTK_GRAPH_NODE_W)/2.,0.,100000.);
+   b->x=CLAMP(place_x-logic_block_width(b)/2.,0.,100000.);
    b->y=CLAMP(place_y-(b->note?b->height:RR_GTK_GRAPH_NODE_H)/2.,0.,100000.);
    place_pending=FALSE;
+}
+/* Sign labels and fonts are user-editable. Measure their actual Pango
+ * width (not byte count) once per style, then share it with drawing,
+ * hit-testing, page bounds and drag selection. */
+static GHashTable *sign_width_cache;
+static double logic_sign_width(const gate_view_t *b) {
+   if(!b || !b->sign || b->note)return RR_GTK_GRAPH_NODE_W;
+   if(!sign_width_cache)
+      sign_width_cache=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
+   char *key=g_strdup_printf("%s\037%s",b->font,b->label);
+   double *cached=g_hash_table_lookup(sign_width_cache,key);
+   if(cached) {
+      double width=*cached;g_free(key);return width;
+   }
+   PangoContext *context=pango_font_map_create_context(
+      pango_cairo_font_map_get_default());
+   PangoLayout *layout=pango_layout_new(context);
+   PangoFontDescription *font=pango_font_description_from_string(b->font);
+   pango_layout_set_font_description(layout,font);
+   pango_layout_set_single_paragraph_mode(layout,TRUE);
+   pango_layout_set_text(layout,b->label,-1);
+   int measured=0;
+   pango_layout_get_pixel_size(layout,&measured,NULL);
+   double width=CLAMP((double)measured+72.,
+                      (double)RR_GTK_GRAPH_NODE_W,1600.);
+   pango_font_description_free(font);
+   g_object_unref(layout);g_object_unref(context);
+   if(g_hash_table_size(sign_width_cache)>256)
+      g_hash_table_remove_all(sign_width_cache);
+   double *saved=g_new(double,1);*saved=width;
+   g_hash_table_insert(sign_width_cache,key,saved);
+   return width;
+}
+static double logic_block_width(const gate_view_t *b) {
+   return b->note?b->width:b->sign?logic_sign_width(b):RR_GTK_GRAPH_NODE_W;
 }
 /* These positions follow the actual Cairo gate silhouettes rather than
  * the containing layout cell. For OR-family gates the recessed input
  * boundary curves as Y changes. Inverter outputs follow their bubble. */
 static double input_x(const gate_view_t *b,unsigned pin) {
-   if(b->constant || b->sign) { return b->x; }
+   if(b->sign)return b->x+logic_sign_width(b)*.09;
+   if(b->constant)return b->x;
    const gboolean curved=b->kind==RR_GATE_OR || b->kind==RR_GATE_XOR ||
       b->kind==RR_GATE_NOR || b->kind==RR_GATE_XNOR;
    double fraction=.22;
@@ -133,6 +169,7 @@ static rr_gtk_graph_shape_t shape_for(rr_gate_kind_t kind) {
    }
 }
 static double pin_y(const gate_view_t *b,unsigned pin) {
+   if(b->sign)return b->y+RR_GTK_GRAPH_NODE_H*.73;
    return b->y+(b->inputs==1 ? 56. :
       20.+(72.*pin/(b->inputs-1)));
 }
@@ -262,7 +299,7 @@ void rr_logic_canvas_bounds(double *width,double *height) {
    for(unsigned i=0;i<rr_logic_block_count;i++) {
       gate_view_t *b=&rr_logic_blocks[i];
       if(!logic_on_page(b->id))continue;
-      *width=MAX(*width,b->x+(b->note?b->width:RR_GTK_GRAPH_NODE_W)+45.);
+      *width=MAX(*width,b->x+logic_block_width(b)+45.);
       *height=MAX(*height,b->y+(b->note?b->height:RR_GTK_GRAPH_NODE_H)+45.);
    }
 }
@@ -551,14 +588,14 @@ void rr_logic_canvas_foreach_block(rr_logic_canvas_block_cb cb,gpointer user) {
    if (!cb) return;
    for (unsigned i=0;i<rr_logic_block_count;i++)
       if(logic_on_page(rr_logic_blocks[i].id))cb(rr_logic_blocks[i].id,rr_logic_blocks[i].x,rr_logic_blocks[i].y,
-         rr_logic_blocks[i].note?rr_logic_blocks[i].width:RR_GTK_GRAPH_NODE_W,
+         logic_block_width(&rr_logic_blocks[i]),
          rr_logic_blocks[i].note?rr_logic_blocks[i].height:RR_GTK_GRAPH_NODE_H,user);
 }
 const char *rr_logic_canvas_hit_block(double x,double y) {
    for (int i=(int)rr_logic_block_count-1;i>=0;i--) {
       const gate_view_t *b=&rr_logic_blocks[i];
       if(!logic_on_page(b->id))continue;
-      if (x>=b->x && x<=b->x+(b->note?b->width:RR_GTK_GRAPH_NODE_W) &&
+      if (x>=b->x && x<=b->x+logic_block_width(b) &&
           y>=b->y && y<=b->y+(b->note?b->height:RR_GTK_GRAPH_NODE_H))
          return b->id;
    }
@@ -1019,7 +1056,7 @@ gboolean rr_logic_canvas_press(double x,double y,GdkEventButton *event) {
    for(int i=(int)rr_logic_block_count-1;i>=0;i--) {
       gate_view_t *b=&rr_logic_blocks[i];
       if(!logic_on_page(b->id))continue;
-      double bw=b->note?b->width:RR_GTK_GRAPH_NODE_W;
+      double bw=logic_block_width(b);
       double bh=b->note?b->height:RR_GTK_GRAPH_NODE_H;
       if (x<b->x-14 || x>b->x+bw+14 ||
           y<b->y-14 || y>b->y+bh+14) { continue; }
