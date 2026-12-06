@@ -113,6 +113,16 @@ typedef struct {
  * lower R-channel socket strip instead of intersecting it. This is the
  * shared drawing, hit-test, auto-layout and shove bounding-box height. */
 #define RR_GTK_GRAPH_NODE_H 184
+#define RR_GTK_GRAPH_COMPACT_H 152
+/* Height depends on the equipment's actual face controls. LV2 processors
+ * reserve a bottom parameter lane and A/B Switch has two stereo inputs.
+ * All ordinary blocks retain the original compact height. */
+static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
+   if(node && node->title &&
+      (g_str_has_prefix(node->title,"proc.lv2.") ||
+       !g_strcmp0(node->title,"A/B Switch")))return RR_GTK_GRAPH_NODE_H;
+   return RR_GTK_GRAPH_COMPACT_H;
+}
 #define RR_GTK_GRAPH_PIN_L_Y 80.
 #define RR_GTK_GRAPH_PIN_R_Y 116.
 #define RR_GTK_GRAPH_PIN_MONO_Y 98.
