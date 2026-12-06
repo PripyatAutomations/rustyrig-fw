@@ -10,6 +10,10 @@ on:
       - 'inc/rrscript/sequence.h'
       - 'rrclient/audio.c'
       - 'rrclient/audio.blocks.c'
+      - 'rrclient/audio.processors.c'
+      - 'inc/rrclient/audio.processors.h'
+      - 'rrclient/tests/audio_processors.c'
+      - 'rrclient/tests/test_audio_processors.sh'
       - 'rrclient/sdr.local.c'
       - 'rrclient/gtk/gtk.spectrum.c'
       - 'rrclient/gtk/gtk.map.c'
@@ -80,6 +84,8 @@ jobs:
           # v5 snapshot fields and negative regression fixtures.
           cc $flags $include $sdk rrclient/audio.route.model.c
           cc $flags $include $sdk rrserver/tests/audio_routing.c
+      - name: Execute mono DSP and Auto-notch regressions
+        run: bash rrclient/tests/test_audio_processors.sh
       - name: Execute headless server audio graph and sound-card regressions
         run: bash rrserver/tests/test_audio_routing.sh
       - name: Syntax-check client script PCM event integration
