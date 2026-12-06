@@ -61,9 +61,9 @@ typedef struct {
    rr_gtk_graph_signal_t signal;
    gboolean output;
    double x, y; /* offsets from node's top-left; use shared node geometry */
-   gboolean unbound; /* Trunk spare: neutral but wire-hit-testable. */
    gboolean disabled; /* Grey socket, ignored by hits and typed links.
                        * Appended to preserve existing positional initializers. */
+   gboolean unbound; /* Trunk spare: neutral but wire-hit-testable. */
 } rr_gtk_graph_port_t;
 
 /* Script-authored Rackbay face controls. Metadata only until a typed
