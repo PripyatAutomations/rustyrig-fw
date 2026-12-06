@@ -11116,6 +11116,7 @@ typedef struct {
 } group_block_t;
 static GPtrArray *group_blocks;
 static double group_press_x,group_press_y,group_anchor_x,group_anchor_y;
+static double group_last_dx,group_last_dy;
 static gboolean group_dragging,group_moved;
 /* 0 = glide around stationary blocks; 1 = shove neighboring blocks. */
 static guint group_obstacle_mode;
@@ -11303,7 +11304,6 @@ static void group_move_block(const group_block_t *b,double x,double y,gboolean s
       case GROUP_PTT: { ptt_x=x; ptt_y=y; if (save) { onair_save(); } break; }
    }
 }
-static double group_last_dx,group_last_dy;
 /* Positions of selected blocks stay rigid. Unselected blocks may move
  * only in shove mode; no routing graph, selection or wiring is modified. */
 static gboolean group_offset_clear(double dx,double dy) {
@@ -11454,6 +11454,7 @@ static gboolean group_motion(double x,double y,guint modifiers) {
    if(!group_offset_clear(dx,dy)) {
       dx=group_last_dx;dy=group_last_dy;
    }
+   dx=CLAMP(dx,minx,maxx);dy=CLAMP(dy,miny,maxy);
    group_last_dx=dx; group_last_dy=dy; group_moved=TRUE;
    for (guint i=0;i<group_blocks->len;i++) {
       group_block_t *b=g_ptr_array_index(group_blocks,i);
