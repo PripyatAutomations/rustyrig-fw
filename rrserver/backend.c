@@ -23,6 +23,7 @@
 #include <rrserver/cfg.rig.h>
 #include <rrserver/rig.properties.h>
 #include <rrserver/rig.registry.h>
+#include <rrserver/rig.rooms.h>
 #ifdef USE_SQLITE
 #include <rrserver/database.h>
 #endif
@@ -376,6 +377,57 @@ bool rr_backend_init(void) {
    g_free(configured_rigs);
 
    return false;
+}
+
+/* No process restart is needed to register a NEW rig after Add Rig has
+ * committed the backend settings and the shared routing document. The
+ * existing startup path performs these exact same steps for each alias.
+ * Execute only on the admin/control loop, never from an audio callback. */
+bool rr_backend_add_rig_live(const char *alias) {
+   if (!rr_rig_config_alias_valid(alias) || !rig.rigs ||
+       rr_rig_registry_find_alias(rig.rigs, alias) || whos_talking())
+      return false;
+   if (!rr_rig_config_refresh_alias(alias)) {
+      Log(LOG_WARN, "backend", "Hot-add %s: cannot read committed backend settings", alias);
+      return false;
+   }
+   const char *backend_name = rr_rig_config_get(alias, "backend");
+   const rr_backend_type_t *type = rr_backend_type_find(backend_name);
+   /* Legacy Hamlib is an explicitly loaded module, not automatically
+    * enabled by a remote request. Respect module policy during hot-add. */
+   if (!type && backend_name && !strcmp(backend_name, "hamlib-legacy")) {
+      (void)rr_load_module("rrserver-hamlib");
+      type = rr_backend_type_find(backend_name);
+   }
+   if (!type) {
+      Log(LOG_WARN, "backend", "Hot-add %s: backend type %s unavailable", alias, backend_name ? backend_name : "(unset)");
+      return false;
+   }
+   const char *station = cfg_get("station.name");
+   char *uuid = station && *station ? rr_runtime_uuid(station, alias) : NULL;
+   if (!uuid)
+      return false;
+   rr_server_rig_t *radio = rr_rig_registry_add(rig.rigs, uuid, alias, alias, type);
+   if (!radio) {
+      Log(LOG_WARN, "backend", "Hot-add %s: registry registration rejected", alias);
+      free(uuid);
+      return false;
+   }
+   /* Fail closed until the VFO namespace, room authorization and worker
+    * are all constructed. Never attach a half-configured keyable rig. */
+   rr_rig_set_halted(radio, true);
+   bool failed = rr_configure_vfos(radio, alias) ||
+                 rrserver_rig_room_add(radio) ||
+                 rr_backend_worker_start(rr_server_rig_backend(radio), rr_backend_publish_worker);
+   if (failed) {
+      Log(LOG_WARN, "backend", "Hot-add %s: initialization failed, removing incomplete rig", alias);
+      (void)rr_rig_registry_remove(rig.rigs, uuid);
+   } else {
+      rr_rig_set_halted(radio, false);
+      Log(LOG_AUDIT, "backend", "Hot-added rig %s (%s) without restarting other rigs", alias, uuid);
+   }
+   free(uuid);
+   return !failed;
 }
 
 /* Existing Hamlib instances keep their stable rig/VFO identities and
