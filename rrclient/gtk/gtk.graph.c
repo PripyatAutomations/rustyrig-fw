@@ -1934,6 +1934,26 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
 }
 /* Draw only the requested hops with the same socket/curve code used by
  * normal wires. A separate overlay ensures unselected paths are unchanged. */
+/* A selected cable remains bright outside blocks, but cannot run over
+ * controls, text or the Auto-notch status footer. The entire node rectangle
+ * is reserved, regardless of face shape (a wire can still enter a socket).
+ * This alters presentation only, never topology or port coordinates. */
+static void graph_highlight_clip_outside_nodes(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes) {
+   double x0, y0, x1, y1;
+   cairo_clip_extents(cr, &x0, &y0, &x1, &y1);
+   if (!isfinite(x0) || !isfinite(x1) || !isfinite(y0) || !isfinite(y1) || x0 >= x1 || y0 >= y1)
+      return;
+   cairo_new_path(cr);
+   cairo_set_fill_rule(cr, CAIRO_FILL_RULE_EVEN_ODD);
+   cairo_rectangle(cr, x0 - 1., y0 - 1., x1 - x0 + 2., y1 - y0 + 2.);
+   for (guint i = 0; i < n_nodes; i++) {
+      const rr_gtk_graph_node_t *n = &nodes[i];
+      if (!n->hidden)
+         cairo_rectangle(cr, n->x + 2., n->y + 2., RR_GTK_GRAPH_NODE_W - 4., rr_gtk_graph_node_height(n) - 4.);
+   }
+   cairo_clip(cr);
+   cairo_set_fill_rule(cr, CAIRO_FILL_RULE_WINDING);
+}
 void rr_gtk_graph_draw_highlight(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges) {
    if (!cr || !nodes || !edges || !n_edges) {
       return;
@@ -1942,10 +1962,13 @@ void rr_gtk_graph_draw_highlight(cairo_t *cr, const rr_gtk_graph_node_t *nodes, 
    /* The halo is painted first, with a thicker, translucent stroke.
     * Repainting just the selected cable cores in their original colors
     * avoids obscuring audio/channel/CAT/PTT/COS signal identity. */
+   cairo_save(cr);
+   graph_highlight_clip_outside_nodes(cr, nodes, n_nodes);
    graph_highlight_paint = TRUE;
    graph_draw_edges(cr, nodes, n_nodes, edges, n_edges);
    graph_highlight_paint = FALSE;
    graph_draw_edges(cr, nodes, n_nodes, edges, n_edges);
+   cairo_restore(cr);
    graph_redraw_sockets(cr, nodes, n_nodes);
    graph_draw_wire_markers(cr, nodes, n_nodes, edges, n_edges);
    cairo_restore(cr);
