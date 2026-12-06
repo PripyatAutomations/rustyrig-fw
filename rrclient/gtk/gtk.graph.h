@@ -134,6 +134,10 @@ const rr_gtk_graph_port_t *rr_gtk_graph_find_port(const rr_gtk_graph_port_t *por
    guint count,gboolean output,rr_gtk_graph_signal_t signal,unsigned ordinal);
 void rr_gtk_graph_typed_port_draw(cairo_t *cr, double x, double y,
                                   rr_gtk_graph_signal_t signal, gboolean output);
+/* A named chevron socket whose logical terminal is exactly (x,y).
+ * Useful for standalone sign/PTT blocks without a graph-node wrapper. */
+void rr_gtk_graph_named_port_draw(cairo_t *cr,double x,double y,
+   rr_gtk_graph_signal_t signal,gboolean output,const char *name);
 
 /* Shared GTK menu construction for Client and Srv Routing Add menus.
  * The application chooses actions; menu construction stays identical. */
