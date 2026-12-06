@@ -428,3 +428,88 @@ const char *rr_speech_level_name(rr_speech_level_t level) {
          return "Unknown";
    }
 }
+
+/* Goertzel bins on 20ms of 16k mono: 50 Hz spacing, 350..1700 Hz.
+ * The normalized peak/sum test avoids chasing ordinary broadband noise.
+ * Consecutive matching windows prevent speech formants from opening a
+ * deep notch; a 1.2s hang retains a stable carrier between CW elements. */
+void rr_audio_autonotch_init(rr_audio_autonotch_t *n) {
+   if (!n) return;
+   memset(n, 0, sizeof(*n));
+}
+static void autonotch_detect(rr_audio_autonotch_t *n) {
+   float peak = 0.f, total = 0.f;
+   unsigned strongest = 0;
+   for (unsigned bin = 7; bin <= 34; bin++) {
+      const float omega = 6.283185307179586f * (float)bin / 320.f;
+      const float coeff = 2.f * cosf(omega);
+      float q0 = 0.f, q1 = 0.f, q2 = 0.f;
+      for (unsigned i = 0; i < 320; i++) {
+         /* Hann window limits strong off-bin sidelobes. */
+         float w = .5f - .5f * cosf(6.283185307179586f * (float)i / 319.f);
+         q0 = n->window[i] * w + coeff * q1 - q2;
+         q2 = q1;
+         q1 = q0;
+      }
+      float power = fmaxf(0.f, q1*q1 + q2*q2 - coeff*q1*q2);
+      total += power;
+      if (power > peak) { peak = power; strongest = bin; }
+   }
+   bool tonal = peak > .03f && peak > total * .38f;
+   if (tonal) {
+      if (n->candidate_bin && abs((int)strongest - (int)n->candidate_bin) <= 1) {
+         if (n->candidate_frames < 100) n->candidate_frames++;
+      } else {
+         n->candidate_bin = strongest;
+         n->candidate_frames = 1;
+      }
+      if (n->candidate_frames >= 7) {
+         const float hz = 50.f * (float)n->candidate_bin;
+         /* Don't retune the biquad on every window: stay put on a
+          * stable CW carrier, switch only after a new sustained tone. */
+         if (n->frequency_hz != hz) {
+            const float omega = 6.283185307179586f * hz / 16000.f;
+            const float cs = cosf(omega);
+            const float alpha = sinf(omega) / 24.f; /* Q=12 */
+            const float inv = 1.f / (1.f + alpha);
+            n->b0 = inv;
+            n->b1 = -2.f * cs * inv;
+            n->b2 = inv;
+            n->a1 = -2.f * cs * inv;
+            n->a2 = (1.f - alpha) * inv;
+            n->z1 = n->z2 = 0.f;
+            n->frequency_hz = hz;
+            n->blend = 0.f;
+         }
+         n->hold_frames = 19200; /* 1.2s at 16 kHz */
+      }
+   } else {
+      n->candidate_bin = n->candidate_frames = 0;
+   }
+}
+void rr_audio_autonotch_process(rr_audio_autonotch_t *n, const float *in, float *out, size_t frames, float reduction_db) {
+   if (!n || !in || !out) return;
+   const float depth = bounded(reduction_db, 0.f, 60.f);
+   const float dry = powf(10.f, -depth / 20.f);
+   for (size_t i = 0; i < frames; i++) {
+      const float input = isfinite(in[i]) ? bounded(in[i], -1.f, 1.f) : 0.f;
+      n->window[n->window_count++] = input;
+      if (n->window_count == 320) {
+         autonotch_detect(n);
+         n->window_count = 0;
+      }
+      if (n->hold_frames) n->hold_frames--;
+      const float target = n->frequency_hz > 0.f && n->hold_frames && depth > 0.f ? 1.f : 0.f;
+      /* 10ms attack, 35ms release, so enabling/bypassing does not click. */
+      const float smoothing = target > n->blend ? .00623f : .00178f;
+      n->blend += (target - n->blend) * smoothing;
+      float filtered = input;
+      if (n->frequency_hz > 0.f) {
+         /* Transposed direct-form II biquad. */
+         filtered = n->b0 * input + n->z1;
+         n->z1 = n->b1 * input - n->a1 * filtered + n->z2;
+         n->z2 = n->b2 * input - n->a2 * filtered;
+      }
+      out[i] = bounded(input + n->blend * (1.f - dry) * (filtered - input), -1.f, 1.f);
+   }
+}
