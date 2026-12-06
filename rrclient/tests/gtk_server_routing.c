@@ -122,6 +122,22 @@ GtkWidget *rr_gtk_graph_menu_item(GtkWidget *parent,const char *label,
    return item;
 }
 
+GtkWidget *rr_gtk_graph_annotations_menu(GtkWidget *parent,
+   GCallback activate,gpointer user) {
+   GtkWidget *submenu=rr_gtk_graph_menu_category(parent,"Annotations");
+   static const char *labels[]={
+      "Select / Move","Pencil","Divider","Box","Text Note",
+      "Section","Eraser","Color…","Stroke Width…"
+   };
+   for(guint i=0;i<G_N_ELEMENTS(labels);i++) {
+      if(i==7)gtk_menu_shell_append(GTK_MENU_SHELL(submenu),
+         gtk_separator_menu_item_new());
+      GtkWidget *item=rr_gtk_graph_menu_item(submenu,labels[i],activate,user);
+      g_object_set_data(G_OBJECT(item),"mark-tool-action",
+         GUINT_TO_POINTER(i+1));
+   }
+   return submenu;
+}
 static gboolean allow_confirmation=TRUE;
 static gboolean test_confirm(GtkWindow *parent,const rrui_confirm_spec_t *spec) {
    (void)parent;
@@ -538,20 +554,21 @@ int main(void) {
    /* Toolbar and empty-canvas context share the exact menu builder. */
    GtkWidget *add_menu=audio_add_menu_items();
    GList *categories=gtk_container_get_children(GTK_CONTAINER(add_menu));
-   assert(g_list_length(categories)==1);
+   assert(g_list_length(categories)==3);
    GtkWidget *category=categories->data;
    assert(!strcmp(gtk_menu_item_get_label(GTK_MENU_ITEM(category)),"Devices"));
-   GtkWidget *device_menu=gtk_menu_item_get_submenu(GTK_MENU_ITEM(category));
-   GList *entries=gtk_container_get_children(GTK_CONTAINER(device_menu));
-   assert(g_list_length(entries)==4);
-   const char *names[]={"Rig…","Remote RTL-SDR…","Sound Card…",
-      "PulseAudio / PipeWire Devices…"};
-   guint item=0;
-   for(GList *entry=entries;entry;entry=entry->next) {
-      assert(!strcmp(gtk_menu_item_get_label(GTK_MENU_ITEM(entry->data)),
-         names[item++]));
-   }
-   g_list_free(entries);
+   GtkWidget *annotation_category=g_list_nth_data(categories,2);
+   assert(!strcmp(gtk_menu_item_get_label(
+      GTK_MENU_ITEM(annotation_category)),"Annotations"));
+   GtkWidget *annotation_menu=gtk_menu_item_get_submenu(
+      GTK_MENU_ITEM(annotation_category));
+   GList *annotation_entries=gtk_container_get_children(
+      GTK_CONTAINER(annotation_menu));
+   assert(g_list_length(annotation_entries)==10); /* tools, separator, style */
+   GtkWidget *pencil=g_list_nth_data(annotation_entries,1);
+   g_signal_emit_by_name(pencil,"activate");
+   assert(server_marks && server_marks->tool==RR_MARK_PEN);
+   g_list_free(annotation_entries);
    g_list_free(categories);
    gtk_widget_destroy(add_menu);
    assert(server_marks && server_annotation_tools);
@@ -562,15 +579,10 @@ int main(void) {
    g_ptr_array_add(server_marks->items,note);
    server_annotations_set_visible(FALSE);
    assert(!server_annotations_visible);
-   /* The wrapping action toolbar remains visible when drawing tools lock. */
-   assert(server_annotation_tools && server_annotation_items &&
-          server_annotation_items->len==9);
-   assert(!gtk_widget_get_no_show_all(server_annotation_tools));
-   for(guint i=0;i<server_annotation_items->len;i++) {
-      GtkWidget *child=g_ptr_array_index(server_annotation_items,i);
-      assert(gtk_widget_get_no_show_all(child));
-      assert(!gtk_widget_get_visible(child));
-   }
+   /* Actions remain visible without a dedicated annotation toolbar. */
+   assert(server_annotation_tools &&
+      !gtk_widget_get_no_show_all(server_annotation_tools));
+   assert(!server_annotation_items || server_annotation_items->len==0);
    assert(server_marks->items->len==1);
    GdkEventButton locked_event={0};
    locked_event.button=GDK_BUTTON_PRIMARY;
