@@ -3196,7 +3196,7 @@ static gboolean audio_page_move_group(const char *id, unsigned page) {
     * temporary incomplete group must never mutate the document. */
    for (guint e = 0; e < view.edge_count; e++) {
       const rr_gtk_graph_edge_t *wire = &view.edges[e];
-      if (wire->from >= view.count || wire->to >= view.count || (!moving[wire->from] && !moving[wire->to])) {
+      if (wire->trunk_pair || wire->from >= view.count || wire->to >= view.count || (!moving[wire->from] && !moving[wire->to])) {
          continue;
       }
       /* A fully connected trunk makes the engine's direct route
@@ -3934,7 +3934,7 @@ static gint audio_wire_hit(const server_audio_view_t *v, double x, double y) {
       }
       const rr_gtk_graph_node_t *from = &v->nodes[edge->from];
       const rr_gtk_graph_node_t *to = &v->nodes[edge->to];
-      if (from->hidden || to->hidden || edge->kind != RR_GTK_GRAPH_NORMAL) {
+      if (from->hidden || to->hidden || edge->trunk_pair || edge->kind != RR_GTK_GRAPH_NORMAL) {
          continue;
       }
       const rr_gtk_graph_port_t *out = NULL, *in = NULL;
@@ -4056,7 +4056,7 @@ static guint audio_wire_menu_count(GPtrArray *roots, server_audio_view_t *view, 
    }
    for (guint i = 0; i < view->edge_count; i++) {
       const rr_gtk_graph_edge_t *e = &view->edges[i];
-      if (e->from >= view->count || e->to >= view->count) {
+      if (e->trunk_pair || e->from >= view->count || e->to >= view->count) {
          continue;
       }
       if (g_hash_table_contains(set, view->ids[e->from]) || g_hash_table_contains(set, view->ids[e->to])) {
