@@ -18,6 +18,53 @@
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <string.h>
+#include <limits.h>
+
+/* An installed bridge must use its installed driver; a bridge built in the
+ * checkout should load its sibling bin/ driver, not an unrelated installed
+ * ABI version. Never search the process working directory implicitly. */
+static bool bridge_driver_exists(const char *directory, const char *driver) {
+   char path[PATH_MAX];
+   struct stat info;
+   int n = snprintf(path, sizeof(path), "%s/rrbridge-%s.so", directory, driver);
+   return n > 0 && (size_t)n < sizeof(path) && stat(path, &info) == 0 && S_ISREG(info.st_mode);
+}
+
+static const char *bridge_resolve_modules(const char *requested, const char *driver, const char *program, char *output, size_t capacity) {
+   if (requested && *requested && strcmp(requested, "auto") && strcmp(requested, "bin")) {
+      return requested; /* Existing explicit absolute directory validation below. */
+   }
+   char executable[PATH_MAX], resolved[PATH_MAX];
+   ssize_t count = readlink("/proc/self/exe", executable, sizeof(executable) - 1);
+   if (count > 0 && (size_t)count < sizeof(executable)) {
+      executable[count] = 0;
+   } else if (program && realpath(program, resolved)) {
+      snprintf(executable, sizeof(executable), "%s", resolved);
+   } else {
+      executable[0] = 0;
+   }
+   if (executable[0]) {
+      char *slash = strrchr(executable, '/');
+      if (slash && slash != executable) {
+         *slash = 0;
+         /* The source checkout has a bin/rrbridge and bin/rrbridge-kiwi.so.
+          * Avoid loading arbitrary sibling modules for installed binaries. */
+         size_t len = strlen(executable);
+         bool source_bin = len >= 4 && !strcmp(executable + len - 4, "/bin") &&
+                           strncmp(executable, "/usr/", 5) && strncmp(executable, "/opt/", 5);
+         if (source_bin && bridge_driver_exists(executable, driver) && strlen(executable) < capacity) {
+            snprintf(output, capacity, "%s", executable);
+            return output;
+         }
+      }
+   }
+   const char *installed = "/usr/lib/rustyrig/modules/rrbridge";
+   if (bridge_driver_exists(installed, driver)) {
+      return installed;
+   }
+   /* Let the existing error path report missing installed modules. */
+   return installed;
+}
 
 time_t now;
 
@@ -299,11 +346,8 @@ int main(int argc, char **argv) {
       bridge_startup_error("missing or invalid driver in named bridge configuration");
       return EXIT_FAILURE;
    }
-   const char *directory = cfg_get("bridge.modules");
-
-   if (!directory || !*directory || !strcmp(directory, "auto")) {
-      directory = "/usr/lib/rustyrig/modules/rrbridge";
-   }
+   char resolved_modules[PATH_MAX];
+   const char *directory = bridge_resolve_modules(cfg_get("bridge.modules"), driver_name, argv[0], resolved_modules, sizeof(resolved_modules));
 
    struct stat module_stat;
 
@@ -321,6 +365,7 @@ int main(int argc, char **argv) {
    snprintf(module, sizeof(module), "rrbridge-%s", driver_name);
 
    if (!rr_load_module(module)) {
+      fprintf(stderr, "rrbridge: cannot load %s.so from %s (check installed module, dependencies and librrprotocol ABI)\n", module, directory);
       bridge_startup_error("could not load SDR driver module (check module package and librrprotocol ABI)");
       return EXIT_FAILURE;
    }
