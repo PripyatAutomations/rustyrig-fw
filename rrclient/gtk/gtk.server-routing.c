@@ -2440,7 +2440,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
    }
    /* Page selection changes visibility only. Preserve original indices so
     * the staged executor and pointer hit tests never confuse node identity. */
-   for(guint n=0;n<v->count;n++) {
+   for(guint n=0;n<existing;n++) {
       if(v->ids[n] && audio_document &&
          rr_audio_route_page_of(audio_document,v->ids[n])!=audio_active_page)
          v->nodes[n].hidden=TRUE;
