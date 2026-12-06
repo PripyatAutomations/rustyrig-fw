@@ -306,28 +306,12 @@ static void routing_trunk_menu_action(GtkMenuItem *item,gpointer unused) {
       if(graph_canvas)gtk_widget_queue_draw(graph_canvas);
    }
 }
+static void routing_send_to_page_menu(GtkWidget *menu,const char *target);
 static gboolean routing_trunk_context(GdkEventButton *event,double x,double y) {
    char id[64];
    if(!routing_trunk_hit(x,y,id))return FALSE;
    GtkWidget *menu=gtk_menu_new();
-   GtkWidget *page=gtk_menu_item_new_with_label("Send to Page");
-   GtkWidget *submenu=gtk_menu_new();
-   for(size_t i=0;i<rr_logic_page_count();i++) {
-      rr_page_info_t p;
-      if(!rr_logic_page_at(i,&p))continue;
-      char *name=p.name[0]?g_strdup_printf("Page %u — %s",p.id,p.name):
-                             g_strdup_printf("Page %u",p.id);
-      GtkWidget *option=gtk_menu_item_new_with_label(name);
-      g_free(name);
-      gtk_widget_set_sensitive(option,p.id!=rr_logic_canvas_get_page());
-      g_object_set_data_full(G_OBJECT(option),"trunk-id",g_strdup(id),g_free);
-      g_object_set_data(G_OBJECT(option),"page",GUINT_TO_POINTER(p.id));
-      g_signal_connect(option,"activate",
-         G_CALLBACK(routing_trunk_menu_action),NULL);
-      gtk_menu_shell_append(GTK_MENU_SHELL(submenu),option);
-   }
-   gtk_menu_item_set_submenu(GTK_MENU_ITEM(page),submenu);
-   gtk_menu_shell_append(GTK_MENU_SHELL(menu),page);
+   routing_send_to_page_menu(menu,id);
    GtkWidget *remove=gtk_menu_item_new_with_label("Delete trunk pair");
    g_object_set_data_full(G_OBJECT(remove),"trunk-id",g_strdup(id),g_free);
    g_signal_connect(remove,"activate",G_CALLBACK(routing_trunk_menu_action),NULL);
@@ -4601,7 +4585,7 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          &all[g->node_count+shown],&ports[shown*RRS_PATCH_MAX_PORTS],
          RRS_PATCH_MAX_PORTS))continue;
       all[g->node_count+shown].selected=
-         !strcmp(routing_trunk_selected,n->id);
+         routing_graph_is_selected(n->id);
       names[shown]=n->id;
       shown++;
    }
@@ -12060,6 +12044,7 @@ static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, 
          const rrs_patch_node_t *node=
             rrs_patch_node_find(routing_trunk_graph,trunk_id);
          if(node) {
+            routing_shared_selection_click(trunk_id,event->state);
             g_strlcpy(routing_trunk_selected,trunk_id,
                        sizeof(routing_trunk_selected));
             g_strlcpy(routing_trunk_drag,trunk_id,
