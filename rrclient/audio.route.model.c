@@ -692,7 +692,7 @@ rr_audio_route_rig_t *rr_audio_route_document_ensure(rr_audio_route_document_t *
  * independent of every other rig. Physical soundcard ports are never
  * auto-connected merely because a backend was added. */
 bool rr_audio_route_document_provision_rig(rr_audio_route_document_t *doc, const char *rig_uuid, const char *alias, unsigned *page_id) {
-   if (!doc || !document_uuid_valid(rig_uuid) || !alias || !*alias || strlen(alias) > 48)
+   if (!doc || !document_uuid_valid(rig_uuid) || !alias || !*alias || strlen(alias) >= 64)
       return false;
    for (const unsigned char *p = (const unsigned char *)alias; *p; p++) {
       if (!g_ascii_isalnum(*p) && *p != '_' && *p != '-')
