@@ -3512,7 +3512,11 @@ static GtkWidget *routing_colors_legend(void) {
 
    for (guint i = 0 ; i < G_N_ELEMENTS(colors) ; i++) {
       GtkWidget *sample = gtk_label_new(NULL);
-      gchar *markup = g_strdup_printf("<span background='#f1f2f3' foreground='%s'> ● </span>", colors[i]);
+      /* Match the dark patchbay canvas instead of putting each cable color
+       * on a bright white swatch. Outline dark serial cables for contrast. */
+      gchar *markup = g_strdup_printf(
+         "<span background='#15202b' foreground='%s'> %s </span>",
+         i==5 ? "#d0d5db" : colors[i],i==5 ? "◌" : "●");
       gtk_label_set_markup(GTK_LABEL(sample), markup);
       g_free(markup);
       gtk_widget_set_halign(sample, GTK_ALIGN_START);
