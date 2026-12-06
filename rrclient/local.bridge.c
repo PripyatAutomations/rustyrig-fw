@@ -1540,7 +1540,19 @@ static gboolean poll_local(gpointer unused) {
          } else {
             Log(LOG_WARN, "local.bridge", "%s: rrbridge IPC closed or malformed response (pid=%ld fd=%d)", b->stream, (long)b->pid, b->control);
          }
-         ui_print("&local-sdr", "%s: rrbridge control channel closed (see client log for details and child exit status)", b->stream);
+         /* IPC EOF may precede GChildWatch; bridge_stop clears pid and
+          * prevents the child-exit callback from reporting startup errors. */
+         bridge_diagnostic_drain(b);
+         bridge_diagnostic_emit(b);
+         if (!b->ever_online) {
+            char notice[512];
+            g_snprintf(notice, sizeof(notice), "%s: rrbridge startup IPC closed%s%s. See local.bridge.stdio for details.",
+                       b->stream, b->startup_error[0] ? ": " : "", b->startup_error);
+            event_emit("client.receiver-directory.failed", NULL, notice);
+            ui_print("&local-sdr", "%s", notice);
+         } else {
+            ui_print("&local-sdr", "%s: rrbridge control channel closed (see client log for details and child exit status)", b->stream);
+         }
          b->timer = 0;
          bridge_stop(b);
 
