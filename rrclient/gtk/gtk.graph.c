@@ -388,12 +388,15 @@ gboolean rr_gtk_graph_trunk_node(const rrui_trunk_block_t *trunk,
          case RR_SIGNAL_PCM: signal=RR_GTK_GRAPH_SIGNAL_AUDIO;break;
          case RR_SIGNAL_BOOL: signal=RR_GTK_GRAPH_SIGNAL_BOOLEAN;break;
          case RR_SIGNAL_NUMBER: signal=RR_GTK_GRAPH_SIGNAL_NUMBER;break;
+         case RR_SIGNAL_SERIAL: signal=RR_GTK_GRAPH_SIGNAL_SERIAL;break;
+         case RR_SIGNAL_SPECTRUM: signal=RR_GTK_GRAPH_SIGNAL_SPECTRUM;break;
+         case RR_SIGNAL_STRING: signal=RR_GTK_GRAPH_SIGNAL_TEXT;break;
          default: break;
       }
       ports[i]=(rr_gtk_graph_port_t){
          .name=p->label,.signal=signal,
          .output=p->direction==RRS_PATCH_OUTPUT,
-         .x=p->x,.y=p->y,.unbound=p->spare
+         .x=p->x,.y=p->y,.unbound=p->spare,.role=p->role
       };
    }
    return TRUE;
@@ -457,7 +460,11 @@ static void graph_port_tab_ex(cairo_t *cr,const rr_gtk_graph_port_t *p,
    else if(p->signal==RR_GTK_GRAPH_SIGNAL_NUMBER)type=RRUI_PATCH_NUMBER;
    else if(p->signal==RR_GTK_GRAPH_SIGNAL_IQ)type=RRUI_PATCH_IQ;
    else if(p->signal==RR_GTK_GRAPH_SIGNAL_BOOLEAN)
-      type=!strcmp(p->name,"COS")?RRUI_PATCH_COS:RRUI_PATCH_PTT;
+      type=(p->role==RR_SIGNAL_ROLE_COS || !strcmp(p->name,"COS"))?
+         RRUI_PATCH_COS:RRUI_PATCH_PTT;
+   else if(p->signal==RR_GTK_GRAPH_SIGNAL_SERIAL)type=RRUI_PATCH_SERIAL;
+   else if(p->signal==RR_GTK_GRAPH_SIGNAL_SPECTRUM)type=RRUI_PATCH_SPECTRUM;
+   else if(p->signal==RR_GTK_GRAPH_SIGNAL_TEXT)type=RRUI_PATCH_TEXT;
    else if(p->name[0]=='R' && p->signal==RR_GTK_GRAPH_SIGNAL_AUDIO)
       type=RRUI_PATCH_AUDIO_R;
    rrui_patch_rgb_t color=rrui_patch_signal_rgb(type);
