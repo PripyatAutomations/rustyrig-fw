@@ -245,6 +245,9 @@ static gboolean on_focus_in(GtkWidget *widget, GdkEventFocus *event, gpointer us
       return FALSE;
    }
    gtk_window_set_urgency_hint(GTK_WINDOW(widget), FALSE);
+   /* A lightweight marker lets user-submitted profiling logs correlate
+    * compositor focus changes with audio underruns and W/F reconnects. */
+   Log(LOG_DEBUG,"profiling.gtk","window-focus in");
    if(cfg_get_bool("profiling.gtk.window-focus",false))
       rr_gtk_profile_metric("window-focus","in");
 
@@ -253,6 +256,7 @@ static gboolean on_focus_in(GtkWidget *widget, GdkEventFocus *event, gpointer us
 
 static gboolean on_focus_out(GtkWidget *widget,GdkEventFocus *event,gpointer unused) {
    (void)widget;(void)event;(void)unused;
+   Log(LOG_DEBUG,"profiling.gtk","window-focus out");
    if(cfg_get_bool("profiling.gtk.window-focus",false))
       rr_gtk_profile_metric("window-focus","out");
    return FALSE;
