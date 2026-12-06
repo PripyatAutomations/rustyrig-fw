@@ -11112,10 +11112,14 @@ typedef struct {
    char *id;
    group_kind_t kind;
    double x,y,w,h;
+   gboolean pushed;
 } group_block_t;
 static GPtrArray *group_blocks;
 static double group_press_x,group_press_y,group_anchor_x,group_anchor_y;
 static gboolean group_dragging,group_moved;
+/* 0 = glide around stationary blocks; 1 = shove neighboring blocks. */
+static guint group_obstacle_mode;
+static int group_glide_side;
 static void group_block_free(gpointer data) {
    group_block_t *b=data;
    g_free(b->id);
@@ -11255,6 +11259,8 @@ static gboolean group_begin(double x,double y,guint modifiers) {
    g_clear_pointer(&group_blocks,g_ptr_array_unref);
    group_blocks=list;
    group_dragging=TRUE; group_moved=FALSE;
+   group_last_dx=group_last_dy=0.;
+   group_glide_side=0;
    graph_canvas_update_size();
    return TRUE;
 }
@@ -11298,6 +11304,87 @@ static void group_move_block(const group_block_t *b,double x,double y,gboolean s
    }
 }
 static double group_last_dx,group_last_dy;
+/* Positions of selected blocks stay rigid. Unselected blocks may move
+ * only in shove mode; no routing graph, selection or wiring is modified. */
+static gboolean group_offset_clear(double dx,double dy) {
+   for(guint i=0;i<group_blocks->len;i++) {
+      const group_block_t *b=g_ptr_array_index(group_blocks,i);
+      if(!routing_graph_is_selected(b->id))continue;
+      for(guint j=0;j<group_blocks->len;j++) {
+         const group_block_t *o=g_ptr_array_index(group_blocks,j);
+         if(routing_graph_is_selected(o->id))continue;
+         if(routing_rect_overlap(b->x+dx,b->y+dy,b->w,b->h,
+                                o->x,o->y,o->w,o->h) &&
+            !routing_rect_overlap(b->x,b->y,b->w,b->h,
+                                  o->x,o->y,o->w,o->h))return FALSE;
+      }
+   }
+   return TRUE;
+}
+static gboolean group_shove_chain(guint index,double shift_x,double shift_y,
+                                  guint depth) {
+   if(depth>=group_blocks->len)return FALSE;
+   group_block_t *b=g_ptr_array_index(group_blocks,index);
+   b->x+=shift_x;b->y+=shift_y;
+   if(b->x<0. || b->y<0. || b->x+b->w>100000. ||
+      b->y+b->h>100000.)return FALSE;
+   for(guint j=0;j<group_blocks->len;j++) {
+      group_block_t *o=g_ptr_array_index(group_blocks,j);
+      if(j==index || routing_graph_is_selected(o->id) ||
+         !routing_rect_overlap(b->x,b->y,b->w,b->h,
+                               o->x,o->y,o->w,o->h))continue;
+      double sx=shift_x?copysign(shift_x>0.?
+         b->x+b->w-o->x+2.:o->x+o->w-b->x+2.,shift_x):0.;
+      double sy=shift_y?copysign(shift_y>0.?
+         b->y+b->h-o->y+2.:o->y+o->h-b->y+2.,shift_y):0.;
+      if(!group_shove_chain(j,sx,sy,depth+1))return FALSE;
+   }
+   return TRUE;
+}
+static gboolean group_shove_offset(double dx,double dy) {
+   guint n=group_blocks->len;
+   double *xs=g_new(double,n),*ys=g_new(double,n);
+   for(guint j=0;j<n;j++) {
+      group_block_t *b=g_ptr_array_index(group_blocks,j);
+      xs[j]=b->x;ys[j]=b->y;
+   }
+   gboolean ok=TRUE;
+   for(guint i=0;i<n && ok;i++) {
+      const group_block_t *b=g_ptr_array_index(group_blocks,i);
+      if(!routing_graph_is_selected(b->id))continue;
+      for(guint j=0;j<n;j++) {
+         group_block_t *o=g_ptr_array_index(group_blocks,j);
+         if(routing_graph_is_selected(o->id) ||
+            !routing_rect_overlap(b->x+dx,b->y+dy,b->w,b->h,
+                                  o->x,o->y,o->w,o->h))continue;
+         double sx=dx-group_last_dx,sy=dy-group_last_dy;
+         if(fabs(sx)>=fabs(sy)) {
+            if(sx==0.)sx=dx>=0.?1.:-1.;
+            sx=sx>0.?b->x+dx+b->w-o->x+2.:
+                      b->x+dx-o->x-o->w-2.;
+            sy=0.;
+         } else {
+            if(sy==0.)sy=dy>=0.?1.:-1.;
+            sy=sy>0.?b->y+dy+b->h-o->y+2.:
+                      b->y+dy-o->y-o->h-2.;
+            sx=0.;
+         }
+         if(!group_shove_chain(j,sx,sy,0)) {ok=FALSE;break;}
+      }
+   }
+   if(ok)ok=group_offset_clear(dx,dy);
+   for(guint j=0;j<n;j++) {
+      group_block_t *b=g_ptr_array_index(group_blocks,j);
+      if(!ok) {b->x=xs[j];b->y=ys[j];}
+      else if(!routing_graph_is_selected(b->id) &&
+              (b->x!=xs[j] || b->y!=ys[j])) {
+         b->pushed=TRUE;
+         group_move_block(b,b->x,b->y,FALSE);
+      }
+   }
+   g_free(xs);g_free(ys);
+   return ok;
+}
 static gboolean group_motion(double x,double y,guint modifiers) {
    if (!group_dragging) { return FALSE; }
    if (!group_moved && hypot(x-group_press_x,y-group_press_y)<=3.) { return TRUE; }
@@ -11315,101 +11402,57 @@ static gboolean group_motion(double x,double y,guint modifiers) {
       }
    }
    dx=CLAMP(dx,minx,maxx); dy=CLAMP(dy,miny,maxy);
-   /* Push against a neighboring block briefly, then vault over it.
-    * Prefer the axis of pointer travel, never shuffle stationary modules.
-    * Last accepted offset supplies hysteresis so a leap cannot chatter
-    * backward while the pointer is still passing over the obstacle. */
-   const double resistance=18./MAX(.25,graph_scale);
-   gboolean jumped=FALSE;
-   for(guint pass=0;pass<group_blocks->len*2;pass++) {
-      gboolean collision=FALSE;
-      for(guint i=0;i<group_blocks->len && !collision;i++) {
-         group_block_t *b=g_ptr_array_index(group_blocks,i);
-         if(!routing_graph_is_selected(b->id))continue;
-         for(guint j=0;j<group_blocks->len;j++) {
-            group_block_t *o=g_ptr_array_index(group_blocks,j);
-            if(routing_graph_is_selected(o->id) ||
-               routing_rect_overlap(b->x,b->y,b->w,b->h,
-                                    o->x,o->y,o->w,o->h) ||
-               !routing_rect_overlap(b->x+dx,b->y+dy,b->w,b->h,
-                                     o->x,o->y,o->w,o->h))continue;
-            double near_x,far_x,near_y,far_y;
-            double sx=dx-group_last_dx,sy=dy-group_last_dy;
-            /* When only one axis is obstructed, resolve that axis first.
-             * Otherwise travel direction gives the least surprising hop. */
-            gboolean horizontal=fabs(sx)>=fabs(sy);
-            gboolean forward;
-            if(horizontal) {
-               forward=sx>0. || (sx==0. && dx>=group_last_dx);
-               near_x=forward?o->x-b->w-b->x-2.:
-                              o->x+o->w-b->x+2.;
-               far_x=forward?o->x+o->w-b->x+2.:
-                             o->x-b->w-b->x-2.;
-               if(near_x<minx || near_x>maxx ||
-                  far_x<minx || far_x>maxx)horizontal=FALSE;
+   /* Never teleport across an obstacle. Follow the pointer in bounded
+    * increments; the chosen policy either glides around neighbors or pushes
+    * them. The sticky glide side prevents alternating around a block when
+    * the mouse crosses its center line. */
+   const double step=24./MAX(.5,graph_scale);
+   double target_dx=dx,target_dy=dy;
+   dx=group_last_dx+CLAMP(target_dx-group_last_dx,-step,step);
+   dy=group_last_dy+CLAMP(target_dy-group_last_dy,-step,step);
+   if(!group_offset_clear(dx,dy)) {
+      if(group_obstacle_mode==1) {
+         if(!group_shove_offset(dx,dy)) {
+            /* Pressure against an immovable wall: stay at the last
+             * non-overlapping position, rather than jumping through it. */
+            dx=group_last_dx; dy=group_last_dy;
+         }
+      } else {
+         const double sx=dx-group_last_dx,sy=dy-group_last_dy;
+         /* Prefer sliding along a face; if the pointer aims straight
+          * through the obstacle, acquire a single stable detour side. */
+         if(group_offset_clear(dx,group_last_dy)) {
+            dy=group_last_dy;
+         } else if(group_offset_clear(group_last_dx,dy)) {
+            dx=group_last_dx;
+         } else {
+            int side=group_glide_side;
+            if(!side) {
+               side=(target_dy-group_last_dy<0.)?-1:1;
+               group_glide_side=side;
             }
-            if(!horizontal) {
-               forward=sy>0. || (sy==0. && dy>=group_last_dy);
-               near_y=forward?o->y-b->h-b->y-2.:
-                              o->y+o->h-b->y+2.;
-               far_y=forward?o->y+o->h-b->y+2.:
-                             o->y-b->h-b->y-2.;
-               if(near_y<miny || near_y>maxy ||
-                  far_y<miny || far_y>maxy)return TRUE;
-            }
-            if(horizontal) {
-               gboolean crossed=forward ?
-                  dx>=near_x+resistance || group_last_dx>=far_x :
-                  dx<=near_x-resistance || group_last_dx<=far_x;
-               if(crossed)jumped=TRUE;
-               dx=crossed?far_x:near_x;
+            double nudge=MIN(step,MAX(8.,fabs(sx)+fabs(sy)));
+            if(group_offset_clear(group_last_dx,group_last_dy+side*nudge)) {
+               dx=group_last_dx;dy=group_last_dy+side*nudge;
+            } else if(group_offset_clear(group_last_dx+side*nudge,group_last_dy)) {
+               dx=group_last_dx+side*nudge;dy=group_last_dy;
+            } else if(group_offset_clear(group_last_dx,group_last_dy-side*nudge)) {
+               dx=group_last_dx;dy=group_last_dy-side*nudge;
+               group_glide_side=-side;
             } else {
-               gboolean crossed=forward ?
-                  dy>=near_y+resistance || group_last_dy>=far_y :
-                  dy<=near_y-resistance || group_last_dy<=far_y;
-               if(crossed)jumped=TRUE;
-               dy=crossed?far_y:near_y;
+               dx=group_last_dx;dy=group_last_dy;
             }
-            collision=TRUE;
-            break;
          }
       }
-      if(!collision)break;
-      if(pass+1==group_blocks->len*2)return TRUE;
+   } else if(group_obstacle_mode==0 &&
+             fabs(target_dy-dy)<step && fabs(target_dx-dx)<step) {
+      group_glide_side=0; /* Gentle pull back to cursor after clearance. */
    }
-   /* A hop may land past the visible edge even when the pointer itself
-    * is not in the auto-pan zone. Reveal the landing area immediately.
-    * Shift the drag reference with the viewport to prevent a follow-up
-    * motion event from moving the group a second time. */
-   if(jumped && graph_canvas && graph_scale>0.) {
-      double left=G_MAXDOUBLE,top=G_MAXDOUBLE;
-      double right=-G_MAXDOUBLE,bottom=-G_MAXDOUBLE;
-      for(guint i=0;i<group_blocks->len;i++) {
-         const group_block_t *b=g_ptr_array_index(group_blocks,i);
-         if(!routing_graph_is_selected(b->id))continue;
-         left=MIN(left,b->x+dx);top=MIN(top,b->y+dy);
-         right=MAX(right,b->x+dx+b->w);
-         bottom=MAX(bottom,b->y+dy+b->h);
-      }
-      double vw=gtk_widget_get_allocated_width(graph_canvas);
-      double vh=gtk_widget_get_allocated_height(graph_canvas);
-      double old_pan_x=graph_pan_x,old_pan_y=graph_pan_y;
-      if(right>=left && vw>80.) {
-         double screen_right=right*graph_scale+graph_pan_x;
-         double screen_left=left*graph_scale+graph_pan_x;
-         if(screen_right>vw-24.)graph_pan_x-=screen_right-(vw-24.);
-         else if(screen_left<24.)graph_pan_x+=24.-screen_left;
-         graph_pan_x=MIN(0.,graph_pan_x);
-      }
-      if(bottom>=top && vh>80.) {
-         double screen_bottom=bottom*graph_scale+graph_pan_y;
-         double screen_top=top*graph_scale+graph_pan_y;
-         if(screen_bottom>vh-24.)graph_pan_y-=screen_bottom-(vh-24.);
-         else if(screen_top<24.)graph_pan_y+=24.-screen_top;
-         graph_pan_y=MIN(0.,graph_pan_y);
-      }
-      group_press_x-=(graph_pan_x-old_pan_x)/graph_scale;
-      group_press_y-=(graph_pan_y-old_pan_y)/graph_scale;
+   /* Shove may also be needed for a candidate reached without the initial
+    * collision check (e.g. concurrent layout changes). Never move selected
+    * blocks into an unresolved overlap. */
+   if(!group_offset_clear(dx,dy)) {
+      dx=group_last_dx;dy=group_last_dy;
    }
    group_last_dx=dx; group_last_dy=dy; group_moved=TRUE;
    for (guint i=0;i<group_blocks->len;i++) {
@@ -11427,6 +11470,9 @@ static gboolean group_release(void) {
          group_block_t *b=g_ptr_array_index(group_blocks,i);
          if (routing_graph_is_selected(b->id)) {
             group_move_block(b,b->x+group_last_dx,b->y+group_last_dy,TRUE);
+            logic|=b->kind==GROUP_LOGIC;
+         } else if(b->pushed) {
+            group_move_block(b,b->x,b->y,TRUE);
             logic|=b->kind==GROUP_LOGIC;
          }
       }
