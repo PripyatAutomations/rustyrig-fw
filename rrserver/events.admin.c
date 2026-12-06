@@ -167,8 +167,11 @@ static void admin_audio_devices_list(rrconn_t *client, bool rescan) {
       /* Device count excludes card profile rows, which are metadata. */
       dict_add_bool(end, "refreshing", !revision || (rescan && !whos_talking() && (pulse || alsa)));
       if (!pulse && !alsa) {
-         char *pulse_path = rr_find_module("librustyaxe-pulse");
-         char *alsa_path = rr_find_module("librustyaxe-alsa");
+         const char *dir = cfg_get("path.audio-modules");
+         if (!dir || !*dir)
+            dir = "/usr/lib/rustyrig/modules/audio";
+         char *pulse_path = g_build_filename(dir, "librustyaxe-pulse.so", NULL);
+         char *alsa_path = g_build_filename(dir, "librustyaxe-alsa.so", NULL);
          char *detail = g_strdup_printf("No server audio backend loaded. Pulse module: %s (%s); ALSA module: %s (%s). "
                                         "Check installed packages, configured path.audio-modules, [modules] noload and server log for dlopen errors. "
                                         "The client's audio inventory is independent.",
@@ -178,8 +181,8 @@ static void admin_audio_devices_list(rrconn_t *client, bool rescan) {
                                         alsa_path && access(alsa_path, R_OK) == 0 ? "found" : "missing");
          dict_add(end, "message", detail ? detail : "Server audio backend modules not available");
          g_free(detail);
-         free(pulse_path);
-         free(alsa_path);
+         g_free(pulse_path);
+         g_free(alsa_path);
       } else if (!revision) {
          dict_add(end, "message",
                   whos_talking() ? "Audio inventory not ready; release PTT and Refresh devices"
