@@ -168,8 +168,27 @@ typedef struct {
    char block_id[128];
    unsigned page_id;
 } rr_audio_route_page_block_t;
+/* A trunk pair is visual graph topology; successful second-end wiring
+ * resolves to an existing validated route policy. No extra DSP channel. */
+#define RR_AUDIO_ROUTE_MAX_TRUNKS 32u
+#define RR_AUDIO_ROUTE_TRUNK_MAX_CIRCUITS 31u
+typedef struct {
+   unsigned type,role;
+   unsigned direction; /* 0 spare, 1 A>B, 2 B>A */
+   char source[128],destination[128];
+   unsigned source_pin,destination_pin;
+} rr_audio_route_trunk_circuit_t;
+typedef struct {
+   char id[64];
+   unsigned page[2];           /* A and B may move independently */
+   double x[2],y[2];
+   unsigned circuits;
+   rr_audio_route_trunk_circuit_t channel[RR_AUDIO_ROUTE_TRUNK_MAX_CIRCUITS];
+} rr_audio_route_trunk_t;
 typedef struct {
    rr_audio_route_state_t defaults;
+   unsigned trunk_count;
+   rr_audio_route_trunk_t trunks[RR_AUDIO_ROUTE_MAX_TRUNKS];
    unsigned page_count,next_page_id,page_block_count;
    rr_audio_route_page_t pages[RR_AUDIO_ROUTE_MAX_PAGES];
    rr_audio_route_page_block_t page_blocks[RR_AUDIO_ROUTE_MAX_PAGE_BLOCKS];
@@ -215,6 +234,14 @@ bool rr_audio_route_page_move(rr_audio_route_document_t *doc,
                               const char *block_id,unsigned page_id);
 bool rr_audio_route_page_valid(const rr_audio_route_document_t *doc,
                                unsigned page_id);
+/* Trunks are created A+B on the same page. Moving either end does not
+ * move the peer. Pin P(n+1) is always an unbound spare, capped at 31 active. */
+bool rr_audio_route_trunk_add(rr_audio_route_document_t *doc,
+                              unsigned page,double x,double y,
+                              unsigned *index);
+bool rr_audio_route_trunk_move(rr_audio_route_document_t *doc,
+                               unsigned index,unsigned end,unsigned page);
+bool rr_audio_route_trunk_remove(rr_audio_route_document_t *doc,unsigned index);
 rr_audio_route_rig_t *rr_audio_route_document_ensure(rr_audio_route_document_t *doc,
                                                      const char *rig_uuid);
 rr_audio_route_state_t rr_audio_route_document_state(
