@@ -4682,10 +4682,12 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
    /* The trunk circuit is drawn with the same cable compositor as the
     * ordinary graph. Only real local cables appear; the paired A/B
     * connection is implicit and may cross pages. */
-   const guint capacity=g->node_count+RRS_PATCH_MAX_NODES;
+   const guint terminal_capacity=routing_trunk_wires?
+      routing_trunk_wires->len:0;
+   const guint capacity=g->node_count+RRS_PATCH_MAX_NODES+terminal_capacity;
    rr_gtk_graph_node_t *all=g_new0(rr_gtk_graph_node_t,capacity);
    rr_gtk_graph_port_t *ports=g_new0(rr_gtk_graph_port_t,
-                                     RRS_PATCH_MAX_NODES*RRS_PATCH_MAX_PORTS);
+       RRS_PATCH_MAX_NODES*RRS_PATCH_MAX_PORTS+terminal_capacity);
    rrui_trunk_block_t *shapes=g_new0(rrui_trunk_block_t,RRS_PATCH_MAX_NODES);
    const char **names=g_new0(const char *,RRS_PATCH_MAX_NODES);
    memcpy(all,nodes,g->node_count*sizeof(*all));
@@ -4705,7 +4707,7 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
       names[shown]=n->id;
       shown++;
    }
-   guint wires=0;
+   guint wires=0,serial_nodes=0;
    rr_gtk_graph_edge_t *links=g_new0(rr_gtk_graph_edge_t,
       MAX(1u,routing_trunk_wires?routing_trunk_wires->len:0));
    for(guint j=0;routing_trunk_wires &&
@@ -4718,7 +4720,30 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
             routing_pcm_node_visible(&g->nodes[i])) {host=i;break;}
       for(guint k=0;k<shown;k++)
          if(names[k] && !strcmp(names[k],w->trunk)) {endpoint=k;break;}
-      if(host==g->node_count || endpoint==shown)continue;
+      if(endpoint==shown)continue;
+      gboolean serial_terminal=FALSE;
+      if(host==g->node_count && w->signal==RR_SIGNAL_SERIAL &&
+         serial_nodes<terminal_capacity) {
+         for(guint si=0;si<routing_serial_count;si++) {
+            const routing_serial_node_t *sn=&routing_serial_nodes[si];
+            if(strcmp(sn->id,w->terminal) ||
+               !routing_block_on_page(sn->id))continue;
+            host=g->node_count+shown+serial_nodes;
+            rr_gtk_graph_port_t *sp=&ports[
+                RRS_PATCH_MAX_NODES*RRS_PATCH_MAX_PORTS+serial_nodes];
+            *sp=(rr_gtk_graph_port_t){
+               .name=w->terminal_pin,
+               .signal=RR_GTK_GRAPH_SIGNAL_SERIAL,
+               .output=w->output,
+               .x=w->offset_x,.y=w->offset_y};
+            all[host]=(rr_gtk_graph_node_t){
+               .x=sn->x,.y=sn->y,.ports=sp,.port_count=1};
+            serial_nodes++;
+            serial_terminal=TRUE;
+            break;
+         }
+      }
+      if(host==g->node_count)continue;
       unsigned pin=(unsigned)g_ascii_strtoull(w->pin+1,NULL,10);
       if(!pin || pin>shapes[endpoint].count)continue;
       rr_gtk_graph_edge_t *e=&links[wires++];
@@ -4732,12 +4757,14 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
                   (w->role==RR_SIGNAL_ROLE_COS?
                      RR_GTK_GRAPH_COS:RR_GTK_GRAPH_CONTROL):
                      RR_GTK_GRAPH_NORMAL,
-         .exact_from=!w->output,.exact_to=w->output,
+         .exact_from=!w->output || serial_terminal,
+         .exact_to=w->output || serial_terminal,
          .from_port=w->output?0:pin-1,
          .to_port=w->output?pin-1:0
       };
    }
-   if(wires)rr_gtk_graph_draw_cables(cr,all,g->node_count+shown,links,wires);
+   if(wires)rr_gtk_graph_draw_cables(cr,all,
+      g->node_count+shown+serial_nodes,links,wires);
    for(guint i=0;i<shown;i++) {
       rr_gtk_graph_edge_t no_links={0};
       rr_gtk_graph_draw_foreground(cr,&all[g->node_count+i],1,&no_links,0);
