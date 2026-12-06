@@ -13486,12 +13486,6 @@ void gtk_audio_graph_present(void) {
       g_signal_connect(highlight_check,"toggled",
          G_CALLBACK(routing_auto_highlight_changed),NULL);
       gtk_box_pack_start(GTK_BOX(settings_box),highlight_check,FALSE,FALSE,0);
-      GtkWidget *snap_item=gtk_check_button_new_with_label("Snap to grid");
-      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(snap_item),graph_snap_enabled);
-      gtk_widget_set_tooltip_text(snap_item,
-         "Align blocks to 20px grid; hold Shift to move freely");
-      g_signal_connect(snap_item,"toggled",G_CALLBACK(routing_snap_checkbox_toggled),NULL);
-      gtk_box_pack_start(GTK_BOX(settings_box),snap_item,FALSE,FALSE,0);
       /* Rackbay is a view, not a separate audio/control graph. */
       char *rack_saved=rrclient_database_setting_get("audio.graph.rackbay-view");
       gboolean saved_rackbay=rack_saved && !strcmp(rack_saved,"1");
