@@ -30,6 +30,7 @@ static struct udev_monitor *device_monitor;
 static gint64 usb_scan_due;
 /* RustyAxe owns cached Pulse/ALSA discovery; rrserver only schedules it. */
 static gint64 audio_scan_due;
+static gboolean audio_refresh_notify;
 static void hardware_notify(const char *what) {
    /* Signed catalog reconciliation runs on the main loop, after callbacks. */
    rr_relay_catalog_dirty=true;
@@ -209,6 +210,12 @@ static char *sdr_watch_fingerprint(void) {
                                        inventory,NULL,0);
    return g_string_free(inventory,FALSE);
 }
+bool rrserver_hardware_audio_refresh(void) {
+   /* libRustyAxe enumerates on a worker. No direct ALSA/Pulse call here. */
+   if(!rr_audio_host_inventory_request())return false;
+   audio_refresh_notify=TRUE;
+   return true;
+}
 void rrserver_hardware_watch_poll(void) {
    rrserver_media_host_audio_poll();
    usb_events();
@@ -241,7 +248,13 @@ void rrserver_hardware_watch_poll(void) {
       }
       g_free(before);
    }
-   if(rr_audio_host_inventory_poll())hardware_notify("audio");
+   const uint64_t revision_before=rr_audio_host_inventory_revision();
+   const gboolean changed=rr_audio_host_inventory_poll();
+   const uint64_t revision_after=rr_audio_host_inventory_revision();
+   if(changed || (audio_refresh_notify && revision_after!=revision_before)) {
+      audio_refresh_notify=FALSE;
+      hardware_notify("audio");
+   }
    if(audio_scan_due && now>=audio_scan_due) {
       audio_scan_due=0;
       (void)rr_audio_host_inventory_request();
@@ -253,6 +266,7 @@ void rrserver_hardware_watch_fini(void) {
    if(device_udev) { udev_unref(device_udev);device_udev=NULL; }
 #endif
    rr_audio_host_inventory_shutdown();
+   audio_refresh_notify=FALSE;
    audio_scan_due=0;
    usb_scan_due=0;
 }
