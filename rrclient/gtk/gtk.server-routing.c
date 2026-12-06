@@ -5660,14 +5660,7 @@ GtkWidget *gtk_server_routing_page(void) {
    g_signal_connect(toolbar,"button-press-event",
       G_CALLBACK(server_toolbar_menu),NULL);
    gtk_box_pack_start(GTK_BOX(page),toolbar,FALSE,FALSE,0);
-   server_annotation_tools=gtk_flow_box_new();
-   gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(server_annotation_tools),
-                                   GTK_SELECTION_NONE);
-   gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(server_annotation_tools),1);
-   gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(server_annotation_tools),30);
-   gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(server_annotation_tools),2);
-   gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(server_annotation_tools),3);
-   gtk_widget_set_hexpand(server_annotation_tools,TRUE);
+   server_annotation_tools=rr_gtk_graph_toolbar_new();
    if(!server_annotation_items)server_annotation_items=g_ptr_array_new();
    GtkWidget *graph_actions[]={
       auto_button,settings,add_button,refresh,scan_sdr,status_sdr,
