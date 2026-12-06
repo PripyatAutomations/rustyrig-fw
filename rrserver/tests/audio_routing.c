@@ -321,6 +321,7 @@ static void live_per_rig_routes(void) {
    g_free(mic_only);
    assert(rrserver_audio_routing_devices_changed(text));
    assert(rrserver_audio_routing_apply(text));
+   assert(rrserver_audio_routing_has_physical_cards());
    /* An authorized PTT edge may only inhibit TX. Disconnecting the
     * control cable must be reflected in the running per-rig policy. */
    assert(rrserver_audio_routing_ptt_allowed(first));
@@ -801,6 +802,7 @@ int main(void) {
                         "rig_rx_remote_rx=true\nrig_rx_serial_rx=false\n";
    assert(!rrserver_audio_routing_apply(legacy));
    assert(rrserver_audio_routing_apply(rrserver_audio_routing_default()));
+   assert(!rrserver_audio_routing_has_physical_cards());
 #ifndef USE_SQLITE
    /* Autoplumb only applies when there is no saved database snapshot. */
    assert(rrserver_audio_routing_load(false) == RR_SRV_AUDIO_ROUTE_DEFAULT);
