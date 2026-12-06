@@ -1773,6 +1773,21 @@ static gboolean audio_link_edit(guint rig_index, guint src, guint dst, gboolean 
    }
    return TRUE;
 }
+/* Physical device pin rows are laid out per *side*: playback inputs on
+ * the left, capture outputs on the right. 10px stereo input spacing used
+ * to overlay 19/34px tabs and obscure FR on full-duplex cards. */
+static double audio_card_pin_y(unsigned count, unsigned channel) {
+   if (count <= 1u)
+      return RR_GTK_GRAPH_PIN_MONO_Y;
+   if (count == 2u)
+      return channel ? RR_GTK_GRAPH_PIN_R_Y : RR_GTK_GRAPH_PIN_L_Y;
+   return 70. + 28. * channel;
+}
+static double audio_card_visual_height(unsigned playback, unsigned capture) {
+   const unsigned lanes = MAX(playback, capture);
+   return MAX((double)RR_GTK_GRAPH_COMPACT_H,
+              lanes ? audio_card_pin_y(lanes, lanes - 1u) + 23. : RR_GTK_GRAPH_COMPACT_H);
+}
 static void audio_size_canvas(void) {
    if (!audio_canvas) {
       return;
@@ -1806,8 +1821,11 @@ static void audio_size_canvas(void) {
       }
       for (unsigned i = 0; i < audio_document->capture_count; i++) {
          const rr_audio_route_capture_node_t *node = &audio_document->captures[i];
+         const rr_audio_route_sink_node_t *speaker =
+            node->sink_ref && node->sink_ref <= audio_document->sink_count
+            ? &audio_document->sinks[node->sink_ref - 1u] : NULL;
          width = MAX(width, node->x + RR_GTK_GRAPH_NODE_W + 40.);
-         height = MAX(height, node->y + RR_GTK_GRAPH_NODE_H + 40.);
+         height = MAX(height, node->y + audio_card_visual_height(speaker ? speaker->channels : 0, node->channels) + 40.);
       }
    }
    if (audio_modems) {
@@ -2354,7 +2372,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
       for (guint ch = 0; ch < ins; ch++) {
          const unsigned speaker_label = speaker->channels == 4 && ch >= 2 ? ch + 2 : ch;
          pins[ch] =
-            (rr_gtk_graph_port_t){.name = speaker_names[speaker_label], .signal = RR_GTK_GRAPH_SIGNAL_AUDIO, .output = FALSE, .x = 0., .y = 60. + ch * 10.};
+            (rr_gtk_graph_port_t){.name = speaker_names[speaker_label], .signal = RR_GTK_GRAPH_SIGNAL_AUDIO, .output = FALSE, .x = 0., .y = audio_card_pin_y(ins, ch)};
       }
       for (guint ch = 0; ch < card->channels; ch++) {
          pins[ins + ch] = (rr_gtk_graph_port_t){.name = card->channels == 1 ? "MONO OUT"
@@ -2363,9 +2381,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
                                                 .signal = RR_GTK_GRAPH_SIGNAL_AUDIO,
                                                 .output = TRUE,
                                                 .x = RR_GTK_GRAPH_NODE_W,
-                                                .y = card->channels == 1 ? 98.
-                                                     : ch                ? 116.
-                                                                         : 80.};
+                                                .y = audio_card_pin_y(card->channels, ch)};
       }
       v->nodes[n] = (rr_gtk_graph_node_t){.x = card->x,
                                           .y = card->y,
@@ -2805,9 +2821,13 @@ static void audio_new_card_place(guint index) {
             continue;
          }
          const rr_gtk_graph_node_t *n = &current.nodes[i];
-         if (card->x < n->x + RR_GTK_GRAPH_NODE_W + 76. && card->x + RR_GTK_GRAPH_NODE_W + 76. > n->x && card->y < n->y + RR_GTK_GRAPH_NODE_H + 72. &&
-             card->y + RR_GTK_GRAPH_NODE_H + 72. > n->y) {
-            card->y = n->y + RR_GTK_GRAPH_NODE_H + 86.;
+         const double other_height = rr_gtk_graph_node_height(n);
+         const rr_audio_route_sink_node_t *speaker = card->sink_ref && card->sink_ref <= audio_document->sink_count
+             ? &audio_document->sinks[card->sink_ref - 1u] : NULL;
+         const double new_height = audio_card_visual_height(speaker ? speaker->channels : 0u, card->channels);
+         if (card->x < n->x + RR_GTK_GRAPH_NODE_W + 76. && card->x + RR_GTK_GRAPH_NODE_W + 76. > n->x &&
+             card->y < n->y + other_height + 72. && card->y + new_height + 72. > n->y) {
+            card->y = n->y + other_height + 86.;
             overlaps = TRUE;
             break;
          }
