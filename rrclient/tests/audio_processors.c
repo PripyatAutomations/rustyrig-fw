@@ -386,6 +386,25 @@ static void autonotch_test(void) {
    }
    rr_audio_autonotch_process(&notch, in, out, 320, 0.f);
    for (unsigned i = 0; i < 320; i++) assert(fabsf(out[i] - in[i]) < 1e-5f);
+   /* Notch center must interpolate an off-bin tone. A simple 50Hz-bin
+    * notch would miss 975Hz badly even at a nominal 40dB setting. */
+   rr_audio_autonotch_init(&notch);
+   before = after = 0.;
+   for (unsigned frame = 0; frame < 70; frame++) {
+      for (unsigned i = 0; i < 320; i++) {
+         const double t = (double)(frame * 320 + i) / 16000.;
+         in[i] = .2f * sinf((float)(6.283185307179586 * 975. * t));
+      }
+      rr_audio_autonotch_process(&notch, in, out, 320, 40.f);
+      if (frame >= 60) {
+         for (unsigned i = 0; i < 320; i++) {
+            before += in[i] * in[i];
+            after += out[i] * out[i];
+         }
+      }
+   }
+   assert(notch.frequency_hz > 955.f && notch.frequency_hz < 995.f);
+   assert(after < before * .015);
    /* Starting without a sustained carrier must not damage useful audio. */
    rr_audio_autonotch_init(&notch);
    for (unsigned frame = 0; frame < 15; frame++) {
