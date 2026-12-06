@@ -236,7 +236,7 @@ static bool pcm_start(device_t *d) {
    char source[128];
    g_snprintf(source,sizeof(source),"%s.monitor",d->tx);
    char dsp_name[32];
-   g_snprintf(dsp_name,sizeof(dsp_name),"rrclient-dsp%u",slot);
+   g_snprintf(dsp_name,sizeof(dsp_name),"rrclient-vrig%u",slot);
    d->native_capture=rr_audio_host_endpoint_new_named("pulse",source,
        RR_AUDIO_HOST_CAPTURE,&input,dsp_name);
    d->native_playback=rr_audio_host_endpoint_new_named("pulse",d->rx,
@@ -286,12 +286,12 @@ static void reconcile(device_t *d) {
       if(i<2) {
          module="module-null-sink";
          snprintf(args,sizeof(args),
-            "sink_name=%s rate=48000 channels=2 channel_map=front-left,front-right sink_properties=device.description=rrclient-dsp%u-%s",
+            "sink_name=%s rate=48000 channels=2 channel_map=front-left,front-right sink_properties=device.description=rrclient-vrig%u-%s",
             i?d->tx:d->rx,(unsigned)(d-devices),i?"TX":"RX_internal");
       } else {
          module="module-remap-source";
          snprintf(args,sizeof(args),
-            "master=%s.monitor source_name=%s source_properties=device.description=rrclient-dsp%u-RX",
+            "master=%s.monitor source_name=%s source_properties=device.description=rrclient-vrig%u-RX",
             d->rx,d->mic,(unsigned)(d-devices));
       }
       uint32_t index=UINT32_MAX;
@@ -374,6 +374,13 @@ static void block_received(const rr_event_message_t *message,void *unused) {
           d->modules[1]!=UINT32_MAX || d->modules[2]!=UINT32_MAX) { return; }
       if (!rr_vrig_mix_open(slot,tx_mix_output,NULL)) { return; }
       if (!rrclient_database_setting_set(key,"true")) { rr_vrig_mix_close(slot);return; }
+      /* Virtual audio is enabled when a block is created. The existing
+       * Export sound device action can explicitly turn it off. */
+      g_snprintf(key,sizeof(key),"audio.vrig.%u.export",slot);
+      if(!rrclient_database_setting_set(key,"true"))
+         Log(LOG_WARN,"vrig.audio","Could not persist vrig%u sound export",slot);
+      d->enabled=true;
+      reconcile(d);
    } else {
       if (!rr_vrig_present(slot)) { return; }
       /* Tombstone first: a failure during cleanup must not restore an old
@@ -418,12 +425,11 @@ void rr_vrig_audio_init(void) {
    for (unsigned i=0;i<RR_SERCOM_VRIG_MAX;i++) {
       device_t *d=&devices[i];
       *d=(device_t){.modules={UINT32_MAX,UINT32_MAX,UINT32_MAX},.rx_fd=-1};
-      /* A virtual rig's Pulse/PipeWire nodes carry its actual dsp slot.
-       * Distinct RX/TX/internal names prevent ambiguous "RustyRig host"
-       * devices when client and server coexist on the same machine. */
-      snprintf(d->rx,sizeof(d->rx),"rrclient-dsp%u-rx-internal",i);
-      snprintf(d->tx,sizeof(d->tx),"rrclient-dsp%u-tx",i);
-      snprintf(d->mic,sizeof(d->mic),"rrclient-dsp%u-rx",i);
+      /* Public virtual sound endpoints are distinct from native host
+       * DSP streams; ALSA Pulse-plugin aliases share the same vrig index. */
+      snprintf(d->rx,sizeof(d->rx),"rrclient-vrig%u-rx-internal",i);
+      snprintf(d->tx,sizeof(d->tx),"rrclient-vrig%u-tx",i);
+      snprintf(d->mic,sizeof(d->mic),"rrclient-vrig%u-rx",i);
       if (!rr_vrig_present(i)) { continue; }
       char key[80];
       snprintf(key,sizeof(key),"audio.vrig.%u.tx.destination",i);
@@ -441,7 +447,7 @@ void rr_vrig_audio_init(void) {
       g_free(target);
       snprintf(key,sizeof(key),"audio.vrig.%u.export",i);
       char *saved=rrclient_database_setting_get(key);
-      d->enabled=saved && !strcmp(saved,"true");
+      d->enabled=!saved || !strcmp(saved,"true");
       g_free(saved);
       for (unsigned j=0;j<RR_VRIG_PCM_INPUT_MAX;j++) {
          snprintf(key,sizeof(key),"audio.vrig.%u.rx.source.%u",i,j);
