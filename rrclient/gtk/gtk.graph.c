@@ -369,8 +369,13 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
     * Give the label its own half-block lane rather than a tiny fixed tag.
     * Preserve the authoritative socket position and leave a clear center
     * gap between opposing port rows, even when they share a height. */
-   if(p->x>1. && p->x<RR_GTK_GRAPH_NODE_W-1.) {
-      const double width=p->output?72.:102.;
+   /* Rectangular DSP/LV2 blocks get the same broad lanes as source and
+    * sink ports. Inset utility bodies reserve extra room on the left for
+    * controls such as THRESHOLD. Both plans leave a center gutter. */
+   const gboolean inset=p->x>1. && p->x<RR_GTK_GRAPH_NODE_W-1.;
+   const double width=inset?(p->output?72.:102.):
+      (p->output?94.:108.);
+   if(inset || tab.bounds.w<width) {
       tab.bounds.x=p->output?ox+p->x-width:ox+p->x;
       tab.bounds.w=width;
       tab.label_x=tab.bounds.x+(p->output?8.:23.);
