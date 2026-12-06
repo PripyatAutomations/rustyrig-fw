@@ -3541,8 +3541,8 @@ static void audio_backend_dialog(const rr_server_audio_rig_view_t *existing) {
    GtkWidget *dialog = gtk_dialog_new_with_buttons(existing ? "Configure rig backend" : "Add server rig backend", NULL, GTK_DIALOG_MODAL, "_Cancel",
                                                    GTK_RESPONSE_CANCEL, "_Save", GTK_RESPONSE_ACCEPT, NULL);
    GtkWidget *area = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
-   GtkWidget *notice = gtk_label_new(existing ? "Backend changes are saved on the server. Compatible Hamlib settings restart only that worker; "
-                                          "type and VFO topology changes require a safe backend rebuild."
+   GtkWidget *notice = gtk_label_new(existing ? "This server reloads only the selected rig's backend worker, type, and VFOs. "
+                                          "Existing audio connections and other rigs keep running; TX stays disabled until the replacement is ready."
                                         : "A new rig is created on the selected server immediately, including its backend, VFOs, "
                                           "room, and editable default RX/TX/PTT graph page. Physical sound cards remain unconnected "
                                           "until you explicitly wire them. Existing rigs keep running.");
@@ -6939,9 +6939,9 @@ gboolean gtk_server_routing_result(const char *table, const char *action, dict *
             gtk_label_set_text(GTK_LABEL(audio_status),
                                *warning ? warning :
                                new_rig && live ? "Rig activated with default RX/TX/PTT chain; opening its page…" :
-                               live ? "Hamlib worker restarted; new settings active." :
-                               new_rig && graph_ready ? "Rig graph saved; backend needs a restart to activate." :
-                               "Backend settings saved; existing backend topology change requires restart.");
+                               live ? "Rig backend/type/VFO changes reloaded live; other rigs and graph preserved." :
+                               new_rig && graph_ready ? "Rig graph saved; live worker startup failed. Check server logs and retry." :
+                               "Backend configuration saved but isolated live reload failed; rig remains halted for TX safety.");
          }
          if (new_rig && graph_ready && !audio_dirty) {
             /* Live Add Rig inserts the rig into rrserver's registry and
