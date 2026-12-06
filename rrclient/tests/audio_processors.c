@@ -225,11 +225,15 @@ static void inline_gate_test(void) {
       rr_audio_inline_gate_process(&block, in, out, 320, 0.f);
    }
    assert(block.noise.gain > .99f);
+   rr_audio_inline_gate_t reference = block;
+   reference.comfort_enabled = false;
    for (size_t i = 0; i < 320; i++) in[i] = .24f;
+   float clean[320];
    rr_audio_inline_gate_process(&block, in, out, 320, .95f);
+   rr_audio_inline_gate_process(&reference, in, clean, 320, .95f);
    assert(block.gate.open && block.noise.gain > .01f);
    for (size_t i = 0; i < 320; i++)
-      assert(fabsf(out[i] - in[i] * block.gate.gain) < .25f); /* gain ramps per frame */
+      assert(fabsf(out[i] - clean[i]) < 1e-7f);
    /* Explicit disable returns to a fully silent closed squelch. */
    block.comfort_enabled = false;
    for (size_t i = 0; i < 320; i++) {
