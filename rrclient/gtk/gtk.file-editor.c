@@ -2664,10 +2664,9 @@ static void client_audio_setup_apply(GtkButton *button,gpointer userdata) {
 static GtkWidget *client_audio_setup_panel(void) {
    GtkWidget *page=gtk_box_new(GTK_ORIENTATION_VERTICAL,8);
    gtk_container_set_border_width(GTK_CONTAINER(page),12);
-   GtkWidget *intro=gtk_label_new("Select physical or synthetic audio endpoints. None disables device access. "
-      "Device IDs are stable PulseAudio/PipeWire names, not transient sound-card numbers. "
-      "Defaults: no microphone and the PulseAudio default speaker. "
-      "Apply selections updates fwdsp and Routing immediately and saves settings; secondary endpoints open only when wired.");
+   GtkWidget *intro=gtk_label_new(
+      "Choose microphones and speakers to use. Select None to disable a device. "
+      "Click Apply to save your choices and update Routing.");
    gtk_label_set_line_wrap(GTK_LABEL(intro),TRUE);
    gtk_label_set_xalign(GTK_LABEL(intro),0);
    gtk_box_pack_start(GTK_BOX(page),intro,FALSE,FALSE,0);
