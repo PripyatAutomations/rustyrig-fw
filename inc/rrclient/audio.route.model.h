@@ -156,8 +156,23 @@ typedef struct {
    char frequency_source_rig[64];
    char mode_source_rig[64];
 } rr_audio_route_sdr_t;
+/* Server-owned visual page metadata. Execution remains one continuous
+ * graph; page membership never grants a physical routing privilege. */
+#define RR_AUDIO_ROUTE_MAX_PAGES 64u
+#define RR_AUDIO_ROUTE_MAX_PAGE_BLOCKS 512u
+typedef struct {
+   unsigned id;
+   char title[80],description[256];
+} rr_audio_route_page_t;
+typedef struct {
+   char block_id[128];
+   unsigned page_id;
+} rr_audio_route_page_block_t;
 typedef struct {
    rr_audio_route_state_t defaults;
+   unsigned page_count,next_page_id,page_block_count;
+   rr_audio_route_page_t pages[RR_AUDIO_ROUTE_MAX_PAGES];
+   rr_audio_route_page_block_t page_blocks[RR_AUDIO_ROUTE_MAX_PAGE_BLOCKS];
    unsigned sdr_count;
    rr_audio_route_sdr_t sdrs[RR_AUDIO_ROUTE_MAX_SDR_SLICES];
    unsigned rig_count;
@@ -189,6 +204,17 @@ bool rr_audio_route_document_modem_hq_input(
    const rr_audio_route_document_t *doc,const char *rig_uuid,
    const char *name);
 void rr_audio_route_document_init(rr_audio_route_document_t *doc);
+/* Server page IDs survive save/reload. Legacy nodes are on Page 1. */
+bool rr_audio_route_page_add(rr_audio_route_document_t *doc,const char *title,
+                             const char *description,unsigned *id);
+bool rr_audio_route_page_update(rr_audio_route_document_t *doc,unsigned id,
+                                const char *title,const char *description);
+unsigned rr_audio_route_page_of(const rr_audio_route_document_t *doc,
+                                 const char *block_id);
+bool rr_audio_route_page_move(rr_audio_route_document_t *doc,
+                              const char *block_id,unsigned page_id);
+bool rr_audio_route_page_valid(const rr_audio_route_document_t *doc,
+                               unsigned page_id);
 rr_audio_route_rig_t *rr_audio_route_document_ensure(rr_audio_route_document_t *doc,
                                                      const char *rig_uuid);
 rr_audio_route_state_t rr_audio_route_document_state(
