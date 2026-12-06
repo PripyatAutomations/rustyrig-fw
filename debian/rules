@@ -203,6 +203,8 @@ ifeq ($(RR_BUILD_SERVER),yes)
 	install -Dm644 packaging/rrserver.service debian/rustyrig-server/usr/lib/systemd/system/rustyrig-server.service
 	install -Dm644 packaging/rrserver-session.service debian/rustyrig-server/usr/lib/systemd/user/rrserver-session.service
 	install -Dm755 packaging/rrserver-session-setup.sh debian/rustyrig-server/usr/lib/rustyrig/rrserver-session-setup
+	install -Dm755 packaging/rrserver-xdg-session.sh debian/rustyrig-server/usr/lib/rustyrig/rrserver-xdg-session
+	install -Dm644 packaging/rrserver-session.desktop debian/rustyrig-server/usr/share/rustyrig/rrserver-session.desktop
 endif
 ifeq ($(RR_BUILD_CLIENT),yes)
 	install -d -m0775 debian/rustyrig-client/var/lib/rustyrig/db
