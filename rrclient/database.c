@@ -1469,6 +1469,17 @@ void rrclient_database_proxy_foreach(void (*cb)(const char *, const char *, void
    sqlite3_finalize(q);
 }
 
+typedef struct { const char *name; char *url; } rr_proxy_lookup_t;
+static void rr_proxy_lookup(const char *name, const char *url, void *opaque) {
+   rr_proxy_lookup_t *ctx=opaque;
+   if (!strcmp(name,ctx->name)) ctx->url=g_strdup(url);
+}
+char *rrclient_database_proxy_url(const char *name) {
+   if (!name || !*name || !strcmp(name,"@none")) return NULL;
+   rr_proxy_lookup_t lookup={.name=name};
+   rrclient_database_proxy_foreach(rr_proxy_lookup,&lookup);
+   return lookup.url;
+}
 /* Database theme definitions override file definitions of the same name/key. */
 bool rrclient_database_load_themes(void) {
    if (!client_db || !cfg) {
