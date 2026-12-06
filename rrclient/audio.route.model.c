@@ -1013,6 +1013,7 @@ static bool document_read_device(GKeyFile *kf, const char *group, const char *ke
 static bool document_keys_valid(GKeyFile *kf, const char *group, bool root) {
    static const char *allowed[] = {"rig_rx_remote_rx",     "rig_rx_serial_rx",    "capture_to_rx",     "tx_playback",           "remote_gain_percent",
                                    "serial_gain_percent",  "capture_device",      "capture_channel",   "playback_device",       "playback_to_device",
+                                   "source_endpoint", "sink_endpoint",
                                    "modem_input_enabled",  "ptt_control_enabled", "playback_channels", "playback_left_channel", "playback_right_channel",
                                    "talkback_to_codec",    "talkback_to_serial",  "capture_monitor",   "aux_to_transport",      "aux_to_playback",
                                    "frequency_source_rig", "mode_source_rig"};
@@ -1294,7 +1295,8 @@ char *rr_audio_route_document_format(const rr_audio_route_document_t *doc) {
       char group[80];
       g_snprintf(group, sizeof(group), "rig.%s", rig->uuid);
       document_write_state(kf, group, &rig->state);
-      if (!document_device_valid(rig->capture_device) || !document_device_valid(rig->playback_device)) {
+      if (!document_device_valid(rig->capture_device) || !document_device_valid(rig->playback_device) ||
+          !document_device_valid(rig->source_endpoint) || !document_device_valid(rig->sink_endpoint)) {
          valid = false;
          break;
       }
@@ -1332,6 +1334,12 @@ char *rr_audio_route_document_format(const rr_audio_route_document_t *doc) {
       }
       if (rig->capture_device[0]) {
          g_key_file_set_string(kf, group, "capture_device", rig->capture_device);
+      }
+      if (rig->source_endpoint[0]) {
+         g_key_file_set_string(kf, group, "source_endpoint", rig->source_endpoint);
+      }
+      if (rig->sink_endpoint[0]) {
+         g_key_file_set_string(kf, group, "sink_endpoint", rig->sink_endpoint);
       }
       if (rig->playback_device[0]) {
          g_key_file_set_string(kf, group, "playback_device", rig->playback_device);
@@ -2064,7 +2072,9 @@ bool rr_audio_route_document_parse(const char *text, rr_audio_route_document_t *
          }
          rr_audio_route_rig_t *rig = rr_audio_route_document_ensure(staged, group + 4);
          if (!rig || !document_read_state(kf, group, &rig->state) || !document_read_device(kf, group, "capture_device", rig->capture_device) ||
-             !document_read_device(kf, group, "playback_device", rig->playback_device)) {
+             !document_read_device(kf, group, "playback_device", rig->playback_device) ||
+             !document_read_device(kf, group, "source_endpoint", rig->source_endpoint) ||
+             !document_read_device(kf, group, "sink_endpoint", rig->sink_endpoint)) {
             ok = false;
             break;
          }
