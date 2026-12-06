@@ -11263,7 +11263,7 @@ static gboolean group_dragging,group_moved;
 /* 0 = glide around stationary blocks; 1 = shove neighboring blocks. */
 static guint group_obstacle_mode;
 static int group_glide_side;
-static double group_push_pressure;
+static double group_push_pressure,group_push_target_x,group_push_target_y;
 static void group_block_free(gpointer data) {
    group_block_t *b=data;
    g_free(b->id);
@@ -11406,6 +11406,7 @@ static gboolean group_begin(double x,double y,guint modifiers) {
    group_last_dx=group_last_dy=0.;
    group_glide_side=0;
    group_push_pressure=0.;
+   group_push_target_x=group_push_target_y=0.;
    graph_canvas_update_size();
    return TRUE;
 }
@@ -11525,7 +11526,10 @@ static gboolean group_motion(double x,double y,guint modifiers) {
    gboolean shoved=FALSE;
    if(!group_offset_clear(dx,dy)) {
       if(group_obstacle_mode==1) {
-         group_push_pressure+=hypot(dx-group_last_dx,dy-group_last_dy);
+         group_push_pressure+=MIN(8.,hypot(target_dx-group_push_target_x,
+                                             target_dy-group_push_target_y));
+         group_push_target_x=target_dx;
+         group_push_target_y=target_dy;
          if(group_push_pressure<12. ||
             !(shoved=group_shove_offset(dx,dy))) {
             /* Pressure against an immovable wall: stay at the last
@@ -11563,6 +11567,8 @@ static gboolean group_motion(double x,double y,guint modifiers) {
       }
    } else if(group_obstacle_mode==1) {
       group_push_pressure=0.;
+      group_push_target_x=target_dx;
+      group_push_target_y=target_dy;
    } else if(group_obstacle_mode==0 &&
              fabs(target_dy-dy)<step && fabs(target_dx-dx)<step) {
       group_glide_side=0; /* Gentle pull back to cursor after clearance. */
