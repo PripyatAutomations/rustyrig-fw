@@ -165,6 +165,16 @@ typedef struct {
 gboolean rr_gtk_graph_hit(const rr_gtk_graph_node_t *nodes,guint count,
                            double x,double y,double radius,
                            rr_gtk_graph_hit_t *hit);
+/* Transactional block shove: selected boxes translate as a rigid group.
+ * Collisions displace neighbors recursively in the drag direction.
+ * On failure (wall/invalid geometry), no box is changed. This is a pure
+ * geometry operation: callers own persistence and audio graph wiring. */
+typedef struct {
+   double x,y,w,h;
+   gboolean selected,hidden;
+} rr_gtk_graph_shove_box_t;
+gboolean rr_gtk_graph_shove(rr_gtk_graph_shove_box_t *boxes,guint count,
+   double dx,double dy,double gap,double limit_x,double limit_y);
 /* Layout is shared by local and remote patchbays. Arrange connected
  * components in left-to-right layers with clear aisles for patch cords.
  * Hidden nodes do not consume space. View coordinates only; the caller
