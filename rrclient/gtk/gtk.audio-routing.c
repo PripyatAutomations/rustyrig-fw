@@ -12,6 +12,7 @@
 #include <librustyaxe/json.h>
 #include <librustyui/patchbay.h>
 #include <librustyui/patchbay.menu.h>
+#include <librustyui/patchbay.style.h>
 #include <librustyscript/signal.gate.h>
 #include <librustyaxe/event-bus.h>
 #include <librustyaxe/config.h>
@@ -745,18 +746,19 @@ static gboolean routing_pcm_node_visible(const rr_ag_view_node_t *node) {
    if (!routing_block_on_page(node->id)) {
       return FALSE;
    }
-   if (!routing_show_inactive_blocks) {
-      if (node->health == RR_AG_FAILED)
-         return FALSE;
-      /* Retained missing blocks (the red-outlined ghosts) are still in
-       * the snapshot during their grace period. Hide their view and wires
-       * without deleting or muting any live graph/PCM objects. */
-      if (graph_snapshot) {
-         for (guint i = 0; i < graph_snapshot->node_count; i++)
-            if (&graph_snapshot->nodes[i] == node && graph_missing_since[i])
-               return FALSE;
+   /* Shared RustyUI policy, not a client-only determination. Offline
+    * inventory ghosts count as stale; failed runtime nodes also qualify. */
+   gboolean stale = FALSE;
+   if (!routing_show_inactive_blocks && graph_snapshot) {
+      for (guint i = 0; i < graph_snapshot->node_count; i++) {
+         if (&graph_snapshot->nodes[i] == node) {
+            stale = graph_missing_since[i] != 0;
+            break;
+         }
       }
    }
+   if (!rrui_patch_block_visible(routing_show_inactive_blocks, stale, node->health == RR_AG_FAILED))
+      return FALSE;
    /* "None" is not an audio device. Keep disconnected but selected cards
     * visible; hide only the implicit legacy ports when their direction is
     * explicitly disabled. */
@@ -15325,10 +15327,9 @@ void gtk_audio_graph_present(void) {
                                                    "block is selected. Multi-select stays manual via Wires > Highlight.");
       g_signal_connect(highlight_check, "toggled", G_CALLBACK(routing_auto_highlight_changed), NULL);
       gtk_box_pack_start(GTK_BOX(settings_box), highlight_check, FALSE, FALSE, 0);
-      GtkWidget *inactive_check = gtk_check_button_new_with_label("Show inactive blocks?");
+      GtkWidget *inactive_check = gtk_check_button_new_with_label(RRUI_PATCH_SHOW_INACTIVE_LABEL);
       gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(inactive_check), routing_show_inactive_blocks);
-      gtk_widget_set_tooltip_text(inactive_check, "Show remembered failed/offline blocks with red outlines and dashed cables. "
-                                                  "Hiding is visual only; saved topology is retained.");
+      gtk_widget_set_tooltip_text(inactive_check, RRUI_PATCH_SHOW_INACTIVE_HELP);
       g_signal_connect(inactive_check, "toggled", G_CALLBACK(routing_show_inactive_toggled), NULL);
       gtk_box_pack_start(GTK_BOX(settings_box), inactive_check, FALSE, FALSE, 0);
       /* Rackbay is a view, not a separate audio/control graph. */
