@@ -61,6 +61,9 @@ static void squelch_cos_test(void) {
    for (unsigned frame = 0; frame < 30; frame++) {
       rr_audio_inline_gate_process(&sq, input, output, 320, 0.f);
    }
+   if (sq.gate.open || sq.gate.gain >= .01f)
+      fprintf(stderr, "squelch close: open=%d gain=%g hang=%u energy=%g release=%g\\n",
+              sq.gate.open, sq.gate.gain, sq.gate.hang_frames, sq.gate.energy, sq.gate.release_coeff);
    assert(!sq.gate.open && sq.gate.gain < .01f);
 }
 static void switch_test(void) {
