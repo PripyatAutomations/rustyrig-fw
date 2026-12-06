@@ -102,6 +102,17 @@ int main(void) {
    assert(ports[6].signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN && ports[6].output);
    /* Soundboard sockets must share a drawing/hit-test coordinate source,
     * remain inside the utility silhouette, and retain their signal types. */
+   guint notch_count = 0;
+   const rr_gtk_graph_port_t *notch = rr_gtk_graph_utility_ports('F', &notch_count);
+   assert(notch && notch_count == 4);
+   assert(notch[0].signal == RR_GTK_GRAPH_SIGNAL_AUDIO && !notch[0].output);
+   assert(notch[1].signal == RR_GTK_GRAPH_SIGNAL_NUMBER && !notch[1].output);
+   assert(notch[2].signal == RR_GTK_GRAPH_SIGNAL_AUDIO && notch[2].output);
+   assert(notch[3].signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN && notch[3].output);
+   assert(!g_strcmp0(notch[3].name, "NOTCH ACTIVE"));
+   for (guint i = 0; i < notch_count; i++) {
+      assert(rr_gtk_graph_shape_contains(RR_GTK_GRAPH_SHAPE_UTILITY, notch[i].x, notch[i].y));
+   }
    guint soundboard_count = 0;
    const rr_gtk_graph_port_t *soundboard = rr_gtk_graph_soundboard_ports(&soundboard_count);
    assert(soundboard && soundboard_count == 4);
