@@ -815,6 +815,7 @@ static void script_tighten(GtkWidget *widget) {
  * global main window. The page may be created after script.init autoload. */
 /* The settings checkbox controls the existing script-owned knob panel.
  * It may be absent when the optional autoload script is not installed. */
+void gtk_script_gui_patchbay_update(void);
 static script_widget_t *patchbay_wire_knob(void) {
    if(!script_widgets)return NULL;
    GHashTableIter iter;gpointer key,value;
