@@ -317,7 +317,9 @@ static void shared_stereo_comfort_test(void) {
    for (size_t i = 0; i < 640; i++) {
       input[i] = .2f;
    }
-   for (unsigned n = 0; n < 15; n++) {
+   /* The 80ms comfort envelope needs over four time constants after
+    * speech opens before its gain is below 1%. */
+   for (unsigned n = 0; n < 30; n++) {
       rr_audio_inline_gate_process(&block, input, out, 320, -1.f);
    }
    assert(block.gate.open);
