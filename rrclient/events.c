@@ -1352,6 +1352,7 @@ static void rrclient_handle_admin_command_request(const char *event, const char 
             !strcmp(command,"audio-routing-get") || !strcmp(command,"audio-routing-put") ||
             !strcmp(command,"audio-devices-list") || !strcmp(command,"audio-devices-rescan") ||
             !strcmp(command,"audio-card-configure") ||
+            !strcmp(command,"rig-backend-stage") ||
             !strcmp(command,"pipeline-inventory") || access_action) {
             dict_add(message, "talk.action", command);
             dict_add(message, "talk.cmd", "admin");
