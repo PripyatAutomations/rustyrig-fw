@@ -1149,18 +1149,30 @@ static bool backend_stage_string(const char *value, size_t max) {
    }
    return true;
 }
+/* Backend-stage errors use the same typed result channel as success.
+ * Bare WebSocket errors alone never updated the SrvRouting GTK status and
+ * left operators looking at "awaiting server response" indefinitely. */
+static void admin_backend_stage_failed(rrconn_t *client, const char *message) {
+   dict *row = dict_new();
+   if (row) {
+      dict_add(row, "message", message);
+      rrserver_admin_send(client, "server-audio-routing", "backend-failed", row);
+      dict_free(row);
+   }
+   ws_send_error(client, "%s", message);
+}
 static void admin_backend_stage(rrconn_t *client, dict *request) {
    if (!admin_actor_has_priv(client, "owner|superadmin")) {
-      ws_send_error(client, "Owner privilege required to configure rig backends");
+      admin_backend_stage_failed(client, "Owner privilege required to configure rig backends");
       return;
    }
    if (whos_talking()) {
-      ws_send_error(client, "Release PTT before staging backend changes");
+      admin_backend_stage_failed(client, "Release PTT before staging backend changes");
       return;
    }
    const char *data = dict_get(request, "talk.data", "");
    if (!data || !*data || strlen(data) > 4096) {
-      ws_send_error(client, "Invalid backend configuration payload");
+      admin_backend_stage_failed(client, "Invalid backend configuration payload");
       return;
    }
    GKeyFile *kf = g_key_file_new();
@@ -1221,7 +1233,7 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
    }
    sqlite3 *configdb = rr_server_config_db();
    if (!ok || !configdb) {
-      ws_send_error(client, "Invalid backend options or database unavailable");
+      admin_backend_stage_failed(client, "Invalid backend options or database unavailable");
       goto backend_done;
    }
    /* Reconfigure only an existing, unchanged Hamlib instance with identical
@@ -1233,8 +1245,8 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
    gboolean live_hamlib = is_hamlib && !strcmp(type, "hamlib") && current_backend && current_backend->type && !strcmp(current_backend->type->name, "hamlib") &&
                           current_backend->worker && !g_strcmp0(previous_vfos ? previous_vfos : "A B", vfos);
    if (!cfg_get_bool("core.dynamic-config", true) && !live_hamlib) {
-      ws_send_error(client, "Temporary config permits live Hamlib settings only; adding rigs "
-                            "or changing backend/VFO topology requires persistent configuration");
+      admin_backend_stage_failed(client, "Temporary config permits live Hamlib settings only; adding rigs "
+                                   "or changing backend/VFO topology requires persistent configuration");
       goto backend_done;
    }
    if (sqlite3_exec(configdb,
@@ -1243,7 +1255,7 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
                     "PRIMARY KEY(alias,key))",
                     NULL, NULL, NULL) != SQLITE_OK ||
        sqlite3_exec(configdb, "BEGIN IMMEDIATE", NULL, NULL, NULL) != SQLITE_OK) {
-      ws_send_error(client, "Cannot prepare backend configuration transaction");
+      admin_backend_stage_failed(client, "Cannot prepare backend configuration transaction");
       goto backend_done;
    }
    const char *fields[7] = {"backend", "vfos", "hamlib.device", "hamlib.model", "hamlib.baud", "yaesu.device", "yaesu.model"};
@@ -1300,7 +1312,7 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
       saved = FALSE;
    }
    if (!saved) {
-      ws_send_error(client, "Could not save backend configuration");
+      admin_backend_stage_failed(client, "Could not save backend configuration");
    } else {
       /* The worker's physical key-up path is serialized by its shutdown.
        * Do not start a replacement while any talker is active. */
