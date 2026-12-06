@@ -230,7 +230,7 @@ typedef struct {
    unsigned hq_rate;
    bool pulse;
    char backend_type[64];
-   char capture_device[256], playback_device[256];
+   char capture_device[256], playback_device[256], audio_source[256];
    char backend_device[256], backend_model[64], backend_baud[24];
    char backend_vfos[64];
    gboolean backend_tx_enabled;
@@ -643,6 +643,7 @@ static void audio_rig_update(dict *row) {
    g_strlcpy(view->backend_vfos, dict_get(row, "backend_vfos", "A B"), sizeof(view->backend_vfos));
    view->backend_tx_enabled = !strcmp(dict_get(row, "backend_tx_enabled", "false"), "true");
    g_strlcpy(view->capture_device, dict_get(row, "capture_device", "default"), sizeof(view->capture_device));
+   g_strlcpy(view->audio_source, dict_get(row, "audio_source", ""), sizeof(view->audio_source));
    g_strlcpy(view->playback_device, dict_get(row, "playback_device", "default"), sizeof(view->playback_device));
    view->has_rx = !strcmp(dict_get(row, "rx_configured", "false"), "true");
    view->has_tx = !strcmp(dict_get(row, "tx_configured", "false"), "true");
@@ -1990,9 +1991,9 @@ static void server_audio_view_build(server_audio_view_t *v) {
    for (guint i = 0; i < rigs; i++) {
       const rr_server_audio_rig_view_t *rig = g_ptr_array_index(audio_rigs, i);
       rr_audio_route_state_t state = audio_rig_state(rig->id);
-      const rr_audio_route_rig_t *src_override=audio_override(rig->id);
-      const char *rig_capture=src_override && *src_override->capture_device
-                              ? src_override->capture_device : rig->capture_device;
+      /* audio.source describes the rig's existing fwdsp source, not its
+       * independently routable physical capture_device. */
+      const char *rig_capture=rig->audio_source;
       for (guint slot = 0; slot < SB_COUNT; slot++) {
          guint n = i * SB_COUNT + slot;
          rr_gtk_graph_node_t *node = &v->nodes[n];
