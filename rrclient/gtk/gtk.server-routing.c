@@ -3242,6 +3242,41 @@ static void audio_add_devices_menu(GtkMenuItem *item,gpointer user) {
 }
 /* Client and Srv Routing both use an Add button and right-click Add menu.
  * The backing callbacks remain server-specific and permission checked. */
+/* Both patchbays use the same Add > Annotations tool palette. */
+static void server_annotation_menu_action(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   if(!server_marks)return;
+   guint action=GPOINTER_TO_UINT(g_object_get_data(
+      G_OBJECT(item),"mark-tool-action"));
+   if(action>=1 && action<=7) {
+      rr_marks_release(server_marks);
+      server_marks->tool=(RRMarkTool)(action-1);
+      server_annotations_set_visible(TRUE);
+      if(audio_canvas)gtk_widget_grab_focus(audio_canvas);
+   } else if(action==8) {
+      GtkWidget *dialog=gtk_color_chooser_dialog_new("Annotation Color",NULL);
+      gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(dialog),
+         &server_marks->default_color);
+      if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_OK)
+         gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(dialog),
+            &server_marks->default_color);
+      gtk_widget_destroy(dialog);
+   } else if(action==9) {
+      GtkWidget *dialog=gtk_dialog_new_with_buttons("Annotation Stroke Width",
+         NULL,GTK_DIALOG_MODAL,"_Cancel",GTK_RESPONSE_CANCEL,
+         "_Apply",GTK_RESPONSE_OK,NULL);
+      GtkWidget *spin=gtk_spin_button_new_with_range(.5,30.,.5);
+      gtk_spin_button_set_value(GTK_SPIN_BUTTON(spin),
+         server_marks->default_width);
+      gtk_container_add(GTK_CONTAINER(gtk_dialog_get_content_area(
+         GTK_DIALOG(dialog))),spin);
+      gtk_widget_show_all(dialog);
+      if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_OK)
+         server_marks->default_width=gtk_spin_button_get_value(
+            GTK_SPIN_BUTTON(spin));
+      gtk_widget_destroy(dialog);
+   }
+}
 static GtkWidget *audio_add_menu_items(void) {
    GtkWidget *menu=gtk_menu_new();
    GtkWidget *devices=rr_gtk_graph_menu_category(menu,"Devices");
@@ -3254,6 +3289,8 @@ static GtkWidget *audio_add_menu_items(void) {
       G_CALLBACK(audio_add_soundcard_menu),NULL);
    rr_gtk_graph_menu_item(audio,"Manage Sound Devices…",
       G_CALLBACK(audio_add_devices_menu),NULL);
+   rr_gtk_graph_annotations_menu(menu,
+      G_CALLBACK(server_annotation_menu_action),NULL);
    return menu;
 }
 static void audio_add_menu_done(GtkWidget *menu,gpointer user) {
@@ -5597,7 +5634,7 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_style_context_add_class(gtk_widget_get_style_context(page),"rr-routing-page");
    /* One toolbar, with the remote selector where Routing has its profile
     * chooser. Do not steal another row from the canvas. */
-   GtkWidget *toolbar=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,4);
+   GtkWidget *toolbar=rr_gtk_graph_toolbar_new();
    server_entry=gtk_server_routing_server_selector();
    GtkWidget *server_text=gtk_bin_get_child(GTK_BIN(server_entry));
    gtk_entry_set_placeholder_text(GTK_ENTRY(server_text),"Server");
@@ -5610,7 +5647,8 @@ GtkWidget *gtk_server_routing_page(void) {
       "Arrange connected blocks left-to-right, with clear space for wires; Apply to save.");
    GtkWidget *settings=gtk_menu_button_new();
    gtk_button_set_image(GTK_BUTTON(settings),
-      rr_icon_new("settings"));
+      gtk_image_new_from_icon_name("preferences-system-symbolic",
+                                   GTK_ICON_SIZE_BUTTON));
    gtk_widget_set_tooltip_text(settings,"Patchbay movement and appearance settings");
    GtkWidget *settings_popover=gtk_popover_new(settings);
    GtkWidget *settings_body=gtk_box_new(GTK_ORIENTATION_VERTICAL,4);
@@ -5694,41 +5732,22 @@ GtkWidget *gtk_server_routing_page(void) {
    GtkWidget *advanced=gtk_button_new_with_label("Advanced…");
    gtk_widget_set_tooltip_text(advanced,"Stored server control graph (not yet executing)");
    gtk_widget_set_sensitive(audio_save_button,FALSE);
-   gtk_box_pack_start(GTK_BOX(toolbar),server_entry,FALSE,FALSE,0);
-   /* Keep the server picker on its own compact row. Other actions and
-    * drawing tools share one wrapping toolbar for half-width layouts. */
-   gtk_widget_add_events(toolbar,GDK_BUTTON_PRESS_MASK);
-   g_signal_connect(toolbar,"button-press-event",
-      G_CALLBACK(server_toolbar_menu),NULL);
-   gtk_box_pack_start(GTK_BOX(page),toolbar,FALSE,FALSE,0);
-   server_annotation_tools=rr_gtk_graph_toolbar_new();
-   if(!server_annotation_items)server_annotation_items=g_ptr_array_new();
+   /* Keep selector and actions in one wrapping, compact toolbar. */
+   gtk_flow_box_insert(GTK_FLOW_BOX(toolbar),server_entry,-1);
+   server_annotation_tools=toolbar;
    GtkWidget *graph_actions[]={
       auto_button,settings,add_button,refresh,scan_sdr,status_sdr,
       export_graph,import_graph,audio_save_button,advanced
    };
-   for(guint i=0;i<G_N_ELEMENTS(graph_actions);i++) {
-      gtk_flow_box_insert(GTK_FLOW_BOX(server_annotation_tools),
-                          graph_actions[i],-1);
-   }
-   rr_gtk_graph_annotation_toolbar(GTK_FLOW_BOX(server_annotation_tools),
-      &server_marks->default_color,server_marks->default_width,
-      G_CALLBACK(server_mark_tool_changed),
-      G_CALLBACK(server_mark_color_changed),
-      G_CALLBACK(server_mark_width_changed),server_annotation_items);
-   gtk_box_pack_start(GTK_BOX(page),server_annotation_tools,FALSE,FALSE,0);
-   if(!server_annotations_visible) {
-      for(guint i=0;i<server_annotation_items->len;i++) {
-         GtkWidget *child=g_ptr_array_index(server_annotation_items,i);
-         gtk_widget_set_no_show_all(child,TRUE);
-         gtk_widget_hide(child);
-      }
-   }
+   for(guint i=0;i<G_N_ELEMENTS(graph_actions);i++)
+      gtk_flow_box_insert(GTK_FLOW_BOX(toolbar),graph_actions[i],-1);
+   gtk_box_pack_start(GTK_BOX(page),toolbar,FALSE,FALSE,0);
 
    GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
    audio_scroller=scroll;
    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
-      GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
+      GTK_POLICY_ALWAYS,GTK_POLICY_AUTOMATIC);
+   gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(scroll),240);
    gtk_widget_set_hexpand(scroll,TRUE);
    gtk_widget_set_vexpand(scroll,TRUE);
    g_object_set_data(G_OBJECT(scroll),"rr-scale-exempt",GINT_TO_POINTER(1));
