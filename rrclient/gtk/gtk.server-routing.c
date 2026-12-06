@@ -726,21 +726,21 @@ typedef struct {
 } server_block_spec_t;
 G_STATIC_ASSERT(SB_COUNT==RR_AUDIO_ROUTE_RIG_BLOCKS);
 static const server_block_spec_t server_specs[SB_COUNT]={
-   {"rig","Rig controls",40.,260.,RR_GTK_GRAPH_IO_BOTH},
-   {"device.rx.hq","Sound card capture (RX)",40.,25.,RR_GTK_GRAPH_IO_SOURCE},
-   {"mix.rx.hq","RX HQ mixer",230.,25.,RR_GTK_GRAPH_IO_BOTH},
-   {"src.rx","RX HQ → 16k SRC",420.,25.,RR_GTK_GRAPH_IO_BOTH},
-   {"mix.rx.16","RX 16k mixer",610.,25.,RR_GTK_GRAPH_IO_BOTH},
-   {"gain.codec","Network RX gain",800.,25.,RR_GTK_GRAPH_IO_BOTH},
-   {"transport.rx","Network RX",990.,25.,RR_GTK_GRAPH_IO_SINK},
-   {"gain.modem","Modem gain",800.,168.,RR_GTK_GRAPH_IO_BOTH},
-   {"modem.audio","Modem audio",990.,168.,RR_GTK_GRAPH_IO_BOTH},
-   {"transport.tx","Network TX",40.,430.,RR_GTK_GRAPH_IO_SOURCE},
-   {"mix.tx.16","TX 16k mixer",230.,430.,RR_GTK_GRAPH_IO_BOTH},
-   {"src.tx","TX 16k → HQ SRC",420.,430.,RR_GTK_GRAPH_IO_BOTH},
-   {"mix.tx.hq","TX HQ mixer",610.,430.,RR_GTK_GRAPH_IO_BOTH},
-   {"device.tx.hq","Sound card playback (TX)",800.,430.,RR_GTK_GRAPH_IO_SINK},
-   {"control.ptt","Authorized PTT",40.,630.,RR_GTK_GRAPH_IO_SOURCE}
+   {"rig","Rig controls",40.,300.,RR_GTK_GRAPH_IO_BOTH},
+   {"device.rx.hq","Sound card capture (RX)",40.,40.,RR_GTK_GRAPH_IO_SOURCE},
+   {"mix.rx.hq","RX HQ mixer",390.,40.,RR_GTK_GRAPH_IO_BOTH},
+   {"src.rx","RX HQ → 16k SRC",740.,40.,RR_GTK_GRAPH_IO_BOTH},
+   {"mix.rx.16","RX 16k mixer",1090.,40.,RR_GTK_GRAPH_IO_BOTH},
+   {"gain.codec","Network RX gain",1440.,40.,RR_GTK_GRAPH_IO_BOTH},
+   {"transport.rx","Network RX",1790.,40.,RR_GTK_GRAPH_IO_SINK},
+   {"gain.modem","Modem gain",1440.,290.,RR_GTK_GRAPH_IO_BOTH},
+   {"modem.audio","Modem audio",1790.,290.,RR_GTK_GRAPH_IO_BOTH},
+   {"transport.tx","Network TX",40.,560.,RR_GTK_GRAPH_IO_SOURCE},
+   {"mix.tx.16","TX 16k mixer",390.,560.,RR_GTK_GRAPH_IO_BOTH},
+   {"src.tx","TX 16k → HQ SRC",740.,560.,RR_GTK_GRAPH_IO_BOTH},
+   {"mix.tx.hq","TX HQ mixer",1090.,560.,RR_GTK_GRAPH_IO_BOTH},
+   {"device.tx.hq","Sound card playback (TX)",1440.,560.,RR_GTK_GRAPH_IO_SINK},
+   {"control.ptt","Authorized PTT",40.,820.,RR_GTK_GRAPH_IO_SOURCE}
 };
 typedef struct {
    rr_gtk_graph_node_t *nodes;
@@ -1233,7 +1233,7 @@ static void audio_block_position(guint rig_index,guint slot,double *x,double *y)
       *y=saved->y[slot];
    } else {
       *x=server_specs[slot].x;
-      *y=server_specs[slot].y+rig_index*760.;
+      *y=server_specs[slot].y+rig_index*1150.;
    }
 }
 /* Free-floating capture sources follow all SDR continuation nodes so
@@ -1301,8 +1301,8 @@ static gboolean audio_sdr_position(guint modem_index,unsigned part,
          g_ptr_array_index(audio_modems,i);
       if(previous->is_sdr) { order++; }
    }
-   *x=40.+part*210.;
-   *y=800.+order*170.;
+   *x=40.+part*350.;
+   *y=1120.+order*245.;
    return TRUE;
 }
 /* Typed source-to-sink control links may bridge rig backends, but never
@@ -1442,8 +1442,8 @@ static gboolean audio_modem_position(guint modem_index,double *x,double *y,
       }
       double anchor_x,anchor_y;
       audio_block_position(i,SB_SERIAL,&anchor_x,&anchor_y);
-      *x=anchor_x+240.+(index%3)*220.;
-      *y=anchor_y+(index/3)*145.;
+      *x=anchor_x+350.+(index%3)*345.;
+      *y=anchor_y+(index/3)*245.;
       if(rig_index) { *rig_index=i; }
       return TRUE;
    }
@@ -1623,7 +1623,7 @@ static gboolean audio_link_edit(guint rig_index,guint src,guint dst,
 static void audio_size_canvas(void) {
    if(!audio_canvas) { return; }
    guint rigs=audio_rigs?audio_rigs->len:0;
-   double width=1200.,height=MAX(760.,40.+rigs*760.);
+   double width=1200.,height=MAX(900.,40.+rigs*1150.);
    for(guint i=0;i<rigs;i++) {
       const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,i);
       const rr_audio_route_rig_t *saved=audio_override(rig->id);
@@ -1808,7 +1808,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
                       spec->name,
             /* Dense control pins reserve rows 55-100 for their labels.
              * Full backend/device metadata remains in the tooltip. */
-            .detail=slot==SB_RIG?NULL:v->details[n],
+            .detail=NULL,
             .io=spec->io,
             .shape=RR_GTK_GRAPH_SHAPE_RECT,
             .fwdsp=slot==SB_NET_RX || slot==SB_NET_TX,
@@ -1820,7 +1820,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
          if(slot==SB_AUTH_PTT) {
             pins[0]=(rr_gtk_graph_port_t){
                .name="AUTHORIZED",.signal=RR_GTK_GRAPH_SIGNAL_BOOLEAN,
-               .output=TRUE,.x=145.6,.y=56.
+               .output=TRUE,.x=RR_GTK_GRAPH_NODE_W,.y=98.
             };
             node->port_count=1;
          } else if(slot==SB_RIG) {
@@ -1847,7 +1847,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
                   .x=desc.output?RR_GTK_GRAPH_NODE_W:0.,
                   /* Three pins per side must all fit inside the
                    * 112px backend block and share aligned rows. */
-                  .y=55.+ordinal*22.
+                  .y=74.+ordinal*24.
                };
             }
          } else if(slot==SB_RX_HQ) {
@@ -1856,29 +1856,29 @@ static void server_audio_view_build(server_audio_view_t *v) {
              * on pins 0 and 2 without shifting the old graph indexes. */
             pins[0]=(rr_gtk_graph_port_t){
                .name="L IN",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-               .output=FALSE,.x=14.4,.y=44.
+               .output=FALSE,.x=0.,.y=80.
             };
             pins[1]=(rr_gtk_graph_port_t){
                .name="PCM OUT",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-               .output=TRUE,.x=145.6,.y=56.
+               .output=TRUE,.x=RR_GTK_GRAPH_NODE_W,.y=98.
             };
             pins[2]=(rr_gtk_graph_port_t){
                .name="R IN",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-               .output=FALSE,.x=14.4,.y=72.
+               .output=FALSE,.x=0.,.y=116.
             };
             node->port_count=3;
          } else if(slot==SB_TX_HQ) {
             pins[0]=(rr_gtk_graph_port_t){
                .name="HQ PCM IN",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-               .output=FALSE,.x=14.4,.y=56.
+               .output=FALSE,.x=0.,.y=98.
             };
             pins[1]=(rr_gtk_graph_port_t){
                .name="L OUT",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-               .output=TRUE,.x=145.6,.y=44.
+               .output=TRUE,.x=RR_GTK_GRAPH_NODE_W,.y=80.
             };
             pins[2]=(rr_gtk_graph_port_t){
                .name="R OUT",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-               .output=TRUE,.x=145.6,.y=72.
+               .output=TRUE,.x=RR_GTK_GRAPH_NODE_W,.y=116.
             };
             node->port_count=3;
          } else if(slot==SB_PLAYBACK) {
@@ -1886,11 +1886,11 @@ static void server_audio_view_build(server_audio_view_t *v) {
              * left/right mixer output, with a single paired route flag. */
             pins[0]=(rr_gtk_graph_port_t){
                .name="L IN",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-               .output=FALSE,.x=14.4,.y=44.
+               .output=FALSE,.x=0.,.y=80.
             };
             pins[1]=(rr_gtk_graph_port_t){
                .name="R IN",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-               .output=FALSE,.x=14.4,.y=72.
+               .output=FALSE,.x=0.,.y=116.
             };
             node->port_count=2;
          } else if(slot==SB_NET_RX || slot==SB_NET_TX) {
@@ -1904,7 +1904,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
                   .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
                   .output=output,
                   .x=output?145.6:14.4,
-                  .y=56.
+                  .y=98.
                };
                node->port_count=1;
             }
@@ -1921,20 +1921,20 @@ static void server_audio_view_build(server_audio_view_t *v) {
                   .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
                   .output=port.output,
                   .x=port.output?145.6:14.4,
-                  .y=56.
+                  .y=98.
                };
             }
          } else {
             if(spec->io!=RR_GTK_GRAPH_IO_SOURCE) {
                pins[node->port_count++]=(rr_gtk_graph_port_t){
                   .name="PCM IN",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-                  .output=FALSE,.x=14.4,.y=56.
+                  .output=FALSE,.x=0.,.y=98.
                };
             }
             if(spec->io!=RR_GTK_GRAPH_IO_SINK) {
                pins[node->port_count++]=(rr_gtk_graph_port_t){
                   .name="PCM OUT",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-                  .output=TRUE,.x=145.6,.y=56.
+                  .output=TRUE,.x=RR_GTK_GRAPH_NODE_W,.y=98.
                };
             }
          }
@@ -2030,32 +2030,32 @@ static void server_audio_view_build(server_audio_view_t *v) {
       if(script_source) {
          pins[0]=(rr_gtk_graph_port_t){
             .name="PCM_OUT",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-            .output=TRUE,.x=145.6,.y=56.
+            .output=TRUE,.x=RR_GTK_GRAPH_NODE_W,.y=98.
          };
       } else if(modem->is_sdr) {
          pins[0]=(rr_gtk_graph_port_t){
             .name="PCM_OUT",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-            .output=TRUE,.x=145.6,.y=56.
+            .output=TRUE,.x=RR_GTK_GRAPH_NODE_W,.y=98.
          };
          pins[1]=(rr_gtk_graph_port_t){
             .name="FREQ_IN",.signal=RR_GTK_GRAPH_SIGNAL_NUMBER,
-            .output=FALSE,.x=0.,.y=78.
+            .output=FALSE,.x=0.,.y=106.
          };
          pins[2]=(rr_gtk_graph_port_t){
             .name="MODE_IN",.signal=RR_GTK_GRAPH_SIGNAL_NUMBER,
-            .output=FALSE,.x=0.,.y=100.
+            .output=FALSE,.x=0.,.y=128.
          };
       } else {
          pins[0]=(rr_gtk_graph_port_t){
             .name="PCM_IN",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
             .output=FALSE,
             .disabled=modem->modem_aprs && modem->modem_hq_rate!=0,
-            .x=14.4,.y=56.
+            .x=0.,.y=98.
          };
          pins[1]=(rr_gtk_graph_port_t){
             .name="PCM_OUT",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
             .output=TRUE,.disabled=modem->modem_aprs,
-            .x=145.6,.y=56.
+            .x=RR_GTK_GRAPH_NODE_W,.y=98.
          };
          if(modem->modem_aprs) {
             /* Always show the HQ pins. RX requires a working matching
@@ -2065,11 +2065,11 @@ static void server_audio_view_build(server_audio_view_t *v) {
                owner->hq_rate==modem->modem_hq_rate;
             pins[2]=(rr_gtk_graph_port_t){
                .name="PCM_9600_IN",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-               .output=FALSE,.disabled=!ready,.x=0.,.y=85.
+               .output=FALSE,.disabled=!ready,.x=0.,.y=128.
             };
             pins[3]=(rr_gtk_graph_port_t){
                .name="PCM_9600_OUT",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-               .output=TRUE,.disabled=TRUE,.x=160.,.y=85.
+               .output=TRUE,.disabled=TRUE,.x=RR_GTK_GRAPH_NODE_W,.y=128.
             };
          }
       }
@@ -2078,7 +2078,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
          .selected=audio_selected_nodes[n],
          .subtitle=script_source?"RustyScript PCM output":
             modem->is_sdr?"Remote RTL-SDR RX":"Modem worker",
-         .detail=v->details[n],.shape=RR_GTK_GRAPH_SHAPE_RECT,
+         .detail=NULL,.shape=RR_GTK_GRAPH_SHAPE_RECT,
          .io=script_source || modem->is_sdr?
             RR_GTK_GRAPH_IO_SOURCE:RR_GTK_GRAPH_IO_BOTH,
          .fwdsp=!modem->is_sdr && !script_source,
@@ -2193,12 +2193,12 @@ static void server_audio_view_build(server_audio_view_t *v) {
             labels[j],receiver->name);
          pins[0]=(rr_gtk_graph_port_t){
             .name="PCM_IN",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-            .output=FALSE,.x=14.4,.y=56.
+            .output=FALSE,.x=0.,.y=98.
          };
          if(j<2) {
             pins[1]=(rr_gtk_graph_port_t){
                .name="PCM_OUT",.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-               .output=TRUE,.x=145.6,.y=56.
+               .output=TRUE,.x=RR_GTK_GRAPH_NODE_W,.y=98.
             };
          }
          double x=0.,y=0.;
@@ -2206,7 +2206,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
          v->nodes[n]=(rr_gtk_graph_node_t){
             .x=x,.y=y,.title=v->ids[n],
             .selected=audio_selected_nodes[n],
-            .subtitle=labels[j],.detail=v->details[n],
+            .subtitle=labels[j],.detail=NULL,
             .shape=RR_GTK_GRAPH_SHAPE_RECT,
             .io=j==2?RR_GTK_GRAPH_IO_SINK:RR_GTK_GRAPH_IO_BOTH,
             .fwdsp=j>=1,
@@ -2245,15 +2245,15 @@ static void server_audio_view_build(server_audio_view_t *v) {
          pins[ch]=(rr_gtk_graph_port_t){
             .name=speaker_names[speaker_label],
             .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-            .output=FALSE,.x=14.4,.y=20.+ch*11.
+            .output=FALSE,.x=0.,.y=60.+ch*10.
          };
       }
       for(guint ch=0;ch<card->channels;ch++) {
          pins[ins+ch]=(rr_gtk_graph_port_t){
             .name=card->channels==1?"MONO OUT":ch?"R OUT":"L OUT",
             .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
-            .output=TRUE,.x=145.6,
-            .y=card->channels==1?56.:ch?72.:44.
+            .output=TRUE,.x=RR_GTK_GRAPH_NODE_W,
+            .y=card->channels==1?98.:ch?116.:80.
          };
       }
       v->nodes[n]=(rr_gtk_graph_node_t){
@@ -2358,7 +2358,7 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer user) {
    }
    if(audio_drag_source>=0 && (guint)audio_drag_source<graph.count) {
       const rr_gtk_graph_node_t *source=&graph.nodes[audio_drag_source];
-      const double x=source->x+145.6,y=source->y+56.;
+      const double x=source->x+RR_GTK_GRAPH_NODE_W,y=source->y+56.;
       cairo_set_source_rgb(cr,.34,.78,.93);
       cairo_set_line_width(cr,2.);
       cairo_move_to(cr,x,y);
