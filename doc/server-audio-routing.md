@@ -297,9 +297,20 @@ rejects active transmitters, drains queued backend commands, stops the old
 Hamlib worker (including PTT release), refreshes only that rig's configuration
 overlay, and starts a new worker. The rig UUID, rooms, permissions and PCM
 routing remain intact. If the worker cannot restart, the rig stays halted
-rather than permitting an unsafe key-down. New rigs, backend-type switches,
-VFO layout changes, and native Yaesu backend changes still require daemon
-restart. The UI reports whether the worker restarted or a restart is required.
+rather than permitting an unsafe key-down.
+
+**Add Rig now hot-provisions new rigs**: a committed SQLite backend definition
+gets a stable UUID, its own VFOs/room and isolated backend worker immediately.
+The server simultaneously commits a new default RX/TX/authorized-PTT chain
+to the **single server-wide** routing graph with a new organizational page.
+SrvRouting refetches the authoritative document and opens that page; the
+operator can then move, reconnect or disable individual blocks. No physical
+ALSA/Pulse sound card is automatically opened or connected, and no PTT is
+asserted by graph provisioning. If graph provisioning or backend startup fails,
+the reply includes a warning and a restart fallback; it must not claim the
+rig was activated. Existing backend-type changes and VFO topology swaps
+still require the safe replacement path and may require daemon restart.
+The UI distinguishes live activation from configuration that was only saved.
 
 Backend settings are deliberately **not PCM wires**. The rig's backend
 control block represents PTT, COS, frequency and mode capabilities, while
