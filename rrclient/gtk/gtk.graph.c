@@ -776,10 +776,22 @@ gboolean rr_gtk_graph_hit(const rr_gtk_graph_node_t *nodes,guint count,
    for(guint n=count;n>0;n--) {
       guint i=n-1;
       const rr_gtk_graph_node_t *node=&nodes[i];
-      if(!node->hidden &&
-         rr_gtk_graph_shape_contains(node->shape,x-node->x,y-node->y)) {
-         *hit=(rr_gtk_graph_hit_t){.node=i};
-         return TRUE;
+      if(!node->hidden) {
+         const double height=rr_gtk_graph_node_height(node);
+         if(x>=node->x && x<=node->x+RR_GTK_GRAPH_NODE_W &&
+            y>=node->y && y<=node->y+height) {
+            cairo_surface_t *surface=cairo_image_surface_create(
+               CAIRO_FORMAT_A8,1,1);
+            cairo_t *cr=cairo_create(surface);
+            graph_node_body_path(cr,node);
+            const gboolean inside=cairo_in_fill(cr,x,y);
+            cairo_destroy(cr);
+            cairo_surface_destroy(surface);
+            if(inside) {
+               *hit=(rr_gtk_graph_hit_t){.node=i};
+               return TRUE;
+            }
+         }
       }
    }
    return FALSE;
@@ -1235,15 +1247,15 @@ static void graph_rackbay_controls(cairo_t *cr,const rr_gtk_graph_node_t *n) {
 static void graph_node_body_path(cairo_t *cr,const rr_gtk_graph_node_t *n) {
    cairo_new_path(cr);
    if(graph_rackbay_enabled) {
-      cairo_rectangle(cr,n->x,n->y,RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
+      cairo_rectangle(cr,n->x,n->y,RR_GTK_GRAPH_NODE_W,rr_gtk_graph_node_height(n));
    } else if(n->shape!=RR_GTK_GRAPH_SHAPE_RECT) {
       rr_gtk_graph_shape_path(cr,n->shape,n->x,n->y,
-         RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
+         RR_GTK_GRAPH_NODE_W,rr_gtk_graph_node_height(n));
    } else if(n->fwdsp) {
       rr_gtk_graph_shape_path(cr,RR_GTK_GRAPH_SHAPE_CAPSULE,n->x,n->y,
-         RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
+         RR_GTK_GRAPH_NODE_W,rr_gtk_graph_node_height(n));
    } else {
-      cairo_rectangle(cr,n->x,n->y,RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
+      cairo_rectangle(cr,n->x,n->y,RR_GTK_GRAPH_NODE_W,rr_gtk_graph_node_height(n));
    }
 }
 /* Stereo PCM blocks have gain controls above the label row.
@@ -1301,6 +1313,7 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
    for (unsigned pass=0;pass<2;pass++) {
    for (guint i = 0 ; i < n_nodes ; i++) {
       const rr_gtk_graph_node_t *n = &nodes[i];
+      const double node_h=rr_gtk_graph_node_height(n);
       if (n->hidden || (!!n->ports_only)!=(pass==1)) { continue; }
       if (!n->ports_only) {
       cairo_set_source_rgb(cr, n->stale ? .23 : n->failed ? .40 : n->selected ? .20 : .15, n->stale ? .24 : n->failed ? .18 : n->selected ? .38 : .25, n->stale
@@ -1334,7 +1347,7 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
          /* Soft enamel face, a bevel rather than a glow outside the
           * geometry; Cairo keeps every effect inside the shape. */
          cairo_pattern_t *enamel=cairo_pattern_create_linear(
-            n->x,n->y,n->x,n->y+RR_GTK_GRAPH_NODE_H);
+            n->x,n->y,n->x,n->y+node_h);
          cairo_pattern_add_color_stop_rgb(enamel,0.,.18,.30,.42);
          cairo_pattern_add_color_stop_rgb(enamel,.35,.11,.21,.31);
          cairo_pattern_add_color_stop_rgb(enamel,1.,.08,.17,.26);
@@ -1364,9 +1377,9 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
          rrui_patch_rgb_t in=rrui_patch_direction_rgb(false);
          rrui_patch_rgb_t out=rrui_patch_direction_rgb(true);
          rrui_patch_rect_t left=rrui_patch_io_band(
-            n->x,n->y,RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H,false);
+            n->x,n->y,RR_GTK_GRAPH_NODE_W,node_h,false);
          rrui_patch_rect_t right=rrui_patch_io_band(
-            n->x,n->y,RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H,true);
+            n->x,n->y,RR_GTK_GRAPH_NODE_W,node_h,true);
          cairo_set_source_rgba(cr,in.r,in.g,in.b,.46);
          cairo_rectangle(cr,left.x,left.y,left.w,left.h);
          cairo_fill(cr);
@@ -1386,7 +1399,7 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       }
       if(graph_rackbay_enabled)
          graph_rackbay_hardware(cr,n->x,n->y,
-            RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
+            RR_GTK_GRAPH_NODE_W,node_h);
       if(!graph_rackbay_enabled && hybrid && decoration>0.) {
          cairo_save(cr);
          graph_node_body_path(cr,n);
@@ -1403,7 +1416,7 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       }
       if (!graph_rackbay_enabled && n->shape != RR_GTK_GRAPH_SHAPE_RECT) {
          graph_shape_decoration(cr,n->shape,n->x,n->y,
-                                RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
+                                RR_GTK_GRAPH_NODE_W,node_h);
       }
       if(graph_rackbay_enabled && n->rack_finish==1)
          cairo_set_source_rgb(cr,.10,.12,.14);
@@ -1461,7 +1474,7 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
                cairo_text_extents_t ext;
                cairo_text_extents(cr,title,&ext);
                cairo_move_to(cr,n->x+RR_GTK_GRAPH_NODE_W*.54-ext.width/2.,
-                             n->y+RR_GTK_GRAPH_NODE_H*.50);
+                             n->y+node_h*.50);
             }
          } else {
             /* LV2 parameters occupy the upper edge. Reserve that lane
@@ -1533,7 +1546,7 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
          rr_gtk_graph_port_t port={
             .name="PTT",.signal=RR_GTK_GRAPH_SIGNAL_BOOLEAN,
             .output=TRUE,
-            .x=RR_GTK_GRAPH_NODE_W,.y=RR_GTK_GRAPH_NODE_H-16.
+            .x=RR_GTK_GRAPH_NODE_W,.y=node_h-16.
          };
          graph_port_tab(cr,&port,n->x,n->y);
       }
@@ -1541,7 +1554,7 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       if (n->fwdsp) {
          cairo_set_source_rgb(cr, .98, .77, .43);
          cairo_set_font_size(cr, 9);
-         cairo_move_to(cr, n->x + RR_GTK_GRAPH_NODE_W - 44., n->y + RR_GTK_GRAPH_NODE_H - 7.);
+         cairo_move_to(cr, n->x + RR_GTK_GRAPH_NODE_W - 44., n->y + node_h - 7.);
          cairo_show_text(cr, "fwdsp");
       }
       cairo_set_font_size(cr, 10);
@@ -1553,7 +1566,7 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
          for (guint p=0; n->ports && p<n->port_count && p<64; ++p) {
             const rr_gtk_graph_port_t *port=&n->ports[p];
             if (port->x < 0 || port->x > RR_GTK_GRAPH_NODE_W ||
-                port->y < 0 || port->y > RR_GTK_GRAPH_NODE_H)
+                port->y < 0 || port->y > node_h)
                continue;
             /* Both local and server PCM faceplates use full-height
              * strips when enough room exists. Crowded control lanes
@@ -1631,7 +1644,7 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       if(n->ptt_input) {
          rr_gtk_graph_port_t port={
             .name="PTT",.signal=RR_GTK_GRAPH_SIGNAL_BOOLEAN,
-            .output=FALSE,.x=0.,.y=RR_GTK_GRAPH_NODE_H-16.
+            .output=FALSE,.x=0.,.y=node_h-16.
          };
          graph_port_tab(cr,&port,n->x,n->y);
       }
