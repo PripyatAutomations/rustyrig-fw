@@ -2,8 +2,18 @@
 set -e
 
 
+# Co-installed rrclient must not steal an rrserver desktop user's
+# database/recording/log directories during a client package upgrade.
+server_state_owner=rustyrig
+if [ -r /etc/rustyrig/rrserver.run-mode ]; then
+    read -r saved_mode saved_user < /etc/rustyrig/rrserver.run-mode || true
+    if [ "$saved_mode" = desktop ] && [ -n "${saved_user:-}" ] &&
+       getent passwd "$saved_user" >/dev/null; then
+        server_state_owner=$saved_user
+    fi
+fi
 for dir in /var/lib/rustyrig/db /var/lib/rustyrig/recordings/client /var/log/rustyrig /var/run/rustyrig; do
-    install -d -o rustyrig -g rustyrig -m 0770 "$dir"
+    install -d -o "$server_state_owner" -g rustyrig -m 0770 "$dir"
 done
 
 # Grant administrative access without changing service ownership.
