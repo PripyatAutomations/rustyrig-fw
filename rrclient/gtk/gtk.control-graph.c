@@ -1429,6 +1429,9 @@ void rr_logic_canvas_add_text(void) {
          }
       }
    }
+   /* Cancelling a text-indicator dialog must not leave a stale one-shot
+    * insertion point for whatever block the user adds next. */
+   place_pending=FALSE;
    gtk_widget_destroy(dialog);
 }
 void rr_logic_canvas_add_timer(unsigned mode) {
