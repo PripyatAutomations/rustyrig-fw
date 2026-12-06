@@ -3402,7 +3402,10 @@ static gint routing_mono_stereo_drop(double local_y) {
 /* The listener shows each stereo input as adjacent L/R rings. One extra
  * unconnected L/R pair is always visible; the scrollable selection list
  * remains the authoritative view of all 64 registered stream pairs. */
-#define RR_LISTENER_VISIBLE 3u
+/* Each input pair needs a full socket row. Four pairs cannot fit in the
+ * 152px utility face; show one connected pair plus a spare pair. The full
+ * listener inventory remains available in its scrolling configuration. */
+#define RR_LISTENER_VISIBLE 1u
 #define RR_SELECTOR_VISIBLE 3u
 static const rr_gtk_graph_port_t *routing_utility_ports(char kind,
                                               unsigned slot,guint *count) {
@@ -3451,7 +3454,7 @@ static const rr_gtk_graph_port_t *routing_utility_ports(char kind,
          out[index]=(rr_gtk_graph_port_t){
             .name=names[index],.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
             .output=FALSE,.x=RR_GTK_GRAPH_NODE_W*.09,
-            .y=RR_GTK_GRAPH_PORT_Y(29.+22.*i+11.*side)
+            .y=RR_GTK_GRAPH_PORT_Y(35.+26.*(2*i+side))
          };
       }
    }
