@@ -90,6 +90,7 @@ Architecture: any
 Pre-Depends: adduser
 Depends: hamradio-files, rustyrig-common (= ${binary:Version}), acl, debconf, rustyrig-fwdsp (= ${binary:Version}), librustyaxe1 (>= 0.2.7), ${shlibs:Depends}, ${misc:Depends}
 Recommends: rustyrig-rrbridge (= ${binary:Version}), rustyrig-callsign-lookup (>= 1.0.3), rustyrig-modems (= ${binary:Version})
+Recommends: libasound2-plugins
 Suggests: rrclient-screensaver, rustyrig-testdata, librustyaxe-pulseaudio, librustyaxe-alsa
 Description: RustyRig client
  RustyRig client with TUI interface; the GTK interface ships separately
