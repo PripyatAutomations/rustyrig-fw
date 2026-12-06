@@ -6274,7 +6274,7 @@ static gboolean routing_common_block_menu(GdkEventButton *event, double x, doubl
             rr_audio_utility_get(slot, &detail);
             GtkWidget *mi = gtk_menu_item_new_with_label(detail.kind == 'P'   ? "Select active input…"
                                                          : detail.kind == 'E' ? "Configure listener…"
-                                                                              : "Configure processor…");
+                                                                              : "Properties…");
             g_object_set_data(G_OBJECT(mi), "utility-slot", GUINT_TO_POINTER(slot));
             g_object_set_data(G_OBJECT(mi), "utility-action", GUINT_TO_POINTER(1));
             g_signal_connect(mi, "activate", G_CALLBACK(routing_utility_menu), NULL);
@@ -11661,13 +11661,14 @@ static gboolean routing_utility_dialog(char kind, unsigned existing) {
    if (existing && kind == 'P') {
       return routing_selector_dialog(existing);
    }
-   if (!kind || !strchr("GSLVNWCDMTREP", kind)) {
+   if (!kind || !strchr("GSLVNWCDMTREPF", kind)) {
       return FALSE;
    }
    GtkWidget *parent = graph_canvas ? gtk_widget_get_toplevel(graph_canvas) : NULL;
    const char *name = kind == 'G'   ? "Noise Gate"
                       : kind == 'S' ? "Squelch + CNG"
                       : kind == 'L' ? "Limiter"
+                      : kind == 'F' ? "Auto-notch / CW Filter"
                       : kind == 'V' ? "Speech Detector"
                       : kind == 'N' ? "CNG"
                       : kind == 'C' ? "CNG"
@@ -11704,11 +11705,12 @@ static gboolean routing_utility_dialog(char kind, unsigned existing) {
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rate), "48000", "48 kHz");
    gtk_combo_box_set_active_id(GTK_COMBO_BOX(rate), "16000");
    GtkWidget *output_b = gtk_combo_box_text_new();
-   GtkWidget *level = gtk_spin_button_new_with_range(kind == 'S'   ? .05
+   GtkWidget *level = gtk_spin_button_new_with_range(kind == 'F'   ? 0.
+                                                      : kind == 'S'   ? .05
                                                      : kind == 'V' ? 0.
                                                      : kind == 'L' ? -40.
                                                                    : -100.,
-                                                     (kind == 'S' || kind == 'V') ? 1.
+                                                     kind == 'F' ? 60. : (kind == 'S' || kind == 'V') ? 1.
                                                      : kind == 'N'                ? -18.
                                                                                   : 0.,
                                                      (kind == 'S' || kind == 'V') ? .05 : 1.);
@@ -11774,7 +11776,7 @@ static gboolean routing_utility_dialog(char kind, unsigned existing) {
          char mode_id[4];
          g_snprintf(mode_id, sizeof(mode_id), "%u", info.limiter_mode);
          gtk_combo_box_set_active_id(GTK_COMBO_BOX(limiter_mode), mode_id);
-         gtk_spin_button_set_value(GTK_SPIN_BUTTON(level), kind == 'N' ? info.value : info.threshold);
+         gtk_spin_button_set_value(GTK_SPIN_BUTTON(level), kind == 'F' ? info.reduction_db : kind == 'N' ? info.value : info.threshold);
          if (kind == 'V') {
             gtk_combo_box_set_active(GTK_COMBO_BOX(speech_choice), info.threshold >= .85f   ? 4
                                                                    : info.threshold >= .65f ? 3
@@ -11784,7 +11786,7 @@ static gboolean routing_utility_dialog(char kind, unsigned existing) {
          }
       }
    } else {
-      gtk_spin_button_set_value(GTK_SPIN_BUTTON(level), kind == 'L' ? -1. : kind == 'N' ? -48. : kind == 'S' ? .6 : kind == 'V' ? .5 : -36.);
+      gtk_spin_button_set_value(GTK_SPIN_BUTTON(level), kind == 'L' ? -1. : kind == 'N' ? -48. : kind == 'S' ? .6 : kind == 'V' ? .5 : kind == 'F' ? 30. : -36.);
    }
    gtk_entry_set_text(GTK_ENTRY(gtk_bin_get_child(GTK_BIN(source))), stored_a);
    gtk_entry_set_text(GTK_ENTRY(gtk_bin_get_child(GTK_BIN(second))), stored_b);
@@ -11810,17 +11812,18 @@ static gboolean routing_utility_dialog(char kind, unsigned existing) {
          gtk_grid_attach(GTK_GRID(grid), second, 1, row++, 1, 1);
       }
    }
-   if (kind == 'W' || kind == 'D' || kind == 'S' || kind == 'N' || kind == 'C' || kind == 'V') {
-      gtk_grid_attach(GTK_GRID(grid), gtk_label_new("Control source (optional):"), 0, row, 1, 1);
+   if (kind == 'W' || kind == 'D' || kind == 'S' || kind == 'N' || kind == 'C' || kind == 'V' || kind == 'F') {
+      gtk_grid_attach(GTK_GRID(grid), gtk_label_new(kind == 'F' ? "Reduction (dB) control source:" : "Control source (optional):"), 0, row, 1, 1);
       gtk_grid_attach(GTK_GRID(grid), control, 1, row++, 1, 1);
    }
    if (kind == 'V') {
       gtk_grid_attach(GTK_GRID(grid), gtk_label_new("COS threshold:"), 0, row, 1, 1);
       gtk_grid_attach(GTK_GRID(grid), speech_choice, 1, row++, 1, 1);
    }
-   if (kind == 'G' || kind == 'S' || kind == 'L' || kind == 'N' || kind == 'C') {
+   if (kind == 'G' || kind == 'S' || kind == 'L' || kind == 'N' || kind == 'C' || kind == 'F') {
       gtk_grid_attach(GTK_GRID(grid),
-                      gtk_label_new(kind == 'L'   ? "Peak ceiling (dBFS):"
+                      gtk_label_new(kind == 'F'   ? "Notch reduction (0–60 dB):"
+                                     : kind == 'L'   ? "Peak ceiling (dBFS):"
                                     : kind == 'N' ? "Noise level (dBFS):"
                                     : kind == 'S' ? "Speech confidence to open (0..1):"
                                                   : "Gate threshold (dBFS):"),
@@ -11893,12 +11896,12 @@ static gboolean routing_utility_dialog(char kind, unsigned existing) {
             g_strlcpy(req.source, gtk_entry_get_text(GTK_ENTRY(gtk_bin_get_child(GTK_BIN(control)))), sizeof(req.source));
             rr_audio_utility_request(&req);
          }
-         if (kind == 'G' || kind == 'S' || kind == 'L' || kind == 'N' || kind == 'C' || kind == 'V') {
+         if (kind == 'G' || kind == 'S' || kind == 'L' || kind == 'N' || kind == 'C' || kind == 'V' || kind == 'F') {
             rr_audio_utility_request_t req = {.action = 'P',
                                               .slot = slot,
                                               .value = kind == 'V' ? (float)g_ascii_strtod(gtk_combo_box_get_active_id(GTK_COMBO_BOX(speech_choice)), NULL)
                                                                    : (float)gtk_spin_button_get_value(GTK_SPIN_BUTTON(level))};
-            g_strlcpy(req.property, kind == 'L' ? "ceiling" : kind == 'N' ? "level" : "threshold", sizeof(req.property));
+            g_strlcpy(req.property, kind == 'F' ? "reduction_db" : kind == 'L' ? "ceiling" : kind == 'N' ? "level" : "threshold", sizeof(req.property));
             rr_audio_utility_request(&req);
          }
          if (kind == 'G' || kind == 'S') {
@@ -12151,6 +12154,7 @@ static GtkWidget *routing_add_menu_items(void) {
    routing_add_subitem(processors, "Squelch + CNG…", "utility:S");
    routing_add_subitem(processors, "Speech Detector…", "utility:V");
    routing_add_subitem(processors, "Limiter / Clipper…", "utility:L");
+   routing_add_subitem(processors, "Auto-notch / CW Filter (mono)…", "utility:F");
    GtkWidget *audio_routing = routing_add_category(audio, "Routing");
    routing_add_subitem(audio_routing, "Trunk pair", "trunk");
    routing_add_subitem(audio_routing, "Mono Mixer…", "utility:M");
