@@ -6128,8 +6128,10 @@ static void routing_listener_clear_clicked(GtkButton *button, gpointer data) {
 static gboolean routing_listener_refresh(gpointer data) {
    routing_listener_form_t *form = data;
    rr_audio_utility_info_t state = {0};
-   if (!rr_audio_utility_get(form->slot, &state) || state.kind != 'E')
-      return G_SOURCE_REMOVE;
+   if (!rr_audio_utility_get(form->slot, &state) || state.kind != 'E') {
+      gtk_label_set_text(GTK_LABEL(form->status), "Listener is no longer available");
+      return G_SOURCE_CONTINUE;
+   }
    char text[256];
    if (state.muted_pcm)
       g_snprintf(text, sizeof(text), "Output muted (audio routing remains configured)");
