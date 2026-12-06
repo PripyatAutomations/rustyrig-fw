@@ -1718,19 +1718,21 @@ static void audio_size_canvas(void) {
    guint rigs = audio_rigs ? audio_rigs->len : 0;
    double width = 1200., height = MAX(900., 40. + rigs * 1150.);
    for (guint i = 0; i < rigs; i++) {
-      const rr_server_audio_rig_view_t *rig = g_ptr_array_index(audio_rigs, i);
-      const rr_audio_route_rig_t *saved = audio_override(rig->id);
-      if (!saved) {
-         continue;
-      }
+      /* Include both saved and default block coordinates. Previously only
+       * saved positions grew the canvas, while the default layout extends
+       * beyond x=1790; those untouched blocks could be drawn off-canvas
+       * and no amount of panning would reach them. */
       for (guint p = 0; p < SB_COUNT; p++) {
-         /* Retired rig-owned hardware blocks are hidden and should not
-          * reserve empty canvas space merely because positions were saved. */
-         if (p == SB_CAPTURE || p == SB_PLAYBACK || !saved->placed[p]) {
+         /* Retired hardware blocks do not occupy the server patchbay. */
+         if (p == SB_CAPTURE || p == SB_PLAYBACK) {
             continue;
          }
-         width = MAX(width, saved->x[p] + RR_GTK_GRAPH_NODE_W + 40.);
-         height = MAX(height, saved->y[p] + RR_GTK_GRAPH_NODE_H + 40.);
+         double x, y;
+         audio_block_position(i, p, &x, &y);
+         if (isfinite(x) && isfinite(y)) {
+            width = MAX(width, x + RR_GTK_GRAPH_NODE_W + 220.);
+            height = MAX(height, y + RR_GTK_GRAPH_NODE_H + 220.);
+         }
       }
    }
    rr_marks_bounds(server_marks, &width, &height);
