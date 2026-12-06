@@ -12,6 +12,9 @@ typedef void (*rrserver_audio_hardware_visit_fn)(
 void rrserver_hardware_watch_init(void);
 void rrserver_hardware_watch_poll(void);
 void rrserver_hardware_watch_fini(void);
+/* Trigger a nonblocking host audio scan and notify clients on completion,
+ * even if the device names are unchanged. Runs on the server loop thread. */
+bool rrserver_hardware_audio_refresh(void);
 void rrserver_hardware_audio_foreach(rrserver_audio_hardware_visit_fn visit,
    void *user);
 #endif
