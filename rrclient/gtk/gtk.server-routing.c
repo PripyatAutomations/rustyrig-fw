@@ -1989,6 +1989,9 @@ static void server_audio_view_build(server_audio_view_t *v) {
    for (guint i = 0; i < rigs; i++) {
       const rr_server_audio_rig_view_t *rig = g_ptr_array_index(audio_rigs, i);
       rr_audio_route_state_t state = audio_rig_state(rig->id);
+      const rr_audio_route_rig_t *src_override=audio_override(rig->id);
+      const char *rig_capture=src_override && *src_override->capture_device
+                              ? src_override->capture_device : rig->capture_device;
       for (guint slot = 0; slot < SB_COUNT; slot++) {
          guint n = i * SB_COUNT + slot;
          rr_gtk_graph_node_t *node = &v->nodes[n];
@@ -1997,9 +2000,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
          double x, y;
          audio_block_position(i, slot, &x, &y);
          /* Reuse the rig's configured generator; never create another DSP source. */
-         const rr_audio_route_rig_t *override=audio_override(rig->id);
-         const char *capture=override && *override->capture_device ? override->capture_device : rig->capture_device;
-         const gboolean pink_generator=slot==SB_CAPTURE && !g_strcmp0(capture,"src.pink");
+         const gboolean pink_generator=slot==SB_CAPTURE && !g_strcmp0(rig_capture,"src.pink");
          /* Only the backend control node has a special suffix. All other
           * per-rig blocks use their spec name; physical sinks are separate. */
          v->ids[n] = pink_generator ? g_strdup_printf("%s.src.pink",rig->alias) :
@@ -2146,7 +2147,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
       }
       for (guint link = 0; link < G_N_ELEMENTS(topology); link++) {
          guint src = topology[link][0], dst = topology[link][1];
-         if ((src == SB_CAPTURE && g_strcmp0(capture,"src.pink")) || dst == SB_PLAYBACK || (src == SB_RX_HQ && dst == SB_TX_HQ && (!rig->has_rx || !rig->has_tx))) {
+         if ((src == SB_CAPTURE && g_strcmp0(rig_capture,"src.pink")) || dst == SB_PLAYBACK || (src == SB_RX_HQ && dst == SB_TX_HQ && (!rig->has_rx || !rig->has_tx))) {
             continue;
          }
          if (audio_link_on(&state, src, dst)) {
