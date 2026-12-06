@@ -3491,15 +3491,45 @@ static void routing_colors_popup(GtkButton *button, gpointer unused) {
    }
 }
 
+/* Render the sample on the live patchbay canvas style, not a fixed
+ * light/dark color. This follows GTK theme changes automatically. */
+static gboolean routing_color_sample_draw(GtkWidget *sample,cairo_t *cr,
+                                          gpointer user) {
+   guint index=GPOINTER_TO_UINT(user);
+   static const char *colors[]={
+      "#57c7ed","#bb7aff","#f53333","#f5a645",
+      "#3dd661","#101214","#ffdf21"
+   };
+   if(index>=G_N_ELEMENTS(colors))return FALSE;
+   double w=gtk_widget_get_allocated_width(sample);
+   double h=gtk_widget_get_allocated_height(sample);
+   GtkStyleContext *style=gtk_widget_get_style_context(
+      GTK_IS_WIDGET(graph_canvas)?graph_canvas:sample);
+   gtk_render_background(style,cr,0,0,w,h);
+   GdkRGBA tint={0};
+   if(!gdk_rgba_parse(&tint,colors[index]))return TRUE;
+   cairo_set_source_rgba(cr,tint.red,tint.green,tint.blue,1.);
+   if(index==5) {
+      /* The serial cable is black, so give it an outline on dark themes. */
+      GdkRGBA ink={0};
+      gtk_style_context_get_color(style,GTK_STATE_FLAG_NORMAL,&ink);
+      cairo_set_source_rgba(cr,ink.red,ink.green,ink.blue,.65);
+      cairo_set_line_width(cr,4.);
+      cairo_move_to(cr,7,h/2.);cairo_line_to(cr,w-7,h/2.);
+      cairo_stroke(cr);
+      cairo_set_source_rgba(cr,tint.red,tint.green,tint.blue,1.);
+   }
+   cairo_set_line_width(cr,3.);
+   cairo_move_to(cr,7,h/2.);
+   cairo_line_to(cr,w-7,h/2.);
+   cairo_stroke(cr);
+   return TRUE;
+}
 static GtkWidget *routing_colors_legend(void) {
    GtkWidget *grid = gtk_grid_new();
    gtk_container_set_border_width(GTK_CONTAINER(grid), 14);
    gtk_grid_set_row_spacing(GTK_GRID(grid), 9);
    gtk_grid_set_column_spacing(GTK_GRID(grid), 12);
-   const char *colors[] = {
-      "#57c7ed", "#bb7aff", "#f53333", "#f5a645",
-      "#3dd661", "#101214", "#ffdf21"
-   };
    const char *names[] = {
       "Blue · mono / left-channel PCM",
       "Purple · right-channel PCM",
@@ -3511,14 +3541,10 @@ static GtkWidget *routing_colors_legend(void) {
    };
 
    for (guint i = 0 ; i < G_N_ELEMENTS(colors) ; i++) {
-      GtkWidget *sample = gtk_label_new(NULL);
-      /* Match the dark patchbay canvas instead of putting each cable color
-       * on a bright white swatch. Outline dark serial cables for contrast. */
-      gchar *markup = g_strdup_printf(
-         "<span background='#15202b' foreground='%s'> %s </span>",
-         i==5 ? "#d0d5db" : colors[i],i==5 ? "◌" : "●");
-      gtk_label_set_markup(GTK_LABEL(sample), markup);
-      g_free(markup);
+      GtkWidget *sample=gtk_drawing_area_new();
+      gtk_widget_set_size_request(sample,46,22);
+      g_signal_connect(sample,"draw",G_CALLBACK(routing_color_sample_draw),
+                       GUINT_TO_POINTER(i));
       gtk_widget_set_halign(sample, GTK_ALIGN_START);
       GtkWidget *text = gtk_label_new(names[i]);
       gtk_label_set_xalign(GTK_LABEL(text), 0.);
