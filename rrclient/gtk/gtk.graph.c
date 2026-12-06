@@ -1188,6 +1188,23 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
       cairo_line_to(cr, start, from_y);
       cairo_curve_to(cr, cx, cy0, cx, cy1, end, to_y);
       cairo_line_to(cr, wire_ex, to_y);
+      if (!graph_highlight_paint) {
+         /* Single offset cable shadow: inexpensive, and retains the
+          * original signal colour in the unmodified core stroke. */
+         cairo_path_t *cable = cairo_copy_path(cr);
+         if (cable) {
+            cairo_save(cr);
+            cairo_translate(cr, 1.5, 2.5);
+            cairo_new_path(cr);
+            cairo_append_path(cr, cable);
+            cairo_set_dash(cr, NULL, 0, 0);
+            cairo_set_line_width(cr, 4.);
+            cairo_set_source_rgba(cr, 0., 0., 0., .36);
+            cairo_stroke(cr);
+            cairo_restore(cr);
+            cairo_path_destroy(cable);
+         }
+      }
       cairo_stroke(cr);
    }
 
@@ -1578,6 +1595,21 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             continue;
          }
          if (!n->ports_only) {
+            /* Faceplates sit just above the cable plane. Offset silhouettes
+             * supply depth without a blur surface or extra allocations. */
+            cairo_save(cr);
+            cairo_translate(cr, 2.5, 4.);
+            graph_node_body_path(cr, n);
+            cairo_set_source_rgba(cr, .01, .02, .04, .30);
+            cairo_fill(cr);
+            cairo_restore(cr);
+            cairo_save(cr);
+            cairo_translate(cr, 1., 2.);
+            graph_node_body_path(cr, n);
+            cairo_set_source_rgba(cr, .01, .02, .04, .24);
+            cairo_set_line_width(cr, 5.);
+            cairo_stroke(cr);
+            cairo_restore(cr);
             cairo_set_source_rgb(cr,
                                  n->stale      ? .23
                                  : n->failed   ? .40
@@ -1944,10 +1976,9 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
 }
 /* Draw only the requested hops with the same socket/curve code used by
  * normal wires. A separate overlay ensures unselected paths are unchanged. */
-/* A selected cable remains bright outside blocks, but cannot run over
- * controls, text or the Auto-notch status footer. The entire node rectangle
- * is reserved, regardless of face shape (a wire can still enter a socket).
- * This alters presentation only, never topology or port coordinates. */
+/* Highlight only the free cable plane. Exclude actual faceplate shapes,
+ * not oversized rectangles: curved/capsule silhouettes and their sockets
+ * retain a clean illuminated connection without painting over text/LEDs. */
 static void graph_highlight_clip_outside_nodes(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes) {
    double x0, y0, x1, y1;
    cairo_clip_extents(cr, &x0, &y0, &x1, &y1);
@@ -1958,8 +1989,8 @@ static void graph_highlight_clip_outside_nodes(cairo_t *cr, const rr_gtk_graph_n
    cairo_rectangle(cr, x0 - 1., y0 - 1., x1 - x0 + 2., y1 - y0 + 2.);
    for (guint i = 0; i < n_nodes; i++) {
       const rr_gtk_graph_node_t *n = &nodes[i];
-      if (!n->hidden)
-         cairo_rectangle(cr, n->x + 2., n->y + 2., RR_GTK_GRAPH_NODE_W - 4., rr_gtk_graph_node_height(n) - 4.);
+      if (!n->hidden && !n->ports_only)
+         graph_node_body_path(cr, n);
    }
    cairo_clip(cr);
    cairo_set_fill_rule(cr, CAIRO_FILL_RULE_WINDING);
