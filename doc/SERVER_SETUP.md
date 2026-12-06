@@ -23,18 +23,24 @@ Install either or both depending on which backend you use. A headless server may
 
 ## 2. Bring up rrserver
 
-Install the server packages and use the package's first-run setup prompts to configure station identity and the initial administrator account. For an existing installation, `sudo dpkg-reconfigure rustyrig-server` is available when package-level settings need changing. Normal rig and audio configuration can be managed from the connected GTK client; there is no need to hand-edit `rrserver.cfg` for a basic setup.
+During installation (or when running `sudo dpkg-reconfigure rustyrig-server`), choose one of two service modes:
+
+- **Dedicated system service** (default): `rrserver` runs as the restricted `rustyrig` account, suitable for headless/remote stations and direct ALSA hardware. Manage it using `sudo systemctl status|restart rustyrig-server`.
+- **Desktop audio session** (for a local PipeWire/PulseAudio station): provide the existing regular Linux username. The installer disables the system service and enables **`rrserver-session.service`** for that user's `systemd --user` manager. It starts when that user logs in and can access the user's Pulse/PipeWire and D-Bus sockets. If they're already logged in, setup attempts to start it immediately.
+
+In desktop mode, **as the selected user** run:
 
 ```sh
-sudo systemctl enable --now rustyrig-server
-sudo systemctl status rustyrig-server
+systemctl --user status rrserver-session.service
+systemctl --user restart rrserver-session.service
+journalctl --user -u rrserver-session.service -f
 ```
 
-If you install new audio backend modules or change service-level settings, restart with `sudo systemctl restart rustyrig-server`. For startup problems, inspect `sudo journalctl -u rustyrig-server -f`.
+**Do not start the system `rustyrig-server` service as well.** Both modes use the same configured port and server database. Switching modes stops the old owner and transfers ownership of the existing private server identity and database; it never resets those files. The selected desktop user is trusted with the server's private state. A desktop-session process also needs the relevant audio/CAT/USB hardware permissions; switching service users does not automatically grant those. To revert to headless mode use `sudo dpkg-reconfigure rustyrig-server` and select the dedicated service.
 
-The default native secure endpoint is `wss://SERVER:4420/ws/` (replace `SERVER` with your hostname/address). Use a LAN or VPN for this beta deployment. Keep TX/PTT disabled until radio and audio routes have been verified.
+For starting the server, use the installer service choice; there is no need to hand-edit `rrserver.cfg` for a basic setup. Use the connected GTK client to configure rigs and routing. For advanced setup see [server-audio-routing.md](server-audio-routing.md).
 
-After connecting as an administrator, use the client's server administration/routing controls to add or edit rigs and their backend settings. See [rig-rooms.md](rig-rooms.md) for additional rig and room details.
+The default secure endpoint is `wss://SERVER:4420/ws/` (replace `SERVER` with the hostname/address). Use a LAN or VPN for this beta deployment. Keep TX/PTT disabled until radio and audio routes have been verified.
 
 ## 3. First administrator login
 
@@ -74,7 +80,7 @@ aplay -l                   # ALSA playback hardware
 arecord -l                 # ALSA capture hardware
 ```
 
-Normally use **Manage Sound Devices…** and its refresh control in the client. These commands are only for debugging and should be run **on the server** in the relevant audio-session environment. The Pulse/PipeWire session of a desktop user may not be accessible to a system `rrserver` service. The SrvRouting inventory similarly reflects the server, not devices on the remote rrclient host.
+Normally use **Manage Sound Devices…** and its refresh control in the client. These commands are only for debugging and should be run **on the server** in the relevant audio-session environment. If using desktop service mode, run these commands as the selected desktop user. The dedicated system service normally cannot use a desktop user's Pulse/PipeWire session. The SrvRouting inventory similarly reflects the server, not devices on the remote rrclient host.
 
 | Device URL | Meaning |
 | --- | --- |
@@ -92,7 +98,7 @@ The `dev=` form supports case-insensitive shell-like `*` and `?` glob patterns *
 ## 6. Troubleshooting
 
 - **No cards in the picker:** check `dpkg-query -W librustyaxe-alsa librustyaxe-pulseaudio`, module `noload` settings, permissions, server startup logs and whether the asynchronous discovery scan completed. `pulse://default` is a fallback, **not** proof that a Pulse device was enumerated.
-- **Pulse cards visible in your desktop but not rrserver:** verify `pactl` from the service account/session. For a headless system, consider ALSA or properly configuring a Pulse/PipeWire service accessible to rrserver.
+- **Pulse cards visible in your desktop but not rrserver:** select the desktop session service during installation or with `dpkg-reconfigure rustyrig-server`, and verify `pactl` and `systemctl --user status rrserver-session.service` as that user. Headless servers may prefer ALSA.
 - **Wildcard refuses to open:** check case, pattern and direction; narrow it so exactly one sink or source matches. Try an exact `pulse://NAME` from `pactl list short sinks/sources`.
 - **Block added but silence:** verify both PCM cables, graph **Apply Routing**, channel count/sample-rate compatibility, rig RX/subscription, server-side device access, and the **client's own** speaker setup. Merely enumerating hardware never starts recording or transmitting.
 - **Changes disappear:** review `core.dynamic-config` and `audio.routing.file` in [server-audio-routing.md](server-audio-routing.md).
