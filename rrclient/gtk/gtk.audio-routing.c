@@ -12,6 +12,7 @@
 #include <librustyaxe/json.h>
 #include <librustyui/patchbay.h>
 #include <librustyui/patchbay.menu.h>
+#include <librustyui/patchbay.arrange.h>
 #include <librustyui/patchbay.style.h>
 #include <librustyscript/signal.gate.h>
 #include <librustyaxe/event-bus.h>
@@ -8537,6 +8538,78 @@ static void routing_context_properties(GtkMenuItem *item, gpointer unused) {
    if (response == GTK_RESPONSE_HELP && utility)
       routing_utility_dialog(info.kind, slot);
 }
+/* Shared RustyUI geometry applies equally to patchbay and rackbay.
+ * Position maps are view-specific; no DSP graph mutation is involved. */
+static void routing_arrange_action(GtkMenuItem *item, gpointer unused) {
+   (void)unused;
+   rrui_patch_arrange_action_t action =
+      (rrui_patch_arrange_action_t)GPOINTER_TO_INT(g_object_get_data(G_OBJECT(item), "rr-arrange-action"));
+   if (!graph_snapshot || !graph_selection) return;
+   GPtrArray *nodes = g_ptr_array_new();
+   for (guint i = 0; i < graph_snapshot->node_count; i++) {
+      const rr_ag_view_node_t *node = &graph_snapshot->nodes[i];
+      if (routing_pcm_node_visible(node) && g_hash_table_contains(graph_selection, node->id))
+         g_ptr_array_add(nodes, (gpointer)node);
+   }
+   if (nodes->len < 2) { g_ptr_array_free(nodes, TRUE); return; }
+   rrui_patch_arrange_box_t *boxes = g_new0(rrui_patch_arrange_box_t, nodes->len);
+   for (guint i=0; i<nodes->len; ++i) {
+      const rr_ag_view_node_t *node=g_ptr_array_index(nodes,i);
+      boxes[i]=(rrui_patch_arrange_box_t){routing_node_x(node), routing_node_y(node),
+                                          RR_GTK_GRAPH_NODE_W, RR_GTK_GRAPH_NODE_H};
+   }
+   if (rrui_patch_arrange(boxes,nodes->len,action,20.)) {
+      for (guint i=0; i<nodes->len; ++i) {
+         const rr_ag_view_node_t *node=g_ptr_array_index(nodes,i);
+         routing_position_t *pos=routing_position(node->id);
+         if (!pos) continue;
+         pos->x=MAX(0.,boxes[i].x);
+         pos->y=MAX(0.,boxes[i].y);
+         pos->pinned=TRUE;
+         routing_position_save(node->id,pos);
+      }
+      graph_canvas_update_size();
+      gtk_widget_queue_draw(graph_canvas);
+   }
+   g_free(boxes);
+   g_ptr_array_free(nodes,TRUE);
+}
+static void routing_arrange_menu(GtkWidget *menu) {
+   if (!graph_selection || g_hash_table_size(graph_selection)<2) return;
+   static const struct { const char *label; rrui_patch_arrange_action_t action; } align[] = {
+      {"Left",RRUI_PATCH_ALIGN_LEFT},{"Right",RRUI_PATCH_ALIGN_RIGHT},
+      {"Top",RRUI_PATCH_ALIGN_TOP},{"Bottom",RRUI_PATCH_ALIGN_BOTTOM},
+      {"Horizontal Centers",RRUI_PATCH_ALIGN_HCENTER},
+      {"Vertical Centers",RRUI_PATCH_ALIGN_VCENTER}
+   }, distribute[] = {
+      {"Horizontally",RRUI_PATCH_DISTRIBUTE_HORIZONTAL},
+      {"Vertically",RRUI_PATCH_DISTRIBUTE_VERTICAL}
+   }, arrange[] = {
+      {"Compact Horizontally",RRUI_PATCH_PACK_HORIZONTAL},
+      {"Compact Vertically",RRUI_PATCH_PACK_VERTICAL}
+   };
+   GtkWidget *parents[3], *subs[3];
+   const char *headings[]={"Align","Distribute","Arrange"};
+   for (guint j=0; j<3; ++j) {
+      parents[j]=gtk_menu_item_new_with_label(headings[j]);
+      subs[j]=gtk_menu_new();
+      gtk_menu_item_set_submenu(GTK_MENU_ITEM(parents[j]),subs[j]);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),parents[j]);
+   }
+#define RR_ARRANGE_APPEND(SUB,LABEL,ACTION) do { \
+   GtkWidget *entry=gtk_menu_item_new_with_label((LABEL)); \
+   g_object_set_data(G_OBJECT(entry),"rr-arrange-action",GINT_TO_POINTER((ACTION))); \
+   g_signal_connect(entry,"activate",G_CALLBACK(routing_arrange_action),NULL); \
+   gtk_menu_shell_append(GTK_MENU_SHELL((SUB)),entry); \
+} while(0)
+   for (guint i=0; i<G_N_ELEMENTS(align); ++i)
+      RR_ARRANGE_APPEND(subs[0],align[i].label,align[i].action);
+   for (guint i=0; i<G_N_ELEMENTS(distribute); ++i)
+      RR_ARRANGE_APPEND(subs[1],distribute[i].label,distribute[i].action);
+   for (guint i=0; i<G_N_ELEMENTS(arrange); ++i)
+      RR_ARRANGE_APPEND(subs[2],arrange[i].label,arrange[i].action);
+#undef RR_ARRANGE_APPEND
+}
 static void routing_context_append_actions(GtkWidget *menu, const char *target) {
    if (target && *target) {
       GtkWidget *properties = gtk_menu_item_new_with_label("Properties…");
@@ -8557,6 +8630,7 @@ static void routing_context_append_actions(GtkWidget *menu, const char *target) 
    g_signal_connect(none, "activate", G_CALLBACK(routing_context_unselect), NULL);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), none);
    routing_flows_append_menu(menu);
+   routing_arrange_menu(menu);
    routing_wires_menu(menu, target);
    routing_send_to_page_menu(menu, target);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
