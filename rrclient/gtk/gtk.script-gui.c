@@ -813,6 +813,30 @@ static void script_tighten(GtkWidget *widget) {
 }
 /* A rooted panel is a child of the Routing page's overlay, never of the
  * global main window. The page may be created after script.init autoload. */
+/* The settings checkbox controls the existing script-owned knob panel.
+ * It may be absent when the optional autoload script is not installed. */
+static script_widget_t *patchbay_wire_knob(void) {
+   if(!script_widgets)return NULL;
+   GHashTableIter iter;gpointer key,value;
+   g_hash_table_iter_init(&iter,script_widgets);
+   while(g_hash_table_iter_next(&iter,&key,&value)) {
+      script_widget_t *entry=value;
+      if(entry->root_patchbay && !strcmp(entry->id,"wires") &&
+         entry->panel && entry->widget)return entry;
+   }
+   return NULL;
+}
+gboolean gtk_patchbay_wire_knob_visible(void) {
+   script_widget_t *entry=patchbay_wire_knob();
+   return entry && entry->requested_visible;
+}
+void gtk_patchbay_wire_knob_set_visible(gboolean visible) {
+   script_widget_t *entry=patchbay_wire_knob();
+   if(!entry)return;
+   entry->requested_visible=visible;
+   if(!visible)rr_floating_panel_hide(entry->panel);
+   else gtk_script_gui_patchbay_update();
+}
 void gtk_script_gui_patchbay_update(void) {
    if(!script_widgets)return;
    GtkOverlay *overlay=gtk_audio_graph_patchbay_overlay();
