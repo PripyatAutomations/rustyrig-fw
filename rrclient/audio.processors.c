@@ -451,58 +451,66 @@ static void autonotch_detect(rr_audio_autonotch_t *n) {
       const float coeff = 2.f * cosf(omega);
       float q0 = 0.f, q1 = 0.f, q2 = 0.f;
       for (unsigned i = 0; i < 320; i++) {
-         /* Hann window limits strong off-bin sidelobes. */
          q0 = weighted[i] + coeff * q1 - q2;
          q2 = q1;
          q1 = q0;
       }
-      float power = fmaxf(0.f, q1*q1 + q2*q2 - coeff*q1*q2);
+      const float power = fmaxf(0.f, q1*q1 + q2*q2 - coeff*q1*q2);
       powers[bin] = power;
       total += power;
       if (power > peak) { peak = power; strongest = bin; }
    }
-   bool tonal = peak > .03f && peak > total * .38f;
-   if (tonal) {
-      if (n->candidate_bin && (strongest == n->candidate_bin || strongest + 1 == n->candidate_bin || n->candidate_bin + 1 == strongest)) {
-         if (n->candidate_frames < 100) n->candidate_frames++;
-         n->candidate_bin = strongest;
-      } else {
-         n->candidate_bin = strongest;
-         n->candidate_frames = 1;
-      }
-      if (n->candidate_frames >= 7) {
-         /* Interpolate the Hann peak between 50Hz Goertzel bins.
-          * A bin-quantized notch can miss an off-grid tone by 25Hz
-          * and fail to deliver the requested reduction. */
-         float bin_offset = 0.f;
-         if (strongest > 7 && strongest < 34) {
-            const float left = powers[strongest - 1];
-            const float right = powers[strongest + 1];
-            const float curvature = left - 2.f * peak + right;
-            if (fabsf(curvature) > 1e-6f)
-               bin_offset = bounded(.5f * (left - right) / curvature, -.5f, .5f);
-         }
-         const float hz = 50.f * ((float)strongest + bin_offset);
-         /* Keep the IIR stable across small estimates of the same tone. */
-         if (!n->frequency_hz || fabsf(n->frequency_hz - hz) > 12.f) {
-            const float omega = 6.283185307179586f * hz / 16000.f;
-            const float cs = cosf(omega);
-            const float alpha = sinf(omega) / 24.f; /* Q=12 */
-            const float inv = 1.f / (1.f + alpha);
-            n->b0 = inv;
-            n->b1 = -2.f * cs * inv;
-            n->b2 = inv;
-            n->a1 = -2.f * cs * inv;
-            n->a2 = (1.f - alpha) * inv;
-            n->z1 = n->z2 = 0.f;
-            n->frequency_hz = hz;
-            n->blend = 0.f;
-         }
-         n->hold_frames = 19200; /* 1.2s at 16 kHz */
-      }
-   } else {
-      n->candidate_bin = n->candidate_frames = 0;
+   /* A carrier concentrates energy in one Hann main lobe, unlike
+    * ordinary noise or speech with multiple simultaneous harmonics.
+    * Never use a global volume reduction: only enable the IIR notch
+    * for a narrow, consistently stationary carrier. */
+   float main_lobe = peak;
+   if (strongest > 7) main_lobe += powers[strongest - 1];
+   if (strongest < 34) main_lobe += powers[strongest + 1];
+   const bool tonal = peak > .20f && total > 0.f &&
+                      main_lobe > .92f * total;
+   float bin_offset = 0.f;
+   if (tonal && strongest > 7 && strongest < 34) {
+      const float left = powers[strongest - 1], right = powers[strongest + 1];
+      const float curvature = left - 2.f * peak + right;
+      if (fabsf(curvature) > 1e-6f)
+         bin_offset = bounded(.5f * (left - right) / curvature, -.5f, .5f);
    }
+   const float hz = 50.f * ((float)strongest + bin_offset);
+   if (!tonal) {
+      n->candidate_bin = n->candidate_frames = 0;
+      n->candidate_hz = 0.f;
+      return;
+   }
+   /* A shifting speech formant must not be treated as a CW carrier.
+    * Require at least 240ms at effectively the same frequency. */
+   if (n->candidate_frames && fabsf(hz - n->candidate_hz) <= 8.f) {
+      if (n->candidate_frames < 100) n->candidate_frames++;
+      n->candidate_hz += .12f * (hz - n->candidate_hz);
+   } else {
+      n->candidate_bin = strongest;
+      n->candidate_frames = 1;
+      n->candidate_hz = hz;
+   }
+   if (n->candidate_frames < 12) return;
+   const float target_hz = n->candidate_hz;
+   if (!n->frequency_hz || fabsf(n->frequency_hz - target_hz) > 12.f) {
+      const float omega = 6.283185307179586f * target_hz / 16000.f;
+      const float cs = cosf(omega);
+      const float alpha = sinf(omega) / 90.f; /* Q=45, not a broad band cut */
+      const float inv = 1.f / (1.f + alpha);
+      n->b0 = inv;
+      n->b1 = -2.f * cs * inv;
+      n->b2 = inv;
+      n->a1 = -2.f * cs * inv;
+      n->a2 = (1.f - alpha) * inv;
+      n->z1 = n->z2 = 0.f;
+      n->frequency_hz = target_hz;
+      n->blend = 0.f;
+   }
+   /* Short carrier hang: don't keep filtering an unrelated subsequent
+    * speech segment for over a second after the beep stops. */
+   n->hold_frames = 2400; /* 150ms at 16kHz */
 }
 void rr_audio_autonotch_process(rr_audio_autonotch_t *n, const float *in, float *out, size_t frames, float reduction_db) {
    if (!n || !in || !out) return;
