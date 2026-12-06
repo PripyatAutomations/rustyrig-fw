@@ -392,7 +392,7 @@ an ownership migration; this is not a complete threading migration.
 
 ## Identifying GTK queue stalls (December 2026)
 
-A `gtk.event.timing` warning contains **two separate costs**:
+A `profiling.gtk` DEBUG event contains **two separate costs**:
 `queue_wait_us` is time spent waiting for the GTK main context to dispatch
 a callback; `duration_us` is time spent executing the handler. A delivery
 that waited 1.2 seconds and ran for 4 microseconds is a **victim of loop
