@@ -2,6 +2,31 @@
 
 ## Rig audio ownership and legacy migration
 
+## Host sound-card catalog and SrvRouting discovery
+
+rrserver starts an asynchronous RustyAxe ALSA/Pulse/PipeWire host
+inventory scan at startup, on sound-device hotplug, and during periodic
+reconciliation. The last *completed* inventory is published as
+backend-qualified `audio-source`, `audio-sink`, `audio-card`,
+`alsa-capture`, and `alsa-playback` services in the signed node catalog.
+Each endpoint includes its owner, direction, state, and stable
+`pulse://NAME` or `alsa://NAME` URI. Discovery is metadata only: it
+never opens PCM, keys PTT, or grants remote-device access.
+
+**SrvRouting → Add → Audio → Sound Device** queries the selected server's
+authoritative cached inventory when the dialog opens. The popup can receive
+updated rows asynchronously while it remains open. **Refresh Devices**
+requests a new nonblocking server-side scan; old entries may be shown
+during that scan, but must not be marked complete until the server signals
+its newer inventory generation. After rescans and hotplug, rrserver marks
+the global catalog dirty and broadcasts a device-change notification;
+the selected server's SrvRouting picker then reloads its choices. No
+client-local sound-card list is used for server device selection. Manual
+URIs remain available when a device is offline or a host backend is
+unavailable. The server requires the corresponding RustyAxe ALSA/Pulse
+runtime module for enumeration; the client having that module is not
+sufficient.
+
 **New installations:** select a server in rrclient's **SrvRouting**, open
 **Add → Audio → Sound Device**, choose one or more ALSA/Pulse/PipeWire
 capture/playback endpoints, wire the desired PCM pins, and **Apply Routing**.
