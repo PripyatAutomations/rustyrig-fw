@@ -1543,11 +1543,25 @@ extern void gtk_script_gui_wire_sag_sync(double sag);
 extern void gtk_server_routing_wire_sag_sync(double sag);
 static GtkWidget *routing_wire_sag_spin;
 static gulong routing_wire_sag_handler;
+static gboolean routing_wire_sag_restored;
+static void routing_wire_sag_restore(void) {
+   if (routing_wire_sag_restored) return;
+   routing_wire_sag_restored = TRUE;
+   char *saved = rrclient_database_setting_get(GRAPH_WIRE_SAG_KEY);
+   char *end = NULL;
+   double sag = saved ? g_ascii_strtod(saved, &end) : 0.;
+   if (!saved || end == saved || (end && *end) || !isfinite(sag))
+      sag = cfg_get_int(GRAPH_WIRE_SAG_KEY, 0);
+   rr_gtk_graph_set_wire_sag(CLAMP(sag, 0., 240.));
+   g_free(saved);
+}
 static void routing_wire_sag_changed(GtkSpinButton *spin, gpointer user);
 double rr_gtk_routing_wire_sag_get(void) {
+   routing_wire_sag_restore();
    return rr_gtk_graph_wire_sag();
 }
 void rr_gtk_routing_wire_sag_set(double sag) {
+   routing_wire_sag_restored = TRUE;
    if (!isfinite(sag)) {
       return;
    }
@@ -15434,15 +15448,7 @@ void gtk_audio_graph_present(void) {
       routing_wire_sag_spin = wire_sag;
       g_object_add_weak_pointer(G_OBJECT(wire_sag), (gpointer *)&routing_wire_sag_spin);
       gtk_spin_button_set_digits(GTK_SPIN_BUTTON(wire_sag), 0);
-      char *saved_sag = rrclient_database_setting_get(GRAPH_WIRE_SAG_KEY);
-      char *end = NULL;
-      double sag = saved_sag ? g_ascii_strtod(saved_sag, &end) : cfg_get_int(GRAPH_WIRE_SAG_KEY, 0);
-      if (!saved_sag || end == saved_sag || (end && *end) || !isfinite(sag)) {
-         sag = 0.;
-      }
-      g_free(saved_sag);
-      sag = CLAMP(sag, 0., 240.);
-      rr_gtk_graph_set_wire_sag(sag);
+      double sag = rr_gtk_routing_wire_sag_get();
       gtk_spin_button_set_value(GTK_SPIN_BUTTON(wire_sag), sag);
       gtk_widget_set_tooltip_text(wire_sag, "0 = traditional patch cords; increase for Carla-style drooping cables");
       routing_wire_sag_handler = g_signal_connect(wire_sag, "value-changed", G_CALLBACK(routing_wire_sag_changed), NULL);
