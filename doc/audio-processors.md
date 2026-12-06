@@ -1,5 +1,39 @@
 # Audio processor groundwork
 
+## Auto-notch / CW Filter (client Routing)
+
+The native mono **Auto-notch / CW Filter** is available from **Routing →
+Add → Audio → Processors** (or via the TUI routing editor). It consumes
+16 kHz mono PCM and exposes an audio **IN**, audio **OUT**, and numeric
+**REDUCTION_DB** input (0–60 dB). The stored **Tone suppression** property
+defaults to 30 dB and is used until a numeric control source is connected.
+Set 0 dB for exact bypass. Output starts unwired/muted like other utility
+processors: connect both audio pins and route its output explicitly.
+
+The filter analyzes each 20 ms PCM window, looks for sustained,
+spectrally dominant narrowband tones in approximately 350–1700 Hz,
+interpolates the carrier frequency between 50 Hz Goertzel bins, and fades
+a narrow IIR notch in/out. The threshold requires several consecutive
+tone windows to avoid following most speech components. A 1.2 second
+carrier hold prevents jitter between CW elements. This is deliberately
+**tone suppression**, not a speech-preserving miracle filter: a legitimate
+CW signal at the same frequency will also be attenuated.
+
+Right-click a block → **Properties…** opens a schema-driven inspector
+with typed validated and persisted DSP controls, read-only PCM state
+and, for this filter, its last detected carrier frequency. **Audio &
+Wiring…** opens the legacy specialized dialog. RustyScript can create
+`routing.utility.create("autonotch", slot, 16000)` and set the
+`reduction_db` property; the export routine preserves it.
+
+The DSP tests are in `rrclient/tests/test_audio_processors.sh` and
+cover center-bin tones, off-bin tones, 0 dB bypass, and mixed audio.
+This processor is currently hosted by **rrclient Routing**, not by
+the server-side SrvRouting worker graph. Server-side DSP parity requires
+a separate executor integration, not merely displaying another block.
+
+## Legacy fwdsp pipelines
+
 `fwdsp -T` selects a generic framed PCM pipeline, separate from codec encoder
 and decoder modes. `-P <name>` selects the configured pipeline
 (`pipeline:proc.<name>`); with an inline `-p` pipeline, `-P` is optional. Named
