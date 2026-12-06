@@ -551,7 +551,10 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
       type = RRUI_PATCH_SPECTRUM;
    } else if (p->signal == RR_GTK_GRAPH_SIGNAL_TEXT) {
       type = RRUI_PATCH_TEXT;
-   } else if (p->name[0] == 'R' && p->signal == RR_GTK_GRAPH_SIGNAL_AUDIO) {
+   } else if (p->signal == RR_GTK_GRAPH_SIGNAL_AUDIO && 
+              (p->name[0] == 'R' || !strcmp(p->name, "FR") || !strcmp(p->name, "SR"))) {
+      /* Physical speaker channel names are FL/FR, RL/RR, SL/SR.
+       * FR and SR are right channels too, not generic cyan audio. */
       type = RRUI_PATCH_AUDIO_R;
    }
    rrui_patch_rgb_t color = rrui_patch_signal_rgb(type);
@@ -1316,7 +1319,7 @@ static void graph_redraw_sockets(cairo_t *cr, const rr_gtk_graph_node_t *nodes, 
       if (n->ports && n->port_count) {
          for (guint j = 0; j < n->port_count && j < 64; j++) {
             const rr_gtk_graph_port_t *p = &n->ports[j];
-            if (p->x < 0 || p->x > RR_GTK_GRAPH_NODE_W || p->y < 0 || p->y > RR_GTK_GRAPH_NODE_H) {
+            if (p->x < 0 || p->x > RR_GTK_GRAPH_NODE_W || p->y < 0 || p->y > rr_gtk_graph_node_height(n)) {
                continue;
             }
             if (!graph_rackbay_enabled) {
@@ -1328,7 +1331,7 @@ static void graph_redraw_sockets(cairo_t *cr, const rr_gtk_graph_node_t *nodes, 
             if (p->signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN && !g_strcmp0(p->name, "COS")) {
                cairo_set_source_rgb(cr, 1., .87, .13);
                pin(cr, n->x + p->x, n->y + p->y, FALSE, !p->output);
-            } else if (p->signal == RR_GTK_GRAPH_SIGNAL_AUDIO && (p->name && p->name[0] == 'R')) {
+            } else if (p->signal == RR_GTK_GRAPH_SIGNAL_AUDIO && (p->name && (p->name[0] == 'R' || !strcmp(p->name, "FR") || !strcmp(p->name, "SR")))) {
                cairo_set_source_rgb(cr, .73, .48, 1.);
                pin(cr, n->x + p->x, n->y + p->y, FALSE, !p->output);
             } else {
@@ -1949,7 +1952,12 @@ void rr_gtk_graph_auto_layout(rr_gtk_graph_node_t *nodes, guint count, const rr_
       return;
    }
    const double sx = RR_GTK_GRAPH_NODE_W + MAX(90., column_gap);
-   const double sy = RR_GTK_GRAPH_NODE_H + MAX(76., row_gap);
+   double tallest = RR_GTK_GRAPH_NODE_H;
+   for (guint i = 0; i < count; i++) {
+      if (!nodes[i].hidden)
+         tallest = MAX(tallest, rr_gtk_graph_node_height(&nodes[i]));
+   }
+   const double sy = tallest + MAX(76., row_gap);
    guint *parent = g_new(guint, count);
    guint *degree = g_new0(guint, count);
    guint *level = g_new0(guint, count);
