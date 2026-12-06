@@ -4125,15 +4125,19 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       if (sscanf(u->id, "proc.utility.%u%c", &slot, &tail) != 1 || !rr_audio_utility_get(slot, &info)) {
          continue;
       }
-      /* A speech detector's COS is a boolean 0/1 control source. */
-      unsigned speech_slot = 0;
-      char speech_tail = 0;
-      rr_audio_utility_info_t speech_info;
-      gboolean speech_cos = sscanf(other->id, "proc.utility.%u%c", &speech_slot, &speech_tail) == 1 && rr_audio_utility_get(speech_slot, &speech_info) &&
-                            speech_info.kind == 'V' && (graph_drag_mixer || graph_drag_channel == 1);
-      gboolean numeric = g_str_has_prefix(other->id, "control.") || speech_cos;
+      /* Speech COS and Auto-notch ACTIVE both publish typed 0/1
+       * outputs, usable as control sources without treating PCM as a
+       * boolean. The separate audio OUT remains ordinary mono PCM. */
+      unsigned control_slot = 0;
+      char control_tail = 0;
+      rr_audio_utility_info_t control_info;
+      gboolean utility_boolean = sscanf(other->id, "proc.utility.%u%c", &control_slot, &control_tail) == 1 &&
+                                 rr_audio_utility_get(control_slot, &control_info) &&
+                                 (control_info.kind == 'V' || control_info.kind == 'F') &&
+                                 (graph_drag_mixer || graph_drag_channel == 1);
+      gboolean numeric = g_str_has_prefix(other->id, "control.") || utility_boolean;
       gboolean mixer = info.kind == 'M' || info.kind == 'T' || info.kind == 'R' || info.kind == 'E' || info.kind == 'P';
-      gboolean pcm = !speech_cos && rr_audio_graph_pcm_output(other) &&
+      gboolean pcm = !utility_boolean && rr_audio_graph_pcm_output(other) &&
                      (mixer ? (other->rate_hz == 16000 || other->rate_hz == 44100 || other->rate_hz == 48000) : other->rate_hz == 16000) &&
                      (other->channels == 1 || (mixer && other->channels == 2) || g_str_has_prefix(other->id, "soundboard."));
       unsigned pin = graph_drag_mixer ? (unsigned)graph_drag_channel : 0;
@@ -4164,7 +4168,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
          if (sscanf(other->id, "proc.utility.%u", &upstream) == 1 && rr_audio_utility_get(upstream, &upstream_info)) {
             guint n = 0;
             const rr_gtk_graph_port_t *p = routing_utility_ports(upstream_info.kind, upstream, &n);
-            const rr_gtk_graph_port_t *out = rr_gtk_graph_find_port(p, n, TRUE, speech_cos ? RR_GTK_GRAPH_SIGNAL_BOOLEAN : RR_GTK_GRAPH_SIGNAL_AUDIO, 0);
+            const rr_gtk_graph_port_t *out = rr_gtk_graph_find_port(p, n, TRUE, utility_boolean ? RR_GTK_GRAPH_SIGNAL_BOOLEAN : RR_GTK_GRAPH_SIGNAL_AUDIO, 0);
             if (out) {
                px = routing_node_x(other) + out->x;
                py = routing_node_y(other) + out->y;
