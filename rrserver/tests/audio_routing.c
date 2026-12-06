@@ -563,9 +563,36 @@ static void live_per_rig_routes(void) {
    g_free(controls);
    assert(rrserver_audio_routing_apply(rrserver_audio_routing_default()));
 }
+static void server_page_roundtrip(void) {
+   rr_audio_route_document_t *doc=g_new0(rr_audio_route_document_t,1);
+   rr_audio_route_document_t *copy=g_new0(rr_audio_route_document_t,1);
+   rr_audio_route_document_init(doc);
+   assert(doc->page_count==1 && rr_audio_route_page_of(doc,"radio.rx")==1);
+   unsigned page=0;
+   assert(rr_audio_route_page_add(doc,"SDR","Receiver processing",&page));
+   assert(page==2);
+   assert(rr_audio_route_page_update(doc,page,"DSP","Remote RX"));
+   assert(rr_audio_route_page_move(doc,"radio.rx",page));
+   assert(rr_audio_route_page_of(doc,"radio.rx")==page);
+   assert(!rr_audio_route_page_move(doc,"radio.rx",99));
+   char *snapshot=rr_audio_route_document_format(doc);
+   assert(snapshot);
+   char error[256];
+   assert(rr_audio_route_document_parse(snapshot,copy,error,sizeof(error)));
+   assert(copy->page_count==2 && copy->next_page_id==3);
+   assert(!strcmp(copy->pages[1].title,"DSP"));
+   assert(rr_audio_route_page_of(copy,"radio.rx")==page);
+   g_free(snapshot);
+   assert(rr_audio_route_page_move(copy,"radio.rx",1));
+   assert(rr_audio_route_page_of(copy,"radio.rx")==1);
+   assert(!rr_audio_route_page_add(copy,"bad\\nname","",&page));
+   g_free(copy);
+   g_free(doc);
+}
 int main(void) {
    const char *first="8debe6b4-1b35-4101-904d-2e4e853d760b";
    selected_device_inventory();
+   server_page_roundtrip();
    live_per_rig_routes();
    rrserver_audio_route_t state;
    char error[256];
