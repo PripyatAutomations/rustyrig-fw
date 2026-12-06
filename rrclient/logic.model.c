@@ -376,6 +376,7 @@ void rr_logic_save(void) {
             g_key_file_set_double(k, group, "height", rr_logic_blocks[i].height);
          }
          g_key_file_set_string(k, group, "label", rr_logic_blocks[i].label);
+         g_key_file_set_string(k, group, "off_label", rr_logic_blocks[i].off_label);
          g_key_file_set_integer(k, group, "color", (int)rr_logic_blocks[i].color);
          g_key_file_set_integer(k, group, "on_fg", (int)rr_logic_blocks[i].on_fg);
          g_key_file_set_integer(k, group, "off_fg", (int)rr_logic_blocks[i].off_fg);
@@ -531,6 +532,9 @@ static void restore_model(const gchar *saved) {
             char *label = g_key_file_get_string(k, group, "label", NULL);
             g_strlcpy(b->label, label ? label : "ON AIR", sizeof(b->label));
             g_free(label);
+            char *off_label = g_key_file_get_string(k, group, "off_label", NULL);
+            g_strlcpy(b->off_label, off_label ? off_label : "", sizeof(b->off_label));
+            g_free(off_label);
             b->color = (uint32_t)g_key_file_get_integer(k, group, "color", NULL);
             b->on_fg = g_key_file_has_key(k, group, "on_fg", NULL) ? (uint32_t)g_key_file_get_integer(k, group, "on_fg", NULL) : 0xffffff;
             b->off_fg = g_key_file_has_key(k, group, "off_fg", NULL) ? (uint32_t)g_key_file_get_integer(k, group, "off_fg", NULL) : 0x606060;
@@ -894,6 +898,18 @@ gboolean rr_logic_note_resize(const char *id, double width, double height) {
    }
    b->width = CLAMP(width, 120., 1200.);
    b->height = CLAMP(height, 90., 900.);
+   rr_logic_save();
+   return TRUE;
+}
+gboolean rr_logic_sign_texts(const char *id, const char *on_text, const char *off_text) {
+   gate_view_t *b = rr_logic_find(id);
+   if (!b || !b->sign || b->note || !sign_properties_ok(on_text, b->color) ||
+       !off_text || strlen(off_text) >= sizeof(b->off_label) || !g_utf8_validate(off_text, -1, NULL))
+      return FALSE;
+   for (const char *p = off_text; *p; p = g_utf8_next_char(p))
+      if (g_unichar_iscntrl(g_utf8_get_char(p))) return FALSE;
+   g_strlcpy(b->label, on_text, sizeof(b->label));
+   g_strlcpy(b->off_label, off_text, sizeof(b->off_label));
    rr_logic_save();
    return TRUE;
 }
