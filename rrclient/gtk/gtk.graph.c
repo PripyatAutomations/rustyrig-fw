@@ -391,6 +391,7 @@ gboolean rr_gtk_graph_trunk_node(const rrui_trunk_block_t *trunk,
          case RR_SIGNAL_SERIAL: signal=RR_GTK_GRAPH_SIGNAL_SERIAL;break;
          case RR_SIGNAL_SPECTRUM: signal=RR_GTK_GRAPH_SIGNAL_SPECTRUM;break;
          case RR_SIGNAL_STRING: signal=RR_GTK_GRAPH_SIGNAL_TEXT;break;
+         case RR_SIGNAL_IQ: signal=RR_GTK_GRAPH_SIGNAL_IQ;break;
          default: break;
       }
       ports[i]=(rr_gtk_graph_port_t){
