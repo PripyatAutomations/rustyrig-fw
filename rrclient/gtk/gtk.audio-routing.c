@@ -3329,16 +3329,16 @@ static const rr_gtk_graph_port_t *routing_utility_ports(char kind,
     * rather than allowing their coordinates to fall below the block. */
    unsigned visible=MAX(2u,MIN(connected,RR_LISTENER_VISIBLE)+1u);
    rr_gtk_graph_port_t *out=ports[slot-1];
-   /* First port must clear the heading (baseline y=34). Fit all input
-    * pairs between the title and the bottom bevel. */
-   const double pitch=66./(2.*visible-1.);
+   /* Two stereo pairs: L/R stay together; a visible aisle separates
+    * group A from group B. Four sockets fit the taller switch face. */
+   const double pair_span=visible>1?76./(visible-1.):0.;
    for(unsigned i=0;i<visible;i++) {
       for(unsigned side=0;side<2;side++) {
          unsigned index=2*i+side;
          out[index]=(rr_gtk_graph_port_t){
             .name=names[index],.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
             .output=FALSE,.x=RR_GTK_GRAPH_NODE_W*.09,
-            .y=58.+pitch*index
+            .y=62.+i*pair_span+side*23.
          };
       }
    }
