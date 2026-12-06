@@ -11424,6 +11424,7 @@ static gboolean group_motion(double x,double y,guint modifiers) {
          if(fabs(sx)>.5 && group_offset_clear(dx,group_last_dy)) {
             dy=group_last_dy;
          } else if(fabs(sy)>.5 &&
+                   (!group_glide_side || sy*group_glide_side>=0.) &&
                    group_offset_clear(group_last_dx,dy)) {
             dx=group_last_dx;
          } else {
