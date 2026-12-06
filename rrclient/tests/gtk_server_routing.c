@@ -918,8 +918,8 @@ int main(void) {
    audio_devices_pending=TRUE;
    /* A modal Add Sound Device picker must be updated by server inventory
     * replies even if Manage Sound Devices was never opened. */
-   GtkWidget *device_mic=gtk_combo_box_text_new();
-   GtkWidget *device_speaker=gtk_combo_box_text_new();
+   GtkWidget *device_mic=gtk_combo_box_text_new_with_entry();
+   GtkWidget *device_speaker=gtk_combo_box_text_new_with_entry();
    GtkWidget *device_notice=gtk_label_new("");
    audio_picker_source=device_mic;
    audio_picker_speaker=device_speaker;
@@ -982,9 +982,21 @@ int main(void) {
    assert(!strcmp(gtk_combo_box_get_active_id(
       GTK_COMBO_BOX(device_mic)),"default"));
    assert(gtk_combo_box_set_active_id(
-      GTK_COMBO_BOX(device_mic),"alsa_input.test_rig"));
+      GTK_COMBO_BOX(device_mic),"pulse://alsa_input.test_rig"));
    assert(gtk_combo_box_set_active_id(
-      GTK_COMBO_BOX(device_speaker),"alsa:hw:3,0"));
+      GTK_COMBO_BOX(device_speaker),"alsa://hw:3,0"));
+   char normalized[256];
+   assert(rr_audio_device_uri_normalize(
+      audio_picker_value(device_speaker),normalized,sizeof(normalized)));
+   assert(!strcmp(normalized,"alsa:hw:3,0"));
+   assert(audio_card_endpoint(normalized,FALSE)!=NULL);
+   GtkWidget *entry=gtk_bin_get_child(GTK_BIN(device_mic));
+   gtk_entry_set_text(GTK_ENTRY(entry),"alsa://hw:CARD=USB,DEV=0");
+   assert(rr_audio_device_uri_normalize(audio_picker_value(device_mic),
+                                       normalized,sizeof(normalized)));
+   assert(!strcmp(normalized,"alsa:hw:CARD=USB,DEV=0"));
+   assert(!rr_audio_device_uri_normalize(
+      "invalid://device",normalized,sizeof(normalized)));
    assert(strstr(gtk_label_get_text(GTK_LABEL(device_notice)),
                  "1 capture device(s), 1 playback device(s)"));
    audio_picker_source=audio_picker_speaker=audio_picker_notice=NULL;
