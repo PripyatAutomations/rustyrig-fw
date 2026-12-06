@@ -37,6 +37,8 @@ static void audio_append_wire_actions(GtkWidget *menu,guint node);
 static GtkWidget *audio_canvas,*audio_status,*audio_revision_label,*audio_save_button;
 static GtkWidget *audio_pages_combo;
 static unsigned audio_active_page=1;
+static gboolean audio_add_at_cursor;
+static double audio_add_x,audio_add_y;
 static gboolean audio_page_refilling;
 static void audio_size_canvas(void);
 static void audio_page_fill(unsigned wanted);
@@ -3490,8 +3492,20 @@ static void audio_add_trunk(GtkMenuItem *item,gpointer user) {
    (void)item;(void)user;
    if(!audio_document || !audio_editable)return;
    unsigned index=0;
+   double x=audio_add_x,y=audio_add_y;
+   if(!audio_add_at_cursor && audio_scroller) {
+      GtkAdjustment *h=gtk_scrolled_window_get_hadjustment(
+         GTK_SCROLLED_WINDOW(audio_scroller));
+      GtkAdjustment *v=gtk_scrolled_window_get_vadjustment(
+         GTK_SCROLLED_WINDOW(audio_scroller));
+      x=(gtk_adjustment_get_value(h)+
+         gtk_adjustment_get_page_size(h)*.5)/MAX(.1,audio_zoom)-120.;
+      y=(gtk_adjustment_get_value(v)+
+         gtk_adjustment_get_page_size(v)*.5)/MAX(.1,audio_zoom)-60.;
+   }
+   x=MAX(0.,x);y=MAX(0.,y);
    if(!rr_audio_route_trunk_add(audio_document,audio_active_page,
-                               120.,120.,&index)) {
+                               x,y,&index)) {
       if(audio_status)gtk_label_set_text(GTK_LABEL(audio_status),
                                          "Unable to create trunk pair.");
       return;
@@ -3525,6 +3539,7 @@ static void audio_add_menu_done(GtkWidget *menu,gpointer user) {
 }
 static void audio_add_button_clicked(GtkButton *button,gpointer user) {
    (void)user;
+   audio_add_at_cursor=FALSE;
    GtkWidget *menu=audio_add_menu_items();
    g_signal_connect(menu,"selection-done",
       G_CALLBACK(audio_add_menu_done),NULL);
@@ -3533,6 +3548,9 @@ static void audio_add_button_clicked(GtkButton *button,gpointer user) {
       GDK_GRAVITY_SOUTH_WEST,GDK_GRAVITY_NORTH_WEST,NULL);
 }
 static void audio_add_canvas_menu(GdkEventButton *event) {
+   audio_add_at_cursor=TRUE;
+   audio_add_x=event?event->x/MAX(.1,audio_zoom):120.;
+   audio_add_y=event?event->y/MAX(.1,audio_zoom):120.;
    GtkWidget *menu=gtk_menu_new();
    GtkWidget *add=gtk_menu_item_new_with_label("Add");
    gtk_menu_item_set_submenu(GTK_MENU_ITEM(add),audio_add_menu_items());
