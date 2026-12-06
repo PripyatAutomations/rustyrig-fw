@@ -4865,6 +4865,15 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
                nodes[i].notch_active = info.notch_active;
                nodes[i].notch_center_hz = info.notch_hz;
                nodes[i].notch_width_hz = info.notch_width_hz;
+               nodes[i].notch_count = info.notch_count;
+               for (unsigned k = 0; k < RR_AUDIO_AUTONOTCH_TRACKS; k++) {
+                  nodes[i].notch_tracks[k].hz = info.notch_tracks[k].hz;
+                  nodes[i].notch_tracks[k].width_hz = info.notch_tracks[k].width_hz;
+                  nodes[i].notch_tracks[k].mode = info.notch_tracks[k].mode;
+                  nodes[i].notch_tracks[k].hold_ms = info.notch_tracks[k].hold_ms;
+                  nodes[i].notch_tracks[k].active = info.notch_tracks[k].active;
+                  nodes[i].notch_tracks[k].observed = info.notch_tracks[k].observed;
+               }
             }
          }
          nodes[i].stereo_pins = FALSE;
@@ -8583,7 +8592,7 @@ static void routing_context_properties(GtkMenuItem *item, gpointer unused) {
       gtk_grid_attach(GTK_GRID(grid), wires, 0, row++, 2, 1);
       if (info.kind == 'F') {
          GtkWidget *hint = gtk_label_new(
-            "Up to four simultaneous 350–1700 Hz notches. CW and steady carriers have\n"
+            "Up to six simultaneous 350–3000 Hz notches (4 CW + 2 carriers by default).\n"
             "independent detection, decay and maximum active-track settings.\n"
             "Remembered pitches reacquire quickly; 0 dB bypasses filtering.");
          gtk_label_set_line_wrap(GTK_LABEL(hint), TRUE);
