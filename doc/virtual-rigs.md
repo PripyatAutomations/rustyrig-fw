@@ -60,6 +60,9 @@ RustyScript also provides `command.run("/sercom wire 0 tx 1")` through the norma
 
 Every new virtual rig block enables its own 48 kHz stereo Pulse/PipeWire virtual sound export automatically (unless explicitly disabled using **Export virtual sound device** in its context menu or `routing.vrig.audio(0, false)`). Existing saved opt-outs are respected. No default system input or output is changed.
 
+The virtual sound device is part of the **same vrig block**, not a second sound-card block. Right-click the virtual rig and select **Virtual Audio Properties…** to change the exported audio between **Stereo (default)** and **Mono**, or turn export off. The selection persists per virtual rig and reconfigures only that slot's Pulse/PipeWire modules without resetting CAT/GPS or PCM patch cables. The public RX/TX device names do not change. Mono collapses the internal stereo playback bus to one channel; stereo external TX is downmixed to the 16 kHz mono radio TX mixer. This channel format option does not create separate per-channel graph routes.
+
+
 For `vrig0`, external programs use:
 
 - **Recording/input:** Pulse source `rrclient-vrig0-rx` (radio audio supplied by the virtual rig's RX patchbay mixer).
