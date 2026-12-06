@@ -1314,6 +1314,14 @@ static void routing_shared_selection_click(const char *id,guint modifiers) {
 #define GRAPH_SNAP_STEP 20.0
 #define GRAPH_SNAP_KEY "audio.graph.snap-grid"
 static gboolean graph_snap_enabled;
+#define GRAPH_AUTO_PLACE_KEY "audio.graph.auto-placement"
+static gboolean routing_auto_placement_enabled=TRUE;
+static void routing_auto_placement_changed(GtkToggleButton *toggle,gpointer unused) {
+   (void)unused;
+   routing_auto_placement_enabled=gtk_toggle_button_get_active(toggle);
+   rrclient_database_setting_set(GRAPH_AUTO_PLACE_KEY,
+      routing_auto_placement_enabled?"true":"false");
+}
 
 
 static double routing_snap_coordinate(double value) {
@@ -1323,8 +1331,8 @@ static double routing_snap_coordinate(double value) {
       rrui_patch_snap(&policy,value-GRAPH_LAYOUT_MARGIN),0.,100000.);
 }
 
-#define GRAPH_LAYOUT_GAP_X 355.0
-#define GRAPH_LAYOUT_GAP_Y 200.0
+#define GRAPH_LAYOUT_GAP_X 402.0
+#define GRAPH_LAYOUT_GAP_Y 270.0
 /* Rackbay uses wider Eurorack-style aisles and taller rails than Patchbay. */
 #define RACKBAY_COLUMNS 4u
 #define RACKBAY_SPARE_COLUMNS 3u
@@ -5815,7 +5823,7 @@ static void routing_graph_snapshot_event(const rr_event_message_t *message, void
 
    /* A periodic topology refresh must never steal a node from the pointer while the user is dragging it. Reflow after drag release instead. */
    if (graph_node_drag < 0) {
-      routing_layout_auto(FALSE);
+      if(routing_auto_placement_enabled)routing_layout_auto(FALSE);
    }
    graph_canvas_update_size();
    graph_profile_update_buttons();
@@ -13426,6 +13434,7 @@ void gtk_audio_graph_present(void) {
       graph_snap_enabled=saved_snap &&
          (!g_ascii_strcasecmp(saved_snap,"true") || !strcmp(saved_snap,"1"));
       g_free(saved_snap);
+      routing_auto_placement_enabled=routing_saved_visible(GRAPH_AUTO_PLACE_KEY);
       routing_controls_visible=routing_saved_visible("audio.graph.show-controls");
       routing_effects_visible=routing_saved_visible("audio.graph.show-effects");
       routing_modems_visible=routing_saved_visible("audio.graph.show-modems");
@@ -13519,6 +13528,15 @@ void gtk_audio_graph_present(void) {
       g_signal_connect(rack_toggle,"toggled",G_CALLBACK(routing_rackbay_changed),NULL);
       gtk_box_pack_start(GTK_BOX(settings_box),rack_toggle,FALSE,FALSE,0);
       routing_autopan_settings_ui(settings_box);
+      GtkWidget *autoplace=gtk_check_button_new_with_label(
+         "Automatically place newly discovered blocks");
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(autoplace),
+         routing_auto_placement_enabled);
+      gtk_widget_set_tooltip_text(autoplace,
+         "When off, new blocks are not rearranged automatically. AUTO still works on demand.");
+      g_signal_connect(autoplace,"toggled",
+         G_CALLBACK(routing_auto_placement_changed),NULL);
+      gtk_box_pack_start(GTK_BOX(settings_box),autoplace,FALSE,FALSE,0);
       GtkWidget *autoplumb=gtk_check_button_new_with_label("Auto-plumb");
       gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(autoplumb),routing_auto_plumb());
       gtk_widget_set_tooltip_text(autoplumb,"Automatically connect new sources; existing and manual patches are unaffected");
