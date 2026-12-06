@@ -60,6 +60,8 @@ bool rrclient_database_network_delete(const char *name);
 bool rrclient_database_proxy_set(const char *name, const char *url);
 bool rrclient_database_proxy_delete(const char *name);
 void rrclient_database_proxy_foreach(void (*cb)(const char *, const char *, void *), void *data);
+/* Caller frees result; returns NULL for missing names. */
+char *rrclient_database_proxy_url(const char *name);
 /* Optional panel capability overrides: a clear bit means caller defaults
  * remain in effect. Runtime-only modal/dragging flags are not persisted. */
 #define RR_WINDOW_FLAG_RESIZABLE (1u << 0)
