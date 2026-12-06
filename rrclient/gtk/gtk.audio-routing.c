@@ -12980,6 +12980,19 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
    (void)widget;
    (void)unused;
 
+   /* A pin-to-real-terminal drag is a cable, not a block move. */
+   if(routing_trunk_wire_drag[0] && event->button==GDK_BUTTON_PRIMARY) {
+      double gx=0.,gy=0.;
+      gint node=-1,channel=-1;gboolean mixer=FALSE;
+      gboolean ok=graph_pointer(event->x,event->y,&gx,&gy) &&
+         graph_port_at(gx,gy,&node,&channel,&mixer) &&
+         routing_trunk_attach_host(routing_trunk_wire_drag,
+            routing_trunk_pin_drag,node,channel,mixer,gx,gy);
+      routing_trunk_wire_drag[0]=routing_trunk_pin_drag[0]=0;
+      if(!ok)g_warning("Routing: trunk cable refused (type, page, or live route)");
+      graph_canvas_update_size();
+      return TRUE;
+   }
    if(routing_trunk_drag[0] && event->button==GDK_BUTTON_PRIMARY) {
       routing_trunk_drag[0]=0;
       routing_trunks_save();
@@ -13249,6 +13262,22 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
       }
    }
 
+   /* A regular output/input port may terminate on an unbound pin at
+    * either end. The shared trunk graph infers type and direction. */
+   if(graph_drag_channel>=0 && graph_drag_source!=G_MININT) {
+      double gx=0.,gy=0.;char trunk[64],pin[16];
+      if(graph_pointer(event->x,event->y,&gx,&gy) &&
+         routing_trunk_pin_hit(gx,gy,trunk,pin)) {
+         gboolean accepted=routing_trunk_attach_host(trunk,pin,
+            graph_drag_source,graph_drag_channel,graph_drag_mixer,
+            graph_drag_start_x,graph_drag_start_y);
+         graph_drag_source=graph_drag_channel=-1;
+         graph_drag_mixer=graph_drag_moved=FALSE;
+         graph_canvas_update_size();
+         if(!accepted)g_warning("Routing: trunk cable refused (type, page, or live route)");
+         return TRUE;
+      }
+   }
    if (graph_drag_channel < 0) {
       return FALSE;
    }
