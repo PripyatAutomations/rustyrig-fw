@@ -193,6 +193,16 @@ static void metadata(void *user, const char *key, const char *value) {
 
       return;
    }
+   if (!rrp_bridge_ipc_valid(&m)) {
+      /* Invalid metadata previously looked like a mysterious worker exit
+       * because the normal IPC send silently failed before the Kiwi
+       * connection could reach online. */
+      fprintf(stderr, "rrbridge: invalid metadata key '%s' from driver '%s'\n", m.metadata_key, host->driver);
+      fflush(stderr);
+      host->stats_errors++;
+      host->failed = true;
+      return;
+   }
    send_message(host, &m);
 }
 
