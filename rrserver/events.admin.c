@@ -19,6 +19,7 @@
 
 #include <librustyaxe/core.h>
 #include <librustyaxe/audio.host.h>
+#include "hardware.watch.h"
 #include <librustyaxe/transport.h>
 #include <librrprotocol/rrprotocol.h>
 #include <librrprotocol/server.events.h>
@@ -125,30 +126,39 @@ static void admin_host_audio_profile(const rr_audio_host_profile_t *profile,
       scan->count++;
    dict_free(row);
 }
-static void admin_audio_devices_list(rrconn_t *client) {
+static void admin_audio_devices_list(rrconn_t *client,bool rescan) {
+   const bool pulse=rr_audio_host_available("pulse");
+   const bool alsa=rr_audio_host_available("alsa");
+   const uint64_t revision=rr_audio_host_inventory_revision();
+   /* Device discovery is asynchronous and cached in librustyaxe. Never
+    * block the main loop (or interfere with an active TX) to enumerate. */
+   bool requested=true;
+   if((rescan || !revision) && !whos_talking() && (pulse || alsa))
+      requested=rrserver_hardware_audio_refresh();
    rrserver_admin_send(client,"audio-devices","begin",NULL);
-   if(whos_talking()) {
-      dict *end=dict_new();
-      if(end) {
-         dict_add_uint(end,"count",0);
-         dict_add_bool(end,"complete",false);
-         dict_add(end,"message","Device enumeration deferred during transmission");
-         rrserver_admin_send(client,"audio-devices","end",end);
-         dict_free(end);
-      }
-      return;
-   }
    rr_admin_audio_scan_t scan={.client=client};
    rr_audio_host_inventory_foreach(admin_host_audio_row,&scan);
    rr_audio_host_inventory_profiles(admin_host_audio_profile,&scan);
    dict *end=dict_new();
    if(end) {
       dict_add_uint(end,"count",scan.count);
-      dict_add_bool(end,"complete",true);
-      if(!rr_audio_host_available("pulse") &&
-         !rr_audio_host_available("alsa"))
+      dict_add_bool(end,"complete",revision>0);
+      dict_add_uint(end,"revision",(unsigned)revision);
+      if(!pulse && !alsa)
          dict_add(end,"message",
-            "Install librustyaxe-pulseaudio or librustyaxe-alsa to discover audio");
+            "No host audio backends loaded on this server; install librustyaxe-pulseaudio or librustyaxe-alsa and restart rrserver");
+      else if(!revision)
+         dict_add(end,"message",whos_talking()?
+            "Audio inventory not ready; release PTT and Refresh devices":
+            requested?"Discovering server audio devices; the list will update automatically":
+                      "Unable to start server audio discovery");
+      else if(!scan.count)
+         dict_add(end,"message",
+            "No server devices found. Check rrserver service account audio permissions and Pulse/PipeWire availability, then Refresh");
+      else if(rescan)
+         dict_add(end,"message",whos_talking()?
+            "Cached server devices shown; refresh deferred during transmission":
+            "Server inventory refresh running; device choices will update");
       rrserver_admin_send(client,"audio-devices","end",end);
       dict_free(end);
    }
@@ -2871,8 +2881,10 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
    /* Node controls are exported through one generic, typed namespace. The old /admin backlight spelling remains an alias for clients that have not yet switched
     * to /admin control display.brightness. */
    const char *admin_data = dict_get(request, "talk.data", "");
-   if (!strcmp(admin_data,"audio-devices") || !strcmp(action,"audio-devices-list")) {
-      admin_audio_devices_list(client);
+   if (!strcmp(admin_data,"audio-devices") ||
+       !strcmp(action,"audio-devices-list") ||
+       !strcmp(action,"audio-devices-rescan")) {
+      admin_audio_devices_list(client,!strcmp(action,"audio-devices-rescan"));
       dict_free(request);
       return;
    }
