@@ -2601,10 +2601,14 @@ static void audio_card_configure(gint edit_index) {
     * updates in place when the remote inventory response arrives. */
    if(!audio_devices_pending)
       audio_devices_fetch(NULL,GINT_TO_POINTER(1));
-   gint response;
-   while((response=gtk_dialog_run(GTK_DIALOG(dialog)))==GTK_RESPONSE_APPLY)
-      audio_devices_fetch(NULL,GINT_TO_POINTER(1));
-   if(response==GTK_RESPONSE_ACCEPT) {
+   for(;;) {
+      const gint response=gtk_dialog_run(GTK_DIALOG(dialog));
+      if(response==GTK_RESPONSE_APPLY) {
+         audio_devices_fetch(NULL,GINT_TO_POINTER(1));
+         continue;
+      }
+      if(response!=GTK_RESPONSE_ACCEPT)break;
+      gboolean staged=FALSE;
       const char *mic_input=audio_picker_value(source);
       const char *out_input=audio_picker_value(speaker);
       char mic_id[256]={0},out_id[256]={0};
@@ -2659,15 +2663,15 @@ static void audio_card_configure(gint edit_index) {
             "Invalid address. Use alsa://<ALSA PCM name> or "
             "pulse://<Pulse sink/source name>, or choose None.");
       } else if(!mic_on && !out_on) {
-         if(audio_status)gtk_label_set_text(GTK_LABEL(audio_status),
+         gtk_label_set_text(GTK_LABEL(inventory_note),
             "Select at least one input or output; use Remove to delete the card.");
       } else if(!same_backend || duplicate) {
-         if(audio_status)gtk_label_set_text(GTK_LABEL(audio_status),
+         gtk_label_set_text(GTK_LABEL(inventory_note),
             duplicate?"This sound card endpoint already has a block.":
             "Capture and playback must belong to the same physical card/backend.");
       } else if(out_on && !old_sink &&
                 audio_document->sink_count>=RR_AUDIO_ROUTE_MAX_SINKS) {
-         if(audio_status)gtk_label_set_text(GTK_LABEL(audio_status),
+         gtk_label_set_text(GTK_LABEL(inventory_note),
             "Maximum speaker endpoints reached.");
       } else {
          const guint index=editing?(guint)edit_index:audio_document->capture_count++;
@@ -2725,7 +2729,9 @@ static void audio_card_configure(gint edit_index) {
          audio_dirty=TRUE;audio_size_canvas();
          if(audio_status)gtk_label_set_text(GTK_LABEL(audio_status),
             "Sound card staged. Connect microphone outputs/speaker inputs and Apply Routing.");
+         staged=TRUE;
       }
+      if(staged)break; /* Leave invalid addresses editable in this dialog. */
    }
    audio_picker_source=NULL;
    audio_picker_speaker=NULL;
