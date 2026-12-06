@@ -37,6 +37,7 @@ typedef struct {
    bool control_missing_reported;
    gint64 other_updated_us;
    gint64 speech_updated_us;
+   gint64 notch_updated_us;
 } utility_t;
 static utility_t utilities[RR_AUDIO_UTILITY_MAX];
 static rr_event_token_t utility_token;
@@ -105,7 +106,7 @@ size_t rr_audio_utility_describe(unsigned slot, rr_audio_utility_port_t *out, si
       if (total < capacity) {
          rr_audio_utility_port_t *p = &out[total];
          *p = (rr_audio_utility_port_t){0};
-         g_strlcpy(p->name, u->info.kind == 'F' && pins[i].bit == RR_UTILITY_CONTROL ? "REDUCTION_DB" : pins[i].name, sizeof(p->name));
+         g_strlcpy(p->name, u->info.kind == 'F' && pins[i].bit == RR_UTILITY_CONTROL ? "REDUCTION_DB" : u->info.kind == 'F' && pins[i].bit == RR_UTILITY_COS ? "NOTCH ACTIVE" : pins[i].name, sizeof(p->name));
          p->signal = pins[i].signal;
          p->output = pins[i].output;
          p->multiplicity = pins[i].bit == RR_UTILITY_IN_A || pins[i].bit == RR_UTILITY_IN_B
@@ -117,8 +118,8 @@ size_t rr_audio_utility_describe(unsigned slot, rr_audio_utility_port_t *out, si
          p->maximum = u->info.kind == 'F' && pins[i].bit == RR_UTILITY_CONTROL ? 60. : pins[i].high;
          p->rate_hz = p->signal == RR_UTILITY_PCM ? u->info.rate_hz : 0;
          if (pins[i].bit == RR_UTILITY_COS || pins[i].bit == RR_UTILITY_VALUE) {
-            p->valid = u->speech_updated_us > 0;
-            p->current = pins[i].bit == RR_UTILITY_COS ? (u->info.speech_detected ? 1. : 0.) : u->info.score;
+            p->valid = u->info.kind == 'F' ? true : u->speech_updated_us > 0;
+            p->current = u->info.kind == 'F' ? (u->info.notch_active ? 1. : 0.) : pins[i].bit == RR_UTILITY_COS ? (u->info.speech_detected ? 1. : 0.) : u->info.score;
          } else if (pins[i].bit == RR_UTILITY_THRESHOLD) {
             p->valid = true;
             p->current = u->info.threshold;
@@ -934,9 +935,14 @@ bool rr_audio_utility_score(const char *id, double *out) {
       return false;
    }
    utility_t *u = &utilities[slot - 1];
-   if (!u->info.active || u->info.kind != 'V') {
+   if (!u->info.active) {
       return false;
    }
+   if (u->info.kind == 'F' && !legacy) {
+      *out = u->info.notch_active ? 1.0 : 0.0;
+      return true;
+   }
+   if (u->info.kind != 'V') return false;
    /* A stale VAD score isn't a live COS. In particular, don't leave a
     * downstream squelch open after the detector's PCM source disappears. */
    if (!u->speech_updated_us || g_get_monotonic_time() - u->speech_updated_us > 200000) {
@@ -998,7 +1004,11 @@ static void util_process(utility_t *u, const char *id, const int16_t *in, size_t
          case 'F': {
             const float db = u->info.control[0] ? control : u->info.reduction_db;
             rr_audio_autonotch_process(&u->notch, samples, out, n, db);
-            u->info.notch_hz = u->notch.hold_frames ? u->notch.frequency_hz : 0.f;
+            u->info.notch_active = u->notch.blend >= .5f && u->notch.hold_frames && db > 0.f;
+            u->info.notch_hz = u->info.notch_active ? u->notch.frequency_hz : 0.f;
+            u->info.notch_width_hz = u->info.notch_active ? u->notch.frequency_hz / 45.f : 0.f;
+            u->notch_updated_us = g_get_monotonic_time();
+            rr_logic_signal(id, true, u->info.notch_active);
             break;
          }
          case 'V':
@@ -1173,6 +1183,15 @@ static gboolean noise_tick(gpointer unused) {
       utility_t *u = &utilities[s - 1];
       if (!u->info.active) {
          continue;
+      }
+      if (u->info.kind == 'F' && u->info.notch_active &&
+          (!u->notch_updated_us || g_get_monotonic_time() - u->notch_updated_us > 200000)) {
+         u->info.notch_active = false;
+         u->info.notch_hz = u->info.notch_width_hz = 0.f;
+         u->notch.hold_frames = 0;
+         char id[64];
+         util_id(s, id, sizeof(id));
+         rr_logic_signal(id, true, false);
       }
       if (u->info.kind == 'V' && u->speech_updated_us && g_get_monotonic_time() - u->speech_updated_us > 200000) {
          u->info.speech_detected = false;
