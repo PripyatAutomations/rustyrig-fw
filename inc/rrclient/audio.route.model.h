@@ -120,6 +120,7 @@ typedef struct {
 /* Standalone physical capture sources. Keep existing sink and rig fields
  * unmodified so v5 snapshots remain valid when no capture nodes are present.
  * An explicit cable feeds one HQ RX mixer channel; no TX/PTT implication. */
+#define RR_AUDIO_ROUTE_MAX_VIRTUAL_DEVICES 16u
 #define RR_AUDIO_ROUTE_MAX_CAPTURES 64u
 #define RR_AUDIO_ROUTE_MAX_CAPTURE_EDGES 256u
 typedef struct {
@@ -127,6 +128,7 @@ typedef struct {
    unsigned sample_rate_hz; /* 44100/48000 input, 0 when input disabled */
    unsigned channels;       /* 0/1/2 input channels */
    unsigned sink_ref;       /* 1-based optional backing output sink index */
+   unsigned virtual_slot;   /* 0=existing physical card, N+1=owned virtual DSP N */
    double x, y;
 } rr_audio_route_capture_node_t;
 /* The capture array is the unified physical card block inventory. Each
@@ -227,6 +229,11 @@ rr_audio_route_rig_t *rr_audio_route_document_ensure(rr_audio_route_document_t *
  * transactional and idempotent (existing rigs are not moved or rewired).
  * Runtime device selection stays explicit and cannot key a transmitter. */
 bool rr_audio_route_document_provision_rig(rr_audio_route_document_t *doc, const char *rig_uuid, const char *alias, unsigned *page_id);
+/* Add a self-owned exported virtual PCM pair; no default TX/PTT links.
+ * The host prefix is rrserver or rrclient, never a remote peer's device
+ * catalog. Returns the stable 0-based slot and capture block index. */
+bool rr_audio_route_document_add_virtual_sound(rr_audio_route_document_t *doc, const char *host,
+                                               unsigned *slot, unsigned *capture_index);
 rr_audio_route_state_t rr_audio_route_document_state(const rr_audio_route_document_t *doc, const char *rig_uuid);
 bool rr_audio_route_document_parse(const char *text, rr_audio_route_document_t *out, char *error, size_t error_size);
 char *rr_audio_route_document_format(const rr_audio_route_document_t *doc);
