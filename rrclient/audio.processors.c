@@ -453,6 +453,8 @@ void rr_audio_autonotch_init(rr_audio_autonotch_t *n) {
    n->carrier_tail_ms=45000.f;
    n->cw_detect_ms=60.f; /* minimum tone element after a second CW burst */
    n->carrier_detect_ms=400.f;
+   n->max_cw=2;
+   n->max_carriers=2;
 }
 static void autonotch_seen(rr_audio_autonotch_t *n,float hz,bool strong,float peak_power) {
    rr_audio_notch_track_t *t=NULL;
@@ -502,6 +504,19 @@ static void autonotch_seen(rr_audio_autonotch_t *n,float hz,bool strong,float pe
    if(!mode && t->hold_frames) {
       if(t->mode==1 && n->cw_enabled) mode=1;
       if(t->mode==2 && n->carrier_enabled) mode=2;
+   }
+   /* Both limits count only currently held tracks, not remembered/idle
+    * candidates; a CW track switching to steady-carrier mode also releases
+    * its former quota. Limits do not change the global four-slot ceiling. */
+   if(mode) {
+      const unsigned limit=mode==1 ? n->max_cw : n->max_carriers;
+      unsigned occupied=0;
+      for(unsigned i=0;i<RR_AUDIO_AUTONOTCH_TRACKS;i++) {
+         const rr_audio_notch_track_t *other=&n->tracks[i];
+         if(other!=t && other->hold_frames && other->mode==mode)
+            occupied++;
+      }
+      if(occupied>=limit) mode=0;
    }
    if(mode) {
       t->history_reacquire=false;
