@@ -543,6 +543,8 @@ static void routing_logic_page_changed(GtkComboBox *combo,gpointer unused) {
    rr_page_info_t page;
    if(selected<0 || !rr_logic_page_at((size_t)selected,&page))return;
    if(page.id==rr_logic_canvas_get_page())return;
+   routing_trunk_drag[0]=0;
+   routing_trunks_sync_pages();
    routing_page_view_save(rr_logic_canvas_get_page());
    routing_marks_switch_page(page.id);
    rr_logic_canvas_set_page(page.id);
