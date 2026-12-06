@@ -489,7 +489,7 @@ static void audio_modems_clear(void) {
    }
 }
 /* Local selection state only: never transmitted as a server graph edit. */
-#define AUDIO_SELECTION_CAPACITY (RR_AUDIO_ROUTE_MAX_RIGS*RR_AUDIO_ROUTE_RIG_BLOCKS + RR_SERVER_AUDIO_MODEMS_MAX*4u + RR_AUDIO_ROUTE_MAX_SINKS + RR_AUDIO_ROUTE_MAX_CAPTURES)
+#define AUDIO_SELECTION_CAPACITY (RR_AUDIO_ROUTE_MAX_RIGS*RR_AUDIO_ROUTE_RIG_BLOCKS + RR_SERVER_AUDIO_MODEMS_MAX*4u + RR_AUDIO_ROUTE_MAX_SINKS + RR_AUDIO_ROUTE_MAX_CAPTURES + RR_AUDIO_ROUTE_MAX_TRUNKS*2u)
 static bool audio_selected_nodes[AUDIO_SELECTION_CAPACITY];
 static GHashTable *server_wire_highlights;
 static void server_auto_highlight_changed(GtkToggleButton *,gpointer);
@@ -1726,6 +1726,16 @@ static void audio_size_canvas(void) {
                height=MAX(height,y+RR_GTK_GRAPH_NODE_H+40.);
             }
          }
+      }
+   }
+   for(unsigned i=0;audio_document && i<audio_document->trunk_count;i++) {
+      const rr_audio_route_trunk_t *t=&audio_document->trunks[i];
+      for(unsigned side=0;side<2;side++) {
+         if(t->page[side]!=audio_active_page)continue;
+         width=MAX(width,t->x[side]+RR_GTK_GRAPH_NODE_W+40.);
+         height=MAX(height,t->y[side]+RRUI_TRUNK_HEADER_HEIGHT+
+            (t->circuits+1u)*RRUI_TRUNK_ROW_HEIGHT+
+            RRUI_TRUNK_FOOTER_HEIGHT+40.);
       }
    }
    if(audio_drag_bounded) {
@@ -3473,6 +3483,21 @@ static void server_annotation_menu_action(GtkMenuItem *item,gpointer unused) {
       gtk_widget_destroy(dialog);
    }
 }
+static void audio_add_trunk(GtkMenuItem *item,gpointer user) {
+   (void)item;(void)user;
+   if(!audio_document || !audio_editable)return;
+   unsigned index=0;
+   if(!rr_audio_route_trunk_add(audio_document,audio_active_page,
+                               120.,120.,&index)) {
+      if(audio_status)gtk_label_set_text(GTK_LABEL(audio_status),
+                                         "Unable to create trunk pair.");
+      return;
+   }
+   audio_dirty=TRUE;
+   audio_size_canvas();
+   if(audio_status)gtk_label_set_text(GTK_LABEL(audio_status),
+      "Trunk A/B created on this page; Send to Page moves either end.");
+}
 static GtkWidget *audio_add_menu_items(void) {
    GtkWidget *menu=gtk_menu_new();
    GtkWidget *devices=rr_gtk_graph_menu_category(menu,"Devices");
@@ -3481,6 +3506,8 @@ static GtkWidget *audio_add_menu_items(void) {
    rr_gtk_graph_menu_item(devices,"Remote RTL-SDR…",
       G_CALLBACK(audio_add_sdr_menu),NULL);
    GtkWidget *audio=rr_gtk_graph_menu_category(menu,"Audio");
+   rr_gtk_graph_menu_item(audio,"Trunk pair",
+      G_CALLBACK(audio_add_trunk),NULL);
    rr_gtk_graph_menu_item(audio,"Sound Device…",
       G_CALLBACK(audio_add_soundcard_menu),NULL);
    rr_gtk_graph_menu_item(audio,"Manage Sound Devices…",
