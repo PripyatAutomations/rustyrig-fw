@@ -41,7 +41,7 @@ struct kiwi_instance {
    int nb, nb_gate, nb_thresh, nb_click, de_emp;
    uint64_t waterfall_center_hz;
    bool started, authenticated, configured, online, closing, confirmed, failed;
-   bool ever_online;
+   bool ever_online, terminal_rejection;
    unsigned rate, failures, redirects;
    bool redirecting;
    uint64_t max_hz, hz, wanted_hz, request, deadline, retry, keepalive, received, online_since;
@@ -139,6 +139,20 @@ static void fail(struct kiwi_instance *k, const char *reason) {
    note(k, reason);
    /* Forward a specific rejection to the parent for user feedback. */
    if(k->host.metadata)k->host.metadata(k->host.user,"connection.failure",reason);
+   /* A full receiver, forbidden API, or bad credentials is not cured by
+    * spinning through socket reconnects. Keep the bridge process alive only
+    * long enough for its parent to consume the terminal IPC status. */
+   if(!k->ever_online &&
+      (strstr(reason,"too_busy") ||
+       strstr(reason,"disabled external API") ||
+       strstr(reason,"authentication rejected") ||
+       strstr(reason,"Invalid Kiwi password") ||
+       strstr(reason,"password-entry timeout"))) {
+      k->terminal_rejection=true;
+      k->retry=UINT64_MAX;
+      if(k->host.metadata)
+         k->host.metadata(k->host.user,"connection.terminal",reason);
+   }
    unavailable(k);
 
    if (k->connection) {
@@ -783,6 +797,10 @@ static void websocket(rr_transport_t *t, enum rr_transport_event event, rr_trans
       if (!k->closing) {
          bool was_online = k->online;
          unavailable(k);
+         if(k->terminal_rejection) {
+            k->retry=UINT64_MAX;
+            return;
+         }
 
          if (was_online) {
             note(k, "Kiwi WebSocket connection lost after receiver was online");
