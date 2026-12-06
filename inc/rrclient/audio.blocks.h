@@ -78,6 +78,15 @@ typedef struct {
    unsigned limiter_mode;
    bool comfort, adaptive;
 } rr_audio_utility_info_t;
+/* One typed property catalog for GTK, TUI and RustyScript inspectors.
+ * Writable properties use the existing validated action='P' request; live
+ * measurement fields remain read-only. Names are stable API keys. */
+typedef struct {
+   const char *name, *label, *unit;
+   double value, minimum, maximum, step;
+   bool writable, boolean;
+} rr_audio_utility_property_t;
+size_t rr_audio_utility_properties(unsigned slot, rr_audio_utility_property_t *out, size_t capacity);
 void rr_audio_utility_request(const rr_audio_utility_request_t *request);
 void rr_audio_utility_init(void);
 void rr_audio_utility_stop(void);
