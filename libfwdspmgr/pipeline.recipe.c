@@ -2,6 +2,27 @@
 #include <libfwdspmgr/pipeline.recipe.h>
 #include <glib.h>
 #include <string.h>
+#ifdef __linux__
+#include <unistd.h>
+#endif
+/* GStreamer fallback streams should identify their owning DSP endpoint in
+ * Pulse/PipeWire monitors just like the RustyAxe native streams. */
+static gboolean recipe_server_process(void) {
+#ifdef __linux__
+   char binary[256];
+   ssize_t size=readlink("/proc/self/exe",binary,sizeof(binary)-1);
+   if(size>0) {
+      binary[size]=0;
+      const char *base=strrchr(binary,'/');
+      base=base?base+1:binary;
+      if(!strcmp(base,"rrserver"))return TRUE;
+      if(!strcmp(base,"rrclient"))return FALSE;
+   }
+#endif
+   const char *name=g_get_prgname();
+   return name && strstr(name,"rrserver")!=NULL;
+}
+
 
 /* Restrict inputs to bounded integer rates and escaped device identifiers. Gst's launch string parser must never treat the device as pipeline syntax. */
 static char *device_argument(const char *device) {
@@ -82,10 +103,13 @@ char *rr_pipeline_recipe_compile(const rr_pipeline_recipe_t *recipe) {
    const bool alsa=recipe->backend==RR_PIPELINE_BACKEND_ALSA;
    const char *source=coreaudio?"osxaudiosrc":alsa?"alsasrc":"pulsesrc";
    const char *sink=coreaudio?"osxaudiosink":alsa?"alsasink":"pulsesink";
+   const gboolean server=recipe_server_process();
    const char *source_properties=(alsa || coreaudio)?"do-timestamp=true":
-      "client-name=rustyrig-capture do-timestamp=true";
+      server?"client-name=rrserver-dsp0 do-timestamp=true":
+             "client-name=rrclient-dsp0 do-timestamp=true";
    const char *sink_properties=(alsa || coreaudio)?"sync=false":
-      "client-name=rustyrig-playback sync=false";
+      server?"client-name=rrserver-dsp0 sync=false":
+             "client-name=rrclient-dsp0 sync=false";
 
    if (capture) {
       /* This is the same PulseAudio/PipeWire-Pulse block for either host.
