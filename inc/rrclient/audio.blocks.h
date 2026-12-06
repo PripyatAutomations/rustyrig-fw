@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <rrclient/audio.graph.h>
+#include <rrclient/audio.processors.h>
 #include <rrclient/audio.engine.h>
 #define RR_AUDIO_UTILITY_MAX 16
 #define RR_AUDIO_MIX_INPUT_MAX 64
@@ -86,6 +87,8 @@ typedef struct {
    unsigned notch_max_cw, notch_max_carriers;
    bool notch_cw_enabled, notch_carrier_enabled;
    unsigned notch_count; /* simultaneously active filters */
+   /* Live per-slot telemetry: mode 0=idle/history, 1=CW, 2=carrier. */
+   struct { float hz, width_hz, reduction_db; unsigned mode, hold_ms; bool active, observed; } notch_tracks[RR_AUDIO_AUTONOTCH_TRACKS];
    float notch_hz;     /* F: detected sustained tone center; zero if none */
    float notch_width_hz; /* F: nominal -3dB width of the current IIR notch */
    bool notch_active;  /* F: DSP actually engaged, not merely detected */
