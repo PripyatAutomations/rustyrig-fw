@@ -3835,6 +3835,18 @@ static void directory_proxy_edit(GtkButton *button,gpointer unused) {
    }
    gtk_widget_destroy(dialog);
 }
+static void directory_proxy_settings_edit(GtkButton *button,gpointer opaque) {
+   GtkWidget **selectors=opaque;
+   char *update=g_strdup(gtk_combo_box_get_active_id(GTK_COMBO_BOX(selectors[0])));
+   char *connect=g_strdup(gtk_combo_box_get_active_id(GTK_COMBO_BOX(selectors[1])));
+   directory_proxy_edit(button,NULL);
+   directory_proxy_fill(GTK_COMBO_BOX_TEXT(selectors[0]),"receiver-directory.proxy.updates");
+   directory_proxy_fill(GTK_COMBO_BOX_TEXT(selectors[1]),"receiver-directory.proxy.connections");
+   if (update) gtk_combo_box_set_active_id(GTK_COMBO_BOX(selectors[0]),update);
+   if (connect) gtk_combo_box_set_active_id(GTK_COMBO_BOX(selectors[1]),connect);
+   g_free(update);
+   g_free(connect);
+}
 static void directory_proxy_settings(GtkButton *button,gpointer unused) {
    (void)button;(void)unused;
    GtkWidget *dialog=gtk_dialog_new_with_buttons("SDR Directory Settings",GTK_WINDOW(main_window),
@@ -3857,6 +3869,8 @@ static void directory_proxy_settings(GtkButton *button,gpointer unused) {
    directory_proxy_fill(GTK_COMBO_BOX_TEXT(updates),update_key);
    directory_proxy_fill(GTK_COMBO_BOX_TEXT(connections),connect_key);
    GtkWidget *edit=gtk_button_new_with_label("Edit Proxies…");
+   GtkWidget *selectors[]={updates,connections};
+   g_signal_connect(edit,"clicked",G_CALLBACK(directory_proxy_settings_edit),selectors);
    gtk_box_pack_start(GTK_BOX(area),edit,FALSE,FALSE,0);
    GtkWidget *help=gtk_label_new("Connection proxy applies to local Kiwi/OpenWebRX rrbridge streams, "
        "not server-side SDR streams or direct SpyServer/RTL-TCP connections.");
