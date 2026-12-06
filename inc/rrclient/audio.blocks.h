@@ -83,6 +83,7 @@ typedef struct {
    float notch_hold_ms; /* F: legacy alias of CW tail */
    float notch_cw_tail_ms, notch_carrier_tail_ms;
    float notch_cw_detect_ms, notch_carrier_detect_ms;
+   unsigned notch_max_cw, notch_max_carriers;
    bool notch_cw_enabled, notch_carrier_enabled;
    unsigned notch_count; /* simultaneously active filters */
    float notch_hz;     /* F: detected sustained tone center; zero if none */
