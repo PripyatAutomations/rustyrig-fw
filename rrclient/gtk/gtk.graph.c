@@ -5,6 +5,7 @@
 #include <pango/pangocairo.h>
 #include <librustyui/shape.h>
 #include <librustyui/patchbay.style.h>
+#include <rustyscript/signal.gate.h>
 #include <librustyaxe/config.h>
 #include "gtk.wire-sag.h"
 #include <math.h>
