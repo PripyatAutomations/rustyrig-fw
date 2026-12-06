@@ -4331,9 +4331,9 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          cfg_get("theme.rackbay.label.tape"),
          cfg_get("theme.rackbay.label.ink"));
    rr_gtk_graph_set_rackbay_style(routing_rackbay_view);
-   if(routing_rackbay_view)
-      rr_gtk_graph_draw_foreground(cr,nodes,g->node_count,edges,edge_count);
-   else rr_gtk_graph_draw(cr,nodes,g->node_count,edges,edge_count);
+   /* Both local Routing and SrvRouting paint with the same shared
+    * node->cable->socket compositor. Only their view data differ. */
+   rr_gtk_graph_draw_foreground(cr,nodes,g->node_count,edges,edge_count);
    rr_gtk_graph_set_rackbay_style(FALSE);
    GHashTable *effective=g_hash_table_new_full(
       g_str_hash,g_str_equal,g_free,NULL);
