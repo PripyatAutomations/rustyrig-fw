@@ -8927,7 +8927,7 @@ static void routing_effect_draw(cairo_t *cr) {
          /* Labels belong to the faceplate, not outside it. Both paths
           * (standalone processor and embedded effect) use the same lanes.
           * Top: under the socket; bottom: above it, within the body. */
-         const double yy=top?pos->y+14.:pos->y+h-33.;
+         const double yy=top?pos->y+10.:pos->y+h-20.;
          cairo_save(cr);
          cairo_set_source_rgba(cr,.10,.13,.18,.86);
          cairo_rectangle(cr,px-lane*.5,yy,lane,17.);
