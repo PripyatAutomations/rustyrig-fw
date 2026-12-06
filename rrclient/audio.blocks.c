@@ -18,6 +18,7 @@ typedef struct {
    rr_audio_utility_info_t info;
    rr_audio_inline_gate_t gate;
    rr_audio_limiter_t limiter;
+   rr_audio_autonotch_t notch;
    rr_audio_switch_t sw;
    rr_speech_detector_t vad;
    rr_comfort_noise_t noise;
@@ -54,6 +55,8 @@ unsigned rr_audio_utility_port_mask(char kind) {
          return RR_UTILITY_IN_A | RR_UTILITY_OUT_A;
       case 'P':
          return RR_UTILITY_IN_A | RR_UTILITY_OUT_A;
+      case 'F':
+         return RR_UTILITY_IN_A | RR_UTILITY_OUT_A | RR_UTILITY_CONTROL;
       case 'E':
          return RR_UTILITY_IN_A | RR_UTILITY_IN_B | RR_UTILITY_OUT_A | RR_UTILITY_OUT_B;
       case 'V':
@@ -102,16 +105,16 @@ size_t rr_audio_utility_describe(unsigned slot, rr_audio_utility_port_t *out, si
       if (total < capacity) {
          rr_audio_utility_port_t *p = &out[total];
          *p = (rr_audio_utility_port_t){0};
-         g_strlcpy(p->name, pins[i].name, sizeof(p->name));
+         g_strlcpy(p->name, u->info.kind == 'F' && pins[i].bit == RR_UTILITY_CONTROL ? "REDUCTION_DB" : pins[i].name, sizeof(p->name));
          p->signal = pins[i].signal;
          p->output = pins[i].output;
          p->multiplicity = pins[i].bit == RR_UTILITY_IN_A || pins[i].bit == RR_UTILITY_IN_B
                               ? ((u->info.kind == 'M' || u->info.kind == 'T' || u->info.kind == 'E' || u->info.kind == 'P') ? RR_AUDIO_MIX_INPUT_MAX : 1u)
                               : 1u;
-         g_strlcpy(p->unit, pins[i].unit, sizeof(p->unit));
+         g_strlcpy(p->unit, u->info.kind == 'F' && pins[i].bit == RR_UTILITY_CONTROL ? "dB" : pins[i].unit, sizeof(p->unit));
          p->has_range = pins[i].range;
          p->minimum = pins[i].low;
-         p->maximum = pins[i].high;
+         p->maximum = u->info.kind == 'F' && pins[i].bit == RR_UTILITY_CONTROL ? 60. : pins[i].high;
          p->rate_hz = p->signal == RR_UTILITY_PCM ? u->info.rate_hz : 0;
          if (pins[i].bit == RR_UTILITY_COS || pins[i].bit == RR_UTILITY_VALUE) {
             p->valid = u->speech_updated_us > 0;
@@ -125,7 +128,7 @@ size_t rr_audio_utility_describe(unsigned slot, rr_audio_utility_port_t *out, si
             double number = 0.;
             if (u->info.control[0] && audio_numeric_source_value(u->info.control, &number) && isfinite(number)) {
                p->valid = true;
-               p->current = CLAMP(number, 0., 1.);
+               p->current = CLAMP(number, 0., u->info.kind == 'F' ? 60. : 1.);
             }
          }
       }
@@ -134,7 +137,7 @@ size_t rr_audio_utility_describe(unsigned slot, rr_audio_utility_port_t *out, si
    return MIN(total, capacity);
 }
 static gboolean valid_kind(char kind) {
-   return kind != 0 && strchr("GSLVNWCDMTREP", kind) != NULL;
+   return kind != 0 && strchr("GSLVNWCDMTREPF", kind) != NULL;
 }
 static void util_key(char *out, size_t size, unsigned slot, const char *name) {
    g_snprintf(out, size, "audio.utility.%u.%s", slot, name);
@@ -167,6 +170,8 @@ static void util_init_slot(unsigned slot, char kind) {
    u->info.offset = 15.f;
    u->info.value = (kind == 'W' || kind == 'D') ? 0.f : -48.f;
    u->info.adaptive = true;
+   u->info.reduction_db = 30.f;
+   rr_audio_autonotch_init(&u->notch);
    u->info.auto_follow = (kind == 'E');
    rr_audio_inline_gate_init(&u->gate, 16000, 1, 0xbed00000u + slot * 109u);
    if (kind == 'S') {
@@ -373,7 +378,9 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       prop.value = (float)(val);                                                                                                                               \
       util_apply(&prop);                                                                                                                                       \
    } while (0)
-      if (original.kind == 'L') {
+      if (original.kind == 'F') {
+         CLONE_PROP("reduction_db", original.reduction_db);
+      } else if (original.kind == 'L') {
          CLONE_PROP("ceiling", original.threshold);
          CLONE_PROP("mode", original.limiter_mode);
       } else if (original.kind == 'N' || original.kind == 'C') {
@@ -693,7 +700,7 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       util_save(slot, r->action == 'I' ? "input" : "input_b", dest);
    } else if (r->action == 'C') {
       if ((u->info.kind != 'G' && u->info.kind != 'S' && u->info.kind != 'W' && u->info.kind != 'D' && u->info.kind != 'N' && u->info.kind != 'C' &&
-           u->info.kind != 'V') ||
+           u->info.kind != 'V' && u->info.kind != 'F') ||
           !memchr(r->source, 0, sizeof(r->source)) ||
           (r->source[0] && !g_str_has_prefix(r->source, "control.") && !g_str_has_prefix(r->source, "proc.utility."))) {
          return;
@@ -764,6 +771,9 @@ static void util_apply(const rr_audio_utility_request_t *r) {
             rr_audio_gate_set(&u->gate.gate, u->info.threshold, u->info.threshold - 6.f, 5.f, 120.f, 150.f);
          }
          util_save_num(slot, "threshold", u->info.threshold);
+      } else if (!strcmp(r->property, "reduction_db") && u->info.kind == 'F') {
+         u->info.reduction_db = constrain(r->value, 0.f, 60.f);
+         util_save_num(slot, "reduction_db", u->info.reduction_db);
       } else if (!strcmp(r->property, "offset")) {
          u->info.offset = constrain(r->value, 3.f, 36.f);
          rr_audio_inline_gate_set_adaptive(&u->gate, u->info.adaptive, u->info.offset);
@@ -890,7 +900,7 @@ static float util_control(utility_t *u) {
    if (u->info.control[0]) {
       if (audio_numeric_source_value(u->info.control, &value) && isfinite(value)) {
          u->control_missing_reported = false;
-         return constrain((float)value, 0.f, 1.f);
+         return constrain((float)value, 0.f, u->info.kind == 'F' ? 60.f : 1.f);
       }
       /* A wired squelch must never silently fall back to audio-level
        * detection when its COS source stops publishing valid data. */
@@ -902,7 +912,7 @@ static float util_control(utility_t *u) {
          return 0.f;
       }
    }
-   return u->info.kind == 'S' ? -1.f : u->info.kind == 'V' ? u->info.threshold : u->info.value;
+   return u->info.kind == 'S' ? -1.f : u->info.kind == 'V' ? u->info.threshold : u->info.kind == 'F' ? u->info.reduction_db : u->info.value;
 }
 static void util_process(utility_t *u, const char *id, const int16_t *in, size_t frames) {
    if (!frames) {
@@ -933,6 +943,12 @@ static void util_process(utility_t *u, const char *id, const int16_t *in, size_t
          case 'L':
             rr_audio_limiter_process(&u->limiter, samples, out, n);
             break;
+         case 'F': {
+            const float db = u->info.control[0] ? control : u->info.reduction_db;
+            rr_audio_autonotch_process(&u->notch, samples, out, n, db);
+            u->info.notch_hz = u->notch.hold_frames ? u->notch.frequency_hz : 0.f;
+            break;
+         }
          case 'V':
             u->info.score = rr_speech_detector_process(&u->vad, samples, n);
             u->info.speech_detected = u->info.score >= control;
@@ -1355,7 +1371,7 @@ void rr_audio_utility_init(void) {
          /* Manual checked inputs are tracked in mix_checked[], never by
           * the Auto-only selected_source field. */
       }
-      const char *props[] = {"threshold", "offset", "level", "ceiling", "mode", "adaptive", "comfort", "select"};
+      const char *props[] = {"threshold", "offset", "level", "ceiling", "mode", "adaptive", "comfort", "select", "reduction_db"};
       for (unsigned i = 0; i < G_N_ELEMENTS(props); i++) {
          util_key(key, sizeof(key), slot, props[i]);
          char *value = rrclient_database_setting_get(key);
