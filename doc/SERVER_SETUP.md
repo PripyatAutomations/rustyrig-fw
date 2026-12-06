@@ -21,26 +21,25 @@ dpkg-query -W librustyaxe-alsa librustyaxe-pulseaudio
 
 Install either or both depending on which backend you use. A headless server may have ALSA hardware available while its service account has no access to the desktop user's Pulse/PipeWire session. The `rrserver` process must be able to access the relevant sound devices/service. A backend explicitly disabled by an advanced `noload` setting will not enumerate; for ordinary installations, manage devices through the client.
 
-## 2. Bring up rrserver
+## 2. Choose how rrserver runs (Devuan, SysVinit or systemd)
 
-During installation (or when running `sudo dpkg-reconfigure rustyrig-server`), choose one of two service modes:
+When installing or running `sudo dpkg-reconfigure rustyrig-server`, the installer asks **How should rrserver run?** Choose what you want; you do **not** need to know your init system:
 
-- **Dedicated system service** (default): `rrserver` runs as the restricted `rustyrig` account, suitable for headless/remote stations and direct ALSA hardware. Manage it using `sudo systemctl status|restart rustyrig-server`.
-- **Desktop audio session** (for a local PipeWire/PulseAudio station): provide the existing regular Linux username. The installer disables the system service and enables **`rrserver-session.service`** for that user's `systemd --user` manager. It starts when that user logs in and can access the user's Pulse/PipeWire and D-Bus sockets. If they're already logged in, setup attempts to start it immediately.
+- **Dedicated system service** (default): best for unattended/headless nodes. Uses the restricted `rustyrig` account and starts at boot.
+- **Logged-in desktop user's audio session**: best for a localhost station using a sound device in PipeWire/PulseAudio. Enter the normal Linux login username. The server then runs **inside that user's desktop session**, with the right D-Bus and audio-session variables. On **Devuan/SysVinit** this uses XDG desktop autostart. On **systemd** systems it uses a user service.
 
-In desktop mode, **as the selected user** run:
+The installer stops and disables the competing boot service before enabling desktop mode. Only one server process should own port 4420 and the server database. It preserves the server's existing SQLite state and private TLS/node identity rather than regenerating them. Return to the other mode using `sudo dpkg-reconfigure rustyrig-server` and selecting it.
 
-```sh
-systemctl --user status rrserver-session.service
-systemctl --user restart rrserver-session.service
-journalctl --user -u rrserver-session.service -f
-```
+**Devuan / SysVinit:**
 
-**Do not start the system `rustyrig-server` service as well.** Both modes use the same configured port and server database. Switching modes stops the old owner and transfers ownership of the existing private server identity and database; it never resets those files. The selected desktop user is trusted with the server's private state. A desktop-session process also needs the relevant audio/CAT/USB hardware permissions. The installer offers explicit dialout/audio/video/plugdev group choices for the selected service account; if any memberships change, log out and back in before relying on the new hardware access. To revert to headless mode use `sudo dpkg-reconfigure rustyrig-server` and select the dedicated service.
+- In desktop mode, log out and log back in to start the server with the correct audio session. Check `~/.local/state/rustyrig/rrserver-session.log` for messages. The autostart file is `~/.config/autostart/rrserver-session.desktop`.
+- In dedicated mode, check `sudo service rrserver status` and use `sudo service rrserver restart` as needed.
 
-For starting the server, use the installer service choice; there is no need to hand-edit `rrserver.cfg` for a basic setup. Use the connected GTK client to configure rigs and routing. For advanced setup see [server-audio-routing.md](server-audio-routing.md).
+**systemd distributions:** In desktop mode use `systemctl --user status rrserver-session.service` and `journalctl --user -u rrserver-session.service`. In dedicated mode use `sudo systemctl status rustyrig-server`.
 
-The default secure endpoint is `wss://SERVER:4420/ws/` (replace `SERVER` with the hostname/address). Use a LAN or VPN for this beta deployment. Keep TX/PTT disabled until radio and audio routes have been verified.
+The desktop user's private Pulse/PipeWire session must be active, and they must have access to CAT/USB/audio hardware. The installer offers explicit dialout/audio/video/plugdev group selections. Log out and back in after group membership changes.
+
+The default secure endpoint is `wss://SERVER:4420/ws/` (replace `SERVER` with the hostname/address). Keep TX/PTT disabled until the radio and routing are confirmed working. Rig and audio configuration is managed using the connected GTK client.
 
 ## 3. First administrator login
 
