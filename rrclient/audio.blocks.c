@@ -624,7 +624,7 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       util_save(slot, "manual", "");
       util_save(slot, "auto", "");
       memset(u, 0, sizeof(*u));
-   } else if (u->info.kind == 'P' && r->action == 'H') {
+   } else if ((u->info.kind == 'P' || u->info.kind == 'E') && r->action == 'H') {
       /* Explicitly silence the selector without destroying its cables. */
       for (unsigned j = 0; j < RR_AUDIO_MIX_INPUT_MAX; j++) {
          if (!u->mix_masks[j]) {
@@ -638,6 +638,8 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       }
       u->info.selected_source[0] = 0;
       u->info.manual_source[0] = 0;
+      u->info.auto_follow = false;
+      util_save(slot, "auto", "0");
       util_save(slot, "manual", "");
       event_emit("client.audio.route.changed", NULL, NULL);
    } else if ((u->info.kind == 'E' || u->info.kind == 'P') && (r->action == 'Z' || r->action == 'K')) {
