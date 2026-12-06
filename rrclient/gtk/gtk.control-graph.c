@@ -561,6 +561,12 @@ static void logic_draw_sign(cairo_t *cr, const gate_view_t *b, gboolean valid, g
    const double w = logic_sign_width(b), h = logic_sign_height(b);
    const double x = b->x, y = b->y;
    cairo_save(cr);
+   cairo_save(cr);
+   cairo_translate(cr, 2.5, 4.);
+   rr_gtk_graph_shape_path(cr, RR_GTK_GRAPH_SHAPE_UTILITY, x, y, w, h);
+   cairo_set_source_rgba(cr, 0., 0., 0., .32);
+   cairo_fill(cr);
+   cairo_restore(cr);
    rr_gtk_graph_shape_path(cr, RR_GTK_GRAPH_SHAPE_UTILITY, x, y, w, h);
    cairo_set_source_rgb(cr, .12, .20, .29);
    cairo_fill_preserve(cr);
@@ -657,6 +663,18 @@ void rr_logic_canvas_draw(cairo_t *cr) {
       cairo_line_to(cr, start, sy);
       cairo_curve_to(cr, mx, cy0, mx, cy1, end, dy);
       cairo_line_to(cr, dx, dy);
+      cairo_path_t *wire_path = cairo_copy_path(cr);
+      if (wire_path) {
+         cairo_save(cr);
+         cairo_translate(cr, 1.5, 2.5);
+         cairo_new_path(cr);
+         cairo_append_path(cr, wire_path);
+         cairo_set_line_width(cr, 4.);
+         cairo_set_source_rgba(cr, 0., 0., 0., .36);
+         cairo_stroke(cr);
+         cairo_restore(cr);
+         cairo_path_destroy(wire_path);
+      }
       cairo_stroke(cr);
    }
    if (drag_wire >= 0) {
