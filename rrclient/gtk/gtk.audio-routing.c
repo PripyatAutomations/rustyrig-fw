@@ -12825,6 +12825,143 @@ static void routing_graph_commit_connected_target(gint source_index) {
       }
 }
 
+static guint routing_trunk_port_signal(gint index,gint ordinal,
+                                        gboolean input,guint *role) {
+   if(role)*role=0;
+   if(!graph_snapshot || index<0 ||
+      (guint)index>=graph_snapshot->node_count || ordinal<0)return 0;
+   const rr_ag_view_node_t *n=&graph_snapshot->nodes[index];
+   const rr_gtk_graph_port_t *ports=NULL;
+   guint count=0;
+   if(g_str_has_prefix(n->id,"proc.utility.")) {
+      unsigned slot=0;char extra=0;rr_audio_utility_info_t info;
+      if(sscanf(n->id,"proc.utility.%u%c",&slot,&extra)==1 &&
+         rr_audio_utility_get(slot,&info))
+         ports=routing_utility_ports(info.kind,slot,&count);
+   } else if(g_str_has_prefix(n->id,"soundboard."))
+      ports=rr_gtk_graph_soundboard_ports(&count);
+   if(ports) {
+      gint pos=0;
+      for(guint k=0;k<count;k++) {
+         if(ports[k].output==input)continue;
+         if(pos++!=ordinal)continue;
+         if(role)*role=ports[k].role;
+         switch(ports[k].signal) {
+            case RR_GTK_GRAPH_SIGNAL_AUDIO:return RR_SIGNAL_PCM;
+            case RR_GTK_GRAPH_SIGNAL_NUMBER:return RR_SIGNAL_NUMBER;
+            case RR_GTK_GRAPH_SIGNAL_BOOLEAN:return RR_SIGNAL_BOOL;
+            case RR_GTK_GRAPH_SIGNAL_IQ:return RR_SIGNAL_IQ;
+            case RR_GTK_GRAPH_SIGNAL_SERIAL:return RR_SIGNAL_SERIAL;
+            case RR_GTK_GRAPH_SIGNAL_SPECTRUM:return RR_SIGNAL_SPECTRUM;
+            case RR_GTK_GRAPH_SIGNAL_TEXT:return RR_SIGNAL_STRING;
+         }
+      }
+      return 0;
+   }
+   if(g_str_has_prefix(n->id,"control."))return input?0:RR_SIGNAL_NUMBER;
+   if(g_str_has_prefix(n->id,"osc."))return input?RR_SIGNAL_NUMBER:RR_SIGNAL_IQ;
+   if(g_str_has_prefix(n->id,"modem") &&
+      g_str_has_suffix(n->id,".tx") && !input && ordinal==1) {
+      if(role)*role=RR_SIGNAL_ROLE_PTT;
+      return RR_SIGNAL_BOOL;
+   }
+   if(!input && n->type==RR_AG_SINK)return 0;
+   if(input && n->type==RR_AG_SOURCE)return 0;
+   return RR_SIGNAL_PCM;
+}
+static gboolean routing_trunk_resolve_channel(const char *trunk,
+                                               const char *pin) {
+   if(!routing_trunk_graph || !routing_trunk_wires || !graph_snapshot)return FALSE;
+   const char *peer=rrs_patch_trunk_peer(routing_trunk_graph,trunk);
+   if(!peer)return FALSE;
+   const routing_trunk_wire_t *source=NULL,*dest=NULL;
+   for(guint i=0;i<routing_trunk_wires->len;i++) {
+      const routing_trunk_wire_t *w=g_ptr_array_index(routing_trunk_wires,i);
+      if(strcmp(w->pin,pin) ||
+         (strcmp(w->trunk,trunk) && strcmp(w->trunk,peer)))continue;
+      if(w->output)source=w;
+      else dest=w;
+   }
+   if(!source || !dest)return TRUE; /* One end only: not yet executable. */
+   gint src=-1,dst=-1;
+   for(guint i=0;i<graph_snapshot->node_count;i++) {
+      if(!strcmp(graph_snapshot->nodes[i].id,source->terminal))src=(gint)i;
+      if(!strcmp(graph_snapshot->nodes[i].id,dest->terminal))dst=(gint)i;
+   }
+   if(src<0 || dst<0 || src==dst)return FALSE;
+   const rr_ag_view_node_t *target=&graph_snapshot->nodes[dst];
+   const double x=routing_node_x(target)+dest->offset_x;
+   const double y=routing_node_y(target)+dest->offset_y;
+   routing_trunk_resolving=TRUE;
+   graph_drag_source=src;
+   graph_drag_channel=(gint)source->channel;
+   graph_drag_mixer=FALSE;
+   graph_drag_moved=TRUE;
+   graph_drag_start_x=routing_node_x(&graph_snapshot->nodes[src]);
+   graph_drag_start_y=routing_node_y(&graph_snapshot->nodes[src]);
+   gint resolved=-1;double snap_x=0.,snap_y=0.;
+   gboolean valid=routing_drag_target(x,y,&resolved,&snap_x,&snap_y);
+   /* The ordinary cable resolver owns all audio, modem, numeric and TX
+    * authorization checks. Cross-page visibility is ignored only while
+    * replaying the completed typed trunk channel. */
+   if(valid && resolved>=0)
+      routing_graph_commit_connected_target(resolved);
+   graph_drag_source=graph_drag_channel=-1;
+   graph_drag_modem_target=graph_drag_rig_target=-1;
+   graph_drag_tx_mix=FALSE;
+   graph_drag_moved=graph_drag_mixer=FALSE;
+   graph_drag_lv2_target=-1;
+   graph_drag_utility_slot=0;
+   graph_drag_board_bus[0]=graph_drag_osc_bus[0]=0;
+   graph_drag_device_mixer[0]=0;
+   routing_trunk_resolving=FALSE;
+   return valid && resolved>=0;
+}
+static gboolean routing_trunk_attach_host(const char *trunk,
+   const char *pin,gint host_index,gint channel,gboolean mixer,
+   double local_x,double local_y) {
+   if(!graph_snapshot || !trunk || !pin ||
+      host_index==G_MININT || channel<0)return FALSE;
+   gint real=host_index<0?-host_index-1:host_index;
+   if(real<0 || (guint)real>=graph_snapshot->node_count)return FALSE;
+   const rr_ag_view_node_t *host=&graph_snapshot->nodes[real];
+   if(!routing_pcm_node_visible(host) || graph_missing_since[real])return FALSE;
+   gboolean output=!mixer;
+   guint role=0;
+   guint signal=routing_trunk_port_signal(real,channel,!output,&role);
+   if(!signal)return FALSE;
+   routing_trunks_ensure();
+   if(!routing_trunk_graph)return FALSE;
+   char terminal_pin[16];
+   g_snprintf(terminal_pin,sizeof(terminal_pin),"%c%d",output?'O':'I',channel);
+   const rrs_patch_node_t *t=rrs_patch_node_find(routing_trunk_graph,trunk);
+   if(!t || t->page_id!=rr_logic_canvas_get_page() ||
+      routing_block_page(host->id)!=t->page_id)return FALSE;
+   if(!rrui_trunk_attach_terminal(routing_trunk_graph,
+         trunk,pin,host->id,terminal_pin,signal,role,output,t->page_id))
+      return FALSE;
+   routing_trunk_wire_t *w=g_new0(routing_trunk_wire_t,1);
+   g_strlcpy(w->trunk,trunk,sizeof(w->trunk));
+   g_strlcpy(w->pin,pin,sizeof(w->pin));
+   g_strlcpy(w->terminal,host->id,sizeof(w->terminal));
+   g_strlcpy(w->terminal_pin,terminal_pin,sizeof(w->terminal_pin));
+   w->channel=(guint)channel;w->signal=signal;
+   w->role=role;w->output=output;
+   w->offset_x=local_x-routing_node_x(host);
+   w->offset_y=local_y-routing_node_y(host);
+   if(!routing_trunk_wires)
+      routing_trunk_wires=g_ptr_array_new_with_free_func(g_free);
+   g_ptr_array_add(routing_trunk_wires,w);
+   if(!routing_trunk_resolve_channel(trunk,pin)) {
+      (void)rrui_trunk_detach_terminal(routing_trunk_graph,trunk,pin,
+                                       host->id,terminal_pin,output);
+      g_ptr_array_remove_index(routing_trunk_wires,routing_trunk_wires->len-1);
+      return FALSE;
+   }
+   routing_trunks_save();
+   graph_canvas_update_size();
+   return TRUE;
+}
 static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event, gpointer unused) {
    (void)widget;
    (void)unused;
