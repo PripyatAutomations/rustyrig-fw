@@ -42,6 +42,23 @@ gboolean rr_gtk_graph_shove(rr_gtk_graph_shove_box_t *boxes,guint count,
    }
    return TRUE;
 }
+gboolean rr_gtk_graph_trunk_node(const rrui_trunk_block_t *trunk,
+   rr_gtk_graph_node_t *node,rr_gtk_graph_port_t *ports,guint capacity) {
+   if(!trunk || !node || !ports || !trunk->count ||
+      trunk->count>capacity)return FALSE;
+   memset(node,0,sizeof(*node));
+   node->x=trunk->x;node->y=trunk->y;
+   node->title=trunk->is_a?"Trunk A":"Trunk B";
+   node->ports=ports;node->port_count=(guint)trunk->count;
+   node->trunk_rows=(guint)trunk->count;
+   for(guint i=0;i<trunk->count;i++)
+      ports[i]=(rr_gtk_graph_port_t){
+         .name=trunk->pins[i].label,
+         .output=trunk->pins[i].direction==RRS_PATCH_OUTPUT,
+         .x=trunk->pins[i].x,.y=trunk->pins[i].y,
+         .unbound=trunk->pins[i].spare};
+   return TRUE;
+}
 void rr_gtk_graph_draw(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
                        guint node_count,const rr_gtk_graph_edge_t *edges,
                        guint edge_count) {
