@@ -13,6 +13,7 @@
 #include <librrprotocol/ws.mediachan.h>
 #include <librustyaxe/core.h>
 #include <librustyaxe/audio.host.h>
+#include <librustyaxe/cfg.modules.h>
 #include <glib.h>
 #include <errno.h>
 #include <stdlib.h>
@@ -261,6 +262,12 @@ bool rrserver_hardware_audio_load_backends(void) {
    for (unsigned i = 0; i < G_N_ELEMENTS(backends); i++) {
       const char *provider = backends[i].provider;
       const char *module = backends[i].module;
+      /* A remote rig server commonly installs only ALSA. Honor explicit
+       * module exclusions without trying to load them or warning that the
+       * client's Pulse environment differs from the server's. */
+      const char *mode = cfg_modules_options(module);
+      if (mode && (!strcmp(mode, "noload") || !strcmp(mode, "off") || !strcmp(mode, "disabled")))
+         continue;
       if (rr_audio_host_available(provider)) {
          available = true;
          continue;
