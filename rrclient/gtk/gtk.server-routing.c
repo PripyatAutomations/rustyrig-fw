@@ -36,6 +36,10 @@ static void audio_append_wire_actions(GtkWidget *menu,guint node);
 static GtkWidget *audio_canvas,*audio_status,*audio_revision_label,*audio_save_button;
 static GtkWidget *audio_zoom_slider;
 static gboolean audio_snap_enabled;
+static gboolean server_auto_place_enabled=TRUE;
+static gboolean server_auto_route_enabled=FALSE;
+#define SERVER_AUTO_PLACE_KEY "server.audio.auto-placement"
+#define SERVER_AUTO_ROUTE_KEY "server.audio.auto-route-new-rx"
 /* Keep unsaved local graph edits when a new SDR is added/removed remotely. */
 static gboolean audio_sdr_refresh_preserve_draft;
 static void audio_sdr_refresh_graph(void);
@@ -2546,6 +2550,48 @@ static void audio_card_drop_sink(guint index) {
       else if(*ref>index+1)(*ref)--;
    }
 }
+/* A new sound-card block is placed near its graph neighbors without
+ * disturbing user-positioned nodes. The shared layout provides a preferred
+ * position; occupancy is checked against the current staged view. */
+static void audio_new_card_place(guint index) {
+   if(!audio_document || index>=audio_document->capture_count)return;
+   rr_audio_route_capture_node_t *card=&audio_document->captures[index];
+   server_audio_view_t current,planned;
+   server_audio_view_build(&current);
+   server_audio_view_build(&planned);
+   rr_gtk_graph_auto_layout(planned.nodes,planned.count,
+      planned.edges,planned.edge_count,125.,96.);
+   const guint target=audio_capture_base()+index;
+   if(target<planned.count && server_auto_place_enabled) {
+      card->x=planned.nodes[target].x;
+      card->y=planned.nodes[target].y;
+   }
+   for(guint attempt=0;attempt<100;attempt++) {
+      gboolean overlaps=FALSE;
+      for(guint i=0;i<current.count;i++) {
+         if(i==target || current.nodes[i].hidden)continue;
+         const rr_gtk_graph_node_t *n=&current.nodes[i];
+         if(card->x<n->x+RR_GTK_GRAPH_NODE_W+76. &&
+            card->x+RR_GTK_GRAPH_NODE_W+76.>n->x &&
+            card->y<n->y+RR_GTK_GRAPH_NODE_H+72. &&
+            card->y+RR_GTK_GRAPH_NODE_H+72.>n->y) {
+            card->y=n->y+RR_GTK_GRAPH_NODE_H+86.;
+            overlaps=TRUE;
+            break;
+         }
+      }
+      if(!overlaps)break;
+   }
+   if(card->sink_ref && card->sink_ref<=audio_document->sink_count) {
+      rr_audio_route_sink_node_t *sink=
+         &audio_document->sinks[card->sink_ref-1];
+      sink->x=card->x;sink->y=card->y;
+   }
+   server_audio_view_clear(&planned);
+   server_audio_view_clear(&current);
+}
+static gboolean audio_physical_capture_link(guint capture_index,
+   guint source_channel,guint rig_index,guint target_channel,gboolean enabled);
 static void audio_card_configure(gint edit_index) {
    if(!audio_loaded || !audio_editable || !audio_document)return;
    const gboolean editing=edit_index>=0 &&
@@ -2789,7 +2835,7 @@ static void audio_card_configure(gint edit_index) {
          rr_audio_route_capture_node_t *card=&audio_document->captures[index];
          if(!editing) {
             memset(card,0,sizeof(*card));
-            card->x=110.+index*170.;card->y=700.+index*100.;
+            card->x=110.+index*385.;card->y=1070.+index*245.;
          }
          if(!mic_on || (editing && card->channels>
                 (unsigned)g_ascii_strtoull(
@@ -2837,9 +2883,26 @@ static void audio_card_configure(gint edit_index) {
          } else if(card->sink_ref) {
             audio_card_drop_sink(card->sink_ref-1);
          }
+         if(!editing) {
+            audio_new_card_place(index);
+            if(server_auto_route_enabled && mic_on && audio_rigs) {
+               /* Only RX capture is automatically patched. Never create a
+                * TX/playback/PTT wire merely because a card was added. */
+               for(guint ri=0;ri<audio_rigs->len;ri++) {
+                  const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,ri);
+                  if(!rig->has_rx)continue;
+                  (void)audio_physical_capture_link(index,0,ri,0,TRUE);
+                  if(card->channels>1)
+                     (void)audio_physical_capture_link(index,1,ri,1,TRUE);
+                  break;
+               }
+            }
+         }
          audio_dirty=TRUE;audio_size_canvas();
          if(audio_status)gtk_label_set_text(GTK_LABEL(audio_status),
-            "Sound card staged. Connect microphone outputs/speaker inputs and Apply Routing.");
+            server_auto_route_enabled?
+               "Sound card staged; optional RX cables added. Apply Routing to save.":
+               "Sound card staged. Wire PCM pins and Apply Routing.");
          staged=TRUE;
       }
       if(staged)break; /* Leave invalid addresses editable in this dialog. */
@@ -4662,6 +4725,18 @@ static void audio_snap_toggled(GtkToggleButton *button,gpointer unused) {
    (void)unused;
    audio_snap_enabled=gtk_toggle_button_get_active(button);
 }
+static void server_auto_place_changed(GtkToggleButton *button,gpointer unused) {
+   (void)unused;
+   server_auto_place_enabled=gtk_toggle_button_get_active(button);
+   rrclient_database_setting_set(SERVER_AUTO_PLACE_KEY,
+      server_auto_place_enabled?"true":"false");
+}
+static void server_auto_route_changed(GtkToggleButton *button,gpointer unused) {
+   (void)unused;
+   server_auto_route_enabled=gtk_toggle_button_get_active(button);
+   rrclient_database_setting_set(SERVER_AUTO_ROUTE_KEY,
+      server_auto_route_enabled?"true":"false");
+}
 static void audio_wire_sag_changed(GtkSpinButton *spin,gpointer unused) {
    (void)unused;
    rr_gtk_routing_wire_sag_set(gtk_spin_button_get_value(spin));
@@ -5491,7 +5566,7 @@ GtkWidget *gtk_server_routing_page(void) {
       "Choose the connected server whose audio graph you want to edit.");
    GtkWidget *auto_button=gtk_button_new_with_label("AUTO");
    gtk_widget_set_tooltip_text(auto_button,
-      "Restore the default block layout; Apply to persist.");
+      "Arrange connected blocks left-to-right, with clear space for wires; Apply to save.");
    GtkWidget *settings=gtk_menu_button_new();
    gtk_button_set_image(GTK_BUTTON(settings),
       rr_icon_new("settings"));
@@ -5503,6 +5578,31 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_widget_set_tooltip_text(snap,"20px grid; hold Shift while dragging to move freely");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(snap),audio_snap_enabled);
    gtk_box_pack_start(GTK_BOX(settings_body),snap,FALSE,FALSE,0);
+   char *place_saved=rrclient_database_setting_get(SERVER_AUTO_PLACE_KEY);
+   server_auto_place_enabled=!place_saved ||
+      g_ascii_strcasecmp(place_saved,"false");
+   g_free(place_saved);
+   char *route_saved=rrclient_database_setting_get(SERVER_AUTO_ROUTE_KEY);
+   server_auto_route_enabled=route_saved && !g_ascii_strcasecmp(route_saved,"true");
+   g_free(route_saved);
+   GtkWidget *autoplace=gtk_check_button_new_with_label(
+      "Auto-place new sound devices");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(autoplace),
+      server_auto_place_enabled);
+   gtk_widget_set_tooltip_text(autoplace,
+      "Keep existing blocks where they are; place new cards in free graph space.");
+   g_signal_connect(autoplace,"toggled",
+      G_CALLBACK(server_auto_place_changed),NULL);
+   gtk_box_pack_start(GTK_BOX(settings_body),autoplace,FALSE,FALSE,0);
+   GtkWidget *autoroute=gtk_check_button_new_with_label(
+      "Auto-route new card capture to first RX rig");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(autoroute),
+      server_auto_route_enabled);
+   gtk_widget_set_tooltip_text(autoroute,
+      "Optional RX-only wiring; never auto-connect TX or PTT.");
+   g_signal_connect(autoroute,"toggled",
+      G_CALLBACK(server_auto_route_changed),NULL);
+   gtk_box_pack_start(GTK_BOX(settings_body),autoroute,FALSE,FALSE,0);
    server_auto_highlight_enabled=rr_gtk_routing_auto_highlight_get();
    GtkWidget *auto_highlight=gtk_check_button_new_with_label(
       "Highlight cables of selected block");
