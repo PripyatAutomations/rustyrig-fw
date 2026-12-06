@@ -783,6 +783,7 @@ static gboolean audio_devices_request_timeout(gpointer generation) {
       audio_devices_request_serial==GPOINTER_TO_UINT(generation)) {
       audio_devices_pending=FALSE;
       audio_devices_ready=FALSE;
+      audio_devices_refresh_after_pending=FALSE;
       const char *message="Server sound device inventory timed out. "
          "Check the selected server connection and audio modules, then Refresh.";
       if(audio_status)gtk_label_set_text(GTK_LABEL(audio_status),message);
