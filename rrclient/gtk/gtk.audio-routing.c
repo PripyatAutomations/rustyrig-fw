@@ -2819,12 +2819,14 @@ static void onair_draw(cairo_t *cr) {
    cairo_rectangle(cr, ptt_x, ptt_y, 150., 70.);
    cairo_stroke(cr);
    cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-   cairo_set_font_size(cr, 14.);
-   cairo_move_to(cr, ptt_x + 12., ptt_y + 27.);
-   cairo_show_text(cr, "PTT output");
-   cairo_set_font_size(cr, 10.);
-   cairo_move_to(cr, ptt_x + 12., ptt_y + 48.);
-   cairo_show_text(cr, "Local command pin");
+   /* Separate title and subtitle bands leave the middle connector
+    * unobstructed even on this small 150x70 command-source block. */
+   cairo_set_font_size(cr,12.);
+   cairo_move_to(cr,ptt_x+12.,ptt_y+16.);
+   cairo_show_text(cr,"PTT output");
+   cairo_set_font_size(cr,9.);
+   cairo_move_to(cr,ptt_x+12.,ptt_y+64.);
+   cairo_show_text(cr,"Local command pin");
    /* Same chevron terminal as the rest of the patchbay. The cable
     * still ends at the exact exported PTT output coordinate. */
    rr_gtk_graph_named_port_draw(cr,ptt_x+150.,ptt_y+35.,
