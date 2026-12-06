@@ -685,6 +685,84 @@ rr_audio_route_rig_t *rr_audio_route_document_ensure(rr_audio_route_document_t *
    rig->state = doc->defaults;
    return rig;
 }
+/* A new rig occupies a fresh organizational page in the global server
+ * routing document. These are the same 15 stable slot names as the shared
+ * SrvRouting editor; slots 1 and 13 are legacy hidden device connectors.
+ * The initial *signal* routes come from the document defaults and remain
+ * independent of every other rig. Physical soundcard ports are never
+ * auto-connected merely because a backend was added. */
+bool rr_audio_route_document_provision_rig(rr_audio_route_document_t *doc, const char *rig_uuid, const char *alias, unsigned *page_id) {
+   if (!doc || !document_uuid_valid(rig_uuid) || !alias || !*alias || strlen(alias) > 48)
+      return false;
+   for (const unsigned char *p = (const unsigned char *)alias; *p; p++) {
+      if (!g_ascii_isalnum(*p) && *p != '_' && *p != '-')
+         return false;
+   }
+   for (unsigned i = 0; i < doc->rig_count; i++) {
+      if (!g_ascii_strcasecmp(doc->rigs[i].uuid, rig_uuid)) {
+         if (page_id) {
+            char id[128];
+            g_snprintf(id, sizeof(id), "%s.backend", alias);
+            *page_id = rr_audio_route_page_of(doc, id);
+         }
+         return true;
+      }
+   }
+   if (doc->rig_count >= RR_AUDIO_ROUTE_MAX_RIGS ||
+       doc->page_count >= RR_AUDIO_ROUTE_MAX_PAGES ||
+       doc->page_block_count + RR_AUDIO_ROUTE_RIG_BLOCKS > RR_AUDIO_ROUTE_MAX_PAGE_BLOCKS)
+      return false;
+   static const struct { const char *name; double x, y; } slots[RR_AUDIO_ROUTE_RIG_BLOCKS] = {
+      {"backend", 390., 290.},
+      {"device.rx.hq", 40., 40.},
+      {"mix.rx.hq", 390., 40.},
+      {"src.rx", 740., 40.},
+      {"mix.rx.16", 1090., 40.},
+      {"gain.codec", 1440., 40.},
+      {"transport.rx", 1790., 40.},
+      {"gain.modem", 1440., 290.},
+      {"modem.audio", 1790., 290.},
+      {"transport.tx", 40., 560.},
+      {"mix.tx.16", 390., 560.},
+      {"src.tx", 740., 560.},
+      {"mix.tx.hq", 1090., 560.},
+      {"device.tx.hq", 1440., 560.},
+      {"control.ptt", 40., 290.}
+   };
+   /* Build a candidate, then publish only after all placements and the
+    * routing serializer validate. Never leave a half-provisioned rig. */
+   rr_audio_route_document_t *candidate = g_memdup2(doc, sizeof(*doc));
+   if (!candidate)
+      return false;
+   char title[80];
+   g_snprintf(title, sizeof(title), "%s", alias);
+   unsigned page = 0;
+   bool ok = rr_audio_route_page_add(candidate, title, "RX / TX / PTT default chain", &page);
+   rr_audio_route_rig_t *rig = ok ? rr_audio_route_document_ensure(candidate, rig_uuid) : NULL;
+   ok = ok && rig != NULL;
+   if (ok) {
+      for (unsigned i = 0; i < RR_AUDIO_ROUTE_RIG_BLOCKS && ok; i++) {
+         char block_id[128];
+         int written = g_snprintf(block_id, sizeof(block_id), "%s.%s", alias, slots[i].name);
+         rig->placed[i] = true;
+         rig->x[i] = slots[i].x;
+         rig->y[i] = slots[i].y;
+         ok = written > 0 && written < (int)sizeof(block_id) && rr_audio_route_page_move(candidate, block_id, page);
+      }
+   }
+   if (ok) {
+      char *formatted = rr_audio_route_document_format(candidate);
+      ok = formatted != NULL;
+      g_free(formatted);
+   }
+   if (ok) {
+      *doc = *candidate;
+      if (page_id)
+         *page_id = page;
+   }
+   g_free(candidate);
+   return ok;
+}
 rr_audio_route_state_t rr_audio_route_document_state(const rr_audio_route_document_t *doc, const char *rig_uuid) {
    if (!doc) {
       return (rr_audio_route_state_t){.remote_rx = true,
