@@ -16,8 +16,8 @@ an unauthorized talker to transmit.
 Srv Routing has the same two entry points as Client Routing: the toolbar
 **Add** button and **right-click on empty canvas → Add**. Both construct
 the same category menu through the shared GTK graph menu helpers. Under
-**Devices** are **Rig…**, **Remote RTL-SDR…**, **Sound Card…**, and
-**PulseAudio / PipeWire Devices…**. Their actions still use server-owned
+**Devices** are **Rig…** and **Remote RTL-SDR…**. Under **Audio**,
+**Sound Device…** and **Manage Sound Devices…** both use server-owned
 configuration/discovery and never open a USB receiver locally. The old
 row of separate `+ Rig`, `RTL-SDRs`, and `+ Sound Card` buttons
 has been removed to leave more room for the graph.
@@ -265,11 +265,12 @@ unrelated persistence such as users, logs, identity or access controls.
 
 ## Physical cards and remote mode selection
 
-The **Devices** button opens a server-side libpulse chooser in the same
-routing tab, without a new toolbar row. The server reports physical Pulse
-cards, discovered card profiles, sources, sinks, channel counts and current
-channel maps. Inputs and outputs on the same card are grouped under one
-checkbox and a profile dropdown. The selection does not create a PCM
+**Add → Audio → Manage Sound Devices…** displays the server's cached
+RustyAxe inventory (ALSA PCMs and Pulse/PipeWire cards, sources, sinks and
+card profiles), without opening or enumerating local client hardware.
+Inputs and outputs on the same Pulse card are grouped under one checkbox
+and a profile dropdown. Channel count and map metadata are not currently
+provided by the host-audio inventory ABI, so the chooser does not invent them. The selection does not create a PCM
 subscription. An owner may save choices remotely through the audited
 `audio-card-configure` command; the owning server writes them to the
 `server_audio_cards` SQLite table in the selected configuration store
@@ -284,14 +285,23 @@ even if not yet selected. Catalog presence neither shares PCM nor bypasses
 the normal authenticated room/subscription mechanisms.
 
 **One physical sound card = one graph-owned block.** In **Srv Routing →
-Add → Devices → Sound Card…**, independently select a microphone input
+Add → Audio → Sound Device…**, independently select a microphone input
 (1/2 channels), speaker output (2/4/6/8 channels), or both on the same
 detected ALSA/PulseAudio/PipeWire card. The block displays only the chosen
 ports: PCM speaker inputs on the left, microphone outputs on the right.
 Physical inputs/outputs are never rig-owned. A saved card is independent of
 how many rigs use it; opening either direction still requires PCM cables.
 ALSA device IDs retain the `alsa:` prefix. Graph loading automatically
-fetches that server's RustyAxe inventory.
+fetches that server's RustyAxe inventory. Opening the Add/Edit dialog also
+starts a nonblocking remote scan and provides **Refresh Devices**, so
+newly installed backends or hotplugged devices populate the microphone and
+speaker dropdowns without reopening the dialog. Previously selected device
+IDs remain available if temporarily absent. The server distinguishes an
+unfinished scan, zero devices and missing optional host-audio modules, and
+the picker reports errors/timeouts rather than silently showing an empty list.
+The wire operations are authenticated `audio-devices-list` and
+`audio-devices-rescan`; a new inventory revision prompts a fresh client
+list. Device enumeration itself never enables PCM capture or transmission.
 
 Drag an HQ mixer L/R output to any speaker input pin to save a playback
 cable. Drag a microphone MONO/L/R output to a rig HQ RX mixer's L/R input
