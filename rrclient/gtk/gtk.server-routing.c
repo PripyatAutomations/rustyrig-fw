@@ -899,9 +899,12 @@ static gboolean audio_devices_result(const char *action, dict *row, const char *
          }
       }
       if (row && audio_status) {
-         gchar *status = g_strdup_printf("Saved %s device configuration; restart rrserver to apply "
-                                         "physical card profiles and reconnect its PCM endpoints.",
-                                         dict_get(row, "name", "server"));
+         const gboolean applied = !strcmp(dict_get(row, "applied", "false"), "true");
+         gchar *status = g_strdup_printf(applied
+                   ? "Applied %s card profile live; server PCM endpoints reconnected without a restart."
+                   : "Saved %s card configuration but live PCM reactivation failed. "
+                     "Inspect server audio.device logs; retry Apply Routing or change the profile.",
+                   dict_get(row, "name", "server"));
          gtk_label_set_text(GTK_LABEL(audio_status), status);
          g_free(status);
       }
@@ -1132,7 +1135,7 @@ static void audio_devices_show_rows(void) {
    }
    GtkWidget *tip = gtk_label_new("Selecting a card saves its physical profile on the server. "
                                   "Audio capture and playback still require explicit graph routes. "
-                                  "Restart rrserver to activate changed hardware profiles.");
+                                  "Changes are applied live to the server's audio endpoints; active streams may pause briefly.");
    gtk_label_set_xalign(GTK_LABEL(tip), 0);
    gtk_label_set_line_wrap(GTK_LABEL(tip), TRUE);
    gtk_box_pack_start(GTK_BOX(audio_device_rows), tip, FALSE, FALSE, 5);
