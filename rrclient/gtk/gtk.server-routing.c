@@ -2262,9 +2262,10 @@ static void server_audio_view_build(server_audio_view_t *v) {
       }
       v->nodes[n]=(rr_gtk_graph_node_t){
          .x=card->x,.y=card->y,.title=v->titles[n],
-         .selected=audio_selected_nodes[n],.subtitle=card->name[0]?
-                    card->name:speaker?speaker->name:"Sound card",
-         .detail=v->details[n],.shape=RR_GTK_GRAPH_SHAPE_RECT,
+         .selected=audio_selected_nodes[n],.subtitle="Physical sound device",
+         /* Full driver URI and channel configuration belongs to tooltip;
+          * drawing it under active pins makes the block illegible. */
+         .detail=NULL,.shape=RR_GTK_GRAPH_SHAPE_RECT,
          .io=ins&&card->channels?RR_GTK_GRAPH_IO_BOTH:
              ins?RR_GTK_GRAPH_IO_SINK:RR_GTK_GRAPH_IO_SOURCE,
          .fwdsp=FALSE,.ports=pins,.port_count=ins+card->channels
