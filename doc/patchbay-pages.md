@@ -14,10 +14,25 @@ are page-local. Serial wires and trigger overlays are hidden unless their
 endpoints belong to the selected page. The generic RustyScript C patchbay
 has paired trunk ends, with interpage delivery covered by native tests.
 
-**Outstanding:** connect the live client/server PCM routing engines to typed
-paired page trunks with authoritative cross-page validation for *all* wire
-families (including serial/control/virtual endpoints); extend page ownership
-to every block creation path; add server/TUI page controls. Do not claim that PCM trunks or server graph paging are functional.
+**December 6 implementation update:** SrvRouting now exposes page select,
+add/edit, and guarded Send to Page, and persists page IDs and block ownership
+in the server routing document. Add → Audio → Trunk pair creates both ends
+on the active page; either may be sent to another. Dynamic typed A/B pins,
+one spare pin pair, labels, positions, and endpoint local cables are drawn
+through the shared RustyUI adapter. Completed trunk cables call the existing
+authorized server routing mutation code, and deletion disconnects the matched
+route. Server snapshot parsing includes page and trunk record validation.
+Client Routing now also exposes a page-local paired-trunk canvas overlay,
+creation, dragging, persistence and Send to Page through the same adapter.
+
+**Not yet complete:** Client Routing trunk pins are not hooked into the live
+local PCM/serial/control execution model. The server bridge resolves routes
+supported by its existing route policy, not arbitrary graph edges or all
+typed signal families. The headless model and GTK tests were added but have
+not been run successfully in this environment. Server-side admission must
+also validate every page-crossing cable (including imported routes);
+the current GUI guards do not replace authoritative checking. Do not
+claim full end-to-end multi-page trunk support until these are done.
 
 ## Shared UI styling (December 5, 2026)
 
