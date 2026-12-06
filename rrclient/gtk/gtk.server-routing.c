@@ -4505,7 +4505,7 @@ static gboolean audio_trunk_attach(const server_audio_view_t *view,
    rr_audio_route_trunk_circuit_t *ch=&t->channel[channel];
    rr_audio_route_trunk_circuit_t original=*ch;
    if(!fresh && (ch->direction!=direction || ch->type!=type ||
-                 ch->role!=role))return FALSE;
+                 (ch->role && role && ch->role!=role)))return FALSE;
    if(p->output && ch->source[0])return FALSE;
    if(!p->output && ch->destination[0])return FALSE;
    if(fresh) {
@@ -4513,6 +4513,9 @@ static gboolean audio_trunk_attach(const server_audio_view_t *view,
          .type=type,.role=role,.direction=direction};
       t->circuits++;
    }
+   /* A generic Boolean socket may take the role established by the
+    * opposite end, but PTT and COS may never be reinterpreted. */
+   if(!ch->role && role)ch->role=role;
    if(p->output) {
       g_strlcpy(ch->source,view->ids[endpoint],sizeof(ch->source));
       ch->source_pin=endpoint_pin;
