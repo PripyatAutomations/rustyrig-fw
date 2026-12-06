@@ -335,7 +335,8 @@ const rr_gtk_graph_port_t *rr_gtk_graph_utility_ports(char kind, guint *count) {
                                                 {"COS", RR_GTK_GRAPH_SIGNAL_BOOLEAN, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 108., FALSE}},
                                     autonotch[] = {{"IN", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 60., FALSE},
                                                    {"REDUCE dB", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 108., FALSE},
-                                                   {"OUT", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 60., FALSE}},
+                                                   {"OUT", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 60., FALSE},
+                                                   {"NOTCH ACTIVE", RR_GTK_GRAPH_SIGNAL_BOOLEAN, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 108., FALSE}},
                                     simple[] = {{"IN", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 60., FALSE},
                                                 {"OUT", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 60., FALSE}},
                                     noise[] = {{"ENABLE", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 108., FALSE},
@@ -1717,6 +1718,30 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
 
             if (graph_rackbay_enabled) {
                graph_rackbay_controls(cr, n);
+            }
+            if (n->notch_status) {
+               /* DSP status LED, not a socket; shares the NOTCH ACTIVE signal. */
+               const double cx = n->x + 112., cy = n->y + 137.;
+               cairo_set_line_width(cr, 1.2);
+               cairo_arc(cr, cx, cy, 5.5, 0, 2. * G_PI);
+               cairo_set_source_rgb(cr, n->notch_active ? .98 : .24,
+                                    n->notch_active ? .12 : .25,
+                                    n->notch_active ? .14 : .28);
+               cairo_fill_preserve(cr);
+               cairo_set_source_rgb(cr, .80, .82, .84);
+               cairo_stroke(cr);
+               cairo_set_font_size(cr, 9);
+               cairo_set_source_rgb(cr, .88, .91, .93);
+               graph_node_caption(cr, n->notch_active ? "NOTCH ACTIVE" : "NOTCH IDLE",
+                                  n->x + 125., n->y + 140., n->x);
+               char status[80];
+               if (n->notch_active) {
+                  g_snprintf(status, sizeof(status), "%.0f Hz / %.1f Hz width",
+                             n->notch_center_hz, n->notch_width_hz);
+               } else {
+                  g_strlcpy(status, "Center -- / Width --", sizeof(status));
+               }
+               graph_node_caption(cr, status, n->x + 29., n->y + 126., n->x);
             }
 
             if (n->shape == RR_GTK_GRAPH_SHAPE_RECT && n->detail && *n->detail && !(n->title && g_str_has_prefix(n->title, "proc.lv2."))) {
