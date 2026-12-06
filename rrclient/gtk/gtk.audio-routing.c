@@ -8887,9 +8887,22 @@ static void routing_effect_draw(cairo_t *cr) {
          double px, py;
          gboolean top;
          routing_effect_socket(b, pos, j, &px, &py, &top);
-         cairo_set_source_rgb(cr, .24, .84, .38);
-         cairo_arc(cr, px, py, ROUTING_EFFECT_PIN_R, 0, 2 * G_PI);
-         cairo_fill(cr);
+         /* Parameter sockets terminate on the original top/bottom edge.
+          * Use three vertical chevrons rather than a round jack: up is
+          * output, down is input. Hit testing and wiring keep (px,py). */
+         cairo_save(cr);
+         cairo_set_source_rgb(cr,.24,.84,.38);
+         cairo_set_line_width(cr,1.9);
+         cairo_set_line_join(cr,CAIRO_LINE_JOIN_ROUND);
+         for(unsigned chevron=0;chevron<3;chevron++) {
+            double dy=top?1.:-1.;
+            double tip=py+dy*(2.+chevron*3.);
+            cairo_move_to(cr,px-4.,tip-dy*4.);
+            cairo_line_to(cr,px,tip);
+            cairo_line_to(cr,px+4.,tip-dy*4.);
+         }
+         cairo_stroke(cr);
+         cairo_restore(cr);
          cairo_set_source_rgb(cr, .92, .94, .97);
          /* Use the entire free lane between neighboring ports before
           * ellipsizing. The old fixed 9-character vertical tags truncated
@@ -8908,21 +8921,18 @@ static void routing_effect_draw(cairo_t *cr) {
          pango_layout_set_alignment(label,PANGO_ALIGN_CENTER);
          pango_layout_set_width(label,(int)((lane-8.)*PANGO_SCALE));
          pango_layout_set_text(label,text,-1);
-         if(b->standalone) {
-            const double yy=py+(top?-24.:8.);
-            cairo_save(cr);
-            cairo_set_source_rgba(cr,.10,.13,.18,.94);
-            cairo_rectangle(cr,px-lane*.5,yy,lane,17.);
-            cairo_fill(cr);
-            cairo_set_source_rgb(cr,.92,.94,.97);
-            cairo_move_to(cr,px-lane*.5+4.,yy+3.);
-            pango_cairo_show_layout(cr,label);
-            cairo_restore(cr);
-         } else {
-            cairo_set_source_rgb(cr,.92,.94,.97);
-            cairo_move_to(cr,px-lane*.5+4.,py+(top?5.:-21.));
-            pango_cairo_show_layout(cr,label);
-         }
+         /* Labels belong to the faceplate, not outside it. Both paths
+          * (standalone processor and embedded effect) use the same lanes.
+          * Top: under the socket; bottom: above it, within the body. */
+         const double yy=top?pos->y+14.:pos->y+h-33.;
+         cairo_save(cr);
+         cairo_set_source_rgba(cr,.10,.13,.18,.86);
+         cairo_rectangle(cr,px-lane*.5,yy,lane,17.);
+         cairo_fill(cr);
+         cairo_set_source_rgb(cr,.92,.94,.97);
+         cairo_move_to(cr,px-lane*.5+4.,yy+3.);
+         pango_cairo_show_layout(cr,label);
+         cairo_restore(cr);
          pango_font_description_free(font);
          g_object_unref(label);
       }
