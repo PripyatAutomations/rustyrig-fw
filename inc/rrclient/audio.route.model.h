@@ -308,6 +308,12 @@ typedef struct {
  * remain for older clients but are not the server's routing executor. */
 rr_audio_graph_t *rr_audio_route_fabric_create(const rr_audio_route_state_t *state);
 rr_audio_graph_t *rr_audio_route_fabric_create_rate(const rr_audio_route_state_t *state, unsigned hq_rate);
+/* Compose every rig explicitly provisioned in a server-wide document into
+ * ONE shared PCM topology. UUID namespacing avoids cross-rig collisions.
+ * NULL means a rate, topology or bounded graph capacity error; there is no
+ * implicit cross-rig connection. Runtime registry rigs without an override
+ * must be supplied by the host separately. */
+rr_audio_graph_t *rr_audio_route_document_pcm_graph(const rr_audio_route_document_t *doc, unsigned hq_rate);
 bool rr_audio_route_compile_execution(const rr_audio_route_state_t *state, rr_audio_route_execution_t *out);
 bool rr_audio_route_topology(const rr_audio_route_state_t *state, rr_audio_route_topology_t *out);
 /* Build the *same* core rr_audio_graph used locally. Server owns the
