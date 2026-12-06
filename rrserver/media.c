@@ -2039,6 +2039,19 @@ static bool migrate_physical_rig(rr_server_rig_t *radio, void *opaque) {
             g_strlcpy(e->rig_uuid, uuid, sizeof(e->rig_uuid));
          }
       }
+      /* A shared card has one owner page; use the first connected rig.
+       * Later rigs reach it through the graph, not duplicated hardware. */
+      const rr_audio_route_capture_node_t *placed=&ctx->doc->captures[card];
+      const char *name=placed->name[0] ? placed->name :
+          placed->sink_ref ? ctx->doc->sinks[placed->sink_ref-1].name : NULL;
+      if (name) {
+         char block[320], backend_id[128];
+         g_snprintf(block,sizeof(block),"soundcard:%s",name);
+         g_snprintf(backend_id,sizeof(backend_id),"%s.backend",alias);
+         const unsigned page=rr_audio_route_page_of(ctx->doc,backend_id);
+         if (rr_audio_route_page_of(ctx->doc,block)==1 &&
+             !rr_audio_route_page_move(ctx->doc,block,page)) ctx->failed++;
+      }
       ctx->migrated++;
    }
    return false;
