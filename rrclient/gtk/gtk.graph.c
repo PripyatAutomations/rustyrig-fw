@@ -1202,6 +1202,8 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
             cairo_set_source_rgba(cr, 0., 0., 0., .36);
             cairo_stroke(cr);
             cairo_restore(cr);
+            cairo_new_path(cr);
+            cairo_append_path(cr, cable);
             cairo_path_destroy(cable);
          }
       }
