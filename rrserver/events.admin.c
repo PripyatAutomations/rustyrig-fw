@@ -1326,8 +1326,6 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
     * registry/worker lifecycle. The remote editor never reloads rrserver's
     * whole module registry, other rigs, or the server-wide media graph. */
    rr_server_rig_t *current_rig = rig.rigs ? rr_rig_registry_find_alias(rig.rigs, alias) : NULL;
-   rr_backend_t *current_backend = current_rig ? rr_server_rig_backend(current_rig) : NULL;
-   const char *previous_vfos = rr_rig_config_get(alias, "vfos");
    /* File-managed deployments can still reconfigure an existing rig
     * temporarily in their in-memory settings DB. A newly created rig
     * needs the persistent registry entry for future reconnects. */
