@@ -3668,13 +3668,11 @@ static void audio_block_menu(GdkEventButton *event,guint rig_index,guint slot) {
    audio_menu_item_data(reset,rig_index,slot);
    g_signal_connect(reset,"activate",G_CALLBACK(audio_menu_reset),NULL);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),reset);
-   const rr_server_audio_rig_view_t *owner=
-      g_ptr_array_index(audio_rigs,rig_index);
-   char *block=slot==SB_RIG?
-      g_strdup_printf("%s.backend",owner->alias):
-      g_strdup_printf("%s.%s",owner->alias,server_specs[slot].name);
-   audio_page_menu_append(menu,block);
-   g_free(block);
+   server_audio_view_t graph;
+   server_audio_view_build(&graph);
+   guint node=rig_index*SB_COUNT+slot;
+   if(node<graph.count)audio_page_menu_append(menu,graph.ids[node]);
+   server_audio_view_clear(&graph);
    audio_append_wire_actions(menu,rig_index*SB_COUNT+slot);
    g_signal_connect_swapped(menu,"selection-done",
                             G_CALLBACK(gtk_widget_destroy),menu);
