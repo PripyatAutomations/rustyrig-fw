@@ -81,6 +81,8 @@ typedef struct {
    gboolean notch_status;  /* Draw the Auto-notch LED/measurement face, not a generic LED. */
    gboolean notch_active;
    double notch_center_hz, notch_width_hz;
+   guint notch_count;
+   struct { double hz, width_hz; guint mode, hold_ms; gboolean active, observed; } notch_tracks[6];
    gboolean stereo_pins, fwdsp, gain_pins;
    gboolean ports_only;         /* Additional backend endpoint on an existing visual block. */
    gboolean ptt_pin, ptt_input; /* Digital control pins, distinct from PCM. */
@@ -123,7 +125,7 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
    /* Auto-notch has two PCM/control socket rows PLUS live measurement and
     * LED readouts. A compact 152px body clips both status rows through the
     * lower utility silhouette, so reserve the same height as LV2. */
-   double height = node && ((node->title &&
+   double height = node && node->notch_status ? 284. : node && ((node->title &&
                    (g_str_has_prefix(node->title, "proc.lv2.") || !g_strcmp0(node->title, "A/B Switch"))) ||
                    node->notch_status)
                       ? RR_GTK_GRAPH_NODE_H : RR_GTK_GRAPH_COMPACT_H;
