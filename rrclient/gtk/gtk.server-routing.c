@@ -773,6 +773,7 @@ static GtkWidget *audio_device_rows;
 /* Open Add Sound Device dialog: refresh its selectors from the selected
  * server's inventory, never from rrclient's local sound hardware. */
 static GtkWidget *audio_picker_source,*audio_picker_speaker,*audio_picker_notice;
+static GtkWidget *audio_picker_source_uri,*audio_picker_speaker_uri;
 static void audio_card_device_options(GtkComboBoxText *combo,
                                        gboolean capture,const char *active);
 static void audio_devices_picker_refresh(const char *message);
@@ -2432,11 +2433,15 @@ static const server_pulse_device_t *audio_card_endpoint(const char *id,
    }
    return NULL;
 }
-static const char *audio_picker_value(GtkWidget *combo) {
-   const char *id=gtk_combo_box_get_active_id(GTK_COMBO_BOX(combo));
-   if(id)return id;
-   GtkWidget *entry=gtk_bin_get_child(GTK_BIN(combo));
+static const char *audio_picker_value(GtkWidget *entry) {
    return GTK_IS_ENTRY(entry)?gtk_entry_get_text(GTK_ENTRY(entry)):NULL;
+}
+static void audio_picker_chosen(GtkComboBox *combo,gpointer user) {
+   const char *id=gtk_combo_box_get_active_id(combo);
+   if(!id || !GTK_IS_ENTRY(user))return;
+   gtk_entry_set_text(GTK_ENTRY(user),
+      !strcmp(id,"default")?"pulse://default":
+      !strcmp(id,"alsa:default")?"alsa://default":id);
 }
 static void audio_card_device_options(GtkComboBoxText *combo,
                                        gboolean capture,const char *active) {
@@ -2485,14 +2490,16 @@ static void audio_devices_picker_refresh(const char *message) {
    if(!audio_picker_source || !audio_picker_speaker)return;
    /* Device discovery can finish while gtk_dialog_run's nested GTK loop is
     * open. Rebuild both selectors and retain manually chosen/stale IDs. */
-   gchar *mic=g_strdup(audio_picker_value(audio_picker_source));
-   gchar *speaker=g_strdup(audio_picker_value(audio_picker_speaker));
+   gchar *mic=g_strdup(audio_picker_value(audio_picker_source_uri));
+   gchar *speaker=g_strdup(audio_picker_value(audio_picker_speaker_uri));
+   g_signal_handlers_block_by_func(audio_picker_source,audio_picker_chosen,audio_picker_source_uri);
+   g_signal_handlers_block_by_func(audio_picker_speaker,audio_picker_chosen,audio_picker_speaker_uri);
    gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(audio_picker_source));
    gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(audio_picker_speaker));
-   audio_card_device_options(GTK_COMBO_BOX_TEXT(audio_picker_source),
-                             TRUE,mic?mic:"none");
-   audio_card_device_options(GTK_COMBO_BOX_TEXT(audio_picker_speaker),
-                             FALSE,speaker?speaker:"none");
+   audio_card_device_options(GTK_COMBO_BOX_TEXT(audio_picker_source),TRUE,mic?mic:"none");
+   audio_card_device_options(GTK_COMBO_BOX_TEXT(audio_picker_speaker),FALSE,speaker?speaker:"none");
+   g_signal_handlers_unblock_by_func(audio_picker_source,audio_picker_chosen,audio_picker_source_uri);
+   g_signal_handlers_unblock_by_func(audio_picker_speaker,audio_picker_chosen,audio_picker_speaker_uri);
    g_free(mic);g_free(speaker);
    if(audio_picker_notice) {
       const guint inputs=audio_capture_devices?audio_capture_devices->len:0;
@@ -2549,50 +2556,70 @@ static void audio_card_configure(gint edit_index) {
       "_Refresh Devices",GTK_RESPONSE_APPLY,
       editing?"_Apply":"_Add",GTK_RESPONSE_ACCEPT,NULL);
    GtkWidget *body=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
-   GtkWidget *note=gtk_label_new(
-      "Choose microphone and speaker endpoints on the same physical card. "
-      "Either may be disabled. Each direction gets its own pins; PCM hardware "
-      "only opens when a cable is connected. No automatic PTT.");
+   gtk_container_set_border_width(GTK_CONTAINER(body),8);
+   gtk_box_set_spacing(GTK_BOX(body),5);
+   GtkWidget *note=gtk_label_new("Pick server hardware or type an address. "
+      "Either direction may be disabled; connect pins in SrvRouting.");
    gtk_label_set_line_wrap(GTK_LABEL(note),TRUE);
-   gtk_box_pack_start(GTK_BOX(body),note,FALSE,FALSE,6);
-   GtkWidget *source=gtk_combo_box_text_new_with_entry();
-   GtkWidget *speaker=gtk_combo_box_text_new_with_entry();
-   gtk_widget_set_size_request(source,420,-1);
-   gtk_widget_set_size_request(speaker,420,-1);
-   gtk_box_pack_start(GTK_BOX(body),gtk_label_new("Microphone input"),FALSE,FALSE,2);
-   audio_card_device_options(GTK_COMBO_BOX_TEXT(source),TRUE,
-      before && before->channels?before->name:"none");
-   gtk_box_pack_start(GTK_BOX(body),source,FALSE,FALSE,3);
-   gtk_box_pack_start(GTK_BOX(body),gtk_label_new("Speaker output"),FALSE,FALSE,2);
-   audio_card_device_options(GTK_COMBO_BOX_TEXT(speaker),FALSE,
-      old_sink?old_sink->name:"none");
-   gtk_box_pack_start(GTK_BOX(body),speaker,FALSE,FALSE,3);
-   GtkWidget *inventory_note=gtk_label_new(
-      "These are sound devices on the selected server, not on this client.");
+   gtk_label_set_max_width_chars(GTK_LABEL(note),52);
+   gtk_label_set_xalign(GTK_LABEL(note),0.);
+   gtk_box_pack_start(GTK_BOX(body),note,FALSE,FALSE,2);
+   GtkWidget *source=gtk_combo_box_text_new();
+   GtkWidget *speaker=gtk_combo_box_text_new();
+   GtkWidget *source_uri=gtk_entry_new();
+   GtkWidget *speaker_uri=gtk_entry_new();
+   gtk_entry_set_placeholder_text(GTK_ENTRY(source_uri),"pulse://dev=*Pro*");
+   gtk_entry_set_placeholder_text(GTK_ENTRY(speaker_uri),"pulse://default");
+   gtk_entry_set_width_chars(GTK_ENTRY(source_uri),36);
+   gtk_entry_set_width_chars(GTK_ENTRY(speaker_uri),36);
+   GtkWidget *picker_grid=gtk_grid_new();
+   gtk_grid_set_row_spacing(GTK_GRID(picker_grid),4);
+   gtk_grid_set_column_spacing(GTK_GRID(picker_grid),8);
+   gtk_grid_attach(GTK_GRID(picker_grid),gtk_label_new("Microphone"),0,0,1,1);
+   gtk_grid_attach(GTK_GRID(picker_grid),source,1,0,1,1);
+   gtk_grid_attach(GTK_GRID(picker_grid),source_uri,1,1,1,1);
+   gtk_grid_attach(GTK_GRID(picker_grid),gtk_label_new("Speaker"),0,2,1,1);
+   gtk_grid_attach(GTK_GRID(picker_grid),speaker,1,2,1,1);
+   gtk_grid_attach(GTK_GRID(picker_grid),speaker_uri,1,3,1,1);
+   gtk_box_pack_start(GTK_BOX(body),picker_grid,FALSE,FALSE,2);
+   const char *mic_initial=before && before->channels?before->name:"none";
+   const char *spk_initial=old_sink?old_sink->name:"none";
+   gtk_entry_set_text(GTK_ENTRY(source_uri),
+      !strcmp(mic_initial,"default")?"pulse://default":
+      !strcmp(mic_initial,"alsa:default")?"alsa://default":mic_initial);
+   gtk_entry_set_text(GTK_ENTRY(speaker_uri),
+      !strcmp(spk_initial,"default")?"pulse://default":
+      !strcmp(spk_initial,"alsa:default")?"alsa://default":spk_initial);
+   audio_card_device_options(GTK_COMBO_BOX_TEXT(source),TRUE,mic_initial);
+   audio_card_device_options(GTK_COMBO_BOX_TEXT(speaker),FALSE,spk_initial);
+   g_signal_connect(source,"changed",G_CALLBACK(audio_picker_chosen),source_uri);
+   g_signal_connect(speaker,"changed",G_CALLBACK(audio_picker_chosen),speaker_uri);
+   GtkWidget *inventory_note=gtk_label_new("Manual addresses work even without discovery.");
    gtk_label_set_xalign(GTK_LABEL(inventory_note),0.);
    gtk_label_set_line_wrap(GTK_LABEL(inventory_note),TRUE);
-   gtk_box_pack_start(GTK_BOX(body),inventory_note,FALSE,FALSE,4);
-   GtkWidget *address_help=gtk_label_new(
-      "Enter a backend URL or pick a discovered device:\n"
-      "ALSA: alsa://hw:0,0 (card/device indexes), "
-      "alsa://hw:CARD=USB,DEV=0 (card name), "
-      "alsa://plughw:1,0 or alsa://sysdefault:CARD=USB.\n"
-      "Pulse/PipeWire: pulse://alsa_input.pci-... or "
-      "pulse://alsa_output.pci-... (source/sink name), "
-      "pulse://0 (sink/source index), pulse://dev=*Pro* "
-      "(wildcard matching device name or description), or pulse://default. "
-      "Wildcards are case-sensitive and must match exactly one endpoint. "
-      "On the server, run pactl list short sinks "
-      "or pactl list short sources to inspect names and indexes. "
-      "Indexes can change after hotplug; prefer stable device names.");
-   gtk_label_set_xalign(GTK_LABEL(address_help),0.);
-   gtk_label_set_line_wrap(GTK_LABEL(address_help),TRUE);
-   gtk_widget_set_size_request(address_help,480,-1);
-   gtk_box_pack_start(GTK_BOX(body),address_help,FALSE,FALSE,4);
+   gtk_label_set_max_width_chars(GTK_LABEL(inventory_note),52);
+   gtk_box_pack_start(GTK_BOX(body),inventory_note,FALSE,FALSE,2);
+   GtkWidget *help=gtk_expander_new("Address examples");
+   GtkWidget *help_text=gtk_label_new(
+      "Pulse: pulse://default, pulse://0, pulse://dev=*Pro*\n"
+      "ALSA: alsa://default, alsa://hw:0,0, alsa://hw:CARD=USB,DEV=0\n"
+      "Wildcards must match exactly one Pulse device.");
+   gtk_label_set_line_wrap(GTK_LABEL(help_text),TRUE);
+   gtk_label_set_max_width_chars(GTK_LABEL(help_text),52);
+   gtk_container_add(GTK_CONTAINER(help),help_text);
+   gtk_box_pack_start(GTK_BOX(body),help,FALSE,FALSE,2);
    audio_picker_source=source;
    audio_picker_speaker=speaker;
+   audio_picker_source_uri=source_uri;
+   audio_picker_speaker_uri=speaker_uri;
    audio_picker_notice=inventory_note;
    audio_devices_picker_refresh(NULL);
+   GtkWidget *advanced=gtk_expander_new("Advanced: rates and channels");
+   GtkWidget *advanced_grid=gtk_grid_new();
+   gtk_grid_set_column_spacing(GTK_GRID(advanced_grid),8);
+   gtk_grid_set_row_spacing(GTK_GRID(advanced_grid),4);
+   gtk_container_add(GTK_CONTAINER(advanced),advanced_grid);
+   gtk_box_pack_start(GTK_BOX(body),advanced,FALSE,FALSE,2);
    GtkWidget *rate=gtk_combo_box_text_new(),*out_rate=gtk_combo_box_text_new();
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rate),"44100","44100 Hz");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(rate),"48000","48000 Hz");
@@ -2605,8 +2632,8 @@ static void audio_card_configure(gint edit_index) {
                  old_sink?old_sink->sample_rate_hz:48000);
    gtk_combo_box_set_active_id(GTK_COMBO_BOX(rate),hz);
    gtk_combo_box_set_active_id(GTK_COMBO_BOX(out_rate),speaker_hz);
-   gtk_box_pack_start(GTK_BOX(body),gtk_label_new("Microphone sample rate"),FALSE,FALSE,2);
-   gtk_box_pack_start(GTK_BOX(body),rate,FALSE,FALSE,3);
+   gtk_grid_attach(GTK_GRID(advanced_grid),gtk_label_new("Mic rate"),0,0,1,1);
+   gtk_grid_attach(GTK_GRID(advanced_grid),rate,1,0,1,1);
    GtkWidget *channels=gtk_combo_box_text_new(),*layout=gtk_combo_box_text_new();
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(channels),"1","Mono");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(channels),"2","Stereo");
@@ -2620,12 +2647,12 @@ static void audio_card_configure(gint edit_index) {
    g_snprintf(out_width,sizeof(out_width),"%u",old_sink?old_sink->channels:2);
    gtk_combo_box_set_active_id(GTK_COMBO_BOX(channels),mic_width);
    gtk_combo_box_set_active_id(GTK_COMBO_BOX(layout),out_width);
-   gtk_box_pack_start(GTK_BOX(body),gtk_label_new("Microphone channels"),FALSE,FALSE,2);
-   gtk_box_pack_start(GTK_BOX(body),channels,FALSE,FALSE,3);
-   gtk_box_pack_start(GTK_BOX(body),gtk_label_new("Speaker sample rate"),FALSE,FALSE,2);
-   gtk_box_pack_start(GTK_BOX(body),out_rate,FALSE,FALSE,3);
-   gtk_box_pack_start(GTK_BOX(body),gtk_label_new("Speaker channels"),FALSE,FALSE,2);
-   gtk_box_pack_start(GTK_BOX(body),layout,FALSE,FALSE,3);
+   gtk_grid_attach(GTK_GRID(advanced_grid),gtk_label_new("Mic channels"),0,1,1,1);
+   gtk_grid_attach(GTK_GRID(advanced_grid),channels,1,1,1,1);
+   gtk_grid_attach(GTK_GRID(advanced_grid),gtk_label_new("Speaker rate"),0,2,1,1);
+   gtk_grid_attach(GTK_GRID(advanced_grid),out_rate,1,2,1,1);
+   gtk_grid_attach(GTK_GRID(advanced_grid),gtk_label_new("Speaker channels"),0,3,1,1);
+   gtk_grid_attach(GTK_GRID(advanced_grid),layout,1,3,1,1);
    gtk_widget_show_all(dialog);
    /* Enumeration runs on the server asynchronously; the device picker
     * updates in place when the remote inventory response arrives. */
@@ -2639,8 +2666,8 @@ static void audio_card_configure(gint edit_index) {
       }
       if(response!=GTK_RESPONSE_ACCEPT)break;
       gboolean staged=FALSE;
-      const char *mic_input=audio_picker_value(source);
-      const char *out_input=audio_picker_value(speaker);
+      const char *mic_input=audio_picker_value(source_uri);
+      const char *out_input=audio_picker_value(speaker_uri);
       char mic_id[256]={0},out_id[256]={0};
       const gboolean valid_mic=rr_audio_device_uri_normalize(
           mic_input?mic_input:"none",mic_id,sizeof(mic_id));
@@ -2765,6 +2792,8 @@ static void audio_card_configure(gint edit_index) {
    }
    audio_picker_source=NULL;
    audio_picker_speaker=NULL;
+   audio_picker_source_uri=NULL;
+   audio_picker_speaker_uri=NULL;
    audio_picker_notice=NULL;
    gtk_widget_destroy(dialog);
 }
