@@ -2635,8 +2635,12 @@ bool rrclient_cleanup(void) {
 
    tui_over_ssh = tui_is_over_ssh();
 
-   // Let the frontend module tear down first: it must unregister its event
-   // tokens and idle/timer sources before the event bus goes away.
+   /* Run script.fini while frontend controls and UI event listeners still
+    * exist. GTK normally does this in the coordinated worker shutdown. */
+#ifdef RR_HAVE_RUSTYSCRIPT
+   rrclient_script_shutdown();
+#endif
+   // Unregister frontend events and timers before destroying the event bus.
    if (frontend_module) {
       if (rr_unload_module(frontend_module->mod_name)) {
          frontend_module = NULL;
@@ -2666,9 +2670,6 @@ bool rrclient_cleanup(void) {
 
    connman_shutdown();
    cat_pty_shutdown();
-#ifdef RR_HAVE_RUSTYSCRIPT
-   rrclient_script_shutdown();
-#endif
    rr_channel_preset_events_shutdown();
    rr_audio_host_inventory_shutdown();
    /* Unload optional backend modules after audio consumers have stopped. */
@@ -2791,12 +2792,24 @@ static gpointer rr_gtk_frontend_thread(gpointer data) {
    if (!failed) {
       e->ops->run();
       g_main_loop_quit(e->core_loop);
-      g_mutex_lock(&e->mutex);
-      /* Do not tear down GTK while a core event callback can still queue UI work. */
-      while (!e->core_stopped) {
-         g_cond_wait(&e->cond, &e->mutex);
+      /* The GTK loop returned, but script.fini is still running on the
+       * core thread. Keep the GTK event context alive for ui.destroy()
+       * and RR_GUI_RELEASE, then retire the frontend only when permitted. */
+      for (;;) {
+         g_mutex_lock(&e->mutex);
+         bool core_stopped = e->core_stopped;
+         g_mutex_unlock(&e->mutex);
+         if (core_stopped) {
+            break;
+         }
+         for (unsigned i = 0; i < 32 && g_main_context_pending(NULL); i++) {
+            g_main_context_iteration(NULL, FALSE);
+         }
+         g_usleep(1000);
       }
-      g_mutex_unlock(&e->mutex);
+      for (unsigned i = 0; i < 128 && g_main_context_pending(NULL); i++) {
+         g_main_context_iteration(NULL, FALSE);
+      }
    }
 
    if (e->ops->stop) {
@@ -3348,6 +3361,11 @@ int main(int argc, char *argv[]) {
          rr_core_timeout(rr_rtp_supported(false) ? 10 : 50, G_PRIORITY_HIGH, ws_poll_cb);
          Log(LOG_INFO, "core.thread", "Core main loop starting tid=%p context=%p", (void *)g_thread_self(), (void *)rr_core_context);
          g_main_loop_run(gtk_frontend.core_loop);
+         /* Flush scripts before the GTK worker removes its frontend ops.
+          * The worker continues handling GUI release events until signaled. */
+#ifdef RR_HAVE_RUSTYSCRIPT
+         rrclient_script_shutdown();
+#endif
          g_mutex_lock(&gtk_frontend.mutex);
          gtk_frontend.core_stopped = true;
          g_cond_signal(&gtk_frontend.cond);

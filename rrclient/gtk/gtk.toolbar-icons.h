@@ -22,6 +22,10 @@ static const rr_icon_asset rr_icon_assets[] = {
    {"backup", "<rect x=\"3\" y=\"4\" width=\"18\" height=\"17\" rx=\"2\"/><path d=\"M12 7v9m-4-4 4 4 4-4M7 19h10\"/>"},
    {"open", "<path d=\"M3 7V4h7l2 3h9v12H3zM3 19l4-9h15l-4 9z\"/>"},
    {"list", "<path d=\"M9 5h12M9 12h12M9 19h12M4 5h1M4 12h1M4 19h1\"/>"},
+   /* Channel memory bank: numbered presets with frequency rows. */
+   {"channels",
+    "<rect x=\"2\" y=\"3\" width=\"20\" height=\"18\" rx=\"2\"/><path d=\"M9 3v18M12 8h7M12 12h5M12 17h7\"/>"
+    "<path d=\"M4.5 8h2M4.5 12h2M4.5 17h2\"/>"},
    {"radio",
     "<path d=\"M3 13v-1a9 9 0 0 1 18 0v1M3 13h2a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-3a2 2 0 0 1 1-2M21 13h-2a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h1a2 2 0 "
     "0 0 2-2v-3a2 2 0 0 0-1-2\"/><rect x=\"10\" y=\"15\" width=\"4\" height=\"7\" rx=\"1\"/><path d=\"M12 15V7M9 10l3-3 3 3M9 5a5 5 0 0 1 6 0\"/>"},

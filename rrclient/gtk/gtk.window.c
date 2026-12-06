@@ -1115,7 +1115,7 @@ bool gui_init(void) {
    main_toolbar_tool(rr_main_toolbar, "Explorer", "explorer", "explorer", "Explorer: Explore available resources in the cluster");
    main_toolbar_tool(rr_main_toolbar, "SDR Directory", "directory", "sdr-directory",
                      "SDR Directory: Local SDRs, KiwiSDR, OpenWebRX, and Cluster RTL-SDR slices");
-   main_toolbar_tool(rr_main_toolbar, "Channel Memories", "view-list-symbolic", "channel-memories", "Channel Memories: Browse, edit and tune saved channels");
+   main_toolbar_tool(rr_main_toolbar, "Channel Memories", "channels", "channel-memories", "Channel Memories: Browse, edit and tune saved channels");
    main_toolbar_tool(rr_main_toolbar, "Map", "globe", "map", "Open the world map, Maidenhead grids and decoded station spots");
    main_toolbar_tool(rr_main_toolbar, "Recordings", "recordings", "recordings", "Record and manage client audio recordings");
    main_toolbar_tool(rr_main_toolbar, "Scripts", "scripts", "scripts", "Manage RustyScript files, loading and editing");

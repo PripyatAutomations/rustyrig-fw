@@ -1564,8 +1564,11 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                cairo_pattern_destroy(enamel);
             }
             cairo_fill_preserve(cr);
-            cairo_set_source_rgb(cr, n->stale ? .42 : n->failed ? .95 : .53, n->stale ? .43 : n->failed ? .32 : .65, n->stale ? .46 : n->failed ? .28 : .75);
-            cairo_set_line_width(cr, n->selected ? 2.8 : 1.3);
+            /* An offline/stale resource stays in the patchbay for wiring,
+             * repositioning and removal. Red is a status outline, not a
+             * hit-test/port-disable flag. Selection remains visible. */
+            cairo_set_source_rgb(cr, n->stale ? .90 : n->failed ? .95 : .53, n->stale ? .20 : n->failed ? .32 : .65, n->stale ? .24 : n->failed ? .28 : .75);
+            cairo_set_line_width(cr, n->stale ? (n->selected ? 3.4 : 2.4) : (n->selected ? 2.8 : 1.3));
             cairo_stroke(cr);
             if (!graph_rackbay_enabled && !n->ports_only) {
                /* Keep all illumination INSIDE the original silhouette. */

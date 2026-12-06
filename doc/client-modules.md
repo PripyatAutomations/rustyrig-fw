@@ -78,10 +78,13 @@ callback. The existing boolean `log_add_callback()` API remains compatible for
 host callbacks whose code lives for the entire process.
 
 The GTK clock exits the GTK loop when shutdown is requested. In threaded mode,
-the GTK worker asks the core loop to stop and waits until it has returned before
-tearing down widgets, event tokens, and its event domain on the GTK owner thread.
-Core cleanup runs afterward, so no module callback unloads its own executing
-code or calls into a stopped frontend.
+the GTK worker asks the core loop to stop and keeps dispatching its main context
+while the core runs RustyScript `script.fini` handlers and releases script-owned
+GUI controls. Once script teardown is complete, the core signals the GTK worker
+to stop; the worker drains pending events and tears down widgets, event tokens,
+and its event domain on the GTK owner thread. Core cleanup then unloads the
+frontend module. Script teardown is idempotent and also runs on the TUI path.
+This prevents late `ui.destroy` calls from reaching an unregistered frontend.
 
 GTK/GLib callbacks
 ------------------
