@@ -1198,6 +1198,8 @@ static void audio_page_changed(GtkComboBox *combo, gpointer user) {
    audio_drag_node = audio_drag_source = audio_drag_target = -1;
    memset(audio_selected_nodes, 0, sizeof(audio_selected_nodes));
    audio_active_page = page;
+   audio_wire_armed = FALSE;
+   audio_drag_source = audio_drag_target = -1;
    server_marks_reload();
    audio_size_canvas();
 }
@@ -5335,6 +5337,9 @@ static gboolean audio_canvas_release(GtkWidget *widget, GdkEventButton *event, g
             }
          }
       }
+      else if (audio_status) {
+         gtk_label_set_text(GTK_LABEL(audio_status), "Cable not staged: release on a compatible socket, or click the first socket and then the second.");
+      }
       server_audio_view_clear(&v);
    }
    if (audio_drag_node >= 0) {
@@ -5927,6 +5932,8 @@ static gboolean audio_result(dict *row, const char *profile) {
    audio_page_fill(audio_active_page);
    server_marks_reload();
    audio_revision = number;
+   audio_wire_armed = FALSE;
+   audio_drag_source = audio_drag_target = -1;
    audio_editable = !g_strcmp0(dict_get(row, "writable", "false"), "true");
    audio_persistent = !g_strcmp0(dict_get(row, "persistent", "true"), "true");
    audio_loaded = TRUE;
