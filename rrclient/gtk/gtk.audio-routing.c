@@ -66,6 +66,8 @@ static double routing_trunk_wire_x,routing_trunk_wire_y;
 static gboolean routing_trunk_attach_host(const char *trunk,
    const char *pin,gint host_index,gint channel,gboolean mixer,
    double local_x,double local_y);
+static gboolean routing_trunk_attach_serial(const char *trunk,
+   const char *pin,guint serial_index,guint kind,double x,double y);
 static gboolean routing_trunk_resolving;
 typedef struct {
    char trunk[64],pin[16],terminal[64],terminal_pin[16];
@@ -13108,6 +13110,24 @@ static gboolean routing_trunk_resolve_channel(const char *trunk,
       else dest=w;
    }
    if(!source || !dest)return TRUE; /* One end only: not yet executable. */
+   if(source->signal==RR_SIGNAL_SERIAL &&
+      dest->signal==RR_SIGNAL_SERIAL) {
+      gint a=-1,b=-1;
+      for(guint i=0;i<routing_serial_count;i++) {
+         if(!strcmp(routing_serial_nodes[i].id,source->terminal))a=(gint)i;
+         if(!strcmp(routing_serial_nodes[i].id,dest->terminal))b=(gint)i;
+      }
+      if(a<0 || b<0 || a==b ||
+         source->channel!=dest->channel ||
+         routing_serial_nodes[a].virtual==routing_serial_nodes[b].virtual)
+         return FALSE;
+      guint v=routing_serial_nodes[a].virtual?(guint)a:(guint)b;
+      guint p=routing_serial_nodes[a].virtual?(guint)b:(guint)a;
+      routing_serial_kind=source->channel;
+      routing_serial_bind(v,p);
+      return TRUE;
+   }
+   if(source->signal!=dest->signal)return FALSE;
    gint src=-1,dst=-1;
    for(guint i=0;i<graph_snapshot->node_count;i++) {
       if(!strcmp(graph_snapshot->nodes[i].id,source->terminal))src=(gint)i;
@@ -13143,6 +13163,45 @@ static gboolean routing_trunk_resolve_channel(const char *trunk,
    routing_trunk_resolving=FALSE;
    routing_trunk_expected_target=NULL;
    return valid && resolved>=0;
+}
+static gboolean routing_trunk_attach_serial(const char *trunk,
+   const char *pin,guint serial_index,guint kind,double x,double y) {
+   if(serial_index>=routing_serial_count || kind>3)return FALSE;
+   const routing_serial_node_t *n=&routing_serial_nodes[serial_index];
+   if(!routing_serial_pin_valid(n,kind) || !routing_block_on_page(n->id))
+      return FALSE;
+   /* The modem RX pin flows physical -> virtual. Other virtual
+    * serial/CAT/GPS/TTY pins flow toward their selected physical peer. */
+   gboolean output=(kind==3)?!n->virtual:n->virtual;
+   char terminal_pin[16];
+   g_snprintf(terminal_pin,sizeof(terminal_pin),"S%u",kind);
+   routing_trunks_ensure();
+   const rrs_patch_node_t *t=routing_trunk_graph?
+      rrs_patch_node_find(routing_trunk_graph,trunk):NULL;
+   if(!t || t->page_id!=rr_logic_canvas_get_page() ||
+      routing_block_page(n->id)!=t->page_id ||
+      !rrui_trunk_attach_terminal(routing_trunk_graph,
+         trunk,pin,n->id,terminal_pin,RR_SIGNAL_SERIAL,0,
+         output,t->page_id))return FALSE;
+   routing_trunk_wire_t *w=g_new0(routing_trunk_wire_t,1);
+   g_strlcpy(w->trunk,trunk,sizeof(w->trunk));
+   g_strlcpy(w->pin,pin,sizeof(w->pin));
+   g_strlcpy(w->terminal,n->id,sizeof(w->terminal));
+   g_strlcpy(w->terminal_pin,terminal_pin,sizeof(w->terminal_pin));
+   w->channel=kind;w->signal=RR_SIGNAL_SERIAL;w->output=output;
+   w->offset_x=x-n->x;w->offset_y=y-n->y;
+   if(!routing_trunk_wires)
+      routing_trunk_wires=g_ptr_array_new_with_free_func(g_free);
+   g_ptr_array_add(routing_trunk_wires,w);
+   if(!routing_trunk_resolve_channel(trunk,pin)) {
+      (void)rrui_trunk_detach_terminal(routing_trunk_graph,trunk,pin,
+                                       n->id,terminal_pin,output);
+      g_ptr_array_remove_index(routing_trunk_wires,routing_trunk_wires->len-1);
+      return FALSE;
+   }
+   routing_trunks_save();
+   graph_canvas_update_size();
+   return TRUE;
 }
 static gboolean routing_trunk_attach_host(const char *trunk,
    const char *pin,gint host_index,gint channel,gboolean mixer,
