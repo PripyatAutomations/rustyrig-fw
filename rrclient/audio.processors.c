@@ -479,7 +479,13 @@ static void autonotch_detect(rr_audio_autonotch_t *n) {
          bin_offset = bounded(.5f * (left - right) / curvature, -.5f, .5f);
    }
    const float hz = 50.f * ((float)strongest + bin_offset);
-   if (!tonal) {
+   /* Once one genuine burst has been seen, random noise peaks or a
+    * different speech pitch in the silent interval are OFF time, not a
+    * new candidate that erases the remembered CW frequency. */
+   const bool off_candidate = !tonal ||
+       (n->cadence_bursts && n->candidate_hz > 0.f &&
+        fabsf(hz - n->candidate_hz) > 12.f);
+   if (off_candidate) {
       if (n->cadence_off_frames < 100) n->cadence_off_frames++;
       /* Ignore an isolated missed analysis window. A real silence
        * separates distinct CW elements after at least 40ms. */
