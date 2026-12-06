@@ -57,6 +57,40 @@ static GtkWidget *graph_canvas;
 #define ROUTING_TRUNKS_KEY "audio.graph.trunks.v1"
 static rrs_patch_graph_t *routing_trunk_graph;
 static char routing_trunk_drag[64],routing_trunk_selected[64];
+static gboolean routing_trunk_resolving;
+typedef struct {
+   char trunk[64],pin[16],terminal[64],terminal_pin[16];
+   guint signal,role,channel;
+   gboolean output;
+   double offset_x,offset_y;
+} routing_trunk_wire_t;
+static GPtrArray *routing_trunk_wires;
+static gboolean routing_trunk_wire_exists(const routing_trunk_wire_t *wire) {
+   if(!routing_trunk_graph || !wire)return FALSE;
+   for(size_t i=0;i<rrs_patch_link_count(routing_trunk_graph);i++) {
+      const rrs_patch_link_t *link=rrs_patch_link_at(routing_trunk_graph,i);
+      if(wire->output) {
+         if(!strcmp(link->from,wire->terminal) &&
+            !strcmp(link->out,wire->terminal_pin) &&
+            !strcmp(link->to,wire->trunk) &&
+            !strcmp(link->in,wire->pin))return TRUE;
+      } else if(!strcmp(link->from,wire->trunk) &&
+                !strcmp(link->out,wire->pin) &&
+                !strcmp(link->to,wire->terminal) &&
+                !strcmp(link->in,wire->terminal_pin))return TRUE;
+   }
+   return FALSE;
+}
+static void routing_trunk_wires_prune(void) {
+   if(!routing_trunk_wires)return;
+   for(guint i=0;i<routing_trunk_wires->len;) {
+      routing_trunk_wire_t *w=g_ptr_array_index(routing_trunk_wires,i);
+      if(!routing_trunk_wire_exists(w))g_ptr_array_remove_index(
+          routing_trunk_wires,i);
+      else i++;
+   }
+}
+
 static double routing_trunk_drag_dx,routing_trunk_drag_dy;
 static void routing_trunks_sync_pages(void) {
    if(!routing_trunk_graph)return;
@@ -90,6 +124,21 @@ static void routing_trunks_save(void) {
       g_key_file_set_integer(file,group,"apage",(int)a->page_id);
       g_key_file_set_integer(file,group,"bpage",(int)b->page_id);
    }
+   routing_trunk_wires_prune();
+   for(guint i=0;routing_trunk_wires && i<routing_trunk_wires->len;i++) {
+      const routing_trunk_wire_t *w=g_ptr_array_index(routing_trunk_wires,i);
+      char group[40];g_snprintf(group,sizeof(group),"terminal.%u",i);
+      g_key_file_set_string(file,group,"trunk",w->trunk);
+      g_key_file_set_string(file,group,"pin",w->pin);
+      g_key_file_set_string(file,group,"terminal",w->terminal);
+      g_key_file_set_string(file,group,"terminal_pin",w->terminal_pin);
+      g_key_file_set_integer(file,group,"signal",(int)w->signal);
+      g_key_file_set_integer(file,group,"role",(int)w->role);
+      g_key_file_set_integer(file,group,"channel",(int)w->channel);
+      g_key_file_set_boolean(file,group,"output",w->output);
+      g_key_file_set_double(file,group,"offset_x",w->offset_x);
+      g_key_file_set_double(file,group,"offset_y",w->offset_y);
+   }
    gchar *data=g_key_file_to_data(file,NULL,NULL);
    rrclient_database_setting_set(ROUTING_TRUNKS_KEY,data);
    g_free(data);g_key_file_unref(file);
@@ -109,6 +158,7 @@ static void routing_trunks_ensure(void) {
       gsize count=0;
       gchar **groups=g_key_file_get_groups(file,&count);
       for(gsize i=0;i<count;i++) {
+         if(!g_str_has_prefix(groups[i],"trunk."))continue;
          gchar *a=g_key_file_get_string(file,groups[i],"a",NULL);
          gchar *b=g_key_file_get_string(file,groups[i],"b",NULL);
          double ax=g_key_file_get_double(file,groups[i],"ax",NULL);
@@ -131,6 +181,45 @@ static void routing_trunks_ensure(void) {
             }
          }
          g_free(a);g_free(b);
+      }
+      for(gsize i=0;i<count;i++) {
+         if(!g_str_has_prefix(groups[i],"terminal."))continue;
+         routing_trunk_wire_t *w=g_new0(routing_trunk_wire_t,1);
+         gchar *trunk=g_key_file_get_string(file,groups[i],"trunk",NULL);
+         gchar *pin=g_key_file_get_string(file,groups[i],"pin",NULL);
+         gchar *terminal=g_key_file_get_string(file,groups[i],"terminal",NULL);
+         gchar *term_pin=g_key_file_get_string(file,groups[i],"terminal_pin",NULL);
+         gint signal=g_key_file_get_integer(file,groups[i],"signal",NULL);
+         gint role=g_key_file_get_integer(file,groups[i],"role",NULL);
+         gint channel=g_key_file_get_integer(file,groups[i],"channel",NULL);
+         gboolean output=g_key_file_get_boolean(file,groups[i],"output",NULL);
+         double dx=g_key_file_get_double(file,groups[i],"offset_x",NULL);
+         double dy=g_key_file_get_double(file,groups[i],"offset_y",NULL);
+         const rrs_patch_node_t *trunk_node=
+            trunk?rrs_patch_node_find(routing_trunk_graph,trunk):NULL;
+         if(trunk_node && pin && terminal && term_pin &&
+            strlen(trunk)<sizeof(w->trunk) &&
+            strlen(pin)<sizeof(w->pin) &&
+            strlen(terminal)<sizeof(w->terminal) &&
+            strlen(term_pin)<sizeof(w->terminal_pin) &&
+            signal>0 && signal<=RR_SIGNAL_IQ && role>=0 && role<=2 &&
+            channel>=0 && channel<32 && isfinite(dx) && isfinite(dy) &&
+            fabs(dx)<1000. && fabs(dy)<1000. &&
+            rrui_trunk_attach_terminal(routing_trunk_graph,
+               trunk,pin,terminal,term_pin,
+               (unsigned)signal,(unsigned)role,output,trunk_node->page_id)) {
+            g_strlcpy(w->trunk,trunk,sizeof(w->trunk));
+            g_strlcpy(w->pin,pin,sizeof(w->pin));
+            g_strlcpy(w->terminal,terminal,sizeof(w->terminal));
+            g_strlcpy(w->terminal_pin,term_pin,sizeof(w->terminal_pin));
+            w->signal=(guint)signal;w->role=(guint)role;
+            w->channel=(guint)channel;w->output=output;
+            w->offset_x=dx;w->offset_y=dy;
+            if(!routing_trunk_wires)
+               routing_trunk_wires=g_ptr_array_new_with_free_func(g_free);
+            g_ptr_array_add(routing_trunk_wires,w);
+         } else g_free(w);
+         g_free(trunk);g_free(pin);g_free(terminal);g_free(term_pin);
       }
       g_strfreev(groups);
    }
@@ -14298,6 +14387,7 @@ void gtk_audio_routing_shutdown(void) {
       routing_trunks_save();
       rrs_patch_graph_free(routing_trunk_graph);
       routing_trunk_graph=NULL;
+      g_clear_pointer(&routing_trunk_wires,g_ptr_array_unref);
    }
    routing_trunk_drag[0]=routing_trunk_selected[0]=0;
    g_clear_pointer(&routing_block_pages,g_hash_table_destroy);
