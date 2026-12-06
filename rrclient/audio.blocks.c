@@ -163,8 +163,8 @@ size_t rr_audio_utility_properties(unsigned slot, rr_audio_utility_property_t *o
          PROP("notch_carrier_enabled", "Suppress steady carriers", "", info.notch_carrier_enabled, 0, 1, 1, true, true);
          PROP("notch_cw_detect_ms", "CW detection window", "ms", info.notch_cw_detect_ms, 40, 2000, 20, true, false);
          PROP("notch_carrier_detect_ms", "Carrier detection window", "ms", info.notch_carrier_detect_ms, 100, 10000, 100, true, false);
-         PROP("notch_max_cw", "Maximum CW notches", "", info.notch_max_cw, 0, RR_AUDIO_AUTONOTCH_TRACKS, 1, true, false);
-         PROP("notch_max_carriers", "Maximum carrier notches", "", info.notch_max_carriers, 0, RR_AUDIO_AUTONOTCH_TRACKS, 1, true, false);
+         PROP("notch_max_cw", "Maximum CW notches", "", info.notch_max_cw, 0, 4, 1, true, false);
+         PROP("notch_max_carriers", "Maximum carrier notches", "", info.notch_max_carriers, 0, 2, 1, true, false);
          PROP("notch_cw_tail_ms", "CW decay / hold", "ms", info.notch_cw_tail_ms, 100, 30000, 500, true, false);
          PROP("notch_carrier_tail_ms", "Carrier decay / hold", "ms", info.notch_carrier_tail_ms, 1000, 120000, 1000, true, false);
          PROP("notch_count", "Active notches", "", info.notch_count, 0, RR_AUDIO_AUTONOTCH_TRACKS, 1, false, false);
@@ -889,11 +889,11 @@ static void util_apply(const rr_audio_utility_request_t *r) {
          util_save_num(slot, "notch_carrier_detect_ms", u->info.notch_carrier_detect_ms);
       } else if (!strcmp(r->property, "notch_max_cw") && u->info.kind == 'F') {
          u->notch.max_cw = u->info.notch_max_cw =
-             (unsigned)constrain(r->value, 0.f, RR_AUDIO_AUTONOTCH_TRACKS);
+             (unsigned)constrain(r->value, 0.f, 4.f);
          util_save_num(slot, "notch_max_cw", u->info.notch_max_cw);
       } else if (!strcmp(r->property, "notch_max_carriers") && u->info.kind == 'F') {
          u->notch.max_carriers = u->info.notch_max_carriers =
-             (unsigned)constrain(r->value, 0.f, RR_AUDIO_AUTONOTCH_TRACKS);
+             (unsigned)constrain(r->value, 0.f, 2.f);
          util_save_num(slot, "notch_max_carriers", u->info.notch_max_carriers);
       } else if (!strcmp(r->property, "notch_carrier_tail_ms") && u->info.kind == 'F') {
          u->info.notch_carrier_tail_ms = constrain(r->value, 1000.f, 120000.f);
