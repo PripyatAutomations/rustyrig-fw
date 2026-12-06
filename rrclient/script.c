@@ -1530,8 +1530,15 @@ static rrs_value_t *native_routing_utility(rrs_vm_t *vm, int argc, const rrs_val
          request.value = rrs_value_bool(args[2]) ? 1.f : 0.f;
       } else {
          double number = 0;
-         if (!native_routing_number(args[2], &number) ||
-             (strcmp(property, "threshold") && strcmp(property, "offset") && strcmp(property, "level") && strcmp(property, "ceiling") &&
+         const bool notch_toggle = !strcmp(property, "notch_cw_enabled") ||
+                                   !strcmp(property, "notch_carrier_enabled");
+         if (notch_toggle && rrs_value_type(args[2]) == RRS_BOOL)
+            number = rrs_value_bool(args[2]) ? 1. : 0.;
+         else if (!native_routing_number(args[2], &number)) {
+            rrs_vm_raise(vm, "Utility property requires a number (or Boolean for AutoNotch toggles)");
+            return NULL;
+         }
+         if (strcmp(property, "threshold") && strcmp(property, "offset") && strcmp(property, "level") && strcmp(property, "ceiling") &&
               strcmp(property, "mode") && strcmp(property, "adaptive") && strcmp(property, "comfort") && strcmp(property, "select") &&
               strcmp(property, "reduction_db") && strcmp(property, "notch_hold_ms") &&
               strcmp(property, "notch_cw_enabled") && strcmp(property, "notch_carrier_enabled") &&
