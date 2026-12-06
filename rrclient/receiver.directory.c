@@ -654,9 +654,15 @@ bool receiver_directory_entry_listed_available(const receiver_directory_entry_t 
        (r->local_state && strcmp(r->local_state, "unknown") && strcmp(r->local_state, "good"))) {
       return false;
    }
-   /* ext_api>0 authorizes third-party access even when only a subset
-    * of channels is allocated to APIs. Limited != unavailable. The
-    * connection layer still enforces operator opt-outs and restrictions. */
+   /* The default directory filter hides Kiwi/OpenWebRX receivers with
+    * fewer API slots than their advertised total user capacity. They may
+    * still be connected by an explicit operator action: can_retry() and
+    * accessible() intentionally do not inherit this visibility filter.
+    * Favorites also bypass the listing filter in the UI. */
+   if ((!strcmp(r->driver, "kiwi") || !strcmp(r->driver, "openwebrx")) &&
+       r->users_max > 0 && r->ext_api > 0 && r->ext_api < r->users_max) {
+      return false;
+   }
    if (!strcmp(r->driver, "spyserver")) {
       return true; /* Public metadata. */
    }
