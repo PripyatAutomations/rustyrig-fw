@@ -59,6 +59,7 @@ static GtkWidget *graph_canvas;
 static rrs_patch_graph_t *routing_trunk_graph;
 static char routing_trunk_drag[64],routing_trunk_selected[64];
 static char routing_trunk_wire_drag[64],routing_trunk_pin_drag[16];
+static gboolean routing_disconnect_link(guint index,gint channel);
 static double routing_trunk_wire_x,routing_trunk_wire_y;
 static gboolean routing_trunk_attach_host(const char *trunk,
    const char *pin,gint host_index,gint channel,gboolean mixer,
@@ -289,6 +290,71 @@ static gboolean routing_trunk_pin_hit(double x,double y,
       }
    }
    return FALSE;
+}
+static gboolean routing_trunk_detach_wire(const routing_trunk_wire_t *w) {
+   if(!w || !routing_trunk_wires || !routing_trunk_graph ||
+      !routing_trunk_wire_exists(w))return FALSE;
+   const char *peer=rrs_patch_trunk_peer(routing_trunk_graph,w->trunk);
+   const routing_trunk_wire_t *mate=NULL;
+   for(guint i=0;peer && i<routing_trunk_wires->len;i++) {
+      const routing_trunk_wire_t *candidate=
+         g_ptr_array_index(routing_trunk_wires,i);
+      if(candidate->output==w->output || strcmp(candidate->trunk,peer) ||
+         strcmp(candidate->pin,w->pin))continue;
+      mate=candidate;break;
+   }
+   if(mate) {
+      const char *source=w->output?w->terminal:mate->terminal;
+      const char *sink=w->output?mate->terminal:w->terminal;
+      gint channel=(gint)(w->output?mate->channel:w->channel);
+      gboolean disabled=FALSE;
+      for(guint i=0;graph_snapshot && i<graph_snapshot->link_count;i++) {
+         const rr_ag_view_link_t *link=&graph_snapshot->links[i];
+         if(link->src>=graph_snapshot->node_count ||
+            link->dst>=graph_snapshot->node_count)continue;
+         if(strcmp(graph_snapshot->nodes[link->src].id,source) ||
+            strcmp(graph_snapshot->nodes[link->dst].id,sink))continue;
+         disabled=routing_disconnect_link(i,channel);
+         if(disabled)break;
+      }
+      /* Do not hide an executable route merely because its live graph
+       * snapshot has not caught up yet, or the backend rejected removal. */
+      if(!disabled)return FALSE;
+   }
+   if(!rrui_trunk_detach_terminal(routing_trunk_graph,
+          w->trunk,w->pin,w->terminal,w->terminal_pin,w->output))
+      return FALSE;
+   for(guint i=0;i<routing_trunk_wires->len;i++) {
+      const routing_trunk_wire_t *record=
+         g_ptr_array_index(routing_trunk_wires,i);
+      if(!strcmp(record->trunk,w->trunk) &&
+         !strcmp(record->pin,w->pin) &&
+         !strcmp(record->terminal,w->terminal) &&
+         !strcmp(record->terminal_pin,w->terminal_pin)) {
+         g_ptr_array_remove_index(routing_trunk_wires,i);
+         break;
+      }
+   }
+   routing_trunks_save();
+   graph_canvas_update_size();
+   return TRUE;
+}
+static void routing_trunk_disconnect_menu(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   const routing_trunk_wire_t *w=g_object_get_data(
+      G_OBJECT(item),"trunk-wire");
+   if(!routing_trunk_detach_wire(w)) {
+      GtkWidget *top=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
+      GtkWidget *dialog=gtk_message_dialog_new(
+         GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,
+         GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_CLOSE,
+         "Cannot disconnect this trunk cable");
+      gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
+         "The live route is still active or has not appeared in the "
+         "routing snapshot. Refresh the graph and try again.");
+      gtk_dialog_run(GTK_DIALOG(dialog));
+      gtk_widget_destroy(dialog);
+   }
 }
 static void routing_trunk_menu_action(GtkMenuItem *item,gpointer unused) {
    (void)unused;
