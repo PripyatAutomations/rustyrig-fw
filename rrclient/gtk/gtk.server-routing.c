@@ -4502,6 +4502,7 @@ static unsigned audio_trunk_signal(const rr_gtk_graph_port_t *port) {
       case RR_GTK_GRAPH_SIGNAL_SERIAL: return RR_SIGNAL_SERIAL;
       case RR_GTK_GRAPH_SIGNAL_SPECTRUM: return RR_SIGNAL_SPECTRUM;
       case RR_GTK_GRAPH_SIGNAL_TEXT: return RR_SIGNAL_STRING;
+      case RR_GTK_GRAPH_SIGNAL_IQ: return RR_SIGNAL_IQ;
       default: return 0;
    }
 }
