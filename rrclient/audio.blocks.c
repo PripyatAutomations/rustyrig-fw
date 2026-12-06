@@ -171,7 +171,23 @@ size_t rr_audio_utility_properties(unsigned slot, rr_audio_utility_property_t *o
          PROP("notch_hz", "Detected carrier", "Hz", info.notch_hz, 0, 8000, 1, false, false);
          PROP("notch_width_hz", "Notch width (-3 dB)", "Hz", info.notch_width_hz, 0, 8000, .1, false, false);
          PROP("notch_active", "Notch active", "", info.notch_active, 0, 1, 1, false, true);
-         /* Per-track readbacks are populated below with stable keys. */
+         /* Live read-only bank status, also available to the GTK inspector. */
+         static const char *hz_keys[RR_AUDIO_AUTONOTCH_TRACKS] =
+            {"notch_1_hz","notch_2_hz","notch_3_hz","notch_4_hz","notch_5_hz","notch_6_hz"};
+         static const char *hz_labels[RR_AUDIO_AUTONOTCH_TRACKS] =
+            {"Notch 1 frequency","Notch 2 frequency","Notch 3 frequency","Notch 4 frequency","Notch 5 frequency","Notch 6 frequency"};
+         static const char *mode_keys[RR_AUDIO_AUTONOTCH_TRACKS] =
+            {"notch_1_mode","notch_2_mode","notch_3_mode","notch_4_mode","notch_5_mode","notch_6_mode"};
+         static const char *hold_keys[RR_AUDIO_AUTONOTCH_TRACKS] =
+            {"notch_1_hold_ms","notch_2_hold_ms","notch_3_hold_ms","notch_4_hold_ms","notch_5_hold_ms","notch_6_hold_ms"};
+         static const char *active_keys[RR_AUDIO_AUTONOTCH_TRACKS] =
+            {"notch_1_active","notch_2_active","notch_3_active","notch_4_active","notch_5_active","notch_6_active"};
+         for (unsigned i = 0; i < RR_AUDIO_AUTONOTCH_TRACKS; i++) {
+            PROP(hz_keys[i], hz_labels[i], "Hz", info.notch_tracks[i].hz, 0, 8000, 1, false, false);
+            PROP(mode_keys[i], "Track mode (1=CW 2=carrier)", "", info.notch_tracks[i].mode, 0, 2, 1, false, false);
+            PROP(hold_keys[i], "Track hold remaining", "ms", info.notch_tracks[i].hold_ms, 0, 120000, 1, false, false);
+            PROP(active_keys[i], "Track active", "", info.notch_tracks[i].active, 0, 1, 1, false, true);
+         }
          break;
       case 'G':
       case 'S':
