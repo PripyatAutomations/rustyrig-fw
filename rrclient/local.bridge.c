@@ -60,7 +60,7 @@ typedef struct bridge_instance {
    bool approximate_location;
    int32_t latitude_e7, longitude_e7;
    char location_grid[11];
-   gint64 gps_last_emit;
+   gint64 gps_last_emit, connect_started_us;
    unsigned rate;
    gint64 resampler_retry_at, audio_retry_at, iq_report_at, iq_notice_at;
    uint64_t iq_pcm_frames, iq_audio_failures;
@@ -1465,6 +1465,20 @@ static gboolean poll_local(gpointer unused) {
       return G_SOURCE_REMOVE;
    }
    bridge_diagnostic_drain(b);
+   /* Apply a final bounded deadline to every local SDR adapter, not just
+    * Kiwi. An unsuccessful child must not reserve a slot indefinitely. */
+   if(!b->ever_online && b->connect_started_us &&
+      g_get_monotonic_time()-b->connect_started_us>30*G_USEC_PER_SEC) {
+      char *notice=g_strdup_printf("%s: connection timed out after 30 seconds%s%s",
+         b->stream,b->connection_error[0]?": ":"",
+         b->connection_error[0]?b->connection_error:"No receiver response");
+      Log(LOG_WARN,"local.bridge","%s",notice);
+      bridge_stop(b);
+      event_emit("client.receiver-directory.failed",NULL,notice);
+      ui_print("&local-sdr","%s",notice);
+      g_free(notice);
+      return G_SOURCE_REMOVE;
+   }
    /* Standalone receivers may connect before audio_init has started the
     * speaker bus. Retry registration on the core thread without reopening
     * the SDR, rather than silently discarding every subsequent IQ block. */
@@ -2067,6 +2081,7 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    b->spectrum = spectrum[0];
    b->iq_fd=iq[0];
    b->pid = pid;
+   b->connect_started_us=g_get_monotonic_time();
    b->url = g_strdup(url);
    /* Resolve only valid directory locators. No fabricated position for a receiver whose directory entry has no grid square. */
    const receiver_directory_entry_t *directory = receiver_directory_find_url(url);
