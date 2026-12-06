@@ -3,7 +3,7 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
-for formatter in indent uncrustify; do
+for formatter in uncrustify; do
    if ! command -v "$formatter" >/dev/null; then
       printf 'Required formatter not found: %s\n' "$formatter" >&2
       exit 1
@@ -18,8 +18,6 @@ if [[ ! "$format_timeout" =~ ^[1-9][0-9]*$ ]]; then
    printf 'FORMAT_TIMEOUT must be a positive integer (seconds)\n' >&2
    exit 1
 fi
-# Ignore personal indent profiles; use the repository's explicit options.
-mapfile -t indent_options < "$root/.indent.pro"
 workdir=$(mktemp -d)
 trap 'rm -rf "$workdir"' EXIT
 
@@ -39,8 +37,8 @@ int format_smoke(int x) {
    return x;
 }
 C
-timeout --signal=TERM --kill-after=5s "${format_timeout}s" \
-   indent -npro "${indent_options[@]}" "$workdir/smoke.c" -o "$workdir/indent.c"
+# GNU indent is intentionally omitted: it can corrupt compound literals.
+cp "$workdir/smoke.c" "$workdir/indent.c"
 timeout --signal=TERM --kill-after=5s "${format_timeout}s" \
    uncrustify -q -c "$root/.uncrustify.cfg" -l C \
    -f "$workdir/indent.c" -o "$workdir/formatted.c" \
@@ -65,6 +63,31 @@ if grep -Eq 'if[[:space:]]*\\(x\\)[[:space:]]*x\\+\\+;' "$workdir/formatted.c" |
    printf 'Formatter left unbraced one-line controls (aborting).\\n' >&2
    cat "$workdir/formatted.c" >&2
    exit 1
+fi
+# Compile a separate C99 compound-literal fixture after formatting.
+# Brace expansion must not consume the semicolon following a literal.
+cat > "$workdir/literals.c" <<'C'
+typedef struct { int x, y; } format_rect_t;
+typedef struct { unsigned rgb[3]; } format_theme_t;
+void format_compound_literals(format_rect_t *out, format_theme_t *theme) {
+   for (int i = 0; i < 2; i++) out[i] = (format_rect_t){0};
+   if (theme) *theme = (format_theme_t){{1, 2, 3}};
+}
+C
+timeout --signal=TERM --kill-after=5s "${format_timeout}s" \
+   uncrustify -q -c "$root/.uncrustify.cfg" -l C \
+   -f "$workdir/literals.c" -o "$workdir/literals.formatted.c" \
+   2>"$workdir/uncrustify.err"
+if [[ -s "$workdir/uncrustify.err" ]]; then
+   cat "$workdir/uncrustify.err" >&2
+   exit 1
+fi
+if command -v cc >/dev/null 2>&1; then
+   if ! cc -std=c11 -fsyntax-only "$workdir/literals.formatted.c"; then
+      printf 'Formatter corrupted C compound literals (aborting).\\n' >&2
+      cat "$workdir/literals.formatted.c" >&2
+      exit 1
+   fi
 fi
 if [[ "${1:-}" == "--self-test" ]]; then
    printf 'Formatter one-line control-flow smoke test passed.\n'
@@ -93,17 +116,8 @@ for file in "${files[@]}"; do
    esac
    [[ -f "$file" ]] || continue
    printf '[%d/%d] %s: indent\n' "$current" "$total" "$file"
-   if ! timeout --signal=TERM --kill-after=5s "${format_timeout}s" \
-      indent -npro "${indent_options[@]}" "$file" -o "$workdir/indent.c" \
-      2>"$workdir/indent.err"; then
-      printf 'indent failed or timed out on %s\n' "$file" >&2
-      exit 1
-   fi
-   if [[ -s "$workdir/indent.err" ]]; then
-      printf 'GNU indent warned on %s; using original source for Uncrustify:\n' "$file" >&2
-      cat "$workdir/indent.err" >&2
-      cp "$file" "$workdir/indent.c"
-   fi
+   # Preserve C99 compound literal syntax by avoiding GNU indent.
+   cp "$file" "$workdir/indent.c"
    printf '[%d/%d] %s: uncrustify\n' "$current" "$total" "$file"
    if ! timeout --signal=TERM --kill-after=5s "${format_timeout}s" \
       uncrustify -q -c "$root/.uncrustify.cfg" -l C -f "$workdir/indent.c" -o "$workdir/formatted.c" \
