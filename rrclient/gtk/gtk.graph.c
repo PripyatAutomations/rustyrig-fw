@@ -1504,6 +1504,10 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
          graph_shape_decoration(cr,n->shape,n->x,n->y,
                                 RR_GTK_GRAPH_NODE_W,node_h);
       }
+      /* Keep headings, stats and subtitles inside the block silhouette. */
+      cairo_save(cr);
+      graph_node_body_path(cr,n);
+      cairo_clip(cr);
       if(graph_rackbay_enabled && n->rack_finish==1)
          cairo_set_source_rgb(cr,.10,.12,.14);
       else
@@ -1599,6 +1603,7 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
                             n->y+((n->ports && n->port_count)?88.:52.),n->x);
       }
 
+      cairo_restore(cr);
       }
       if(n->title && !strncmp(n->title,"osc.",4)) {
          const char *names[]={"FREQ","LEVEL","WAVE"};
