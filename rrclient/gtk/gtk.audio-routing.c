@@ -6272,13 +6272,15 @@ static gboolean routing_common_block_menu(GdkEventButton *event, double x, doubl
          if (sscanf(n->id, "proc.utility.%u%c", &slot, &tail) == 1 && slot >= 1 && slot <= RR_AUDIO_UTILITY_MAX) {
             rr_audio_utility_info_t detail = {0};
             rr_audio_utility_get(slot, &detail);
-            GtkWidget *mi = gtk_menu_item_new_with_label(detail.kind == 'P'   ? "Select active input…"
-                                                         : detail.kind == 'E' ? "Configure listener…"
-                                                                              : "Properties…");
-            g_object_set_data(G_OBJECT(mi), "utility-slot", GUINT_TO_POINTER(slot));
-            g_object_set_data(G_OBJECT(mi), "utility-action", GUINT_TO_POINTER(1));
-            g_signal_connect(mi, "activate", G_CALLBACK(routing_utility_menu), NULL);
-            gtk_menu_shell_append(GTK_MENU_SHELL(menu), mi);
+            /* The shared Properties item is added below. The specialized
+             * listener/selector actions remain available separately. */
+            if (detail.kind == 'E' || detail.kind == 'P') {
+               GtkWidget *mi = gtk_menu_item_new_with_label(detail.kind == 'P' ? "Select active input…" : "Configure listener…");
+               g_object_set_data(G_OBJECT(mi), "utility-slot", GUINT_TO_POINTER(slot));
+               g_object_set_data(G_OBJECT(mi), "utility-action", GUINT_TO_POINTER(1));
+               g_signal_connect(mi, "activate", G_CALLBACK(routing_utility_menu), NULL);
+               gtk_menu_shell_append(GTK_MENU_SHELL(menu), mi);
+            }
             rr_audio_utility_info_t info;
             if (rr_audio_utility_get(slot, &info)) {
                GtkWidget *mute = gtk_menu_item_new_with_label(info.muted_pcm ? "Unmute PCM output" : "Mute PCM output");
@@ -8419,7 +8421,7 @@ static void routing_context_properties(GtkMenuItem *item, gpointer unused) {
    g_free(escaped);
    gtk_label_set_xalign(GTK_LABEL(heading), 0.);
    gtk_grid_attach(GTK_GRID(grid), heading, 0, row++, 2, 1);
-   GtkWidget *identity = gtk_label_new(utility ? "Local DSP processor (16 kHz mono)" :
+   GtkWidget *identity = gtk_label_new(utility ? "Local DSP processor — typed properties and saved audio routing" :
                                        node ? "Graph node — properties without an editor are read-only" :
                                               "Block identity — use its specialized configuration dialog");
    gtk_label_set_line_wrap(GTK_LABEL(identity), TRUE);
@@ -12268,7 +12270,7 @@ static GtkWidget *routing_add_menu_items(void) {
    GtkWidget *menu = gtk_menu_new();
    /* Frequently used routing choices should not require navigating
     * three nested menus to distinguish multi-input selection from A/B. */
-   routing_add_subitem(menu, "Multi-input Audio Selector (many → one)…", "utility:P");
+
    GtkWidget *audio = routing_add_category(menu, "Audio");
    routing_add_subitem(audio, "LV2 Effect…", "effect");
    GtkWidget *sources = routing_add_category(audio, "Sources");
@@ -12299,7 +12301,7 @@ static GtkWidget *routing_add_menu_items(void) {
    routing_add_subitem(processors, "Speech Detector…", "utility:V");
    routing_add_subitem(processors, "Limiter / Clipper…", "utility:L");
    routing_add_subitem(processors, "Auto-notch / CW Filter (mono)…", "utility:F");
-   GtkWidget *audio_routing = routing_add_category(audio, "Routing");
+   GtkWidget *audio_routing = routing_add_category(menu, "Routing");
    routing_add_subitem(audio_routing, "Trunk pair", "trunk");
    routing_add_subitem(audio_routing, "Mono Mixer…", "utility:M");
    routing_add_subitem(audio_routing, "Stereo Mixer…", "utility:T");
