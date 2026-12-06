@@ -1413,6 +1413,32 @@ static routing_position_t *routing_position(const char *id) {
    }
    g_free(saved);
    g_free(key);
+   if(!routing_rackbay_view && !pos->pinned &&
+      !routing_auto_placement_enabled && graph_snapshot) {
+      /* Manual-layout mode still needs distinct initial parking spaces.
+       * It must not pile every newly discovered block at (0,0). */
+      guint ordinal=0;
+      for(guint i=0;i<graph_snapshot->node_count;i++) {
+         const rr_ag_view_node_t *candidate=&graph_snapshot->nodes[i];
+         if(!routing_pcm_node_visible(candidate))continue;
+         char visual[64];
+         const char *candidate_id=routing_visual_id(candidate->id,visual);
+         gboolean duplicate=FALSE;
+         for(guint j=0;j<i;j++) {
+            char prior[64];
+            if(routing_pcm_node_visible(&graph_snapshot->nodes[j]) &&
+               !strcmp(candidate_id,routing_visual_id(
+                  graph_snapshot->nodes[j].id,prior))) {
+               duplicate=TRUE;break;
+            }
+         }
+         if(duplicate)continue;
+         if(!strcmp(candidate_id,id))break;
+         ordinal++;
+      }
+      pos->x=GRAPH_LAYOUT_MARGIN+(ordinal%3u)*GRAPH_LAYOUT_GAP_X;
+      pos->y=GRAPH_LAYOUT_MARGIN+(ordinal/3u)*GRAPH_LAYOUT_GAP_Y;
+   }
    if(routing_rackbay_view && !pos->pinned && graph_snapshot) {
       /* Pack the same nodes into compact horizontal equipment rows.
        * Saved Rackbay placements supersede this automatic first layout. */
