@@ -11421,9 +11421,10 @@ static gboolean group_motion(double x,double y,guint modifiers) {
          const double sx=dx-group_last_dx,sy=dy-group_last_dy;
          /* Prefer sliding along a face; if the pointer aims straight
           * through the obstacle, acquire a single stable detour side. */
-         if(group_offset_clear(dx,group_last_dy)) {
+         if(fabs(sx)>.5 && group_offset_clear(dx,group_last_dy)) {
             dy=group_last_dy;
-         } else if(group_offset_clear(group_last_dx,dy)) {
+         } else if(fabs(sy)>.5 &&
+                   group_offset_clear(group_last_dx,dy)) {
             dx=group_last_dx;
          } else {
             int side=group_glide_side;
