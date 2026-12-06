@@ -149,7 +149,10 @@ With the `rrpk` build/install workflow:
 ./build-debs.sh --with-server --headless-audio --audio-backends=alsa
 ```
 
-The default `--audio-backends=keep` preserves whichever of these
+For normal client/all or non-headless server builds, the default is now
+`--audio-backends=both` so fresh installs receive working host audio.
+For `--with-server --headless-audio`, the default remains `keep`.
+Explicit `--audio-backends=keep` preserves whichever of these
 optional packages are already installed. `both` requests both;
 `none` installs no **new** backend packages and never removes existing
 ones. A subsequent process start performs fresh discovery, so package
