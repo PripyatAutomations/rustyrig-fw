@@ -22,6 +22,38 @@ fi
 mapfile -t indent_options < "$root/.indent.pro"
 workdir=$(mktemp -d)
 trap 'rm -rf "$workdir"' EXIT
+
+# Verify the two-pass pipeline really expands one-line control bodies before
+# touching any tracked file. Uncrustify options alone are easy to regress.
+cat > "$workdir/smoke.c" <<'C'
+int format_smoke(int x) {
+   if (x) { x++; } else { x--; }
+   for (int i = 0; i < 3; i++) { x += i; }
+   while (x < 4) { x++; }
+   do { x--; } while (x > 2);
+   switch (x) { default: { x++; break; } }
+   return x;
+}
+C
+timeout --signal=TERM --kill-after=5s "${format_timeout}s" \
+   indent -npro "${indent_options[@]}" "$workdir/smoke.c" -o "$workdir/indent.c"
+timeout --signal=TERM --kill-after=5s "${format_timeout}s" \
+   uncrustify -q -c "$root/.uncrustify.cfg" -l C \
+   -f "$workdir/indent.c" -o "$workdir/formatted.c"
+# Only control blocks occur in the fixture (no initializer braces).
+# A same-line opening and closing brace means the formatter collapsed one.
+if grep -Eq '\{[^}]*\}' "$workdir/formatted.c"; then
+   printf 'Formatter still emits one-line blocks; aborting before editing files.\n' >&2
+   cat "$workdir/formatted.c" >&2
+   exit 1
+fi
+if [[ "${1:-}" == "--self-test" ]]; then
+   printf 'Formatter one-line control-flow smoke test passed.\n'
+   exit 0
+elif [[ $# -gt 0 ]]; then
+   printf 'Usage: %s [--self-test]\n' "$0" >&2
+   exit 2
+fi
 mapfile -d '' files < <(git ls-files -z -- '*.c' '*.h')
 
 TGT="callsign-lookup fwdsp libfwdspmgr librrprotocol librustyaxe rrclient rrserver rrbridge"
