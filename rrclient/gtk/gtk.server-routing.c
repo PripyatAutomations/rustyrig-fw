@@ -569,7 +569,7 @@ static bool audio_marquee_base[AUDIO_SELECTION_CAPACITY];
 static void audio_marquee_update(void);
 static void audio_marquee_end(void);
 static gboolean audio_panning;
-static double audio_push_pressure;
+static double audio_push_pressure,audio_push_last_x,audio_push_last_y;
 static gboolean server_rackbay_view;
 static rrui_patch_view_t audio_patch_view;
 static rrui_patch_drag_t audio_patch_drag;
@@ -4138,8 +4138,10 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
    }
    rr_gtk_graph_hit_t hit;
    gboolean found=rr_gtk_graph_hit(v.nodes,v.count,x,y,13.,&hit);
-   if(found && !hit.on_port && event->button==GDK_BUTTON_PRIMARY)
+   if(found && !hit.on_port && event->button==GDK_BUTTON_PRIMARY) {
       audio_push_pressure=0.;
+      audio_push_last_x=x;audio_push_last_y=y;
+   }
    if(found && !hit.on_port &&
       event->button==GDK_BUTTON_PRIMARY &&
       event->type==GDK_BUTTON_PRESS && audio_editable) {
@@ -4452,7 +4454,12 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
             if(collision)break;
          }
          if(collision) {
-            audio_push_pressure+=hypot(dx,dy);
+            audio_push_pressure+=MIN(8.,hypot(x-audio_push_last_x,
+                                                y-audio_push_last_y));
+            audio_push_last_x=x;audio_push_last_y=y;
+            /* Cap the actual shove per motion, even when the pointer skips
+             * several frames, so blocks cannot jump through one another. */
+            dx=CLAMP(dx,-16.,16.);dy=CLAMP(dy,-16.,16.);
             if(audio_push_pressure<12. ||
                !rr_gtk_graph_shove(boxes,count,dx,dy,0.,
                                   MAX(100000.,audio_drag_limit_x+500.),
@@ -4461,7 +4468,10 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
                server_audio_view_clear(&graph);
                return TRUE;
             }
-         } else audio_push_pressure=0.;
+         } else {
+            audio_push_pressure=0.;
+            audio_push_last_x=x;audio_push_last_y=y;
+         }
          /* Cache positions before moving the rig anchor. Unplaced workers
           * derive their initial positions from it, but must only move once. */
          double before_x[AUDIO_SELECTION_CAPACITY]={0};
