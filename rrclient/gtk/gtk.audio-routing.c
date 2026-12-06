@@ -4322,7 +4322,7 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
       /* Footer stays inside the clipped utility silhouette, next to the
        * lower input label and clear of its full-width threshold tag. */
       const double nx=routing_node_x(node),ny=routing_node_y(node);
-      const double x=nx+115.,y=ny+126.;
+      const double x=nx+(RR_GTK_GRAPH_NODE_W-5.*14.)*.5,y=ny+119.;
       cairo_save(cr);
       rr_gtk_graph_shape_path(cr,RR_GTK_GRAPH_SHAPE_UTILITY,nx,ny,
                               RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
@@ -4337,7 +4337,10 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
       cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,
          CAIRO_FONT_WEIGHT_BOLD);
       cairo_set_font_size(cr,9.);
-      cairo_move_to(cr,x,y+17.);
+      cairo_text_extents_t label_ext;
+      cairo_text_extents(cr,labels[level],&label_ext);
+      cairo_move_to(cr,nx+(RR_GTK_GRAPH_NODE_W-label_ext.width)*.5,
+         y+23.);
       cairo_show_text(cr,labels[level]);
       cairo_restore(cr);
    }
@@ -8805,7 +8808,7 @@ static void routing_effect_draw(cairo_t *cr) {
          /* Labels belong to the faceplate, not outside it. Both paths
           * (standalone processor and embedded effect) use the same lanes.
           * Top: under the socket; bottom: above it, within the body. */
-         const double yy=top?pos->y+10.:pos->y+h-20.;
+         const double yy=top?pos->y+17.:pos->y+h-37.;
          cairo_save(cr);
          cairo_set_source_rgba(cr,.10,.13,.18,.86);
          cairo_rectangle(cr,px-lane*.5,yy,lane,17.);
