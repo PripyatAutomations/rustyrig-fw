@@ -3689,6 +3689,9 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
     * number/boolean controls use distinct numeric pins. */
    for(guint i=0;i<graph_snapshot->node_count;i++) {
       const rr_ag_view_node_t *target=&graph_snapshot->nodes[i];
+      if(routing_trunk_resolving && routing_trunk_expected_target &&
+         strcmp(graph_snapshot->nodes[i].id,
+                routing_trunk_expected_target))continue;
       if(graph_missing_since[i] || (gint)i==origin ||
          (!routing_trunk_resolving && !routing_pcm_node_visible(target))) { continue; }
       const rr_ag_view_node_t *u=graph_drag_mixer?origin_node:target;
@@ -3765,6 +3768,9 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
    if(!graph_drag_mixer && g_str_has_prefix(origin_node->id,"proc.utility.")) {
       for(guint i=0;i<graph_snapshot->node_count;i++) {
          const rr_ag_view_node_t *target=&graph_snapshot->nodes[i];
+      if(routing_trunk_resolving && routing_trunk_expected_target &&
+         strcmp(graph_snapshot->nodes[i].id,
+                routing_trunk_expected_target))continue;
          unsigned slot=0;
          rr_audio_utility_info_t info;
          if(sscanf(origin_node->id,"proc.utility.%u",&slot)!=1 ||
@@ -3798,6 +3804,9 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       double closest=limit;
       for(guint i=0;i<graph_snapshot->node_count;i++) {
          const rr_ag_view_node_t *node=&graph_snapshot->nodes[i];
+      if(routing_trunk_resolving && routing_trunk_expected_target &&
+         strcmp(graph_snapshot->nodes[i].id,
+                routing_trunk_expected_target))continue;
          if(graph_missing_since[i] || (gint)i==origin)continue;
          if(from_numeric && !g_str_has_prefix(node->id,"osc.") &&
             !g_str_has_prefix(node->id,"soundboard.") &&
@@ -3837,6 +3846,9 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
 
    for (guint i = 0 ; i < graph_snapshot->node_count ; i++) {
       const rr_ag_view_node_t *n = &graph_snapshot->nodes[i];
+      if(routing_trunk_resolving && routing_trunk_expected_target &&
+         strcmp(graph_snapshot->nodes[i].id,
+                routing_trunk_expected_target))continue;
 
       if (graph_missing_since[i] ||
           (!routing_trunk_resolving && !routing_pcm_node_visible(n))) {
@@ -12893,6 +12905,7 @@ static gboolean routing_trunk_resolve_channel(const char *trunk,
    const double x=routing_node_x(target)+dest->offset_x;
    const double y=routing_node_y(target)+dest->offset_y;
    routing_trunk_resolving=TRUE;
+   routing_trunk_expected_target=dest->terminal;
    graph_drag_source=src;
    graph_drag_channel=(gint)source->channel;
    graph_drag_mixer=FALSE;
@@ -12915,6 +12928,7 @@ static gboolean routing_trunk_resolve_channel(const char *trunk,
    graph_drag_board_bus[0]=graph_drag_osc_bus[0]=0;
    graph_drag_device_mixer[0]=0;
    routing_trunk_resolving=FALSE;
+   routing_trunk_expected_target=NULL;
    return valid && resolved>=0;
 }
 static gboolean routing_trunk_attach_host(const char *trunk,
