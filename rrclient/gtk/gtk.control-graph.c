@@ -673,6 +673,8 @@ void rr_logic_canvas_draw(cairo_t *cr) {
          cairo_set_source_rgba(cr, 0., 0., 0., .36);
          cairo_stroke(cr);
          cairo_restore(cr);
+         cairo_new_path(cr);
+         cairo_append_path(cr, wire_path);
          cairo_path_destroy(wire_path);
       }
       cairo_stroke(cr);
