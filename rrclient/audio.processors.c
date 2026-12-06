@@ -468,8 +468,15 @@ static void autonotch_detect(rr_audio_autonotch_t *n) {
    float main_lobe = peak;
    if (strongest > 7) main_lobe += powers[strongest - 1];
    if (strongest < 34) main_lobe += powers[strongest + 1];
-   const bool tonal = peak > .20f && total > 0.f &&
-                      main_lobe > .92f * total;
+   /* A weak CW tone remains audible over SSB even if it is nowhere
+    * near 92% of the band energy. Keep an absolute noise guard, then
+    * demand a locally narrow peak plus repeatable frequency over time.
+    * A group of comparable speech harmonics still fails the dominance
+    * test, and a single transient cannot acquire a lock. */
+   const float neighborhood = total - main_lobe;
+   const bool tonal = peak > .008f && total > 0.f &&
+                      main_lobe > .44f * total &&
+                      peak > .12f * fmaxf(neighborhood, .0001f);
    float bin_offset = 0.f;
    if (tonal && strongest > 7 && strongest < 34) {
       const float left = powers[strongest - 1], right = powers[strongest + 1];
@@ -479,8 +486,10 @@ static void autonotch_detect(rr_audio_autonotch_t *n) {
    }
    const float hz = 50.f * ((float)strongest + bin_offset);
    if (!tonal) {
-      n->candidate_bin = n->candidate_frames = 0;
-      n->candidate_hz = 0.f;
+      /* Speech can mask CW for a few 20ms windows. Decay candidate
+       * confidence rather than resetting it on every voiced syllable. */
+      if (n->candidate_frames) n->candidate_frames--;
+      if (!n->candidate_frames) n->candidate_hz = 0.f;
       return;
    }
    /* A shifting speech formant must not be treated as a CW carrier.
