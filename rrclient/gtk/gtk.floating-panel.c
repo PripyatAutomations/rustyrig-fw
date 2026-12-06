@@ -343,6 +343,10 @@ static void workspace_preferred(GtkWidget *widget, gint *minimum, gint *natural)
 static void workspace_child(GtkWidget *child, const GtkAllocation *outer, gint x, gint y, gint width, gint height) {
    GtkAllocation allocation = {outer->x + x, outer->y + y, MAX(1, width), MAX(1, height)};
    gtk_widget_size_allocate(child, &allocation);
+   /* GTK children may retain a previous/natural clip when their parent is
+    * a custom GtkFixed allocator. The current viewport is authoritative:
+    * never let the center paint beneath an expanded dock. */
+   gtk_widget_set_clip(child, &allocation);
 }
 
 static void workspace_allocate(GtkWidget *widget, GtkAllocation *allocation) {
@@ -365,15 +369,13 @@ static void workspace_allocate(GtkWidget *widget, GtkAllocation *allocation) {
    gint r = d->collapsed[1] ? 12 : d->extent[1];
    gint t = d->collapsed[2] ? 12 : d->extent[2];
    gint b = d->collapsed[3] ? 12 : d->extent[3];
-   /* Preserve a usable center; proportionally compress both sides when
-    * space is scarce, without replacing their stored preferred extents. */
-   gint horizontal = MAX(2, w - MIN(120, w / 2));
-   /* A chat page has an entry and a Send button beneath its scrollable
-    * transcript. Keep enough *allocated* center height for both controls
-    * when the top/bottom docks compete for space. The transcript, not the
-    * composer, is the part that should shrink. This does not rewrite the
-    * user's saved dock extents. */
-   gint vertical = MAX(2, h - MIN(160, h / 2));
+   /* Saved dock extents are preferred sizes, never a minimum on the
+    * center. When the upper dock expands, the main notebook must receive
+    * the viewport height minus the actual dock extents. Only compress
+    * docks if they would leave the center too small for a usable handle.
+    * No temporary clamp is ever written back to the saved extents. */
+   gint horizontal = MAX(2, w - MIN(80, w / 3));
+   gint vertical = MAX(2, h - MIN(48, h / 3));
    if (l + r > horizontal) {
       l = MAX(1, l * horizontal / (l + r));
       r = MAX(1, horizontal - l);
@@ -392,6 +394,9 @@ static void workspace_allocate(GtkWidget *widget, GtkAllocation *allocation) {
    const gint center_inset = 9;
    const gint inset_x = MIN(center_inset, MAX(0, (cw - 1) / 2));
    const gint inset_y = MIN(center_inset, MAX(0, (ch - 1) / 2));
+   /* Allocate the main content using the exact remaining viewport. Reflow
+    * notebook/chat children on both growth and shrink, rather than using
+    * their old requisition or the saved height of the upper dock. */
    workspace_child(d->center, allocation, l + inset_x, t + inset_y, cw - 2 * inset_x, ch - 2 * inset_y);
    workspace_child(d->region[0], allocation, 0, nw ? t : 0, l, h - (nw ? t : 0) - (sw ? b : 0));
    workspace_child(d->region[1], allocation, w - r, ne ? t : 0, r, h - (ne ? t : 0) - (se ? b : 0));
