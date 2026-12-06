@@ -447,13 +447,8 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
       tab.label_width=width-(p->output?30.:29.);
       if(p->output)tab.chevron_x=ox+p->x-9.;
    }
-   /* The socket body straddles the block wall: one third of its
-    * horizontal length projects outside. The logical electrical endpoint
-    * remains at the original wall coordinate for drag/hit testing. */
-   const double overhang=tab.bounds.w/3.;
-   tab.bounds.x+=p->output?overhang:-overhang;
-   tab.label_x+=p->output?overhang:-overhang;
-   if(p->output)tab.chevron_x+=overhang;
+   /* Only the chevron glyph projects beyond the connection edge.
+    * Leave the colored tab, its label, and the electrical endpoint fixed. */
    double x=tab.bounds.x,y=tab.bounds.y;
    double w=tab.bounds.w,h=tab.bounds.h;
    cairo_rectangle(cr,x,y,w,h);
@@ -485,16 +480,20 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
    cairo_set_line_width(cr,1.35);
    cairo_set_line_join(cr,CAIRO_LINE_JOIN_ROUND);
    cairo_set_line_cap(cr,CAIRO_LINE_CAP_ROUND);
-   const double direction=1.; /* signal always travels left to right */
-   /* Keep receive chevrons INSIDE the actual left wall. Their tip
-    * remains in the socket while the cable end lands exactly on the wall. */
-   const double tip_x=p->output?tab.chevron_x+3.:ox+p->x+12.;
+   /* The three right-pointing chevrons span 8.6px in total.
+    * Exactly one third of the glyph is outside its pin's wall: on the
+    * left for an inlet, on the right for an outlet. The cable still
+    * terminates at that same wall coordinate. */
+   const double glyph_width=3.+2.*2.8;
+   const double wall=ox+p->x;
+   const double tip_x=wall+(p->output?glyph_width/3.:
+      glyph_width*2./3.);
    const double mid_y=tab.chevron_y-3.;
    for(unsigned i=0;i<3;i++) {
-      const double tip=tip_x-direction*i*2.8;
-      cairo_move_to(cr,tip-direction*3.,mid_y-3.5);
+      const double tip=tip_x-i*2.8;
+      cairo_move_to(cr,tip-3.,mid_y-3.5);
       cairo_line_to(cr,tip,mid_y);
-      cairo_line_to(cr,tip-direction*3.,mid_y+3.5);
+      cairo_line_to(cr,tip-3.,mid_y+3.5);
    }
    cairo_stroke(cr);
    cairo_restore(cr);
