@@ -12421,6 +12421,279 @@ static gboolean routing_graph_motion(GtkWidget *widget, GdkEventMotion *event, g
    return TRUE;
 }
 
+/* A real typed-cable resolver, shared by an ordinary drag and the
+ * completed A/B trunk. Caller has already selected a permitted target. */
+static void routing_graph_commit_connected_target(gint source_index) {
+      if(graph_drag_utility_slot) {
+         rr_audio_utility_request_t req={.action=graph_drag_utility_action,
+            .slot=graph_drag_utility_slot,.route=graph_drag_utility_route};
+         if(req.action!='O' && req.action!='Q') {
+            const char *id=graph_snapshot->nodes[source_index].id;
+            g_strlcpy(req.source,id,sizeof(req.source));
+            if(req.action=='I' || req.action=='J') {
+               if(!graph_drag_mixer && graph_drag_channel==1 &&
+                  g_str_has_prefix(id,"proc.utility.")) {
+                  g_snprintf(req.source,sizeof(req.source),"%s.B",id);
+               } else if(!graph_drag_mixer && graph_drag_channel==1 &&
+                         g_str_has_prefix(id,"soundboard.")) {
+                  g_snprintf(req.source,sizeof(req.source),"%s.R",id);
+               }
+            }
+         } else {
+            rr_audio_utility_info_t info;
+            if(rr_audio_utility_get(req.slot,&info)) {
+               unsigned mask=graph_route_mask(req.action=='Q'?info.route_b:info.route);
+               mask|=graph_route_mask(req.route);
+               req.route=mask==3?'S':mask==1?'L':'R';
+            }
+         }
+         rr_audio_utility_request(&req);
+         routing_queue();
+      } else if(graph_drag_numeric_target>=0) {
+         const rr_ag_view_node_t *control=&graph_snapshot->nodes[source_index];
+         const rr_ag_view_node_t *target=&graph_snapshot->nodes[graph_drag_numeric_target];
+         unsigned slot=0;
+         if(g_str_has_prefix(control->id,"control.") &&
+            g_str_has_prefix(target->id,"meter.voltage.")) {
+            unsigned slot=0;char tail=0;
+            if(sscanf(target->id,"meter.voltage.%u%c",&slot,&tail)==1 &&
+               audio_voltage_meter_bind(slot,control->id))routing_queue();
+         } else if(g_str_has_prefix(control->id,"control.") &&
+            g_str_has_prefix(target->id,"soundboard.") &&
+            sscanf(target->id,"soundboard.%u",&slot)==1 &&
+            slot>=1 && slot<=RR_SOUNDBOARD_MAX) {
+            rr_soundboard_request_t req={.action='B',.board=(uint8_t)slot};
+            g_strlcpy(req.source,control->id,sizeof(req.source));
+            rr_soundboard_request(&req);
+            routing_queue();
+         } else if(g_str_has_prefix(control->id,"control.") &&
+            sscanf(target->id,"osc.%u",&slot)==1 &&
+            slot>=1 && slot<=RR_AUDIO_OSC_MAX) {
+            rr_audio_osc_control_request_t request={.action='B',.slot=slot};
+            g_strlcpy(request.source,control->id,sizeof(request.source));
+            g_strlcpy(request.property,
+                graph_drag_numeric_property==0?"frequency":
+                graph_drag_numeric_property==1?"level":"waveform",
+                sizeof(request.property));
+            audio_request_oscillator_control(&request);
+            routing_queue();
+         }
+      } else if (graph_drag_tx_mix) {
+         const rr_ag_view_node_t *src = &graph_snapshot->nodes[source_index];
+
+         if(g_str_has_prefix(src->id,"osc.")) {
+            unsigned slot=0;
+            if(sscanf(src->id,"osc.%u",&slot)==1 && slot>0 && slot<=RR_AUDIO_OSC_MAX) {
+               rr_audio_osc_request_t req={.action='C',.slot=slot,
+                     .port=(unsigned)graph_drag_channel};
+               g_strlcpy(req.target,"tx.mix",sizeof(req.target));
+               audio_request_oscillator(&req);
+            }
+         } else if (g_str_has_prefix(src->id,"rrs.")) {
+            unsigned mask=routing_script_mask(src->id,"tx.mix");
+            mask|=graph_drag_tx_mix_channel?2u:1u;
+            audio_request_script_route(src->id,2,mask);
+         } else if (g_str_has_prefix(src->id,"soundboard.")) {
+            routing_board_patch(src->id,"tx.mix",graph_drag_board_port,
+               (unsigned)graph_drag_tx_mix_channel,TRUE);
+         } else if (!strcmp(src->id, "src.client.dsp0")) {
+            audio_request_mic_tx_channel((unsigned)graph_drag_tx_mix_channel, true);
+         } else if (g_str_has_prefix(src->id,"src.client.")) {
+            unsigned mask=graph_route_mask(src->route);
+            mask|=graph_drag_tx_mix_channel?RR_AG_CHANNEL_RIGHT:RR_AG_CHANNEL_LEFT;
+            char output=mask==3?'S':mask==1?'L':mask==2?'R':'M';
+            audio_request_rx_stream_route(src->id,output);
+         } else {
+            unsigned slot = 0;
+            char tail = 0;
+
+            if (sscanf(src->id, "modem%u.tx%c", &slot, &tail) == 1 && slot && slot <= RR_LOCAL_MODEM_MAX) {
+               rr_local_modem_request_t req = {
+                  .action = RR_LOCAL_MODEM_TX_ROUTE, .slot = slot
+               };
+               g_strlcpy(req.source, "tx.mix", sizeof(req.source));
+               rr_local_modem_request(&req);
+            }
+         }
+         routing_queue();
+      } else if (graph_drag_lv2_target > 0) {
+         rr_audio_effect_request_t req = {
+            .action = graph_drag_lv2_output ? 'O' : 'R',
+            .slot = (unsigned)graph_drag_lv2_target
+         };
+         req.channel = (unsigned)graph_drag_lv2_dest_channel;
+
+         if (graph_drag_lv2_output) {
+            req.channel=(unsigned)graph_drag_lv2_source_channel;
+            req.output = graph_drag_lv2_tx ?
+               (graph_drag_lv2_dest_channel==2?'Z':
+                graph_drag_lv2_dest_channel==1?'Y':'X') :
+               (graph_drag_lv2_dest_channel==2?'S':
+                graph_drag_lv2_dest_channel==1?'R':'L');
+         } else {
+            const rr_ag_view_node_t *origin = &graph_snapshot->nodes[source_index];
+            if(g_str_has_prefix(origin->id,"osc.")) {
+               g_snprintf(req.source,sizeof(req.source),"%s.%c",origin->id,
+                  graph_drag_lv2_source_channel?'Q':'I');
+            } else if(g_str_has_prefix(origin->id,"soundboard.") && graph_drag_lv2_source_channel) {
+               g_snprintf(req.source,sizeof(req.source),"%s.R",origin->id);
+            } else if (g_str_has_prefix(origin->id, "proc.lv2.") && origin->channels == 2) {
+               g_snprintf(req.source, sizeof(req.source), "%s.%c", origin->id,
+                  graph_drag_lv2_source_channel ? 'R' : 'L');
+            } else {
+               g_strlcpy(req.source, origin->id, sizeof(req.source));
+            }
+         }
+         if(!graph_drag_lv2_output && graph_drag_lv2_dest_channel==2) {
+            /* Core stores inputs by channel, so two requests are two
+             * independently removable connections. */
+            req.channel=0;
+            audio_request_effect_block(&req);
+            req.channel=1;
+         }
+         audio_request_effect_block(&req);
+         routing_queue();
+      } else if (graph_drag_rig_target >= 0) {
+         /* Reverse drags originate at a sink (negative graph_drag_source).
+          * source_index always identifies the resolved output node. */
+         const rr_ag_view_node_t *src = &graph_snapshot->nodes[source_index];
+         const rr_ag_view_node_t *dst = &graph_snapshot->nodes[graph_drag_rig_target];
+
+         if (!strcmp(src->id, "src.client.dsp0") && routing_rx_snapshot) {
+            /* Resolve the drawn rig sink back to the stable RX media UUID. The core validates actual TX capability before accepting it. */
+            for (guint j = 0 ; j < routing_rx_snapshot->count ; j++) {
+               const struct rrclient_rx_stream *rx = &routing_rx_snapshot->streams[j];
+               char sink_id[64];
+               g_snprintf(sink_id, sizeof(sink_id), "rig.%08x.tx", g_str_hash(rx->id));
+
+               if (strcmp(dst->id, "rig.sink") && strcmp(dst->id, sink_id)) {
+                  continue;
+               }
+
+               if (!strcmp(dst->id, "rig.sink") && !(rx->active_rx && rx->active_tx)) {
+                  continue;
+               }
+               audio_request_mic_tx_route(rx->uuid);
+               routing_queue();
+               break;
+            }
+         }
+         unsigned slot = 0;
+
+         if (sscanf(src->id, "modem%u.tx", &slot) == 1 && slot >= 1 && slot <= RR_LOCAL_MODEM_MAX) {
+            const char *target_id = NULL;
+
+            for (guint i = 0 ; i < graph_snapshot->node_count ; i++) {
+               const rr_ag_view_node_t *candidate = &graph_snapshot->nodes[i];
+
+               if (candidate->type != RR_AG_SOURCE || g_str_has_prefix(candidate->id, "modem")) {
+                  continue;
+               }
+               char hash[64];
+               g_snprintf(hash, sizeof(hash), "rig.%08x.", g_str_hash(candidate->id));
+
+               if (g_str_has_prefix(dst->id, hash)) {
+                  target_id = candidate->id;
+                  break;
+               }
+
+               if (!strcmp(dst->id, "rig.sink") && !strcmp(candidate->id, "rig.src") && routing_rx_snapshot) {
+                  for (guint k = 0 ; k < routing_rx_snapshot->count ; k++) {
+                     if (routing_rx_snapshot->streams[k].active_rx && routing_rx_snapshot->streams[k].active_tx) {
+                        target_id = routing_rx_snapshot->streams[k].id;
+                        break;
+                     }
+                  }
+
+                  if (target_id) {
+                     break;
+                  }
+               }
+            }
+
+            /* The audio sink ID is self-contained; only PTT requires a
+             * stable underlying rig stream ID. */
+            if (!graph_drag_channel && !strcmp(dst->id,"rig.sink"))
+               target_id="rig.sink";
+            if (target_id) {
+               rr_local_modem_request_t req = {
+                  .action = graph_drag_channel ? RR_LOCAL_MODEM_PTT_ROUTE : RR_LOCAL_MODEM_TX_ROUTE,
+                  .slot = slot
+               };
+               g_strlcpy(req.source,
+                  graph_drag_channel ? target_id : "rig.sink",
+                  sizeof(req.source));
+               rr_local_modem_request(&req);
+               routing_queue();
+            }
+         }
+      } else if (graph_drag_modem_target > 0) {
+         routing_modem_connect((unsigned)graph_drag_modem_target,
+            graph_snapshot->nodes[source_index].id,
+            g_str_has_prefix(graph_snapshot->nodes[source_index].id,"soundboard.")?graph_drag_board_port:
+            (unsigned)(graph_drag_channel>=0?graph_drag_channel:0));
+      } else {
+         const rr_ag_view_node_t *src=&graph_snapshot->nodes[source_index];
+         if(g_str_has_prefix(src->id,"soundboard.") && graph_drag_board_bus[0]) {
+            routing_board_patch(src->id,graph_drag_board_bus,graph_drag_board_port,
+               (unsigned)graph_drag_dest_channel,TRUE);
+            routing_queue();
+         } else if(g_str_has_prefix(src->id,"osc.") && graph_drag_osc_bus[0]) {
+            unsigned slot=0;
+            if(sscanf(src->id,"osc.%u",&slot)==1 && slot>0 && slot<=RR_AUDIO_OSC_MAX) {
+               rr_audio_osc_request_t req={.action='C',.slot=slot,
+                     .port=(unsigned)graph_drag_channel};
+               g_strlcpy(req.target,graph_drag_osc_bus,sizeof(req.target));
+               audio_request_oscillator(&req);
+               routing_queue();
+            }
+         } else if (graph_drag_device_mixer[0]) {
+            const rr_ag_view_node_t *node=&graph_snapshot->nodes[source_index];
+            if (rr_audio_graph_pcm_output(node)) {
+               unsigned mask=0;
+               for(guint e=0;e<graph_snapshot->link_count;e++) {
+                  const rr_ag_view_link_t *link=&graph_snapshot->links[e];
+                  if (link->src!=(guint)source_index ||
+                      link->dst>=graph_snapshot->node_count ||
+                      strcmp(graph_snapshot->nodes[link->dst].id,graph_drag_device_mixer)) {
+                     continue;
+                  }
+                  if((g_str_has_prefix(node->id,"soundboard.") || g_str_has_prefix(node->id,"proc.utility.") || g_str_has_prefix(node->id,"osc.") || g_str_has_prefix(node->id,"proc.lv2.")) &&
+                     !(link->src_channels&(1u<<graph_drag_board_port))) { continue; }
+                  mask|=link->dst_channels;
+               }
+               mask|=graph_drag_dest_channel==2 ?
+                  (RR_AG_CHANNEL_LEFT|RR_AG_CHANNEL_RIGHT) :
+                  graph_drag_dest_channel==1?RR_AG_CHANNEL_RIGHT:RR_AG_CHANNEL_LEFT;
+               char board_source[64];
+               const char *source=node->id;
+               if(graph_drag_board_port && g_str_has_prefix(source,"soundboard.")) {
+                  g_snprintf(board_source,sizeof(board_source),"%s.R",source);
+                  source=board_source;
+               } else if(graph_drag_board_port && g_str_has_prefix(source,"proc.utility.")) {
+                  g_snprintf(board_source,sizeof(board_source),"%s.B",source);
+                  source=board_source;
+               }
+               else if(g_str_has_prefix(source,"osc.")) {
+                  g_snprintf(board_source,sizeof(board_source),"%s.%c",source,graph_drag_board_port?'Q':'I');
+                  source=board_source;
+               } else if(g_str_has_prefix(source,"proc.lv2.") && node->channels==2) {
+                  g_snprintf(board_source,sizeof(board_source),"%s.%c",source,graph_drag_board_port?'R':'L');
+                  source=board_source;
+               }
+               audio_request_device_mixer(graph_drag_device_mixer,source,
+                  mask==3?'S':mask==1?'L':'R');
+               routing_queue();
+            }
+         } else if(graph_drag_dest_channel==2) {
+            graph_set_channel((guint)source_index,0,TRUE);
+            graph_set_channel((guint)source_index,1,TRUE);
+         } else {
+            graph_set_channel((guint)source_index,graph_drag_dest_channel,TRUE);
+         }
+      }
+}
+
 static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event, gpointer unused) {
    (void)widget;
    (void)unused;
@@ -12721,276 +12994,8 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
    gint source_index = -1;
    gboolean hit = graph_pointer(event->x, event->y, &gx, &gy) && routing_drag_target(gx, gy, &source_index, &snap_x, &snap_y);
 
-   if (graph_drag_moved && hit && source_index >= 0) {
-      if(graph_drag_utility_slot) {
-         rr_audio_utility_request_t req={.action=graph_drag_utility_action,
-            .slot=graph_drag_utility_slot,.route=graph_drag_utility_route};
-         if(req.action!='O' && req.action!='Q') {
-            const char *id=graph_snapshot->nodes[source_index].id;
-            g_strlcpy(req.source,id,sizeof(req.source));
-            if(req.action=='I' || req.action=='J') {
-               if(!graph_drag_mixer && graph_drag_channel==1 &&
-                  g_str_has_prefix(id,"proc.utility.")) {
-                  g_snprintf(req.source,sizeof(req.source),"%s.B",id);
-               } else if(!graph_drag_mixer && graph_drag_channel==1 &&
-                         g_str_has_prefix(id,"soundboard.")) {
-                  g_snprintf(req.source,sizeof(req.source),"%s.R",id);
-               }
-            }
-         } else {
-            rr_audio_utility_info_t info;
-            if(rr_audio_utility_get(req.slot,&info)) {
-               unsigned mask=graph_route_mask(req.action=='Q'?info.route_b:info.route);
-               mask|=graph_route_mask(req.route);
-               req.route=mask==3?'S':mask==1?'L':'R';
-            }
-         }
-         rr_audio_utility_request(&req);
-         routing_queue();
-      } else if(graph_drag_numeric_target>=0) {
-         const rr_ag_view_node_t *control=&graph_snapshot->nodes[source_index];
-         const rr_ag_view_node_t *target=&graph_snapshot->nodes[graph_drag_numeric_target];
-         unsigned slot=0;
-         if(g_str_has_prefix(control->id,"control.") &&
-            g_str_has_prefix(target->id,"meter.voltage.")) {
-            unsigned slot=0;char tail=0;
-            if(sscanf(target->id,"meter.voltage.%u%c",&slot,&tail)==1 &&
-               audio_voltage_meter_bind(slot,control->id))routing_queue();
-         } else if(g_str_has_prefix(control->id,"control.") &&
-            g_str_has_prefix(target->id,"soundboard.") &&
-            sscanf(target->id,"soundboard.%u",&slot)==1 &&
-            slot>=1 && slot<=RR_SOUNDBOARD_MAX) {
-            rr_soundboard_request_t req={.action='B',.board=(uint8_t)slot};
-            g_strlcpy(req.source,control->id,sizeof(req.source));
-            rr_soundboard_request(&req);
-            routing_queue();
-         } else if(g_str_has_prefix(control->id,"control.") &&
-            sscanf(target->id,"osc.%u",&slot)==1 &&
-            slot>=1 && slot<=RR_AUDIO_OSC_MAX) {
-            rr_audio_osc_control_request_t request={.action='B',.slot=slot};
-            g_strlcpy(request.source,control->id,sizeof(request.source));
-            g_strlcpy(request.property,
-                graph_drag_numeric_property==0?"frequency":
-                graph_drag_numeric_property==1?"level":"waveform",
-                sizeof(request.property));
-            audio_request_oscillator_control(&request);
-            routing_queue();
-         }
-      } else if (graph_drag_tx_mix) {
-         const rr_ag_view_node_t *src = &graph_snapshot->nodes[source_index];
-
-         if(g_str_has_prefix(src->id,"osc.")) {
-            unsigned slot=0;
-            if(sscanf(src->id,"osc.%u",&slot)==1 && slot>0 && slot<=RR_AUDIO_OSC_MAX) {
-               rr_audio_osc_request_t req={.action='C',.slot=slot,
-                     .port=(unsigned)graph_drag_channel};
-               g_strlcpy(req.target,"tx.mix",sizeof(req.target));
-               audio_request_oscillator(&req);
-            }
-         } else if (g_str_has_prefix(src->id,"rrs.")) {
-            unsigned mask=routing_script_mask(src->id,"tx.mix");
-            mask|=graph_drag_tx_mix_channel?2u:1u;
-            audio_request_script_route(src->id,2,mask);
-         } else if (g_str_has_prefix(src->id,"soundboard.")) {
-            routing_board_patch(src->id,"tx.mix",graph_drag_board_port,
-               (unsigned)graph_drag_tx_mix_channel,TRUE);
-         } else if (!strcmp(src->id, "src.client.dsp0")) {
-            audio_request_mic_tx_channel((unsigned)graph_drag_tx_mix_channel, true);
-         } else if (g_str_has_prefix(src->id,"src.client.")) {
-            unsigned mask=graph_route_mask(src->route);
-            mask|=graph_drag_tx_mix_channel?RR_AG_CHANNEL_RIGHT:RR_AG_CHANNEL_LEFT;
-            char output=mask==3?'S':mask==1?'L':mask==2?'R':'M';
-            audio_request_rx_stream_route(src->id,output);
-         } else {
-            unsigned slot = 0;
-            char tail = 0;
-
-            if (sscanf(src->id, "modem%u.tx%c", &slot, &tail) == 1 && slot && slot <= RR_LOCAL_MODEM_MAX) {
-               rr_local_modem_request_t req = {
-                  .action = RR_LOCAL_MODEM_TX_ROUTE, .slot = slot
-               };
-               g_strlcpy(req.source, "tx.mix", sizeof(req.source));
-               rr_local_modem_request(&req);
-            }
-         }
-         routing_queue();
-      } else if (graph_drag_lv2_target > 0) {
-         rr_audio_effect_request_t req = {
-            .action = graph_drag_lv2_output ? 'O' : 'R',
-            .slot = (unsigned)graph_drag_lv2_target
-         };
-         req.channel = (unsigned)graph_drag_lv2_dest_channel;
-
-         if (graph_drag_lv2_output) {
-            req.channel=(unsigned)graph_drag_lv2_source_channel;
-            req.output = graph_drag_lv2_tx ?
-               (graph_drag_lv2_dest_channel==2?'Z':
-                graph_drag_lv2_dest_channel==1?'Y':'X') :
-               (graph_drag_lv2_dest_channel==2?'S':
-                graph_drag_lv2_dest_channel==1?'R':'L');
-         } else {
-            const rr_ag_view_node_t *origin = &graph_snapshot->nodes[source_index];
-            if(g_str_has_prefix(origin->id,"osc.")) {
-               g_snprintf(req.source,sizeof(req.source),"%s.%c",origin->id,
-                  graph_drag_lv2_source_channel?'Q':'I');
-            } else if(g_str_has_prefix(origin->id,"soundboard.") && graph_drag_lv2_source_channel) {
-               g_snprintf(req.source,sizeof(req.source),"%s.R",origin->id);
-            } else if (g_str_has_prefix(origin->id, "proc.lv2.") && origin->channels == 2) {
-               g_snprintf(req.source, sizeof(req.source), "%s.%c", origin->id,
-                  graph_drag_lv2_source_channel ? 'R' : 'L');
-            } else {
-               g_strlcpy(req.source, origin->id, sizeof(req.source));
-            }
-         }
-         if(!graph_drag_lv2_output && graph_drag_lv2_dest_channel==2) {
-            /* Core stores inputs by channel, so two requests are two
-             * independently removable connections. */
-            req.channel=0;
-            audio_request_effect_block(&req);
-            req.channel=1;
-         }
-         audio_request_effect_block(&req);
-         routing_queue();
-      } else if (graph_drag_rig_target >= 0) {
-         /* Reverse drags originate at a sink (negative graph_drag_source).
-          * source_index always identifies the resolved output node. */
-         const rr_ag_view_node_t *src = &graph_snapshot->nodes[source_index];
-         const rr_ag_view_node_t *dst = &graph_snapshot->nodes[graph_drag_rig_target];
-
-         if (!strcmp(src->id, "src.client.dsp0") && routing_rx_snapshot) {
-            /* Resolve the drawn rig sink back to the stable RX media UUID. The core validates actual TX capability before accepting it. */
-            for (guint j = 0 ; j < routing_rx_snapshot->count ; j++) {
-               const struct rrclient_rx_stream *rx = &routing_rx_snapshot->streams[j];
-               char sink_id[64];
-               g_snprintf(sink_id, sizeof(sink_id), "rig.%08x.tx", g_str_hash(rx->id));
-
-               if (strcmp(dst->id, "rig.sink") && strcmp(dst->id, sink_id)) {
-                  continue;
-               }
-
-               if (!strcmp(dst->id, "rig.sink") && !(rx->active_rx && rx->active_tx)) {
-                  continue;
-               }
-               audio_request_mic_tx_route(rx->uuid);
-               routing_queue();
-               break;
-            }
-         }
-         unsigned slot = 0;
-
-         if (sscanf(src->id, "modem%u.tx", &slot) == 1 && slot >= 1 && slot <= RR_LOCAL_MODEM_MAX) {
-            const char *target_id = NULL;
-
-            for (guint i = 0 ; i < graph_snapshot->node_count ; i++) {
-               const rr_ag_view_node_t *candidate = &graph_snapshot->nodes[i];
-
-               if (candidate->type != RR_AG_SOURCE || g_str_has_prefix(candidate->id, "modem")) {
-                  continue;
-               }
-               char hash[64];
-               g_snprintf(hash, sizeof(hash), "rig.%08x.", g_str_hash(candidate->id));
-
-               if (g_str_has_prefix(dst->id, hash)) {
-                  target_id = candidate->id;
-                  break;
-               }
-
-               if (!strcmp(dst->id, "rig.sink") && !strcmp(candidate->id, "rig.src") && routing_rx_snapshot) {
-                  for (guint k = 0 ; k < routing_rx_snapshot->count ; k++) {
-                     if (routing_rx_snapshot->streams[k].active_rx && routing_rx_snapshot->streams[k].active_tx) {
-                        target_id = routing_rx_snapshot->streams[k].id;
-                        break;
-                     }
-                  }
-
-                  if (target_id) {
-                     break;
-                  }
-               }
-            }
-
-            /* The audio sink ID is self-contained; only PTT requires a
-             * stable underlying rig stream ID. */
-            if (!graph_drag_channel && !strcmp(dst->id,"rig.sink"))
-               target_id="rig.sink";
-            if (target_id) {
-               rr_local_modem_request_t req = {
-                  .action = graph_drag_channel ? RR_LOCAL_MODEM_PTT_ROUTE : RR_LOCAL_MODEM_TX_ROUTE,
-                  .slot = slot
-               };
-               g_strlcpy(req.source,
-                  graph_drag_channel ? target_id : "rig.sink",
-                  sizeof(req.source));
-               rr_local_modem_request(&req);
-               routing_queue();
-            }
-         }
-      } else if (graph_drag_modem_target > 0) {
-         routing_modem_connect((unsigned)graph_drag_modem_target,
-            graph_snapshot->nodes[source_index].id,
-            g_str_has_prefix(graph_snapshot->nodes[source_index].id,"soundboard.")?graph_drag_board_port:
-            (unsigned)(graph_drag_channel>=0?graph_drag_channel:0));
-      } else {
-         const rr_ag_view_node_t *src=&graph_snapshot->nodes[source_index];
-         if(g_str_has_prefix(src->id,"soundboard.") && graph_drag_board_bus[0]) {
-            routing_board_patch(src->id,graph_drag_board_bus,graph_drag_board_port,
-               (unsigned)graph_drag_dest_channel,TRUE);
-            routing_queue();
-         } else if(g_str_has_prefix(src->id,"osc.") && graph_drag_osc_bus[0]) {
-            unsigned slot=0;
-            if(sscanf(src->id,"osc.%u",&slot)==1 && slot>0 && slot<=RR_AUDIO_OSC_MAX) {
-               rr_audio_osc_request_t req={.action='C',.slot=slot,
-                     .port=(unsigned)graph_drag_channel};
-               g_strlcpy(req.target,graph_drag_osc_bus,sizeof(req.target));
-               audio_request_oscillator(&req);
-               routing_queue();
-            }
-         } else if (graph_drag_device_mixer[0]) {
-            const rr_ag_view_node_t *node=&graph_snapshot->nodes[source_index];
-            if (rr_audio_graph_pcm_output(node)) {
-               unsigned mask=0;
-               for(guint e=0;e<graph_snapshot->link_count;e++) {
-                  const rr_ag_view_link_t *link=&graph_snapshot->links[e];
-                  if (link->src!=(guint)source_index ||
-                      link->dst>=graph_snapshot->node_count ||
-                      strcmp(graph_snapshot->nodes[link->dst].id,graph_drag_device_mixer)) {
-                     continue;
-                  }
-                  if((g_str_has_prefix(node->id,"soundboard.") || g_str_has_prefix(node->id,"proc.utility.") || g_str_has_prefix(node->id,"osc.") || g_str_has_prefix(node->id,"proc.lv2.")) &&
-                     !(link->src_channels&(1u<<graph_drag_board_port))) { continue; }
-                  mask|=link->dst_channels;
-               }
-               mask|=graph_drag_dest_channel==2 ?
-                  (RR_AG_CHANNEL_LEFT|RR_AG_CHANNEL_RIGHT) :
-                  graph_drag_dest_channel==1?RR_AG_CHANNEL_RIGHT:RR_AG_CHANNEL_LEFT;
-               char board_source[64];
-               const char *source=node->id;
-               if(graph_drag_board_port && g_str_has_prefix(source,"soundboard.")) {
-                  g_snprintf(board_source,sizeof(board_source),"%s.R",source);
-                  source=board_source;
-               } else if(graph_drag_board_port && g_str_has_prefix(source,"proc.utility.")) {
-                  g_snprintf(board_source,sizeof(board_source),"%s.B",source);
-                  source=board_source;
-               }
-               else if(g_str_has_prefix(source,"osc.")) {
-                  g_snprintf(board_source,sizeof(board_source),"%s.%c",source,graph_drag_board_port?'Q':'I');
-                  source=board_source;
-               } else if(g_str_has_prefix(source,"proc.lv2.") && node->channels==2) {
-                  g_snprintf(board_source,sizeof(board_source),"%s.%c",source,graph_drag_board_port?'R':'L');
-                  source=board_source;
-               }
-               audio_request_device_mixer(graph_drag_device_mixer,source,
-                  mask==3?'S':mask==1?'L':'R');
-               routing_queue();
-            }
-         } else if(graph_drag_dest_channel==2) {
-            graph_set_channel((guint)source_index,0,TRUE);
-            graph_set_channel((guint)source_index,1,TRUE);
-         } else {
-            graph_set_channel((guint)source_index,graph_drag_dest_channel,TRUE);
-         }
-      }
-   }
+   if(graph_drag_moved && hit && source_index>=0)
+      routing_graph_commit_connected_target(source_index);
    /* Plain taps do not connect/disconnect. Double-click is reserved for removal. */
    graph_drag_source = graph_drag_channel = -1;
    graph_drag_modem_target = graph_drag_rig_target = -1;
