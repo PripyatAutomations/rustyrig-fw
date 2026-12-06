@@ -763,6 +763,46 @@ bool rr_audio_route_document_provision_rig(rr_audio_route_document_t *doc, const
    g_free(candidate);
    return ok;
 }
+bool rr_audio_route_document_add_virtual_sound(rr_audio_route_document_t *doc, const char *host,
+                                               unsigned *slot, unsigned *capture_index) {
+   if (!doc || !host || (strcmp(host, "rrserver") && strcmp(host, "rrclient")) ||
+       doc->capture_count >= RR_AUDIO_ROUTE_MAX_CAPTURES || doc->sink_count >= RR_AUDIO_ROUTE_MAX_SINKS)
+      return false;
+   bool used[RR_AUDIO_ROUTE_MAX_VIRTUAL_DEVICES] = {0};
+   for (unsigned i = 0; i < doc->capture_count; i++)
+      if (doc->captures[i].virtual_slot > 0 && doc->captures[i].virtual_slot <= RR_AUDIO_ROUTE_MAX_VIRTUAL_DEVICES)
+         used[doc->captures[i].virtual_slot - 1u] = true;
+   unsigned free_slot = 0;
+   while (free_slot < RR_AUDIO_ROUTE_MAX_VIRTUAL_DEVICES && used[free_slot])
+      free_slot++;
+   if (free_slot == RR_AUDIO_ROUTE_MAX_VIRTUAL_DEVICES)
+      return false;
+   rr_audio_route_document_t *next = g_memdup2(doc, sizeof(*doc));
+   if (!next)
+      return false;
+   const unsigned c = next->capture_count++, s = next->sink_count++;
+   rr_audio_route_capture_node_t *mic = &next->captures[c];
+   rr_audio_route_sink_node_t *speaker = &next->sinks[s];
+   *mic = (rr_audio_route_capture_node_t){.virtual_slot = free_slot + 1u, .sink_ref = s + 1u,
+                                           .sample_rate_hz = 48000, .channels = 2,
+                                           .x = 60. + c * 380., .y = 1050. + c * 220.};
+   *speaker = (rr_audio_route_sink_node_t){.sample_rate_hz = 48000, .channels = 2,
+                                            .x = mic->x, .y = mic->y};
+   g_snprintf(mic->name, sizeof(mic->name), "pulse:%s-dsp%u-tx.monitor", host, free_slot);
+   g_snprintf(speaker->name, sizeof(speaker->name), "pulse:%s-dsp%u-rx-internal", host, free_slot);
+   char *saved = rr_audio_route_document_format(next);
+   const bool ok = saved != NULL;
+   g_free(saved);
+   if (ok) {
+      *doc = *next;
+      if (slot)
+         *slot = free_slot;
+      if (capture_index)
+         *capture_index = c;
+   }
+   g_free(next);
+   return ok;
+}
 rr_audio_route_state_t rr_audio_route_document_state(const rr_audio_route_document_t *doc, const char *rig_uuid) {
    if (!doc) {
       return (rr_audio_route_state_t){.remote_rx = true,
@@ -798,6 +838,28 @@ static bool document_sink_edge_valid(const rr_audio_route_document_t *doc, const
           edge->sink_channel < doc->sinks[edge->sink_index].channels && edge->gain_percent <= 200;
 }
 static bool document_capture_node_valid(const rr_audio_route_document_t *doc, const rr_audio_route_capture_node_t *node) {
+   if (!doc || !node)
+      return false;
+   if (node->virtual_slot) {
+      if (node->virtual_slot > RR_AUDIO_ROUTE_MAX_VIRTUAL_DEVICES || !node->sink_ref || node->sink_ref > doc->sink_count ||
+          node->channels != 2 || node->sample_rate_hz != 48000)
+         return false;
+      /* This flag creates host-owned Pulse modules; never permit a saved
+       * graph to designate arbitrary physical hardware as virtual. */
+      bool names_ok = false;
+      for (unsigned host = 0; host < 2; host++) {
+         const char *owner = host ? "rrclient" : "rrserver";
+         char input[96], output[96];
+         g_snprintf(input, sizeof(input), "pulse:%s-dsp%u-tx.monitor", owner, node->virtual_slot - 1u);
+         g_snprintf(output, sizeof(output), "pulse:%s-dsp%u-rx-internal", owner, node->virtual_slot - 1u);
+         const rr_audio_route_sink_node_t *sink = &doc->sinks[node->sink_ref - 1u];
+         if (!strcmp(node->name, input) && !strcmp(sink->name, output) &&
+             sink->channels == 2 && sink->sample_rate_hz == 48000)
+            names_ok = true;
+      }
+      if (!names_ok)
+         return false;
+   }
    return doc && node &&
           ((node->channels == 0 && !node->name[0] && !node->sample_rate_hz) ||
            (document_device_valid(node->name) && *node->name && (node->sample_rate_hz == 44100 || node->sample_rate_hz == 48000) &&
@@ -1406,7 +1468,8 @@ char *rr_audio_route_document_format(const rr_audio_route_document_t *doc) {
          break;
       }
       for (unsigned j = 0; j < i; j++) {
-         if ((node->name[0] && !strcmp(node->name, doc->captures[j].name)) || (node->sink_ref && node->sink_ref == doc->captures[j].sink_ref)) {
+         if ((node->name[0] && !strcmp(node->name, doc->captures[j].name)) || (node->sink_ref && node->sink_ref == doc->captures[j].sink_ref) ||
+             (node->virtual_slot && node->virtual_slot == doc->captures[j].virtual_slot)) {
             valid = false;
          }
       }
@@ -1423,6 +1486,8 @@ char *rr_audio_route_document_format(const rr_audio_route_document_t *doc) {
       if (node->sink_ref) {
          g_key_file_set_integer(kf, group, "sink_ref", (int)node->sink_ref);
       }
+      if (node->virtual_slot)
+         g_key_file_set_integer(kf, group, "virtual_slot", (int)node->virtual_slot);
    }
    for (unsigned i = 0; i < doc->capture_edge_count && valid; i++) {
       const rr_audio_route_capture_edge_t *edge = &doc->capture_edges[i];
@@ -1754,10 +1819,12 @@ bool rr_audio_route_document_parse(const char *text, rr_audio_route_document_t *
          }
          if (g_str_has_prefix(group, "capture.")) {
             unsigned index = 0;
-            static const char *const keys[] = {"name", "rate", "channels", "x", "y", "sink_ref"};
+            static const char *const keys[] = {"name", "rate", "channels", "x", "y", "sink_ref", "virtual_slot"};
             const bool has_ref = g_key_file_has_key(kf, group, "sink_ref", NULL);
+            const bool has_virtual = g_key_file_has_key(kf, group, "virtual_slot", NULL);
             if (!document_group_index(group, "capture.", RR_AUDIO_ROUTE_MAX_CAPTURES, &index) ||
-                !document_group_keys(kf, group, keys, G_N_ELEMENTS(keys) - (has_ref ? 0u : 1u))) {
+                (has_virtual && !has_ref) ||
+                !document_group_keys(kf, group, keys, 5u + (has_ref ? 1u : 0u) + (has_virtual ? 1u : 0u))) {
                ok = false;
                break;
             }
@@ -1777,15 +1844,18 @@ bool rr_audio_route_document_parse(const char *text, rr_audio_route_document_t *
             if (!e) {
                y = g_key_file_get_double(kf, group, "y", &e);
             }
-            gint sink_ref = 0;
-            if (!e && g_key_file_has_key(kf, group, "sink_ref", NULL)) {
+            gint sink_ref = 0, virtual_slot = 0;
+            if (!e && has_ref)
                sink_ref = g_key_file_get_integer(kf, group, "sink_ref", &e);
-            }
-            if (!e && name && strlen(name) < sizeof(node->name) && rate >= 0 && channels >= 0 && sink_ref >= 0) {
+            if (!e && has_virtual)
+               virtual_slot = g_key_file_get_integer(kf, group, "virtual_slot", &e);
+            if (!e && name && strlen(name) < sizeof(node->name) && rate >= 0 && channels >= 0 &&
+                sink_ref >= 0 && virtual_slot >= 0 && virtual_slot <= (int)RR_AUDIO_ROUTE_MAX_VIRTUAL_DEVICES) {
                g_strlcpy(node->name, name, sizeof(node->name));
                node->sample_rate_hz = (unsigned)rate;
                node->channels = (unsigned)channels;
                node->sink_ref = (unsigned)sink_ref;
+               node->virtual_slot = (unsigned)virtual_slot;
                node->x = x;
                node->y = y;
                staged->capture_count = MAX(staged->capture_count, index + 1);
