@@ -2511,9 +2511,9 @@ void rrclient_quit_servers(const char *reason) {
          dict *request = dict_new();
 
          if (request) {
-            dict_add(request, "msg.type", "auth");
-            dict_add(request, "auth.cmd", "quit");
-            dict_add(request, "auth.msg", reason ? reason : "Client exiting");
+            /* A goodbye is a top-level quit operation, not auth.quit. */
+            dict_add(request, "msg.type", "quit");
+            dict_add(request, "quit.reason", reason ? reason : "Client exiting");
             ws_send_dict(NULL, c, request, WEBSOCKET_OP_TEXT);
             dict_free(request);
          }
@@ -2544,9 +2544,9 @@ void rrclient_quit_servers(const char *reason) {
             dict *request = dict_new();
 
             if (request) {
-               dict_add(request, "msg.type", "auth");
-               dict_add(request, "auth.cmd", "quit");
-               dict_add(request, "auth.msg", reason ? reason : "Client exiting");
+               /* A goodbye is a top-level quit operation, not auth.quit. */
+               dict_add(request, "msg.type", "quit");
+               dict_add(request, "quit.reason", reason ? reason : "Client exiting");
                ws_send_dict(NULL, s->connection, request, WEBSOCKET_OP_TEXT);
                dict_free(request);
             }
