@@ -2,6 +2,31 @@
 
 ## Rig audio ownership and legacy migration
 
+With persistent SQLite configuration (`core.dynamic-config=true`), a fresh
+rrserver instance without a saved routing graph imports the configured rigs
+once. Each rig receives its own SrvRouting page and default connected
+RX/TX/control chain. Explicit `audio.source` and `audio.sink` values
+become graph-owned endpoint references; named fwdsp generators such as
+`src.pink` and sinks such as `sink.null` appear as blocks on that rig's
+page without creating duplicate DSP processes. Generated physical-device
+selections become independently routed sound-card blocks. Shared cards are
+represented once, rather than opened once per rig.
+
+The imported graph is validated, activated and persisted as revision 1 only
+if no saved graph exists; existing saved graphs or explicit
+`audio.routing.file` documents are never overwritten. The old configuration
+file remains unchanged. On subsequent startups, imported audio endpoint
+settings are ignored in favor of the graph, with a `LOG_WARN` message
+naming the rig, legacy setting and authoritative graph endpoint. Rig backend,
+CAT, and radio hardware configuration are **not** ignored.
+
+If validation, graph activation or SQLite persistence fails, startup keeps
+the previous runtime routing and the legacy configuration path. In
+`core.dynamic-config=false` mode, the temporary in-memory database cannot
+make an import persistent, so automatic import is skipped rather than
+claiming that the conversion survived a restart.
+
+
 ## Host sound-card catalog and SrvRouting discovery
 
 **Deployment modes:** In Desktop Mode rrclient and rrserver may share a
