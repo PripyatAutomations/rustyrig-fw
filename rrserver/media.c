@@ -112,7 +112,9 @@ static bool graph_owns_physical_audio(void) {
 }
 static const char *rig_endpoint(rr_server_rig_t *radio, bool tx, char *buf, size_t len) {
    const char *alias = rr_rig_registry_alias(rig.rigs, radio);
-   const char *configured = rr_rig_config_get(alias, tx ? "audio.sink" : "audio.source");
+   char graph_endpoint[256];
+   const bool imported = rrserver_audio_routing_endpoint_for_rig(rr_server_rig_id(radio),tx,graph_endpoint,sizeof(graph_endpoint));
+   const char *configured = imported ? graph_endpoint : rr_rig_config_get(alias, tx ? "audio.sink" : "audio.source");
    char selected[256];
    /* The patchbay's explicit device choice owns a distinct rig-local
     * worker name. Never overwrite a shared legacy source such as src.pink. */
@@ -1837,8 +1839,50 @@ bool rrserver_media_audio_reload_devices(void) {
  * preserved. A human Save persists the migrated document. */
 typedef struct {
    rr_audio_route_document_t *doc;
-   unsigned migrated, failed;
+   unsigned migrated, failed, pages, imported;
 } physical_migration_t;
+/* Import each configured rig into its own page before attaching resources. */
+static bool provision_config_rig(rr_server_rig_t *radio, void *opaque) {
+   physical_migration_t *ctx=opaque;
+   if (!radio || !ctx || !ctx->doc) return false;
+   const char *alias=rr_rig_registry_alias(rig.rigs,radio);
+   const char *uuid=rr_server_rig_id(radio);
+   if (!alias || !uuid) {ctx->failed++; return false;}
+   unsigned page=1;
+   if (!rr_audio_route_document_provision_rig(ctx->doc,uuid,alias,&page)) {
+      ctx->failed++;
+      return false;
+   }
+   ctx->pages++;
+   rr_audio_route_rig_t *entry=rr_audio_route_document_ensure(ctx->doc,uuid);
+   if (!entry) {ctx->failed++; return false;}
+   const char *source=rr_rig_config_get(alias,"audio.source");
+   const char *sink=rr_rig_config_get(alias,"audio.sink");
+   if (source && *source) {
+      if (strlen(source)>=sizeof(entry->source_endpoint)) ctx->failed++;
+      else {g_strlcpy(entry->source_endpoint,source,sizeof(entry->source_endpoint));ctx->imported++;}
+   }
+   if (sink && *sink) {
+      if (strlen(sink)>=sizeof(entry->sink_endpoint)) ctx->failed++;
+      else {g_strlcpy(entry->sink_endpoint,sink,sizeof(entry->sink_endpoint));ctx->imported++;}
+   }
+   return false;
+}
+static bool warn_imported_config_rig(rr_server_rig_t *radio, void *unused) {
+   (void)unused;
+   const char *alias=rr_rig_registry_alias(rig.rigs,radio);
+   const char *uuid=rr_server_rig_id(radio);
+   if (!alias || !uuid) return false;
+   for (unsigned direction=0;direction<2;++direction) {
+      const bool sink=direction!=0;
+      const char *key=sink ? "audio.sink" : "audio.source";
+      const char *configured=rr_rig_config_get(alias,key);
+      char endpoint[256];
+      if (configured && *configured && rrserver_audio_routing_endpoint_for_rig(uuid,sink,endpoint,sizeof(endpoint)))
+         Log(LOG_WARN,"routing","Rig %s: ignoring imported %s=%s from config; graph endpoint %s is authoritative",alias,key,configured,endpoint);
+   }
+   return false;
+}
 static bool migrate_physical_rig(rr_server_rig_t *radio, void *opaque) {
    physical_migration_t *ctx = opaque;
    if (!radio || !ctx || !ctx->doc || !strcmp(rr_server_rig_backend(radio)->type->name, "bridge")) {
@@ -1983,13 +2027,19 @@ static bool migrate_physical_rig(rr_server_rig_t *radio, void *opaque) {
    }
    return false;
 }
-static void migrate_physical_devices(void) {
+static void migrate_physical_devices(rrserver_audio_load_result_t result) {
    /* A legacy manual graph may have explicitly enabled physical rig
     * routing too. Preserve those intentional routes; the migration only
     * operates when there are no authoritative graph-owned sound cards. */
-   if (!server_audio_use_engine || !rig.rigs) {
+   if (result==RR_SRV_AUDIO_ROUTE_SAVED) {
+      if (rig.rigs) rr_rig_registry_foreach(rig.rigs,warn_imported_config_rig,NULL);
       return;
    }
+   if (result!=RR_SRV_AUDIO_ROUTE_DEFAULT || !server_audio_use_engine || !rig.rigs) return;
+   /* An explicit file graph is authoritative. Never silently create a
+    * competing SQLite revision or rewrite an operator's manual layout. */
+   const char *file=cfg_get("audio.routing.file");
+   if (file && *file) return;
    char *snapshot = rrserver_audio_routing_snapshot();
    rr_audio_route_document_t *doc = g_new0(rr_audio_route_document_t, 1);
    const bool valid = snapshot && rr_audio_route_document_parse(snapshot, doc, NULL, 0);
@@ -1999,15 +2049,26 @@ static void migrate_physical_devices(void) {
       return;
    }
    physical_migration_t ctx = {.doc = doc};
-   rr_rig_registry_foreach(rig.rigs, migrate_physical_rig, &ctx);
-   if (ctx.migrated) {
-      char *text = rr_audio_route_document_format(doc);
-      bool applied = text && rrserver_audio_routing_apply(text);
-      Log(applied ? LOG_INFO : LOG_WARN, "routing",
-          "Legacy physical audio: %u routes migrated to %u sound-card blocks; "
-          "%u unavailable; %s",
-          ctx.migrated, doc->capture_count, ctx.failed, applied ? "save graph to persist" : "migration rejected");
+   rr_rig_registry_foreach(rig.rigs,provision_config_rig,&ctx);
+   if (!ctx.failed) rr_rig_registry_foreach(rig.rigs,migrate_physical_rig,&ctx);
+   if (!ctx.failed && ctx.pages) {
+      char error[256]={0};
+      char *text=rr_audio_route_document_format(doc);
+      bool accepted=text && rrserver_audio_routing_document_validate(text,error,sizeof(error));
+      if (accepted) accepted=rrserver_audio_routing_import_save(text);
+      if (accepted) accepted=rrserver_audio_routing_apply(text);
+      if (!accepted) {
+         (void)rrserver_audio_routing_apply(snapshot);
+         Log(LOG_WARN,"routing","Config graph import failed (%s); preserving original routing and legacy configuration",
+             error[0] ? error : "validation, persistence or activation");
+      } else {
+         Log(LOG_INFO,"routing","Imported %u rig pages, %u explicit fwdsp endpoints and %u physical routes; saved graph is authoritative",
+             ctx.pages,ctx.imported,ctx.migrated);
+         rr_rig_registry_foreach(rig.rigs,warn_imported_config_rig,NULL);
+      }
       g_free(text);
+   } else if (ctx.failed) {
+      Log(LOG_WARN,"routing","Config graph import incomplete (%u failed); original graph and legacy settings preserved",ctx.failed);
    }
    g_free(doc);
 }
@@ -2032,7 +2093,7 @@ void rrserver_media_audio_routing_init(void) {
           : automatic                        ? "automatic first-boot RX routing"
                                              : "manual first-boot RX routing");
    }
-   migrate_physical_devices();
+   migrate_physical_devices(result);
 }
 
 bool rrserver_media_audio_init(void) {
