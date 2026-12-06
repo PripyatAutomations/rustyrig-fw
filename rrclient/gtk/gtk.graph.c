@@ -1673,14 +1673,22 @@ gboolean rr_gtk_graph_shove(rr_gtk_graph_shove_box_t *boxes,guint count,
          if(a.x>=b->x+b->w || a.x+a.w<=b->x ||
             a.y>=b->y+b->h || a.y+a.h<=b->y)continue;
          if(b->selected) { valid=FALSE;break; }
-         double coord=horizontal?
+         /* Move every obstructing neighbor by the same incremental
+          * displacement, preserving the space between consecutive blocks.
+          * Never teleport a neighbor to the far side of the dragged one. */
+         double coord=horizontal?b->x+dx:b->y+dy;
+         const double clear=horizontal?
             (sign>0.?a.x+a.w+gap:a.x-b->w-gap):
             (sign>0.?a.y+a.h+gap:a.y-b->h-gap);
          if(horizontal) {
+            if(sign>0.)coord=MAX(coord,clear);
+            else coord=MIN(coord,clear);
             if(sign>0. && coord<=b->x)continue;
             if(sign<0. && coord>=b->x)continue;
             b->x=coord;
          } else {
+            if(sign>0.)coord=MAX(coord,clear);
+            else coord=MIN(coord,clear);
             if(sign>0. && coord<=b->y)continue;
             if(sign<0. && coord>=b->y)continue;
             b->y=coord;
