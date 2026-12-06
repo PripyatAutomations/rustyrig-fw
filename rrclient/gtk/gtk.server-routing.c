@@ -4454,7 +4454,7 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
          if(collision) {
             audio_push_pressure+=hypot(dx,dy);
             if(audio_push_pressure<12. ||
-               !rr_gtk_graph_shove(boxes,count,dx,dy,6.,
+               !rr_gtk_graph_shove(boxes,count,dx,dy,0.,
                                   MAX(100000.,audio_drag_limit_x+500.),
                                   MAX(100000.,audio_drag_limit_y+500.))) {
                g_free(boxes);
