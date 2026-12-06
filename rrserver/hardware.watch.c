@@ -80,6 +80,10 @@ static void audio_row(const rr_audio_host_device_t *src, void *userdata) {
       return;
    }
    g_strlcpy(row.name, src->name, sizeof(row.name));
+   g_strlcpy(row.backend, src->backend, sizeof(row.backend));
+   g_strlcpy(row.direction, src->direction, sizeof(row.direction));
+   /* Stable backend-qualified IDs, never ephemeral ALSA/Pulse indexes. */
+   g_snprintf(row.uri, sizeof(row.uri), "%s://%s", src->backend, src->name);
    g_strlcpy(row.description, src->description, sizeof(row.description));
    g_strlcpy(row.state, src->state, sizeof(row.state));
    s->visit(&row, s->user);
