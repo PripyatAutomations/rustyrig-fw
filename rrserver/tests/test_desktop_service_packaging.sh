@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-only
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+sh -n packaging/rrserver-session-setup.sh
+sh -n debian/rustyrig-server.config
+sh -n debian/rustyrig-server.postinst
+sh -n debian/rustyrig-client.postinst
+python3 - <<'PY'
+from pathlib import Path
+
+unit = Path('packaging/rrserver-session.service').read_text()
+setup = Path('packaging/rrserver-session-setup.sh').read_text()
+server = Path('debian/rustyrig-server.postinst').read_text()
+client = Path('debian/rustyrig-client.postinst').read_text()
+control = Path('debian/control').read_text()
+rules = Path('debian/rules').read_text()
+tmpfiles = Path('packaging/rustyrig.tmpfiles').read_text()
+templates = Path('debian/rustyrig-server.templates').read_text()
+
+assert 'User=rustyrig' not in unit
+assert 'systemd --user' not in unit  # systemd's user manager supplies the login credentials
+assert 'DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus' in unit
+assert 'ExecStart=/usr/bin/rrserver -f /etc/rustyrig/rrserver.cfg' in unit
+assert 'WantedBy=default.target' in unit
+assert 'systemctl disable rustyrig-server.service' in setup
+assert 'systemctl --user start rrserver-session.service' in setup
+assert 'chmod 0700 /var/lib/rustyrig/identity' in setup
+assert 'rrserver.run-mode' in server and 'rrserver.run-mode' in client
+assert 'Template: rustyrig-server/run-mode' in templates
+assert 'Template: rustyrig-server/desktop-user' in templates
+assert 'packaging/rrserver-session.service' in rules
+assert 'packaging/rrserver-session-setup.sh' in rules
+for path in ('/var/lib/rustyrig', '/var/lib/rustyrig/db',
+             '/var/lib/rustyrig/recordings', '/var/log/rustyrig'):
+    assert f'd {path} - - - -' in tmpfiles
+
+for stanza in control.split('\nPackage: '):
+    fields = set()
+    for line in stanza.splitlines():
+        if not line or line[0].isspace() or ':' not in line:
+            continue
+        key, _ = line.split(':', 1)
+        if not key.replace('-', '').isalnum():
+            continue
+        assert key not in fields, f'duplicate Debian field {key}'
+        fields.add(key)
+print('PASS: desktop user service packaging, shell syntax and Debian control stanzas')
+PY
