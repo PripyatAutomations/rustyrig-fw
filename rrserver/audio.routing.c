@@ -641,6 +641,24 @@ int rrserver_audio_routing_capture_channel(const char *uuid) {
    g_mutex_unlock(&route_lock);
    return channel;
 }
+bool rrserver_audio_routing_endpoint_for_rig(const char *uuid, bool sink, char *out, size_t capacity) {
+   if (!out || !capacity) return false;
+   out[0]=0;
+   bool found=false;
+   g_mutex_lock(&route_lock);
+   if (route_doc && uuid) {
+      for (unsigned i=0;i<route_doc->rig_count;++i) {
+         const rr_audio_route_rig_t *rig=&route_doc->rigs[i];
+         if (g_ascii_strcasecmp(rig->uuid,uuid)) continue;
+         const char *name=sink ? rig->sink_endpoint : rig->source_endpoint;
+         found=*name && strlen(name)<capacity;
+         if (found) g_strlcpy(out,name,capacity);
+         break;
+      }
+   }
+   g_mutex_unlock(&route_lock);
+   return found;
+}
 bool rrserver_audio_routing_device_for_rig(const char *uuid, bool capture, char *out, size_t capacity) {
    if (!out || !capacity) {
       return false;
@@ -836,6 +854,28 @@ bool rrserver_audio_routing_devices_changed(const char *snapshot) {
 }
 const void *rrserver_audio_routing_process(const void *pcm, size_t bytes, unsigned gain_percent) {
    return rr_audio_route_pcm_gain(pcm, bytes, gain_percent);
+}
+bool rrserver_audio_routing_import_save(const char *snapshot) {
+#ifdef USE_SQLITE
+   if (!snapshot || !rrserver_audio_routing_document_validate(snapshot,NULL,0)) return false;
+   sqlite3 *db=rr_server_config_db();
+   if (!db || sqlite3_exec(db,"BEGIN IMMEDIATE",NULL,NULL,NULL)!=SQLITE_OK) return false;
+   sqlite3_stmt *st=NULL;
+   bool ok=sqlite3_prepare_v2(db,
+      "INSERT OR IGNORE INTO server_routing_graphs(name,revision,snapshot,updated_by,updated_at)"
+      " VALUES('audio',1,?1,'config-import',strftime('%s','now'))",-1,&st,NULL)==SQLITE_OK;
+   if (ok) {
+      sqlite3_bind_text(st,1,snapshot,-1,SQLITE_TRANSIENT);
+      ok=sqlite3_step(st)==SQLITE_DONE && sqlite3_changes(db)==1;
+   }
+   sqlite3_finalize(st);
+   if (ok) ok=sqlite3_exec(db,"COMMIT",NULL,NULL,NULL)==SQLITE_OK;
+   if (!ok) sqlite3_exec(db,"ROLLBACK",NULL,NULL,NULL);
+   return ok;
+#else
+   (void)snapshot;
+   return false;
+#endif
 }
 rrserver_audio_load_result_t rrserver_audio_routing_load(bool automatic) {
    /* First boot uses the configured auto-plumb policy. Do not persist
