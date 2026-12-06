@@ -969,7 +969,17 @@ static void graph_draw_edges(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
             case RR_GTK_GRAPH_SIGNAL_IQ:
                cairo_set_source_rgb(cr,.80,.52,.98); break;
             case RR_GTK_GRAPH_SIGNAL_BOOLEAN:
-               cairo_set_source_rgb(cr,.96,.20,.20); break;
+               if(ap->role==RR_SIGNAL_ROLE_COS ||
+                  bp->role==RR_SIGNAL_ROLE_COS)
+                  cairo_set_source_rgb(cr,1.,.87,.13);
+               else cairo_set_source_rgb(cr,.96,.20,.20);
+               break;
+            case RR_GTK_GRAPH_SIGNAL_SERIAL:
+               cairo_set_source_rgb(cr,.98,.64,.32);break;
+            case RR_GTK_GRAPH_SIGNAL_SPECTRUM:
+               cairo_set_source_rgb(cr,.71,.51,.96);break;
+            case RR_GTK_GRAPH_SIGNAL_TEXT:
+               cairo_set_source_rgb(cr,.70,.83,.86);break;
             default: break;
          }
       }
