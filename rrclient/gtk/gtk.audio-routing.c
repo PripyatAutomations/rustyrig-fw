@@ -6066,6 +6066,7 @@ typedef struct {
 typedef struct {
    routing_listener_form_t *form;
    char source[64];
+   GtkWidget *check;
 } routing_listener_row_t;
 static void routing_listener_command(unsigned slot, char action, const char *source, float value) {
    rr_audio_utility_request_t req = {.slot = slot, .action = action, .value = value};
@@ -6093,25 +6094,36 @@ static void routing_listener_checked_changed(GtkToggleButton *button, gpointer d
    form->refreshing = FALSE;
    routing_listener_command(form->slot, 'K', row->source, gtk_toggle_button_get_active(button) ? 1.f : 0.f);
 }
-static void routing_listener_solo(GtkGestureLongPress *gesture, double x, double y, gpointer data) {
-   (void)x;
-   (void)y;
+static void routing_listener_solo_clicked(GtkButton *button, gpointer data) {
+   (void)button;
    routing_listener_row_t *picked = data;
    routing_listener_form_t *form = picked->form;
-   gtk_gesture_set_state(GTK_GESTURE(gesture), GTK_EVENT_SEQUENCE_CLAIMED);
    form->refreshing = TRUE;
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(form->auto_check), FALSE);
    GList *rows = gtk_container_get_children(GTK_CONTAINER(form->rows));
    for (GList *it = rows; it; it = it->next) {
-      GtkWidget *check = GTK_WIDGET(it->data);
-      routing_listener_row_t *row = g_object_get_data(G_OBJECT(check), "listener-row");
-      if (row) {
-         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(check), row == picked);
-      }
+      routing_listener_row_t *row = g_object_get_data(G_OBJECT(it->data), "listener-row");
+      if (row && row->check)
+         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(row->check), row == picked);
    }
    g_list_free(rows);
    form->refreshing = FALSE;
    routing_listener_command(form->slot, 'Z', picked->source, 1.f);
+}
+static void routing_listener_clear_clicked(GtkButton *button, gpointer data) {
+   (void)button;
+   routing_listener_form_t *form = data;
+   form->refreshing = TRUE;
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(form->auto_check), FALSE);
+   GList *rows = gtk_container_get_children(GTK_CONTAINER(form->rows));
+   for (GList *it = rows; it; it = it->next) {
+      routing_listener_row_t *row = g_object_get_data(G_OBJECT(it->data), "listener-row");
+      if (row && row->check)
+         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(row->check), FALSE);
+   }
+   g_list_free(rows);
+   form->refreshing = FALSE;
+   routing_listener_command(form->slot, 'H', NULL, 0.f);
 }
 static gboolean routing_listener_dialog(unsigned slot) {
    rr_audio_utility_info_t info = {0};
@@ -6119,7 +6131,7 @@ static gboolean routing_listener_dialog(unsigned slot) {
       return FALSE;
    }
    GtkWidget *top = graph_canvas ? gtk_widget_get_toplevel(graph_canvas) : NULL;
-   GtkWidget *dialog = gtk_dialog_new_with_buttons("Stereo Listener Routing", GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL,
+   GtkWidget *dialog = gtk_dialog_new_with_buttons("Active Ears — Stereo Listener", GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL,
                                                    GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "_Close", GTK_RESPONSE_CLOSE, NULL);
    GtkWidget *body = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    routing_listener_form_t *form = g_new0(routing_listener_form_t, 1);
@@ -6133,17 +6145,15 @@ static gboolean routing_listener_dialog(unsigned slot) {
    gtk_widget_set_tooltip_text(form->auto_check, "Auto solos the currently active RX; manual checkbox selections are saved.");
    gtk_box_pack_start(GTK_BOX(outer), form->auto_check, FALSE, FALSE, 0);
    g_signal_connect(form->auto_check, "toggled", G_CALLBACK(routing_listener_auto_changed), form);
-   GtkWidget *dropdown = gtk_menu_button_new();
-   gtk_button_set_label(GTK_BUTTON(dropdown), "Connected stereo RX streams  ▾");
-   gtk_box_pack_start(GTK_BOX(outer), dropdown, FALSE, FALSE, 0);
-   GtkWidget *popover = gtk_popover_new(dropdown);
+   GtkWidget *heading = gtk_label_new("Active listening sources (checked = heard)");
+   gtk_label_set_xalign(GTK_LABEL(heading), 0.);
+   gtk_box_pack_start(GTK_BOX(outer), heading, FALSE, FALSE, 0);
    GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
    gtk_widget_set_size_request(scroll, 350, MIN(350, 110 + 22 * RR_AUDIO_MIX_INPUT_MAX));
    form->rows = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
    gtk_container_add(GTK_CONTAINER(scroll), form->rows);
-   gtk_container_add(GTK_CONTAINER(popover), scroll);
-   gtk_menu_button_set_popover(GTK_MENU_BUTTON(dropdown), popover);
+   gtk_box_pack_start(GTK_BOX(outer), scroll, TRUE, TRUE, 0);
    unsigned connected = 0;
    for (unsigned i = 0; i < RR_AUDIO_MIX_INPUT_MAX; i++) {
       char source[64] = {0};
@@ -6161,16 +6171,23 @@ static gboolean routing_listener_dialog(unsigned slot) {
       g_strlcpy(row->source, source, sizeof(row->source));
       g_object_set_data_full(G_OBJECT(check), "listener-row", row, g_free);
       gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(check), rr_audio_utility_listener_checked(slot, i));
-      gtk_box_pack_start(GTK_BOX(form->rows), check, FALSE, FALSE, 2);
+      GtkWidget *line = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+      row->check = check;
+      g_object_set_data(G_OBJECT(line), "listener-row", row);
+      gtk_box_pack_start(GTK_BOX(line), check, TRUE, TRUE, 0);
+      GtkWidget *solo = gtk_button_new_with_label("Solo");
+      gtk_box_pack_end(GTK_BOX(line), solo, FALSE, FALSE, 0);
+      gtk_box_pack_start(GTK_BOX(form->rows), line, FALSE, FALSE, 2);
       g_signal_connect(check, "toggled", G_CALLBACK(routing_listener_checked_changed), row);
-      GtkGesture *hold = gtk_gesture_long_press_new(check);
-      g_signal_connect(hold, "pressed", G_CALLBACK(routing_listener_solo), row);
-      g_object_unref(hold);
+      g_signal_connect(solo, "clicked", G_CALLBACK(routing_listener_solo_clicked), row);
    }
    if (!connected) {
       gtk_box_pack_start(GTK_BOX(form->rows), gtk_label_new("No RX streams connected. Patch L/R input pins first."), FALSE, FALSE, 4);
    }
-   GtkWidget *help = gtk_label_new("Check multiple receivers to mix them. Long-press one to solo.\n"
+   GtkWidget *clear = gtk_button_new_with_label("Clear all — silence this listener");
+   g_signal_connect(clear, "clicked", G_CALLBACK(routing_listener_clear_clicked), form);
+   gtk_box_pack_start(GTK_BOX(outer), clear, FALSE, FALSE, 0);
+   GtkWidget *help = gtk_label_new("Check multiple receivers to mix them. Solo hears just one receiver.\n"
                                    "L and R are kept together; Auto follows the active rig tab.");
    gtk_label_set_xalign(GTK_LABEL(help), 0.);
    gtk_box_pack_start(GTK_BOX(outer), help, FALSE, FALSE, 0);
