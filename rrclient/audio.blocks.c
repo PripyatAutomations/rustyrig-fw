@@ -123,12 +123,16 @@ size_t rr_audio_utility_describe(unsigned slot, rr_audio_utility_port_t *out, si
             p->valid = true;
             p->current = u->info.threshold;
          } else if (pins[i].bit == RR_UTILITY_CONTROL) {
-            /* A configured control socket may be disconnected or stale.
-             * Don't report a static threshold as a live input value. */
+            /* The Auto-notch pin reports its saved dB setting until a
+             * valid numeric wire overrides it. Other utility controls
+             * continue to require actual live values. */
             double number = 0.;
             if (u->info.control[0] && audio_numeric_source_value(u->info.control, &number) && isfinite(number)) {
                p->valid = true;
                p->current = CLAMP(number, 0., u->info.kind == 'F' ? 60. : 1.);
+            } else if (u->info.kind == 'F' && !u->info.control[0]) {
+               p->valid = true;
+               p->current = u->info.reduction_db;
             }
          }
       }
