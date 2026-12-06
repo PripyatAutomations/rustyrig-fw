@@ -998,9 +998,12 @@ int main(int argc, char **argv) {
    if (!rrserver_sdr_local_init()) {
       Log(LOG_WARN, "sdr.local", "Local SDR supervisor unavailable; USB receiver configuration disabled");
    }
-   /* Optional shared audio modules: absent is fine, noload means disabled. */
-   bool pulse_loaded = rr_autoload_optional_module("librustyaxe-pulse");
-   bool alsa_loaded = rr_autoload_optional_module("librustyaxe-alsa");
+   /* Use the same probe and actionable diagnostics as an explicit SrvRouting
+    * refresh. Startup module failures were previously silent, making a
+    * desktop-session server look as if it had no host audio hardware. */
+   (void)rrserver_hardware_audio_load_backends();
+   const bool pulse_loaded = rr_audio_host_available("pulse");
+   const bool alsa_loaded = rr_audio_host_available("alsa");
    Log(pulse_loaded || alsa_loaded ? LOG_INFO : LOG_WARN, "audio.device",
        "Host audio discovery: pulse=%s alsa=%s; path.audio-modules=%s. "
        "Install librustyaxe-pulseaudio / librustyaxe-alsa when missing",
