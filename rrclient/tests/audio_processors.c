@@ -218,6 +218,18 @@ static void inline_gate_test(void) {
    assert(block.gate.open && block.gate.gain > .999f);
    assert(block.noise.gain < .001f);
    assert(fabsf(out[319] - .24f) < .001f);
+   /* Regression: an open gate must never mix the remaining CNG fade tail
+    * into valid PCM, even immediately after a long closed interval. */
+   for (unsigned k = 0; k < 20; k++) {
+      for (size_t i = 0; i < 320; i++) in[i] = 0.f;
+      rr_audio_inline_gate_process(&block, in, out, 320, 0.f);
+   }
+   assert(block.noise.gain > .99f);
+   for (size_t i = 0; i < 320; i++) in[i] = .24f;
+   rr_audio_inline_gate_process(&block, in, out, 320, .95f);
+   assert(block.gate.open && block.noise.gain > .01f);
+   for (size_t i = 0; i < 320; i++)
+      assert(fabsf(out[i] - in[i] * block.gate.gain) < .25f); /* gain ramps per frame */
    /* Explicit disable returns to a fully silent closed squelch. */
    block.comfort_enabled = false;
    for (size_t i = 0; i < 320; i++) {
