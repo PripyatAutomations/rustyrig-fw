@@ -444,6 +444,37 @@ static void autonotch_test(void) {
    assert(keep_in > 0. && reject_in > 0.);
    assert(keep_out / keep_in > .90 && keep_out / keep_in < 1.10);
    assert(fabs(reject_out / reject_in) < .12);
+   /* Quiet CW below the old 0.20 Goertzel power floor, mixed with
+    * broadband noise. This must acquire/hold without volume ducking. */
+   rr_audio_autonotch_init(&notch);
+   unsigned noise_rng = 0xabc34729u;
+   before = after = 0.;
+   double voice_in = 0., voice_out = 0.;
+   for (unsigned frame = 0; frame < 90; frame++) {
+      for (unsigned i = 0; i < 320; i++) {
+         const double t = (double)(frame * 320 + i) / 16000.;
+         noise_rng = noise_rng * 1664525u + 1013904223u;
+         const float noise = .003f * (float)((int)((noise_rng >> 16) & 65535) - 32768) / 32768.f;
+         const float voice = .004f * sinf((float)(6.283185307179586 * 430. * t));
+         in[i] = .004f * sinf((float)(6.283185307179586 * 1000. * t)) + voice + noise;
+      }
+      rr_audio_autonotch_process(&notch, in, out, 320, 35.f);
+      if (frame >= 80) {
+         for (unsigned i = 0; i < 320; i++) {
+            const double t = (double)(frame * 320 + i) / 16000.;
+            const double tone = sin(6.283185307179586 * 1000. * t);
+            const double voice = sin(6.283185307179586 * 430. * t);
+            before += in[i] * tone;
+            after += out[i] * tone;
+            voice_in += in[i] * voice;
+            voice_out += out[i] * voice;
+         }
+      }
+   }
+   assert(notch.hold_frames && notch.blend > .5f);
+   assert(notch.frequency_hz > 975.f && notch.frequency_hz < 1025.f);
+   assert(before > 0. && fabs(after / before) < .25);
+   assert(voice_in > 0. && voice_out / voice_in > .85);
    /* Starting without a sustained carrier must not damage useful audio. */
    rr_audio_autonotch_init(&notch);
    for (unsigned frame = 0; frame < 15; frame++) {
