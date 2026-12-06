@@ -2574,6 +2574,9 @@ static void audio_card_configure(gint edit_index) {
    GtkWidget *speaker=gtk_combo_box_text_new();
    GtkWidget *source_uri=gtk_entry_new();
    GtkWidget *speaker_uri=gtk_entry_new();
+   GtkWidget *auto_uri=gtk_entry_new();
+   gtk_entry_set_placeholder_text(GTK_ENTRY(auto_uri),"pulse://dev=*Yaesu*");
+   gtk_entry_set_width_chars(GTK_ENTRY(auto_uri),36);
    gtk_entry_set_placeholder_text(GTK_ENTRY(source_uri),"pulse://dev=*Yaesu*");
    gtk_entry_set_placeholder_text(GTK_ENTRY(speaker_uri),"pulse://default");
    gtk_entry_set_width_chars(GTK_ENTRY(source_uri),36);
@@ -2581,14 +2584,16 @@ static void audio_card_configure(gint edit_index) {
    GtkWidget *picker_grid=gtk_grid_new();
    gtk_grid_set_row_spacing(GTK_GRID(picker_grid),4);
    gtk_grid_set_column_spacing(GTK_GRID(picker_grid),8);
-   gtk_grid_attach(GTK_GRID(picker_grid),gtk_label_new("Capture URI"),0,0,1,1);
-   gtk_grid_attach(GTK_GRID(picker_grid),source_uri,1,0,1,1);
-   gtk_grid_attach(GTK_GRID(picker_grid),gtk_label_new("Detected input (optional)"),0,1,1,1);
-   gtk_grid_attach(GTK_GRID(picker_grid),source,1,1,1,1);
-   gtk_grid_attach(GTK_GRID(picker_grid),gtk_label_new("Playback URI"),0,2,1,1);
-   gtk_grid_attach(GTK_GRID(picker_grid),speaker_uri,1,2,1,1);
-   gtk_grid_attach(GTK_GRID(picker_grid),gtk_label_new("Detected output (optional)"),0,3,1,1);
-   gtk_grid_attach(GTK_GRID(picker_grid),speaker,1,3,1,1);
+   gtk_grid_attach(GTK_GRID(picker_grid),gtk_label_new("Device URI (auto)"),0,0,1,1);
+   gtk_grid_attach(GTK_GRID(picker_grid),auto_uri,1,0,1,1);
+   gtk_grid_attach(GTK_GRID(picker_grid),gtk_label_new("Capture URI"),0,1,1,1);
+   gtk_grid_attach(GTK_GRID(picker_grid),source_uri,1,1,1,1);
+   gtk_grid_attach(GTK_GRID(picker_grid),gtk_label_new("Detected input (optional)"),0,2,1,1);
+   gtk_grid_attach(GTK_GRID(picker_grid),source,1,2,1,1);
+   gtk_grid_attach(GTK_GRID(picker_grid),gtk_label_new("Playback URI"),0,3,1,1);
+   gtk_grid_attach(GTK_GRID(picker_grid),speaker_uri,1,3,1,1);
+   gtk_grid_attach(GTK_GRID(picker_grid),gtk_label_new("Detected output (optional)"),0,4,1,1);
+   gtk_grid_attach(GTK_GRID(picker_grid),speaker,1,4,1,1);
    gtk_box_pack_start(GTK_BOX(body),picker_grid,FALSE,FALSE,2);
    const char *mic_initial=before && before->channels?before->name:"none";
    const char *spk_initial=old_sink?old_sink->name:"none";
@@ -2611,7 +2616,7 @@ static void audio_card_configure(gint edit_index) {
    GtkWidget *help_text=gtk_label_new(
       "Pulse: pulse://default, pulse://0, pulse://dev=*Yaesu*\n"
       "ALSA: alsa://default, alsa://hw:0,0, alsa://hw:CARD=USB,DEV=0\n"
-      "Wildcards must match exactly one Pulse device.");
+      "Wildcards ignore case and must match one device per direction.");
    gtk_label_set_line_wrap(GTK_LABEL(help_text),TRUE);
    gtk_label_set_max_width_chars(GTK_LABEL(help_text),52);
    gtk_container_add(GTK_CONTAINER(help),help_text);
@@ -2665,7 +2670,7 @@ static void audio_card_configure(gint edit_index) {
    /* Manual URI fields are primary and never locked by remote enumeration.
     * Give keyboard focus to capture so a server with no enumerated cards
     * is still immediately usable. */
-   gtk_widget_grab_focus(source_uri);
+   gtk_widget_grab_focus(auto_uri);
    /* Enumeration runs on the server asynchronously; the device picker
     * updates in place when the remote inventory response arrives. */
    if(!audio_devices_pending)
@@ -2680,6 +2685,43 @@ static void audio_card_configure(gint edit_index) {
       gboolean staged=FALSE;
       const char *mic_input=audio_picker_value(source_uri);
       const char *out_input=audio_picker_value(speaker_uri);
+      const char *automatic=gtk_entry_get_text(GTK_ENTRY(auto_uri));
+      if(automatic && *automatic) {
+         const char *pattern=NULL;
+         const char *backend=rr_audio_device_uri_backend(automatic,&pattern);
+         guint inputs=0,outputs=0;
+         if(pattern && g_str_has_prefix(pattern,"dev=") && !strcmp(backend,"pulse")) {
+            gchar *lower=g_ascii_strdown(pattern+4,-1);
+            for(guint direction=0;direction<2;direction++) {
+               GPtrArray *list=direction?audio_playback_devices:audio_capture_devices;
+               for(guint i=0;list && i<list->len;i++) {
+                  const server_pulse_device_t *dev=g_ptr_array_index(list,i);
+                  gchar *name=g_ascii_strdown(dev->name,-1);
+                  gchar *desc=g_ascii_strdown(dev->description,-1);
+                  gboolean match=!strcmp(dev->backend,"pulse") &&
+                     (g_pattern_match_simple(lower,name) ||
+                      g_pattern_match_simple(lower,desc));
+                  if(match) { if(direction)outputs++;else inputs++; }
+                  g_free(name);g_free(desc);
+               }
+            }
+            g_free(lower);
+         }
+         if(audio_devices_ready && (inputs>1 || outputs>1)) {
+            gtk_label_set_text(GTK_LABEL(inventory_note),
+               "Several endpoints match; narrow the wildcard.");
+            continue;
+         }
+         if(audio_devices_ready && (inputs || outputs)) {
+            mic_input=inputs?automatic:"none";
+            out_input=outputs?automatic:"none";
+         } else {
+            /* No inventory: allow manual setup; graph pins determine which
+             * stream is opened, so neither direction is silently discarded. */
+            mic_input=automatic;
+            out_input=automatic;
+         }
+      }
       char mic_id[256]={0},out_id[256]={0};
       const gboolean valid_mic=rr_audio_device_uri_normalize(
           mic_input?mic_input:"none",mic_id,sizeof(mic_id));
