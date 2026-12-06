@@ -48,7 +48,9 @@ static void squelch_cos_test(void) {
    for (unsigned i = 0; i < 320; i++) {
       input[i] = .3f;
    }
-   for (unsigned frame = 0; frame < 30; frame++) {
+   /* 150ms hang plus the 100ms exponential release takes more than
+    * 600ms to fall below the strict -40dB envelope threshold. */
+   for (unsigned frame = 0; frame < 45; frame++) {
       rr_audio_inline_gate_process(&sq, input, output, 320, 0.f);
    }
    assert(!sq.gate.open && sq.gate.gain < .01f);
