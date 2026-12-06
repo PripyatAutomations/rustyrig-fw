@@ -4712,7 +4712,7 @@ static gboolean audio_canvas_press(GtkWidget *widget, GdkEventButton *event, gpo
       server_audio_view_t pins_view;
       server_audio_view_build(&pins_view);
       rr_gtk_graph_hit_t pin_hit;
-      gboolean on_pin = rr_gtk_graph_hit(pins_view.nodes, pins_view.count, event->x / audio_zoom, event->y / audio_zoom, 18., &pin_hit) &&
+      gboolean on_pin = rr_gtk_graph_hit(pins_view.nodes, pins_view.count, event->x / audio_zoom, event->y / audio_zoom, 11., &pin_hit) &&
                          pin_hit.on_port;
       if (on_pin && audio_wire_armed) {
          gboolean same = (audio_drag_source == (gint)pin_hit.node && audio_drag_source_pin == pin_hit.port) ||
@@ -5298,7 +5298,7 @@ static gboolean audio_canvas_release(GtkWidget *widget, GdkEventButton *event, g
       server_audio_view_build(&v);
       rr_gtk_graph_hit_t hit;
       double x = event->x / audio_zoom, y = event->y / audio_zoom;
-      if (rr_gtk_graph_hit(v.nodes, v.count, x, y, 18., &hit) && hit.on_port) {
+      if (rr_gtk_graph_hit(v.nodes, v.count, x, y, 11., &hit) && hit.on_port) {
          gboolean same = (audio_drag_source == (gint)hit.node && audio_drag_source_pin == hit.port) ||
                          (audio_drag_target == (gint)hit.node && audio_drag_target_pin == hit.port);
          if (same) {
