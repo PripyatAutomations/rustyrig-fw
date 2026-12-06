@@ -80,7 +80,10 @@ typedef struct {
    bool muted_pcm; /* Mutes PCM only; Boolean/COS controls remain active. */
    float value, threshold, offset, score;
    float reduction_db; /* F: persisted 0..60 dB narrowband carrier suppression */
-   float notch_hold_ms; /* F: persisted lock duration after the last beep */
+   float notch_hold_ms; /* F: legacy alias of CW tail */
+   float notch_cw_tail_ms, notch_carrier_tail_ms;
+   bool notch_cw_enabled, notch_carrier_enabled;
+   unsigned notch_count; /* simultaneously active filters */
    float notch_hz;     /* F: detected sustained tone center; zero if none */
    float notch_width_hz; /* F: nominal -3dB width of the current IIR notch */
    bool notch_active;  /* F: DSP actually engaged, not merely detected */
