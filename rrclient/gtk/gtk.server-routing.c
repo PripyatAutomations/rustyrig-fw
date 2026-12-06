@@ -2529,8 +2529,10 @@ static void audio_card_configure(gint edit_index) {
       "only opens when a cable is connected. No automatic PTT.");
    gtk_label_set_line_wrap(GTK_LABEL(note),TRUE);
    gtk_box_pack_start(GTK_BOX(body),note,FALSE,FALSE,6);
-   GtkWidget *source=gtk_combo_box_text_new();
-   GtkWidget *speaker=gtk_combo_box_text_new();
+   GtkWidget *source=gtk_combo_box_text_new_with_entry();
+   GtkWidget *speaker=gtk_combo_box_text_new_with_entry();
+   gtk_widget_set_size_request(source,420,-1);
+   gtk_widget_set_size_request(speaker,420,-1);
    gtk_box_pack_start(GTK_BOX(body),gtk_label_new("Microphone input"),FALSE,FALSE,2);
    audio_card_device_options(GTK_COMBO_BOX_TEXT(source),TRUE,
       before && before->channels?before->name:"none");
@@ -2544,6 +2546,19 @@ static void audio_card_configure(gint edit_index) {
    gtk_label_set_xalign(GTK_LABEL(inventory_note),0.);
    gtk_label_set_line_wrap(GTK_LABEL(inventory_note),TRUE);
    gtk_box_pack_start(GTK_BOX(body),inventory_note,FALSE,FALSE,4);
+   GtkWidget *address_help=gtk_label_new(
+      "Enter a backend URL or pick a discovered device:\n"
+      "ALSA: alsa://hw:0,0 (card/device indexes), "
+      "alsa://hw:CARD=USB,DEV=0 (card name), "
+      "alsa://plughw:1,0 or alsa://sysdefault:CARD=USB.\n"
+      "Pulse/PipeWire: pulse://alsa_input.pci-... or "
+      "pulse://alsa_output.pci-... (source/sink name), "
+      "pulse://default. Use pactl list short sources/sinks to inspect names. "
+      "ALSA indexes can change after hotplug; prefer card names.");
+   gtk_label_set_xalign(GTK_LABEL(address_help),0.);
+   gtk_label_set_line_wrap(GTK_LABEL(address_help),TRUE);
+   gtk_widget_set_size_request(address_help,480,-1);
+   gtk_box_pack_start(GTK_BOX(body),address_help,FALSE,FALSE,4);
    audio_picker_source=source;
    audio_picker_speaker=speaker;
    audio_picker_notice=inventory_note;
@@ -2590,10 +2605,20 @@ static void audio_card_configure(gint edit_index) {
    while((response=gtk_dialog_run(GTK_DIALOG(dialog)))==GTK_RESPONSE_APPLY)
       audio_devices_fetch(NULL,GINT_TO_POINTER(1));
    if(response==GTK_RESPONSE_ACCEPT) {
-      const char *mic=gtk_combo_box_get_active_id(GTK_COMBO_BOX(source));
-      const char *out=gtk_combo_box_get_active_id(GTK_COMBO_BOX(speaker));
-      const gboolean mic_on=mic && strcmp(mic,"none");
-      const gboolean out_on=out && strcmp(out,"none");
+      const char *mic_input=audio_picker_value(source);
+      const char *out_input=audio_picker_value(speaker);
+      char mic_id[256]={0},out_id[256]={0};
+      const gboolean valid_mic=rr_audio_device_uri_normalize(
+          mic_input?mic_input:"none",mic_id,sizeof(mic_id));
+      const gboolean valid_out=rr_audio_device_uri_normalize(
+          out_input?out_input:"none",out_id,sizeof(out_id));
+      /* Keep the routing document's existing legacy device IDs intact:
+       * the UI URI is only syntactic sugar for choosing the backend.
+       * Empty or none always disable that direction. */
+      const char *mic=!strcmp(mic_id,"pulse:default")?"default":mic_id;
+      const char *out=!strcmp(out_id,"pulse:default")?"default":out_id;
+      const gboolean mic_on=valid_mic && strcmp(mic,"none");
+      const gboolean out_on=valid_out && strcmp(out,"none");
       const server_pulse_device_t *md=mic_on?audio_card_endpoint(mic,TRUE):NULL;
       const server_pulse_device_t *sd=out_on?audio_card_endpoint(out,FALSE):NULL;
       gboolean same_backend=TRUE;
@@ -2629,7 +2654,11 @@ static void audio_card_configure(gint edit_index) {
                sink && g_str_has_prefix(sink->name,"alsa:")))
             duplicate=TRUE;
       }
-      if(!mic_on && !out_on) {
+      if(!valid_mic || !valid_out) {
+         gtk_label_set_text(GTK_LABEL(inventory_note),
+            "Invalid address. Use alsa://<ALSA PCM name> or "
+            "pulse://<Pulse sink/source name>, or choose None.");
+      } else if(!mic_on && !out_on) {
          if(audio_status)gtk_label_set_text(GTK_LABEL(audio_status),
             "Select at least one input or output; use Remove to delete the card.");
       } else if(!same_backend || duplicate) {
