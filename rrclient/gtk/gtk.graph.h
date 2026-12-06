@@ -154,6 +154,13 @@ typedef struct {
 gboolean rr_gtk_graph_hit(const rr_gtk_graph_node_t *nodes,guint count,
                            double x,double y,double radius,
                            rr_gtk_graph_hit_t *hit);
+/* Layout is shared by local and remote patchbays. Arrange connected
+ * components in left-to-right layers with clear aisles for patch cords.
+ * Hidden nodes do not consume space. View coordinates only; the caller
+ * decides when and how to persist them. */
+void rr_gtk_graph_auto_layout(rr_gtk_graph_node_t *nodes,guint node_count,
+   const rr_gtk_graph_edge_t *edges,guint edge_count,
+   double column_gap,double row_gap);
 /* Pointer-free view objects make it safe to render snapshots produced by other domains. Call on GTK's owning thread only. */
 void rr_gtk_graph_draw(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges);
 /* Foreground cable order for the server patchbay: nodes, then cables, then sockets. */
