@@ -570,6 +570,7 @@ static void audio_marquee_update(void);
 static void audio_marquee_end(void);
 static gboolean audio_panning;
 static double audio_push_pressure;
+static gboolean server_rackbay_view;
 static rrui_patch_view_t audio_patch_view;
 static rrui_patch_drag_t audio_patch_drag;
 /* GTK adjustments are viewport adapters; RustyUI owns gesture math. */
@@ -2320,6 +2321,9 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer user) {
    /* Exactly the Routing layering order: section backgrounds, blocks and
     * foreground wires, then annotation labels above the complete graph. */
    rr_marks_draw_background(server_marks,cr);
+   /* Shared faceplates; scoped to this draw so Routing's view is untouched. */
+   gboolean previous_rackbay=rr_gtk_graph_rackbay_style();
+   rr_gtk_graph_set_rackbay_style(server_rackbay_view);
    rr_gtk_graph_draw_foreground(cr,graph.nodes,graph.count,graph.edges,graph.edge_count);
    GHashTable *roots=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
    if(server_wire_highlights) {
@@ -2352,6 +2356,7 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer user) {
       g_free(marked);
    }
    g_hash_table_unref(roots);
+   rr_gtk_graph_set_rackbay_style(previous_rackbay);
    rr_marks_draw_labels(server_marks,cr);
    if(audio_marquee_active) {
       double left=MIN(audio_marquee_x0,audio_marquee_x1);
@@ -4874,6 +4879,13 @@ static void audio_wire_sag_changed(GtkSpinButton *spin,gpointer unused) {
 /* Reuse the exact same graph geometry and edge topology that the shared
  * renderer paints. AUTO is a placement action only: never touch PCM cables,
  * PTT privileges, engine settings or modem routing. */
+static void server_rackbay_changed(GtkToggleButton *button,gpointer unused) {
+   (void)unused;
+   server_rackbay_view=gtk_toggle_button_get_active(button);
+   rrclient_database_setting_set("server.audio.rackbay-view",
+      server_rackbay_view?"true":"false");
+   if(audio_canvas)gtk_widget_queue_draw(audio_canvas);
+}
 static void audio_auto_layout(GtkButton *button,gpointer unused) {
    (void)button;(void)unused;
    if(!audio_loaded || !audio_editable || !audio_document)return;
@@ -5694,6 +5706,16 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_widget_set_hexpand(server_entry,FALSE);
    gtk_widget_set_tooltip_text(server_entry,
       "Choose the connected server whose audio graph you want to edit.");
+   char *rack_saved=rrclient_database_setting_get("server.audio.rackbay-view");
+   server_rackbay_view=rack_saved && !strcmp(rack_saved,"true");
+   g_free(rack_saved);
+   GtkWidget *rack_view=gtk_toggle_button_new_with_label("Rackbay");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(rack_view),
+      server_rackbay_view);
+   gtk_widget_set_tooltip_text(rack_view,
+      "Use the same Rackbay faceplate style as Routing; server wiring is unchanged");
+   g_signal_connect(rack_view,"toggled",
+      G_CALLBACK(server_rackbay_changed),NULL);
    GtkWidget *auto_button=gtk_button_new_with_label("AUTO");
    gtk_widget_set_tooltip_text(auto_button,
       "Arrange connected blocks left-to-right, with clear space for wires; Apply to save.");
@@ -5788,7 +5810,7 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_flow_box_insert(GTK_FLOW_BOX(toolbar),server_entry,-1);
    server_annotation_tools=toolbar;
    GtkWidget *graph_actions[]={
-      auto_button,settings,add_button,refresh,scan_sdr,status_sdr,
+      auto_button,settings,rack_view,add_button,refresh,scan_sdr,status_sdr,
       export_graph,import_graph,audio_save_button,advanced
    };
    for(guint i=0;i<G_N_ELEMENTS(graph_actions);i++)
