@@ -358,6 +358,48 @@ static void limiter_test(void) {
    rr_audio_limiter_process(&limiter, in, in, 480);
    assert(isfinite(in[0]) && in[0] < ceiling);
 }
+/* Persistent CW carriers should be suppressed without turning broad-spectrum
+ * speech into silence. The control pin's 0 dB value is an exact bypass. */
+static void autonotch_test(void) {
+   rr_audio_autonotch_t notch;
+   rr_audio_autonotch_init(&notch);
+   float in[320], out[320];
+   double before = 0., after = 0.;
+   for (unsigned frame = 0; frame < 70; frame++) {
+      for (unsigned i = 0; i < 320; i++) {
+         double t = (double)(frame * 320 + i) / 16000.;
+         in[i] = .2f * sinf((float)(6.283185307179586 * 1000. * t));
+      }
+      rr_audio_autonotch_process(&notch, in, out, 320, 30.f);
+      if (frame >= 60) {
+         for (unsigned i = 0; i < 320; i++) {
+            before += in[i] * in[i];
+            after += out[i] * out[i];
+         }
+      }
+   }
+   assert(notch.frequency_hz >= 950.f && notch.frequency_hz <= 1050.f);
+   assert(notch.hold_frames != 0);
+   assert(after < before * .01); /* at least 20 dB actual suppression */
+   for (unsigned i = 0; i < 320; i++) {
+      in[i] = (float)(.2 * sin(6.283185307179586 * 1000. * i / 16000.));
+   }
+   rr_audio_autonotch_process(&notch, in, out, 320, 0.f);
+   for (unsigned i = 0; i < 320; i++) assert(fabsf(out[i] - in[i]) < 1e-5f);
+   /* Starting without a sustained carrier must not damage useful audio. */
+   rr_audio_autonotch_init(&notch);
+   for (unsigned frame = 0; frame < 15; frame++) {
+      for (unsigned i = 0; i < 320; i++) {
+         float t = (float)(frame * 320 + i) / 16000.f;
+         in[i] = .10f * sinf(6.2831853f * 450.f * t) +
+                 .10f * sinf(6.2831853f * 920.f * t) +
+                 .10f * sinf(6.2831853f * 1700.f * t);
+      }
+      rr_audio_autonotch_process(&notch, in, out, 320, 60.f);
+   }
+   assert(notch.frequency_hz == 0.f || notch.hold_frames == 0);
+   for (unsigned i = 0; i < 320; i++) assert(fabsf(out[i] - in[i]) < 1e-5f);
+}
 int main(void) {
    gate_test();
    squelch_cos_test();
@@ -368,6 +410,7 @@ int main(void) {
    adaptive_comfort_test();
    shared_stereo_comfort_test();
    limiter_test();
-   puts("PASS: audio gate, external squelch, hysteretic A/B switch, speech levels");
+   autonotch_test();
+   puts("PASS: audio gate, squelch, A/B switch, speech and adaptive CW notch");
    return 0;
 }
