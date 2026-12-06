@@ -991,6 +991,42 @@ static gboolean map_user_marker_context(GtkWidget *widget,
    gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
    return TRUE;
 }
+/* Equirectangular map: horizontal distance is measured along the latitude
+ * passing through the viewport center. Keep the scale outside world tiling. */
+static void map_draw_scale(MapView *v,cairo_t *cr,int w,int h) {
+   if(w<130 || h<75 || v->zoom<=0.)return;
+   double latitude=CLAMP(180.*v->pan_y/(h*v->zoom),-89.9,89.9);
+   double km_per_pixel=40075.017*cos(latitude*M_PI/180.)/(w*v->zoom);
+   if(!isfinite(km_per_pixel) || km_per_pixel<=0.)return;
+   const double available=MIN(150.,MAX(50.,w*.25));
+   double target=available*km_per_pixel;
+   double magnitude=pow(10.,floor(log10(target)));
+   double nice=target/magnitude>=5.?5.:
+               target/magnitude>=2.?2.:1.;
+   double km=nice*magnitude;
+   double pixels=km/km_per_pixel;
+   if(!isfinite(pixels) || pixels<1.)return;
+   char label[64];
+   if(km>=1.)g_snprintf(label,sizeof(label),"%.0f km",km);
+   else g_snprintf(label,sizeof(label),"%.0f m",km*1000.);
+   cairo_save(cr);
+   const double x=17.,base=h-19.;
+   cairo_set_source_rgba(cr,0.,0.,0.,.68);
+   cairo_rectangle(cr,x-8.,base-32.,pixels+25.,43.);
+   cairo_fill(cr);
+   cairo_set_source_rgb(cr,1.,1.,1.);
+   cairo_set_line_width(cr,2.);
+   cairo_move_to(cr,x,base-8.);
+   cairo_line_to(cr,x,base);
+   cairo_line_to(cr,x+pixels,base);
+   cairo_line_to(cr,x+pixels,base-8.);
+   cairo_stroke(cr);
+   cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_NORMAL);
+   cairo_set_font_size(cr,12.);
+   cairo_move_to(cr,x,base-15.);
+   cairo_show_text(cr,label);
+   cairo_restore(cr);
+}
 static gboolean draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
    (void)unused;
    MapView *v=&map_view;
@@ -1024,6 +1060,7 @@ static gboolean draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
    }
    map_user_markers_draw(v,cr,w,h);
    cairo_restore(cr);
+   map_draw_scale(v,cr,w,h);
    return FALSE;
 }
 /* Session-only decoded spots are pruned on the GTK-owned connection:
@@ -1075,6 +1112,38 @@ static void toggled(GtkToggleButton *button,gpointer data) {
    else map_view.grid=gtk_toggle_button_get_active(button);
    gtk_widget_queue_draw(map_view.canvas);
 }
+static gboolean map_zoom_at(GtkWidget *widget,double x,double y,double factor) {
+   MapView *v=&map_view;
+   int w=gtk_widget_get_allocated_width(widget);
+   int h=gtk_widget_get_allocated_height(widget);
+   if(w<=0 || h<=0 || !isfinite(x) || !isfinite(y) ||
+      !isfinite(factor) || factor<=0.)return FALSE;
+   if(v->center_pending) {
+      v->pan_x=-v->center_lon/360.*w*v->zoom;
+      v->pan_y=v->center_lat/180.*h*v->zoom;
+      v->center_pending=FALSE;
+   }
+   double old_zoom=v->zoom;
+   double new_zoom=CLAMP(old_zoom*factor,1.,16.);
+   v->manual_pan=TRUE;
+   if(new_zoom==old_zoom)return TRUE;
+   double ratio=new_zoom/old_zoom;
+   v->pan_x=x-w/2.-(x-w/2.-v->pan_x)*ratio;
+   v->pan_y=y-h/2.-(y-h/2.-v->pan_y)*ratio;
+   v->zoom=new_zoom;
+   v->pan_x=remainder(v->pan_x,w*v->zoom);
+   gtk_widget_queue_draw(widget);
+   return TRUE;
+}
+static void map_zoom_button_clicked(GtkButton *button,gpointer user) {
+   MapView *v=user;
+   if(!v->canvas)return;
+   int w=gtk_widget_get_allocated_width(v->canvas);
+   int h=gtk_widget_get_allocated_height(v->canvas);
+   (void)map_zoom_at(v->canvas,w/2.,h/2.,
+      GPOINTER_TO_INT(g_object_get_data(G_OBJECT(button),"map-zoom-in"))?
+      1.25:1./1.25);
+}
 static gboolean scroll_event(GtkWidget *widget,GdkEventScroll *event,gpointer unused) {
    (void)unused;
    double factor;
@@ -1090,30 +1159,7 @@ static gboolean scroll_event(GtkWidget *widget,GdkEventScroll *event,gpointer un
       }
       default:return FALSE;
    }
-   MapView *v=&map_view;
-   int w=gtk_widget_get_allocated_width(widget);
-   int h=gtk_widget_get_allocated_height(widget);
-   if(w<=0 || h<=0 || !isfinite(event->x) || !isfinite(event->y))
-      return FALSE;
-   /* Match the deferred station-center transform used in draw(). */
-   if(v->center_pending) {
-      v->pan_x=-v->center_lon/360.*w*v->zoom;
-      v->pan_y=v->center_lat/180.*h*v->zoom;
-      v->center_pending=FALSE;
-   }
-   double old_zoom=v->zoom;
-   double new_zoom=CLAMP(old_zoom*factor,1.,16.);
-   v->manual_pan=TRUE;
-   if(new_zoom==old_zoom)return TRUE;
-   double ratio=new_zoom/old_zoom;
-   /* The geographical coordinate beneath the pointer must project to
-    * exactly the same pixel after scaling, including across the seam. */
-   v->pan_x=event->x-w/2.-(event->x-w/2.-v->pan_x)*ratio;
-   v->pan_y=event->y-h/2.-(event->y-h/2.-v->pan_y)*ratio;
-   v->zoom=new_zoom;
-   v->pan_x=remainder(v->pan_x,w*v->zoom);
-   gtk_widget_queue_draw(widget);
-   return TRUE;
+   return map_zoom_at(widget,event->x,event->y,factor);
 }
 static gboolean press(GtkWidget *widget,GdkEventButton *event,gpointer unused) {
    (void)widget;(void)unused;
@@ -2357,6 +2403,16 @@ void rr_gtk_map_show(void) {
    g_signal_connect(install_options,"clicked",
       G_CALLBACK(map_dataset_install_clicked),NULL);
    gtk_box_pack_start(GTK_BOX(options),install_options,FALSE,FALSE,1);
+   /* Compact center-anchored zoom buttons; wheel zoom remains pointer-anchored. */
+   GtkWidget *zoom_out=gtk_button_new_with_label("−");
+   gtk_widget_set_tooltip_text(zoom_out,"Zoom out");
+   g_signal_connect(zoom_out,"clicked",G_CALLBACK(map_zoom_button_clicked),v);
+   gtk_box_pack_start(GTK_BOX(options),zoom_out,FALSE,FALSE,0);
+   GtkWidget *zoom_in=gtk_button_new_with_label("+");
+   g_object_set_data(G_OBJECT(zoom_in),"map-zoom-in",GINT_TO_POINTER(1));
+   gtk_widget_set_tooltip_text(zoom_in,"Zoom in");
+   g_signal_connect(zoom_in,"clicked",G_CALLBACK(map_zoom_button_clicked),v);
+   gtk_box_pack_start(GTK_BOX(options),zoom_in,FALSE,FALSE,0);
 
    GtkWidget *filters_button=gtk_menu_button_new();
    GtkWidget *filters_label=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,5);
