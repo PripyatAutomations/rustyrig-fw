@@ -6379,6 +6379,61 @@ static gboolean routing_serial_wire_menu(GdkEventButton *event, double x, double
    return TRUE;
 }
 
+/* One vrig block owns CAT/GPS, PCM routing and its full-duplex virtual
+ * card. Properties reconfigure the existing export rather than add a DSP
+ * block or another Pulse source/sink. */
+static void routing_vrig_audio_properties(GtkMenuItem *item, gpointer unused) {
+   (void)unused;
+   const unsigned slot=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"slot"));
+   if (slot>=RR_SERCOM_VRIG_MAX || !rr_vrig_present(slot)) return;
+   GtkWidget *top=gtk_widget_get_toplevel(graph_canvas);
+   GtkWidget *dialog=gtk_dialog_new_with_buttons("Virtual Rig Audio",
+       GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_DIALOG_MODAL,
+       "_Cancel",GTK_RESPONSE_CANCEL,"_Apply",GTK_RESPONSE_ACCEPT,NULL);
+   GtkWidget *area=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   gtk_container_set_border_width(GTK_CONTAINER(area),12);
+   gtk_box_set_spacing(GTK_BOX(area),8);
+   gchar *info=g_strdup_printf("rrclient-vrig%u · 48 kHz · full duplex\n"
+       "Application playback: rrclient-vrig%u-tx\n"
+       "Application recording: rrclient-vrig%u-rx",slot,slot,slot);
+   GtkWidget *desc=gtk_label_new(info);
+   g_free(info);
+   gtk_label_set_xalign(GTK_LABEL(desc),0.);
+   gtk_box_pack_start(GTK_BOX(area),desc,FALSE,FALSE,0);
+   GtkWidget *enabled=gtk_check_button_new_with_label("Export virtual sound device");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(enabled),rr_vrig_audio_enabled(slot));
+   gtk_box_pack_start(GTK_BOX(area),enabled,FALSE,FALSE,0);
+   GtkWidget *line=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
+   gtk_box_pack_start(GTK_BOX(line),gtk_label_new("Audio channels"),FALSE,FALSE,0);
+   GtkWidget *channels=gtk_combo_box_text_new();
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(channels),"1","Mono");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(channels),"2","Stereo (default)");
+   gtk_combo_box_set_active_id(GTK_COMBO_BOX(channels),
+       rr_vrig_audio_channels(slot)==1 ? "1" : "2");
+   gtk_box_pack_start(GTK_BOX(line),channels,TRUE,TRUE,0);
+   gtk_box_pack_start(GTK_BOX(area),line,FALSE,FALSE,0);
+   GtkWidget *tip=gtk_label_new("Changes rebuild only this virtual device. "
+       "Existing CAT, GPS, PCM connections and PTT permissions are retained.");
+   gtk_label_set_line_wrap(GTK_LABEL(tip),TRUE);
+   gtk_label_set_xalign(GTK_LABEL(tip),0.);
+   gtk_box_pack_start(GTK_BOX(area),tip,FALSE,FALSE,0);
+   gtk_widget_show_all(dialog);
+   if (gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
+      const char *selected=gtk_combo_box_get_active_id(GTK_COMBO_BOX(channels));
+      unsigned mode=selected && !strcmp(selected,"1") ? 1u : 2u;
+      if (mode != rr_vrig_audio_channels(slot)) {
+         rr_vrig_audio_channels_request_t request={.slot=slot,.channels=mode};
+         rr_vrig_audio_set_channels(&request);
+      }
+      if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(enabled)) != rr_vrig_audio_enabled(slot)) {
+         rr_vrig_audio_request_t request={.slot=slot,
+            .enabled=gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(enabled))};
+         rr_vrig_audio_request(&request);
+      }
+      graph_canvas_update_size();
+   }
+   gtk_widget_destroy(dialog);
+}
 static void routing_vrig_export(GtkCheckMenuItem *item, gpointer unused) {
    (void)unused;
    rr_vrig_audio_request_t req = {.slot = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item), "slot")), .enabled = gtk_check_menu_item_get_active(item)};
@@ -6412,11 +6467,15 @@ static gboolean routing_serial_context_menu(GdkEventButton *event, double x, dou
       routing_block_menu_items(menu, n->id, FALSE);
 
       if (n->virtual) {
+         GtkWidget *properties=gtk_menu_item_new_with_label("Virtual Audio Properties…");
+         g_object_set_data(G_OBJECT(properties),"slot",GUINT_TO_POINTER(n->slot));
+         g_signal_connect(properties,"activate",G_CALLBACK(routing_vrig_audio_properties),NULL);
+         gtk_menu_shell_append(GTK_MENU_SHELL(menu),properties);
          GtkWidget *export = gtk_check_menu_item_new_with_label("Export virtual sound device");
          char key[80];
          g_snprintf(key, sizeof(key), "audio.vrig.%u.export", n->slot);
          char *saved = rrclient_database_setting_get(key);
-         gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(export), saved && !strcmp(saved, "true"));
+         gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(export), saved ? !strcmp(saved, "true") : rr_vrig_audio_enabled(n->slot));
          g_free(saved);
          g_object_set_data(G_OBJECT(export), "slot", GUINT_TO_POINTER(n->slot));
          g_signal_connect(export, "toggled", G_CALLBACK(routing_vrig_export), NULL);
