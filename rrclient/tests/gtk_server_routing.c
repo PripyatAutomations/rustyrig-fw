@@ -1411,6 +1411,18 @@ int main(void) {
    assert(audio_canvas_release(audio_canvas, &control_release, NULL));
    const rr_audio_route_rig_t *linked = audio_override("b1234567-1234-1234-1234-123456789abc");
    assert(linked && !strcmp(linked->frequency_source_rig, "a1234567-1234-1234-1234-123456789abc"));
+   /* Adjacent PCM sockets must be distinguishable at actual canvas
+    * coordinates; an 18px hit radius selected neighboring 18px rows. */
+   server_audio_view_build(&view);
+   rr_gtk_graph_hit_t lane_hit = {0};
+   for (guint lane = 0; lane < 3; lane++) {
+      const rr_gtk_graph_port_t *pin = &view.nodes[SB_RX_HQ].ports[lane];
+      assert(rr_gtk_graph_hit(view.nodes, view.count,
+                             view.nodes[SB_RX_HQ].x + pin->x,
+                             view.nodes[SB_RX_HQ].y + pin->y, 11., &lane_hit));
+      assert(lane_hit.node == SB_RX_HQ && lane_hit.on_port && lane_hit.port == lane);
+   }
+   server_audio_view_clear(&view);
    /* A selected annotation drawing tool must not intercept socket clicks.
     * Exercise source click/release, then destination click/release. */
    assert(audio_rig_control_link_edit(SB_RIG, 4, target_rig, 2, FALSE));
