@@ -48,9 +48,7 @@ static void squelch_cos_test(void) {
    for (unsigned i = 0; i < 320; i++) {
       input[i] = .3f;
    }
-   /* 150ms hang plus the 100ms exponential release takes more than
-    * 600ms to fall below the strict -40dB envelope threshold. */
-   for (unsigned frame = 0; frame < 45; frame++) {
+   for (unsigned frame = 0; frame < 30; frame++) {
       rr_audio_inline_gate_process(&sq, input, output, 320, 0.f);
    }
    assert(!sq.gate.open && sq.gate.gain < .01f);
@@ -58,12 +56,10 @@ static void squelch_cos_test(void) {
       rr_audio_inline_gate_process(&sq, input, output, 320, 1.f);
    }
    assert(sq.gate.open && sq.gate.gain > .95f && output[319] > .25f);
-   for (unsigned frame = 0; frame < 30; frame++) {
+   /* Allow the 150ms COS hang and 100ms exponential release to settle. */
+   for (unsigned frame = 0; frame < 45; frame++) {
       rr_audio_inline_gate_process(&sq, input, output, 320, 0.f);
    }
-   if (sq.gate.open || sq.gate.gain >= .01f)
-      fprintf(stderr, "squelch close: open=%d gain=%g hang=%u energy=%g release=%g\\n",
-              sq.gate.open, sq.gate.gain, sq.gate.hang_frames, sq.gate.energy, sq.gate.release_coeff);
    assert(!sq.gate.open && sq.gate.gain < .01f);
 }
 static void switch_test(void) {
