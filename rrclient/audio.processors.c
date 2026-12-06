@@ -457,7 +457,7 @@ static void autonotch_detect(rr_audio_autonotch_t *n) {
    }
    bool tonal = peak > .03f && peak > total * .38f;
    if (tonal) {
-      if (n->candidate_bin && abs((int)strongest - (int)n->candidate_bin) <= 1) {
+      if (n->candidate_bin && (strongest == n->candidate_bin || strongest + 1 == n->candidate_bin || n->candidate_bin + 1 == strongest)) {
          if (n->candidate_frames < 100) n->candidate_frames++;
       } else {
          n->candidate_bin = strongest;
