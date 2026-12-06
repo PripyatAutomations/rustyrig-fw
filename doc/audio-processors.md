@@ -15,29 +15,61 @@ shows a red LED when active plus the detected center frequency and nominal
 Set 0 dB for exact bypass. Output starts unwired/muted like other utility
 processors: connect both audio pins and route its output explicitly.
 
-The filter analyzes 20 ms PCM windows across approximately
-350–1700 Hz, interpolates detected pitch between Goertzel bins, and
-listens for **keyed cadence**: two short tone bursts at approximately
-the same center frequency, separated by an off interval. A single
-short speech-like tone does not acquire the notch. Changing-pitch
-bursts likewise do not count as one repeating carrier. A strong,
-stationary narrowband tone lasting approximately 400 ms remains a
-fallback for continuous carriers.
+The filter analyzes 20 ms PCM windows across approximately 350–1700 Hz.
+A four-slot IIR bank suppresses **up to four simultaneous narrowband tones**,
+while preserving the rest of the SSB audio. Its **Properties…** inspector
+contains independent settings for keyed CW and continuous nuisance carriers:
 
-Once acquired, the narrow IIR notch holds its center frequency through
-the silent gaps and through unrelated noise/speech peaks. Each
-subsequent recognized tone refreshes **Hold after last beep** (default
-4000 ms; configurable 100–10000 ms). The saved RustyScript property is
-`notch_hold_ms`. A genuine CW signal at the detected frequency will also
-be attenuated, so this is interference suppression rather than a
-general-purpose speech restoration algorithm.
+| Setting | Default | Range |
+| --- | ---: | ---: |
+| Suppress CW | Enabled | On/off |
+| Suppress steady carriers | Enabled | On/off |
+| CW detection window | 60 ms | 40–2000 ms |
+| Carrier detection window | 400 ms | 100–10000 ms |
+| CW decay / hold | 8000 ms | 100–30000 ms |
+| Carrier decay / hold | 45000 ms | 1000–120000 ms |
+| Maximum CW notches | 2 | 0–4 |
+| Maximum carrier notches | 2 | 0–4 |
+| Tone suppression | 30 dB | 0–60 dB |
 
-Right-click a block → **Properties…** opens a schema-driven inspector
-with typed validated and persisted DSP controls, read-only PCM state
-and, for this filter, its last detected carrier frequency. **Audio &
-Wiring…** opens the legacy specialized dialog. RustyScript can create
-`routing.utility.create("autonotch", slot, 16000)` and set the
-`reduction_db` property; the export routine preserves it.
+**CW** requires repeated same-frequency keyed bursts separated by an off
+interval; its detection window is the minimum duration of the confirming
+burst. **Steady carrier** detection requires uninterrupted same-frequency
+spectral evidence for its own detection window. Decay/hold is the time a
+recognized notch remains active following the last qualifying signal;
+fresh evidence resets its timer. Multiple notches share the overall
+four-filter ceiling; category-specific maxima are additional caps, not
+allocations of guaranteed physical slots.
+
+Tracks preserve candidate frequencies in memory for up to 120 seconds.
+A returning recognized tone can reacquire after just two matching 20 ms
+windows rather than completing its original detection period. History
+is runtime-only; control settings persist in `client.db`. With a full
+bank, an active notch is not evicted to learn an unrelated tone.
+The red LED and `NOTCH ACTIVE` pin indicate when any notch is engaged.
+The displayed center is the strongest active notch; `notch_count`
+reports how many filters are currently engaged. The notch width is
+approximately center/Q, Q=45.
+
+Scripts can create a block with
+`routing.utility.create("autonotch", 1, 16000)`, then manipulate its
+properties through the same validated core controls (no GTK-specific code):
+
+```javascript
+routing.utility.set("proc.utility.1", "notch_max_cw", 2);
+routing.utility.set("proc.utility.1", "notch_max_carriers", 2);
+routing.utility.set("proc.utility.1", "notch_cw_detect_ms", 60);
+routing.utility.set("proc.utility.1", "notch_carrier_detect_ms", 400);
+routing.utility.set("proc.utility.1", "notch_cw_tail_ms", 8000);
+routing.utility.set("proc.utility.1", "notch_carrier_tail_ms", 45000);
+routing.utility.set("proc.utility.1", "notch_cw_enabled", true);
+routing.utility.set("proc.utility.1", "notch_carrier_enabled", true);
+```
+
+Read these fields, `notch_count`, and legacy `notch_hz` using
+`routing.utility.state("proc.utility.1")`. The `routing.utility.export()`
+snapshot includes the control settings. The original `notch_hold_ms`
+setter remains an alias for the CW decay setting. Set 0 dB to bypass.
 
 The DSP tests are in `rrclient/tests/test_audio_processors.sh` and
 cover center-bin tones, off-bin tones, 0 dB bypass, and mixed audio.
