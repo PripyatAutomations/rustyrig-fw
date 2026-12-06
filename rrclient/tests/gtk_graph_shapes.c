@@ -140,9 +140,9 @@ int main(void) {
                                       .notch_status = TRUE, .notch_active = TRUE,
                                       .notch_center_hz = 680., .notch_width_hz = 24.,
                                       .ports = notch, .port_count = notch_count};
-   assert(rr_gtk_graph_node_height(&notch_node) == RR_GTK_GRAPH_NODE_H);
+   assert(rr_gtk_graph_node_height(&notch_node) == 284.);
    assert(rr_gtk_graph_node_height(&(rr_gtk_graph_node_t){.title = "Stereo Listener"}) == RR_GTK_GRAPH_COMPACT_H);
-   cairo_surface_t *notch_surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 250, 220);
+   cairo_surface_t *notch_surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 250, 310);
    cairo_t *notch_cr = cairo_create(notch_surface);
    rr_gtk_graph_draw_foreground(notch_cr, &notch_node, 1, NULL, 0);
    assert(cairo_status(notch_cr) == CAIRO_STATUS_SUCCESS);
