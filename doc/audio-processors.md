@@ -19,8 +19,11 @@ The filter analyzes each 20 ms PCM window, looks for sustained,
 spectrally dominant narrowband tones in approximately 350–1700 Hz,
 interpolates the carrier frequency between 50 Hz Goertzel bins, and fades
 a narrow IIR notch in/out. The threshold requires several consecutive
-tone windows to avoid following most speech components. A 1.2 second
-carrier hold prevents jitter between CW elements. This is deliberately
+tone windows to avoid following most speech components. The acquired notch now stays engaged for a configurable **Hold after last beep**
+interval (default 4000 ms, range 100–10000 ms), refreshed on every confirmed
+carrier detection. It preserves the same narrow center frequency through
+silent gaps and releases only when the hold expires. This is a saved block
+property, also available to RustyScript as `notch_hold_ms`. This is deliberately
 **tone suppression**, not a speech-preserving miracle filter: a legitimate
 CW signal at the same frequency will also be attenuated.
 
