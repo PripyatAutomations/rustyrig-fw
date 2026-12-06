@@ -3166,16 +3166,31 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
          } else if (!rrserver_audio_card_set(name, setting[0] == '1', separator + 1)) {
             ws_send_error(client, "Audio card configuration could not be saved; see server audio.device log");
          } else {
+            /* Persisted profile selection is applied immediately on this
+             * server, then affected PCM handles are rebuilt in place.
+             * Never require restarting rrserver or dropping rrprotocol. */
+            const bool enable=setting[0]=='1';
+            const char *profile=separator+1;
+            bool profile_ok=true;
+            if (enable && *profile)
+               profile_ok=rr_audio_host_set_profile("pulse",name,profile);
+            const bool runtime_ok=profile_ok && rrserver_media_audio_reload_devices();
+            if (!runtime_ok)
+               Log(LOG_WARN,"audio.device",
+                   "Card %s saved, but live activation failed (profile=%s, profile_ok=%d); "
+                   "check endpoint logs and retry Apply Routing",name,profile,profile_ok);
+            (void)rrserver_hardware_audio_refresh();
             dict *updated = dict_new();
             if (updated) {
                dict_add(updated, "name", name);
-               dict_add(updated, "selected", setting[0] == '1' ? "true" : "false");
-               dict_add(updated, "profile", separator + 1);
-               dict_add(updated, "restart_required", "true");
+               dict_add(updated, "selected", enable ? "true" : "false");
+               dict_add(updated, "profile", profile);
+               dict_add(updated, "restart_required", "false");
+               dict_add(updated, "applied", runtime_ok ? "true" : "false");
                rrserver_admin_send(client, "audio-devices", "configured", updated);
                dict_free(updated);
             }
-            char *detail = g_strdup_printf("card=%s selected=%d profile=%s", name, setting[0] == '1', separator + 1);
+            char *detail = g_strdup_printf("card=%s selected=%d profile=%s", name, enable, profile);
             if (detail) {
                db_add_audit_event(masterdb, client->chatname, "audio.card.configure", detail);
                g_free(detail);
