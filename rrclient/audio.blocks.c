@@ -159,7 +159,11 @@ size_t rr_audio_utility_properties(unsigned slot, rr_audio_utility_property_t *o
    switch (info.kind) {
       case 'F':
          PROP("reduction_db", "Tone suppression", "dB", info.reduction_db, 0, 60, 1, true, false);
-         PROP("notch_hold_ms", "Hold after last beep", "ms", info.notch_hold_ms, 100, 10000, 100, true, false);
+         PROP("notch_cw_enabled", "Suppress CW", "", info.notch_cw_enabled, 0, 1, 1, true, true);
+         PROP("notch_carrier_enabled", "Suppress steady carriers", "", info.notch_carrier_enabled, 0, 1, 1, true, true);
+         PROP("notch_cw_tail_ms", "CW suppression tail", "ms", info.notch_cw_tail_ms, 100, 30000, 500, true, false);
+         PROP("notch_carrier_tail_ms", "Carrier suppression tail", "ms", info.notch_carrier_tail_ms, 1000, 120000, 1000, true, false);
+         PROP("notch_count", "Active notches", "", info.notch_count, 0, RR_AUDIO_AUTONOTCH_TRACKS, 1, false, false);
          PROP("notch_hz", "Detected carrier", "Hz", info.notch_hz, 0, 8000, 1, false, false);
          PROP("notch_width_hz", "Notch width (-3 dB)", "Hz", info.notch_width_hz, 0, 8000, .1, false, false);
          PROP("notch_active", "Notch active", "", info.notch_active, 0, 1, 1, false, true);
@@ -228,7 +232,11 @@ static void util_init_slot(unsigned slot, char kind) {
    u->info.adaptive = true;
    u->info.reduction_db = 30.f;
    rr_audio_autonotch_init(&u->notch);
-   u->info.notch_hold_ms = u->notch.hold_ms;
+   u->info.notch_hold_ms = u->notch.cw_tail_ms;
+   u->info.notch_cw_enabled = true;
+   u->info.notch_carrier_enabled = true;
+   u->info.notch_cw_tail_ms = u->notch.cw_tail_ms;
+   u->info.notch_carrier_tail_ms = u->notch.carrier_tail_ms;
    u->info.auto_follow = (kind == 'E');
    rr_audio_inline_gate_init(&u->gate, 16000, 1, 0xbed00000u + slot * 109u);
    if (kind == 'S') {
@@ -832,10 +840,21 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       } else if (!strcmp(r->property, "reduction_db") && u->info.kind == 'F') {
          u->info.reduction_db = constrain(r->value, 0.f, 60.f);
          util_save_num(slot, "reduction_db", u->info.reduction_db);
-      } else if (!strcmp(r->property, "notch_hold_ms") && u->info.kind == 'F') {
-         u->info.notch_hold_ms = constrain(r->value, 100.f, 10000.f);
-         u->notch.hold_ms = u->info.notch_hold_ms;
-         util_save_num(slot, "notch_hold_ms", u->info.notch_hold_ms);
+      } else if ((!strcmp(r->property, "notch_cw_tail_ms") || !strcmp(r->property, "notch_hold_ms")) && u->info.kind == 'F') {
+         u->info.notch_cw_tail_ms = constrain(r->value, 100.f, 30000.f);
+         u->info.notch_hold_ms = u->info.notch_cw_tail_ms;
+         u->notch.hold_ms = u->notch.cw_tail_ms = u->info.notch_cw_tail_ms;
+         util_save_num(slot, "notch_cw_tail_ms", u->info.notch_cw_tail_ms);
+      } else if (!strcmp(r->property, "notch_carrier_tail_ms") && u->info.kind == 'F') {
+         u->info.notch_carrier_tail_ms = constrain(r->value, 1000.f, 120000.f);
+         u->notch.carrier_tail_ms = u->info.notch_carrier_tail_ms;
+         util_save_num(slot, "notch_carrier_tail_ms", u->info.notch_carrier_tail_ms);
+      } else if (!strcmp(r->property, "notch_cw_enabled") && u->info.kind == 'F') {
+         u->notch.cw_enabled = u->info.notch_cw_enabled = r->value >= .5f;
+         util_save(slot, "notch_cw_enabled", u->info.notch_cw_enabled ? "1" : "0");
+      } else if (!strcmp(r->property, "notch_carrier_enabled") && u->info.kind == 'F') {
+         u->notch.carrier_enabled = u->info.notch_carrier_enabled = r->value >= .5f;
+         util_save(slot, "notch_carrier_enabled", u->info.notch_carrier_enabled ? "1" : "0");
       } else if (!strcmp(r->property, "offset")) {
          u->info.offset = constrain(r->value, 3.f, 36.f);
          rr_audio_inline_gate_set_adaptive(&u->gate, u->info.adaptive, u->info.offset);
@@ -1013,7 +1032,8 @@ static void util_process(utility_t *u, const char *id, const int16_t *in, size_t
          case 'F': {
             const float db = u->info.control[0] ? control : u->info.reduction_db;
             rr_audio_autonotch_process(&u->notch, samples, out, n, db);
-            u->info.notch_active = u->notch.blend >= .5f && u->notch.hold_frames && db > 0.f;
+            u->info.notch_count = db > 0.f ? u->notch.active_count : 0;
+            u->info.notch_active = u->info.notch_count > 0;
             u->info.notch_hz = u->info.notch_active ? u->notch.frequency_hz : 0.f;
             u->info.notch_width_hz = u->info.notch_active ? u->notch.frequency_hz / 45.f : 0.f;
             u->notch_updated_us = g_get_monotonic_time();
@@ -1451,7 +1471,7 @@ void rr_audio_utility_init(void) {
          /* Manual checked inputs are tracked in mix_checked[], never by
           * the Auto-only selected_source field. */
       }
-      const char *props[] = {"threshold", "offset", "level", "ceiling", "mode", "adaptive", "comfort", "select", "reduction_db", "notch_hold_ms"};
+      const char *props[] = {"threshold", "offset", "level", "ceiling", "mode", "adaptive", "comfort", "select", "reduction_db", "notch_hold_ms", "notch_cw_tail_ms", "notch_carrier_tail_ms", "notch_cw_enabled", "notch_carrier_enabled"};
       for (unsigned i = 0; i < G_N_ELEMENTS(props); i++) {
          util_key(key, sizeof(key), slot, props[i]);
          char *value = rrclient_database_setting_get(key);
