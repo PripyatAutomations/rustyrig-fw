@@ -1035,7 +1035,7 @@ static rrs_value_t *native_utility_export(void) {
                                 id, (double)info.offset, id, info.adaptive ? 1u : 0u, id, info.comfort ? 1u : 0u);
       }
       if (info.kind == 'F') {
-         g_string_append_printf(script, "routing.utility.set(\"%s\", \"reduction_db\", %.7g);\\n", id, (double)info.reduction_db);
+         g_string_append_printf(script, "routing.utility.set(\"%s\", \"reduction_db\", %.7g);\n", id, (double)info.reduction_db);
       }
       if (info.kind == 'L') {
          g_string_append_printf(script,
