@@ -336,7 +336,7 @@ const rr_gtk_graph_port_t *rr_gtk_graph_utility_ports(char kind, guint *count) {
                                     autonotch[] = {{"IN", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 60., FALSE},
                                                    {"REDUCE dB", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 108., FALSE},
                                                    {"OUT", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 60., FALSE},
-                                                   {"ACTIVE", RR_GTK_GRAPH_SIGNAL_BOOLEAN, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 108., FALSE}},
+                                                   {"NOTCH ACTIVE", RR_GTK_GRAPH_SIGNAL_BOOLEAN, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 108., FALSE}},
                                     simple[] = {{"IN", RR_GTK_GRAPH_SIGNAL_AUDIO, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 60., FALSE},
                                                 {"OUT", RR_GTK_GRAPH_SIGNAL_AUDIO, TRUE, (RR_GTK_GRAPH_NODE_W * .91), 60., FALSE}},
                                     noise[] = {{"ENABLE", RR_GTK_GRAPH_SIGNAL_NUMBER, FALSE, (RR_GTK_GRAPH_NODE_W * .09), 108., FALSE},
@@ -525,6 +525,10 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
    if (!p || !p->name) {
       return;
    }
+   /* Keep the stable socket identifier "NOTCH ACTIVE" for scripts and
+    * hit-testing, but shorten its display caption inside the 72px inset
+    * utility tab. The full name remains in the port catalog and tooltip. */
+   const char *caption = !strcmp(p->name, "NOTCH ACTIVE") ? "ACTIVE" : p->name;
    if (p->unbound) {
       /* A neutral and usable spare, not a misleading fixed-direction
        * chevron or a disabled hit target. */
@@ -581,10 +585,10 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
       cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
       cairo_set_font_size(cr, 8.);
       cairo_text_extents_t ext;
-      cairo_text_extents(cr, p->name, &ext);
+      cairo_text_extents(cr, caption, &ext);
       cairo_set_source_rgba(cr, .91, .94, .96, p->disabled ? .5 : .93);
       cairo_move_to(cr, p->output ? x - 12. - ext.x_advance : x + 12., y + 3.);
-      cairo_show_text(cr, p->name);
+      cairo_show_text(cr, caption);
       cairo_restore(cr);
       return;
    }
@@ -628,7 +632,7 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
    pango_layout_set_width(layout, (int)(tab.label_width * PANGO_SCALE));
    pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
    pango_layout_set_single_paragraph_mode(layout, TRUE);
-   pango_layout_set_text(layout, p->name, -1);
+   pango_layout_set_text(layout, caption, -1);
    cairo_move_to(cr, tab.label_x, tab.label_y);
    pango_cairo_show_layout(cr, layout);
    pango_font_description_free(font);
