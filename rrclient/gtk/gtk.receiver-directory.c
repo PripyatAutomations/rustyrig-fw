@@ -3745,6 +3745,137 @@ static void add_sdr_clicked(GtkButton *button, gpointer unused) {
    gtk_widget_destroy(dialog);
 }
 
+/* Shared saved SOCKS proxy profiles are also used by the server picker.
+ * SDR download and SDR connection selection are independent preferences. */
+static void directory_proxy_option(const char *name, const char *url, void *userdata) {
+   GtkComboBoxText *combo=userdata;
+   if (name && *name && url && *url)
+      gtk_combo_box_text_append(combo,name,name);
+}
+static void directory_proxy_fill(GtkComboBoxText *combo, const char *key) {
+   gtk_combo_box_text_remove_all(combo);
+   gtk_combo_box_text_append(combo,"@none","Direct (no proxy)");
+   rrclient_database_proxy_foreach(directory_proxy_option,combo);
+   char *saved=rrclient_database_setting_get(key);
+   if (!gtk_combo_box_set_active_id(GTK_COMBO_BOX(combo),saved && *saved ? saved : "@none"))
+      gtk_combo_box_set_active_id(GTK_COMBO_BOX(combo),"@none");
+   g_free(saved);
+}
+static void directory_proxy_edit_selected(GtkComboBox *combo,gpointer data) {
+   GtkWidget **fields=data;
+   const char *name=gtk_combo_box_get_active_id(combo);
+   if (!name || !strcmp(name,"@none")) return;
+   char *url=rrclient_database_proxy_url(name);
+   gtk_entry_set_text(GTK_ENTRY(fields[0]),name);
+   gtk_entry_set_text(GTK_ENTRY(fields[1]),url ? url : "");
+   g_free(url);
+}
+static void directory_proxy_edit(GtkButton *button,gpointer unused) {
+   (void)button;(void)unused;
+   GtkWidget *dialog=gtk_dialog_new_with_buttons("Edit Proxies",GTK_WINDOW(main_window),
+       GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,"_Close",GTK_RESPONSE_CLOSE,
+       "_Delete",GTK_RESPONSE_REJECT,"_Save",GTK_RESPONSE_ACCEPT,NULL);
+   gtk_window_set_default_size(GTK_WINDOW(dialog),460,-1);
+   GtkWidget *area=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   gtk_container_set_border_width(GTK_CONTAINER(area),10);
+   gtk_box_set_spacing(GTK_BOX(area),7);
+   GtkWidget *list=gtk_combo_box_text_new();
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(list),"@none","New proxy");
+   rrclient_database_proxy_foreach(directory_proxy_option,GTK_COMBO_BOX_TEXT(list));
+   gtk_combo_box_set_active(GTK_COMBO_BOX(list),0);
+   GtkWidget *name=gtk_entry_new(),*url=gtk_entry_new();
+   gtk_entry_set_placeholder_text(GTK_ENTRY(name),"Proxy name");
+   gtk_entry_set_placeholder_text(GTK_ENTRY(url),"socks5h://proxy.example:1080");
+   gtk_box_pack_start(GTK_BOX(area),list,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(area),name,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(area),url,FALSE,FALSE,0);
+   GtkWidget *fields[]={name,url};
+   g_signal_connect(list,"changed",G_CALLBACK(directory_proxy_edit_selected),fields);
+   GtkWidget *hint=gtk_label_new("SOCKS5 or SOCKS5H. SOCKS5H resolves receiver names through the proxy.");
+   gtk_label_set_line_wrap(GTK_LABEL(hint),TRUE);
+   gtk_label_set_xalign(GTK_LABEL(hint),0.);
+   gtk_box_pack_start(GTK_BOX(area),hint,FALSE,FALSE,0);
+   GtkWidget *notice=gtk_label_new("");
+   gtk_label_set_xalign(GTK_LABEL(notice),0.);
+   gtk_box_pack_start(GTK_BOX(area),notice,FALSE,FALSE,0);
+   gtk_widget_show_all(dialog);
+   for (;;) {
+      gint response=gtk_dialog_run(GTK_DIALOG(dialog));
+      if (response==GTK_RESPONSE_CLOSE || response==GTK_RESPONSE_DELETE_EVENT) break;
+      const char *key=gtk_entry_get_text(GTK_ENTRY(name));
+      const char *value=gtk_entry_get_text(GTK_ENTRY(url));
+      if (response==GTK_RESPONSE_ACCEPT) {
+         if (!*key || strlen(key)>127 || !strcmp(key,"@none") ||
+             !*value || strlen(value)>512 ||
+             (strncmp(value,"socks5://",9) && strncmp(value,"socks5h://",10)) ||
+             strpbrk(key,"\r\n") || strpbrk(value,"\r\n")) {
+            gtk_label_set_text(GTK_LABEL(notice),"Enter a name and a valid SOCKS5/SOCKS5H URL.");
+            continue;
+         }
+         if (!rrclient_database_proxy_set(key,value)) {
+            gtk_label_set_text(GTK_LABEL(notice),"Unable to save proxy.");
+            continue;
+         }
+      } else if (response==GTK_RESPONSE_REJECT) {
+         const char *selected=gtk_combo_box_get_active_id(GTK_COMBO_BOX(list));
+         if (!selected || !strcmp(selected,"@none")) {
+            gtk_label_set_text(GTK_LABEL(notice),"Select a saved proxy to delete.");
+            continue;
+         }
+         if (!rrclient_database_proxy_delete(selected)) {
+            gtk_label_set_text(GTK_LABEL(notice),"Unable to delete proxy.");
+            continue;
+         }
+      } else continue;
+      gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(list));
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(list),"@none","New proxy");
+      rrclient_database_proxy_foreach(directory_proxy_option,GTK_COMBO_BOX_TEXT(list));
+      gtk_combo_box_set_active_id(GTK_COMBO_BOX(list),"@none");
+      gtk_label_set_text(GTK_LABEL(notice),"Saved.");
+   }
+   gtk_widget_destroy(dialog);
+}
+static void directory_proxy_settings(GtkButton *button,gpointer unused) {
+   (void)button;(void)unused;
+   GtkWidget *dialog=gtk_dialog_new_with_buttons("SDR Directory Settings",GTK_WINDOW(main_window),
+       GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,"_Cancel",GTK_RESPONSE_CANCEL,
+       "_Save",GTK_RESPONSE_ACCEPT,NULL);
+   GtkWidget *area=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   gtk_container_set_border_width(GTK_CONTAINER(area),12);
+   gtk_box_set_spacing(GTK_BOX(area),8);
+   GtkWidget *updates=gtk_combo_box_text_new(),*connections=gtk_combo_box_text_new();
+   GtkWidget *label=gtk_label_new("Directory updates (HTTP)");
+   gtk_label_set_xalign(GTK_LABEL(label),0.);
+   gtk_box_pack_start(GTK_BOX(area),label,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(area),updates,FALSE,FALSE,0);
+   label=gtk_label_new("SDR connections (Kiwi / OpenWebRX)");
+   gtk_label_set_xalign(GTK_LABEL(label),0.);
+   gtk_box_pack_start(GTK_BOX(area),label,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(area),connections,FALSE,FALSE,0);
+   const char *update_key="receiver-directory.proxy.updates";
+   const char *connect_key="receiver-directory.proxy.connections";
+   directory_proxy_fill(GTK_COMBO_BOX_TEXT(updates),update_key);
+   directory_proxy_fill(GTK_COMBO_BOX_TEXT(connections),connect_key);
+   GtkWidget *edit=gtk_button_new_with_label("Edit Proxies…");
+   gtk_box_pack_start(GTK_BOX(area),edit,FALSE,FALSE,0);
+   GtkWidget *help=gtk_label_new("Connection proxy applies to local Kiwi/OpenWebRX rrbridge streams, "
+       "not server-side SDR streams or direct SpyServer/RTL-TCP connections.");
+   gtk_label_set_xalign(GTK_LABEL(help),0.);
+   gtk_label_set_line_wrap(GTK_LABEL(help),TRUE);
+   gtk_box_pack_start(GTK_BOX(area),help,FALSE,FALSE,0);
+   gtk_widget_show_all(dialog);
+   for (;;) {
+      gint response=gtk_dialog_run(GTK_DIALOG(dialog));
+      if (response==GTK_RESPONSE_ACCEPT) {
+         const char *updates_id=gtk_combo_box_get_active_id(GTK_COMBO_BOX(updates));
+         const char *connect_id=gtk_combo_box_get_active_id(GTK_COMBO_BOX(connections));
+         rrclient_database_setting_set(update_key,updates_id ? updates_id : "@none");
+         rrclient_database_setting_set(connect_key,connect_id ? connect_id : "@none");
+      }
+      break;
+   }
+   gtk_widget_destroy(dialog);
+}
 static gboolean directory_finish_show(gpointer unused) {
    (void)unused;
 
@@ -3775,6 +3906,10 @@ static gboolean directory_finish_show(gpointer unused) {
    gtk_box_pack_start(GTK_BOX(box), filters, FALSE, FALSE, 0);
    directory_sources_mask = rr_sdr_sources_load();
    gtk_box_pack_start(GTK_BOX(filters), directory_source_menu(), FALSE, FALSE, 0);
+   GtkWidget *proxy_settings=gtk_button_new_from_icon_name("preferences-system-symbolic",GTK_ICON_SIZE_BUTTON);
+   gtk_widget_set_tooltip_text(proxy_settings,"SDR directory network and proxy settings");
+   gtk_box_pack_start(GTK_BOX(filters),proxy_settings,FALSE,FALSE,0);
+   g_signal_connect(proxy_settings,"clicked",G_CALLBACK(directory_proxy_settings),NULL);
    GtkWidget *source_edit = gtk_button_new_with_label("Edit Directories…");
    gtk_widget_set_tooltip_text(source_edit, "Configure source URLs, automatic or explicit type, grouping and priority");
    gtk_box_pack_start(GTK_BOX(filters), source_edit, FALSE, FALSE, 0);
