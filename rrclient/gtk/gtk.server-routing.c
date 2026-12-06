@@ -1871,6 +1871,22 @@ static void server_audio_view_clear(server_audio_view_t *view) {
 static void server_audio_edge(server_audio_view_t *v, guint rig_index, guint src, guint dst) {
    v->edges[v->edge_count++] = (rr_gtk_graph_edge_t){.from = rig_index * SB_COUNT + src, .to = rig_index * SB_COUNT + dst, .kind = RR_GTK_GRAPH_NORMAL};
 }
+/* The editor retains disconnected/offline sound-card blocks for repair.
+ * Only mark a card stale when the server has supplied a complete inventory;
+ * never mistake an inventory still being fetched for a missing device.
+ * Opaque URI patterns and default aliases remain unresolved until opened. */
+static gboolean audio_card_endpoint_in_inventory(const char *configured, gboolean capture) {
+   if (!audio_devices_ready || !configured || !*configured ||
+       !strcmp(configured, "default") || strstr(configured, "dev="))
+      return TRUE;
+   GPtrArray *devices = capture ? audio_capture_devices : audio_playback_devices;
+   for (guint i = 0; devices && i < devices->len; i++) {
+      const server_pulse_device_t *endpoint = g_ptr_array_index(devices, i);
+      if (!g_strcmp0(configured, endpoint->uri) || !g_strcmp0(configured, endpoint->name))
+         return TRUE;
+   }
+   return FALSE;
+}
 static void server_audio_view_build(server_audio_view_t *v) {
    memset(v, 0, sizeof(*v));
    guint rigs = audio_rigs ? audio_rigs->len : 0;
@@ -2287,9 +2303,14 @@ static void server_audio_view_build(server_audio_view_t *v) {
       const unsigned ins = speaker ? speaker->channels : 0;
       const guint n = base + sdrs * 3u + i;
       rr_gtk_graph_port_t *pins = &v->ports[n * 32u];
+      const gboolean offline =
+         (card->channels && !audio_card_endpoint_in_inventory(card->name, TRUE)) ||
+         (speaker && !audio_card_endpoint_in_inventory(speaker->name, FALSE));
       v->ids[n] = g_strdup_printf("soundcard:%s", card->name[0] ? card->name : speaker ? speaker->name : "unavailable");
       v->titles[n] = g_strdup_printf("rrserver-dsp%u", i);
-      v->details[n] = g_strdup_printf("Mic %s (%u ch) · Speaker %s (%u ch) · RustyAxe", card->name[0] ? card->name : "off", card->channels,
+      v->details[n] = g_strdup_printf("%sMic %s (%u ch) · Speaker %s (%u ch) · RustyAxe",
+                                      offline ? "Offline (saved wiring retained) · " : "",
+                                      card->name[0] ? card->name : "off", card->channels,
                                       speaker ? speaker->name : "off", ins);
       for (guint ch = 0; ch < ins; ch++) {
          const unsigned speaker_label = speaker->channels == 4 && ch >= 2 ? ch + 2 : ch;
@@ -2320,6 +2341,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
                                                 : ins                 ? RR_GTK_GRAPH_IO_SINK
                                                                       : RR_GTK_GRAPH_IO_SOURCE,
                                           .fwdsp = FALSE,
+                                          .stale = offline,
                                           .ports = pins,
                                           .port_count = ins + card->channels};
    }
