@@ -63,6 +63,49 @@ static void selected_device_inventory(void) {
    g_ptr_array_unref(items);
    g_string_free(names, TRUE);
 }
+static void new_rig_default_chain_test(void) {
+   const char *a = "8debe6b4-1b35-4101-904d-2e4e853d760b";
+   const char *b = "c4135633-b71a-4f48-aaf2-62b824c39100";
+   rr_audio_route_document_t *doc = g_new0(rr_audio_route_document_t, 1);
+   rr_audio_route_document_t *parsed = g_new0(rr_audio_route_document_t, 1);
+   assert(doc && parsed);
+   rr_audio_route_document_init(doc);
+   unsigned page1 = 0, page2 = 0;
+   assert(rr_audio_route_document_provision_rig(doc, a, "rig1", &page1));
+   assert(page1 == 2 && doc->rig_count == 1 && doc->page_count == 2);
+   assert(doc->page_block_count == RR_AUDIO_ROUTE_RIG_BLOCKS);
+   assert(doc->rigs[0].state.ptt_control_enabled);
+   assert(doc->rigs[0].state.capture_to_rx && doc->rigs[0].state.remote_rx);
+   assert(doc->rigs[0].state.tx_playback && doc->rigs[0].state.serial_rx);
+   for (unsigned i = 0; i < RR_AUDIO_ROUTE_RIG_BLOCKS; i++)
+      assert(doc->rigs[0].placed[i]);
+   assert(rr_audio_route_page_of(doc, "rig1.control.ptt") == page1);
+   assert(rr_audio_route_page_of(doc, "rig1.backend") == page1);
+   assert(doc->rigs[0].x[0] > doc->rigs[0].x[14]); /* short, direct PTT control cable */
+   double backend_x = doc->rigs[0].x[0];
+   assert(rr_audio_route_document_provision_rig(doc, a, "rig1", &page2));
+   assert(page2 == page1 && doc->rig_count == 1 && doc->page_count == 2);
+   assert(!rr_audio_route_document_provision_rig(doc, b, "illegal!alias", NULL));
+   assert(doc->rig_count == 1 && doc->page_count == 2);
+   assert(rr_audio_route_document_provision_rig(doc, b, "rig2", &page2));
+   assert(page2 == 3 && doc->rig_count == 2 && doc->page_count == 3);
+   assert(doc->rigs[0].x[0] == backend_x);
+   assert(rr_audio_route_page_of(doc, "rig2.control.ptt") == page2);
+   assert(rr_audio_route_page_of(doc, "rig1.control.ptt") == page1);
+   char *snapshot = rr_audio_route_document_format(doc);
+   assert(snapshot);
+   assert(rr_audio_route_document_parse(snapshot, parsed, NULL, 0));
+   assert(parsed->rig_count == 2 && parsed->page_count == 3);
+   assert(rr_audio_route_page_of(parsed, "rig2.backend") == page2);
+   rr_audio_graph_t *combined = rr_audio_route_document_pcm_graph(parsed, 48000);
+   assert(combined && rr_audio_graph_node_count(combined) == 20);
+   assert(rr_audio_graph_link_count(combined) > 0);
+   rr_audio_graph_free(combined);
+   g_free(snapshot);
+   g_free(parsed);
+   g_free(doc);
+}
+
 static void one_server_graph_test(void) {
    rr_audio_route_document_t *doc = g_new0(rr_audio_route_document_t, 1);
    assert(doc);
@@ -613,6 +656,7 @@ static void server_page_roundtrip(void) {
    g_free(doc);
 }
 int main(void) {
+   new_rig_default_chain_test();
    one_server_graph_test();
    const char *first = "8debe6b4-1b35-4101-904d-2e4e853d760b";
    selected_device_inventory();
