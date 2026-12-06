@@ -106,6 +106,37 @@ static void new_rig_default_chain_test(void) {
    g_free(doc);
 }
 
+static void virtual_sound_devices_test(void) {
+   rr_audio_route_document_t *doc = g_new0(rr_audio_route_document_t, 1);
+   rr_audio_route_document_t *loaded = g_new0(rr_audio_route_document_t, 1);
+   assert(doc && loaded);
+   rr_audio_route_document_init(doc);
+   unsigned s0 = 999, s1 = 999, c0 = 999, c1 = 999;
+   assert(rr_audio_route_document_add_virtual_sound(doc, "rrserver", &s0, &c0));
+   assert(s0 == 0 && c0 == 0 && doc->capture_count == 1 && doc->sink_count == 1);
+   assert(doc->captures[0].virtual_slot == 1);
+   assert(!strcmp(doc->captures[0].name, "pulse:rrserver-dsp0-tx.monitor"));
+   assert(!strcmp(doc->sinks[0].name, "pulse:rrserver-dsp0-rx-internal"));
+   assert(rr_audio_route_document_add_virtual_sound(doc, "rrserver", &s1, &c1));
+   assert(s1 == 1 && c1 == 1 && doc->captures[1].virtual_slot == 2);
+   assert(!rr_audio_route_document_add_virtual_sound(doc, "untrusted/peer", NULL, NULL));
+   char *snap = rr_audio_route_document_format(doc);
+   assert(snap && strstr(snap, "virtual_slot=1") && strstr(snap, "virtual_slot=2"));
+   assert(rr_audio_route_document_parse(snap, loaded, NULL, 0));
+   assert(loaded->captures[0].virtual_slot == 1);
+   assert(loaded->captures[1].virtual_slot == 2);
+   assert(!strcmp(loaded->sinks[1].name, "pulse:rrserver-dsp1-rx-internal"));
+   /* Any inconsistent name or slot must fail before a server tries
+    * to create a Pulse module controlled by that persisted graph. */
+   loaded->captures[0].virtual_slot = 999;
+   assert(!rr_audio_route_document_format(loaded));
+   loaded->captures[0].virtual_slot = 1;
+   loaded->captures[1].virtual_slot = 1;
+   assert(!rr_audio_route_document_format(loaded));
+   g_free(snap);
+   g_free(loaded);
+   g_free(doc);
+}
 static void one_server_graph_test(void) {
    rr_audio_route_document_t *doc = g_new0(rr_audio_route_document_t, 1);
    assert(doc);
@@ -656,6 +687,7 @@ static void server_page_roundtrip(void) {
    g_free(doc);
 }
 int main(void) {
+   virtual_sound_devices_test();
    new_rig_default_chain_test();
    one_server_graph_test();
    const char *first = "8debe6b4-1b35-4101-904d-2e4e853d760b";
