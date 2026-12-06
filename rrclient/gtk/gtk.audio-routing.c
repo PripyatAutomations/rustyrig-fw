@@ -1653,9 +1653,11 @@ static void routing_layout_auto(gboolean reset) {
          if (downstream) { break; }
       }
    }
-   /* Three 300px blocks plus room for pin labels and wires on tablets. A wide desktop can accommodate a fourth column. */
+   /* Follow the physical direction of the pipeline for longer before
+    * wrapping. Three columns forced forward wires to jump back across the
+    * entire canvas after nearly every mixer/codec pair. */
    const gint width = graph_canvas ? gtk_widget_get_allocated_width(graph_canvas) : 0;
-   const guint columns = width >= 1650 ? 4 : 3;
+   const guint columns = width >= 1650 ? 8 : 6;
    guint depth[RR_AUDIO_GRAPH_MAX_NODES] = {
       0
    };
