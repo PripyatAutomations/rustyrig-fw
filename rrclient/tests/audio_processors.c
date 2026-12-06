@@ -511,6 +511,27 @@ static void autonotch_test(void) {
    assert(notch.frequency_hz>1025.f && notch.frequency_hz<1075.f);
    assert(notch.hold_frames>0 && notch.blend>.5f);
    assert(before>0. && fabs(after/before)<.22);
+   /* Per-mode maxima must limit active filters without changing the
+    * global four-slot cap. Zero CW quota must not block carrier mode. */
+   rr_audio_autonotch_init(&notch);
+   notch.max_cw=0;
+   notch.max_carriers=1;
+   for(unsigned frame=0;frame<45;frame++) {
+      for(unsigned i=0;i<320;i++) {
+         const double t=(double)(frame*320+i)/16000.;
+         in[i]=.20f*sinf((float)(6.283185307179586*600.*t))+
+               .20f*sinf((float)(6.283185307179586*1200.*t));
+      }
+      rr_audio_autonotch_process(&notch,in,out,320,30.f);
+   }
+   unsigned held_carriers=0,held_cw=0;
+   for(unsigned j=0;j<RR_AUDIO_AUTONOTCH_TRACKS;j++) {
+      if(notch.tracks[j].hold_frames) {
+         if(notch.tracks[j].mode==2) held_carriers++;
+         if(notch.tracks[j].mode==1) held_cw++;
+      }
+   }
+   assert(held_carriers==1 && held_cw==0);
    /* A keyed nuisance is intermittent: two brief 1000Hz bursts (each
     * under the 400ms steady-carrier fallback) establish a cadence lock.
     * Broadband receive noise remains present throughout the off gap. */
