@@ -502,7 +502,7 @@ extern void gtk_server_routing_auto_highlight_sync(gboolean enabled);
 gboolean rr_gtk_routing_auto_highlight_get(void) {
    if (!routing_auto_highlight_loaded) {
       char *saved = rrclient_database_setting_get(ROUTING_AUTO_HIGHLIGHT_KEY);
-      routing_auto_highlight_enabled = saved && (!strcmp(saved, "1") || !g_ascii_strcasecmp(saved, "true"));
+      routing_auto_highlight_enabled = !saved || !strcmp(saved, "1") || !g_ascii_strcasecmp(saved, "true");
       g_free(saved);
       routing_auto_highlight_loaded = TRUE;
    }
@@ -4825,6 +4825,12 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          rr_audio_utility_info_t info = {0};
          if (sscanf(n->id, "proc.utility.%u", &slot) == 1 && rr_audio_utility_get(slot, &info)) {
             nodes[i].ports = routing_utility_ports(info.kind, slot, &nodes[i].port_count);
+            if (info.kind == 'F') {
+               nodes[i].notch_status = TRUE;
+               nodes[i].notch_active = info.notch_active;
+               nodes[i].notch_center_hz = info.notch_hz;
+               nodes[i].notch_width_hz = info.notch_width_hz;
+            }
          }
          nodes[i].stereo_pins = FALSE;
          nodes[i].gain_pins = FALSE;
