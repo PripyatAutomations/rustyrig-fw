@@ -242,3 +242,29 @@ The choice is saved under `ui.patchbay.panning.obstacle-mode`. Neither mode
 changes audio wires, ports, page assignments or routing permissions. Existing
 edge auto-pan continues to follow the pointer at viewport edges. Shift
 temporarily disables grid snapping during a drag.
+
+## Port labels, cables and indicators
+
+- Named pin labels reserve a broad lane on each block side. Shaped utility
+  blocks allow a wider input label (for example **THRESHOLD**) without
+  colliding with the opposite output, while rectangular DSP/LV2 blocks
+  use similarly generous input/output lanes.
+- A wire starts at the actual output socket and runs straight outward before
+  curving; the last segment enters the receiving chevron horizontally. Only
+  the **port** paints the chevrons—no detached extra arrowheads on cables.
+  The same geometry drives wire hit-testing and applies to audio, serial,
+  control and soundboard leads.
+- Speech detector confidence is a clipped, compact footer inside the
+  utility block. Its status and percentage occupy separate header/center
+  rows; neither text nor the meter can paint outside the silhouette.
+- **Indicators → ON AIR** uses a centered status display with a lower-left
+  **PTT INPUT** chevron socket. **Indicators → Text Indicator…** creates a
+  freely named indicator backed by the same Boolean listener semantics and
+  editable ON/OFF colors and font. Sign width follows the actual Pango text
+  measurement. Text editing, selection, dragging and pin positioning use
+  the same width, so the visual face and hit geometry stay aligned.
+- LV2 parameter captions use the free horizontal lane between control pins
+  instead of truncating every name to nine vertical characters.
+
+These are presentation/layout changes. They do not create implicit TX
+connections, alter audio flow, or bypass routing privileges.
