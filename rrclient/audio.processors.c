@@ -479,6 +479,28 @@ static void autonotch_detect(rr_audio_autonotch_t *n) {
          bin_offset = bounded(.5f * (left - right) / curvature, -.5f, .5f);
    }
    const float hz = 50.f * ((float)strongest + bin_offset);
+   /* Continuous narrow carriers have no CW gaps. Keep a separate
+    * same-pitch dwell counter, tolerating brief masking by speech.
+    * Strong spectral contrast plus stable frequency suppresses voice
+    * harmonics from triggering the steady-carrier fallback. */
+   const bool steady_evidence = tonal && main_lobe > .35f * total &&
+                                peak > .24f * total;
+   if (steady_evidence) {
+      if (n->steady_windows && fabsf(hz - n->steady_hz) <= 15.f) {
+         n->steady_hz += .08f * (hz - n->steady_hz);
+         if (n->steady_windows < 200) n->steady_windows++;
+      } else {
+         n->steady_hz = hz;
+         n->steady_windows = 1;
+      }
+      n->steady_misses = 0;
+   } else if (n->steady_windows) {
+      if (++n->steady_misses > 8) {
+         n->steady_windows = 0;
+         n->steady_hz = 0.f;
+         n->steady_misses = 0;
+      }
+   }
    /* Once one genuine burst has been seen, random noise peaks or a
     * different speech pitch in the silent interval are OFF time, not a
     * new candidate that erases the remembered CW frequency. */
@@ -518,8 +540,8 @@ static void autonotch_detect(rr_audio_autonotch_t *n) {
       n->cadence_bursts++;
 
    const bool cadence = n->cadence_bursts >= 2 && n->candidate_frames >= 3;
-   const bool steady = n->candidate_frames >= 20 && main_lobe > .44f * total;
-   const float target_hz = n->candidate_hz;
+   const bool steady = n->steady_windows >= 20 && steady_evidence;
+   const float target_hz = steady && !cadence ? n->steady_hz : n->candidate_hz;
    const bool locked_same = n->hold_frames && n->frequency_hz > 0.f &&
                             fabsf(n->frequency_hz - target_hz) <= 12.f;
    if (!cadence && !steady && !locked_same) return;
