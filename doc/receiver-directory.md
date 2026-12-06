@@ -508,3 +508,13 @@ frequencies and sample rates but not necessarily selection IDs. Profile
 switching depends on valid IDs and the receiver operator's shared-device
 policy. The OpenWebRX bridge dynamically advertises the currently active
 profile's tuning limits once connected.
+
+## Proxy preferences
+
+The SDR Directory toolbar's **Settings** button opens two independent saved-proxy selectors:
+
+- **Directory updates:** direct or a named SOCKS5/SOCKS5H proxy for client-side HTTP/HTTPS directory downloads. A selected saved proxy supersedes legacy `http.proxy.<host>` configuration. SOCKS5H sends DNS resolution through the proxy.
+- **SDR connections:** direct or a named SOCKS5/SOCKS5H proxy for local KiwiSDR and OpenWebRX receiver connections. The selection covers both Kiwi audio and waterfall WebSockets, and is passed to the local rrbridge process on new connections. A removed/invalid proxy blocks the connection rather than silently falling back to direct.
+
+**Edit Proxies…** uses the existing client-wide named proxy database (also available in server connection settings); the two selections persist in `client.db` separately. An existing local receiver session keeps its current path until disconnected and reconnected. Server-side rrbridge connections, SpyServer, RTL-TCP and cluster/local hardware are not tunneled through the client's SOCKS proxy selection; use Direct or the appropriate independently managed server/receiver settings for those.
+
