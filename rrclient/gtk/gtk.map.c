@@ -21,6 +21,7 @@
 #include <glib.h>
 #include <math.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include <time.h>
 
@@ -43,6 +44,8 @@ typedef struct {
    sqlite3 *data[2];
    gboolean enabled[2],grid,cq_only,hide_unlocated,aprs_positions,aprs_trails;
    gboolean sdr_receivers,modem_decodes;
+   gboolean legend_visible;
+   guint legend_corner; /* 0=TL, 1=TR, 2=BL, 3=BR */
    GPtrArray *user_markers; /* Persisted in client.db, never session spot DB. */
    rr_receiver_directory_snapshot_row_t *receivers;
    size_t receiver_count;
@@ -65,6 +68,7 @@ typedef struct {
 } MapView;
 static MapView map_view;
 #define MAP_USER_MARKERS_KEY "map.user-markers.v1"
+#define MAP_LEGEND_SETTINGS_KEY "map.legend.v1"
 #define MAP_USER_MARKER_LIMIT 512
 static void map_user_markers_save(void) {
    MapView *v=&map_view;
@@ -1027,6 +1031,43 @@ static void map_draw_scale(MapView *v,cairo_t *cr,int w,int h) {
    cairo_show_text(cr,label);
    cairo_restore(cr);
 }
+/* Overlay legend stays on the map, outside repeated world tiles. */
+static void map_draw_legend(MapView *v,cairo_t *cr,int w,int h) {
+   if(!v->legend_visible || w<260 || h<280)return;
+   const double width=244.,height=258.,margin=12.;
+   const double x=(v->legend_corner&1)?w-width-margin:margin;
+   const double y=(v->legend_corner&2)?h-height-margin:margin;
+   cairo_save(cr);
+   cairo_set_source_rgba(cr,0.07,0.09,0.12,0.87);
+   cairo_rectangle(cr,x,y,width,height);
+   cairo_fill(cr);
+   cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_BOLD);
+   cairo_set_font_size(cr,13.);
+   cairo_set_source_rgb(cr,1.,1.,1.);
+   cairo_move_to(cr,x+11.,y+21.);
+   cairo_show_text(cr,"Map legend");
+   cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_NORMAL);
+   cairo_set_font_size(cr,11.);
+   for(guint i=0;i<G_N_ELEMENTS(map_band_colors);i++) {
+      double px=x+12.+(i/9)*82.,py=y+41.+(i%9)*17.;
+      GdkRGBA color;
+      if(gdk_rgba_parse(&color,map_band_colors[i].hex))
+         cairo_set_source_rgba(cr,color.red,color.green,color.blue,1.);
+      cairo_arc(cr,px+5.,py-4.,4.,0,2*M_PI);
+      cairo_fill(cr);
+      cairo_set_source_rgb(cr,1.,1.,1.);
+      cairo_move_to(cr,px+14.,py);
+      cairo_show_text(cr,map_band_colors[i].band);
+   }
+   static const char *symbols[]={"● FT8/FT4","■ PSK","★ APRS",
+      "▲ Olivia","◆ WEFAX/SSTV","⬢ Other"};
+   cairo_set_font_size(cr,10.);
+   for(unsigned i=0;i<G_N_ELEMENTS(symbols);i++) {
+      cairo_move_to(cr,x+12.+(i/3)*119.,y+204.+(i%3)*16.);
+      cairo_show_text(cr,symbols[i]);
+   }
+   cairo_restore(cr);
+}
 static gboolean draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
    (void)unused;
    MapView *v=&map_view;
@@ -1061,6 +1102,7 @@ static gboolean draw(GtkWidget *widget,cairo_t *cr,gpointer unused) {
    map_user_markers_draw(v,cr,w,h);
    cairo_restore(cr);
    map_draw_scale(v,cr,w,h);
+   map_draw_legend(v,cr,w,h);
    return FALSE;
 }
 /* Session-only decoded spots are pruned on the GTK-owned connection:
@@ -1837,8 +1879,7 @@ static void map_history_clicked(GtkButton *button,gpointer unused) {
    }
    gtk_widget_destroy(dlg);
 }
-static void station_edit_clicked(GtkButton *button,gpointer unused) {
-   (void)button;(void)unused;
+void rr_gtk_map_station_settings_show(void) {
    station_setup_dialog(FALSE);
 }
 /* Resolution order: explicit test/operator override, per-user install,
@@ -2138,6 +2179,17 @@ void rr_gtk_map_init(void) {
    v->aprs_trails=TRUE;
    v->sdr_receivers=TRUE;
    v->modem_decodes=TRUE;
+   v->legend_visible=FALSE;
+   v->legend_corner=1;
+   char *legend_settings=rrclient_database_setting_get(MAP_LEGEND_SETTINGS_KEY);
+   if(legend_settings) {
+      unsigned shown=0,corner=1;
+      if(sscanf(legend_settings,"%u %u",&shown,&corner)==2 && corner<4) {
+         v->legend_visible=shown!=0;
+         v->legend_corner=corner;
+      }
+      g_free(legend_settings);
+   }
    v->decodes_visible=TRUE;
    v->decodes_width=295;
    v->receiver_sources_mask=rr_sdr_sources_load();
@@ -2250,6 +2302,26 @@ static void map_lookup_grid_clicked(GtkButton *button,gpointer unused) {
    }
    gtk_widget_destroy(dlg);
 }
+static void map_legend_save(MapView *v) {
+   char data[24];
+   g_snprintf(data,sizeof(data),"%u %u",v->legend_visible?1u:0u,v->legend_corner);
+   (void)rrclient_database_setting_set(MAP_LEGEND_SETTINGS_KEY,data);
+}
+static void map_legend_toggled(GtkToggleButton *toggle,gpointer user) {
+   MapView *v=user;
+   v->legend_visible=gtk_toggle_button_get_active(toggle);
+   map_legend_save(v);
+   if(v->canvas)gtk_widget_queue_draw(v->canvas);
+}
+static void map_legend_corner_changed(GtkComboBox *combo,gpointer user) {
+   MapView *v=user;
+   gint corner=gtk_combo_box_get_active(combo);
+   if(corner<0 || corner>3)return;
+   v->legend_corner=(guint)corner;
+   map_legend_save(v);
+   if(v->canvas)gtk_widget_queue_draw(v->canvas);
+}
+#if 0 /* Replaced by the map overlay controlled from Layers & Filters. */
 static void map_legend_clicked(GtkButton *button,gpointer unused) {
    (void)button;(void)unused;
    extern GtkWidget *main_window;
@@ -2302,6 +2374,7 @@ static void map_legend_clicked(GtkButton *button,gpointer unused) {
    gtk_dialog_run(GTK_DIALOG(dialog));
    gtk_widget_destroy(dialog);
 }
+#endif
 /* Preserve the visible feed width across hide/show and map page recreation. */
 static void map_decodes_splitter_positioned(GObject *object,
    GParamSpec *pspec,gpointer user) {
@@ -2379,26 +2452,16 @@ void rr_gtk_map_show(void) {
    g_signal_connect(v->page,"destroy",G_CALLBACK(map_page_destroyed),NULL);
    GtkWidget *options=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
    gtk_container_set_border_width(GTK_CONTAINER(options),3);
-   GtkWidget *lookup=gtk_button_new_with_label("Grid Lookup");
+   GtkWidget *lookup=gtk_button_new_with_label("Place Marker");
    gtk_widget_set_tooltip_text(lookup,
       "Drop a persistent marker at the Maidenhead grid center and view nearby place details");
    g_signal_connect(lookup,"clicked",G_CALLBACK(map_lookup_grid_clicked),NULL);
    gtk_box_pack_start(GTK_BOX(options),lookup,FALSE,FALSE,1);
-   GtkWidget *station=gtk_button_new_with_label("Station");
-   gtk_widget_set_tooltip_text(station,
-      "Edit callsign and saved grid square; blank grid follows the active rig");
-   g_signal_connect(station,"clicked",G_CALLBACK(station_edit_clicked),NULL);
-   gtk_box_pack_start(GTK_BOX(options),station,FALSE,FALSE,1);
    GtkWidget *history=gtk_button_new_with_label("History");
    gtk_widget_set_tooltip_text(history,
       "Configure retention of session-only APRS and decoder history");
    g_signal_connect(history,"clicked",G_CALLBACK(map_history_clicked),NULL);
    gtk_box_pack_start(GTK_BOX(options),history,FALSE,FALSE,1);
-   GtkWidget *legend=gtk_button_new_with_label("Legend");
-   gtk_widget_set_tooltip_text(legend,
-      "RF band colors, receiver symbols, and decoder mode shapes");
-   g_signal_connect(legend,"clicked",G_CALLBACK(map_legend_clicked),NULL);
-   gtk_box_pack_start(GTK_BOX(options),legend,FALSE,FALSE,1);
    GtkWidget *install_options=gtk_button_new_with_label("Map Data");
    g_signal_connect(install_options,"clicked",
       G_CALLBACK(map_dataset_install_clicked),NULL);
@@ -2484,6 +2547,25 @@ void rr_gtk_map_show(void) {
       "Full decode log for this session only (not persisted)");
    g_signal_connect(log,"toggled",G_CALLBACK(log_toggled),NULL);
    gtk_box_pack_start(GTK_BOX(filters_box),log,FALSE,FALSE,0);
+   GtkWidget *legend_divider=gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
+   gtk_box_pack_start(GTK_BOX(filters_box),legend_divider,FALSE,FALSE,3);
+   GtkWidget *legend_toggle=gtk_check_button_new_with_label("Show map legend");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(legend_toggle),v->legend_visible);
+   gtk_widget_set_tooltip_text(legend_toggle,
+      "Draw the RF-band color and decode-shape legend over the map");
+   g_signal_connect(legend_toggle,"toggled",G_CALLBACK(map_legend_toggled),v);
+   gtk_box_pack_start(GTK_BOX(filters_box),legend_toggle,FALSE,FALSE,0);
+   GtkWidget *corner_label=gtk_label_new("Legend corner");
+   gtk_label_set_xalign(GTK_LABEL(corner_label),0.);
+   gtk_box_pack_start(GTK_BOX(filters_box),corner_label,FALSE,FALSE,0);
+   GtkWidget *corner=gtk_combo_box_text_new();
+   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(corner),"Top left");
+   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(corner),"Top right");
+   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(corner),"Bottom left");
+   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(corner),"Bottom right");
+   gtk_combo_box_set_active(GTK_COMBO_BOX(corner),(gint)v->legend_corner);
+   g_signal_connect(corner,"changed",G_CALLBACK(map_legend_corner_changed),v);
+   gtk_box_pack_start(GTK_BOX(filters_box),corner,FALSE,FALSE,0);
    gtk_container_add(GTK_CONTAINER(filters_popover),filters_box);
    gtk_widget_show_all(filters_box);
    gtk_menu_button_set_popover(GTK_MENU_BUTTON(filters_button),filters_popover);
