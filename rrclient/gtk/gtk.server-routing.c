@@ -719,7 +719,7 @@ typedef struct {
 } server_audio_view_t;
 typedef struct {
    char name[256], description[256];
-   char card_index[256], channel_map[256], backend[16];
+   char card_index[256], channel_map[256], backend[16], uri[288];
    unsigned channels;
 } server_pulse_device_t;
 typedef struct {
@@ -927,6 +927,7 @@ static gboolean audio_devices_result(const char *action, dict *row, const char *
             g_strlcpy(device->name, name, sizeof(device->name));
             g_strlcpy(device->backend, dict_get(row, "backend", "pulse"), sizeof(device->backend));
             g_strlcpy(device->description, dict_get(row, "description", ""), sizeof(device->description));
+            g_strlcpy(device->uri, dict_get(row, "uri", ""), sizeof(device->uri));
             g_strlcpy(device->card_index, card_index, sizeof(device->card_index));
             g_strlcpy(device->channel_map, dict_get(row, "channel_map", ""), sizeof(device->channel_map));
             device->channels = (unsigned)g_ascii_strtoull(dict_get(row, "channels", "0"), NULL, 10);
@@ -2609,7 +2610,9 @@ static void audio_card_device_options(GtkComboBoxText *combo, gboolean capture, 
    for (guint i = 0; list && i < list->len; i++) {
       const server_pulse_device_t *dev = g_ptr_array_index(list, i);
       const gboolean alsa = !strcmp(dev->backend, "alsa");
-      gchar *id = g_strdup_printf("%s://%s", alsa ? "alsa" : "pulse", dev->name);
+      /* Prefer the exact URI published by the owning server catalog. */
+      gchar *id = *dev->uri ? g_strdup(dev->uri)
+                            : g_strdup_printf("%s://%s", alsa ? "alsa" : "pulse", dev->name);
       /* Keep the collapsed combo compact even when Pulse reports a long
        * human-readable device name. The complete URI lives in its entry. */
       gchar *short_name = g_utf8_substring(*dev->description ? dev->description : dev->name, 0, 36);
@@ -2904,7 +2907,10 @@ static void audio_card_configure(gint edit_index) {
    /* Enumeration runs on the server asynchronously; the device picker
     * updates in place when the remote inventory response arrives. */
    if (!audio_devices_pending) {
-      audio_devices_fetch(NULL, GINT_TO_POINTER(1));
+      /* The server publishes host devices at startup and after rescans.
+       * Fetch that completed global catalog snapshot immediately; forcing
+       * a new hardware scan on every Add temporarily hides valid choices. */
+      audio_devices_fetch(NULL, NULL);
    }
    for (;;) {
       const gint response = gtk_dialog_run(GTK_DIALOG(dialog));
