@@ -429,166 +429,196 @@ const char *rr_speech_level_name(rr_speech_level_t level) {
    }
 }
 
-/* Goertzel analysis at 20ms/50Hz spacing, 350..1700Hz.
- * Repeated same-pitch on/off bursts are treated as nuisance-keying
- * evidence; steady narrow carriers retain a conservative fallback. */
+/* Spectral acquisition every 20 ms (16 kHz mono, Hann window).
+ * Four independent tracks with separate CW and continuous-carrier tails.
+ * Retain inactive tracks for 120s: two familiar-pitch windows reacquire
+ * immediately, without retaining the old notch indefinitely. */
+#define AN_RATE 16000u
+#define AN_WIN 320u
+#define AN_HISTORY_WINDOWS 6000u
+static void autonotch_coeff(rr_audio_notch_track_t *t,float hz) {
+   const float omega=6.283185307179586f*hz/(float)AN_RATE;
+   const float cs=cosf(omega),alpha=sinf(omega)/90.f,inv=1.f/(1.f+alpha);
+   t->b0=inv;t->b1=-2.f*cs*inv;t->b2=inv;
+   t->a1=-2.f*cs*inv;t->a2=(1.f-alpha)*inv;
+   t->z1=t->z2=0.f;
+   t->hz=hz;
+}
 void rr_audio_autonotch_init(rr_audio_autonotch_t *n) {
    if (!n) return;
-   memset(n, 0, sizeof(*n));
-   n->hold_ms = 4000.f; /* CW/beep groups: preserve the acquired frequency */
+   memset(n,0,sizeof(*n));
+   n->cw_enabled=true;
+   n->carrier_enabled=true;
+   n->cw_tail_ms=n->hold_ms=8000.f;
+   n->carrier_tail_ms=45000.f;
+}
+static void autonotch_seen(rr_audio_autonotch_t *n,float hz,bool strong) {
+   rr_audio_notch_track_t *t=NULL;
+   for(unsigned i=0;i<RR_AUDIO_AUTONOTCH_TRACKS;i++) {
+      rr_audio_notch_track_t *v=&n->tracks[i];
+      if(v->hz>0.f && v->age_windows<AN_HISTORY_WINDOWS &&
+         fabsf(v->hz-hz)<=16.f) { t=v;break; }
+   }
+   if(!t) {
+      for(unsigned i=0;i<RR_AUDIO_AUTONOTCH_TRACKS;i++) {
+         rr_audio_notch_track_t *v=&n->tracks[i];
+         if(v->hz==0.f || v->age_windows>=AN_HISTORY_WINDOWS) {t=v;break;}
+      }
+   }
+   if(!t) return; /* Never evict a live notch to acquire another pitch. */
+   const bool remembered=t->hz>0.f && t->age_windows>2 &&
+                          t->age_windows<AN_HISTORY_WINDOWS;
+   if(!t->hz || fabsf(t->hz-hz)>16.f || t->age_windows>=AN_HISTORY_WINDOWS) {
+      memset(t,0,sizeof(*t));
+      autonotch_coeff(t,hz);
+   }
+   /* Do not retune an active IIR without resetting its state. */
+   t->observed=true;
+   t->age_windows=0;
+   if(t->off_windows>=2) t->on_windows=0;
+   t->off_windows=0;
+   if(t->on_windows<10000) t->on_windows++;
+   if(t->on_windows==3 && t->bursts<255) t->bursts++;
+   if(strong) {
+      if(t->steady_windows<10000) t->steady_windows++;
+   } else if(t->steady_windows) {
+      t->steady_windows--;
+   }
+   unsigned mode=0;
+   if(n->cw_enabled && t->bursts>=2 && t->on_windows>=3) mode=1;
+   if(n->carrier_enabled && strong && t->steady_windows>=20) mode=2;
+   /* Remembered notch needs two consecutive windows at the same pitch,
+    * not a single random spectral peak. */
+   if(!mode && remembered && t->on_windows>=2) {
+      if(t->mode==1 && n->cw_enabled) mode=1;
+      if(t->mode==2 && n->carrier_enabled) mode=2;
+   }
+   if(!mode && t->hold_frames) {
+      if(t->mode==1 && n->cw_enabled) mode=1;
+      if(t->mode==2 && n->carrier_enabled) mode=2;
+   }
+   if(mode) {
+      t->mode=mode;
+      const float tail=mode==1 ? n->cw_tail_ms : n->carrier_tail_ms;
+      t->hold_frames=(unsigned)(16.f*bounded(tail,100.f,120000.f));
+   }
 }
 static void autonotch_detect(rr_audio_autonotch_t *n) {
-   float peak = 0.f, total = 0.f;
-   unsigned strongest = 0;
-   float powers[35] = {0.f};
-   float weighted[320];
-   for (unsigned i = 0; i < 320; i++) {
-      const float w = .5f - .5f * cosf(6.283185307179586f * (float)i / 319.f);
-      weighted[i] = n->window[i] * w;
-   }
-   for (unsigned bin = 7; bin <= 34; bin++) {
-      const float omega = 6.283185307179586f * (float)bin / 320.f;
-      const float coeff = 2.f * cosf(omega);
-      float q0 = 0.f, q1 = 0.f, q2 = 0.f;
-      for (unsigned i = 0; i < 320; i++) {
-         q0 = weighted[i] + coeff * q1 - q2;
-         q2 = q1;
-         q1 = q0;
+   float powers[35]={0.f};
+   float total=0.f;
+   float weighted[AN_WIN];
+   for(unsigned i=0;i<AN_WIN;i++)
+      weighted[i]=n->window[i]*(.5f-.5f*cosf(6.283185307179586f*i/(AN_WIN-1)));
+   for(unsigned bin=7;bin<=34;bin++) {
+      const float coeff=2.f*cosf(6.283185307179586f*bin/AN_WIN);
+      float q0=0.f,q1=0.f,q2=0.f;
+      for(unsigned i=0;i<AN_WIN;i++) {
+         q0=weighted[i]+coeff*q1-q2;q2=q1;q1=q0;
       }
-      const float power = fmaxf(0.f, q1*q1 + q2*q2 - coeff*q1*q2);
-      powers[bin] = power;
-      total += power;
-      if (power > peak) { peak = power; strongest = bin; }
+      powers[bin]=fmaxf(0.f,q1*q1+q2*q2-coeff*q1*q2);
+      total+=powers[bin];
    }
-   /* A relatively faint keyed tone can be masked by SSB energy.
-    * The local spectral contrast identifies a narrow carrier, while
-    * repeated on/off bursts at the same pitch establish cadence.
-    * A flat/multitone speech spectrum cannot acquire by loudness alone. */
-   float main_lobe = peak;
-   if (strongest > 7) main_lobe += powers[strongest - 1];
-   if (strongest < 34) main_lobe += powers[strongest + 1];
-   const float background = fmaxf(0.f, total - main_lobe);
-   const bool tonal = peak > .001f && total > 0.f &&
-                      main_lobe > .18f * total &&
-                      peak > 4.f * background / 25.f;
-   float bin_offset = 0.f;
-   if (tonal && strongest > 7 && strongest < 34) {
-      const float left = powers[strongest - 1], right = powers[strongest + 1];
-      const float curvature = left - 2.f * peak + right;
-      if (fabsf(curvature) > 1e-6f)
-         bin_offset = bounded(.5f * (left - right) / curvature, -.5f, .5f);
+   for(unsigned i=0;i<RR_AUDIO_AUTONOTCH_TRACKS;i++) {
+      rr_audio_notch_track_t *t=&n->tracks[i];
+      t->observed=false;
+      if(t->hz>0.f && t->age_windows<AN_HISTORY_WINDOWS) t->age_windows++;
    }
-   const float hz = 50.f * ((float)strongest + bin_offset);
-   /* Continuous narrow carriers have no CW gaps. Keep a separate
-    * same-pitch dwell counter, tolerating brief masking by speech.
-    * Strong spectral contrast plus stable frequency suppresses voice
-    * harmonics from triggering the steady-carrier fallback. */
-   const bool steady_evidence = tonal && main_lobe > .35f * total &&
-                                peak > .24f * total;
-   if (steady_evidence) {
-      if (n->steady_windows && fabsf(hz - n->steady_hz) <= 15.f) {
-         n->steady_hz += .08f * (hz - n->steady_hz);
-         if (n->steady_windows < 200) n->steady_windows++;
-      } else {
-         n->steady_hz = hz;
-         n->steady_windows = 1;
-      }
-      n->steady_misses = 0;
-   } else if (n->steady_windows) {
-      if (++n->steady_misses > 8) {
-         n->steady_windows = 0;
-         n->steady_hz = 0.f;
-         n->steady_misses = 0;
+   /* Local maxima allow several simultaneous carriers. Adjacent Goertzel
+    * bins are one spectral lobe, never separate notches. */
+   if(total>.00001f) {
+      for(unsigned bin=7;bin<=34;bin++) {
+         const float peak=powers[bin];
+         const float left=bin>7 ? powers[bin-1] : 0.f;
+         const float right=bin<34 ? powers[bin+1] : 0.f;
+         if(peak<=left || peak<right || peak<.07f*total || peak<.001f)
+            continue;
+         const float main=peak+left+right;
+         const float background=fmaxf(0.f,total-main);
+         if(main<.18f*total || peak<.16f*background) continue;
+         float offset=0.f;
+         if(bin>7 && bin<34) {
+            const float curvature=left-2.f*peak+right;
+            if(fabsf(curvature)>1e-6f)
+               offset=bounded(.5f*(left-right)/curvature,-.5f,.5f);
+         }
+         float hz=50.f*(bin+offset);
+         /* Refuse nearly coincident duplicate peaks. */
+         bool duplicate=false;
+         for(unsigned j=0;j<RR_AUDIO_AUTONOTCH_TRACKS;j++) {
+            rr_audio_notch_track_t *t=&n->tracks[j];
+            if(t->observed && fabsf(t->hz-hz)<45.f) duplicate=true;
+         }
+         if(duplicate) continue;
+         const bool strong=main>.35f*total && peak>.24f*total;
+         autonotch_seen(n,hz,strong);
       }
    }
-   /* Once one genuine burst has been seen, random noise peaks or a
-    * different speech pitch in the silent interval are OFF time, not a
-    * new candidate that erases the remembered CW frequency. */
-   const bool off_candidate = !tonal ||
-       (n->cadence_bursts && n->candidate_hz > 0.f &&
-        fabsf(hz - n->candidate_hz) > 12.f);
-   if (off_candidate) {
-      if (n->cadence_off_frames < 100) n->cadence_off_frames++;
-      /* Ignore an isolated missed analysis window. A real silence
-       * separates distinct CW elements after at least 40ms. */
-      if (n->cadence_off_frames >= 2) n->candidate_frames = 0;
-      if (n->cadence_off_frames > 75) {
-         n->cadence_bursts = 0;
-         n->candidate_hz = 0.f;
+   n->active_count=0;
+   n->frequency_hz=0.f;
+   n->hold_frames=0;
+   n->blend=0.f;
+   n->cadence_bursts=0;
+   for(unsigned i=0;i<RR_AUDIO_AUTONOTCH_TRACKS;i++) {
+      rr_audio_notch_track_t *t=&n->tracks[i];
+      if(!t->observed) {
+         if(t->off_windows<10000) t->off_windows++;
+         if(t->off_windows>=2) t->on_windows=0;
+         if(t->off_windows>75) t->bursts=0;
+         if(t->steady_windows) t->steady_windows--;
       }
-      /* The keyed detector may consider a different continuous pitch
-       * an off interval. Do not prevent the independent carrier detector
-       * from acquiring that stable interferer. */
-      if (!(steady_evidence && n->steady_windows >= 20)) return;
+      if(t->hold_frames && ((t->mode==1 && n->cw_enabled) ||
+                            (t->mode==2 && n->carrier_enabled))) {
+         n->active_count++;
+         if(t->hold_frames>n->hold_frames) {
+            n->hold_frames=t->hold_frames;
+            n->frequency_hz=t->hz;
+            n->blend=t->blend;
+         }
+      }
+      if(t->bursts>n->cadence_bursts) n->cadence_bursts=t->bursts;
+      if(t->mode==1 && !n->cw_enabled) t->hold_frames=0;
+      if(t->mode==2 && !n->carrier_enabled) t->hold_frames=0;
    }
-   const bool same_pitch = n->candidate_hz > 0.f &&
-                           fabsf(hz - n->candidate_hz) <= 12.f;
-   if (!same_pitch) {
-      /* Changing pitch means a different candidate: don't mistake
-       * successive speech harmonics for a repeated keyed carrier. */
-      n->candidate_hz = hz;
-      n->candidate_bin = strongest;
-      n->candidate_frames = 0;
-      n->cadence_bursts = 0;
-   } else {
-      n->candidate_hz += .12f * (hz - n->candidate_hz);
-   }
-   if (n->cadence_off_frames > 75) n->cadence_bursts = 0;
-   n->cadence_off_frames = 0;
-   if (n->candidate_frames < 100) n->candidate_frames++;
-   /* Count a burst once, after three consecutive 20ms tone windows.
-    * A second such burst at the same frequency, separated by a
-    * measurable off period, is enough to recognize keyed cadence. */
-   if (n->candidate_frames == 3 && n->cadence_bursts < 255)
-      n->cadence_bursts++;
-
-   const bool cadence = n->cadence_bursts >= 2 && n->candidate_frames >= 3;
-   const bool steady = n->steady_windows >= 20 && steady_evidence;
-   const float target_hz = steady && !cadence ? n->steady_hz : n->candidate_hz;
-   const bool locked_same = n->hold_frames && n->frequency_hz > 0.f &&
-                            fabsf(n->frequency_hz - target_hz) <= 12.f;
-   if (!cadence && !steady && !locked_same) return;
-   if (!n->frequency_hz || fabsf(n->frequency_hz - target_hz) > 12.f) {
-      const float omega = 6.283185307179586f * target_hz / 16000.f;
-      const float cs = cosf(omega);
-      const float alpha = sinf(omega) / 90.f; /* Q=45: narrow speech-safe notch */
-      const float inv = 1.f / (1.f + alpha);
-      n->b0 = inv;
-      n->b1 = -2.f * cs * inv;
-      n->b2 = inv;
-      n->a1 = -2.f * cs * inv;
-      n->a2 = (1.f - alpha) * inv;
-      n->z1 = n->z2 = 0.f;
-      n->frequency_hz = target_hz;
-      n->blend = 0.f;
-   }
-   /* A recognized tone refreshes the multi-second lock. Silence between
-    * keyed elements does not lower attenuation at the tracked center. */
-   n->hold_frames = (unsigned)(16000.f * bounded(n->hold_ms, 100.f, 10000.f) / 1000.f);
+   n->candidate_hz=n->frequency_hz;
+   n->steady_hz=n->frequency_hz;
 }
-void rr_audio_autonotch_process(rr_audio_autonotch_t *n, const float *in, float *out, size_t frames, float reduction_db) {
-   if (!n || !in || !out) return;
-   const float depth = bounded(reduction_db, 0.f, 60.f);
-   const float dry = powf(10.f, -depth / 20.f);
-   for (size_t i = 0; i < frames; i++) {
-      const float input = isfinite(in[i]) ? bounded(in[i], -1.f, 1.f) : 0.f;
-      n->window[n->window_count++] = input;
-      if (n->window_count == 320) {
+void rr_audio_autonotch_process(rr_audio_autonotch_t *n,const float *in,float *out,
+                                size_t frames,float reduction_db) {
+   if(!n || !in || !out) return;
+   const float depth=bounded(reduction_db,0.f,60.f);
+   const float dry=powf(10.f,-depth/20.f);
+   for(size_t i=0;i<frames;i++) {
+      const float input=isfinite(in[i]) ? bounded(in[i],-1.f,1.f) : 0.f;
+      n->window[n->window_count++]=input;
+      if(n->window_count==AN_WIN) {
          autonotch_detect(n);
-         n->window_count = 0;
+         n->window_count=0;
       }
-      if (n->hold_frames) n->hold_frames--;
-      const float target = n->frequency_hz > 0.f && n->hold_frames && depth > 0.f ? 1.f : 0.f;
-      /* 10ms attack, 35ms release, so enabling/bypassing does not click. */
-      const float smoothing = target > n->blend ? .00623f : .00178f;
-      n->blend += (target - n->blend) * smoothing;
-      float filtered = input;
-      if (n->frequency_hz > 0.f) {
-         /* Transposed direct-form II biquad. */
-         filtered = n->b0 * input + n->z1;
-         n->z1 = n->b1 * input - n->a1 * filtered + n->z2;
-         n->z2 = n->b2 * input - n->a2 * filtered;
+      float filtered=input;
+      for(unsigned j=0;j<RR_AUDIO_AUTONOTCH_TRACKS;j++) {
+         rr_audio_notch_track_t *t=&n->tracks[j];
+         if(t->hz<=0.f) continue;
+         if(t->hold_frames) t->hold_frames--;
+         const bool enabled=(t->mode==1 ? n->cw_enabled : n->carrier_enabled);
+         const float target=t->hold_frames && enabled && depth>0.f ? 1.f:0.f;
+         t->blend+=(target-t->blend)*(target>t->blend ? .00623f:.00178f);
+         if(t->blend<.00001f) continue;
+         const float notch=t->b0*filtered+t->z1;
+         t->z1=t->b1*filtered-t->a1*notch+t->z2;
+         t->z2=t->b2*filtered-t->a2*notch;
+         filtered+=t->blend*(1.f-dry)*(notch-filtered);
       }
-      out[i] = bounded(input + n->blend * (1.f - dry) * (filtered - input), -1.f, 1.f);
+      out[i]=bounded(filtered,-1.f,1.f);
+   }
+   /* Legacy status for existing scripts/inspector clients. */
+   n->active_count=0;n->hold_frames=0;n->blend=0.f;n->frequency_hz=0.f;
+   for(unsigned j=0;j<RR_AUDIO_AUTONOTCH_TRACKS;j++) {
+      const rr_audio_notch_track_t *t=&n->tracks[j];
+      if(t->hold_frames && t->blend>.5f) {
+         n->active_count++;
+         if(t->hold_frames>n->hold_frames) {
+            n->hold_frames=t->hold_frames;n->blend=t->blend;n->frequency_hz=t->hz;
+         }
+      }
    }
 }
