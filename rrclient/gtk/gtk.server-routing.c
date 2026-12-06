@@ -33,6 +33,7 @@ static const char *selected(void);
 static gboolean pipeline_result(const char *action, dict *row, const char *profile);
 static void set_status(const char *message);
 static void audio_append_wire_actions(GtkWidget *menu, guint node);
+static void audio_arrange_menu(GtkWidget *menu);
 
 /* Server PCM graph state is staged in the v5 document, not in local
  * audio-engine widgets. Only an authenticated, revisioned Save mutates rrserver. */
@@ -3805,6 +3806,7 @@ static void audio_add_canvas_menu(GdkEventButton *event) {
    GtkWidget *add = gtk_menu_item_new_with_label("Add");
    gtk_menu_item_set_submenu(GTK_MENU_ITEM(add), audio_add_menu_items());
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), add);
+   audio_arrange_menu(menu);
    g_signal_connect(menu, "selection-done", G_CALLBACK(audio_add_menu_done), NULL);
    gtk_widget_show_all(menu);
    gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)event);
@@ -4386,7 +4388,7 @@ static void audio_arrange_action(GtkMenuItem *item, gpointer unused) {
       if (!audio_selected_nodes[i] || view.nodes[i].hidden) continue;
       indices[n]=i;
       boxes[n++]=(rrui_patch_arrange_box_t){view.nodes[i].x,view.nodes[i].y,
-                                             RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H};
+                                             RR_GTK_GRAPH_NODE_W,rr_gtk_graph_node_height(&view.nodes[i])};
    }
    if (n>=2 && rrui_patch_arrange(boxes,n,
       (rrui_patch_arrange_action_t)GPOINTER_TO_INT(g_object_get_data(G_OBJECT(item),"rr-arrange-action")),20.)) {
