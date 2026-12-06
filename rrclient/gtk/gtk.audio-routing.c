@@ -8372,7 +8372,151 @@ static void routing_wires_menu(GtkWidget *menu, const char *target) {
    g_hash_table_destroy(selected);
    g_ptr_array_unref(ids);
 }
+/* Common graph Properties inspector. Stable IDs and read-only source
+ * measurements are never edited as strings. DSP properties come from
+ * the core schema and are applied through validated, persistent requests. */
+static void routing_context_properties(GtkMenuItem *item, gpointer unused) {
+   (void)unused;
+   const char *id = g_object_get_data(G_OBJECT(item), "routing-property-id");
+   if (!id || !*id) return;
+   const rr_ag_view_node_t *node = NULL;
+   for (guint i = 0; graph_snapshot && i < graph_snapshot->node_count; i++) {
+      if (!strcmp(graph_snapshot->nodes[i].id, id)) {
+         node = &graph_snapshot->nodes[i];
+         break;
+      }
+   }
+   guint slot = 0;
+   char extra = 0;
+   rr_audio_utility_info_t info = {0};
+   const gboolean utility = sscanf(id, "proc.utility.%u%c", &slot, &extra) == 1 &&
+                            rr_audio_utility_get(slot, &info);
+   rr_audio_utility_property_t props[16] = {{0}};
+   GtkWidget *inputs[16] = {NULL};
+   const size_t count = utility ? rr_audio_utility_properties(slot, props, G_N_ELEMENTS(props)) : 0;
+   GtkWidget *top = graph_canvas ? gtk_widget_get_toplevel(graph_canvas) : NULL;
+   GtkWidget *dialog = gtk_dialog_new_with_buttons("Block Properties",
+       GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL,
+       GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+       "_Cancel", GTK_RESPONSE_CANCEL, "_Apply", GTK_RESPONSE_APPLY, NULL);
+   if (utility) gtk_dialog_add_button(GTK_DIALOG(dialog), "Audio & Wiring…", GTK_RESPONSE_HELP);
+   GtkWidget *body = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   GtkWidget *scroller = gtk_scrolled_window_new(NULL, NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroller), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+   gtk_widget_set_size_request(scroller, 450, 390);
+   gtk_box_pack_start(GTK_BOX(body), scroller, TRUE, TRUE, 0);
+   GtkWidget *grid = gtk_grid_new();
+   gtk_container_set_border_width(GTK_CONTAINER(grid), 12);
+   gtk_grid_set_column_spacing(GTK_GRID(grid), 14);
+   gtk_grid_set_row_spacing(GTK_GRID(grid), 7);
+   gtk_container_add(GTK_CONTAINER(scroller), grid);
+   guint row = 0;
+   GtkWidget *heading = gtk_label_new(NULL);
+   char *escaped = g_markup_escape_text(id, -1);
+   char *markup = g_strdup_printf("<b>%s</b>", escaped);
+   gtk_label_set_markup(GTK_LABEL(heading), markup);
+   g_free(markup);
+   g_free(escaped);
+   gtk_label_set_xalign(GTK_LABEL(heading), 0.);
+   gtk_grid_attach(GTK_GRID(grid), heading, 0, row++, 2, 1);
+   GtkWidget *identity = gtk_label_new(utility ? "Local DSP processor (16 kHz mono)" :
+                                       node ? "Graph node — properties without an editor are read-only" :
+                                              "Block identity — use its specialized configuration dialog");
+   gtk_label_set_line_wrap(GTK_LABEL(identity), TRUE);
+   gtk_label_set_xalign(GTK_LABEL(identity), 0.);
+   gtk_grid_attach(GTK_GRID(grid), identity, 0, row++, 2, 1);
+   if (node) {
+      char details[128];
+      g_snprintf(details, sizeof(details), "PCM: %u Hz, %u channel(s) · %s",
+          node->rate_hz, node->channels,
+          node->health == RR_AG_FAILED ? "Unavailable" : node->health == RR_AG_HEALTHY ? "Healthy" : "Inactive");
+      GtkWidget *status = gtk_label_new(details);
+      gtk_label_set_xalign(GTK_LABEL(status), 0.);
+      gtk_grid_attach(GTK_GRID(grid), status, 0, row++, 2, 1);
+   }
+   if (utility) {
+      GtkWidget *section = gtk_label_new(NULL);
+      gtk_label_set_markup(GTK_LABEL(section), "<b>Properties</b>");
+      gtk_label_set_xalign(GTK_LABEL(section), 0.);
+      gtk_grid_attach(GTK_GRID(grid), section, 0, row++, 2, 1);
+      for (size_t i = 0; i < count && i < G_N_ELEMENTS(inputs); i++) {
+         const rr_audio_utility_property_t *p = &props[i];
+         char *text = g_strdup_printf("%s%s%s", p->label, *p->unit ? " (" : "",
+                                      *p->unit ? p->unit : "");
+         char *label_text = *p->unit ? g_strconcat(text, ")", NULL) : g_strdup(text);
+         GtkWidget *label = gtk_label_new(label_text);
+         g_free(label_text);
+         g_free(text);
+         gtk_label_set_xalign(GTK_LABEL(label), 0.);
+         gtk_grid_attach(GTK_GRID(grid), label, 0, row, 1, 1);
+         if (p->writable && p->boolean) {
+            inputs[i] = gtk_check_button_new();
+            gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(inputs[i]), p->value >= .5);
+         } else if (p->writable) {
+            inputs[i] = gtk_spin_button_new_with_range(p->minimum, p->maximum, p->step);
+            gtk_spin_button_set_value(GTK_SPIN_BUTTON(inputs[i]), p->value);
+            gtk_spin_button_set_digits(GTK_SPIN_BUTTON(inputs[i]), p->step < 1. ? 2 : 0);
+         } else {
+            char value[48];
+            if (p->boolean) {
+               g_strlcpy(value, p->value >= .5 ? "Yes" : "No", sizeof(value));
+            } else {
+               g_snprintf(value, sizeof(value), "%.2f", p->value);
+            }
+            inputs[i] = gtk_label_new(value);
+            gtk_label_set_xalign(GTK_LABEL(inputs[i]), 0.);
+         }
+         gtk_grid_attach(GTK_GRID(grid), inputs[i], 1, row++, 1, 1);
+      }
+      char desc[200];
+      g_snprintf(desc, sizeof(desc), "Audio IN: %s\nControl: %s\nOutput route: %c",
+          info.source_a[0] ? info.source_a : "(unwired)",
+          info.control[0] ? info.control : "(stored property)", info.route);
+      GtkWidget *wires = gtk_label_new(desc);
+      gtk_label_set_xalign(GTK_LABEL(wires), 0.);
+      gtk_label_set_line_wrap(GTK_LABEL(wires), TRUE);
+      gtk_grid_attach(GTK_GRID(grid), wires, 0, row++, 2, 1);
+      if (info.kind == 'F') {
+         GtkWidget *hint = gtk_label_new(
+            "Tracks sustained 350–1700 Hz tones. 0 dB bypasses filtering.\n"
+            "Connect a numeric control to REDUCE dB (0–60) to override the saved value.");
+         gtk_label_set_line_wrap(GTK_LABEL(hint), TRUE);
+         gtk_label_set_xalign(GTK_LABEL(hint), 0.);
+         gtk_grid_attach(GTK_GRID(grid), hint, 0, row++, 2, 1);
+      }
+   }
+   gtk_widget_set_sensitive(gtk_dialog_get_widget_for_response(GTK_DIALOG(dialog), GTK_RESPONSE_APPLY), utility && count > 0);
+   gtk_widget_show_all(dialog);
+   const gint response = gtk_dialog_run(GTK_DIALOG(dialog));
+   if (response == GTK_RESPONSE_APPLY && utility) {
+      for (size_t i = 0; i < count && i < G_N_ELEMENTS(inputs); i++) {
+         const rr_audio_utility_property_t *p = &props[i];
+         if (!p->writable) continue;
+         float value = p->boolean ? (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(inputs[i])) ? 1.f : 0.f)
+                                  : (float)gtk_spin_button_get_value(GTK_SPIN_BUTTON(inputs[i]));
+         rr_audio_utility_request_t req = {.slot = slot, .value = value};
+         if (!strcmp(p->name, "muted_pcm")) {
+            req.action = 'U';
+         } else {
+            req.action = 'P';
+            g_strlcpy(req.property, p->name, sizeof(req.property));
+         }
+         rr_audio_utility_request(&req);
+      }
+      routing_queue();
+   }
+   gtk_widget_destroy(dialog);
+   if (response == GTK_RESPONSE_HELP && utility)
+      routing_utility_dialog(info.kind, slot);
+}
 static void routing_context_append_actions(GtkWidget *menu, const char *target) {
+   if (target && *target) {
+      GtkWidget *properties = gtk_menu_item_new_with_label("Properties…");
+      g_object_set_data_full(G_OBJECT(properties), "routing-property-id", g_strdup(target), g_free);
+      g_signal_connect(properties, "activate", G_CALLBACK(routing_context_properties), NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu), properties);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+   }
    GtkWidget *refresh = gtk_menu_item_new_with_label("Refresh Graph");
    g_signal_connect(refresh, "activate", G_CALLBACK(routing_refresh_menu), NULL);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), refresh);
