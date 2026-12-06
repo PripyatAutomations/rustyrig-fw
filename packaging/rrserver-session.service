@@ -1,0 +1,18 @@
+[Unit]
+Description=RustyRig radio server (desktop audio session)
+Documentation=man:systemd.service(5)
+After=pipewire.service pipewire-pulse.service pulseaudio.service
+StartLimitIntervalSec=60s
+StartLimitBurst=10
+
+[Service]
+Type=simple
+WorkingDirectory=/var/lib/rustyrig
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus
+ExecStart=/usr/bin/rrserver -f /etc/rustyrig/rrserver.cfg
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+
+[Install]
+WantedBy=default.target
