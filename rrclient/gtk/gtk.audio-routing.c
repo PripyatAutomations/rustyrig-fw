@@ -53,6 +53,8 @@ static GtkWidget *volume_popover, *volume_grid;
 /* Embedded tool page: deliberately omitted from the visible main tab strip. */
 static GtkWidget *graph_page;
 static GtkWidget *graph_canvas;
+static rr_audio_graph_snapshot_t *graph_snapshot;
+static void graph_canvas_update_size(void);
 /* Local paired trunks use the same RustyUI model as server trunks.
  * They are presentation partitions; never transmit an unvalidated signal. */
 #define ROUTING_TRUNKS_KEY "audio.graph.trunks.v1"
@@ -531,7 +533,7 @@ static GtkWidget *graph_profile_load_button, *graph_profile_save_button, *graph_
 static gboolean graph_profile_updating;
 static void graph_profile_modified(void);
 static void graph_profile_update_buttons(void);
-static rr_audio_graph_snapshot_t *graph_snapshot;
+
 static rr_audio_stream_snapshot_t *routing_rx_snapshot;
 struct routing_compact_control;
 static void routing_compact_sync(void);
