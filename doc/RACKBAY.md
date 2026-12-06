@@ -227,8 +227,18 @@ Style is `hybrid` or `classic`; decoration is `none`, `subtle`,
 `medium` or `high`. Both preferences are cosmetic: they never change
 stored routing, block positions, pin types, permissions, or audio behavior.
 
-Dragging a block or selected group across occupied space now meets a short
-18-pixel resistance zone, then hops the entire rigid selection beyond the
-obstacle. Unselected blocks and graph connections remain unchanged. The
-existing edge auto-pan continues to follow the pointer at viewport edges;
-Shift temporarily disables grid snapping during a drag.
+The **Panning → Block obstacles** choice controls how a dragged block or
+selected group interacts with other blocks:
+
+- **Glide past (gravity)** (default): obstacles remain in place; motion takes
+  short steps around their edges, maintaining the chosen detour side to avoid
+  bouncing left and right. The drag is attracted back toward the pointer once
+  the obstruction clears. No teleporting across block bodies.
+- **Shove neighbors**: the dragged selection pushes overlapping blocks and,
+  where necessary, their neighbors in a chain. The resulting positions are
+  committed on release. A boundary or immovable cluster resists movement.
+
+The choice is saved under `ui.patchbay.panning.obstacle-mode`. Neither mode
+changes audio wires, ports, page assignments or routing permissions. Existing
+edge auto-pan continues to follow the pointer at viewport edges. Shift
+temporarily disables grid snapping during a drag.
