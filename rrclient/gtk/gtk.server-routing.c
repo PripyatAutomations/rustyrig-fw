@@ -164,6 +164,10 @@ static gboolean server_mark_release(GdkEventButton *event) {
 static GtkWidget *audio_wire_sag_spin;
 static gulong audio_wire_sag_handler;
 static void audio_wire_sag_changed(GtkSpinButton *,gpointer);
+static void server_wire_knob_toggled(GtkToggleButton *toggle,gpointer unused) {
+   (void)unused;
+   gtk_patchbay_wire_knob_set_visible(gtk_toggle_button_get_active(toggle));
+}
 void gtk_server_routing_wire_sag_sync(double sag) {
    if(!isfinite(sag))return;
    sag=CLAMP(sag,0.,240.);
@@ -6544,7 +6548,16 @@ GtkWidget *gtk_server_routing_page(void) {
    GtkWidget *wire_label=gtk_label_new("Wire sag");
    gtk_label_set_xalign(GTK_LABEL(wire_label),0.);
    gtk_box_pack_start(GTK_BOX(settings_body),wire_label,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(settings_body),wire_sag,FALSE,FALSE,0);
+   GtkWidget *wire_row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
+   gtk_box_pack_start(GTK_BOX(wire_row),wire_sag,FALSE,FALSE,0);
+   GtkWidget *wire_knob=gtk_check_button_new_with_label("Knob?");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wire_knob),
+      gtk_patchbay_wire_knob_visible());
+   gtk_widget_set_tooltip_text(wire_knob,"Show the floating Wire Sag knob");
+   g_signal_connect(wire_knob,"toggled",
+      G_CALLBACK(server_wire_knob_toggled),NULL);
+   gtk_box_pack_start(GTK_BOX(wire_row),wire_knob,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(settings_body),wire_row,FALSE,FALSE,0);
    gtk_container_add(GTK_CONTAINER(settings_popover),settings_body);
    gtk_widget_show_all(settings_body);
    gtk_menu_button_set_popover(GTK_MENU_BUTTON(settings),settings_popover);
