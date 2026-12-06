@@ -735,8 +735,8 @@ static void main_toolbar_tool_clicked(GtkButton *button, gpointer data) {
 
    if (!strcmp(tool, "explorer")) {
       event_emit("client.resources.open", NULL, NULL);
-   } else if (!strcmp(tool, "local-sdr")) {
-      local_sdr_dialog();
+   } else if (!strcmp(tool, "channel-memories")) {
+      gtk_channel_presets_show();
    } else if (!strcmp(tool, "sdr-directory")) {
       /* Same GTK event-domain action as Alt-Z. */
       event_emit("client.receiver-directory.show", NULL, NULL);
@@ -1134,8 +1134,8 @@ bool gui_init(void) {
 
    /* Tool pages are selected from the toolbar, not the tab strip. */
    main_toolbar_tool(rr_main_toolbar, "Explorer", "explorer", "explorer", "Explorer: Explore available resources in the cluster");
-   main_toolbar_tool(rr_main_toolbar, "Remote SDRs", "directory", "sdr-directory", "Remote SDRs: KiwiSDR, OpenWebRX, and Cluster RTL-SDR slice requests");
-   main_toolbar_tool(rr_main_toolbar, "Local RTL-SDR", "radio", "local-sdr", "Local RTL-SDR: Discover USB devices and connect a local RX slice");
+   main_toolbar_tool(rr_main_toolbar, "SDR Directory", "directory", "sdr-directory", "SDR Directory: Local SDRs, KiwiSDR, OpenWebRX, and Cluster RTL-SDR slices");
+   main_toolbar_tool(rr_main_toolbar, "Channel Memories", "view-list-symbolic", "channel-memories", "Channel Memories: Browse, edit and tune saved channels");
    main_toolbar_tool(rr_main_toolbar, "Map", "globe", "map", "Open the world map, Maidenhead grids and decoded station spots");
    main_toolbar_tool(rr_main_toolbar, "Recordings", "recordings", "recordings", "Record and manage client audio recordings");
    main_toolbar_tool(rr_main_toolbar, "Scripts", "scripts", "scripts", "Manage RustyScript files, loading and editing");
