@@ -269,13 +269,18 @@ bool rrserver_hardware_audio_load_backends(void) {
          available = true;
          Log(LOG_INFO, "audio.device", "Recovered %s host audio provider on inventory request", provider);
       } else {
-         char *path = rr_find_module(module);
+         const char *dir = cfg_get("path.audio-modules");
+         if (!dir || !*dir)
+            dir = "/usr/lib/rustyrig/modules/audio";
+         char *file = g_strdup_printf("%s.so", module);
+         char *path = g_build_filename(dir, file, NULL);
          Log(LOG_WARN, "audio.device",
-             "Host audio provider %s unavailable: module=%s resolved=%s readable=%s; "
+             "Host audio provider %s unavailable: module=%s expected=%s readable=%s; "
              "check package installation, [modules] noload, and dlopen errors",
              provider, module, path ? path : "(no module path)",
              path && access(path, R_OK) == 0 ? "yes" : "no");
-         free(path);
+         g_free(path);
+         g_free(file);
       }
    }
    return available;
