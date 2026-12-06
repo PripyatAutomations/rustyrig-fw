@@ -76,6 +76,8 @@ typedef struct {
    double offset_x,offset_y;
 } routing_trunk_wire_t;
 static GPtrArray *routing_trunk_wires;
+static gboolean routing_trunk_serial_unbind(
+   const routing_trunk_wire_t *a,const routing_trunk_wire_t *b);
 static gboolean routing_trunk_wire_exists(const routing_trunk_wire_t *wire) {
    if(!routing_trunk_graph || !wire)return FALSE;
    for(size_t i=0;i<rrs_patch_link_count(routing_trunk_graph);i++) {
@@ -307,7 +309,9 @@ static gboolean routing_trunk_detach_wire(const routing_trunk_wire_t *w) {
          strcmp(candidate->pin,w->pin))continue;
       mate=candidate;break;
    }
-   if(mate) {
+   if(mate && w->signal==RR_SIGNAL_SERIAL) {
+      if(!routing_trunk_serial_unbind(w,mate))return FALSE;
+   } else if(mate) {
       const char *source=w->output?w->terminal:mate->terminal;
       const char *sink=w->output?mate->terminal:w->terminal;
       gint channel=(gint)(w->output?mate->channel:w->channel);
@@ -2409,6 +2413,19 @@ static void routing_serial_unbind(guint wire) {
    event_emit_message(&msg);
 }
 
+static gboolean routing_trunk_serial_unbind(
+   const routing_trunk_wire_t *a,const routing_trunk_wire_t *b) {
+   if(!a || !b || a->signal!=RR_SIGNAL_SERIAL ||
+      b->signal!=RR_SIGNAL_SERIAL || a->channel!=b->channel)return FALSE;
+   for(guint i=0;i<routing_serial_count;i++) {
+      const routing_serial_node_t *n=&routing_serial_nodes[i];
+      if(!n->virtual)continue;
+      if(strcmp(n->id,a->terminal) && strcmp(n->id,b->terminal))continue;
+      routing_serial_unbind(n->slot*4u+a->channel);
+      return TRUE;
+   }
+   return FALSE;
+}
 /* Encode the slot and pin independently for wire removal. */
 static gboolean routing_serial_link_at(double x, double y, guint *slot) {
    const double limit = CLAMP((graph_touch_pointer ? 20. : 12.) / MAX(.01, graph_scale), 8., 28.);
