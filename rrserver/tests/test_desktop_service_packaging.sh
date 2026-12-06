@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 sh -n packaging/rrserver-session-setup.sh
+sh -n packaging/rrserver-xdg-session.sh
 sh -n debian/rustyrig-server.config
 sh -n debian/rustyrig-server.postinst
 sh -n debian/rustyrig-client.postinst
@@ -24,6 +25,12 @@ assert 'DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus' in unit
 assert 'ExecStart=/usr/bin/rrserver -f /etc/rustyrig/rrserver.cfg' in unit
 assert 'WantedBy=default.target' in unit
 assert 'systemctl disable --now rustyrig-server.service' in setup
+assert 'update-rc.d rrserver disable' in setup
+assert '/etc/init.d/rrserver stop' in setup
+assert 'packaging/rrserver-xdg-session.sh' in rules
+assert 'packaging/rrserver-session.desktop' in rules
+assert 'ln -sfn "$entry" "$autostart/rrserver-session.desktop"' in setup
+assert '[ -d /run/systemd/system ]' in setup
 assert 'systemctl --user start rrserver-session.service' in setup
 assert 'chmod 0700 /var/lib/rustyrig/identity' in setup
 assert 'rrserver.run-mode' in server and 'rrserver.run-mode' in client
