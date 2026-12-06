@@ -160,6 +160,8 @@ size_t rr_audio_utility_properties(unsigned slot, rr_audio_utility_property_t *o
       case 'F':
          PROP("reduction_db", "Tone suppression", "dB", info.reduction_db, 0, 60, 1, true, false);
          PROP("notch_hz", "Detected carrier", "Hz", info.notch_hz, 0, 8000, 1, false, false);
+         PROP("notch_width_hz", "Notch width (-3 dB)", "Hz", info.notch_width_hz, 0, 8000, .1, false, false);
+         PROP("notch_active", "Notch active", "", info.notch_active, 0, 1, 1, false, true);
          break;
       case 'G':
       case 'S':
