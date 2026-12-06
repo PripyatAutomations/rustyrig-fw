@@ -489,6 +489,10 @@ static void autonotch_test(void) {
          in[i] = hiss + (keyed ? .025f * sinf((float)(6.283185307179586 * 1000. * t)) : 0.f);
       }
       rr_audio_autonotch_process(&notch, in, out, 320, 35.f);
+      if (frame >= 2 && frame <= 23)
+         fprintf(stderr, "cadence frame=%u tone=%u burst=%u off=%u hz=%.1f hold=%u\\n",
+                 frame, notch.candidate_frames, notch.cadence_bursts,
+                 notch.cadence_off_frames, notch.candidate_hz, notch.hold_frames);
       if (frame == 10) assert(notch.hold_frames == 0);
       if (frame == 23) {
          assert(notch.cadence_bursts >= 2);
