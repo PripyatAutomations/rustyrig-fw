@@ -935,7 +935,17 @@ static void kiwi_poll(void *instance) {
       k->keepalive = current;
 
       if (!k->connection) {
-         k->retry = current + 1000000;
+         const char *reason="Kiwi connection could not initialize WebSocket transport";
+         note(k,reason);
+         if(k->host.metadata)
+            k->host.metadata(k->host.user,"connection.failure",reason);
+         if(++k->failures>=3 && !k->ever_online) {
+            if(k->host.metadata)
+               k->host.metadata(k->host.user,"connection.terminal",reason);
+            k->retry=UINT64_MAX;
+         } else {
+            k->retry=current+2000000;
+         }
       }
    }
 
