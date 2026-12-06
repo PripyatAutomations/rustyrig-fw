@@ -9,10 +9,15 @@ extern bool rr_module_init(void);
 extern void rr_module_shutdown(void);
 static char last_status[192];
 static unsigned metadata_calls;
+static char failure_reason[192],terminal_reason[192];
 static char receiver_name[128], receiver_contact[128];
 static void metadata(void *user, const char *key, const char *value) {
    (void)user;
    metadata_calls++;
+   if (!strcmp(key,"connection.failure"))
+      snprintf(failure_reason,sizeof(failure_reason),"%s",value);
+   if (!strcmp(key,"connection.terminal"))
+      snprintf(terminal_reason,sizeof(terminal_reason),"%s",value);
 
    if (!strcmp(key, "name")) {
       snprintf(receiver_name, sizeof(receiver_name), "%s", value);
@@ -107,6 +112,8 @@ int main(void) {
    assert(calls == 0);          // Unknown peer metadata is not copied into logs.
    assert(!driver->receive(rx, "MSG badp=1", 10));
    assert(calls == 1 && strstr(last_status, "authentication rejected"));
+   assert(strstr(failure_reason,"authentication rejected"));
+   assert(strstr(terminal_reason,"authentication rejected"));
    assert(!driver->receive(rx, "MSG x=\0bad", 10));
    assert(!driver->receive(rx, NULL, 0));
    driver->destroy(rx);
@@ -122,6 +129,8 @@ int main(void) {
       assert(rx);
       assert(!driver->receive(rx, messages[i], strlen(messages[i])));
       assert(strstr(last_status, reasons[i]) && calls == (int)i + 2);
+      assert(strstr(failure_reason,reasons[i]));
+      if(i==0)assert(strstr(terminal_reason,"too_busy"));
       // The WebSocket wrapper may report the parse failure too; only one
       // specific terminal reason should be emitted for this connection.
       assert(!driver->receive(rx, "MSG badp=1", 10));
