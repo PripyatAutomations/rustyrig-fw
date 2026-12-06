@@ -52,6 +52,107 @@ static GtkWidget *volume_popover, *volume_grid;
 /* Embedded tool page: deliberately omitted from the visible main tab strip. */
 static GtkWidget *graph_page;
 static GtkWidget *graph_canvas;
+/* Local paired trunks use the same RustyUI model as server trunks.
+ * They are presentation partitions; never transmit an unvalidated signal. */
+#define ROUTING_TRUNKS_KEY "audio.graph.trunks.v1"
+static rrs_patch_graph_t *routing_trunk_graph;
+static char routing_trunk_drag[64],routing_trunk_selected[64];
+static double routing_trunk_drag_dx,routing_trunk_drag_dy;
+static void routing_trunks_sync_pages(void) {
+   if(!routing_trunk_graph)return;
+   guint highest=1;
+   for(size_t i=0;i<rr_logic_page_count();i++) {
+      rr_page_info_t page;
+      if(rr_logic_page_at(i,&page))highest=MAX(highest,page.id);
+   }
+   while(rrs_patch_page_count(routing_trunk_graph)<highest &&
+         rrs_patch_page_count(routing_trunk_graph)<RRS_PATCH_MAX_PAGES) {
+      if(!rrs_patch_page_add(routing_trunk_graph,"","",NULL))break;
+   }
+}
+static void routing_trunks_save(void) {
+   if(!routing_trunk_graph)return;
+   GKeyFile *file=g_key_file_new();
+   guint count=0;
+   for(size_t i=0;i<rrs_patch_node_count(routing_trunk_graph);i++) {
+      const rrs_patch_node_t *a=rrs_patch_node_at(routing_trunk_graph,i);
+      if(!a || !rrs_patch_trunk_is_a(routing_trunk_graph,a->id))continue;
+      const char *peer=rrs_patch_trunk_peer(routing_trunk_graph,a->id);
+      const rrs_patch_node_t *b=rrs_patch_node_find(routing_trunk_graph,peer);
+      if(!b)continue;
+      char group[32];g_snprintf(group,sizeof(group),"trunk.%u",count++);
+      g_key_file_set_string(file,group,"a",a->id);
+      g_key_file_set_string(file,group,"b",b->id);
+      g_key_file_set_double(file,group,"ax",a->x);
+      g_key_file_set_double(file,group,"ay",a->y);
+      g_key_file_set_double(file,group,"bx",b->x);
+      g_key_file_set_double(file,group,"by",b->y);
+      g_key_file_set_integer(file,group,"apage",(int)a->page_id);
+      g_key_file_set_integer(file,group,"bpage",(int)b->page_id);
+   }
+   gchar *data=g_key_file_to_data(file,NULL,NULL);
+   rrclient_database_setting_set(ROUTING_TRUNKS_KEY,data);
+   g_free(data);g_key_file_unref(file);
+}
+static void routing_trunks_ensure(void) {
+   if(routing_trunk_graph) {
+      routing_trunks_sync_pages();
+      return;
+   }
+   routing_trunk_graph=rrs_patch_graph_new();
+   if(!routing_trunk_graph)return;
+   routing_trunks_sync_pages();
+   gchar *saved=rrclient_database_setting_get(ROUTING_TRUNKS_KEY);
+   if(!saved)return;
+   GKeyFile *file=g_key_file_new();
+   if(g_key_file_load_from_data(file,saved,-1,G_KEY_FILE_NONE,NULL)) {
+      gsize count=0;
+      gchar **groups=g_key_file_get_groups(file,&count);
+      for(gsize i=0;i<count;i++) {
+         gchar *a=g_key_file_get_string(file,groups[i],"a",NULL);
+         gchar *b=g_key_file_get_string(file,groups[i],"b",NULL);
+         double ax=g_key_file_get_double(file,groups[i],"ax",NULL);
+         double ay=g_key_file_get_double(file,groups[i],"ay",NULL);
+         double bx=g_key_file_get_double(file,groups[i],"bx",NULL);
+         double by=g_key_file_get_double(file,groups[i],"by",NULL);
+         gint ap=g_key_file_get_integer(file,groups[i],"apage",NULL);
+         gint bp=g_key_file_get_integer(file,groups[i],"bpage",NULL);
+         if(a && b && ap>=1 && bp>=1 &&
+            ap<=RRS_PATCH_MAX_PAGES && bp<=RRS_PATCH_MAX_PAGES &&
+            isfinite(ax) && isfinite(ay) && isfinite(bx) && isfinite(by) &&
+            ax>=0 && ay>=0 && bx>=0 && by>=0) {
+            while(rrs_patch_page_count(routing_trunk_graph)<
+                  (size_t)MAX(ap,bp) &&
+                  rrs_patch_page_count(routing_trunk_graph)<RRS_PATCH_MAX_PAGES)
+               if(!rrs_patch_page_add(routing_trunk_graph,"","",NULL))break;
+            if(rrs_patch_trunk_add(routing_trunk_graph,a,ax,ay,b,bx,by)) {
+               (void)rrs_patch_node_set_page(routing_trunk_graph,a,(uint32_t)ap);
+               (void)rrs_patch_node_set_page(routing_trunk_graph,b,(uint32_t)bp);
+            }
+         }
+         g_free(a);g_free(b);
+      }
+      g_strfreev(groups);
+   }
+   g_key_file_unref(file);g_free(saved);
+}
+static gboolean routing_trunk_hit(double x,double y,char id[64]) {
+   routing_trunks_ensure();
+   if(!routing_trunk_graph)return FALSE;
+   for(size_t k=rrs_patch_node_count(routing_trunk_graph);k>0;k--) {
+      const rrs_patch_node_t *n=rrs_patch_node_at(routing_trunk_graph,k-1);
+      if(!n || n->page_id!=rr_logic_canvas_get_page() ||
+         !rrs_patch_trunk_peer(routing_trunk_graph,n->id))continue;
+      rrui_trunk_block_t block;
+      if(!rrui_trunk_block(routing_trunk_graph,n->id,&block))continue;
+      if(x>=block.x && x<=block.x+block.width &&
+         y>=block.y && y<=block.y+block.height) {
+         g_strlcpy(id,n->id,64);return TRUE;
+      }
+   }
+   return FALSE;
+}
+
 /* Highlight roots are stable IDs, independent of selection and snapshots. */
 static GHashTable *routing_wire_highlights;
 /* A client preference, shared with Srv Routing. Auto mode is intentionally
