@@ -9,7 +9,6 @@
 #include <string.h>
 #include <unistd.h>
 #include <glib.h>
-#include <librustyaxe/audio.host.h>
 #include <librrprotocol/ws.mediachan.h>
 #include <librrprotocol/media.health.h>
 #include <librrprotocol/server.events.h>
@@ -1241,7 +1240,6 @@ static void collect_pulse_hardware(const rrserver_audio_hardware_t *dev, void *u
    dict_add(row, "inventory.direction", dev->direction);
    dict_add(row, "inventory.uri", dev->uri);
    dict_add(row, "inventory.owner", node);
-   dict_add_uint(row, "inventory.revision", (unsigned)rr_audio_host_inventory_revision());
    dict_add(row, "inventory.state", dev->state);
    dict_add(row, "inventory.access", "read-only");
    dict_add(row, "inventory.action", "Srv Routing > Devices > Audio");
