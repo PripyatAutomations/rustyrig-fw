@@ -86,8 +86,6 @@ jobs:
           cc $flags $include $sdk rrserver/tests/audio_routing.c
       - name: Execute mono DSP and Auto-notch regressions
         run: bash rrclient/tests/test_audio_processors.sh
-      - name: Execute headless server audio graph and sound-card regressions
-        run: bash rrserver/tests/test_audio_routing.sh
       - name: Syntax-check client script PCM event integration
         run: |
           cc -std=gnu2x -fsyntax-only -Wno-unused-parameter \
@@ -128,6 +126,8 @@ jobs:
             -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild \
             $(pkg-config --cflags glib-2.0 gio-2.0 openssl) \
             rrserver/mesh.wss.c
+      - name: Execute headless server audio graph and sound-card regressions
+        run: bash rrserver/tests/test_audio_routing.sh
       - name: Build shared RustyScript runtime and run real PCM/sequence VM regression
         run: |
           set -eux
