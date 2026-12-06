@@ -575,6 +575,20 @@ static void server_page_roundtrip(void) {
    assert(rr_audio_route_page_move(doc,"radio.rx",page));
    assert(rr_audio_route_page_of(doc,"radio.rx")==page);
    assert(!rr_audio_route_page_move(doc,"radio.rx",99));
+   unsigned trunk=0;
+   assert(rr_audio_route_trunk_add(doc,page,120.,220.,&trunk));
+   assert(trunk==0 && doc->trunk_count==1);
+   assert(doc->trunks[trunk].page[0]==page &&
+          doc->trunks[trunk].page[1]==page);
+   assert(rr_audio_route_trunk_move(doc,trunk,1,1));
+   assert(doc->trunks[trunk].page[0]==page &&
+          doc->trunks[trunk].page[1]==1);
+   assert(!rr_audio_route_trunk_move(doc,trunk,1,999));
+   doc->trunks[trunk].circuits=1;
+   doc->trunks[trunk].channel[0].type=3;
+   doc->trunks[trunk].channel[0].direction=1;
+   strcpy(doc->trunks[trunk].channel[0].source,"radio.rx");
+   doc->trunks[trunk].channel[0].source_pin=1;
    char *snapshot=rr_audio_route_document_format(doc);
    assert(snapshot);
    char error[256];
@@ -582,6 +596,13 @@ static void server_page_roundtrip(void) {
    assert(copy->page_count==2 && copy->next_page_id==3);
    assert(!strcmp(copy->pages[1].title,"DSP"));
    assert(rr_audio_route_page_of(copy,"radio.rx")==page);
+   assert(copy->trunk_count==1 &&
+          copy->trunks[0].page[0]==page &&
+          copy->trunks[0].page[1]==1);
+   assert(copy->trunks[0].circuits==1 &&
+          !strcmp(copy->trunks[0].channel[0].source,"radio.rx"));
+   assert(rr_audio_route_trunk_remove(copy,0));
+   assert(copy->trunk_count==0);
    g_free(snapshot);
    assert(rr_audio_route_page_move(copy,"radio.rx",1));
    assert(rr_audio_route_page_of(copy,"radio.rx")==1);
