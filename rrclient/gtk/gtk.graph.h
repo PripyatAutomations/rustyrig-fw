@@ -78,6 +78,9 @@ typedef struct {
    double x, y;
    const char *title, *subtitle, *detail;
    gboolean selected, failed, stale, bypass_pins, hidden; /* View-only filtering. */
+   gboolean notch_status;  /* Draw the Auto-notch LED/measurement face, not a generic LED. */
+   gboolean notch_active;
+   double notch_center_hz, notch_width_hz;
    gboolean stereo_pins, fwdsp, gain_pins;
    gboolean ports_only;         /* Additional backend endpoint on an existing visual block. */
    gboolean ptt_pin, ptt_input; /* Digital control pins, distinct from PCM. */
